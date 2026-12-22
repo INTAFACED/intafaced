@@ -1,3 +1,5 @@
+import { Pane, useAppProduct } from '@intafaced/ui/app';
+import { MiningDesk } from '../mining-room/MiningDesk';
 import { Button, Tag } from '@intafaced/ui/lit';
 import { KeyValue, MonitorTemplate, SectionTabs } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
@@ -46,96 +48,122 @@ export function MiningStatusRoom({ paper }: { paper: boolean }) {
   const { Copy, t, languageFor, directionFor } = miningCopy.useCopy();
   const routes = moreRoomRoutesCopy.useCopy();
   const live = health.resource.status === 'ready' ? 'answering' : health.resource.status === 'failed' ? 'silent' : 'unchecked';
+  const roomFigures = [
+    <div key="live" aria-label={pool.t('statusTitle')}>
+      <span>{pool.t('statusTitle')}</span>{' '}
+      <strong data-testid="mining-pool-status" data-state={live}>
+        {pool.t(`status_${live}`)}
+      </strong>
+    </div>,
+  ];
+  const roomPanels = (
+    <div className="lt-grid">
+      <ProbeView state={probe.state} onPress={probe.press} />
+      <Section title={<Copy k="unavailableTitle" />} lang={languageFor('unavailableTitle')} dir={directionFor('unavailableTitle')}>
+        <p className="lt-hint">
+          <Copy k="unavailableBody" />
+        </p>
+        <a className="lt-button lt-button-primary" href="/support">
+          <Copy k="support" />
+        </a>
+        <h3>
+          <Copy k="required" />
+        </h3>
+        <KeyValue
+          rows={(['workers', 'shares', 'credits'] as const).map((key) => ({
+            label: t(key),
+            value: (
+              <>
+                <Tag tone="neutral">
+                  <Copy k="unavailable" />
+                </Tag>{' '}
+                <Copy k={key === 'workers' ? 'workersBody' : key === 'shares' ? 'sharesBody' : 'creditsBody'} />
+              </>
+            ),
+          }))}
+        />
+      </Section>
+    </div>
+  );
+  const roomExplain = <p>{pool.t('statusNote')}</p>;
+  const roomRelated = (
+    <div lang={languageFor('publicStatus')} dir={directionFor('publicStatus')}>
+      <details>
+        <summary>
+          <Copy k="publicStatus" />
+        </summary>
+        <p className="lt-hint">
+          <Copy k="readScope" />
+        </p>
+        <KitRead resource={health.resource} retry={health.reload}>
+          {(s) => (
+            <>
+              <KeyValue
+                rows={[
+                  { label: t('process'), value: <Copy k="responding" /> },
+                  { label: t('ledger'), value: <Copy k={s.ledger.status === 'configured' ? 'configured' : 'absent'} /> },
+                  { label: t('store'), value: <Copy k={s.pg.status === 'configured' ? 'configured' : 'absent'} /> },
+                  {
+                    label: t('jobs'),
+                    value: s.jobs.length ? (
+                      s.jobs.map((job, i) => (
+                        <span className="lt-mono" lang="und" dir="ltr" key={i}>
+                          {job}{' '}
+                        </span>
+                      ))
+                    ) : (
+                      <Copy k="noJobs" />
+                    ),
+                  },
+                ]}
+              />
+              <Button tone="secondary" onClick={health.reload}>
+                <Copy k="refresh" />
+              </Button>
+            </>
+          )}
+        </KitRead>
+        <p className="lt-hint">
+          <Copy k="boundaries" />
+        </p>
+      </details>
+      <a className="lt-link lt-link-alone" href="/more">
+        <Copy k="more" />
+      </a>
+    </div>
+  );
+  const desktop = useAppProduct() === 'desktop';
+  if (desktop)
+    return (
+      <MiningDesk
+        value="Status"
+        title={routes.t('status')}
+        paper={paper}
+        side={
+          <>
+            <div className="mn-side">{roomExplain}</div>
+            <div className="mn-side">{roomRelated}</div>
+          </>
+        }
+      >
+        <Pane flush>
+          <div className="mn-body">{roomFigures}</div>
+        </Pane>
+        <Pane flush>
+          <div className="mn-body">{roomPanels}</div>
+        </Pane>
+      </MiningDesk>
+    );
   return (
     <MonitorTemplate
       title={routes.t('status')}
       description={t('scope')}
       state={{ kind: 'ready' }}
-      figures={[
-        <div key="live" aria-label={pool.t('statusTitle')}>
-          <span>{pool.t('statusTitle')}</span>{' '}
-          <strong data-testid="mining-pool-status" data-state={live}>
-            {pool.t(`status_${live}`)}
-          </strong>
-        </div>,
-      ]}
+      figures={roomFigures}
       actions={<MiningSections value="Status" paper={paper} />}
-      panels={
-        <div className="lt-grid">
-          <ProbeView state={probe.state} onPress={probe.press} />
-          <Section title={<Copy k="unavailableTitle" />} lang={languageFor('unavailableTitle')} dir={directionFor('unavailableTitle')}>
-            <p className="lt-hint">
-              <Copy k="unavailableBody" />
-            </p>
-            <a className="lt-button lt-button-primary" href="/support">
-              <Copy k="support" />
-            </a>
-            <h3>
-              <Copy k="required" />
-            </h3>
-            <KeyValue
-              rows={(['workers', 'shares', 'credits'] as const).map((key) => ({
-                label: t(key),
-                value: (
-                  <>
-                    <Tag tone="neutral">
-                      <Copy k="unavailable" />
-                    </Tag>{' '}
-                    <Copy k={key === 'workers' ? 'workersBody' : key === 'shares' ? 'sharesBody' : 'creditsBody'} />
-                  </>
-                ),
-              }))}
-            />
-          </Section>
-        </div>
-      }
-      explain={<p>{pool.t('statusNote')}</p>}
-      related={
-        <div lang={languageFor('publicStatus')} dir={directionFor('publicStatus')}>
-          <details>
-            <summary>
-              <Copy k="publicStatus" />
-            </summary>
-            <p className="lt-hint">
-              <Copy k="readScope" />
-            </p>
-            <KitRead resource={health.resource} retry={health.reload}>
-              {(s) => (
-                <>
-                  <KeyValue
-                    rows={[
-                      { label: t('process'), value: <Copy k="responding" /> },
-                      { label: t('ledger'), value: <Copy k={s.ledger.status === 'configured' ? 'configured' : 'absent'} /> },
-                      { label: t('store'), value: <Copy k={s.pg.status === 'configured' ? 'configured' : 'absent'} /> },
-                      {
-                        label: t('jobs'),
-                        value: s.jobs.length ? (
-                          s.jobs.map((job, i) => (
-                            <span className="lt-mono" lang="und" dir="ltr" key={i}>
-                              {job}{' '}
-                            </span>
-                          ))
-                        ) : (
-                          <Copy k="noJobs" />
-                        ),
-                      },
-                    ]}
-                  />
-                  <Button tone="secondary" onClick={health.reload}>
-                    <Copy k="refresh" />
-                  </Button>
-                </>
-              )}
-            </KitRead>
-            <p className="lt-hint">
-              <Copy k="boundaries" />
-            </p>
-          </details>
-          <a className="lt-link lt-link-alone" href="/more">
-            <Copy k="more" />
-          </a>
-        </div>
-      }
+      panels={roomPanels}
+      explain={roomExplain}
+      related={roomRelated}
     />
   );
 }

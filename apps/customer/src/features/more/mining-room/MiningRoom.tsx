@@ -28,6 +28,9 @@ import { miningPoolCopy } from '../mining-pool-copy';
 import { isPlaceholderAddress, shortReference } from '../../../shared/reference';
 import { preservePaperHref } from '../trade-context';
 import { EmptyNote, FailureNote, Section, Waiting } from '../volt-parts';
+import { Pane, PaneRow, useAppProduct } from '@intafaced/ui/app';
+import { miningDeskCopy } from './mining-desk-copy';
+import { MiningDesk, PayoutsTable, PendingTable, WorkersTable } from './MiningDesk';
 
 type Read<T> = { resource: Resource<T>; reload: () => void };
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -45,6 +48,68 @@ export function MiningRoom({ paper }: { paper: boolean }) {
   const { overview, connection, secret, issue } = useMiningPool();
   const depth = miningDepthCopy.useCopy();
   const scope = miningCopy.useCopy().t('scope');
+  const desk = miningDeskCopy.useCopy();
+  if (useAppProduct() === 'desktop')
+    return (
+      <MiningDesk
+        value="Overview"
+        title={copyText('moreroutes.mining')}
+        paper={paper}
+        side={
+          <>
+            <div className="mn-side">
+              <ConnectView read={connection} />
+            </div>
+            <div className="mn-side">
+              <SecretView read={secret} issue={issue} />
+            </div>
+            <div className="mn-side">
+              <ProbeView state={probe.state} onPress={probe.press} />
+            </div>
+            <div className="mn-side">
+              <OverviewView read={overview} />
+            </div>
+          </>
+        }
+      >
+        {(reads) => (
+          <>
+            <PaneRow cols="minmax(0,1fr) minmax(0,1fr)">
+              <Pane
+                title={desk.t('workersTitle')}
+                tools={
+                  <a className="ag-link" href={preservePaperHref('/mining/workers', paper)}>
+                    {desk.t('allWorkers')}
+                  </a>
+                }
+                flush
+              >
+                <WorkersTable workers={reads.workers} limit={10} />
+              </Pane>
+              <Pane
+                title={desk.t('payoutsTitle')}
+                tools={
+                  <a className="ag-link" href={preservePaperHref('/mining/rewards', paper)}>
+                    {desk.t('allRewards')}
+                  </a>
+                }
+                flush
+              >
+                <PayoutsTable payouts={reads.payouts} limit={10} />
+              </Pane>
+            </PaneRow>
+            <Pane title={desk.t('pendingTitle')} flush>
+              <PendingTable pending={reads.pending} />
+            </Pane>
+            <Pane flush label={depth.t('journeyTitle')}>
+              <div className="mn-journey">
+                <PoolJourney health={health} />
+              </div>
+            </Pane>
+          </>
+        )}
+      </MiningDesk>
+    );
   return (
     <CatalogueTemplate
       title={copyText('moreroutes.mining')}

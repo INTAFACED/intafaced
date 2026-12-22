@@ -2,6 +2,8 @@ import { useRef, useState, type FormEvent } from 'react';
 import type { ApiKeyCreateOutput, ApiKeyList } from '@intafaced/contracts/api-keys';
 import { Button, Checkbox, Field, Select, Tag } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
+import { Pane, Workspace, useAppProduct } from '@intafaced/ui/app';
+import '@intafaced/ui/app/rooms/agents.css';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { useMounted } from '../../shared/outside';
@@ -111,8 +113,45 @@ function AgentConnectRoom() {
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => readRoom(api, signal), `agent-connect:${userId}`);
   const last = useRef<Ready | null>(null);
+  const desktop = useAppProduct() === 'desktop';
   if (resource.status === 'ready') last.current = resource.data;
   const data = resource.status === 'ready' ? resource.data : resource.status === 'loading' ? last.current : null;
+  const rights = <CanCannot terms={data && !data.off ? data.terms : null} />;
+  const body = (
+    <>
+      {resource.status === 'loading' && !data && <Waiting label={t('loading')} />}
+      {resource.status === 'failed' && <FailureNote result={resource.failure} retry={reload} />}
+      {data?.off && (
+        <Section className="lt-stack" title={t('accountsTitle')} data-testid="agent-connect__accounts">
+          <p className="lt-muted" role="status">
+            {t('doorOff')}
+          </p>
+          <Button tone="primary" disabled>
+            {t('create')}
+          </Button>
+        </Section>
+      )}
+      {data && !data.off && <Room data={data} reload={reload} />}
+    </>
+  );
+  if (desktop)
+    return (
+      <Workspace scroll label={t('title')} sideLabel={t('canTitle')} side={<div className="ag-flowside">{rights}</div>}>
+        <Pane
+          level={1}
+          title={t('title')}
+          sub={<span>{t('description')}</span>}
+          tools={
+            <a className="ag-link" href="/agents">
+              {t('back')}
+            </a>
+          }
+        />
+        <div className="ag-flow" data-testid="agent-connect">
+          {body}
+        </div>
+      </Workspace>
+    );
 
   return (
     <FlowTemplate
@@ -124,20 +163,8 @@ function AgentConnectRoom() {
           <a className="lt-link" href="/agents">
             {t('back')}
           </a>
-          <CanCannot terms={data && !data.off ? data.terms : null} />
-          {resource.status === 'loading' && !data && <Waiting label={t('loading')} />}
-          {resource.status === 'failed' && <FailureNote result={resource.failure} retry={reload} />}
-          {data?.off && (
-            <Section className="lt-stack" title={t('accountsTitle')} data-testid="agent-connect__accounts">
-              <p className="lt-muted" role="status">
-                {t('doorOff')}
-              </p>
-              <Button tone="primary" disabled>
-                {t('create')}
-              </Button>
-            </Section>
-          )}
-          {data && !data.off && <Room data={data} reload={reload} />}
+          {rights}
+          {body}
         </div>
       }
     />

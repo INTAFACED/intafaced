@@ -1,3 +1,5 @@
+import { Pane, useAppProduct } from '@intafaced/ui/app';
+import { MiningDesk } from '../mining-room/MiningDesk';
 import { Button } from '@intafaced/ui/lit';
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
@@ -34,154 +36,178 @@ export function MiningRewardsRoom({ paper }: { paper: boolean }) {
   const loadingOf = (read: Read<unknown>) => read.resource.status === 'loading';
   const unknown = t('unknown');
 
+  const roomSummary = (
+    <div className="lt-stack">
+      <dl className="lt-kv">
+        <div>
+          <dt>{t('rewardsCredited')}</dt>
+          <dd>
+            {loadingOf(payouts) ? '…' : rows ? (rows.length === 0 ? displayAmount('0') : (credited ?? unknown)) : unknown}
+            {rows && missing && credited ? (
+              <span className="lt-kv-note">{t('creditedIncomplete')}</span>
+            ) : rows && hasMore ? (
+              <span className="lt-kv-note">{t('payoutsSoFar')}</span>
+            ) : null}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('rewardsPending')}</dt>
+          <dd>
+            {loadingOf(pending) ? '…' : pendingData ? (estimated ?? t('noEstimate')) : unknown}
+            {pendingData ? <span className="lt-kv-note">{t('pendingEstimateNote')}</span> : null}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('rewardsFee')}</dt>
+          <dd>
+            {loadingOf(terms)
+              ? '…'
+              : termsData
+                ? termsData.feeBps === null
+                  ? t('notSet')
+                  : t('feeValue', { percent: bpsToPercent(termsData.feeBps) })
+                : unknown}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('rewardsWindow')}</dt>
+          <dd>
+            {loadingOf(terms)
+              ? '…'
+              : termsData
+                ? termsData.windowSize === null
+                  ? t('notSet')
+                  : t('windowSizeValue', { count: termsData.windowSize })
+                : unknown}
+          </dd>
+        </div>
+      </dl>
+      <p className="lt-muted">
+        <Copy k="rewardsMethod" />
+      </p>
+    </div>
+  );
+  const roomList = (
+    <Section title={t('rewardsTitle')} className="lt-stack">
+      <KitRead resource={payouts.resource} retry={payouts.reload}>
+        {(page) => {
+          const all = [...page.payouts, ...extra];
+          return all.length === 0 ? (
+            <EmptyNote title={<Copy k="payoutsNone" />}>
+              <Copy k="payoutsNoneBody" />
+            </EmptyNote>
+          ) : (
+            <>
+              <ScrollTable headers={[t('payoutPaid'), t('payoutAmount')]} label={t('payoutsTitle')}>
+                {all.map((row) => (
+                  <tr key={`${row.windowId}:${row.minerId}`}>
+                    <td>
+                      {row.paidAt ? stamp(row.paidAt, timeZone) : '—'}
+                      {row.ledgerReason ? (
+                        <>
+                          <br />
+                          <small className="lt-muted">{t('payoutUnconfirmed')}</small>
+                        </>
+                      ) : null}
+                    </td>
+                    <td className="lt-num">
+                      {row.amount === null ? t('payoutAmountMissing') : `${displayAmount(row.amount)} ${row.assetId}`}
+                    </td>
+                  </tr>
+                ))}
+              </ScrollTable>
+              {hasMore ? (
+                <div className="lt-actions">
+                  <Button tone="quiet" disabled={busy} onClick={onMore}>
+                    <Copy k="payoutsMore" />
+                  </Button>
+                </div>
+              ) : null}
+              {moreFailed ? (
+                <p role="status" className="lt-muted">
+                  <Copy k="moreFailed" />
+                </p>
+              ) : null}
+              <p className="lt-muted">{t('asOf', { time: stamp(page.asOf, timeZone) })}</p>
+            </>
+          );
+        }}
+      </KitRead>
+      <div className="lt-stack">
+        <div className="lt-actions">
+          <Button tone="secondary" disabled aria-disabled="true">
+            {t('rewardsExport')}
+          </Button>
+        </div>
+        <p className="lt-hint" role="note">
+          {t('rewardsExportReason')}
+        </p>
+      </div>
+    </Section>
+  );
+  const roomDetail = (
+    <Section title={t('openWindows')} className="lt-stack">
+      <KitRead resource={pending.resource} retry={pending.reload}>
+        {(data) =>
+          data.windows.length === 0 ? (
+            <EmptyNote title={<Copy k="pendingNone" />}>
+              <Copy k="pendingNoneBody" />
+            </EmptyNote>
+          ) : (
+            <ScrollTable
+              headers={[t('sharesWindowCol'), t('pendingMine'), t('pendingTotal'), t('pendingReward'), t('pendingEstimate')]}
+              label={t('openWindows')}
+            >
+              {data.windows.map((row, index) => (
+                <tr key={row.windowId}>
+                  <td>{t('openWindowN', { n: index + 1 })}</td>
+                  <td className="lt-num">{displayAmount(row.callerWeight)}</td>
+                  <td className="lt-num">{row.totalWeight === null ? '—' : displayAmount(row.totalWeight)}</td>
+                  <td className="lt-num">{row.reward === null ? '—' : `${displayAmount(row.reward)} ${row.assetId}`}</td>
+                  <td className="lt-num">
+                    {row.estimate ? `${displayAmount(row.estimate.estimatedGross)} ${row.assetId}` : t('noEstimate')}
+                  </td>
+                </tr>
+              ))}
+            </ScrollTable>
+          )
+        }
+      </KitRead>
+      <p>
+        <Copy k="rewardsDestinationBody" />
+      </p>
+    </Section>
+  );
+  const desktop = useAppProduct() === 'desktop';
+  if (desktop)
+    return (
+      <MiningDesk
+        value="Rewards"
+        title={routes.t('rewards')}
+        paper={paper}
+        side={
+          <>
+            <div className="mn-side">{roomDetail}</div>
+          </>
+        }
+      >
+        <Pane flush>
+          <div className="mn-body">{roomSummary}</div>
+        </Pane>
+        <Pane flush>
+          <div className="mn-body">{roomList}</div>
+        </Pane>
+      </MiningDesk>
+    );
   return (
     <RecordListTemplate
       title={routes.t('rewards')}
       description={scope}
       state={{ kind: 'ready' }}
       filters={<MiningSections value="Rewards" paper={paper} />}
-      summary={
-        <div className="lt-stack">
-          <dl className="lt-kv">
-            <div>
-              <dt>{t('rewardsCredited')}</dt>
-              <dd>
-                {loadingOf(payouts) ? '…' : rows ? (rows.length === 0 ? displayAmount('0') : (credited ?? unknown)) : unknown}
-                {rows && missing && credited ? (
-                  <span className="lt-kv-note">{t('creditedIncomplete')}</span>
-                ) : rows && hasMore ? (
-                  <span className="lt-kv-note">{t('payoutsSoFar')}</span>
-                ) : null}
-              </dd>
-            </div>
-            <div>
-              <dt>{t('rewardsPending')}</dt>
-              <dd>
-                {loadingOf(pending) ? '…' : pendingData ? (estimated ?? t('noEstimate')) : unknown}
-                {pendingData ? <span className="lt-kv-note">{t('pendingEstimateNote')}</span> : null}
-              </dd>
-            </div>
-            <div>
-              <dt>{t('rewardsFee')}</dt>
-              <dd>
-                {loadingOf(terms)
-                  ? '…'
-                  : termsData
-                    ? termsData.feeBps === null
-                      ? t('notSet')
-                      : t('feeValue', { percent: bpsToPercent(termsData.feeBps) })
-                    : unknown}
-              </dd>
-            </div>
-            <div>
-              <dt>{t('rewardsWindow')}</dt>
-              <dd>
-                {loadingOf(terms)
-                  ? '…'
-                  : termsData
-                    ? termsData.windowSize === null
-                      ? t('notSet')
-                      : t('windowSizeValue', { count: termsData.windowSize })
-                    : unknown}
-              </dd>
-            </div>
-          </dl>
-          <p className="lt-muted">
-            <Copy k="rewardsMethod" />
-          </p>
-        </div>
-      }
-      list={
-        <Section title={t('rewardsTitle')} className="lt-stack">
-          <KitRead resource={payouts.resource} retry={payouts.reload}>
-            {(page) => {
-              const all = [...page.payouts, ...extra];
-              return all.length === 0 ? (
-                <EmptyNote title={<Copy k="payoutsNone" />}>
-                  <Copy k="payoutsNoneBody" />
-                </EmptyNote>
-              ) : (
-                <>
-                  <ScrollTable headers={[t('payoutPaid'), t('payoutAmount')]} label={t('payoutsTitle')}>
-                    {all.map((row) => (
-                      <tr key={`${row.windowId}:${row.minerId}`}>
-                        <td>
-                          {row.paidAt ? stamp(row.paidAt, timeZone) : '—'}
-                          {row.ledgerReason ? (
-                            <>
-                              <br />
-                              <small className="lt-muted">{t('payoutUnconfirmed')}</small>
-                            </>
-                          ) : null}
-                        </td>
-                        <td className="lt-num">
-                          {row.amount === null ? t('payoutAmountMissing') : `${displayAmount(row.amount)} ${row.assetId}`}
-                        </td>
-                      </tr>
-                    ))}
-                  </ScrollTable>
-                  {hasMore ? (
-                    <div className="lt-actions">
-                      <Button tone="quiet" disabled={busy} onClick={onMore}>
-                        <Copy k="payoutsMore" />
-                      </Button>
-                    </div>
-                  ) : null}
-                  {moreFailed ? (
-                    <p role="status" className="lt-muted">
-                      <Copy k="moreFailed" />
-                    </p>
-                  ) : null}
-                  <p className="lt-muted">{t('asOf', { time: stamp(page.asOf, timeZone) })}</p>
-                </>
-              );
-            }}
-          </KitRead>
-          <div className="lt-stack">
-            <div className="lt-actions">
-              <Button tone="secondary" disabled aria-disabled="true">
-                {t('rewardsExport')}
-              </Button>
-            </div>
-            <p className="lt-hint" role="note">
-              {t('rewardsExportReason')}
-            </p>
-          </div>
-        </Section>
-      }
-      detail={
-        <Section title={t('openWindows')} className="lt-stack">
-          <KitRead resource={pending.resource} retry={pending.reload}>
-            {(data) =>
-              data.windows.length === 0 ? (
-                <EmptyNote title={<Copy k="pendingNone" />}>
-                  <Copy k="pendingNoneBody" />
-                </EmptyNote>
-              ) : (
-                <ScrollTable
-                  headers={[t('sharesWindowCol'), t('pendingMine'), t('pendingTotal'), t('pendingReward'), t('pendingEstimate')]}
-                  label={t('openWindows')}
-                >
-                  {data.windows.map((row, index) => (
-                    <tr key={row.windowId}>
-                      <td>{t('openWindowN', { n: index + 1 })}</td>
-                      <td className="lt-num">{displayAmount(row.callerWeight)}</td>
-                      <td className="lt-num">{row.totalWeight === null ? '—' : displayAmount(row.totalWeight)}</td>
-                      <td className="lt-num">{row.reward === null ? '—' : `${displayAmount(row.reward)} ${row.assetId}`}</td>
-                      <td className="lt-num">
-                        {row.estimate ? `${displayAmount(row.estimate.estimatedGross)} ${row.assetId}` : t('noEstimate')}
-                      </td>
-                    </tr>
-                  ))}
-                </ScrollTable>
-              )
-            }
-          </KitRead>
-          <p>
-            <Copy k="rewardsDestinationBody" />
-          </p>
-        </Section>
-      }
+      summary={roomSummary}
+      list={roomList}
+      detail={roomDetail}
     />
   );
 }

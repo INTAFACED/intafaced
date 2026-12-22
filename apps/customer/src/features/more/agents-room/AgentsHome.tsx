@@ -20,6 +20,10 @@ import {
   Table,
   TableMark,
   Tag,
+  Pane,
+  PaneRow,
+  Workspace,
+  useAppProduct,
   type QuickAction,
 } from '@intafaced/ui/app';
 import type { OwnAgentCatalogue } from '@intafaced/contracts/agents-own';
@@ -48,6 +52,9 @@ import { AppFailure, AppRead, type Failed } from './app-parts';
 import { allowanceLeft, fleetFigures, pauseAgents, readFleet, stateOf, templateIcon, type Fleet, type FleetAgent } from './fleet';
 import { changeTone, shortAddress, useAgentNames } from './agent-words';
 import { activityItems } from './activity';
+import { agentsDeskCopy } from './agents-desk-copy';
+import { ChosenAgent, DeskFigures, FleetDesk } from './AgentsDesk';
+import '@intafaced/ui/app/rooms/agents.css';
 
 const NEW_AGENT = '/agents/new';
 const CONNECT = '/agents/connect';
@@ -73,6 +80,9 @@ export function AgentsHome({
   const [comparing, setComparing] = useState(false);
   const [pausing, setPausing] = useState(false);
   const [pauseFailed, setPauseFailed] = useState<Failed | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const desktop = useAppProduct() === 'desktop';
+  const desk = agentsDeskCopy.useCopy();
   const agents = fleet.resource.status === 'ready' ? fleet.resource.data.agents : null;
   const title = copyText('moreroutes.agents');
   const going = agents?.filter((agent) => agent.status === 'active') ?? [];
@@ -87,6 +97,102 @@ export function AgentsHome({
     if (failed && !failed.ok) setPauseFailed(failed);
     fleet.reload();
   }
+  const chosenAgent =
+    agents?.find((agent) => agent.id === chosen) ?? agents?.find((agent) => agent.status === 'active') ?? agents?.[0] ?? null;
+  const keys = (
+    <HeroKeys
+      onNew={() => setSheet({ kind: 'new' })}
+      onConnect={() => setSheet({ kind: 'connect' })}
+      onCompare={() => setComparing(true)}
+      onPause={() => void pauseAll()}
+      resuming={resuming}
+    />
+  );
+  const catalogue = (
+    <AgentsCatalogue
+      log={log}
+      compareAsked={comparing}
+      onCompareClosed={() => setComparing(false)}
+      onSession={onSession}
+      onCoach={() => onTab('Coach')}
+      onChain={() => onTab('On-chain access')}
+    />
+  );
+  const sheets = (
+    <>
+      {sheet?.kind === 'new' ? <NewAgentSheet first={sheet.template} onClose={() => setSheet(null)} /> : null}
+      {sheet?.kind === 'connect' ? <ConnectSheet onClose={() => setSheet(null)} /> : null}
+    </>
+  );
+  if (desktop)
+    return (
+      <>
+        <Workspace
+          label={title}
+          sideLabel={desk.t('logTitle')}
+          side={
+            <>
+              {chosenAgent ? <ChosenAgent key={chosenAgent.id} agent={chosenAgent} onChanged={fleet.reload} /> : null}
+              <YourAssistant onConnect={() => setSheet({ kind: 'connect' })} />
+              <Templates onPick={(template) => setSheet({ kind: 'new', template })} />
+            </>
+          }
+        >
+          <Pane
+            level={1}
+            title={title}
+            sub={
+              <>
+                <span>{t('lede')}</span>
+                {fleet.resource.status === 'ready' ? (
+                  <span>{t('readAt', { time: clockTime(Date.parse(fleet.resource.data.readAt), timeZone) })}</span>
+                ) : null}
+              </>
+            }
+            tools={<div className="ag-keys">{keys}</div>}
+          />
+          {pauseFailed ? (
+            <div className="ag-notice">
+              <AppFailure result={pauseFailed} />
+            </div>
+          ) : null}
+          <Pane label={t('heroLabel')}>
+            {fleet.resource.status === 'ready' ? (
+              fleet.resource.data.agents.length > 0 ? (
+                <DeskFigures fleet={fleet.resource.data} />
+              ) : (
+                <div className="ag-figs">
+                  <Hero fleet={fleet.resource.data} />
+                </div>
+              )
+            ) : (
+              <AppRead resource={fleet.resource} retry={fleet.reload} rows={1}>
+                {() => null}
+              </AppRead>
+            )}
+          </Pane>
+          {agents && agents.length > 0 ? (
+            <Pane
+              title={t('heroLabel')}
+              count={agents.length}
+              tools={<PanelLink onPress={() => onTab('Sessions')}>{t('sessionHistory')}</PanelLink>}
+              flush
+            >
+              <FleetDesk agents={agents} chosen={chosenAgent?.id ?? null} onChoose={setChosen} onChanged={fleet.reload} />
+            </Pane>
+          ) : null}
+          <PaneRow cols="minmax(0,1.6fr) minmax(0,1fr)" fill>
+            <Pane flush fill label={desk.t('catalogue')}>
+              {catalogue}
+            </Pane>
+            <Pane title={t('feedTitle')} tools={<PanelLink onPress={() => onTab('Activity')}>{t('allActivity')}</PanelLink>} flush fill>
+              <Feed log={log} reload={reload} agents={agents ?? []} />
+            </Pane>
+          </PaneRow>
+        </Workspace>
+        {sheets}
+      </>
+    );
   return (
     <>
       <Grid>
@@ -110,13 +216,7 @@ export function AgentsHome({
                 </AppRead>
               </div>
             )}
-            <HeroKeys
-              onNew={() => setSheet({ kind: 'new' })}
-              onConnect={() => setSheet({ kind: 'connect' })}
-              onCompare={() => setComparing(true)}
-              onPause={() => void pauseAll()}
-              resuming={resuming}
-            />
+            {keys}
             {pauseFailed ? <AppFailure result={pauseFailed} /> : null}
           </section>
         </Col>
@@ -132,14 +232,7 @@ export function AgentsHome({
           </Col>
         ) : null}
         <Col span={8} stack="col">
-          <AgentsCatalogue
-            log={log}
-            compareAsked={comparing}
-            onCompareClosed={() => setComparing(false)}
-            onSession={onSession}
-            onCoach={() => onTab('Coach')}
-            onChain={() => onTab('On-chain access')}
-          />
+          {catalogue}
         </Col>
         <Col span={4} stack="col">
           <YourAssistant onConnect={() => setSheet({ kind: 'connect' })} />
@@ -149,8 +242,7 @@ export function AgentsHome({
           <Templates onPick={(template) => setSheet({ kind: 'new', template })} />
         </Col>
       </Grid>
-      {sheet?.kind === 'new' ? <NewAgentSheet first={sheet.template} onClose={() => setSheet(null)} /> : null}
-      {sheet?.kind === 'connect' ? <ConnectSheet onClose={() => setSheet(null)} /> : null}
+      {sheets}
     </>
   );
 }
