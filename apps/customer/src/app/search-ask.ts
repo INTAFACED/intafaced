@@ -1,3 +1,4 @@
+import type { AskedLevel, AskedRisk, AskedTarget } from '../features/trade/screen/futures/asked-order';
 import { parseAmount } from '../shared/money';
 import {
   ABOVE,
@@ -37,13 +38,10 @@ export type { CoinWords } from './search-pieces';
 export type AskedAmount =
   { in: 'dollars'; amount: string } | { in: 'coins'; amount: string } | { in: 'either'; amount: string } | { in: 'share'; percent: number };
 export type AskedVenue = 'any' | 'futures' | 'spot';
-export type AskedLevel = { in: 'price'; price: string } | { in: 'percent'; percent: string };
-export type AskedTarget = AskedLevel | { in: 'r'; times: string };
-export type AskedRisk = { in: 'dollars'; amount: string } | { in: 'share'; percent: string };
 export type AskedStep =
   { do: 'close'; percent: number } | { do: 'stop'; at: 'entry' | string } | { do: 'target'; at: string } | { do: 'flip' };
 export type Awaited = 'stop' | 'target' | 'risk' | 'price' | 'leverage' | 'keep';
-export type AskedPart = 'risk' | 'stop' | 'target' | 'leverage';
+export type AskedPart = 'risk' | 'stop' | 'target' | 'leverage' | 'amount' | 'limit';
 
 interface Levels {
   risk?: AskedRisk;
@@ -96,9 +94,10 @@ const saidAs = (piece: Piece): string => {
   if (piece.is === 'percent') return `${piece.percent}%`;
   return `${piece.times}${piece.is === 'leverage' ? 'x' : 'r'}`;
 };
+const spanOf = ({ from, to }: Span): Span => ({ from, to });
 const lineOf = (ask: SearchAsk, unread: Unread, parts: ReadLine['parts'] = {}): ReadLine => ({
   ask: { ...ask, unread: unread.map(saidAs) },
-  unread: unread.map(({ from, to }) => ({ from, to })),
+  unread: unread.map(spanOf),
   parts,
 });
 
@@ -155,6 +154,7 @@ function readPlain(pieces: readonly Piece[]): ReadLine | null {
   let crosses: 'above' | 'below' | null = null;
   let side: 'buy' | 'sell' | null = null;
   let awaits: Awaited | undefined;
+  const parts: ReadLine['parts'] = {};
   const unread: Unread = [];
   const filler = FILLER[verb === 'buy' || verb === 'sell' ? 'trade' : verb];
   const trading = verb === 'buy' || verb === 'sell';
@@ -171,9 +171,10 @@ function readPlain(pieces: readonly Piece[]): ReadLine | null {
       if (share !== null && percent === null && amount === null && (trading || verb === 'close')) percent = share;
       else unread.push(piece);
     } else if (piece.is === 'number') {
-      if (amount === null && percent === null && (trading || priced))
+      if (amount === null && percent === null && (trading || priced)) {
         amount = { amount: piece.amount, unit: piece.dollars ? 'dollars' : null };
-      else unread.push(piece);
+        parts.amount = spanOf(piece);
+      } else unread.push(piece);
     } else if (piece.is !== 'word') {
       unread.push(piece);
     } else {
@@ -184,6 +185,7 @@ function readPlain(pieces: readonly Piece[]): ReadLine | null {
         if (next?.is === 'word' && next.text === 'at' && word === 'limit') continue;
         if (next?.is === 'number' && limit === null) {
           limit = next.amount;
+          parts.limit = spanOf(next);
           i++;
         } else if (!next) awaits = 'price';
         else unread.push(piece);
@@ -193,6 +195,7 @@ function readPlain(pieces: readonly Piece[]): ReadLine | null {
         const target = amount ?? (next?.is === 'number' ? 'next' : null);
         if (target === 'next' && next?.is === 'number') {
           amount = { amount: next.amount, unit };
+          parts.amount = spanOf(next);
           i++;
         } else if (amount && (amount.unit === null || amount.unit === unit)) amount = { ...amount, unit };
         else unread.push(piece);
@@ -229,6 +232,7 @@ function readPlain(pieces: readonly Piece[]): ReadLine | null {
           ...(awaits ? { awaits } : {}),
         },
         unread,
+        parts,
       );
     default:
       return verb satisfies never;
@@ -240,7 +244,7 @@ function wholeShare(percent: string): number | null {
   return Number.isInteger(share) && share >= 1 && share <= 100 ? share : null;
 }
 
-const REACHES = words('hits hit reaches reach at to gets touches trades crosses goes');
+const REACHES = words('hits hit reaches reach at to gets touches trades crosses goes breaks break clears');
 
 function readWait(pieces: readonly Piece[], acts: boolean): ReadLine | null {
   const from = pieces.findIndex((piece) => saysWord(piece, IF));
@@ -481,7 +485,8 @@ function readTrade(pieces: readonly Piece[]): ReadLine | null {
   if ([CANCEL, CLOSE, ALERT].some((set) => pieces.some((piece) => saysWord(piece, set)))) return null;
   const sideAt = pieces.findIndex((piece) => saysWord(piece, BUY) || saysWord(piece, SELL));
   const { levels, parts, rest, unread } = takeLevels(pieces, sideAt < 0 ? null : saysWord(pieces[sideAt], BUY));
-  const { awaits, ...said } = levels;
+  const { awaits: open, ...said } = levels;
+  const awaits = open === 'stop' || open === 'target' || open === 'risk' || open === 'leverage' ? (said[open] ? undefined : open) : open;
   if (!Object.keys(levels).length) return null;
   const guards =
     sideAt > 0 &&
@@ -501,13 +506,15 @@ function readTrade(pieces: readonly Piece[]): ReadLine | null {
   };
   const left = rest.filter((piece) => plain.unread.some((span) => span.from === piece.from));
   const settled = entryOf(ask);
+  const { amount: amountAt, limit: limitAt } = plain.parts;
+  const entered = settled.limit !== null && ask.limit === null ? amountAt : limitAt;
   if (sideAt < 0 && !followsPrices(settled)) return null;
   const twice = settled.risk && settled.amount ? rest.filter((piece) => saysAmount(piece, settled.amount)).slice(0, 1) : [];
   const spot = settled.venue === 'spot' ? rest.filter((piece) => saysWord(piece, words('spot'))) : [];
   return lineOf(
     settled,
     [...left, ...unread, ...twice, ...spot].sort((a, b) => a.from - b.from),
-    parts,
+    { ...parts, ...(settled.amount && amountAt ? { amount: amountAt } : {}), ...(entered ? { limit: entered } : {}) },
   );
 }
 

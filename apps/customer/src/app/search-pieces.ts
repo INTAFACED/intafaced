@@ -67,6 +67,9 @@ const ALSO_PLAIN_WORDS: ReadonlySet<string> = new Set(
   ].flatMap((set) => [...set]),
 );
 
+export const beginsAWord = (text: string): boolean =>
+  [...ALSO_PLAIN_WORDS, 'take profit'].some((word) => word.startsWith(text.toLowerCase()) && word !== text.toLowerCase());
+
 export const saysWord = (piece: Piece | undefined, set: ReadonlySet<string>): boolean => piece?.is === 'word' && set.has(piece.text);
 
 const NAME_WORDS_MOST = 3;
