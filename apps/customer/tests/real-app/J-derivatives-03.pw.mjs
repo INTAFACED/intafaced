@@ -16,6 +16,7 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
+import { confirmArm } from './venue-exits.mjs';
 
 // J-derivatives-03, in the running app: protect a position with take profits, stop losses, stops and a trailing stop, on
 // the person's own venue account (the launch money model: the venue holds the position and the margin, the ledger posts
@@ -122,7 +123,7 @@ async function openLong(page, size, extra = async () => {}) {
     await continueInWallet(page);
     await expect(approval).toHaveText(/Signed, up to/, { timeout: 15_000 });
   }
-  await sheet.getByRole('button', { name: 'Open long' }).click();
+  await sheet.getByRole('button', { name: /^Open long$|^Add to long$/ }).click();
   await continueInWallet(page);
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
   return sheet;
@@ -145,6 +146,7 @@ async function arm(page, dialog, kind, source, fields) {
   for (const [label, value] of fields) await dialog.getByRole('textbox', { name: label, exact: true }).fill(value);
   const sent = page.waitForResponse((r) => r.url().endsWith('/api/v1/venue/protections') && r.request().method() === 'POST');
   await dialog.getByRole('button', { name: 'Arm exit order' }).click();
+  await confirmArm(page);
   return sent;
 }
 
@@ -303,7 +305,7 @@ test(`${J} #4 attaches a take profit and a stop loss to an entry order: the entr
   await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
   const sheet = page.getByTestId('venue-review');
   await expect(sheet).toBeVisible();
-  await sheet.getByRole('button', { name: 'Open long', exact: true }).click();
+  await sheet.getByRole('button', { name: /^Open long$|^Add to long$/ }).click();
   await continueInWallet(page);
   // The entry opens on the venue, resting: nothing has filled, the position is as it was.
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Open on the venue.', { timeout: 15_000 });
@@ -747,7 +749,7 @@ test(`${J} #8 uses reduce-only and a linked take profit and stop loss: reduce-on
     await ticket.getByRole('checkbox', { name: 'Reduce-only' }).check();
     await ticket.getByRole('button', { name: 'Review short' }).click();
     const review = page.getByTestId('venue-review');
-    await review.getByRole('button', { name: 'Open short' }).click();
+    await review.getByRole('button', { name: /^Close long$|^Make long smaller$/ }).click();
     await continueInWallet(page);
     return review;
   };
@@ -798,7 +800,9 @@ test(`${J} #9 presses one-tap reverse: one reviewed close and open in the opposi
     if (r.request().method() === 'POST' && r.url().endsWith('/api/v1/venue/submit')) answers.push(await r.json().catch(() => null));
   });
   // Two presses in the same moment: one reverse.
-  await review.getByRole('button', { name: 'Sign the reverse' }).evaluate((b) => {
+  const signReverse = review.getByRole('button', { name: 'Sign the reverse' });
+  await expect(signReverse).toBeEnabled();
+  await signReverse.evaluate((b) => {
     b.click();
     b.click();
   });
@@ -863,7 +867,7 @@ async function openShort(page, size) {
   await ticket.getByRole('button', { name: 'Review short', exact: true }).click();
   const sheet = page.getByTestId('venue-review');
   await expect(sheet).toBeVisible();
-  await sheet.getByRole('button', { name: 'Open short', exact: true }).click();
+  await sheet.getByRole('button', { name: /^Open short$|^Add to short$/ }).click();
   await continueInWallet(page);
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
   await sheet.getByRole('button', { name: 'Back', exact: true }).click();

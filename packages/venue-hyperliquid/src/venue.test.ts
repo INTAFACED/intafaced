@@ -1691,11 +1691,11 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(() => mapOrderStatus('somethingNew')).toThrow();
   });
 
-  it('a self-trade cancel is named as one; any other cancel word leaves the reason unsaid (J-derivatives-04 #7)', () => {
+  it('a self-trade cancel and missing margin are named as such; any other cancel word leaves the reason unsaid (J-derivatives-04 #7)', () => {
     const order = { venueClientOrderId: '0x1', status: 'canceled', cancelReason: null };
     expect(mapOrderStatus('selfTradeCanceled')).toBe('canceled');
     expect(withCancelReason(order, 'selfTradeCanceled').cancelReason).toBe('self_trade');
-    expect(withCancelReason(order, 'marginCanceled')).toBe(order);
+    expect(withCancelReason(order, 'marginCanceled').cancelReason).toBe('margin');
     expect(withCancelReason(order, 'canceled')).toBe(order);
   });
 
@@ -4266,6 +4266,375 @@ describe('several orders in one signature (#13102): one signed `order` action, e
     fake.info.maxBuilderFee = () => 2;
     const venue = venueWith(fake);
     await refusedWith(venue.prepare(account, ownerSigner, together(ethBuy, ethBuy2)), 'builder_fee_not_approved');
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+});
+
+describe('an entry signed together with its take profit and stop loss: the venue holds the exits from the fill', () => {
+  const FEE = { builder: BUILDER, feeBps: a('0.5') };
+  const KEY = 'order:test-user:BTC-PERP:draft-1';
+  const entry = (extra: Partial<PlaceUserOrderIntent> = {}) =>
+    order({
+      symbol: 'BTC-PERP',
+      type: 'market',
+      timeInForce: 'IOC',
+      amount: a('0.02'),
+      price: a('65000'),
+      clientOrderKey: `${KEY}:entry`,
+      builderFee: FEE,
+      ...extra,
+    });
+  const exit = (role: 'stop_loss' | 'take_profit', trigger: string, worst: string, extra: Partial<PlaceUserOrderIntent> = {}) =>
+    entry({
+      side: 'sell',
+      price: a(worst),
+      reduceOnly: true,
+      clientOrderKey: `${KEY}:${role}`,
+      parentClientOrderKey: `${KEY}:entry`,
+      trigger: { role, source: 'mark', price: a(trigger) },
+      ...extra,
+    });
+  const stop = exit('stop_loss', '63000', '56700');
+  const target = exit('take_profit', '70000', '63000');
+  const group = (...orders: PlaceUserOrderIntent[]): VenueIntent => ({ kind: 'place_orders', actionKey: KEY, orders });
+  const cloid = (o: PlaceUserOrderIntent) => venueClientOrderId(HL_TESTNET_VENUE_ID, o.clientOrderKey);
+  const statuses = (...s: unknown[]) => ok({ type: 'order', data: { statuses: s } });
+  const filled = { filled: { totalSz: '0.02', avgPx: '64010', oid: 90 } };
+  const asked = (venueStatus: string) => (b: Record<string, unknown>) => {
+    const isEntry = b.oid === cloid(entry());
+    const role = b.oid === cloid(stop) ? 'Stop Market' : 'Take Profit Market';
+    return {
+      status: 'order',
+      order: {
+        status: isEntry ? venueStatus : 'open',
+        statusTimestamp: NOW,
+        order: {
+          coin: 'BTC',
+          side: isEntry ? 'B' : 'A',
+          limitPx: '65000',
+          sz: isEntry && venueStatus === 'filled' ? '0' : '0.02',
+          origSz: '0.02',
+          oid: isEntry ? 90 : 91,
+          cloid: b.oid,
+          tif: isEntry ? 'Gtc' : null,
+          orderType: isEntry ? 'Limit' : role,
+          reduceOnly: !isEntry,
+          ...(isEntry ? {} : { isTrigger: true, triggerPx: b.oid === cloid(stop) ? '63000' : '70000', triggerCondition: 'N/A' }),
+        },
+      },
+    };
+  };
+  const sent = async (answer: Answer, orders = [entry(), stop, target], venueStatus = 'filled') => {
+    const fake = fakeVenue();
+    fake.info.orderStatus = asked(venueStatus);
+    fake.exchange.push(answer);
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, agentSigner, group(...orders));
+    return { fake, venue, prepared, outcome: await venue.submit(prepared, await sign(agentKey, prepared)) };
+  };
+  const words = (outcome: VenueSubmitOutcome) =>
+    !outcome.definite
+      ? 'unknown'
+      : outcome.accepted
+        ? (outcome.legs ?? []).map((l) => (!l.definite ? 'unknown' : l.accepted ? 'taken' : l.refusal.code))
+        : outcome.refusal.code;
+
+  // Catches: exits signed in another order, size or grouping than Hyperliquid's own SDK signs, so the venue takes the entry and
+  // drops or never ties the stop; types see only strings, and the SDK's recorded vectors were for single orders.
+  it("signs byte for byte what the venue's own SDK signs for the same entry, stop and take profit, with and without our fee", async () => {
+    const { l1 } = JSON.parse(readFileSync(new URL('./fixtures/hl-python-sdk-signing-vectors.json', import.meta.url), 'utf8')) as {
+      l1: { test: string; action: MsgpackValue }[];
+    };
+    const [bare, withFee] = l1.filter((v) => v.test.includes('grouping normalTpsl')).map((v) => v.action);
+    expect(bare && withFee).toBeTruthy();
+    for (const [sdk, fee] of [
+      [bare, null],
+      [withFee, FEE],
+    ] as const) {
+      const fake = fakeVenue();
+      fake.info.orderStatus = asked('filled');
+      const venue = venueWith(fake);
+      const orders = [entry(), stop, target].map((o) => ({ ...o, builderFee: fee }));
+      const prepared = await venue.prepare(account, agentSigner, group(...orders));
+      expect((prepared.typedData as L1TypedData).message.connectionId).toBe(actionHash(sdk!, null, BigInt(prepared.nonce)));
+      fake.exchange.push(statuses(filled, 'waitingForTrigger', 'waitingForTrigger'));
+      await venue.submit(prepared, await sign(agentKey, prepared));
+      expect(fake.exchangeBodies).toHaveLength(1);
+      expect(JSON.stringify(fake.exchangeBodies[0]!.action)).toBe(JSON.stringify(sdk));
+    }
+  });
+
+  // Catches: the entry's client id missing from the prepared action, so an answer that never comes can't be read back and the
+  // screen offers the order again; the field is nullable, so types allow the loss.
+  it("names the entry's client id, so an unanswered action is read back by it", async () => {
+    const { prepared, outcome } = await sent('timeout');
+    expect(prepared.venueClientOrderId).toBe(cloid(entry()));
+    expect(words(outcome)).toBe('unknown');
+  });
+
+  // Catches: an exit the venue refused reported as taken, or an entry thrown away because its exit was refused: the trader believes
+  // a stop stands, or opens the position twice; every shape here is a well-typed outcome.
+  it('each answer leg by leg: taken, an exit refused beside a taken entry, a refused entry, one error for all, and no clear answer', async () => {
+    const cases: [Answer, ReturnType<typeof words>][] = [
+      [statuses(filled, 'waitingForTrigger', 'waitingForTrigger'), ['taken', 'taken', 'taken']],
+      [statuses(filled, { resting: { oid: 91 } }, { resting: { oid: 92 } }), ['taken', 'taken', 'taken']],
+      [statuses(filled, { error: 'Invalid TP/SL price.' }, 'waitingForTrigger'), ['taken', 'venue_rejected', 'taken']],
+      [statuses({ error: 'Insufficient margin to place order. asset=0' }), 'insufficient_balance'],
+      [statuses({ error: 'Insufficient margin to place order. asset=0' }, 'waitingForFill', 'waitingForFill'), 'insufficient_balance'],
+      [statuses({ error: 'Order could not immediately match against any resting orders. asset=0' }), 'venue_rejected'],
+      [err('Must deposit before performing actions.'), 'venue_rejected'],
+      [statuses(filled, 'waitingForTrigger'), 'unknown'],
+      [statuses(filled, 'waitingForTrigger', { surprise: 1 }), 'unknown'],
+      [statuses(filled, { error: 'Duplicate cloid: order already exists' }, 'waitingForTrigger'), 'unknown'],
+      [{ status: 502, body: 'bad gateway' }, 'unknown'],
+      ['timeout', 'unknown'],
+    ];
+    for (const [answer, expected] of cases) expect(words((await sent(answer)).outcome), JSON.stringify(answer)).toEqual(expected);
+  });
+
+  // Catches: an exit behind a resting entry read as a live stop, so the desk says "protected" for a position nothing closes; the
+  // venue reports both as open, and only the entry's own answer tells them apart.
+  it('an exit behind an entry that rests waits for it; behind an entry that filled it stands now', async () => {
+    const legOf = (outcome: VenueSubmitOutcome, i: number) => {
+      const leg = outcome.definite && outcome.accepted ? outcome.legs?.[i] : undefined;
+      return leg?.definite && leg.accepted ? leg.order : null;
+    };
+    const limit = entry({ type: 'limit', timeInForce: 'GTC', price: a('60000') });
+    const rests = await sent(statuses({ resting: { oid: 90 } }, 'waitingForFill'), [limit, stop], 'open');
+    expect(legOf(rests.outcome, 1)).toMatchObject({ status: 'open', waitsForEntry: true, parentClientOrderId: cloid(limit) });
+    const now = await sent(statuses(filled, 'waitingForTrigger'), [entry(), stop]);
+    expect(legOf(now.outcome, 1)?.trigger?.state).toBe('waiting');
+    expect(legOf(now.outcome, 1)?.waitsForEntry).toBeUndefined();
+  });
+
+  // Catches: the open-orders read calling an untriggered child a live stop on every screen opened after the order; the venue lists
+  // the child twice and only the entry's `children` says it waits.
+  it("the open orders read marks an exit listed under a resting entry's children, and only that one", async () => {
+    const fake = fakeVenue();
+    const line = (oid: number, extra: Record<string, unknown>) => ({
+      coin: 'BTC',
+      side: 'A',
+      limitPx: '56700',
+      sz: '0.02',
+      origSz: '0.02',
+      oid,
+      timestamp: NOW,
+      triggerCondition: 'Price below 63000',
+      isTrigger: true,
+      triggerPx: '63000',
+      isPositionTpsl: false,
+      reduceOnly: true,
+      orderType: 'Stop Market',
+      tif: null,
+      cloid: `0x${String(oid).padStart(32, '0')}`,
+      children: [],
+      ...extra,
+    });
+    const child = line(91, {});
+    const parent = line(90, {
+      side: 'B',
+      limitPx: '60000',
+      triggerCondition: 'N/A',
+      isTrigger: false,
+      triggerPx: '0.0',
+      reduceOnly: false,
+      orderType: 'Limit',
+      tif: 'Gtc',
+      cloid: cloid(entry()).toUpperCase().replace('0X', '0x'),
+      children: [child],
+    });
+    fake.info.frontendOpenOrders = () => [parent, child, line(92, {})];
+    const { value } = await venueWith(fake).openOrders(account);
+    expect(value.map((o) => [o.venueOrderId, o.waitsForEntry ?? false, o.parentClientOrderId ?? null])).toEqual([
+      ['90', false, null],
+      ['91', true, cloid(entry())],
+      ['92', false, null],
+    ]);
+  });
+
+  // Catches: a group that could open or close something the review never showed: an exit for another market, side, size or entry,
+  // two stops, exits on a closing order, or an exit that isn't reduce-only; each is a well-typed order.
+  it('refuses, before anything is signed, a group whose exits are not exactly the exits of its entry', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const wrong: PlaceUserOrderIntent[][] = [
+      [entry({ reduceOnly: true }), stop],
+      [stop, entry()],
+      [entry(), { ...stop, parentClientOrderKey: null }],
+      [entry(), { ...stop, parentClientOrderKey: 'order:test-user:BTC-PERP:draft-2:entry' }],
+      [entry(), { ...stop, symbol: 'ETH-PERP', price: a('1500'), trigger: { role: 'stop_loss', source: 'mark', price: a('1700') } }],
+      [entry(), { ...stop, side: 'buy' }],
+      [entry(), { ...stop, amount: a('0.01') }],
+      [entry(), { ...stop, reduceOnly: false }],
+      [entry(), stop, exit('stop_loss', '62000', '55800', { clientOrderKey: `${KEY}:stop_loss_2` })],
+      [entry(), stop, entry({ clientOrderKey: `${KEY}:entry_2` })],
+    ];
+    for (const orders of wrong) await refusedWith(venue.prepare(account, agentSigner, group(...orders)), 'not_offered');
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+});
+
+describe('an entry that waits for its price: the venue holds the trigger and opens the position when the mark reaches it', () => {
+  const FEE = { builder: BUILDER, feeBps: a('0.5') };
+  const breakout = (extra: Partial<PlaceUserOrderIntent> = {}) =>
+    order({
+      symbol: 'BTC-PERP',
+      type: 'market',
+      timeInForce: 'IOC',
+      amount: a('0.02'),
+      price: a('67980'),
+      trigger: { role: 'stop_loss', source: 'mark', price: a('66000') },
+      clientOrderKey: 'order:test-user:BTC-PERP:breakout',
+      ...extra,
+    });
+  const touch = breakout({
+    side: 'sell',
+    type: 'limit',
+    timeInForce: 'GTC',
+    price: a('70000'),
+    trigger: { role: 'take_profit', source: 'mark', price: a('70000') },
+    clientOrderKey: 'order:test-user:BTC-PERP:touch',
+  });
+  const cloid = venueClientOrderId(HL_TESTNET_VENUE_ID, breakout().clientOrderKey);
+  const record = (extra: Record<string, unknown> = {}) => ({
+    coin: 'BTC',
+    side: 'B',
+    limitPx: '67980',
+    sz: '0.02',
+    origSz: '0.02',
+    oid: 90,
+    cloid,
+    tif: null,
+    timestamp: NOW,
+    orderType: 'Stop Market',
+    reduceOnly: false,
+    isTrigger: true,
+    triggerPx: '66000',
+    triggerCondition: 'Price above 66000',
+    children: [],
+    ...extra,
+  });
+  const waiting = () => ({ status: 'order', order: { status: 'open', statusTimestamp: NOW, order: record() } });
+  const sent = async (answer: Answer) => {
+    const fake = fakeVenue();
+    fake.info.orderStatus = waiting;
+    fake.exchange.push(answer);
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, agentSigner, breakout({ builderFee: FEE }));
+    return { fake, venue, prepared, outcome: await venue.submit(prepared, await sign(agentKey, prepared)) };
+  };
+
+  // Catches: a breakout signed as a touch (sl and tp swapped) or as reduce-only, so it fires at once or never opens anything; both
+  // are well-typed orders the venue takes.
+  it("signs byte for byte what the venue's own SDK signs, for the trading session, with and without our fee", async () => {
+    const { l1 } = JSON.parse(readFileSync(new URL('./fixtures/hl-python-sdk-signing-vectors.json', import.meta.url), 'utf8')) as {
+      l1: { test: string; action: MsgpackValue }[];
+    };
+    const sdk = l1.filter((v) => v.test.includes('an entry waiting for its price')).map((v) => v.action);
+    const intents = [breakout(), breakout({ builderFee: FEE }), touch];
+    expect(sdk).toHaveLength(intents.length);
+    for (const [i, intent] of intents.entries()) {
+      const fake = fakeVenue();
+      const venue = venueWith(fake);
+      const prepared = await venue.prepare(account, agentSigner, intent);
+      expect((prepared.typedData as L1TypedData).message.connectionId).toBe(actionHash(sdk[i]!, null, BigInt(prepared.nonce)));
+      fake.exchange.push(orderStatus('waitingForTrigger'));
+      await venue.submit(prepared, await sign(agentKey, prepared));
+      expect(fake.exchangeBodies.map((b) => JSON.stringify(b.action))).toEqual([JSON.stringify(sdk[i])]);
+    }
+  });
+
+  // Catches: an answer that never came, or a repeated one, read as a refusal, so the trader places the breakout a second time and
+  // both fire; each is a well-typed outcome.
+  it('says taken, refused or unknown for each answer, and an unknown one is read back by its id as the entry still waiting', async () => {
+    const cases: [Answer, string][] = [
+      [orderStatus('waitingForTrigger'), 'taken'],
+      [orderStatus({ resting: { oid: 90 } }), 'taken'],
+      [orderStatus({ error: 'Invalid TP/SL price. asset=0' }), 'venue_rejected'],
+      [orderStatus({ error: 'Insufficient margin to place order. asset=0' }), 'insufficient_balance'],
+      [orderStatus({ error: 'Duplicate cloid: order already exists' }), 'unknown'],
+      [{ status: 502, body: 'bad gateway' }, 'unknown'],
+      ['timeout', 'unknown'],
+    ];
+    for (const [answer, expected] of cases) {
+      const { outcome } = await sent(answer);
+      const word = !outcome.definite ? 'unknown' : outcome.accepted ? 'taken' : outcome.refusal.code;
+      expect(word, JSON.stringify(answer)).toBe(expected);
+    }
+    const lost = await sent('timeout');
+    const { value } = await lost.venue.orderByClientId(account, lost.prepared.venueClientOrderId!);
+    expect(value).toMatchObject({ status: 'open', reduceOnly: false, origin: 'user', locked: a('0'), trigger: { state: 'waiting' } });
+    expect(lost.fake.exchangeBodies).toHaveLength(1);
+  });
+
+  // Catches: the review showing today's book for a fill that comes later, or the margin as locked now; both are plausible amounts.
+  it('previews the whole order at its worst price, says nothing is locked until it fires, and reads no book', async () => {
+    const fake = fakeVenue();
+    fake.info.userFees = () => ({
+      userCrossRate: '0.00045',
+      userAddRate: '0.00015',
+      userSpotCrossRate: '0.0007',
+      userSpotAddRate: '0.0004',
+    });
+    const { value } = await venueWith(fake).preview(account, breakout({ builderFee: FEE }));
+    expect(value).toMatchObject({
+      role: 'taker',
+      lock: { asset: 'USDC-PERP', amount: a('135.96') },
+      venueFee: { known: true, value: { amount: a('0.61182') } },
+      builderFee: { known: true, value: { amount: a('0.06798') } },
+      atTrigger: { holds: { known: false } },
+      refusal: null,
+    });
+    expect(fake.infoTypes).not.toContain('l2Book');
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+
+  // Catches: an entry the venue ended for missing margin or an empty book shown only as "canceled", so a trader believes the
+  // breakout was never reached; the status word is the only difference between them.
+  it('says why a fired entry ended: missing margin with what filled, or no order within its worst price', async () => {
+    const ended = async (status: string, extra: Record<string, unknown> = {}) => {
+      const fake = fakeVenue();
+      fake.info.historicalOrders = () => [
+        {
+          order: record({ isTrigger: false, triggerPx: '0.0', triggerCondition: 'Triggered', ...extra }),
+          status,
+          statusTimestamp: NOW + 2,
+        },
+        { order: record(), status: 'triggered', statusTimestamp: NOW + 1 },
+        { order: record(), status: 'open', statusTimestamp: NOW },
+      ];
+      return (await venueWith(fake).orderHistory(account)).value[0]!.order;
+    };
+    expect(await ended('marginCanceled', { sz: '0.015' })).toMatchObject({
+      status: 'canceled',
+      cancelReason: 'margin',
+      filled: a('0.005'),
+      trigger: { price: a('66000'), state: 'triggered' },
+    });
+    expect(await ended('perpMarginRejected')).toMatchObject({
+      status: 'rejected',
+      cancelReason: 'margin',
+      trigger: { state: 'failed', failure: 'the account did not have enough free margin when the trigger was reached' },
+    });
+    expect((await ended('marketOrderNoLiquidityRejected')).trigger).toMatchObject({
+      state: 'failed',
+      failure: 'the book held no order within the worst price when the trigger was reached',
+    });
+  });
+
+  // Catches: an entry sent with a worst price its own trigger already passed, or on spot, where the venue takes no trigger; the
+  // fields are all valid on their own.
+  it('refuses, before anything is signed, an entry the venue could only fill wrongly or not at all', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const wrong = [
+      breakout({ price: a('65900') }),
+      breakout({ timeInForce: 'GTC' }),
+      { ...touch, timeInForce: 'IOC' as const },
+      breakout({ parentClientOrderKey: 'order:test-user:BTC-PERP:entry' }),
+      breakout({ symbol: 'PURR-USDC', amount: a('10'), price: a('0.3'), trigger: { role: 'stop_loss', source: 'mark', price: a('0.2') } }),
+    ];
+    for (const intent of wrong) await refusedWith(venue.prepare(account, agentSigner, intent), 'not_offered');
     expect(fake.exchangeBodies).toHaveLength(0);
   });
 });
