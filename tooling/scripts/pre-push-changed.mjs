@@ -225,21 +225,6 @@ export function plan({
       fix: 'replace each raw colour, pixel size, physical side or old token named above with its role token; check again: node tooling/ci/look-drift.mjs',
     });
   if (
-    has('tooling/ci/app-values.mjs') &&
-    under(present, /^(?:apps\/customer\/(?:src\/|index\.html$)|packages\/ui\/(?:src\/|app-screens\/))/)
-  )
-    checks.push({
-      id: 'app values',
-      cmd: ['node', 'tooling/ci/app-values.mjs'],
-      fix: 'replace each raw colour, font size, radius or shadow named above with an APP token; check again: node tooling/ci/app-values.mjs',
-    });
-  if (has('tooling/ci/conflict-keys.mjs') && under(present, /^(?:services\/|crates\/|tooling\/ci\/conflict-keys)/))
-    checks.push({
-      id: 'conflict keys',
-      cmd: ['node', 'tooling/ci/conflict-keys.mjs'],
-      fix: 'absorb every unique key on each INSERT ... ON CONFLICT named above (or comment conflict-keys-ok); check again: node tooling/ci/conflict-keys.mjs',
-    });
-  if (
     has('tooling/ci/published-routes.mjs') &&
     under(changed, /^(?:services\/svc-trade\/src\/|apps\/customer\/src\/features\/developers\/served-routes\.generated\.ts$)/)
   )

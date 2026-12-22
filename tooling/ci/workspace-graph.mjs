@@ -476,7 +476,7 @@ export function affectedToolingTests(changedFiles, root = ROOT, { maxTargeted = 
     for (const changed of toolingChanges) {
       if (isGatesEntry(f)) continue;
       if (changed.endsWith('.md')) {
-        if (f === 'tooling/ci/closure-reuse.mjs' || f === 'tooling/ci/workspace-graph.mjs') continue;
+        if (f === 'tooling/ci/workspace-graph.mjs') continue;
         const parentDir = posix.dirname(changed);
         if (allTestsSet.has(f)) {
           if (txt.includes(changed) || (parentDir.includes('/') && txt.includes(parentDir))) addEdge(changed, f);

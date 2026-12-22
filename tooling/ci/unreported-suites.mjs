@@ -8,8 +8,7 @@
 export const PRIVATE_PROBE = [];
 
 /**
- * Files whose skip guard DOES call a shared probe — so `skip-honesty-scan` is
- * satisfied — but whose probe does not write to the infra journal. They cannot
+ * Files whose skip guard DOES call a shared probe but whose probe does not write to the infra journal. They cannot
  * skip dishonestly, yet the verdict still cannot count them, so "COMPLETE" would
  * be a claim about suites nobody measured.
  *

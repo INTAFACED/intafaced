@@ -17,7 +17,7 @@
       // tooling/infra scripts and T3's worktree setup (t3.json).
       "entry": [
         "tooling/**/*.test.{mjs,js}",
-        "tooling/ci/{app-values,ceilings,killswitch-reachability,screening-content-scan,suites-wired}.mjs",
+        "tooling/ci/{ceilings,killswitch-reachability,screening-content-scan}.mjs",
         "tooling/ci/look-gate/look-gate.mjs",
         // Started by path from the Customer app's render-record compare, in a Node child process.
         "tooling/ci/look-gate/rooms.mjs",

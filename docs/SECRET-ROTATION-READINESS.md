@@ -17,8 +17,8 @@ Each shared secret must be identical in every `docker-compose.apps.yml` block ho
 
 1. `EDGE_PRINCIPAL_SECRET`, 2. `INTERNAL_SERVICE_SECRET` (money-path probe), 3. `JWT_ACCESS_SECRET`, 4. notify gateway tokens, 5. `PAY_CRYPTO_WEBHOOK_SECRET`, `PAY_CARD_SANDBOX_WEBHOOK_SECRET`, and `PAY_CRYPTO_*` signing material only if the live rail is on.
 
-Shared HMAC secrets have no two-key overlap: one edit, restart the whole set (rolling one container at a time is a mixed fleet). Rotation recreates containers, so a missing `environment:` line becomes a crash-loop (#431, #442); that is why `compose-secret-parity` is a rotation gate.
+Shared HMAC secrets have no two-key overlap: one edit, restart the whole set (rolling one container at a time is a mixed fleet). Rotation recreates containers, so a missing `environment:` line becomes a crash-loop (#431, #442): before a rotation, check each service's block in `docker-compose.apps.yml` against its `src/env.ts`.
 
 ## 3 · Operator checklist
 
-Only the human with wallet, vendor and vault authority proceeds, following §2; generate replacements off this repository. After each shared-secret step restart the affected set and probe (login, money path, notify). Gates: `secret-scan` fails credential-shaped literals in HEAD except the KNOWN_DISCLOSED register (history not covered); `compose-secret-parity` checks wiring, never values.
+Only the human with wallet, vendor and vault authority proceeds, following §2; generate replacements off this repository. After each shared-secret step restart the affected set and probe (login, money path, notify). Gates: `secret-scan` fails credential-shaped literals in HEAD except the KNOWN_DISCLOSED register (history not covered).

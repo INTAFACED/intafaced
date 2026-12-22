@@ -1715,7 +1715,7 @@ services:
       # no default, so without this line the process dies at import with
       # `EnvError: INTERNAL_SERVICE_SECRET: Required` and the container is never
       # created at all. The svc-academy block below records why that failure is
-      # SILENT rather than loud, and why compose-secret-parity exists.
+      # SILENT rather than loud.
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-market
       # 4018: every port from 4000 to 4017 is already claimed above.
@@ -2028,8 +2028,7 @@ services:
       # 2026-08-03; #447 had branched before that, and its merge dropped it
       # again at 17:05 — 26 minutes of fix, undone by a PR about the admin
       # console that never mentioned academy. Nobody noticed, for the reason
-      # above. compose-secret-parity is what noticed; it lands in the same
-      # commit as this line, on purpose.
+      # above.
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-academy
       # 4016: every port from 4000 to 4015 is already claimed above.

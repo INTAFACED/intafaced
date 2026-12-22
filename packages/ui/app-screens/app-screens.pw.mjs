@@ -82,7 +82,7 @@ test.describe('Home on a phone', () => {
     await page.goto('/#/home');
     expect(await limeKeys(page), 'one lime key on Home').toBe(1);
     // Catches: the hero's unit drawn at the balance's 32px instead of the drawing's 17px head size, so Fees' USDC ran into
-    // the line under it; app-values.mjs judges that a size is a token, not which token.
+    // the line under it.
     const unit = page.locator('[data-hero] .app-hero__cur').first();
     await expect(unit).toHaveText('USDC');
     expect(await unit.evaluate((node) => getComputedStyle(node).fontSize), "the hero's unit is the head size").toBe('17px');
@@ -155,8 +155,8 @@ test.describe('Home on a laptop', () => {
 
 test.describe('The tools family on a phone and a laptop', () => {
   // Catches: the uptime strip squeezing 90 bars onto a phone or dropping days a reader counts, a whole-app state with no
-  // key or two, and the laptop grid stacking its two columns; app-values.mjs judges values, not layout, and no other
-  // test draws these parts.
+  // key or two, and the laptop grid stacking its two columns; no other test draws these
+  // parts.
   test('Status keeps 90 days for a reader and shows 60 on a phone; Not found offers one key; the laptop sets two columns', async ({
     browser,
   }) => {
