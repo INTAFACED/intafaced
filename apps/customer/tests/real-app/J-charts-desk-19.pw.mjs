@@ -14,6 +14,8 @@ import { twoPerson } from '../../../../tooling/scripts/local-test-gates.mjs';
 // #2 and #3 change one market's chart feed (IFC/USDT, the market the fewest journeys chart). Each starts from, and in a
 // `finally` puts the market back on, its primary source and `on`, through svc-trade's own two-person door, so no other
 // journey's chart reads a changed feed for longer than the step runs.
+//
+// #1 and #4 are off the journey list; their texts wait in git (project-state decision PR #5344).
 const J = 'J-charts-desk-19';
 const RUN = Date.now().toString(36);
 const SYMBOL = 'IFC/USDT';

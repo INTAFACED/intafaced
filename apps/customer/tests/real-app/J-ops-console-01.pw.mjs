@@ -10,6 +10,7 @@ import { staffSignIn } from './staff.mjs';
 
 // J-ops-console-01: a founder signs in to the console and sees how every module is doing.
 // Steps covered here: #1 (sign in as a founder) and #5 (the same eight sections on each desk).
+// #8 and #10 are off the journey list; their texts wait in git (project-state decision PR #5344).
 const SECTIONS = ['overview', 'items', 'failures', 'limits', 'halt', 'approvals', 'audit', 'exports'];
 const DESKS = [
   { path: '/bank-ops', title: 'Bank operations' },

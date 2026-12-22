@@ -673,6 +673,36 @@
     ]
   },
   {
+    "id": "J-agents-15",
+    "title": "Find out why an agent action failed for a customer",
+    "module": "agents",
+    "persona": "operator:support",
+    "tier": "core",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": ["AG-audit-01"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["AG-audit-01"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["AG-audit-01"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["AG-audit-02"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["AG-audit-02"], "noSlice": false, "money": false }
+    ]
+  },
+  {
+    "id": "J-agents-16",
+    "title": "Get alerted when agents fail, refuse or cost too much",
+    "module": "agents",
+    "persona": "operator:risk",
+    "tier": "advanced",
+    "order": 3,
+    "steps": [
+      { "n": 1, "slices": ["AG-analytics-02"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["AG-analytics-02"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["AG-analytics-02"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["AG-guardrails-02"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["AG-guardrails-02"], "noSlice": false, "money": false }
+    ]
+  },
+  {
     "id": "J-agents-17",
     "title": "Ask the AI Coach inside a lesson",
     "module": "agents",
@@ -716,6 +746,20 @@
       { "n": 3, "slices": ["RC-agents-01"], "noSlice": false, "money": false },
       { "n": 4, "slices": ["AG-approvals-01"], "noSlice": false, "money": true },
       { "n": 5, "slices": ["RC-agents-01"], "noSlice": false, "money": false }
+    ]
+  },
+  {
+    "id": "J-agents-20",
+    "title": "Change the model routing table with an audit",
+    "module": "agents",
+    "persona": "operator:founder",
+    "tier": "advanced",
+    "order": 3,
+    "steps": [
+      { "n": 1, "slices": ["AG-usage-02"], "noSlice": false, "money": false },
+      { "n": 2, "slices": [], "noSlice": true, "money": false },
+      { "n": 3, "slices": [], "noSlice": true, "money": true },
+      { "n": 4, "slices": ["RC-agents-05"], "noSlice": false, "money": true }
     ]
   },
   {
@@ -2532,6 +2576,9 @@
     "order": 2,
     "steps": [
       { "n": 1, "slices": ["C-ops-01"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["C-embed-feed-ops-03"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["C-ops-01"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["C-ops-01"], "noSlice": false, "money": false },
       { "n": 5, "slices": ["C-ops-04"], "noSlice": false, "money": false },
       { "n": 6, "slices": ["C-ops-04", "C-alerts-scan-03"], "noSlice": false, "money": false }
     ]
@@ -4699,10 +4746,18 @@
     "tier": "core",
     "order": 2,
     "steps": [
+      { "n": 1, "slices": ["D-developer-compliance-01"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["D-developer-compliance-01"], "noSlice": false, "money": false },
       { "n": 3, "slices": ["D-developer-compliance-01"], "noSlice": false, "deferred": true, "money": false },
+      { "n": 4, "slices": ["D-launch-listing-02"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["D-launch-listing-02"], "noSlice": false, "money": false },
+      { "n": 6, "slices": ["D-launch-listing-02"], "noSlice": false, "money": false },
+      { "n": 7, "slices": ["D-launch-listing-01"], "noSlice": false, "money": false },
       { "n": 8, "slices": ["D-launch-listing-07"], "noSlice": false, "money": true },
+      { "n": 9, "slices": ["D-liquidity-07"], "noSlice": false, "money": false },
       { "n": 10, "slices": ["D-developer-compliance-03"], "noSlice": false, "money": false },
-      { "n": 11, "slices": ["RC-dex-protocol-14"], "noSlice": false, "deferred": true, "money": false }
+      { "n": 11, "slices": ["RC-dex-protocol-14"], "noSlice": false, "deferred": true, "money": false },
+      { "n": 12, "slices": ["D-developer-compliance-02"], "noSlice": false, "money": false }
     ]
   },
   {
@@ -6214,6 +6269,22 @@
     ]
   },
   {
+    "id": "J-more-catalogue-10",
+    "title": "Set governance rules and roles",
+    "module": "more-catalogue",
+    "persona": "operator:founder",
+    "tier": "advanced",
+    "order": 3,
+    "steps": [
+      { "n": 1, "slices": ["MC-token-02"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["MC-token-02"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["MC-token-02"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["MC-token-02"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["MC-token-02"], "noSlice": false, "money": false },
+      { "n": 6, "slices": ["MC-token-02"], "noSlice": false, "money": false }
+    ]
+  },
+  {
     "id": "J-more-catalogue-11",
     "title": "Browse a token launch and read its terms",
     "module": "more-catalogue",
@@ -6268,10 +6339,14 @@
     "tier": "core",
     "order": 2,
     "steps": [
+      { "n": 1, "slices": ["MC-launch-01"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["MC-launch-01"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["MC-launch-01"], "noSlice": false, "money": false },
       { "n": 4, "slices": ["MC-launch-03"], "noSlice": false, "money": true },
       { "n": 5, "slices": ["RC-more-catalogue-22"], "noSlice": false, "money": false },
       { "n": 6, "slices": ["RC-more-catalogue-23"], "noSlice": false, "money": false },
-      { "n": 7, "slices": ["RC-more-catalogue-24"], "noSlice": false, "deferred": true, "money": false }
+      { "n": 7, "slices": ["RC-more-catalogue-24"], "noSlice": false, "deferred": true, "money": false },
+      { "n": 8, "slices": ["MC-launch-01"], "noSlice": false, "money": false }
     ]
   },
   {
@@ -6773,6 +6848,7 @@
       { "n": 7, "slices": ["OPS-alerts-03"], "noSlice": false, "money": false },
       { "n": 8, "slices": ["OPS-alerts-03"], "noSlice": false, "money": false },
       { "n": 9, "slices": ["OPS-oncall-01"], "noSlice": false, "money": false },
+      { "n": 10, "slices": ["OPS-oncall-02"], "noSlice": false, "money": false },
       { "n": 11, "slices": ["OPS-service-health-02"], "noSlice": false, "money": false }
     ]
   },
@@ -6853,6 +6929,7 @@
     "tier": "advanced",
     "order": 3,
     "steps": [
+      { "n": 1, "slices": ["RC-ops-console-06"], "noSlice": false, "money": true },
       { "n": 2, "slices": ["RC-ops-console-06"], "noSlice": false, "money": false },
       { "n": 3, "slices": ["RC-ops-console-14"], "noSlice": false, "money": false },
       {
