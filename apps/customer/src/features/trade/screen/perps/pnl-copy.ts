@@ -25,13 +25,15 @@ export const pnlCopy = defineCopy('trade.perps.pnl', {
     'In {asset}, from your fills in this time: realised, less the venue’s fee and ours, with funding paid or received. A trade counts when it closes, and as won when it made money after fees. Open positions and sub-accounts aren’t counted.',
   'Month sum days': '{up} up, {down} down',
   'Month sum unknown': { one: '{count} day not known', other: '{count} days not known' },
+  'Month sum funding': 'Funding {amount}',
+  'Month sum net': 'Net',
   'Month before': 'The month before',
   'Month after': 'The month after',
   'Calendar caption': 'Daily results, {month}',
   'Calendar note':
     'A day ends at 00:00 UTC. Each result is in {asset}: what your fills made or lost, less their fees. Funding, open positions and sub-accounts aren’t counted. A dashed day isn’t known: the venue’s history doesn’t cover it.',
   'Calendar note funding':
-    'A day ends at 00:00 UTC. Each result is in {asset}: what your fills made or lost, less their fees, with funding paid or received. Open positions and sub-accounts aren’t counted. A dashed day isn’t known: the venue’s history doesn’t cover it.',
+    'A day ends at 00:00 UTC. Each result is in {asset}: what your fills made or lost, less their fees. Funding paid or received is in the month’s net, not in its days. Open positions and sub-accounts aren’t counted. A dashed day isn’t known: the venue’s history doesn’t cover it.',
   'Calendar no asset': 'Markets here settle in different assets, so there is no single daily result to show.',
   'Day name': '{date}: {words}',
   'Day none': 'no trades',

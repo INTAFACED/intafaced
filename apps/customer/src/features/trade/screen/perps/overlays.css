@@ -1306,7 +1306,10 @@
   min-block-size: 0;
   margin-block-end: 1rem;
 }
-.pd :is([data-testid='perps-settings-display'], [data-testid='perps-shortcuts']) .lo-row-label > .lo-order-sublabel {
+.pd
+  :is([data-testid='perps-settings-display'], [data-testid='perps-settings-social-privacy'], [data-testid='perps-shortcuts'])
+  .lo-row-label
+  > .lo-order-sublabel {
   margin-block-start: 0.1875rem;
   color: var(--lo-muted);
   font-size: var(--lit-type-readout-size);
