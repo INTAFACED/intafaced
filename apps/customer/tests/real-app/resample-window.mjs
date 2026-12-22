@@ -4,10 +4,9 @@
 /**
  * How far back #3's window reaches, in minutes: into the TEST chart history the stack was seeded with, not only into the
  * minutes this shard's market maker has traded. The history (`local-test-market.mjs history`: 210 bars of 15 minutes, two
- * TEST trades each, 7.5 minutes apart, so each its own 1m bar) ends when the stack was seeded, and a shard may start from
- * a snapshot seeded up to MAX_AGE_HOURS earlier (`local-test-snapshot.mjs`). A 60-minute window then held none of it,
- * only the dozen live minutes since the file began, as the files before it hold the market still: run 45320068609
- * (24 Nov 2026, a snapshot seeded 47 minutes before the build) found 2 round trips there for 12 minutes, twice. 600
+ * TEST trades each, 7.5 minutes apart, so each its own 1m bar) ends when the stack was seeded, and the files before this
+ * one may take an hour. A 60-minute window then held none of it, only the dozen live minutes since the file began, as
+ * those files hold the market still. 600
  * minutes keeps over 50 history bars in the window for the oldest stack a shard can run on, and stays inside the 720
  * one-minute bars svc-quant's history read reaches back (`HISTORY_BARS_BACK`), with two hours to spare for the steps
  * between choosing the window and running the backtest (a window past it is refused, `quant.backtest_history_range`).

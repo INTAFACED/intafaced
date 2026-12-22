@@ -25,7 +25,6 @@ import {
   type RateLimitConfig,
 } from './hardening.js';
 import { KillSwitchState, resolvedPathname } from './kill-switch.js';
-import { adapterRead, registerAdapterStatusRoute } from './adapter-status-door.js';
 import { httpMatchingApprovalRead, httpMatchingControl, httpMatchingHealthRead, registerMatchingOperatorRoutes } from './matching-proxy.js';
 import { readMatchingUrl, registerMatchingVenueHaltGuard } from './matching-venue-halt.js';
 import { markAuthOutcome, registerMetrics } from './metrics.js';
@@ -214,23 +213,6 @@ registerRateLimitsDoor(app, {
   buckets: keyBuckets,
   costs: routeCosts,
   edgeLimit: rateLimit.enabled ? { max: rateLimit.max, windowMs: rateLimit.windowMs } : null,
-});
-
-registerAdapterStatusRoute(app, {
-  tokens: tokenConfig,
-  sessionLive,
-  sbe: adapterRead(
-    env.WS_STATUS_URL,
-    env.WS_STATUS_READ_SECRET,
-    {
-      service: 'svc-ws',
-      code: 'ws_status_unconfigured',
-      urlKey: 'WS_STATUS_URL',
-      secretKey: 'WS_STATUS_READ_SECRET',
-    },
-    env.UPSTREAM_TIMEOUT_MS,
-    edgeS2s,
-  ),
 });
 
 registerWidgetRampRoute(app);

@@ -51,7 +51,6 @@ impl Slice {
 }
 
 pub const TRADE_ONLY: &[&str] = &["svc-trade"];
-pub const BASKET_CHILD_CALLERS: &[&str] = &["svc-trade", "svc-execution"];
 pub const VENUE_CALLERS: &[&str] = &["svc-trade", "svc-edge"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,14 +142,14 @@ const fn proof(param: &'static str, action: &'static str, what: &'static str) ->
 
 use Slice::{Book, Liquidity, Operator, Rulebook, Serve, Spreads, Triggers, Venue};
 
-pub const ROUTES: [Route; 46] = [
+pub const ROUTES: [Route; 45] = [
     open("/metrics", Input::None, Serve),
     open("/health", Input::None, Serve),
     open("/ready", Input::None, Serve),
     route(
         "POST",
         "/markets/:marketId/orders",
-        Guard::Service(BASKET_CHILD_CALLERS),
+        Guard::Service(TRADE_ONLY),
         Input::Body(
             "submit",
             Some(ProofRule {
@@ -186,14 +185,14 @@ pub const ROUTES: [Route; 46] = [
     route(
         "POST",
         "/markets/:marketId/mark",
-        Guard::Service(BASKET_CHILD_CALLERS),
+        Guard::Service(TRADE_ONLY),
         Input::Body("mark", None),
         Triggers,
     ),
     route(
         "DELETE",
         "/markets/:marketId/orders/:orderId",
-        Guard::Service(BASKET_CHILD_CALLERS),
+        Guard::Service(TRADE_ONLY),
         Input::None,
         Book,
     ),
@@ -217,7 +216,7 @@ pub const ROUTES: [Route; 46] = [
     route(
         "POST",
         "/session/dead",
-        Guard::Service(BASKET_CHILD_CALLERS),
+        Guard::Service(TRADE_ONLY),
         Input::Body("sessionDead", None),
         Venue,
     ),
@@ -230,7 +229,6 @@ pub const ROUTES: [Route; 46] = [
     venue("/markets/:marketId/expire"),
     venue("/markets/:marketId/delist"),
     open("/markets/:marketId/depth/l3", Input::Limit(L3), Book),
-    open("/markets/:marketId/depth/sbe", Input::Limit(L2), Book),
     open("/markets/:marketId/depth", Input::Limit(L2), Book),
     route(
         "GET",

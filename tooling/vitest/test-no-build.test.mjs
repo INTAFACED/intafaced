@@ -52,7 +52,6 @@ test('the check refuses the scripts that raced, and passes the ones that do not 
     assert.ok(buildsDist(script), script);
   for (const script of [
     'vitest run',
-    'pnpm --filter @intafaced/sbe-codec run build:jar && vitest run',
     'node ./scripts/build-wrap.mjs --check && node --test ./scripts/build-wrap.test.mjs',
     'node --test tsc.test.mjs',
   ])

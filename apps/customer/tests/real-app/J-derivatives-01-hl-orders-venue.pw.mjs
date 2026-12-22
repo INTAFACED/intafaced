@@ -521,6 +521,9 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   if (sessionVenue) await startVenueSession(page);
 
   await expect(row(page)).toBeVisible({ timeout: 20_000 });
+  // The close is judged inside the positions room. #9 chose that layout as its last act, and a page that closes at once
+  // may not have saved the choice, so this step chooses it itself.
+  await openPositionsRoom(page, row(page), ['size']);
   const close = row(page).getByTestId('venue-close');
   const submits = [];
   page.on('response', (res) => {

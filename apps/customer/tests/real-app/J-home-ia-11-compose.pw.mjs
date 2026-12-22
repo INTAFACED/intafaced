@@ -1,4 +1,5 @@
 // World: stack
+// Stack: own
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,7 +15,7 @@ import { COMPOSE, composeSteps, run, seedService } from './tester-compose.mjs';
 // `tester` profile and its seed service runs once and reports what it made. Split from J-home-ia-11.pw.mjs so no one file
 // holds the whole journey's time: the build of every image and the compose up took 8.2 of that file's 14.4 minutes
 // (run 44963812809), so the run waited on its shard. The same step, unchanged, on its own compose project and state folder,
-// which nothing else in the shard shares.
+// which nothing else in the shard shares, so its machine starts no other stack beside it (tooling/ci/journey-shard.sh).
 const J = 'J-home-ia-11';
 /** Why a compose up that pulls failed: Docker Hub's own fault named as the outside blocker it is. */
 const registryWhy = (res) => (res.registry ? ' (Docker Hub failed the image pull on every try: an outside fault, not ours)' : '');

@@ -1,8 +1,6 @@
 import { useMemo } from 'react';
 import { useHeldBy } from '../../../../shared/held';
 import { z } from 'zod';
-import { EXECUTION_SPINE } from '@intafaced/contracts/execution-procedures';
-import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { useDataEnv, useTicker } from '../../../../data';
 import type { Decimal, Loadable } from '../../../../data/types';
 import { createTradeApi } from '../../trade-api';
@@ -13,14 +11,10 @@ import type { AlgoListPage, AlgoParent, AlgoPolicy, AlgoProgress, AlgoResult } f
 import { compareDecimals } from '../rooms/math';
 import { useStoredIds } from './parts';
 
-export type Spine = ProcedureOutput<typeof EXECUTION_SPINE>;
-
 export interface ExecMarket extends DeskMarket {
   taker: Decimal | null;
   maker: Decimal | null;
 }
-
-const SPINE_INTERVAL_MS = 300_000;
 
 export function useExecMarkets(): Loadable<ExecMarket[]> {
   const { api } = useSession();
@@ -42,11 +36,6 @@ export function useExecMarkets(): Loadable<ExecMarket[]> {
 export function useAlgoPolicy(): Loadable<AlgoPolicy> {
   const room = useRoomApi();
   return usePrivateRead('exec-policy', (signal) => room.algoPolicy(signal), ROOM_INTERVALS.policy);
-}
-
-export function useSpine(): Loadable<Spine> {
-  const { api } = useSession();
-  return usePrivateRead('exec-spine', (signal) => api.call(EXECUTION_SPINE, undefined, { signal }), SPINE_INTERVAL_MS);
 }
 
 export type ParentRead =
