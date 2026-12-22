@@ -620,6 +620,26 @@ test("provenHead: main's newest version that passed the walks and CI, whatever i
   assert.equal(provenHead(rerun).sha, null, 'the newest run on a version speaks for it');
 });
 
+// Catches: a version counting as proven while one of its machines never sent its report: `provenHead` reads only how the
+// journeys run ended, so that run has to end red.
+test('the journeys run ends red when a machine sent no report or was red', () => {
+  const workflow = fs.readFileSync(new URL('../../.github/workflows/real-app-journeys.yml', import.meta.url), 'utf8');
+  const step = workflow.split('- name: Red when a shard was red or sent no report\n')[1].split(/\n {6}\S/)[0];
+  assert.match(step, /if: always\(\)/);
+  assert.doesNotMatch(step, /continue-on-error/);
+  const script = step.split('run: |\n')[1];
+  const ends = (reports, shards) => {
+    const temp = removedAtExit(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-shards-')));
+    fs.mkdirSync(path.join(temp, 'blobs'));
+    for (let i = 0; i < reports; i++) fs.writeFileSync(path.join(temp, 'blobs', `${i}.zip`), '');
+    const env = { ...process.env, RUNNER_TEMP: temp, SHARDS_RESULT: shards, SHARD_COUNT: '3' };
+    return spawnSync('bash', ['-e', '-c', script], { env }).status;
+  };
+  assert.equal(ends(3, 'success'), 0);
+  assert.equal(ends(2, 'success'), 1, 'one machine sent no report');
+  assert.equal(ends(3, 'failure'), 1, 'one machine was red');
+});
+
 // Catches: a re-run of the served version's checks taking the beta back to an older version.
 test('provenHead never goes past the version served', () => {
   const got = provenHead(

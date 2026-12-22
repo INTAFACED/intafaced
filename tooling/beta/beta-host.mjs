@@ -730,7 +730,10 @@ const JUDGES = ['real-app-journeys.yml', 'ci.yml'];
 
 const newestFirst = (runs) => [...runs].sort((a, b) => b.run_number - a.run_number);
 
-/** `runs`: each judge's runs on main, by its file. A judge's newest run on a version speaks for it. */
+/**
+ * `runs`: each judge's runs on main, by its file. A judge's newest run on a version speaks for it. A journeys run in which a
+ * machine sent no report never ends in success (its step "Red when a shard was red or sent no report").
+ */
 export function passedAll(sha, runs) {
   const short = String(sha).slice(0, 9);
   for (const judge of JUDGES) {
