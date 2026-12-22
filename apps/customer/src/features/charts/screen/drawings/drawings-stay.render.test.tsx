@@ -205,6 +205,26 @@ describe('a drawing is easy to take hold of', () => {
     ]);
   });
 
+  // Catches: pulling the end of a chosen brush stroke moving the whole stroke, or its body moving one point; both leave a valid stroke.
+  it('a chosen brush stroke changes one end by its dot and moves whole by its body', async () => {
+    const chart = new Chart(candles(1, 60));
+    await open(chart);
+    await act(async () => apis[0]!.setTool('brush'));
+    await chart.drag([100, 100], [300, 100]);
+    await act(async () => apis[0]!.setTool('cursor'));
+    await act(async () => apis[0]!.select(apis[0]!.drawings[0]!.id));
+    await chart.drag([300, 100], [350, 140]);
+    expect(apis[0]!.drawings[0]!.points).toEqual([
+      { time: T0 + 10 * 60, price: '150.00' },
+      { time: T0 + 35 * 60, price: '130.00' },
+    ]);
+    await chart.drag([225, 120], [235, 140]);
+    expect(apis[0]!.drawings[0]!.points).toEqual([
+      { time: T0 + 11 * 60, price: '140.00' },
+      { time: T0 + 36 * 60, price: '120.00' },
+    ]);
+  });
+
   // Catches: a click that only chooses a line also moving its price and filling undo; a saved price that is slightly wrong looks valid everywhere else.
   it('stays put under a press that slips two pixels, and leaves nothing to undo', async () => {
     const chart = new Chart(candles(1, 60));
