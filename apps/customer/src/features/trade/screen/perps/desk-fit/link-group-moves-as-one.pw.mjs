@@ -86,14 +86,19 @@ async function movesAsOne(page, how, to, act) {
 
 const positionRow = (page, symbol) =>
   page.getByTestId('venue-positions').locator(`tbody tr[data-symbol="${symbol}"]`).locator('[data-cell="mark"]').first();
-const paintOf = (page, type) =>
+const paintOf = (page, type, rows) =>
   page
-    .locator(`[data-type="${type}"] tbody tr[data-selected]`)
+    .locator(`[data-type="${type}"] tbody tr${rows}`)
     .first()
     .evaluate((row) => {
       const colourOf = (one) => getComputedStyle(one).backgroundColor;
-      return [...row.cells].map((cell) => (colourOf(cell) === 'rgba(0, 0, 0, 0)' ? colourOf(row) : colourOf(cell)));
+      return [...new Set([...row.cells].map((cell) => (colourOf(cell) === 'rgba(0, 0, 0, 0)' ? colourOf(row) : colourOf(cell))))];
     });
+const groupColour = (page, type, token) =>
+  page
+    .locator(`[data-type="${type}"] tbody tr[data-selected]`)
+    .first()
+    .evaluate((row, name) => getComputedStyle(row).getPropertyValue(name).trim(), token);
 const listRow = (page, type, symbol) => page.locator(`[data-type="${type}"] tbody tr[data-symbol="${symbol}"]`).first();
 
 for (const [width, height] of [
@@ -113,9 +118,12 @@ for (const [width, height] of [
     test.info().annotations.push({ type: 'frames', description: JSON.stringify(frames.map(({ at, plot, rows }) => ({ at, plot, rows }))) });
     await expect(sizeOf(page, 'ETH'), 'the size typed for BTC is gone').toHaveValue('');
     await page.mouse.move(0, 0);
-    const paint = await paintOf(page, 'positions');
-    expect(new Set(paint).size, 'the position row is painted as one block').toBe(1);
-    expect(paint[0], 'the group’s market is marked alike in both lists').toBe((await paintOf(page, 'watchlist'))[0]);
+    const marked = await paintOf(page, 'positions', '[data-selected]');
+    expect(marked, 'the group’s position is painted as one block').toHaveLength(1);
+    expect(marked, 'and stands out from the others').not.toEqual(await paintOf(page, 'positions', '[data-symbol]:not([data-selected])'));
+    const colour = await groupColour(page, 'positions', '--pd-pick');
+    expect(colour, 'in the group’s own colour').not.toBe('');
+    expect(colour, 'the same as in the watchlist').toBe(await groupColour(page, 'watchlist', '--pdm-pick'));
     await shot(page, `link-moves-${width}-eth`);
 
     await movesAsOne(page, 'watchlist row', 'BTC-PERP', () => listRow(page, 'watchlist', 'BTC-PERP').locator('td').first().click());
