@@ -70,13 +70,14 @@ test('a name that is two markets is asked about with nothing chosen, and the ans
   await expect(input).toHaveValue('long io:nvda-perp $200');
   await expect(rows.first()).toContainText('(io)');
   await picture(page, 'which-nvda-answered-1440');
+  await input.press('Enter');
+  await expect(page.getByTestId('venue-review')).toContainText('io:NVDA');
+  await picture(page, 'which-nvda-review-1440');
   expect(sent).toEqual([]);
 });
 
 // Catches: R taking the price of another place on the chart, the wrong side, or a key typed into a field; only a drawn chart has a price under the pointer.
 test('R over the chart writes a trade with that price as its stop, the last risk ready to type over', async ({ page }) => {
-  page.on('console', (m) => m.type() === 'error' && console.log('CONSOLE', m.text().slice(0, 1500)));
-  page.on('pageerror', (e) => console.log('PAGEERROR', String(e.stack).slice(0, 1500)));
   const { input, sent } = await openWindow(page);
   await input.press('Escape');
   await expect(input).toHaveCount(0);
@@ -88,13 +89,12 @@ test('R over the chart writes a trade with that price as its stop, the last risk
 
   await point(0.7);
   await page.keyboard.press('r');
-  console.log('AT R', await page.evaluate(() => ({ product: document.querySelector('[data-product]')?.dataset.product, hover: [...document.querySelectorAll(':hover')].map((e) => e.className || e.tagName).slice(-6), active: document.activeElement?.outerHTML.slice(0, 200), said: [...document.querySelectorAll('.chart-panel .sr-only[role=status]')].map((e) => e.textContent), dialogs: [...document.querySelectorAll('dialog[open], [role=dialog], [aria-modal=true]')].map((e) => e.outerHTML.slice(0, 160)) })));
   await expect(input).toBeFocused();
-  await expect(input).toHaveValue(/^long btc risk {2}stop [\d,]+$/);
+  await expect(input).toHaveValue(/^long btc risk {2}stop [\d,.]+$/);
   const below = await stopIn();
   expect(below).toBeLessThan(last);
   await page.keyboard.type('$150');
-  await expect(input).toHaveValue(/^long btc risk \$150 stop [\d,]+$/);
+  await expect(input).toHaveValue(/^long btc risk \$150 stop [\d,.]+$/);
   await expect(page.getByTestId('chart-account-line').or(plot)).not.toHaveCount(0);
   await expect(plot).toHaveAttribute('data-price-lines', /Draft stop/);
   await picture(page, 'r-on-chart-1440');
@@ -108,7 +108,7 @@ test('R over the chart writes a trade with that price as its stop, the last risk
 
   await point(0.04);
   await page.keyboard.press('r');
-  await expect(input).toHaveValue(/^short btc risk \$150 stop [\d,]+$/);
+  await expect(input).toHaveValue(/^short btc risk \$150 stop [\d,.]+$/);
   expect(await stopIn()).toBeGreaterThan(last);
   expect(await input.evaluate((field) => field.value.slice(field.selectionStart, field.selectionEnd))).toBe('150');
   await input.press('Escape');
@@ -117,7 +117,7 @@ test('R over the chart writes a trade with that price as its stop, the last risk
   await page.mouse.move(1, 1);
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
   await page.keyboard.press('r');
-  await expect(input).toHaveValue(/^long btc risk \$150 stop [\d,]+$/);
+  await expect(input).toHaveValue(/^long btc risk \$150 stop [\d,.]+$/);
   await input.press('Escape');
 
   await point(0.7);

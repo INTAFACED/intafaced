@@ -61,11 +61,13 @@ import { findMarkets, indexMarkets, mainMarket, type MarketIndex, type MarketVie
 import { ActionMenu, ALT_ENTER, Keys, MOD_KEY, type RowAction } from './search-menu';
 import { UnreadMarks } from './search-marks';
 import { useOwnAccount, type OwnFigures } from './search-own';
-import { orderAsked, stillTyping, unreadIn, type TypedLine } from './search-trade';
+import { isTrade, orderAsked, stillTyping, unreadIn, type TypedLine } from './search-trade';
 import { TradeFigures } from './search-trade-card';
 import { useOrderWorld } from '../features/trade/screen/futures/use-order-world';
 import { runsOf, sameKeys, settle } from './search-settle';
 import type { Held, Kind } from './TopSearch';
+import { useStopTyped } from '../shared/draft-stop';
+import { rememberRisk } from '../shared/last-risk';
 
 const finderCopy = defineCopy('customer.finder', {
   'Hide balances': 'Hide balances',
@@ -598,6 +600,7 @@ function SearchPanel({
         setQuery('');
         close();
         inputRef.current?.blur();
+        if (traded?.risk && act.ask.kind === 'order' && act.ask.risk) rememberRisk(traded.risk);
         if (!askDesk(act.ask).deskIsOpen) navigate(act.desk);
         return;
       }
@@ -638,6 +641,9 @@ function SearchPanel({
     t: answers.t,
   };
   const order = useOrderWorld(orderAsked(ask, world), own.owner);
+  const traded = ask && isTrade(ask) ? ask : null;
+  const stopOn = index?.tradable.find((one) => one.perp && one.coin === traded?.coin)?.symbol;
+  useStopTyped('search', stopOn ?? null, traded?.stop?.in === 'price' ? traded.stop.price : null);
   const answer = ask ? answerAsk(ask, { ...world, order, line: line ?? undefined }) : null;
   const unread = line && ask?.unread.length && answer?.note && !stillTyping(line) ? unreadIn(line) : [];
   const cancelOf = (coin: string): RowAction[] => {
