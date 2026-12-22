@@ -9,7 +9,6 @@ const shot = (page, name) =>
 const known = (value) => ({ known: true, value });
 const usdc = (amount) => known({ asset: 'USDC', amount });
 
-const sleepDiag = (page) => new Promise((r) => setTimeout(r, 4000));
 async function routeVenue(page, held) {
   const on = (path, change) =>
     page.route(new RegExp(`/api/v1/venue/${path}(\\?|$)`), (route) => {
@@ -17,7 +16,7 @@ async function routeVenue(page, held) {
       const answer = demoAnswer(asked.url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
       return route.fulfill({ json: change(structuredClone(answer?.json), asked) });
     });
-  await on('status', (json) => ({ ...json, entersOnTrigger: true }));
+  await on('status', (json) => ({ ...json, entersOnTrigger: true, tradesSignedBy: 'owner_wallet' }));
   await on('markets', (json) => ({
     ...json,
     value: json.value.map((one) => ({ ...one, triggerSources: ['mark'], mark: one.symbol === 'BTC-PERP' ? known('59990') : one.mark })),
@@ -81,8 +80,6 @@ test('desk at 1440x900: a breakout is asked, reviewed whole and sent by nobody, 
     await routeVenue(page, held);
   });
   const ticket = page.getByTestId('perps-ticket').first();
-  page.on('console', (m) => console.log('DIAG console', m.type(), m.text().slice(0, 400)));
-  page.on('response', async (r) => { if (/venue\/(preview|status|markets)/.test(r.url())) console.log('DIAG res', r.request().method(), r.url(), r.status(), (await r.text().catch(() => '')).slice(0, 900)); });
   await expect(page.getByTestId('venue-positions').first()).toBeVisible({ timeout: 30_000 });
   await ticket.getByTestId('venue-order-types').getByRole('combobox').click();
   await page.getByRole('option', { name: 'Breakout entry' }).click();
@@ -99,11 +96,6 @@ test('desk at 1440x900: a breakout is asked, reviewed whole and sent by nobody, 
   await shot(page, 'ticket');
   await ticket.getByRole('button', { name: 'Review long' }).click();
   const review = page.getByTestId('venue-review');
-  await sleepDiag(page);
-  console.log('DIAG ticket', JSON.stringify(await ticket.innerText()));
-  console.log('DIAG dialogs', JSON.stringify(await page.locator('dialog,[role=dialog]').allInnerTexts()));
-  console.log('DIAG asks', JSON.stringify(asks));
-  await shot(page, 'pressed');
   await expect(review.locator('[data-line="entry-when"]')).toHaveText('The mark price rises to 61,000 USDC');
   await expect(review.locator('[data-line="entry-then"]')).toContainText('Buys 0.01 BTC at market, at most at');
   await expect(review.getByRole('button', { name: /^(Add to|Open) / })).toBeInViewport({ ratio: 1 });
