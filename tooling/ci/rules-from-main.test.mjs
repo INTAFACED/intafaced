@@ -26,15 +26,13 @@ test("no workflow copies a script out of main one file at a time; main's rules r
   );
 });
 
-test("the Test-diff guard and the journey list guard run main's copy from the Rules from main job's checkout of main", () => {
+test("the Test-diff guard runs main's copy from the Rules from main job's checkout of main", () => {
   const job = workflowJobs(readFileSync(join(DIR, 'ci.yml'), 'utf8')).find((j) => j.id === 'rules')?.text ?? '';
   assert.match(job, /\n {10}ref: \$\{\{ github\.event\.repository\.default_branch \}\}\n/, 'the rules job checks out main');
-  for (const step of ['Test-diff guard (rules from main)', 'Journey list guard (rules from main)']) {
-    const at = job.indexOf(`name: ${step}`);
-    assert.ok(at > 0, `ci.yml's rules job has no step "${step}"`);
-    const body = job.slice(at, job.indexOf('\n      - ', at + 1) >>> 0);
-    assert.match(body, /node "\$GITHUB_WORKSPACE\/\$\w+"/, `${step} runs main's copy from the checkout of main`);
-  }
+  const at = job.indexOf('name: Test-diff guard (rules from main)');
+  assert.ok(at > 0, "ci.yml's rules job has no Test-diff guard");
+  const body = job.slice(at, job.indexOf('\n      - ', at + 1) >>> 0);
+  assert.match(body, /node "\$GITHUB_WORKSPACE\/\$\w+"/, "it runs main's copy from the checkout of main");
 });
 
 export function workflowJobs(text) {

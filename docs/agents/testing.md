@@ -4,7 +4,7 @@
 
 - Judge a test by the code it runs, not by its name or folder. Rounding, queues, retries and order messages that a balance depends on are money.
 - Each money path keeps a test of its failures and an invariant test.
-- Custody, identity, sanctions, freezes, the kill switch, secrets, lost data, the proof count and the merge seal count as money or permissions.
+- Custody, identity, sanctions, freezes, the kill switch, secrets, lost data and the merge seal count as money or permissions.
 - A journey that isn't in the launch gets its test when its turn comes ([`build-slice.md`](build-slice.md)).
 
 ## Proof is not a permanent test

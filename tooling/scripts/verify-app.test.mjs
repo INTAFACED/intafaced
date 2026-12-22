@@ -154,24 +154,16 @@ const JOURNEY = {
   id: 'J-x-01',
   title: 'Open the room and pay',
   module: 'x',
-  persona: 'retail',
-  tier: 'core',
   order: 1,
-  steps: [
-    { n: 1, slices: [], noSlice: false },
-    { n: 2, slices: [], noSlice: false },
-    { n: 3, slices: [], noSlice: false },
-    { n: 4, slices: [], noSlice: false, later: 'custody' },
-    { n: 5, slices: [], noSlice: false },
-  ],
+  steps: [{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4, waits: 'the venue has no such notice' }, { n: 5 }],
 };
 
 test('feature file: H1, one paragraph, then exactly the four sections in order, each step with its exact drive', () => {
   const md = featureMarkdown(JOURNEY, index.get('J-x-01'));
-  assert.ok(md.startsWith('# J-x-01: Open the room and pay\n\nA retail person’s'.replace('’', "'")));
+  assert.ok(md.startsWith('# J-x-01: Open the room and pay\n\nA launch journey in the x part of the app. '));
   assert.deepEqual(md.match(/^## .+$/gm), ['## Sub-features', '## How to get to it (user POV)', '## Driving it with verify', '## Gotchas']);
   assert.match(md, /- `#1` opens the room\n/);
-  assert.match(md, /- `#4` no test is titled with this step yet: nothing drives it \(later \(custody\)\)/);
+  assert.match(md, /- `#4` no test is titled with this step yet: nothing drives it \(waits: the venue has no such notice\)/);
   assert.match(md, /Open `\/pay\/…`/);
   assert.match(md, /^Preconditions:$/m);
   assert.match(
@@ -184,7 +176,7 @@ test('feature file: H1, one paragraph, then exactly the four sections in order, 
   assert.match(shared, /`J-s-01\.pw\.mjs` uses the TEST chain: on a stack without one/);
   assert.match(md, /launch with `pnpm local:stack verify launch J-x-01`/);
   assert.match(md, /Steps #5 have no test titled with them/);
-  assert.match(md, /Marked in journeys\.json: #4 later \(custody\)/);
+  assert.match(md, /Waiting on someone outside: #4 \(waits: the venue has no such notice\)/);
   const none = featureMarkdown({ ...JOURNEY, id: 'J-q-09' }, undefined);
   assert.match(none, /No journey test file holds a test titled with its id yet/);
   assert.match(none, /Nothing to drive yet/);
@@ -550,7 +542,7 @@ test(\`\${J} #2 reads the candles\`, async ({ page }) => {
 });
 `;
   const found = journeyIndex(['J-r-01.pw.mjs'], () => file).get('J-r-01');
-  const j = { id: 'J-r-01', title: 'A class', persona: 'retail', tier: 'core', module: 'academy', order: 1, steps: [{ n: 1 }, { n: 2 }] };
+  const j = { id: 'J-r-01', title: 'A class', module: 'academy', order: 1, steps: [{ n: 1 }, { n: 2 }] };
   const md = featureMarkdown(j, found, app);
   assert.match(
     md,

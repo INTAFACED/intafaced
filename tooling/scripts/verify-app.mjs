@@ -250,13 +250,7 @@ function standIns(doc) {
   return out;
 }
 
-function marks(step) {
-  return [
-    step.parked ? `parked${step.parkedUntil ? ` until ${step.parkedUntil}` : ''}` : null,
-    step.later ? `later (${step.later})` : null,
-    step.deferred ? `deferred${typeof step.deferred === 'string' ? ` (${step.deferred})` : ''}` : null,
-  ].filter(Boolean);
-}
+const waits = (step) => (step.waits ? ` (waits: ${step.waits})` : '');
 
 const relJourney = (file) => `apps/customer/tests/real-app/${file}`;
 
@@ -293,7 +287,7 @@ export function featureMarkdown(j, found, app = null) {
   const out = [];
   out.push(`# ${j.id}: ${j.title}`, '');
   out.push(
-    `A ${j.persona} person's ${j.tier} journey in the ${j.module} part of the app, order ${j.order}${marks(j).length ? `, ${marks(j).join(', ')}` : ''}. ` +
+    `A launch journey in the ${j.module} part of the app. ` +
       (files.length
         ? `Its steps are driven by the tests titled \`${j.id} #<n>\` in ${files.map((f) => `\`${relJourney(f)}\``).join(', ')}.`
         : 'No journey test file holds a test titled with its id yet, so nothing drives it.') +
@@ -303,11 +297,10 @@ export function featureMarkdown(j, found, app = null) {
   out.push('## Sub-features', '');
   for (const st of j.steps) {
     const tests = found?.steps.get(st.n) ?? [];
-    const m = marks(st);
     const words = tests.length
       ? tests.map((t) => t.words || t.title).join(' / ')
       : 'no test is titled with this step yet: nothing drives it';
-    out.push(`- \`#${st.n}\` ${words}${m.length ? ` (${m.join(', ')})` : ''}`);
+    out.push(`- \`#${st.n}\` ${words}${waits(st)}`);
   }
   for (const [n, tests] of found?.steps ?? [])
     if (!j.steps.some((st) => st.n === n))
@@ -366,11 +359,11 @@ export function featureMarkdown(j, found, app = null) {
         `\`${f}\` has ${i.others} test(s) that prove no step (a start, an end, or a part of a step); ${i.serial || i.shared ? 'a drive runs those before its step too' : 'a step drive leaves them out'}.`,
       );
   }
-  const unproven = j.steps.filter((st) => !found?.steps.has(st.n) && !marks(st).length).map((st) => `#${st.n}`);
+  const unproven = j.steps.filter((st) => !found?.steps.has(st.n) && !st.waits).map((st) => `#${st.n}`);
   if (unproven.length) gotchas.push(`Steps ${unproven.join(', ')} have no test titled with them: a drive cannot prove them.`);
-  const marked = j.steps.filter((st) => marks(st).length).map((st) => `#${st.n} ${marks(st).join(', ')}`);
-  if (marked.length)
-    gotchas.push(`Marked in journeys.json: ${marked.join('; ')}. Such a step is not built for launch; never weaken it to pass.`);
+  const waiting = j.steps.filter((st) => st.waits).map((st) => `#${st.n}${waits(st)}`);
+  if (waiting.length)
+    gotchas.push(`Waiting on someone outside: ${waiting.join('; ')}. Such a step may fail until then; never weaken it to pass.`);
   for (const d of app?.doors ?? [])
     if (paths.some((p) => d.names.includes(p.split('/')[1]?.toLowerCase())))
       gotchas.push(
@@ -399,9 +392,7 @@ export function indexMarkdown(journeys, index) {
     out.push(`## ${module}`, '');
     for (const j of list) {
       const proven = j.steps.filter((st) => index.get(j.id)?.steps.has(st.n)).length;
-      out.push(
-        `- [${j.id}](./${j.id}.md) ${j.title} (${proven} of ${j.steps.length} steps drivable${marks(j).length ? `; ${marks(j).join(', ')}` : ''})`,
-      );
+      out.push(`- [${j.id}](./${j.id}.md) ${j.title} (${proven} of ${j.steps.length} steps drivable)`);
     }
     out.push('');
   }
