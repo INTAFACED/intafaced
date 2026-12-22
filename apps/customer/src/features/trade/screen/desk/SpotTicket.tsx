@@ -9,7 +9,7 @@ import type { useSpotDefaults } from './use-spot-defaults';
 import { spotVenueCopy } from './venue-copy';
 import type { VenueOrderType, VenueSide } from './venue-desk';
 import { VenueConditionalOrders } from './VenueConditionalOrders';
-import { NotOfferedTypes, TicketSideSwitch, VenueSelfTradeSelect, VenueTifSelect } from './VenueOrderOptions';
+import { NotOfferedLine, NotOfferedTypes, TicketSideSwitch, VenueSelfTradeSelect, VenueTifSelect } from './VenueOrderOptions';
 import { VenueSideForm, type TicketHandle } from './VenueSideForm';
 
 type FormFacts = Omit<
@@ -125,7 +125,16 @@ export function SpotTicket({
             key={`${owner ?? ''}:${market.symbol}`}
             {...formOf(side)}
             handle={handles[side]}
-            desk={{ head, timing, more: <VenueSelfTradeSelect market={market} /> }}
+            desk={{
+              head,
+              timing,
+              more: (
+                <>
+                  <VenueSelfTradeSelect market={market} />
+                  <NotOfferedLine market={market} />
+                </>
+              ),
+            }}
           />
         )}
       </div>
