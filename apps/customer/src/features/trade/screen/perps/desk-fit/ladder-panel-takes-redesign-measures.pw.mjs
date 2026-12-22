@@ -65,7 +65,7 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
       hideTop: box(hide).top - box(pnl).top,
       ordersBesideFigures: box(orders).top < box(pnl.querySelector('dl')).bottom && box(orders).left > box(openRow).left,
       ordersLines,
-      position: !/No position|Position didn’t load/.test(orders.textContent),
+      position: !/No position|Position not read/.test(orders.textContent),
       keys: [long, size, short].map((el) => ({
         left: box(el).left,
         right: box(el).right,

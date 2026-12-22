@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { routePath } from '@intafaced/contracts/procedure';
-import { committedProcedureSchemas, sampleDisagreements } from '@intafaced/contracts/procedure-sides';
+import { procedureSchemaFiles, routePath } from '@intafaced/contracts/procedure';
+import { sampleDisagreements } from '@intafaced/contracts/procedure-sides';
 import { MATCHING_SUBMIT_ORDER } from './matching-submit-order.js';
 import { EXCHANGE_PROCEDURES } from './procedure-registry.js';
 
-const committed = () => committedProcedureSchemas(new URL('../procedures/', import.meta.url));
-
 describe('the written records of exchange calls', () => {
-  it("every record's samples get the same verdict from its zod schema and from its committed JSON export", () => {
-    expect(sampleDisagreements(EXCHANGE_PROCEDURES, committed())).toEqual([]);
+  it("every record's samples get the same verdict from its zod schema and from its JSON export", () => {
+    expect(sampleDisagreements(EXCHANGE_PROCEDURES, procedureSchemaFiles(EXCHANGE_PROCEDURES))).toEqual([]);
   });
 
   it("matching's submit refuses the body #8847 found: no lifecycle proof, and a client order id where a GUID belongs", () => {

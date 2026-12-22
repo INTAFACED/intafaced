@@ -1,3 +1,5 @@
+import type { AlertSound } from './preferences';
+
 const NOTE_SECONDS = 0.11;
 const LOUDNESS = 0.12;
 const LATE_MS = 1_000;
@@ -40,6 +42,4 @@ export const ALERT_SOUNDS = {
   rise: [523, 659, 784, 1047],
   low: [392, 294, 392, 294],
   off: [],
-} as const satisfies Record<string, readonly number[]>;
-export type AlertSound = keyof typeof ALERT_SOUNDS;
-export const ALERT_SOUND_NAMES = ['chime', 'bell', 'rise', 'low', 'off'] as const satisfies readonly AlertSound[];
+} as const satisfies Record<AlertSound, readonly number[]>;

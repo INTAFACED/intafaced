@@ -135,10 +135,11 @@
   flex: 1;
   min-height: 0;
   display: flex;
-  /* Room for the whole list of pages, so a short page never cuts it and the window keeps its size between pages. */
-  min-block-size: min(26rem, calc(100dvh - 15.75rem));
+  /* A short page (Daily loss limit, Social's) keeps room for a good part of the list beside it. */
+  min-block-size: 14rem;
 }
-/* The list scrolls only where the window itself is shorter than it. */
+/* The list of pages scrolls inside the chosen page's height, as the redesign's does (S20: its list runs on past
+   Privacy): the window takes the page's height, so Reset stays 24 above its foot however many pages are listed. */
 :where(.pd) .lo-settings-nav {
   position: relative;
   contain: size;
@@ -993,68 +994,6 @@
   color: var(--lit-up);
 }
 
-/* A word about the control under the pointer or in focus (overlay-tips.tsx), with the key that does the same. It is drawn
-   in the top layer, so no panel or dialog covers it, and it never takes the pointer. */
-.pd .lo-tips {
-  position: absolute;
-  inline-size: 0;
-  block-size: 0;
-}
-.pd .lo-tip {
-  position: fixed;
-  inset: auto;
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  box-sizing: border-box;
-  inline-size: max-content;
-  max-inline-size: min(19rem, calc(100vw - 1rem));
-  margin: 0;
-  padding: 0.375rem 0.625rem;
-  overflow: visible;
-  border: 1px solid var(--lit-line-strong);
-  border-radius: 0.375rem;
-  background: var(--lit-solid-bg-raised);
-  box-shadow: 0 0.375rem 1.25rem color-mix(in srgb, var(--lit-page) 55%, transparent);
-  color: var(--lit-text-1);
-  font-family: var(--lit-font-ui);
-  font-size: var(--lit-type-readout-size);
-  font-weight: 400;
-  line-height: 1.4;
-  letter-spacing: normal;
-  text-align: start;
-  text-transform: none;
-  white-space: normal;
-  pointer-events: none;
-  animation: lo-tip var(--if-dur-100) var(--if-ease-medium);
-}
-@keyframes lo-tip {
-  from {
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pd .lo-tip {
-    animation: none;
-  }
-}
-.pd .lo-tip-words {
-  overflow-wrap: anywhere;
-}
-.pd .lo-tip-keys {
-  display: flex;
-  flex: none;
-  gap: 0.1875rem;
-}
-.pd .lo-tip-keys .lo-key {
-  min-inline-size: 1.25rem;
-  block-size: 1.25rem;
-  padding-inline: 0.3125rem;
-  border-block-end-width: 0.125rem;
-  font-size: var(--lit-type-micro-size);
-}
-
 /* The settings menu. */
 .pd .lt-menu:has([data-testid='perps-menu-settings']) {
   inline-size: 18.75rem;
@@ -1196,19 +1135,6 @@
   display: flex;
   min-block-size: 0;
 }
-.pd .lo-shortcuts-lead {
-  padding: 0.875rem 1rem 0.75rem;
-  border-block-end: 1px solid var(--lit-line);
-}
-.pd .lo-shortcuts-lead .lo-switch-row {
-  align-items: flex-start;
-  min-block-size: 0;
-  margin: 0;
-}
-.pd .lo-shortcuts-lead .lo-row-label {
-  color: var(--lo-text);
-  font-weight: 700;
-}
 /* The shortcuts' groups: a rail down the dialog's start, the chosen group's keys beside it. */
 .pd .lo-shortcuts-body > .lo-tabs {
   flex: 0 0 7.5rem;
@@ -1300,23 +1226,17 @@
   opacity: 1;
 }
 
-/* General: each switch says what it does under its name, its track at the row's end, level with the name. */
+/* Display: the theme list as wide as its column, each switch right after its words, its headings the sections'. */
+.pd [data-testid='perps-settings-display'] .lo-select-wrap {
+  inline-size: 100%;
+}
 .pd [data-testid='perps-settings-display'] .lo-switch-row {
-  align-items: flex-start;
-  min-block-size: 0;
-  margin-block-end: 1rem;
+  justify-content: flex-start;
 }
-.pd
-  :is([data-testid='perps-settings-display'], [data-testid='perps-settings-social-privacy'], [data-testid='perps-shortcuts'])
-  .lo-row-label
-  > .lo-order-sublabel {
-  margin-block-start: 0.1875rem;
-  color: var(--lo-muted);
-  font-size: var(--lit-type-readout-size);
-  font-weight: 400;
-  line-height: 1.45;
+.pd [data-testid='perps-settings-display'] .lo-switch-row > .lo-row-label {
+  flex: none;
 }
-/* General's switches (Accessible colours, Privacy mode, Single keys) name their setting in regular words, as the
+/* Display's switches (Accessible colours, Privacy mode, Single keys) name their setting in regular words, as the
    redesign's app display page does (S05). */
 .pd .lo-settings-content [data-testid='perps-settings-display'] .lo-switch-row > .lo-row-label {
   font-weight: 400;
@@ -1414,7 +1334,7 @@
 .pd .lo-ticket [data-testid='perps-ticket'] {
   --pdt-control-w: 8.75rem;
 }
-.pd .lo-ticket [data-testid='perps-ticket'] [data-testid='venue-ticket'] {
+.pd .lo-ticket [data-testid='perps-ticket'] [data-lit-part='ticket'] {
   padding-block-start: 0;
   min-block-size: calc(var(--pdt-room) - 5.25rem);
 }
@@ -1454,7 +1374,7 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .pd .lo-ticket [data-testid='perps-ticket'] [data-testid='venue-ticket'],
+  .pd .lo-ticket [data-testid='perps-ticket'] [data-lit-part='ticket'],
   .pd .lo-ticket [data-testid='perps-ticket'] .xd-ticket-go {
     display: contents;
   }
@@ -1486,38 +1406,6 @@
 @media (max-width: 1023.98px) {
   .pd .lo-ticket {
     --pdt-dock: var(--lit-dock-h, 0rem);
-  }
-}
-@media (min-width: 40.01rem) {
-  .pd .lo-drawing-menu.lo-menu {
-    max-block-size: min(calc(100vh - 7rem), var(--lo-room, 100vh));
-  }
-  /* The chart's lists are as tall as what they hold, so two rows never cover the candles with an empty panel. */
-  .pd .lo-flyover.lo-menu {
-    height: auto;
-    max-height: min(25.3125rem, calc(100vh - 8.125rem), var(--lo-room, 100vh));
-  }
-  /* The chosen group is marked as Settings marks its page: a fill of its own, clear of the keys beside it. */
-  .pd .lo-shortcuts-body .lo-tab {
-    margin-inline: 0.25rem 0.75rem;
-    padding-inline: 0.75rem 0.25rem;
-  }
-  .pd .lo-shortcuts-body .lo-tab[aria-selected='true'] {
-    background: color-mix(in srgb, var(--lit-text-1) 4%, var(--lit-solid-bg-raised));
-  }
-  .pd .lo-shortcuts-body .lo-tab[aria-selected='true']::before {
-    content: none;
-  }
-  /* Each trading limit reads as a section of its page, titled as every other settings section is. */
-  .pd [data-testid='perps-settings-daily-loss'] > section {
-    margin-block-end: 1.25rem;
-    font-size: var(--lit-type-body-size);
-  }
-  .pd [data-testid='perps-settings-daily-loss'] > section > h2 {
-    margin-block: 0 0.375rem;
-    font-size: var(--lit-type-body-size);
-    font-weight: 700;
-    line-height: 1.3;
   }
 }
 @media (max-width: 40rem) {
@@ -1710,20 +1598,6 @@
 }
 :where(.pd) .lo-key-edit:disabled {
   cursor: default;
-}
-/* What happened to a key is said under its own row, where the eye already is. */
-.pd .lo-key-said {
-  grid-column: 1 / -1;
-}
-.pd .lo-key-said:empty {
-  display: none;
-}
-.pd .lo-key-note {
-  margin: 0 0 0.75rem;
-  color: var(--lo-soft);
-}
-.pd .lo-key-note[data-problem] {
-  color: var(--lit-down-text);
 }
 /* An option or tick with its (i) beside it, as Open P&L % and Include option positions in the redesign's chart Trading page (S07d). */
 .pd .lo-radio-tip {

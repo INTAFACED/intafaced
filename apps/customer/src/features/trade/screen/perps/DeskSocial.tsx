@@ -11,7 +11,7 @@ import {
 } from '@intafaced/contracts/identity-social-procedures';
 import { useSession } from '../../../session';
 import { useResource } from '../../../../shared/resource';
-import { SwitchRow, useSwitchNote } from './overlay-parts';
+import { SwitchRow } from './overlay-parts';
 import { socialCopy } from './social-copy';
 import { useSocialSettings, withSocial, type SocialSettings } from './social-settings';
 
@@ -26,7 +26,7 @@ export function SocialPanel() {
     setBusy(true);
     const done = await social.change((value) => withSocial(value, 'joined', true));
     setBusy(false);
-    if (!done.ok) setProblem(t('Not saved'));
+    if (!done.ok) setProblem(t('Not saved', { code: done.code }));
   };
   const state =
     record.status === 'signed-out'
@@ -95,7 +95,7 @@ function SocialFeedBody() {
     const done = await api.call(IDENTITY_SOCIAL_POST, { body: words, clientRequestId: socialPostRequestId(userId, mine, words) });
     setBusy(false);
     if (!done.ok) {
-      setProblem(t('Not posted'));
+      setProblem(t('Not posted', { code: done.code ?? done.reason }));
       return;
     }
     setDraft('');
@@ -211,14 +211,13 @@ function useWrite(social: SocialSettings) {
     setBusy(true);
     const done = await social.change((value) => withSocial(value, key, on));
     setBusy(false);
-    if (!done.ok) setProblem(t('Not saved'));
+    if (!done.ok) setProblem(t('Not saved', { code: done.code }));
   };
   return { problem, busy, run };
 }
 
 export function SocialPrivacyPage() {
   const social = useSocialSettings();
-  const said = useSwitchNote();
   const { t } = socialCopy.useCopy();
   const write = useWrite(social);
   return (
@@ -227,7 +226,7 @@ export function SocialPrivacyPage() {
         <>
           <SwitchRow
             label={t('Private profile')}
-            {...said(t('Private profile note'))}
+            help={t('Private profile note')}
             checked={privateProfile}
             disabled={write.busy}
             onChange={(next) => void write.run('privateProfile', next)}

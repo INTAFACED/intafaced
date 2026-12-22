@@ -164,6 +164,7 @@ describe('a take profit or stop loss typed as a percentage or money', () => {
     }
   });
 
+  // Catches: a short's stop put below its entry, or a price between two steps of the venue; both are valid numbers and the venue would refuse or fire them.
   it('moves the right way from the entry on each side, on a price the venue takes', () => {
     const five = { unit: 'percent', text: '5' } as const;
     expect(priced('take_profit', five, basis('buy'))).toBe('63000');
@@ -186,6 +187,7 @@ describe('a take profit or stop loss typed as a percentage or money', () => {
     expect(exitResultAt('57000', basis('buy', { size: '' }))).toEqual({ money: null, afterFees: false, movePercent: '-5' });
   });
 
+  // Catches: an exit that moves when the trader only changes how it is shown, because each change rounded it again.
   it('shows one exit the same in every unit, and the typed text as typed', () => {
     const typed = { unit: 'percent', text: '5.0' } as const;
     expect(exitShownIn('percent', 'stop_loss', typed, basis('buy'))).toBe('5.0');

@@ -403,7 +403,7 @@ describe('the perp chart panel', () => {
     draw(l);
     const key = byId('perps-book-long-limit') as HTMLButtonElement;
     expect(key.disabled).toBe(true);
-    expect(key.title).toBe('No limit price until the order book loads');
+    expect(key.title).toBe('No limit price: the book is not read from the venue');
     press(key);
     expect(l.toTicket).not.toHaveBeenCalled();
   });
@@ -518,7 +518,7 @@ describe('the perp chart panel', () => {
     expect(head().getAttribute('aria-label')).toBe("You don't have a position in BTC-PERP or any open orders.");
     draw(layers({ flatten: { hold, letGo }, position: null, positionUnread: true, openOrders: 0 }));
     expect(head().disabled).toBe(true);
-    expect(head().getAttribute('aria-label')).toBe('Your BTC-PERP position didn’t load, so Flatten is off');
+    expect(head().getAttribute('aria-label')).toBe('The position on BTC-PERP is not read from the venue, so Flatten sends nothing');
     draw(layers());
     expect(host.querySelector('[data-testid="perps-book-head-flatten"]')).toBeNull();
   });
@@ -663,15 +663,15 @@ describe('the perp chart panel', () => {
       '+10 USDC Today',
     ]);
     expect(day([yesterday, { at: '2026-12-01T03:00:00.000Z', value: '50' }, { at: AS_OF, value: '60' }])).toEqual([
-      'Not known',
-      'Today’s P&L isn’t available.',
+      'Not published',
+      'The venue publishes no change for today.',
     ]);
   });
 
   it('says a day P&L the venue did not publish is not published, never zero', () => {
     reads[`perps-account-history:${OWNER}:day`] = { range: 'day', asset: 'USDC', accountValue: { known: false }, pnl: { known: false } };
     draw(layers());
-    expect(byId('perps-book-day-pnl').textContent).toBe('Not known');
+    expect(byId('perps-book-day-pnl').textContent).toBe('Not published');
   });
 
   it("with no position on this market, its ladder shows no open P&L and no day P&L, never the account's day as this market's (#13059)", () => {
@@ -684,7 +684,7 @@ describe('the perp chart panel', () => {
 
   it('with the positions read unanswered, says the position was not read, never "No position" (#12914)', () => {
     draw(layers({ position: null, positionUnread: true }));
-    expect(byId('perps-book-orders').textContent).toContain('Position didn’t load');
+    expect(byId('perps-book-orders').textContent).toContain('Position not read');
     expect(byId('perps-book-orders').textContent).not.toContain('No position');
   });
 
@@ -697,7 +697,7 @@ describe('the perp chart panel', () => {
   it('says a day P&L the venue did not answer is not read, never zero', () => {
     failing.add(`perps-account-history:${OWNER}:day`);
     draw(layers());
-    expect(byId('perps-book-day-pnl').textContent).toBe('Didn’t load');
+    expect(byId('perps-book-day-pnl').textContent).toBe('Not read from the venue');
   });
 
   it('with no wallet, says so in place of the P&L', () => {

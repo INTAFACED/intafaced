@@ -82,15 +82,18 @@ describe('what fired while nobody looked', () => {
     note('before', 'alert.price.crossed', minutes(70)),
   ];
 
+  // Catches: an alert missed while away, or one already read told again, because only the time or only the read mark was looked at.
   it('is every unread alert since the last look that is too old to pop up by itself, oldest first', () => {
     expect(firedWhileAway(items, minutes(60), NOW).map((n) => n.id)).toEqual(['early', 'late']);
   });
 
+  // Catches: a new trader greeted with every alert that ever fired, or a notice about an absence of four seconds.
   it('is nothing on a first visit, or for a person who never left', () => {
     expect(firedWhileAway(items, null, NOW)).toEqual([]);
     expect(firedWhileAway(items, NOW - 4_000, NOW)).toEqual([]);
   });
 
+  // Catches: two tabs that both ring, or neither, after the one on screen was closed.
   it('a hidden tab leaves the alert to a tab that is on screen, and takes it once that tab is gone', () => {
     const store = memoryStore();
     expect(markLooked('u1', true, NOW, store)).toBeNull();

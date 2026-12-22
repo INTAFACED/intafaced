@@ -59,6 +59,7 @@ describe('what a desk says when its reads fail together', () => {
     expect(missing()).toBe(2);
   });
 
+  // Catches: every panel saying for itself that its figures are old, which buries the one message that matters.
   it('figures gone too old together are said once', async () => {
     await show(STALE, STALE);
     expect(said()).toEqual(['The venue hasn’t answered for a while, so its figures are hidden until it does.']);
@@ -73,6 +74,7 @@ describe('what a desk says when its reads fail together', () => {
     expect(host.querySelector('button')).toBeNull();
   });
 
+  // Catches: one panel's broken read hidden behind the desk's connection message, or shown as if the whole venue were down.
   it('one broken read is that panel’s own, and does not speak for the others', async () => {
     await show(BROKEN, LOST);
     expect(said()).toEqual(['Couldn’t read the venue: TEST one read is broken', 'INTAFACED isn’t answering. Reconnecting by itself.']);
