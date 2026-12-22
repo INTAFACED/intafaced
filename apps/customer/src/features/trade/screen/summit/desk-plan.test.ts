@@ -30,6 +30,13 @@ describe('Summit workspaces', () => {
       }
     },
   );
+  // Catches: an ultrawide ticket stretched until its names and boxes are a hand apart. Any whole number of columns is a valid grid.
+  it.each([2560, 3440, 3840, 4000, 5120])('keeps the order ticket a ticket’s width at %i', (width) => {
+    const ticket = planAt(width, 'trade').panels.find((p) => p.type === 'order-entry')!;
+    const px = (ticket.grid.w / 24) * width;
+    expect(px).toBeGreaterThanOrEqual(300);
+    expect(px).toBeLessThanOrEqual(500);
+  });
   // Catches: one interval change overwriting every linked chart. The saved schema allows both sync modes.
   it('keeps the four timeframes independently adjustable', () => {
     const desk = planAt(1440, 'timeframes');

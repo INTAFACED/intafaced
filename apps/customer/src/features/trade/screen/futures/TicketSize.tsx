@@ -17,6 +17,7 @@ export function TicketSize({
   typed,
   shown,
   share,
+  sharesReady,
   reduceOnly,
   readOnly,
   errorId,
@@ -31,6 +32,7 @@ export function TicketSize({
   typed: string;
   shown: Readonly<Record<SizeUnit, string>>;
   share: string | null;
+  sharesReady: boolean;
   reduceOnly: boolean;
   readOnly: boolean;
   errorId: string | undefined;
@@ -95,6 +97,7 @@ export function TicketSize({
         <ToggleChips
           className="pdt-shares"
           oneTabStop
+          disabled={!sharesReady}
           label={e(reduceOnly ? 'Share keys reduce' : 'Share keys')}
           options={SHARES.map((one) => ({ value: one, label: one === '100' ? e('Share all') : e('Share key', { share: one }) }))}
           value={SHARES.find((one) => one === share) ?? null}
