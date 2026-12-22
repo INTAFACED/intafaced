@@ -381,8 +381,8 @@ describe('a mistake', () => {
     try {
       show();
       const box = (name: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
-      await type(box('Price'), '90000');
-      await type(box('Size (BTC)'), '0.01');
+      await type(price(), '90000');
+      await type(size(), '0.01');
       for (const name of ['Stop loss (optional)', 'Take profit (optional)']) {
         await type(box(name), 'abc');
         await press('Review long');
