@@ -157,11 +157,10 @@ for (const [width, height] of [
     const closeKey = close.getByRole('button', { name: 'Close 40%', exact: true });
     await closeKey.click();
     const review = page.getByTestId('venue-close-review');
-    const start = page.getByRole('button', { name: 'Start trading session', exact: true });
     await expect(review.getByRole('button', { name: 'Start trading session', exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(review.getByRole('button', { name: 'Confirm close', exact: true })).toHaveCount(0);
     await shot(page, `close-starts-session-${width}`);
-    await start.click();
+    await review.getByRole('button', { name: 'Start trading session', exact: true }).click();
     await expect(review.getByTestId('venue-session-ready')).toBeFocused({ timeout: 20_000 });
     expect(world.intents).toEqual([]);
     await review.getByRole('button', { name: 'Confirm close', exact: true }).click();

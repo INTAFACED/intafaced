@@ -90,6 +90,7 @@ describe('who signs a desk action', () => {
       timeInForce: 'IOC',
       reduceOnly: true,
       clientOrderKey: 'k:close',
+      builderFee: null,
     };
     const open: OrderIntent = { ...close, reduceOnly: false, clientOrderKey: 'k:open' };
     const signedAs = (...orders: OrderIntent[]) => signedKindOf({ kind: 'place_orders', actionKey: 'k', orders });
