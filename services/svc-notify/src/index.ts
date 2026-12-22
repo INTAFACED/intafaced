@@ -163,6 +163,20 @@ await sql`SELECT source FROM notify.price_alerts LIMIT 1`.catch((cause) => {
   );
 });
 
+await sql`SELECT checked_at FROM notify.price_alerts LIMIT 1`.catch((cause) => {
+  throw new Error(
+    'notify.price_alerts has no checked_at column — run migration 20261222020000_notify_alert_checked before starting svc-notify',
+    { cause },
+  );
+});
+
+await sql`SELECT source FROM notify.alert_fires LIMIT 1`.catch((cause) => {
+  throw new Error(
+    'notify.alert_fires has no source column — run migration 20261222050000_notify_alert_fire_source before starting svc-notify',
+    { cause },
+  );
+});
+
 const bus = await JetStreamEventBus.connect({
   servers: env.NATS_URL,
   producer: env.SERVICE_NAME,
