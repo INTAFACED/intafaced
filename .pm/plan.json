@@ -1,0 +1,1 @@
+[{"name": "perm-head", "set": "head", "ref": "ee1163d725c30bec012df3ac3a211c4545f8b65a", "svcs": ["svc-campaigns"], "ids": ["C35"]}, {"name": "perm-old", "set": "old", "ref": "451f89342d0cb7800d8155c7ec0e617f25d39b71", "svcs": ["svc-campaigns"], "ids": ["C35o"]}]

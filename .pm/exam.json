@@ -1,0 +1,614 @@
+[
+ {
+  "id": "C01",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": " FOR UPDATE`;\n      if (!v) throw new CampaignsError('campaigns.voucher_unknown', 'No such voucher');",
+  "repl": "`;\n      if (!v) throw new CampaignsError('campaigns.voucher_unknown', 'No such voucher');",
+  "what": "the switch-off of a voucher does not lock its row",
+  "first": false
+ },
+ {
+  "id": "C02",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "'campaign.voucher.deactivate', ${v.campaign_id}",
+  "repl": "'x', ${v.campaign_id}",
+  "what": "the switch-off writes no proper audit line",
+  "first": false
+ },
+ {
+  "id": "C03",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "SET state = 'deactivated', deactivated_by",
+  "repl": "SET state = state, deactivated_by",
+  "what": "the switch-off leaves the voucher usable",
+  "first": false
+ },
+ {
+  "id": "C04",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "if (!['generated', 'published', 'active', 'claimed', 'partially_used'].includes(v.state)) {",
+  "repl": "if (false) {",
+  "what": "a used or expired voucher can be switched off",
+  "first": false
+ },
+ {
+  "id": "C05",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/routes/vouchers.ts",
+  "find": "            requireOpsMfa(ctx);\n            return vouchers.deactivate(",
+  "repl": "            return vouchers.deactivate(",
+  "what": "the switch-off asks no second factor",
+  "first": false
+ },
+ {
+  "id": "C06",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "if (v.state === 'deactivated') {",
+  "repl": "if (false) {",
+  "what": "a switched-off voucher still pays",
+  "first": false
+ },
+ {
+  "id": "C07",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "v.kind = 'fee_saver' AND v.state IN ('claimed', 'partially_used')",
+  "repl": "v.kind = 'fee_saver' AND v.state IN ('claimed', 'partially_used', 'deactivated')",
+  "what": "a switched-off fee coupon still lowers the fee",
+  "first": false
+ },
+ {
+  "id": "C08",
+  "svc": "svc-campaigns",
+  "file": "packages/contracts/src/campaigns-procedures.ts",
+  "find": "path: 'ops.campaigns.vouchers.deactivate',\n  access: OPS,",
+  "repl": "path: 'ops.campaigns.vouchers.deactivate',\n  access: { ...OPS, scope: 'campaigns:read' } as typeof OPS,",
+  "what": "any customer scope may switch a voucher off",
+  "first": false
+ },
+ {
+  "id": "C10",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "const rule = d.participation?.rule;\n    if (!rule) return;",
+  "repl": "const rule = d.participation?.rule;\n    if (rule || !rule) return;",
+  "what": "no campaign rule is checked at all",
+  "first": false
+ },
+ {
+  "id": "C11",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "if (!entry || canonical(entry.tree) !== canonical(rule.tree)) {",
+  "repl": "if (!entry) {",
+  "what": "a forged rule tree passes",
+  "first": false
+ },
+ {
+  "id": "C12",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "    checkRule(rule.tree, this.ruleLimits());\n",
+  "repl": "",
+  "what": "the depth and size limits of a rule are not checked",
+  "first": false
+ },
+ {
+  "id": "C13",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "  if (rules.rule && !evaluateRule(rules.rule.tree, who).passes) return 'not_eligible';\n",
+  "repl": "",
+  "what": "a join is not checked by the campaign rule",
+  "first": false
+ },
+ {
+  "id": "C14",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/rules.ts",
+  "find": "node.op === 'and' ? results.every(Boolean)",
+  "repl": "node.op === 'and' ? results.some(Boolean)",
+  "what": "an AND rule passes when one part holds",
+  "first": false
+ },
+ {
+  "id": "C15",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "WHERE lower(name) = lower(${rule.name}) AND revision = ${rule.revision}`",
+  "repl": "WHERE lower(name) = lower(${rule.name}) ORDER BY revision DESC`",
+  "what": "the newest revision of a rule is read, not the one asked for",
+  "first": false
+ },
+ {
+  "id": "C16",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "if (!entry || canonical(entry.tree) !== canonical(rule.tree)) {",
+  "repl": "if (entry && canonical(entry.tree) !== canonical(rule.tree)) {",
+  "what": "a rule the library does not hold passes",
+  "first": false
+ },
+ {
+  "id": "C17",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "await this.checkCampaignRule(tx, d);\n        const [row] =",
+  "repl": "const [row] =",
+  "what": "a new campaign is saved with an unchecked rule",
+  "first": false
+ },
+ {
+  "id": "C18",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/rules.ts",
+  "find": "if (depth > limits.depth) {",
+  "repl": "if (false) {",
+  "what": "a rule may nest without limit",
+  "first": false
+ },
+ {
+  "id": "C19",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/routes/kit.ts",
+  "find": "    requireMfa(ctx.principal);",
+  "repl": "    void requireMfa;",
+  "what": "no staff call asks a second factor",
+  "first": false
+ },
+ {
+  "id": "C20",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "parseFormula(r.formula, trigger.names);",
+  "repl": "void parseFormula;",
+  "what": "an earning formula is not checked",
+  "first": false
+ },
+ {
+  "id": "C21",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "AND v.use_by <= ${this.now()}\n",
+  "repl": "AND false\n",
+  "what": "no voucher ever expires",
+  "first": false
+ },
+ {
+  "id": "C22",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "counts!.account >= limits.perAccount ||",
+  "repl": "",
+  "what": "no attempt limit per account",
+  "first": false
+ },
+ {
+  "id": "C23",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "|| (source !== null && counts!.address >= limits.perAddress)",
+  "repl": "",
+  "what": "no attempt limit per address",
+  "first": false
+ },
+ {
+  "id": "C24",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "if (!withheld && (await drawnOf(tx, v.campaign_id)) + units > parseAmount(campaign!.budget_limit)) {",
+  "repl": "if (false) {",
+  "what": "a voucher pays past the campaign budget",
+  "first": false
+ },
+ {
+  "id": "C25",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "      if (units > left) {",
+  "repl": "      if (false) {",
+  "what": "a voucher pays more than is left on it",
+  "first": false
+ },
+ {
+  "id": "C26",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "if (!v || v.claimed_by !== input.accountId) throw",
+  "repl": "if (!v) throw",
+  "what": "somebody else redeems a voucher",
+  "first": false
+ },
+ {
+  "id": "C27",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "const withheld = who.status !== 'active' ? `account.${who.status}` : null;",
+  "repl": "const withheld = null as string | null;",
+  "what": "a frozen account is paid",
+  "first": false
+ },
+ {
+  "id": "C28",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "if (row.type !== 'voucher') throw",
+  "repl": "if (false) throw",
+  "what": "any campaign issues vouchers",
+  "first": false
+ },
+ {
+  "id": "C29",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "if (ended || !REVISABLE.includes(state)) {",
+  "repl": "if (false) {",
+  "what": "an unapproved or ended campaign issues vouchers",
+  "first": false
+ },
+ {
+  "id": "C30",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "if (!feeSaver && (!row.reward_asset || row.reward_amount === null)) {",
+  "repl": "if (false) {",
+  "what": "a voucher without a face value",
+  "first": false
+ },
+ {
+  "id": "C31",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/rules.ts",
+  "find": "return who.accountType === c.is;",
+  "repl": "return true;",
+  "what": "the account type in a rule is ignored",
+  "first": false
+ },
+ {
+  "id": "C32",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/rules.ts",
+  "find": "TIER_ORDER.indexOf(who.kycTier) >= TIER_ORDER.indexOf(c.atLeast)",
+  "repl": "true",
+  "what": "the verification level in a rule is ignored",
+  "first": false
+ },
+ {
+  "id": "C33",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/wiring.ts",
+  "find": "          vouchers.expire().catch(caught('voucher expiry failed')),\n",
+  "repl": "",
+  "what": "the timer no longer runs voucher expiry",
+  "first": false
+ },
+ {
+  "id": "C34",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "code_last4, state, batch_id, claimed_by, claimed_at, created_at`;\n      await tx`",
+  "repl": "code_last4, state, batch_id, claimed_by, claimed_at, created_at`;\n      if (v.claimed_by) return toWatchVoucher(done!);\n      await tx`",
+  "what": "the switch-off of a claimed voucher leaves no audit line",
+  "first": false
+ },
+ {
+  "id": "C01o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/watch.ts",
+  "find": " FOR UPDATE`;\n      if (!v) throw new CampaignsError('campaigns.voucher_unknown', 'No such voucher');",
+  "repl": "`;\n      if (!v) throw new CampaignsError('campaigns.voucher_unknown', 'No such voucher');",
+  "what": "the switch-off of a voucher does not lock its row",
+  "first": false
+ },
+ {
+  "id": "C02o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/watch.ts",
+  "find": "'campaign.voucher.deactivate', ${v.campaign_id}",
+  "repl": "'x', ${v.campaign_id}",
+  "what": "the switch-off writes no proper audit line",
+  "first": false
+ },
+ {
+  "id": "C03o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/watch.ts",
+  "find": "SET state = 'deactivated', deactivated_by",
+  "repl": "SET state = state, deactivated_by",
+  "what": "the switch-off leaves the voucher usable",
+  "first": false
+ },
+ {
+  "id": "C04o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/watch.ts",
+  "find": "if (!['generated', 'published', 'active', 'claimed', 'partially_used'].includes(v.state)) {",
+  "repl": "if (false) {",
+  "what": "a used or expired voucher can be switched off",
+  "first": false
+ },
+ {
+  "id": "C05o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/routes/vouchers.ts",
+  "find": "            requireOpsMfa(ctx);\n            return watch.deactivate(",
+  "repl": "            return watch.deactivate(",
+  "what": "the switch-off asks no second factor",
+  "first": false
+ },
+ {
+  "id": "C06o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "if (v.state === 'deactivated') {",
+  "repl": "if (false) {",
+  "what": "a switched-off voucher still pays",
+  "first": false
+ },
+ {
+  "id": "C07o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "v.kind = 'fee_saver' AND v.state IN ('claimed', 'partially_used')",
+  "repl": "v.kind = 'fee_saver' AND v.state IN ('claimed', 'partially_used', 'deactivated')",
+  "what": "a switched-off fee coupon still lowers the fee",
+  "first": false
+ },
+ {
+  "id": "C08o",
+  "svc": "svc-campaigns",
+  "file": "packages/contracts/src/campaigns-procedures.ts",
+  "find": "path: 'ops.campaigns.vouchers.deactivate',\n  access: OPS,",
+  "repl": "path: 'ops.campaigns.vouchers.deactivate',\n  access: { ...OPS, scope: 'campaigns:read' } as typeof OPS,",
+  "what": "any customer scope may switch a voucher off",
+  "first": false
+ },
+ {
+  "id": "C10o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "const rule = d.participation?.rule;\n    if (!rule) return;",
+  "repl": "const rule = d.participation?.rule;\n    if (rule || !rule) return;",
+  "what": "no campaign rule is checked at all",
+  "first": false
+ },
+ {
+  "id": "C11o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "if (!entry || canonical(entry.tree) !== canonical(rule.tree)) {",
+  "repl": "if (!entry) {",
+  "what": "a forged rule tree passes",
+  "first": false
+ },
+ {
+  "id": "C12o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "    checkRule(rule.tree, this.ruleLimits());\n",
+  "repl": "",
+  "what": "the depth and size limits of a rule are not checked",
+  "first": false
+ },
+ {
+  "id": "C13o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "  if (rules.rule && !evaluateRule(rules.rule.tree, who).passes) return 'not_eligible';\n",
+  "repl": "",
+  "what": "a join is not checked by the campaign rule",
+  "first": false
+ },
+ {
+  "id": "C14o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/rules.ts",
+  "find": "node.op === 'and' ? results.every(Boolean)",
+  "repl": "node.op === 'and' ? results.some(Boolean)",
+  "what": "an AND rule passes when one part holds",
+  "first": false
+ },
+ {
+  "id": "C15o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "WHERE lower(name) = lower(${rule.name}) AND revision = ${rule.revision}`",
+  "repl": "WHERE lower(name) = lower(${rule.name}) ORDER BY revision DESC`",
+  "what": "the newest revision of a rule is read, not the one asked for",
+  "first": false
+ },
+ {
+  "id": "C16o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "if (!entry || canonical(entry.tree) !== canonical(rule.tree)) {",
+  "repl": "if (entry && canonical(entry.tree) !== canonical(rule.tree)) {",
+  "what": "a rule the library does not hold passes",
+  "first": false
+ },
+ {
+  "id": "C17o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "await this.checkCampaignRule(tx, d);\n        const [row] =",
+  "repl": "const [row] =",
+  "what": "a new campaign is saved with an unchecked rule",
+  "first": false
+ },
+ {
+  "id": "C18o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/rules.ts",
+  "find": "if (depth > limits.depth) {",
+  "repl": "if (false) {",
+  "what": "a rule may nest without limit",
+  "first": false
+ },
+ {
+  "id": "C19o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/routes/kit.ts",
+  "find": "    requireMfa(ctx.principal);",
+  "repl": "    void requireMfa;",
+  "what": "no staff call asks a second factor",
+  "first": false
+ },
+ {
+  "id": "C20o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "parseFormula(r.formula, trigger.names);",
+  "repl": "void parseFormula;",
+  "what": "an earning formula is not checked",
+  "first": false
+ },
+ {
+  "id": "C21o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "AND v.use_by <= ${this.now()}\n",
+  "repl": "AND false\n",
+  "what": "no voucher ever expires",
+  "first": false
+ },
+ {
+  "id": "C22o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "counts!.account >= limits.perAccount ||",
+  "repl": "",
+  "what": "no attempt limit per account",
+  "first": false
+ },
+ {
+  "id": "C23o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "|| (source !== null && counts!.address >= limits.perAddress)",
+  "repl": "",
+  "what": "no attempt limit per address",
+  "first": false
+ },
+ {
+  "id": "C24o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "if (!withheld && (await drawnOf(tx, v.campaign_id)) + units > parseAmount(campaign!.budget_limit)) {",
+  "repl": "if (false) {",
+  "what": "a voucher pays past the campaign budget",
+  "first": false
+ },
+ {
+  "id": "C25o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "      if (units > left) {",
+  "repl": "      if (false) {",
+  "what": "a voucher pays more than is left on it",
+  "first": false
+ },
+ {
+  "id": "C26o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "if (!v || v.claimed_by !== input.accountId) throw",
+  "repl": "if (!v) throw",
+  "what": "somebody else redeems a voucher",
+  "first": false
+ },
+ {
+  "id": "C27o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/vouchers.ts",
+  "find": "const withheld = who.status !== 'active' ? `account.${who.status}` : null;",
+  "repl": "const withheld = null as string | null;",
+  "what": "a frozen account is paid",
+  "first": false
+ },
+ {
+  "id": "C28o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "if (row.type !== 'voucher') throw",
+  "repl": "if (false) throw",
+  "what": "any campaign issues vouchers",
+  "first": false
+ },
+ {
+  "id": "C29o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "if (ended || !REVISABLE.includes(state)) {",
+  "repl": "if (false) {",
+  "what": "an unapproved or ended campaign issues vouchers",
+  "first": false
+ },
+ {
+  "id": "C30o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/campaigns.ts",
+  "find": "if (!feeSaver && (!row.reward_asset || row.reward_amount === null)) {",
+  "repl": "if (false) {",
+  "what": "a voucher without a face value",
+  "first": false
+ },
+ {
+  "id": "C31o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/rules.ts",
+  "find": "return who.accountType === c.is;",
+  "repl": "return true;",
+  "what": "the account type in a rule is ignored",
+  "first": false
+ },
+ {
+  "id": "C32o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/rules.ts",
+  "find": "TIER_ORDER.indexOf(who.kycTier) >= TIER_ORDER.indexOf(c.atLeast)",
+  "repl": "true",
+  "what": "the verification level in a rule is ignored",
+  "first": false
+ },
+ {
+  "id": "C33o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/wiring.ts",
+  "find": "          vouchers.expire().catch(caught('voucher expiry failed')),\n",
+  "repl": "",
+  "what": "the timer no longer runs voucher expiry",
+  "first": false
+ },
+ {
+  "id": "C34o",
+  "svc": "svc-campaigns",
+  "file": "services/svc-campaigns/src/watch.ts",
+  "find": "code_last4, state, batch_id, claimed_by, claimed_at, created_at`;\n      await tx`",
+  "repl": "code_last4, state, batch_id, claimed_by, claimed_at, created_at`;\n      if (v.claimed_by) return toWatchVoucher(done!);\n      await tx`",
+  "what": "the switch-off of a claimed voucher leaves no audit line",
+  "first": false
+ },
+ {
+  "id": "C35",
+  "svc": "svc-campaigns",
+  "file": "packages/contracts/src/campaigns-procedures.ts",
+  "find": "path: 'ops.campaigns.vouchers.deactivate',\n  access: OPS,",
+  "repl": "path: 'ops.campaigns.vouchers.deactivate',\n  access: WRITE,",
+  "what": "an ordinary customer may switch a voucher off",
+  "first": false
+ },
+ {
+  "id": "C35o",
+  "svc": "svc-campaigns",
+  "file": "packages/contracts/src/campaigns-procedures.ts",
+  "find": "path: 'ops.campaigns.vouchers.deactivate',\n  access: OPS,",
+  "repl": "path: 'ops.campaigns.vouchers.deactivate',\n  access: WRITE,",
+  "what": "an ordinary customer may switch a voucher off",
+  "first": false
+ }
+]
