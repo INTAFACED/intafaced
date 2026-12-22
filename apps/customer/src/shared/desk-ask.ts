@@ -6,8 +6,9 @@ export type DeskAsk =
       size?: string;
       value?: string;
       price?: string;
-      reduceOnly?: boolean;
     }
+  | { kind: 'close'; symbol: string; side: 'long' | 'short'; percent: number }
+  | { kind: 'stop'; symbol: string; side: 'long' | 'short'; price?: string }
   | { kind: 'cancel'; name: string; ids: readonly string[] }
   | { kind: 'alert'; symbol: string; price?: string; crosses?: 'above' | 'below' };
 

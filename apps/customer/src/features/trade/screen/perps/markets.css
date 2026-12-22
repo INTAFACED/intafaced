@@ -356,7 +356,7 @@
 
 /* A new price tints only the digits that changed, and fades. */
 .pdm-tick {
-  animation: pdm-tick 900ms var(--if-ease-out, ease-out);
+  animation: pdm-tick 900ms var(--lit-ease);
 }
 .pdm-tick[data-way='up'] {
   --pdm-way: var(--lit-up-text);
@@ -613,7 +613,7 @@
 .pdm-search[data-summit] .pdm-hit-kind,
 .pdm-find .pdm-hit-kind {
   flex: none;
-  padding-inline: 0.3rem;
+  padding-inline: 0.3125rem;
   border: 1px solid var(--lit-line-strong);
   border-radius: 0.25rem;
   font-size: var(--lit-type-micro-size);

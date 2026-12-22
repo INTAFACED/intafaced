@@ -13,6 +13,7 @@ export interface BookRowProps {
   price: string;
   priceWords: string;
   size: string;
+  exact: string;
   total: string | null;
   share: string;
   mine: string | null;
@@ -55,7 +56,9 @@ export const BookRow = memo(function BookRow(row: BookRowProps) {
           {row.mine ?? (row.entry ? <span className="dp-entry">{row.entry}</span> : null)}
         </td>
       ) : null}
-      <td data-testid="perps-book-amount">{row.size}</td>
+      <td data-testid="perps-book-amount" data-size={row.exact}>
+        {row.size}
+      </td>
       {row.total === null ? null : <td data-testid="perps-book-total">{row.total}</td>}
     </tr>
   );

@@ -7,6 +7,7 @@ import { useSession } from '../../../session';
 import type { ApiClient } from '../../../../shared/api';
 import { pricePane, type CrosshairPoint } from '../../../../shared/chart-overlay';
 import { useChartPart } from '../../../../shared/chart-part';
+import { displayAmount } from '../../../../shared/money';
 import { useEventListener } from '../../../../shared/outside';
 import type { VenueMarket } from '../../venue-api';
 import { AlertLevels } from '../../../charts';
@@ -14,7 +15,7 @@ import { alertsOnVenueMarket } from '../../../charts';
 import type { ChartHost } from '../../../charts';
 import { venuePriceAt } from '../futures/chart-price';
 import { deskAlertsCopy } from './alerts-copy';
-import { editDeskAlert, openDeskAlert } from './alerts-open';
+import { closeSavedNotice, editDeskAlert, openDeskAlert } from './alerts-open';
 import { useDeskAlerts } from './desk-alerts-read';
 
 interface Props {
@@ -34,6 +35,8 @@ export function DeskChartAlerts(props: Props) {
   );
 }
 
+const legendsOf = (plot: HTMLElement) => [...(plot.closest('.chart-body')?.querySelectorAll('.volume-line') ?? [])];
+
 function SignedIn({ host, market, levels, api, userId }: Props & { api: ApiClient; userId: string }) {
   const { data, reload } = useDeskAlerts(api, userId);
   const shown = useMemo(() => (data ? alertsOnVenueMarket(data.items, market.symbol, userId) : []), [data, market.symbol, userId]);
@@ -45,7 +48,10 @@ function SignedIn({ host, market, levels, api, userId }: Props & { api: ApiClien
       reload={reload}
       levels={levels}
       listed={false}
+      legendsOf={legendsOf}
+      priceWords={displayAmount}
       onOpen={editDeskAlert}
+      onHold={closeSavedNotice}
     />
   );
 }
@@ -74,7 +80,7 @@ function PointerBell({ host, market }: { host: ChartHost; market: VenueMarket })
     el.hidden = false;
     el.style.insetBlockStart = `${pane.top + param.point.y}px`;
     el.style.insetInlineEnd = `${host.main.priceScale().width()}px`;
-    const words = t('Alert at', { price: at });
+    const words = t('Alert at', { price: displayAmount(at) });
     const button = el.firstElementChild;
     button?.setAttribute('aria-label', words);
     button?.setAttribute('title', words);

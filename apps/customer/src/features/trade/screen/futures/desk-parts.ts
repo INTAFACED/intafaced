@@ -13,6 +13,7 @@ export interface DeskParts {
   choose: (symbol: string) => void;
   header: React.ReactNode;
   ticker?: React.ReactNode;
+  strip?: (at: { layer: RefObject<HTMLElement | null>; choose: (symbol: string) => void }) => React.ReactNode;
   alerts: React.ReactNode;
   listing: VenueMarket[];
   owner: string | null;
@@ -50,6 +51,7 @@ export interface ChartLayers {
 export interface SpotChart {
   tools?: React.ReactNode;
   below?: React.ReactNode;
+  domOpen?: boolean;
   onPickPrice?: (price: string) => void;
 }
 

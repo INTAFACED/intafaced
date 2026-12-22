@@ -1463,6 +1463,7 @@ export function createNotifyRouter(
                   condition: t.condition,
                   targetPrice: t.targetPrice,
                   markPrice: t.markPrice,
+                  source: t.source,
                   firedAt: t.firedAt.toISOString(),
                   notificationId: t.notificationId,
                   deliveries: (d?.channels ?? []).map(deliveryToWire),

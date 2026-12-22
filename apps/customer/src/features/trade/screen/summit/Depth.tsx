@@ -275,6 +275,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
             price={formatAmount(row.price)}
             priceWords={priceWords(row.price)}
             size={row.level ? atLeast(row.level, row.amount) : '0'}
+            exact={formatAmount(row.level ? row.amount : 0n)}
             total={choice.total ? (row.level ? atLeast(row.level, row.through) : words(row.through)) : null}
             share={choice.bars ? shareOf(measured(row), scale) : '0'}
             mine={own?.shown ?? null}
