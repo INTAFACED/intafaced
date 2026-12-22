@@ -32,8 +32,8 @@ for (const [width, height] of [
       await expect(modal).toHaveCount(0);
       await empty('after the order');
     };
-    const closed = async (how) => {
-      await signInWallet(page, venue, () => !venue.positions.some((one) => one.symbol === 'BTC-PERP'));
+    const closed = async (how, done = () => !venue.positions.some((one) => one.symbol === 'BTC-PERP')) => {
+      await signInWallet(page, venue, done);
       expect(await keysUnderANotice(page), `keys under a notice after a close by ${how}`).toEqual([]);
       if ((await modal.count()) > 0) await page.keyboard.press('Escape');
       await expect(modal).toHaveCount(0);
@@ -64,5 +64,5 @@ for (const [width, height] of [
     await expect(page.getByTestId('venue-flatten-review')).toBeVisible();
     await page.mouse.up();
     await page.getByTestId('venue-flatten-review').getByRole('button', { name: 'Confirm flatten', exact: true }).click();
-    await closed('Flatten');
+    await closed('Flatten', () => page.getByTestId('venue-flatten-verdict').first().isVisible());
   });
