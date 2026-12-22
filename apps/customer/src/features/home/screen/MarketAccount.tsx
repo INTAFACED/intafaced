@@ -4,7 +4,7 @@ import { usePreferences } from '../../../shared/preferences';
 import { GUEST_ACCOUNT, MarketAccountContext, type AccountHolding, type MarketAccount } from '../../../shared/market-account';
 import { useSession } from '../../session';
 import { PortfolioTicket } from '../../trade';
-import { ConnectCard, StandingScope, useHomeOwner, useHomeStanding, useHomeStart, useLaunchVenue } from './HomeStanding';
+import { ConnectCard, StandingScope, useHomeOwner, useHomeStanding, useHomeStart, useHomeValuation, useLaunchVenue } from './HomeStanding';
 import { useOpenPositionsRead } from './HomeRail';
 import { commandCopy } from './command-copy';
 import { isHiddenPath, moneyUnitOf, useHomePortfolio } from './deps';
@@ -31,14 +31,13 @@ function Read({ launch, children }: { launch: ReturnType<typeof useLaunchVenue>;
   const { userId, session } = useSession();
   const bank = useHomePortfolio(moneyUnitOf(displayCurrency));
   const standing = useHomeStanding();
+  const partial = useHomeValuation()?.partial ?? false;
   const owner = useHomeOwner();
   const start = useHomeStart();
   const open = useOpenPositionsRead(true);
   const account = useMemo((): MarketAccount => {
     const valuation = standing?.valuation ?? null;
     const banked = !launch && bank.status === 'ready' ? bank.data : null;
-    const partial =
-      !!standing && (standing.reading || standing.unread.length > 0 || standing.parts.some((part) => part.missing.length > 0));
     const holdings: AccountHolding[] = launch
       ? (valuation?.rows ?? []).map((row) => ({
           asset: row.asset,
@@ -78,6 +77,6 @@ function Read({ launch, children }: { launch: ReturnType<typeof useLaunchVenue>;
       connect: start.connect ? <ConnectCard /> : null,
       ticket,
     };
-  }, [standing, launch, bank, open, owner, hideBalances, start.state, start.connect, userId, session?.subAccountId, t]);
+  }, [standing, partial, launch, bank, open, owner, hideBalances, start.state, start.connect, userId, session?.subAccountId, t]);
   return <MarketAccountContext.Provider value={account}>{children}</MarketAccountContext.Provider>;
 }

@@ -3,7 +3,7 @@ import { dec, str, times } from '../../../../data/decimal';
 import { PAR_ASSETS } from '../../../../data/derive';
 import { marketCoin } from '../../../../data/market-name';
 import { exposure, useWorkspace, type TicketView } from '../../../../shared/trace';
-import { useStanding } from '../../../money';
+import { partlyRead, useStanding } from '../../../money';
 import { APP_CHAIN_ID, networkLabel } from '../../../protocol';
 import type { VenueUp } from '../../venue-api';
 import type { ConvertPair } from '../../venue-convert-api';
@@ -20,8 +20,7 @@ export function useDockView(owner: string, asset: string, pairs: readonly Conver
     'USD',
   );
   const standing = read.standing;
-  const partial = standing.reading || standing.unread.length > 0 || standing.parts.some((part) => part.missing.length > 0);
-  const rows = partial || read.pricesFailed ? null : (standing.valuation?.rows ?? null);
+  const rows = partlyRead(read) || read.pricesFailed ? null : (standing.valuation?.rows ?? null);
   const tickers = useVenueTickers();
   const { work, remember } = useWorkspace(`trade:${owner}`);
   const symbol = pairs.find((p) => p.base === asset && p.quote === PAY)?.symbol;

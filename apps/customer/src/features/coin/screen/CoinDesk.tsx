@@ -33,6 +33,7 @@ import {
   networkLabel,
   num,
   PAR_ASSETS,
+  partlyRead,
   PortfolioTicket,
   ratio,
   str,
@@ -124,8 +125,7 @@ function OwnerDesk({ status, owner, ...props }: DeskProps & { status: VenueUp; o
     'USD',
   );
   const standing = read.standing;
-  const partial = standing.reading || standing.unread.length > 0 || standing.parts.some((part) => part.missing.length > 0);
-  const rows = partial || read.pricesFailed ? null : (standing.valuation?.rows ?? null);
+  const rows = partlyRead(read) || read.pricesFailed ? null : (standing.valuation?.rows ?? null);
   return (
     <DeskBody
       {...props}

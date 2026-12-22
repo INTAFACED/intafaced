@@ -12,8 +12,8 @@ import { useResource } from '../../../shared/resource';
 import { HeroNumber } from '../../../shared/hero-number';
 import { useSession } from '../../session';
 import { lazyRoom } from '../../../shared/lazy-room';
-import { usePartnerStanding, useStanding } from '../../money';
-import { StandingTotal, type DrawnFace, type PartnerRead } from '../../money';
+import { noPartner, partlyRead, usePartnerStanding, useStanding } from '../../money';
+import { StandingTotal, type DrawnFace } from '../../money';
 import { standingCopy } from '../../money';
 import { commandCopy } from './command-copy';
 import { spendableFrom, type Spendable } from './pay-yourself';
@@ -91,16 +91,29 @@ export function useHomeStanding(): ReturnType<typeof useStanding>['standing'] | 
   return useContext(StandingContext)?.standing?.standing ?? null;
 }
 
-export function useHomeValuation(): { standing: ReturnType<typeof useStanding>['standing']; wallet: boolean } | null {
+interface HomeValuation {
+  standing: ReturnType<typeof useStanding>['standing'];
+  wallet: boolean;
+  partial: boolean;
+  /** The spending account opens after verification, so the figures leave it out. */
+  verify: boolean;
+}
+
+const homeValuation = (read: Parameters<typeof partlyRead>[0], wallet: boolean): HomeValuation => ({
+  standing: read.standing,
+  wallet,
+  partial: partlyRead(read),
+  verify: read.partner.state === 'unread' && noPartner(read.partner),
+});
+
+export function useHomeValuation(): HomeValuation | null {
   const read = useContext(StandingContext);
-  if (read?.standing) return { standing: read.standing.standing, wallet: true };
-  if (read?.before) return { standing: read.before.partner.standing, wallet: false };
+  if (read?.standing) return homeValuation(read.standing, true);
+  if (read?.before) return homeValuation(read.before.partner, false);
   return null;
 }
 
 export const useHomeOwner = (): string | null => useContext(StandingContext)?.owner ?? null;
-
-const noPartner = (partner: PartnerRead) => partner.state === 'none' || (partner.state === 'unread' && partner.verify === true);
 
 export function useHomeStart(): { state: 'reading' | 'new' | 'known'; connect: boolean } {
   const read = useContext(StandingContext);

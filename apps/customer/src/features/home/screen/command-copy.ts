@@ -176,6 +176,7 @@ const messages = {
   More: 'More',
   'Not counted • {assets}': 'Not counted • {assets}',
   'Some balances are unavailable and excluded.': 'Some balances are unavailable and excluded.',
+  'Spending needs verification': 'Your spending account opens once you’re verified, so it isn’t counted.',
   'Holdings by value': 'Holdings by value',
   'Price history': 'Price history',
   'Buy {asset}': 'Buy {asset}',

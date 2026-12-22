@@ -460,7 +460,7 @@ function DeskContents({
     [launch, valuation, bank],
   );
   const positions = countedPositions(open.status === 'ready' ? open.data : null, { owner: Boolean(owner), launch: Boolean(launch) });
-  const partial = standing && (standing.reading || standing.unread.length > 0 || standing.parts.some((x) => x.missing.length > 0));
+  const partial = !!valued?.partial;
   const complete = launch ? !!valuation && !partial && !!valued?.wallet : !!bank || portfolio.status === 'empty';
   const rows = useMemo(() => deskRows(holdings, positions, complete), [holdings, positions, complete]);
   const exposure = view !== 'holdings';
@@ -711,6 +711,7 @@ function DeskContents({
                 <p className="hd-note">{t('Not counted • {assets}', { assets: shortList(exclusions) })}</p>
               )}
               {!hidden && partial && <p className="hd-note">{t('Some balances are unavailable and excluded.')}</p>}
+              {!hidden && !partial && valued?.verify && <p className="hd-note">{t('Spending needs verification')}</p>}
             </div>
           </div>
           <div className="hd-plot">{chart}</div>
@@ -740,7 +741,7 @@ function DeskContents({
         </section>
         <Movers rows={rows} hidden={hidden} onChoose={choose} chosen={pick ?? undefined} />
       </div>
-      <Allocation shares={shares} hidden={hidden} sources={balances} wallet={!launch || !!valued?.wallet} unread={!!partial} />
+      <Allocation shares={shares} hidden={hidden} sources={balances} wallet={!launch || !!valued?.wallet} unread={partial} />
       {tabs}
       {region}
     </Workspace>
