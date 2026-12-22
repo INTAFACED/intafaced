@@ -377,7 +377,7 @@ function OpenRows({
         <li key={p.symbol}>
           <Row
             href={deskHref(p.symbol)}
-            lead={<Coin asset={marketCoin(p.symbol)} />}
+            lead={<Coin asset={p.symbol} />}
             name={
               <>
                 {marketName(p.symbol)} <span className="app-pnl-side">{perpSide(p, copy)}</span>

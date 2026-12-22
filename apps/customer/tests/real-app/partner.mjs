@@ -44,10 +44,10 @@ const PARTNER_OFF = Object.freeze({
 
 /**
  * Sets some of `who`'s switches through their own bank API and returns them all, as the partner now behaves. A person
- * with an authenticator app passes `code`, which gives a fresh code for each sign-in.
+ * with an authenticator app passes `code`, which gives a fresh code for each sign-in, or the `session` they already have.
  */
-export async function setPartner(who, change, { code } = {}) {
-  const session = await api(who, code ? { totpCode: await code() } : {});
+export async function setPartner(who, change, { code, session: held } = {}) {
+  const session = held ?? (await api(who, code ? { totpCode: await code() } : {}));
   const res = await session.post('/api/bank/trpc/testPartner.set', change);
   if (res.status !== 200) throw new Error(`testPartner.set refused: ${res.status} ${JSON.stringify(res.body).slice(0, 300)}`);
   return res.body.result.data;
