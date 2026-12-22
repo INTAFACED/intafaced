@@ -32,6 +32,7 @@ import {
   type AlertOutChannel,
   type AlertMarketKind,
   marketKindOf,
+  nextCrossingOf,
 } from './types.js';
 import { darkVenueMarks, type VenueMarkSource } from './venue-http-mark.js';
 import { createDarkWhaleMarkSource } from './whale-mark.js';
@@ -295,6 +296,7 @@ const FIRE_COPY: Record<
 };
 
 export const ALERT_SWEEP_INTERVAL_MS = 3_000;
+const ALERT_CHECK_KEPT_EVERY_MS = 15_000;
 
 function firedSide(markPrice: string, alert: Pick<PriceAlert, 'targetPrice' | 'direction'>): 'above' | 'below' {
   const cmp = compareDecimalStrings(markPrice, alert.targetPrice);
@@ -582,6 +584,7 @@ export class AlertService {
     readonly max: number | null;
     readonly burst: { readonly windowMinutes: number; readonly maxTriggers: number } | null;
     readonly maxConditions: number | null;
+    readonly limits: { readonly expiryDays: number | null; readonly textLength: number | null; readonly frequencies: AlertFrequency[] };
   }> {
     await this.store.expireDue(now);
     const { burstWindowMinutes, burstMaxTriggers } = this.limits;
@@ -594,6 +597,11 @@ export class AlertService {
           ? { windowMinutes: burstWindowMinutes, maxTriggers: burstMaxTriggers }
           : null,
       maxConditions: this.limits.maxConditions,
+      limits: {
+        expiryDays: this.limits.maxExpiryDays,
+        textLength: this.limits.textMaxLength,
+        frequencies: ['once', ...this.limits.repeatFrequencies.filter((one) => one !== 'once')],
+      },
     };
   }
 
@@ -629,7 +637,7 @@ export class AlertService {
     await this.store.expireDue(now);
     const row = await this.store.get(userId, id);
     if (!row) return null;
-    if (row.status !== 'active' && row.status !== 'stopped') throw new AlertNotEditableError(row.status);
+    if (row.status === 'cancelled') throw new AlertNotEditableError(row.status);
     const condition = edit.condition ?? row.condition;
     if (!(ALERT_CONDITIONS as readonly string[]).includes(condition)) {
       throw new AlertLimitError('alert.extra_condition_invalid', `condition=${String(condition)}`);
@@ -647,12 +655,29 @@ export class AlertService {
       frequency: editedFrequency(edit.frequency, row.frequency, condition, this.limits),
       source: edit.source === undefined ? row.source : assertAlertPriceSource(edit.source, row.kind),
     };
-    return this.store.replace(userId, id, next, now);
+    return row.status === 'fired' || row.status === 'expired' ? this.rearm(row, next, now) : this.store.replace(userId, id, next, now);
   }
 
   async setActive(userId: string, id: string, active: boolean, now: Date = new Date()): Promise<PriceAlert | null> {
     await this.store.expireDue(now);
+    const row = active ? await this.store.get(userId, id) : null;
+    if (row?.status === 'fired') return this.rearm(row, { ...row, condition: nextCrossingOf(row.condition) }, now);
     return this.store.setStopped(userId, id, !active, now);
+  }
+
+  private async rearm(row: PriceAlert, next: AlertEditState, now: Date): Promise<PriceAlert | null> {
+    if (next.expiresAt !== null && next.expiresAt.getTime() <= now.getTime()) {
+      throw new AlertLimitError('alert.expiry_in_past', 'expiry must be in the future');
+    }
+    const maxOpen = row.kind === 'price' ? (await this.ownerLimits()).maxActivePrice : undefined;
+    if (maxOpen === null) {
+      throw new AlertLimitError(NOTIFY_ALERT_QUOTA_UNSET, 'the owner has not set how many price alerts a person may hold');
+    }
+    try {
+      return await this.store.rearm(row.userId, row.id, next, now, maxOpen);
+    } catch (err) {
+      throw quotaLimitError(err);
+    }
   }
 
   remove(userId: string, id: string): Promise<boolean> {
@@ -781,9 +806,16 @@ export class AlertService {
         ? await this.sourcedWhaleQuote(marketId, at)
         : { kind: 'unavailable', reason: 'refused', detail: 'no flow mark on a venue market' };
 
+    const checked: string[] = [];
+    let checkedTo = at;
     for (const alert of actives) {
       const route = quoteRoute(alert);
       const ownQuote = route.kind === 'whale' ? whaleQuote : route.kind === 'side' ? sideQuote(bySide, route.side) : quote;
+      if (ownQuote.kind === 'ok') {
+        if (marketKind === 'venue' && ownQuote.at < checkedTo) checkedTo = ownQuote.at;
+        const last = alert.checkedAt?.getTime() ?? -Infinity;
+        if (checkedTo.getTime() - last >= ALERT_CHECK_KEPT_EVERY_MS) checked.push(alert.id);
+      }
       const applied = await this.applyEvaluation(alert, ownQuote, at);
       results.push({
         alertId: alert.id,
@@ -792,6 +824,7 @@ export class AlertService {
         notificationId: applied.notificationId,
       });
     }
+    if (checked.length > 0) await this.store.markChecked(checked, checkedTo);
 
     return {
       marketId,
@@ -883,7 +916,7 @@ export class AlertService {
     if (firing === null && !ooa && !repeating && alert.status === 'active') firing = await this.unfinishedFiring(alert);
 
     if (firing !== null) {
-      const seq = repeating ? alert.fireCount + 1 : 1;
+      const seq = alert.fireCount + 1;
       const { markPrice, at: firedAt } = firing;
       const created = await this.fireNotification(alert, markPrice, firedAt, repeating ? seq : null);
       const reachedInbox = created.notification !== null || created.dispatch !== null;
@@ -928,7 +961,7 @@ export class AlertService {
 
   private async unfinishedFiring(alert: PriceAlert): Promise<{ markPrice: string; at: Date } | null> {
     if (typeof this.notify.findBySource !== 'function') return null;
-    const row = await this.notify.findBySource(alert.userId, FIRE_COPY[alert.kind].sourceSubject, `${alert.id}:once`);
+    const row = await this.notify.findBySource(alert.userId, FIRE_COPY[alert.kind].sourceSubject, onceKey(alert));
     const markPrice = row?.params['markPrice'];
     return row && typeof markPrice === 'string' ? { markPrice, at: row.createdAt } : null;
   }
@@ -974,10 +1007,10 @@ export class AlertService {
         ...(alert.name ? { name: alert.name } : {}),
         ...(alert.message ? { message: renderAlertMessage(alert.message, alert, markPrice, at) } : {}),
       },
-      href: `/markets/${alert.marketId}`,
+      ...deskLink(alert),
       severity: 'action',
       sourceSubject: copy.sourceSubject,
-      sourceIdempotencyKey: repeatNumber === null ? `${alert.id}:once` : `${alert.id}:n${repeatNumber}`,
+      sourceIdempotencyKey: repeatNumber === null ? onceKey(alert) : `${alert.id}:n${repeatNumber}`,
     });
   }
 
@@ -985,6 +1018,14 @@ export class AlertService {
     const status = typeof this.notify.channelStatus === 'function' ? this.notify.channelStatus() : [];
     return outOfAppRequiredRefusal(status);
   }
+}
+
+const onceKey = (alert: PriceAlert): string => (alert.fireCount === 0 ? `${alert.id}:once` : `${alert.id}:once:${alert.fireCount + 1}`);
+
+function deskLink(alert: PriceAlert): { href: string } {
+  if (marketKindOf(alert) !== 'venue') return { href: `/markets/${alert.marketId}` };
+  if (alert.marketId.endsWith('-PERP')) return { href: `/trade/perps?symbol=${encodeURIComponent(alert.marketId)}` };
+  return { href: `/trade/spot/${encodeURIComponent(alert.marketId)}` };
 }
 
 const sideUnavailable: MarkQuote = { kind: 'unavailable', reason: 'refused', detail: NOTIFY_PRICE_SOURCE_UNAVAILABLE };

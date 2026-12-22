@@ -52,6 +52,12 @@ export class AlertQuotaReachedError extends Error {
   }
 }
 
+export const ALERT_UNWATCHED_AFTER_MS = 60_000;
+
+const CHECKS_CLEARED = { checkedAt: null, unwatched: null } as const;
+
+const isOpenAlert = (row: PriceAlert): boolean => row.status === 'active' || row.status === 'stopped';
+
 export type BurstRule = { readonly windowMs: number; readonly max: number };
 
 function nextBurst(
@@ -78,6 +84,8 @@ export interface AlertStore {
   setStopped(userId: string, id: string, stopped: boolean, at: Date): Promise<PriceAlert | null>;
   remove(userId: string, id: string): Promise<boolean>;
   expireDue(at: Date): Promise<number>;
+  rearm(userId: string, id: string, next: AlertEditState, at: Date, maxOpen?: number): Promise<PriceAlert | null>;
+  markChecked(ids: readonly string[], at: Date): Promise<void>;
   setLastSide(userId: string, id: string, side: AlertSide): Promise<void>;
   recordRepeat(
     userId: string,
@@ -194,8 +202,11 @@ export class MemoryAlertStore implements AlertStore {
   }
 
   async list(userId: string, limit?: number): Promise<readonly PriceAlert[]> {
-    const rows = [...this.byId.values()].filter((r) => r.userId === userId).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-    return limit == null ? rows : rows.slice(0, limit);
+    const newestFirst = (a: PriceAlert, b: PriceAlert) => b.createdAt.getTime() - a.createdAt.getTime();
+    const rows = [...this.byId.values()].filter((r) => r.userId === userId).sort(newestFirst);
+    if (limit == null) return rows;
+    const open = rows.filter(isOpenAlert);
+    return [...open, ...rows.filter((r) => !isOpenAlert(r))].slice(0, limit).sort(newestFirst);
   }
 
   async get(userId: string, id: string): Promise<PriceAlert | null> {
@@ -216,7 +227,7 @@ export class MemoryAlertStore implements AlertStore {
   async markFired(userId: string, id: string, at: Date): Promise<PriceAlert | null> {
     const row = await this.get(userId, id);
     if (!row || row.status !== 'active') return null;
-    const next: PriceAlert = { ...row, status: 'fired', firedAt: at };
+    const next: PriceAlert = { ...row, status: 'fired', firedAt: at, fireCount: row.fireCount + 1, lastFiredAt: at };
     this.byId.set(id, next);
     return next;
   }
@@ -233,7 +244,7 @@ export class MemoryAlertStore implements AlertStore {
   async replace(userId: string, id: string, next: AlertEditState, at: Date): Promise<PriceAlert | null> {
     const row = await this.get(userId, id);
     if (!row || (row.status !== 'active' && row.status !== 'stopped')) return null;
-    const updated: PriceAlert = { ...row, ...next, lastSide: null, updatedAt: at };
+    const updated: PriceAlert = { ...row, ...next, ...CHECKS_CLEARED, lastSide: null, updatedAt: at };
     this.byId.set(id, updated);
     return updated;
   }
@@ -245,6 +256,7 @@ export class MemoryAlertStore implements AlertStore {
     if (!stopped && row.status !== 'stopped') return row;
     const updated: PriceAlert = {
       ...row,
+      ...CHECKS_CLEARED,
       status: stopped ? 'stopped' : 'active',
       lastSide: null,
       stopReason: null,
@@ -270,6 +282,37 @@ export class MemoryAlertStore implements AlertStore {
       }
     }
     return expired;
+  }
+
+  async rearm(userId: string, id: string, next: AlertEditState, at: Date, maxOpen?: number): Promise<PriceAlert | null> {
+    const row = await this.get(userId, id);
+    if (!row || (row.status !== 'fired' && row.status !== 'expired')) return null;
+    if (maxOpen !== undefined && this.openCount(userId, row.kind) >= maxOpen) throw new AlertQuotaReachedError(maxOpen);
+    const updated: PriceAlert = {
+      ...row,
+      ...next,
+      ...CHECKS_CLEARED,
+      status: 'active',
+      firedAt: null,
+      fireCount: row.firedAt === null ? row.fireCount : Math.max(1, row.fireCount),
+      lastFiredAt: row.lastFiredAt ?? row.firedAt,
+      lastSide: null,
+      stopReason: null,
+      burstStartedAt: null,
+      burstCount: 0,
+      updatedAt: at,
+    };
+    this.byId.set(id, updated);
+    return updated;
+  }
+
+  async markChecked(ids: readonly string[], at: Date): Promise<void> {
+    for (const id of ids) {
+      const row = this.byId.get(id);
+      if (!row || (row.checkedAt && row.checkedAt >= at)) continue;
+      const missed = row.checkedAt && at.getTime() - row.checkedAt.getTime() > ALERT_UNWATCHED_AFTER_MS;
+      this.byId.set(id, { ...row, checkedAt: at, ...(missed ? { unwatched: { from: row.checkedAt!, to: at } } : {}) });
+    }
   }
 
   async setLastSide(userId: string, id: string, side: AlertSide): Promise<void> {
@@ -317,7 +360,7 @@ export class PostgresAlertStore implements AlertStore {
       VALUES (${id}, ${input.userId}, ${input.marketId.trim()}, ${kind}, ${directionOf(input)}, ${input.targetPrice.trim()}, 'active',
         ${conditionOf(input)}, ${input.name ?? null}, ${input.message ?? null}, ${input.expiresAt ?? null}, ${sql.json((input.extras ?? []) as never)},
         ${input.frequency ?? 'once'}, ${source}, ${input.channels ? sql.json([...input.channels] as never) : null}, ${input.webhookUrl ?? null}, ${marketKind})
-      RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind
+      RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to
     `;
     if (input.maxOpen === undefined) return mapRow((await insert(this.sql))[0]!);
     const maxOpen = input.maxOpen;
@@ -349,24 +392,28 @@ export class PostgresAlertStore implements AlertStore {
     const rows =
       limit == null
         ? await this.sql<AlertRow[]>`
-            SELECT id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind
+            SELECT id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to
             FROM notify.price_alerts
             WHERE user_id = ${userId}
             ORDER BY created_at DESC
           `
         : await this.sql<AlertRow[]>`
-            SELECT id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind
-            FROM notify.price_alerts
-            WHERE user_id = ${userId}
+            SELECT id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to
+            FROM (
+              SELECT id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to
+              FROM notify.price_alerts
+              WHERE user_id = ${userId}
+              ORDER BY (status IN ('active', 'stopped')) DESC, created_at DESC
+              LIMIT ${limit}
+            ) AS kept
             ORDER BY created_at DESC
-            LIMIT ${limit}
           `;
     return rows.map(mapRow);
   }
 
   async get(userId: string, id: string): Promise<PriceAlert | null> {
     const rows = await this.sql<AlertRow[]>`
-      SELECT id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind
+      SELECT id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to
       FROM notify.price_alerts
       WHERE user_id = ${userId} AND id = ${id}
       LIMIT 1
@@ -376,7 +423,7 @@ export class PostgresAlertStore implements AlertStore {
 
   async listActiveByMarket(marketId: string, marketKind: AlertMarketKind = 'ours'): Promise<readonly PriceAlert[]> {
     const rows = await this.sql<AlertRow[]>`
-      SELECT id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind
+      SELECT id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to
       FROM notify.price_alerts
       WHERE market_id = ${marketId} AND market_kind = ${marketKind} AND status = 'active'
     `;
@@ -396,9 +443,9 @@ export class PostgresAlertStore implements AlertStore {
   async markFired(userId: string, id: string, at: Date): Promise<PriceAlert | null> {
     const rows = await this.sql<AlertRow[]>`
       UPDATE notify.price_alerts
-      SET status = 'fired', fired_at = ${at}
+      SET status = 'fired', fired_at = ${at}, fire_count = fire_count + 1, last_fired_at = ${at}
       WHERE user_id = ${userId} AND id = ${id} AND status = 'active'
-      RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind
+      RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to
     `;
     return rows[0] ? mapRow(rows[0]) : null;
   }
@@ -408,7 +455,7 @@ export class PostgresAlertStore implements AlertStore {
       UPDATE notify.price_alerts
       SET status = 'cancelled', updated_at = now()
       WHERE user_id = ${userId} AND id = ${id} AND status IN ('active', 'stopped')
-      RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind
+      RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to
     `;
     if (rows[0]) return mapRow(rows[0]);
     return this.get(userId, id);
@@ -419,9 +466,10 @@ export class PostgresAlertStore implements AlertStore {
       UPDATE notify.price_alerts
       SET direction = ${next.direction}, target_price = ${next.targetPrice}, condition = ${next.condition}, name = ${next.name},
           message = ${next.message}, expires_at = ${next.expiresAt}, extra_conditions = ${this.sql.json(next.extras as never)},
-          frequency = ${next.frequency}, source = ${next.source}, last_side = NULL, updated_at = ${at}
+          frequency = ${next.frequency}, source = ${next.source}, last_side = NULL, updated_at = ${at},
+          checked_at = NULL, unwatched_from = NULL, unwatched_to = NULL
       WHERE user_id = ${userId} AND id = ${id} AND status IN ('active', 'stopped')
-      RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind
+      RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to
     `;
     return rows[0] ? mapRow(rows[0]) : null;
   }
@@ -431,9 +479,10 @@ export class PostgresAlertStore implements AlertStore {
     const to = stopped ? 'stopped' : 'active';
     const rows = await this.sql<AlertRow[]>`
       UPDATE notify.price_alerts
-      SET status = ${to}, last_side = NULL, stop_reason = NULL, burst_started_at = NULL, burst_count = 0, updated_at = ${at}
+      SET status = ${to}, last_side = NULL, stop_reason = NULL, burst_started_at = NULL, burst_count = 0, updated_at = ${at},
+          checked_at = NULL, unwatched_from = NULL, unwatched_to = NULL
       WHERE user_id = ${userId} AND id = ${id} AND status = ${from}
-      RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind
+      RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to
     `;
     if (rows[0]) return mapRow(rows[0]);
     return this.get(userId, id);
@@ -454,6 +503,48 @@ export class PostgresAlertStore implements AlertStore {
     return rows.length;
   }
 
+  async rearm(userId: string, id: string, next: AlertEditState, at: Date, maxOpen?: number): Promise<PriceAlert | null> {
+    return this.sql.begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`notify.alert_quota:${userId}`}, 0))`;
+      const [held] = await tx<{ kind: SourcedAlertKind }[]>`
+        SELECT kind FROM notify.price_alerts WHERE user_id = ${userId} AND id = ${id} AND status IN ('fired', 'expired') FOR UPDATE
+      `;
+      if (!held) return null;
+      if (maxOpen !== undefined) {
+        const [counted] = await tx<{ n: number }[]>`
+          SELECT count(*)::int AS n FROM notify.price_alerts
+          WHERE user_id = ${userId} AND kind = ${held.kind} AND status IN ('active', 'stopped')
+        `;
+        if ((counted?.n ?? 0) >= maxOpen) throw new AlertQuotaReachedError(maxOpen);
+      }
+      const [row] = await tx<AlertRow[]>`
+        UPDATE notify.price_alerts
+        SET status = 'active', direction = ${next.direction}, target_price = ${next.targetPrice}, condition = ${next.condition},
+            name = ${next.name}, message = ${next.message}, expires_at = ${next.expiresAt},
+            extra_conditions = ${tx.json(next.extras as never)}, frequency = ${next.frequency}, source = ${next.source},
+            fire_count = CASE WHEN fired_at IS NULL THEN fire_count ELSE GREATEST(1, fire_count) END,
+            last_fired_at = COALESCE(last_fired_at, fired_at), fired_at = NULL,
+            last_side = NULL, stop_reason = NULL, burst_started_at = NULL, burst_count = 0, updated_at = ${at},
+            checked_at = NULL, unwatched_from = NULL, unwatched_to = NULL
+        WHERE user_id = ${userId} AND id = ${id}
+        RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to
+      `;
+      return row ? mapRow(row) : null;
+    });
+  }
+
+  async markChecked(ids: readonly string[], at: Date): Promise<void> {
+    if (ids.length === 0) return;
+    const missedBefore = new Date(at.getTime() - ALERT_UNWATCHED_AFTER_MS);
+    await this.sql`
+      UPDATE notify.price_alerts
+      SET unwatched_from = CASE WHEN checked_at < ${missedBefore} THEN checked_at ELSE unwatched_from END,
+          unwatched_to = CASE WHEN checked_at < ${missedBefore} THEN ${at}::timestamptz ELSE unwatched_to END,
+          checked_at = ${at}
+      WHERE id IN ${this.sql([...ids])} AND (checked_at IS NULL OR checked_at < ${at})
+    `;
+  }
+
   async setLastSide(userId: string, id: string, side: AlertSide): Promise<void> {
     await this.sql`
       UPDATE notify.price_alerts
@@ -472,7 +563,7 @@ export class PostgresAlertStore implements AlertStore {
   ): Promise<PriceAlert | null> {
     return this.sql.begin(async (tx) => {
       const [row] = await tx<AlertRow[]>`
-        SELECT id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind
+        SELECT id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to
         FROM notify.price_alerts
         WHERE user_id = ${userId} AND id = ${id} AND status = 'active' AND fire_count = ${fireCount}
         FOR UPDATE
@@ -488,7 +579,7 @@ export class PostgresAlertStore implements AlertStore {
             status = ${stop ? 'stopped' : 'active'}, stop_reason = ${stop ? 'burst' : null},
             updated_at = ${stop ? at : row.updated_at}
         WHERE user_id = ${userId} AND id = ${id}
-        RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind
+        RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to
       `;
       return updated ? mapRow(updated) : null;
     });
@@ -522,6 +613,9 @@ type AlertRow = {
   channels: string[] | null;
   webhook_url: string | null;
   market_kind: string;
+  checked_at: Date | null;
+  unwatched_from: Date | null;
+  unwatched_to: Date | null;
 };
 
 function mapRow(r: AlertRow): PriceAlert {
@@ -552,6 +646,8 @@ function mapRow(r: AlertRow): PriceAlert {
     channels: r.channels === null ? null : ALERT_OUT_CHANNELS.filter((c) => r.channels!.includes(c)),
     webhookUrl: r.webhook_url,
     marketKind: storedMarketKind(r),
+    checkedAt: r.checked_at,
+    unwatched: r.unwatched_from && r.unwatched_to ? { from: r.unwatched_from, to: r.unwatched_to } : null,
   };
 }
 
@@ -589,7 +685,7 @@ export async function insertPriceAlerts(
       VALUES (${randomUUID()}, ${input.userId}, ${input.marketId.trim()}, 'price', ${directionOf(input)}, ${input.targetPrice.trim()}, 'active',
         ${conditionOf(input)}, ${input.name ?? null}, ${input.message ?? null}, ${input.expiresAt ?? null}, ${tx.json((input.extras ?? []) as never)},
         ${input.frequency ?? 'once'}, ${sources[i]!}, ${input.channels ? tx.json([...input.channels] as never) : null}, ${input.webhookUrl ?? null}, ${marketKinds[i] ?? 'ours'})
-      RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind
+      RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to
     `;
     rows.push(mapRow(row!));
   }
