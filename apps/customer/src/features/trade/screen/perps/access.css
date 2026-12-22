@@ -22,3 +22,11 @@
     color: var(--lit-text-1);
   }
 }
+@container room (min-width: 1024px) {
+  .pd [data-testid='venue-wallet'] [data-testid='venue-wallet-address'] {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

@@ -1742,6 +1742,11 @@ button.lt-tab:focus-visible {
   scroll-padding-block: var(--lit-pad-panel);
 }
 
+.lt-sheet[open] > .lt-sheet-body:not(:has(+ .lt-sheet-foot)) {
+  padding-block-end: var(--if-space-1);
+  margin-block-end: calc(-1 * var(--if-space-1));
+}
+
 .lt-sheet::backdrop {
   background: var(--lit-scrim);
 }
@@ -2878,6 +2883,24 @@ button.lt-tab:focus-visible {
 :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='4'],
 :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='5'] {
   background: color-mix(in srgb, var(--lit-accent) 38%, transparent);
+}
+
+/* On desktop the accent is the main action's colour, so a part takes a colour of its own (desktop-look.test.ts holds it). */
+:root[data-product='desktop'] :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='0'] {
+  background: color-mix(in srgb, var(--lit-link-1) 80%, transparent);
+}
+:root[data-product='desktop'] :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='1'] {
+  background: color-mix(in srgb, var(--lit-link-3) 80%, transparent);
+}
+:root[data-product='desktop'] :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='2'] {
+  background: color-mix(in srgb, var(--lit-link-2) 80%, transparent);
+}
+:root[data-product='desktop'] :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='3'] {
+  background: color-mix(in srgb, var(--lit-link-4) 80%, transparent);
+}
+:root[data-product='desktop'] :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='4'],
+:root[data-product='desktop'] :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='5'] {
+  background: color-mix(in srgb, var(--lit-text-1) 48%, transparent);
 }
 
 /* Figures are isolated left-to-right (a minus sign and currency stay in place) but sit where the page's text starts. */

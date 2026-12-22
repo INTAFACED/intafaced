@@ -25,11 +25,22 @@ describe('Summit workspaces', () => {
           for (let j = 0.1; j < 24; j += 0.5)
             if (desk.panels.filter(({ grid: g }) => i >= g.x && i < g.x + g.w && j >= g.y && j < g.y + g.h).length !== 1) wrong += 1;
         expect(wrong, String(plan)).toBe(0);
+        expect(
+          desk.panels.reduce((sum, { grid: g }) => sum + g.w * g.h, 0),
+          String(plan),
+        ).toBe(24 * 24);
         const saved = { active: 'summit', layouts: [{ name: 'Summit', id: 'summit', desk }] };
         expect(readLayouts(JSON.stringify(saved), () => null)).toEqual(saved);
       }
     },
   );
+  // Catches: an ultrawide ticket stretched until its names and boxes are a hand apart. Any whole number of columns is a valid grid.
+  it.each([2560, 3440, 3840, 4000, 5120])('keeps the order ticket a ticket’s width at %i', (width) => {
+    const ticket = planAt(width, 'trade').panels.find((p) => p.type === 'order-entry')!;
+    const px = (ticket.grid.w / 24) * width;
+    expect(px).toBeGreaterThanOrEqual(300);
+    expect(px).toBeLessThanOrEqual(500);
+  });
   // Catches: one interval change overwriting every linked chart. The saved schema allows both sync modes.
   it('keeps the four timeframes independently adjustable', () => {
     const desk = planAt(1440, 'timeframes');
