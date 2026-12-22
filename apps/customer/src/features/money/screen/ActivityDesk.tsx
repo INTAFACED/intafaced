@@ -22,6 +22,7 @@ import { NO_FIGURE } from '../../../shared/money';
 const DAY = 86_400_000;
 const DAYS = 30;
 const RELATED = 6;
+const ROW_STEP = new Map(Object.entries({ ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 }));
 
 type Money = (value: string | null | undefined, sign: '+' | '−') => string;
 type Option = { readonly value: string; readonly label: string; readonly disabled?: boolean };
@@ -388,14 +389,13 @@ export function DeskTable({
       else groups.push({ id: when.key, head: null, entries: [entry] });
     }
   const step = (event: KeyboardEvent<HTMLTableElement>) => {
-    const down = event.key === 'ArrowDown' || event.key === 'j';
-    const up = event.key === 'ArrowUp' || event.key === 'k';
-    if ((!down && !up) || event.metaKey || event.ctrlKey || event.altKey) return;
+    const by = ROW_STEP.get(event.key);
+    if (by === undefined || event.metaKey || event.ctrlKey || event.altKey) return;
     const order = groups.flatMap((group) => group.entries);
     if (order.length === 0) return;
     event.preventDefault();
     const at = order.findIndex((entry) => entry.id === chosen);
-    const next = order[Math.min(order.length - 1, Math.max(0, at < 0 ? 0 : at + (down ? 1 : -1)))]!;
+    const next = order[Math.min(order.length - 1, Math.max(0, at < 0 ? 0 : at + by))]!;
     onOpen(next.id);
     table.current?.querySelector<HTMLElement>(`tr[data-entry="${CSS.escape(next.id)}"] [data-testid="money-act__title"]`)?.focus();
   };
