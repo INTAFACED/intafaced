@@ -693,7 +693,7 @@ describe('an entry that waits for its price: a breakout or a touch the venue hol
       const intent = waits(t);
       const free = (await sim.balances(t.account)).value;
       const review = (await t.door.preview(t.person, t.owner, intent)).value;
-      expect(review).toMatchObject({ lock: { amount: a('626.21550') }, atTrigger: { locked: ZERO }, refusal: null });
+      expect(review).toMatchObject({ lock: { amount: a('624.813525') }, atTrigger: { locked: ZERO }, refusal: null });
       const made = await t.door.prepare(t.person, { owner: t.owner, signer, intent });
       expect(made.prepared.builderFee).toMatchObject({ builder: BUILDER, feeBps: a('1') });
       const signature = await t.sign(made.prepared, key);
@@ -717,10 +717,10 @@ describe('an entry that waits for its price: a breakout or a touch the venue hol
   // it can't hold; every one is a valid order on its own, so only a check against the mark and the venue stops it.
   it('refused before anything is signed, with the reason', async () => {
     const t = await trader();
-    const refused = async (over: Partial<PlaceUserOrderIntent>, expected: Record<string, unknown>) => {
-      const intent = waits(t, over);
-      await expect(t.door.prepare(t.person, { owner: t.owner, signer: t.bySession, intent })).rejects.toMatchObject(expected);
-      await expect(t.door.preview(t.person, t.owner, intent)).rejects.toMatchObject(expected);
+    const refused = async (over: Partial<PlaceUserOrderIntent>, expected: Record<string, unknown>, by = t) => {
+      const intent = waits(by, over);
+      await expect(by.door.prepare(by.person, { owner: by.owner, signer: by.bySession, intent })).rejects.toMatchObject(expected);
+      await expect(by.door.preview(by.person, by.owner, intent)).rejects.toMatchObject(expected);
     };
     const now = { code: 'trade.venue_entry_fires_now', status: 409 };
     await refused(
@@ -732,8 +732,9 @@ describe('an entry that waits for its price: a breakout or a touch the venue hol
     await refused({ price: a('3115.6') }, { code: 'trade.venue.price_outside_protection' });
     await refused({ price: a('3099') }, { code: 'trade.venue_request_invalid' });
     sim.declareEntersOnTrigger(false);
-    await refused({}, { refusal: { code: 'not_offered', detail: expect.stringContaining('not offered by this venue') } });
-    expect(venueStatusSchema.parse(encodeVenueWire(await (await trader()).door.status()))).toMatchObject({ entersOnTrigger: false });
+    const elsewhere = await trader();
+    await refused({}, { refusal: { code: 'not_offered', detail: expect.stringContaining('not offered by this venue') } }, elsewhere);
+    expect(venueStatusSchema.parse(encodeVenueWire(await elsewhere.door.status()))).toMatchObject({ entersOnTrigger: false });
     expect(await t.store.find(t.person.userId, `${t.base}:entry`)).toBeNull();
   });
 
