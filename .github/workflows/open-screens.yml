@@ -40,7 +40,7 @@ jobs:
       - id: read
         run: |
           f=tmp-open-screens/sides.json
-          for k in a b; do v=$(jq -r ".$k" $f); [[ "$v" =~ ^[0-9a-f]{40}$ ]] || { echo "side $k is no commit"; exit 1; }; echo "$k=$v" >> "$GITHUB_OUTPUT"; done
+          for k in a b; do v=$(jq -r ".$k.main" $f); [[ "$v" =~ ^[0-9a-f]{40}$ ]] || { echo "side $k is no commit"; exit 1; }; echo "$k=$v" >> "$GITHUB_OUTPUT"; done
           echo "roles=$(jq -c '.roles // ["holder-laptop","holder-phone","light","staff"]' $f)" >> "$GITHUB_OUTPUT"
           jq -r .name $f >> "$GITHUB_STEP_SUMMARY"
 
@@ -64,6 +64,10 @@ jobs:
           path: .open-screens
           sparse-checkout: tmp-open-screens
           persist-credentials: false
+      - name: Take the cuts in
+        run: |
+          mv .open-screens "$RUNNER_TEMP/open-screens-kit"
+          bash "$RUNNER_TEMP/open-screens-kit/tmp-open-screens/side.sh" ${{ matrix.side }} "$RUNNER_TEMP/open-screens-kit/tmp-open-screens/sides.json"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -103,7 +107,7 @@ jobs:
         run: LOCAL_STACK_STATE="$RUNNER_TEMP/stack-state" node tooling/scripts/local-test-stack.mjs build
       - name: The addresses of the app without the cut
         if: matrix.side == 'a'
-        run: node .open-screens/tmp-open-screens/plan.mjs . "$RUNNER_TEMP/plan.json"
+        run: node "$RUNNER_TEMP/open-screens-kit/tmp-open-screens/plan.mjs" . "$RUNNER_TEMP/plan.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.side == 'a'
         with:
@@ -149,6 +153,15 @@ jobs:
           ref: ${{ needs.sides.outputs[matrix.side] }}
           filter: blob:none
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .open-screens
+          sparse-checkout: tmp-open-screens
+          persist-credentials: false
+      - name: Take the cuts in
+        run: |
+          mv .open-screens "$RUNNER_TEMP/open-screens-kit"
+          bash "$RUNNER_TEMP/open-screens-kit/tmp-open-screens/side.sh" ${{ matrix.side }} "$RUNNER_TEMP/open-screens-kit/tmp-open-screens/sides.json"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -183,11 +196,6 @@ jobs:
           bash tooling/ci/journey-shard.sh start
           bash tooling/ci/journey-shard.sh markets
           bash tooling/ci/journey-shard.sh content
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: .open-screens
-          sparse-checkout: tmp-open-screens
-          persist-credentials: false
       - name: Open every screen
         env:
           OPEN_SCREENS_ROLE: ${{ matrix.role }}
@@ -196,7 +204,7 @@ jobs:
           OPEN_SCREENS_PLAN: ${{ runner.temp }}/plan/plan.json
           JOURNEY_FILES: open-screens.pw.mjs
         run: |
-          cp .open-screens/tmp-open-screens/open-screens.pw.mjs apps/customer/tests/real-app/
+          cp "$RUNNER_TEMP/open-screens-kit/tmp-open-screens/open-screens.pw.mjs" apps/customer/tests/real-app/
           bash tooling/ci/journey-shard.sh journeys
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -243,4 +251,33 @@ jobs:
         with:
           name: open-screens-report
           path: out
+          retention-days: 14
+
+  doors:
+    name: The doors that went, and who still calls them
+    needs: sides
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.sides.outputs.a }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .open-screens
+          sparse-checkout: tmp-open-screens
+          persist-credentials: false
+      - run: |
+          mv .open-screens "$RUNNER_TEMP/open-screens-kit"
+          kit="$RUNNER_TEMP/open-screens-kit/tmp-open-screens"
+          bash "$kit/side.sh" a "$kit/sides.json"
+          git tag side-a
+          bash "$kit/side.sh" b "$kit/sides.json"
+          mkdir -p "$RUNNER_TEMP/doors"
+          python3 "$kit/doors.py" side-a HEAD | tee "$RUNNER_TEMP/doors/doors.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: open-screens-doors
+          path: ${{ runner.temp }}/doors
           retention-days: 14

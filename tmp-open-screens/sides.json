@@ -1,5 +1,5 @@
 {
-  "name": "main against main (the noise)",
-  "a": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
-  "b": "fafc5237eed7cac9538a44628bca6ad78fd9e71d"
+  "name": "main against main, with the TEST venue on (the noise)",
+  "a": { "main": "f67327f4f006dcffa56bc267c14f012902532e15" },
+  "b": { "main": "f67327f4f006dcffa56bc267c14f012902532e15", "cuts": [] }
 }

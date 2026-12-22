@@ -8,6 +8,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { api, ORIGIN } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
+import { venueForThisFile } from './venue.mjs';
 
 const ROLE = process.env.OPEN_SCREENS_ROLE;
 const OUT = process.env.OPEN_SCREENS_OUT;
@@ -457,7 +458,7 @@ const FROM = {
   '/uc/safe/api-keys/:keyId': ['/uc/safe/api-keys', /^\/uc\/safe\/api-keys\/(?!new)[^/?#]+/],
 };
 async function addresses(page) {
-  const open = PLAN.rooms.filter((r) => !r.hidden && !r.alias);
+  const open = PLAN.rooms.filter((r) => !r.hidden && (!r.alias || r.listed));
   const list = [];
   for (const r of open) {
     if (!r.path.includes(':') && !r.path.includes('*')) {
@@ -577,6 +578,8 @@ async function walk(name, tabs, list, { pressing = false, full = true } = {}) {
 }
 
 test.describe.configure({ mode: 'default' });
+// The TEST venue is on, as it is for a tester: entering a file stops the last one (world-restore.mjs ownVenueFor).
+venueForThisFile(test);
 
 for (const size of ['laptop', 'phone'])
   if (ROLE === `holder-${size}`)
@@ -591,7 +594,7 @@ for (const size of ['laptop', 'phone'])
     });
 
 if (ROLE === 'light')
-  test('open screens: a new person and a signed-out visitor, laptop and phone, and every old address', async ({ browser }) => {
+  test('open screens: a new person and a signed-out visitor, laptop and phone', async ({ browser }) => {
     test.setTimeout(2_400_000);
     const first = await newTab(browser, 'laptop');
     const who = await signUp(first.page, 'osn');
@@ -604,15 +607,12 @@ if (ROLE === 'light')
     out.addresses = list;
     await walk('out-laptop', [await newTab(browser, 'laptop'), await newTab(browser, 'laptop')], list);
     await walk('out-phone', [await newTab(browser, 'phone'), await newTab(browser, 'phone')], list);
-    const two = [await fresh('laptop'), await fresh('laptop')];
-    await walk('new-laptop', two, list);
+    await walk('new-laptop', [await fresh('laptop'), await fresh('laptop')], list);
     await walk('new-phone', [await fresh('phone'), await fresh('phone')], list);
-    const old = PLAN.rooms.filter((r) => r.hidden || r.alias).map((r) => ({ room: r.path, address: filled(r.path) }));
-    await walk('old-addresses', two, old, { full: false });
   });
 
 if (ROLE === 'staff')
-  test('open screens: the staff tool', async ({ browser }) => {
+  test('open screens: the staff tool, and every old address of the app', async ({ browser }) => {
     test.setTimeout(2_400_000);
     const { ADMIN, founderSignIn } = await import('./admin.mjs');
     const tabs = [];
@@ -629,4 +629,14 @@ if (ROLE === 'staff')
     }
     const list = PLAN.staff.map((p) => ({ room: p, address: ADMIN + filled(p.replace(/\[\.*([A-Za-z]+)\]/g, ':$1')) }));
     await walk('staff', tabs, list);
+    const first = await newTab(browser, 'laptop');
+    const who = await signUp(first.page, 'oso');
+    const three = [first];
+    for (let i = 0; i < 2; i += 1) {
+      const tab = await newTab(browser, 'laptop');
+      await signIn(tab.page, who);
+      three.push(tab);
+    }
+    const old = PLAN.rooms.filter((r) => r.hidden || r.alias).map((r) => ({ room: r.path, address: filled(r.path) }));
+    await walk('old-addresses', three, old, { full: false });
   });
