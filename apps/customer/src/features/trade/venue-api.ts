@@ -150,6 +150,8 @@ export interface OrderIntent {
   reduceOnly: boolean;
   label?: string | null;
   clientOrderKey: string;
+  parentClientOrderKey?: string;
+  trigger?: { price: string; source: 'mark'; role: 'stop_loss' | 'take_profit' };
   builderFee: null;
 }
 export type VenueIntent =
