@@ -27,7 +27,7 @@ export const pnlDeskCopy = defineCopy('money.pnl-desk', {
   Reading: 'Reading',
   'By coin': 'By coin',
   'By coin sub': 'Realised and unrealised together',
-  'By coin split sub': 'Realised and unrealised together, before perpetuals’ fees and funding',
+  'By coin split sub': 'Before perpetuals’ fees and funding',
   Coin: 'Coin',
   Realised: 'Realised',
   Unrealised: 'Unrealised',
