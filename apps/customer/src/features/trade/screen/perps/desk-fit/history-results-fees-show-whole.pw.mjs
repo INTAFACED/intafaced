@@ -9,7 +9,7 @@ for (const [width, height] of [
 ])
   test(`desk at ${width}x${height}: History shows every result and fee whole inside its panel`, async ({ page }) => {
     await openDesk(page, width, height);
-    const blotter = page.getByTestId('venue-blotter');
+    const blotter = page.getByTestId('perps-blotter');
     await blotter.getByRole('button', { name: 'History', exact: true }).click();
     const history = blotter.getByTestId('venue-history');
     await expect(history.locator('tr[data-fill]').first()).toBeVisible();
