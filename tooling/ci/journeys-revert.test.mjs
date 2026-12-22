@@ -56,7 +56,13 @@ test('a commit is a candidate when it changed the running app or a failing journ
     `${REAL_APP}J-a-01.pw.mjs`,
   ])
     assert.equal(reaches(path), true, path);
-  for (const path of ['docs/a.md', 'services/svc-x/README.md', 'services/svc-x/src/a.test.ts', 'tooling/ci/gates.mjs', `${REAL_APP}J-b-02.pw.mjs`])
+  for (const path of [
+    'docs/a.md',
+    'services/svc-x/README.md',
+    'services/svc-x/src/a.test.ts',
+    'tooling/ci/gates.mjs',
+    `${REAL_APP}J-b-02.pw.mjs`,
+  ])
     assert.equal(reaches(path), false, path);
   assert.deepEqual(narrow(['x', 'y'], (sha) => ({ reaches: sha === 'y', why: '' })).probe, ['y']);
   assert.match(narrow(['x'], () => ({ reaches: false, why: '' })).none, /^no commit in the range/);
@@ -92,7 +98,8 @@ test('only the factory App opens an automatic revert, and only a red older than 
   };
   const run = { event: 'pull_request', status: 'completed', conclusion: 'failure', run_started_at: '2026-11-12T16:00:00Z', run_number: 1 };
   const why = (over = {}, more = {}) =>
-    refreshWhy({ ...pr, ...over }, { repo: 'o/r', mainAt: Date.parse('2026-11-13'), rebased: 0, runs: { 'ci.yml': [run] }, ...more }).refresh;
+    refreshWhy({ ...pr, ...over }, { repo: 'o/r', mainAt: Date.parse('2026-11-13'), rebased: 0, runs: { 'ci.yml': [run] }, ...more })
+      .refresh;
   assert.equal(why(), true);
   assert.equal(why({ user: { login: 'someone', type: 'User' } }), false);
   assert.equal(why({ head: { ...pr.head, repo: { full_name: 'x/y' } } }), false);
@@ -120,7 +127,10 @@ test('a step that passes alone opens one flaky issue and says when it is money; 
     ],
   );
   assert.ok(settle(false).every((n) => n.labels[0] === 'regression' && n.opens));
-  assert.ok(settle(null).every((n) => n.labels[0] === 'main-unknown-red' && n.opens), 'a run that broke is never silent');
+  assert.ok(
+    settle(null).every((n) => n.labels[0] === 'main-unknown-red' && n.opens),
+    'a run that broke is never silent',
+  );
 });
 
 test('spent: an open automatic revert closes once main passes its failing steps outright with the culprit still in', () => {
@@ -312,4 +322,3 @@ test("journeys-revert: a pass ahead of the baseline's stricter test starts no fi
     'planted fault: without it, the pass from before the stricter test starts finds for the unbuilt steps',
   );
 });
-

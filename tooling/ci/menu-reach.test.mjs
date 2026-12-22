@@ -229,4 +229,3 @@ test('planted fault: a room entered by page.goto, recorded by journey.mjs’s re
   });
   assert.deepEqual(clicked.notReached, []);
 });
-

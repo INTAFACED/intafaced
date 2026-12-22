@@ -112,4 +112,3 @@ export function socketOnlyPgChecks(text) {
     .filter(({ text: t }) => !t.startsWith('#') && /\bpg_isready\b/.test(t) && /health|test:/.test(t))
     .filter(({ text: t }) => !/\s-h\s+\S+/.test(t.slice(t.indexOf('pg_isready'))));
 }
-

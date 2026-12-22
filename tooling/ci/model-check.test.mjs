@@ -131,4 +131,3 @@ test("project-state#4355 A3: every code path and name the models' COVERS files n
   assert.deepEqual(gonePaths(ROOT, models, files), [], 'every path a COVERS file names is there');
   assert.deepEqual(goneNames(ROOT, models, files), [], 'every name a "What it covers" row gives is in its files');
 });
-

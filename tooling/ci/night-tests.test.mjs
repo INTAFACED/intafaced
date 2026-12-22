@@ -95,4 +95,3 @@ test('a daytime report holds the carried results, never over its own, and says w
   assert.deepEqual([...nightSteps(out)], [['J-x-01#1', ran]]);
   assert.throws(() => carryNight(day, from, { 'J-x-09.pw.mjs': ran }), /holds no result for J-x-09/);
 });
-

@@ -2,7 +2,19 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SHARD_COUNT } from './ci-affected.mjs';
-import { EVM_PACKAGES, JAVA_MIN_SECONDS, JAVA_PACKAGES, SPLIT, coverage, needsEvm, needsJava, plan, shardCount, shardList, testPackages } from './test-shards.mjs';
+import {
+  EVM_PACKAGES,
+  JAVA_MIN_SECONDS,
+  JAVA_PACKAGES,
+  SPLIT,
+  coverage,
+  needsEvm,
+  needsJava,
+  plan,
+  shardCount,
+  shardList,
+  testPackages,
+} from './test-shards.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -94,4 +106,3 @@ test('shardCount: the whole packages get as many shards as keep each under the l
   );
   assert.equal(shardCount([{ name: 'b', weight: 10 }], { gone: 3 }, 100), 1);
 });
-

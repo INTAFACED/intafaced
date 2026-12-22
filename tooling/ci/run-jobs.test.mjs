@@ -43,4 +43,3 @@ test('a page with no jobs list makes the read null; a failed page throws as its 
   assert.throws(() => jobsPage('/r/runs/1/jobs?filter=latest&per_page=100', 1), /names its own page/);
   await assert.rejects(() => runJobs('/r/runs/1/jobs', async () => ({ total_count: 9999, jobs: jobsOf(30) })), /not whole/);
 });
-

@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { RECORD_VERSION, artifactName, changedDirs, compare, explainPackage, failureId, mainState, nearestRecord, protectedWhy, verdictText } from './base-failures.mjs';
+import {
+  RECORD_VERSION,
+  artifactName,
+  changedDirs,
+  compare,
+  explainPackage,
+  failureId,
+  mainState,
+  nearestRecord,
+  protectedWhy,
+  verdictText,
+} from './base-failures.mjs';
 import { REPORT_VERSION } from './test-results-reporter.mjs';
 
 const BASE = 'b'.repeat(40);
@@ -249,4 +260,3 @@ test('(ancestor c) a recorded commit before the base that passed the test, or ma
     "the base's own record has nothing after it",
   );
 });
-

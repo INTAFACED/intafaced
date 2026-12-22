@@ -1,6 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SET_ASIDE_DAYS, issueProblem, judge, passesSince, priorSetAside, readReport, regressionState, setAsideSteps, testKey, downloadReport, JOURNEYS_ARTIFACT, judgeOwn, readProven, provenAt, journeyOfFile, PROVEN_PATH } from './journey-verdict.mjs';
+import {
+  SET_ASIDE_DAYS,
+  issueProblem,
+  judge,
+  passesSince,
+  priorSetAside,
+  readReport,
+  regressionState,
+  setAsideSteps,
+  testKey,
+  downloadReport,
+  JOURNEYS_ARTIFACT,
+  judgeOwn,
+  readProven,
+  provenAt,
+  journeyOfFile,
+  PROVEN_PATH,
+} from './journey-verdict.mjs';
 import { provenFile } from './proven-steps.mjs';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -384,7 +401,10 @@ test('judgeOwn: money steps keep their rules off the list; an unreadable list, a
     [['J-a-01#1', true]],
   );
   const heldApart = judgeOwn({ newest: a1, proven: none, money, target: aT, headMoney: { 'J-a-01#1': true } });
-  assert.deepEqual(heldApart.red.map((r) => r.step), ['J-a-01#1']);
+  assert.deepEqual(
+    heldApart.red.map((r) => r.step),
+    ['J-a-01#1'],
+  );
   const flagged = judgeOwn({
     newest: a1,
     proven: provenOf('J-z-01#1'),

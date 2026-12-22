@@ -39,7 +39,7 @@ const JOURNEYS_PATH = 'docs/roadmap/journeys.json';
 const SHA40 = /^[0-9a-f]{40}$/;
 
 const pass = (why) => ({ state: 'pass', why });
-const wait = (why) => ({ state: 'wait', why });
+const waiting = (why) => ({ state: 'wait', why });
 const fail = (why) => ({ state: 'fail', why });
 const list = (items, n = 6) => `${items.slice(0, n).join('; ')}${items.length > n ? `; and ${items.length - n} more` : ''}`;
 const newest = (runs) => [...(runs ?? [])].sort((a, b) => b.id - a.id)[0] ?? null;
@@ -50,8 +50,8 @@ const GREEN = new Set(['success', 'skipped', 'neutral']);
 export const TOOLING_SHARDS = 4;
 
 export function judgeCi({ run, jobs, files }) {
-  if (!run) return wait('CI has not started on this commit');
-  if (run.status !== 'completed') return wait('CI is still running');
+  if (!run) return waiting('CI has not started on this commit');
+  if (run.status !== 'completed') return waiting('CI is still running');
   const results = new Map();
   for (const j of [...jobs].sort((a, b) => a.id - b.id)) results.set(j.name, j.conclusion);
   const red = [...results].filter(([, r]) => !GREEN.has(r)).map(([name, r]) => `${name} ended ${r}`);
@@ -94,10 +94,12 @@ export function judgeReview({ attempts, files }) {
   const verdictOf = (j) => (j.steps ?? []).find((s) => s?.name === 'Verdict')?.conclusion;
   if (jobs.some((j) => verdictOf(j) === 'failure')) return fail('the CI review found a blocking fault: fix it and push');
   if (jobs.some((j) => verdictOf(j) === 'success')) return pass('the CI review passed this commit');
-  if (jobs.some((j) => j.status !== 'completed')) return wait('the CI review is still running');
+  if (jobs.some((j) => j.status !== 'completed')) return waiting('the CI review is still running');
   const why = needsReviewPass(files);
-  if (why) return wait(`this change needs the CI review's PASS (${why}), and it has given no verdict yet`);
-  return jobs.length ? pass('the CI review gave no verdict, and this change does not need its PASS') : wait('the CI review has not started');
+  if (why) return waiting(`this change needs the CI review's PASS (${why}), and it has given no verdict yet`);
+  return jobs.length
+    ? pass('the CI review gave no verdict, and this change does not need its PASS')
+    : waiting('the CI review has not started');
 }
 
 // 3. The journeys
@@ -106,8 +108,8 @@ export function judgeReview({ attempts, files }) {
 // decision PR #4578). A step main set aside as flaky holds nobody else either, money steps excepted (decision PR #5008).
 export function judgeJourneys({ picked, claimed, run, report, red, mains = [], aside = new Set(), changed = new Set() }) {
   if (!picked.length) return pass('it reaches no critical journey, so its journeys run on main after the merge');
-  if (!run) return wait('the journeys have not started on this commit');
-  if (run.status !== 'completed') return wait('the journeys are still running');
+  if (!run) return waiting('the journeys have not started on this commit');
+  if (run.status !== 'completed') return waiting('the journeys are still running');
   if (!report) return fail('the journeys run ended with no report: re-run its failed jobs');
   const ran = journeysRun(report.ran ?? []);
   const notRun = picked.filter((j) => !ran.has(j));
@@ -134,7 +136,7 @@ export function areas(files) {
     if (NOT_RUN.test(f) && !JOURNEY_TEST.test(f)) continue;
     const m = AREA.exec(f);
     if (m) out.add(m[1] ?? m[2] ?? m[3]);
-    else if (/^apps\//.test(f)) out.add(f);
+    else if (f.startsWith('apps/')) out.add(f);
   }
   return out;
 }
@@ -294,8 +296,14 @@ export async function judgePull({ repo, pull, io, token }) {
   };
   const parts = [ci, review, factory, workflows];
   if (revert) parts.push(async () => revert);
-  else parts.push(() => readJourneys({ repo, pull, files, io }), () => judgeStaleMain({ head: sha, files, compare: io.compare }));
-  const out = await Promise.all(parts.map((judge) => judge().catch((e) => fail(`it could not be judged, so it does not pass (${e.message})`))));
+  else
+    parts.push(
+      () => readJourneys({ repo, pull, files, io }),
+      () => judgeStaleMain({ head: sha, files, compare: io.compare }),
+    );
+  const out = await Promise.all(
+    parts.map((judge) => judge().catch((e) => fail(`it could not be judged, so it does not pass (${e.message})`))),
+  );
   return { state: ['fail', 'wait'].find((s) => out.some((v) => v.state === s)) ?? 'pass', parts: out };
 }
 

@@ -143,4 +143,3 @@ test('each issue-opening path of main() opens its issue labelled, against a stub
     'a flaky unit test opens "Flaky on main" as flaky-test, kept when the owner cannot be assigned',
   );
 });
-

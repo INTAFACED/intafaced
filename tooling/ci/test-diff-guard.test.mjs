@@ -169,4 +169,3 @@ test('check 7: earlierFailures reads only failed Tests jobs on earlier heads of 
   ).catch((e) => (refused = e.message));
   eq(refused, 'GitHub 403 Forbidden', 'a refusal is thrown, never read as no failures');
 });
-

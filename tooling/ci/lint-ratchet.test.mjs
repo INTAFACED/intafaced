@@ -204,4 +204,3 @@ test('a new suppression of a garden rule, or a bare disable, in a test file fail
     r.done();
   }
 });
-

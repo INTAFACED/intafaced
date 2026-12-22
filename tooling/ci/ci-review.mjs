@@ -36,7 +36,13 @@ export function foldSection(section) {
   const path = pathOf(section);
   if (bytes(section) < 4_000 || !(deleted || GENERATED.test(path))) return section;
   const lines = section.split('\n');
-  const head = lines.slice(0, Math.max(1, lines.findIndex((l) => l.startsWith('@@'))));
+  const head = lines.slice(
+    0,
+    Math.max(
+      1,
+      lines.findIndex((l) => l.startsWith('@@')),
+    ),
+  );
   const say = deleted
     ? `[deleted whole: ${lines.length} lines; read it in the checkout]`
     : `[generated from the records, ${lines.length} lines of diff; \`procedures:write\` makes it and a check proves it]`;
@@ -96,7 +102,9 @@ export const relevantDecisions = (diff, entries) => {
 };
 
 export const citedDecisions = (diff) => [
-  ...new Set([...diff.matchAll(/^\+(?!\+\+ ).*$/gm)].flatMap(([l]) => [...l.matchAll(/project-state decision PR #(\d{1,6})\b/g)].map((m) => m[1]))),
+  ...new Set(
+    [...diff.matchAll(/^\+(?!\+\+ ).*$/gm)].flatMap(([l]) => [...l.matchAll(/project-state decision PR #(\d{1,6})\b/g)].map((m) => m[1])),
+  ),
 ];
 
 const DECISION = `query($n: Int!) { repository(owner: "INTAFACED", name: "project-state") { pullRequest(number: $n) {
@@ -136,7 +144,15 @@ export function withoutPrivateWords(text, secret, open = '') {
   const w = wordsOf(text);
   const cuts = [];
   for (let i = 0; i + RUN <= w.length; i++) {
-    if (!hidden.has(w.slice(i, i + RUN).map((x) => x.word).join(' '))) continue;
+    if (
+      !hidden.has(
+        w
+          .slice(i, i + RUN)
+          .map((x) => x.word)
+          .join(' '),
+      )
+    )
+      continue;
     const to = w[i + RUN - 1].to;
     if (cuts.length && w[i].from <= cuts.at(-1).to) cuts.at(-1).to = to;
     else cuts.push({ from: w[i].from, to });
@@ -155,7 +171,9 @@ export function promptOf({ brief, diff, pr, head, part = 1, parts = 1, files = [
       ? [
           "The owner's record: the project-state decision pull requests the diff cites, read by the job (trusted, private: never repeat their words).",
           'BEGIN OWNER RECORD',
-          ...record.map(({ n, text }) => (text ? `Decision PR #${n}:\n${quoted(text)}` : `Decision PR #${n}: no merged decision has this number.`)),
+          ...record.map(({ n, text }) =>
+            text ? `Decision PR #${n}:\n${quoted(text)}` : `Decision PR #${n}: no merged decision has this number.`,
+          ),
           'END OWNER RECORD',
           '',
         ]
@@ -237,20 +255,50 @@ export function keysOf(env) {
   const n = [1, 2, 3, 4, 5, 6];
   return [
     ...set(n.map((i) => `ANTHROPIC_API_KEY_${i}`)).map((name) => ({ name, as: 'ANTHROPIC_API_KEY' })),
-    ...set(n.map((i) => (i === 1 ? 'CLAUDE_CODE_OAUTH_TOKEN' : `CLAUDE_CODE_OAUTH_TOKEN_${i}`))).map((name) => ({ name, as: 'CLAUDE_CODE_OAUTH_TOKEN' })),
+    ...set(n.map((i) => (i === 1 ? 'CLAUDE_CODE_OAUTH_TOKEN' : `CLAUDE_CODE_OAUTH_TOKEN_${i}`))).map((name) => ({
+      name,
+      as: 'CLAUDE_CODE_OAUTH_TOKEN',
+    })),
   ];
 }
 
 export async function ask({ prompt, tier, keys, env = process.env, exec = run, log = console.log }) {
   const plain = Object.fromEntries(Object.entries(env).filter(([k]) => !/TOKEN|API_KEY|SECRET/.test(k)));
   const shared = [
-    ...['--model', tier.model, '--effort', tier.effort, '--max-turns', String(tier.turns), '--max-budget-usd', String(tier.budget)],
-    ...['--add-dir', ROOT.replace(/\/$/, ''), '--append-system-prompt', READS, '--output-format', 'json', '--json-schema', JSON.stringify(SCHEMA)],
+    '--model',
+    tier.model,
+    '--effort',
+    tier.effort,
+    '--max-turns',
+    String(tier.turns),
+    '--max-budget-usd',
+    String(tier.budget),
+    '--add-dir',
+    ROOT.replace(/\/$/, ''),
+    '--append-system-prompt',
+    READS,
+    '--output-format',
+    'json',
+    '--json-schema',
+    JSON.stringify(SCHEMA),
   ];
   const deny = [`Read(/${ROOT}.git/**)`, `Read(/${ROOT}**/.env*)`, 'Read(//proc/**)', `Read(/${env.RUNNER_TEMP}/**)`];
   const claude = [
-    ...['-p', '--tools', 'Read,Grep,Glob', '--restricted', '--permission-mode', 'dontAsk', '--permission-prompts', 'none'],
-    ...['--disallowedTools', ...deny, '--setting-sources', '', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}'],
+    '-p',
+    '--tools',
+    'Read,Grep,Glob',
+    '--restricted',
+    '--permission-mode',
+    'dontAsk',
+    '--permission-prompts',
+    'none',
+    '--disallowedTools',
+    ...deny,
+    '--setting-sources',
+    '',
+    '--strict-mcp-config',
+    '--mcp-config',
+    '{"mcpServers":{}}',
     '--no-session-persistence',
   ];
   let last = { error: 'no key is set', spent: true };
@@ -316,7 +364,8 @@ async function review(dir) {
     'HEAD',
     git,
   );
-  if (reverted) return decide({ verdict: 'PASS', findings: [`note: it is the exact automatic revert of ${reverted}`], cleared: [] }, 'an exact revert');
+  if (reverted)
+    return decide({ verdict: 'PASS', findings: [`note: it is the exact automatic revert of ${reverted}`], cleared: [] }, 'an exact revert');
 
   const read = (name) => readFileSync(new URL(`./ci-review/${name}`, import.meta.url), 'utf8');
   const decisions = JSON.parse(read('owner-decisions.json')).entries;
@@ -329,7 +378,14 @@ async function review(dir) {
   const folded = sectionsOf(diff).map(foldSection).join('');
   const parts = splitDiff(folded);
   if (parts.length > MAX_PARTS)
-    return decide({ verdict: 'FAIL', findings: [`the diff can't be reviewed whole: it takes ${parts.length} parts, over ${MAX_PARTS}; split the pull request`], cleared: [] }, 'too large');
+    return decide(
+      {
+        verdict: 'FAIL',
+        findings: [`the diff can't be reviewed whole: it takes ${parts.length} parts, over ${MAX_PARTS}; split the pull request`],
+        cleared: [],
+      },
+      'too large',
+    );
   const record = await readDecisions(citedDecisions(diff));
   const tier = tierOf(diff);
   const files = sectionsOf(diff).map(pathOf);
@@ -352,7 +408,10 @@ async function review(dir) {
   const show = (list) => list.map((t) => withoutPrivateWords(t, secret, diff).replace(/\s+/g, ' '));
   const verdict = answers.some((a) => a.verdict === 'FAIL') ? 'FAIL' : 'PASS';
   if (verdict === 'PASS') appendFileSync(GITHUB_OUTPUT, `pass=${name}\n`);
-  decide({ verdict, findings: show(answers.flatMap((a) => a.findings)), cleared: show(answers.flatMap((a) => a.cleared)) }, `verdict: ${verdict}`);
+  decide(
+    { verdict, findings: show(answers.flatMap((a) => a.findings)), cleared: show(answers.flatMap((a) => a.cleared)) },
+    `verdict: ${verdict}`,
+  );
 }
 
 export function verdictLines({ verdict, head, findings, cleared }) {
@@ -370,7 +429,9 @@ function verdict(dir) {
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
   if (v.verdict === 'PASS') return;
-  console.error(`::error title=CI review FAIL::${v.findings.length} finding(s) on ${v.head}: push a fix that changes what they name (see the job summary)`);
+  console.error(
+    `::error title=CI review FAIL::${v.findings.length} finding(s) on ${v.head}: push a fix that changes what they name (see the job summary)`,
+  );
   process.exitCode = 1;
 }
 

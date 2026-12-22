@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { JOB_PROBES, SHA, confirmBlame, firstBad, installOrStop, noteTracedRed, parseJobs, parseTests, writesToMain, splitTestPath } from './bisect-main.mjs';
+import {
+  JOB_PROBES,
+  SHA,
+  confirmBlame,
+  firstBad,
+  installOrStop,
+  noteTracedRed,
+  parseJobs,
+  parseTests,
+  writesToMain,
+  splitTestPath,
+} from './bisect-main.mjs';
 
 test('the install: one flake is retried, two stop the search, and nothing counts the commit as failing', () => {
   let calls = 0;

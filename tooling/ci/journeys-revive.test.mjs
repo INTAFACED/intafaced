@@ -98,4 +98,3 @@ test('a re-run GitHub does not take is named at once, not asked for again every 
   assert.equal(calls.created.length, 1);
   assert.match(lines[0], /did not take its re-run \(422\), issue opened/);
 });
-

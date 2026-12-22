@@ -76,7 +76,10 @@ test('classify: each path lands in full, affected or neither', () => {
 
 test('classify: a tooling file runs only the product tests that read it', () => {
   const rule = ['tooling/lint/oxlint-plugin-garden/copy-rules.js'];
-  assert(same(pick(classify(rule, { readers: { 'packages/config': ['tooling/lint/'] } })), { full: false, affected: true }), 'read by a test');
+  assert(
+    same(pick(classify(rule, { readers: { 'packages/config': ['tooling/lint/'] } })), { full: false, affected: true }),
+    'read by a test',
+  );
   assert(same(pick(classify(rule, { readers: {} })), none), 'read by none');
   assert(
     affectedFilters(rule, readEdges(rule)).includes('./packages/config'),

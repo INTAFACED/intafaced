@@ -3,7 +3,20 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BASE_MTIME_SEC, CI_PARTS, PARTS, SHARDS, crateGraph, integrationTargets, parseListedTests, partArgs, partInfo, scopeArgs, shardSlice, syncRustMtimes } from './rust-scope.mjs';
+import {
+  BASE_MTIME_SEC,
+  CI_PARTS,
+  PARTS,
+  SHARDS,
+  crateGraph,
+  integrationTargets,
+  parseListedTests,
+  partArgs,
+  partInfo,
+  scopeArgs,
+  shardSlice,
+  syncRustMtimes,
+} from './rust-scope.mjs';
 import { rustScope } from './ci-affected.mjs';
 
 const metadata = {

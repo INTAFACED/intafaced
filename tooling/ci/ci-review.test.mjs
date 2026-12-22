@@ -1,10 +1,23 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { answerOf, ask, citedDecisions, decisionText, foldSection, keysOf, promptOf, splitDiff, tierOf, withoutPrivateWords } from './ci-review.mjs';
+import {
+  answerOf,
+  ask,
+  citedDecisions,
+  decisionText,
+  foldSection,
+  keysOf,
+  promptOf,
+  splitDiff,
+  tierOf,
+  withoutPrivateWords,
+} from './ci-review.mjs';
 
-const diffOf = (path, body = '@@ -1 +1 @@\n-a\n+b\n', head = '') => `diff --git a/${path} b/${path}\n${head}--- a/${path}\n+++ b/${path}\n${body}`;
-const said = (over = {}) => JSON.stringify({ is_error: false, structured_output: { verdict: 'PASS', findings: [], cleared: ['x'], ...over } });
+const diffOf = (path, body = '@@ -1 +1 @@\n-a\n+b\n', head = '') =>
+  `diff --git a/${path} b/${path}\n${head}--- a/${path}\n+++ b/${path}\n${body}`;
+const said = (over = {}) =>
+  JSON.stringify({ is_error: false, structured_output: { verdict: 'PASS', findings: [], cleared: ['x'], ...over } });
 
 // Catches: an answer that is an error, cut off or a FAIL being read as a PASS.
 test('only a whole answer with no blocking finding is a PASS', () => {
@@ -28,7 +41,13 @@ test('a long diff is read whole in parts, and a deleted test is named with its c
   const parts = splitDiff(diff, 5_000);
   assert.ok(parts.length > 1 && parts.every((p) => Buffer.byteLength(p) <= 5_000 && p.startsWith('diff --git ')));
   assert.equal(parts.join('').match(/one more line/g).length, 999);
-  const gone = foldSection(diffOf('a.test.ts', `@@ -1,300 +0,0 @@\n-  it('holds the balance', () => {\n${'-  a line of the test\n'.repeat(299)}`, 'deleted file mode 100644\n'));
+  const gone = foldSection(
+    diffOf(
+      'a.test.ts',
+      `@@ -1,300 +0,0 @@\n-  it('holds the balance', () => {\n${'-  a line of the test\n'.repeat(299)}`,
+      'deleted file mode 100644\n',
+    ),
+  );
   assert.match(gone, /deleted whole/);
   assert.match(gone, /holds the balance/);
 });
@@ -48,7 +67,13 @@ test('money, a gate, a journey test, a deleted test and a cited decision get the
 // Catches: a decision that was never merged, or was edited later, freeing a change; or the owner's private words in a public log.
 test("the owner's decisions count only as merged, and their words never reach the log", () => {
   assert.deepEqual(citedDecisions('+see project-state decision PR #12\n-project-state decision PR #13\n'), ['12']);
-  const merged = { mergedAt: '2026-12-22T09:00:00Z', baseRefName: 'main', body: 'yes', lastEditedAt: null, labels: { nodes: [{ name: 'decision' }] } };
+  const merged = {
+    mergedAt: '2026-12-22T09:00:00Z',
+    baseRefName: 'main',
+    body: 'yes',
+    lastEditedAt: null,
+    labels: { nodes: [{ name: 'decision' }] },
+  };
   assert.equal(decisionText(merged), 'yes');
   for (const bad of [{ mergedAt: null }, { baseRefName: 'x' }, { labels: { nodes: [] } }, { lastEditedAt: '2026-12-22T10:00:00Z' }])
     assert.equal(decisionText({ ...merged, ...bad }), null, JSON.stringify(bad));
@@ -64,10 +89,12 @@ test('a line of the diff cannot close the block it is quoted in', () => {
 test('a used-up key hands over to the next, no key sees another, and no answer is no verdict', async () => {
   const env = { RUNNER_TEMP: '/tmp', ANTHROPIC_API_KEY_1: 'credit', CLAUDE_CODE_OAUTH_TOKEN: 'plan', GH_TOKEN: 'hub', PATH: '/bin' };
   const seen = [];
-  const exec = (outs) => async (_command, _args, { env: given }) => {
-    seen.push(given);
-    return outs.shift();
-  };
+  const exec =
+    (outs) =>
+    async (_command, _args, { env: given }) => {
+      seen.push(given);
+      return outs.shift();
+    };
   const spent = { out: JSON.stringify({ is_error: true, result: 'API Error: 429' }), code: 1 };
   const run = (...outs) => ask({ prompt: 'p', tier: tierOf(''), keys: keysOf(env), env, exec: exec(outs), log: () => {} });
   assert.equal((await run(spent, { out: said(), code: 0 })).verdict, 'PASS');

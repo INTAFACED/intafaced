@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_LEGS, SEARCH, decideCulprit, firstBad, mergeReports, planPoints, probeVerdict, stepsFail, stepsRan, validCandidates } from './journeys-revert-probe.mjs';
+import {
+  MAX_LEGS,
+  SEARCH,
+  decideCulprit,
+  firstBad,
+  mergeReports,
+  planPoints,
+  probeVerdict,
+  stepsFail,
+  stepsRan,
+  validCandidates,
+} from './journeys-revert-probe.mjs';
 
 const eq = (got, want, m) => {
   if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${m}: got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);

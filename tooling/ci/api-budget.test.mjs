@@ -119,4 +119,3 @@ test('runGh waits once for the reset and asks again; with no wait allowed it nam
   assert.throws(() => runGh(['api', 'x'], { exec: spent, retry: { waitFor: () => null }, log: (l) => said.push(l) }), refusal);
   assert.match(said.join(), /^::warning title=judge down: GitHub API budget::/);
 });
-

@@ -4,7 +4,7 @@
 import { runJobs } from './run-jobs.mjs';
 import { autoRevertOf } from './exact-revert.mjs';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { githubFetch } from './github-fetch.mjs';
 import { budgetLine, isBudgetResponse, titleFor } from './api-budget.mjs';
@@ -142,7 +142,7 @@ export async function earlierFailures({ repo, headRepo = repo, branch, headSha }
     if (run.head_sha === headSha || run.head_repository?.full_name !== headRepo) continue;
     const jobs = (await runJobs(`/repos/${repo}/actions/runs/${run.id}/jobs`, api)) ?? [];
     for (const job of jobs) {
-      if (!/^Tests \(/.test(job.name) || job.conclusion !== 'failure') continue;
+      if (!job.name.startsWith('Tests (') || job.conclusion !== 'failure') continue;
       const { packages, files } = failedInLog(await text(`/repos/${repo}/actions/jobs/${job.id}/logs`));
       for (const file of files) out.push({ sha: run.head_sha, job: job.name, packages, file });
     }
@@ -230,7 +230,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   const problems = reverted ? [] : judge(changes);
   const loosened = reverted
     ? []
-    : [...new Set([...changes.filter((c) => c.status === 'D' && TEST_FILE.test(c.path)).map((c) => c.path), ...problems.map((p) => p.path)])];
+    : [
+        ...new Set([
+          ...changes.filter((c) => c.status === 'D' && TEST_FILE.test(c.path)).map((c) => c.path),
+          ...problems.map((p) => p.path),
+        ]),
+      ];
   let green = [];
   if (loosened.length && process.env.PR_HEAD_REF && process.env.GITHUB_REPOSITORY) {
     try {
@@ -272,9 +277,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   annotate([...green, ...(declared ? [] : problems)]);
   let failed = false;
   if (green.length > 0) {
-    console.error(
-      `\n✖ test-diff-guard FAILED — ${green.length} test(s) removed or loosened after failing (no line clears this)\n`,
-    );
+    console.error(`\n✖ test-diff-guard FAILED — ${green.length} test(s) removed or loosened after failing (no line clears this)\n`);
     for (const p of green) console.error(`  ${p.path}\n    → ${p.why}\n`);
     failed = true;
   }

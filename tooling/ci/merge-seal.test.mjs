@@ -6,8 +6,15 @@ import { areas, judgeCi, judgeJourneys, judgeReview, judgeStaleMain, needsReview
 const done = { id: 1, status: 'completed' };
 const job = (name, conclusion = 'success', id = 1) => ({ id, name, conclusion });
 const BASE = [
-  ...['Affected tests', 'Doctrine gates', 'Rules from main', 'Typecheck & build', 'Gitleaks', 'Dependency audit'],
-  ...['Model check', 'Money browser checks', ...[1, 2, 3, 4].map((n) => `Tooling tests (${n}/4)`)],
+  'Affected tests',
+  'Doctrine gates',
+  'Rules from main',
+  'Typecheck & build',
+  'Gitleaks',
+  'Dependency audit',
+  'Model check',
+  'Money browser checks',
+  ...[1, 2, 3, 4].map((n) => `Tooling tests (${n}/4)`),
 ].map((name) => job(name));
 const ci = (files, jobs) => judgeCi({ run: done, files, jobs }).state;
 
@@ -49,7 +56,12 @@ test('CI: green only when every job the change needs ran and none is red', () =>
 
 // Catches: a review's FAIL waved through by a re-run, or a change to a check merging with no PASS.
 test('the review: a FAIL stands, and a change to the checks, the screens or a journey test needs a PASS', () => {
-  const review = (verdict, over = {}) => ({ name: 'CI review', status: 'completed', steps: [{ name: 'Verdict', conclusion: verdict }], ...over });
+  const review = (verdict, over = {}) => ({
+    name: 'CI review',
+    status: 'completed',
+    steps: [{ name: 'Verdict', conclusion: verdict }],
+    ...over,
+  });
   const judged = (attempts, files = ['services/svc-pay/src/a.ts']) => judgeReview({ attempts, files }).state;
   assert.equal(judged([]), 'wait');
   assert.equal(judged([[review('success')]]), 'pass');
@@ -95,14 +107,20 @@ test('the journeys: no step it breaks, none left out, and each step the title cl
 
 // Catches: two changes to one service, each green alone, merging untested together.
 test('main moved: only a move in the code the change touches holds it', async () => {
-  const main = (filename, ahead_by = 1) => async () => ({ ahead_by, files: filename ? [{ filename }] : [] });
+  const main =
+    (filename, ahead_by = 1) =>
+    async () => ({ ahead_by, files: filename ? [{ filename }] : [] });
   const judged = async (files, compare) => (await judgeStaleMain({ head: 'h', files, compare })).state;
   const mine = ['services/svc-pay/src/a.ts'];
   assert.equal(await judged(mine, main(null, 0)), 'pass');
   assert.equal(await judged(mine, main('services/svc-pay/src/b.ts')), 'fail');
   assert.equal(await judged(mine, main('crates/svc-pay/src/b.rs')), 'fail', 'the same service in Rust');
   assert.equal(await judged(mine, main('services/svc-trade/src/b.ts')), 'pass');
-  assert.equal(await judged(mine, async () => ({ ahead_by: 400, files: Array(300).fill({ filename: 'docs/a.md' }) })), 'fail', 'a cut-off compare');
+  assert.equal(
+    await judged(mine, async () => ({ ahead_by: 400, files: Array(300).fill({ filename: 'docs/a.md' }) })),
+    'fail',
+    'a cut-off compare',
+  );
   assert.equal(await judged(null, main('docs/a.md')), 'fail', 'files that could not be listed');
   assert.deepEqual([...areas(['docs/a.md', 'services/svc-pay/src/a.test.ts'])], []);
 });
@@ -110,13 +128,19 @@ test('main moved: only a move in the code the change touches holds it', async ()
 // Catches: a hand-made branch passing as the automatic revert, which skips the journeys.
 test('an automatic revert skips the journeys only when it undoes one whole commit and main left its files alone', async () => {
   const sha = 'a'.repeat(40);
-  const pull = { number: 9, user: { login: 'intafaced-mac-agents[bot]', type: 'Bot' }, head: { ref: `revert/auto-${sha.slice(0, 10)}`, sha: 'head' } };
+  const pull = {
+    number: 9,
+    user: { login: 'intafaced-mac-agents[bot]', type: 'Bot' },
+    head: { ref: `revert/auto-${sha.slice(0, 10)}`, sha: 'head' },
+  };
   const files = ['services/svc-pay/src/a.ts'];
   const io = (moved = [], message = `Revert\n\nThis reverts commit ${sha}.`) => ({
     repo: 'o/r',
     files,
     get: async (path) =>
-      path.includes('/pulls/') ? [{ commit: { message } }] : { parents: [{ sha: 'before' }], files: files.map((filename) => ({ filename })) },
+      path.includes('/pulls/')
+        ? [{ commit: { message } }]
+        : { parents: [{ sha: 'before' }], files: files.map((filename) => ({ filename })) },
     compare: async () => ({ files: moved.map((filename) => ({ filename })) }),
   });
   assert.equal((await pureRevert({ pull, ...io() }))?.state, 'pass');

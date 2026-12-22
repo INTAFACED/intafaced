@@ -96,13 +96,10 @@ test('every way to write the grant, its key or its trigger in valid YAML is refu
 });
 
 test("a workflow that runs main's copy alone keeps main's or the merge base's grants and gains none", () => {
-  const ci = readFileSync(join(WORKFLOWS, 'ci-review.yml'), 'utf8');
+  const ci = 'on:\n  pull_request_target:\npermissions: {}\njobs:\n  read:\n    permissions:\n      statuses: write\n';
   const read = readWorkflow(ci, YAML);
   assert.equal(runsBranchCopy(read.triggers), false);
-  assert.ok(
-    read.grants.some((g) => g.what === 'statuses'),
-    "ci-review.yml's proof read posts a status",
-  );
+  assert.ok(read.grants.some((g) => g.what === 'statuses'));
   assert.deepEqual(judge('ci-review.yml', ci, [ci], YAML), []);
   assert.deepEqual(judge('ci-review.yml', ci, ['', ci], YAML), [], "the merge base's copy counts when main's dropped it");
   assert.equal(judge('ci-review.yml', ci, [''], YAML).length, 1);

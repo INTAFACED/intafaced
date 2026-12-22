@@ -5,7 +5,26 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ISSUE_LABELS, LOST_SHARD_TITLE, flakyIssueActions, flakyPromotionBody, flakyPromotions, flakyIssueBody, flakyIssueTitle, lostShardBody, newIssuePayload, newlyBrokenTests, rerunTaken, setAsideIssueActions, setAsideIssueBody, setAsideIssueTitle, shardRerun, shardsWithoutReport, stepChanges, stepStates } from './post-merge-trust.mjs';
+import {
+  ISSUE_LABELS,
+  LOST_SHARD_TITLE,
+  flakyIssueActions,
+  flakyPromotionBody,
+  flakyPromotions,
+  flakyIssueBody,
+  flakyIssueTitle,
+  lostShardBody,
+  newIssuePayload,
+  newlyBrokenTests,
+  rerunTaken,
+  setAsideIssueActions,
+  setAsideIssueBody,
+  setAsideIssueTitle,
+  shardRerun,
+  shardsWithoutReport,
+  stepChanges,
+  stepStates,
+} from './post-merge-trust.mjs';
 import * as trust from './post-merge-trust.mjs';
 
 const eq = (got, want, m) => assert.equal(JSON.stringify(got), JSON.stringify(want), m);
@@ -426,4 +445,3 @@ test('#12784: a red or lost-shard run superseded by a newer finished green main 
     `without a newer main green, lost-shard issue still opens: ${unsuperseded.stdout}`,
   );
 });
-

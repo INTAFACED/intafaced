@@ -89,4 +89,3 @@ test('on GitHub Actions each red gate is an error annotation titled by its id; a
     r.done();
   }
 });
-

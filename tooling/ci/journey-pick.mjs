@@ -31,9 +31,11 @@ const REACHES = [
   ],
 ].map(([journeys, source]) => ({ journeys, reaches: new RegExp(source) }));
 
-const NOT_RUN = /\.(?:md|test\.[cm]?[jt]sx?|spec\.[cm]?[jt]sx?|pw\.mjs)$|\/(?:tests?|__tests__|fixtures|stories|render-record|look-baselines)\//;
+const NOT_RUN =
+  /\.(?:md|test\.[cm]?[jt]sx?|spec\.[cm]?[jt]sx?|pw\.mjs)$|\/(?:tests?|__tests__|fixtures|stories|render-record|look-baselines)\//;
 
-const STEPS = /\b(J-[a-z0-9]+(?:-[a-z0-9]+)*-\d+)((?:(?:\s*(?:,|&|\/|\band\b)\s*|\s*)#\d{1,2}(?!\d)(?:\s*(?:[-–—]|\bto\b)\s*#?\d{1,2}(?!\d))?)+)/gi;
+const STEPS =
+  /\b(J-[a-z0-9]+(?:-[a-z0-9]+)*-\d+)((?:(?:\s*(?:,|&|\/|\band\b)\s*|\s*)#\d{1,2}(?!\d)(?:\s*(?:[-–—]|\bto\b)\s*#?\d{1,2}(?!\d))?)+)/gi;
 export function stepsIn(text) {
   const out = new Set();
   for (const [, id, numbers] of String(text ?? '').matchAll(STEPS))
@@ -44,7 +46,7 @@ export function stepsIn(text) {
 
 // The steps a title says it makes work, less the ones a `Left-or-replaced:` line of the body leaves.
 export function claimedSteps({ title, body }) {
-  if (/^Revert "/.test(String(title ?? ''))) return [];
+  if (String(title ?? '').startsWith('Revert "')) return [];
   const left = new Set([...String(body ?? '').matchAll(/^Left-or-replaced:(.*)$/gm)].flatMap((m) => stepsIn(m[1])));
   return stepsIn(title).filter((step) => !left.has(step));
 }

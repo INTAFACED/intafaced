@@ -33,6 +33,7 @@ async function main() {
   const { GITHUB_REPOSITORY: repo, GITHUB_EVENT_PATH, GH_TOKEN, APP_TOKEN, RUN_URL } = process.env;
   const event = JSON.parse(readFileSync(GITHUB_EVENT_PATH, 'utf8'));
   const call = async (path, token = GH_TOKEN, body) => {
+    // oxlint-disable-next-line no-restricted-globals -- this file imports nothing, so a fault in the shared fetch can't stop a repair
     const res = await fetch(`https://api.github.com${path}`, {
       method: body ? 'POST' : 'GET',
       headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' },

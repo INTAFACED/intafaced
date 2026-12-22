@@ -50,4 +50,3 @@ test('at most one full run by hand per head: a second red on that head starts no
   assert.match(decide({ run: itself, runs: [itself], head: HEAD }).why, /already had its full run by hand/);
   assert.equal(decide({ run: red, runs: [{ ...byHand, head_sha: OLD }, red], head: HEAD }).start, true);
 });
-

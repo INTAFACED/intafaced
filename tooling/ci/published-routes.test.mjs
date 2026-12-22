@@ -100,4 +100,3 @@ test('a route removed from svc-trade leaves the file stale and its words named, 
     s.done();
   }
 });
-

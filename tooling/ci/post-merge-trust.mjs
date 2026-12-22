@@ -243,7 +243,6 @@ export function flakyPromotionBody({ step, nowRun, prevRun }) {
   ].join('\n');
 }
 
-const CHECK_RED = /failed twice on `([0-9a-f]{7,40})`/g;
 const STEPS_MARK = /<!-- steps: ([^>]*) -->/g;
 
 export function issueSteps(texts) {

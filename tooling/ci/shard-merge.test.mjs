@@ -96,4 +96,3 @@ test('no shard sent anything: 0 found and nothing merged, so the red step after 
   assert.deepEqual(r.blobs, []);
   assert.deepEqual(r.merged, []);
 });
-

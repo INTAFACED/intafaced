@@ -55,4 +55,3 @@ test('a refusal (a secondary limit, a 401, a 429) is never retried; a dropped co
   const down = fake(['HTTP 502', 'HTTP 502', 'HTTP 502']);
   assert.match(downloadShards(down.io, { pauses: [1, 2] }).why, /failed 3 times: HTTP 502/);
 });
-

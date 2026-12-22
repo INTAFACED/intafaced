@@ -102,4 +102,3 @@ test('planted: a step that failed early in a shard leaves its failing minute rea
     assert.match(out[1], /2026-12-04T06:07:46\.377Z → 2026-12-04T06:13:07\.397Z {2}timedOut, try 1: J-academy-17 #1/);
   });
 });
-

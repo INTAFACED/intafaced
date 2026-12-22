@@ -38,7 +38,9 @@ export function logLines(log) {
   const start = lines.slice(0, end).findLastIndex((l) => l.startsWith('##[endgroup]'));
   const said = [...new Set(lines.slice(start + 1, end).filter(Boolean))];
   const tail = said.slice(-3);
-  return [...said.filter((l) => FAULT.test(l) && !tail.includes(l)).slice(0, MAX_LINES - tail.length), ...tail].map((l) => l.slice(0, WIDTH));
+  return [...said.filter((l) => FAULT.test(l) && !tail.includes(l)).slice(0, MAX_LINES - tail.length), ...tail].map((l) =>
+    l.slice(0, WIDTH),
+  );
 }
 
 // Each test that failed on every try: its step, where it stopped and what the browser said.
@@ -95,8 +97,10 @@ function collect(gh, repo, ref) {
     if (lines[c.id]?.length) continue;
     const log = gh(['api', `repos/${repo}/actions/jobs/${c.id}/logs`], { allowFail: true });
     const notes = ghJson(gh, ['api', `repos/${repo}/check-runs/${c.id}/annotations?per_page=50`])
-      .filter((a) => a.annotation_level === 'failure' && !/^Process completed with exit code/.test(a.message))
-      .map((a) => `${a.path && a.path !== '.github' ? `${a.path}:${a.start_line} ` : ''}${plain(a.message).replace(/\s+/g, ' ')}`.slice(0, WIDTH));
+      .filter((a) => a.annotation_level === 'failure' && !a.message.startsWith('Process completed with exit code'))
+      .map((a) =>
+        `${a.path && a.path !== '.github' ? `${a.path}:${a.start_line} ` : ''}${plain(a.message).replace(/\s+/g, ' ')}`.slice(0, WIDTH),
+      );
     lines[c.id] = [...new Set([...notes.slice(0, MAX_LINES), ...(log.status === 0 ? logLines(log.stdout) : [])])];
   }
   return { sha, checks, lines };

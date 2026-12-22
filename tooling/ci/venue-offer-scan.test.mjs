@@ -128,4 +128,3 @@ test('a kind an adapter refuses with no gate named fails, and a type member is n
     ['place_orders', 'schedule_cancel'],
   );
 });
-
