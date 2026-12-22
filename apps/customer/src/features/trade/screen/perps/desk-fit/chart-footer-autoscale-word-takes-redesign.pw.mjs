@@ -32,12 +32,12 @@ test('desk at 1710x985: the chart foot shows the word Auto-scale beside its lock
   const on = await footOf(chart);
   const at = JSON.stringify(on);
   expect(on.keyWidth, at).toBe(36);
-  expect(on.word.font, at).toBe('12px 520');
+  expect(on.word.font, at).toBe('13px 700');
   expect(on.word.width, at).toBeGreaterThan(55);
   expect(on.word.left - on.lockMiddle, at).toBeGreaterThanOrEqual(11.5);
   expect(on.word.left - on.lockMiddle, at).toBeLessThanOrEqual(14.5);
-  expect(on.footEnd - on.word.right, at).toBeGreaterThanOrEqual(10.5);
-  expect(on.footEnd - on.word.right, at).toBeLessThanOrEqual(14.5);
+  expect(on.footEnd - on.word.right, at).toBeGreaterThanOrEqual(21.5);
+  expect(on.footEnd - on.word.right, at).toBeLessThanOrEqual(25.5);
 
   const plot = chart.getByTestId('pc-host');
   await expect(plot.locator('canvas').first()).toBeAttached();

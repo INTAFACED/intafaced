@@ -3,7 +3,6 @@ import { mockState, host, render, perps, press, key, typeInto, signed } from '..
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { VenueOrder, VenuePosition } from '../../../venue-api';
-import { fieldIn } from '../../futures/ticket.test-util';
 
 const panelMarket = (testId: string) => host.querySelector<HTMLInputElement>(`[data-testid="${testId}"] .pd-panel-search input`)?.value;
 
@@ -145,7 +144,7 @@ describe('the trading keys act on the market of the chart, ladder or asset panel
     key({ key: 'b', code: 'KeyB' });
     expect(panelMarket('perps-ticket')).toBe('ETH-PERP');
     expect(new URLSearchParams(location.search).get('symbol')).toBe('ETH-PERP');
-    expect(fieldIn(host.querySelector('[data-testid="perps-ticket"]')!, 'Size (ETH)')).not.toBeNull();
+    expect(ticketText()).toContain('Size (ETH)');
     expect(ticketText()).toContain('Enter an amount.');
   });
 });

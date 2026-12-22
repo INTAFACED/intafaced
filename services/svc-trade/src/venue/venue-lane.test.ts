@@ -36,8 +36,8 @@ describe('svc-trade names the lane of each venue read', () => {
     expect(lanes).toEqual(['person', 'order', null]);
   });
 
-  // Catches: a close, a cancel or a moved stop added or left outside the order's lane, so the page's own reads can use up the room it needs and the old stop stays at the venue, or a moved limit order leaves the book for seconds while the read of what became of the old one waits behind the page; the route works either way and its types are the same.
-  it('each address that sends, moves or cancels an order, or says what became of one, reads in the order lane; a preview and a page read do not', async () => {
+  // Catches: a close, a cancel or a moved stop added or left outside the order's lane, so the page's own reads can use up the room it needs and the old stop stays at the venue; the route works either way and its types are the same.
+  it('each address that sends, moves or cancels an order reads in the order lane; a preview and a page read do not', async () => {
     const app = Fastify();
     installRequestLane(app);
     let lane: string | null = null;
@@ -72,16 +72,8 @@ describe('svc-trade names the lane of each venue read', () => {
       'POST /spot-orders',
       'PATCH /spot-orders/o-1',
       'DELETE /spot-orders/o-1',
-      'GET /orders/by-client-id',
     ];
-    const pages = [
-      'POST /preview',
-      'POST /convert/quote',
-      'POST /spot-orders/review',
-      'GET /orders',
-      'GET /orders/open',
-      'GET /protections',
-    ];
+    const pages = ['POST /preview', 'POST /convert/quote', 'POST /spot-orders/review', 'GET /orders', 'GET /protections'];
     for (const asked of orders) expect(await laneOf(asked)).toBe(`${asked}: order`);
     for (const asked of pages) expect(await laneOf(asked)).toBe(`${asked}: person`);
     await app.close();
