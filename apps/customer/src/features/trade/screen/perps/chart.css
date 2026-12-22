@@ -499,7 +499,7 @@
     padding: 0;
     pointer-events: none;
   }
-  .pdc-main > :is([data-testid='venue-read-problem'], .pdc-spot) {
+  .pdc-main > :is([data-testid^='venue-read-'], .cw-banner, .pdc-spot) {
     margin-block-start: 2.5rem;
   }
   .pdc-main > .order-bar + :is([data-testid='perps-chart-interval-note'], [data-testid='perps-chart-source-note']),
