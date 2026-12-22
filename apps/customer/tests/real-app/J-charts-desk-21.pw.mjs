@@ -432,10 +432,7 @@ test(`${J} #4 sends /positions and /pnl: the same positions and today's P&L as t
   await openVenueRoom(page, { ...s, account: s.who }, '/trade/futures?open=positions');
   const row = page.getByTestId('positions-all').locator(`tr[data-venue="${venue.id}"][data-symbol="${PERP}"]`);
   await expect(row).toBeVisible({ timeout: 30_000 });
-  const cell = async (name) => {
-    const text = (await row.locator(`[data-cell="${name}"]`).innerText()).trim();
-    return name === 'unrealised' ? plainOf(text) : text.replace(/,/g, '');
-  };
+  const cell = async (name) => (await row.locator(`[data-cell="${name}"]`).innerText()).replace(/,/g, '').trim();
   const p = await positionOf(owner);
   await expect(row.locator('[data-cell="mark"]')).toHaveText(new RegExp(`^${p.markPrice.replace('.', '\\.')}`), { timeout: 20_000 });
 
