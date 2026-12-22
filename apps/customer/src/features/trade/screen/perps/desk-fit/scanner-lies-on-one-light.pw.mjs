@@ -45,7 +45,6 @@ const openEveryMarket = async (page, width, height) => {
   await openDesk(page, width, height, () => publishLongList(page));
   await page.getByTestId('perps-layouts').getByRole('button', { name: 'Scanner', exact: true }).click();
   const scan = page.getByTestId('perps-scanner').getByTestId('perps-scan');
-  await scan.getByRole('button', { name: 'Every market', exact: true }).click();
   await expect(scan.locator('tbody tr[data-symbol="T59-PERP"]')).toBeAttached();
   await page.mouse.move(2, 2);
   return scan;

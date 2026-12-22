@@ -108,6 +108,7 @@ export type KnownDeskPanelType = (typeof DESK_PANEL_TYPES)[number];
 export const isKnownPanelType = (type: string): type is KnownDeskPanelType => DESK_PANEL_TYPES.some((known) => known === type);
 
 export const DESK_GRID_COLUMNS = 24;
+export const DESK_GRID_STEP = 1 / 64;
 export const DESK_GRID_ROWS_MAX = 512;
 export const DESK_PANELS_HARD_MAX = 32;
 export const DESK_PANEL_SETTINGS_MAX_CHARS = 4096;
@@ -125,7 +126,7 @@ const panelSetting: z.ZodType<DeskPanelSetting> = z.lazy(() =>
 );
 
 const panelType = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/, 'panel type');
-const cell = z.number().int();
+const cell = z.number().multipleOf(DESK_GRID_STEP);
 
 export const deskPanelSchema = z
   .object({
@@ -275,10 +276,10 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     panels: [
       { id: 'account', type: 'account', settings: {}, grid: { x: 0, y: 0, w: 6, h: 10 } },
       { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 10, w: 6, h: 14 } },
-      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 12, h: DESK_PERP_ROWS } },
-      { id: 'orders', type: 'orders', settings: {}, grid: { x: 18, y: 0, w: 6, h: 12 } },
-      { id: 'positions', type: 'positions', settings: {}, grid: { x: 18, y: 12, w: 6, h: 12 } },
-      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 18, y: DESK_PERP_ROWS, w: 6, h: DESK_PERP_ROWS } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 12, h: 15 } },
+      { id: 'orders', type: 'orders', settings: {}, grid: { x: 12, y: 15, w: 6, h: 9 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 6, y: 15, w: 6, h: 9 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 18, y: 0, w: 6, h: DESK_PERP_ROWS } },
     ],
     links: {
       members: { account: 'green', markets: 'green', chart: 'green', orders: 'green', positions: 'green', order: 'green' },
@@ -316,10 +317,10 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     columns: DESK_GRID_COLUMNS,
     preset: 'scanner',
     panels: [
-      { id: 'asset', type: 'asset', settings: {}, grid: { x: 0, y: 0, w: 6, h: 24 } },
-      { id: 'scanner', type: 'scanner', settings: {}, grid: { x: 6, y: 0, w: 8, h: 24 } },
-      { id: 'chart', type: 'chart', settings: {}, grid: { x: 14, y: 0, w: 10, h: 24 } },
-      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 14, y: DESK_PERP_ROWS, w: 10, h: DESK_PERP_ROWS } },
+      { id: 'asset', type: 'asset', settings: {}, grid: { x: 0, y: 14, w: 8, h: 10 } },
+      { id: 'scanner', type: 'scanner', settings: {}, grid: { x: 0, y: 0, w: 8, h: 14 } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 8, y: 0, w: 11, h: DESK_PERP_ROWS } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: DESK_PERP_ROWS } },
     ],
     links: {
       members: { asset: 'green', scanner: 'green', chart: 'green', order: 'green' },
@@ -346,13 +347,13 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     columns: DESK_GRID_COLUMNS,
     preset: 'options',
     panels: [
-      { id: 'account', type: 'account', settings: {}, grid: { x: 0, y: 0, w: 6, h: 12 } },
-      { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 12, w: 6, h: 12 } },
-      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 12, h: 12 } },
-      { id: 'chain', type: 'option-chain', settings: {}, grid: { x: 6, y: 12, w: 12, h: 12 } },
-      { id: 'orders', type: 'orders', settings: {}, grid: { x: 18, y: 0, w: 6, h: 12 } },
-      { id: 'positions', type: 'positions', settings: {}, grid: { x: 18, y: 12, w: 6, h: 12 } },
-      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 18, y: DESK_PERP_ROWS, w: 6, h: DESK_PERP_ROWS } },
+      { id: 'account', type: 'account', settings: {}, grid: { x: 0, y: 0, w: 6, h: 9 } },
+      { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 18, w: 6, h: 6 } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 12, h: 11 } },
+      { id: 'chain', type: 'option-chain', settings: {}, grid: { x: 6, y: 11, w: 12, h: 13 } },
+      { id: 'orders', type: 'orders', settings: {}, grid: { x: 18, y: 18, w: 6, h: 6 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 0, y: 9, w: 6, h: 9 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 18, y: 0, w: 6, h: 18 } },
     ],
     links: {
       members: { account: 'green', markets: 'green', chart: 'green', chain: 'green', orders: 'green', positions: 'green', order: 'green' },
@@ -360,6 +361,95 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     },
   },
 };
+
+type Cells = readonly [x: number, y: number, w: number, h: number];
+const DESK_SIZES = ['small', 'middle', 'wide'] as const;
+type DeskSize = (typeof DESK_SIZES)[number];
+const MIDDLE_DESK_FROM_PX = 1920;
+const WIDE_DESK_FROM_PX = 3840;
+const PERP_PRESET_CELLS: Partial<Record<DeskPerpPresetId, Record<DeskSize, Record<string, Cells>>>> = {
+  trade: {
+    small: {
+      account: [0, 0, 5, 10],
+      markets: [0, 10, 5, 7],
+      chart: [5, 0, 14, 17],
+      positions: [0, 17, 12, 7],
+      orders: [12, 17, 7, 7],
+      order: [19, 0, 5, 24],
+    },
+    middle: {
+      account: [0, 0, 3, 10],
+      markets: [0, 10, 3, 7],
+      chart: [3, 0, 18, 17],
+      positions: [0, 17, 14, 7],
+      orders: [14, 17, 7, 7],
+      order: [21, 0, 3, 24],
+    },
+    wide: {
+      account: [0, 0, 3, 10],
+      markets: [0, 10, 3, 14],
+      chart: [3, 0, 11, 24],
+      positions: [14, 0, 8, 12],
+      orders: [14, 12, 8, 12],
+      order: [22, 0, 2, 24],
+    },
+  },
+  scanner: {
+    small: { scanner: [0, 0, 8, 14], asset: [0, 14, 8, 10], chart: [8, 0, 11, 24], order: [19, 0, 5, 24] },
+    middle: { scanner: [0, 0, 8, 14], asset: [0, 14, 8, 10], chart: [8, 0, 13, 24], order: [21, 0, 3, 24] },
+    wide: { scanner: [0, 0, 6, 24], asset: [6, 0, 4, 24], chart: [10, 0, 12, 24], order: [22, 0, 2, 24] },
+  },
+  options: {
+    small: {
+      account: [0, 0, 5, 11],
+      markets: [0, 11, 5, 7],
+      chart: [5, 0, 14, 8],
+      chain: [5, 8, 14, 10],
+      positions: [0, 18, 12, 6],
+      orders: [12, 18, 7, 6],
+      order: [19, 0, 5, 24],
+    },
+    middle: {
+      account: [0, 0, 4, 11],
+      markets: [0, 11, 4, 7],
+      chart: [4, 0, 17, 8],
+      chain: [4, 8, 17, 10],
+      positions: [0, 18, 14, 6],
+      orders: [14, 18, 7, 6],
+      order: [21, 0, 3, 24],
+    },
+    wide: {
+      account: [0, 0, 3, 12],
+      markets: [0, 12, 3, 12],
+      chart: [3, 0, 10, 18],
+      chain: [13, 0, 9, 18],
+      positions: [3, 18, 11, 6],
+      orders: [14, 18, 8, 6],
+      order: [22, 0, 2, 24],
+    },
+  },
+};
+
+const presetSized = (preset: DeskPerpPresetId, size: DeskSize): DeskWorkspaceV2 => {
+  const base = DESK_PERP_PRESETS[preset];
+  const cells = PERP_PRESET_CELLS[preset]?.[size];
+  if (!cells) return base;
+  return {
+    ...base,
+    panels: base.panels.map((panel) => {
+      const [x, y, w, h] = cells[panel.id]!;
+      return { ...panel, settings: panel.type === 'order-entry' ? { ticketFirst: true } : {}, grid: { x, y, w, h } };
+    }),
+  };
+};
+
+export const deskPresetAt = (preset: DeskPerpPresetId, widthPx: number): DeskWorkspaceV2 =>
+  presetSized(preset, widthPx >= WIDE_DESK_FROM_PX ? 'wide' : widthPx >= MIDDLE_DESK_FROM_PX ? 'middle' : 'small');
+
+export const deskPresetForms = (preset: DeskPerpPresetId): readonly DeskWorkspaceV2[] => [
+  DESK_PERP_PRESETS[preset],
+  ...(PERP_PRESET_CELLS[preset] ? DESK_SIZES.map((size) => presetSized(preset, size)) : []),
+];
 
 export const deskLayoutSchema = z
   .object({
@@ -406,7 +496,9 @@ const arrangementOf = (desk: DeskWorkspaceV2) =>
 
 export function shippedPresetOf(desk: DeskWorkspaceV2, presets: readonly DeskPerpPresetId[]): DeskPerpPresetId | null {
   const preset = presets.find((one) => one === desk.preset);
-  return preset !== undefined && arrangementOf(desk) === arrangementOf(DESK_PERP_PRESETS[preset]) ? preset : null;
+  if (preset === undefined) return null;
+  const arrangement = arrangementOf(desk);
+  return deskPresetForms(preset).some((form) => arrangementOf(form) === arrangement) ? preset : null;
 }
 
 const madeOn = (list: DeskPerpsValue | undefined, presets: readonly DeskPerpPresetId[]): number => {

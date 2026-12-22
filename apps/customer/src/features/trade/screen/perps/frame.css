@@ -15,6 +15,12 @@
 .pd-room[data-desk='spot'] {
   --pd-least-chart: 28rem;
 }
+/* The least width the ticket keeps in the standard Trade, Scanner and Options layouts; a layout saved before them keeps its own share. */
+@property --pd-least-ticket {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
 :where(.rd) .topbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);

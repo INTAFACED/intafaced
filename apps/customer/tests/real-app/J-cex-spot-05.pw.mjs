@@ -231,6 +231,8 @@ test(`${J} #2 lowers the amount of an open order: the same order, a smaller venu
   await expect(dialog).toContainText('Lowering the amount keeps your place in the queue; the venue changes the order in place.');
   const asked = signatures(wallet);
   await dialog.getByRole('button', { name: 'Change amount' }).click();
+  await dialog.getByTestId('venue-amend-review').waitFor({ timeout: 20_000 });
+  await dialog.getByRole('button', { name: 'Confirm new amount' }).click();
   await continueInWallet(page);
   const note = dialog.getByTestId('venue-edit-note');
   await expect(note).toContainText('Your place in the queue was kept', { timeout: 20_000 });
@@ -352,6 +354,8 @@ test(`${J} #3 tries to raise the amount: refused with a typed reason in words be
   await dialog.getByRole('textbox', { name: 'Amount left' }).fill('0.005');
   const asked = signatures(wallet);
   await dialog.getByRole('button', { name: 'Change amount' }).click();
+  await dialog.getByTestId('venue-amend-review').waitFor({ timeout: 20_000 });
+  await dialog.getByRole('button', { name: 'Confirm new amount' }).click();
   const note = dialog.getByTestId('venue-edit-note');
   await expect(note).toHaveAttribute('data-code', 'trade.venue_order_amount_raise', { timeout: 20_000 });
   await expect(note).toContainText("raising an order's amount is refused");
@@ -384,7 +388,7 @@ test(`${J} #4 changes the price: reviewed first, then the original is cancelled 
     .getByRole('button', { name: `Edit order ${s.orders.c}` })
     .click();
   await dialog.getByRole('textbox', { name: 'Price' }).fill(higher);
-  await expect(dialog).toContainText('A new price cancels this order on the venue and places a new one under its own client id.');
+  await expect(dialog).toContainText('A new price cancels this order on the venue and places a new one.');
   await dialog.getByRole('button', { name: 'Review new price' }).click();
   await expect(dialog.getByTestId('venue-replace-review')).toContainText('One signature covers both.', { timeout: 20_000 });
   await dialog.getByRole('button', { name: 'Cancel and replace' }).click();
@@ -395,11 +399,11 @@ test(`${J} #4 changes the price: reviewed first, then the original is cancelled 
   });
   await expect(note).toContainText('Nothing of yours rests at the new price.');
   // It never says a replacement rests, nor that the original still does.
-  await expect(note).not.toContainText(/The replacement \S+ rests at/);
+  await expect(note).not.toContainText(/The replacement rests at/);
   await expect(note).not.toContainText(/original order (still )?rests/);
   expect(await venueOrder(owner, s.orders.c)).toMatchObject({ status: 'canceled' });
   expect(toUnits((await venueOrder(owner, s.orders.c)).locked)).toBe(0n);
-  const failedKey = (await dialog.getByTestId('venue-replace-id').innerText()).split(': ').at(-1).trim();
+  const failedKey = (await dialog.getByTestId('venue-replace-id').textContent()).split(': ').at(-1).trim();
   const failedId = door.of('prepare').at(-1).body.intent.order.clientOrderKey;
   expect(failedId).toBe(failedKey);
   await dialog.getByRole('button', { name: 'Close' }).click();
@@ -435,7 +439,7 @@ test(`${J} #4 changes the price: reviewed first, then the original is cancelled 
   const replacementId = (await (await prepared).json()).prepared.venueClientOrderId;
   expect(replacementId).toBeTruthy();
   expect(replacementId).not.toBe(s.orders.b);
-  await expect(note).toContainText(`The replacement ${replacementId} rests at`);
+  await expect(note).toContainText('The replacement rests at');
   const original = await venueOrder(owner, s.orders.b);
   expect(original).toMatchObject({ status: 'canceled' });
   expect(toUnits(original.locked)).toBe(0n);
@@ -463,9 +467,9 @@ test(`${J} #4 changes the price: reviewed first, then the original is cancelled 
   expect((await venueOpen(owner)).filter((o) => o.venueClientOrderId === replacementId)).toHaveLength(1);
   expect(await venueOrder(owner, replacementId)).toEqual(replacement);
   expect(await venueOrder(owner, s.orders.b)).toEqual(original);
-  // And pressed twice on the page: the same answer shown, no second signature asked.
-  await dialog.getByRole('button', { name: 'Cancel and replace' }).click();
-  await expect(note).toContainText(`The replacement ${replacementId} rests at`);
+  // And on the page it cannot be pressed twice: once the venue has answered, only the answer and Close are left.
+  await expect(dialog.getByRole('button', { name: 'Cancel and replace' })).toHaveCount(0);
+  await expect(note).toContainText('The replacement rests at');
   expect(signatures(wallet)).toBe(asked + 1);
   expect((await venueOpen(owner)).filter((o) => o.venueClientOrderId === replacementId)).toHaveLength(1);
   await dialog.getByRole('button', { name: 'Close' }).click();
@@ -573,7 +577,7 @@ test(`${J} #6 cancels a batch by ids, then the selected, then spot only, then al
   let asked = signatures(wallet);
   await ask.getByRole('button', { name: 'Cancel 1 order', exact: true }).click();
   await continueInWallet(page);
-  await expect(ask.locator(`li[data-client-order-id="${x2}"]`)).toContainText(`${SPOT} ${x2}: cancelled on the venue`, { timeout: 20_000 });
+  await expect(ask.locator(`li[data-client-order-id="${x2}"]`)).toContainText(': cancelled on the venue', { timeout: 20_000 });
   expect(signatures(wallet)).toBe(asked + 1);
   await expect.poll(async () => (await venueOrder(owner, x2)).status, { timeout: 15_000 }).toBe('canceled');
   expect((await venueOrder(owner, x3)).status).toBe('open');
@@ -602,7 +606,7 @@ test(`${J} #6 cancels a batch by ids, then the selected, then spot only, then al
   await expect(ask).toContainText('Cancel every open order in every market?');
   await ask.getByRole('button', { name: 'Cancel 1 order', exact: true }).click();
   await continueInWallet(page);
-  await expect(ask.locator(`li[data-client-order-id="${s.orders.p}"]`)).toContainText(`${PERP} ${s.orders.p}: cancelled on the venue`, {
+  await expect(ask.locator(`li[data-client-order-id="${s.orders.p}"]`)).toContainText(': cancelled on the venue', {
     timeout: 20_000,
   });
   // Every venue order of this journey ended exactly once: none is open, none locks anything, and the account's USDC is
@@ -618,7 +622,7 @@ test(`${J} #7 looks at the Positions tab: not applicable to cash spot, and no ze
   test.setTimeout(240_000);
   const s = state();
   await openVenueDesk(page, s.account, DESK, s.walletKey);
-  await page.getByTestId('venue-bottom').getByRole('tab', { name: 'Positions' }).click();
+  await page.getByRole('tab', { name: 'Positions', exact: true }).click();
   // The Positions panel by name: while the tabs animate, the outgoing Open orders panel stays mounted (inert) for a
   // moment, so an unnamed tabpanel locator can match both (#8591).
   const panel = page.getByTestId('venue-bottom').getByRole('tabpanel', { name: 'Positions' });

@@ -68,7 +68,7 @@ async function apply(
   page,
   { quote = 'Any quote', changeMin = '', changeMax = '', volumeMin = '', lastMin = '', lastMax = '', over = 'All markets' } = {},
 ) {
-  await scan(page).getByRole('button', { name: 'Add filter', exact: true }).click();
+  await page.getByTestId('perps-scan-filter').click();
   const form = filters(page);
   await form.getByRole('combobox', { name: 'Market kind', exact: true }).selectOption({ label: 'Spot' });
   await form.getByRole('combobox', { name: 'Screen over', exact: true }).selectOption({ label: over });
@@ -94,7 +94,7 @@ async function openColumns(page) {
 
 /** The saved screens menu, opened. */
 async function openSaved(page) {
-  await scan(page).getByTestId('perps-scan-saved').click();
+  await page.getByTestId('perps-scan-saved').click();
   const saved = page.getByRole('combobox', { name: 'Saved screens', exact: true });
   await expect(saved).toBeEnabled();
   return saved;
@@ -351,12 +351,12 @@ test(`${J} #3 saves the screen and updates it later; it appears in the list and 
     await page.keyboard.press('Escape');
     await scan(page).getByRole('button', { name: 'Clear filters', exact: true }).click();
     await expect(applied(page)).toHaveCount(0);
-    await scan(page).getByRole('button', { name: 'Add filter', exact: true }).click();
+    await page.getByTestId('perps-scan-filter').click();
     await expect(form.getByRole('textbox', { name: 'Change 24h above (%)', exact: true })).toHaveValue('');
     await page.keyboard.press('Escape');
     await (await openSaved(page)).selectOption({ label: 'Momentum' });
     await page.keyboard.press('Escape');
-    await expect(scan(page).getByTestId('perps-scan-saved')).toContainText('Momentum');
+    await expect(page.getByTestId('perps-scan-saved')).toContainText('Momentum');
   };
   await reopen();
   await expect(applied(page)).toContainText('Spot');
@@ -364,7 +364,7 @@ test(`${J} #3 saves the screen and updates it later; it appears in the list and 
   await expect(applied(page)).toContainText('Change 24h above −50%');
   // A bound left blank stays blank: never named as set.
   await expect(applied(page)).not.toContainText('Last price from');
-  await scan(page).getByRole('button', { name: 'Add filter', exact: true }).click();
+  await page.getByTestId('perps-scan-filter').click();
   await expect(form.getByRole('combobox', { name: 'Quote', exact: true })).toHaveValue('USDT');
   await expect(form.getByRole('textbox', { name: 'Change 24h above (%)', exact: true })).toHaveValue('-50');
   await expect(form.getByRole('textbox', { name: 'Volume 24h above', exact: true })).toHaveValue('');
@@ -378,7 +378,7 @@ test(`${J} #3 saves the screen and updates it later; it appears in the list and 
   await expect(results(page).locator('thead th')).toHaveText(['Market', 'Last', 'Change 1d', 'High 24h']);
 
   // Updated later: a new bound saved over the open screen, and it reopens with that bound.
-  await scan(page).getByRole('button', { name: 'Add filter', exact: true }).click();
+  await page.getByTestId('perps-scan-filter').click();
   await form.getByRole('textbox', { name: 'Change 24h above (%)', exact: true }).fill('-40');
   await form.getByRole('button', { name: 'Apply', exact: true }).click();
   await openSaved(page);
@@ -386,7 +386,7 @@ test(`${J} #3 saves the screen and updates it later; it appears in the list and 
   await expect(page.getByRole('status').filter({ hasText: 'Updated Momentum' })).toBeVisible();
   await page.keyboard.press('Escape');
   await reopen();
-  await scan(page).getByRole('button', { name: 'Add filter', exact: true }).click();
+  await page.getByTestId('perps-scan-filter').click();
   await expect(form.getByRole('textbox', { name: 'Change 24h above (%)', exact: true })).toHaveValue('-40');
   await page.keyboard.press('Escape');
   await expect((await openSaved(page)).locator('option', { hasText: 'Momentum' })).toHaveCount(1);

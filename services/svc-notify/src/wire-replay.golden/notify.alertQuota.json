@@ -8,9 +8,9 @@
   "bodies": [
     "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"notify.alertQuota\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"Scope \\\"notify:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"notify.alertQuota\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
-    "{\"result\":{\"data\":{\"kind\":\"price\",\"used\":0,\"max\":null,\"burst\":null,\"maxConditions\":null}}}",
+    "{\"result\":{\"data\":{\"kind\":\"price\",\"used\":0,\"max\":null,\"burst\":null,\"maxConditions\":null,\"limits\":{\"expiryDays\":null,\"textLength\":null,\"frequencies\":[\"once\"]}}}}",
     "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"notify.alertQuota\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
-    "{\"result\":{\"data\":{\"kind\":\"price\",\"used\":0,\"max\":20,\"burst\":{\"windowMinutes\":10,\"maxTriggers\":5},\"maxConditions\":3}}}"
+    "{\"result\":{\"data\":{\"kind\":\"price\",\"used\":0,\"max\":20,\"burst\":{\"windowMinutes\":10,\"maxTriggers\":5},\"maxConditions\":3,\"limits\":{\"expiryDays\":30,\"textLength\":200,\"frequencies\":[\"once\",\"every_crossing\"]}}}}"
   ],
   "answers": {
     "notify.alertQuota": {

@@ -45,11 +45,16 @@ export async function restVenueLimit(name, symbol, side, amount, price, key) {
 
 /** A limit order on the venue desk now open, reviewed once the venue's own preview answers, signed in the wallet. */
 export async function placeVenueLimit(page, side, price, amount, coin) {
-  const form = side === 'buy' ? 0 : 1;
   await page.locator('[role=tab]', { hasText: /^Limit$/ }).click();
-  await page.getByRole('textbox', { name: 'Price', exact: true }).nth(form).fill(price);
+  await page
+    .getByTestId('dk-order')
+    .getByRole('group', { name: 'Buy or sell', exact: true })
+    .getByRole('button', { name: side === 'buy' ? 'Buy' : 'Sell', exact: true })
+    .click();
+  const form = page.locator(`form[data-testid="dk-form"][data-side="${side}"]`);
+  await form.getByRole('textbox', { name: 'Price', exact: true }).fill(price);
   const preview = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/preview' && r.request().method() === 'POST');
-  await page.getByRole('textbox', { name: 'Amount', exact: true }).nth(form).fill(amount);
+  await form.getByRole('textbox', { name: 'Amount', exact: true }).fill(amount);
   expect((await preview).status()).toBe(200);
   await page.getByRole('button', { name: `${side === 'buy' ? 'Buy' : 'Sell'} ${coin}`, exact: true }).click();
   const sheet = reviewSheet(page);
