@@ -274,7 +274,7 @@ it.each([
   const short: VenuePosition = { ...long, side: 'short', size: opened };
   await open({ together: true, live: short });
   expect(words('reverse-outcome')).toBe(said);
-  expect(words('reverse-no-stop-yet')).toContain('This short has no stop yet');
+  expect(words('reverse-now-bare')).toContain('This short has no stop');
   await press('Set a stop for the short');
   expect(onSetStop).toHaveBeenCalledWith(short);
 });

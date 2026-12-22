@@ -846,8 +846,8 @@ async function eachOrder(
 
 /** External: One signed action carries one builder fee (Hyperliquid's `builder` sits on the action), so a reversal's open pays the close's fee. */
 async function eachFee(intent: VenueIntent, fn: Parameters<typeof eachOrder>[1]): Promise<VenueIntent> {
-  if (intent.kind !== 'place_orders' || !isReversal(intent.orders)) return eachOrder(intent, fn);
-  const [close, open] = intent.orders as readonly [PlaceUserOrderIntent, PlaceUserOrderIntent];
+  const [close, open] = intent.kind === 'place_orders' && isReversal(intent.orders) ? intent.orders : [];
+  if (intent.kind !== 'place_orders' || !close || !open) return eachOrder(intent, fn);
   const first = (await fn(close)) ?? close;
   return { ...intent, orders: [first, { ...open, builderFee: first.builderFee }] };
 }
