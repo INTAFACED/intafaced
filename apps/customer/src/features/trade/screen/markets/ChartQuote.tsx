@@ -43,7 +43,7 @@ export function ChartQuote({ symbol }: { symbol: string }) {
     ...(perp
       ? [
           { key: 'year', label: t('Funding a year'), value: <Pct value={yearlyFunding(perp.funding1h)} /> },
-          { key: 'leverage', label: t('Max leverage'), value: leverageText(perp) ?? t('Unknown') },
+          { key: 'leverage', label: t('Max leverage'), value: leverageText(perp) ?? t('Not known') },
         ]
       : []),
   ];

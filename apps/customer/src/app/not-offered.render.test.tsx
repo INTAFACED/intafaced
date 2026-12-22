@@ -62,7 +62,7 @@ describe('an address the beta does not offer says so (#15209)', () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     const note = await open('/portfolio/BTC/repeat-buy');
     expect(location.pathname).not.toBe('/portfolio/BTC/repeat-buy');
-    expect(note?.textContent).toBe('Repeat buy (/portfolio/BTC/repeat-buy) is not offered in this beta, so this page opened instead.');
+    expect(note?.textContent).toBe('Repeat buy is not offered in this beta, so this page opened instead.');
   });
 
   // Catches: the not-offered note showing on a page the beta does offer, telling a trader a room is missing when it is not.

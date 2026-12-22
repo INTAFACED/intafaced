@@ -76,7 +76,7 @@ export interface SourceRow {
 
 export type PartRead =
   | { state: 'reading' }
-  | { state: 'unread' }
+  | { state: 'unread'; verify?: true }
   | { state: 'read'; asOf: string; rows: SourceRow[]; missing?: string[]; elsewhere?: string[]; anyMissing?: boolean };
 
 export interface PartInput {
@@ -97,6 +97,8 @@ export interface ValuedPart {
   label: string;
   test: boolean;
   state: PartRead['state'];
+  /** Unread because it opens only once the person is verified: there is nothing to count yet, so no figure waits for it. */
+  unopened?: true;
   asOf: string | null;
   rows: ValuedRow[];
   missing: string[];
@@ -218,7 +220,8 @@ export function standing(
   const priced: Amount[] = [];
   const heldByAsset = new Map<string, { asset: string; amount: Amount }>();
   const valued = parts.map((part): ValuedPart => {
-    const base = { id: part.id, label: part.label, test: part.test ?? false, state: part.read.state };
+    const unopened = part.read.state === 'unread' && part.read.verify === true;
+    const base = { id: part.id, label: part.label, test: part.test ?? false, state: part.read.state, ...(unopened ? { unopened } : {}) };
     if (part.read.state !== 'read') return { ...base, asOf: null, rows: [], missing: [], elsewhere: [], anyMissing: false, valueUsd: null };
     const values: Amount[] = [];
     const missing = part.read.missing ?? [];

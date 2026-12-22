@@ -41,6 +41,8 @@ export interface TickerRow {
   changePct24h: Decimal | null;
   baseVolume24h: Decimal | null;
   quoteVolume24h: Decimal | null;
+  /** How far the price stands from the venue's own reference, as a ratio, when that is more than 1%. */
+  offReference?: Decimal | null;
   windowStart: number | null;
   source: 'server' | 'derived';
 }

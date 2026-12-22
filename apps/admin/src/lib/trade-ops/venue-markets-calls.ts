@@ -55,7 +55,8 @@ export async function venueChangeRequest(ctx: TradeCtx, body: Record<string, unk
   const change = text(body.change) as VenueChange;
   if (!(VENUE_CHANGES as readonly string[]).includes(change)) return bad('trade_ops.bad_change', 'Choose what to change.');
   const symbol = text(body.symbol).trim();
-  if (!/^[A-Z0-9][A-Z0-9/._-]{0,63}$/.test(symbol)) return bad('trade.venue_symbol_invalid', 'Choose a venue market.');
+  if (!/^(?:[a-z0-9]{1,15}:)?k?[A-Z0-9][A-Z0-9/._-]{0,63}$/.test(symbol))
+    return bad('trade.venue_symbol_invalid', 'Choose a venue market.');
   const reason = text(body.reason).trim();
   if (!reasonReady(reason))
     return bad('trade_ops.reason_required', 'Write the reason for this change (12 to 500 characters). It is kept in the audit.');

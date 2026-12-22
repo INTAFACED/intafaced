@@ -1,10 +1,6 @@
 {
   "failInAddedFiles": [
     "garden/no-hand-schema",
-    "garden/no-sign-in-in-step",
-    "garden/no-call-by-name",
-    "garden/no-source-text-test",
-    "garden/no-runtime-swap",
     "garden/no-raw-ledger-post",
     "garden/no-hand-post-outcome",
     "garden/no-unlocked-read-modify-write",

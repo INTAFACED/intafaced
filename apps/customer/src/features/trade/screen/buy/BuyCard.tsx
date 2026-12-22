@@ -6,11 +6,12 @@ import {
   defaultPoller,
   num,
   refusalCopy,
+  useFormMarkets,
   useMarketCatalogue,
-  useMarkets,
+  useMarketTicker,
   usePortfolio,
-  useTicker,
   useTickers,
+  useVenueTickers,
   venueSpotMarkets,
   type MarketRow,
 } from '../../../../data';
@@ -59,9 +60,11 @@ export interface BuyCardProps {
   onAssetChange?: (base: string) => void;
   onSideChange?: (side: 'buy' | 'sell') => void;
   look?: 'lit' | 'app';
+  lead?: string | null;
 }
 
 const PRICE_STALE_AFTER_MS = 30_000;
+const VENUE_PRICE_STALE_AFTER_MS = 75_000;
 
 export const ACTIVITY_HREF = '/money/activity?tab=trades';
 export const ORDERS_HREF = '/money/activity?tab=orders';
@@ -73,9 +76,10 @@ export function BuyCard({
   lockAsset = false,
   onAssetChange,
   onSideChange,
+  lead = null,
 }: BuyCardProps) {
   const { t } = buyCopy.useCopy();
-  const markets = useMarkets();
+  const { markets, venue } = useFormMarkets();
   const catalogue = useMarketCatalogue();
   usePortfolio();
   const [base, setBase] = useState<string | null>(initialAsset ?? null);
@@ -84,6 +88,11 @@ export function BuyCard({
 
   const coins = useMemo(() => (markets.status === 'ready' ? coinOptions(markets.data) : []), [markets]);
   const coin = (base === null ? coins[0] : coins.find((option) => option.base === base)) ?? null;
+
+  const pickCoin = (next: string) => {
+    setBase(next);
+    onAssetChange?.(next);
+  };
 
   const frame = (children: React.ReactNode) => (
     <SheetFrame
@@ -110,6 +119,19 @@ export function BuyCard({
     return frame(state({ kind: 'loading', testId: 'buy-card__skeleton', rows: 4, label: t('Buy or sell') }));
   if (!coin && catalogue.source === 'venue' && catalogue.markets.status === 'error')
     return frame(state({ kind: 'error', title: t('Couldn’t load coins'), onRetry: catalogue.markets.retry, retryLabel: t('Retry') }));
+  const open = coins.find((option) => option.base === lead) ?? coins[0];
+  if (!coin && base !== null && venue && open)
+    return frame(
+      state({
+        kind: 'empty',
+        title: t('Not open here', { coin: base }),
+        body: t('Not open here body'),
+        action: {
+          label: side === 'sell' ? t('Sell first open', { coin: open.base }) : t('Buy first open', { coin: open.base }),
+          onClick: () => pickCoin(open.base),
+        },
+      }),
+    );
   if (!coin && base !== null)
     return frame(
       state({ kind: 'empty', title: t('No coin matches', { query: base }), action: { label: t('Go to Markets'), href: '/trade' } }),
@@ -130,10 +152,7 @@ export function BuyCard({
       onSideChange?.(next);
     },
     lockAsset,
-    onPickCoin: (next) => {
-      setBase(next);
-      onAssetChange?.(next);
-    },
+    onPickCoin: pickCoin,
     onReceipt: setReceipt,
   };
   return frame(<BuyTicket key={`${coin.base}:${side}`} {...form} />);
@@ -177,7 +196,7 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
   const mounted = useMounted(true);
   const sending = useRef(false);
 
-  const ticker = useTicker(market.symbol);
+  const ticker = useMarketTicker(market);
   const limits = useMarketLimits();
   const spendAsset = buying ? quote : market.base;
   const available = useAvailable(spendAsset);
@@ -396,13 +415,13 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
     return {
       asset: option.base,
       name: coinName(option.base, copy),
-      detail: optionMarket ? <PickerPrice symbol={optionMarket.symbol} /> : null,
+      detail: optionMarket ? <PickerPrice market={optionMarket} /> : null,
     };
   });
 
   const signedOut = !session;
   const waitingForPrice = plan.ok === false && plan.problem.kind === 'noPrice';
-  const priceStale = ticker.status === 'ready' && clock - ticker.asOf > PRICE_STALE_AFTER_MS;
+  const priceStale = ticker.status === 'ready' && clock - ticker.asOf > (market.venue ? VENUE_PRICE_STALE_AFTER_MS : PRICE_STALE_AFTER_MS);
   const ready =
     plan.ok &&
     !priceStale &&
@@ -485,8 +504,18 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
 
 export type BuyFormModel = ReturnType<typeof useBuyForm>;
 
-function PickerPrice({ symbol }: { symbol: string }) {
+function PickerPrice({ market }: { market: MarketRow }) {
+  return market.venue ? <VenuePickerPrice symbol={market.symbol} /> : <OwnPickerPrice symbol={market.symbol} />;
+}
+
+function OwnPickerPrice({ symbol }: { symbol: string }) {
   const tickers = useTickers();
   const last = tickers.status === 'ready' ? tickers.data[symbol]?.last : null;
   return <span>{num.priceUsd(last)}</span>;
+}
+
+function VenuePickerPrice({ symbol }: { symbol: string }) {
+  const tickers = useVenueTickers();
+  const row = tickers.status === 'ready' ? tickers.data.value[symbol] : undefined;
+  return <span>{num.priceUsd(row?.last ?? row?.mark ?? null)}</span>;
 }

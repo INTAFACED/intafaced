@@ -37,9 +37,6 @@ export type MyWorkers = {
 
 export type WorkerQuery = { readonly limit?: number; readonly cursor?: string | null; readonly name?: string };
 
-export type OpsWorker = { readonly id: string; readonly userId: string; readonly name: string; readonly createdAt: string };
-export type WorkerPage = { readonly asOf: string; readonly workers: OpsWorker[]; readonly nextCursor: string | null };
-
 export type ShareWindow = {
   readonly windowId: string;
   readonly acceptedCount: number;
@@ -48,18 +45,6 @@ export type ShareWindow = {
   readonly acceptedWeight: string | null;
 };
 export type ShareReport = { readonly asOf: string; readonly windows: ShareWindow[] };
-
-export type OpsWindow = {
-  readonly windowId: string;
-  readonly assetId: string;
-  readonly status: 'open' | 'paid' | 'no_credit';
-  readonly reward: string | null;
-  readonly feeBps: number | null;
-  readonly shareCount: number;
-  readonly totalWeight: string | null;
-  readonly paidAt: string | null;
-};
-export type WindowReport = { readonly asOf: string; readonly windows: OpsWindow[] };
 
 export type PendingEstimate = { readonly estimate: true; readonly estimatedGross: string };
 export type PendingWindow = {
@@ -103,11 +88,6 @@ function feeOf(value: number | string | null): number | null {
   if (typeof value === 'number' && Number.isInteger(value)) return value;
   if (typeof value === 'string' && /^(0|[1-9]\d*)$/.test(value)) return Number(value);
   throw new MiningError('Stored fee is not an integer', 'fee_unconfigured');
-}
-
-function statusOf(value: string): 'open' | 'paid' | 'no_credit' {
-  if (value === 'open' || value === 'paid' || value === 'no_credit') return value;
-  throw new MiningError('Window status is not open, paid or no credit', 'mining.window_status_unknown');
 }
 
 function countOf(value: number | string): number {
@@ -243,33 +223,6 @@ export class MiningReadStore {
     return issueMinerSecret(this.db(), userId);
   }
 
-  async listWorkers(limit: number, cursor: string | null): Promise<WorkerPage> {
-    const sql = this.db();
-    const decoded = cursor ? decodeCursor(cursor) : null;
-    const rows = await sql<{ id: string; user_id: string; name: string; created_at: Date }[]>`
-      SELECT id, user_id, name, created_at
-      FROM mining_pool.workers
-      WHERE (
-        ${decoded?.at ?? null}::timestamptz IS NULL
-        OR (date_trunc('milliseconds', created_at), id) < (${decoded?.at ?? null}::timestamptz, ${decoded?.key ?? ''})
-      )
-      ORDER BY date_trunc('milliseconds', created_at) DESC, id DESC
-      LIMIT ${limit + 1}
-    `;
-    const page = rows.slice(0, limit);
-    const last = page[page.length - 1];
-    return {
-      asOf: asOfNow(),
-      workers: page.map((row) => ({
-        id: row.id,
-        userId: row.user_id,
-        name: row.name,
-        createdAt: row.created_at.toISOString(),
-      })),
-      nextCursor: rows.length > limit && last ? encodeCursor(last.created_at, last.id) : null,
-    };
-  }
-
   async shareReport(filter: ShareFilter, minerIds: readonly string[] | null): Promise<ShareReport> {
     const sql = this.db();
     const windowId = filter.windowId?.trim() ? filter.windowId.trim() : null;
@@ -324,45 +277,6 @@ export class MiningReadStore {
 
   async myShares(userId: string, filter: ShareFilter): Promise<ShareReport> {
     return this.shareReport(filter, await this.callerMinerIds(userId));
-  }
-
-  async opsShares(filter: ShareFilter): Promise<ShareReport> {
-    return this.shareReport(filter, null);
-  }
-
-  async opsWindows(): Promise<WindowReport> {
-    const sql = this.db();
-    const rows = await sql<
-      {
-        window_id: string;
-        asset_id: string;
-        status: string;
-        reward: string | null;
-        fee_bps: number | string | null;
-        share_count: number | string;
-        total_weight: string | null;
-        paid_at: Date | null;
-      }[]
-    >`
-      SELECT w.window_id, w.asset_id, w.status, w.reward::text AS reward, w.fee_bps, w.paid_at,
-             (SELECT COUNT(*)::int FROM mining_pool.shares s WHERE s.window_id = w.window_id AND NOT s.solo) AS share_count,
-             (SELECT SUM(s.weight)::text FROM mining_pool.shares s WHERE s.window_id = w.window_id AND NOT s.solo) AS total_weight
-      FROM mining_pool.windows w
-      ORDER BY w.created_at DESC, w.window_id DESC
-    `;
-    return {
-      asOf: asOfNow(),
-      windows: rows.map((row) => ({
-        windowId: row.window_id,
-        assetId: row.asset_id,
-        status: statusOf(row.status),
-        reward: row.reward === null ? null : canonicalMoney(row.reward),
-        feeBps: feeOf(row.fee_bps),
-        shareCount: countOf(row.share_count),
-        totalWeight: row.total_weight === null ? null : canonicalWeight(row.total_weight),
-        paidAt: iso(row.paid_at),
-      })),
-    };
   }
 
   async pending(userId: string): Promise<PendingReport> {

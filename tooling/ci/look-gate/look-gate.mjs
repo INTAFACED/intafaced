@@ -446,7 +446,9 @@ export async function roomLoaded(page, row, timeout = 8_000, roomTimeout = 25_00
     waited = roomTimeout;
     loaded = await quiet(roomTimeout - timeout);
   }
-  if (!loaded && (await page.locator(LOADING).count())) row.notes.push(`still loading after ${waited / 1000} s`);
+  // The room can open between the end of a wait and this look.
+  loaded ||= !(await page.locator(LOADING).count());
+  if (!loaded) row.notes.push(`still loading after ${waited / 1000} s`);
   const loader = await loaderNow();
   if (!loader) return true;
   row.findings.settled = [

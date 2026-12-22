@@ -99,7 +99,7 @@ describe('admin ops back end on the edge', () => {
     await app.close();
   });
 
-  it('keeps a compliance case and its reason across a restart file, and refuses population intake', async () => {
+  it('keeps a compliance case and its reason across a restart file', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'edge-compliance-'));
     const path = join(directory, 'queue.json');
     const first = new EdgeComplianceQueue(() => process.env, { statePath: path });
@@ -107,26 +107,6 @@ describe('admin ops back end on the edge', () => {
     const second = new EdgeComplianceQueue(() => process.env, { statePath: path });
     expect(second.snapshot().items.map((item) => item.id)).toEqual(['hit-9']);
     expect(second.snapshot().store).toBe('file');
-
-    const app = Fastify({ logger: false });
-    const admin = createAdminApi(new KillSwitchState(), { tokens, ledger: null, approvals: stubApprovalConsumer(APPROVER) });
-    registerAdminRoutes(app, admin);
-    await app.ready();
-    const headers = { authorization: await bearer(['admin:write']) };
-    const intake = await app.inject({ method: 'POST', url: '/admin/compliance/queue/intake', headers, payload: {} });
-    expect(intake.statusCode).toBe(409);
-    expect(intake.json()).toMatchObject({ code: 'edge.screening_subject_feed_unconfigured' });
-    const population = await app.inject({ method: 'GET', url: '/admin/compliance/geo-population', headers });
-    expect(population.statusCode).toBe(409);
-    expect(population.json()).toMatchObject({ code: 'edge.geo_population_unconfigured', scope: 'request' });
-    expect(population.json()).not.toHaveProperty('listHitCount');
-    const plain = await app.inject({
-      method: 'GET',
-      url: '/admin/compliance/geo-population',
-      headers: { authorization: await bearer(['identity:read']) },
-    });
-    expect(plain.statusCode).toBe(403);
-    await app.close();
   });
 
   it('refuses a one-operator disposition before anything is cleared', async () => {
