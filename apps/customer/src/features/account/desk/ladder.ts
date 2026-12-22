@@ -22,7 +22,7 @@ export function newly(ladder: Ladder, level: KycLadderLevel, words: ReturnType<t
  * The ladder as the person can use it. Someone cleared for trading only holds no level yet and can already trade, which
  * the ladder itself doesn't know.
  */
-export function asCleared(ladder: Ladder, tradingOnly: boolean | undefined): Ladder {
+export function asCleared<L extends Ladder>(ladder: L, tradingOnly: boolean | undefined): L {
   if (!tradingOnly) return ladder;
   return {
     ...ladder,
