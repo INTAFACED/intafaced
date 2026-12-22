@@ -1,7 +1,7 @@
 import type { AppToken } from './shape.js';
 
-/** The desktop's command window: one glass over the app and over the trading desk. */
-export const commandParts: readonly AppToken[] = [
+/** The command window is one glass over the desktop app and over the trading desk. Its light, then its sizes. */
+export const commandLight: readonly AppToken[] = [
   [
     'cmd-window',
     'linear-gradient(118deg, rgb(24 25 26 / 68%), rgb(22 23 24 / 64%) 56%, rgb(19 20 21 / 61%))',
@@ -35,6 +35,9 @@ export const commandParts: readonly AppToken[] = [
     'the market row you are on',
   ],
   ['cmd-menu-on', '#f6faf81c', 'the menu line you are on'],
+];
+
+export const commandParts: readonly AppToken[] = [
   ['cmd-h', '475px', 'the window'],
   ['cmd-menu-h', '320px', 'the menu at its tallest'],
   ['cmd-r-window', '24px', 'the window'],
