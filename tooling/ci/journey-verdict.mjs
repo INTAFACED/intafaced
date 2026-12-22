@@ -2,8 +2,8 @@
 // The verdict on one run of the launch walks, against the launch list (docs/roadmap/journeys.json).
 //   On main (judgeMain): every walk that was planned ran and passed, and every step on the list has one. A money walk that
 //   passed only when it was run again has not passed. The beta takes no version this turned red (Nino, 22 Dec 2026, project-state#5207).
-//   On a pull request (judgeOwn): no walk it ran failed, and every step of the journeys it ran was tried; the merge seal
-//   judges with the same function.
+//   On a pull request (judgeOwn): no step it ran of a journey main walks failed, and every listed step of those journeys was
+//   tried; the merge seal judges with the same function.
 // A step that `waits` on someone outside isn't judged: the list says what it waits for.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -14,6 +14,7 @@ import { ghResetWait, pause, runGh } from './api-budget.mjs';
 import { countCall } from './api-count.mjs';
 import { api, artifactJson, listArtifacts } from './shard-download.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
+import { ALSO_RUN } from '../scripts/journey-shards.mjs';
 
 export const JOURNEYS_PATH = 'docs/roadmap/journeys.json';
 export const JOURNEYS_FILE = 'real-app-journeys.yml';
@@ -156,7 +157,8 @@ export const journeyOfFile = (f) =>
   )?.[1] ?? null;
 /**
  * A pull request's own run. `journeys`: main's list; `headJourneys`: the list as the pull request leaves it; `target`: the
- * walk files it set out to run. Red: a step that failed, and a step of those journeys that was skipped or never ran.
+ * walk files it set out to run. Red: a step that failed, and a step of those journeys that was skipped or never ran. A journey
+ * on neither list isn't judged: main never walks it, so nothing says whether its step ever worked.
  */
 export function judgeOwn({ newest, journeys, headJourneys = journeys, target }) {
   const main = listedSteps(journeys);
@@ -164,7 +166,10 @@ export function judgeOwn({ newest, journeys, headJourneys = journeys, target }) 
   const about = (step) => (main.get(step)?.money ?? true) || (head.get(step)?.money ?? true);
   const ran = new Set([...target].map(journeyOfFile));
   const expected = [...head].filter(([step, { waits }]) => !waits && ran.has(step.split('#')[0])).map(([step]) => step);
-  const failed = Object.keys(newest.states).filter((step) => newest.states[step] === 'failed' && !head.get(step)?.waits);
+  const walked = new Set([...ALSO_RUN, ...journeys.map((j) => j.id), ...headJourneys.map((j) => j.id)]);
+  const failed = Object.keys(newest.states).filter(
+    (step) => newest.states[step] === 'failed' && walked.has(step.split('#')[0]) && !head.get(step)?.waits,
+  );
   return [...new Set([...failed, ...expected])]
     .filter((step) => !['passed', 'flaky'].includes(newest.states[step]))
     .sort(byStep)
@@ -327,7 +332,7 @@ function pullVerdict({ report, journeys }) {
     lines: [
       '### Verdict on the journeys this pull request ran',
       '',
-      `They are ${target.join(', ')}. Main runs every launch walk after the merge.`,
+      `They are ${target.join(', ')}. Main runs every launch walk after the merge. A step of a journey outside the launch list is not judged.`,
       '',
       ...(report ? [] : ['This run kept no report.', '']),
       `**Steps that failed, were skipped or never ran: ${red.length}.**`,
