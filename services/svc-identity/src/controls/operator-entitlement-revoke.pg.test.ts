@@ -33,7 +33,7 @@ const edgeLiveAuthorityHref = new URL('../../../svc-edge/src/live-authority.ts',
 
 interface EdgeAdminApi {
   authenticate(header: string | undefined): Promise<Principal>;
-  authenticateRead(header: string | undefined): Promise<Principal>;
+  authenticateControlRead(header: string | undefined): Promise<Principal>;
   authenticateLookup(header: string | undefined): Promise<Principal>;
 }
 
@@ -267,7 +267,7 @@ if (!available) {
     const callIdentity = makeIdentityCaller();
 
     await expect(edgeAdmin.authenticate(`Bearer ${secondAccessToken}`)).resolves.toMatchObject({ userId: secondId });
-    await expect(edgeAdmin.authenticateRead(`Bearer ${secondAccessToken}`)).resolves.toMatchObject({ userId: secondId });
+    await expect(edgeAdmin.authenticateControlRead(`Bearer ${secondAccessToken}`)).resolves.toMatchObject({ userId: secondId });
     await expect(edgeAdmin.authenticateLookup(`Bearer ${secondAccessToken}`)).resolves.toMatchObject({ userId: secondId });
 
     await expect(
@@ -297,7 +297,7 @@ if (!available) {
     expect(revoked).toMatchObject({ outcome: 'changed', entitlement: { status: 'revoked', version: '2' } });
 
     await expect(edgeAdmin.authenticate(`Bearer ${secondAccessToken}`)).rejects.toMatchObject({ code: 'token.invalid' });
-    await expect(edgeAdmin.authenticateRead(`Bearer ${secondAccessToken}`)).rejects.toMatchObject({ code: 'token.invalid' });
+    await expect(edgeAdmin.authenticateControlRead(`Bearer ${secondAccessToken}`)).rejects.toMatchObject({ code: 'token.invalid' });
     await expect(edgeAdmin.authenticateLookup(`Bearer ${secondAccessToken}`)).rejects.toMatchObject({ code: 'token.invalid' });
 
     expect(
@@ -376,7 +376,7 @@ if (!available) {
     expect(restoredPrincipal.scopes).toContain('admin:read');
 
     await expect(edgeAdmin.authenticate(`Bearer ${restoredLogin.accessToken}`)).resolves.toMatchObject({ userId: secondId });
-    await expect(edgeAdmin.authenticateRead(`Bearer ${restoredLogin.accessToken}`)).resolves.toMatchObject({ userId: secondId });
+    await expect(edgeAdmin.authenticateControlRead(`Bearer ${restoredLogin.accessToken}`)).resolves.toMatchObject({ userId: secondId });
     await expect(edgeAdmin.authenticateLookup(`Bearer ${restoredLogin.accessToken}`)).resolves.toMatchObject({ userId: secondId });
 
     await expect(
