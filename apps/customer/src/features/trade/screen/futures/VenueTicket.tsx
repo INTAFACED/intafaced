@@ -1279,6 +1279,22 @@ export function Ticket({
   const heldShare = shareOfSize(size, largest);
   const sizeShown = { base: size, quote: worth === null ? '' : toCents(worth), share: heldShare ?? '' };
   const overPosition = reduceOnly && !ladder && largest !== null && isAbove(size, largest) && isAbove(largest, '0');
+  const opensNow = openingSize({ reduceOnly, side, size, position: heldPosition });
+  const closesFirst =
+    desktop &&
+    !ladder &&
+    !overPosition &&
+    opensNow !== null &&
+    heldPosition &&
+    isAbove(heldPosition.size, '0') &&
+    (heldPosition.side === 'long') !== (side === 'buy')
+      ? e(`${opensNow > 0n ? 'Turns' : isAbove(heldPosition.size, size) ? 'Closes part' : 'Closes whole'} ${heldPosition.side}`, {
+          size,
+          held: heldPosition.size,
+          opens: formatAmount(opensNow),
+          base: market.baseAsset,
+        })
+      : null;
   const postOnlyMeets = type === 'limit' && limitTif === 'ALO' && priceTyped && quotes ? (side === 'buy' ? quotes.ask : quotes.bid) : null;
   const wouldTake = postOnlyMeets !== null && (side === 'buy' ? !isAbove(postOnlyMeets, price) : !isAbove(price, postOnlyMeets));
   const tierNow =
@@ -1687,6 +1703,11 @@ export function Ticket({
                 data-size={size || undefined}
               >
                 {sizeSays}
+              </p>
+            ) : null}
+            {closesFirst !== null ? (
+              <p className="lt-note pdt-size-says" data-testid="perps-ticket-closes-first">
+                {closesFirst}
               </p>
             ) : null}
             {bought?.ok && !desktop ? (

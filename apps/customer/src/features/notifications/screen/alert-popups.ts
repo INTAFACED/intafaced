@@ -1,19 +1,30 @@
 import type { Notification } from './notify-api';
 
 export const ALERT_POPUP_INTERVAL_MS = 4_000;
+export const ALERT_POPUP_HIDDEN_MS = 15_000;
 export const ALERT_POPUP_FRESH_MS = 3 * 60_000;
 export const ALERT_POPUP_SHOW_MS = 15_000;
+export const ALERT_FIRED_HERE = 'intafaced:alert-fired';
 const SHOWN_KEY = 'intafaced:alert-popups-shown';
 const SHOWN_KEEP = 100;
+const LOOKED_KEY = 'intafaced:alert-popups-looked';
+const ON_SCREEN_MISSES = 3;
 
 export function isFiredAlert(notification: Pick<Notification, 'kind'>): boolean {
   return /^alert\.[a-z_]+\.crossed$/.test(notification.kind);
 }
 
+const oldestFirst = (a: Notification, b: Notification) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+const age = (n: Notification, now: number) => now - new Date(n.createdAt).getTime();
+
 export function popupCandidates(items: readonly Notification[], now: number): Notification[] {
-  return items
-    .filter((n) => isFiredAlert(n) && n.readAt === null && now - new Date(n.createdAt).getTime() <= ALERT_POPUP_FRESH_MS)
-    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+  return items.filter((n) => isFiredAlert(n) && n.readAt === null && age(n, now) <= ALERT_POPUP_FRESH_MS).sort(oldestFirst);
+}
+
+export function firedWhileAway(items: readonly Notification[], lookedAt: number | null, now: number): Notification[] {
+  if (lookedAt === null) return [];
+  const missed = (n: Notification) => age(n, now) > ALERT_POPUP_FRESH_MS && new Date(n.createdAt).getTime() > lookedAt;
+  return items.filter((n) => isFiredAlert(n) && n.readAt === null && missed(n)).sort(oldestFirst);
 }
 
 export interface PopupStore {
@@ -49,6 +60,37 @@ export function claimPopup(id: string, store: PopupStore | null = browserStore()
     }
     return true;
   });
+}
+
+interface Looked {
+  at: number;
+  onScreenAt: number;
+}
+
+function readLooked(userId: string, store: PopupStore | null): Looked | null {
+  try {
+    const parsed: unknown = JSON.parse(store?.getItem(`${LOOKED_KEY}:${userId}`) ?? 'null');
+    if (typeof parsed !== 'object' || parsed === null || !('at' in parsed) || !('onScreenAt' in parsed)) return null;
+    const { at, onScreenAt } = parsed;
+    return typeof at === 'number' && typeof onScreenAt === 'number' ? { at, onScreenAt } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function markLooked(userId: string, onScreen: boolean, now: number, store: PopupStore | null = browserStore()): number | null {
+  const before = readLooked(userId, store);
+  try {
+    store?.setItem(`${LOOKED_KEY}:${userId}`, JSON.stringify({ at: now, onScreenAt: onScreen ? now : (before?.onScreenAt ?? 0) }));
+  } catch {
+    return before?.at ?? null;
+  }
+  return before?.at ?? null;
+}
+
+export function anotherTabShows(userId: string, now: number, store: PopupStore | null = browserStore()): boolean {
+  const looked = readLooked(userId, store);
+  return looked !== null && Math.abs(now - looked.onScreenAt) <= ON_SCREEN_MISSES * ALERT_POPUP_INTERVAL_MS;
 }
 
 function browserStore(): PopupStore | null {

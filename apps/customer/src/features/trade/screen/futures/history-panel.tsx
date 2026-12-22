@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Segmented, Select } from '@intafaced/ui/lit';
-import { displayAmount } from '../../../../shared/money';
+import { displayAmount, displayCents } from '../../../../shared/money';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import type { AsOf, VenueFill, VenueMarket } from '../../venue-api';
 import type { VenueOrderHistoryEntry } from '../../venue/venue-fill-groups';
@@ -110,23 +110,24 @@ const PAST_ORDERS = 100;
 
 export interface PastOrders {
   readonly rows: readonly VenueOrderHistoryEntry[] | null;
+  readonly elsewhere: number | undefined;
   readonly more: boolean;
   readonly failure: { message: string; code?: string } | null;
 }
 
 export function usePastOrders(owner: string, filter: HistoryFilter | null): PastOrders {
   const venue = useVenueApi();
+  const linked = useRowsMarket() !== null;
   const market = filter?.market ?? null;
-  const read = useVenueRead(
-    async (signal) => {
-      if (filter === null) return null;
-      const from = new Date(rangeStart(filter.range, Date.now())).toISOString();
-      const page = await venue.orderHistory(owner, { limit: String(PAST_ORDERS), from, ...(market ? { symbol: market } : {}) }, signal);
-      return page.ok ? { ok: true as const, data: { orders: page.data.orders, more: page.data.next !== null } } : page;
-    },
-    filter === null ? null : `past-orders:${owner}:${filter.range}:${market}`,
-    VENUE_POLL_MS,
-  );
+  const ordersOf = (one: string | null) => async (signal: AbortSignal) => {
+    if (filter === null) return null;
+    const from = new Date(rangeStart(filter.range, Date.now())).toISOString();
+    const page = await venue.orderHistory(owner, { limit: String(PAST_ORDERS), from, ...(one ? { symbol: one } : {}) }, signal);
+    return page.ok ? { ok: true as const, data: { orders: page.data.orders, more: page.data.next !== null } } : page;
+  };
+  const keyOf = (one: string | null) => (filter === null ? null : `past-orders:${owner}:${filter.range}:${one}`);
+  const read = useVenueRead(ordersOf(market), keyOf(market), VENUE_POLL_MS);
+  const everywhere = useVenueRead(ordersOf(null), linked ? keyOf(null) : null, VENUE_POLL_MS);
   const side = filter?.side ?? null;
   const rows = useMemo(
     () =>
@@ -134,13 +135,19 @@ export function usePastOrders(owner: string, filter: HistoryFilter | null): Past
       null,
     [read.data, market, side],
   );
-  return { rows, more: read.data?.more ?? false, failure: read.failure };
+  const elsewhere = useMemo(
+    () => everywhere.data?.orders.filter((r) => r.order.symbol !== market && (side === null || heldSideOfOrder(r) === side)).length,
+    [everywhere.data, market, side],
+  );
+  return { rows, elsewhere, more: read.data?.more ?? false, failure: read.failure };
 }
 
 export function PastOrdersNote({ past, filter, at }: { past: PastOrders; filter: HistoryFilter; at: HTMLElement | null }) {
   const { t } = historyCopy.useCopy();
+  const shown = past.rows?.length;
   return (
     <>
+      <RowsNote total={shown === undefined || past.elsewhere === undefined ? undefined : shown + past.elsewhere} shown={shown} />
       {at
         ? createPortal(
             <ExportKey
@@ -172,10 +179,10 @@ function SumLine({ sum, count, place }: { sum: HistorySum; count: number; place:
   const { hideBalances } = useDeskView();
   const figure = (name: string, value: string | null, signed: boolean) =>
     value === null ? null : (
-      <span>
+      <span title={hideBalances ? undefined : displayAmount(value)}>
         {name}{' '}
         <b className="lt-num" {...(signed && !hideBalances ? signOf(value) : {})}>
-          {shown(displayAmount(value))}
+          {shown(displayCents(value))}
         </b>
       </span>
     );

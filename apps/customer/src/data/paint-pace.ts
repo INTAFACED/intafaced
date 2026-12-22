@@ -19,12 +19,18 @@ let watchingPage = false;
 
 const page = () => (typeof document === 'undefined' ? null : document);
 const unseen = () => page()?.visibilityState === 'hidden';
-const waitOf = (one: Waiting) => Math.max(0, one.paintedAt + (unseen() ? UNSEEN_PAINT_GAP_MS : PAINT_GAP_MS) - performance.now());
+function msSince(at: number) {
+  const passed = performance.now() - at;
+  const clockStartedAgain = passed < 0;
+  return clockStartedAgain ? Infinity : passed;
+}
+const waitOf = (one: Waiting) => Math.max(0, (unseen() ? UNSEEN_PAINT_GAP_MS : PAINT_GAP_MS) - msSince(one.paintedAt));
 
 function book() {
+  if (waiting.size === 0) return rest();
   if (frame !== undefined) return;
   clearTimeout(timer);
-  timer = waiting.size === 0 ? undefined : setTimeout(paintWithNextFrame, Math.min(...[...waiting].map(waitOf)));
+  timer = setTimeout(paintWithNextFrame, Math.min(...[...waiting].map(waitOf)));
 }
 
 function paintWithNextFrame() {
@@ -33,10 +39,14 @@ function paintWithNextFrame() {
   timer = setTimeout(paintOldest, UNSEEN_PAINT_GAP_MS);
 }
 
-function paintOldest() {
+function rest() {
   clearTimeout(timer);
   if (frame !== undefined) cancelAnimationFrame(frame);
-  frame = undefined;
+  timer = frame = undefined;
+}
+
+function paintOldest() {
+  rest();
   for (const one of waiting) {
     if (waitOf(one) > 0) continue;
     paint(one);
@@ -51,12 +61,16 @@ function paint(one: Waiting) {
   one.paint();
 }
 
+export function paceStartsAfresh() {
+  lastPaintAt = -Infinity;
+}
+
 export function pacedPaint(run: () => void): PacedPaint {
   const one: Waiting = { paintedAt: -Infinity, paint: run };
   return {
     ask: () => {
       if (waiting.has(one)) return;
-      const frameIsFree = waiting.size === 0 && performance.now() - lastPaintAt >= FRAME_MS;
+      const frameIsFree = waiting.size === 0 && msSince(lastPaintAt) >= FRAME_MS;
       if (frameIsFree && waitOf(one) === 0) return paint(one);
       waiting.add(one);
       book();

@@ -463,9 +463,23 @@
 .pd-tabs-sum b[data-sign='down'] {
   color: var(--lit-down-text);
 }
-/* History's total sits with its filters where the line holds both, else under its lists. */
+/* History's total sits with its filters where the line holds both. A narrower line keeps the net, with the rest under the lists. */
 .pd-tabs-sum[data-place='tabs'] {
   display: none;
+}
+@container blotter (66rem <= width < 81.375rem) {
+  .pd-tabs-sum[data-place='tabs'] {
+    display: flex;
+  }
+  .pd-tabs-sum[data-place='tabs'] > :not(:nth-child(2)) {
+    display: none;
+  }
+  .pd-tabs-side .pd-history-bar {
+    column-gap: 0.25rem;
+  }
+  .pd-tabs-side .pd-history-bar .lit-button {
+    padding-inline: 0.25rem;
+  }
 }
 @container blotter (width >= 81.375rem) {
   .pd-tabs-sum[data-place='tabs'] {

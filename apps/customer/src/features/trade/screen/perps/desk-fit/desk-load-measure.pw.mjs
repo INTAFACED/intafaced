@@ -265,7 +265,7 @@ const PARTS = {
   async markets(desk, save) {
     const { page, cdp, clock, count } = desk;
     const field = page.getByTestId('perps-chart').locator('input.chart-symbol');
-    const list = page.getByTestId('perps-chart-search');
+    const list = page.getByTestId('perps-chart-search').filter({ visible: true });
     const took = [];
     for (const base of ['ETH', 'BTC', 'ETH', 'BTC']) {
       await field.click();

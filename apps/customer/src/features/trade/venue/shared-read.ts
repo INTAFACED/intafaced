@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useRef, useSyncExternalStore } from 'react';
 import type { ApiResult } from '../../../shared/api';
 import { answeredAgain, watchLink } from '../../../data/feed-link';
-import { pacedPaint, type PacedPaint } from '../../../data/paint-pace';
+import { paceStartsAfresh, pacedPaint, type PacedPaint } from '../../../data/paint-pace';
 import { READ_STALE, READS_HELD } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
 import { isNotOffered } from '../venue-api';
@@ -118,6 +118,7 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
     own.paint.drop();
     if (entries.get(key) === own) entries.delete(key);
     if (entries.size > 0) return;
+    paceStartsAfresh();
     unlink?.();
     unlink = null;
   };
