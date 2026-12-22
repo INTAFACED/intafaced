@@ -1,4 +1,4 @@
-import { LEAST_PLOT, node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
+import { LEAST_PLOT, node, publishValueHistory, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW } from '../../../../../../tests/demo-world/index.mjs';
@@ -22,86 +22,37 @@ const PRESETS = [
   },
 ];
 
+const CLOSED = [
+  ['BTC-PERP', 'long', '212.4'],
+  ['ETH-PERP', 'short', '-86.15'],
+  ['BTC-PERP', 'short', null],
+  ['ETH-PERP', 'long', '1175.2'],
+];
+
 async function publishAccount(page) {
+  await publishValueHistory(page);
   const at = (hours) => new Date(DEMO_NOW - hours * 3_600_000).toISOString();
-  const dayStart = Math.floor(DEMO_NOW / 86_400_000) * 86_400_000;
-  const line = (values) => ({
-    known: true,
-    value: values.map((value, i) => ({ at: new Date(dayStart + i * 45 * 60_000).toISOString(), value })),
-  });
-  await page.route(/\/api\/v1\/venue\/account-history/, (route) =>
-    route.fulfill({
-      json: {
-        venueId: 'test-venue',
-        asOf: at(0),
-        value: {
-          range: new URL(route.request().url()).searchParams.get('range'),
-          asset: 'USDC',
-          accountValue: line(['17510.2', '17624.9', '17580.4', '17702.15', '17688.3', '17811.65']),
-          pnl: line(['0', '114.7', '70.2', '191.95', '178.1', '301.45']),
-        },
-      },
-    }),
-  );
-  const closed = [
-    ['BTC-PERP', 'long', '212.4'],
-    ['ETH-PERP', 'short', '-86.15'],
-    ['BTC-PERP', 'short', null],
-    ['ETH-PERP', 'long', '1175.2'],
-  ].map(([symbol, side, netPnl], i) => ({
-    tradeId: `t${i}`,
-    symbol,
-    side,
-    openedAt: at(9 + i * 20),
-    closedAt: at(4 + i * 20),
-    storedAt: at(0),
-    source: 'venue',
-    entryPrice: '60000',
-    exitPrice: '60100',
-    size: '0.5',
-    feeAsset: 'USDC',
-    realisedPnl: netPnl,
-    netPnl,
-    venueFees: '0',
-    builderFees: '0',
-    funding: '0',
-    fundingPayments: 0,
-    plannedStop: null,
-    plannedTarget: null,
-    fills: [true, false].map((opening) => ({
+  const answer = (route, value) => route.fulfill({ json: { venueId: 'test-venue', asOf: at(0), test: true, value } });
+  const fills = CLOSED.flatMap(([symbol, side, realisedPnl], i) => {
+    const fill = (opening) => ({
       fillId: `f${i}${opening}`,
-      filledAt: at(4 + i * 20),
-      side: opening ? 'buy' : 'sell',
-      price: '60000',
+      venueClientOrderId: null,
+      symbol,
+      side: (side === 'long') === opening ? 'buy' : 'sell',
+      price: opening ? '60000' : '60100',
       amount: '0.5',
+      role: 'taker',
       venueFee: '0',
       builderFee: '0',
       feeAsset: 'USDC',
-      opening,
-      split: false,
-    })),
-    risk: null,
-    rMultiple: null,
-    rMissing: 'no_stop_when_opened',
-    fillIds: [],
-    excursion: { interval: '1m', complete: false, mae: null, mfe: null },
-    disciplined: { exit: 'no_plan', exitPrice: null, netPnl: null },
-    rules: { verdict: netPnl === null ? 'incomplete' : 'no_stop', netPnl, oneR: null, widenedStop: null, dailyLoss: null },
-  }));
-  const totals = { count: 4, netPnl: '1301.45', netUnknown: 1, disciplinedCount: 0 };
-  const none = { actualNetPnlOfDisciplined: '0', disciplinedNetPnl: '0', rulesNetPnl: '0' };
-  await page.route(/journal\.closedTrades/, (route) => {
-    const data = {
-      venue: { id: 'test-venue', name: 'TEST Venue', test: true },
-      owner: '0x1',
-      subAccount: null,
-      since: at(2000),
-      asOf: at(0),
-      trades: closed,
-      totals: { ...totals, ...none },
-    };
-    return route.fulfill({ json: { result: { data } } });
+      realisedPnl: opening ? null : (realisedPnl ?? '40'),
+      filledAt: at((opening ? 9 : 4) + i * 20),
+      positionBefore: opening ? '0' : side === 'long' ? '0.5' : '-0.5',
+    });
+    return realisedPnl === null ? [fill(false)] : [fill(false), fill(true)];
   });
+  await page.route(/\/api\/v1\/venue\/fills(\?|$)/, (route) => answer(route, fills));
+  await page.route(/\/api\/v1\/venue\/funding-payments(\?|$)/, (route) => answer(route, []));
 }
 
 test('desk at 1440x900: each preset draws its panels inside the window, none on another, every chart with a whole plot', async ({
@@ -152,7 +103,7 @@ test('desk at 1440x900: each preset draws its panels inside the window, none on 
       await expect(page.getByTestId('perps-pnl-change')).toHaveText('+301.45 USDC');
       const trades = page.getByTestId('perps-closed-trades');
       const box = await trades.boundingBox();
-      await expect(trades.locator('[data-cell="net"]')).toHaveText(['+212.40 USDC', '-86.15 USDC', 'Not reported', '+1,175.20 USDC']);
+      await expect(trades.locator('[data-cell="net"]')).toHaveText(['+212.40 USDC', '−86.15 USDC', 'Not reported', '+1,175.20 USDC']);
       for (const cell of await trades.locator('[data-cell="net"]').all()) {
         const net = await cell.boundingBox();
         expect(net.x + net.width).toBeLessThanOrEqual(box.x + box.width + 0.5);

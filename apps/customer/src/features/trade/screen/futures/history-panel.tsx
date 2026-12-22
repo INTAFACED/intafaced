@@ -20,8 +20,6 @@ import {
   heldSideOfOrder,
   HISTORY_RANGES,
   historyShown,
-  inDeskFills,
-  newestOf,
   ordersCsv,
   rangeStart,
   sumOfTrades,
@@ -33,14 +31,9 @@ import {
   type HistorySum,
 } from './history-model';
 import { ClosedTradesTable, DeskFillsTable, signOf } from './history-tables';
+import { useHistoryReads } from './history-reads';
 import { signedText } from './signed';
 import { futuresVenueCopy } from './venue-copy';
-import { moneyUnit } from './venue-history-logic';
-
-const DAY_MS = 86_400_000;
-const FUNDING_WINDOW_MS = 90 * DAY_MS;
-const LONG_RANGE_POLL_MS = 60_000;
-const MINUTE_MS = 60_000;
 
 export type HistoryList = 'trades' | 'orders';
 export interface HistoryChoice extends HistoryFilter {
@@ -219,37 +212,16 @@ export function HistoryTrades({
 }) {
   const { t } = historyCopy.useCopy();
   const v = futuresVenueCopy.useCopy().t;
-  const venue = useVenueApi();
   const held = usePanelMarket();
   const filter = useMemo<HistoryFilter>(
     () => ({ range: choice.range, side: choice.side, market: held?.symbol ?? choice.market }),
     [choice.range, choice.side, choice.market, held?.symbol],
   );
-  const near = inDeskFills(filter.range);
-  const older = useVenueRead(
-    (signal) =>
-      near ? Promise.resolve(null) : venue.fills(owner, new Date(rangeStart(filter.range, Date.now()) - 7 * DAY_MS).toISOString(), signal),
-    near ? 'history-fills:off' : `history-fills:${owner}:${filter.range}`,
-    LONG_RANGE_POLL_MS,
-  );
-  const since = useMemo(() => new Date(Date.now() - FUNDING_WINDOW_MS).toISOString(), []);
-  const funding = useVenueRead((signal) => venue.fundingPayments(owner, since, signal), `funding:${owner}`, VENUE_POLL_MS);
-  const settledIn = useMemo(() => {
-    const units = new Map(
-      perps.map((m) => [m.symbol, moneyUnit(m.marginAccount?.known ? m.marginAccount.value.collateralAsset : m.quoteAsset)]),
-    );
-    return (symbol: string) => units.get(symbol) ?? null;
-  }, [perps]);
+  const { near, older, payments, settledIn, fills, minute } = useHistoryReads({ owner, recent, perps, range: filter.range });
   const tickOf = useMemo(() => {
     const ticks = new Map(perps.map((m) => [m.symbol, m.tickSize]));
     return (symbol: string) => ticks.get(symbol) ?? null;
   }, [perps]);
-  const fills = useMemo(
-    () => (near ? (recent?.value ?? []) : newestOf(older.data?.value, recent?.value)),
-    [near, older.data?.value, recent?.value],
-  );
-  const payments = funding.data?.value ?? null;
-  const minute = recent ? Math.ceil(Date.parse(recent.asOf) / MINUTE_MS) * MINUTE_MS : null;
   const seen = useMemo(
     () => (minute === null ? null : historyShown(fills, payments, settledIn, filter, minute)),
     [fills, payments, settledIn, filter, minute],

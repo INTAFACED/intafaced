@@ -312,6 +312,23 @@
   .pd .rd .pd-blotter[data-testid='perps-recent-orders'] .lt-table[data-view] > thead > tr > th {
     padding-block-start: 0;
   }
+  @container blotter (width < 75rem) {
+    .pd-blotter .pd-type {
+      position: relative;
+    }
+    .pd-blotter .pd-type::before {
+      content: attr(data-short);
+      content: attr(data-short) / '';
+    }
+    .pd-blotter .pd-type > span {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
   /* A recent order's market in the first text colour at 700, as S01's "AAOI". */
   .pd-blotter[data-testid='perps-recent-orders'] .lt-table tbody td:first-child {
     font-weight: 700;

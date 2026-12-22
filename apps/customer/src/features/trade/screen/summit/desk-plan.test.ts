@@ -39,7 +39,8 @@ describe('Summit workspaces', () => {
       const side = desk.panels.filter((p) => p.type === 'chart' && p.grid.x < 6);
       const expected = traded.slice(0, 6);
       if (count > 0) expect(side.map((p) => p.settings.symbol)).toEqual(expected);
-      else expect(side.map((p) => [p.settings.symbol, p.settings.interval, desk.links?.members[p.id]])).toEqual([[undefined, '1d', 'green']]);
+      else
+        expect(side.map((p) => [p.settings.symbol, p.settings.interval, desk.links?.members[p.id]])).toEqual([[undefined, '1d', 'green']]);
       expect(side.reduce((cells, { grid }) => cells + grid.w * grid.h, 0)).toBe(6 * 18);
       expect(new Set(side.map(({ grid: g }) => `${g.x} ${g.y}`)).size).toBe(side.length);
     }

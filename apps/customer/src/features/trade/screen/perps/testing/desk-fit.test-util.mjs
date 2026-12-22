@@ -63,7 +63,7 @@ export async function publishLiveFigures(page, overrides = {}) {
       body: JSON.stringify({ venueId: 'test', asOf: new Date(DEMO_NOW).toISOString(), test: true, value: Object.fromEntries(days) }),
     }),
   );
-  await page.route(/\/api\/v1\/venue\/chart-candles\?/, (route) =>
+  await page.route(/\/api\/v1\/venue\/(chart-)?candles\?/, (route) =>
     MORE_PERPS.some((m) => m.symbol === new URL(route.request().url()).searchParams.get('symbol'))
       ? route.fulfill(moreCandles(route.request().url()))
       : route.fallback(),
@@ -95,6 +95,28 @@ export async function publishLiveFigures(page, overrides = {}) {
       body: JSON.stringify({ ...answer.json, value: markets }),
     });
   });
+}
+
+export async function publishValueHistory(page) {
+  const dayStart = Math.floor(DEMO_NOW / 86_400_000) * 86_400_000;
+  const line = (values) => ({
+    known: true,
+    value: values.map((value, i) => ({ at: new Date(dayStart + i * 45 * 60_000).toISOString(), value })),
+  });
+  await page.route(/\/api\/v1\/venue\/account-history/, (route) =>
+    route.fulfill({
+      json: {
+        venueId: 'test-venue',
+        asOf: new Date(DEMO_NOW).toISOString(),
+        value: {
+          range: new URL(route.request().url()).searchParams.get('range'),
+          asset: 'USDC',
+          accountValue: line(['17510.2', '17624.9', '17580.4', '17702.15', '17688.3', '17811.65']),
+          pnl: line(['0', '114.7', '70.2', '191.95', '178.1', '301.45']),
+        },
+      },
+    }),
+  );
 }
 
 export async function routeDeskSettings(page, namespace = 'trade.desk.settings', value = null) {

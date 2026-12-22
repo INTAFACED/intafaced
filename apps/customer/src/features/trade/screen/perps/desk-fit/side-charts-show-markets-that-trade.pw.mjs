@@ -47,7 +47,8 @@ const expectDrawn = async (page, symbols) => {
   await expect(page.getByText(/^No chart from|^No trades in this period/)).toHaveCount(0);
 };
 const shot = async (page, name) => {
-  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/side-charts-${name}.png`, animations: 'disabled' });
+  if (process.env.PERPS_FIT_SHOTS)
+    await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/side-charts-${name}.png`, animations: 'disabled' });
 };
 
 for (const [width, height] of [
@@ -55,19 +56,26 @@ for (const [width, height] of [
   [5120, 1440],
 ])
   // Catches: a side chart of a market nobody trades, one market drawn twice, or the venue's list order passing for its volume.
-  test(`desk at ${width}x${height}: the side charts are the six busiest other markets, each once and each with a chart`, async ({ page }) => {
+  test(`desk at ${width}x${height}: the side charts are the six busiest other markets, each once and each with a chart`, async ({
+    page,
+  }) => {
     await openDesk(page, width, height, () => publishVolumes(page, BUSY));
     await expectDrawn(page, BUSIEST_FIRST);
     await shot(page, `busiest-${width}`);
   });
 
 // Catches: the same chart repeated to fill the side, or a hole in it, when only one or two other markets trade.
-test('desk at 5120x1440: the fewer other markets trade, the larger their charts, and nothing is repeated or left empty', async ({ page }) => {
+test('desk at 5120x1440: the fewer other markets trade, the larger their charts, and nothing is repeated or left empty', async ({
+  page,
+}) => {
   await openDesk(page, 5120, 1440, () => publishVolumes(page, { ...QUIET, 'BTC-PERP': '9', 'ETH-PERP': '7' }));
   await expectDrawn(page, ['ETH-PERP']);
   await shot(page, 'one-other');
   const chart = await sideCharts(page).first().boundingBox();
-  const scanners = await page.getByTestId('perps-frame').locator('[data-type="scanner"]').evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON()));
+  const scanners = await page
+    .getByTestId('perps-frame')
+    .locator('[data-type="scanner"]')
+    .evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON()));
   expect(scanners).toHaveLength(2);
   expect(Math.abs(chart.x - scanners[0].x), 'starts under the first list').toBeLessThan(1);
   expect(Math.abs(chart.x + chart.width - scanners[1].right), 'ends under the second').toBeLessThan(1);
@@ -90,17 +98,20 @@ test('desk at 5120x1440: until the volumes are known the side says it is loading
   const asked = [];
   page.on('request', (request) => {
     const url = new URL(request.url());
-    if (url.pathname.endsWith('/venue/chart-candles') && url.searchParams.get('interval') === '1h') asked.push(url.searchParams.get('symbol'));
+    if (url.pathname.endsWith('/venue/candles') && url.searchParams.get('interval') === '1h') asked.push(url.searchParams.get('symbol'));
   });
-  await openDesk(page, 5120, 1440, () => publishVolumes(page, BUSY, waits));
-  await expect(page.getByTestId('perps-blotter').getByTestId('venue-positions')).toBeVisible({ timeout: 30_000 });
+  const opened = openDesk(page, 5120, 1440, () => publishVolumes(page, BUSY, waits));
   const coming = page.getByTestId('perps-frame').locator('.pd-panel[data-type="chart"][aria-busy="true"]');
   await expect(coming).toHaveCount(6);
   await expect(coming).toHaveText(Array.from({ length: 6 }, () => 'Loading…'));
   await expect(sideCharts(page)).toHaveCount(0);
   await shot(page, 'volumes-held');
   release();
+  await opened;
   await expectDrawn(page, BUSIEST_FIRST);
   await expect(coming).toHaveCount(0);
-  expect(asked.filter((symbol) => symbol in QUIET), 'no market without trades was ever read for a side chart').toEqual([]);
+  expect(
+    asked.filter((symbol) => symbol in QUIET),
+    'no market without trades was ever read for a side chart',
+  ).toEqual([]);
 });

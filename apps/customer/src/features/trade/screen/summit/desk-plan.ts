@@ -28,7 +28,9 @@ const SIDE_ROWS = [[1], [1], [1, 1], [1, 1, 1], [2, 2], [1, 2, 2], [2, 2, 2]] as
 function sideBoxes(count: number): DeskPanel['grid'][] {
   const rows = SIDE_ROWS[Math.min(count, SIDE_ROWS.length - 1)]!;
   const h = 18 / rows.length;
-  return rows.flatMap((across, row) => Array.from({ length: across }, (_, i) => ({ x: (6 / across) * i, y: 6 + h * row, w: 6 / across, h })));
+  return rows.flatMap((across, row) =>
+    Array.from({ length: across }, (_, i) => ({ x: (6 / across) * i, y: 6 + h * row, w: 6 / across, h })),
+  );
 }
 
 export function summitDesk({ market, others, width, plan, publicDesk = false, chart = {}, watch = true, book = true }: Options): Desk {

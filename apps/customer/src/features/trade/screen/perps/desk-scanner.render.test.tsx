@@ -231,6 +231,17 @@ it('Biggest gainers lists risers only and Biggest losers fallers only; a list wi
   expect(saysNoMovers()).toBe('No market here has a change over 24 hours yet.');
 });
 
+// Catches: a form that promises every market the filters fit while the movers key leaves most of them out of the list.
+it('with a movers key on, the form counts only the markets the list will show', async () => {
+  settings = {};
+  mountKept();
+  await press('Biggest gainers');
+  await filterBy({ 'Volume 24h above': '2m' });
+  expect(document.querySelector('[data-testid="perps-scan-preview"]')?.textContent).toBe('1 market matches these filters');
+  await press('Apply');
+  expect(rows()).toEqual(['BTC']);
+});
+
 // Catches: a sort pressed on the table hiding the markets that moved the other way, as if the heading were the movers key.
 it('sorting the table by its 24h heading keeps every market; only the movers keys leave markets out', async () => {
   settings = {};

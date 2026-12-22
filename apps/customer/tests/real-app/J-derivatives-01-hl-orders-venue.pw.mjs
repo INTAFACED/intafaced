@@ -486,7 +486,9 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
     await expect(row(page).locator('[data-cell="size"]')).toHaveText(p.size, { timeout: 2_000 });
     await expectVenuePrice(row(page).locator('[data-cell="entry"]'), p.entryPrice, market.tickSize, { timeout: 2_000 });
     await expectVenuePrice(row(page).locator('[data-cell="mark"]'), p.markPrice, market.tickSize, { timeout: 2_000 });
-    await expect(row(page).locator('[data-cell="unrealised"]')).toHaveText(signedLook(p.unrealisedPnl, { cents: true }), { timeout: 2_000 });
+    await expect(row(page).locator('[data-cell="unrealised"]')).toHaveText(signedLook(p.unrealisedPnl, { cents: true }), {
+      timeout: 2_000,
+    });
     await expect(row(page).locator('[data-cell="margin"]')).toHaveText(grouped(p.margin), { timeout: 2_000 });
     if (p.liquidationPrice.known)
       await expectVenuePrice(row(page).locator('[data-cell="liquidation"]'), p.liquidationPrice.value, market.tickSize, { timeout: 2_000 });

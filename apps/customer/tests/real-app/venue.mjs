@@ -541,7 +541,9 @@ export function signedLook(value, { cents = false } = {}) {
 export function sameSigned(shown, value) {
   const [, sign = '', figure = ''] = /^([^\d]?)([\d,.]+)$/.exec(shown.trim()) ?? [];
   const units = toUnits(value);
-  return figure !== '' && sign === (units === 0n ? '' : units < 0n ? '−' : '+') && sameDecimal(figure, fromUnits(units < 0n ? -units : units));
+  return (
+    figure !== '' && sign === (units === 0n ? '' : units < 0n ? '−' : '+') && sameDecimal(figure, fromUnits(units < 0n ? -units : units))
+  );
 }
 
 /** The plain decimal under a gain or a loss the desk shows; throws when its sign is not written the desk's way. */
