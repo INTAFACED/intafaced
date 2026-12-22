@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Pairs, Pane, PaneRow } from '@intafaced/ui/app';
+import { Key, Pairs, Pane, PaneRow } from '@intafaced/ui/app';
+import { walletRestCopy } from '../wallet/wallet-rest-copy';
 import { FlowDesk, type FlowState, type FlowSteps } from '../wallet/FlowDesk';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
 import { venueDepositCopy } from './venue-deposit-copy';
@@ -17,22 +18,26 @@ export function EmbeddedWalletDesk(props: Props) {
   const { state, steps, provider, made, summary, offer, create, opening, facts, venue, session, own, deposit } = props;
   const { t } = embeddedWalletCopy.useCopy();
   const depositWords = venueDepositCopy.useCopy().t;
+  const rest = walletRestCopy.useCopy().t;
   return (
     <div className="wl-flow" data-route="wallet">
       <FlowDesk
         title={t('title')}
         description={t('description')}
-        back={
-          <a className="wl-link" href="/wallet">
-            {t('backToWallet')}
-          </a>
-        }
         state={state}
         steps={steps}
         sideLabel={t('summaryTitle')}
         side={
           <>
-            <Pane title={t('summaryTitle')} testId="embedded-desk-summary">
+            <Pane
+              title={t('summaryTitle')}
+              testId="embedded-desk-summary"
+              foot={
+                <Key variant="line" href="/wallet">
+                  {rest('allWallets')}
+                </Key>
+              }
+            >
               {summary.map((line) => (
                 <p key={line} className="wl-note">
                   {line}
@@ -96,6 +101,26 @@ export function EmbeddedWalletDesk(props: Props) {
                   <tr key={part}>
                     <th scope="row">{part}</th>
                     <td>{what}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Pane>
+        )}
+        {made ? null : (
+          <Pane title={rest('madeTitle')} sub={rest('madeWhy')} flush fill testId="embedded-desk-after">
+            <table className="wl-table wl-table--side wl-table--checks" aria-label={rest('madeTitle')}>
+              <tbody>
+                {(
+                  [
+                    [t('walletAddress'), rest('afterCreate')],
+                    [t('walletProvider'), provider],
+                    [t('venueTitle'), rest('afterCreate')],
+                  ] as const
+                ).map(([what, now]) => (
+                  <tr key={what}>
+                    <th scope="row">{what}</th>
+                    <td>{now}</td>
                   </tr>
                 ))}
               </tbody>

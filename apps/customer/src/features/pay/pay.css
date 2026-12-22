@@ -299,7 +299,7 @@
 }
 
 @layer components {
-  :is(.pay-room, .if-business, .pay-p2p) {
+  :is(.pay-room:not(:has(.lf-room)), .if-business, .pay-p2p) {
     color: var(--lit-text-1);
     font-family: var(--lit-font-ui);
     font-size: var(--lit-type-body-size);
@@ -307,17 +307,17 @@
     font-weight: var(--lit-type-body-weight);
     padding-block-end: var(--if-space-16);
   }
-  :is(.pay-room, .if-business, .pay-p2p) :where(h2) {
+  :is(.pay-room:not(:has(.lf-room)), .if-business, .pay-p2p) :where(h2) {
     font-size: var(--lit-type-heading-size);
     line-height: var(--lit-type-heading-line);
     font-weight: var(--lit-type-heading-weight);
   }
-  :is(.pay-room, .if-business, .pay-p2p) :where(h3) {
+  :is(.pay-room:not(:has(.lf-room)), .if-business, .pay-p2p) :where(h3) {
     font-size: var(--lit-type-body-size);
     line-height: var(--lit-type-body-line);
     font-weight: var(--lit-type-heading-weight);
   }
-  :is(.pay-room, .if-business, .pay-p2p) :where(small) {
+  :is(.pay-room:not(:has(.lf-room)), .if-business, .pay-p2p) :where(small) {
     font-size: var(--lit-type-micro-size);
     line-height: var(--lit-type-micro-line);
   }
