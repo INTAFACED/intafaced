@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from 'react';
+import { useCommandValue } from '../../../../shared/command-values';
 import { deskAskWaiting, subscribeDeskAsk, takeDeskAsk, type DeskAsk } from '../../../../shared/desk-ask';
 import { useWhenSet } from '../../../../shared/outside';
 import { ReadProblem, useVenueAccount, useVenueActions } from '../../venue/VenueKit';
@@ -10,6 +11,7 @@ type Parts = Pick<DeskParts, 'perps' | 'owner' | 'toTicketOn' | 'status' | 'mark
 type CancelAsk = Extract<DeskAsk, { kind: 'cancel' }>;
 
 export function DeskAsks({ parts }: { parts: Parts }) {
+  useCommandValue('trader', parts.owner);
   const ask = useSyncExternalStore(subscribeDeskAsk, deskAskWaiting, () => null);
   const [cancelling, setCancelling] = useState<CancelAsk | null>(null);
   const put = (order: Extract<DeskAsk, { kind: 'order' }>) => {
