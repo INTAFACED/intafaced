@@ -4,7 +4,7 @@ const DIRECTIVE = /^\s*(?:(?:oxlint|eslint)-|@ts-|prettier-ignore|biome-ignore|c
 const PRIVATE = /\bOWNER(?:\.md)?(?:\s+item)?\s+\d+|\bproject-state\b|DEFINITIVE_BUILD/u;
 const CODE_SPAN = /`[^`\n]*`/gu;
 
-export const citesPrivateRecord = (text) => !DIRECTIVE.test(text) && PRIVATE.test(text.replace(CODE_SPAN, ''));
+const citesPrivateRecord = (text) => !DIRECTIVE.test(text) && PRIVATE.test(text.replace(CODE_SPAN, ''));
 
 const noHistoryComment = {
   meta: { type: 'suggestion', docs: { description: 'Product comments cite no record a reader of this public code cannot open.' } },
