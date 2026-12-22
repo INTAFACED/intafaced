@@ -21,7 +21,6 @@ use svc_ledger::balances;
 use svc_ledger::db::Store;
 use svc_ledger::desk::{self, Actor};
 use svc_ledger::freeze::MemoryBus;
-use svc_ledger::migrate::FILES;
 use svc_ledger::posting::engine::{Conflict, EngineOptions};
 use svc_ledger::posting::gate::Caller;
 use svc_ledger::posting::{self, Posting};
@@ -32,31 +31,8 @@ const CHECK_VIOLATION: &str = "23514";
 const FK_VIOLATION: &str = "23503";
 const UNIQUE_VIOLATION: &str = "23505";
 
-fn with_files(files: &[(&'static str, &'static str)]) -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrate(files, false).unwrap();
-    Some(db)
-}
-
 fn book() -> Option<TestDb> {
     TestDb::new_migrated()
-}
-
-fn without(prefix: &str) -> Option<TestDb> {
-    let files: Vec<(&'static str, &'static str)> = FILES
-        .iter()
-        .copied()
-        .filter(|(n, _)| !n.starts_with(prefix))
-        .collect();
-    with_files(&files)
-}
-
-fn file(name: &str) -> &'static str {
-    FILES
-        .iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, sql)| *sql)
-        .unwrap_or_else(|| panic!("no migration {name}"))
 }
 
 fn sql(db: &TestDb) -> Client {
@@ -578,57 +554,6 @@ fn journal_a_transaction_with_no_entries_is_not_judged() {
     assert!(!insert_tx(&mut c, "no-entries-tx-1").is_empty());
 }
 
-#[test]
-fn journal_down_restores_the_prior_behaviour_and_up_refuses_again() {
-    let Some(db) = book() else { return };
-    let store = db.store();
-    let p = engine();
-    deposit(&store, &p, JOURNAL_USER, "10", "down-1");
-    let mut c = sql(&db);
-    refused_with(
-        c.batch_execute("UPDATE ledger_entries SET amount = amount"),
-        CHECK_VIOLATION,
-    );
-
-    c.batch_execute(file("0023_entries_immutable.down.sql"))
-        .unwrap();
-    assert_eq!(
-        count(
-            &mut c,
-            "SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-              WHERE n.nspname = 'ledger' AND t.tgname IN
-                ('ledger_entries_immutable','ledger_tx_immutable','ledger_entries_no_truncate','ledger_tx_no_truncate','ledger_entries_tx_must_balance')"
-        ),
-        0
-    );
-    assert_eq!(
-        count(
-            &mut c,
-            "SELECT count(*) FROM pg_trigger WHERE tgname = 'ledger_tx_key_immutable' AND tgrelid = 'ledger.ledger_tx'::regclass"
-        ),
-        1
-    );
-
-    c.batch_execute("UPDATE ledger_entries SET balance_after = balance_after")
-        .unwrap();
-    let (a, _) = account_pair(&mut c, "USDT", "USDT");
-    let mut t = c.transaction().unwrap();
-    let id = insert_tx(&mut t, "down-unbalanced");
-    t.batch_execute(&entry_sql(&id, &a, "USDT", "debit", "1", "1"))
-        .unwrap();
-    t.commit().unwrap();
-    c.batch_execute("DELETE FROM ledger_entries").unwrap();
-    c.batch_execute("TRUNCATE ledger_entries").unwrap();
-
-    c.batch_execute(file("0023_entries_immutable.sql")).unwrap();
-    deposit(&store, &p, JOURNAL_USER, "3", "down-2");
-    refused_with(
-        c.batch_execute("UPDATE ledger_entries SET amount = amount"),
-        CHECK_VIOLATION,
-    );
-    refused_with(c.batch_execute("TRUNCATE ledger_entries"), CHECK_VIOLATION);
-}
-
 fn raw_key(c: &mut Client, key: &str) -> Result<(), postgres::Error> {
     c.batch_execute(&format!(
         "INSERT INTO ledger_tx (idempotency_key, module, reason, hash) VALUES ({}, 'test', 'raw sql, no ledger-client', {})",
@@ -844,36 +769,6 @@ fn asset_fk_refuses_deleting_an_asset_that_still_holds_balances() {
     );
 }
 
-#[test]
-fn asset_0006_refuses_on_a_populated_table_naming_the_asset() {
-    let Some(db) = without("0006_") else { return };
-    let mut c = sql(&db);
-    c.batch_execute(&open_account("USTD")).unwrap();
-    let (_, m) = refused(c.batch_execute(file("0006_asset_must_exist.sql")));
-    assert!(m.contains("USTD"), "{m}");
-    assert_eq!(
-        count(
-            &mut c,
-            "SELECT count(*) FROM accounts WHERE asset_id = 'USTD'"
-        ),
-        1
-    );
-}
-
-#[test]
-fn asset_0006_applies_cleanly_once_the_phantom_book_is_gone_and_reverses() {
-    let Some(db) = without("0006_") else { return };
-    let mut c = sql(&db);
-    c.batch_execute(&open_account("USTD")).unwrap();
-    c.batch_execute("DELETE FROM accounts WHERE asset_id = 'USTD'")
-        .unwrap();
-    c.batch_execute(file("0006_asset_must_exist.sql")).unwrap();
-    refused_with(c.batch_execute(&open_account("USTD")), FK_VIOLATION);
-    c.batch_execute(file("0006_asset_must_exist.down.sql"))
-        .unwrap();
-    c.batch_execute(&open_account("USTD")).unwrap();
-}
-
 const OWNER_USER: &str = "0007e7f3-2e25-4dc9-88b4-146db6d491f0";
 const OWNER_USER_2: &str = "4286702e-ae18-4d68-8764-62d4b53cc145";
 const MEMBER_ID: &str = "1042";
@@ -996,170 +891,6 @@ fn owner_space_the_check_agrees_with_the_ledgers_rule_on_every_case_in_both_dire
     assert_eq!(disagreements, Vec::<String>::new());
 }
 
-fn owner_populated(seed: &str) -> Option<(TestDb, Client)> {
-    let db = without("0005_")?;
-    let mut c = sql(&db);
-    c.batch_execute(&format!(
-        "INSERT INTO accounts (owner_type, owner_id, asset_id, kind, purpose, balance) VALUES
-           ('user'::owner_type,     {u},  'USDT', 'available'::account_kind, '',          900),
-           ('user'::owner_type,     {u},  'USDT', 'hold'::account_kind,      'order:abc',   0),
-           ('user'::owner_type,     {u2}, 'USDT', 'available'::account_kind, '',          500),
-           ('house'::owner_type,    'fees:trade',        'USDT', 'available'::account_kind, '',    0.4),
-           ('treasury'::owner_type, 'rail:card-sandbox', 'USDT', 'available'::account_kind, '', -11020)",
-        u = lit(OWNER_USER),
-        u2 = lit(OWNER_USER_2)
-    ))
-    .unwrap();
-    disable_balance_trigger(&mut c);
-    if !seed.is_empty() {
-        c.batch_execute(seed).unwrap();
-    }
-    Some((db, c))
-}
-
-fn apply_0005(c: &mut Client) -> Result<(), postgres::Error> {
-    c.batch_execute(file("0005_owner_identifier_space.sql"))
-}
-
-fn account_rows(c: &mut Client) -> Vec<Vec<Option<String>>> {
-    c.query(
-        "SELECT owner_type::text, owner_id, asset_id, kind::text, purpose, balance::text FROM accounts ORDER BY id",
-        &[],
-    )
-    .unwrap()
-    .iter()
-    .map(|r| (0..6).map(|i| r.get(i)).collect())
-    .collect()
-}
-
-#[test]
-fn owner_0005_refuses_while_a_wrong_space_account_holds_value_and_names_it() {
-    let seed = format!(
-        "INSERT INTO accounts (owner_type, owner_id, asset_id, kind, purpose, balance) VALUES ('user'::owner_type, {}, 'USDT', 'available'::account_kind, '', 250)",
-        lit(MEMBER_ID)
-    );
-    let Some((_db, mut c)) = owner_populated(&seed) else {
-        return;
-    };
-    let (_, m) = refused(apply_0005(&mut c));
-    assert!(m.contains("1042"), "{m}");
-    assert_eq!(
-        count(
-            &mut c,
-            "SELECT count(*) FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace
-              WHERE c.conname = 'accounts_owner_id_space_ck' AND n.nspname = 'ledger'"
-        ),
-        0
-    );
-    assert_eq!(count(&mut c, "SELECT count(*) FROM accounts"), 6);
-}
-
-#[test]
-fn owner_0005_applies_cleanly_on_conformant_data_changing_nothing() {
-    let Some((_db, mut c)) = owner_populated("") else {
-        return;
-    };
-    let before = account_rows(&mut c);
-    apply_0005(&mut c).unwrap();
-    assert_eq!(account_rows(&mut c), before);
-}
-
-#[test]
-fn owner_0005_canonicalises_an_uppercase_uuid_and_keeps_its_balance_exactly() {
-    let seed = format!(
-        "INSERT INTO accounts (owner_type, owner_id, asset_id, kind, purpose, balance) VALUES ('user'::owner_type, {}, 'BTC', 'available'::account_kind, '', 1.234567890123456789)",
-        lit(&OWNER_USER_2.to_uppercase())
-    );
-    let Some((_db, mut c)) = owner_populated(&seed) else {
-        return;
-    };
-    apply_0005(&mut c).unwrap();
-    let rows = c
-        .query(
-            "SELECT owner_id, balance::text FROM accounts WHERE asset_id = 'BTC'",
-            &[],
-        )
-        .unwrap();
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].get::<_, String>(0), OWNER_USER_2);
-    assert_eq!(rows[0].get::<_, String>(1), "1.234567890123456789");
-}
-
-#[test]
-fn owner_0005_refuses_to_lowercase_into_a_collision() {
-    let seed = format!(
-        "INSERT INTO accounts (owner_type, owner_id, asset_id, kind, purpose, balance) VALUES ('user'::owner_type, {}, 'USDT', 'available'::account_kind, '', 100)",
-        lit(&OWNER_USER.to_uppercase())
-    );
-    let Some((_db, mut c)) = owner_populated(&seed) else {
-        return;
-    };
-    let (_, m) = refused(apply_0005(&mut c));
-    assert!(m.to_lowercase().contains("case"), "{m}");
-}
-
-#[test]
-fn owner_0005_reclaims_a_wrong_space_account_that_never_held_anything() {
-    let Some((_db, mut c)) = owner_populated(
-        "INSERT INTO accounts (owner_type, owner_id, asset_id, kind, purpose, balance) VALUES ('user'::owner_type, '2001', 'USDT', 'available'::account_kind, '', 0)",
-    ) else {
-        return;
-    };
-    apply_0005(&mut c).unwrap();
-    assert_eq!(
-        count(
-            &mut c,
-            "SELECT count(*) FROM accounts WHERE owner_id = '2001'"
-        ),
-        0
-    );
-    assert_eq!(count(&mut c, "SELECT count(*) FROM accounts"), 5);
-}
-
-#[test]
-fn owner_0005_does_not_reclaim_a_zero_balance_account_that_appears_in_the_journal() {
-    let Some((_db, mut c)) = owner_populated(
-        "WITH a AS (
-           INSERT INTO accounts (owner_type, owner_id, asset_id, kind, purpose, balance)
-           VALUES ('user'::owner_type, '2002', 'USDT', 'available'::account_kind, '', 0) RETURNING id
-         ), t AS (
-           INSERT INTO ledger_tx (idempotency_key, module, reason, hash)
-           VALUES ('vendor:increase:2002', 'adapter', 'vendor.balance.increase', 'deadbeef') RETURNING id
-         )
-         INSERT INTO ledger_entries (tx_id, account_id, asset_id, direction, amount, balance_after)
-         SELECT t.id, a.id, 'USDT', 'debit'::direction, 5, 0 FROM a, t",
-    ) else {
-        return;
-    };
-    let (_, m) = refused(apply_0005(&mut c));
-    assert!(m.contains("2002"), "{m}");
-}
-
-#[test]
-fn owner_0005_is_reversible_and_re_applies() {
-    let Some((_db, mut c)) = owner_populated("") else {
-        return;
-    };
-    apply_0005(&mut c).unwrap();
-    refused_with(
-        c.batch_execute(&owner_insert("user", MEMBER_ID)),
-        CHECK_VIOLATION,
-    );
-    c.batch_execute(file("0005_owner_identifier_space.down.sql"))
-        .unwrap();
-    c.batch_execute(&owner_insert("user", MEMBER_ID)).unwrap();
-    c.batch_execute(&format!(
-        "DELETE FROM accounts WHERE owner_id = {}",
-        lit(MEMBER_ID)
-    ))
-    .unwrap();
-    apply_0005(&mut c).unwrap();
-    refused_with(
-        c.batch_execute(&owner_insert("user", MEMBER_ID)),
-        CHECK_VIOLATION,
-    );
-}
-
 const LOCK_USER: &str = "0007e7f3-2e25-4dc9-88b4-146db6d491f0";
 
 fn kind_with_purpose(kind: &str, purpose: &str) -> String {
@@ -1211,7 +942,7 @@ fn lock_purpose_refuses_every_unpurposed_lock_kind_via_raw_sql() {
 }
 
 #[test]
-fn lock_purpose_refuses_the_legacy_stamp_0007_would_have_minted() {
+fn lock_purpose_refuses_a_legacy_stamp() {
     let Some(db) = book() else { return };
     let mut c = sql(&db);
     refused_with(

@@ -101,12 +101,11 @@ const TABLES: &[&str] = &[
 ];
 
 #[test]
-fn the_binary_applies_every_migration_once_then_skips_them_then_reverses_them() {
+fn the_binary_makes_the_whole_database_once_then_skips_it() {
     let Some(db) = TestDb::new() else { return };
     let ups: Vec<&str> = MIGRATIONS.ups().into_iter().map(|(n, _)| n).collect();
-    assert_eq!(ups.len(), 49);
 
-    let (code, out) = db.binary(false);
+    let (code, out) = db.binary();
     assert_eq!(code, 0, "{out}");
     let applied: Vec<String> = ups.iter().map(|n| format!("↑ {n}")).collect();
     assert_eq!(
@@ -117,7 +116,7 @@ fn the_binary_applies_every_migration_once_then_skips_them_then_reverses_them() 
         ]
         .concat()
     );
-    assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), 49);
+    assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), 1);
     assert_eq!(TABLES.len(), 72);
     for table in TABLES {
         assert!(
@@ -126,29 +125,15 @@ fn the_binary_applies_every_migration_once_then_skips_them_then_reverses_them() 
         );
     }
 
-    let (code, out) = db.binary(false);
+    let (code, out) = db.binary();
     assert_eq!(code, 0, "{out}");
     assert_eq!(
         out.lines()
             .filter(|l| l.ends_with("(already applied)"))
             .count(),
-        49
+        1
     );
-    assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), 49);
-
-    let (code, out) = db.binary(true);
-    assert_eq!(code, 0, "{out}");
-    assert_eq!(
-        out.lines().next(),
-        Some("↓ 20261213020000_own_agent_pause.down.sql")
-    );
-    assert_eq!(out.lines().last(), Some("✓ reversed"));
-    assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), 0);
-    assert_eq!(
-        db.count("SELECT count(*) FROM pg_tables WHERE schemaname = 'agents' AND tablename <> '__migrations'"),
-        0,
-        "every table the migrations made is gone"
-    );
+    assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), 1);
 }
 
 #[test]

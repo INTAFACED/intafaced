@@ -22,8 +22,8 @@ import {
 } from './venue.mjs';
 import { shownStamp } from './clock.mjs';
 
-// J-cex-spot-06, in the running app (docs/roadmap/journeys.json; project-state operation-zero/modules/cex-spot/acceptance/
-// journeys.md): a person reads their order history on their own venue account, one order's detail and what each fill
+// J-cex-spot-06, in the running app:
+// a person reads their order history on their own venue account, one order's detail and what each fill
 // cost. One test per step, titled "J-cex-spot-06 #<n>", run in order on one TEST account: verified, its TEST wallet
 // connected, TEST USDC and a TEST coin in its own venue account, and open, filled, partly filled and cancelled TEST venue
 // orders. The spot steps trade a TEST spot market of this file's own (a fresh symbol the TEST venue lists by its
