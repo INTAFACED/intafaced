@@ -75,6 +75,8 @@ for (const [width, height] of [
     const breakeven = page.getByTestId('breakeven-review');
     await expect(breakeven).toBeVisible({ timeout: 20_000 });
     await wholeIn(page, breakeven);
+    await expect(breakeven.getByRole('button', { name: 'Confirm stop to entry', exact: true })).toBeVisible();
+    await expect(page.getByTestId('exit-line-entry-actions').locator('button')).toHaveAccessibleName('Stop to entry BTC-PERP');
     expect(asked.sent).toEqual([]);
     await shot(page, `breakeven-${width}`);
     await breakeven.getByRole('button', { name: 'Cancel', exact: true }).click();

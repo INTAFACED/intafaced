@@ -31,4 +31,4 @@ export async function confirmReview(page, testId, name) {
 export const confirmArm = (page) => confirmReview(page, 'protect-arm-review', 'Confirm exit order');
 export const confirmMove = (page) => confirmReview(page, 'protect-move-review', 'Confirm move');
 export const confirmDrop = (page) => confirmReview(page, 'protect-cancel-review', 'Confirm cancel');
-export const confirmBreakeven = (page) => confirmReview(page, 'breakeven-review', 'Confirm breakeven');
+export const confirmStopToEntry = (page) => confirmReview(page, 'breakeven-review', 'Confirm stop to entry');

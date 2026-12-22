@@ -23,7 +23,7 @@ import { BreakevenAnswer } from './BreakevenAnswer';
 import type { BreakevenNote } from './use-breakeven';
 import { closableSize, exitOf, netAt, openingStop, rAt, samePrice, stopPricesOf, type FeeBasis } from './exit-figures';
 import { resultWords, rWords } from './exit-line-words';
-import { exitLinesCopy } from './exit-lines-copy';
+import { exitLinesCopy, useEntryStopName } from './exit-lines-copy';
 import { venuePriceAt } from './chart-price';
 import { useDeskView } from './desk-view';
 import { ChartLookContext, drawsOrderKind, orderKindOf } from '../../../charts';
@@ -83,6 +83,7 @@ export function ExitLines({
   onChanged,
 }: ExitLinesProps) {
   const { t } = exitLinesCopy.useCopy();
+  const move = useEntryStopName();
   const openOrders = withAcceptedMoves(listed);
   const { hideBalances } = useDeskView();
   const summit = useSummit();
@@ -419,10 +420,10 @@ export function ExitLines({
                   tone="quiet"
                   size="sm"
                   disabled={busy || breakevenBusy || (asked !== null && asked.kind !== 'target')}
-                  aria-label={t('Breakeven on chart', { symbol: market.symbol })}
+                  aria-label={t(`${move} on chart`, { symbol: market.symbol })}
                   onClick={() => breakeven(market.symbol)}
                 >
-                  {t('Breakeven')}
+                  {t(move)}
                 </Button>
               </ChartMark>
             )}
