@@ -641,9 +641,9 @@ export function ScaleChart({
         <div id={id}>
           {!model.timed
             ? words.order
-            : [bar ? words.description : words.reading, model.average ? words.average : model.hasGap ? words.gap : null]
-                .filter(Boolean)
-                .join(' · ')}
+            : model.average
+              ? words.average
+              : [bar ? words.description : words.reading, model.hasGap ? words.gap : null].filter(Boolean).join(' · ')}
         </div>
         {active && (
           <Key variant="quiet" aria-label={words.previous} disabled={!i} onPress={() => pin(i - 1)}>
