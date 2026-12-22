@@ -459,7 +459,7 @@ function Trading({
     t,
   });
   const { conversion } = trade;
-  useWhenSet(tab === 'convert' && trade.pair ? trade.pair.base : null, (base) => onBase?.(base));
+  useWhenSet(trade.pair?.base ?? null, (base) => onBase?.(base));
   const [aside, setAside] = useState<Aside>({ at: 'form' });
   const [depositing, setDepositing] = useState(false);
   const toForm = () => setAside({ at: 'form' });

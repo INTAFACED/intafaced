@@ -200,6 +200,12 @@
     gap: var(--app-sp-3);
     padding-block: var(--app-sp-3);
   }
+  .tk--dock .tk-body {
+    gap: var(--app-sp-2);
+  }
+  :is(.tk--dock, .tk--own) .app-box .app-lines > div {
+    min-block-size: var(--app-portfolio-row);
+  }
   .tk.tk--dock > :is(.tk-model, .app-sheet__foot) {
     margin: 0;
     padding: var(--app-sp-3) var(--app-pad);
