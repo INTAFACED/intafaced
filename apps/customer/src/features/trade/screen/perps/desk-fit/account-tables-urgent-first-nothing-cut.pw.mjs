@@ -11,7 +11,7 @@ const shoot = async (page, name) => {
 
 const cutIn = (root, selector) =>
   root.evaluate((el, selector) => {
-    const view = el.closest('.pd-panel-body').getBoundingClientRect();
+    const view = (el.closest('.pd-panel-body') ?? el.querySelector('.pd-panel-body')).getBoundingClientRect();
     return [...el.querySelectorAll(selector)]
       .filter((one) => one.getClientRects().length > 0)
       .flatMap((one) => {
