@@ -22,6 +22,7 @@ import { BETA_BACKUP_AT, backupDue, backupPaths } from './beta-backup.mjs';
 import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
+import { stepsLeft } from './steps-left.mjs';
 import { REPORT_REPO, ghDeps } from './beta-reports.mjs';
 import { JOURNEYS_ARTIFACT, shardsWithoutReport } from '../ci/post-merge-trust.mjs';
 import { HISTORY_ARTIFACT, HISTORY_FILE, missingArtifact, moneyGuardAt } from '../ci/journey-verdict.mjs';
@@ -747,7 +748,7 @@ export function moneyLost(servedPassed, targetPassed, money) {
     .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 }
 
-export function moneyGate({ sha, served, runOf, historyOf, money }) {
+export function moneyGate({ sha, served, runOf, historyOf, money, left = () => false }) {
   const short = (s) => String(s).slice(0, 9);
   if (!served || sha === served) return { ok: true, why: `${short(sha)} is the build served` };
   const t = runOf(sha);
@@ -761,7 +762,7 @@ export function moneyGate({ sha, served, runOf, historyOf, money }) {
   if (!Array.isArray(before))
     return { ok: false, why: `run ${s.run_number} on the build served, ${short(served)}, stored no passes (${HISTORY_FILE})` };
   const { leftForNight = [] } = th.runs[t.id];
-  const lost = moneyLost(before, [...passed, ...leftForNight], money);
+  const lost = moneyLost(before, [...passed, ...leftForNight], money).filter((step) => !left(step));
   if (!lost.length) return { ok: true, why: `run ${t.run_number} passes every money step run ${s.run_number} on the build served passed` };
   const named = `${lost.slice(0, 5).join(', ')}${lost.length > 5 ? ` and ${lost.length - 5} more` : ''}`;
   return {
@@ -816,7 +817,8 @@ function moneyGateNow(sha, served, { checkout = betaPaths().checkout } = {}) {
     }
   };
   try {
-    return moneyGate({ sha, served, runOf, historyOf, money: moneyGuardAt(checkout) });
+    const journeys = readJson(path.join(checkout, 'docs/roadmap/journeys.json'), []);
+    return moneyGate({ sha, served, runOf, historyOf, money: moneyGuardAt(checkout), left: stepsLeft(checkout, sha, journeys) });
   } catch (e) {
     return { ok: false, why: `the money steps of ${String(sha).slice(0, 9)} are unread (${e.message})` };
   }
