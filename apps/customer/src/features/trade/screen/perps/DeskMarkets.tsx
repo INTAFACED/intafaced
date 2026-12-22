@@ -113,6 +113,7 @@ export function DeskMarkets({
   const summit = useSummit();
   const titleAt = useHeadTitleAt();
   const short = useShortPanel(titleAt);
+  const nameInHead = short === 'name in head';
   const builtIn = kind === 'spot' ? SPOT_LIST : PERPS_LIST;
   const builtInName = kind === 'spot' ? t('Spot') : t('Perpetuals');
   const listId = list === undefined || isVenueList(list) ? builtIn : list;
@@ -401,6 +402,7 @@ export function DeskMarkets({
         aria-haspopup="menu"
         aria-expanded={switching}
         aria-label={t('Switch watchlist', { name: title })}
+        title={nameInHead ? title : undefined}
         onClick={() => setSwitching((open) => !open)}
         data-testid="perps-watchlist-switch"
       >
@@ -409,15 +411,15 @@ export function DeskMarkets({
       </Button>
       {wide && shown && !ownOrder ? (
         <Button
-          tone={short ? 'bare' : 'quiet'}
+          tone={nameInHead ? 'bare' : 'quiet'}
           size="sm"
           className="pdm-own-order"
           aria-label={t('Back to own order', { list: shown.name })}
-          title={short ? t('My order') : undefined}
+          title={nameInHead ? t('My order') : undefined}
           onClick={backToOwnOrder}
           data-testid="perps-watchlist-own-order"
         >
-          {short ? <ListRestart aria-hidden="true" /> : t('My order')}
+          {nameInHead ? <ListRestart aria-hidden="true" /> : t('My order')}
         </Button>
       ) : null}
       {keys ? createPortal(headKeys, keys) : headKeys}
@@ -459,7 +461,7 @@ export function DeskMarkets({
       <div
         className="pdm"
         data-testid="perps-watchlist"
-        data-short={short ? '' : undefined}
+        data-short={short ? (nameInHead ? 'head' : 'list') : undefined}
         data-own-search={wide ? '' : undefined}
         onKeyDown={(e) => {
           if (!wide || e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || typing(e.target) || searching) return;
@@ -468,7 +470,7 @@ export function DeskMarkets({
           setSearching('find');
         }}
       >
-        {short && titleAt ? createPortal(titleRow, titleAt) : titleRow}
+        {nameInHead && titleAt ? createPortal(titleRow, titleAt) : titleRow}
         {switching ? (
           <WatchlistMenu
             id={listMenu}
