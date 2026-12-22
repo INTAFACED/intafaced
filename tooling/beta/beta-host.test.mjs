@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { HL_TESTNET_WALLET_NODE, liveTestNetworkRefusal, userVenueKind, walletProviderNodes } from '../scripts/local-test-venue.mjs';
 import opsService from '../scripts/local-stack-services/ops.mjs';
 import tradeService from '../scripts/local-stack-services/trade.mjs';
+import identityService from '../scripts/local-stack-services/identity.mjs';
 import protocolService, { venueConnectionTtl } from '../scripts/local-stack-services/protocol.mjs';
 import { AGENTS_INVITE_PREFIX, GRANT } from './beta-invited.mjs';
 import { paidSignaturesLimit } from './beta-limits.mjs';
@@ -49,7 +50,6 @@ import {
 import { stopDecision } from '../scripts/verify-app.mjs';
 import { slotPorts } from '../scripts/local-test-facts.mjs';
 import { MARKET_INTERVAL_ENV, staleAfterMs, startArgs } from '../scripts/local-test-market.mjs';
-import { STACK_CODE_REACH_ENV, nodeServiceReach } from '../scripts/service-reach.mjs';
 import { pgDurable, pgServerFlags } from '../scripts/local-test-db-state.mjs';
 import { publicCopy, stackPublicOrigin } from '../scripts/public-words.mjs';
 import { TEST_ASSET_ROWS, TEST_DEPOSIT_NETWORKS, TEST_DEPOSIT_TERMS } from '../scripts/local-test-gates.mjs';
@@ -76,12 +76,10 @@ test('every stack command of the beta runs on its own slot and state folder', ()
   assert.equal(paths.screening, '/home/x/.intafaced/beta/state/screening.local.json');
 });
 
-test('the beta, which no journey runs on, records no code reach and quotes its TEST market and captures its lake every five minutes', () => {
+test('the beta quotes its TEST market and captures its lake every five minutes', () => {
   const env = stackEnv(betaPaths('/home/x'), {});
-  assert.equal(env[STACK_CODE_REACH_ENV], 'off');
   assert.equal(env[MARKET_INTERVAL_ENV], '300');
   assert.equal(env.LOCAL_STACK_QUANT_LAKE_CAPTURE_SECONDS, '300');
-  assert.deepEqual(nodeServiceReach('/home/x/code', 'bank', { A: '1' }, env), { flags: [], env: { A: '1' } });
   assert.deepEqual(startArgs([], env), ['--interval', '300']);
   assert.ok(staleAfterMs(startArgs([], env)) > 300_000, 'a quiet log between two beta cycles is not STALE');
 });
@@ -1024,6 +1022,35 @@ test("a tester's signed venue connection on the beta lasts a day, not the journe
   assert.ok(seconds <= 30 * 86_400, "inside svc-protocol's 30-day ceiling");
   assert.equal(protocolEnvWith({}).PROTOCOL_VENUE_CONNECTION_TTL_SECONDS, 'TEST:60');
   assert.throws(() => venueConnectionTtl('a day'), /whole seconds/);
+});
+
+// Catches: a tester signed out on every device after a short network gap, because svc-identity's recovery window is off
+// unless a number is set and nothing on the beta set one (#16488).
+test('the beta keeps a sign-in whose renewal reply was lost for 10 minutes, and a journeys stack sets no window (#16488)', () => {
+  const identityEnvWith = (stack) => {
+    const prev = { ...process.env };
+    try {
+      delete process.env.LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS;
+      Object.assign(process.env, stack);
+      return identityService({
+        c: () => ({}),
+        secrets: {},
+        dbUrl: () => 'postgres://x',
+        urlOf: (n) => `http://127.0.0.1/${n}`,
+        PORTS: { identity: 1 },
+        STATE: '/home/x/state',
+        CUSTOMER_LOCALHOST_ORIGIN: 'http://localhost:3210',
+        PUBLIC_ORIGIN: stack.LOCAL_STACK_PUBLIC_ORIGIN,
+        vendorKeys: () => ({}),
+        identityFounderEnv: () => ({}),
+      }).env();
+    } finally {
+      for (const k of Object.keys(process.env)) if (!(k in prev)) delete process.env[k];
+      Object.assign(process.env, prev);
+    }
+  };
+  assert.equal(identityEnvWith(stackSettings(betaPaths('/home/x'))).REFRESH_RECOVERY_SECONDS, '600');
+  assert.equal('REFRESH_RECOVERY_SECONDS' in identityEnvWith({}), false);
 });
 
 // Catches: the beta's Hyperliquid venue left on the protocol's chain id (84532) for wallet connections, so the Connect

@@ -10,14 +10,11 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 const SCRIPTS = [
   'packages/contracts/scripts/procedure-registry.mjs',
-  'tooling/ci/baseline-money.mjs',
   'tooling/ci/boundary-scan.mjs',
-  'tooling/ci/ci-jobs-seal.mjs',
   'tooling/ci/cross-package-reads.mjs',
   'tooling/ci/journey-verdict.mjs',
   'tooling/ci/journeys-revive.mjs',
   'tooling/ci/lint-ratchet.mjs',
-  'tooling/ci/look-drift.mjs',
   'tooling/ci/menu-reach.mjs',
   'tooling/ci/open-flaky.mjs',
   'tooling/ci/post-merge-trust.mjs',
@@ -64,7 +61,7 @@ test('on POSIX the check sees the script through a symlink, and no script when n
     const moduleUrl = pathToFileURL(real).href;
     assert.equal(isEntry(moduleUrl, link, false), true);
     assert.equal(isEntry(moduleUrl, real, false), true);
-    assert.equal(isEntry(moduleUrl, join(ROOT, 'tooling', 'ci', 'look-drift.mjs'), false), false);
+    assert.equal(isEntry(moduleUrl, join(ROOT, 'tooling', 'ci', 'menu-reach.mjs'), false), false);
     assert.equal(isEntry(moduleUrl, undefined, false), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });

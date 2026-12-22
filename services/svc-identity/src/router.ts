@@ -1940,7 +1940,10 @@ export function createIdentityRouter(
         IDENTITY_AUTH_REFRESH,
         async ({ input, ctx }) => {
           try {
-            const session = await auth.refresh(presentedRefreshToken(ctx, input?.refreshToken), input?.idle === true ? { idle: true } : {});
+            const session = await auth.refresh(presentedRefreshToken(ctx, input?.refreshToken), {
+              deviceKey: presentedDeviceKey(ctx, undefined),
+              ...(input?.idle === true ? { idle: true } : {}),
+            });
             return sessionWire(ctx, session);
           } catch (err) {
             if (

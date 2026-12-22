@@ -6,7 +6,6 @@
 # run sets up its stack reproduces there too. (Failure it prevents, project-state#4151: the bisect kept its own copy of
 # this setup without the shard's custody switch, so on 27 Nov 2026 J-p2p-21 and J-wallet-01, red on main from #11129,
 # passed every probe: "No culprit … nothing reproduces", run 46009737757, and were filed as flaky.)
-# tooling/ci/journey-shard.test.mjs fails a shard step or a probe that runs a stack command of its own.
 #
 # Runs from the checkout's root, with LOCAL_STACK_STATE (and the runner's other paths) set. The probe runs the copy from
 # main-bisect's own commit on an older checkout, so a subcommand works with what that checkout has.
@@ -20,10 +19,6 @@
 #   journey-shard.sh first-trade                 waits for the TEST market maker's first BTC/USDT trade
 #   journey-shard.sh journeys [playwright args]  runs JOURNEY_FILES (or the args' split) in the running app
 set -euo pipefail
-
-# What each journey reached is recorded for the touched-journeys map, which is built from main's runs only
-# (journey-reach-map.mjs isMainRun). A pull request's run records none: waiting for the records took 23 minutes of a full run.
-if [ "${GITHUB_EVENT_NAME:-}" = pull_request ]; then export LOCAL_STACK_CODE_REACH=off; fi
 
 custody_now() { node tooling/scripts/local-test-stack.mjs custody; }
 

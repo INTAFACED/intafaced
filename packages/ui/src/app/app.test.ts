@@ -21,7 +21,7 @@ describe('the APP tokens', () => {
     expect(css).toBe(await formattedAppCss(target));
   });
 
-  // Catches: a raw colour written into a token; app-values.mjs does not judge tokens.ts or app.css, and types allow any string.
+  // Catches: a raw colour written into a token; types allow any string.
   it('sets no colour of its own: every colour is a lit role or a mix of lit roles', () => {
     const literal = [...everyPart, ...still].filter(([, v]) =>
       /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklch|color)\(|(?<![\w-])(?:black|white)(?![\w-])/i.test(

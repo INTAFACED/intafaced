@@ -13,11 +13,9 @@ test('gate files: the four things the brief names, plus the tools themselves', (
   assert.ok(touched('.github/workflows/new-one.yaml'));
   assert.ok(touched('.gitleaks.toml'));
   assert.ok(touched('tooling/scripts/gate-gh.mjs'));
-  assert.ok(touched('tooling/scripts/main-auto-revert.mjs'));
   assert.ok(touched('tooling/scripts/gate-files.mjs'));
   assert.ok(touched('docs/runbooks/journey-baseline.json'));
   assert.ok(touched('docs/roadmap/journeys.json'));
-  assert.ok(touched('tooling/coverage-law-index.json'));
   for (const f of ['Cargo.toml', 'clippy.toml', 'rust-toolchain.toml', '.cargo/config.toml', 'crates/svc-tax/build.rs'])
     assert.ok(touched(f), f);
   assert.ok(!touched('crates/svc-tax/Cargo.toml'));
