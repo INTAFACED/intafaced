@@ -354,8 +354,10 @@
   align-items: center;
 }
 /* One side of the ticket at a time: the kit's stack is a flex box, which draws a form the desk has hidden. */
-:root[data-product='desktop'] .xd form[data-testid='dk-form'][hidden] {
-  display: none;
+@media (min-width: 1024px) {
+  .pd form[data-testid='dk-form'][hidden] {
+    display: none;
+  }
 }
 /* The orders' two doors stand beside the tabs, so the row they took shows an order. */
 .summit-room .pd-panel[data-type='positions'] [data-testid='venue-bottom'] {
