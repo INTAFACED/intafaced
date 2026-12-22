@@ -540,6 +540,27 @@ describe('the look gate on planted pages', { concurrency: true }, () => {
     const busy = await run('<main><h1>Orders</h1><section aria-busy="true"></section></main>', undefined, 20_000);
     assert.deepEqual([busy.loaded, busy.row.findings, busy.row.notes], [true, {}, ['still loading after 1 s']]);
   });
+
+  test('loading: a loader gone for one look, as when a room forwards, is not a loaded room (#16605)', { skip }, async () => {
+    const { roomLoaded } = await import('./look-gate.mjs');
+    const { page, close } = await pageOf('<div class="room-loading" role="status">Opening room…</div>');
+    try {
+      await page.evaluate(() => {
+        const look = document.querySelector.bind(document);
+        let looks = 0;
+        document.querySelector = (selector) => {
+          if (selector.includes('.room-loading')) looks++;
+          if (looks === 5) document.body.innerHTML = '<main>The desk</main>';
+          return looks === 1 ? null : look(selector);
+        };
+      });
+      const row = { findings: {}, notes: [] };
+      assert.deepEqual([await roomLoaded(page, row, 20_000), row], [true, { findings: {}, notes: [] }]);
+      assert.equal(await page.locator('main').textContent(), 'The desk');
+    } finally {
+      await close();
+    }
+  });
 });
 
 test('the demo world draws the perp desk once, at /trade/futures, never at its old forwarded address', () => {

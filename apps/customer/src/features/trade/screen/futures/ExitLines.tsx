@@ -1,4 +1,5 @@
 import { useSummit } from '../summit/summit-context';
+import { useAppProduct } from '@intafaced/ui/product';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import { useContext, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -84,7 +85,7 @@ export function ExitLines({
   const openOrders = withAcceptedMoves(listed);
   const { hideBalances } = useDeskView();
   const summit = useSummit();
-  const tag = summit ? entry : undefined;
+  const tag = useAppProduct() === 'desktop' ? entry : undefined;
   const bar = useOpenBar(summit ? host : null);
   const roomWidth = useContainerQueryWidth(host?.element.parentElement ?? null, 'room');
   const pressBoxes = roomWidth === null || roomWidth <= TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX;
