@@ -1,5 +1,6 @@
 import { useVenueRead } from '../../venue/shared-read';
 import type { ApiClient } from '../../../../shared/api';
+import { displayAmount } from '../../../../shared/money';
 import type { Loadable, TickerRow } from '../../../../data';
 import {
   alertWays,
@@ -7,6 +8,7 @@ import {
   listAlertTriggers,
   readAlertQuota,
   type AlertCondition,
+  type AlertSource,
   type AlertTrigger,
   type OwnMarket,
   type OwnMarketsState,
@@ -101,6 +103,7 @@ export function ownMarkOf(read: Loadable<TickerRow>): OwnMark {
 }
 
 export type SentWay = 'email' | 'push' | 'sms';
+export type FiredPrice = { of: AlertSource | 'unnamed'; price: string };
 export type Firing = {
   key: string;
   alertId: string;
@@ -109,7 +112,7 @@ export type Firing = {
   watched: Watched;
   condition: AlertCondition;
   targetPrice: string;
-  markPrice: string | null;
+  firedPrice: FiredPrice | null;
   firedAt: string;
 };
 
@@ -130,6 +133,7 @@ export function firingsOf(
       key: `${one.alertId}:${one.seq ?? 1}`,
       note: notes.get(one.alertId) ?? null,
       sentBy: (one.deliveries ?? []).flatMap(({ channel, status }) => (channel === 'inapp' || status !== 'accepted' ? [] : [channel])),
+      firedPrice: { of: one.source ?? ('unnamed' as const), price: displayAmount(one.markPrice) },
       watched: isOwnMarketId(one.marketId) ? ownWatched(one.marketId, own) : ({ kind: 'venue', symbol: one.marketId } as const),
     })),
     ...alerts.flatMap((row) =>
@@ -143,7 +147,7 @@ export function firingsOf(
               watched: watchedBy(row, own),
               condition: conditionOf(row),
               targetPrice: row.targetPrice,
-              markPrice: null,
+              firedPrice: null,
               firedAt: row.firedAt,
             },
           ]

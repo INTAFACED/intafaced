@@ -1673,7 +1673,8 @@ button.lt-menu-item:focus-visible {
 
 /* Toast: a short confirmation at the top of the screen, under the top bar; an opaque raised panel, never glass. The
    region lets taps through where no toast is. A room whose head reaches lower than the top bar (the perp desk's bar of
-   parts on a phone) sets --toasts-start to where its head ends, so a toast never covers the keys under the top bar. */
+   parts on a phone) sets --toasts-start to where its head ends, so a toast never covers the keys under the top bar. A
+   part marked data-toasts-below (a chart's head) moves the toasts it would lie under to its foot (toast.tsx). */
 .lit-toasts {
   position: fixed;
   z-index: 60;
