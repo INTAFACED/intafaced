@@ -3,6 +3,7 @@ import { isRecord } from '@intafaced/contracts/guards';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import type { LadderDraft } from './ladder-plan';
 import type { LeverageDraft } from './MarginStep';
+import { isEntryKind, type EntryKind } from '../../venue/waiting-entry';
 
 const SIZE_UNITS = ['base', 'quote', 'share'] as const;
 export type SizeUnit = (typeof SIZE_UNITS)[number];
@@ -16,6 +17,8 @@ export interface ExitEntry {
 
 export interface TicketDraft {
   readonly type: 'limit' | 'market';
+  readonly entersOn: EntryKind | null;
+  readonly triggerPrice: string;
   readonly ladder: boolean;
   readonly ladderDraft: LadderDraft;
   readonly unit: SizeUnit | null;
@@ -49,6 +52,7 @@ export const NOTHING_ASKED = {
   risk: '',
   price: '',
   priceTyped: false,
+  triggerPrice: '',
   takeProfit: NO_EXIT,
   stopLoss: NO_EXIT,
   label: '',
@@ -57,6 +61,8 @@ export const NOTHING_ASKED = {
 export function blankDraft(type: 'limit' | 'market', marginAsset: string): TicketDraft {
   return {
     type,
+    entersOn: null,
+    triggerPrice: '',
     ladder: false,
     ladderDraft: { start: '', end: '', count: '' },
     unit: null,
@@ -116,11 +122,15 @@ const isUnit = (x: unknown): x is SizeUnit => SIZE_UNITS.some((unit) => unit ===
 const isExitUnit = (x: unknown): x is ExitUnit => EXIT_UNITS.some((unit) => unit === x);
 const isExit = (x: unknown): x is ExitEntry => isRecord(x) && isExitUnit(x.unit) && isText(x.text);
 
-function readable(raw: unknown): raw is TicketDraft {
+type KeptDraft = Omit<TicketDraft, 'entersOn' | 'triggerPrice'> & Partial<Pick<TicketDraft, 'entersOn' | 'triggerPrice'>>;
+
+function readable(raw: unknown): raw is KeptDraft {
   if (!isRecord(raw) || !isRecord(raw.ladderDraft) || !isRecord(raw.leverage)) return false;
   const { ladderDraft, leverage } = raw;
   return (
     (raw.type === 'limit' || raw.type === 'market') &&
+    (raw.entersOn == null || isEntryKind(raw.entersOn)) &&
+    (raw.triggerPrice === undefined || isText(raw.triggerPrice)) &&
     [raw.ladder, raw.fromRisk, raw.priceTyped, raw.adjustPrice, raw.reduceOnly].every((x) => typeof x === 'boolean') &&
     [raw.size, raw.value, raw.share, raw.risk, raw.price, raw.marginAsset, raw.label].every(isText) &&
     [ladderDraft.start, ladderDraft.end, ladderDraft.count].every(isText) &&
@@ -138,7 +148,8 @@ function readable(raw: unknown): raw is TicketDraft {
 export function readDraft(owner: string, market: string, store: Store | null = tabStore()): TicketDraft | null {
   const found = keptOf(owner, store).find(([at]) => at === market)?.[1];
   if (!readable(found)) return null;
-  return found.priceTyped && found.price !== '' ? found : { ...found, price: '', priceTyped: false };
+  const kept = { ...found, entersOn: found.entersOn ?? null, triggerPrice: found.triggerPrice ?? '' };
+  return kept.priceTyped && kept.price !== '' ? kept : { ...kept, price: '', priceTyped: false };
 }
 
 export function writeDraft(owner: string, market: string, draft: TicketDraft | null, store: Store | null = tabStore()): void {

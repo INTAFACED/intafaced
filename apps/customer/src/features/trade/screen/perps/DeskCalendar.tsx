@@ -7,6 +7,7 @@ import { useVenueRead } from '../../venue/shared-read';
 import type { VenueFill, VenueUp } from '../../venue-api';
 import { ReadProblem, useVenueApi, VENUE_POLL_MS } from '../../venue/VenueKit';
 import { displayAmount } from '../../../../shared/money';
+import { moneyAtStep } from '../../venue/own-step';
 import { useBalance, useDeskView } from '../futures/desk-view';
 import { onDesk, signedText } from '../futures/signed';
 import { dayResults, monthBy, monthFunding, monthStart, monthSum, utcMonth, weeksOf, type DayResult } from './day-results';
@@ -84,7 +85,7 @@ export function DayCalendar({
   const cell = (day: string) => {
     const one: DayResult = results.get(day) ?? { day, state: 'unknown' };
     const date = dayHeading(day);
-    const exact = one.state === 'result' ? `${shown(withSign(displayAmount(one.result, 2)))} ${asset}` : null;
+    const exact = one.state === 'result' ? `${shown(withSign(moneyAtStep(one.result)))} ${asset}` : null;
     const words = exact ?? (one.state === 'none' ? t('Day none') : one.state === 'unknown' ? t('Day unknown') : t('Day ahead'));
     const name = t('Day name', { date, words });
     return (

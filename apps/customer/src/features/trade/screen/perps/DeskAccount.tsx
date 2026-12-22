@@ -9,7 +9,7 @@ import { useAccountHistoryOf } from '../../venue/account-history';
 import { useVenueRead } from '../../venue/shared-read';
 import type { VenueUp } from '../../venue-api';
 import { ReadProblem, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
-import { displayAmount } from '../../../../shared/money';
+import { amountAtStep, moneyAtStep } from '../../venue/own-step';
 import { fmtPct } from '../../../../data';
 import { dec, decOrNull, ratio } from '../../../../data/decimal';
 import { savePreferences, usePreferences } from '../../../../shared/preferences';
@@ -164,7 +164,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
         <div key={row.name} className="overview-row">
           <span className="overview-label">{row.name}</span>
           <span className="overview-value lt-num">
-            {shown(displayAmount(row.value, 2))} {asset}
+            {shown(moneyAtStep(row.value))} {asset}
           </span>
         </div>
       ))}
@@ -175,7 +175,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
       <p className="account-balance lt-num">
         <span className="lt-sr">{t('Equity')} </span>
         <span data-testid="perps-account-equity">
-          {equity ? <Rolling text={`${shown(displayAmount(equity.equity, 2))} ${perpUnit(equity.asset)}`} /> : '—'}
+          {equity ? <Rolling text={`${shown(moneyAtStep(equity.equity))} ${perpUnit(equity.asset)}`} /> : '—'}
         </span>
       </p>
       {dayFailed ? (
@@ -237,9 +237,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
             points={points}
             keys={t('Value keys')}
             empty={t('Value empty')}
-            readout={(p) =>
-              t('Value point', { value: p.value === null ? '—' : shown(displayAmount(p.value, 2)), asset, time: timeText(p.at) })
-            }
+            readout={(p) => t('Value point', { value: p.value === null ? '—' : shown(moneyAtStep(p.value)), asset, time: timeText(p.at) })}
             marks={{ 'data-testid': 'perps-account-chart' }}
           />
         </div>
@@ -305,12 +303,12 @@ function dayChangeRatio(history: { pnl: PnlSeries; accountValue: PnlSeries } | n
 
 export function todayChange(pnl: PnlSeries | null): string | null {
   const change = dayPnl(pnl);
-  return change === null ? null : displayAmount(change);
+  return change === null ? null : amountAtStep(change, 'USDC');
 }
 
 export function rangeChange(pnl: PnlSeries | null): string | null {
   if (!pnl?.known || pnl.value.length < 2) return null;
-  return displayAmount(subtractDecimals(pnl.value[pnl.value.length - 1]!.value, pnl.value[0]!.value));
+  return amountAtStep(subtractDecimals(pnl.value[pnl.value.length - 1]!.value, pnl.value[0]!.value), 'USDC');
 }
 
 export function timeText(iso: string): string {

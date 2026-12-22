@@ -631,7 +631,10 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
       expect(works()).toBeTruthy();
     });
     const said = [...dialog()!.querySelectorAll('.finder-results [role="status"]')].map((line) => line.textContent);
-    expect(said).toEqual([expect.stringContaining('No results for "zq nothing 7"')]);
+    expect(said).toEqual([
+      expect.stringContaining('No results for "zq nothing 7"'),
+      'Help articles are hidden: no limit for the number of results is set.',
+    ]);
     expect([...dialog()!.querySelectorAll('.finder-results [role="option"]')].map((row) => row.getAttribute('aria-label'))).toEqual([
       'Open Help',
     ]);

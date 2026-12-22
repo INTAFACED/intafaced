@@ -7,6 +7,7 @@ import { BookLadder, Button, HIDDEN_MASK, StateBlock, TradeTape, moveFocusByArro
 import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { chartValue } from '../../../../shared/chart-value';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
+import { moneyAtCent, moneyAtStep, priceAtTick } from '../../venue/own-step';
 import { usePreferences } from '../../../../shared/preferences';
 import { useUnverified } from '../../venue/public-reads';
 import { readAhead, useFreshAsOf, useFreshStep, useVenueRead } from '../../venue/shared-read';
@@ -76,6 +77,7 @@ import { DeskChartAlerts } from './DeskChartAlerts';
 import { DeskGoToDate } from './DeskGoToDate';
 import { DeskBarReplay, useDeskReplay } from './DeskBarReplay';
 import { BASIS_UNPUBLISHED, useDeskPriceSource } from './desk-price-source';
+import { useChartPriceStep } from './chart-price-step';
 import { useSame, useSteady } from './perps-chart-steady';
 import { useLeftOut } from './small-chart';
 import { ChartFoot } from './PerpsChartFoot';
@@ -407,7 +409,8 @@ export function PerpsChart({
   else if (candles.failure) drawnBefore.current = false;
   const firstRead = chart === null && candles.failure === null;
   const latest = chart?.[chart.length - 1];
-  const latestText = latest ? priceFormat(market.tickSize, language).formatter(chartValue(latest.c)) : '';
+  const priceStep = useChartPriceStep(market, latest?.c ?? null, spot !== undefined && inSummit);
+  const latestText = latest ? priceFormat(priceStep, language).formatter(chartValue(latest.c)) : '';
   useLatestLabel(host, {
     price: latest?.c,
     text: look.mainName ? `${symbol} ${latestText}` : latestText,
@@ -549,7 +552,7 @@ export function PerpsChart({
                   colourToken={chartColourToken(look, accessibleColours)}
                   interval={chartInterval}
                   resetKey={`${chartKey}:${priceSource.basis}${replaying ? `:replay:${replay.run}` : ''}`}
-                  tickSize={market.tickSize}
+                  tickSize={priceStep}
                   orderLines={chartLines}
                   fills={NO_FILLS}
                   timeZone={zoneName(timeZone)}
@@ -615,7 +618,7 @@ export function PerpsChart({
                 </p>
               ) : null}
               <PriceScaleEdge host={host} />
-              {leftOut.tags ? null : <OffRangeLines host={host} lines={ownLines} countsDown={!replaying} />}
+              {leftOut.tags ? null : <OffRangeLines host={host} lines={ownLines} tick={priceStep} countsDown={!replaying} />}
               <AxisMarks host={host} on={leftOut.tags} last={latest?.c} countsDown={!replaying} />
               {inSummit ? <TagRoom host={host} lines={ownLines} showsRange={range !== null} /> : null}
               {replaying ? null : (
@@ -632,7 +635,7 @@ export function PerpsChart({
                 <ul className="sr-only" aria-label={t('Account lines')} data-testid="chart-account-lines">
                   {ownLines.map((line, n) => (
                     <li key={n} data-testid="chart-account-line" data-price={line.price} data-tone={line.tone ?? line.side}>
-                      {t('Account line', { title: line.title ?? '', price: displayAmount(line.price) })}
+                      {t('Account line', { title: line.title ?? '', price: priceAtTick(line.price, priceStep) })}
                     </li>
                   ))}
                 </ul>
@@ -1070,7 +1073,8 @@ function PnlHead({
   const day = dayPnl(history.data?.value.pnl ?? null);
   const quote = perpUnit(history.data?.value?.asset ?? market.quoteAsset);
   const masked = hideBalances || hidePnl;
-  const money = (v: string) => (masked ? HIDDEN_MASK : `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''), 2)} ${quote}`);
+  const money = (v: string, written: (bare: string) => string) =>
+    masked ? HIDDEN_MASK : `${v.startsWith('-') ? '−' : '+'}${written(v.replace(/^-/, ''))} ${quote}`;
   const direction = (v: string) => (masked ? undefined : v.startsWith('-') ? 'down' : /[1-9]/.test(v) ? 'up' : 'flat');
   const open = layers.position?.unrealisedPnl ?? null;
   return (
@@ -1079,7 +1083,7 @@ function PnlHead({
         <div>
           <dt>{t('Open P&L')}</dt>
           <dd className="lt-num lt-signed" data-direction={open ? direction(open) : undefined} data-testid="perps-book-open-pnl">
-            {open ? money(open) : '—'}
+            {open ? money(open, moneyAtCent) : '—'}
           </dd>
         </div>
         <div>
@@ -1089,7 +1093,15 @@ function PnlHead({
             data-direction={layers.position && day ? direction(day) : undefined}
             data-testid="perps-book-day-pnl"
           >
-            {!layers.position ? '—' : day ? money(day) : history.data ? t('Not published') : history.failure ? t('Not read') : '…'}
+            {!layers.position
+              ? '—'
+              : day
+                ? money(day, moneyAtStep)
+                : history.data
+                  ? t('Not published')
+                  : history.failure
+                    ? t('Not read')
+                    : '…'}
           </dd>
         </div>
       </dl>
