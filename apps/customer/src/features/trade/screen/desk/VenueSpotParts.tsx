@@ -14,12 +14,13 @@ import {
 } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { venueOrdersCopy } from '../../orders/venue-orders-copy';
-import { navigate } from '../../../../app/location';
 import { FrameHost, type ChartLayers, type DeskFrame, type DeskKeys, type DeskParts, type SpotChart } from '../futures/VenueFuturesDesk';
 import { RecentOrders } from '../futures/VenueBlotter';
 import { limitTimeInForce, useDeskView } from '../futures/desk-view';
 import { VenueCancelMany, VenueEditOrder } from './VenueOrderChanges';
 import { VenueDeadMan } from './VenueDeadMan';
+import { SpotStrip } from './SpotStrip';
+import { openDeskOn } from './ticket-handoff';
 import { VenueDeskTicker } from './VenueDeskTicker';
 import { VenueStatement } from './VenueStatement';
 import { spotVenueCopy } from './venue-copy';
@@ -202,12 +203,14 @@ function spotKeys({
 export function SpotDeskFrame({
   frame,
   orders,
+  shown: shownMarket,
   keys: ticketKeys,
   feeLine,
   timeZone,
   pending,
   account,
   chart,
+  stripTools,
   chartOrders,
   ticket,
   tables,
@@ -216,13 +219,15 @@ export function SpotDeskFrame({
 }: {
   frame: DeskFrame;
   orders: SpotOrders;
+  shown: VenueMarket;
   keys: SpotTicketKeys;
   feeLine: ReactNode;
   timeZone: ComponentProps<typeof VenueDeskTicker>['timeZone'];
   pending: ReactNode;
   account: ReactNode;
   chart: SpotChart;
-  chartOrders: (host: ChartOrderHost | null) => ReactNode;
+  stripTools: ReactNode;
+  chartOrders: (host: ChartOrderHost | null, on: VenueMarket) => ReactNode;
   ticket: ReactNode;
   tables: ReactNode;
   rules: ReactNode;
@@ -231,15 +236,20 @@ export function SpotDeskFrame({
   const { t } = spotVenueCopy.useCopy();
   const { status, market, markets, owner } = orders;
   const { keys, toTicket } = spotKeys(ticketKeys);
-  const goTo = (shown: VenueMarket) => navigate(`/trade/spot/${shown.symbol}`);
+  const spotMarkets = markets.filter((m) => m.kind === 'spot');
+  const ticker = <VenueDeskTicker market={market} timeZone={timeZone} />;
+  const elsewhere = (shown: VenueMarket): ChartLayers['toTicket'] => {
+    return (side, fill) => openDeskOn(shown, 'spot', { side, fill });
+  };
   const layers: ChartLayers = {
-    orders: chartOrders,
+    orders: (host) => chartOrders(host, market),
     lines: [],
     orderLines: [],
     owner,
     position: null,
     positionUnread: false,
     openOrders: orders.account.openOrders.data?.value.length ?? 0,
+    ticketSide: ticketKeys.side,
     toTicket,
     limitTif: limitTimeInForce(useDeskView().orders, market.timeInForce),
   };
@@ -247,10 +257,13 @@ export function SpotDeskFrame({
     kind: 'spot',
     status,
     market,
-    perps: markets.filter((m) => m.kind === 'spot'),
-    choose: (symbol) => navigate(`/trade/spot/${symbol}`),
+    perps: spotMarkets.map((one) => (one.symbol === shownMarket.symbol ? shownMarket : one)),
+    choose: (symbol) => openDeskOn({ kind: 'spot', symbol }, 'spot'),
     header: <VenueHeader status={status} title={t('Spot on venue', { symbol: market.symbol })} feeLine={feeLine} />,
-    ticker: <VenueDeskTicker market={market} timeZone={timeZone} />,
+    ticker,
+    strip: ({ layer, choose }) => (
+      <SpotStrip market={market} markets={spotMarkets} choose={choose} layer={layer} facts={ticker} tools={stripTools} />
+    ),
     alerts: (
       <>
         <ActionLimitWarning venueName={status.venue.displayName} />
@@ -267,8 +280,9 @@ export function SpotDeskFrame({
       </div>
     ),
     spotChart: chart,
-    layersFor: (shown) => (shown.symbol === market.symbol ? layers : { ...layers, orders: undefined, toTicket: () => goTo(shown) }),
-    toTicketOn: (shown) => (shown.symbol === market.symbol ? toTicket : () => goTo(shown)),
+    layersFor: (shown) =>
+      shown.symbol === market.symbol ? layers : { ...layers, orders: (host) => chartOrders(host, shown), toTicket: elsewhere(shown) },
+    toTicketOn: (shown) => (shown.symbol === market.symbol ? toTicket : elsewhere(shown)),
     ticket,
     nextStep: null,
     openTicket: ticketKeys.openTicket,
