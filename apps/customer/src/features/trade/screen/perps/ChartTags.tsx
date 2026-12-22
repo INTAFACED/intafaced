@@ -37,7 +37,7 @@ import type { ChartTier } from './chart-air';
 import { countOf, orderTagId, tagsOf, type ChartTag } from './chart-tags';
 import { chartTagsCopy } from './chart-tags-copy';
 import { CrosshairQuote } from './CrosshairQuote';
-import { createTagLayer, type LayerPart, type TagLayer } from './tag-layer';
+import { AWAY, createTagLayer, type LayerPart, type TagLayer } from './tag-layer';
 import type { SceneItem } from './tag-scene';
 import './chart-tags.css';
 
@@ -367,11 +367,11 @@ function Last({ layer, text, name }: { layer: TagLayer; text: string; name: stri
   const named = useHeld(layer, 'name');
   return (
     <>
-      <span ref={last} hidden className="chart-last" data-testid="chart-last-price" aria-hidden="true">
+      <span ref={last} style={AWAY} className="chart-last" data-testid="chart-last-price" aria-hidden="true">
         {text}
       </span>
       {name ? (
-        <span ref={named} hidden className="chart-last-name" aria-hidden="true">
+        <span ref={named} style={AWAY} className="chart-last-name" aria-hidden="true">
           <span>{name}</span>
         </span>
       ) : null}
@@ -386,7 +386,7 @@ function Clock({ layer, clock: { openMs, stepMs, offsetMs } }: { layer: TagLayer
   return (
     <span
       ref={hold}
-      hidden
+      style={AWAY}
       role="timer"
       aria-label={t('Candle closes in', { time })}
       className="chart-last-clock"
