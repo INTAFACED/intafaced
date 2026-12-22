@@ -14,28 +14,16 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 7
       matrix:
         include:
-          - { pr: 16624, k: rust, g: 'L01,L02' }
-          - { pr: 16624, k: rust, g: 'L03,L04' }
-          - { pr: 16624, k: rust, g: 'L05,L06' }
-          - { pr: 16624, k: rust, g: 'L07,L08' }
-          - { pr: 16624, k: rust, g: 'L09,L10' }
-          - { pr: 16609, k: ts, g: replay }
-          - { pr: 16609, k: ts, g: 'T29,T30,T31,T32,T33,T34,T35,T36' }
-          - { pr: 16609, k: rust, g: 'E01,E02,E03,E04,E05,E06,E07,E08,E09,E10' }
-          - { pr: 16609, k: ts, g: 'T02,T03,T04,T05,T06' }
-          - { pr: 16609, k: ts, g: 'T07,T08,T09,T10,T11' }
-          - { pr: 16609, k: ts, g: 'T12,T14,T15,T16,T17' }
-          - { pr: 16609, k: ts, g: 'T18,T20,T21,T22' }
-          - { pr: 16609, k: ts, g: 'T23,T24,T25,T27' }
-          - { pr: 16607, k: rust, g: 'B01,B02,B03,B04,B05,B06' }
-          - { pr: 16607, k: rust, g: 'B07,B08,B09,B10,B11,B12' }
-          - { pr: 16607, k: rust, g: 'B13,B14,B15,B16,B17,B18' }
-          - { pr: 16607, k: rust, g: 'B19,B20,B21,B22,B23,B24' }
-          - { pr: 16607, k: rust, g: 'B25,B26,B27,B28,B29,B30' }
-          - { pr: 16607, k: rust, g: 'B31,B32,B33,B34,B35,B36' }
+          - { pr: 16662, k: rust, g: 'A01,A02' }
+          - { pr: 16662, k: rust, g: 'A03,A04' }
+          - { pr: 16662, k: rust, g: 'A05,A06' }
+          - { pr: 16662, k: rust, g: 'A07,A08' }
+          - { pr: 16662, k: rust, g: 'A09,A10' }
+          - { pr: 16662, k: rust, g: 'A11,A12' }
+          - { pr: 16662, k: rust, g: 'A13,A14' }
     services:
       postgres:
         image: postgres:16-alpine
@@ -93,7 +81,7 @@ jobs:
           rustup toolchain install
           psql postgres://intafaced:intafaced@localhost:5432/intafaced -c 'CREATE DATABASE intafaced_test'
           bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
-          python3 checker/run.py "$G"
+          python3 checker/run_api.py "$G"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.g == 'replay' && !cancelled()
         with:
