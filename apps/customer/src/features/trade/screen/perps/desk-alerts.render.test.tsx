@@ -285,7 +285,7 @@ describe('the perp desk alerts panel', () => {
       ['ETH/USDC on INTAFACED', 'At or above 90', 'Its price can’t be read, so this can’t fire now.'],
       ['Market no longer listed', 'At or above 7', null],
     ]);
-    act(() => byLabel('Edit the alert on BTC/USDC on INTAFACED at 6500')!.click());
+    act(() => byLabel('Edit the alert on BTC/USDC on INTAFACED at 6,500')!.click());
     await settle();
     expect(field('Market').value).toBe('BTC/USDC on INTAFACED');
     act(() => byText('Mark: 6,000.15')!.click());

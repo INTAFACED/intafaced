@@ -487,7 +487,8 @@
     min-inline-size: var(--pd-touch);
     min-block-size: var(--pd-touch);
   }
-  .pda-form :is(.lt-field, .lit-field-control) > :is(select, input, [data-part='box']) {
+  .pda-form .lt-field > :is(select, [data-part='box']),
+  .pda-form .pda-typed > input {
     min-block-size: var(--pd-touch);
     block-size: var(--pd-touch);
   }

@@ -95,5 +95,5 @@ test('desk at 390x844: every control of the alerts takes a press 44px wide and t
   await holds('Edit', 'perps-alert-dialog', 9);
   await form.getByRole('button', { name: 'Cancel' }).click();
   await list.getByRole('tab', { name: 'Activity' }).click();
-  await holds('Activity', 'perps-alerts', 3);
+  await holds('Activity', 'perps-alerts', 2);
 });

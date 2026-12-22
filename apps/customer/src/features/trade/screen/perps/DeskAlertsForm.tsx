@@ -239,7 +239,7 @@ export function AlertDialog({
         }}
       >
         {stored ? (
-          <Field label={t('Market')} value={symbol} readOnly />
+          <Field label={t('Market')} className="pda-typed" value={symbol} readOnly />
         ) : (
           <Popover open={searching} onOpenChange={setSearching}>
             <div className="pda-market">
@@ -360,6 +360,7 @@ export function AlertDialog({
         {offer.noteLength !== null || now.note !== '' ? (
           <Field
             label={t('Note')}
+            className="pda-typed"
             autoComplete="off"
             placeholder={t('Note place')}
             maxLength={offer.noteLength ?? undefined}
