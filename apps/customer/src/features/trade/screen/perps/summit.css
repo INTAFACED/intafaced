@@ -189,10 +189,13 @@
     width: 100%;
     height: 100%;
   }
-  /* Clipped, not hidden: a row brought into view scrolls its own list and never pushes the panel's head out of the top. */
   & .pd-panel {
-    overflow: clip;
     border-radius: var(--lit-radius-control);
+  }
+  /* Clipped, not hidden: a row brought into view scrolls its own list and never pushes the panel's head out of the top. A spot
+     chart with its DOM open is the one panel that scrolls whole. */
+  & .pd-panel:not(:has(> .pdc-below)) {
+    overflow: clip;
   }
 }
 .pd-room .sm-plan-choices {

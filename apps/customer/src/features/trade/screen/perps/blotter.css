@@ -1061,21 +1061,20 @@
   block-size: 2.125rem;
   padding-block: 0;
 }
-/* Recent orders: a heading starts where its rows do, the last figure keeps the panel's inset, and a resting order's Edit and
-   Cancel are pinned at the end of the row the pointer or the keyboard is on, however far the figures are scrolled. */
+/* Recent orders: a heading starts where its rows do, and a resting order's Edit and Cancel lie over the end of their row,
+   the figure under them fading out instead of being cut. */
 .pd[data-summit-surface] .pd-blotter[data-testid='perps-recent-orders'] {
   & .lt-table thead .lt-sort {
     padding-inline: 0;
   }
   & .lt-table tbody td[data-cell='actions'] {
-    position: sticky;
-    inset-inline-end: 0;
-    padding-inline: 0.4375rem 0.75rem;
-    background: var(--lit-solid-bg);
-  }
-  @media (hover: hover) {
-    & .lt-table tbody tr:not(:hover, :focus-within) > td[data-cell='actions'] {
-      opacity: 0;
+    padding-inline: 0;
+    & > bdi {
+      display: flex;
+      align-items: center;
+      min-block-size: 2.125rem;
+      padding-inline: 1.5rem 0.75rem;
+      background: linear-gradient(to right, transparent, var(--lit-solid-bg-raised) 1.25rem);
     }
   }
 }
