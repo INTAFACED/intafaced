@@ -309,5 +309,8 @@
     .wy-markets :is(th, td) {
       padding-inline: var(--app-sp-4);
     }
+    .wy-markets td.wy-spark {
+      inline-size: 24%;
+    }
   }
 }

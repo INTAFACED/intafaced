@@ -12,6 +12,7 @@ import {
   venueSpotMarkets,
   type MarketRow,
 } from '../../../../data';
+import { UNKNOWN } from '../../../../data/format';
 import { TradingHoldReason } from '../../../account';
 import { useSession } from '../../../session';
 import { createToolApi } from '../../tool-api';
@@ -729,7 +730,7 @@ function ConvertCard({
                         label={t('You get')}
                         name={t('To')}
                         value={quote ? num.coin(quote.outAmount) : guess !== null ? num.coin(guess) : ''}
-                        placeholder="0"
+                        placeholder={UNKNOWN}
                         readOnly
                       />
                     </div>
