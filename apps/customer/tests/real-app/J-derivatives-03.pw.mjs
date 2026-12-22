@@ -106,7 +106,7 @@ async function until(read, ok, what, ms = 20_000) {
 const row = (page) => page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"]`);
 
 /** The ticket filled for a market long of `size` ETH and Review pressed; the open signed, and the venue's fill awaited. */
-async function openLong(page, size, extra = async () => {}) {
+async function openLong(page, size, extra = async () => {}, confirm = 'Open long') {
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
   await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
@@ -123,7 +123,7 @@ async function openLong(page, size, extra = async () => {}) {
     await continueInWallet(page);
     await expect(approval).toHaveText(/Signed, up to/, { timeout: 15_000 });
   }
-  await sheet.getByRole('button', { name: 'Open long' }).click();
+  await sheet.getByRole('button', { name: confirm, exact: true }).click();
   await continueInWallet(page);
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
   return sheet;
@@ -305,7 +305,7 @@ test(`${J} #4 attaches a take profit and a stop loss to an entry order: the entr
   await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
   const sheet = page.getByTestId('venue-review');
   await expect(sheet).toBeVisible();
-  await sheet.getByRole('button', { name: 'Open long', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Add to long', exact: true }).click();
   await continueInWallet(page);
   // The entry opens on the venue, resting: nothing has filled, the position is as it was.
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Open on the venue.', { timeout: 15_000 });
@@ -689,10 +689,11 @@ test(`${J} #8 uses reduce-only and a linked take profit and stop loss: reduce-on
   expect(before, 'the long #7 left open').toMatchObject({ side: 'long' });
   // A linked pair on part of the position: an entry of 0.5 with a take profit and a stop loss attached to it.
   const earlier = new Set((await openOrders(owner)).map((o) => o.venueOrderId));
-  const sheet = await openLong(page, '0.5', async (ticket) => {
+  const exits = async (ticket) => {
     await ticket.getByRole('textbox', { name: 'Take profit (optional)' }).fill('3100');
     await ticket.getByRole('textbox', { name: 'Stop loss (optional)' }).fill('2950');
-  });
+  };
+  const sheet = await openLong(page, '0.5', exits, 'Add to long');
   await continueInWallet(page);
   await continueInWallet(page);
   await expect(sheet.getByTestId('venue-attached')).toHaveText('Take profit and stop loss set on the 0.5 this order filled', {
@@ -737,7 +738,7 @@ test(`${J} #8 uses reduce-only and a linked take profit and stop loss: reduce-on
   // Reduce-only closes what is open: a reduce-only short of the rest fills and the position is gone.
   await setMark(MARK);
   const ticket = page.getByTestId('venue-ticket');
-  const reduce = async (size) => {
+  const reduce = async (size, confirm) => {
     await ticket.getByRole('button', { name: 'Short', exact: true }).click();
     await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
     await ticket.getByRole('option', { name: 'Market', exact: true }).click();
@@ -749,17 +750,17 @@ test(`${J} #8 uses reduce-only and a linked take profit and stop loss: reduce-on
     await ticket.getByRole('checkbox', { name: 'Reduce-only' }).check();
     await ticket.getByRole('button', { name: 'Review short' }).click();
     const review = page.getByTestId('venue-review');
-    await review.getByRole('button', { name: 'Open short' }).click();
+    await review.getByRole('button', { name: confirm, exact: true }).click();
     await continueInWallet(page);
     return review;
   };
-  const closed = await reduce(fromUnits(toUnits(left.size)));
+  const closed = await reduce(fromUnits(toUnits(left.size)), 'Close long');
   await expect(closed.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
   expect(await positionOf(owner)).toBeNull();
   await closed.getByRole('button', { name: 'Back', exact: true }).click();
 
   // Reduce-only with no position to reduce: the venue refuses it, naming why, and nothing opens.
-  const refused = await reduce('0.5');
+  const refused = await reduce('0.5', 'Sell');
   await expect(refused.getByTestId('venue-outcome').first()).toContainText('reduce-only order would open or grow a position', {
     timeout: 15_000,
   });
