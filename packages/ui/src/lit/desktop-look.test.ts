@@ -7,8 +7,7 @@ const { root: dark, type } = products.desktop;
 const light = { ...dark, ...litLight };
 const surfaces = ['page', 'solid-bg', 'solid-bg-raised', 'solid-bg-sunken'] as const;
 
-/** What a person without red (protan) or green (deutan) cones sees: Machado et al. 2009, in linear light. */
-const seenBy = {
+const machado2009 = {
   deutan: [0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.01182, 0.04294, 0.968881],
   protan: [0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998],
 };
@@ -48,7 +47,7 @@ describe('the desktop look (project-state decision PR #5070)', () => {
 
   // Catches: gain and loss a red-green colour-blind person can't tell apart. The first desktop pair measured 9.3.
   it.each(['deutan', 'protan'] as const)('keeps gain apart from loss for a %s reader', (kind) => {
-    expect(deltaE2000(seen(dark.up, seenBy[kind]), seen(dark.down, seenBy[kind]))).toBeGreaterThanOrEqual(12);
+    expect(deltaE2000(seen(dark.up, machado2009[kind]), seen(dark.down, machado2009[kind]))).toBeGreaterThanOrEqual(12);
   });
 
   // Catches: words, links, gains and losses too faint to read on one of the panes.

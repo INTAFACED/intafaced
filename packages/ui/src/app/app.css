@@ -811,7 +811,7 @@
     color-mix(in srgb, var(--app-glow) 62%, transparent),
     transparent
   ); /* matte black titanium */
-  --app-canvas-header: linear-gradient(92deg, var(--app-key-wash), transparent 48%), var(--app-panel); /* stationary header */
+  --app-canvas-header: linear-gradient(92deg, var(--app-portfolio-mark), transparent 48%), var(--app-panel); /* stationary header */
   --app-foil: var(--app-text-1); /* engraved lettering */
   --app-foil-alt: var(--app-text-2); /* fine engraving */
   --app-frost: blur(18px) saturate(75%); /* thin glass */
@@ -910,8 +910,9 @@
   --app-e2: var(--app-raised); /* depth 2: keys, chips, the chosen tab */
   --app-e3: var(--app-raised); /* depth 3: sheets, menus, the tab bar */
   --app-e1-depth: none; /* a panel */
-  --app-chosen-row: inset 2px 0 var(--app-key); /* the chosen row, marked at its start */
-  --app-chosen-tab: inset 0 -2px var(--app-key); /* the chosen tab, underlined */
+  --app-first-part: #6a97f0; /* the first part of a bar */
+  --app-chosen-row: inset 2px 0 var(--app-portfolio-accent); /* the chosen row, marked at its start */
+  --app-chosen-tab: inset 0 -2px var(--app-portfolio-accent); /* the chosen tab, underlined */
   --app-warned: inset 2px 0 var(--app-warn); /* a pane that carries a warning */
   --app-e2-depth: inset 0 1px 0 var(--app-rim-hi), 0 1px 2px var(--app-shade); /* a key or disc: its top edge only */
   --app-e3-depth:

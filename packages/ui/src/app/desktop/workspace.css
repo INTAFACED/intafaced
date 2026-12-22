@@ -272,7 +272,7 @@
   text-decoration: none;
 }
 .ws-pairs dt a:hover {
-  color: var(--app-key);
+  color: var(--app-text-1);
 }
 .ws-pairs dd {
   margin: 0;
@@ -351,7 +351,7 @@
   min-inline-size: 2px;
 }
 .ws-shares i {
-  background: var(--lit-link-1);
+  background: var(--app-first-part);
 }
 .ws-shares i[data-part='1'] {
   background: var(--lit-link-3);
