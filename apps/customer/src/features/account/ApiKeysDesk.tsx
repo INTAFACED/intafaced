@@ -321,6 +321,7 @@ export function ApiKeysDesk({
             {ready && (
               <div id="api-keys-cap-reason" role="status" className="ak-cap">
                 {ready.cap.limit !== null && <p>{t('capUsed', { live: ready.cap.live, limit: ready.cap.limit })}</p>}
+                {capped === 'capFull' && ' '}
                 {capped && (
                   <p>
                     <b>{t(capped)}</b>
