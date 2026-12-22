@@ -405,11 +405,12 @@ export async function throughHeldReads<T>(call: () => Promise<ApiResult<T>>, wai
 }
 
 type Refused = Extract<ApiResult<never>, { ok: false }>;
-const refusedBy = new WeakMap<ApiClient, { readonly answers: Map<string, Refused>; status: string | null }>();
+const refusedBy = new WeakMap<ApiClient, { readonly answers: Map<string, { answer: Refused; at: number }>; status: string | null }>();
+const ASKED_AGAIN_AFTER_MS = 5 * 60_000;
 const VARIES_WITHIN_AN_OFFER: ReadonlySet<string> = new Set(['leverageBps', 'since']);
 
 function refusedOf(api: ApiClient) {
-  const kept = refusedBy.get(api) ?? { answers: new Map<string, Refused>(), status: null };
+  const kept = refusedBy.get(api) ?? { answers: new Map<string, { answer: Refused; at: number }>(), status: null };
   refusedBy.set(api, kept);
   return kept;
 }
@@ -440,9 +441,9 @@ export function venueApi(api: ApiClient) {
   ): Promise<ApiResult<T>> => {
     const offer = offerOf(path, query);
     const known = refused.answers.get(offer);
-    if (known) return known;
+    if (known && Date.now() - known.at < ASKED_AGAIN_AFTER_MS) return known.answer;
     const answer = await api.rest(`/venue${path}`, schema, { query, signal });
-    if (!answer.ok && isNotOffered(answer)) refused.answers.set(offer, answer);
+    if (!answer.ok && isNotOffered(answer)) refused.answers.set(offer, { answer, at: Date.now() });
     return answer;
   };
   const status = async (signal?: AbortSignal): Promise<ApiResult<VenueStatus>> => {
