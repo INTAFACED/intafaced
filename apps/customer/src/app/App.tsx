@@ -27,6 +27,7 @@ import { inExchangeFrame, rememberShellRoute } from '../features/protocol/shell-
 import { teamConsoleHref } from './team-console-href';
 import { SessionRetryPanel, SignInPanel } from './SignInPanel';
 import { askForBank } from './ask-for-bank';
+import { ARRIVAL_PATHS } from './desk-paths';
 import { DESK_PATH, openWayIn, useWayIn, useWayInVisits } from './way-in';
 import { publicAuthContext } from '../features/public/auth-context';
 import { matchMoreRoute } from '../features/more/more-room-routes';
@@ -168,7 +169,7 @@ export function App() {
     if (link?.isConnected && document.activeElement === document.body) link.focus({ preventScroll: true });
   });
   const visits = useWayInVisits();
-  const arrival = path === '/' || path === '/register';
+  const arrival = ARRIVAL_PATHS.has(path);
   const sessionKnown = !restoring && !restoreFailed;
   useWhenSet(path === '/register' && sessionKnown && !session ? search : null, (query) => {
     const { invite, hasReturn, destination } = publicAuthContext(path, query);
@@ -236,7 +237,7 @@ export function App() {
   const guestSupport = (path === '/support/new' || path === '/support/chat') && !session && !restoreFailed;
   const guestRequest = guestSupport && !desktop;
   const willRender = !needsSession || Boolean(session) || restoring;
-  useWhenSet(room && willRender ? path : null, () => {
+  useWhenSet(room && willRender && !arrival ? path : null, () => {
     if (!room) return;
     const quiet = (load: () => Promise<unknown>) => void load().catch(() => undefined);
     if (room.screen) preloadScreen(room.screen);
