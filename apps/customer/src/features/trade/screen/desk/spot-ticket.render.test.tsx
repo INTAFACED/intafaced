@@ -200,6 +200,7 @@ const type = (id: string, text: string) =>
     input(id).dispatchEvent(new Event('input', { bubbles: true }));
   });
 const go = () => host.querySelector<HTMLButtonElement>('[data-lit-order-side]')!;
+const goIsOff = () => go().disabled || go().getAttribute('aria-disabled') === 'true';
 const review = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
 const previewed = () => preview.mock.calls.at(-1)?.[1] as { side: string; type: string; price: string; amount: string };
 
@@ -215,6 +216,19 @@ describe('the spot ticket on the desk', () => {
     await press(button('Sell', host.querySelector('[data-lit-part="sides"]')!));
     expect(host.querySelectorAll('form')).toHaveLength(1);
     expect(go().textContent).toBe('Sell PURR');
+  });
+
+  // Catches: a dead Buy key, or a press that says nothing when no size is typed yet.
+  it('Buy takes a press with no size: it asks for one beside the box, puts the cursor there and opens nothing', async () => {
+    await show();
+    expect([go().textContent, go().disabled, goIsOff()]).toEqual(['Buy PURR', false, true]);
+    await press(go());
+    const asks = host.querySelector('[data-testid="spot-ticket-needs-amount"]')!;
+    expect(asks.textContent).toBe('Enter an amount.');
+    expect(document.activeElement).toBe(input('perps-ticket-size'));
+    expect([review(), preview.mock.calls.length, run.mock.calls.length]).toEqual([null, 0, 0]);
+    await type('perps-ticket-size', '3');
+    expect(host.querySelector('[data-testid="spot-ticket-needs-amount"]')).toBeNull();
   });
 
   // Catches: a share of the dollars used to size a sell, or of the coins to size a buy; both are plain decimals.
@@ -248,7 +262,7 @@ describe('the spot ticket on the desk', () => {
     await type('perps-ticket-size', '3');
     await type('venue-ticket-take_profit', '6');
     await type('venue-ticket-stop_loss', '4');
-    await vi.waitFor(() => expect(go().disabled).toBe(false));
+    await vi.waitFor(() => expect(goIsOff()).toBe(false));
     await press(go());
     await vi.waitFor(() => expect(review()).not.toBeNull());
     const exits = review()!.querySelector('[data-testid="venue-review-exits"]')!;
@@ -279,10 +293,10 @@ describe('the spot ticket on the desk', () => {
   it('a stop loss that cannot be placed is said, and holds the Buy key', async () => {
     await show();
     await type('perps-ticket-size', '3');
-    await vi.waitFor(() => expect(go().disabled).toBe(false));
+    await vi.waitFor(() => expect(goIsOff()).toBe(false));
     await type('venue-ticket-stop_loss', '4');
     expect(host.querySelector('[data-testid="spot-exit-problem-stop_loss"]')?.getAttribute('data-why')).toBe('needs_take_profit');
-    expect(go().disabled).toBe(true);
+    expect(goIsOff()).toBe(true);
     await act(async () => handles.buy.current!.key('limit', '5', null));
     expect(review()).toBeNull();
   });
