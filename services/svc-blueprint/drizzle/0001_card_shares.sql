@@ -115,19 +115,19 @@ ALTER TABLE ONLY blueprint.match_runs
 ALTER TABLE ONLY blueprint.mentor_matches
     ADD CONSTRAINT mentor_matches_pkey PRIMARY KEY (id);
 
-CREATE INDEX blueprints_mentor_idx ON blueprint.blueprints USING btree (mentor_available);
-
 CREATE UNIQUE INDEX blueprints_user_idx ON blueprint.blueprints USING btree (user_id);
+
+CREATE INDEX blueprints_mentor_idx ON blueprint.blueprints USING btree (mentor_available);
 
 CREATE INDEX card_opens_viewer_idx ON blueprint.card_opens USING btree (viewer_user_id);
 
-CREATE INDEX card_shares_owner_idx ON blueprint.card_shares USING btree (owner_user_id, created_at DESC);
-
 CREATE UNIQUE INDEX card_shares_owner_size_active_idx ON blueprint.card_shares USING btree (owner_user_id, size) WHERE (revoked_at IS NULL);
 
-CREATE INDEX crew_members_crew_idx ON blueprint.crew_members USING btree (crew_id);
+CREATE INDEX card_shares_owner_idx ON blueprint.card_shares USING btree (owner_user_id, created_at DESC);
 
 CREATE UNIQUE INDEX crew_members_user_idx ON blueprint.crew_members USING btree (user_id);
+
+CREATE INDEX crew_members_crew_idx ON blueprint.crew_members USING btree (crew_id);
 
 CREATE UNIQUE INDEX crews_name_season_idx ON blueprint.crews USING btree (name, season);
 
@@ -135,17 +135,17 @@ CREATE INDEX crews_season_idx ON blueprint.crews USING btree (season);
 
 CREATE INDEX match_runs_user_idx ON blueprint.match_runs USING btree (user_id, ts);
 
-CREATE INDEX mentor_matches_mentor_idx ON blueprint.mentor_matches USING btree (mentor_id);
-
 CREATE UNIQUE INDEX mentor_matches_pair_idx ON blueprint.mentor_matches USING btree (student_id, mentor_id);
 
 CREATE INDEX mentor_matches_student_idx ON blueprint.mentor_matches USING btree (student_id, status);
 
-ALTER TABLE ONLY blueprint.card_opens
-    ADD CONSTRAINT card_opens_share_id_fkey FOREIGN KEY (share_id) REFERENCES blueprint.card_shares(id) ON DELETE CASCADE;
+CREATE INDEX mentor_matches_mentor_idx ON blueprint.mentor_matches USING btree (mentor_id);
 
 ALTER TABLE ONLY blueprint.crew_members
     ADD CONSTRAINT crew_members_crew_id_fkey FOREIGN KEY (crew_id) REFERENCES blueprint.crews(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY blueprint.match_runs
     ADD CONSTRAINT match_runs_placed_crew_id_fkey FOREIGN KEY (placed_crew_id) REFERENCES blueprint.crews(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY blueprint.card_opens
+    ADD CONSTRAINT card_opens_share_id_fkey FOREIGN KEY (share_id) REFERENCES blueprint.card_shares(id) ON DELETE CASCADE;

@@ -777,22 +777,22 @@ ALTER TABLE ONLY quant.library_dispute_resolutions
     ADD CONSTRAINT library_dispute_resolutions_pkey PRIMARY KEY (dispute_id);
 
 ALTER TABLE ONLY quant.library_disputes
-    ADD CONSTRAINT library_disputes_listing_id_seq_key UNIQUE (listing_id, seq);
-
-ALTER TABLE ONLY quant.library_disputes
     ADD CONSTRAINT library_disputes_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY quant.library_disputes
     ADD CONSTRAINT library_disputes_row_id_key UNIQUE (row_id);
 
-ALTER TABLE ONLY quant.library_listings
-    ADD CONSTRAINT library_listings_owner_id_write_key_key UNIQUE (owner_id, write_key);
+ALTER TABLE ONLY quant.library_disputes
+    ADD CONSTRAINT library_disputes_listing_id_seq_key UNIQUE (listing_id, seq);
 
 ALTER TABLE ONLY quant.library_listings
     ADD CONSTRAINT library_listings_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY quant.library_listings
     ADD CONSTRAINT library_listings_seq_key UNIQUE (seq);
+
+ALTER TABLE ONLY quant.library_listings
+    ADD CONSTRAINT library_listings_owner_id_write_key_key UNIQUE (owner_id, write_key);
 
 ALTER TABLE ONLY quant.library_moderation
     ADD CONSTRAINT library_moderation_pkey PRIMARY KEY (listing_id, seq);
@@ -837,10 +837,10 @@ ALTER TABLE ONLY quant.strategies
     ADD CONSTRAINT strategies_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY quant.strategy_alerts
-    ADD CONSTRAINT strategy_alerts_account_id_write_key_key UNIQUE (account_id, write_key);
+    ADD CONSTRAINT strategy_alerts_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY quant.strategy_alerts
-    ADD CONSTRAINT strategy_alerts_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT strategy_alerts_account_id_write_key_key UNIQUE (account_id, write_key);
 
 ALTER TABLE ONLY quant.strategy_approvals
     ADD CONSTRAINT strategy_approvals_pkey PRIMARY KEY (id);
@@ -867,10 +867,10 @@ ALTER TABLE ONLY quant.strategy_versions
     ADD CONSTRAINT strategy_versions_pkey PRIMARY KEY (strategy_id, version);
 
 ALTER TABLE ONLY quant.support_grants
-    ADD CONSTRAINT support_grants_owner_id_write_key_key UNIQUE (owner_id, write_key);
+    ADD CONSTRAINT support_grants_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY quant.support_grants
-    ADD CONSTRAINT support_grants_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT support_grants_owner_id_write_key_key UNIQUE (owner_id, write_key);
 
 ALTER TABLE ONLY quant.support_reads
     ADD CONSTRAINT support_reads_pkey PRIMARY KEY (id);
@@ -904,13 +904,13 @@ CREATE UNIQUE INDEX result_shares_hash_idx ON quant.result_shares USING btree (t
 
 CREATE UNIQUE INDEX result_shares_one_active_idx ON quant.result_shares USING btree (account_id, run_id) WHERE (revoked_at IS NULL);
 
-CREATE INDEX runs_open_idx ON quant.runs USING btree (user_id) WHERE (finished_at IS NULL);
-
-CREATE UNIQUE INDEX runs_scope_key_idx ON quant.runs USING btree (scope_key, idempotency_key) WHERE (outcome_code IS DISTINCT FROM 'interrupted'::text);
-
 CREATE INDEX runs_started_idx ON quant.runs USING btree (started_at, id);
 
 CREATE INDEX runs_user_finished_idx ON quant.runs USING btree (user_id, finished_at);
+
+CREATE UNIQUE INDEX runs_scope_key_idx ON quant.runs USING btree (scope_key, idempotency_key) WHERE (outcome_code IS DISTINCT FROM 'interrupted'::text);
+
+CREATE INDEX runs_open_idx ON quant.runs USING btree (user_id) WHERE (finished_at IS NULL);
 
 CREATE INDEX share_reads_bucket_idx ON quant.share_reads USING btree (bucket, read_at);
 
@@ -968,8 +968,8 @@ CREATE TRIGGER template_listing_append_only BEFORE DELETE OR UPDATE ON quant.tem
 
 CREATE TRIGGER templates_append_only BEFORE DELETE OR UPDATE ON quant.templates FOR EACH ROW EXECUTE FUNCTION quant.reject_template_rewrite();
 
-ALTER TABLE ONLY quant.alert_fills
-    ADD CONSTRAINT alert_fills_alert_id_fkey FOREIGN KEY (alert_id) REFERENCES quant.strategy_alerts(id);
+ALTER TABLE ONLY quant.strategy_versions
+    ADD CONSTRAINT strategy_versions_strategy_id_fkey FOREIGN KEY (strategy_id) REFERENCES quant.strategies(id);
 
 ALTER TABLE ONLY quant.claims
     ADD CONSTRAINT claims_run_id_fkey FOREIGN KEY (run_id) REFERENCES quant.runs(id);
@@ -977,41 +977,20 @@ ALTER TABLE ONLY quant.claims
 ALTER TABLE ONLY quant.disclosure_acceptances
     ADD CONSTRAINT disclosure_acceptances_disclosure_version_fkey FOREIGN KEY (disclosure_version) REFERENCES quant.disclosure_versions(version);
 
-ALTER TABLE ONLY quant.library_access
-    ADD CONSTRAINT library_access_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES quant.library_listings(id);
-
-ALTER TABLE ONLY quant.library_clones
-    ADD CONSTRAINT library_clones_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES quant.library_listings(id);
-
-ALTER TABLE ONLY quant.library_clones
-    ADD CONSTRAINT library_clones_strategy_id_fkey FOREIGN KEY (strategy_id) REFERENCES quant.strategies(id);
-
-ALTER TABLE ONLY quant.library_dispute_resolutions
-    ADD CONSTRAINT library_dispute_resolutions_dispute_id_fkey FOREIGN KEY (dispute_id) REFERENCES quant.library_disputes(id);
-
-ALTER TABLE ONLY quant.library_disputes
-    ADD CONSTRAINT library_disputes_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES quant.library_listings(id);
-
-ALTER TABLE ONLY quant.library_listings
-    ADD CONSTRAINT library_listings_strategy_id_fkey FOREIGN KEY (strategy_id) REFERENCES quant.strategies(id);
-
-ALTER TABLE ONLY quant.library_moderation
-    ADD CONSTRAINT library_moderation_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES quant.library_listings(id);
-
-ALTER TABLE ONLY quant.library_reviews
-    ADD CONSTRAINT library_reviews_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES quant.library_listings(id);
-
-ALTER TABLE ONLY quant.paper_runs
-    ADD CONSTRAINT paper_runs_run_id_fkey FOREIGN KEY (run_id) REFERENCES quant.runs(id);
+ALTER TABLE ONLY quant.run_labels
+    ADD CONSTRAINT run_labels_run_id_fkey FOREIGN KEY (run_id) REFERENCES quant.runs(id);
 
 ALTER TABLE ONLY quant.result_shares
     ADD CONSTRAINT result_shares_run_id_fkey FOREIGN KEY (run_id) REFERENCES quant.runs(id);
 
-ALTER TABLE ONLY quant.run_labels
-    ADD CONSTRAINT run_labels_run_id_fkey FOREIGN KEY (run_id) REFERENCES quant.runs(id);
+ALTER TABLE ONLY quant.paper_runs
+    ADD CONSTRAINT paper_runs_run_id_fkey FOREIGN KEY (run_id) REFERENCES quant.runs(id);
 
-ALTER TABLE ONLY quant.strategy_approvals
-    ADD CONSTRAINT strategy_approvals_strategy_id_fkey FOREIGN KEY (strategy_id) REFERENCES quant.strategies(id);
+ALTER TABLE ONLY quant.alert_fills
+    ADD CONSTRAINT alert_fills_alert_id_fkey FOREIGN KEY (alert_id) REFERENCES quant.strategy_alerts(id);
+
+ALTER TABLE ONLY quant.strategy_stages
+    ADD CONSTRAINT strategy_stages_decision_key_fkey FOREIGN KEY (decision_key) REFERENCES quant.gate_decisions(idempotency_key);
 
 ALTER TABLE ONLY quant.strategy_collaborators
     ADD CONSTRAINT strategy_collaborators_strategy_id_fkey FOREIGN KEY (strategy_id) REFERENCES quant.strategies(id);
@@ -1019,17 +998,38 @@ ALTER TABLE ONLY quant.strategy_collaborators
 ALTER TABLE ONLY quant.strategy_edit_locks
     ADD CONSTRAINT strategy_edit_locks_strategy_id_fkey FOREIGN KEY (strategy_id) REFERENCES quant.strategies(id);
 
-ALTER TABLE ONLY quant.strategy_stages
-    ADD CONSTRAINT strategy_stages_decision_key_fkey FOREIGN KEY (decision_key) REFERENCES quant.gate_decisions(idempotency_key);
-
-ALTER TABLE ONLY quant.strategy_versions
-    ADD CONSTRAINT strategy_versions_strategy_id_fkey FOREIGN KEY (strategy_id) REFERENCES quant.strategies(id);
-
 ALTER TABLE ONLY quant.support_grants
     ADD CONSTRAINT support_grants_strategy_id_fkey FOREIGN KEY (strategy_id) REFERENCES quant.strategies(id);
 
 ALTER TABLE ONLY quant.support_reads
-    ADD CONSTRAINT support_reads_grant_id_fkey FOREIGN KEY (grant_id) REFERENCES quant.support_grants(id);
+    ADD CONSTRAINT support_reads_strategy_id_fkey FOREIGN KEY (strategy_id) REFERENCES quant.strategies(id);
 
 ALTER TABLE ONLY quant.support_reads
-    ADD CONSTRAINT support_reads_strategy_id_fkey FOREIGN KEY (strategy_id) REFERENCES quant.strategies(id);
+    ADD CONSTRAINT support_reads_grant_id_fkey FOREIGN KEY (grant_id) REFERENCES quant.support_grants(id);
+
+ALTER TABLE ONLY quant.library_listings
+    ADD CONSTRAINT library_listings_strategy_id_fkey FOREIGN KEY (strategy_id) REFERENCES quant.strategies(id);
+
+ALTER TABLE ONLY quant.library_access
+    ADD CONSTRAINT library_access_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES quant.library_listings(id);
+
+ALTER TABLE ONLY quant.library_clones
+    ADD CONSTRAINT library_clones_strategy_id_fkey FOREIGN KEY (strategy_id) REFERENCES quant.strategies(id);
+
+ALTER TABLE ONLY quant.library_clones
+    ADD CONSTRAINT library_clones_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES quant.library_listings(id);
+
+ALTER TABLE ONLY quant.library_reviews
+    ADD CONSTRAINT library_reviews_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES quant.library_listings(id);
+
+ALTER TABLE ONLY quant.library_moderation
+    ADD CONSTRAINT library_moderation_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES quant.library_listings(id);
+
+ALTER TABLE ONLY quant.library_disputes
+    ADD CONSTRAINT library_disputes_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES quant.library_listings(id);
+
+ALTER TABLE ONLY quant.library_dispute_resolutions
+    ADD CONSTRAINT library_dispute_resolutions_dispute_id_fkey FOREIGN KEY (dispute_id) REFERENCES quant.library_disputes(id);
+
+ALTER TABLE ONLY quant.strategy_approvals
+    ADD CONSTRAINT strategy_approvals_strategy_id_fkey FOREIGN KEY (strategy_id) REFERENCES quant.strategies(id);
