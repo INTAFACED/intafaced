@@ -527,7 +527,10 @@ test(`${J} #1 opens the DOM from the chart; it binds to the chart's symbol and r
   await expect(dom(page)).toHaveAttribute('data-symbol', SYMBOL);
   await ladderIsVenueBook(page, SYMBOL);
   // The step's picture: the person looks back down at the DOM (the market list is above it, in the strip), re-bound to
-  // BTC-USDC: its heading and its ladder of that book.
+  // BTC-USDC: its heading and its ladder of that book. The heading first, then as much further as the ladder needs.
+  await dom(page)
+    .getByRole('heading', { name: `Depth of market for ${SYMBOL}`, exact: true })
+    .scrollIntoViewIfNeeded();
   await ladder(page).scrollIntoViewIfNeeded();
   await expect(dom(page).getByRole('heading', { name: `Depth of market for ${SYMBOL}`, exact: true })).toBeInViewport();
   await expect(ladder(page)).toBeInViewport();
@@ -649,6 +652,7 @@ test(`${J} #2 reads time and sales and the depth chart: the tape with filters an
   for (const side of [flow.chart.bids, flow.chart.asks])
     for (let i = 1; i < side.length; i++) expect(toUnits(side[i].split(':')[1])).toBeGreaterThan(toUnits(side[i - 1].split(':')[1]));
   // Pointing at the curve reads the cumulative size at a price of that book.
+  await chart.scrollIntoViewIfNeeded();
   const box = await chart.boundingBox();
   await page.mouse.move(box.x + box.width * 0.25, box.y + box.height / 2);
   const readout = page.getByTestId('of-depth-readout');

@@ -116,7 +116,7 @@ export const BOOT_SCRIPT = `(function () {
 })();
 `;
 
-export function homeBoot(): Plugin {
+export function homeBoot(small: (script: string) => string = (script) => script): Plugin {
   let base = '/';
   return {
     name: 'intafaced:home-boot',
@@ -126,8 +126,9 @@ export function homeBoot(): Plugin {
       base = config.base;
     },
     generateBundle(_options, bundle) {
-      const fileName = `assets/boot-${createHash('sha256').update(BOOT_SCRIPT).digest('hex').slice(0, 10)}.js`;
-      this.emitFile({ type: 'asset', fileName, source: BOOT_SCRIPT });
+      const source = small(BOOT_SCRIPT);
+      const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
+      this.emitFile({ type: 'asset', fileName, source });
       const html = bundle['index.html'];
       if (!html || html.type !== 'asset' || typeof html.source !== 'string') return this.error('home-boot: index.html is missing');
       if (!html.source.includes('</title>')) return this.error('home-boot: index.html has no <title>');

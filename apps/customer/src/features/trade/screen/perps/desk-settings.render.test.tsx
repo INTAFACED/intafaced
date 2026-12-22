@@ -164,6 +164,7 @@ describe('the perp desk’s settings menu', () => {
 });
 
 describe('the settings dialog', () => {
+  // Catches: a switch in General that changes nothing, or a Reset that leaves balances hidden or sounds on; each control is well formed on its own.
   it('General: every control changes something and says what it does; both sounds are set, and Reset puts them back', () => {
     draw();
     openSettings();
@@ -336,6 +337,7 @@ describe('the settings dialog’s Chart pages', () => {
     }
   });
 
+  // Catches: a dead switch in the chart's settings for something this desk never draws; types allow every switch of the old chart.
   it('offers no switch the desk’s chart cannot draw', () => {
     held = { chart: { showName: true, orderButton: true } };
     draw();

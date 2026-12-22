@@ -121,6 +121,12 @@ function OrderRate() {
   );
 }
 
+function openInterestCapNote(market: VenueMarket, t: ReturnType<typeof futuresVenueCopy.useCopy>['t']): string {
+  const cap = market.openInterest?.known ? market.openInterest.value.capNotional : undefined;
+  if (cap === undefined) return t('Open interest no cap');
+  return cap.known ? t('Open interest cap worth', { cap: displayAmount(cap.value), quote: market.quoteAsset }) : t('Not published');
+}
+
 export function MarketRules({ market, venueName }: { market: VenueMarket; venueName: string }) {
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -199,7 +205,7 @@ export function MarketRules({ market, venueName }: { market: VenueMarket; venueN
               <dt>{t('Open interest cap')}</dt>
               <dd className="lt-num" data-testid="venue-open-interest-cap">
                 {market.openInterest.value.capSize === null
-                  ? t('Open interest no cap')
+                  ? openInterestCapNote(market, t)
                   : market.listedBy.known && market.listedBy.value.kind === 'venue'
                     ? t('Open interest venue cap value', { cap: market.openInterest.value.capSize, base: market.baseAsset })
                     : t('Open interest cap value', { cap: market.openInterest.value.capSize, base: market.baseAsset })}

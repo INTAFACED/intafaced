@@ -44,6 +44,7 @@ export function StatusChip({ status }: { status: DataStatus }) {
   return (
     <span
       className="cw-status"
+      role={quiet ? 'img' : undefined}
       data-testid="chart-status"
       data-status={status.chip}
       data-feed={status.feed}
