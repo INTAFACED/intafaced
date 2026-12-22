@@ -1,5 +1,5 @@
 import { Table, type Column } from '@intafaced/ui/lit/templates';
-import { fmtPrice } from '../../../../data';
+import { fmtPrice, UNKNOWN } from '../../../../data';
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import type { VenueFill } from '../../venue-api';
 import { feeShown } from '../../venue/fee-rates';
@@ -8,6 +8,7 @@ import { venueCopy } from '../../venue/venue-copy';
 import { useEventTime, word } from '../../venue/venue-words';
 import { useRowPick } from '../perps/panel-market';
 import { useBalance, useDeskView } from './desk-view';
+import { Explained } from './explained';
 import { historyCopy } from './history-copy';
 import { oneUnit, type HistoryTrade } from './history-model';
 import { MoreRows, useRowsInSteps } from './history-steps';
@@ -58,7 +59,7 @@ export function ClosedTradesTable({
   const unit = oneUnit(trades.map((r) => r.feeAsset));
   const inUnit = (name: string) => (unit === null ? name : t('In unit', { name, unit }));
   const money = (value: string | null, asset: string | null) =>
-    value === null ? '—' : unit !== null || asset === null ? shown(displayAmount(value)) : `${shown(displayAmount(value))} ${asset}`;
+    value === null ? UNKNOWN : unit !== null || asset === null ? shown(displayAmount(value)) : `${shown(displayAmount(value))} ${asset}`;
   const price = (r: HistoryTrade, value: string | null) => shown(fmtPrice(value, tickOf(r.symbol)));
   const sum = (key: string, name: string, read: (r: HistoryTrade) => string | null, signed = false): Column<HistoryTrade> => ({
     key,
@@ -82,9 +83,12 @@ export function ClosedTradesTable({
             key: 'closed',
             label: t('Closed'),
             cell: (r) => (
-              <time dateTime={r.closedAt} title={r.openedAt === null ? t('Opened unknown') : t('Opened', { time: time(r.openedAt) })}>
+              <Explained
+                words={r.openedAt === null ? t('Opened unknown') : t('Opened', { time: time(r.openedAt) })}
+                as={<time dateTime={r.closedAt} />}
+              >
                 {time(r.closedAt)}
-              </time>
+              </Explained>
             ),
           },
           { key: 'side', label: v('Side'), cell: (r) => word(v, 'side', r.side), cellMarks: (r) => ({ 'data-side': r.side }) },
@@ -99,7 +103,7 @@ export function ClosedTradesTable({
             key: 'entry',
             label: t('Entry'),
             align: 'end',
-            cell: (r) => <span title={r.entry === null ? t('Opened unknown') : undefined}>{price(r, r.entry)}</span>,
+            cell: (r) => <Explained words={r.entry === null ? t('Opened unknown') : null}>{price(r, r.entry)}</Explained>,
             cellMarks: () => ({ 'data-cell': 'entry' }),
           },
           { key: 'exit', label: t('Exit'), align: 'end', cell: (r) => price(r, r.exit), cellMarks: () => ({ 'data-cell': 'exit' }) },
@@ -195,7 +199,7 @@ export function DeskFillsTable({ fills, list }: { fills: readonly VenueFill[]; l
             key: 'realised',
             label: v('Realised result'),
             align: 'end',
-            cell: (f) => (f.realisedPnl === null ? '—' : shown(displayAmount(f.realisedPnl))),
+            cell: (f) => (f.realisedPnl === null ? UNKNOWN : shown(displayAmount(f.realisedPnl))),
             cellMarks: (f) => ({ 'data-cell': 'realised', ...(hideBalances ? {} : signOf(f.realisedPnl)) }),
           },
         ])}
