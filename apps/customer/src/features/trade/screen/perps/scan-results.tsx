@@ -33,6 +33,7 @@ import {
 } from '../../screener/model';
 import { useTimeframeChanges, type Cell } from '../../screener/reads';
 import { screenerCopy } from '../../screener/screener-copy';
+import { priceStepOf } from './price-step';
 import { useSteadyOrder } from './scan-steady';
 import { KEY_OF_COLUMN, shownInOrder, type ScanTable } from './scan-table';
 import { usePerpUniverse, useSpotUniverse, type Universe } from './scan-universe';
@@ -123,6 +124,7 @@ function ScanResults({
   const said = useFilterWords(filters, listName);
   const desktop = useAppProduct() === 'desktop';
   const [charted, setCharted] = useState(CHARTS);
+  const priced = ({ market }: Row, price: string | null) => fmtPrice(price, desktop ? priceStepOf(market, price) : market.tickSize);
   const found = useMemo(
     () => screen(universe.markets, universe.tickers, filters, listGone ? [] : universeList, universe.figures),
     [universe, filters, listGone, universeList],
@@ -170,7 +172,7 @@ function ScanResults({
       id: market.symbol,
       symbol: desktop ? market.symbol : market.base,
       ...(kind === 'spot' && !desktop ? { name: market.symbol } : {}),
-      price: ticker?.last ? fmtPrice(ticker.last, market.tickSize) : null,
+      price: ticker?.last ? priced(row, ticker.last) : null,
       change: ticker?.changePct24h ? fmtPct(ticker.changePct24h) : null,
       volume: volume === null ? null : fmtAmount(volume, { compact: kind === 'perpetual' }),
       row,
@@ -204,8 +206,8 @@ function ScanResults({
           },
         }
       : {}),
-    high: { label: s('col_high'), cell: (r) => figure(r.row.ticker?.high24h, (v) => fmtPrice(v, r.row.market.tickSize)) },
-    low: { label: s('col_low'), cell: (r) => figure(r.row.ticker?.low24h, (v) => fmtPrice(v, r.row.market.tickSize)) },
+    high: { label: s('col_high'), cell: (r) => figure(r.row.ticker?.high24h, (v) => priced(r.row, v)) },
+    low: { label: s('col_low'), cell: (r) => figure(r.row.ticker?.low24h, (v) => priced(r.row, v)) },
     funding: { label: t('Funding'), cell: (r) => figure(r.row.funding, (v) => fmtPct(v, { places: 4 })) },
     openInterest: { label: t('Open interest'), cell: (r) => figure(r.row.openInterest, (v) => fmtAmount(v, { compact: true })) },
   };
@@ -328,8 +330,7 @@ function ScanResults({
                 </p>
               )}
               <p className="pds-note">
-                <span className="lt-num">{fmtPrice(row.ticker?.last ?? null, row.market.tickSize)}</span> ·{' '}
-                <span className="lt-num">{changeText(cell)}</span>
+                <span className="lt-num">{priced(row, row.ticker?.last ?? null)}</span> · <span className="lt-num">{changeText(cell)}</span>
               </p>
             </li>
           );
