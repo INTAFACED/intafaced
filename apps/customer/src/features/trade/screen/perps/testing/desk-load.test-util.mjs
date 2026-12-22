@@ -320,7 +320,7 @@ export async function countDeskWork(page) {
           createChart(element, options) {
             const chart = real.createChart(element, options);
             counts.chartsMade += 1;
-            const entry = { element, dataAt: -1, removed: false };
+            const entry = { element: new WeakRef(element), dataAt: -1, removed: false };
             work.charts.push(entry);
             counted(chart, 'remove', () => (entry.removed = true));
             const addSeries = chart.addSeries.bind(chart);

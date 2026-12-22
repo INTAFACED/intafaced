@@ -83,7 +83,7 @@ test.afterAll(async () => {
 
 const drawn = (page, count, since) =>
   page.evaluate(
-    ([count, since]) => window.__work.charts.filter((c) => c.dataAt >= since && c.element.isConnected && !c.removed).length >= count,
+    ([count, since]) => window.__work.charts.filter((c) => c.dataAt >= since && c.element.deref()?.isConnected && !c.removed).length >= count,
     [count, since],
   );
 const chartFeeds = (page) => page.evaluate(() => window.__work.counts.chartSetData);

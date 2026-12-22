@@ -24,6 +24,7 @@ describe('a count shown with a noun', () => {
 });
 
 describe('the words a screen draws with', () => {
+  // Catches: words handed out as a new function on every redraw, so every menu, key and price line is built again each time a price moves; the words on screen stay right.
   it('come from the same function on every redraw, so a list built from them is not built again', () => {
     const copy = defineCopy('test.steady-words', { size: 'Size' }, { fr: { size: 'Taille' } });
     expect(copy.forLocale('en').t).toBe(copy.forLocale('en').t);

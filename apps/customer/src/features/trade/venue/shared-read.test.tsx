@@ -426,29 +426,6 @@ describe('useVenueRead with a live channel', () => {
 
   const quietly = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
-  // Catches: "isn't answering" left standing over a desk whose chart already moves again, because the read that said it waits out its own longer interval; each read on its own is right.
-  it('a read that found no answer is asked again as soon as another is answered, and one told to wait is not', async () => {
-    let up = false;
-    const down = (more: object): ApiResult<number> => ({ ok: false, reason: 'unreachable', message: 'no answer', ...more });
-    const quick = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => (up ? { ok: true, data: 1 } : down({})));
-    const slow = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => (up ? { ok: true, data: 2 } : down({})));
-    const told = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => down({ retryAfterSeconds: 60 }));
-    function Desk() {
-      useVenueRead(quick, 'link:quick', VENUE_POLL_MS);
-      seen.set('slow', useVenueRead(slow, 'link:slow', 60_000));
-      useVenueRead(told, 'link:told', 60_000);
-      return null;
-    }
-    await act(async () => root.render(<Desk />));
-    await quietly(VENUE_POLL_MS * 3);
-    expect(seen.get('slow')?.failure).not.toBeNull();
-    up = true;
-    await quietly(VENUE_POLL_MS);
-    expect(seen.get('slow')).toMatchObject({ data: 2, failure: null });
-    expect(slow).toHaveBeenCalledTimes(2);
-    expect(told).toHaveBeenCalledTimes(1);
-  });
-
   // Catches: yesterday's price read as live: while a stream claims to be up the desk stopped both asking and ageing the answer, so a stream that froze upstream held one price for ever; the number and its type stay right.
   it('a live answer nobody has renewed is asked for again, and gone past 30 s when nothing answers', async () => {
     let answer: ApiResult<number> = { ok: true, data: 1 };

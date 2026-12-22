@@ -157,6 +157,7 @@ const trade = (n: number) => {
 };
 const beat = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
+// Catches: one trade that redraws the whole chart, its toolbar and its menus again, which made eight charts too slow to use; the price shown is right either way.
 it('a busy second of trades changes the price in the head and leaves the chart around it alone', async () => {
   act(() => trade(0));
   await beat(1_000);
@@ -173,6 +174,7 @@ it('a busy second of trades changes the price in the head and leaves the chart a
   expect(drawn.of('LastPrice')).toBeLessThanOrEqual(12);
 });
 
+// Catches: a chart that reads and streams a book the trader has closed, for each chart on the desk; nothing on the screen shows it.
 it('a closed order book asks for nothing', () => {
   expect([...watched.values()].map((channel) => channel.ch).sort()).toEqual(['candles', 'trades']);
 });
