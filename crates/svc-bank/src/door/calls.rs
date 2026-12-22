@@ -27,7 +27,6 @@ pub enum Slice {
     BusinessTeam,
     BusinessPayouts,
     BusinessSpend,
-    BankApi,
     PaymentDisputes,
 }
 
@@ -56,14 +55,13 @@ impl Slice {
             Slice::BusinessTeam => "business-team",
             Slice::BusinessPayouts => "business-payouts",
             Slice::BusinessSpend => "business-spend",
-            Slice::BankApi => "bank-api",
             Slice::PaymentDisputes => "payment-disputes",
         }
     }
 }
 
-/// The 577 calls.
-pub static CALLS: [Call; 577] = [
+/// The 567 calls.
+pub static CALLS: [Call; 567] = [
     Call {
         path: "accountDetails.get",
         kind: Kind::Query,
@@ -825,168 +823,6 @@ pub static CALLS: [Call; 577] = [
             own_session: None,
         }),
         slice: Slice::PartnerAccount,
-        has_input: true,
-    },
-    Call {
-        path: "bankApi.accounts",
-        kind: Kind::Query,
-        access: Access::Scope(Scoped {
-            scope: "bank:read",
-            tier: None,
-            person: false,
-            region: Some(Region {
-                kyc: Some(Kyc {
-                    module: "bank",
-                    min_tier: "full",
-                }),
-            }),
-            own_session: None,
-        }),
-        slice: Slice::BankApi,
-        has_input: true,
-    },
-    Call {
-        path: "bankApi.createPayment",
-        kind: Kind::Mutation,
-        access: Access::Scope(Scoped {
-            scope: "trade:withdraw",
-            tier: None,
-            person: false,
-            region: Some(Region {
-                kyc: Some(Kyc {
-                    module: "bank",
-                    min_tier: "full",
-                }),
-            }),
-            own_session: None,
-        }),
-        slice: Slice::BankApi,
-        has_input: true,
-    },
-    Call {
-        path: "bankApi.createWebhook",
-        kind: Kind::Mutation,
-        access: Access::Scope(Scoped {
-            scope: "bank:write",
-            tier: None,
-            person: false,
-            region: Some(Region {
-                kyc: Some(Kyc {
-                    module: "bank",
-                    min_tier: "full",
-                }),
-            }),
-            own_session: None,
-        }),
-        slice: Slice::BankApi,
-        has_input: true,
-    },
-    Call {
-        path: "bankApi.deliveries",
-        kind: Kind::Query,
-        access: Access::Scope(Scoped {
-            scope: "bank:read",
-            tier: None,
-            person: false,
-            region: Some(Region {
-                kyc: Some(Kyc {
-                    module: "bank",
-                    min_tier: "full",
-                }),
-            }),
-            own_session: None,
-        }),
-        slice: Slice::BankApi,
-        has_input: true,
-    },
-    Call {
-        path: "bankApi.move",
-        kind: Kind::Mutation,
-        access: Access::Scope(Scoped {
-            scope: "bank:write",
-            tier: None,
-            person: false,
-            region: Some(Region {
-                kyc: Some(Kyc {
-                    module: "bank",
-                    min_tier: "full",
-                }),
-            }),
-            own_session: None,
-        }),
-        slice: Slice::BankApi,
-        has_input: true,
-    },
-    Call {
-        path: "bankApi.payment",
-        kind: Kind::Query,
-        access: Access::Scope(Scoped {
-            scope: "bank:read",
-            tier: None,
-            person: false,
-            region: Some(Region {
-                kyc: Some(Kyc {
-                    module: "bank",
-                    min_tier: "full",
-                }),
-            }),
-            own_session: None,
-        }),
-        slice: Slice::BankApi,
-        has_input: true,
-    },
-    Call {
-        path: "bankApi.payments",
-        kind: Kind::Query,
-        access: Access::Scope(Scoped {
-            scope: "bank:read",
-            tier: None,
-            person: false,
-            region: Some(Region {
-                kyc: Some(Kyc {
-                    module: "bank",
-                    min_tier: "full",
-                }),
-            }),
-            own_session: None,
-        }),
-        slice: Slice::BankApi,
-        has_input: true,
-    },
-    Call {
-        path: "bankApi.quoteMove",
-        kind: Kind::Mutation,
-        access: Access::Scope(Scoped {
-            scope: "bank:write",
-            tier: None,
-            person: false,
-            region: Some(Region {
-                kyc: Some(Kyc {
-                    module: "bank",
-                    min_tier: "full",
-                }),
-            }),
-            own_session: None,
-        }),
-        slice: Slice::BankApi,
-        has_input: true,
-    },
-    Call {
-        path: "bankApi.webhooks",
-        kind: Kind::Query,
-        access: Access::Scope(Scoped {
-            scope: "bank:read",
-            tier: None,
-            person: false,
-            region: Some(Region {
-                kyc: Some(Kyc {
-                    module: "bank",
-                    min_tier: "full",
-                }),
-            }),
-            own_session: None,
-        }),
-        slice: Slice::BankApi,
         has_input: true,
     },
     Call {
@@ -9402,24 +9238,6 @@ pub static CALLS: [Call; 577] = [
     },
     Call {
         path: "testPartner.set",
-        kind: Kind::Mutation,
-        access: Access::Scope(Scoped {
-            scope: "bank:write",
-            tier: None,
-            person: false,
-            region: Some(Region {
-                kyc: Some(Kyc {
-                    module: "bank",
-                    min_tier: "full",
-                }),
-            }),
-            own_session: None,
-        }),
-        slice: Slice::Partner,
-        has_input: true,
-    },
-    Call {
-        path: "testPartner.settlePayment",
         kind: Kind::Mutation,
         access: Access::Scope(Scoped {
             scope: "bank:write",

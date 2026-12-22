@@ -4,7 +4,8 @@ The bank: spaces, transfers, cards, earn, loans, ramps, bills, business and the 
 
 `src/door/calls.rs` and `src/errors_table.rs` are edited by hand.
 
-- It holds no balance: it posts every recipe through svc-ledger's `postRecipe` door, which must list svc-bank (`crates/svc-ledger/src/door/callers.rs`). `DATABASE_SSL=true` refuses to start. Business team, payouts, spend and bank-api post nothing to svc-ledger: each payment is one instruction to the partner, after the operator's stop and the posting freeze.
+- It holds no balance: it posts every recipe through svc-ledger's `postRecipe` door, which must list svc-bank (`crates/svc-ledger/src/door/callers.rs`). `DATABASE_SSL=true` refuses to start. Business team, payouts and spend post nothing to svc-ledger: each payment is one instruction to the partner, after the operator's stop and the posting freeze.
+- Bank features the beta hides leave this service one at a time and wait in git at the tag `before-purge-2026-12-22`; their tables and rows stay (project-state decision PR #5326). Left so far: the bank API for outside programs.
 - Money out (send to another person, business payment, card unfreeze or issue) needs a fresh approval consumed at svc-identity. `BANK_STEP_UP_MONEY_OUT=off` only in `APP_ENV=dev` or `test`; elsewhere `required` at boot, and without `IDENTITY_URL` it refuses `bank.step_up_unavailable`.
 - Every `ops.*` mutation changing an owner value consumes an identity-issued approval (two founders for some); without `IDENTITY_URL` it refuses `action_approval.identity_unwired`. Business maker-checker (`business.approve`, `reject`) is `dual-control`.
 - A blank owner value (fee, rate, limit, period, sanctions list, term, batch size) refuses with its own code (`bank.sorter_terms_unset`, `bank.rule_terms_unset`, `bank.joint_unset`, `bank.destination_sanctions_unset`, `bank.personal_transfer_fee_unwired`, `bank.split_terms_unset`, `rail.bank`, ...); none is invented.

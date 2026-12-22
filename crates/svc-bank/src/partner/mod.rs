@@ -1065,32 +1065,6 @@ impl State {
             .map(|(_, p)| p.clone())
     }
 
-    pub fn settle_payment(
-        &mut self,
-        user_id: &str,
-        payment_id: &str,
-        now: Instant,
-    ) -> Result<Payment, Refusal> {
-        let Some((_, found)) = self
-            .payments
-            .iter_mut()
-            .find(|(_, p)| p.id == payment_id && p.from.user_id == user_id)
-        else {
-            return Err(refuse(
-                "bank.payment_not_found",
-                "The TEST partner has no such payment of yours.",
-            ));
-        };
-        if found.state != "pending" {
-            return Ok(found.clone());
-        }
-        found.state = "completed";
-        found.previous = Some("pending");
-        found.version = found.version.saturating_add(1);
-        found.changed_at = now;
-        Ok(found.clone())
-    }
-
     pub fn receive(
         &mut self,
         account: &AccountRef,

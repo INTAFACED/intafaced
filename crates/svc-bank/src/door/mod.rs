@@ -180,7 +180,6 @@ pub struct BankDoor {
     activity: crate::activity::Wiring,
     global: crate::global::Wiring,
     card_programme: crate::card_programme::Wiring,
-    bank_api: crate::bank_api::Wiring,
     test_age_open: bool,
     test_partner_tools_only: bool,
     partner_account: crate::partner_account::Wiring,
@@ -264,7 +263,6 @@ impl BankDoor {
             activity: crate::activity::Wiring::none(),
             global: crate::global::Wiring::none(),
             card_programme: crate::card_programme::Wiring::none(),
-            bank_api: crate::bank_api::Wiring::none(),
             test_age_open: false,
             test_partner_tools_only: test_partner_tools_only(&config.env)?,
             partner_account: crate::partner_account::Wiring::from_env(&config.env)?,
@@ -350,32 +348,6 @@ impl BankDoor {
     pub fn with_card_programme(mut self, wiring: crate::card_programme::Wiring) -> BankDoor {
         self.card_programme = wiring;
         self
-    }
-
-    pub fn with_bank_api(mut self, wiring: crate::bank_api::Wiring) -> BankDoor {
-        self.bank_api = wiring;
-        self
-    }
-
-    pub fn bank_api(&self) -> &crate::bank_api::Wiring {
-        &self.bank_api
-    }
-
-    pub fn bank_api_deps<T>(
-        &self,
-        now: Instant,
-        f: impl FnOnce(&crate::bank_api::Deps<'_>) -> T,
-    ) -> T {
-        let custody = self.partner.custody(&self.store);
-        f(&crate::bank_api::Deps {
-            store: &self.store,
-            ledger: self.spaces.ledger.as_ref(),
-            custody: &custody,
-            test_partner: self.partner.partner.as_ref(),
-            w: &self.bank_api,
-            now,
-            clock: self.now,
-        })
     }
 
     pub fn with_ramps(mut self, wiring: crate::ramps::Wiring) -> BankDoor {
@@ -555,12 +527,6 @@ impl BankDoor {
             ]))),
             Slice::CreditPreviews => crate::credit_previews::answer(ctx)
                 .unwrap_or_else(|| Err(not_ported(Slice::CreditPreviews))),
-            Slice::Partner if ctx.call.path == "testPartner.settlePayment" => self
-                .bank_api_deps(ctx.now, |d| crate::bank_api::router::answer(d, ctx))
-                .unwrap_or_else(|| Err(not_ported(Slice::Partner))),
-            Slice::BankApi => self
-                .bank_api_deps(ctx.now, |d| crate::bank_api::router::answer(d, ctx))
-                .unwrap_or_else(|| Err(not_ported(Slice::BankApi))),
             Slice::Partner
                 if ctx.call.path == "testPartner.cardRefund" && self.partner.partner.is_some() =>
             {

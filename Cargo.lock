@@ -1402,7 +1402,6 @@ dependencies = [
  "sha3",
  "signal-hook",
  "tiny_http",
- "ureq",
  "url",
 ]
 
