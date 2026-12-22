@@ -1,297 +1,42 @@
 [
   {
+    "script": "rguard.mjs",
+    "name": "rguard-bank",
+    "set": "old",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "items": [
+      {
+        "svc": "svc-bank"
+      }
+    ],
     "ts": false,
     "rust": true,
     "evm": false,
     "java": false,
     "svcs": "",
-    "cache": "svc-ledger-1",
-    "name": "fix-ledger-1",
-    "set": "kept",
-    "ref": "e5155ee092662ded56bc4805ab54cc0c9c81db02",
-    "items": [
-      {
-        "svc": "svc-ledger",
-        "ids": [
-          "Z01",
-          "svc-ledger:6",
-          "svc-ledger:13",
-          "svc-ledger:16",
-          "svc-ledger:21",
-          "svc-ledger:48",
-          "svc-ledger:67",
-          "svc-ledger:116",
-          "svc-ledger:123",
-          "svc-ledger:135",
-          "svc-ledger:154",
-          "svc-ledger:164"
-        ]
-      },
-      {
-        "svc": "service-kit",
-        "ids": ["F12935"]
-      }
-    ]
+    "cache": "svc-bank-1"
   },
   {
+    "script": "rguard.mjs",
+    "name": "rguard-rest",
+    "set": "old",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "items": [
+      {
+        "svc": "svc-matching"
+      },
+      {
+        "svc": "svc-tax"
+      },
+      {
+        "svc": "svc-agents"
+      }
+    ],
     "ts": false,
     "rust": true,
     "evm": false,
     "java": false,
     "svcs": "",
-    "cache": "svc-ledger-1",
-    "name": "fix-ledger-2",
-    "set": "kept",
-    "ref": "e5155ee092662ded56bc4805ab54cc0c9c81db02",
-    "items": [
-      {
-        "svc": "svc-ledger",
-        "ids": [
-          "Z02",
-          "svc-ledger:9",
-          "svc-ledger:14",
-          "svc-ledger:18",
-          "svc-ledger:29",
-          "svc-ledger:52",
-          "svc-ledger:103",
-          "svc-ledger:120",
-          "svc-ledger:126",
-          "svc-ledger:137",
-          "svc-ledger:158",
-          "svc-ledger:178"
-        ]
-      }
-    ]
-  },
-  {
-    "ts": false,
-    "rust": true,
-    "evm": false,
-    "java": false,
-    "svcs": "",
-    "cache": "svc-ledger-1",
-    "name": "fix-ledger-3",
-    "set": "kept",
-    "ref": "e5155ee092662ded56bc4805ab54cc0c9c81db02",
-    "items": [
-      {
-        "svc": "svc-ledger",
-        "ids": [
-          "svc-ledger:5",
-          "svc-ledger:12",
-          "svc-ledger:15",
-          "svc-ledger:19",
-          "svc-ledger:30",
-          "svc-ledger:53",
-          "svc-ledger:104",
-          "svc-ledger:122",
-          "svc-ledger:127",
-          "svc-ledger:138",
-          "svc-ledger:162"
-        ]
-      }
-    ]
-  },
-  {
-    "script": "guard.mjs",
-    "name": "guard-trade-1",
-    "set": "old",
-    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
-    "items": [
-      {
-        "svc": "svc-trade",
-        "nr": 0,
-        "of": 3
-      }
-    ],
-    "ts": true,
-    "rust": false,
-    "evm": false,
-    "java": false,
-    "svcs": "svc-trade",
-    "cache": "rest"
-  },
-  {
-    "script": "guard.mjs",
-    "name": "guard-trade-2",
-    "set": "old",
-    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
-    "items": [
-      {
-        "svc": "svc-trade",
-        "nr": 1,
-        "of": 3
-      }
-    ],
-    "ts": true,
-    "rust": false,
-    "evm": false,
-    "java": false,
-    "svcs": "svc-trade",
-    "cache": "rest"
-  },
-  {
-    "script": "guard.mjs",
-    "name": "guard-trade-3",
-    "set": "old",
-    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
-    "items": [
-      {
-        "svc": "svc-trade",
-        "nr": 2,
-        "of": 3
-      }
-    ],
-    "ts": true,
-    "rust": false,
-    "evm": false,
-    "java": false,
-    "svcs": "svc-trade",
-    "cache": "rest"
-  },
-  {
-    "script": "guard.mjs",
-    "name": "guard-identity-1",
-    "set": "old",
-    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
-    "items": [
-      {
-        "svc": "svc-identity",
-        "nr": 0,
-        "of": 3
-      }
-    ],
-    "ts": true,
-    "rust": false,
-    "evm": false,
-    "java": false,
-    "svcs": "svc-identity",
-    "cache": "rest"
-  },
-  {
-    "script": "guard.mjs",
-    "name": "guard-identity-2",
-    "set": "old",
-    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
-    "items": [
-      {
-        "svc": "svc-identity",
-        "nr": 1,
-        "of": 3
-      }
-    ],
-    "ts": true,
-    "rust": false,
-    "evm": false,
-    "java": false,
-    "svcs": "svc-identity",
-    "cache": "rest"
-  },
-  {
-    "script": "guard.mjs",
-    "name": "guard-identity-3",
-    "set": "old",
-    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
-    "items": [
-      {
-        "svc": "svc-identity",
-        "nr": 2,
-        "of": 3
-      }
-    ],
-    "ts": true,
-    "rust": false,
-    "evm": false,
-    "java": false,
-    "svcs": "svc-identity",
-    "cache": "rest"
-  },
-  {
-    "script": "guard.mjs",
-    "name": "guard-p2p",
-    "set": "old",
-    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
-    "items": [
-      {
-        "svc": "svc-p2p",
-        "nr": 0,
-        "of": 1
-      },
-      {
-        "svc": "contracts",
-        "nr": 0,
-        "of": 1
-      },
-      {
-        "svc": "ledger-client",
-        "nr": 0,
-        "of": 1
-      },
-      {
-        "svc": "events",
-        "nr": 0,
-        "of": 1
-      },
-      {
-        "svc": "config",
-        "nr": 0,
-        "of": 1
-      }
-    ],
-    "ts": true,
-    "rust": false,
-    "evm": false,
-    "java": false,
-    "svcs": "svc-p2p contracts ledger-client events config",
-    "cache": "rest"
-  },
-  {
-    "script": "guard.mjs",
-    "name": "guard-rest",
-    "set": "old",
-    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
-    "items": [
-      {
-        "svc": "svc-protocol",
-        "nr": 0,
-        "of": 1
-      },
-      {
-        "svc": "svc-indexer",
-        "nr": 0,
-        "of": 1
-      },
-      {
-        "svc": "venue-contracts",
-        "nr": 0,
-        "of": 1
-      },
-      {
-        "svc": "svc-edge",
-        "nr": 0,
-        "of": 1
-      },
-      {
-        "svc": "svc-notify",
-        "nr": 0,
-        "of": 1
-      },
-      {
-        "svc": "svc-ops",
-        "nr": 0,
-        "of": 1
-      },
-      {
-        "svc": "svc-support",
-        "nr": 0,
-        "of": 1
-      }
-    ],
-    "ts": true,
-    "rust": false,
-    "evm": true,
-    "java": false,
-    "svcs": "svc-protocol svc-indexer venue-contracts svc-edge svc-notify svc-ops svc-support",
-    "cache": "rest"
+    "cache": "svc-agents-1"
   }
 ]
