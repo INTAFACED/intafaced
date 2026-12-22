@@ -11,7 +11,7 @@ export function takesExitsWithEntry(venue: Pick<UserVenueDescriptor, 'exitsWithE
 
 export function entryWithExitsOf(orders: readonly PlaceUserOrderIntent[]): EntryWithExits | null {
   const [entry, ...exits] = orders;
-  if (!entry || !exits.some((o) => o?.trigger || o?.parentClientOrderKey)) return null;
+  if (!entry || !exits.some((o) => o?.parentClientOrderKey)) return null;
   return { entry, exits };
 }
 
