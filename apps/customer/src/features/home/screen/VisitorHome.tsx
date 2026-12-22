@@ -14,7 +14,6 @@ import '@intafaced/ui/app/parts-wayin.css';
 const SIGN_IN = `/login?redirect=${encodeURIComponent(DESK_PATH)}`;
 const PLACES = [
   { href: APP_LINKS.trade, icon: 'trade', name: 'markets', sub: 'marketsSub' },
-  { href: '/coin/BTC', icon: 'chart', name: 'coin', sub: 'coinSub' },
   { href: DESK_PATH, icon: 'desk', name: 'desk', sub: 'deskSub' },
   { href: '/learn', icon: 'book', name: 'learn', sub: 'learnSub' },
   { href: '/help', icon: 'help', name: 'help', sub: 'helpSub' },
@@ -44,6 +43,7 @@ function Moving() {
     <HomeMarkets
       source={source}
       moving={moving}
+      signedIn={false}
       tall
       tickers={tickers}
       loading={markets.status === 'loading' || (markets.status === 'ready' && tickers.status === 'loading')}

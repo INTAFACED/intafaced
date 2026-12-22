@@ -115,21 +115,21 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
   });
 
   // Catches: a stranger's first page being the desk again, or Home answering them with only "Sign in to continue"
-  it('opens Home for a signed-out visitor at /, with the ways to Markets, a coin and the desk', async () => {
+  it('opens Home for a signed-out visitor at /, with the ways to Markets, the desk, Learn and Help', async () => {
     state.signedIn = false;
     await show('/');
     // Home is loaded on its own, and React draws what arrives only between two act() calls
     await vi.waitFor(
       async () => {
         await act(async () => undefined);
-        expect(host.querySelector('a[href="/coin/BTC"]')).not.toBeNull();
+        expect(host.querySelector('main a[href="/learn"]')).not.toBeNull();
       },
       { timeout: 10_000 },
     );
     expect(location.pathname).toBe('/home');
     expect(host.textContent).not.toContain('Sign in to continue');
     const hrefs = [...host.querySelectorAll('main a')].map((a) => a.getAttribute('href'));
-    expect(hrefs).toEqual(expect.arrayContaining(['/trade', '/coin/BTC', '/trade/futures', '/login?redirect=%2Ftrade%2Ffutures']));
+    expect(hrefs).toEqual(expect.arrayContaining(['/trade', '/trade/futures', '/learn', '/help', '/login?redirect=%2Ftrade%2Ffutures']));
   });
 
   it("gives a signed-out visitor the app's bar with Sign in, Sign up and Pro Desk in place of the tabs, and no website header", async () => {
