@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useId, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { Fail, Icon, Key, Note, PaneTabs, Seg, SearchInput, Skel, Workspace, type SortState } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/markets.css';
 import { AppScope } from '../../../../shared/app-system';
@@ -37,14 +37,18 @@ import { Freshness, NotOffered } from './notes';
 
 type Filter = 'all' | 'favorites' | 'held' | 'spot' | 'perps' | 'gainers' | 'losers';
 
+type Find = { query: string; setQuery: (query: string) => void; typing: RefObject<boolean> };
+
 export function MarketsRoom(props: ScreenProps) {
   const { t } = marketsCopy.useCopy();
+  const [query, setQuery] = useState(() => queryFromAddress(props.search));
+  const typing = useRef(false);
   return (
     <AppScope>
       <div className="mk-room" data-testid="if-markets">
         <Suspense fallback={<Skel rows={12} label={t('Loading')} />}>
           <MarketAccountScope>
-            <Room {...props} />
+            <Room {...props} find={{ query, setQuery, typing }} />
           </MarketAccountScope>
         </Suspense>
       </div>
@@ -52,7 +56,8 @@ export function MarketsRoom(props: ScreenProps) {
   );
 }
 
-function Room({ path, search }: ScreenProps) {
+function Room({ path, search, find }: ScreenProps & { find: Find }) {
+  const { query, setQuery, typing } = find;
   const copy = marketsCopy.useCopy();
   const { t } = copy;
   const { userId } = useSession();
@@ -78,11 +83,16 @@ function Room({ path, search }: ScreenProps) {
     }
   });
   const [sort, setSort] = useState<SortState | null>(view.sort);
-  const [query, setQuery] = useState(() => queryFromAddress(search));
   const [chosen, setChosen] = useState<string | null>(null);
   const [closed, close] = useDetailsPane(userId);
   const { work, remember: keepWork } = useWorkspace(account.scope);
   const searchId = useId();
+  const keepCursor = useCallback(
+    (field: HTMLInputElement | null) => {
+      if (field && typing.current) field.focus();
+    },
+    [typing],
+  );
   const top = useRef<HTMLDivElement>(null);
   useWhenSet(/[?&]tab=favorites\b/.test(search) ? search : null, () => {
     setQuery('');
@@ -275,6 +285,13 @@ function Room({ path, search }: ScreenProps) {
                 <Icon name="search" small />
                 <SearchInput
                   id={searchId}
+                  ref={keepCursor}
+                  onFocus={() => {
+                    typing.current = true;
+                  }}
+                  onBlur={() => {
+                    typing.current = false;
+                  }}
                   aria-label={t('Search markets')}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
