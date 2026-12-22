@@ -62,6 +62,7 @@
   }
   .money-desk__latest {
     margin: var(--app-sp-2) 0 0;
+    padding-inline: var(--app-pad);
     font-size: var(--app-t-label);
     line-height: var(--app-lh-label);
     font-weight: var(--app-w-label);
@@ -834,6 +835,9 @@
   @media (max-width: 1179px) {
     .money-desk__table [data-col='price'] {
       display: none;
+    }
+    .money-desk__table :is(th, td) {
+      padding-inline: var(--app-sp-1) var(--app-sp-2);
     }
     .money-desk__source .app-table :is(th, td) {
       padding-inline: var(--app-sp-2);

@@ -454,7 +454,11 @@
     white-space: nowrap;
   }
   .ln-row-time {
+    grid-column: 6;
     text-align: end;
+  }
+  .ln-row-area {
+    grid-column: 5;
   }
   .ln-weight {
     padding-inline: var(--app-sp-1);
@@ -500,7 +504,7 @@
     line-height: var(--app-lh-read);
   }
   .ln-prefs :is(.app-panel, .app-ledger-list) {
-    padding-inline: var(--app-pad);
+    padding-inline: 0;
     border-block-start: var(--app-hairline) solid var(--app-line);
   }
   .ln-prefs .app-matrix__off {

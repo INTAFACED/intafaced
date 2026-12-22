@@ -696,6 +696,13 @@
   }
 
   /* ── Person-to-person: two-line rows with room to breathe, the note inside the pane's margin ── */
+  .pp-board {
+    --app-pad: var(--app-portfolio-pad);
+  }
+  .pp-board .app-table__mk .app-avatar {
+    inline-size: var(--app-avatar);
+    block-size: var(--app-avatar);
+  }
   .pp-board .app-table tbody td {
     block-size: var(--app-row-2);
     padding-block: var(--app-sp-1);
