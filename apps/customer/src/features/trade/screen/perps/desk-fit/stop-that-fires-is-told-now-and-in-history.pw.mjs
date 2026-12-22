@@ -62,6 +62,7 @@ test('desk at 1440x900: a stop that fires is told at once, with its price, its r
     page.getByText(/sold 0\.1 at 57,120\. Set to fire at 57,125\. Result −51\.82 USDC, fees 2\.8 USDC\. 0\.25 is still open\./),
   ).toBeVisible();
   await blotter.locator('.lit-segmented > button', { hasText: /^History/ }).click();
+  await blotter.getByRole('button', { name: 'Orders', exact: true }).click();
   const row = blotter.locator(`tr[data-client-order-id="${ID}"]`).first();
   await expect(row.locator('[data-cell="time"] time')).toHaveAttribute('datetime', FIRED_AT);
   if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/stop-fired-told.png` });

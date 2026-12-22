@@ -189,8 +189,17 @@ describe('the row mark and the deposit words', () => {
     const fired = {
       ...base,
       params: {
-        ...{ symbol: 'BTC-PERP', marketId: 'BTC-PERP', side: 'sell', price: '45109', qty: '0.001', exit: 'stop_loss', trigger: '45115' },
-        ...{ result: '-0.41', fee: '0.02', asset: 'USDC', stillOpen: '0' },
+        symbol: 'BTC-PERP',
+        marketId: 'BTC-PERP',
+        side: 'sell',
+        price: '45109',
+        qty: '0.001',
+        exit: 'stop_loss',
+        trigger: '45115',
+        result: '-0.41',
+        fee: '0.02',
+        asset: 'USDC',
+        stillOpen: '0',
       },
     };
     const said = (params: object) => describeNotification({ ...fired, params: { ...fired.params, ...params } }, markets, copy, 'device');

@@ -107,7 +107,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Liquidation gap opens-nothing': 'None: this order opens no position',
   'Liquidation gap not-published': 'Not published: the venue gives no maintenance rate',
   'Liquidation gap unsigned': 'Once you sign the new leverage: it changes the margin behind your open position',
-  'Liquidation gap account': 'Not known yet: your whole account counts, and its figures aren’t read',
+  'Liquidation gap account': 'Not known: your whole account counts, and its figures aren’t read',
   'Fired and placed': 'Fired {fired}, placed {placed}',
   'Exit fired stop_loss': 'Stop loss filled, {symbol}',
   'Exit fired take_profit': 'Take profit filled, {symbol}',
