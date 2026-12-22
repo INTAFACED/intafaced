@@ -4,6 +4,7 @@ import { consumeMenuSpotNavigation, defaultDeskPair } from '../../../../app/navi
 import { useResource } from '../../../../shared/resource';
 import { useWhenSet } from '../../../../shared/outside';
 import { navigate } from '../../../../app/location';
+import { marketName, type MarketRow } from '../../../../data';
 import type { VenueMode } from '../../use-venue-mode';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { DeskTemplate } from '@intafaced/ui/lit/templates';
@@ -165,6 +166,31 @@ export function VenueSpotGate({
         </DeskShell>
       </SpotDeskSession>
     </VenueFrame>
+  );
+}
+
+export function VisitorSpotMarket({ market }: { market: MarketRow }) {
+  const { t } = deskCopy.useCopy();
+  const coin = marketName(market.base);
+  return (
+    <div data-testid="if-desk">
+      <DeskTemplate
+        title={t('Spot desk')}
+        mode="pro"
+        state={{
+          kind: 'empty',
+          title: t('Visitor market title', { coin }),
+          body: t('Visitor market body', { pair: marketName(market.symbol) }),
+          action: {
+            label: t('Visitor market action'),
+            href: `/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`,
+          },
+        }}
+        instrument={undefined}
+        chart={undefined}
+        ticket={undefined}
+      />
+    </div>
   );
 }
 

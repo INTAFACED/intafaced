@@ -20,7 +20,7 @@ import { ACTIVITY_HREF, LinkedLegs } from './steps';
 import { CancelKey, isOpen, Listed, merged, Orders, POLL_MS, sum, THIRTY_DAYS_MS, useCancel, type Cancel } from './TradePage';
 import { futuresFree } from './use-move-to-spot';
 
-type Pick = (coin?: string) => void;
+type OpenCoin = (coin?: string) => void;
 
 export function TradeDesk({
   owner,
@@ -33,7 +33,7 @@ export function TradeDesk({
   status: VenueUp;
   pairs: readonly ConvertPair[];
   chosen: string | null;
-  onOpen: Pick;
+  onOpen: OpenCoin;
 }) {
   const { t } = venueTradeCopy.useCopy();
   if (!owner)
@@ -59,7 +59,7 @@ function OwnedDesk({
   status: VenueUp;
   pairs: readonly ConvertPair[];
   chosen: string | null;
-  onOpen: Pick;
+  onOpen: OpenCoin;
 }) {
   const { t } = venueTradeCopy.useCopy();
   const convert = useConvertApi();
@@ -184,16 +184,18 @@ function AccountStrip({
   );
 }
 
-function DeskPrices({
+export function DeskPrices({
   pairs,
   balances,
   chosen,
   onOpen,
+  visitor = false,
 }: {
-  pairs: readonly ConvertPair[];
+  pairs: readonly Pick<ConvertPair, 'symbol' | 'base' | 'quote'>[];
   balances: readonly VenueBalance[] | null;
   chosen: string | null;
-  onOpen: Pick;
+  onOpen: OpenCoin;
+  visitor?: boolean;
 }) {
   const { t } = venueTradeCopy.useCopy();
   const tickers = useVenueTickers();
@@ -214,8 +216,12 @@ function DeskPrices({
             <th scope="col">{t('Day range')}</th>
             <th scope="col">{t('Day trend')}</th>
             <th scope="col">{t('Day volume')}</th>
-            <th scope="col">{t('You have')}</th>
-            <th scope="col">{t('Value')}</th>
+            {visitor ? null : (
+              <>
+                <th scope="col">{t('You have')}</th>
+                <th scope="col">{t('Value')}</th>
+              </>
+            )}
             <th scope="col">
               <span className="app-sr">{t('Buy or sell')}</span>
             </th>
@@ -257,12 +263,16 @@ function DeskPrices({
                   ) : null}
                 </td>
                 <td className="app-num">{ticker?.quoteVolume ? num.volume(ticker.quoteVolume, PAY) : UNKNOWN}</td>
-                <td className="app-num">
-                  <span data-testid="trade-have" data-asset={base} data-total={held ?? ''}>
-                    {balances === null ? UNKNOWN : held === null || amount === 0n ? t('None') : `${num.coin(held)} ${marketName(base)}`}
-                  </span>
-                </td>
-                <td className="app-num">{value === null ? UNKNOWN : num.money(value)}</td>
+                {visitor ? null : (
+                  <>
+                    <td className="app-num">
+                      <span data-testid="trade-have" data-asset={base} data-total={held ?? ''}>
+                        {balances === null ? UNKNOWN : held === null || amount === 0n ? t('None') : `${num.coin(held)} ${marketName(base)}`}
+                      </span>
+                    </td>
+                    <td className="app-num">{value === null ? UNKNOWN : num.money(value)}</td>
+                  </>
+                )}
                 <td>
                   <TextKey label={t('Trade named', { coin: marketName(base) })} onPress={() => onOpen(base)}>
                     {picked ? t('In the ticket') : t('Buy or sell')}

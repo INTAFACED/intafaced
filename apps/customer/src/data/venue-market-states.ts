@@ -31,14 +31,22 @@ export function useVenueMarketStates(): Loadable<VenueMarketStates> {
   );
 }
 
+function venueTickersSource(env: DataEnv): Source<VenueTickersRead> {
+  const fetcher: Fetcher<VenueTickersRead> = (signal) => env.api.rest('/venue/tickers', venueTickersReadSchema, { signal });
+  return env.poller.source('venue-tickers', fetcher, { intervalMs: INTERVAL_MS });
+}
+
 export function useVenueTickers(): Loadable<VenueTickersRead> {
   const env = useDataEnv();
-  return useSource(
-    useMemo(() => {
-      const fetcher: Fetcher<VenueTickersRead> = (signal) => env.api.rest('/venue/tickers', venueTickersReadSchema, { signal });
-      return env.poller.source('venue-tickers', fetcher, { intervalMs: INTERVAL_MS });
-    }, [env]),
-  );
+  return useSource(useMemo(() => venueTickersSource(env), [env]));
+}
+
+export function venueTickerSource(env: DataEnv, symbol: string): Source<TickerRow> {
+  return combine([venueTickersSource(env)] as const, ([read]): Loadable<TickerRow> => {
+    if (read.status !== 'ready') return read;
+    const row = read.data.value[symbol];
+    return row ? { status: 'ready', data: venueTickerRow(row), asOf: read.asOf } : { status: 'empty' };
+  });
 }
 
 type VenueSparkline = { closes: Decimal[]; times: number[]; opening?: string };

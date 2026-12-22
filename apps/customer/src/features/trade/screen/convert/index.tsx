@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Amount, Door, Held, Icon, Key, Seg, SheetFootEnd, StatusWord, TextField, What, Coin, useAppProduct } from '@intafaced/ui/app';
 import type { ScreenProps } from '../../../../app/screen-types';
-import { classifyRefusal, defaultPoller, refusalCopy, useMarkets, useTicker, type MarketRow, num } from '../../../../data';
+import { classifyRefusal, defaultPoller, refusalCopy, useFormMarkets, useMarketTicker, type MarketRow, num } from '../../../../data';
 import { TradingHoldReason } from '../../../account';
 import { useSession } from '../../../session';
 import { createToolApi } from '../../tool-api';
@@ -43,6 +43,8 @@ import { RecentConversions } from './RecentConversions';
 import { RouteCard } from './RouteCard';
 import { useConvertPairs } from './use-pairs';
 import { VenueTradeChecking } from '../venue-trade/VenueTrade';
+import { venueTradeCopy } from '../venue-trade/copy';
+import { VisitorDesk } from '../venue-trade/VisitorDesk';
 import { VenueConvertRoom } from './VenueConvert';
 
 const ACTIVITY_HREF = '/money/activity?tab=all';
@@ -144,14 +146,15 @@ function CardState({ testId = 'cvt-card', busy, children }: { testId?: string; b
 export default function TradeConvertScreen({ search }: ScreenProps) {
   const { t } = convertCopy.useCopy();
   const bt = buyCopy.useCopy().t;
-  const markets = useMarkets();
+  const vt = venueTradeCopy.useCopy().t;
+  const { markets, venue: visiting } = useFormMarkets();
   const { session: signedIn } = useSession();
   const asked = useMemo(() => readSearch(search), [search]);
   const all = useMemo(() => (markets.status === 'ready' ? edges(markets.data) : []), [markets]);
   const pair = useMemo(() => defaultPair(all, asked), [all, asked]);
   const [chosen, setChosen] = useState<{ from: string; to: string } | null>(null);
   const routeAsked =
-    asked.from && asked.to && !chosen && markets.status === 'ready' && !edgeFor(all, asked.from, asked.to)
+    !visiting && asked.from && asked.to && !chosen && markets.status === 'ready' && !edgeFor(all, asked.from, asked.to)
       ? { from: asked.from, to: asked.to }
       : null;
   const shown = routeAsked ?? (chosen && edgeFor(all, chosen.from, chosen.to) ? chosen : pair);
@@ -199,6 +202,7 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
     );
   else card = <ConvertCard key={`${shown.from}>${shown.to}`} all={all} from={shown.from} to={shown.to} onPair={setChosen} />;
 
+  const coin = shown ? (edgeFor(all, shown.from, shown.to)?.market.base ?? null) : null;
   const pairText = shown ? t('{from} to {to}', { from: shown.from, to: shown.to }) : '';
 
   const words = (
@@ -210,7 +214,7 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
       ) : (
         <span data-testid="headline-pair" />
       )}
-      {t('Convert tagline')}
+      {visiting ? vt('Visitor words') : t('Convert tagline')}
     </>
   );
   const crumbs = (
@@ -243,8 +247,14 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
             form={form}
           >
             {side}
-            <OtcConvert />
-            <ConvertFaq />
+            {visiting ? (
+              <VisitorDesk chosen={coin} onPick={(base) => setChosen(defaultPair(all, { asset: base }))} />
+            ) : (
+              <>
+                <OtcConvert />
+                <ConvertFaq />
+              </>
+            )}
           </DeskPage>
         </AppScope>
       </div>
@@ -256,8 +266,12 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
             <div className="app-tradepage__side">{form}</div>
             <div className="app-tradepage__side">
               {side}
-              <OtcConvert />
-              <ConvertFaq />
+              {visiting ? null : (
+                <>
+                  <OtcConvert />
+                  <ConvertFaq />
+                </>
+              )}
             </div>
           </div>
         </AppScope>
@@ -312,7 +326,7 @@ function ConvertCard({
   const sending = useRef(false);
 
   const pairs = useConvertPairs(tools);
-  const ticker = useTicker(market.symbol);
+  const ticker = useMarketTicker(market);
   const limits = useMarketLimits();
   const available = useAvailable(from);
   const note = usePendingNote(userId);
@@ -325,8 +339,8 @@ function ConvertCard({
     () => planConvert({ edge, amount, price, minAmount: limitRow?.minAmount ?? null, minCost: limitRow?.minCost ?? null }),
     [edge, amount, price, limitRow],
   );
-  const offered = pairs.status === 'ready' ? new Map(pairs.data.assets.map((a) => [a.asset, a.maxPerConvert])) : null;
-  const pausedByService = pairs.status === 'ready' && pairs.data.paused;
+  const offered = pairs.status === 'ready' && !market.venue ? new Map(pairs.data.assets.map((a) => [a.asset, a.maxPerConvert])) : null;
+  const pausedByService = pairs.status === 'ready' && !market.venue && pairs.data.paused;
   const fromLimit = offered?.get(from) ?? null;
   const tooLarge = useMemo(() => {
     const typed = dec(amount);
@@ -557,7 +571,12 @@ function ConvertCard({
     if (next !== null) setAmount(next);
   };
   const instant = !(mode === 'limit' && !signedOut);
-  const youGet = quote ? `${num.coin(quote.outAmount)} ${quote.outAsset}` : '—';
+  const guess = signedOut && plan.ok ? (edge.side === 'buy' ? plan.base : plan.notional) : null;
+  const youGet = quote
+    ? `${num.coin(quote.outAmount)} ${quote.outAsset}`
+    : guess !== null
+      ? bt('About {value}', { value: `${num.coin(guess)} ${to}` })
+      : '—';
 
   return (
     <SheetFrame testId="cvt-card" label={t('Convert')} marks={{ 'data-look': 'app', 'data-focus-sheet': 'v2-solid' }}>
@@ -607,13 +626,15 @@ function ConvertCard({
                       label={t('Change From asset')}
                       onPress={() => setPicker('from')}
                       end={
-                        <span className="app-row__note app-num" data-testid="cvt-available">
-                          {available.state === 'ready'
-                            ? t('Available {value}', {
-                                value: `${num.coin(available.value)} ${from}`,
-                              })
-                            : t('Available loading')}
-                        </span>
+                        signedOut ? undefined : (
+                          <span className="app-row__note app-num" data-testid="cvt-available">
+                            {available.state === 'ready'
+                              ? t('Available {value}', {
+                                  value: `${num.coin(available.value)} ${from}`,
+                                })
+                              : t('Available loading')}
+                          </span>
+                        )
                       }
                     />
                   </li>
@@ -631,13 +652,12 @@ function ConvertCard({
                   invalid={Boolean(inlineError)}
                   hint={inlineError ?? undefined}
                   hintRole="alert"
-                  disabled={signedOut}
                 />
               </div>
               <QuickKeys
                 label={t('Quick amounts')}
                 keys={[
-                  ...(edge.side === 'buy' && !signedOut
+                  ...(edge.side === 'buy'
                     ? QUICK_CONVERT_AMOUNTS.map((preset) => ({
                         id: `cvt-${preset}`,
                         label: preset,
@@ -677,7 +697,7 @@ function ConvertCard({
                       <TextField
                         label={t('You get')}
                         name={t('To')}
-                        value={quote ? num.coin(quote.outAmount) : ''}
+                        value={quote ? num.coin(quote.outAmount) : guess !== null ? num.coin(guess) : ''}
                         placeholder="0"
                         readOnly
                       />

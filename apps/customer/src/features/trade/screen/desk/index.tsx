@@ -47,7 +47,8 @@ import type { Reference, Side } from './order-math';
 import { EmailProofNotice } from '../../../account';
 import { useVenueMode, type VenueMode } from '../../use-venue-mode';
 import { useVenueLoading } from '../../venue-loading';
-import { MissingSpotMarket, VenueSpotGate } from './VenueSpotGate';
+import { MissingSpotMarket, VenueSpotGate, VisitorSpotMarket } from './VenueSpotGate';
+import { useFormMarkets } from '../../../../data';
 
 function PairPicker({ selected }: { selected: string }) {
   const { t } = deskCopy.useCopy();
@@ -384,7 +385,7 @@ function DeskSkeleton({ venue = { mode: 'checking' } }: { venue?: VenueMode }) {
 export default function TradeDeskScreen(props: ScreenProps) {
   const venue = useVenueMode();
   if (venue.mode === 'checking') return <DeskSkeleton venue={venue} />;
-  const today = <TodayDeskScreen {...props} />;
+  const today = <PublicDeskScreen {...props} />;
   if (venue.mode !== 'on') return today;
   return (
     <VenueSpotGate
@@ -395,6 +396,14 @@ export default function TradeDeskScreen(props: ScreenProps) {
       fallback={today}
     />
   );
+}
+
+function PublicDeskScreen(props: ScreenProps) {
+  const { markets, venue } = useFormMarkets();
+  const pair = normalizePair(props.params.pair ?? defaultDeskPair);
+  if (venue && markets.status === 'loading') return <DeskSkeleton />;
+  const market = venue && markets.status === 'ready' ? markets.data.find((m) => normalizePair(m.symbol) === pair) : undefined;
+  return market ? <VisitorSpotMarket market={market} /> : <TodayDeskScreen {...props} />;
 }
 
 function TodayDeskScreen({ params, search }: ScreenProps) {
