@@ -9,11 +9,13 @@ import {
   type VenueTickersRead,
 } from '@intafaced/contracts/trade-venue-door';
 import { maintenanceOf, type MaintenanceWindowSoon } from '../shared/market-maintenance';
+import { decOrNull, dec, ratio } from './decimal';
 import { useDataEnv, useSource } from './hooks';
 import type { Fetcher } from './poll';
 import type { DataEnv } from './queries';
 import { combine, constantSource, newestAsOf, type Source } from './source';
 import type { Decimal, ListingState, Loadable, MarketRow, TickerRow } from './types';
+import { useVenueMark, useVenueMarks, type VenueMarks } from './venue-marks';
 
 export type { VenueMarketState, VenueMarketStates, VenueTickersRead };
 
@@ -31,7 +33,50 @@ export function useVenueMarketStates(): Loadable<VenueMarketStates> {
   );
 }
 
+export function moveSince(
+  open: Decimal | null | undefined,
+  price: Decimal | null | undefined,
+): { change: Decimal; changePct: Decimal } | null {
+  const from = dec(open);
+  const now = dec(price);
+  if (from === null || now === null) return null;
+  const change = decOrNull(now - from);
+  const changePct = decOrNull(ratio(now - from, from));
+  return change === null || changePct === null ? null : { change, changePct };
+}
+
+export function atNewestMarks(read: Loadable<VenueTickersRead>, marks: VenueMarks | null): Loadable<VenueTickersRead> {
+  if (read.status !== 'ready' || marks === null) return read;
+  const value = Object.fromEntries(
+    Object.entries(read.data.value).map(([symbol, row]) => {
+      const mark = marks[symbol];
+      return [symbol, mark === undefined ? row : { ...row, mark, ...moveSince(row.open, mark) }];
+    }),
+  );
+  return { ...read, data: { ...read.data, value } };
+}
+
+let shared: { read: Loadable<VenueTickersRead>; marks: VenueMarks | null; marked: Loadable<VenueTickersRead> } | null = null;
+
 export function useVenueTickers(): Loadable<VenueTickersRead> {
+  const marks = useVenueMarks();
+  const read = useVenueTickersRead();
+  return useMemo(() => {
+    if (shared?.read !== read || shared.marks !== marks) shared = { read, marks, marked: atNewestMarks(read, marks) };
+    return shared.marked;
+  }, [read, marks]);
+}
+
+export function useAtVenueMark(ticker: TickerRow | undefined): TickerRow | undefined {
+  const mark = useVenueMark(ticker?.symbol ?? null);
+  return useMemo(() => {
+    if (!ticker || mark === null || mark === ticker.last) return ticker;
+    const move = moveSince(ticker.open24h, mark);
+    return { ...ticker, last: mark, ...(move ? { change24h: move.change, changePct24h: move.changePct } : {}) };
+  }, [ticker, mark]);
+}
+
+function useVenueTickersRead(): Loadable<VenueTickersRead> {
   const env = useDataEnv();
   return useSource(
     useMemo(() => {
