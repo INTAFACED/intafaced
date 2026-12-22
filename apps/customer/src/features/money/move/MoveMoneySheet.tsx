@@ -54,7 +54,7 @@ import {
   WITHDRAWAL_FOLLOW_MS,
   type VenueDepositRoute,
 } from '../../protocol';
-import { loadMoveFromSpending, partnerFreeOf, useOwner, useVenueApi, useVenueMode } from '../../trade';
+import { loadMoveFromSpending, partnerFreeOf, routeBlock, useOwner, useVenueApi, useVenueMode } from '../../trade';
 import { AddAuthenticator, useAddAuthenticator, useAddPasskey } from '../../account';
 import { useStepUpConfirm } from '../StepUpConfirm';
 import { AppFrame } from '../screen/activity-app';
@@ -262,7 +262,8 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
   const [from, setFrom] = useState<DepositFrom>('wallet');
   const fromChosen = useRef(false);
   const spendingFree = coin === SPENDING_COIN ? (partnerFreeOf(held.data, SPENDING_COIN)?.free ?? null) : null;
-  const spendingHolds = spendingFree !== null && /[1-9]/.test(spendingFree);
+  const spendingReaches = routeBlock(routeOk) === null;
+  const spendingHolds = spendingReaches && spendingFree !== null && /[1-9]/.test(spendingFree);
   const walletHolds = walletRead.resource.status === 'loading' || /[1-9]/.test(walletHeld ?? '');
   const [entry, setEntry] = useState({ amount: '0', derived: false });
   const [step, setStep] = useState<Step>(() => ({ kind: moveOpensAt(at, isHiddenPath(ADD_MONEY_THROUGH_PARTNER)) }));
@@ -626,7 +627,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
       tab === 'deposit' && step.side === 'from'
         ? [
             { id: 'wallet', place: places.wallet, pick: () => pickFrom('wallet') },
-            ...(partner.state === 'none' || coin !== SPENDING_COIN
+            ...(partner.state === 'none' || coin !== SPENDING_COIN || !spendingReaches
               ? []
               : [{ id: 'spending', place: places.spending, pick: () => pickFrom('spending') }]),
             { id: 'address', place: places.address, pick: () => pickFrom('address') },

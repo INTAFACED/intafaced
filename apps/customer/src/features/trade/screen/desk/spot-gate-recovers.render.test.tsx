@@ -10,7 +10,8 @@ const { markets } = vi.hoisted(() => ({ markets: vi.fn<() => Promise<ApiResult<u
 vi.mock('../perps/DeskShell', () => ({ DeskShell: ({ children }: { children: () => React.ReactNode }) => children() }));
 vi.mock('./VenueSpotDesk', () => ({ VenueSpotDesk: () => <p data-testid="spot-desk" /> }));
 
-import { venueStatusSchema } from '../../venue-api';
+import { venueStatusSchema, type VenueMarket } from '../../venue-api';
+import { VenueMarketPanel } from './VenueMarketData';
 import { VenueSpotGate } from './VenueSpotGate';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { TestSessionProvider } from '../../../session';
@@ -80,4 +81,35 @@ it('opens by itself once the venue answers again, keeping the reason on screen u
 
   await act(async () => vi.advanceTimersByTimeAsync(60_000));
   expect(markets).toHaveBeenCalledTimes(3);
+});
+
+// Catches: the spot chart printing the venue's raw error as its own text (#16141); any string is valid there to types and lint, and no other test draws this chart while its venue is down.
+it('with the venue down, the chart says it has no chart, never the venue’s raw words', async () => {
+  const down = async () => ({
+    ok: false,
+    reason: 'unreachable',
+    code: 'trade.venue.venue_down',
+    status: 503,
+    message: 'TEST venue: HTTP 502',
+  });
+  const market = {
+    symbol: 'PURR-USDC',
+    kind: 'spot',
+    baseAsset: 'PURR',
+    quoteAsset: 'USDC',
+    tickSize: '0.001',
+    lotSize: '1',
+  } as VenueMarket;
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ userId: null, api: { rest: () => new Promise(() => undefined) } }}>
+        <TestVenueProvider owner={null} api={{ book: down, trades: down, candles: down }}>
+          <VenueMarketPanel market={market} venueName="TEST venue" />
+        </TestVenueProvider>
+      </TestSessionProvider>,
+    ),
+  );
+  expect(host.querySelector('[data-testid="venue-chart"]')?.textContent).toContain('No chart from TEST venue');
+  expect(host.textContent).toContain('TEST venue isn’t answering');
+  expect(host.textContent).not.toContain('HTTP 502');
 });
