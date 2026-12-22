@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Candle } from '../../../../data/types';
 import type { ChartHost } from '../chart-host';
 import type { DrawingsPrimitive } from './primitive';
@@ -23,6 +23,8 @@ const candles = (minutes: number, count: number, from = T0): Candle[] =>
     filled: false,
   }));
 
+const fake = <T,>(part: Partial<T>): T => part as T;
+
 class Chart {
   readonly element = document.createElement('div');
   bars: Candle[];
@@ -31,32 +33,29 @@ class Chart {
   constructor(bars: Candle[], symbol = 'TEST/USDT') {
     this.bars = bars;
     const at = (time: number) => this.bars.findIndex((bar) => bar.t / 1000 === time);
-    const timeScale = {
+    const timeScale = fake<ReturnType<ChartHost['chart']['timeScale']>>({
       coordinateToTime: (x: number) => {
         const bar = this.bars[Math.round(x / SPACING)];
         return bar ? bar.t / 1000 : null;
       },
       timeToCoordinate: (time: number) => (at(time) < 0 ? null : at(time) * SPACING),
-    };
-    const chart = { timeScale: () => timeScale, applyOptions: vi.fn(), chartElement: () => this.element };
-    const main = {
+    });
+    const chart = fake<ChartHost['chart']>({ timeScale: () => timeScale, applyOptions: () => {} });
+    const main = fake<ChartHost['main']>({
       coordinateToPrice: PRICE_AT,
       priceToCoordinate: (price: number) => (200 - price) * 2,
-      attachPrimitive: (one: DrawingsPrimitive) => {
-        this.primitive = one;
-        one.attached({ chart, series: main, requestUpdate: () => {} });
+      attachPrimitive: (one) => {
+        this.primitive = one as DrawingsPrimitive;
+        this.primitive.attached({ chart: { ...chart, chartElement: () => this.element }, series: main, requestUpdate: () => {} });
       },
-      detachPrimitive: vi.fn(),
-      getPane: () => ({ paneIndex: () => 0 }),
-    };
-    this.host = { lib: {}, chart, main, element: this.element, tickSize: '0.01', symbol } as unknown as ChartHost;
+      detachPrimitive: () => {},
+      getPane: () => ({ paneIndex: () => 0, getHeight: () => 400, getSeries: () => [] }),
+    });
+    this.host = fake<ChartHost>({ chart, main, element: this.element, tickSize: '0.01', symbol });
     document.body.append(this.element);
   }
   paint() {
-    const context = new Proxy({} as Record<string, unknown>, {
-      get: (kept, name) => kept[name as string] ?? (() => {}),
-      set: (kept, name, value) => ((kept[name as string] = value), true),
-    }) as unknown as CanvasRenderingContext2D;
+    const context = new Proxy(fake<CanvasRenderingContext2D>({}), { get: (kept, name) => Reflect.get(kept, name) ?? (() => {}) });
     const view = this.primitive!.paneViews()[0]!.renderer();
     view.draw({ useMediaCoordinateSpace: (scope) => scope({ context, mediaSize: { width: 1000, height: 400 } }) });
     return this.primitive!.current();
