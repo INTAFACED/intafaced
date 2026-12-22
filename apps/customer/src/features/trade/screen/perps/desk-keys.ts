@@ -36,8 +36,23 @@ export const dialogOpen = (target: EventTarget | null, doc: Document | null) => 
 
 export const deskKeysOn = () => currentPreferences().deskKeys;
 
+const TAKES_NO_LETTERS = ['checkbox', 'radio', 'range', 'button', 'submit', 'reset'];
+const OPEN_LIST = '[role="menu"], [role="listbox"], [role="combobox"][aria-expanded="true"]';
+
+const takesLetters = (target: EventTarget | null) =>
+  typing(target) && !(target instanceof HTMLInputElement && TAKES_NO_LETTERS.includes(target.type));
+
+const pickingFromList = (target: EventTarget | null) =>
+  typeof Element !== 'undefined' && target instanceof Element && target.closest(OPEN_LIST) !== null;
+
 export const keysBlocked = (e: KeyEvent, doc: Document | null) =>
-  !deskKeysOn() || e.defaultPrevented || e.ctrlKey || e.metaKey || typing(e.target) || dialogOpen(e.target, doc);
+  !deskKeysOn() ||
+  e.defaultPrevented ||
+  e.ctrlKey ||
+  e.metaKey ||
+  takesLetters(e.target) ||
+  pickingFromList(e.target) ||
+  dialogOpen(e.target, doc);
 
 const sameKey = (a: DeskKey, b: Pick<DeskKey, 'code' | 'shift' | 'alt'>) => a.code === b.code && a.shift === b.shift && a.alt === b.alt;
 
@@ -92,6 +107,24 @@ export function recordedKey(e: Pick<KeyboardEvent, 'code' | 'shiftKey' | 'altKey
   if (e.ctrlKey || e.metaKey) return 'modified';
   return { code: e.code, shift: e.shiftKey, alt: e.altKey };
 }
+
+export const KEY_ACTION_WORDS = {
+  buyMarket: 'Key buy market',
+  sellMarket: 'Key sell market',
+  buyLimit: 'Key buy limit',
+  sellLimit: 'Key sell limit',
+  focusSize: 'Key size',
+  flatten: 'Key flatten',
+  closePosition: 'Key close position',
+  cancelOrders: 'Key cancel orders',
+  settings: 'Key settings',
+  previousLayout: 'Key previous layout',
+  nextLayout: 'Key next layout',
+  newLayout: 'Key new layout',
+} as const satisfies Record<DeskKeyAction, string>;
+
+export const isDeskKeyAction = (name: string | undefined): name is DeskKeyAction =>
+  name !== undefined && (DESK_KEY_ACTIONS as readonly string[]).includes(name);
 
 const NAMED: Record<string, string> = {
   Comma: ',',

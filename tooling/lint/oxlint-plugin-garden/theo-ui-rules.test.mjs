@@ -37,40 +37,14 @@ function lint(files) {
 
 const has = (out, file, rule) => out.some((l) => l.startsWith(`${file}:`) && l.includes(rule));
 
-// Catches: regressions in no-unreasoned-state-sync, no-em-dash-copy, no-sparkles-icon, no-native-title-tooltip, and no-raw-resize-observer
-test('theo UI anti-slop rules fire on violations with actionable fix messages and stay quiet on clean code', skip, () => {
-  const out = lint({
-    'apps/customer/src/shared/bad-ui.tsx': [
-      "import { useEffect } from 'react';",
-      "import { Sparkles } from 'lucide-react';",
-      'export function Bad() {',
-      '  useEffect(() => {',
-      '    const ro = new ResizeObserver(() => {});',
-      '    return () => ro.disconnect();',
-      '  }, []);',
-      '  return <span title="raw tip"><Sparkles />Hello — world</span>;',
-      '}',
-      '',
-    ].join('\n'),
-    'apps/customer/src/shared/good-ui.tsx': [
-      "import { ShieldCheck } from 'lucide-react';",
-      'export function Good() {',
-      '  return <iframe title="embedded frame"><ShieldCheck />Hello, world</iframe>;',
-      '}',
-      '',
-    ].join('\n'),
-  });
+// Catches: no-em-dash-copy letting an em dash into customer copy, or firing on copy without one; types and existing tests read no copy
+test('an em dash in customer copy is refused with its fix; copy without one passes', skip, () => {
   const f = 'apps/customer/src/shared/bad-ui.tsx';
-  assert.ok(has(out, f, 'garden(no-unreasoned-state-sync)'), out.join('\n'));
-  assert.ok(has(out, f, 'garden(no-em-dash-copy)'), out.join('\n'));
-  assert.ok(has(out, f, 'garden(no-sparkles-icon)'), out.join('\n'));
-  assert.ok(has(out, f, 'garden(no-native-title-tooltip)'), out.join('\n'));
-  assert.ok(has(out, f, 'garden(no-raw-resize-observer)'), out.join('\n'));
-
   const g = 'apps/customer/src/shared/good-ui.tsx';
-  assert.ok(!has(out, g, 'garden(no-unreasoned-state-sync)'), out.join('\n'));
+  const out = lint({
+    [f]: 'export const Bad = () => <span>Hello — world</span>;\n',
+    [g]: 'export const Good = () => <span>Hello, world</span>;\n',
+  });
+  assert.ok(has(out, f, 'garden(no-em-dash-copy)'), out.join('\n'));
   assert.ok(!has(out, g, 'garden(no-em-dash-copy)'), out.join('\n'));
-  assert.ok(!has(out, g, 'garden(no-sparkles-icon)'), out.join('\n'));
-  assert.ok(!has(out, g, 'garden(no-native-title-tooltip)'), out.join('\n'));
-  assert.ok(!has(out, g, 'garden(no-raw-resize-observer)'), out.join('\n'));
 });

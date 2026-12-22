@@ -89,6 +89,7 @@ let host: HTMLDivElement;
 let root: Root | null = null;
 
 beforeEach(() => {
+  sessionStorage.clear();
   vi.setSystemTime(new Date(ASOF));
   host = document.createElement('div');
   document.body.append(host);
@@ -277,7 +278,7 @@ describe('a split order waits for the daily loss limit like a single order (#129
     await press(button(ticket(), 'Review long'));
     await press(button(offer()!, 'Place as 2 orders'));
     expect(splitReview()!.querySelector('[data-testid="daily-loss-confirm"]')).toBeNull();
-    expect(button(splitReview()!, 'Open long').disabled).toBe(false);
+    expect(button(splitReview()!, 'Buy').disabled).toBe(false);
   });
 });
 

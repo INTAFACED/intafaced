@@ -19,6 +19,7 @@ import {
   venueRecord,
   walletDoorAct,
 } from './venue.mjs';
+import { confirmBreakeven } from './venue-exits.mjs';
 
 // J-derivatives-32 "I set and move my stop and target by dragging them on the chart, and move my stop to breakeven in one
 // press", in the running app (docs/roadmap/journeys.json), on the futures desk under the launch money model
@@ -594,6 +595,7 @@ test(`${J} #5 presses Breakeven on the long's position row with the mark past br
     .locator(`tr[data-symbol="${LONG}"]`)
     .getByRole('button', { name: `Breakeven ${LONG}`, exact: true })
     .click();
+  await confirmBreakeven(page);
   // The new stop, then the old stop's cancel: each signed by the person.
   await continueInWallet(page);
   await continueInWallet(page);
@@ -635,7 +637,8 @@ test(`${J} #7 switches the chart to the short and drags a new stop out from its 
   await expect(page.getByTestId('venue-contract-strip').getByRole('heading')).toContainText(SHORT, { timeout: 20_000 });
   await expect(line('entry')).toBeVisible({ timeout: 20_000 });
   await expect(line('stop')).toHaveCount(0);
-  await bringOnScale('104.18');
+  // Well inside the pane: the desk draws no line under the chart's own toggles, and the new stop must be seen resting.
+  await bringOnScale('104.18', 0.1);
   const writes = doorWrites();
   const letGo = await holdAt('entry', '104.18');
   const entry = line('entry');

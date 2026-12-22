@@ -53,7 +53,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "clean": "rimraf dist .turbo",
-    "procedures:write": "node ../contracts/scripts/procedure-registry.mjs . LEDGER_PROCEDURES @intafaced/contracts/procedure && node ../../tooling/scripts/tsc.mjs -p tsconfig.json && node ../contracts/scripts/write-procedures.mjs ./dist/procedure-registry.js LEDGER_PROCEDURES && prettier --write procedures"
+    "procedures:write": "node ../contracts/scripts/procedure-registry.mjs . LEDGER_PROCEDURES @intafaced/contracts/procedure"
   },
   "dependencies": {
     "@intafaced/contracts": "workspace:*",
@@ -63,7 +63,6 @@
     "@types/node": "^22.20.8",
     "fast-check": "^4.11.1",
     "rimraf": "^6.1.5",
-    "typescript": "^7.0.2",
     "vitest": "^4.1.12"
   }
 }

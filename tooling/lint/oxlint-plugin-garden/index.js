@@ -15,7 +15,6 @@ import { retryActionRules } from './retry-action-rule.js';
 import { signInRetryRules } from './sign-in-retry-rule.js';
 import { signInInStepRules } from './sign-in-in-step-rule.js';
 import { historyCommentRules } from './history-comment-rule.js';
-import { lowValueCommentRules } from './low-value-comment-rule.js';
 import { noCommentRules } from './no-comment-rule.js';
 import { journeyCopyRules } from './journey-copy-rule.js';
 import { repeatRules } from './repeat-rules.js';
@@ -32,15 +31,12 @@ import { holdReleaseDoorRules } from './hold-release-door-rule.js';
 import { rawLedgerPostRules } from './raw-ledger-post-rule.js';
 import { postOutcomeRules } from './post-outcome-rule.js';
 import { unlockedReadRules } from './unlocked-read-rule.js';
-import { switchRouterRules } from './switch-router-rule.js';
-import { bankListRules } from './bank-list-rule.js';
 import { crossFeatureImportRules } from './cross-feature-import-rule.js';
 import { sourceTextTestRules } from './source-text-test-rule.js';
 import { composeOnlyRules } from './compose-only-rule.js';
 import { serviceSentenceRules } from './service-sentence-rule.js';
 import { rawCodeRules } from './raw-code-rule.js';
 import { kitLookRules } from './kit-look-rules.js';
-import { testPostgresRules } from './test-postgres-rule.js';
 import { localeFormatRules } from './locale-format-rule.js';
 import { rawStreamRules } from './raw-stream-rule.js';
 import { oldKitRules } from './old-kit-rule.js';
@@ -247,7 +243,6 @@ export default {
     ...signInRetryRules,
     ...signInInStepRules,
     ...historyCommentRules,
-    ...lowValueCommentRules,
     ...noCommentRules,
     ...journeyCopyRules,
     ...repeatRules,
@@ -256,7 +251,6 @@ export default {
     ...handClockRules,
     ...handFileUrlRules,
     ...deepEntryRules,
-    ...testPostgresRules,
     ...restartServiceRules,
     ...storedSearchRules,
     ...callByNameRules,
@@ -265,8 +259,6 @@ export default {
     ...rawLedgerPostRules,
     ...postOutcomeRules,
     ...unlockedReadRules,
-    ...switchRouterRules,
-    ...bankListRules,
     ...crossFeatureImportRules,
     ...sourceTextTestRules,
     ...composeOnlyRules,

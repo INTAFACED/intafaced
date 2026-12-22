@@ -6,9 +6,11 @@ import { clearTopOf } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
 import { displayAmount } from '../../../../shared/money';
 import type { ChartSeries } from '../../../charts';
-import { pricePane, type PricePaneHost } from '../../../charts';
+import { PRICE_AXIS_TYPE, pricePane, type PricePaneHost, rowsBesideScale } from '../../../charts';
 import type { ChartOrderLine } from '../chart/PriceChart';
+import { chartOwnLabel } from '../futures/label-rows';
 import { perpsChartCopy } from './chart-copy';
+import { openBarOver } from './drawing-bar-room';
 import './off-range-lines.css';
 
 export interface OffRangeHost {
@@ -16,10 +18,12 @@ export interface OffRangeHost {
   chart: PricePaneHost['chart'];
   main: PricePaneHost['main'] &
     AttachableSeries &
-    Pick<ChartSeries, 'priceToCoordinate' | 'priceScale'> & { priceLines(): ReadonlyArray<DrawnLine> };
+    Pick<ChartSeries, 'priceToCoordinate' | 'priceScale' | 'options' | 'lastValueData' | 'getPane'> & {
+      priceLines(): ReadonlyArray<DrawnLine>;
+    };
 }
 
-type SameObjectForOneLineAtEachCall = { price: number; axisLabelVisible: boolean; lineVisible?: boolean };
+type SameObjectForOneLineAtEachCall = { price: number; axisLabelVisible: boolean; lineVisible?: boolean; title?: string };
 export interface DrawnLine {
   options(): SameObjectForOneLineAtEachCall;
   applyOptions?(options: { lineVisible: boolean; axisLabelVisible: boolean }): void;
@@ -83,18 +87,17 @@ export function whenOrderTagsMove(plot: HTMLElement, run: () => void): (() => vo
 
 export function OffRangeLines({
   host,
-  lines: accountLines,
-  handled = [],
+  lines,
+  countsDown = false,
 }: {
   host: OffRangeHost | null;
   lines: readonly ChartOrderLine[];
-  handled?: readonly ChartOrderLine[];
+  countsDown?: boolean;
 }) {
   const { t } = perpsChartCopy.useCopy();
   const summit = useSummit();
   const tags = useRef<(HTMLSpanElement | null)[]>([]);
   const hidden = useRef(new WeakMap<SameObjectForOneLineAtEachCall, { lineVisible: boolean; axisLabelVisible: boolean }>());
-  const lines = [...accountLines, ...handled];
   const rowsOverThePlot = (paneTop: number, scaleWidth: number): number[] => {
     const plot = host?.element.getBoundingClientRect();
     const body = host?.element.closest('.chart-body');
@@ -114,13 +117,13 @@ export function OffRangeLines({
     const width = host.main.priceScale().width();
     const pane = pricePane(host);
     const chartBox = host.element.getBoundingClientRect();
-    const clearTop = clearTopOf(host.element);
-    const edges = lines.map((line, n) =>
-      width > 0 && (n < accountLines.length || clearTop > 0)
-        ? edgeOf(host.main.priceToCoordinate(chartValue(line.price)), pane.height, clearTop)
-        : null,
+    const bar = openBarOver(host.element);
+    const barReachesTags = bar !== null && bar.end > chartOwnLabel(0, host.element.clientWidth - width).start;
+    const clearTop = Math.max(clearTopOf(host.element), barReachesTags ? bar.bottom - pane.top : 0);
+    const edges = lines.map((line) =>
+      width > 0 ? edgeOf(host.main.priceToCoordinate(chartValue(line.price)), pane.height, clearTop) : null,
     );
-    const tagged = new Set<number>(accountLines.map((line) => chartValue(line.price)));
+    const tagged = new Set<number>(lines.map((line) => chartValue(line.price)));
     const taken: number[] = [];
     for (const priceLine of host.main.priceLines()) {
       const options = priceLine.options();
@@ -139,15 +142,18 @@ export function OffRangeLines({
         hidden.current.delete(options);
         priceLine.applyOptions?.(was);
       }
-      if (y !== null && y >= 0 && y <= pane.height) taken.push(y);
+      if (!summit && y !== null && y >= 0 && y <= pane.height) taken.push(y);
     }
     if (clearTop > 0 && edges.some((edge) => edge !== null)) taken.push(...rowsOverThePlot(pane.top, width));
+    if (summit && width > 0) taken.push(...rowsBesideScale(host.main, PRICE_AXIS_TYPE, countsDown));
     const tag = tags.current.find((el) => el && el.offsetHeight > 0)?.offsetHeight || TAG_PX;
     const band = { height: pane.height, clearTop, tag, reach: clearTop > 0 ? EDGE_ROWS * (tag + GAP_PX) : undefined };
-    const places: Record<Edge, (number | null)[]> = {
-      above: tagPlaces('above', edges.filter((e) => e === 'above').length, band, taken),
-      below: tagPlaces('below', edges.filter((e) => e === 'below').length, band, taken),
+    const placesFor = (edge: Edge) => {
+      const count = edges.filter((e) => e === edge).length;
+      const near = tagPlaces(edge, count, band, taken);
+      return near.includes(null) ? tagPlaces(edge, count, { ...band, reach: undefined }, taken) : near;
     };
+    const places: Record<Edge, (number | null)[]> = { above: placesFor('above'), below: placesFor('below') };
     const next: Record<Edge, number> = { above: 0, below: 0 };
     lines.forEach((_, n) => {
       const el = tags.current[n];

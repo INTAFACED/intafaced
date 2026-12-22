@@ -64,6 +64,7 @@ let host: HTMLDivElement;
 let root: Root | null = null;
 
 beforeEach(() => {
+  sessionStorage.clear();
   host = document.createElement('div');
   document.body.append(host);
   mockState.markets = [BTC];
@@ -217,6 +218,19 @@ describe('a price picked on the perp desk’s book ladder', () => {
     expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'sell', type: 'limit', price: '89980', amount: '0.005' });
     expect(review()).not.toBeNull();
     expect(ticketField('Price').value).toBe('89980');
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  // Catches: a click on a ladder price opening the order review over the desk, or losing the price or size on the way; the flag that stops it is optional, so leaving it out still compiles.
+  it('fills the ticket and opens no review when the ladder asks for none', async () => {
+    render();
+    await toTicket('buy', { price: '90010', size: '0.002', review: false });
+    expect(chosenType()).toBe('limit');
+    expect(ticketField('Price').value).toBe('90010');
+    expect(ticketField('Size (BTC)').value).toBe('0.002');
+    expect(button(ticket(), 'Review long')).toBeTruthy();
+    expect(preview).not.toHaveBeenCalled();
+    expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
   });
 

@@ -100,11 +100,6 @@
     "caller": "public"
   },
   {
-    "path": "marketData.policy",
-    "type": "query",
-    "caller": "public"
-  },
-  {
     "path": "marketData.quote",
     "type": "query",
     "caller": "public"

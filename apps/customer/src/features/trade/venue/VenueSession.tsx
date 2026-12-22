@@ -96,9 +96,9 @@ export function DeskSessionScope({
   );
 }
 
-export function DeskSessionLine() {
+export function DeskSessionLine({ whyFolded = false }: { whyFolded?: boolean }) {
   const desk = useContext(DeskSessionContext);
-  return desk?.owner ? <VenueSessionPanel session={desk.session} owner={desk.owner} status={desk.status} /> : null;
+  return desk?.owner ? <VenueSessionPanel session={desk.session} owner={desk.owner} status={desk.status} whyFolded={whyFolded} /> : null;
 }
 
 export function useSessionWanted(code: string | undefined): boolean {
@@ -133,12 +133,16 @@ export function VenueSessionPanel({
   owner,
   status,
   startOnly = false,
+  standing = false,
+  whyFolded = false,
   onStart,
 }: {
   session: DeskSession;
   owner: string;
   status: VenueUp;
   startOnly?: boolean;
+  standing?: boolean;
+  whyFolded?: boolean;
   onStart?: (result: SessionStartResult) => void;
 }) {
   const { t } = venueCopy.useCopy();
@@ -232,8 +236,17 @@ export function VenueSessionPanel({
 
   return (
     <section className="lt-stack" aria-label={t('Session title')} data-testid="venue-session">
-      <h2>{t('Session title')}</h2>
-      <p className="lt-hint">{t('Session why', { venue: status.venue.displayName })}</p>
+      {whyFolded ? (
+        <details className="sm-risk-info">
+          <summary>{t('Session title')}</summary>
+          <p className="lt-hint">{t('Session why', { venue: status.venue.displayName })}</p>
+        </details>
+      ) : (
+        <>
+          <h2>{t('Session title')}</h2>
+          <p className="lt-hint">{t('Session why', { venue: status.venue.displayName })}</p>
+        </>
+      )}
       {line ? (
         <p role="status" data-testid="venue-session-line" data-session={line.line}>
           {lineText()}
@@ -259,7 +272,13 @@ export function VenueSessionPanel({
       {line && !(startOnly && line.offer === 'end') ? (
         <div className="lt-actions">
           {line.offer === 'start' ? (
-            <Button tone="primary" disabled={busy !== null} onClick={() => void start()} data-testid="venue-session-start">
+            <Button
+              tone={standing || whyFolded ? 'secondary' : 'primary'}
+              size={whyFolded ? 'sm' : undefined}
+              disabled={busy !== null}
+              onClick={() => void start()}
+              data-testid="venue-session-start"
+            >
               {busy === 'start' ? t('Session starting') : t('Session start')}
             </Button>
           ) : (

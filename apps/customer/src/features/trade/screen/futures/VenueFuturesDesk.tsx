@@ -8,6 +8,8 @@ import { Button, Field } from '@intafaced/ui/lit';
 import { parseAmount } from '../../../../shared/money';
 import type { VenueMode } from '../../use-venue-mode';
 import { publicMarkets, UnverifiedContext } from '../../venue/public-reads';
+import { PublicStatesContext } from '../../venue/public-figures';
+import { useLiveListing } from '../../venue/live-listing';
 import { useVenueRead } from '../../venue/shared-read';
 import { canonicalDecimal, draftId, isNotOffered, keys, type VenueMarket, type VenueUp } from '../../venue-api';
 import {
@@ -22,6 +24,7 @@ import {
   type ActionResult,
   type RunAction,
 } from '../../venue/VenueKit';
+import { useSaidForTheDesk } from '../perps/read-problem';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { Contracts } from './DeskContracts';
@@ -62,12 +65,9 @@ function Desk({
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
-  const venue = useVenueApi();
-  const markets = useVenueRead((signal) => venue.markets(signal), 'venue-markets', 5_000);
-  const lastListing = useRef<VenueMarket[] | null>(null);
-  if (markets.data) lastListing.current = markets.data.value;
-  const kept = lastListing.current;
-  const listing = markets.data?.value ?? (kept && markets.failure ? kept.map(withoutFigures) : null);
+  const markets = useLiveListing();
+  const { kept, listing } = markets;
+  const saidAbove = useSaidForTheDesk(markets.failure);
   if (!status.available) {
     return (
       <div data-testid="if-futures" className="lt-stack" data-venue="on">
@@ -85,7 +85,9 @@ function Desk({
     <>
       <ActionLimitWarning venueName={status.venue.displayName} />
       {down || markets.failure ? <ReadProblem failure={markets.failure} venueName={status.venue.displayName} /> : null}
-      {markets.failure && !isVerifyFirst(markets.failure) ? <MarketsUnread degraded={unread} reload={markets.reload} /> : null}
+      {markets.failure && !isVerifyFirst(markets.failure) && (unread || !saidAbove) ? (
+        <MarketsUnread degraded={unread} reload={markets.reload} />
+      ) : null}
     </>
   );
   if (listing && perps.length > 0)
@@ -184,18 +186,20 @@ function PublicListingDesk({
   const perps = listing.filter((m) => m.kind === 'perpetual');
   if (perps.length === 0) return refused;
   return (
-    <div data-testid="if-futures" className="xd" data-venue="on" data-listing="public">
-      <Contracts
-        status={status}
-        listing={listing}
-        perps={perps}
-        requested={requested}
-        header={header}
-        alerts={alerts}
-        frame={frame}
-        ordersWait
-      />
-    </div>
+    <PublicStatesContext.Provider value={states.status === 'ready' ? states.data : null}>
+      <div data-testid="if-futures" className="xd" data-venue="on" data-listing="public">
+        <Contracts
+          status={status}
+          listing={listing}
+          perps={perps}
+          requested={requested}
+          header={header}
+          alerts={alerts}
+          frame={frame}
+          ordersWait
+        />
+      </div>
+    </PublicStatesContext.Provider>
   );
 }
 
@@ -225,9 +229,11 @@ function UnverifiedDesk({
   if (perps.length === 0) return refused;
   return (
     <UnverifiedContext.Provider value="verify">
-      <div data-testid="if-futures" className="xd" data-venue="on">
-        <Contracts status={status} listing={listing} perps={perps} requested={requested} header={header} alerts={null} frame={frame} />
-      </div>
+      <PublicStatesContext.Provider value={states.status === 'ready' ? states.data : null}>
+        <div data-testid="if-futures" className="xd" data-venue="on">
+          <Contracts status={status} listing={listing} perps={perps} requested={requested} header={header} alerts={null} frame={frame} />
+        </div>
+      </PublicStatesContext.Provider>
     </UnverifiedContext.Provider>
   );
 }
@@ -250,17 +256,19 @@ export function SignedOutVenueDesk({
   return (
     <VenueFrame mode={{ mode: 'on', status, reload: () => undefined }}>
       <UnverifiedContext.Provider value="sign-in">
-        <div data-testid="if-futures" className="xd" data-venue="public">
-          <Contracts
-            status={status}
-            listing={listing}
-            perps={perps}
-            requested={requested}
-            header={<VenueHeader status={status} title={t('Futures on venue')} />}
-            alerts={null}
-            frame={frame}
-          />
-        </div>
+        <PublicStatesContext.Provider value={states}>
+          <div data-testid="if-futures" className="xd" data-venue="public">
+            <Contracts
+              status={status}
+              listing={listing}
+              perps={perps}
+              requested={requested}
+              header={<VenueHeader status={status} title={t('Futures on venue')} />}
+              alerts={null}
+              frame={frame}
+            />
+          </div>
+        </PublicStatesContext.Provider>
       </UnverifiedContext.Provider>
     </VenueFrame>
   );
@@ -293,17 +301,6 @@ function publicStatusOf(states: VenueMarketStates): VenueUp {
     ...(label ? { label } : {}),
     chainId: null,
     builder: null,
-  };
-}
-
-function withoutFigures(market: VenueMarket): VenueMarket {
-  return {
-    ...market,
-    mark: { known: false },
-    funding: { known: false },
-    feed: { known: false },
-    ...(market.openInterest ? { openInterest: { known: false } } : {}),
-    ...(market.priceBand ? { priceBand: { known: false } } : {}),
   };
 }
 

@@ -208,6 +208,10 @@ for (const c of SELF_TEST) {
 /** @type {string[]} */
 const files = [];
 for (const r of ROOTS) walk(join(ROOT, r), files);
+if (files.length === 0) {
+  console.error(`\n✖ TEST DB SCAN FAILED — no test file under ${ROOTS.join(', ')}. NOTHING WAS SCANNED.\n`);
+  process.exit(1);
+}
 
 /** @type {{file: string, line: number, db: string, snippet: string}[]} */
 const violations = [];

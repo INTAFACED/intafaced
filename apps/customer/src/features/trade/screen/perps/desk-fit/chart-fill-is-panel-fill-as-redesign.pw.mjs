@@ -1,4 +1,4 @@
-import { openDesk, openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, openTradeDesk, publishLiveFigures, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -106,7 +106,7 @@ test('four charts keep the first and last time labels inside each scale', async 
       return draw.call(this, text, x, ...rest);
     };
   });
-  await openDesk(page, 1440, 900);
+  await openDesk(page, 1440, 900, () => publishLiveFigures(page));
   await page.getByTestId('perps-layout-add').first().click();
   await page.getByTestId('perps-preset-charts-4').click();
   await expect.poll(() => page.evaluate(() => window.timeEdges().length)).toBe(4);
