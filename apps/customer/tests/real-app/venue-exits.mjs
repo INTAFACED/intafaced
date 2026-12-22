@@ -1,6 +1,6 @@
 import { expect } from './journey.mjs';
 
-// Shared pieces of the venue futures desk's journeys (J-derivatives-34): how a figure is written, a position's exit orders, and the one review each of them opens.
+// Shared pieces of the venue futures desk's journeys (J-derivatives-34): how a figure is written, and a position's exit orders.
 
 /** A figure as the app writes it (displayAmount): thousands grouped, every decimal kept. */
 export function displayedAmount(v) {
@@ -20,15 +20,3 @@ export async function openExitOrders(page, symbol) {
   await expect(dialog).toBeVisible();
   return dialog;
 }
-
-/** The one review a press on the futures desk opens, confirmed. Until this press nothing is prepared, signed or sent. */
-async function confirmReview(page, testId, name) {
-  const review = page.getByTestId(testId);
-  await expect(review).toBeVisible({ timeout: 15_000 });
-  await review.getByRole('button', { name, exact: true }).click();
-}
-
-export const confirmArm = (page) => confirmReview(page, 'protect-arm-review', 'Confirm exit order');
-export const confirmMove = (page) => confirmReview(page, 'protect-move-review', 'Confirm move');
-export const confirmDrop = (page) => confirmReview(page, 'protect-cancel-review', 'Confirm cancel');
-export const confirmBreakeven = (page) => confirmReview(page, 'breakeven-review', 'Confirm breakeven');

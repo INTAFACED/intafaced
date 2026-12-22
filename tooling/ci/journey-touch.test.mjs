@@ -1110,7 +1110,7 @@ test('real-app-journeys.yml runs on ready pull requests, tests their head, and a
   assert.doesNotMatch(t, /\n  plan:\n/);
   assert.match(
     t,
-    /\n  build:\n(?: {4}[^\n]*\n)*? {4}if: \$\{\{ !cancelled\(\) && needs\.touch\.result == 'success' && needs\.touch\.outputs\.mode != 'none' && \(github\.event_name != 'pull_request'/,
+    /\n  build:\n(?: {4}[^\n]*\n)*? {4}if: \$\{\{ \(github\.event_name != 'pull_request' \|\| github\.event\.pull_request\.head\.repo\.full_name == github\.repository\) \}\}\n/,
   );
   assert.match(
     t,

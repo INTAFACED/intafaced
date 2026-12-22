@@ -88,7 +88,6 @@ export type TableProps<Row> = TableBase<Row> &
   );
 
 const LINK = '[data-row-link], .lt-row-link';
-const ROW_KEEPS = 'a, button, input, select, textarea, label, dialog, [role="dialog"], [role="menu"]';
 
 export function rowStep(key: string, index: number, count: number): number | null {
   const next = key === 'ArrowDown' ? index + 1 : key === 'ArrowUp' ? index - 1 : key === 'Home' ? 0 : key === 'End' ? count - 1 : null;
@@ -366,7 +365,7 @@ export function Table<Row>({
         onClick={
           onSelect
             ? (event) => {
-                if (event.target instanceof Element && event.target.closest(ROW_KEEPS)) return;
+                if (event.target instanceof Element && event.target.closest('a, button, input, select, textarea')) return;
                 onSelect(key);
               }
             : undefined
