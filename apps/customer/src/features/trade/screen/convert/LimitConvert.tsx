@@ -12,6 +12,7 @@ import { useResource } from '../../../../shared/resource';
 import { keyOf } from '../../../../shared/resource-key';
 import { dec } from '../buy/trade-math';
 import { typedDecimal } from '../kit-parts';
+import { useOwnFigures } from '../own-figures';
 import { AmountEntry, PickRow, QuickKeys, SheetLine, SheetNotice } from '../sheet-parts';
 import { convertCopy } from './copy';
 import {
@@ -68,6 +69,7 @@ export function LimitConvert({
     live || unanswered ? 3_000 : null,
   );
 
+  const { own } = useOwnFigures();
   const typed = dec(amount);
   const have = dec(available);
   const short = typed !== null && have !== null && typed > have;
@@ -75,7 +77,7 @@ export function LimitConvert({
   const ready = typed !== null && typed > 0n && wanted !== null && wanted > 0n && !short && !paused && !unanswered;
 
   const refused = (code: string | undefined) => {
-    const copy = refusalCopy(code ?? '', { asset: from, available: available ?? '' });
+    const copy = refusalCopy(code ?? '', { asset: from, available: own(available ?? '') });
     return `${copy.title}. ${copy.body}${shownCode(code) ? ` (Ref ${code})` : ''}`;
   };
   const review = useSendReview<LimitAsk, LimitReview>({
@@ -174,7 +176,7 @@ export function LimitConvert({
                 name={from}
                 end={
                   <span className="app-row__note app-num">
-                    {available === null ? t('Available loading') : t('Available {value}', { value: `${num.coin(available)} ${from}` })}
+                    {available === null ? t('Available loading') : t('Available {value}', { value: `${own(num.coin(available))} ${from}` })}
                   </span>
                 }
               />
