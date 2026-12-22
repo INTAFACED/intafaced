@@ -201,41 +201,6 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     body: 'svc-ops has no database configured for the console mode, so it cannot be turned on or off, and it is never on. Nothing was changed.',
     next: 'Ask whoever runs the svc-ops host to connect its database, then start a new request.',
   },
-  'custody_approval.initiator_cannot_decide': {
-    title: 'A different approver has to decide this',
-    body: 'The person who started a task cannot approve or reject it. Nothing was recorded.',
-    next: 'Ask another registered approver to decide it from their own console or phone.',
-  },
-  'custody_approval.approver_not_registered': {
-    title: 'You are not a registered approver',
-    body: 'Only an active registered approver can approve or reject a custody task. Nothing was recorded.',
-    next: 'Ask a founder to register you as an approver, then try again.',
-  },
-  'custody_approval.hash_mismatch': {
-    title: 'That is not the request you read',
-    body: 'The task on file is not the one that matched the fingerprint you were shown, so nothing was approved or rejected.',
-    next: 'Reload the task, read it again and decide on what it says now.',
-  },
-  'custody_approval.not_pending': {
-    title: 'This task is no longer waiting for a decision',
-    body: 'It was already approved, rejected, cancelled, run or has expired.',
-    next: 'Read its timeline. If it still needs doing, ask for a new task.',
-  },
-  'custody_approval.expired': {
-    title: 'This task passed its deadline',
-    body: 'An expired task never runs. Nothing was approved.',
-    next: 'Ask for a new task if the work is still needed.',
-  },
-  'custody_approval.not_found': {
-    title: 'That task was not found',
-    body: 'There is no task with that id for your session.',
-    next: 'Reload the list.',
-  },
-  'custody_approval.quorum_unset': {
-    title: 'The number of approvers is not set',
-    body: 'The owner has not set how many approvers a task needs, so no task can start or be decided.',
-    next: 'Ask the owner to set it. Nothing was changed.',
-  },
   restriction_no_four_eyes: {
     title: 'Lifting this freeze needs a second person',
     body: 'Identity restores a frozen account only with an approval a different person signed. Nothing was changed.',
@@ -245,26 +210,6 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     title: 'That approval is not for this change',
     body: 'Identity checked the approval against this account, its current version and the reason, and they differ, or the approval was made or signed by someone it does not accept for this account. Nothing was changed and the approval was not used.',
     next: 'Read the account again and make a new request.',
-  },
-  'deposit_freeze.address_unknown': {
-    title: 'That is not one of this account’s deposit addresses',
-    body: 'svc-pay found no deposit address of this account on that network matching it. Nothing was changed.',
-    next: 'Read the account’s deposit addresses again and pick the row from there.',
-  },
-  'deposit_freeze.already_frozen': {
-    title: 'This deposit address is already frozen',
-    body: 'svc-pay already holds an open freeze on this address, so nothing new was placed. Deposits to it stay on hold.',
-    next: 'Read the deposit addresses again to see the freeze, who placed it and why.',
-  },
-  'deposit_freeze.not_frozen': {
-    title: 'This deposit address is not frozen',
-    body: 'svc-pay holds no open freeze on this address, so there was nothing to lift. Nothing was changed and the approval was not used.',
-    next: 'Read the deposit addresses again: if an earlier run went through and its answer was lost, the freeze is already lifted.',
-  },
-  'deposit_freeze.freeze_changed': {
-    title: 'The freeze changed since it was read',
-    body: 'The approval is for one freeze, and the address now has a different one (it was lifted and placed again), or someone lifted it first. Nothing was changed.',
-    next: 'Read the deposit addresses again and make a new request for the freeze that is open now.',
   },
   restriction_approval_consumed: {
     title: 'That approval was already used',
@@ -415,61 +360,6 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     title: 'That approval was already used',
     body: 'An approval runs once. Nothing was changed by this attempt.',
     next: 'Read the account again: if an earlier run went through and its answer was lost, the move is already there. If it still needs doing, make a new request.',
-  },
-  'identity.limit_ceiling_unset': {
-    title: 'No limit override policy is set',
-    body: 'The owner has not set the limit override policy (IDENTITY_LIMIT_OVERRIDE_POLICY) for this rail and asset: the longest an override may last and the ceiling above which it needs the other founder. Identity sets no override without it. Nothing was changed.',
-    next: 'The owner sets the policy; nothing here fills it in.',
-  },
-  'identity.limit_expiry_past': {
-    title: 'That end time has already passed',
-    body: 'An override must end after now. Nothing was changed.',
-    next: 'Choose a later end time.',
-  },
-  'identity.limit_lifetime_exceeded': {
-    title: 'That override would last too long',
-    body: 'The owner’s policy caps how long an override may last, and this one ends after that. Nothing was changed.',
-    next: 'Choose an end time within the longest lifetime shown.',
-  },
-  'identity.limit_unchanged': {
-    title: 'That override is already in force',
-    body: 'The same figures and end time are already set. Nothing was changed.',
-    next: 'Read the account again.',
-  },
-  'identity.limit_self_forbidden': {
-    title: 'You cannot change your own limits',
-    body: 'A founder does not override the limits of their own account. Nothing was changed.',
-    next: 'The other founder can make the change.',
-  },
-  'identity.limit_account_closed': {
-    title: 'The account is closed',
-    body: 'Identity sets no limit override on a closed account. Nothing was changed.',
-    next: 'Reopen the account first if that is allowed.',
-  },
-  'identity.limit_requires_approver': {
-    title: 'Above the ceiling, a second founder must approve',
-    body: 'This override goes above the owner’s ceiling for its rail and asset, so identity sets it only with the other founder’s approval. Nothing was changed.',
-    next: 'Ask the other founder to approve the request, then run it.',
-  },
-  'identity.limit_approval_mismatch': {
-    title: 'That approval is not for this override',
-    body: 'The approval does not match this account, rail, asset, figures, end time, reason or override version, was not approved by a different founder who is still a founder, or has expired. Nothing was changed.',
-    next: 'Read the account again and make a new request if it still needs doing.',
-  },
-  'identity.limit_approval_consumed': {
-    title: 'That approval was already used',
-    body: 'An approval runs once. Nothing was changed by this attempt.',
-    next: 'Read the account again: if an earlier run went through and its answer was lost, the override is already there. If it still needs doing, make a new request.',
-  },
-  'identity.limit_override_not_found': {
-    title: 'No override is in force',
-    body: 'There is no override of this rail and asset to end. The base limit applies. Nothing was changed.',
-    next: 'Read the account again.',
-  },
-  'identity.limit_override_expired': {
-    title: 'That override has already ended',
-    body: 'Its stored end time has passed, so the base limit applies again. Nothing was changed.',
-    next: 'Read the account again.',
   },
   'action_approval.same_person': {
     title: 'A different founder has to do this',
@@ -1156,7 +1046,5 @@ export function codeInText(text: string | null | undefined): string | null {
   if (!text) return null;
   for (const match of text.matchAll(/\[(action_approval\.[a-z_]+)\]/g)) if (isKnownCode(match[1])) return match[1];
   for (const match of text.matchAll(/\b(action_approval\.[a-z_]+)\b/g)) if (isKnownCode(match[1])) return match[1];
-  const freeze = /^(deposit_freeze\.[a-z_]+):/.exec(text)?.[1];
-  if (freeze && isKnownCode(freeze)) return freeze;
   return null;
 }
