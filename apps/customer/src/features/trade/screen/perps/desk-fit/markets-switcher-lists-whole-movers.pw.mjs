@@ -13,7 +13,7 @@ for (const [width, height] of [
     await openDesk(page, width, height, () => publishLiveFigures(page));
     if (width < 1024) await showPart(page, 'Markets');
     const panel = page.getByTestId('perps-watchlist');
-    const title = panel.getByTestId('perps-watchlist-switch');
+    const title = page.getByTestId('perps-watchlist-switch').locator('visible=true');
     await title.scrollIntoViewIfNeeded();
     await title.click();
     const menu = panel.getByTestId('perps-watchlist-menu');
