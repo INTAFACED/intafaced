@@ -119,6 +119,7 @@ describe.each(['desktop', 'phone'] as const)(
       expect(down.at('assets-elsewhere')?.textContent).toContain('Base Sepolia test network');
       expect(down.on(APP_CHAIN_ID)?.textContent).toContain('Base Sepolia test network did not answer');
       if (product === 'desktop') expect(down.at('money-desk-holdings')?.textContent).toContain('Base Sepolia test network');
+      expect(down.at('assets-tiles')?.textContent).not.toContain('Nothing is free to withdraw.');
       const unlisted = await money(product, holds(VENUE_CHAIN, []), holds(APP_CHAIN_ID, []), 'failed');
       expect(unlisted.card).not.toContain('$0.00');
       expect(unlisted.at('source-wallet-unlisted')?.textContent).toContain('Base Sepolia test network');

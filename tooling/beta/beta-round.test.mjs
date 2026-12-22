@@ -27,6 +27,7 @@ import {
   slotStart,
   statusLine,
   syncFront,
+  takeTestedBuild,
   venueReadied,
 } from './beta-host.mjs';
 import * as host from './beta-host.mjs';
@@ -102,6 +103,7 @@ function fakes(
     },
     anvil: () => ({ line: 'anvil: fake', fresh: chainNew }),
     reapAnvil: () => ({ stopped: [], line: null }),
+    takeBuild: async () => false,
     check: async () => (look('check'), checkFor(current)),
     readied: async () => {
       const first = calls++ === 0;
@@ -227,6 +229,80 @@ test("an update's hold page reads the box: building until the stack launches, th
   const live = holdPage('updating', { state: 'updating', phase: 'going-live', since: '2026-11-23T10:00:00Z', took: 40 });
   assert.match(live, /<dt>Usually takes<\/dt><dd>About a minute<\/dd>/);
   assert.match(live, /<li class="done">Built<\/li><li class="now" aria-current="step">Going live<\/li>/);
+});
+
+// Catches: the beta running files the walks never passed on (another version's build, a leftover of the old one, or
+// anything beside the compiled parts), and a failed download that leaves it without a build.
+test('an update runs the very build its walks passed on, and compiles one itself when that build cannot be taken', async () => {
+  const paths = home();
+  const put = (root, file, text) => {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), text);
+  };
+  const has = (file) => (fs.existsSync(path.join(paths.checkout, file)) ? fs.readFileSync(path.join(paths.checkout, file), 'utf8') : null);
+  put(paths.checkout, 'packages/db/dist/index.js', 'old');
+  put(paths.checkout, 'services/svc-ledger/dist/gone.js', 'old');
+  put(paths.checkout, 'crates/svc-tax/src/main.rs', 'source');
+  put(paths.checkout, 'apps/customer/dist/index.html', 'own');
+  put(paths.state, 'build-stamp.json', JSON.stringify({ head: OLD }));
+  const made = path.join(paths.root, 'made');
+  put(made, 'packages/db/dist/index.js', 'tested');
+  put(made, 'services/svc-ledger/dist/index.js', 'tested');
+  put(made, 'crates/svc-tax/dist/svc-tax', 'tested');
+  put(made, 'apps/customer/dist/index.html', 'walks');
+  put(made, 'services/svc-ledger/.env', 'walks');
+  const asked = [];
+  const taking = ({ head = NEW, runs = [{ id: 7, run_number: 9, event: 'push', conclusion: 'success' }], fails = null } = {}) => ({
+    walksOf: () => runs,
+    runWith: async (_p, cmd, args) => {
+      asked.push(cmd === 'tar' ? 'unpack' : `download ${args[args.indexOf('download') + 1]}`);
+      if (cmd === fails) return 1;
+      if (cmd === 'tar') return spawnSync('tar', args).status;
+      const to = args[args.indexOf('-D') + 1];
+      put(to, 'build-stamp.json', JSON.stringify({ head }));
+      return spawnSync('tar', ['-cf', path.join(to, 'outputs.tar'), '-C', made, 'packages', 'services', 'crates', 'apps']).status;
+    },
+  });
+  const refusals = [
+    { head: THIRD },
+    { runs: [] },
+    { runs: [{ id: 7, event: 'push', conclusion: 'failure' }] },
+    { fails: 'timeout' },
+    { fails: 'tar' },
+  ];
+  for (const refusal of refusals) {
+    assert.equal(await takeTestedBuild(paths, NEW, taking(refusal)), false, JSON.stringify(refusal));
+    assert.equal(has('packages/db/dist/index.js'), 'old');
+    assert.equal(has('services/svc-ledger/dist/gone.js'), 'old');
+  }
+  asked.length = 0;
+  assert.equal(await takeTestedBuild(paths, OLD, taking({ head: OLD })), false, 'what the stack already built is not fetched again');
+  assert.deepEqual(asked, []);
+
+  assert.equal(await takeTestedBuild(paths, NEW, taking()), true);
+  assert.deepEqual(asked, ['download 7', 'unpack']);
+  assert.deepEqual(['packages/db/dist/index.js', 'services/svc-ledger/dist/index.js', 'crates/svc-tax/dist/svc-tax'].map(has), [
+    'tested',
+    'tested',
+    'tested',
+  ]);
+  assert.equal(has('services/svc-ledger/dist/gone.js'), null, 'nothing of the old build is left');
+  assert.deepEqual(['services/svc-ledger/.env', 'apps/customer/dist/index.html', 'crates/svc-tax/src/main.rs'].map(has), [
+    null,
+    'own',
+    'source',
+  ]);
+
+  for (const taken of [true, false]) {
+    const { io } = fakes(paths, { head: OLD });
+    const launches = [];
+    const run = (p, cmd, args, opts) => {
+      if (args.includes('launch')) launches.push(opts.env.LOCAL_STACK_BACKEND_PREBUILT);
+      return io.run(p, cmd, args, opts);
+    };
+    assert.equal((await round(paths, { ...io, run, takeBuild: async (_p, sha) => taken && sha === NEW })).state, 'up');
+    assert.deepEqual(launches, [taken ? '1' : undefined]);
+  }
 });
 
 test('a stack that never readies is down after the wait, never up, and the front keeps it closed', async () => {
@@ -1041,6 +1117,10 @@ test('#12396: a round that ended down retries in about a minute, not the full 30
   assert.equal(nextRoundIn({ state: 'up' }, 30), 30 * 60_000);
   assert.equal(nextRoundIn({ state: 'refused' }, 30), 30 * 60_000, 'a refused stack fails its check again: no quick retry');
   assert.equal(nextRoundIn(null, 30), 30 * 60_000);
+  const now = Date.parse('2026-12-22T18:20:00Z');
+  const kept = (until) => nextRoundIn({ state: 'up', kept: { until } }, 30, now);
+  assert.equal(kept('2026-12-22T18:25:00Z'), 5 * 60_000 + 1000, 'the beta moves on as soon as a keep runs out');
+  assert.deepEqual([kept('2026-12-22T19:25:00Z'), kept('2026-12-22T18:19:00Z')], [30 * 60_000, 30 * 60_000]);
 });
 
 const portOpen = (port) =>

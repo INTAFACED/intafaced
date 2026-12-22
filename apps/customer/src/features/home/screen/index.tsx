@@ -277,6 +277,7 @@ function StandingStrip({ hidden, onSpendable, inline }: { hidden: boolean; onSpe
     !hidden &&
     !standing.reading &&
     !standing.unread.length &&
+    standing.parts.every((part) => part.missing.length === 0) &&
     wallet !== null &&
     venue !== null &&
     wallet >= 0n &&
@@ -493,6 +494,7 @@ function HomeFace({
   const desktop = useAppProduct() === 'desktop';
   const [profit, setProfit] = useState(false);
   const start = useHomeStart();
+  const networkUnread = useHomeStanding()?.parts.some((part) => part.elsewhere.length > 0) ?? false;
   const owner = useHomeOwner();
   const fresh =
     !hideBalances &&
@@ -603,7 +605,7 @@ function HomeFace({
       ) : (
         <Balance portfolio={portfolio} hidden={hideBalances} drawn={drawn} />
       )}
-      {fresh && launch ? (
+      {fresh && launch && (arriving || !networkUnread) ? (
         <p className="app-balance__change" data-testid="home-new-line">
           <span className="app-balance__when">{command.t(arriving ? 'Funds on the way' : 'Nothing here yet')}</span>
         </p>
