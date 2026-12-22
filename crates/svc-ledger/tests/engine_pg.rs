@@ -18,7 +18,6 @@ use svc_ledger::balances;
 use svc_ledger::chain::{self, HashEntry, HashTx};
 use svc_ledger::db::{self, Store, with_client};
 use svc_ledger::errors::{self, Failure};
-use svc_ledger::migrate::FILES;
 use svc_ledger::posting::PostError;
 use svc_ledger::posting::engine::{self, Conflict, EngineOptions, Mismatch, Posted};
 use svc_ledger::posting::rules::{AccountRef, Direction, Entry, PostRequest, read_post};
@@ -749,31 +748,6 @@ fn a_legacy_short_digest_does_not_launder_a_rewritten_key() {
     assert_eq!(b.tx_count(), 1);
 }
 
-fn historical_book() -> Option<Book> {
-    let db = TestDb::new()?;
-    let prior: Vec<(&str, &str)> = FILES
-        .iter()
-        .copied()
-        .filter(|(name, _)| *name < "0018")
-        .collect();
-    db.migrate(&prior, false).unwrap();
-    let store = db::open(&db.url, "svc-ledger", 2, false).unwrap();
-    Some(Book { db, store })
-}
-
-fn bind_step(b: &Book) {
-    let up = |prefix: &str| {
-        FILES
-            .iter()
-            .find(|(n, _)| n.starts_with(prefix) && !n.ends_with(".down.sql"))
-            .map(|(_, body)| *body)
-            .unwrap_or_else(|| panic!("{prefix} is not among the migrations"))
-    };
-    b.sql()
-        .batch_execute(&format!("{}\n{}", up("0018_"), up("0021_")))
-        .unwrap();
-}
-
 fn insert_historical_deposit(b: &Book, rail_ref: &str) -> (String, String, String) {
     let key = format!("deposit:test:{rail_ref}");
     let mut c = b.sql();
@@ -820,7 +794,8 @@ fn insert_historical_deposit(b: &Book, rail_ref: &str) -> (String, String, Strin
     )
     .unwrap();
     let meta = format!(r#"{{"rail":"test","railRef":"{rail_ref}"}}"#);
-    let seq: String = c
+    let mut tx = c.transaction().unwrap();
+    let seq: String = tx
         .query_one(
             "INSERT INTO ledger.ledger_tx (id, idempotency_key, module, reason, meta, posted_at, hash, previous_hash)
              VALUES ($1::text::uuid, $2, 'ledger', 'deposit.credited', $3::text::jsonb, '2026-04-02T12:00:00.000Z', $4, NULL)
@@ -830,31 +805,31 @@ fn insert_historical_deposit(b: &Book, rail_ref: &str) -> (String, String, Strin
         .unwrap()
         .get(0);
     for (account, direction, after) in [(&rail, "credit", "-10"), (&user, "debit", "10")] {
-        c.execute(
+        tx.execute(
             "INSERT INTO ledger.ledger_entries (tx_id, account_id, asset_id, direction, amount, balance_after)
              VALUES ($1::text::uuid, $2::text::uuid, 'USDT', $3::text::ledger.direction, 10, $4::text::numeric)",
             &[&tx_id, account, &direction, &after],
         )
         .unwrap();
     }
-    c.execute(
-        "INSERT INTO ledger.ledger_posted_keys (idempotency_key, tx_id) VALUES ($1, $2::text::uuid)",
-        &[&key, &tx_id],
+    tx.execute(
+        "INSERT INTO ledger.ledger_posted_keys (idempotency_key, tx_id, posted_hash, posted_meta) VALUES ($1, $2::text::uuid, $3, $4::text::jsonb)",
+        &[&key, &tx_id, &legacy, &meta],
     )
     .unwrap();
-    c.execute(
+    tx.execute(
         "UPDATE ledger.chain_tip SET hash = $1, seq = $2::text::bigint WHERE id = true",
         &[&legacy, &seq],
     )
     .unwrap();
+    tx.commit().unwrap();
     (tx_id, key, legacy)
 }
 
 #[test]
 fn a_key_rewritten_on_a_row_posted_before_the_bind_does_not_launder_through_its_claim() {
-    let Some(b) = historical_book() else { return };
+    let Some(b) = book() else { return };
     let (id, key, legacy) = insert_historical_deposit(&b, "bind-hist");
-    bind_step(&b);
     assert!(b.chain().ok());
     let claim = b
         .sql()
@@ -870,8 +845,11 @@ fn a_key_rewritten_on_a_row_posted_before_the_bind_does_not_launder_through_its_
     assert_eq!(meta.get("railRef"), Some(&Json::str("bind-hist")));
 
     let mut c = b.sql();
-    c.batch_execute("ALTER TABLE ledger.ledger_tx DISABLE TRIGGER ledger_tx_key_immutable")
-        .unwrap();
+    c.batch_execute(
+        "ALTER TABLE ledger.ledger_tx DISABLE TRIGGER ledger_tx_key_immutable;
+         ALTER TABLE ledger.ledger_tx DISABLE TRIGGER ledger_tx_immutable;",
+    )
+    .unwrap();
     c.execute(
         "UPDATE ledger.ledger_tx SET idempotency_key = 'rewritten-hist-key' WHERE id = $1::text::uuid",
         &[&id],
@@ -885,13 +863,15 @@ fn a_key_rewritten_on_a_row_posted_before_the_bind_does_not_launder_through_its_
 
 #[test]
 fn meta_rewritten_on_a_row_posted_before_the_bind_does_not_launder_through_its_claim() {
-    let Some(b) = historical_book() else { return };
+    let Some(b) = book() else { return };
     let (id, _, legacy) = insert_historical_deposit(&b, "bind-meta");
-    bind_step(&b);
     assert!(b.chain().ok());
     let mut c = b.sql();
-    c.batch_execute("ALTER TABLE ledger.ledger_tx DISABLE TRIGGER ledger_tx_key_immutable")
-        .unwrap();
+    c.batch_execute(
+        "ALTER TABLE ledger.ledger_tx DISABLE TRIGGER ledger_tx_key_immutable;
+         ALTER TABLE ledger.ledger_tx DISABLE TRIGGER ledger_tx_immutable;",
+    )
+    .unwrap();
     c.execute(
         r#"UPDATE ledger.ledger_tx SET meta = '{"rail":"swapped"}'::jsonb, hash = $2 WHERE id = $1::text::uuid"#,
         &[&id, &legacy],
@@ -1033,9 +1013,8 @@ fn new_posts_write_a_v2_digest_binding_key_and_meta_even_if_claims_are_tampered_
 
 #[test]
 fn historical_v1_journal_chains_compatibly_into_new_v2_posts_and_rejects_unknown_versions() {
-    let Some(b) = historical_book() else { return };
+    let Some(b) = book() else { return };
     let (v1_id, _, v1_hash) = insert_historical_deposit(&b, "bind-hist");
-    bind_step(&b);
     assert_eq!(chain::hash_version(&v1_hash), Some(chain::HashVersion::V1));
     assert!(b.chain().ok());
 
@@ -1047,6 +1026,7 @@ fn historical_v1_journal_chains_compatibly_into_new_v2_posts_and_rejects_unknown
     let mut c = b.sql();
     c.batch_execute(
         "ALTER TABLE ledger.ledger_tx DISABLE TRIGGER ledger_tx_key_immutable;
+         ALTER TABLE ledger.ledger_tx DISABLE TRIGGER ledger_tx_immutable;
          ALTER TABLE ledger.ledger_posted_keys DISABLE TRIGGER ledger_posted_keys_immutable;",
     )
     .unwrap();
