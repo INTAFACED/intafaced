@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: planted-mistakes
+  group: planted-mistakes-2
   cancel-in-progress: false
 jobs:
   scripts:
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,9 +33,9 @@ jobs:
           git worktree add -q --detach "$RUNNER_TEMP/old" "$OLD" && git worktree add -q --detach "$RUNNER_TEMP/new" "$NEW"
           (cd "$RUNNER_TEMP/old" && pnpm install --frozen-lockfile --prefer-offline > /dev/null) &
           (cd "$RUNNER_TEMP/new" && pnpm install --frozen-lockfile --prefer-offline > /dev/null) && wait
-          node tmp-check/run.mjs tmp-check/z.mjs "$RUNNER_TEMP/old" "$RUNNER_TEMP/new" "${{ matrix.part }}/2" "$RUNNER_TEMP/result-z${{ matrix.part }}.json"
+          node tmp-check/run.mjs tmp-check/first.mjs "$RUNNER_TEMP/old" "$RUNNER_TEMP/new" "${{ matrix.part }}/3" "$RUNNER_TEMP/result-f${{ matrix.part }}.json"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: result-z${{ matrix.part }}
+          name: result-f${{ matrix.part }}
           path: ${{ runner.temp }}/result-*.json
