@@ -147,11 +147,13 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
 
   if (agent.resource.status === 'failed')
     return desktop ? (
-      <Workspace label={t('limitsTitle')}>
-        <Pane flush label={t('limitsTitle')}>
-          <AppFailure result={agent.resource.failure} retry={agent.reload} />
-        </Pane>
-      </Workspace>
+      <div className="ag-room">
+        <Workspace label={t('limitsTitle')}>
+          <Pane flush label={t('limitsTitle')}>
+            <AppFailure result={agent.resource.failure} retry={agent.reload} />
+          </Pane>
+        </Workspace>
+      </div>
     ) : (
       <Grid>
         <Col span={12}>
@@ -335,61 +337,63 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
   if (desktop)
     return (
       <>
-        <Workspace
-          label={name}
-          sideLabel={t('limitsTitle')}
-          side={
-            <>
-              <Pane title={t('limitsTitle')} tools={limitsKey} flush>
-                {limitsBody}
-              </Pane>
-              <Pane title={t('allowanceTitle')} flush>
-                {allowanceBody}
-              </Pane>
-              <Pane title={t('rulesTitle')} count={rulesCount} tools={rulesKey} flush>
-                {rulesBody}
-              </Pane>
-              <Pane title={t('identityTitle')}>{identityBody}</Pane>
-            </>
-          }
-        >
-          <Pane
-            level={1}
-            title={name || '…'}
-            sub={
+        <div className="ag-room">
+          <Workspace
+            label={name}
+            sideLabel={t('limitsTitle')}
+            side={
               <>
-                <StatusWord tone={ran && !paused && !off ? 'live' : 'waiting'}>{stateWord}</StatusWord>
-                {subLine ? <span>{subLine}</span> : null}
-                <span>{t('readAt', { time: clockTime(readAt, timeZone) })}</span>
+                <Pane title={t('limitsTitle')} tools={limitsKey} flush>
+                  {limitsBody}
+                </Pane>
+                <Pane title={t('allowanceTitle')} flush>
+                  {allowanceBody}
+                </Pane>
+                <Pane title={t('rulesTitle')} count={rulesCount} tools={rulesKey} flush>
+                  {rulesBody}
+                </Pane>
+                <Pane title={t('identityTitle')}>{identityBody}</Pane>
               </>
             }
-            tools={<div className="ag-keys">{keys}</div>}
-          />
-          {notice ? <div className="ag-notice">{notice}</div> : null}
-          <Pane label={t('heroLabel', { name })}>
-            <div className="ag-figs">
-              <div className="ag-made">
-                <MadeHero made={made} ran={ran} hide={hideBalances} t={t} />
-                {ran && results.resource.status === 'failed' ? (
-                  <AppFailure result={results.resource.failure} retry={results.reload} />
-                ) : null}
+          >
+            <Pane
+              level={1}
+              title={name || '…'}
+              sub={
+                <>
+                  <StatusWord tone={ran && !paused && !off ? 'live' : 'waiting'}>{stateWord}</StatusWord>
+                  {subLine ? <span>{subLine}</span> : null}
+                  <span>{t('readAt', { time: clockTime(readAt, timeZone) })}</span>
+                </>
+              }
+              tools={<div className="ag-keys">{keys}</div>}
+            />
+            {notice ? <div className="ag-notice">{notice}</div> : null}
+            <Pane label={t('heroLabel', { name })}>
+              <div className="ag-figs">
+                <div className="ag-made">
+                  <MadeHero made={made} ran={ran} hide={hideBalances} t={t} />
+                  {ran && results.resource.status === 'failed' ? (
+                    <AppFailure result={results.resource.failure} retry={results.reload} />
+                  ) : null}
+                </div>
+                <Stats items={figures} />
               </div>
-              <Stats items={figures} />
-            </div>
-            {meter ? <div className="ag-meter">{meter}</div> : null}
-          </Pane>
-          <PaneRow cols="var(--ag-pair)">
-            <Pane title={t('pnlTitle')} count={t('pnlCount')} tools={pnlKey}>
-              {pnlBody}
+              {meter ? <div className="ag-meter">{meter}</div> : null}
             </Pane>
-            <Pane title={t('runsTitle')} count={runsCount} tools={runsKey} flush>
-              {runsBody}
+            <PaneRow cols="var(--ag-pair)">
+              <Pane title={t('pnlTitle')} count={t('pnlCount')} tools={pnlKey}>
+                {pnlBody}
+              </Pane>
+              <Pane title={t('runsTitle')} count={runsCount} tools={runsKey} flush>
+                {runsBody}
+              </Pane>
+            </PaneRow>
+            <Pane title={t('ordersTitle')} count={ordersCount} tools={ordersKey} flush fill>
+              {ordersBody}
             </Pane>
-          </PaneRow>
-          <Pane title={t('ordersTitle')} count={ordersCount} tools={ordersKey} flush fill>
-            {ordersBody}
-          </Pane>
-        </Workspace>
+          </Workspace>
+        </div>
         {stopSheet}
       </>
     );

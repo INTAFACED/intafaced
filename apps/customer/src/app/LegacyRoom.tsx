@@ -38,7 +38,7 @@ const MONEY_DESK_PATHS: ReadonlySet<string> = new Set([
   '/uc/withdraw/approvals',
 ]);
 
-const OWN_FRAME_ON_DESKTOP = new Set(['/support', '/support/new', '/support/tickets']);
+const OWN_FRAME_ON_DESKTOP = new Set(['/support', '/support/new', '/support/tickets', '/agents/new']);
 
 function roomFrame(area: LegacyArea, path: string, desktop: boolean): string | null {
   const route = (path.split('?')[0] ?? path).replace(/(.)\/$/, '$1');

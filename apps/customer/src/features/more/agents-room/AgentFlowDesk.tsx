@@ -216,7 +216,9 @@ export function NewAgentDesk({
 }) {
   const { t } = agentsDeskCopy.useCopy();
   const builder = agentBuilderCopy.useCopy();
+  const guard = agentGuardrailsCopy.useCopy();
   const rows = offered(catalogue);
+  const tools = catalogue?.tools ?? [];
   const starts = [
     { key: 'cap', label: t('startCap'), value: t('startCapValue') },
     { key: 'runs', label: t('startRuns'), value: t('startRunsValue') },
@@ -226,53 +228,69 @@ export function NewAgentDesk({
   ];
   return (
     <AppScope label={builder.t('newAgent')}>
-      <Workspace
-        scroll
-        label={builder.t('newAgent')}
-        sideLabel={t('rightsTitle')}
-        side={
-          <>
-            <AgentRights />
-            <Pane title={t('startTitle')}>
-              <dl className="ag-pairs ag-pairs--one">
-                {starts.map((line) => (
-                  <div key={line.key}>
-                    <dt>{line.label}</dt>
-                    <dd>{line.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </Pane>
-          </>
-        }
-      >
-        <Pane level={1} title={builder.t('newAgent')} sub={<span>{builder.t('templatesIntro')}</span>} />
-        <Pane title={builder.t('templatesTitle')} flush>
-          <div className="ag-scroll">
-            <table className="ag-table ag-table--wrap" aria-label={builder.t('templatesTitle')}>
-              <thead>
-                <tr>
-                  <th scope="col">{t('colTemplate')}</th>
-                  <th scope="col">{t('colTools')}</th>
-                  <th scope="col">{t('colMoney')}</th>
-                  <th scope="col">{t('colReads')}</th>
-                  <th scope="col" data-num="">
-                    <span className="ag-hidden">{t('colMake')}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((template) => (
-                  <TemplateRow key={template.id} template={template} tools={catalogue?.tools ?? null} busy={busy} onStart={onStart} />
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {catalogueFailed ? <AppFailure result={catalogueFailed} retry={retry} /> : null}
-          {refused ? <AppFailure result={refused} /> : null}
-        </Pane>
-        <AssistantDesk draft={assistant} />
-      </Workspace>
+      <div className="ag-room">
+        <Workspace
+          scroll
+          label={builder.t('newAgent')}
+          sideLabel={t('rightsTitle')}
+          side={
+            <>
+              <AgentRights />
+              <Pane title={t('startTitle')}>
+                <dl className="ag-pairs ag-pairs--one">
+                  {starts.map((line) => (
+                    <div key={line.key}>
+                      <dt>{line.label}</dt>
+                      <dd>{line.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Pane>
+              {tools.length ? (
+                <Pane title={t('toolsTitle')}>
+                  <dl className="ag-pairs ag-pairs--one">
+                    {tools.map((tool) => (
+                      <div key={tool.name}>
+                        <dt>
+                          <code className="ag-code">{tool.name}</code>
+                        </dt>
+                        <dd>{`${tool.dataClass ? guard.t(`class_${tool.dataClass}`) : NO_FIGURE} · ${tool.movesMoney ? t('moneyMoves') : t('moneyNone')}`}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </Pane>
+              ) : null}
+            </>
+          }
+        >
+          <Pane level={1} title={builder.t('newAgent')} sub={<span>{builder.t('templatesIntro')}</span>} />
+          <Pane title={builder.t('templatesTitle')} flush>
+            <div className="ag-scroll">
+              <table className="ag-table ag-table--wrap" aria-label={builder.t('templatesTitle')}>
+                <thead>
+                  <tr>
+                    <th scope="col">{t('colTemplate')}</th>
+                    <th scope="col">{t('colTools')}</th>
+                    <th scope="col">{t('colMoney')}</th>
+                    <th scope="col">{t('colReads')}</th>
+                    <th scope="col" data-num="">
+                      <span className="ag-hidden">{t('colMake')}</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((template) => (
+                    <TemplateRow key={template.id} template={template} tools={catalogue?.tools ?? null} busy={busy} onStart={onStart} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {catalogueFailed ? <AppFailure result={catalogueFailed} retry={retry} /> : null}
+            {refused ? <AppFailure result={refused} /> : null}
+          </Pane>
+          <AssistantDesk draft={assistant} />
+        </Workspace>
+      </div>
     </AppScope>
   );
 }
@@ -291,20 +309,22 @@ export function ConnectDesk({
   children: ReactNode;
 }) {
   return (
-    <Workspace scroll label={title} side={<div className="ag-flowside">{rights}</div>}>
-      <Pane
-        level={1}
-        title={title}
-        sub={<span>{words}</span>}
-        tools={
-          <a className="ag-link" href="/agents">
-            {back}
-          </a>
-        }
-      />
-      <div className="ag-flow" data-testid="agent-connect">
-        {children}
-      </div>
-    </Workspace>
+    <div className="ag-room">
+      <Workspace scroll label={title} side={<div className="ag-flowside">{rights}</div>}>
+        <Pane
+          level={1}
+          title={title}
+          sub={<span>{words}</span>}
+          tools={
+            <a className="ag-link" href="/agents">
+              {back}
+            </a>
+          }
+        />
+        <div className="ag-flow" data-testid="agent-connect">
+          {children}
+        </div>
+      </Workspace>
+    </div>
   );
 }
