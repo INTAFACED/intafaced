@@ -2021,10 +2021,8 @@ test('pullPick: a change that draws a Customer room runs every journey the map r
   assert.equal(roomReach(['apps/customer/src/app/beta-volt.test.ts', 'Cargo.lock'], reach), null);
 });
 
-test('journeyTouch: a render record or a screen harness file runs no journeys; a product file beside it keeps its pick (#14764)', () => {
+test('journeyTouch: a screen harness file runs no journeys; a product file beside it keeps its pick (#14764)', () => {
   const harness = [
-    'apps/customer/render-record/otc.html',
-    'apps/customer/render-record/trade__orders--empty.html',
     'apps/customer/src/screens/notifications/harness/main.tsx',
     'apps/customer/src/screens/notifications/harness/index.html',
     'apps/customer/src/screens/notifications/harness/harness-tokens.css',
@@ -2035,8 +2033,7 @@ test('journeyTouch: a render record or a screen harness file runs no journeys; a
   for (const p of [
     'apps/customer/src/screens/notifications/BellPopover.tsx',
     'apps/customer/src/screens/notifications/harness.tsx',
-    'apps/customer/src/app/render-record/compare-parts.tsx',
-    'apps/customer/render-record/otc.tsx',
+    'apps/customer/src/app/drawn/harness.tsx',
     'apps/customer/kit-ceilings.json',
   ])
     assert.equal(pathKind(p).product, true, p);
@@ -2048,7 +2045,7 @@ test('journeyTouch: a render record or a screen harness file runs no journeys; a
   const touch = journeyTouch([screen, ...harness], () => true, reach);
   assert.equal(touch.mode, 'files');
   assert.ok(touch.files.includes('J-otc-01.pw.mjs'), 'the screen picks its journey');
-  assert.ok(!touch.files.includes('J-other-01.pw.mjs'), 'no render record could reach any journey');
+  assert.ok(!touch.files.includes('J-other-01.pw.mjs'), 'no harness file could reach any journey');
   assert.equal(unnarrowed([screen, ...harness], reach, true), null);
   const grep = spawnSync('git', ['grep', '-lE', String.raw`from ['"][^'"]*/harness/`, '--', 'apps/customer', 'packages'], {
     encoding: 'utf8',
@@ -2143,7 +2140,7 @@ test("the lint config, the lint plugins and the agents' files run no journeys; a
   for (const p of [
     '.oxlintrc.json',
     'tooling/lint/oxlint-plugin-garden/absent-rule.js',
-    'apps/customer/vitest.render.config.ts',
+    'apps/customer/vitest.journeys.config.ts',
     'services/svc-tax/vitest.config.ts',
     'tooling/scripts/pre-push-changed.mjs',
     '.claude/skills/verify-intafaced/SKILL.md',
@@ -2152,7 +2149,7 @@ test("the lint config, the lint plugins and the agents' files run no journeys; a
     assert.equal(pathKind(p).kind, 'none', p);
   assert.notEqual(pathKind('apps/customer/vite.config.ts').kind, 'none', 'vite.config.ts builds the customer app and stays in scope');
   assert.equal(
-    journeyTouch(['.oxlintrc.json', 'tooling/lint/x.js', 'apps/customer/vitest.render.config.ts', '.claude/settings.json']).mode,
+    journeyTouch(['.oxlintrc.json', 'tooling/lint/x.js', 'apps/customer/vitest.journeys.config.ts', '.claude/settings.json']).mode,
     'none',
   );
   const readers = execFileSync(

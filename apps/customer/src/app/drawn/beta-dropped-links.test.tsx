@@ -2,34 +2,22 @@
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type JsxRuntime } from '../beta-links';
 import { betaRoomList } from '../beta-volt';
 import { betaHidden } from '../feature-registry';
 import { rooms } from '../navigation';
+import { TestSessionProvider } from '../../features/session';
 import betaScreens from '../beta-screens.json';
-import { emptyShells, looseWords } from './fixtures/beta-dropped-words';
-
-vi.mock('react/jsx-runtime', async (original) => (await import('./fixtures/beta-dropped-words')).markDropped(await original<JsxRuntime>()));
-vi.mock('react/jsx-dev-runtime', async (original) =>
-  (await import('./fixtures/beta-dropped-words')).markDropped(await original<JsxRuntime>()),
-);
+import { betaPage, emptyShells, looseWords } from './beta-page';
 
 let answers: Record<string, unknown> = {};
-vi.mock('../../features/session/session', async (original) => {
-  const real = await original<Record<string, unknown>>();
-  const answer = async (_service: string, procedure: string) =>
-    answers[procedure] ?? { ok: false, reason: 'unreachable', message: 'TEST: not answered here' };
-  const api = {
-    query: answer,
-    mutate: answer,
-    canWrite: () => true,
-    call(record: { module: string; path: string }) {
-      return answer(record.module, record.path);
-    },
-  };
-  const session = { api, userId: 'u-test', session: { userId: 'u-test' } };
-  return { ...real, useApi: () => api, useSession: () => session };
-});
+const answer = async (_service: string, procedure: string) =>
+  answers[procedure] ?? { ok: false, reason: 'unreachable', message: 'TEST: not answered here' };
+const api = {
+  query: answer,
+  mutate: answer,
+  canWrite: () => true,
+  call: (record: { module: string; path: string }) => answer(record.module, record.path),
+};
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -49,12 +37,17 @@ afterEach(() => {
 
 async function draw(node: ReactNode) {
   const root = createRoot(host);
-  await act(async () => root.render(node));
+  await act(async () =>
+    root.render(<TestSessionProvider value={{ api, userId: 'u-test', session: { userId: 'u-test' } }}>{node}</TestSessionProvider>),
+  );
   for (let i = 0; i < 5; i++) await act(async () => {});
   return root;
 }
 
-const leftovers = () => [...looseWords(host.innerHTML), ...emptyShells(host.innerHTML)];
+const leftovers = () => {
+  const { innerHTML } = betaPage(host);
+  return [...looseWords(innerHTML), ...emptyShells(innerHTML)];
+};
 
 describe("the beta's rooms keep nothing around a link the beta drops (#13313)", () => {
   it("the beta shows these five rooms and hides the three rooms they link to; the Coach's lessons open (#14543)", () => {
@@ -81,7 +74,7 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
     expect(run).toBeDefined();
     await act(async () => run!.click());
     for (let i = 0; i < 3; i++) await act(async () => {});
-    const status = host.querySelector('[role="status"]');
+    const status = betaPage(host).querySelector('[role="status"]');
     expect(status?.textContent).toContain('r-1');
     expect(status?.textContent?.trim()).not.toMatch(/·$/);
     expect(leftovers()).toEqual([]);
@@ -108,7 +101,7 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
       },
     };
     const root = await draw(<AgentsSections tab="Coach" onTab={() => {}} />);
-    const bullets = [...host.querySelectorAll('li')].map((li) => li.textContent?.trim());
+    const bullets = [...betaPage(host).querySelectorAll('li')].map((li) => li.textContent?.trim());
     expect(bullets).toEqual(expect.arrayContaining(['TEST lesson one', 'TEST lesson two']));
     expect(leftovers()).toEqual([]);
     root.unmount();
@@ -133,7 +126,7 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
       },
     };
     const root = await draw(<CompromisedSheet />);
-    const addresses = host.querySelector('[data-item="addresses"]');
+    const addresses = betaPage(host).querySelector('[data-item="addresses"]');
     expect(addresses?.textContent).toContain('Review your withdrawal addresses');
     expect(addresses?.textContent).toContain('not in this beta');
     expect(addresses?.textContent).not.toContain('I reviewed my addresses');
@@ -146,7 +139,7 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
   it('/help/mule-policy: the report section offers support alone, with no empty bullet and no words about a scam report it cannot open', async () => {
     const { MulePolicyPart } = await import('../../features/public/help/MulePolicyRoom');
     const root = await draw(<MulePolicyPart />);
-    const report = host.querySelector('[aria-labelledby="mule-report"]');
+    const report = betaPage(host).querySelector('[aria-labelledby="mule-report"]');
     expect(report?.textContent).toContain('Tell us through a support request.');
     expect(report?.textContent).not.toMatch(/report the scam/i);
     expect([...(report?.querySelectorAll('li') ?? [])].map((li) => li.textContent?.trim())).toEqual(['Contact support']);

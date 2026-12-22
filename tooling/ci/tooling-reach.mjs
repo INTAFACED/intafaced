@@ -311,7 +311,7 @@ const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const isNonVitestReader = (f) =>
   !/\.(?:[cm]?[jt]sx?|json|ya?ml|sh|html|css)$/.test(f) ||
-  (f.startsWith('apps/customer/tests/real-app/') && !/\.(?:test|spec|compare)\.[cm]?[jt]sx?$/.test(f));
+  (f.startsWith('apps/customer/tests/real-app/') && !/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(f));
 
 const TOOLING_REL_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)['"`](\.\.?\/[^'"`\n]+)['"`]/g;
 const toolingRevCache = new WeakMap();

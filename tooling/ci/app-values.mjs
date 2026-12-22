@@ -262,7 +262,7 @@ export function appFiles(root, listed, read = (f) => readFileSync(join(root, f),
 const CUSTOMER = /^apps\/customer\/.+\.(?:css|tsx?|mjs|html)$/;
 const UI = /^packages\/ui\/src\/.+\.(?:css|tsx?|mjs)$/;
 const NOT_COUNTED =
-  /\.test\.|\.spec\.|\.pw\.|\/__tests__\/|\/tests?\/|\/fixtures?\/|\/render-record\/|\/vendor\/|\.d\.ts$|^packages\/ui\/src\/(?:theme\/|tokens\.|lit\/tokens\.ts$|lit\/lit\.css$)/;
+  /\.test\.|\.spec\.|\.pw\.|\/__tests__\/|\/tests?\/|\/fixtures?\/|\/vendor\/|\.d\.ts$|^packages\/ui\/src\/(?:theme\/|tokens\.|lit\/tokens\.ts$|lit\/lit\.css$)/;
 const IMPORTS_LIT =
   /(?:from\s+|import\s+)['"](?:@intafaced\/ui\/(?:src\/)?lit(?:\/[\w./-]+)?|(?:\.{1,2}\/)+(?:[\w-]+\/)*shared\/ui(?:\/[\w./-]+)?)['"]/;
 const SPEC =

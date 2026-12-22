@@ -19,7 +19,7 @@
         "tooling/**/*.test.{mjs,js}",
         "tooling/ci/{app-values,ceilings,ci-time,killswitch-reachability,phone-cold,rust-p99,screening-content-scan,suites-wired,wire-bytes}.mjs",
         "tooling/ci/look-gate/look-gate.mjs",
-        // Started by path from the Customer app's render-record tests, in a Node child process.
+        // Started by path from the Customer app's tests in src/app/drawn, in a Node child process.
         "tooling/ci/look-gate/rooms.mjs",
         "tooling/infra/*.mjs",
         "tooling/t3/setup-worktree.mjs",

@@ -14,15 +14,13 @@ export function lineRank(c) {
   if (c.id === 'typecheck') return 1;
   return 2;
 }
-const MAX_PARTS = 8;
-const RENDER_DIR = 'apps/customer/render-record';
 const PACKAGE_DIR = { '@intafaced/customer': 'apps/customer', '@intafaced/ui': 'packages/ui', '@intafaced/admin': 'apps/admin' };
 const VITEST = ['node_modules/.bin/vitest'];
 
 const CODE = /\.(?:ts|tsx|mts|cts|mjs|cjs|js|jsx)$/;
 const SECRET_SCAN_FILE =
   /(?:^|\/)(?:\.env(?:\.[^/]+)?|Dockerfile|docker-compose\.ya?ml)$|\.(?:properties|ya?ml|env|conf|cfg|ini|toml|json|java|kt|[cm]?[jt]sx?|vue|go|py|rb|sh|bash|xml|gradle)$/i;
-const TEST = /\.(?:test|spec|node-test|compare)\.[cm]?[jt]sx?$/;
+const TEST = /\.(?:test|spec|node-test)\.[cm]?[jt]sx?$/;
 const VITEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const DATABASE_TEST = /\.(?:pg|db|sql)\.(?:test|spec)\./;
 const GENERIC_STEM = /^(?:index|types|constants|utils|helpers)$/;
@@ -37,7 +35,6 @@ const WORKFLOW_GUARD_TESTS = [
   'tooling/ci/workflow-group-width.test.mjs',
   'tooling/ci/workflow-writes.test.mjs',
 ];
-const SHARED_RENDER_SOURCES = /^(?:apps\/customer\/src\/(?:app|shared|styles|theme)\/|packages\/ui\/src\/)/;
 const VOLT_KEEP_ID_INPUT =
   /^(?:(?:apps|packages)\/[^/]+\/src\/(?!.*\.(?:test|spec)\.).+\.(?:tsx?|jsx?|mjs)$|apps\/customer\/tests\/real-app\/.+\.mjs$|tooling\/design\/volt-keep-ids\.(?:json|mjs|test\.mjs)$)/;
 export const needsToolingTestWalk = (changed) =>
@@ -76,7 +73,7 @@ function besideTests(dir, present, siblings, { packageTests = [], readSource = (
     }
   }
   if (sources.length && packageTests.length) {
-    const candidates = packageTests.filter((t) => !out.has(t) && !DATABASE_TEST.test(t) && !/\.compare\.[cm]?[jt]sx?$/.test(t));
+    const candidates = packageTests.filter((t) => !out.has(t) && !DATABASE_TEST.test(t));
     const textOf = new Map();
     const read = (t) => {
       if (!textOf.has(t)) textOf.set(t, readSource(t));
@@ -294,7 +291,6 @@ export function plan({
       });
   const tests = has('node_modules/.bin/turbo');
   const customer = tests && under(changed, /^apps\/customer\/(?!tests\/real-app\/[^/]+\.pw\.mjs$)/);
-  const ui = tests && under(changed, /^packages\/ui\//);
   const contracts = tests && under(changed, /^packages\/contracts\/src\//);
   const vitest = (id, pkg, file, fix, extra = []) => ({
     id,
@@ -371,14 +367,6 @@ export function plan({
         'declare each --if-* or --lit-* custom property read by apps/customer in a loaded sheet or remove the dead read',
       ),
     );
-  if ((customer || ui) && has('apps/customer/src/app/render-record/compare-parts.tsx'))
-    checks.push({
-      id: 'render record',
-      build: '@intafaced/customer',
-      vitest: true,
-      render: true,
-      fix: 'pnpm --filter @intafaced/customer render:record, then commit the recordings it changes (they are the change in what people see)',
-    });
   const touched = workspaces.filter((w) => changed.some((f) => f.startsWith(`${w.dir}/`) && CODE.test(f)));
   const typed = touched.filter((w) => w.json.scripts?.typecheck);
   if (tests && typed.length) {
@@ -398,7 +386,7 @@ export function plan({
     });
   }
   for (const w of touched) {
-    if (!/\bvitest\b|run-all\.mjs/.test(w.json.scripts?.test ?? '') || !has(`${w.dir}/node_modules/.bin/vitest`)) continue;
+    if (!/\bvitest\b/.test(w.json.scripts?.test ?? '') || !has(`${w.dir}/node_modules/.bin/vitest`)) continue;
     const files = besideTests(w.dir, present, siblings, { packageTests: packageTestsOf(w.dir), readSource });
     if (tests && files.length)
       checks.push({
@@ -538,124 +526,6 @@ export function databaseSuites(out, readsDatabase) {
 }
 
 export const readsTestDatabase = (source) => /\bTEST_DATABASE_URL\b/.test(source);
-
-const unescape = (s) =>
-  s
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#x27;|&#39;/g, "'")
-    .replace(/&nbsp;|&#xa0;/g, ' ')
-    .replace(/&amp;/g, '&');
-
-export function piecesOfRecording(html) {
-  const out = new Set();
-  for (const m of html.matchAll(/\s[\w:-]+="([^"]*)"/g)) {
-    const v = unescape(m[1]).trim();
-    if (v) out.add(v);
-    for (const word of v.split(/\s+/)) if (word) out.add(word);
-  }
-  for (const m of html.matchAll(/>([^<]+)</g)) {
-    const t = unescape(m[1]).trim();
-    if (t) out.add(t);
-  }
-  return out;
-}
-
-export function piecesOfSource(text) {
-  const out = new Set();
-  const add = (s) => {
-    const t = s.trim();
-    if (t.length >= 4 && /[A-Za-z]/.test(t) && !/^[./@]/.test(t)) out.add(t);
-  };
-  for (const m of text.matchAll(/(['"`])((?:(?!\1)[^\\\n]){3,160})\1/g)) {
-    const lit = m[2];
-    for (const part of lit.split(/\$\{[^}]*\}/)) add(part);
-    for (const word of lit.split(/\s+/)) if (/-/.test(word) || word.length >= 8) add(word);
-  }
-  for (const m of text.matchAll(/>\s*([^<>{}\n]*[A-Za-z][^<>{}\n]*?)\s*</g)) add(m[1]);
-  for (const m of text.matchAll(/\.([A-Za-z][\w-]{2,})/g)) add(m[1]);
-  return out;
-}
-
-export function partOfFile(file) {
-  const [base, state] = file.replace(/\.html$/, '').split('--');
-  const route = base === 'root' ? '/' : `/${base.replaceAll('__', '/')}`;
-  return state ? `${route}#${state}` : route;
-}
-
-export function pickRecordings({ recordings, changedPieces, filePieces }, max = MAX_PARTS) {
-  const df = new Map();
-  for (const pieces of recordings.values()) for (const p of pieces) df.set(p, (df.get(p) ?? 0) + 1);
-  const common = recordings.size / 2;
-  const score = new Map();
-  const credit = (pieces, weight) => {
-    for (const p of pieces) {
-      const n = df.get(p);
-      if (!n || n > common) continue;
-      for (const [file, has] of recordings) if (has.has(p)) score.set(file, (score.get(file) ?? 0) + weight / n);
-    }
-  };
-  credit(changedPieces, 3);
-  credit(filePieces, 1);
-  return [...score]
-    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
-    .slice(0, max)
-    .map(([file]) => file);
-}
-
-export const renderPattern = (parts) => `part by part (?:${parts.map(escapeRe).join('|')})$|records no part that no longer exists`;
-
-function renderPlan(git, base, changed) {
-  const sources = changed.filter(
-    (f) => /^(?:apps\/customer\/src|packages\/ui\/src)\//.test(f) && /\.(?:tsx?|css|json)$/.test(f) && !TEST.test(f),
-  );
-  const recordings = new Map();
-  for (const f of readdirSync(join(ROOT, RENDER_DIR)).filter((n) => n.endsWith('.html')))
-    recordings.set(f, piecesOfRecording(readFileSync(join(ROOT, RENDER_DIR, f), 'utf8')));
-  const changedPieces = new Set();
-  const filePieces = new Set();
-  for (const f of sources) {
-    const hunks = git('diff', '-U0', '--no-color', base, 'HEAD', '--', f)
-      .split('\n')
-      .filter((l) => /^[+-](?![+-]{2})/.test(l))
-      .join('\n');
-    for (const p of piecesOfSource(hunks)) changedPieces.add(p);
-    for (const at of [base, 'HEAD']) {
-      let text = '';
-      try {
-        text = git('show', `${at}:${f}`);
-      } catch {}
-      for (const p of piecesOfSource(text)) filePieces.add(p);
-    }
-  }
-  let picked = pickRecordings({ recordings, changedPieces, filePieces });
-  if (!picked.length && sources.some((f) => SHARED_RENDER_SOURCES.test(f))) {
-    picked = [...recordings.keys()].sort().slice(0, MAX_PARTS);
-  }
-  let unrecorded = [];
-  try {
-    const routes = JSON.parse(
-      execFileSync(
-        process.execPath,
-        [
-          '--input-type=module',
-          '-e',
-          "import { sweepRoutes } from './tooling/ci/look-gate/rooms.mjs'; console.log(JSON.stringify(sweepRoutes()))",
-        ],
-        { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
-      ),
-    );
-    const known = new Set([...recordings.keys()].map(partOfFile));
-    unrecorded = routes.filter((r) => !known.has(r));
-  } catch {}
-  const direct = changed
-    .filter((f) => f.startsWith(`${RENDER_DIR}/`) && f.endsWith('.html'))
-    .map((f) => f.slice(RENDER_DIR.length + 1))
-    .filter((f) => recordings.has(f))
-    .slice(0, MAX_PARTS);
-  return [...new Set([...unrecorded, ...direct.map(partOfFile), ...picked.map(partOfFile)])];
-}
 
 export function ownLimit(ms) {
   const limit = Math.max(5_000, Math.floor(ms));
@@ -900,7 +770,7 @@ async function main() {
   const started = Date.now();
   const deadline = started + limitSeconds * 1000;
   const env = { ...process.env };
-  for (const k of ['WIRE_REPLAY_WRITE', 'RENDER_RECORD', 'NODE_TEST_CONTEXT']) delete env[k];
+  for (const k of ['WIRE_REPLAY_WRITE', 'NODE_TEST_CONTEXT']) delete env[k];
   for (const k of Object.keys(env)) if (k.startsWith('GIT_') && k !== 'GIT_EXEC_PATH') delete env[k];
   console.log(`changed-file checks: ${checks.map((c) => c.id).join(', ')}; limit ${limitSeconds}s`);
 
@@ -950,14 +820,7 @@ async function main() {
       const b = await built;
       if (b.verdict !== 'pass') return { c, ...b, out: `the packages its test reads did not build:\n${b.out}`, took: 0 };
     }
-    let cmd = c.cmd;
-    if (c.render) {
-      const parts = renderPlan(git, base, changed);
-      c.name = c.id;
-      c.id = `render record (${parts.length ? parts.join(' ') : 'stale recordings only'})`;
-      c.cwd = PACKAGE_DIR['@intafaced/customer'];
-      cmd = VITEST.concat('run', '--config', 'vitest.render.config.ts', '-t', renderPattern(parts));
-    }
+    const cmd = c.cmd;
     const until = Math.min(Date.now() + limitSeconds * 1000, total);
     const checkEnv = c.env ? { ...env, ...c.env } : env;
     const r = await run(c.vitest ? cmd.concat(ownLimit(until - Date.now())) : cmd, { cwd: c.cwd, deadline: until, env: checkEnv });
