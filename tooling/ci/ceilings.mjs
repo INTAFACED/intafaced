@@ -1,0 +1,155 @@
+#!/usr/bin/env node
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join, posix } from 'node:path';
+import { brotliCompressSync, constants } from 'node:zlib';
+import { pathToFileURL } from 'node:url';
+import { autoRevertOf } from './exact-revert.mjs';
+
+export const FILE = 'tooling/ci/ceilings.json';
+const GUARD = 'tooling/ci/ceilings.mjs';
+const STEP = 'guard=tooling/ci/ceilings.mjs';
+const CODE = ['ts', 'tsx', 'mts', 'cts', 'js', 'mjs', 'cjs', 'rs'].map((e) => `:(icase)*.${e}`);
+export const NUMBERS = {
+  suppressions: {
+    run: 'project-state#4689',
+    pattern: '#\\[allow\\(|(oxlint|eslint)-disable|@ts-(ignore|expect-error|nocheck)',
+    paths: CODE,
+    fix: 'fix the finding instead of silencing it',
+  },
+  'wire bytes': {
+    run: 'project-state#4570',
+    dist: 'apps/customer/dist',
+    fix: "cut what the Customer app's first open loads (index.html's scripts, preloads and styles, and their static imports): load it later or delete it",
+  },
+  'CI time': {
+    run: 'project-state#4566',
+    measured: 'tooling/ci/ci-time.mjs',
+    fix: "find which gate or tooling test grew (the Doctrine gates step's per-gate times, or a Tooling tests shard's per-file times, in its log): make it faster; splitting it across more jobs moves no time off this sum",
+  },
+  'phone desk cold frame': {
+    run: 'project-state#4570',
+    measured: 'tooling/ci/phone-cold.mjs',
+    fix: "find what the desk's first open at phone size now waits on (the bench's largest responses and each open above): load it after the live price, or cut it",
+  },
+  'Rust p99': {
+    run: 'project-state#4572',
+    measured: 'tooling/ci/rust-p99.mjs',
+    fix: "find what made svc-dex's calls slower (each round's per-call lines above): the order journal's in-place sync first",
+  },
+};
+
+function git(args, cwd) {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28 });
+  if (r.error || r.status > 1 || r.stderr.trim())
+    throw new Error(`git ${args.slice(0, 2).join(' ')}: ${r.error?.message ?? r.stderr.trim()}`);
+  return r;
+}
+
+export function coldOpen(dist) {
+  const html = readFileSync(join(dist, 'index.html'), 'utf8');
+  const at = (t, a) => new RegExp(`\\s${a}="([^"]*)"`).exec(t)?.[1];
+  const queue = [...html.matchAll(/<(?:script|link)\b[^>]*>/g)]
+    .map(([t]) =>
+      t.startsWith('<script') ? at(t, 'src') : /^(?:modulepreload|stylesheet)$/.test(at(t, 'rel') ?? '') ? at(t, 'href') : null,
+    )
+    .filter((u) => u?.startsWith('/') && !u.startsWith('//'));
+  const seen = new Set(['/index.html']);
+  while (queue.length) {
+    const u = queue.shift();
+    if (seen.has(u)) continue;
+    seen.add(u);
+    if (u.endsWith('.js'))
+      for (const m of readFileSync(join(dist, u), 'utf8').matchAll(/(?:\bimport|\bfrom)\s*["']([^"']+\.js)["']/g))
+        queue.push(posix.join(posix.dirname(u), m[1]));
+  }
+  const brotli = (u) => brotliCompressSync(readFileSync(join(dist, u)), { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
+  return [...seen].reduce((s, u) => s + brotli(u), 0);
+}
+
+export function count(n, { ref = 'HEAD', cwd = process.cwd() } = {}) {
+  if (n.measured || n.dist) return undefined;
+  return git(['grep', '-c', '-a', '-E', '-e', n.pattern, ref, '--', ...n.paths], cwd)
+    .stdout.split('\n')
+    .filter(Boolean)
+    .reduce((s, l) => s + Number(l.slice(l.lastIndexOf(':') + 1)), 0);
+}
+
+export function invalid(c) {
+  if (!c || typeof c.numbers !== 'object' || c.numbers === null) return `${FILE} has no "numbers" object`;
+  const bad = Object.entries(c.numbers).filter(([, v]) => !(Number.isSafeInteger(v?.max) && v.max >= 0));
+  return bad.length ? `${FILE}: ${bad.map(([k]) => k).join(', ')} need a whole-number max` : null;
+}
+
+export function judge(counts, ceilings, own, base = null) {
+  const out = [];
+  for (const [name, c] of Object.entries(ceilings.numbers)) {
+    const n = counts[name];
+    if (n === undefined) continue;
+    if (n > c.max && (base === null || n > base[name]))
+      out.push(
+        `${name}: ${n.toLocaleString('en')} is over its ceiling of ${c.max.toLocaleString('en')} (+${(n - c.max).toLocaleString('en')}): ${NUMBERS[name].fix}; the ceiling never rises (project-state#4696)`,
+      );
+  }
+  if (!own) return out;
+  const bad = invalid(own);
+  if (bad) return [...out, `this change leaves ${bad}; a ceiling only falls`];
+  for (const [name, c] of Object.entries(own.numbers)) {
+    const was = ceilings.numbers[name];
+    if (was && c.max > was.max)
+      out.push(`${name}: this change raises its ceiling in ${FILE} from ${was.max} to ${c.max}; a ceiling only falls`);
+    else if (was && c.max < was.max && counts[name] > c.max)
+      out.push(`${name}: this change lowers its ceiling to ${c.max}, under its count of ${counts[name]}`);
+  }
+  for (const name of Object.keys(ceilings.numbers))
+    if (NUMBERS[name] && !own.numbers[name]) out.push(`${name}: this change drops its ceiling from ${FILE}; a ceiling only falls`);
+  return out;
+}
+
+const shown = (path) => {
+  try {
+    return git(['show', `HEAD:${path}`]).stdout;
+  } catch {
+    return null;
+  }
+};
+
+function main(argv) {
+  const at = argv.indexOf('--ceilings');
+  const baseAt = argv.indexOf('--base');
+  const baseRef = baseAt >= 0 ? argv[baseAt + 1] : null;
+  const counts = Object.fromEntries(Object.entries(NUMBERS).map(([k, n]) => [k, count(n)]));
+  const ownText = shown(FILE);
+  const ceilings = JSON.parse(at >= 0 ? readFileSync(argv[at + 1], 'utf8') : ownText);
+  const broken = invalid(ceilings);
+  if (broken) throw new Error(broken);
+  for (const [k, c] of Object.entries(ceilings.numbers).filter(([k]) => NUMBERS[k]))
+    console.log(`${k}: ${counts[k]?.toLocaleString('en') ?? 'not counted'} of ceiling ${c.max.toLocaleString('en')}`);
+  const found = [];
+  let own = null;
+  if (at >= 0) {
+    if (shown(GUARD) === null) found.push(`this change deletes ${GUARD}; a ceiling only falls`);
+    if (!(shown('.github/workflows/ci.yml') ?? '').split('\n').some((l) => l.trim() === STEP))
+      found.push(`this change takes the Ceilings step (${STEP}) out of ci.yml; a ceiling only falls`);
+    if (ownText === null) found.push(`this change deletes ${FILE}; a ceiling only falls`);
+    else
+      try {
+        own = JSON.parse(ownText);
+      } catch {
+        found.push(`this change leaves ${FILE} unreadable; a ceiling only falls`);
+      }
+  }
+  const over = Object.entries(ceilings.numbers).some(([k, c]) => counts[k] > c.max);
+  const baseCommit = (at >= 0 || baseRef) && over ? (baseRef ?? git(['rev-parse', 'HEAD^1']).stdout.trim()) : null;
+  const restored = at >= 0 && over ? autoRevertOf(process.env, baseCommit, (a) => git(a).stdout) : null;
+  if (restored)
+    console.log(`main-bisect's automatic revert of ${restored.slice(0, 10)}: it restores ${restored.slice(0, 10)}^, so no count holds it`);
+  const base = !baseCommit
+    ? null
+    : Object.fromEntries(Object.entries(NUMBERS).map(([k, n]) => [k, restored ? Infinity : count(n, { ref: baseCommit })]));
+  found.push(...judge(counts, ceilings, at >= 0 && ownText !== null ? (own ?? { numbers: null }) : null, base));
+  for (const f of found) console.log(`::error title=Ceilings::${f}`);
+  if (found.length) process.exitCode = 1;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main(process.argv.slice(2));
