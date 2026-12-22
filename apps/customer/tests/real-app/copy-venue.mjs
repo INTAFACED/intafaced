@@ -91,14 +91,6 @@ async function ledgerRead(path) {
 /** The transaction svc-ledger itself holds under one business key. */
 export const ledgerTrace = (key) => ledgerRead(`/operator/trace?businessKey=${encodeURIComponent(key)}`);
 
-/** What the ledger says INTAFACED owes a lead, in one asset: the lead's own owed account, from svc-ledger's account read. */
-export async function ledgerOwedTo(leaderId, asset) {
-  const page = await ledgerRead(`/operator/accounts?prefix=${encodeURIComponent(`module:trade:fee-share-owed:lead-trader.${leaderId}`)}`);
-  const rows = page.accounts.filter((r) => r.assetId === asset);
-  expect(rows.length, `the ledger has one owed account of the lead in ${asset}`).toBeLessThanOrEqual(1);
-  return { accountId: rows[0]?.accountId ?? null, balance: toUnits(rows[0]?.balance ?? '0') };
-}
-
 /**
  * The venue start (above), for one journey file `J` and its run's `tag`, with `follower` (a verified TEST trader) as the
  * follower, `code` naming this file's own market (ownSpotMarket's code), and the lead's sign-up prefix and listed name.

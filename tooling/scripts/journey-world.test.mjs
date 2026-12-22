@@ -46,7 +46,7 @@ test('planted: the run-1247 leak (#7539). J-charts-desk-11 rests a bid and holds
   assert.deepEqual(rows['J-portfolio-04.pw.mjs'].missing, []);
   const cli = run(dir);
   assert.equal(cli.status, 1);
-  assert.match(cli.stderr, /J-charts-desk-11\.pw\.mjs: changes book, market but does not declare it/);
+  assert.match(cli.stderr, /J-charts-desk-11\.pw\.mjs: changes (?:book, market|market, book) but does not declare it/);
   assert.match(cli.stderr, /J-ops-console-08\.pw\.mjs: changes .*market.*restart|J-ops-console-08\.pw\.mjs: changes .*restart.*market/);
   const fixed = plant({
     'J-charts-desk-11.pw.mjs': real('J-charts-desk-11.pw.mjs'),

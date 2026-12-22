@@ -5,7 +5,7 @@ import { signIn, signUp, verifyBasic } from './desk.mjs';
 import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
 import { api } from './stack.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
-import { testVenue, venueRecord } from './venue.mjs';
+import { testVenue } from './venue.mjs';
 import { sheet } from './venue-room.mjs';
 
 // What the campaigns journeys share: the two TEST operators' campaign desk, the person's own rewards and vouchers, and
@@ -88,39 +88,6 @@ export const join = async (who, campaignId) => {
   expect(joined.body?.result?.data?.created, JSON.stringify(joined.body).slice(0, 300)).toBe(true);
 };
 
-const trpc = (procedure, input) => `/api/campaigns/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify(input))}`;
-
-/** One campaigns call as the person, a query (`GET`) or a mutation. */
-export async function call(who, method, procedure, input) {
-  const client = await api(who);
-  const res = method === 'GET' ? await client.get(trpc(procedure, input)) : await client.post(`/api/campaigns/trpc/${procedure}`, input);
-  if (!res.body?.result) throw new Error(`${procedure} refused (${res.status}): ${JSON.stringify(res.body).slice(0, 300)}`);
-  return res.body.result.data;
-}
-
-/** The person's own rewards, as svc-campaigns answers them. */
-export async function myRewards(who) {
-  const res = await (await api(who)).get(`/api/campaigns/trpc/rewards.mine?input=${encodeURIComponent('{}')}`);
-  if (!res.body?.result) throw new Error(`rewards.mine refused (${res.status}): ${JSON.stringify(res.body).slice(0, 300)}`);
-  return res.body.result.data.rewards;
-}
-
-/** The person's own vouchers, as svc-campaigns answers them. */
-export async function walletOf(who) {
-  const res = await (await api(who)).get(`/api/campaigns/trpc/vouchers.mine?input=${encodeURIComponent('{}')}`);
-  if (!res.body?.result) throw new Error(`vouchers.mine refused (${res.status}): ${JSON.stringify(res.body).slice(0, 300)}`);
-  return res.body.result.data.vouchers;
-}
-
-/** The rewards hub, once it has loaded. */
-export async function openHub(page) {
-  await page.goto('/uc/promotion');
-  const hub = page.getByTestId('rewards-hub');
-  await expect(hub).toBeVisible();
-  await expect(hub).not.toHaveAttribute('data-state', 'loading', { timeout: 30_000 });
-  return hub;
-}
-
 /** USD to its 6-decimal units, digits past the sixth dropped. */
 export function usdUnits(amount) {
   const [w, f = ''] = String(amount).split('.');
@@ -163,7 +130,7 @@ export function traderOf(walletKeyOf, ways = {}) {
 }
 
 /** One venue action through our door, signed by the trader's own TEST wallet; the venue accepts it definitely. */
-export async function traderDoor(p, intent, actionKey) {
+async function traderDoor(p, intent, actionKey) {
   const session = await api(p.who);
   const signer = { role: 'owner', address: p.wallet };
   const prepared = await session.post('/api/v1/venue/prepare', { owner: p.wallet, signer, intent, ...(actionKey ? { actionKey } : {}) });
@@ -197,19 +164,4 @@ export function signsThroughUs(J, RUN) {
       `approve-builder:${p.wallet}:${J}:${RUN}`,
     );
   };
-}
-
-/** The TEST venue's own fills of the person's wallet since `since`, of orders placed through INTAFACED (our builder fee above zero). */
-export async function ourVenueFills(p, since) {
-  const body = await venueRecord(p.wallet, '/fills', { since });
-  return body.value.filter((f) => !/^-?0(\.0+)?$/.test(f.builderFee) && !f.builderFee.startsWith('-'));
-}
-
-/** A venue fill's notional, price x amount, as an exact decimal string. */
-export function fillNotional(f) {
-  const [pw, pf = ''] = f.price.split('.');
-  const [aw, af = ''] = f.amount.split('.');
-  const n = ((BigInt(pw + pf.padEnd(18, '0')) * BigInt(aw + af.padEnd(18, '0'))) / 10n ** 18n).toString().padStart(19, '0');
-  const frac = n.slice(-18).replace(/0+$/, '');
-  return frac ? `${n.slice(0, -18)}.${frac}` : n.slice(0, -18);
 }

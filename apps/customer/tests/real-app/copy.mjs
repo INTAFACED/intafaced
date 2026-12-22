@@ -109,27 +109,15 @@ export async function takeBest(who, side, amount, clientOrderId, symbol = 'BTC/U
   }
 }
 
-/** The copied orders once the list has loaded: either a row with a market or the empty state shows first. */
-export async function copiedOrdersLoaded(detail) {
-  const table = detail.getByRole('table', { name: 'Copied orders' });
-  await expect(
-    table
-      .locator('tbody tr')
-      .filter({ hasText: /\w[/-]\w|No copied orders/ })
-      .first(),
-  ).toBeVisible();
-  return copiedOrders(detail);
-}
-
 /** A permission end a week ahead, in the datetime-local box's own format. */
-export function weekAhead() {
+function weekAhead() {
   const when = new Date(Date.now() + 7 * 24 * 3600_000);
   const pad = (n) => String(n).padStart(2, '0');
   return `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}T${pad(when.getHours())}:${pad(when.getMinutes())}`;
 }
 
 /** Start copying from `leaderRef`'s page on `page` up to the limits step: country DE and the given markets picked. */
-export async function wizardAtLimits(page, leaderRef, markets = ['BTC/USDT']) {
+async function wizardAtLimits(page, leaderRef, markets = ['BTC/USDT']) {
   await page.goto(`/trade/copy/${leaderRef}`);
   await page.getByRole('button', { name: 'Start copying' }).click();
   const wizard = page.getByRole('dialog');
@@ -218,11 +206,4 @@ export async function leadVenueAccount(who, name, usdc) {
   expect(sent.status, JSON.stringify(sent.body).slice(0, 300)).toBe(200);
   expect(sent.body.outcome).toMatchObject({ definite: true, accepted: true });
   return owner;
-}
-
-/** The applicant's own application, as svc-trade answers `copy.myLeadApplication`. */
-export async function mineOf(who) {
-  const res = await (await api(who)).get('/api/trade/trpc/copy.myLeadApplication');
-  expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
-  return res.body?.result?.data ?? null;
 }
