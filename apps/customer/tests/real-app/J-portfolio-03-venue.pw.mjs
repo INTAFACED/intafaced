@@ -22,8 +22,7 @@ import { fundAtPartner, holdAtPartner, setPartner, withPartner } from './partner
 import { ownSpotMarket } from './own-market.mjs';
 import { otherTraderKey, otherTraderRun, testVenue, venueAccount, venueForThisFile, venueInfo, venueRecord } from './venue.mjs';
 
-// J-portfolio-03 #1 to #8 on the launch model (OWNER 226; docs/roadmap/journeys.json; project-state
-// operation-zero/modules/portfolio/acceptance/journeys.md). #1: "Opens /money/activity" / "Every movement from the wallet,
+// J-portfolio-03 #1 to #8 on the launch model (docs/roadmap/journeys.json). #1: "Opens /money/activity" / "Every movement from the wallet,
 // venues and partner in one list (trade, deposit, withdrawal, convert, transfer, other), each labelled with its source, in
 // plain words with signed amounts and local time". #2: "Filters by date, asset, type, account, address and year, and sorts;
 // tries the tax year" / "The list narrows, the year filter by UTC calendar year; an asset filter shows a removable chip and
