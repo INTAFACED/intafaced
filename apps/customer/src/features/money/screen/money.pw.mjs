@@ -216,7 +216,7 @@ test('portfolio from the bank at 1440x900: numbers, layout, words, keyboard path
     .getByTestId('money-actions')
     .locator('a')
     .evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().height))))
-    expect(height).toBe(72);
+    expect(height).toBe(await token(page, '--app-key-h'));
 
   const bar = page.getByTestId('money-alloc').locator('.app-split__bar');
   expect(Math.round((await bar.boundingBox()).height)).toBe(await token(page, '--app-bar-split'));
@@ -298,7 +298,7 @@ test('portfolio from the bank at 1440x900: numbers, layout, words, keyboard path
     await page
       .locator('[data-slot="hero-number"] [data-slot="money"]')
       .evaluate((node) => getComputedStyle(node).fontSize + '/' + getComputedStyle(node).lineHeight),
-  ).toBe('64px/69.12px');
+  ).toBe('34px/36.72px');
 
   expect(await root.innerText()).not.toMatch(forbidden);
   for (const value of await texts(page.locator('[data-slot="money"]:not([data-size])')))
@@ -478,7 +478,7 @@ test('loading shows final-size skeletons and nothing moves when data arrives', a
   const heroGhost = balance.locator('.app-hero.app-skel__bar');
   await expect(heroGhost).toBeVisible();
   const hero = await heroGhost.boundingBox();
-  expect(Math.round(hero.height)).toBe(69);
+  expect(Math.round(hero.height)).toBe(Math.round((await token(page, '--app-t-hero')) * 1.08));
   const actions = page.getByTestId('money-actions');
   await expect(actions).toHaveAttribute('inert', '');
   const keyBoxes = () =>
@@ -492,7 +492,7 @@ test('loading shows final-size skeletons and nothing moves when data arrives', a
   expect(keys).toHaveLength(5);
   for (const [, , width, height] of keys) {
     expect(width).toBeGreaterThanOrEqual(44);
-    expect(height).toBe(72);
+    expect(height).toBe(await token(page, '--app-key-h'));
   }
   await expect(page.locator('[data-slot="hero-number"]')).toHaveCount(0);
   const before = await balance.boundingBox();
@@ -715,7 +715,7 @@ test('Money: Available and In orders columns, the kit rows and the kit hero (cri
     await page
       .locator('[data-slot="hero-number"] [data-slot="money"]')
       .evaluate((node) => getComputedStyle(node).fontSize + '/' + getComputedStyle(node).lineHeight),
-  ).toBe('64px/69.12px');
+  ).toBe('34px/36.72px');
   expect(await seen(page.locator('#crypto > [data-testid="money-table"] thead th'))).toEqual([
     'Coin',
     'Amount',
@@ -995,7 +995,7 @@ test("Activity rows take the kit's row height", async ({ page }) => {
   await mock(page);
   await open(page, ALL);
   await expect(page.getByTestId('money-act')).toHaveCount(10);
-  expect(Math.round((await page.getByTestId('money-act').first().boundingBox()).height)).toBe(await appRow(page));
+  expect(Math.round((await page.getByTestId('money-act').first().boundingBox()).height)).toBe(await token(page, '--app-row-2'));
 });
 
 test('activity: rows in plain words, signed amounts, local time, completed', async ({ page }) => {
@@ -1053,7 +1053,7 @@ test('activity: rows in plain words, signed amounts, local time, completed', asy
     '7 Oct, 09:00',
   ]);
   expect(new Set(await texts(page.getByTestId('money-act__done')))).toEqual(new Set(['Completed', 'Filled']));
-  expect(Math.round((await rows.first().boundingBox()).height)).toBe(await appRow(page));
+  expect(Math.round((await rows.first().boundingBox()).height)).toBe(await token(page, '--app-row-2'));
   expect(await page.getByTestId('if-money').innerText()).not.toMatch(forbidden);
 
   await expect(page.getByRole('button', { name: 'Load more' })).toBeVisible();

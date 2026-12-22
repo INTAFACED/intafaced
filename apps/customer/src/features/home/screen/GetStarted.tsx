@@ -80,7 +80,17 @@ function Row({ step }: { step: Step }) {
   );
 }
 
-export function GetStarted({ steps, onHide, main = false }: { steps: Step[]; onHide: () => void; main?: boolean }) {
+export function GetStarted({
+  steps,
+  onHide,
+  main = false,
+  moving = null,
+}: {
+  steps: Step[];
+  onHide: () => void;
+  main?: boolean;
+  moving?: string | null;
+}) {
   const { t } = homeCopy.useCopy();
   const command = commandCopy.useCopy();
   const count = progress(steps);
@@ -96,7 +106,10 @@ export function GetStarted({ steps, onHide, main = false }: { steps: Step[]; onH
       {next ? (
         <>
           <p className="hm-started-headline">{t(STEP_TITLE[next.id])}</p>
-          <p className="hm-started-hint">{t(STEP_HINT[next.id])}</p>
+          <p className="hm-started-hint">
+            {next.id === 'trade' && moving ? <span>{command.t('Moving most {market}', { market: moving })} </span> : null}
+            {t(STEP_HINT[next.id])}
+          </p>
         </>
       ) : null}
       <div className="hm-started-progress">

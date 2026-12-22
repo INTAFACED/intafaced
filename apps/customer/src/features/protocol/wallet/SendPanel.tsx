@@ -223,6 +223,7 @@ export function SendPanel({
           <label className="lt-field">
             <span id="wallet-send-token-label">{t('sendToken')}</span>
             <select
+              data-slot="select"
               value={chosen?.id ?? ''}
               onChange={edit(onPick)}
               disabled={askedFor}

@@ -712,40 +712,40 @@
 }
 
 :where(:root:not([data-product='phone'], [data-product='desk'])) [data-system='app']:not(.app-workspace) {
-  --lit-page: #07080a;
-  --lit-page-2: #0a0b0d;
-  --lit-text-1: #f6f7f8;
-  --lit-text-2: #c3c6cb;
-  --lit-text-3: #a2a7b0;
-  --lit-text-disabled: #898f99;
-  --lit-line: #24262a;
-  --lit-line-strong: #383b41;
-  --lit-grid-line: #1e2024;
-  --lit-accent-fill: var(--lit-primary-bg);
-  --lit-accent-fill-2: var(--lit-primary-bg);
-  --lit-on-accent: var(--lit-primary-fg);
-  --lit-up: #4bdba2;
-  --lit-down: #ff8291;
-  --lit-up-text: var(--lit-up);
-  --lit-down-text: var(--lit-down);
-  --lit-solid-bg: #101114;
-  --lit-solid-bg-raised: #1c1e22;
-  --lit-solid-bg-sunken: #050608;
-  --lit-top-glow: #202227;
-  --lit-header-tint: #0b0c0f;
-  --lit-primary-bg: #e4e7eb;
-  --lit-primary-fg: #101115;
-  --lit-secondary-bg: var(--lit-solid-bg-raised);
-  --lit-secondary-fg: var(--lit-text-1);
-  --lit-control-bg: var(--lit-solid-bg-raised);
-  --lit-focus: #fafafc;
-  --lit-warn-text: #f4c477;
-  --lit-error-text: var(--lit-down);
-  --lit-status-done: var(--lit-text-1);
-  --lit-link-1: var(--lit-text-1);
-  --lit-link-2: var(--lit-text-2);
-  --lit-link-3: var(--lit-text-2);
-  --lit-link-4: var(--lit-text-2);
+  --lit-page: #0d1016;
+  --lit-page-2: #0d1016;
+  --lit-text-1: #f1f5fb;
+  --lit-text-2: #a9b4c5;
+  --lit-text-3: #929fb4;
+  --lit-text-disabled: #929fb4;
+  --lit-line: #222730;
+  --lit-line-strong: #364152;
+  --lit-grid-line: #1b1f28;
+  --lit-accent-fill: #afceff;
+  --lit-accent-fill-2: #afceff;
+  --lit-on-accent: #0b1523;
+  --lit-up: #6be6c0;
+  --lit-down: #ff8f92;
+  --lit-up-text: #6be6c0;
+  --lit-down-text: #ff8f92;
+  --lit-solid-bg: #10141c;
+  --lit-solid-bg-raised: #1a212c;
+  --lit-solid-bg-sunken: #0a0d12;
+  --lit-top-glow: #12233a;
+  --lit-header-tint: #10141c;
+  --lit-primary-bg: #afceff;
+  --lit-primary-fg: #0b1523;
+  --lit-secondary-bg: #1a212c;
+  --lit-secondary-fg: #f1f5fb;
+  --lit-control-bg: #1a212c;
+  --lit-focus: #8fb8ff;
+  --lit-warn-text: #f1c67a;
+  --lit-error-text: #ff8f92;
+  --lit-status-done: #6be6c0;
+  --lit-link-1: #6a97f0;
+  --lit-link-2: #b2a1ee;
+  --lit-link-3: #63dbb8;
+  --lit-link-4: #f1c67a;
 }
 
 :where(:root:not([data-product='phone'], [data-product='desk'])) [data-system='app'] {
@@ -784,7 +784,7 @@
   --app-control-rim-on: var(--lit-control-rim-active); /* a refused field's brighter rim (parts.css .field.bad, --control-rim-on) */
   --app-key-hover: color-mix(in srgb, var(--app-key) 88%, var(--app-text-1)); /* the primary key, hovered */
   --app-key-press: color-mix(in oklab, var(--app-key) 90%, var(--app-page)); /* the primary key, pressed */
-  --app-key-wash: color-mix(in oklab, var(--app-key) 10%, transparent); /* the chosen chip's pill */
+  --app-key-wash: color-mix(in oklab, var(--app-key) 7%, transparent); /* the chosen chip's pill */
   --app-gain-wash: color-mix(in oklab, var(--app-gain) 10%, transparent); /* a rising figure's flash */
   --app-down-wash: color-mix(in oklab, var(--app-down) 10%, transparent); /* a falling figure's flash */
   --app-raised-hover: color-mix(in srgb, var(--app-text-1) 8%, var(--app-raised)); /* a grey key, hovered */
@@ -798,7 +798,7 @@
   --app-ctl-edge: var(--app-control-edge); /* WCAG 1.4.11 resting control border alias (>= 3.0:1 on #0B0F10 and #111819) */
   --app-veil: color-mix(in srgb, var(--app-page) 60%, transparent); /* under a sheet or the search */
   --app-font-ui:
-    'Geist Variable', Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; /* text, controls and figures; the faces load from lit/fonts.css */
+    'Inter Variable', Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; /* text, controls and figures; the faces load from lit/fonts.css */
   --app-font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace; /* addresses and codes */
   --app-cents-tone: currentColor; /* cents' tone: solid full-weight cents */
   --app-hit: 44px; /* the smallest thing a thumb is asked to press */
@@ -806,68 +806,52 @@
   --app-focus-gap: 2px; /* the ring's gap */
   --app-r-action: 6px; /* action keys, as the desk builds them, in px: the app root is 14px, so a rem here draws wrong */
   --app-glow: var(--lit-top-glow); /* indirect light */
-  --app-canvas-light: radial-gradient(ellipse 78% 520px at 32% -18%, var(--app-glow), transparent 92%); /* matte black titanium */
-  --app-canvas-header: color-mix(in srgb, var(--lit-header-tint) 96%, transparent); /* stationary header */
+  --app-canvas-light: radial-gradient(
+    ellipse 87% 520px at 33% 0,
+    color-mix(in srgb, var(--app-glow) 62%, transparent),
+    transparent
+  ); /* matte black titanium */
+  --app-canvas-header: linear-gradient(92deg, var(--app-portfolio-mark), transparent 48%), var(--app-panel); /* stationary header */
   --app-foil: var(--app-text-1); /* engraved lettering */
   --app-foil-alt: var(--app-text-2); /* fine engraving */
   --app-frost: blur(18px) saturate(75%); /* thin glass */
   --app-glass-edge: color-mix(in srgb, var(--app-text-1) 19%, transparent); /* reflected edge */
   --app-glass-shadow: 0 3px 5px -2px var(--app-shade-2), 0 20px 46px -16px var(--app-shade-2); /* floating elevation */
-  --app-polish: linear-gradient(
-    165deg,
-    color-mix(in srgb, var(--app-text-1) 9%, transparent),
-    transparent 44%,
-    color-mix(in srgb, var(--app-text-1) 3%, transparent)
-  ); /* reflected light */
-  --app-ingot: linear-gradient(
-    165deg,
-    var(--app-text-1),
-    var(--app-key) 60%,
-    color-mix(in srgb, var(--app-key) 86%, var(--app-text-3))
-  ); /* satin primary action */
-  --app-brushed: linear-gradient(
-    117deg,
-    var(--app-raised),
-    var(--app-panel) 46%,
-    var(--app-metal) 75%,
-    var(--app-raised)
-  ); /* machined surface */
+  --app-polish: linear-gradient(transparent, transparent); /* reflected light */
+  --app-ingot: var(--app-key); /* satin primary action */
+  --app-brushed: var(--app-panel); /* machined surface */
   --app-widget-limit: 42dvh; /* room for results above the phone keyboard */
   --app-command-inset: min(18dvh, 160px); /* desktop command window top */
-  --app-canvas-width: 1280px; /* reading width */
-  --app-glass-film:
-    var(--app-polish),
-    linear-gradient(color-mix(in srgb, var(--app-raised) 69%, transparent), color-mix(in srgb, var(--app-panel) 75%, transparent)); /* clear graphite lens */
-  --app-glass-rim:
-    inset 0 1px 0 color-mix(in srgb, var(--app-text-1) 34%, transparent), inset 0 0 0 1px var(--app-glass-edge),
-    inset 0 -1px 1px var(--app-edge), inset 0 2px 5px var(--app-rim); /* rounded optical edge */
-  --app-balance-size: clamp(40px, 4.5vw, 64px); /* currency and minor units */
-  --app-balance-track: -0.052em; /* display numerals */
-  --app-press-scale: 0.965; /* tactile response */
-  --app-glow-reach: 320px; /* how far down the top wash fades */
-  --app-t-hero: 44px; /* the one monumental hero figure on laptop */
-  --app-lh-hero: 48px; /*  */
-  --app-w-hero: 400; /* Geist 400 monumental balance hierarchy */
-  --app-t-title: 26px; /* a screen title */
-  --app-lh-title: 32px; /*  */
-  --app-w-title: 400; /* Geist 400 screen title */
-  --app-t-head: 17px; /* a panel head */
-  --app-lh-head: 22px; /*  */
-  --app-lh-read: 24px; /* a help answer, read as prose */
-  --app-w-head: 600; /* weight does the hierarchy */
-  --app-t-body: 15px; /* names and figures in rows */
-  --app-lh-body: 20px; /*  */
-  --app-w-body: 500; /* names */
+  --app-canvas-width: 100%; /* reading width */
+  --app-glass-film: linear-gradient(var(--app-panel), var(--app-panel)); /* clear graphite lens */
+  --app-glass-rim: inset 0 0 0 1px var(--app-line-2); /* rounded optical edge */
+  --app-balance-size: 34px; /* currency and minor units */
+  --app-balance-track: -0.045em; /* display numerals */
+  --app-press-scale: 1; /* tactile response */
+  --app-glow-reach: 0px; /* how far down the top wash fades */
+  --app-t-hero: 34px; /* the one monumental hero figure on laptop */
+  --app-lh-hero: 40px; /*  */
+  --app-w-hero: 560; /* Geist 400 monumental balance hierarchy */
+  --app-t-title: 20px; /* a screen title */
+  --app-lh-title: 26px; /*  */
+  --app-w-title: 560; /* Geist 400 screen title */
+  --app-t-head: 14px; /* a panel head */
+  --app-lh-head: 20px; /*  */
+  --app-lh-read: 22px; /* a help answer, read as prose */
+  --app-w-head: 560; /* weight does the hierarchy */
+  --app-t-body: 13px; /* names and figures in rows */
+  --app-lh-body: 18px; /*  */
+  --app-w-body: 530; /* names */
   --app-t-portfolio-detail: clamp(11px, 0.83vw, 13px); /* secondary table labels */
-  --app-t-label: 13px; /* labels, captions, the tab bar's words */
-  --app-lh-label: 18px; /*  */
-  --app-w-label: 400; /*  */
-  --app-t-entry: 56px; /* the amount typed in Move money, the one size above the hero */
-  --app-lh-entry: 60px; /*  */
-  --app-w-figure: 400; /* figures are regular */
-  --app-w-strong: 600; /* the heaviest weight */
+  --app-t-label: 12px; /* labels, captions, the tab bar's words */
+  --app-lh-label: 16px; /*  */
+  --app-w-label: 450; /*  */
+  --app-t-entry: 34px; /* the amount typed in Move money, the one size above the hero */
+  --app-lh-entry: 40px; /*  */
+  --app-w-figure: 440; /* figures are regular */
+  --app-w-strong: 560; /* the heaviest weight */
   --app-cents: var(--app-t-hero); /* cents, the figure's own size (solid full-weight cents) */
-  --app-track-hero: -0.03em; /* the hero figure's tight tracking */
+  --app-track-hero: -0.045em; /* the hero figure's tight tracking */
   --app-numerals: tabular-nums; /* figures are tabular */
   --app-sp-1: 4px; /* 4-point grid */
   --app-sp-2: 8px; /*  */
@@ -877,43 +861,43 @@
   --app-sp-6: 32px; /*  */
   --app-sp-7: 48px; /*  */
   --app-margin-phone: 16px; /* the page margin on a phone */
-  --app-margin-laptop: 32px; /* the page margin on a laptop */
-  --app-gap-panel: 8px; /* between panels */
-  --app-pad: 16px; /* inside a panel: = the phone margin, so rows line up with the page edge */
-  --app-content-max: 1376px; /* 1440 less two laptop margins */
+  --app-margin-laptop: clamp(18px, 1.65vw, 32px); /* the page margin on a laptop */
+  --app-gap-panel: 0px; /* between panels */
+  --app-pad: clamp(14px, 1.25vw, 22px); /* inside a panel: = the phone margin, so rows line up with the page edge */
+  --app-content-max: 100%; /* 1440 less two laptop margins */
   --app-article-max: 760px; /* a help answer read on a laptop */
-  --app-row-1: 52px; /* a one-line row */
-  --app-row-2: 60px; /* a two-line row */
-  --app-row-card: 64px; /* a card row */
-  --app-row-receipt: 40px; /* a receipt line */
-  --app-row-head: 48px; /* a panel's head */
-  --app-key-h: 40px; /* a key */
-  --app-chip-h: 28px; /* a chip, drawn; its hit band is --app-hit */
-  --app-field-h: 40px; /* = the key, so a field and a key sit level */
-  --app-icon-key: 40px; /* an icon-only key */
-  --app-action-disc: 44px; /* a floating quick action's tactile obsidian orb on laptop */
-  --app-avatar: 32px; /* drawn; its hit is --app-hit */
+  --app-row-1: 34px; /* a one-line row */
+  --app-row-2: 44px; /* a two-line row */
+  --app-row-card: 48px; /* a card row */
+  --app-row-receipt: 30px; /* a receipt line */
+  --app-row-head: 42px; /* a panel's head */
+  --app-key-h: 32px; /* a key */
+  --app-chip-h: 24px; /* a chip, drawn; its hit band is --app-hit */
+  --app-field-h: 34px; /* = the key, so a field and a key sit level */
+  --app-icon-key: 28px; /* an icon-only key */
+  --app-action-disc: 32px; /* a floating quick action's tactile obsidian orb on laptop */
+  --app-avatar: 28px; /* drawn; its hit is --app-hit */
   --app-topbar-phone: 56px; /* the phone's top bar */
-  --app-topbar-laptop: 56px; /* the laptop's top bar */
+  --app-topbar-laptop: 52px; /* the laptop's top bar */
   --app-testbar-h: 0px; /* the TEST bar (hidden per project-state decision PR #4930) */
   --app-tabbar-h: 64px; /* the floating tab bar */
   --app-tabbar-inset: 12px; /* the tab bar's distance from the screen's sides and foot */
-  --app-sheet-w: 480px; /* Move money on a laptop */
+  --app-sheet-w: 440px; /* Move money on a laptop */
   --app-sheet-w-wide: 820px; /* a sheet holding a multi-column table on a laptop */
   --app-sheet-tallest: 960px; /* a sheet with a keypad on a screen taller than a phone */
-  --app-r-panel: 12px; /* a crisp obsidian panel */
-  --app-r-sheet: 20px; /* a sheet's top corners */
-  --app-r-tile: 8px; /* a tile */
-  --app-r-bento: 14px; /* a sculptural bento metric tile */
-  --app-r-chip: 6px; /* a chip */
+  --app-r-panel: 0px; /* a crisp obsidian panel */
+  --app-r-sheet: 10px; /* a sheet's top corners */
+  --app-r-tile: 6px; /* a tile */
+  --app-r-bento: 0px; /* a sculptural bento metric tile */
+  --app-r-chip: 4px; /* a chip */
   --app-r-app-key: var(--app-r-action); /* a key */
-  --app-r-field: 8px; /* a field */
+  --app-r-field: 6px; /* a field */
   --app-r-round: 999px; /* the tab bar, avatars, discs, tags */
-  --app-r-card: 18px; /* the CNC milled titanium metal card */
+  --app-r-card: 10px; /* the CNC milled titanium metal card */
   --app-hairline: 1px; /* rows are divided, never boxed */
   --app-rim: color-mix(in srgb, var(--app-text-1) 6%, transparent); /* a panel's lit top edge */
   --app-rim-hi: color-mix(in srgb, var(--app-text-1) 10%, transparent); /* the same on raised keys, tiles and orbs */
-  --app-rim-e3: color-mix(in srgb, var(--app-key) 22%, transparent); /* neutral specular top hairline on elevated sheets */
+  --app-rim-e3: transparent; /* neutral specular top hairline on elevated sheets */
   --app-edge: color-mix(
     in srgb,
     var(--app-text-1) 3.5%,
@@ -925,8 +909,10 @@
   --app-e1: var(--app-panel); /* depth 1: panels */
   --app-e2: var(--app-raised); /* depth 2: keys, chips, the chosen tab */
   --app-e3: var(--app-raised); /* depth 3: sheets, menus, the tab bar */
-  --app-e1-depth:
-    inset 0 1px 0 var(--app-rim), 0 0 0 1px var(--app-edge), 0 1px 2px var(--app-shade), 0 12px 28px -18px var(--app-shade-2); /* a panel */
+  --app-e1-depth: none; /* a panel */
+  --app-chosen-row: inset 2px 0 var(--app-portfolio-accent); /* the chosen row, marked at its start */
+  --app-chosen-tab: inset 0 -2px var(--app-portfolio-accent); /* the chosen tab, underlined */
+  --app-warned: inset 2px 0 var(--app-warn); /* a pane that carries a warning */
   --app-e2-depth: inset 0 1px 0 var(--app-rim-hi), 0 1px 2px var(--app-shade); /* a key or disc: its top edge only */
   --app-e3-depth:
     inset 0 1px 0 var(--app-rim-e3), 0 0 0 1px var(--app-edge), 0 8px 16px -6px var(--app-shade), 0 28px 56px -12px var(--app-shade-2); /* floating sheets and bars with luminous emerald specular top hairline */
@@ -939,59 +925,56 @@
   --app-metal-cut: color-mix(in srgb, var(--app-page) 72%, transparent); /* the engraving's floor */
   --app-metal-lip: color-mix(in srgb, var(--app-text-1) 12%, transparent); /* the engraving's lit lower lip */
   --app-metal-rim: color-mix(in srgb, var(--app-text-1) 14%, transparent); /* milled titanium specular top bevel */
-  --app-metal-depth:
-    inset 0 1px 0 var(--app-metal-rim), 0 0 0 1px var(--app-edge), 0 16px 36px -18px var(--app-shade-2); /* CNC titanium metal card depth */
-  --app-bento-depth:
-    inset 0 1px 0 var(--app-rim-hi), 0 0 0 1px var(--app-edge), 0 10px 24px -14px var(--app-shade-2); /* sculptural obsidian bento tile depth */
-  --app-orb-depth:
-    inset 0 1px 0 var(--app-rim-hi), 0 0 0 1px var(--app-edge), 0 8px 18px -8px var(--app-shade-2); /* floating circular action orb depth */
+  --app-metal-depth: none; /* CNC titanium metal card depth */
+  --app-bento-depth: none; /* sculptural obsidian bento tile depth */
+  --app-orb-depth: none; /* floating circular action orb depth */
   --app-dock-bg: color-mix(in srgb, var(--app-panel) 94%, var(--app-page)); /* floating milled obsidian phone dock fill */
-  --app-danger-orb: color-mix(in srgb, var(--app-down) 16%, var(--app-panel)); /* bare crimson emergency orb fill on Security */
+  --app-danger-orb: color-mix(in srgb, var(--app-down) 12%, var(--app-panel)); /* bare crimson emergency orb fill on Security */
   --app-danger-orb-hover: color-mix(in srgb, var(--app-down) 24%, var(--app-panel)); /* bare crimson emergency orb hovered */
   --app-danger-rim: inset 0 0 0 var(--app-hairline) color-mix(in srgb, var(--app-down) 44%, transparent); /* crimson emergency orb edge */
-  --app-dot-matrix: color-mix(in srgb, var(--app-text-1) 9%, transparent); /* open atmospheric dot-matrix backdrop */
+  --app-dot-matrix: transparent; /* open atmospheric dot-matrix backdrop */
   --app-dot-step: 18px; /* dot-matrix grid pitch */
   --app-studio-art: 128px; /* transparent studio centerpiece height on phone */
-  --app-studio-art-l: 156px; /* transparent studio centerpiece height on laptop */
-  --app-bento-min: 96px; /* sculptural bento metric tile min height */
+  --app-studio-art-l: 0px; /* transparent studio centerpiece height on laptop */
+  --app-bento-min: 64px; /* sculptural bento metric tile min height */
   --app-ease: cubic-bezier(0.2, 0.8, 0.2, 1); /* the desk's curve */
   --app-m-quick: 120ms; /* hover, press */
   --app-m-tab: 150ms; /* tab and chip selection */
-  --app-m-swap: 320ms; /* one view replacing another */
-  --app-m-sheet: 240ms; /* a sheet arriving */
+  --app-m-swap: 160ms; /* one view replacing another */
+  --app-m-sheet: 160ms; /* a sheet arriving */
   --app-m-flash: 600ms; /* a live figure's flash */
-  --app-press: 0.98; /* a pressed key */
-  --app-press-row: 0.995; /* a pressed row */
-  --app-nudge: 2px; /* a row's chevron toward where it goes */
-  --app-ic: 20px; /* an icon */
-  --app-ic-s: 16px; /* a small icon */
-  --app-mark: 32px; /* a coin mark or a row's lead disc */
-  --app-mark-l: 40px; /* the coin page's mark */
-  --app-mark-s: 28px; /* a table's coin mark, a small icon key */
-  --app-avatar-l: 64px; /* a large avatar */
+  --app-press: 1; /* a pressed key */
+  --app-press-row: 1; /* a pressed row */
+  --app-nudge: 1px; /* a row's chevron toward where it goes */
+  --app-ic: 18px; /* an icon */
+  --app-ic-s: 15px; /* a small icon */
+  --app-mark: 22px; /* a coin mark or a row's lead disc */
+  --app-mark-l: 32px; /* the coin page's mark */
+  --app-mark-s: 20px; /* a table's coin mark, a small icon key */
+  --app-avatar-l: 44px; /* a large avatar */
   --app-dot: 6px; /* a status or TEST dot */
   --app-dot-news: 7px; /* the bell's news dot */
   --app-bar-thin: 4px; /* a progress track, a meter, a sheet's grab */
   --app-bar-split: 6px; /* the proportion bar */
-  --app-tag-h: 20px; /* a tag */
+  --app-tag-h: 18px; /* a tag */
   --app-upt-h: 20px; /* a 90-day uptime strip */
   --app-code-h: 204px; /* a short code sample; the rest scrolls */
-  --app-ident-disc: 48px; /* the disc beside one thing's name (an agent, a key) */
-  --app-contents-row: 36px; /* a contents rail's link */
-  --app-act-h: 84px; /* a quick action's cell */
+  --app-ident-disc: 32px; /* the disc beside one thing's name (an agent, a key) */
+  --app-contents-row: 30px; /* a contents rail's link */
+  --app-act-h: 34px; /* a quick action's cell */
   --app-chart-h: 136px; /* the chart on a phone */
-  --app-chart-h-l: 262px; /* the chart on a laptop */
+  --app-chart-h-l: 236px; /* the chart on a laptop */
   --app-chart-gutter: 72px; /* the room beside it for its round values */
   --app-bars-h: 28px; /* P&L bars on a phone */
   --app-bars-h-l: 72px; /* P&L bars on a laptop */
   --app-metal-h: 196px; /* the metal card on a phone */
-  --app-metal-h-l: 212px; /* the metal card on a laptop */
-  --app-done-mark: 56px; /* the receipt's mark */
-  --app-caret-h: 44px; /* the typed amount's caret */
-  --app-seg-h: 38px; /* a segmented control's button */
+  --app-metal-h-l: 168px; /* the metal card on a laptop */
+  --app-done-mark: 36px; /* the receipt's mark */
+  --app-caret-h: 30px; /* the typed amount's caret */
+  --app-seg-h: 26px; /* a segmented control's button */
   --app-palette-w: 560px; /* the Ctrl K palette */
-  --app-palette-row: 52px; /* the palette's search line */
-  --app-brand-h: 40px; /* the laptop bar's brand box */
+  --app-palette-row: 44px; /* the palette's search line */
+  --app-brand-h: 28px; /* the laptop bar's brand box */
   --app-r-mark: 2px; /* a grab, a legend chip, a track segment */
   --app-r-bar: 1px; /* a P&L bar */
   --app-ring-page: 0 0 0 2px var(--app-page); /* the news dot's ring */
@@ -1012,7 +995,7 @@
   --app-ring-choice: inset 0 0 0 1.5px var(--app-text-3); /* a choice's ring, not chosen (parts-wayin.css .wi-pick .ring) */
   --app-ring-chosen: inset 0 0 0 1.5px var(--app-text-1); /* a choice's ring, chosen */
   --app-ring-dot: 10px; /* a chosen choice's dot (parts-wayin.css .wi-pick .ring) */
-  --app-code-box: 56px; /* one digit's box of a code (parts-wayin.css .code) */
+  --app-code-box: 42px; /* one digit's box of a code (parts-wayin.css .code) */
   --app-done-check: 28px; /* the check inside the receipt's mark (parts-wayin.css) */
   --app-veil-light: color-mix(
     in srgb,
@@ -1021,36 +1004,36 @@
   ); /* the way in: the desk reads through it (parts-wayin.css .veil) */
   --app-ring-tick: inset 0 0 0 1.5px var(--app-ctl-edge); /* a tick box, unticked, at 3:1 (parts.css .tick) */
   --app-ring-mark: inset 0 0 0 1.5px var(--app-line-2); /* a checklist or step mark, to do (parts.css .mark) */
-  --app-switch-w: 40px; /* a switch (parts.css .switch) */
-  --app-switch-h: 24px; /* a switch (parts.css .switch) */
-  --app-switch-knob: 18px; /* a switch's knob (parts.css .switch::before) */
-  --app-tick: 20px; /* a tick box (parts.css .tick) */
+  --app-switch-w: 32px; /* a switch (parts.css .switch) */
+  --app-switch-h: 18px; /* a switch (parts.css .switch) */
+  --app-switch-knob: 14px; /* a switch's knob (parts.css .switch::before) */
+  --app-tick: 16px; /* a tick box (parts.css .tick) */
   --app-ic-xs: 14px; /* a tick's or a removable chip's icon (parts.css .tick svg, parts-money.css .chip.x svg) */
-  --app-step-mark: 24px; /* a checklist or step mark (parts.css .mark) */
-  --app-disc: 44px; /* a note's or banner's disc (parts.css .note .disc, .banner .disc) */
+  --app-step-mark: 18px; /* a checklist or step mark (parts.css .mark) */
+  --app-disc: 28px; /* a note's or banner's disc (parts.css .note .disc, .banner .disc) */
   --app-skel-bar: 12px; /* a waiting row's bar (parts.css .skel b, .skel u) */
   --app-skel-bar-2: 10px; /* a waiting row's second bar (parts.css .skel b + b) */
-  --app-field-tall: 76px; /* a tall field (parts.css .field .in.tall) */
+  --app-field-tall: 60px; /* a tall field (parts.css .field .in.tall) */
   --app-field-area: 96px; /* a text area (parts.css .field textarea.in) */
-  --app-daylabel-h: 32px; /* a day's label in a list (parts-money.css .daylabel) */
+  --app-daylabel-h: 28px; /* a day's label in a list (parts-money.css .daylabel) */
   --app-held-bar: 3px; /* a held price's bar (parts-money.css .held .bar) */
-  --app-coin-trade: 36px; /* the trade sheet's coin (parts-money.css .tradecoin .coin) */
+  --app-coin-trade: 28px; /* the trade sheet's coin (parts-money.css .tradecoin .coin) */
   --app-qr: 112px; /* a code to scan on a phone (parts-money.css .qr) */
   --app-qr-l: 128px; /* a code to scan on a laptop (parts-money.css .qr) */
   --app-pnlchart-h: 136px; /* the P&L chart on a phone (parts-money.css .pnlchart) */
   --app-pnlchart-h-l: 236px; /* the P&L chart on a laptop (parts-money.css .pnlchart) */
-  --app-metal-h-wallet: 232px; /* the Wallet screen's metal card on a laptop (parts-money.css .walletcard .metal) */
+  --app-metal-h-wallet: 168px; /* the Wallet screen's metal card on a laptop (parts-money.css .walletcard .metal) */
   --app-ease-clock: linear; /* elapsed time follows the clock */
   --app-m-held: 1000ms; /* a held price's bar running down (parts-money.css .held .bar i) */
   --app-dot-unread: 8px; /* an unread notification (parts-account.css .app-unread) */
-  --app-chart-h-home: 316px; /* Home's chart on a laptop, level with What's moving beside it (parts-home.css) */
+  --app-chart-h-home: 236px; /* Home's chart on a laptop, level with What's moving beside it (parts-home.css) */
   --app-price-col: 80px; /* a market list's price column, so every line starts at one place (parts-home.css) */
   --app-m-stagger: 150ms; /* the delay between waiting rows' pulses (parts.css .skel) */
 }
 
 :root:where(:not([data-product='phone'], [data-product='desk'])) {
-  --app-portfolio-accent: #a8caff; /* selection and review */
-  --app-portfolio-up: #65e0b4; /* positive change */
+  --app-portfolio-accent: #afceff; /* selection and review */
+  --app-portfolio-up: #6be6c0; /* positive change */
   --app-portfolio-down: #ff8f92; /* negative change */
   --app-portfolio-page: #0d1016; /* portfolio canvas */
   --app-portfolio-text: #f1f5fb; /* primary portfolio text */
@@ -1062,6 +1045,10 @@
   --app-portfolio-trace: #4de0ac; /* portfolio value, independent of sign */
   --app-portfolio-chart: radial-gradient(73% 89% at 65% 58%, rgba(44, 107, 171, 0.045), transparent); /* light behind value history */
   --app-portfolio-mark: rgba(128, 177, 255, 0.108); /* selection */
+  --app-portfolio-part: #6a97f0; /* the first part of a bar */
+  --app-portfolio-part-2: #63dbb8; /* the second part of a bar */
+  --app-portfolio-part-3: #b2a1ee; /* the third part of a bar */
+  --app-portfolio-part-4: #f1c67a; /* the fourth part of a bar */
 }
 
 @media (prefers-reduced-motion: reduce) {
