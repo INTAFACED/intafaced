@@ -81,7 +81,7 @@ export function hyperliquidForThisFile(test, recording) {
     venueForThisFile(test, 'on');
     test.beforeAll(() => {
       console.warn(
-        `hl_recording_pending: no Hyperliquid recording "${recording}" yet, so this file runs on the TEST venue simulator until the daily run adds it`,
+        `hl_recording_pending: no Hyperliquid recording "${recording}" yet, so this file runs on the TEST venue simulator until its recording is committed from the daily run`,
       );
     });
   } else venueForThisFile(test, run.kind, { recording, trader: run.trader });

@@ -2,15 +2,13 @@
 # `hyperliquidForThisFile(test, '<recording>')`: tooling/ci/hl-venue-daily.mjs) run once a day on main against the live
 # test network (api.hyperliquid-testnet.xyz) with HL_VENUE_LIVE=1, signing with the funded TEST wallet, and each writes
 # its recording (packages/venue-hyperliquid/recordings/<recording>.json, the address only, never a key). Pull requests and
-# main's journeys never see the key: they replay those recordings strictly (`hl-recorded`). When the recordings changed,
-# this run opens or updates one pull request with them, so the replay follows the venue; a red run opens or updates one
-# issue, and the next green run closes it. Until a file opts in, the run finds none and stops after its first step.
+# main's journeys never see the key: they replay the recordings kept in git strictly (`hl-recorded`). This run shows the
+# venue still answers in the shapes those hold, and commits nothing: a red run opens or updates one issue, and the next
+# green run closes it. When a venue file asks for something new, commit its recording from the run's `hl-recordings` artifact.
 # The key is used only from main's own copy of this file (the owner allowed a capped testnet-only key in CI from main,
 # project-state decision PR #3989; TEST funds only: nothing trades or is sent on mainnet). This browser suite uses its
 # own dedicated testnet-only secret `HL_TESTNET_DAILY_KEY` (zero mainnet funds), never `HL_TESTNET_TRADER_KEY` (which
 # holds real mainnet USDC for hl-faucet-activate.yml, #12387).
-# The pull request is opened with the INTAFACED App's token, so its checks and journeys run as on any pull request; when
-# the App can't mint one, with this run's own token, whose pull request starts no checks until someone pushes to it.
 name: Hyperliquid venue daily
 
 on:
@@ -36,9 +34,6 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: read
-    outputs:
-      files: ${{ steps.plan.outputs.files }}
-      changed: ${{ steps.changed.outputs.changed }}
     env:
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
@@ -138,19 +133,8 @@ jobs:
             jq -r '"trader: \(.trader // "none")", (.calls[] | "\(.path) \(.request.type // .request.action.type // "?") -> \(.status)")' "$f"
             echo "::endgroup::"
           done
-      - name: Recordings changed?
-        id: changed
-        if: steps.plan.outputs.files != ''
-        run: |
-          git add -N packages/venue-hyperliquid/recordings
-          if git diff --quiet -- packages/venue-hyperliquid/recordings; then
-            echo "the recordings are as on main"
-          else
-            git diff --stat -- packages/venue-hyperliquid/recordings
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.changed.outputs.changed == 'true'
+        if: steps.plan.outputs.files != ''
         with:
           name: hl-recordings
           path: packages/venue-hyperliquid/recordings
@@ -182,83 +166,6 @@ jobs:
       - name: Stop the stack
         if: always() && steps.plan.outputs.files != ''
         run: node tooling/scripts/local-test-stack.mjs stop || true
-
-  # Only after a green live run, so a recording cut short by a failure never reaches a pull request. One branch,
-  # hl-recordings/daily, which only this job writes: each run replaces it from main with the new recordings.
-  refresh:
-    name: Pull request with the new recordings
-    needs: live
-    if: github.ref == 'refs/heads/main' && needs.live.outputs.changed == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    environment: ci-review # the App key's environment, limited to main
-    permissions:
-      contents: write
-      pull-requests: write
-    env:
-      APP_KEY_SET: ${{ secrets.INTAFACED_APP_KEY != '' }}
-    steps:
-      - name: Mint an intafaced pull-request token
-        id: app-token
-        if: env.APP_KEY_SET == 'true'
-        continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: Iv23lihKJK3UhiuiTgLa
-          private-key: ${{ secrets.INTAFACED_APP_KEY }}
-          owner: INTAFACED
-          repositories: intafaced
-          permission-contents: write
-          permission-pull-requests: write
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: hl-recordings
-          path: packages/venue-hyperliquid/recordings
-      - name: Open or update the pull request
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
-          APP_MINTED: ${{ steps.app-token.outputs.token != '' }}
-          FILES: ${{ needs.live.outputs.files }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          branch=hl-recordings/daily
-          day=$(date -u +%Y-%m-%d)
-          git config user.name 'intafaced-hl-daily'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git switch -c "$branch"
-          git add packages/venue-hyperliquid/recordings
-          git commit -m "chore(venue-hyperliquid): the daily live run's recordings, $day (#9049)" -m "Recorded by $RUN_URL"
-          # Only this job writes the branch; the lease names what it last saw there, so nothing else is overwritten.
-          seen=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
-          git push --force-with-lease="$branch:$seen" origin "HEAD:refs/heads/$branch"
-          {
-            echo "The venue files that opt in to Hyperliquid's test network ran live on main (TEST funds only) and wrote these recordings: $RUN_URL"
-            echo
-            echo "Files: \`${FILES// /\`, \`}\`"
-            echo
-            echo "Each pull request's journeys replay them strictly (\`hl-recorded\`): a request with no recorded answer fails its file. The recordings hold the trader as \`<trader>\` and no signature or key."
-            echo
-            echo "Part of #9049."
-            if [ "$APP_MINTED" != true ]; then
-              echo
-              echo "Opened with the run's own token (the App could not mint one), so no checks start until someone pushes to this branch."
-            fi
-          } > "$RUNNER_TEMP/body.md"
-          open=$(gh pr list -R "$GITHUB_REPOSITORY" --head "$branch" --state open --json number --jq '.[0].number // empty')
-          if [ -n "$open" ]; then
-            gh pr edit "$open" -R "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/body.md"
-            echo "updated #$open"
-          else
-            open=$(gh pr create -R "$GITHUB_REPOSITORY" --head "$branch" --base main \
-              --title "chore(venue-hyperliquid): the daily live run's Hyperliquid recordings (#9049)" --body-file "$RUNNER_TEMP/body.md")
-            echo "$open"
-          fi
-          # The merge seal starts only on an armed pull request; unarmed, a green one waits for a builder to take it over.
-          gh pr merge "$open" -R "$GITHUB_REPOSITORY" --auto --squash
 
   # One issue while the live run is red: opened on the first red, commented on each later one, closed by the next green.
   issue:

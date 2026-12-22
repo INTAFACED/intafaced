@@ -55,7 +55,7 @@ const hlRecordingExists = (recording) => fs.existsSync(hlRecordingPath(recording
  * - Its recording exists: `hl-recorded`, signing with the public replay key; a request the recording has no answer for
  *   fails the file (venueForThisFile's afterAll), never answered by the simulator.
  * - No recording yet: the file runs on the TEST venue simulator (`on`) exactly as before it opted in, with `key` and
- *   `trader` null (the file keeps its own fresh TEST wallet), until the daily run's pull request adds its recording.
+ *   `trader` null (the file keeps its own fresh TEST wallet), until its recording, from the daily run's artifact, is committed.
  */
 export function hyperliquidFileRun(recording, { env = process.env, recorded = hlRecordingExists } = {}) {
   hlRecordingPath(recording); // a bad name throws here, before anything starts
