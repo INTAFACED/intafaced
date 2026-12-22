@@ -6,7 +6,9 @@ useDemoNode();
 
 const readTables = (page, to) =>
   page.evaluate(async (to) => {
-    const tables = [...document.querySelectorAll('.lt-table-scroll > .lt-table[data-view]')].filter((table) => table.checkVisibility());
+    const tables = [
+      ...document.querySelectorAll('.lt-table-scroll > .lt-table[data-view], .pds-table .lt-table-scroll > .lt-table'),
+    ].filter((table) => table.checkVisibility());
     const sliced = [];
     const onlyRead = (el) => {
       for (let at = el; at && at.tagName !== 'TD'; at = at.parentElement)
