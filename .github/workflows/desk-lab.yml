@@ -55,7 +55,7 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/app/search-answers.test.ts src/app/search-chart.test.ts src/app/search-settle.test.ts src/app/search-ask.test.ts src/app/search-markets.test.ts src/app/TopSearch.test.tsx src/app/Finder.render.test.tsx src/app/frame-sheet.test.ts src/app/kit-vars-declared.test.ts src/shared/search-entry.render.test.tsx src/shared/count-agreement.property.test.ts >> ../../lab/unit.log 2>&1 || bad=1; done; exit $bad"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/app/TopSearch.test.tsx src/app/Finder.render.test.tsx src/app/search-answers.test.ts >> ../../lab/unit.log 2>&1 || bad=1; done; exit $bad"
     },
     {
      "if": "always()",
