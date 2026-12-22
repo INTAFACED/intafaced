@@ -86,10 +86,10 @@ const plant = (ids) => {
     },
   };
 };
-for (const { config, shard } of job.configs) {
+for (const { config, shard, files = [], ids: own = job.ids } of job.configs) {
   if (shard) process.env.PERPS_FIT_SHARD = shard;
   else delete process.env.PERPS_FIT_SHARD;
-  const clean = walk(config, []);
+  const clean = walk(config, files);
   keep({
     config,
     shard,
@@ -126,6 +126,6 @@ for (const { config, shard } of job.configs) {
     }
     if (p.left.length) search(p.left, files, titles);
   };
-  search(job.ids, []);
-  keep({ config, shard, set: job.set, done: true, ids: job.ids });
+  search(own, files);
+  keep({ config, shard, set: job.set, done: true, ids: own });
 }
