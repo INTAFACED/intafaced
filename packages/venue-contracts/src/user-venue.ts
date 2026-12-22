@@ -1019,6 +1019,8 @@ export interface UserVenuePriceBand {
 export interface UserVenueOpenInterest {
   readonly size: Amount;
   readonly capSize: Amount | null;
+  /** External: Hyperliquid's HIP-3 deployers cap the notional of a market's open interest, not its size. Absent: the market has no such cap. */
+  readonly capNotional?: MaybeKnown<Amount>;
 }
 
 export interface UserVenueLongShort {
