@@ -20,15 +20,15 @@ import {
   type UserVenuePosition,
   type VenueSignature,
   type VenueTrigger,
+  exitProtectsNow,
   openingFeesOf,
   venueClientOrderId,
 } from '@intafaced/venue-contracts';
 import { feeAdjustedBreakeven } from './breakeven.js';
-import { closeTolerancePrice, requireCloseSlippageBps } from './close-slippage.js';
+import { requireCloseSlippageBps, stopWorstPrice } from './close-slippage.js';
 import { venueNotAsked } from './door-refusal.js';
 import type { VenueEntryExits } from './entry-exits.js';
 import type { EngineProtection, EngineProtectionStore } from './protection-store.js';
-import { venueBoundPrice } from './venue-price.js';
 import { freezePrincipal } from './self-freeze.js';
 import type { ServerAgentKeyStore } from './server-agent-keys.js';
 import { VenueBotRuntime } from './venue-bot-runtime.js';
@@ -196,7 +196,7 @@ const BREAKEVEN_FILLS_DAYS = 90;
 export interface ProtectionsDeps {
   readonly door: UserVenueDoor;
   readonly store: EngineProtectionStore;
-  readonly entryExits: Pick<VenueEntryExits, 'save'>;
+  readonly entryExits: Pick<VenueEntryExits, 'save' | 'coverParts'>;
   readonly keys?: ServerAgentKeyStore;
   readonly keySeed: string;
   readonly closeSlippageBps: number | null;
@@ -257,17 +257,6 @@ export async function admitEngineOrder(
     throw err;
   }
   return { actor: engineActor(row.userId, tier) };
-}
-
-export function stopWorstPrice(
-  side: 'buy' | 'sell',
-  stop: { readonly from: Amount; readonly tick: Amount; readonly closeSlippageBps: number | null },
-): Amount {
-  return venueBoundPrice(side, {
-    moved: closeTolerancePrice(side, stop.from, stop.closeSlippageBps),
-    reference: stop.from,
-    tick: stop.tick,
-  });
 }
 
 interface HeldPositions {
@@ -405,6 +394,10 @@ export class VenueProtections {
         }
       },
     });
+  }
+
+  coverParts(...sent: Parameters<VenueEntryExits['coverParts']>): Promise<void> {
+    return this.deps.entryExits.coverParts(...sent);
   }
 
   async applySelfFreeze(userId: string): Promise<void> {
@@ -571,8 +564,8 @@ export class VenueProtections {
                 o.venueClientOrderId?.toLowerCase() === replaces.toLowerCase() &&
                 o.reduceOnly &&
                 o.side === side &&
-                o.trigger?.state === 'waiting' &&
-                o.trigger.role === role,
+                exitProtectsNow(o) &&
+                o.trigger?.role === role,
             ) ?? null);
       if (replaces !== null && !replaced?.venueClientOrderId) {
         throw new ProtectionError(
@@ -706,7 +699,7 @@ export class VenueProtections {
 
     const ourKeys = await this.orderKeys(principal, account);
     const resting = (await venue.openOrders(account)).value
-      .filter((o) => o.symbol === symbol && o.trigger?.role === 'stop_loss' && o.trigger.state === 'waiting')
+      .filter((o) => o.symbol === symbol && o.trigger?.role === 'stop_loss' && exitProtectsNow(o))
       .map((o) => {
         const cloid = o.venueClientOrderId?.toLowerCase() ?? null;
         return { order: o, cloid, key: cloid === null ? null : (ourKeys.get(cloid) ?? null) };
@@ -796,7 +789,7 @@ export class VenueProtections {
     const venue = await this.deps.door.venue();
     const market = (await venue.markets(account)).value.find((m) => m.symbol === symbol);
     if (!market || market.kind !== 'perpetual') bad(`${symbol} is not a perpetual on ${venue.venue.displayName}`);
-    const resting = (await venue.openOrders(account)).value.filter((o) => o.symbol === symbol && o.trigger?.state === 'waiting');
+    const resting = (await venue.openOrders(account)).value.filter((o) => o.symbol === symbol && exitProtectsNow(o));
     const order = resting.find((o) => o.venueClientOrderId?.toLowerCase() === cloid);
     const orderId = order?.venueClientOrderId;
     if (!order?.trigger || !order.reduceOnly || !orderId) {
@@ -962,6 +955,10 @@ export class VenueProtections {
       }
       if (!read.nextCursor) break;
       cursor = read.nextCursor;
+    }
+    for (const exit of await this.deps.door.exitsSentWithEntries(principal, account)) {
+      const v = venueView(exit);
+      if (v) out.push(v);
     }
     for (const row of await this.deps.store.listForOwner(principal.userId, account.owner)) {
       const fired =
@@ -1274,7 +1271,8 @@ const movedKind = ({ type }: UserVenueOrder, { role }: VenueTrigger): Protection
 function venueView(o: VenueOrderByKey): ProtectionView | null {
   const placed = /^protection:0x[0-9a-f]{40}:(take_profit_limit|take_profit|stop_loss|stop_market|stop_limit):(.+)$/.exec(o.clientOrderKey);
   const moved = placed ? null : /^trigger-move:0x[0-9a-f]{40}:(.+)$/.exec(o.clientOrderKey);
-  const clientOrderId = placed?.[2] ?? moved?.[1];
+  const sentWithEntry = placed || moved ? null : /^order:0x[0-9a-f]{40}:(.+:(?:take_profit|stop_loss))$/.exec(o.clientOrderKey);
+  const clientOrderId = placed?.[2] ?? moved?.[1] ?? sentWithEntry?.[1];
   const order = o.order;
   const trigger = order?.trigger;
   if (clientOrderId === undefined || !order || !trigger) return null;
