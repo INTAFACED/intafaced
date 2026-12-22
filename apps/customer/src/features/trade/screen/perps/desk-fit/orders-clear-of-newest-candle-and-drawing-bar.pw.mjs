@@ -107,14 +107,14 @@ for (const [width, height] of [
     const { lines, tags, crosshair } = await read();
     const order = lines.find((line) => line.title === 'Buy 0.1');
     for (const [title, price] of [
-      ['Stop', STOP],
+      ['Stop 0.25', STOP],
       ['Target', TARGET],
     ]) {
       const line = lines.find((one) => one.title === title);
       expect(line, title).toMatchObject({ price: Number(price), lineStyle: order.lineStyle, lineVisible: true, axisLabelVisible: true });
       expect(tags.map((tag) => tag.text)).toContain(title);
     }
-    await expect(chart.getByTestId('chart-account-line').filter({ hasText: /^Stop at 57,900$/ })).toHaveCount(1);
+    await expect(chart.getByTestId('chart-account-line').filter({ hasText: /^Stop 0\.25 at 57,900$/ })).toHaveCount(1);
     await expect(chart.getByTestId('chart-account-line').filter({ hasText: /^Target at 59,700$/ })).toHaveCount(1);
     for (const tag of tags) {
       const { color } = lines.find((line) => line.title === tag.text);
