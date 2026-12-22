@@ -80,7 +80,11 @@ export function VenueSpotDesk({
   const held = usePublicStep() !== 'verify' ? undefined : known === 'review' ? 'review' : 'verify';
   const access = held ?? known;
   const desktop = useAppProduct() === 'desktop';
-  const [ticketNow, setTicketNow] = useState<SpotTicketState>({ side: 'buy', type: 'limit', conditional: null });
+  const [ticketNow, setTicketNow] = useState<SpotTicketState>(() => ({
+    side: new URLSearchParams(location.search).get('side') === 'sell' ? 'sell' : 'buy',
+    type: 'limit',
+    conditional: null,
+  }));
   const { side: ticketSide, type } = ticketNow;
   const defaults = useSpotDefaults(market);
   const [tab, setTab] = useState<'open' | 'history' | 'positions'>('open');

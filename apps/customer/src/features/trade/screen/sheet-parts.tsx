@@ -69,6 +69,8 @@ export function SheetBody({ children }: { children: ReactNode }) {
   return <div className="app-sheet__body">{children}</div>;
 }
 
+export const signInHref = (back = `${location.pathname}${location.search}`) => `/login?redirect=${encodeURIComponent(back)}`;
+
 export type TradeTab = 'buy' | 'sell' | 'convert';
 
 export function TradeTabs({

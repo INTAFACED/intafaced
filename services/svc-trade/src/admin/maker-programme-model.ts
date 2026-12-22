@@ -1,7 +1,7 @@
 export const MAKER_PROGRAMME_TERM_UNSET = 'trade.maker_programme_term_unset';
 export const MAKER_PROGRAMME_TERM_INVALID = 'trade.maker_programme_term_invalid';
 export const MAKER_PROGRAMME_MEMBER_UNSET = 'trade.maker_programme_member_unset';
-export const MAKER_PROGRAMME_MEMBER_INVALID = 'trade.maker_programme_member_invalid';
+const MAKER_PROGRAMME_MEMBER_INVALID = 'trade.maker_programme_member_invalid';
 export const MAKER_PROGRAMME_TIER_UNKNOWN = 'trade.maker_programme_tier_unknown';
 export const LAUNCH_PLAN_UNSET = 'trade.launch_plan_unset';
 export const LAUNCH_PLAN_INVALID = 'trade.launch_plan_invalid';

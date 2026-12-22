@@ -3,16 +3,12 @@ import type { ExecuteReply } from '../approval-types';
 import { codeInText, explainRefusal, isKnownCode } from '../refusal-copy';
 
 const NEEDS: Readonly<Record<string, string>> = {
-  market: 'the market operator permission (market:ops) and a verified second factor',
-  academy: 'the Academy operator permission (admin:write) and a verified second factor',
   bank: 'the bank treasury permission (admin:treasury) and a verified second factor',
   p2p: 'moderator access (admin:compliance, or being on the moderator list) and the P2P read permission',
   ops: 'the operator write permission (admin:write) and a verified second factor',
 };
 
 const PERMISSION_NAME: Readonly<Record<string, string>> = {
-  market: 'market operator',
-  academy: 'Academy operator',
   bank: 'bank treasury',
   p2p: 'P2P moderator',
   ops: 'operations',
