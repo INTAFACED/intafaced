@@ -1264,6 +1264,9 @@
   .hd-asset-plot .app-scale__times::before {
     content: none;
   }
+  .hd-asset-plot .app-scale__note {
+    display: block;
+  }
   .hd-asset-plot .app-scale__bounds {
     display: none;
   }

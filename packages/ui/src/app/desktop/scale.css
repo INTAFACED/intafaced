@@ -124,7 +124,9 @@
   flex-wrap: wrap;
   gap: var(--app-sp-1);
 }
+/* A pane hides the chart's own notes, so it shows this one line. */
 .app-scale__note {
+  display: none;
   grid-column: 1/-1;
   margin: 0;
   color: var(--app-text-2);

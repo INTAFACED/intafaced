@@ -138,12 +138,6 @@
   flex-wrap: wrap;
   gap: var(--app-sp-1);
 }
-.app-scale__note {
-  grid-column: 1/-1;
-  margin: 0;
-  color: var(--app-text-2);
-  font-family: var(--app-font-ui);
-}
 .app-scale__bounds {
   justify-content: space-between;
   overflow-wrap: anywhere;
@@ -216,4 +210,7 @@
   to {
     transform: translateX(0);
   }
+}
+.app-scale__note {
+  display: none;
 }

@@ -1028,6 +1028,9 @@
     block-size: 100%;
     min-block-size: 0;
   }
+  .mk-chartbox .app-scale__note {
+    display: block;
+  }
   .mk-chartbox .app-scale__bounds {
     display: none;
   }
