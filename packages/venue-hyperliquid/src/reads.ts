@@ -883,8 +883,14 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       await this.perDex(async (dex) => arr(await this.info({ type: 'frontendOpenOrders', user, ...dex }), 'open orders'))
     ).flat();
     const lev = this.leverageLookup(account);
+    const entryOf = entriesOfWaitingExits(raw);
     const list: UserVenueOrder[] = [];
-    for (const r of raw) list.push(await this.toOrder(account, obj(r, 'open order'), null, lev));
+    for (const r of raw) {
+      const open = obj(r, 'open order');
+      const order = await this.toOrder(account, open, null, lev);
+      const entry = entryOf.get(String(open.oid));
+      list.push(entry ? { ...order, waitsForEntry: true, parentClientOrderId: entry.cloid } : order);
+    }
     return this.asOf(list);
   }
 
@@ -1701,6 +1707,21 @@ function triggerOf(
       failure: status === 'rejected' ? 'the venue rejected the order its trigger sent' : null,
     },
   };
+}
+
+/**
+ * External: `frontendOpenOrders` lists an exit of a resting entry twice: on its own, open and reduce-only like a live stop, and under
+ * its entry's `children` with the same `oid`. Only the second says it waits for that entry to fill (public testnet accounts, 22 Dec 2026).
+ */
+function entriesOfWaitingExits(raw: readonly Json[]): ReadonlyMap<string, { readonly cloid: string | null }> {
+  const entries = new Map<string, { readonly cloid: string | null }>();
+  for (const r of raw) {
+    const entry = obj(r, 'open order');
+    if (entry.isTrigger === true || !Array.isArray(entry.children)) continue;
+    const cloid = typeof entry.cloid === 'string' ? entry.cloid.toLowerCase() : null;
+    for (const child of entry.children) entries.set(String(obj(child, 'open order child').oid), { cloid });
+  }
+  return entries;
 }
 
 export function mapOrderStatus(venueStatus: string): VenueOrderStatus {
