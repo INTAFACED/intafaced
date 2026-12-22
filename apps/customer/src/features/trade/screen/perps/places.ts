@@ -2,8 +2,7 @@ import { useRef } from 'react';
 import { appProductNow } from '@intafaced/ui/product';
 import { useLocation } from '../../../../app/location';
 import { useWhenSet } from '../../../../shared/outside';
-import type { ChartInterval } from '../chart/candles';
-import { isChartInterval } from '../desk/chart-setting';
+import { isBuilt, isChartInterval, type ChartInterval } from '../../../../shared/chart-intervals';
 
 export type DeskPlace = 'journal' | 'rules' | 'whos-trading' | 'positions' | 'scanner' | 'chart' | null;
 
@@ -56,7 +55,7 @@ export function unofferedChartInterval(path: string, served: readonly string[]):
   if (url.searchParams.get('open') !== 'chart') return undefined;
   const value = url.searchParams.get('interval');
   if (value === null || value === '') return undefined;
-  return isChartInterval(value) && served.includes(value) ? undefined : value.slice(0, 16);
+  return isChartInterval(value) && (isBuilt(value) || served.includes(value)) ? undefined : value.slice(0, 16);
 }
 
 export function layoutOf(path: string): string | null {
