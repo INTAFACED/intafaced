@@ -175,7 +175,9 @@ export const venueMarketSchema = z.object({
     }),
   ),
   marginAccount: maybeKnown(z.object({ name: z.string(), collateralAsset: z.string(), marginMode })).optional(),
-  openInterest: maybeKnown(z.object({ size: decimalSchema, capSize: decimalSchema.nullable() })).optional(),
+  openInterest: maybeKnown(
+    z.object({ size: decimalSchema, capSize: decimalSchema.nullable(), capNotional: maybeKnown(decimalSchema).optional() }),
+  ).optional(),
   lastEvent: maybeKnown(
     z.object({
       kind: z.enum(['deployer_halt', 'split']),
