@@ -24,6 +24,7 @@ import { CandleCountdown } from '../../../charts';
 import { PriceBell } from '../../../charts';
 import { AxisMarks } from './AxisMarks';
 import { OffRangeLines } from './OffRangeLines';
+import { TagRoom } from './TagRoom';
 import { PriceScaleEdge } from './PriceScaleEdge';
 import { useLatestLabel } from '../../../charts';
 import { useReadClock } from '../../../charts';
@@ -352,19 +353,26 @@ export function PerpsChart({
   const optionLines = useSame(useOptionOrderLines(market.baseAsset, look.optionOrders));
   const optionHeld = useSame(useOptionPositionLines(market.baseAsset, look.openPositions && look.optionPositions));
   const held = layers.position;
+  const inSummit = useSummit();
+  const exits = useMemo(
+    () =>
+      !inSummit || !layers.exits
+        ? NO_LINES
+        : layers.exits.map((line) => ({ ...line, dashed: true, title: t(line.kind === 'stop' ? 'Mark stop' : 'Mark target') })),
+    [inSummit, layers.exits, t],
+  );
   const ownLines = useMemo(
     () =>
       hideBalances
         ? NO_LINES
         : [
-            ...(leftOut.tags ? (layers.exits ?? NO_LINES) : NO_LINES),
+            ...exits,
             ...layers.lines,
             ...layers.orderLines,
             ...engineProtectionLines(symbol, protections.data?.protections ?? null, held, look, ft),
           ],
-    [hideBalances, leftOut.tags, layers.exits, layers.lines, layers.orderLines, symbol, protections.data, held, look, ft],
+    [hideBalances, exits, layers.lines, layers.orderLines, symbol, protections.data, held, look, ft],
   );
-  const inSummit = useSummit();
   const entryHandle = inSummit && !replaying && !!layers.orders && !!held && !leftOut.tags;
   const chartLines = useMemo(
     () =>
@@ -584,10 +592,18 @@ export function PerpsChart({
                 </p>
               ) : null}
               <PriceScaleEdge host={host} />
-              {leftOut.tags ? null : <OffRangeLines host={host} lines={ownLines} handled={hideBalances ? NO_LINES : layers.exits} />}
+              {leftOut.tags ? null : <OffRangeLines host={host} lines={ownLines} countsDown={!replaying} />}
               <AxisMarks host={host} on={leftOut.tags} last={latest?.c} countsDown={!replaying} />
+              {inSummit ? <TagRoom host={host} lines={ownLines} showsRange={range !== null} /> : null}
               {replaying ? null : (
-                <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} pinned />
+                <CandleCountdown
+                  host={host}
+                  bars={chart ?? NO_BARS}
+                  interval={chartInterval}
+                  offsetMs={clockOffsetMs}
+                  pinned
+                  worded={inSummit}
+                />
               )}
               {ownLines.length === 0 ? null : (
                 <ul className="sr-only" aria-label={t('Account lines')} data-testid="chart-account-lines">
