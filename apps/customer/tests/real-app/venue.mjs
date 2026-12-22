@@ -259,8 +259,10 @@ export async function testDeposit(owner, asset, amount, depositRef) {
 export const otherTraderKey = (name) => privateKeyToAccount(keccak256(toHex(`intafaced TEST venue journey trader ${name}`)));
 
 /** The other TEST trader signs and sends one action on the TEST venue directly, as an outside participant would. */
-export async function otherTraderRun(name, intent) {
-  const key = otherTraderKey(name);
+export const otherTraderRun = (name, intent) => traderRun(otherTraderKey(name), intent);
+
+/** One action signed by `key` itself and sent to the TEST venue directly, past the app. */
+export async function traderRun(key, intent) {
   const owner = key.address.toLowerCase();
   const account = await venueAccount(owner);
   const signer = { role: 'owner', address: owner };

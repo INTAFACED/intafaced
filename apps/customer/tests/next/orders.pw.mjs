@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { privateKeyToAccount } from 'viem/accounts';
 import { nextMailedCode, restartService, testPerson } from '../real-app/stack.mjs';
 import { installTestWallet, testWalletKey } from '../real-app/test-wallet.mjs';
-import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueInfo, venueRecord } from '../real-app/venue.mjs';
+import { otherTraderKey, otherTraderRun, testDeposit, testVenue, traderRun, venueInfo, venueRecord } from '../real-app/venue.mjs';
 
 // The bare page places, protects, changes and closes orders on the stack's simulated exchange, set to behave like the
 // exchange we trade on: a session key signs, an order and its stop are one signed action, and a stop moves in place.
@@ -171,6 +172,8 @@ test.beforeAll(async ({ browser }) => {
   const wallet = await installTestWallet(page, { chainId, privateKey: key });
   owner = wallet.address.toLowerCase();
   await fund(owner);
+  // The new page can't set leverage yet, and this exchange starts an account without any.
+  await traderRun(privateKeyToAccount(key), { kind: 'update_leverage', symbol: SYMBOL, leverageBps: 50_000, marginMode: 'isolated' });
   await signUp();
   await page.goto(PAGE);
   await ready(page);
