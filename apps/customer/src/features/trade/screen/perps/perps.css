@@ -908,7 +908,7 @@
 .pd .lo-btn,
 .pd .lo-reset {
   border: 0;
-  background: var(--lit-key-fill, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)));
+  background: var(--lt-key-fill, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)));
   box-shadow: none;
 }
 .pd .lo-btn:hover:not(:disabled),
@@ -916,6 +916,6 @@
   background: color-mix(
     in srgb,
     var(--lit-text-1) 8%,
-    var(--lit-key-fill, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)))
+    var(--lt-key-fill, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)))
   );
 }

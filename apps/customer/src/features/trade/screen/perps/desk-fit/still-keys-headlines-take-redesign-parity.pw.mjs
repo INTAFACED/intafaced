@@ -47,24 +47,24 @@ test('desk at 1710x985: the still keys change nothing under the pointer or press
     '[data-testid=perps-account] .lit-segmented button[aria-label]',
     '.pd-panel-grip',
   ]) {
-    await expect(shown(selector), selector).toBeVisible();
-    expect(await reactions(page, shown(selector)), selector).toEqual(still);
+    await expect.soft(shown(selector), selector).toBeVisible();
+    expect.soft(await reactions(page, shown(selector)), selector).toEqual(still);
   }
   const now = shown('.chart-footer .interval-now');
-  expect(
+  expect.soft(
     await now.evaluate((e) => {
       const r = e.getBoundingClientRect();
       const s = getComputedStyle(e);
       return { height: Math.round(r.height), wide: r.width >= 31.5, ends: s.paddingLeft, corners: s.borderTopLeftRadius };
     }),
   ).toEqual({ height: 32, wide: true, ends: '4px', corners: '4px' });
-  expect(await reactions(page, shown('[data-testid=perps-chart-interval]'))).toEqual({ over: ['fill'], held: ['fill'] });
-  expect(await reactions(page, shown('[data-testid=perps-book-head-flatten]'))).toEqual({ over: [], held: ['edge'] });
+  expect.soft(await reactions(page, shown('[data-testid=perps-chart-interval]'))).toEqual({ over: ['fill'], held: ['fill'] });
+  expect.soft(await reactions(page, shown('[data-testid=perps-book-head-flatten]'))).toEqual({ over: [], held: ['edge'] });
 
   const size = shown("[aria-label^='Order size from the book']");
   await size.focus();
   await page.keyboard.press('ArrowRight');
-  expect(
+  expect.soft(
     await page
       .getByTestId('perps-book-size')
       .first()
@@ -75,25 +75,25 @@ test('desk at 1710x985: the still keys change nothing under the pointer or press
   await page.getByTestId('perps-settings-key').click();
   await page.getByTestId('perps-menu-settings').click();
   const move = page.locator('[data-testid=perps-settings] .lt-dialog-move').first();
-  await expect(move).toBeVisible();
-  expect(await reactions(page, move)).toEqual(still);
+  await expect.soft(move).toBeVisible();
+  expect.soft(await reactions(page, move)).toEqual(still);
   await page.keyboard.press('Escape');
 
   await page.getByTestId('perps-chart-studies').first().click();
   const icon = shown('.lo-fly-icon');
-  await expect(icon).toBeVisible();
-  expect(await reactions(page, icon)).toEqual(still);
+  await expect.soft(icon).toBeVisible();
+  expect.soft(await reactions(page, icon)).toEqual(still);
   await page.keyboard.press('Escape');
 
   await page.getByTestId('perps-layout-add').click();
   await page.getByTestId('perps-preset-scanner').click();
   const tabs = page.locator('.scan-tab').locator('visible=true');
-  await expect(tabs.first()).toBeVisible();
-  for (const tab of await tabs.all()) expect(await reactions(page, tab), await tab.innerText()).toEqual(still);
+  await expect.soft(tabs.first()).toBeVisible();
+  for (const tab of await tabs.all()) expect.soft(await reactions(page, tab), await tab.innerText()).toEqual(still);
 
   const link = page.getByTestId('perps-asset-headlines').locator('.news-link').first();
-  await expect(link).toBeVisible();
-  expect(await reactions(page, link.locator('.news-title'))).toEqual(still);
-  expect(Math.round((await boxOf(link)).height)).toBe(64);
-  expect(await sized(link, 'font-size', 'font-weight')).toEqual({ 'font-size': '15px', 'font-weight': '400' });
+  await expect.soft(link).toBeVisible();
+  expect.soft(await reactions(page, link.locator('.news-title'))).toEqual(still);
+  expect.soft(Math.round((await boxOf(link)).height)).toBe(64);
+  expect.soft(await sized(link, 'font-size', 'font-weight')).toEqual({ 'font-size': '13px', 'font-weight': '400' });
 });

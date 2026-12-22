@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, host, render } from '../testing/desk-render.test-util';
+import { mockState, host, render, typeInto } from '../testing/desk-render.test-util';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../../data/venue-market-states', async (original) => ({
@@ -58,12 +58,34 @@ describe('/trade/futures signed out, the venue door on', () => {
       expect(step, type).not.toBeNull();
       const key = step!.querySelector('a');
       expect(key?.textContent).toBe('Sign in to trade');
-      expect(key?.getAttribute('href')).toBe('/login');
+      expect(key?.getAttribute('href')).toMatch(/^\/login\?redirect=/);
     }
-    expect(panel('order-entry')!.textContent).toContain('Sign in to open a position on BTC-PERP.');
+    expect(panel('order-entry')!.textContent).toContain('Nothing is sent until you review it.');
     expect(panel('account')!.textContent).toContain('Positions, margin and orders belong to your account.');
     expect(host.querySelector('[data-refusal="verify"]')).toBeNull();
     expect(host.querySelector('a[href="/verification"]')).toBeNull();
+  });
+
+  // Catches: a visitor sent to sign in from the market they chose and landing on the home page instead of the desk.
+  it('comes back from sign-in to the desk on the market the visitor was looking at', () => {
+    mockState.publicStates = publicList();
+    history.replaceState(null, '', '/trade/futures?symbol=ETH-PERP');
+    signedOut('?symbol=ETH-PERP');
+    const href = panel('order-entry')!.querySelector('[data-step="sign-in"] a')!.getAttribute('href')!;
+    const back = new URL(new URL(href, 'http://x').searchParams.get('redirect')!, 'http://x');
+    expect(back.pathname).toBe('/trade/futures');
+    expect(back.searchParams.get('symbol')).toBe('ETH-PERP');
+  });
+
+  // Catches: a dead order panel for visitors: nothing to type, so nobody can see what an order costs before an account.
+  it('takes an order in full before any account, and keeps it for after sign-in', () => {
+    mockState.publicStates = publicList();
+    signedOut();
+    const size = panel('order-entry')!.querySelector<HTMLInputElement>('input[aria-label="Size (BTC)"]')!;
+    typeInto(size, '0.05');
+    expect(size.value).toBe('0.05');
+    expect(sessionStorage.getItem('if.venue.ticket.before-wallet')).toContain('0.05');
+    expect(mockState.venueCalls).toEqual([]);
   });
 
   it('asks the venue door nothing private: no account, markets or gated-list read', () => {
@@ -79,6 +101,8 @@ describe('/trade/futures signed out, the venue door on', () => {
     mockState.publicStates = publicList([]);
     signedOut();
     expect(host.querySelector('[data-testid="futures-empty-desk"]')).not.toBeNull();
-    expect([...host.querySelectorAll('a')].find((a) => a.textContent === 'Sign in to trade')?.getAttribute('href')).toBe('/login');
+    expect([...host.querySelectorAll('a')].find((a) => a.textContent === 'Sign in to trade')?.getAttribute('href')).toMatch(
+      /^\/login\?redirect=/,
+    );
   });
 });
