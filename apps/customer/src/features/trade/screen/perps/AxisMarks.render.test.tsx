@@ -33,7 +33,7 @@ const host = (): OffRangeHost => ({
   element: el,
   chart: { panes: () => [{ paneIndex: () => 0, getHeight: () => HEIGHT }] },
   main: {
-    getPane: () => ({ paneIndex: () => 0 }),
+    getPane: () => ({ paneIndex: () => 0, getHeight: () => 300, getSeries: () => [] }),
     priceScale: () => ({ width: () => 64 }) as ReturnType<OffRangeHost['main']['priceScale']>,
     priceToCoordinate: (price) => price,
     priceLines: () =>
