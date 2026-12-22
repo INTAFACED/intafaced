@@ -1,13 +1,18 @@
-import { dec, decOrNull, ratio, sub, type Scaled } from '../../../../data/decimal';
+import { dec, decOrNull, ratio, sub } from '../../../../data/decimal';
 import type { ProtectionView, VenueFill, VenueOrder, VenuePosition } from '../../venue-api';
-import { restingExits, samePrice } from './exit-figures';
 import { lostStop } from './lost-stop';
+import { coverNow, stopsOn, type StopReads } from './stop-cover';
 
 export type StopState =
   | { readonly kind: 'unread' }
   | { readonly kind: 'none' }
   | { readonly kind: 'lost'; readonly stop: ProtectionView }
-  | { readonly kind: 'set'; readonly price: string; readonly others: number; readonly part: { covers: string; of: string } | null };
+  | {
+      readonly kind: 'set';
+      readonly price: string;
+      readonly others: number;
+      readonly part: { covers: string; of: string } | 'unread' | null;
+    };
 
 type Reads = {
   readonly protections: readonly ProtectionView[] | null;
@@ -16,41 +21,28 @@ type Reads = {
 };
 
 export function stopOf(position: VenuePosition, { protections, fills, resting }: Reads): StopState {
-  const orders = resting === null ? [] : restingExits(position, resting, 'stop_loss');
-  const closing = position.side === 'long' ? 'sell' : 'buy';
-  const engine = (protections ?? []).filter(
-    (p) => p.symbol === position.symbol && p.side === closing && p.role === 'stop_loss' && p.restsOn === 'engine' && p.status === 'armed',
-  );
-  const stops = [
-    ...orders.map((o) => ({ price: o.trigger!.price, size: o.remaining })),
-    ...engine.flatMap((p) => {
-      const price = p.currentTrigger ?? p.triggerPrice;
-      return price === null ? [] : [{ price, size: p.quantity }];
-    }),
-  ].filter((s, i, all) => all.findIndex((x) => samePrice(x.price, s.price) && x.size === s.size) === i);
+  const reads = { orders: resting, protections };
+  const stops = stopsOn(position, reads);
   if (stops.length === 0) {
     if (resting === null || protections === null) return { kind: 'unread' };
     const lost = lostStop(position, protections, fills, resting);
     return lost ? { kind: 'lost', stop: lost } : { kind: 'none' };
   }
-  const nearestFirst = [...stops].sort((a, b) => {
-    const by = (dec(a.price) ?? 0n) - (dec(b.price) ?? 0n);
-    const way = position.side === 'long' ? -by : by;
-    return way < 0n ? -1 : way > 0n ? 1 : 0;
-  });
-  return { kind: 'set', price: nearestFirst[0]!.price, others: stops.length - 1, part: partCovered(position.size, stops) };
+  const [nearest] = stops
+    .flatMap(({ price }) => (price === null ? [] : [price]))
+    .sort((a, b) => {
+      const by = (dec(a) ?? 0n) - (dec(b) ?? 0n);
+      const way = position.side === 'long' ? -by : by;
+      return way < 0n ? -1 : way > 0n ? 1 : 0;
+    });
+  if (nearest === undefined) return { kind: 'unread' };
+  return { kind: 'set', price: nearest, others: stops.length - 1, part: partOf(position, reads) };
 }
 
-function partCovered(size: string, stops: readonly { size: string }[]): { covers: string; of: string } | null {
-  const whole = dec(size);
-  if (whole === null || whole <= 0n) return null;
-  let covered: Scaled = 0n;
-  for (const s of stops) {
-    const one = dec(s.size);
-    if (one === null || one <= 0n) return null;
-    covered += one;
-  }
-  return covered < whole ? { covers: decOrNull(covered)!, of: size } : null;
+function partOf(position: VenuePosition, reads: StopReads): Extract<StopState, { kind: 'set' }>['part'] {
+  const cover = coverNow(position, reads);
+  if (cover.kind === 'unknown') return 'unread';
+  return cover.kind === 'held' && cover.bare !== '0' ? { covers: cover.covers, of: position.size } : null;
 }
 
 export function liquidationDistance(position: Pick<VenuePosition, 'side' | 'markPrice' | 'liquidationPrice'>): string | null {
@@ -73,7 +65,7 @@ export function urgencyOf(stop: StopState, near: boolean): string {
   if (near) return '0';
   if (stop.kind === 'lost') return '1';
   if (stop.kind === 'none') return '2';
-  return stop.kind === 'set' && stop.part !== null ? '3' : '4';
+  return stop.kind === 'set' && stop.part !== null && stop.part !== 'unread' ? '3' : '4';
 }
 
 export function inHeldOrder<Row>(rows: readonly Row[], keyOf: (row: Row) => string, keys: readonly string[]): readonly Row[] {
