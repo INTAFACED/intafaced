@@ -170,7 +170,7 @@ export const desktop: ProductSet = {
     prefix: 'app',
     tokens: [
       ['portfolio-accent', '#afceff', 'selection and review'],
-      ['portfolio-up', '#65e0b4', 'positive change'],
+      ['portfolio-up', '#6be6c0', 'positive change'],
       ['portfolio-down', '#ff8f92', 'negative change'],
       ['portfolio-page', '#0d1016', 'portfolio canvas'],
       ['portfolio-text', '#f1f5fb', 'primary portfolio text'],

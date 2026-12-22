@@ -1033,7 +1033,7 @@
 
 :root:where(:not([data-product='phone'], [data-product='desk'])) {
   --app-portfolio-accent: #afceff; /* selection and review */
-  --app-portfolio-up: #65e0b4; /* positive change */
+  --app-portfolio-up: #6be6c0; /* positive change */
   --app-portfolio-down: #ff8f92; /* negative change */
   --app-portfolio-page: #0d1016; /* portfolio canvas */
   --app-portfolio-text: #f1f5fb; /* primary portfolio text */

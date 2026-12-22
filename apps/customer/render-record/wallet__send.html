@@ -85,20 +85,20 @@
 <div class="ws-body">
 <div class="ws-tabs">
 <div role="group" aria-label="Wallet sections">
-<button type="button" aria-pressed="false">Overview</button>
-<button type="button" aria-pressed="false">Activity</button>
-<button type="button" aria-pressed="true">Send</button>
-<button type="button" aria-pressed="false">Receive</button>
-<button type="button" aria-pressed="false">Scan</button>
-<button type="button" aria-pressed="false">Claim links</button>
-<button type="button" aria-pressed="false">Address book</button>
-<button type="button" aria-pressed="false">Approvals</button>
-<button type="button" aria-pressed="false">Session keys</button>
-<button type="button" aria-pressed="false">Accounts</button>
-<button type="button" aria-pressed="false">Safety</button>
-<button type="button" aria-pressed="false">Track an address</button>
-<button type="button" aria-pressed="false">Venue account</button>
-<button type="button" aria-pressed="false">My wallet</button>
+<button type="button" aria-pressed="false" class="app-barekey">Overview</button>
+<button type="button" aria-pressed="false" class="app-barekey">Activity</button>
+<button type="button" aria-pressed="true" class="app-barekey">Send</button>
+<button type="button" aria-pressed="false" class="app-barekey">Receive</button>
+<button type="button" aria-pressed="false" class="app-barekey">Scan</button>
+<button type="button" aria-pressed="false" class="app-barekey">Claim links</button>
+<button type="button" aria-pressed="false" class="app-barekey">Address book</button>
+<button type="button" aria-pressed="false" class="app-barekey">Approvals</button>
+<button type="button" aria-pressed="false" class="app-barekey">Session keys</button>
+<button type="button" aria-pressed="false" class="app-barekey">Accounts</button>
+<button type="button" aria-pressed="false" class="app-barekey">Safety</button>
+<button type="button" aria-pressed="false" class="app-barekey">Track an address</button>
+<button type="button" aria-pressed="false" class="app-barekey">Venue account</button>
+<button type="button" aria-pressed="false" class="app-barekey">My wallet</button>
 </div>
 </div>
 </div>
@@ -115,7 +115,7 @@
 <form aria-label="Send" class="lt-stack">
 <label class="lt-field">
 <span id="wallet-send-token-label">Token</span>
-<select aria-labelledby="wallet-send-token-label" aria-describedby="wallet-send-token-note">
+<select data-slot="select" aria-labelledby="wallet-send-token-label" aria-describedby="wallet-send-token-note">
 <option value="">Choose a token</option>
 <optgroup label="Base Sepolia test network">
 <option value="native">ETH</option>

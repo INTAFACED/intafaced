@@ -3475,7 +3475,7 @@
 <h2 id="hd-movers-title">24h impact</h2>
 <ul>
 <li>
-<button type="button" aria-pressed="true">
+<button type="button" aria-pressed="true" class="app-barekey">
 <span class="app-coin" data-asset="BTC" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>
@@ -3490,7 +3490,7 @@
 </button>
 </li>
 <li>
-<button type="button" aria-pressed="false">
+<button type="button" aria-pressed="false" class="app-barekey">
 <span class="app-coin" data-asset="ETH" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
 </span>
@@ -3505,7 +3505,7 @@
 </button>
 </li>
 <li>
-<button type="button" aria-pressed="false">
+<button type="button" aria-pressed="false" class="app-barekey">
 <span class="app-coin" data-asset="DOGE" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
 </span>
@@ -3554,13 +3554,13 @@
 </section>
 <nav class="hd-tabs" aria-label="Portfolio">
 <div>
-<button type="button" aria-pressed="true">Exposure <small>5</small>
+<button type="button" aria-pressed="true" class="app-barekey">Exposure <small>5</small>
 </button>
-<button type="button" aria-pressed="false">Holdings <small>5</small>
+<button type="button" aria-pressed="false" class="app-barekey">Holdings <small>5</small>
 </button>
-<button type="button" data-testid="portfolio-positions" aria-pressed="false">Positions <small>0</small>
+<button type="button" data-testid="portfolio-positions" aria-pressed="false" class="app-barekey">Positions <small>3</small>
 </button>
-<button type="button" aria-pressed="false">More</button>
+<button type="button" aria-pressed="false" class="app-barekey">More</button>
 </div>
 <span class="hd-tabs-tools">
 <span class="hd-quiet">Net exposure = spot + longs − shorts</span>
@@ -3577,17 +3577,17 @@
 <th scope="col" data-col="trend">24h trend</th>
 <th scope="col" data-col="units">Units</th>
 <th scope="col" aria-sort="descending">
-<button type="button">Spot value<span aria-hidden="true"> ↓</span>
+<button type="button" class="app-barekey">Spot value<span aria-hidden="true"> ↓</span>
 </button>
 </th>
 <th scope="col">Leveraged position</th>
 <th scope="col">
-<button type="button">Net exposure<span aria-hidden="true">
+<button type="button" class="app-barekey">Net exposure<span aria-hidden="true">
 </span>
 </button>
 </th>
 <th scope="col">
-<button type="button">24h impact<span aria-hidden="true">
+<button type="button" class="app-barekey">24h impact<span aria-hidden="true">
 </span>
 </button>
 </th>
@@ -3596,7 +3596,7 @@
 <tbody>
 <tr data-current="true">
 <th scope="row">
-<button type="button" aria-pressed="true" aria-label="Show Bitcoin in the side panel">
+<button type="button" aria-pressed="true" aria-label="Show Bitcoin in the side panel" class="app-barekey">
 <span class="app-coin" data-asset="BTC" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>
@@ -3616,17 +3616,15 @@
 </td>
 <td data-col="units">0.1</td>
 <td>$6,781.24</td>
+<td>—</td>
 <td>
-<span class="hd-none" aria-label="No leveraged position">—</span>
-</td>
-<td>
-<strong>$6,781.24</strong>
+<strong>—</strong>
 </td>
 <td data-trend="gain">+$181.24</td>
 </tr>
 <tr>
 <th scope="row">
-<button type="button" aria-pressed="false" aria-label="Show Ethereum in the side panel">
+<button type="button" aria-pressed="false" aria-label="Show Ethereum in the side panel" class="app-barekey">
 <span class="app-coin" data-asset="ETH" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
 </span>
@@ -3646,17 +3644,15 @@
 </td>
 <td data-col="units">0.5</td>
 <td>$1,600.05</td>
+<td>—</td>
 <td>
-<span class="hd-none" aria-label="No leveraged position">—</span>
-</td>
-<td>
-<strong>$1,600.05</strong>
+<strong>—</strong>
 </td>
 <td data-trend="gain">+$25.05</td>
 </tr>
 <tr>
 <th scope="row">
-<button type="button" aria-pressed="false" aria-label="Show Dogecoin in the side panel">
+<button type="button" aria-pressed="false" aria-label="Show Dogecoin in the side panel" class="app-barekey">
 <span class="app-coin" data-asset="DOGE" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
 </span>
@@ -3676,17 +3672,15 @@
 </td>
 <td data-col="units">5</td>
 <td>$0.62</td>
+<td>—</td>
 <td>
-<span class="hd-none" aria-label="No leveraged position">—</span>
-</td>
-<td>
-<strong>$0.62</strong>
+<strong>—</strong>
 </td>
 <td data-trend="loss">−$0.03</td>
 </tr>
 <tr>
 <th scope="row">
-<button type="button" aria-pressed="false" aria-label="Show ZED in the side panel">
+<button type="button" aria-pressed="false" aria-label="Show ZED in the side panel" class="app-barekey">
 <span class="app-coin app-coin--none" data-asset="ZED" data-fallback="lettered" aria-hidden="true">Z</span>
 <b>ZED</b>
 </button>
@@ -3696,9 +3690,7 @@
 <td data-col="trend">—</td>
 <td data-col="units">12</td>
 <td>—</td>
-<td>
-<span class="hd-none" aria-label="No leveraged position">—</span>
-</td>
+<td>—</td>
 <td>
 <strong>—</strong>
 </td>
@@ -3706,7 +3698,7 @@
 </tr>
 <tr data-cash="true">
 <th scope="row">
-<button type="button" aria-pressed="false" aria-label="Show Tether in the side panel">
+<button type="button" aria-pressed="false" aria-label="Show Tether in the side panel" class="app-barekey">
 <span class="app-coin" data-asset="USDT" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/usdt.svg">
 </span>
@@ -3719,11 +3711,9 @@
 <td data-col="trend">—</td>
 <td data-col="units">4,100</td>
 <td>$4,100.00</td>
+<td>—</td>
 <td>
-<span class="hd-none" aria-label="No leveraged position">—</span>
-</td>
-<td>
-<strong>$4,100.00</strong>
+<strong>—</strong>
 </td>
 <td data-trend="flat">$0.00</td>
 </tr>
@@ -3740,9 +3730,9 @@
 <td data-col="units">
 </td>
 <td>$12,481.91</td>
-<td>$0.00</td>
+<td>—</td>
 <td>
-<strong>$12,481.91</strong>
+<strong>—</strong>
 </td>
 <td data-trend="gain">+$206.26</td>
 </tr>
@@ -4501,7 +4491,7 @@
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 15.5V4.5M7.5 9 12 4.5 16.5 9M5 19.5h14">
 <!-- as on the desktop: 2 -->
-<!-- not on the phone: 20 -->
+<!-- not on the phone: 18 -->
 <span>Withdraw</span>
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 7 -->
@@ -4509,7 +4499,7 @@
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M3 6h18v12.5H3zM3 10h18M7 15h3">
 <!-- as on the desktop: 2 -->
-<!-- not on the phone: 20 -->
+<!-- not on the phone: 18 -->
 <span>Pay yourself</span>
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 7 -->
@@ -4517,10 +4507,10 @@
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 <!-- as on the desktop: 2 -->
-<!-- not on the phone: 40 -->
+<!-- not on the phone: 36 -->
 <span>Trade</span>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 35 -->
+<!-- not on the phone: 33 -->
 </div>
 </div>
 <!-- as on the desktop: 1 -->

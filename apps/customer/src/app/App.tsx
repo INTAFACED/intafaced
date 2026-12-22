@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useRef, type MouseEvent, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useRef, type ComponentType, type MouseEvent, type ReactNode } from 'react';
 import { lazyRoom, retryFailedRooms } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
 import { RoomLoading } from './RoomLoading';
@@ -31,7 +31,6 @@ import { DESK_PATH, openWayIn, useWayIn, useWayInVisits } from './way-in';
 import { publicAuthContext } from '../features/public/auth-context';
 import { matchMoreRoute } from '../features/more/more-room-routes';
 import { useProduct } from '../shared/product';
-import { DesktopRoomFailure } from './products/desktop/room-failure';
 
 const loadPublic = () => import('../features/public/PublicRoutes').then((m) => ({ default: m.PublicRoutes }));
 const loadProtocol = () => import('../features/protocol/ProtocolRoutes').then((m) => ({ default: m.ProtocolRoutes }));
@@ -46,6 +45,13 @@ const BetaAccessSync = lazy(() => import('./BetaAccess').then((m) => ({ default:
 const DevFeatures = lazyRoom(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
 const VoltKit = lazyRoom(() => import('./kit/VoltKit'));
 const NotFound = lazyRoom(() => import('./NotFound'));
+const DesktopRoomFailure = lazy(() =>
+  import('./products/desktop/room-failure').then(
+    (m): { default: ComponentType<Failure> } => ({ default: m.DesktopRoomFailure }),
+    () => ({ default: PlainRoomFailure }),
+  ),
+);
+type Failure = { retry: () => void; bare: boolean };
 
 class RoomBoundary extends Component<{ children: ReactNode; bare?: boolean }, { failed: boolean }> {
   override state = { failed: false };
@@ -60,9 +66,17 @@ class RoomBoundary extends Component<{ children: ReactNode; bare?: boolean }, { 
     return this.state.failed ? <RoomFailure retry={this.retry} bare={this.props.bare ?? false} /> : this.props.children;
   }
 }
-function RoomFailure({ retry, bare }: { retry: () => void; bare: boolean }) {
+function RoomFailure(props: Failure) {
+  const plain = <PlainRoomFailure {...props} />;
+  if (useProduct() !== 'desktop') return plain;
+  return (
+    <Suspense fallback={plain}>
+      <DesktopRoomFailure {...props} />
+    </Suspense>
+  );
+}
+function PlainRoomFailure({ retry }: Failure) {
   const { t } = appCopy.useCopy();
-  if (useProduct() === 'desktop') return <DesktopRoomFailure retry={retry} bare={bare} />;
   return (
     <div className="legacy-room">
       <Page title={t('This room could not open')}>

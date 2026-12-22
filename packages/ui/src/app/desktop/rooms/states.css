@@ -188,8 +188,9 @@
   }
   html:root[data-product='desktop']
     :is([data-slot='dialog-content'], [data-slot='popover-content'], .tb-popover):not([data-system='app'] *) {
+    border: 1px solid var(--lit-line-strong);
     border-radius: var(--lit-radius-tile);
-    box-shadow: 0 0 0 1px var(--lit-line-strong);
+    box-shadow: none;
   }
   html:root[data-product='desktop'] :is(dialog.app-sheet, .app-sheet[role='dialog']) > .app-sheet__head {
     border-block-end: 1px solid var(--app-portfolio-line);
