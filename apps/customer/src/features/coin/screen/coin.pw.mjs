@@ -160,6 +160,7 @@ test('loaded, 1440x900: the desk: the price with its keys, the day and the chart
   const lines = position.locator('tbody tr');
   expect(await texts(lines.locator('th'))).toEqual(['Spot', 'Long 5×', 'Combined']);
   await expect(lines.nth(1)).toContainText('+$185.10');
+  expect((await texts(lines.nth(1).locator('td'))).slice(0, 2)).toEqual(['+0.15', '$90,000.00']);
   await expect(position.getByTestId('coin-yours__value')).toHaveText('$16,953.10');
   await expect(position.locator('[data-figure="quantity"]')).toHaveText('0.25 BTC');
 
@@ -256,7 +257,9 @@ test('your activity with no venue trading wallet: the own desk’s fills of this
   await expect(page.getByTestId('coin-recent__empty')).toContainText('No BTC activity yet');
 });
 
-test('your activity on a 390 px phone: each fill is one row inside the screen, its fee on its own line', async ({ page }) => {
+test('your activity on a 390 px phone: each fill is one row inside the screen, its fee on its own line; the position shows its size and entry', async ({
+  page,
+}) => {
   await mock(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
@@ -268,6 +271,10 @@ test('your activity on a 390 px phone: each fill is one row inside the screen, i
   await expect(row.locator('.app-row__value')).toHaveText('−6.08 USDC');
   await expect(row.locator('.app-row__note')).toHaveText('Fee paid');
   await page.getByTestId('recent').screenshot({ path: join(shots, 'recent-phone-390.png') });
+
+  const position = page.getByTestId('your-coin');
+  await expect(position.locator('[data-figure="size"]')).toHaveText('0.15 BTC');
+  await expect(position.locator('[data-figure="entry"]')).toHaveText('90,000.00');
 });
 
 test('More’s Recurring buy tile (?open=repeat-buy) opens the details with the recurring buy in them', async ({ page }) => {

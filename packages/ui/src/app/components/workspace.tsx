@@ -84,8 +84,8 @@ export function Pane({
       data-fill={fill || undefined}
       data-flush={flush || undefined}
       data-tone={tone}
-      aria-label={title === undefined ? label : undefined}
-      aria-labelledby={title === undefined ? undefined : heading}
+      aria-label={label}
+      aria-labelledby={title === undefined || label !== undefined ? undefined : heading}
     >
       {(title !== undefined || tools !== undefined) && (
         <header className="ws-head">

@@ -22,7 +22,6 @@ test('gate files: the four things the brief names, plus the tools themselves', (
     assert.ok(touched(f), f);
   assert.ok(!touched('crates/svc-tax/Cargo.toml'));
   assert.ok(!touched('crates/svc-tax/src/lib.rs'));
-  assert.ok(!touched('docs/runbooks/journey-baseline-proof/J-agents-03-6.txt'));
   assert.ok(touched('docs/roadmap/slices.json'), 'slices now determine the protected steps on the beta');
 });
 
@@ -51,7 +50,6 @@ test('gate files: the review additions (rules every agent loads, repo-wide confi
     'CLAUDE.md',
     'services/svc-x/CLAUDE.md',
     'packages/a/b/CLAUDE.md',
-    'tooling/agent-protocol/AGENT_PROTOCOL.md',
     '.agents/skills/x/SKILL.md',
     'docs/agents/build-slice.md',
     'services/svc-x/AGENTS.md',

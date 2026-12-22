@@ -93,11 +93,6 @@
   flex: 1 1 10.5rem;
   min-inline-size: 0;
 }
-/* A first part that must never break across lines (a hero price): it keeps its whole width, so the actions move under it.
-   It is never wider than its row: a refusal shown in its place (a long title at 130% text on a phone) wraps instead. */
-.lt-title-row-wrap > .lt-unbroken {
-  min-inline-size: min(max-content, 100%);
-}
 
 /* A figure that stays on one line (an amount beside a name); the name beside it wraps instead. */
 .lt-nowrap {
@@ -295,9 +290,6 @@
     justify-content: center;
   }
   /* A ticket beside the work it makes (an order form beside its orders, on a tool desk). */
-  .lt-grid-ticket-work {
-    grid-template-columns: 19.6875rem minmax(0, 1fr);
-  }
   .lt-grid-settings {
     grid-template-columns: 12.03125rem minmax(0, 1fr) minmax(12.03125rem, 16.40625rem);
   }
@@ -466,13 +458,6 @@
     .lt-button {
     min-block-size: var(--lit-control-h);
   }
-  .lt-desk[data-desk='pro']:has(> [data-region='pairs']):not(
-      :has(> :is([data-region='book'], [data-region='tape'], [data-region='ticket']))
-    )
-    > [data-region='chart']
-    .lt-chart-stage {
-    min-block-size: 16.40625rem;
-  }
 }
 
 /* ---- stepper ---- */
@@ -573,26 +558,6 @@
    change that falls under the price on a narrow tile, and its key), so the grid placeholders and the tiles take one
    shape and nothing below moves when the data arrives. The placeholders are the kit's grid ghost, laid straight into
    the row. */
-.lt-tiles {
-  display: grid;
-  gap: var(--lit-gap-item);
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: minmax(
-    calc(var(--lit-type-body-line) * 2 + 3.0625rem + var(--lit-type-figure-line) + var(--lit-control-h) + var(--lit-gap-item) * 2),
-    auto
-  );
-}
-.lt-tiles > .lt-ghost {
-  display: contents;
-}
-.lt-tiles > .lt-ghost[data-ghost] .lt-ghost-item {
-  block-size: auto;
-}
-@container room (min-width: 640px) {
-  .lt-tiles {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
 
 /* A hero region that reserves its height (Region's `reserve`): its content, the loading ghost or the loaded figure,
    keeps room for the label row, the figure's ghost and the given hint lines, so nothing below it moves. */
@@ -3284,12 +3249,6 @@ button.lt-tab:focus-visible {
   font-size: var(--lit-type-label-size);
 }
 
-/* Sample output shown in place of what is not built yet: blurred, never read as a result. The element carries its own
-   text alternative (an aria-label that says it is sample data). */
-.lt-blurred {
-  filter: blur(0.109375rem);
-}
-
 /* Secondary words at the size around them: the colour only. */
 .lt-muted {
   color: var(--lit-text-2);
@@ -3413,11 +3372,6 @@ button.lt-tab:focus-visible {
   display: grid;
   gap: var(--lit-gap-item);
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.lt-cols-3 {
-  display: grid;
-  gap: var(--lit-gap-item);
-  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 /* A panel inside a region: its head (title and tools on one line), then its body. */
@@ -3754,12 +3708,6 @@ button.lt-tab:focus-visible {
   margin: 0;
 }
 
-/* A line that says something needs attention (a blocked send, a mismatch); paired with role alert or status. */
-.lt-alert {
-  margin: 0;
-  color: var(--lit-warn-text);
-}
-
 /* A step of several parts, each under its own heading (a room's checks, forms and records in one column): the parts sit
    a section apart with a line between them, so they read as one aligned column, never cards inside a card. On a list it
    also drops the markers. */
@@ -3876,20 +3824,6 @@ button.lt-tab:focus-visible {
   block-size: auto;
   padding-block: var(--lit-gap-item);
   white-space: normal;
-}
-
-/* A chart's zero line, dashed and quiet, and the axis words at its two ends. */
-.lt-chart-zero {
-  stroke: var(--lit-line-strong);
-  stroke-dasharray: 6 6;
-}
-
-.lt-chart-axis {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--lit-gap-item);
-  color: var(--lit-text-2);
-  font-size: var(--lit-type-label-size);
 }
 
 /* A group of controls under one name (a fieldset and its legend), with no box of its own. */
@@ -4038,42 +3972,6 @@ td > :is(.lt-stack-tight, .lt-lines) > * {
   margin: 1.3125rem;
 }
 
-@media print {
-  /* Everything outside the document's own branch takes no room, so no blank page prints after it. Important, because an
-     element's own inline display (a portal or overlay root) would otherwise keep it on paper. */
-  body:has(.lt-print-alone) *:not(:has(.lt-print-alone)):not(.lt-print-alone, .lt-print-alone *) {
-    display: none !important;
-  }
-
-  /* Important, because another room's print sheet hides every element with an important rule while it is loaded. */
-  body:has(.lt-print-alone) .lt-print-alone,
-  body:has(.lt-print-alone) .lt-print-alone * {
-    visibility: visible !important;
-  }
-
-  /* Every box around the document is a plain block in the page's own flow: the browser keeps a named page only for a
-     box it reaches through in-flow blocks, so a desk's positioned or inline-level frame would drop it to the
-     printer's default paper. Important, because the frame's own rules (a grid area, a sticky pane) would win. */
-  body:has(.lt-print-alone),
-  body:has(.lt-print-alone) *:has(.lt-print-alone) {
-    display: block !important;
-    position: static !important;
-    float: none !important;
-  }
-
-  .lt-print-alone {
-    page: lt-print-alone;
-  }
-
-  .lt-print-alone section {
-    break-inside: avoid;
-  }
-
-  .lt-print-alone .lt-no-print {
-    display: none;
-  }
-}
-
 /* An outline row set in by its owner-set depth (a course item under a sub-heading): 0 to 2 steps. */
 .lt-indent[data-indent='1'] {
   margin-inline-start: 1.3125rem;
@@ -4109,31 +4007,6 @@ td > :is(.lt-stack-tight, .lt-lines) > * {
    folded; .lt-pre-wrap keeps the spaces too and breaks a long word (a rulebook section, a postmortem, a message). */
 .lt-pre-line {
   white-space: pre-line;
-}
-
-/* One mark per day, its state read from data-state; the words are the mark's title and the strip's label. */
-.lt-uptime {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.109375rem;
-}
-.lt-uptime > li {
-  inline-size: 0.4375rem;
-  block-size: 1.3125rem;
-  border: 1px solid var(--lit-line);
-  border-radius: calc(var(--lit-radius-control) / 4);
-}
-.lt-uptime > [data-state='operational'] {
-  background: var(--lit-up);
-}
-.lt-uptime > :is([data-state='degraded'], [data-state='maintenance']) {
-  background: var(--lit-warn-text);
-}
-.lt-uptime > :is([data-state='partial_outage'], [data-state='major_outage']) {
-  background: var(--lit-down);
 }
 
 /* ---- sections that fold ---- */
@@ -4373,28 +4246,6 @@ td > :is(.lt-stack-tight, .lt-lines) > * {
     background: Canvas; /* look-drift-allow: print is ink on paper, the system's page colour whatever the scheme */
     color: CanvasText; /* look-drift-allow: print is ink on paper, the system's text colour whatever the scheme */
   }
-}
-
-/* One record on one line: a leading mark, the record's lines taking the room, and its end part (a time, a mark) kept
-   together at the end of the first line, never pushed under the words. */
-.lt-record-line {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--lit-gap-item);
-  inline-size: 100%;
-  text-align: start;
-}
-
-.lt-record-line > .lt-lines {
-  flex: 1 1 auto;
-}
-
-.lt-record-line > [data-part='end'] {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: calc(var(--lit-gap-item) / 2);
-  color: var(--lit-text-2);
 }
 
 /* A record's own lines, stacked: its name first, then each line under it. */
