@@ -50,6 +50,7 @@ import { RdMark } from './redesign/icons';
 import { SwitchRow } from './overlay-parts';
 import { DeskPriceLineRows, DeskPriceLinesDrawn, useDeskPriceLines } from './DeskPriceLines';
 import { ViewExtremes } from './ViewExtremes';
+import { stepThroughMenu } from './chart-menu-arrows';
 import { sharedDrawingsOf, useSharedDrawingsTurn, withSharedDrawings } from './desk-drawing-share';
 
 export const PERP_DESK = FEATURESETS['perp-desk'];
@@ -210,6 +211,7 @@ export function DeskChartTools({
       'aria-label': shown ? label : undefined,
       'data-testid': `perps-fly-${menu}`,
       tabIndex: -1,
+      onKeyDown: desktop ? stepThroughMenu : undefined,
       hidden: !shown && !leaving,
       style: shown ? open.at : leaving ? last.shown?.at : undefined,
       ...(leaving ? { ref: last.ref, ...last.marks } : {}),
