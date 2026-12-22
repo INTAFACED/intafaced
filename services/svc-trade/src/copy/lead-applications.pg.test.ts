@@ -3,7 +3,7 @@ import type { TestDatabase } from '@intafaced/db';
 import { principalFor } from '../spot/testing.js';
 import { ALICE, openTradeDatabase } from '../spot/__tests__/saga-trade-fixture.js';
 import { truncateTradeExceptOrderEvents } from '../orders/order-events.js';
-import { MemoryApprovalBook } from '../admin/common.js';
+import { MemoryApprovalBook, payloadHash } from '../admin/common.js';
 import { sqlLeaderDirectory } from './leader-directory.js';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { LeadDesk, parseLeadMinVenueUsdc, type LeadFollowing, type LeadVenueRead } from './lead-applications.js';
@@ -138,5 +138,43 @@ describe('the lead conditions (J-copy-bots-otc-04 #1)', () => {
     expect(parseLeadMinVenueUsdc('  ')).toBeNull();
     expect(parseLeadMinVenueUsdc('1000.5')).toBe(parseAmount('1000.5'));
     for (const bad of ['0', '-1', 'abc', '1e3']) expect(() => parseLeadMinVenueUsdc(bad)).toThrow(/TRADE_COPY_LEAD_MIN_VENUE_USDC/);
+  });
+});
+
+describe('approving a lead takes two founders', () => {
+  const FOUNDER_B = '44444444-4444-4444-8444-444444444444';
+
+  // Catches: one founder making someone a lead alone; both comparisons are plain code that no type or schema holds.
+  it('refuses the founder who proposed, and an approval that founder gave, and lists nobody', async () => {
+    const { approvals, desk } = harness();
+    await desk.setCriteria(founder(FOUNDER_A), { minTrackRecordDays: 0, clientRequestId: 'TEST criteria' });
+    const { applicationId } = await desk.apply(customer(ALICE), { displayName: 'TEST lead' });
+    const actionType = 'trade.copy_lead_approve';
+    const file = (approvalId: string, approverId: string) =>
+      approvals.put({
+        approvalId,
+        actionType,
+        targetService: 'svc-trade',
+        targetId: applicationId,
+        expectedVersion: 'pending',
+        payloadHash: payloadHash({ actionType, applicationId, displayName: 'TEST lead', minTrackRecordDays: 0 }),
+        requesterId: approverId === FOUNDER_A ? FOUNDER_B : FOUNDER_A,
+        approverId,
+      });
+    file('approved-by-a', FOUNDER_A);
+    file('approved-by-b', FOUNDER_B);
+
+    await desk.propose(founder(FOUNDER_A), { applicationId, approvalId: 'approved-by-a' });
+    for (const who of [FOUNDER_A, FOUNDER_B]) {
+      await expect(
+        desk.approve(founder(who), { applicationId, approvalId: 'approved-by-a', operationId: `op-${who}` }),
+      ).rejects.toMatchObject({ code: 'approval_mismatch' });
+    }
+    expect((await sql()`SELECT status FROM trade.copy_lead_applications`)[0]?.status).toBe('awaiting_second');
+    expect(await sql()`SELECT 1 FROM trade.copy_leader_listings`).toHaveLength(0);
+
+    await desk.propose(founder(FOUNDER_A), { applicationId, approvalId: 'approved-by-b' });
+    const done = await desk.approve(founder(FOUNDER_B), { applicationId, approvalId: 'approved-by-b', operationId: 'op-done' });
+    expect(done.status).toBe('approved');
   });
 });
