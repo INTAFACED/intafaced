@@ -80,6 +80,7 @@ export function StandingTotal({
   testId,
   face = 'full',
   renderHeadline,
+  renderDesk,
   foldLead,
   foldMore,
   change,
@@ -93,8 +94,9 @@ export function StandingTotal({
   displayCurrency: UiDisplayCurrency;
   hidden: boolean;
   testId: string;
-  face?: 'full' | 'open' | 'headline';
+  face?: 'full' | 'open' | 'headline' | 'desk';
   renderHeadline?: (balance: ReactNode, details: ReactNode) => ReactNode;
+  renderDesk?: (face: { figure: ReactNode; lines: ReactNode; partsLine: ReactNode }) => ReactNode;
   foldLead?: ReactNode;
   foldMore?: ReactNode;
   change?: ReactNode;
@@ -107,7 +109,7 @@ export function StandingTotal({
   const where = whereCopy.useCopy();
   const asOfText = useAsOfText();
   const { totalUsd, btc, prices } = standing;
-  useCommandValue('portfolio', (drawn || face === 'headline') && !hidden && !standing.reading ? totalUsd : null);
+  useCommandValue('portfolio', (drawn || face === 'headline' || face === 'desk') && !hidden && !standing.reading ? totalUsd : null);
   const btcTotal = btc !== null && btc.total !== null ? btc.total : null;
   const test = Boolean(prices?.test) || standing.parts.some((part) => part.test);
   const figure = (
@@ -220,6 +222,12 @@ export function StandingTotal({
         </div>
         {change}
         {drawn.sheet(lines)}
+      </section>
+    );
+  if (face === 'desk' && renderDesk)
+    return (
+      <section data-testid={testId} data-standing="" data-face="desk" className="money-desk__total" aria-label={t('Title')}>
+        {renderDesk({ figure, lines, partsLine: <PartsLine standing={standing} hidden={hidden} t={t} /> })}
       </section>
     );
   if (face === 'headline') {

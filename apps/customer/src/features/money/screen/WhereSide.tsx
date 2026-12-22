@@ -102,7 +102,7 @@ export function MovingNow({ deposits, withdrawals, t }: { deposits: DepositsRead
   );
 }
 
-function WithdrawTo({ owner, t }: { owner: string; t: T }) {
+export function WithdrawTo({ owner, t }: { owner: string; t: T }) {
   return (
     <section aria-labelledby="where-withdraw-title" data-testid="assets-withdraw-to">
       <Panel
@@ -124,7 +124,7 @@ function WithdrawTo({ owner, t }: { owner: string; t: T }) {
   );
 }
 
-function OwnWallet({ owner, t }: { owner: string | null; t: T }) {
+export function OwnWallet({ owner, t }: { owner: string | null; t: T }) {
   const wallet = useWallet();
   const onVenueNetwork = !wallet.guard || wallet.guard.ok;
   if (wallet.status !== 'connected' || !onVenueNetwork) return <WalletBar />;
@@ -164,7 +164,7 @@ function OwnWallet({ owner, t }: { owner: string | null; t: T }) {
   );
 }
 
-function Emergency({ t }: { t: T }) {
+export function Emergency({ t }: { t: T }) {
   const room = isHiddenPath('/uc/safe') ? null : '/uc/safe';
   return (
     <section aria-labelledby="where-emergency-title" data-testid="assets-emergency">
@@ -191,7 +191,7 @@ const LEVEL_SENTENCE = {
   institutional: 'Level institutional sentence',
 } as const;
 
-function YourLevel({ t }: { t: T }) {
+export function YourLevel({ t }: { t: T }) {
   const { api, userId } = useSession();
   const { resource } = useResource((signal) => api.call(IDENTITY_KYC_STATUS, { limit: 1 }, { signal }), `where-level:${userId ?? ''}`);
   const room = isHiddenPath('/verification') ? null : '/verification';
