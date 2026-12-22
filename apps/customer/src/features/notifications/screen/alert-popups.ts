@@ -1,3 +1,4 @@
+import { displayAmount } from '../../../shared/money';
 import type { Notification } from './notify-api';
 
 export const ALERT_POPUP_INTERVAL_MS = 4_000;
@@ -12,6 +13,18 @@ const ON_SCREEN_MISSES = 3;
 
 export function isFiredAlert(notification: Pick<Notification, 'kind'>): boolean {
   return /^alert\.[a-z_]+\.crossed$/.test(notification.kind);
+}
+
+const PRICE_SAID = /(?<![\w.])\d+(?:\.\d+)?(?![\w:-])/g;
+
+export function withThousands(words: string, params: Notification['params']): string {
+  const prices = [params.targetPrice, params.markPrice];
+  return words.replace(PRICE_SAID, (said) => {
+    const at = prices.indexOf(said);
+    if (at < 0) return said;
+    prices.splice(at, 1);
+    return displayAmount(said);
+  });
 }
 
 const oldestFirst = (a: Notification, b: Notification) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();

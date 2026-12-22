@@ -9,11 +9,12 @@ import type { ChartHost } from '../chart-host';
 import { chartsCopy } from '../copy';
 import { samePrice, snapToTick } from '../trading/chart-orders';
 import { pricePane } from '../trading/ChartTrading';
-import { alertHandleStarts, alertsOnMarket, ALERTS_PAGE } from './chart-alerts';
+import { alertHandleHeight, alertHandleStarts, alertsOnMarket, ALERTS_PAGE } from './chart-alerts';
 import { boxColours } from '../../../../shared/box-colours';
-import { useChartOverlay } from '../../../../shared/chart-overlay';
+import { clearTopOf, useChartOverlay } from '../../../../shared/chart-overlay';
 import { useChartPart } from '../../../../shared/chart-part';
-import { useEventListener } from '../../../../shared/outside';
+import { displayAmount } from '../../../../shared/money';
+import { observeResize, useEventListener } from '../../../../shared/outside';
 import { ChartMark, ChartOverlay } from '@intafaced/ui/lit';
 
 type Note = { tone: 'good' | 'bad'; text: string };
@@ -47,10 +48,11 @@ const LABELS = '.lt-chart-mark, .ct-line, .ct-plus';
 
 type Starts = Readonly<Record<string, number>>;
 
-function handleStarts(overlay: HTMLElement): Starts {
+function handleStarts(overlay: HTMLElement, legends: readonly Element[]): Starts {
   const handles = [...overlay.querySelectorAll<HTMLElement>('[data-mark="alert"]')];
   const stage = overlay.parentElement;
-  const others = stage ? [...stage.querySelectorAll<HTMLElement>(LABELS)].filter((el) => !overlay.contains(el)) : [];
+  const labels = stage ? [...stage.querySelectorAll<HTMLElement>(LABELS)].filter((el) => !overlay.contains(el)) : [];
+  const others = [...labels, ...legends];
   const box = overlay.getBoundingClientRect();
   const rtl = getComputedStyle(overlay).direction === 'rtl';
   const along = (rect: DOMRect) =>
@@ -105,7 +107,9 @@ export function AlertLevels({
   replaying = false,
   levels,
   listed,
+  legendsOf,
   onOpen,
+  onHold,
 }: {
   host: ChartHost | null;
   market: Pick<DeskMarket, 'quote' | 'tickSize'>;
@@ -114,7 +118,9 @@ export function AlertLevels({
   replaying?: boolean;
   levels: boolean;
   listed: boolean;
+  legendsOf?: (plot: HTMLElement) => readonly Element[];
   onOpen?: (alert: PriceAlert) => void;
+  onHold?: () => void;
 }) {
   const { t } = chartsCopy.useCopy();
   const { api, userId } = useSession();
@@ -132,9 +138,10 @@ export function AlertLevels({
 
   const layOut = (overlay: HTMLDivElement | null) => {
     if (!overlay) return;
+    const legends = host && legendsOf ? legendsOf(host.element) : [];
     const place = () =>
       setStarts((now) => {
-        const next = handleStarts(overlay);
+        const next = handleStarts(overlay, legends);
         return sameStarts(now, next) ? now : next;
       });
     place();
@@ -144,7 +151,11 @@ export function AlertLevels({
       if (changes.some((change) => !overlay.contains(change.target))) place();
     });
     watch.observe(stage, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class'] });
-    return () => watch.disconnect();
+    const stop = observeResize(legends, place);
+    return () => {
+      watch.disconnect();
+      stop();
+    };
   };
 
   const priceUnder = (y: number) => {
@@ -153,8 +164,13 @@ export function AlertLevels({
   };
   const heldAt = (alert: PriceAlert) => (moved?.id === alert.id && moved.from === alert.targetPrice ? moved.to : alert.targetPrice);
   const priceOf = (alert: PriceAlert) => (drag?.alert.id === alert.id ? (priceUnder(drag.y) ?? heldAt(alert)) : heldAt(alert));
+  const shownPrice = (price: string) => (listed ? price : displayAmount(price));
   const words = (alert: PriceAlert, price = heldAt(alert)) => {
-    const level = t('Chart alert level', { condition: t(CONDITION_KEY[alert.condition ?? 'greater_than']), price, quote: market.quote });
+    const level = t('Chart alert level', {
+      condition: t(CONDITION_KEY[alert.condition ?? 'greater_than']),
+      price: shownPrice(price),
+      quote: market.quote,
+    });
     return alert.status === 'stopped' && !listed ? `${level} · ${t('Chart alert paused')}` : level;
   };
 
@@ -197,8 +213,10 @@ export function AlertLevels({
     setMoved({ id: alert.id, from: alert.targetPrice, to });
     try {
       const result = await updatePriceAlert(api, alert.id, { targetPrice: to }, userId);
-      if (result.ok) setNote({ tone: 'good', text: t('Chart alert moved', { price: result.data.alert.targetPrice, quote: market.quote }) });
-      else {
+      if (result.ok) {
+        const price = shownPrice(result.data.alert.targetPrice);
+        setNote({ tone: 'good', text: t('Chart alert moved', { price, quote: market.quote }) });
+      } else {
         setMoved(null);
         carryLine(alert, alert.targetPrice);
         setNote({ tone: 'bad', text: UNSURE.has(result.reason) ? t('Chart alert move unsure') : t('Chart alert not moved') });
@@ -209,8 +227,17 @@ export function AlertLevels({
     }
   };
 
+  const yOf = (price: string) => {
+    if (!host) return null;
+    const pane = pricePane(host);
+    const y = host.main.priceToCoordinate(chartValue(price));
+    return y === null || y < 0 || y > pane.height ? null : pane.top + y;
+  };
   const heightOf = (event: { clientY: number }) => (host ? event.clientY - host.element.getBoundingClientRect().top : 0);
-  const grab = (alert: PriceAlert, y: number, grabbedAt: number) => setDrag({ alert, y, from: y, grabbedAt });
+  const grab = (alert: PriceAlert, y: number, grabbedAt: number) => {
+    setDrag({ alert, y, from: y, grabbedAt });
+    onHold?.();
+  };
   const carry = (event: { clientY: number }) => {
     const held = dragNow.current;
     if (!held) return;
@@ -241,7 +268,8 @@ export function AlertLevels({
     event.preventDefault();
     event.currentTarget.focus({ preventScroll: true });
     event.currentTarget.setPointerCapture(event.pointerId);
-    grab(alert, heightOf(event), 0);
+    const line = yOf(heldAt(alert)) ?? heightOf(event);
+    grab(alert, line, heightOf(event) - line);
   };
 
   const lineUnder = (event: PointerEvent): { alert: PriceAlert; off: number } | null => {
@@ -300,12 +328,7 @@ export function AlertLevels({
 
   if (!signedIn || shown.length === 0) return null;
   const stage = host?.element.parentElement ?? null;
-  const paneTop = host ? pricePane(host).top : 0;
-  const paneHeight = host ? pricePane(host).height : 0;
-  const yOf = (price: string) => {
-    const y = host ? host.main.priceToCoordinate(chartValue(price)) : null;
-    return y === null || y < 0 || y > paneHeight ? null : paneTop + y;
-  };
+  const clearTop = clearTopOf(host?.element ?? null);
 
   const overlay =
     stage && host && levels
@@ -320,7 +343,7 @@ export function AlertLevels({
                   key={alert.id}
                   as="button"
                   kind="alert"
-                  y={y}
+                  y={alertHandleHeight(y, pricePane(host), clearTop)}
                   x={starts[alert.id]}
                   data-testid="chart-alert-line"
                   data-alert-id={alert.id}

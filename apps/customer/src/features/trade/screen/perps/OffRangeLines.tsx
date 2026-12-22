@@ -2,6 +2,7 @@ import { useSummit } from '../summit/summit-context';
 import { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useSeriesPrimitive, type AttachableSeries } from '../../../../shared/chart-drawing';
+import { clearTopOf } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
 import { displayAmount } from '../../../../shared/money';
 import type { ChartSeries } from '../../../charts';
@@ -57,13 +58,6 @@ export function tagPlaces(edge: Edge, count: number, band: Band, taken: readonly
     top += edge === 'above' ? step : -step;
   }
   return places;
-}
-
-function clearTopOf(el: HTMLElement): number {
-  const value = getComputedStyle(el).getPropertyValue('--pc-clear-top').trim();
-  if (!value.endsWith('rem')) return 0;
-  const px = parseFloat(value) * parseFloat(getComputedStyle(el.ownerDocument.documentElement).getPropertyValue('font-size'));
-  return Number.isFinite(px) ? px : 0;
 }
 
 export function OffRangeLines({ host, lines }: { host: OffRangeHost | null; lines: readonly ChartOrderLine[] }) {

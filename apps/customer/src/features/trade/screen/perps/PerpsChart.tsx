@@ -406,7 +406,7 @@ export function PerpsChart({
 
   return (
     <section className="rd chart-panel pd-panel" aria-label={name ?? p('Chart')} data-testid={testId} data-type="chart">
-      <header className="chart-header pd-panel-head">
+      <header className="chart-header pd-panel-head" data-toasts-below="">
         <PanelGrip head={head} name={name ?? p('Chart')} />
         <LinkKey head={head} className="pd-link color-chip" />
         <span className="pd-head-cell pd-head-search">
@@ -503,7 +503,7 @@ export function PerpsChart({
           data-featureset={describeFeatureset(PERP_DESK)}
         >
           <div className="pdc-main" data-testid="venue-chart">
-            <div className="order-bar">
+            <div className="order-bar" data-toasts-below="">
               <Button
                 tone="bare"
                 className="buy-btn"

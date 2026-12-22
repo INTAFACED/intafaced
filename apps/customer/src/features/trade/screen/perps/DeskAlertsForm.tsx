@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { Button, Field, Popover, Select } from '@intafaced/ui/lit';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
+import { displayAmount } from '../../../../shared/money';
 import { usePreferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
 import { Failure } from '../../../../shared/ui';
@@ -60,7 +61,7 @@ function PriceKey({ price, as, use }: { price: string; as: 'Mark' | 'Last trade'
   const { t } = deskAlertsCopy.useCopy();
   return (
     <Button tone="bare" className="pda-mark" title={t('Use mark')} data-testid="perps-alert-mark" onClick={() => use(price)}>
-      {t(as, { price })}
+      {t(as, { price: displayAmount(price) })}
     </Button>
   );
 }
@@ -203,7 +204,7 @@ export function AlertDialog({
         );
     setBusy(false);
     if (!result.ok) return setFailure(result);
-    onSaved(beside ? t('Saved') : t('Saved on', { symbol, rule: t(now.condition), price: now.price.trim() }));
+    onSaved(beside ? t('Saved') : t('Saved on', { symbol, rule: t(now.condition), price: displayAmount(now.price.trim()) }));
   }
 
   const title = t(editing ? 'Edit price alert' : 'Add price alert');
