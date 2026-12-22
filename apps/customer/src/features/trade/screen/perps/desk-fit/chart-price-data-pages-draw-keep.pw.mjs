@@ -5,6 +5,25 @@ import { mainSeries } from '../testing/chart-drawn.test-util.mjs';
 
 useDemoNode();
 
+let priceRow = null;
+const lineDrawn = async (page) => {
+  const label = chart(page).getByTestId('chart-last-price');
+  if (await label.isVisible()) priceRow = await label.boundingBox();
+  const clip = { x: Math.round(priceRow.x) - 36, y: Math.round(priceRow.y) + 1, width: 30, height: 18 };
+  const png = await page.screenshot({ clip, animations: 'disabled' });
+  return page.evaluate(async (b64) => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+    const pen = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+    pen.drawImage(bitmap, 0, 0);
+    const { data } = pen.getImageData(0, 0, bitmap.width, bitmap.height);
+    const rows = Array.from({ length: bitmap.height }, () => 0);
+    for (let i = 0; i < data.length; i += 4)
+      if (Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]) > 40)
+        rows[Math.floor(i / 4 / bitmap.width)] += 1;
+    return Math.max(...rows) >= 6 && rows.filter((coloured) => coloured > 0).length <= 2;
+  }, png.toString('base64'));
+};
+
 test('desk at 1440x900: each switch and choice on the chart Price and Data pages changes what the chart draws, is kept across a reload, and turns back', async ({
   page,
 }) => {
@@ -24,30 +43,33 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
   await set(page, 'chart-price', [['highLow-on', true]]);
   await expect.poll(highLow).toEqual(await extremes());
 
+  const last = chart(page).getByTestId('chart-last-price');
   const marks = async () => {
-    const { priceLineVisible, lastValueVisible, title } = (await main(page)).options;
-    return { line: priceLineVisible, label: lastValueVisible, name: title };
+    const name = chart(page).locator('.chart-last-name > span').filter({ visible: true });
+    return { line: await lineDrawn(page), label: await last.isVisible(), name: (await name.count()) ? await name.innerText() : '' };
   };
-  expect(await marks()).toEqual({ line: true, label: true, name: '' });
+  await expect.poll(marks).toEqual({ line: true, label: true, name: '' });
   await set(page, 'chart-price', [['mainPriceLine', false]]);
-  expect(await marks()).toEqual({ line: false, label: true, name: '' });
+  await expect.poll(marks).toEqual({ line: false, label: true, name: '' });
   await set(page, 'chart-price', [['mainPriceLabel', false]]);
-  expect(await marks()).toEqual({ line: false, label: false, name: '' });
+  await expect.poll(marks).toEqual({ line: false, label: false, name: '' });
   await set(page, 'chart-price', [
     ['mainPriceLabel', true],
     ['mainName', true],
   ]);
-  expect(await marks()).toEqual({ line: false, label: true, name: 'BTC-PERP' });
+  await expect.poll(marks).toEqual({ line: false, label: true, name: 'BTC-PERP' });
   await settingsAt(page, 'chart-price');
   await page.getByTestId('perps-settings-chart-mainMarkers').click();
   for (const id of ['mainPriceLine', 'mainPriceLabel', 'mainName'])
     await expect(page.getByTestId(`perps-settings-chart-${id}`)).toBeDisabled();
   await closeSettings(page);
-  expect(await marks()).toEqual({ line: false, label: false, name: '' });
+  await expect.poll(marks).toEqual({ line: false, label: false, name: '' });
   await set(page, 'chart-price', [['mainMarkers', true]]);
-  expect(await marks()).toEqual({ line: false, label: true, name: 'BTC-PERP' });
+  await expect.poll(marks).toEqual({ line: false, label: true, name: 'BTC-PERP' });
 
   const countdown = chart(page).getByRole('timer');
+  await expect(countdown).toBeVisible();
+  await set(page, 'chart-price', [['countdown', false]]);
   await expect(countdown).toHaveCount(0);
   await set(page, 'chart-price', [['countdown', true]]);
   await expect(countdown).toBeVisible();
@@ -112,10 +134,7 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
   await expect.poll(study).toMatchObject({ line: true, label: true });
 
   await settingsAt(page, 'chart-price');
-  const showName = page.getByTestId('perps-settings-chart-showName');
-  await expect(showName).toBeDisabled();
-  await expect(showName).toHaveAttribute('aria-checked', 'false');
-  await expect(showName.locator('.lo-order-sublabel')).not.toBeEmpty();
+  await expect(page.getByTestId('perps-settings-chart-showName'), 'a switch that changes nothing is not offered').toHaveCount(0);
   await closeSettings(page);
 
   const scale = async () => {
@@ -164,7 +183,6 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
     ['timeScale', false],
   ]);
   await expect.poll(highLow).toEqual(await extremes());
-  expect(await marks()).toEqual({ line: false, label: true, name: 'BTC-PERP' });
   await expect.poll(bothDrawn, { timeout: 20_000 }).toBe(2);
   await expect.poll(compared).toEqual({ line: true, label: false, name: 'ETH-PERP' });
   await expect.poll(study).toMatchObject({ line: true, label: true });
@@ -175,6 +193,7 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
   await expect(countdown).toHaveCount(0);
   await set(page, 'chart-price', [['priceScale', true]]);
   await expect(countdown).toBeVisible();
+  await expect.poll(marks).toEqual({ line: false, label: true, name: 'BTC-PERP' });
 
   for (const tab of ['chart-price', 'chart-data']) {
     await settingsAt(page, tab);
@@ -185,8 +204,8 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
     await closeSettings(page);
   }
   await expect.poll(highLow).toEqual([]);
-  expect(await marks()).toEqual({ line: true, label: true, name: '' });
-  await expect(countdown).toHaveCount(0);
+  await expect.poll(marks).toEqual({ line: true, label: true, name: '' });
+  await expect(countdown).toBeVisible();
   await expect.poll(compared).toEqual({ line: false, label: true, name: '' });
   await expect.poll(study).toMatchObject({ line: false, label: false });
   expect(await scale()).toEqual({ visible: true, log: false });
@@ -210,10 +229,8 @@ test('desk at 1440x900: zoomed in on past candles, the countdown to the next can
     .toBeLessThan(-2);
 
   const countdown = chart(page).getByRole('timer');
-  await expect(countdown).toHaveCount(0);
-  await set(page, 'chart-price', [['countdown', true]]);
   await expect(countdown).toBeVisible();
-  await expect(countdown).toHaveText(/^\d+(:\d{2})+$/);
+  await expect(countdown).toHaveText(/^(?:\d+:)?\d{2}:\d{2}$/);
   const at = await countdown.boundingBox();
   expect(at.y).toBeGreaterThanOrEqual(plot.y);
   expect(at.y + at.height).toBeLessThanOrEqual(plot.y + plot.height);
