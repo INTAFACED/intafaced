@@ -88,7 +88,7 @@ export function NextStep({ part = 'all', ...reads }: NextReads & { part?: 'all' 
   const command = commandCopy.useCopy();
   const { work, backup, notice, steps, connect } = reads;
   const needs = useWorkCard(reads);
-  const next = nextStep(steps);
+  const next = connect ? undefined : nextStep(steps);
   const step = next?.status === 'todo' ? next : undefined;
   const reading =
     work?.state === 'loading' || backup.state === 'reading' || notice.reading || steps.some((entry) => entry.status === 'checking');
