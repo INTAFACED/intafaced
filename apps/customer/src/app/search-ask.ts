@@ -49,6 +49,12 @@ const FILLER = {
   alert: words(`${POLITE} when if once hits hit reaches reach gets get goes go is at it price trades touches let know crosses`),
 } as const;
 
+const ALSO_PLAIN_WORDS: ReadonlySet<string> = new Set(
+  [BUY, SELL, CLOSE, CANCEL, ALERT, DOLLARS, COINS, ABOVE, BELOW, FUTURES, SHARES.keys(), ...Object.values(FILLER)].flatMap((set) => [
+    ...set,
+  ]),
+);
+
 const NAME_WORDS_MOST = 3;
 const GROUPED = /^\d{1,3}(,\d{3})+(\.\d+)?$/;
 const PLAIN = /^(\d+(\.\d+)?|\.\d+)$/;
@@ -75,11 +81,11 @@ type Piece =
   | { is: 'number'; amount: string; dollars: boolean }
   | { is: 'percent'; percent: number };
 
-function piecesOf(text: string, coins: CoinWords): Piece[] {
+function piecesOf(text: string, coins: CoinWords, plainWordsNameCoins = false): Piece[] {
   const tokens = text.toLowerCase().replaceAll('’', "'").split(/\s+/).filter(Boolean);
   const out: Piece[] = [];
   for (let at = 0; at < tokens.length; at++) {
-    const named = coinAt(tokens, at, coins);
+    const named = coinAt(tokens, at, coins, plainWordsNameCoins);
     if (named) {
       out.push({ is: 'coin', coin: named.coin });
       at += named.words - 1;
@@ -93,10 +99,16 @@ function piecesOf(text: string, coins: CoinWords): Piece[] {
   return out;
 }
 
-function coinAt(tokens: readonly string[], at: number, coins: CoinWords): { coin: string; words: number } | null {
+function coinAt(
+  tokens: readonly string[],
+  at: number,
+  coins: CoinWords,
+  plainWordsNameCoins: boolean,
+): { coin: string; words: number } | null {
   for (let count = Math.min(NAME_WORDS_MOST, tokens.length - at); count > 0; count--) {
     const coin = coins.get(tokens.slice(at, at + count).join(' '));
-    if (coin && !(count === 1 && DOLLARS.has(tokens[at]!))) return { coin, words: count };
+    const plain = count === 1 && ALSO_PLAIN_WORDS.has(tokens[at]!);
+    if (coin && (!plain || (plainWordsNameCoins && at > 0 && !DOLLARS.has(tokens[at]!)))) return { coin, words: count };
   }
   return null;
 }
@@ -149,7 +161,13 @@ function verbOf(pieces: readonly Piece[]): { verb: Verb; at: number } | null {
 }
 
 export function readAsk(text: string, coins: CoinWords): SearchAsk | null {
-  const pieces = piecesOf(text, coins);
+  const read = readPieces(piecesOf(text, coins));
+  if (read?.coin !== null || !(read.verb === 'buy' || read.verb === 'sell')) return read;
+  const again = readPieces(piecesOf(text, coins, true));
+  return again?.verb === read.verb && again.coin !== null && again.unread.length === 0 ? again : read;
+}
+
+function readPieces(pieces: readonly Piece[]): SearchAsk | null {
   const found = verbOf(pieces);
   if (!found) return null;
   const { verb, at: verbAt } = found;
@@ -157,7 +175,7 @@ export function readAsk(text: string, coins: CoinWords): SearchAsk | null {
   let venue: AskedVenue =
     (verb === 'buy' || verb === 'sell') && verbWord?.is === 'word' && FUTURES_ONLY.has(verbWord.text) ? 'futures' : 'any';
   let coin: string | null = null;
-  let amount: { amount: string; unit: 'dollars' | 'coins' | null } | null = null;
+  let amount = null as { amount: string; unit: 'dollars' | 'coins' | null } | null;
   let percent: number | null = null;
   let limit: string | null = null;
   let crosses: 'above' | 'below' | null = null;
