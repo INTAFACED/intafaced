@@ -1,0 +1,133 @@
+# CX-8 assembled order-path proof (B-layer).
+# Runs after merge (push to main, path-filtered) and on workflow_dispatch, not on pull requests: runner capacity was the
+# merge bottleneck and this job is not a required check (owner decision 2026-10-20). The ceiling then was the free plan's
+# 20 concurrent jobs; on 9 Nov 2026 it measured about 180 concurrent jobs, peaks to 230 (project-state#1906).
+# Main trust and the bisect are the net for a red.
+name: Order-path CX-8
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tooling/scripts/order-path-smoke.mjs'
+      - 'tooling/scripts/order-path-cx8-boot.mjs'
+      - '.github/workflows/order-path-cx8.yml'
+      - 'services/svc-trade/**'
+      - 'crates/svc-matching/**'
+      - 'crates/svc-ledger/**'
+      - 'crates/service-kit/**'
+      - 'services/svc-identity/**'
+      - 'packages/contracts/**'
+      - 'packages/ledger-client/**'
+      - 'packages/events/**'
+      - 'packages/config/**'
+      # Trade journeys (pnpm journeys:trade) run in the same job, after the smoke.
+      - 'apps/customer/src/features/trade/**'
+      - 'apps/customer/src/shared/api.ts'
+      - 'apps/customer/src/features/trade/screen/desk/resend.ts'
+      - 'apps/customer/tests/journeys/**'
+      - 'apps/customer/vitest.journeys.config.ts'
+      - 'tooling/scripts/journey-fund.mjs'
+      - 'packages/money-math/**'
+      - 'packages/exchange-contract/**'
+      - 'services/svc-pay/**'
+      - 'crates/svc-bank/**'
+
+concurrency:
+  group: order-path-cx8-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+  # Self-declaring non-secrets (secret-scan PLACEHOLDER_VALUES: dev-only-*)
+  INTERNAL_SERVICE_SECRET: dev-only-cx8-internal-service-secret-xx
+  EDGE_PRINCIPAL_SECRET: dev-only-cx8-edge-principal-secret-xxxx
+  JWT_ACCESS_SECRET: dev-only-cx8-jwt-access-secret-xxxxxxxx
+
+jobs:
+  assembled:
+    name: CX-8 assembled smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: intafaced
+          POSTGRES_PASSWORD: intafaced
+          POSTGRES_DB: intafaced
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced -d intafaced"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Get a nats-server binary
+        uses: ./.github/actions/nats-server
+        with:
+          path: ${{ runner.temp }}/nats-server
+
+      - name: Start NATS JetStream
+        run: |
+          mkdir -p "$RUNNER_TEMP/nats-js"
+          nohup "$RUNNER_TEMP/nats-server" -p 4222 --jetstream --http_port=8222 --store_dir "$RUNNER_TEMP/nats-js" \
+            > "$RUNNER_TEMP/nats.log" 2>&1 &
+          for i in $(seq 1 30); do
+            wget -q -O- http://127.0.0.1:8222/healthz && break
+            sleep 1
+          done
+
+      # The service database goes with the job, so it skips crash durability, as main CI's do (#10680).
+      - name: Test Postgres skips crash durability
+        run: bash tooling/ci/postgres-skip-durability.sh postgres://intafaced:intafaced@127.0.0.1:5432/intafaced
+
+      - name: Bootstrap schemas (same as main CI Tests)
+        env:
+          POSTGRES_USER: intafaced
+          POSTGRES_DB: intafaced
+          PGPASSWORD: intafaced
+          PGHOST: 127.0.0.1
+        run: |
+          # The runner image ships psql (main CI's test-infra action uses it with no install). Installing it from apt
+          # every run turned an apt mirror DNS outage into a red main (#7992); apt is only the fallback now.
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          psql --version
+          PGPASSWORD=intafaced psql -h 127.0.0.1 -U intafaced -d intafaced \
+            -f tooling/infra/postgres-init/01-service-schemas.sql
+          PGPASSWORD=intafaced psql -h 127.0.0.1 -U intafaced -d intafaced -c \
+            "GRANT CREATE ON DATABASE intafaced TO intafaced_ops; ALTER ROLE intafaced_ops WITH CREATEDB;" || true
+          bash tooling/infra/postgres-init/02-intafaced-test-db.sh
+
+      - name: Build packages used by money path
+        run: pnpm exec turbo run build --filter=@intafaced/svc-trade --filter=@intafaced/svc-identity --filter=@intafaced/contracts --filter=@intafaced/ledger-client --filter=@intafaced/events --filter=@intafaced/config --filter=@intafaced/auth --filter=@intafaced/db --filter=@intafaced/exchange-contract --filter=@intafaced/svc-pay --filter=@intafaced/ui --filter=@intafaced/i18n --filter=@intafaced/money-math
+
+      # svc-tax, svc-ledger, svc-matching and svc-bank are Rust (crates/): the runner's rustup installs the toolchain rust-toolchain.toml pins.
+      - name: Build svc-tax, svc-ledger, svc-matching and svc-bank (Rust)
+        run: rustup toolchain install && cargo build --release --locked -p svc-tax -p svc-ledger -p svc-matching -p svc-bank
+
+      # The CX-8 smoke, then the customer trade journeys on the same stack (svc-pay boots for the withdrawal journeys, svc-bank for the wallet view).
+      - name: CX-8 boot + STRICT smoke + trade journeys
+        run: pnpm journeys:trade
+        env:
+          NATS_URL: nats://127.0.0.1:4222
+          TEST_DATABASE_URL: postgres://svc_ledger:svc_ledger@127.0.0.1:5432/intafaced_test
+          TEST_DATABASE_URL_TRADE: postgres://svc_trade:svc_trade@127.0.0.1:5432/intafaced_test
+          TEST_DATABASE_URL_IDENTITY: postgres://svc_identity:svc_identity@127.0.0.1:5432/intafaced_test
+          TEST_DATABASE_URL_PAY: postgres://svc_pay:svc_pay@127.0.0.1:5432/intafaced_test
+          TEST_DATABASE_URL_BANK: postgres://svc_bank:svc_bank@127.0.0.1:5432/intafaced_test
+          LEDGER_DATABASE_URL: postgres://svc_ledger:svc_ledger@127.0.0.1:5432/intafaced_test
+          TRADE_DATABASE_URL: postgres://svc_trade:svc_trade@127.0.0.1:5432/intafaced_test
+          IDENTITY_DATABASE_URL: postgres://svc_identity:svc_identity@127.0.0.1:5432/intafaced_test
