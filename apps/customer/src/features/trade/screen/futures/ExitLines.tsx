@@ -443,9 +443,7 @@ export function ExitLines({
                   `${t('New stop line', { price: displayAmount(entryPull.price), result: resultWords(t, entryFigures?.net ?? null, market.quoteAsset) })} · ${draftWords}`
                 ) : tag ? (
                   <span className="sm-position-tag">
-                    <span>
-                      {tag.side} {tag.size}
-                    </span>
+                    <span>{tag.words ?? `${tag.side} ${tag.size}`}</span>
                     {tag.result && (
                       <AtMark position={position}>
                         {(at) => {

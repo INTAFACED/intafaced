@@ -19,7 +19,7 @@ test('has ' + w, async ({ page }) => {
     const off = [];
     const walkOff = (list) => { for (const r of list) { if (r.selectorText?.includes(':has(')) off.push([r, r.selectorText]); if (r.cssRules) walkOff(r.cssRules); } };
     for (const s of document.styleSheets) walk(s.cssRules);
-    const flush = () => void getComputedStyle(document.body).color;
+    const flush = () => { void document.documentElement.offsetHeight; void document.querySelector('.pd-blotter').offsetHeight; };
     const box = document.querySelector('.pd-blotter');
     const probe = (name) => {
       flush();
@@ -40,7 +40,12 @@ test('has ' + w, async ({ page }) => {
     probe('none');
     const names = [];
     all.forEach(([r, text], i) => { r.selectorText = text; names.push([(r.parentRule?.selectorText ?? '') + ' { ' + text, r.style.length + '']); probe('r' + i); r.selectorText = '.x-off'; });
-    return { total: document.querySelectorAll('*').length, count: rules.length, off: off.length, names };
+    for (const [r, t] of rules) r.selectorText = t;
+    const high = rules.filter(([, t]) => /(:root|html|body|main|\.pd|\.pd-room|\.summit-room|\.pd-frame|\.app[a-z-]*)(\[[^\]]*\]|\.[a-z-]+|:where\([^)]*)*:(not\()?has?/.test(t));
+    probe('whole again');
+    for (const [r] of high) r.selectorText = '.x-off';
+    probe('no high anchors');
+    return { high: high.map(([, t]) => t), total: document.querySelectorAll('*').length, count: rules.length, off: off.length, names };
   });
   const done = new Promise((ok) => cdp.once('Tracing.tracingComplete', ok));
   await cdp.send('Tracing.end');
@@ -52,7 +57,7 @@ test('has ' + w, async ({ page }) => {
     else if (now !== 'end') { by[now] ??= [0, 0]; by[now][0] += e.args.elementCount ?? 0; by[now][1] += (e.dur ?? 0) / 1000; }
   }
   console.log('HAS', w, 'elements', names.total, 'rules', names.count, 'not matching media', names.off);
-  for (const k of ['all', 'all again', 'without print', 'none']) console.log('HAS', w, k, JSON.stringify([by['in ' + k], by['out ' + k]]));
+  console.log('HAS', w, 'high', JSON.stringify(names.high)); for (const k of ['whole again', 'no high anchors', 'all', 'all again', 'without print', 'none']) console.log('HAS', w, k, JSON.stringify([by['in ' + k], by['out ' + k]]));
   const rows = names.names.map(([text], i) => [Math.max(by['in r' + i]?.[0] ?? 0, by['out r' + i]?.[0] ?? 0), text]).sort((a, b) => b[0] - a[0]);
   for (const [n, text] of rows.slice(0, 60)) console.log('HAS', w, n, text.slice(0, 400));
 });
