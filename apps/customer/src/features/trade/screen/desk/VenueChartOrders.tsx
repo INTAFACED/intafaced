@@ -394,7 +394,9 @@ export function VenueChartOrders({
       tone: 'good',
       text: t('Moved', {
         price: displayAmount(order?.price ?? to),
-        lock: order ? `${displayAmount(order.locked)} ${order.lockedAsset}` : `${amountAtStep(preview.lock.amount, preview.lock.asset)} ${preview.lock.asset}`,
+        lock: order
+          ? `${displayAmount(order.locked)} ${order.lockedAsset}`
+          : `${amountAtStep(preview.lock.amount, preview.lock.asset)} ${preview.lock.asset}`,
       }),
     });
   };
@@ -642,7 +644,9 @@ export function VenueChartOrders({
           <p>{t('Move note')}</p>
           {becomesPostOnly ? <p data-testid="chart-move-post-only">{t('Move post only')}</p> : null}
           <p data-testid="chart-move-lock" data-lock={moveShown.preview.lock.amount}>
-            {t('Move lock', { lock: `${amountAtStep(moveShown.preview.lock.amount, moveShown.preview.lock.asset)} ${moveShown.preview.lock.asset}` })}
+            {t('Move lock', {
+              lock: `${amountAtStep(moveShown.preview.lock.amount, moveShown.preview.lock.asset)} ${moveShown.preview.lock.asset}`,
+            })}
           </p>
         </SendReviewSheet>
       )}

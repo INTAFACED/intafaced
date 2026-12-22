@@ -25,7 +25,7 @@ import { orderWrite, privateRead, privateWrite, publicRead } from '../route-inve
 import { SERVER_EVENT_KEEPALIVE, serverEventText } from '@intafaced/contracts/push-stream';
 
 import { refuseRetailPriceImprovement } from '../spot/rpi.js';
-import { UserVenueDoor, UserVenueDoorError, orderKeyOfIdempotencyKey, refusedBeforeSending } from './user-venue-door.js';
+import { UserVenueDoor, UserVenueDoorError, orderKeyOfIdempotencyKey, refusedBeforeSending, type SubmitAnswer } from './user-venue-door.js';
 import type { UserVenueRouter } from './venue-router.js';
 import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';
 import { SessionKeys } from './session-key.js';
@@ -93,6 +93,7 @@ export interface UserVenueRestDeps {
   venueAdlAcks?: VenueAdlAcks | null;
   now?: () => Date;
   builderFeesOf?: ((userId: string, account: UserVenueAccount, since: Date) => Promise<readonly LoggedBuilderFee[]>) | null;
+  coverParts?: (req: FastifyRequest, principal: Principal, sent: SubmitAnswer) => Promise<void>;
 }
 
 export const VENUE_ADL_VERSION_STALE = 'trade.venue_adl_version_stale' as const;
@@ -1340,6 +1341,9 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           actionKey: key,
           signature: b.signature as VenueSignature,
           requestDeadline: b.requestDeadline ?? null,
+        });
+        await deps.coverParts?.(req, principal, sent).catch((err: unknown) => {
+          req.log.warn({ err, actionKey: sent.actionKey }, 'trade.entry_exits.cover_parts_failed');
         });
         return labelled(onVenue, sent).catch(() => sent);
       },

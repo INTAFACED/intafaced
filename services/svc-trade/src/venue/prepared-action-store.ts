@@ -41,6 +41,7 @@ export interface PreparedActionStore {
     account: { venueId: string; owner: string },
     after: { createdAt: Date; businessKey: string } | null,
     limit: number,
+    kind?: 'place_order' | 'place_orders',
   ): Promise<StoredVenueAction[]>;
   routedOrders(until: Date, limit: number): Promise<readonly RoutedOrder[]>;
   builderFeeOrders(venueId: string, venueClientOrderIds: readonly string[]): Promise<ReadonlyMap<string, Amount>>;
@@ -343,13 +344,14 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     account: { venueId: string; owner: string },
     after: { createdAt: Date; businessKey: string } | null,
     limit: number,
+    kind: 'place_order' | 'place_orders' = 'place_order',
   ) {
     return [...this.rows.values()]
       .filter(
         (r) =>
           r.userId === userId &&
           r.signature !== null &&
-          r.prepared.intent.kind === 'place_order' &&
+          r.prepared.intent.kind === kind &&
           r.prepared.venueId === account.venueId &&
           r.prepared.account.owner === account.owner &&
           afterCursor(r, after),
@@ -602,10 +604,11 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     account: { venueId: string; owner: string },
     after: { createdAt: Date; businessKey: string } | null,
     limit: number,
+    kind: 'place_order' | 'place_orders' = 'place_order',
   ) {
     const rows = await this.sql<Row[]>`
       SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
-      WHERE user_id = ${userId} AND kind = 'place_order' AND signature IS NOT NULL AND venue_id = ${account.venueId}
+      WHERE user_id = ${userId} AND kind = ${kind} AND signature IS NOT NULL AND venue_id = ${account.venueId}
         AND prepared->'account'->>'owner' = ${account.owner}
         AND (${after === null} OR (created_at, business_key) > (${after?.createdAt ?? new Date(0)}, ${after?.businessKey ?? ''}))
       ORDER BY created_at, business_key

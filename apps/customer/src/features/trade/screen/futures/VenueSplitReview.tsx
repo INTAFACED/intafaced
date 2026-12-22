@@ -232,13 +232,15 @@ export function VenueSplitReview({
           <div>
             <dt>{f('Initial margin')}</dt>
             <dd className="lt-num" data-line="initial-margin">
-              <Known value={marginTotal === null ? { known: false } : { known: true, value: marginTotal }} render={money} /> {market.quoteAsset}
+              <Known value={marginTotal === null ? { known: false } : { known: true, value: marginTotal }} render={money} />{' '}
+              {market.quoteAsset}
             </dd>
           </div>
           <div>
             <dt>{v('Venue fee')}</dt>
             <dd className="lt-num" data-line="venue-fee">
-              <Known value={venueFeeTotal === null ? { known: false } : { known: true, value: venueFeeTotal }} render={money} /> {market.quoteAsset}
+              <Known value={venueFeeTotal === null ? { known: false } : { known: true, value: venueFeeTotal }} render={money} />{' '}
+              {market.quoteAsset}
             </dd>
           </div>
           <div>

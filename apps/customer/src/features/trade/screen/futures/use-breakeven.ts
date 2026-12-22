@@ -108,7 +108,10 @@ export function useBreakeven(
     const same = held.side === was.side && samePrice(held.size, was.size) && samePrice(held.entryPrice, was.entryPrice);
     const has = firesAtOnce(stopOf(reviewed), held.markPrice);
     if (same && has) {
-      const words = { price: displayAmount(reviewed.answer.triggerPrice), mark: priceAtTick(held.markPrice, marketOf(reviewed.symbol)?.tickSize) };
+      const words = {
+        price: displayAmount(reviewed.answer.triggerPrice),
+        mark: priceAtTick(held.markPrice, marketOf(reviewed.symbol)?.tickSize),
+      };
       return { why: t(`Line fires ${has}`, { kind: t('kind_stop_loss'), ...words }) };
     }
     return same ? 'same' : 'changed';
