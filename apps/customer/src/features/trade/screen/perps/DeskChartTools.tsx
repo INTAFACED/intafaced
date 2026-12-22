@@ -268,7 +268,13 @@ export function DeskChartTools({
               />
             ) : null}
             {desktop && studies ? (
-              <IndicatorSets studies={studies.store} start={start} onChart={studies.change} onStart={own && kept ? startWith : undefined} />
+              <IndicatorSets
+                open={open?.id === 'studies'}
+                studies={studies.store}
+                start={start}
+                onChart={studies.change}
+                onStart={own && kept ? startWith : undefined}
+              />
             ) : null}
             {PERP_DESK.templates && !desktop ? (
               <div className="pdc-fly-more" hidden={!managing}>
