@@ -99,6 +99,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Line stop': 'Stop {result}',
   'Line target': 'Target {result}',
   'Line liquidation': 'Liquidation, est.',
+  'Line last known': '{words} · last known',
   'Liquidation margin alone':
     'If only this order’s margin backs it. Cross margin draws on your whole account, so the venue’s figure differs.',
   'Liquidation on account':
