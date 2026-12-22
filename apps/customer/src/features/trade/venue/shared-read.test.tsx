@@ -402,6 +402,7 @@ describe('useVenueRead with a live channel', () => {
     expect(seen.get('book')?.data).toBe(11);
   });
 
+  // Catches: an hour-old price kept as live after the computer slept, because the stream never said it had closed.
   it('an hour asleep: the old live answer goes at once and is read again, though the stream never closed', async () => {
     let answer: (value: ApiResult<number>) => void = () => undefined;
     const load = vi.fn((_signal: AbortSignal) => new Promise<ApiResult<number>>((resolve) => (answer = resolve)));
@@ -416,6 +417,7 @@ describe('useVenueRead with a live channel', () => {
     expect(seen.get('book')?.data).toBe(12);
   });
 
+  // Catches: an old price given a fresh age by the closing of its stream, so it stays on screen past its limit.
   it('a stream that closes does not make its last answer young again', async () => {
     let ok = true;
     const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> =>
