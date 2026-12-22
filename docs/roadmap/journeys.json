@@ -231,12 +231,14 @@
   },
   {
     "id": "J-cex-spot-18",
-    "title": "I look up a customer's routed order",
+    "title": "I look up a customer's routed order, and later reconcile or bust a trade on our own book",
     "module": "cex-spot",
     "order": 1,
     "steps": [
       { "n": 1, "money": true },
       { "n": 2, "money": false },
+      { "n": 3, "money": true },
+      { "n": 4, "money": false },
       { "n": 5, "money": false }
     ]
   },
@@ -271,6 +273,19 @@
       { "n": 5, "money": false },
       { "n": 6, "money": false },
       { "n": 7, "money": false }
+    ]
+  },
+  {
+    "id": "J-charts-desk-12",
+    "title": "I screen the market for what fits my rules and save the screen",
+    "module": "charts-desk",
+    "order": 3,
+    "steps": [
+      { "n": 1, "money": false },
+      { "n": 2, "money": false },
+      { "n": 3, "money": false },
+      { "n": 4, "money": false },
+      { "n": 5, "money": false }
     ]
   },
   {
@@ -721,6 +736,7 @@
       { "n": 4, "money": false },
       { "n": 5, "money": false },
       { "n": 6, "money": true },
+      { "n": 7, "money": false },
       { "n": 8, "money": false },
       { "n": 9, "money": false }
     ]
@@ -1022,7 +1038,8 @@
       { "n": 5, "money": false },
       { "n": 6, "money": false },
       { "n": 7, "money": false },
-      { "n": 8, "money": false }
+      { "n": 8, "money": false },
+      { "n": 9, "money": true }
     ]
   },
   {

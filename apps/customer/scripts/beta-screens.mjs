@@ -20,7 +20,6 @@ const SHOWN_WITHOUT_STEP = {
   '/learn':
     "Learn, the Academy's index: its issue asks for it on the beta with our real courses (issue 14391), and the desk walk looks for it under More (issue 14543); no journey step shows it yet",
   '/money/move': "the Move money sheet's own address (issue 15312), one of the beta's app screens; no journey step opens it by address yet",
-  '/trade/screener': 'the screener, whose own walk (J-charts-desk-12) runs on main though it is no launch journey',
 };
 
 export function orderOneScreens(report, journeys) {

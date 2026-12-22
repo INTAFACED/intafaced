@@ -385,7 +385,7 @@ describe('beta-screens.json, the rooms the launch walks showed (scripts/beta-scr
 
   it('keeps a room shown without a step through a newer report, and never one the proof count holds (#14446)', () => {
     const kept = (betaScreens as { shownWithoutStep?: Record<string, string> }).shownWithoutStep ?? {};
-    expect(Object.keys(kept)).toEqual(['/account/investing', '/academy/:slug', '/learn', '/money/move', '/trade/screener']);
+    expect(Object.keys(kept)).toEqual(['/account/investing', '/academy/:slug', '/learn', '/money/move']);
     for (const route of Object.keys(kept)) expect(betaScreens.rooms).toContain(route);
     const rooms4 = roomsOf as (...args: unknown[]) => string[];
     const screens = new Map([['/bank/spaces', new Set(['J-a-01'])]]);

@@ -28,9 +28,6 @@ jobs:
     env:
       PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
       PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
-      PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-      PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
-      PR_COMMITS: ${{ github.event.pull_request.commits }}
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -80,9 +77,6 @@ jobs:
     env:
       PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
       PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
-      PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-      PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
-      PR_COMMITS: ${{ github.event.pull_request.commits }}
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -132,9 +126,6 @@ jobs:
       API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: each guard waits for its reset (tooling/ci/api-budget.mjs)
       PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
       PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
-      PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-      PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
-      PR_COMMITS: ${{ github.event.pull_request.commits }}
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

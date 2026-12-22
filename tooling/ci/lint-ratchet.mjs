@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { autoRevertOf } from './exact-revert.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
 import { spawnToolSync } from '../scripts/tool-spawn.mjs';
 
@@ -36,16 +35,6 @@ export function changedFiles(base, head) {
     else files.push({ base: a, head: a });
   }
   return files.filter((f) => LINTABLE.test(f.head ?? f.base));
-}
-
-export function restoredFrom(files, from, has = (ref, path) => show(ref, path) !== null) {
-  if (!from) return files;
-  return files
-    .map((f) => {
-      const path = f.head ?? f.base;
-      return { base: has(from, path) ? path : null, head: f.head };
-    })
-    .filter((f) => f.base || f.head);
 }
 
 export const RESTORE_DAYS = 90;
@@ -279,13 +268,7 @@ export function run(argv = process.argv.slice(2)) {
     console.error('✖ lint-ratchet: node_modules/.bin/oxlint is missing; run pnpm install');
     return 1;
   }
-  const restored = autoRevertOf(process.env, main, git);
-  const from = restored ? `${restored}^` : base;
-  if (restored)
-    console.log(
-      `lint-ratchet: main-bisect's automatic revert of ${restored.slice(0, 10)}, judged against ${restored.slice(0, 10)}^, the code it restores`,
-    );
-  const files = restored ? restoredFrom(changedFiles(base, head), from) : restoredFiles(changedFiles(base, head), deletedOn(base));
+  const files = restoredFiles(changedFiles(base, head), deletedOn(base));
   const dir = mkdtempSync(join(tmpdir(), 'lint-ratchet-'));
   try {
     const rules = rulesFrom(main, dir);
@@ -304,9 +287,9 @@ export function run(argv = process.argv.slice(2)) {
       );
     const started = Date.now();
     const found = {};
-    const baseCounts = lintSide(read(from, 'base'), rules.config, join(dir, 'base'), oxlint);
+    const baseCounts = lintSide(read(base, 'base'), rules.config, join(dir, 'base'), oxlint);
     const headFiles = read(head, 'head');
-    const headConfig = restored ? null : show(head, CONFIG);
+    const headConfig = show(head, CONFIG);
     const onMain = enabledRules(JSON.parse(show(main, CONFIG)));
     const fresh = headConfig ? newRules(JSON.parse(show(base, CONFIG) ?? '{}'), JSON.parse(headConfig)).filter((r) => !onMain.has(r)) : [];
     const headCounts = excuseUnused(lintSide(headFiles, rules.config, join(dir, 'head'), oxlint, found), headFiles, fresh);

@@ -182,12 +182,12 @@ test('planted through the verdict itself: a failed step, a lost file, a step wit
 });
 
 // Catches: a launch step, or the reason one waits, leaving the list unseen.
-test('the launch list: 72 journeys, each step numbered once and marked money or not, and four that wait on Hyperliquid', () => {
+test('the launch list: 73 journeys, each step numbered once and marked money or not, and four that wait on Hyperliquid', () => {
   const journeys = journeysAt(fileURLToPath(new URL('../..', import.meta.url)));
   const steps = journeys.flatMap((j) => j.steps.map((s) => ({ key: `${j.id}#${s.n}`, ...s })));
   assert.deepEqual(
     [journeys.length, new Set(journeys.map((j) => j.id)).size, steps.length, new Set(steps.map((s) => s.key)).size],
-    [72, 72, 551, 551],
+    [73, 73, 560, 560],
   );
   assert.ok(steps.every((s) => typeof s.money === 'boolean'));
   assert.deepEqual(
