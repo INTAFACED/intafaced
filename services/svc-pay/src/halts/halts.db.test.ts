@@ -1432,35 +1432,5 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
       await poolA`INSERT INTO pay.halt_autotrip_window (singleton, failures, effective_at) VALUES ('autotrip', 3, now())`;
       await expect(poolA`DELETE FROM pay.halt_autotrip_window`).rejects.toThrow();
     });
-
-    it('downgrade writes a cleared-by-migration event for each user and rail halt it deletes', async () => {
-      const down = readFileSync(join(here, '..', '..', 'drizzle', '0079_pay_halt_autotrip_window.down.sql'), 'utf8');
-      const up = readFileSync(join(here, '..', '..', 'drizzle', '0079_pay_halt_autotrip_window.sql'), 'utf8');
-      await poolA`
-        INSERT INTO pay.halts (scope, target, halted, reason, source, actor_user_id, version) VALUES
-          ('payout', ${`user:${USER}`}, true, 'user stop', 'auto_trip', NULL, 1),
-          ('payout', 'rail:crypto-native', true, 'rail stop', 'auto_trip', NULL, 3),
-          ('intake', 'global', true, 'keep', 'operator', ${FOUNDER_A}, 1),
-          ('settlement', ${MERCHANT}, true, 'merchant stop', 'operator', ${FOUNDER_A}, 2)
-      `;
-      let dropped = false;
-      try {
-        await poolA.unsafe(down);
-        dropped = true;
-        const left = await poolA<{ target: string }[]>`SELECT target FROM pay.halts ORDER BY target`;
-        expect(left.map((row) => row.target).sort()).toEqual([MERCHANT, 'global'].sort());
-        const events = await poolA<{ target: string; halted: boolean; reason: string; source: string; version: string }[]>`
-          SELECT target, halted, reason, source, version::text AS version FROM pay.halt_events
-           WHERE reason = 'cleared by migration'
-           ORDER BY target
-        `;
-        expect(events).toEqual([
-          { target: 'rail:crypto-native', halted: false, reason: 'cleared by migration', source: 'auto_trip', version: '4' },
-          { target: `user:${USER}`, halted: false, reason: 'cleared by migration', source: 'auto_trip', version: '2' },
-        ]);
-      } finally {
-        if (dropped) await poolA.unsafe(up);
-      }
-    });
   });
 });

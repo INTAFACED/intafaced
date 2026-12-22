@@ -18,10 +18,10 @@ import {
   Sheet as AppSheet,
   Skel,
   StatusWord,
-  Tag,
   TextField,
   type IconName,
   OnlyOn,
+  useAppProduct,
 } from '@intafaced/ui/app';
 import '@intafaced/ui/app/parts-account.css';
 import { AppScope } from '../../shared/app-system';
@@ -36,6 +36,7 @@ import { usePreferences } from '../../shared/preferences';
 import { dayDate } from '../../shared/time';
 import { ApiKeysLimits } from './ApiKeysLimits';
 import { ApiKeysUsage } from './ApiKeysUsage';
+import { ApiKeysDesk } from './ApiKeysDesk';
 import { IDENTITY_DEVELOPER_SANDBOXES_LIST } from '@intafaced/contracts/identity-developer-sandboxes-procedures';
 
 export function KeySafety() {
@@ -72,7 +73,7 @@ const SAFETY: readonly [ApiKeysPlainKey, IconName][] = [
   ['safeRevokeUnused', 'refresh'],
 ];
 
-function KeySafetyPanel() {
+export function KeySafetyPanel() {
   const { t } = copy.useCopy();
   return (
     <Panel surface="ledger" title={t('safetyTitle')} headingId="api-keys-safety" testId="security__card">
@@ -93,7 +94,7 @@ const CAN_DO: readonly [ApiKeysPlainKey, ApiKeysPlainKey, IconName][] = [
   ['canNever', 'safetyWithdraw', 'lock'],
 ];
 
-function CanDoPanel() {
+export function CanDoPanel() {
   const { t } = copy.useCopy();
   return (
     <Panel surface="ledger" title={t('canTitle')} headingId="api-keys-can">
@@ -108,7 +109,7 @@ function CanDoPanel() {
   );
 }
 
-function SandboxPanel() {
+export function SandboxPanel() {
   const { t } = copy.useCopy();
   const { api, userId } = useSession();
   const { resource } = useResource(
@@ -150,7 +151,7 @@ function SandboxPanel() {
   );
 }
 
-function ConnectedApps() {
+export function ConnectedApps() {
   const { t } = copy.useCopy();
   return (
     <Panel surface="ledger" title={t('appsTitle')} headingId="api-keys-apps" testId="security__card">
@@ -170,7 +171,7 @@ function ConnectedApps() {
 
 const READ_AND_TRADE = new Set(['trade:read', 'trade:write']);
 
-function canDoOf(scopes: readonly string[]): 'canRead' | 'canTrade' | 'canChosen' {
+export function canDoOf(scopes: readonly string[]): 'canRead' | 'canTrade' | 'canChosen' {
   if (scopes.length > 0 && scopes.every((scope) => scope.endsWith(':read'))) return 'canRead';
   if (scopes.includes('trade:write') && scopes.every((scope) => READ_AND_TRADE.has(scope) || scope.endsWith(':read'))) return 'canTrade';
   return 'canChosen';
@@ -248,7 +249,7 @@ export function RevokeSheet({ sheet, onClose, onSubmit }: { sheet: Sheet; onClos
   );
 }
 
-function StateWord({ apiKey, state }: { apiKey: ApiKeyRecord; state: ReturnType<typeof stateOf> }) {
+export function StateWord({ apiKey, state }: { apiKey: ApiKeyRecord; state: ReturnType<typeof stateOf> }) {
   const { t } = copy.useCopy();
   if (state === 'stateRevoked')
     return (
@@ -272,6 +273,7 @@ export function ApiKeys() {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [notice, setNotice] = useState<ApiKeysPlainKey | null>(null);
   const sending = useRef(false);
+  const desktop = useAppProduct() === 'desktop';
   const showAccount = labels.size > 0 || (resource.status === 'ready' && resource.data.keys.some((key) => key.accountId !== null));
   const now = Date.now();
   const at = (iso: string, year = false) => (
@@ -313,20 +315,11 @@ export function ApiKeys() {
       {t('create')}
     </Key>
   );
-  const headCreate = capped ? null : (
-    <OnlyOn on="desktop">
-      <a className="app-link" href="/uc/safe/api-keys/new">
-        <Icon name="key" small />
-        {t('create')}
-      </a>
-    </OnlyOn>
-  );
   const live = keys.filter((key) => stateOf(key, now) === 'stateActive').length;
   const revokedAll = () => {
     setNotice(null);
     reload();
   };
-  const ipsOf = (key: ApiKeyRecord) => (key.ipAllowlist.length === 0 ? t('anyIp') : <bdi lang="und">{key.ipAllowlist.join(', ')}</bdi>);
   const accountOf = (key: ApiKeyRecord) =>
     key.accountId === null ? (
       t('accountOwn')
@@ -345,9 +338,7 @@ export function ApiKeys() {
       action={
         resource.status !== 'ready' || keys.length === 0 ? undefined : capped ? (
           <RevokeAllKeys head liveKeys={live} onDone={revokedAll} />
-        ) : (
-          headCreate
-        )
+        ) : undefined
       }
     >
       {notice && (
@@ -402,100 +393,6 @@ export function ApiKeys() {
                   </Rows>
                 </div>
               </OnlyOn>
-              <OnlyOn on="desktop">
-                <div className="app-keys">
-                  <table data-testid="api-keys__table" className="app-table app-keys__table" aria-label={t('capTitle')}>
-                    <thead>
-                      <tr>
-                        <th scope="col">{t('colName')}</th>
-                        <th scope="col">{t('colCanDo')}</th>
-                        <th scope="col">{t('colKey')}</th>
-                        <th scope="col">{t('colLastUsed')}</th>
-                        <th scope="col">{t('colEnds')}</th>
-                        <th scope="col">{t('colState')}</th>
-                        <th scope="col">
-                          <span className="app-sr">{t('colActions')}</span>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {keys.map((key) => {
-                        const state = stateOf(key, now);
-                        return (
-                          <tr key={key.id} data-key-id={key.id}>
-                            <th scope="row">
-                              <span className="app-table__mk">
-                                <span className="app-row__lead" aria-hidden="true">
-                                  <Icon name={key.kind === 'agent' ? 'agent' : 'key'} small />
-                                </span>
-                                <a className="app-link" href={`/uc/safe/api-keys/${key.id}`}>
-                                  <bdi lang="und">{key.name}</bdi>
-                                </a>
-                                {key.kind === 'agent' && (
-                                  <span data-testid="api-keys__agent">
-                                    <Tag>{t('agentBadge')}</Tag>
-                                  </span>
-                                )}
-                              </span>
-                            </th>
-                            <td className="app-keys__wrap">
-                              <span className="app-keys__line" data-cell="can-do">
-                                {t(canDoOf(key.scopes))}
-                              </span>
-                              <span className="app-sr" data-cell="scopes">
-                                <bdi lang="und">{key.scopes.join(', ')}</bdi>
-                              </span>
-                              <span className="app-sr" data-cell="ips">
-                                {ipsOf(key)}
-                              </span>
-                              {showAccount && (
-                                <span className="app-keys__line app-label app-t3" data-testid="api-keys__account">
-                                  {accountOf(key)}
-                                </span>
-                              )}
-                            </td>
-                            <td>
-                              <span className="app-keys__line">
-                                <code lang="und" className="app-t2">
-                                  {key.prefix}
-                                </code>
-                              </span>
-                              <span className="app-sr" data-cell="mode">
-                                {t(key.mode === 'live' ? 'modeLive' : 'modeSandbox')}
-                              </span>
-                            </td>
-                            <td className="app-t2">{key.lastUsedAt === null ? t('neverUsed') : at(key.lastUsedAt)}</td>
-                            <td className="app-t2">{key.expiresAt === null ? t('noEnd') : at(key.expiresAt, true)}</td>
-                            <td className="app-keys__wrap">
-                              <StateWord apiKey={key} state={state} />
-                            </td>
-                            <td>
-                              {!key.revoked && (
-                                <span className="app-keys__acts">
-                                  <Key variant="quiet" href={`/uc/safe/api-keys/${key.id}`}>
-                                    {t('rotate')}
-                                  </Key>
-                                  <Key
-                                    variant="quiet"
-                                    aria-disabled={sheet !== null || undefined}
-                                    onClick={() => {
-                                      if (sheet !== null) return;
-                                      setNotice(null);
-                                      setSheet({ key, busy: false, refusal: null, failure: null });
-                                    }}
-                                  >
-                                    {t('revoke')}
-                                  </Key>
-                                </span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </OnlyOn>
             </>
           )}
           {!capped && <RevokeAllKeys liveKeys={live} onDone={revokedAll} />}
@@ -504,6 +401,32 @@ export function ApiKeys() {
     </Panel>
   );
 
+  const revokeSheet = sheet && (
+    <RevokeSheet sheet={sheet} onClose={() => !sheet.busy && setSheet(null)} onSubmit={(reason) => void revoke(reason)} />
+  );
+  if (desktop)
+    return (
+      <div lang={languageFor('title')}>
+        <AppScope label={t('title')}>
+          <ApiKeysDesk
+            resource={resource}
+            reload={reload}
+            notice={notice}
+            busy={sheet !== null}
+            showAccount={showAccount}
+            at={at}
+            accountOf={accountOf}
+            onRevoke={(key) => {
+              if (sheet !== null) return;
+              setNotice(null);
+              setSheet({ key, busy: false, refusal: null, failure: null });
+            }}
+            onRevokedAll={revokedAll}
+            sheet={revokeSheet}
+          />
+        </AppScope>
+      </div>
+    );
   return (
     <div lang={languageFor('title')}>
       <AppScope label={t('title')}>
@@ -547,7 +470,7 @@ export function ApiKeys() {
             )}
           </Grid>
         </div>
-        {sheet && <RevokeSheet sheet={sheet} onClose={() => !sheet.busy && setSheet(null)} onSubmit={(reason) => void revoke(reason)} />}
+        {revokeSheet}
       </AppScope>
     </div>
   );

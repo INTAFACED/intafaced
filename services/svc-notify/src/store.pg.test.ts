@@ -1,19 +1,13 @@
-import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
-import { assertTestDatabase, postgresAvailable } from '@intafaced/db';
+import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafaced/db';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { PostgresNotifyStore } from './store.js';
 import { PostgresCategoryPrefStore } from './preferences/categories.pg.js';
 
 const URL = process.env.TEST_DATABASE_URL_NOTIFY ?? 'postgres://svc_notify:svc_notify@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
-
-const MIGRATIONS = readdirSync(join(here, '..', 'drizzle'))
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-  .sort()
-  .map((f) => readFileSync(join(here, '..', 'drizzle', f), 'utf8'));
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
@@ -24,9 +18,7 @@ const sql = available ? postgres(URL, { max: 2, onnotice: () => undefined }) : n
 
 if (available && sql) {
   await assertTestDatabase(sql, 'svc-notify store.pg.test');
-  for (const migration of MIGRATIONS) {
-    await sql.unsafe(migration).catch(() => undefined);
-  }
+  await applyMigrations(sql, { schema: 'notify', dir: join(here, '..', 'drizzle'), log: () => undefined });
 }
 
 afterAll(async () => {

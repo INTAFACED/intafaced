@@ -882,7 +882,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const origin =
       raw.isLiquidation === true || /liquidat/i.test(orderType)
         ? ('liquidation' as const)
-        : raw.isTrigger === true && (raw.reduceOnly === true || m?.kind === 'spot')
+        : (raw.isTrigger === true || raw.triggerCondition === FIRED) && (raw.reduceOnly === true || m?.kind === 'spot')
           ? TAKES.test(orderType)
             ? ('take_profit' as const)
             : ('stop' as const)
@@ -1036,13 +1036,25 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     if (answer.status === 'unknownOid') return this.asOf(null);
     const wrapped = obj(answer.order, 'orderStatus.order');
     const venueStatus = str(wrapped.status, 'order status');
-    const raw = obj(wrapped.order, 'orderStatus.order.order');
+    const said = obj(wrapped.order, 'orderStatus.order.order');
+    const lostTrigger = said.isTrigger !== true && said.triggerCondition === FIRED;
+    const raw = withTrigger(wrapped, lostTrigger ? await this.placedTrigger(account, String(int(said.oid, 'oid'))) : undefined);
     const status = mapOrderStatus(venueStatus);
     const order = withCancelReason(
       await this.toOrder(account, raw, status === 'open' ? null : status, this.leverageLookup(account), venueStatus),
       venueStatus,
     );
     return this.asOf(order, typeof wrapped.statusTimestamp === 'number' ? wrapped.statusTimestamp : undefined);
+  }
+
+  private async placedTrigger(account: UserVenueAccount, oid: string): Promise<{ [key: string]: Json } | undefined> {
+    try {
+      const raw = arr(await this.info({ type: 'historicalOrders', user: this.user(account) }), 'historical orders');
+      return placedTriggers(raw.map((entry) => obj(entry, 'historical order'))).get(oid);
+    } catch (error) {
+      this.warn(`venue order ${oid}: its trigger left not known: ${messageOf(error)}`);
+      return undefined;
+    }
   }
 
   async fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>> {
@@ -1741,6 +1753,8 @@ export function withCancelReason<T extends Pick<UserVenueOrder, 'cancelReason'>>
   return venueStatus === 'marginCanceled' || venueStatus === 'perpMarginRejected' ? { ...order, cancelReason: 'margin' } : order;
 }
 
+const FIRED = 'Triggered';
+
 /** External: The venue's types of a trigger order at a better price: "Take Profit Market" and "Take Profit Limit", which its order-types page calls "Take Market" and "Take Limit" (read 22 Dec 2026). */
 const TAKES = /^take\b/i;
 
@@ -1799,47 +1813,64 @@ export function mapOrderStatus(venueStatus: string): VenueOrderStatus {
  * External: One entry per order from Hyperliquid's `historicalOrders`, which lists every status change of an order under its `oid`:
  * the entry with the latest `statusTimestamp`, and on equal times a final status over `open` (a filled IOC's
  * two entries share one time). An entry without an `oid` stands alone. The venue's order of entries is kept.
- *
- * A stop that fired loses its trigger on its last entry: the venue writes `isTrigger: false`, `triggerPx: "0.0"` and the
- * time it fired as `timestamp`. Its trigger and the time it was placed are taken
- * from its earliest entry that still carries the trigger, in whatever order the venue lists them, so it still reads as the stop the person placed.
- * The time it fired is its `triggered` entry's `statusTimestamp`, else the `timestamp` of the order the venue made from it.
  */
 function latestEntryPerOrder(raw: readonly Json[]): { [key: string]: Json }[] {
   const entries = raw.map((entry) => obj(entry, 'historical order'));
   const best = new Map<string, { [key: string]: Json }>();
-  const triggers = new Map<string, { [key: string]: Json }>();
+  const triggers = placedTriggers(entries);
   const firedAt = new Map<string, number>();
-  const keyOf = (e: { [key: string]: Json }) => {
-    const oid = obj(e.order, 'historical order.order').oid;
-    return oid === undefined || oid === null ? null : String(int(oid, 'oid'));
-  };
   const at = (e: { [key: string]: Json }) => (typeof e.statusTimestamp === 'number' ? e.statusTimestamp : 0);
   const isOpen = (e: { [key: string]: Json }) => mapOrderStatus(str(e.status, 'historical order status')) === 'open';
   for (const e of entries) {
-    const key = keyOf(e);
+    const key = oidOf(e);
     if (key === null) continue;
-    const order = obj(e.order, 'historical order.order');
-    const was = triggers.get(key);
     if (e.status === 'triggered' && at(e) > 0) firedAt.set(key, at(e));
-    if (order.isTrigger === true && (!was || int(order.timestamp, 'order timestamp') < int(was.timestamp, 'order timestamp')))
-      triggers.set(key, order);
     const kept = best.get(key);
     if (!kept || at(e) > at(kept) || (at(e) === at(kept) && isOpen(kept) && !isOpen(e))) best.set(key, e);
   }
   return entries.flatMap((e) => {
-    const key = keyOf(e);
+    const key = oidOf(e);
     if (key === null) return [e];
     if (best.get(key) !== e) return [];
-    const order = obj(e.order, 'historical order.order');
-    const placed = triggers.get(key);
-    const fired = firedAt.get(key) ?? null;
-    if (!placed || order.isTrigger === true) return [fired === null ? e : { ...e, order: { ...order, firedAt: fired } }];
-    const { triggerPx = null, timestamp = null } = placed;
-    return [
-      { ...e, order: { ...order, isTrigger: true, triggered: true, triggerPx, timestamp, firedAt: fired ?? order.timestamp ?? null } },
-    ];
+    return [{ ...e, order: withTrigger(e, triggers.get(key), firedAt.get(key)) }];
   });
+}
+
+function oidOf(entry: { [key: string]: Json }): string | null {
+  const oid = obj(entry.order, 'historical order.order').oid;
+  return oid === undefined || oid === null ? null : String(int(oid, 'oid'));
+}
+
+/** Each order's earliest entry that still carries its trigger, by `oid`, in whatever order the venue lists them. */
+function placedTriggers(entries: readonly { [key: string]: Json }[]): Map<string, { [key: string]: Json }> {
+  const triggers = new Map<string, { [key: string]: Json }>();
+  for (const e of entries) {
+    const key = oidOf(e);
+    const order = obj(e.order, 'historical order.order');
+    if (key === null || order.isTrigger !== true) continue;
+    const was = triggers.get(key);
+    if (!was || int(order.timestamp, 'order timestamp') < int(was.timestamp, 'order timestamp')) triggers.set(key, order);
+  }
+  return triggers;
+}
+
+/**
+ * External: The entry's order with its trigger and, as `firedAt`, the time that fired. Hyperliquid drops the trigger of an order
+ * once it has fired: it writes `triggerCondition: "Triggered"`, `isTrigger: false`, `triggerPx: "0.0"` and the time it fired as
+ * `timestamp`, in its history and in its answer for one order alike. The trigger and the time placed then come from `placed`, the
+ * order's earlier entry. While its status is `triggered` the entry keeps them, and the time it fired is `statusTimestamp`, which the
+ * history's `triggered` entry still says after the order has ended.
+ */
+function withTrigger(
+  entry: { [key: string]: Json },
+  placed: { [key: string]: Json } | undefined,
+  firedAt = entry.status === 'triggered' && typeof entry.statusTimestamp === 'number' ? entry.statusTimestamp : undefined,
+): { [key: string]: Json } {
+  const order = obj(entry.order, 'order entry.order');
+  if (order.isTrigger === true) return firedAt === undefined ? order : { ...order, firedAt };
+  if (!placed) return order;
+  const { triggerPx = null, timestamp = null } = placed;
+  return { ...order, isTrigger: true, triggered: true, triggerPx, timestamp, firedAt: firedAt ?? order.timestamp ?? null };
 }
 
 function marginPosted(isolated: boolean, marginUsed: Amount, unrealisedPnl: Amount): Amount {

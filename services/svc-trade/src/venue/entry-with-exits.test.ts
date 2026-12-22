@@ -589,6 +589,10 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
     // Catches: a part closed at once because the price had already passed its stop, then closed a second time by the exits the venue
     // holds for the whole entry, or a trader told that it failed. The venue cancels the entry that rests, because the close meets it.
     it('a part whose stop had already passed is closed once, and nothing of the group stays behind', async () => {
+      // Stops other tests left standing would fire at 2,840 and sell into this trader's resting entry, so they go first.
+      sim.setMark(ETH, a('2840'));
+      sim.setMark(ETH, a('3000'));
+      await seedTestVenue(sim);
       const t = await trader();
       await waiting(t);
       await t.approveEngine();

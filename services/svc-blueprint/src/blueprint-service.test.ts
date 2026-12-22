@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, postgresAvailable, type TestDatabase } from '@intafaced/db';
@@ -13,9 +13,9 @@ import { UnconfiguredCardRenderer, type CardRasterizeRequest, type CardRenderer 
 
 const raw = process.env.TEST_DATABASE_URL;
 const here = dirname(fileURLToPath(import.meta.url));
-const migrations = ['0000_blueprint_init.sql', '0001_card_shares.sql'].map((name) =>
-  readFileSync(join(here, '..', 'drizzle', name), 'utf8'),
-);
+const migrations = readdirSync(join(here, '..', 'drizzle'))
+  .sort()
+  .map((name) => readFileSync(join(here, '..', 'drizzle', name), 'utf8'));
 
 const uuid = (n: number) => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`;
 

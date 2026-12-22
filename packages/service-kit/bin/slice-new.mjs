@@ -84,7 +84,6 @@ export function sliceFiles(opts, now = new Date()) {
   const src = join('services', service, 'src', ...(opts.dir ? [opts.dir] : []));
   const drizzle = join('services', service, 'drizzle');
   const up = `-- ${service} · ${name.replace(/-/g, ' ')} (${slice})
--- Reversal: ${migration}.down.sql
 --
 -- One row per ${name.replace(/-/g, ' ')}, owned by one person. Ids are stable uuids; money, if any is added, is numeric(38,18).
 
@@ -98,9 +97,6 @@ CREATE TABLE IF NOT EXISTS "${area}"."${table}" (
 );
 
 CREATE INDEX IF NOT EXISTS "${table}_owner_idx" ON "${area}"."${table}" ("owner_id", "created_at");
-`;
-  const down = `-- intafaced:destructive — reversal of ${migration}.sql
-DROP TABLE IF EXISTS "${area}"."${table}";
 `;
   const store = `/**
  * ${slice}: ${name.replace(/-/g, ' ')}.
@@ -241,7 +237,6 @@ describe('${slice} ${name.replace(/-/g, ' ')}', () => {
 `;
   return [
     { path: join(drizzle, `${migration}.sql`), text: up },
-    { path: join(drizzle, `${migration}.down.sql`), text: down },
     { path: join(src, `${name}.ts`), text: store },
     { path: join(src, `${name}-router.ts`), text: router },
     { path: join(src, `${name}.db.test.ts`), text: test },
@@ -255,7 +250,6 @@ export function nextSteps(opts) {
     `services/${service}/package.json: "@intafaced/service-kit": "workspace:*" in dependencies, then pnpm install`,
     `services/${service}/src/env.ts: ${capEnv}: blankAsUnset(z.coerce.number().int().min(0)),`,
     `services/${service}/src/router.ts: ...${name_}Procedures(new ${Name}(sql, env.${capEnv} ?? null)), from '${module}-router.js'`,
-    `services/${service}/src/db/migrate.ts or similar: only if the service lists its migrations by name (svc-ops does), add the new file`,
     `tooling/profiles/test-owner-values/<file whose service key is ${service}>.json: a labelled TEST value for ${capEnv}`,
     `packages/contracts: the input and output schemas, when the screen reads them`,
   ];
