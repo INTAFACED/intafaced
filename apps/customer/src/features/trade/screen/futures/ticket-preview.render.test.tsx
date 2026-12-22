@@ -10,6 +10,15 @@ import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+const SUMMARY = {
+  asset: 'USDC',
+  equity: '5000',
+  free: '5000',
+  withdrawable: '5000',
+  usedMargin: '0',
+  maintenanceMargin: '0',
+  marginRatio: { known: false },
+};
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(TEST_NOW_MS);
@@ -158,9 +167,9 @@ function render() {
             return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageSet }, failure: null, reload: vi.fn() };
           if (key.startsWith('levchg:') && world.leverageChange)
             return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageChange }, failure: null, reload: vi.fn() };
-          if (key.startsWith('calc-account-summary:') && world.crossAvailable)
+          if (key.startsWith('perps-account-summary:') && world.crossAvailable)
             return {
-              data: { asOf: '2026-11-27T00:00:00Z', value: { crossAvailable: { known: true, value: world.crossAvailable } } },
+              data: { asOf: '2026-11-27T00:00:00Z', value: { ...SUMMARY, crossAvailable: { known: true, value: world.crossAvailable } } },
               failure: null,
               reload: vi.fn(),
             };
@@ -728,7 +737,7 @@ describe('issue 15813: leverage set at the head of the ticket, its margin before
     expect(short.row.startsWith(short.warned!)).toBe(true);
     expect(short.row).toContain('With your whole account behind it');
     expect(shown('5000').row).toMatch(/^None: your whole account covers this order/);
-    expect(shown(null).row).toContain('If only this order’s margin backs it');
+    expect(shown(null).row).toBe('Not known yet: your whole account counts, and its figures aren’t read');
   });
 });
 
