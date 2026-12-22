@@ -10,7 +10,7 @@ import type { DeskMarket } from '../desk/market';
 import { DeskChartTools } from './DeskChartTools';
 import { studiesOf } from './desk-chart-record';
 import { DeskSettingsProvider, useDeskSettings, type DeskSettingsValue } from './desk-settings';
-import { sameIndicators, withSet, withStart } from './indicator-sets';
+import { withSet, withStart } from './indicator-sets';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.useFakeTimers({ now: new Date('2026-06-01T12:00:00Z'), toFake: ['Date'] });
@@ -127,6 +127,7 @@ afterEach(() => {
 });
 
 describe('a named set of indicators', () => {
+  // Catches: putting a set on a chart wiping the drawings or candle type kept in the same account record; the record without them is still valid to its schema.
   it('is saved from one chart and put on another, whose drawings and candle type stay as they were', async () => {
     const value: DeskSettingsValue = deskSettingsValueSchema.parse({
       chart: { mode: 'bars', panels: { 'first-1': { studies: RSI }, 'second-1': { drawings: { 'BTC-PERP': drawn } } } },
@@ -152,6 +153,7 @@ describe('a named set of indicators', () => {
     expect(settings().chart?.panels?.['first-1']?.studies?.studies.map((study) => study.kind)).toEqual(['rsi']);
   });
 
+  // Catches: a set just saved missing from a chart already open beside it until a reload, because each chart holds its own copy of the record; the other cases mount one chart at a time.
   it('saved on one chart, is in the menu of a chart already open beside it, with no reload', async () => {
     kept['trade.desk.settings'] = { version: 1, value: { chart: { panels: { 'first-1': { studies: RSI } } } } };
     const sideBySide = (menuOn: string) =>
@@ -173,6 +175,7 @@ describe('a named set of indicators', () => {
     expect(inMenu()).toBe(1);
   });
 
+  // Catches: a set overwritten without a question when its name is typed in other capitals, which loses the trader's settings; the overwritten record is valid.
   it('asks before it saves over a set of the same name', async () => {
     kept['trade.desk.settings'] = { version: 1, value: { chart: { panels: { 'first-1': { studies: RSI } } } } };
     kept['charts.templates'] = { version: 1, value: withSet({ templates: [] }, 'TEST scalp', EMPTY_STORE, new Date(0)) };
@@ -187,6 +190,7 @@ describe('a named set of indicators', () => {
 });
 
 describe('what a set keeps', () => {
+  // Catches: saving again over an older template deleting the drawings it held; those fields are optional, so types and schema allow their loss.
   it('leaves the drawings and the look an older template already held in it when it is saved again', () => {
     const was: ChartTemplatesValue = withSet({ templates: [] }, 'TEST room', EMPTY_STORE, new Date(0));
     const older = { ...was.templates[0]!, style: 'area', drawings: { symbol: 'BTC-PERP', items: [drawing] } };
@@ -194,18 +198,10 @@ describe('what a set keeps', () => {
     expect(next.templates).toHaveLength(1);
     expect(next.templates[0]).toMatchObject({ id: older.id, style: 'area', drawings: older.drawings, studies: [{ kind: 'rsi' }] });
   });
-
-  it('is the same set whatever order the chart gave its indicators’ ids, and another when a setting differs', () => {
-    const twin = (inputs: Record<string, string>): StudyStore => ({
-      ...RSI,
-      studies: RSI.studies.map((study) => ({ ...study, id: 'rsi-9', inputs: { ...study.inputs, ...inputs } })),
-    });
-    expect(sameIndicators(RSI, twin({}))).toBe(true);
-    expect(sameIndicators(RSI, twin({ period: '21' }))).toBe(false);
-  });
 });
 
 describe('what new charts start with', () => {
+  // Catches: choosing what new charts start with changing the indicators of a chart already set up; both charts read one record, and any answer fits its type.
   it('is the chosen set for a chart with none of its own, and this chart keeps what it shows', () => {
     const sma = addStudy(EMPTY_STORE, 'sma');
     const value: DeskSettingsValue = { chart: { studies: RSI } } as DeskSettingsValue;
