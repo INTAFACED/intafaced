@@ -18,7 +18,7 @@ export type Lessons = {
   readonly wins: number;
   readonly losses: number;
   readonly winRate: string | null;
-  readonly net: string;
+  readonly net: string | null;
   readonly grossWin: string;
   readonly grossLoss: string;
   readonly profitFactor: string | null;
@@ -26,7 +26,7 @@ export type Lessons = {
   readonly averageLoss: string | null;
   readonly expectancy: string | null;
   readonly averageR: string | null;
-  readonly fees: string;
+  readonly fees: string | null;
   readonly funding: string | null;
   readonly best: JournalTrade | null;
   readonly worst: JournalTrade | null;
@@ -99,6 +99,7 @@ export function lessonsOf(trades: readonly JournalTrade[]): Lessons {
     if (best === null || result > (value(best.netPnl) ?? ZERO)) best = trade;
     if (worst === null || result < (value(worst.netPnl) ?? ZERO)) worst = trade;
   }
+  const oneAsset = new Set(trades.map((t) => t.feeAsset)).size <= 1;
   const lossSize = sub(ZERO, grossLoss);
   const holdOf = (trade: JournalTrade): Hold => {
     const held = Date.parse(trade.closedAt) - Date.parse(trade.openedAt);
@@ -111,7 +112,7 @@ export function lessonsOf(trades: readonly JournalTrade[]): Lessons {
     wins,
     losses,
     winRate: known === 0 ? null : str(ratio(each(wins), each(known)) ?? ZERO),
-    net: str(net),
+    net: known === 0 || !oneAsset ? null : str(net),
     grossWin: str(grossWin),
     grossLoss: str(grossLoss),
     profitFactor: lossSize === ZERO ? null : str(ratio(grossWin, lossSize) ?? ZERO),
@@ -119,7 +120,7 @@ export function lessonsOf(trades: readonly JournalTrade[]): Lessons {
     averageLoss: mean(grossLoss, losses),
     expectancy: mean(net, known),
     averageR: mean(rTotal, rCount),
-    fees: str(fees),
+    fees: oneAsset ? str(fees) : null,
     funding: funding === null ? null : str(funding),
     best,
     worst,

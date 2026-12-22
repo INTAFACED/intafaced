@@ -17,7 +17,7 @@ export type AccountFigures = {
   readonly funding: ReadonlyMap<string, ReadonlyMap<string, string>> | null;
 };
 
-/** External: The venue accounts' own summaries and the last week's funding, for every venue that answers; a sum over venues where one didn't answer stays unknown. */
+/** External: The venue accounts' own summaries and the last week's funding, for every venue that answers. A sum over venues stays unknown when one didn't answer or they keep their accounts in different coins. */
 export function useAccountFigures(owner: string, venueIds: readonly string[]): AccountFigures {
   const venue = useVenueApi();
   const ids = venueIds.join(',');
@@ -50,7 +50,8 @@ export function useAccountFigures(owner: string, venueIds: readonly string[]): A
   );
   const list = summaries.data;
   const known = list !== null && list.every((s) => s !== null) ? list.flatMap((s) => (s ? [s.value] : [])) : null;
-  const total = (pick: (s: VenueAccountSummary) => string) => (known === null ? null : sumOfText(known.map(pick)));
+  const oneAsset = known !== null && new Set(known.map((s) => s.asset)).size <= 1;
+  const total = (pick: (s: VenueAccountSummary) => string) => (known === null || !oneAsset ? null : sumOfText(known.map(pick)));
   const single = known !== null && known.length === 1 && known[0]!.marginRatio.known ? known[0]!.marginRatio.value : null;
   return {
     equity: total((s) => s.equity),

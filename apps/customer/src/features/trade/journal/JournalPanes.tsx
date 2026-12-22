@@ -22,7 +22,10 @@ export function JournalStrip({ lessons, journal }: { lessons: Lessons; journal: 
       label: t('net'),
       value: <Amount value={lessons.net} asset={asset} signed />,
       trend: trendOf(lessons.net),
-      sub: t('netSub', { count: num.count(lessons.count) }),
+      sub:
+        lessons.known === lessons.count
+          ? t('netSub', { count: num.count(lessons.count) })
+          : t('netSubKnown', { known: num.count(lessons.known), count: num.count(lessons.count) }),
     },
     {
       key: 'win',

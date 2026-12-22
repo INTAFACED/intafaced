@@ -283,8 +283,8 @@ export function PositionsMoves({ positions, equity }: { positions: readonly Venu
           <ul className="rec-list" aria-label={t('sidesSub')}>
             {[...positions]
               .sort((a, b) => compareDecimal(notional(b), notional(a)) ?? 0)
-              .map((p) => (
-                <li key={p.symbol} data-side={p.side}>
+              .map((p, i) => (
+                <li key={`${i}:${p.symbol}`} data-side={p.side}>
                   <span className="rec-list-name">
                     {marketName(p.symbol)} <small>{t(`side_${p.side}`)}</small>
                   </span>
