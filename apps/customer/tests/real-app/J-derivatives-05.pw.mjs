@@ -17,6 +17,7 @@ import {
   venueForThisFile,
   venueRecord,
 } from './venue.mjs';
+import { confirmReview, displayedAmount } from './venue-exits.mjs';
 
 // J-derivatives-05, "I run my positions room", on the person's own venue accounts (the launch money model: each venue
 // holds the positions and their margin, the ledger posts nothing), in the running app against the stack's two TEST venue
@@ -440,7 +441,12 @@ test(`${J} #3 chooses hedge or one-way mode: offered only where the venue offers
     ['One-way', 'one_way'],
   ]) {
     const asked = signatures(wallet);
+    const sentBefore = door.of('prepare').length;
     await choose(FLAT, label).click();
+    // The review names the mode the venue would leave behind; nothing is prepared before it is confirmed.
+    await expect(page.getByTestId('position-mode-review').locator('[data-line="mode-after"]')).toHaveText(label, { timeout: 15_000 });
+    expect(door.of('prepare')).toHaveLength(sentBefore);
+    await confirmReview(page, 'position-mode-review', 'Confirm mode');
     await continueInWallet(page);
     await expect(outcome).toHaveText('The venue accepted it.', { timeout: 20_000 });
     expect(signatures(wallet)).toBe(asked + 1);
@@ -465,6 +471,7 @@ test(`${J} #3 chooses hedge or one-way mode: offered only where the venue offers
   await expect(shown).toHaveText('One-way', { timeout: 20_000 });
   const asked = signatures(wallet);
   await choose(BTC, 'Hedge').click();
+  await confirmReview(page, 'position-mode-review', 'Confirm mode');
   await expect(outcome).toHaveText(`The venue refused it: ${reason.detail}`, { timeout: 20_000 });
   expect(signatures(wallet)).toBe(asked);
   expect(await modeOn(v.b, BTC)).toBe('one_way');
@@ -522,7 +529,7 @@ test(`${J} #4 changes leverage: allowed up to the published cap shown; the margi
     `${v.a.name} states no margin difference for a leverage change, so it isn’t offered here: ${v.a.name} does not offer leverageChange`,
     { timeout: 20_000 },
   );
-  await expect(sheet.getByTestId('position-leverage-review')).toHaveCount(0);
+  await expect(page.getByTestId('leverage-review')).toHaveCount(0);
   expect(door.of('prepare')).toHaveLength(0);
   expect((await positionsOn(v.a, s.owner)).find((p) => p.symbol === BTC)).toEqual(beforeA);
 
@@ -539,32 +546,34 @@ test(`${J} #4 changes leverage: allowed up to the published cap shown; the margi
   await expect(sheet.getByTestId('position-leverage-problem')).toHaveText(
     `${cap + 5}x is above the ${cap}x cap ${v.b.name} publishes for ${BTC}.`,
   );
-  await expect(sheet.getByTestId('position-leverage-review')).toHaveCount(0);
+  await expect(page.getByTestId('leverage-review')).toHaveCount(0);
 
   // 5x: the venue's own margin difference, stated before confirming; nothing has changed on the venue.
   await input.fill('5');
   await sheet.getByRole('button', { name: 'Review the change', exact: true }).click();
-  const review = sheet.getByTestId('position-leverage-review');
+  const review = page.getByTestId('leverage-review');
   await expect(review).toBeVisible({ timeout: 20_000 });
   const venueSays = (
     await at(v.b.base, '/leverage-change', { account: accountOn(v.b, s.owner), symbol: BTC, leverageBps: 50_000, marginMode: 'isolated' })
   ).value;
   expect(same(venueSays.marginNow, before.margin)).toBe(true);
   expect(toUnits(venueSays.difference)).toBeGreaterThan(0n);
-  await expect
-    .poll(async () => same((await review.locator('[data-line="margin-now"]').innerText()).trim(), venueSays.marginNow))
-    .toBe(true);
-  await expect
-    .poll(async () => same((await review.locator('[data-line="margin-after"]').innerText()).trim(), venueSays.marginAfter))
-    .toBe(true);
-  await expect(review.locator('[data-line="difference"]')).toHaveText(`Posted from your free balance: ${venueSays.difference}`);
-  await expect(review).toContainText('Nothing has changed: the venue changes the leverage only when you confirm and sign.');
+  for (const [line, figure] of [
+    ['margin-now', venueSays.marginNow],
+    ['margin-after', venueSays.marginAfter],
+    ['position', before.size],
+  ])
+    await expect.poll(async () => same(await review.locator(`[data-line="${line}"]`).getAttribute('data-value'), figure), line).toBe(true);
+  await expect(review.locator('[data-line="setting"]')).toHaveText('5x, isolated margin');
+  await expect(review.getByTestId('leverage-review-moves')).toHaveText(
+    `Taken from your free balance: ${displayedAmount(venueSays.difference)}`,
+  );
   expect(door.of('prepare')).toHaveLength(0);
   expect((await positionsOn(v.b, s.owner)).find((p) => p.symbol === BTC)).toEqual(before);
 
   // Confirmed and signed once: the venue takes 5x and posts exactly the stated difference from free.
   const asked = signatures(wallet);
-  await review.getByRole('button', { name: 'Confirm 5x', exact: true }).click();
+  await confirmReview(page, 'leverage-review', 'Confirm leverage');
   await continueInWallet(page);
   await expect(sheet).toContainText('The venue accepted it.', { timeout: 20_000 });
   expect(signatures(wallet)).toBe(asked + 1);
@@ -594,12 +603,16 @@ test(`${J} #5 closes all positions: a reviewed list, then each position closed o
   expect(open).toHaveLength(3);
   await expect(page.getByTestId('positions-all').locator('tbody tr:not([data-row="total"])')).toHaveCount(3, { timeout: 30_000 });
   await page.getByRole('button', { name: 'Close all positions', exact: true }).click();
-  const review = page.getByTestId('positions-close-all-review');
+  const review = page.getByTestId('venue-flatten-review');
+  const answers = page.getByTestId('positions-close-all-answers');
   // The reviewed list: every open position on every venue, nothing sent yet.
-  for (const { venue, p } of open)
-    await expect(review.locator(`li[data-venue="${venue.id}"][data-symbol="${p.symbol}"]`)).toContainText(
-      `${p.side === 'long' ? 'Long' : 'Short'} ${p.size} ${p.symbol} on ${venue.name}`,
-    );
+  for (const { venue, p } of open) {
+    const row = review.locator(`li[data-venue="${venue.id}"][data-review-close="${p.symbol}"]`);
+    await expect(row).toContainText(new RegExp(`Close ${p.symbol} ${p.side}`, 'i'));
+    await expect(row).toContainText(`on ${venue.name}`);
+    await expect(row.locator('[data-line="close-size"]')).toHaveAttribute('data-value', p.size);
+    await expect(row.locator('[data-line="close-side"]')).toHaveAttribute('data-value', p.side === 'long' ? 'sell' : 'buy');
+  }
   await expect(review.locator('li')).toHaveCount(3);
   // Every order on a venue carries our builder fee: a venue whose account hasn't approved it is named in the review, and
   // its one-time approval is signed first (the Starts line traded straight on the venues, so none has).
@@ -619,7 +632,11 @@ test(`${J} #5 closes all positions: a reviewed list, then each position closed o
   const prompts = 3 + unapproved.length;
   await review.getByRole('button', { name: 'Confirm and close 3', exact: true }).click();
   for (let i = 0; i < prompts; i += 1) await continueInWallet(page);
-  await expect(review.locator('li', { hasText: 'Filled on the venue.' })).toHaveCount(3, { timeout: 30_000 });
+  await expect(answers.locator('li', { hasText: 'Filled on the venue.' })).toHaveCount(3, { timeout: 30_000 });
+  for (const { venue, p } of open)
+    await expect(answers.locator(`li[data-venue="${venue.id}"][data-symbol="${p.symbol}"]`)).toContainText(
+      `${p.side === 'long' ? 'Long' : 'Short'} ${p.size} ${p.symbol} on ${venue.name}`,
+    );
   expect(signatures(wallet)).toBe(asked + prompts);
   for (const venue of unapproved)
     expect(toUnits(await record(venue, s.owner, '/builder-fee-approval', { builder: builder.address }))).toBe(toUnits(builder.feeBps));
@@ -641,11 +658,14 @@ test(`${J} #5 closes all positions: a reviewed list, then each position closed o
   }
   expect(new Set(sent.map((x) => x.intent.clientOrderKey)).size).toBe(3);
   for (const venue of [v.a, v.b]) expect(await positionsOn(venue, s.owner)).toEqual([]);
-  // A second press is the same closes: the door's stored answers, no new signature and no new order on either venue.
+  // A second press finds nothing left to close: it says so, opens no review, and sends no order to either venue.
   const fillsBefore = {};
   for (const venue of [v.a, v.b]) fillsBefore[venue.id] = (await record(venue, s.owner, '/fills', { since: s.startedAt })).length;
-  await review.getByRole('button', { name: 'Confirm and close 3', exact: true }).click();
-  await expect(review.locator('li', { hasText: 'This is the same action as before' })).toHaveCount(3, { timeout: 30_000 });
+  const preparedBefore = door.of('prepare').length;
+  await page.getByRole('button', { name: 'Close all positions', exact: true }).click();
+  await expect(page.getByTestId('positions-close-all-problem')).toHaveText('There are no open positions to close.', { timeout: 30_000 });
+  await expect(review).toHaveCount(0);
+  expect(door.of('prepare')).toHaveLength(preparedBefore);
   expect(signatures(wallet)).toBe(asked + prompts);
   for (const venue of [v.a, v.b])
     expect((await record(venue, s.owner, '/fills', { since: s.startedAt })).length).toBe(fillsBefore[venue.id]);
@@ -813,6 +833,11 @@ test(`${J} #7 moves a position between main and sub-account: moved where the ven
   // The move: one signed venue action, sent once.
   asked = signatures(wallet);
   await moveB.getByRole('button', { name: 'Move position', exact: true }).click();
+  const moveReview = page.getByTestId('position-move-review');
+  await expect(moveReview.locator('[data-line="to"]')).toHaveText(name, { timeout: 15_000 });
+  await expect(moveReview.locator('[data-line="position"]')).toHaveAttribute('data-value', held.size);
+  expect(door.of('prepare').filter((c) => c.body.intent.kind === 'move_position')).toHaveLength(0);
+  await confirmReview(page, 'position-move-review', 'Confirm move');
   await continueInWallet(page);
   await expect(moveB.getByTestId('venue-outcome')).toHaveText('The venue accepted it.', { timeout: 20_000 });
   expect(signatures(wallet)).toBe(asked + 1);
@@ -900,22 +925,30 @@ test(`${J} #7 moves a position between main and sub-account: moved where the ven
     return now;
   };
   await expect(shownIsVenues).toPass({ timeout: 30_000 });
-  // More than the main account holds free: signed, and the venue refuses it in its words; nothing moves on either account.
+  // More than the main account holds free: the review never opens. The room says how much is free, and nothing is
+  // prepared, signed or moved on either account.
   await amount.fill(more(freeBefore.main.free, '1'));
   asked = signatures(wallet);
+  const transfersBefore = door.of('prepare').length;
   await marginA.getByRole('button', { name: 'Move margin', exact: true }).click();
-  await continueInWallet(page);
-  await expect(outcomeA).toHaveText(
-    'The venue refused it: free USDC on the main account does not cover the move (what is locked or held as margin stays)',
+  await expect(subsA.getByRole('alert').filter({ hasText: 'is free in your main account' })).toHaveText(
+    `Only ${displayedAmount(freeBefore.main.free)} USDC is free in your main account, so this move can’t be made. Nothing was sent.`,
     { timeout: 20_000 },
   );
-  expect(signatures(wallet)).toBe(asked + 1);
+  await expect(page.getByTestId('sub-account-review')).toHaveCount(0);
+  expect(door.of('prepare')).toHaveLength(transfersBefore);
+  expect(signatures(wallet)).toBe(asked);
   expect(await usdcBoth(v.a, s.subAccount)).toEqual(freeBefore);
   // 250 TEST USDC into the sub-account: one signed venue transfer. Exactly that leaves the main account's free balance
   // and arrives on the sub-account's, in the venue's own record, and the room shows both.
   await amount.fill('250');
   asked = signatures(wallet);
   await marginA.getByRole('button', { name: 'Move margin', exact: true }).click();
+  await expect(page.getByTestId('sub-account-review').locator('[data-line="left"]')).toHaveText(
+    `${displayedAmount(less(freeBefore.main.free, '250'))} USDC`,
+    { timeout: 15_000 },
+  );
+  await confirmReview(page, 'sub-account-review', 'Confirm move');
   await continueInWallet(page);
   await expect(outcomeA).toHaveText('The venue accepted it.', { timeout: 20_000 });
   expect(signatures(wallet)).toBe(asked + 1);

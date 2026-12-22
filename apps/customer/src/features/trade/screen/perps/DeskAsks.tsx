@@ -1,10 +1,10 @@
-import { Suspense, useMemo, useState, useSyncExternalStore } from 'react';
+import { Suspense, useState, useSyncExternalStore } from 'react';
 import { useCommandValue } from '../../../../shared/command-values';
 import { deskAskWaiting, subscribeDeskAsk, takeDeskAsk, type DeskAsk } from '../../../../shared/desk-ask';
 import { lazyPart } from '../../../../shared/lazy-room';
 import { useWhenSet } from '../../../../shared/outside';
-import { ReadProblem, useVenueAccount, useVenueActions } from '../../venue/VenueKit';
-import { VenueCancelMany } from '../desk/VenueOrderChanges';
+import { useVenueAccount, useVenueActions } from '../../venue/VenueKit';
+import { CancelAsked, type CancelAsk } from '../desk/CancelAsked';
 import type { DeskParts } from '../futures/desk-parts';
 import type { PositionAsk } from '../futures/position-asked';
 import { openDeskAlert } from './alerts-open';
@@ -12,7 +12,6 @@ import { openDeskAlert } from './alerts-open';
 const PositionAsked = lazyPart(() => import('../futures/position-asked').then((m) => ({ default: m.PositionAsked })));
 
 type Parts = Pick<DeskParts, 'perps' | 'owner' | 'toTicketOn' | 'status' | 'market'>;
-type CancelAsk = Extract<DeskAsk, { kind: 'cancel' }>;
 
 export function DeskAsks({ parts }: { parts: Parts }) {
   useCommandValue('trader', parts.owner);
@@ -49,7 +48,7 @@ export function DeskAsks({ parts }: { parts: Parts }) {
   return (
     <div className="pd-asked" data-lit-keys={review.kind === 'cancel' ? undefined : 'row'}>
       {review.kind === 'cancel' ? (
-        <CancelAsked parts={parts} owner={parts.owner} asked={review} onClose={onClose} />
+        <CancelHere parts={parts} owner={parts.owner} asked={review} onClose={onClose} />
       ) : (
         <Suspense fallback={null}>
           <PositionAsked ask={review} perps={parts.perps} status={parts.status} owner={parts.owner} onClose={onClose} />
@@ -59,27 +58,19 @@ export function DeskAsks({ parts }: { parts: Parts }) {
   );
 }
 
-function CancelAsked({ parts, owner, asked, onClose }: { parts: Parts; owner: string; asked: CancelAsk; onClose: () => void }) {
+function CancelHere({ parts, owner, asked, onClose }: { parts: Parts; owner: string; asked: CancelAsk; onClose: () => void }) {
   const account = useVenueAccount(owner, { positions: true });
   const { run } = useVenueActions(owner);
-  const { data, failure } = account.openOrders;
-  const scope = useMemo(
-    () =>
-      'symbol' in asked ? { kind: 'market' as const, symbol: asked.symbol } : { kind: 'asked' as const, name: asked.name, ids: asked.ids },
-    [asked],
-  );
-  if (!data) return <ReadProblem failure={failure} venueName={parts.status.venue.displayName} />;
   return (
-    <VenueCancelMany
-      orders={data.value}
+    <CancelAsked
+      status={parts.status}
       market={parts.market}
       markets={parts.perps}
-      status={parts.status}
       owner={owner}
       run={run}
-      selected={[]}
-      onDone={account.reload}
-      asked={{ scope, onClose }}
+      account={account}
+      asked={asked}
+      onClose={onClose}
     />
   );
 }
