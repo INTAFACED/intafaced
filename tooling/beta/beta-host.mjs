@@ -1124,7 +1124,14 @@ export async function round(paths = betaPaths(), io = {}) {
     await settle();
     const reaped = reapAnvil(paths);
     if (reaped?.line) log(paths, reaped.line);
-    const launched = await run(paths, 'node', [stackCli, 'start', 'verify', 'launch'], { cwd: paths.checkout, env: buildEnv });
+    const launch = () => run(paths, 'node', [stackCli, 'start', 'verify', 'launch'], { cwd: paths.checkout, env: buildEnv });
+    let launched = await launch();
+    if (launched !== 0) {
+      // All five launches that failed in the week to 22 December came up at the next try: a slow answer or a port let go late, never the version.
+      log(paths, `launch: exited ${launched}; it is tried once more in a minute, before the beta closes or goes back`);
+      await sleep(DOWN_RETRY_MS);
+      launched = await launch();
+    }
     if (launched === 0) fs.writeFileSync(paths.settings, `${settingsLine(paths, paidCeiling)}\n`);
     const check = await checkWith(paths.state, BETA_LINK);
     for (const l of check.lines) log(paths, `check: ${l}`);

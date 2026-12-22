@@ -78,6 +78,7 @@ function fakes(
   let clock = Date.parse('2026-11-23T09:00:00Z');
   let current = head;
   let calls = 0;
+  const launches = [launch].flat();
   const seen = [];
   const look = (step) => {
     const s = fs.existsSync(paths.status) ? readStatus(paths) : null;
@@ -104,7 +105,7 @@ function fakes(
       if (step === 'install' && current === installFails) return 1;
       // Without `--beside` the script refuses to build next to a running stack.
       if (step === 'build') return args.includes('--beside') ? buildExit(current) : 2;
-      return step === 'launch' ? launch : 0;
+      return step === 'launch' ? (launches.length > 1 ? launches.shift() : launches[0]) : 0;
     },
     anvil: () => ({ line: 'anvil: fake', fresh: chainNew }),
     reapAnvil: () => ({ stopped: [], line: null }),
@@ -407,6 +408,25 @@ test('an update cut off halfway still goes back to the last good version when th
 });
 
 // Catches: services restarting under an open page, because the round after a cut-off way back took its half-built files for built.
+// Catches: one slow answer of a crowded box closing the beta, or sending a good version back (all five failed launches of the week to 22 December).
+test('a launch that fails is tried once more: the beta closes, or goes back, only when it fails twice', async () => {
+  for (const [target, launch, want] of [
+    [OLD, [3, 0], { state: 'up', sha: OLD, tries: 2 }],
+    [NEW, [1, 0], { state: 'up', sha: NEW, tries: 2 }],
+    [OLD, 1, { state: 'down', sha: OLD, tries: 2 }],
+  ]) {
+    const paths = home();
+    fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+    fs.writeFileSync(paths.served, JSON.stringify({ good: OLD }));
+    const { io, seen } = fakes(paths, { target, launch });
+    const end = await round(paths, io);
+    const tries = steps(seen).filter((step) => step === 'launch').length;
+    assert.deepEqual({ state: end.state, sha: end.sha, tries }, want);
+    assert.equal(end.refused, undefined, 'a version that came up at the second try is not refused');
+    if (target === OLD) for (const s of seen) assert.equal(s.shown, 'app', `the app stays open at ${s.step}`);
+  }
+});
+
 test('files left half built are built beside the version that serves, and the page closes for the restart', async () => {
   const paths = home();
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
