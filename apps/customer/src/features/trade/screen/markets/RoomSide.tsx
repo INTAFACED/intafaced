@@ -9,7 +9,7 @@ import { coinHref } from '../../../../app/navigation';
 import { assetName, marketsCopy } from './copy';
 import { direction, isHiddenPath, marketName, type Decimal, type MarketData } from './deps';
 import { useDayLines } from './day-lines';
-import { FavoriteStar, PriceAge } from './MarketsList';
+import { FavoriteStar, PriceNote } from './MarketsList';
 import { drawsSpark, MarketSpark } from '../../../../shared/MarketSpark';
 import { Pct } from './parts';
 import { rangeOf, useVenueSpan } from '../../../../data/venue-day';
@@ -111,7 +111,7 @@ function Quote({ entry, favorite, onClose }: { entry: Entry; favorite: (market: 
         <strong className="app-num" dir="ltr">
           {num.marketPrice(market, ticker?.last)}
         </strong>
-        <PriceAge entry={entry} />
+        <PriceNote entry={entry} />
         <Pct value={ticker?.changePct24h} />
         <span className="app-t2">{t('24h')}</span>
         <span className="mk-spacer" />

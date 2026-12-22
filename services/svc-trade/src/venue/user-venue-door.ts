@@ -206,6 +206,12 @@ function perpetualTicker(p: VenuePerpetualPrice): VenueTickerRow {
   };
 }
 
+/** The first market in the list is the one a desk opens on, and it is never left to the venue's own order. */
+function bitcoinFirst(markets: readonly ListedVenueMarket[]): ListedVenueMarket[] {
+  const isLead = (m: ListedVenueMarket) => m.kind === 'perpetual' && m.baseAsset === 'BTC' && !m.listing.delisted;
+  return [...markets.filter(isLead), ...markets.filter((m) => !isLead(m))];
+}
+
 export interface DoorCaller {
   readonly agentAccount?: boolean;
   readonly liveRun?: boolean;
@@ -1403,7 +1409,7 @@ export class UserVenueDoor {
         });
       }
     }
-    return { ...read, value };
+    return { ...read, value: bitcoinFirst(value) };
   }
 
   async marketStates() {

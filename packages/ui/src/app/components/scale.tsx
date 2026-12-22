@@ -564,7 +564,7 @@ export function ScaleChart({
           chart={chart}
           hasOpen={points.some((p) => p.open !== undefined)}
           candles={candles}
-          lit={presentation === 'trace' || kind === 'balance'}
+          lit={presentation === 'trace' || kind !== 'pnl'}
         />
         {selection && <div className="app-scale__caliper" style={selection} />}
         {active && <span className="app-scale__reticle" style={{ left }} />}

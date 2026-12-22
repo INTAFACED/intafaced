@@ -106,6 +106,7 @@ function installVenueWorld(options: { withCandles?: boolean; withPortfolio?: boo
         value: tickers,
       });
     }
+    if (at.includes('facts.dayLines')) return json({ result: { data: { kept: false, lines: {} } } });
     if (at.includes('venue/chart-candles')) {
       if (options.withCandles === false) return new Response('{}', { status: 503 });
       return json({

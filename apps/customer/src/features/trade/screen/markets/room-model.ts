@@ -168,6 +168,7 @@ export function firstChoice(entries: readonly Entry[], facts: ReadonlyMap<string
       return x === y ? byText(a.asset, b.asset) : x > y ? -1 : 1;
     });
   if (held[0]) return lead.get(held[0].asset) ?? null;
+  if (lead.has('BTC')) return lead.get('BTC')!;
   return [...lead.values()].sort((a, b) => (volumeOf(a) === volumeOf(b) ? 0 : volumeOf(a) > volumeOf(b) ? -1 : 1))[0] ?? null;
 }
 

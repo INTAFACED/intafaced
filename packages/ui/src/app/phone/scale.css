@@ -20,7 +20,7 @@
   color: var(--app-text-1);
   isolation: isolate;
 }
-.app-scale[data-kind='balance'] .app-foil {
+.app-scale:is([data-kind='balance'], [data-kind='market']) .app-foil {
   color: var(--app-trace);
 }
 .app-foil:focus-visible {

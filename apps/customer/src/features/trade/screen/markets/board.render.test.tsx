@@ -114,13 +114,13 @@ it('replaces a market that closes, and stays on the replacement when it opens ag
   expectTrade('ETH');
 });
 
-it('offers no Trade button until the most traded spot market’s day is read, then opens on a market with a day to draw', () => {
+it('offers no Trade button until the first spot market’s day is read, then opens on a market with a day to draw', () => {
   reads.spot = { status: 'loading' };
-  draw(spot('PURR', '900'), perp('BTC', '500'));
+  draw(spot('PURR', '900'), perp('SOL', '500'));
   expect(host.querySelector('[data-testid="mkt-hero"]')).toBeNull();
   reads.spot = { status: 'ready', asOf: 1, data: {} };
-  draw(spot('PURR', '900'), perp('BTC', '500'));
-  expectTrade('BTC');
+  draw(spot('PURR', '900'), perp('SOL', '500'));
+  expectTrade('SOL');
 });
 
 it('keeps a lit chip for its market when four other coins trade more', () => {

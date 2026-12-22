@@ -73,6 +73,12 @@ export function interestText(market: MarketData, perp: PerpFacts | undefined): s
 export const baseName = (entry: Entry) => (entry.readsLikeAnother ? entry.market.base : marketName(entry.market.base));
 export const displayName = (entry: Entry) => `${baseName(entry)}${entry.perp ? '-PERP' : `/${entry.market.quote}`}`;
 
+/** Bitcoin is the first market a person meets, wherever nobody chose another order. */
+export function bitcoinFirst(entries: readonly Entry[]): Entry[] {
+  const lead = (entry: Entry) => Number(entry.market.base === 'BTC' && entry.market.orderable);
+  return [...entries].sort((a, b) => lead(b) - lead(a));
+}
+
 export function byVolume(entries: readonly Entry[]): Entry[] {
   const sorted = [...entries].sort((a, b) => byDecimal(a.ticker?.quoteVolume24h, b.ticker?.quoteVolume24h, 'desc'));
   const key = (entry: Entry) => `${entry.market.base}|${isPerp(entry)}`;
@@ -166,7 +172,7 @@ export function visibleEntries(
     return rows.sort((a, b) => byDecimal(a.ticker?.changePct24h, b.ticker?.changePct24h, 'asc') || original(a, b));
   if (state.chip === 'new') return rows.sort((a, b) => listedMs(b) - listedMs(a) || original(a, b));
   if (state.tab === 'favorites') return rows;
-  return rows.sort((a, b) => byDecimal(a.ticker?.quoteVolume24h, b.ticker?.quoteVolume24h, 'desc') || original(a, b));
+  return bitcoinFirst(rows.sort((a, b) => byDecimal(a.ticker?.quoteVolume24h, b.ticker?.quoteVolume24h, 'desc') || original(a, b)));
 }
 
 type CardId = 'popular' | 'new' | 'gainers';
