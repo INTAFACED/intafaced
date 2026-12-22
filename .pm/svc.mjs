@@ -37,12 +37,6 @@ function vitest(svc, args) {
   };
 }
 const man = JSON.parse(readFileSync(join(PM, 'new', 'manifest.json'), 'utf8'));
-const OLD = {
-  'svc-ops': [],
-  'svc-identity': ['src/auth/action', 'src/controls', 'src/staff', 'src/action-approval'],
-  'svc-edge': ['control-plane', 'matching-proxy'],
-  'svc-support': [],
-};
 function plant(list) {
   const before = new Map();
   for (const m of list) {
@@ -63,13 +57,6 @@ for (const svc of job.svcs ?? []) {
   const news = man.filter((n) => n.svc === svc);
   const files = news.map((n) => relative(join('services', svc), n.f));
   const r = (results[svc] = { one: {} });
-  if (false) {
-    const undo = plant(mine.filter((m) => m.r === 2));
-    r.old = vitest(svc, ['run', ...OLD[svc], '--exclude', '**/wire-replay.test.ts', '--exclude', '**/node_modules/**']);
-    undo();
-    if (r.old.failed.length) r.oldClean = vitest(svc, ['run', ...r.old.failed.map((f) => f.file)]);
-    save();
-  }
   for (const n of news) copyFileSync(join(PM, 'new', n.n), n.f);
   r.clean = vitest(svc, ['run', ...files]);
   console.log('PMCLEAN ' + svc + ' ' + JSON.stringify(r.clean).slice(0, 8000));
