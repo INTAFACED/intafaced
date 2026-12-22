@@ -8,7 +8,7 @@ import type { FlattenHoldHandle } from './VenueFlatten';
 import type { DeskKeys } from './desk-parts';
 import { useMarketSides } from './ticket-draft';
 
-export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => void, ordersWait = false) {
+export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => void, owner: string | null, ordersWait = false) {
   const [sideOn, setSideOn] = useMarketSides();
   const side = sideOn(market.symbol);
   const setSide = (next: 'buy' | 'sell') => setSideOn(market.symbol, next);
@@ -48,6 +48,15 @@ export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => v
     return true;
   };
   const flattenHold = useRef<FlattenHoldHandle | null>(null);
+  const forOwner =
+    (act: (symbol: string) => void) =>
+    (only = market.symbol) => {
+      if (owner) return act(only);
+      if (ordersWait) return sayTicketWaits();
+      needTicket();
+      holdTicket();
+      ticketHandle.current?.sayMissing?.();
+    };
   const keys: DeskKeys = {
     trade: (s, type, on) => {
       if (ordersWait) return sayTicketWaits();
@@ -68,10 +77,16 @@ export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => v
       holdTicket();
       ticketHandle.current?.focusSize();
     },
-    holdFlatten: (only) => flattenHold.current?.start(only ?? market.symbol),
+    sizeKey: (at) => {
+      if (ordersWait) return sayTicketWaits();
+      needTicket();
+      holdTicket();
+      ticketHandle.current?.sizeKey(at);
+    },
+    holdFlatten: forOwner((symbol) => flattenHold.current?.start(symbol)),
     letGoFlatten: () => flattenHold.current?.stop(),
-    closePosition: (only) => void askDesk({ kind: 'close', symbol: only ?? market.symbol, percent: 100 }),
-    cancelOrders: (only) => void askDesk({ kind: 'cancel', symbol: only ?? market.symbol }),
+    closePosition: forOwner((symbol) => void askDesk({ kind: 'close', symbol, percent: 100 })),
+    cancelOrders: forOwner((symbol) => void askDesk({ kind: 'cancel', symbol })),
   };
   const toTicketOn =
     (shown: VenueMarket) =>
@@ -84,11 +99,18 @@ export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => v
       holdTicket();
       return true;
     };
+  const reviewTicket = () => {
+    if (ordersWait) return sayTicketWaits();
+    needTicket();
+    if (ticketHandle.current) ticketHandle.current.review?.();
+    else pendingTicket.current = { symbol: market.symbol, run: (h) => h.review?.() };
+    holdTicket();
+  };
   const toTicketField = () => {
     if (ordersWait) return sayTicketWaits();
     needTicket();
     holdTicket();
     ticketRef.current?.querySelector<HTMLElement>('input:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true });
   };
-  return { side, setSide, ticketRef, openTicket, takeTicket, flattenHold, keys, toTicketOn, toTicketField, waitsWhy };
+  return { side, setSide, ticketRef, openTicket, takeTicket, flattenHold, keys, toTicketOn, reviewTicket, toTicketField, waitsWhy };
 }

@@ -1,9 +1,12 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Button, Field, Radio } from '@intafaced/ui/lit';
+import { useAppProduct } from '@intafaced/ui/product';
+import { useReveal } from '../../../../shared/reveal';
 import { leverageFieldId } from './leverage-field';
 import { draftId, keys, leverageBpsOf, leverageTimes, type VenueMarginMode, type VenueMarket } from '../../venue-api';
 import { OutcomeLine, VENUE_POLL_MS, keepsDraft, useVenueApi, type ActionResult, type RunAction } from '../../venue/VenueKit';
 import { useVenueRead } from '../../venue/shared-read';
+import { amountAtStep } from '../../venue/own-step';
 import { venueCopy } from '../../venue/venue-copy';
 import { useLeverageReview, type LeverageAsk } from './leverage-review';
 import { futuresVenueCopy } from './venue-copy';
@@ -34,6 +37,15 @@ export function leverageDraftOf(market: VenueMarket, set: SetLeverage | null, re
   const unsignedSetting: UnsignedLeverage | null =
     touched && withinCap && typedBps !== null && read && (set === null || unsigned) ? { leverageBps: typedBps, marginMode: mode } : null;
   return { mode, times, typedBps, cap, withinCap, unsigned, unsignedSetting };
+}
+
+function BroughtIntoView({ news, children }: { news: string; children: ReactNode }) {
+  const reveal = useReveal<HTMLDivElement>(news, { onMount: true });
+  return (
+    <div ref={reveal} className="lt-stack-tight" data-testid="venue-leverage-answer">
+      {children}
+    </div>
+  );
 }
 
 export function MarginStep({
@@ -70,6 +82,9 @@ export function MarginStep({
   const actionDraft = useRef(draftId());
 
   const review = useLeverageReview({ owner, symbol: market.symbol, mayHold: held, sign });
+  const desktop = useAppProduct() === 'desktop';
+  const refused = problem ?? review.problem;
+  const news = refused ?? result?.kind ?? null;
 
   function press() {
     setProblem(null);
@@ -92,6 +107,17 @@ export function MarginStep({
     if (!keepsDraft(answer)) actionDraft.current = draftId();
     current.reload();
   }
+
+  const answer = (
+    <>
+      {refused ? (
+        <p className="lt-callout lt-callout-bad" role="alert">
+          {refused}
+        </p>
+      ) : null}
+      <OutcomeLine result={result} owner={owner} onSession={press} />
+    </>
+  );
 
   return (
     <div className="lt-stack-tight" role="group" aria-label={t('Margin step')} data-testid="venue-margin" data-lit-part="leverage-step">
@@ -137,31 +163,26 @@ export function MarginStep({
           : t('Leverage cap', { times: String(leverageTimes(cap)), symbol: market.symbol })}
       </p>
       {withinCap && typedBps !== null ? (
-        <MarginDifference owner={owner} symbol={market.symbol} leverageBps={typedBps} mode={mode} held={held} />
+        <MarginDifference owner={owner} market={market} leverageBps={typedBps} mode={mode} held={held} />
       ) : null}
       <Button tone="secondary" disabled={disabled || review.busy} onClick={press}>
         {t('Sign leverage')}
       </Button>
       {review.sheet}
-      {(problem ?? review.problem) ? (
-        <p className="lt-callout lt-callout-bad" role="alert">
-          {problem ?? review.problem}
-        </p>
-      ) : null}
-      <OutcomeLine result={result} owner={owner} />
+      {desktop && news !== null ? <BroughtIntoView news={news}>{answer}</BroughtIntoView> : answer}
     </div>
   );
 }
 
 function MarginDifference({
   owner,
-  symbol,
+  market: { symbol, quoteAsset },
   leverageBps,
   mode,
   held,
 }: {
   owner: string;
-  symbol: string;
+  market: Pick<VenueMarket, 'symbol' | 'quoteAsset'>;
   leverageBps: number;
   mode: VenueMarginMode;
   held: boolean;
@@ -170,7 +191,7 @@ function MarginDifference({
   const venue = useVenueApi();
   const read = useVenueRead(
     (signal) => venue.leverageChange(owner, { symbol, leverageBps, marginMode: mode }, signal),
-    `levchg:${owner}:${symbol}:${mode}:${leverageBps}`,
+    held ? `levchg:${owner}:${symbol}:${mode}:${leverageBps}` : null,
     VENUE_POLL_MS,
   );
   if (read.failure)
@@ -187,19 +208,19 @@ function MarginDifference({
       <dl>
         <dt>{t('Leverage margin now')}</dt>
         <dd className="lt-num" data-line="margin-now">
-          {change.marginNow}
+          {amountAtStep(change.marginNow, quoteAsset)}
         </dd>
         <dt>{t('Leverage margin after', { times: String(leverageTimes(change.leverageBps)) })}</dt>
         <dd className="lt-num" data-line="margin-after">
-          {change.marginAfter}
+          {amountAtStep(change.marginAfter, quoteAsset)}
         </dd>
       </dl>
       <p data-line="difference" data-difference={diff}>
         {/^0(\.0*)?$/.test(diff)
           ? t('Leverage margin same')
           : diff.startsWith('-')
-            ? t('Leverage margin released', { amount: diff.slice(1) })
-            : t('Leverage margin posted', { amount: diff })}
+            ? t('Leverage margin released', { amount: amountAtStep(diff.slice(1), quoteAsset) })
+            : t('Leverage margin posted', { amount: amountAtStep(diff, quoteAsset) })}
       </p>
     </div>
   );

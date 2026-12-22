@@ -365,8 +365,8 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     await act(async () => confirmButton().click());
     await pass(10);
   };
-  beforeEach(async () => {
-    root = createRoot(host);
+  const row = () => host.querySelector<HTMLElement>('tr[data-symbol="ETH-PERP"]')!;
+  const show = () =>
     act(() =>
       root!.render(
         <TestVenueProvider
@@ -393,11 +393,46 @@ describe('what Confirm close sends is the position the venue holds then', () => 
         </TestVenueProvider>,
       ),
     );
-    const row = host.querySelector<HTMLElement>('tr[data-symbol="ETH-PERP"]')!;
-    await closeShare(row, '40');
-    await act(async () => closeButton(row, 'Close 40%').click());
+  beforeEach(async () => {
+    root = createRoot(host);
+    show();
+    await closeShare(row(), '40');
+    await act(async () => closeButton(row(), 'Close 40%').click());
     await pass(10);
     expect(size()).toBe('0.021');
+  });
+
+  // Catches: a part close under the venue's smallest order signed and then refused, with no word of what does work; the minimum is a figure no type checks.
+  it('a part under the smallest order is said before it is signed, and all of it closes instead', async () => {
+    mockState.markets = [BTC, { ...ETH, minOrderNotional: '80' }];
+    act(() => root!.unmount());
+    root = createRoot(host);
+    show();
+    await closeShare(row(), '40');
+    await act(async () => closeButton(row(), 'Close 40%').click());
+    await pass(10);
+    expect(words('venue-close-too-small')).toContain('under this venue’s smallest order of 80 USDC');
+    expect(confirmButton()).toBeUndefined();
+    const all = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Close all of it')!;
+    await act(async () => all.click());
+    await pass(10);
+    expect(words('venue-close-too-small')).toBeNull();
+    await press();
+    expect(run.mock.calls.map(([intent]) => intent.amount)).toEqual(['0.053']);
+  });
+
+  // Catches: a Close key left off for good by an answer that never came, or a second close under a new name that can sell twice.
+  it('after a close with no answer, closing again sends that same order and never another', async () => {
+    run.mockResolvedValueOnce({ kind: 'unknown', clientOrderId: 'c-1', nonce: '1' });
+    await press();
+    await act(async () => closeButton(row(), 'Close 40%').click());
+    await pass(10);
+    expect(words('venue-close-same-again')).toContain('never a second one');
+    await press();
+    expect(run).toHaveBeenCalledTimes(2);
+    const [first, second] = run.mock.calls;
+    expect(second![0]).toEqual(first![0]);
+    expect(second![1]).toEqual({ resendLostWithSameSignature: true });
   });
 
   // Catches: 40% of a size the position no longer has, sent because the row had not been read again.

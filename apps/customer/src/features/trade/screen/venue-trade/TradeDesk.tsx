@@ -119,6 +119,7 @@ function OwnedDesk({
         <DeskConversions read={history} rows={conversions} />
         <DeskWaiting rows={conversions} open={open} pairs={pairs} cancel={cancel} />
       </PaneRow>
+      {cancel.review}
     </>
   );
 }
@@ -412,10 +413,11 @@ function DeskWaiting({
                     {live === null ? t('Waits for {price}', said) : t('Waits for now', { ...said, now: num.price(live) })}
                   </td>
                   <td>
-                    {cancel.can(c.market, c.venueClientOrderId) ? (
+                    {cancel.can(c.venueClientOrderId) ? (
                       <CancelKey
                         cancel={cancel}
                         order={{ symbol: c.market, side: c.side, venueClientOrderId: c.venueClientOrderId }}
+                        row={order}
                         label={t('Cancel')}
                       />
                     ) : null}

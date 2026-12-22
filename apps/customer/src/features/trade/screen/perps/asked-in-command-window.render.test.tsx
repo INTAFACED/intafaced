@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { askDesk, type DeskAsk } from '../../../../shared/desk-ask';
+import { askDesk, deskAskWaiting, takeDeskAsk, type DeskAsk } from '../../../../shared/desk-ask';
 import { savePreferences } from '../../../../shared/preferences';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { TestSessionProvider } from '../../../session';
@@ -139,11 +139,11 @@ function Keys({ parts, bound }: { parts: DeskParts; bound: DeskKeyBindings | und
   useTradingKeys(parts.keys, bound);
   return null;
 }
-function desk(bound?: DeskKeyBindings) {
+function desk(bound?: DeskKeyBindings, owner: string | null = OWNER) {
   act(() =>
     root.render(
       <TestVenueProvider
-        owner={OWNER}
+        owner={owner}
         wallet={{ sign }}
         risk
         resource
@@ -165,7 +165,7 @@ function desk(bound?: DeskKeyBindings) {
           return held(null);
         }}
       >
-        <TestSessionProvider value={{ api: {}, userId: null }}>
+        <TestSessionProvider value={{ api: {}, userId: owner === null ? 'u1' : null }}>
           <AlertForm />
           <VenueFuturesDesk
             mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
@@ -183,6 +183,34 @@ function desk(bound?: DeskKeyBindings) {
     ),
   );
 }
+
+// Catches: a price or size typed after ⌘K filled the ticket put back to what was asked once the wallet connects, or its review opened twice.
+it('fills the ticket once from an order asked for before the wallet connects, and a close waits for it', () => {
+  const filled = vi.fn();
+  const reviewTicket = vi.fn();
+  const parts = (owner: string | null) =>
+    ({ owner, perps: [BTC], market: BTC, status: STATUS, toTicketOn: () => filled, reviewTicket }) as Partial<DeskParts> as DeskParts;
+  const show = (owner: string | null) =>
+    act(() =>
+      root.render(
+        <TestVenueProvider owner={owner} api={api} actions={{ run, resend: vi.fn() }} read={() => held(null)}>
+          <DeskAsks parts={parts(owner)} />
+        </TestVenueProvider>,
+      ),
+    );
+  show(null);
+  act(() => void askDesk({ kind: 'order', symbol: 'BTC-PERP', side: 'buy', size: '0.1', price: '58000' }));
+  expect(filled).toHaveBeenCalledTimes(1);
+  expect(reviewTicket).not.toHaveBeenCalled();
+  show(OWNER);
+  show(OWNER);
+  expect(filled).toHaveBeenCalledTimes(1);
+  expect(reviewTicket).toHaveBeenCalledTimes(1);
+  show(null);
+  act(() => void askDesk(CLOSE));
+  expect(deskAskWaiting()).toEqual(CLOSE);
+  act(() => void takeDeskAsk());
+});
 
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 async function ask(asked: DeskAsk) {
@@ -239,6 +267,27 @@ describe('what ⌘K hands to the desk opens the desk’s own review, filled in',
     expect(preview.mock.calls.at(-1)![1]).toMatchObject({ side: 'buy', type: 'limit', amount: '0.1', price: '58000', reduceOnly: false });
     expect(open('venue-review')!.querySelector('[data-line="stop_loss"]')).toBeNull();
     expect(ticketField('Stop loss (optional)').value).toBe('');
+  });
+
+  // Catches: an order asked for before the wallet connects that never opens its review, or opens it without the price typed since; the hand-over runs through three parts that each pass alone.
+  it.each<[string, DeskAsk, object]>([
+    ['coins', { kind: 'order', symbol: 'BTC-PERP', side: 'buy', size: '0.1', price: '58000' }, { amount: '0.1' }],
+    ['dollars', { kind: 'order', symbol: 'BTC-PERP', side: 'buy', value: '5900', price: '58000' }, { amount: '0.1' }],
+  ])('an order in %s asked for before the wallet connects opens one review, with the price typed since', async (_name, asked, size) => {
+    desk(undefined, null);
+    await ask(asked);
+    expect(open('venue-review')).toBeNull();
+    const price = document.querySelector<HTMLInputElement>('[data-testid="venue-ticket-preview"] input[aria-label="Price"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(price, '59000');
+      price.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    desk();
+    await pass(10);
+    expect(open('venue-review')).not.toBeNull();
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'buy', type: 'limit', price: '59000', ...size });
+    expect(sent()).toEqual(NOTHING);
   });
 
   // Catches: half of a position worked out by the search box from an old reading instead of by the close review.
