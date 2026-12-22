@@ -75,41 +75,88 @@
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
-<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Venue account</h1>
-<p class="lt-description">Connect your own wallet to your account, so the venue account it owns can be funded and traded from it.</p>
-</div>
-<div class="lt-room-action">
-<a href="/wallet">Wallet</a>
+<div class="wl-flow" data-route="wallet">
+<div class="ws" data-side="true" aria-label="Venue account" data-testid="venue-desk">
+<div class="ws-main">
+<section class="ws-pane" data-testid="venue-desk-head" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h1 class="app-title" id="_r_2_">Venue account</h1>
+<span class="ws-sub">Connect your own wallet to your account, so the venue account it owns can be funded and traded from it.</span>
+<div class="ws-tools">
+<a class="wl-link" href="/wallet">Wallet</a>
 </div>
 </header>
-<div class="lt-body">
-<ol class="lt-stepper" aria-label="Step 1 of 3">
-<li data-step="current" aria-current="step">Connect</li>
-<li data-step="todo">Sign</li>
-<li data-step="todo">Connected</li>
+<div class="ws-body">
+<ol class="wl-steps" aria-label="Steps">
+<li data-step="now" aria-current="step">
+<span class="wl-step-mark" aria-hidden="true">1</span>
+<span>Connect</span>
+<span class="app-sr">this step</span>
+</li>
+<li data-step="next">
+<span class="wl-step-mark" aria-hidden="true">2</span>
+<span>Sign</span>
+</li>
+<li data-step="next">
+<span class="wl-step-mark" aria-hidden="true">3</span>
+<span>Connected</span>
+</li>
 </ol>
-<div class="lt-grid lt-grid-flow">
-<div class="lt-col-main">
-<section class="lt-region" data-region="step" aria-label="This step">
+</div>
+</section>
+<section class="ws-pane" data-testid="venue-desk-connection">
+<div class="ws-body">
 <section data-panel="venue-connection">
 <p>First connect the wallet in this browser.</p>
 <p>No wallet found in this browser.</p>
 </section>
-</section>
-</div>
-<div class="lt-col-side">
-<section class="lt-region" data-region="summary" aria-label="Summary">
-<div>
-<h2>What connecting does</h2>
-<p>Your account records this wallet’s address and when the connection ends. Nothing else is kept.</p>
-<p>When it ends, sign again in the wallet to keep using it.</p>
 </div>
 </section>
+<section class="ws-pane" data-testid="venue-desk-does" data-flush="true" aria-labelledby="_r_3_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_3_">What it lets you do</h2>
+</header>
+<div class="ws-body">
+<table class="wl-table wl-table--side wl-table--checks">
+<thead>
+<tr>
+<th scope="col">Action</th>
+<th scope="col">How it works</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Deposit USDC</th>
+<td>Your wallet sends USDC to the venue’s deposit address. You sign it; INTAFACED moves nothing.</td>
+</tr>
+<tr>
+<th scope="row">Withdraw USDC</th>
+<td>Out of the venue account to this wallet, after you confirm it’s you. Another address needs your identity verified first.</td>
+</tr>
+<tr>
+<th scope="row">On its way</th>
+<td>The deposits the venue has seen from this wallet, until it credits them.</td>
+</tr>
+<tr>
+<th scope="row">Profit lock</th>
+<td>A weekly profit target. When the week’s profit reaches it, a share is offered back to your own cold wallet, ready to sign.</td>
+</tr>
+</tbody>
+</table>
 </div>
+</section>
 </div>
+<aside class="ws-side" aria-label="What connecting does">
+<section class="ws-pane" data-testid="venue-desk-summary" aria-labelledby="_r_4_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_4_">What connecting does</h2>
+</header>
+<div class="ws-body">
+<p class="wl-note">Your account records this wallet’s address and when the connection ends. Nothing else is kept.</p>
+<p class="wl-note">When it ends, sign again in the wallet to keep using it.</p>
+</div>
+</section>
+</aside>
 </div>
 </div>
 </div>
@@ -140,10 +187,49 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_5_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 42 -->
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 9 -->
+<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
+<header class="lt-title-row">
+<div>
+<h1 class="lt-title">Venue account</h1>
+<p class="lt-description">Connect your own wallet to your account, so the venue account it owns can be funded and traded from it.</p>
+<!-- as on the desktop: 1 -->
+<div class="lt-room-action">
+<a href="/wallet">Wallet</a>
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 15 -->
+<div class="lt-body">
+<ol class="lt-stepper" aria-label="Step 1 of 3">
+<li data-step="current" aria-current="step">Connect</li>
+<li data-step="todo">Sign</li>
+<li data-step="todo">Connected</li>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 4 -->
+<div class="lt-grid lt-grid-flow">
+<div class="lt-col-main">
+<section class="lt-region" data-region="step" aria-label="This step">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 31 -->
+<!-- as on the desktop: 1 -->
+<div class="lt-col-side">
+<section class="lt-region" data-region="summary" aria-label="Summary">
+<div>
+<h2>What connecting does</h2>
+<p>Your account records this wallet’s address and when the connection ends. Nothing else is kept.</p>
+<p>When it ends, sign again in the wallet to keep using it.</p>
+</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 8 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 4 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

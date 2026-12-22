@@ -77,142 +77,347 @@
 <div class="app-room">
 <div data-system="app" class="app-shell app-scope">
 <div class="app-wallet" data-route="wallet" data-wallet-source="none">
-<div class="app-grid">
-<div class="app-c12 app-pagehead">
-<h1 class="app-title">Your wallet</h1>
-<span class="app-label app-t2">Only you sign. We never hold your keys.</span>
+<div class="ws" data-side="true" aria-label="Your wallet" data-testid="wallet-desk">
+<div class="ws-main">
+<section class="ws-pane" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h1 class="app-title" id="_r_2_">Your wallet</h1>
+<span class="ws-sub">Only you sign. We never hold your keys.</span>
+</header>
+<div class="ws-body">
+<dl class="ws-stats" data-lead="true" aria-label="Your wallet">
+<div>
+<dt>Wallet value</dt>
+<dd class="app-num">
+<span class="wl-quiet">No wallet yet</span>
+</dd>
+<dd class="ws-sub">Make one or connect yours</dd>
 </div>
-<div class="app-c12">
-<div class="app-walletchoice">
-<section class="app-panel" aria-label="Your wallet">
-<div class="app-note app-note--center">
-<span class="app-note__disc" aria-hidden="true">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
+<div>
+<dt>USDC</dt>
+<dd class="app-num">—</dd>
+<dd class="ws-sub">Trading and payments</dd>
+</div>
+<div>
+<dt>ETH</dt>
+<dd class="app-num">—</dd>
+<dd class="ws-sub">Pays network fees</dd>
+</div>
+</dl>
+</div>
+</section>
+<div class="ws-row" style="--ws-cols: minmax(0, 1fr);">
+<section class="ws-pane" data-testid="wallet-desk-choose" data-flush="true" aria-labelledby="_r_3_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_3_">Two ways to hold it</h2>
+</header>
+<div class="ws-body">
+<table class="wl-table wl-table--compare">
+<caption class="app-sr">Two ways to hold it</caption>
+<thead>
+<tr>
+<td>
+</td>
+<th scope="col">
+<span class="wl-asset">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8.5 11a3.5 3.5 0 1 1 7 0c0 3.2-.6 5.8-2 8.5M12 11v2.5c0 2.4-.7 4.6-2 6.5M5.5 9.5A6.7 6.7 0 0 1 18.4 9M5 13.5c.2 2.4-.3 4.3-1.2 6">
 </path>
 </svg>
+<b>A passkey wallet made here</b>
 </span>
-<span class="app-head">Your wallet</span>
-<p>Your money stays in a wallet only you control. We never hold it.</p>
-<div class="app-note__keys">
-<div class="app-tags">
-<span class="app-tag">No seed phrase to lose</span>
-<span class="app-tag">Kept by Demo passkey provider</span>
-</div>
+</th>
+<th scope="col">
+<span class="wl-asset">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M9 3.5v4M15 3.5v4M6.5 7.5h11v3a5.5 5.5 0 0 1-11 0zM12 16v4.5">
+</path>
+</svg>
+<b>A wallet you already use</b>
+</span>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Who keeps the key</th>
+<td>Demo passkey provider. Only your passkey unlocks it.</td>
+<td>You, in that wallet</td>
+</tr>
+<tr>
+<th scope="row">Seed phrase</th>
+<td>No seed phrase to lose</td>
+<td>Kept by you, in that wallet</td>
+</tr>
+<tr>
+<th scope="row">You sign with</th>
+<td>Your passkey on this device</td>
+<td>That wallet’s own prompt</td>
+</tr>
+<tr>
+<th scope="row">Backup</th>
+<td>A recovery passkey, or your key shown once</td>
+<td>That wallet’s own backup</td>
+</tr>
+<tr>
+<th scope="row">What INTAFACED keeps</th>
+<td>The address, never the key</td>
+<td>The address, never the key</td>
+</tr>
+</tbody>
+<tfoot>
+<tr>
+<td>
+</td>
+<td>
 <button type="button" class="app-key app-key--lime">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
 </path>
 </svg>Create with a passkey</button>
-<button type="button" class="app-door">Connect the one I use<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
+</td>
+<td>
+<button type="button" class="app-key app-key--grey">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M9 3.5v4M15 3.5v4M6.5 7.5h11v3a5.5 5.5 0 0 1-11 0zM12 16v4.5">
 </path>
-</svg>
-</button>
-</div>
+</svg>Connect the one I use</button>
+</td>
+</tr>
+</tfoot>
+</table>
 </div>
 </section>
 </div>
-</div>
-<div class="app-c8">
-<section class="app-ledger-list" aria-label="In your wallet">
-<div class="app-panel__head">
-<h2 class="app-head">In your wallet</h2>
-</div>
-<div class="app-preview">
-<div class="app-preview__ghost" aria-hidden="true">
-<ul class="app-rows">
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
+<div class="ws-stack">
+<section class="ws-pane" data-fill="true" data-flush="true" aria-labelledby="_r_4_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_4_">In your wallet</h2>
+</header>
+<div class="ws-body">
+<table class="wl-table">
+<caption class="app-sr">In your wallet</caption>
+<thead>
+<tr>
+<th scope="col">Asset</th>
+<th scope="col">Used for</th>
+<th scope="col" data-end="">Amount</th>
+<th scope="col" data-end="">Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">
+<span class="wl-asset">
 <span class="app-coin" data-asset="USDC" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/usdc.svg">
 </span>
+<b>USDC</b>
 </span>
-<span class="app-row__main">
-<span class="app-row__name">USDC</span>
-<span class="app-row__sub">Trading and payments</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num">0.00</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
+</th>
+<td>Trading and payments</td>
+<td data-end="">
+<span class="wl-quiet">No wallet yet</span>
+</td>
+<td data-end="">
+<span class="wl-quiet">—</span>
+</td>
+</tr>
+<tr>
+<th scope="row">
+<span class="wl-asset">
 <span class="app-coin" data-asset="ETH" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
 </span>
+<b>ETH</b>
 </span>
-<span class="app-row__main">
-<span class="app-row__name">ETH</span>
-<span class="app-row__sub">Pays network fees</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num">0</span>
-</span>
-</div>
-</li>
-</ul>
-</div>
-<div class="app-preview__over">
-<p>Chain balances appear once your wallet is ready.</p>
-</div>
+</th>
+<td>Pays network fees</td>
+<td data-end="">
+<span class="wl-quiet">No wallet yet</span>
+</td>
+<td data-end="">
+<span class="wl-quiet">—</span>
+</td>
+</tr>
+</tbody>
+</table>
+<p class="wl-note wl-pad">Chain balances appear once your wallet is ready.</p>
 </div>
 </section>
 </div>
-<div class="app-c4">
-<section class="app-ledger-list" aria-label="How it is kept">
-<div class="app-panel__head">
-<h2 class="app-head">How it is kept</h2>
 </div>
-<ul class="app-rows" aria-label="How it is kept">
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
+<aside class="ws-side" aria-label="Receive, protection and spending">
+<section class="ws-pane" data-flush="true" aria-labelledby="_r_5_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_5_">How it is kept</h2>
+</header>
+<div class="ws-body">
+<table class="wl-table wl-table--side">
+<caption class="app-sr">How it is kept</caption>
+<tbody>
+<tr>
+<th scope="row">
+<span class="wl-asset">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
 </path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Passkey</span>
-<span class="app-row__sub">Only this device signs.</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
+</svg>Passkey</span>
+</th>
+<td>Only this device signs.</td>
+</tr>
+<tr>
+<th scope="row">
+<span class="wl-asset">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5">
 </path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Freeze everything</span>
-<span class="app-row__sub">Ends all sessions and agents.</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
+</svg>Freeze everything</span>
+</th>
+<td>Ends all sessions and agents.</td>
+</tr>
+<tr>
+<th scope="row">
+<span class="wl-asset">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
 </path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Backup</span>
-<span class="app-row__sub">Prompted after your first trade.</span>
-</span>
+</svg>Backup</span>
+</th>
+<td>Prompted after your first trade.</td>
+</tr>
+</tbody>
+</table>
 </div>
+</section>
+<section class="ws-pane" aria-labelledby="_r_6_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_6_">Wallet rooms<small>13</small>
+</h2>
+</header>
+<div class="ws-body">
+<ul class="wl-lines">
+<li>
+<a class="wl-line" href="/wallet/activity">
+<span>Activity</span>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</li>
+<li>
+<a class="wl-line" href="/wallet/send">
+<span>Send</span>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</li>
+<li>
+<a class="wl-line" href="/wallet/receive">
+<span>Receive</span>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</li>
+<li>
+<a class="wl-line" href="/wallet/scan">
+<span>Scan</span>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</li>
+<li>
+<a class="wl-line" href="/wallet/claim-links">
+<span>Claim links</span>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</li>
+<li>
+<a class="wl-line" href="/wallet/address-book">
+<span>Address book</span>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</li>
+<li>
+<a class="wl-line" href="/wallet/approvals">
+<span>Approvals</span>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</li>
+<li>
+<a class="wl-line" href="/wallet/session-keys">
+<span>Session keys</span>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</li>
+<li>
+<a class="wl-line" href="/wallet/accounts">
+<span>Accounts</span>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</li>
+<li>
+<a class="wl-line" href="/wallet/safety">
+<span>Safety</span>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</li>
+<li>
+<a class="wl-line" href="/wallet/track">
+<span>Track an address</span>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</li>
+<li>
+<a class="wl-line" href="/wallet/venue">
+<span>Venue account</span>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</li>
+<li>
+<a class="wl-line" href="/wallet/embedded">
+<span>My wallet</span>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
 </li>
 </ul>
-</section>
 </div>
+</section>
+</aside>
 </div>
 </div>
 </div>
@@ -244,12 +449,151 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_7_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 6 -->
-<!-- not on the phone: 4 -->
-<!-- as on the desktop: 136 -->
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 54 -->
+<div class="app-grid">
+<div class="app-c12">
+<div class="app-walletchoice">
+<section class="app-panel" aria-label="Your wallet">
+<div class="app-note app-note--center">
+<span class="app-note__disc" aria-hidden="true">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 35 -->
+<span class="app-head">Your wallet</span>
+<p>Your money stays in a wallet only you control. We never hold it.</p>
+<div class="app-note__keys">
+<div class="app-tags">
+<span class="app-tag">No seed phrase to lose</span>
+<span class="app-tag">Kept by Demo passkey provider</span>
+</div>
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 5 -->
+<button type="button" class="app-door">Connect the one I use<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 5 -->
+</svg>
+</button>
+<!-- as on the desktop: 1 -->
+</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 20 -->
+</div>
+<div class="app-c8">
+<section class="app-ledger-list" aria-label="In your wallet">
+<div class="app-panel__head">
+<h2 class="app-head">In your wallet</h2>
+</div>
+<div class="app-preview">
+<div class="app-preview__ghost" aria-hidden="true">
+<ul class="app-rows">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 12 -->
+<span class="app-row__main">
+<span class="app-row__name">USDC</span>
+<span class="app-row__sub">Trading and payments</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">0.00</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 12 -->
+<span class="app-row__main">
+<span class="app-row__name">ETH</span>
+<span class="app-row__sub">Pays network fees</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">0</span>
+</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+</li>
+</ul>
+<!-- as on the desktop: 1 -->
+<div class="app-preview__over">
+<p>Chain balances appear once your wallet is ready.</p>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 41 -->
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 97 -->
+</div>
+<div class="app-c4">
+<section class="app-ledger-list" aria-label="How it is kept">
+<div class="app-panel__head">
+<h2 class="app-head">How it is kept</h2>
+</div>
+<ul class="app-rows" aria-label="How it is kept">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Passkey</span>
+<span class="app-row__sub">Only this device signs.</span>
+</span>
+</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Freeze everything</span>
+<span class="app-row__sub">Ends all sessions and agents.</span>
+</span>
+</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Backup</span>
+<span class="app-row__sub">Prompted after your first trade.</span>
+</span>
+</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 4 -->
+</div>
+<!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

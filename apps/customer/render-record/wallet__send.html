@@ -75,36 +75,37 @@
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
-<div class="desk-room" lang="en" data-route="wallet">
-<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Wallet</h1>
-</div>
+<div class="wl-flow" lang="en" data-route="wallet">
+<div class="ws" data-side="true" aria-label="Wallet" data-testid="send-desk">
+<div class="ws-main">
+<section class="ws-pane" data-testid="send-desk-head" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h1 class="app-title" id="_r_2_">Wallet</h1>
 </header>
-<div class="lt-room-section">
-<div class="lt-tabs" role="group" aria-label="Wallet sections">
-<button type="button" class="lt-tab" aria-pressed="false">Overview</button>
-<button type="button" class="lt-tab" aria-pressed="false">Activity</button>
-<button type="button" class="lt-tab" aria-pressed="true">Send</button>
-<button type="button" class="lt-tab" aria-pressed="false">Receive</button>
-<button type="button" class="lt-tab" aria-pressed="false">Scan</button>
-<button type="button" class="lt-tab" aria-pressed="false">Claim links</button>
-<button type="button" class="lt-tab" aria-pressed="false">Address book</button>
-<button type="button" class="lt-tab" aria-pressed="false">Approvals</button>
-<button type="button" class="lt-tab" aria-pressed="false">Session keys</button>
-<button type="button" class="lt-tab" aria-pressed="false">Accounts</button>
-<button type="button" class="lt-tab" aria-pressed="false">Safety</button>
-<button type="button" class="lt-tab" aria-pressed="false">Track an address</button>
-<button type="button" class="lt-tab" aria-pressed="false">Venue account</button>
-<button type="button" class="lt-tab" aria-pressed="false">My wallet</button>
+<div class="ws-body">
+<div class="ws-tabs">
+<div role="group" aria-label="Wallet sections">
+<button type="button" aria-pressed="false">Overview</button>
+<button type="button" aria-pressed="false">Activity</button>
+<button type="button" aria-pressed="true">Send</button>
+<button type="button" aria-pressed="false">Receive</button>
+<button type="button" aria-pressed="false">Scan</button>
+<button type="button" aria-pressed="false">Claim links</button>
+<button type="button" aria-pressed="false">Address book</button>
+<button type="button" aria-pressed="false">Approvals</button>
+<button type="button" aria-pressed="false">Session keys</button>
+<button type="button" aria-pressed="false">Accounts</button>
+<button type="button" aria-pressed="false">Safety</button>
+<button type="button" aria-pressed="false">Track an address</button>
+<button type="button" aria-pressed="false">Venue account</button>
+<button type="button" aria-pressed="false">My wallet</button>
 </div>
 </div>
-<div class="lt-body">
-<div class="lt-grid lt-grid-flow">
-<div class="lt-col-main">
-<section class="lt-region" data-region="step" aria-label="This step">
-<div class="lt-stack">
+</div>
+</section>
+<div class="ws-row" data-fill="true" style="--ws-cols: minmax(0, 1fr) minmax(0, 1fr);">
+<section class="ws-pane" data-testid="send-desk-form">
+<div class="ws-body">
 <section>
 <header>
 <h2>Send</h2>
@@ -123,14 +124,14 @@
 <small id="wallet-send-token-note">Some tokens could not be read just now.</small>
 </label>
 <div class="lit-field-control">
-<label for="_r_2_">Amount</label>
-<input inputmode="decimal" id="_r_2_" aria-describedby="_r_2_-hint" data-slot="input" value="">
-<span id="_r_2_-hint" data-part="hint">Example: 0.25</span>
+<label for="_r_3_">Amount</label>
+<input inputmode="decimal" id="_r_3_" aria-describedby="_r_3_-hint" data-slot="input" value="">
+<span id="_r_3_-hint" data-part="hint">Example: 0.25</span>
 </div>
 <div class="lit-field-control">
-<label for="_r_3_">To</label>
-<input autocomplete="off" spellcheck="false" id="_r_3_" aria-describedby="_r_3_-hint" data-slot="input" value="">
-<span id="_r_3_-hint" data-part="hint">0x… address</span>
+<label for="_r_4_">To</label>
+<input autocomplete="off" spellcheck="false" id="_r_4_" aria-describedby="_r_4_-hint" data-slot="input" value="">
+<span id="_r_4_-hint" data-part="hint">0x… address</span>
 </div>
 <button disabled="" aria-describedby="wallet-send-why" type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Review</button>
 <p id="wallet-send-why" class="lt-muted" role="status" data-testid="send-why-off" data-why="wallet">Connect a wallet to continue.</p>
@@ -139,9 +140,86 @@
 </section>
 </div>
 </section>
+<div class="ws-stack">
+<section class="ws-pane" data-testid="send-desk-tokens" data-flush="true" aria-labelledby="_r_5_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_5_">What you can send<small>1</small>
+</h2>
+</header>
+<div class="ws-body">
+<table class="wl-table">
+<thead>
+<tr>
+<th scope="col">Token</th>
+<th scope="col">Network</th>
+<th scope="col" data-end="">In this wallet</th>
+</tr>
+</thead>
+<tbody>
+<tr data-send-token="native">
+<th scope="row">
+<span class="wl-asset">
+<b>ETH</b>
+</span>
+</th>
+<td>Base Sepolia test network</td>
+<td data-end="">
+<span class="app-num">—</span>
+</td>
+</tr>
+</tbody>
+</table>
+<p class="wl-note wl-pad">Connect a wallet to see what it holds.</p>
+<p class="wl-note wl-pad">Part of the token list could not be read just now.</p>
 </div>
-<div class="lt-col-side">
-<section class="lt-region" data-region="summary" aria-label="Summary">
+</section>
+<section class="ws-pane" data-testid="send-desk-checks" data-fill="true" data-flush="true" aria-labelledby="_r_6_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_6_">Before it goes</h2>
+</header>
+<div class="ws-body">
+<table class="wl-table wl-table--side wl-table--checks">
+<thead>
+<tr>
+<th scope="col">Check</th>
+<th scope="col">What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">One review</th>
+<td>Shows from, to, amount, token contract, network and the fee estimate before your wallet signs.</td>
+</tr>
+<tr>
+<th scope="row">The address</th>
+<td>You type its last four characters in the review to show it is the one you mean.</td>
+</tr>
+<tr>
+<th scope="row">A contract</th>
+<td>If the address is a contract, nothing is sent until you tick that it can receive the token.</td>
+</tr>
+<tr>
+<th scope="row">The network</th>
+<td>Your wallet must be on the token’s network; the review names it.</td>
+</tr>
+<tr>
+<th scope="row">The fee</th>
+<td>The review says when what you hold may not cover the amount and the network fee, unless balances are hidden.</td>
+</tr>
+<tr>
+<th scope="row">Final</th>
+<td>A send on chain can’t be undone or recalled.</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</div>
+</div>
+</div>
+<aside class="ws-side" aria-label="Wallet">
+<section class="ws-pane" data-testid="send-desk-wallet">
+<div class="ws-body">
 <section>
 <header>
 <h2>Connect a wallet</h2>
@@ -156,10 +234,9 @@
 </div>
 </div>
 </section>
+</div>
 </section>
-</div>
-</div>
-</div>
+</aside>
 </div>
 </div>
 </div>
@@ -190,10 +267,66 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_4_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_7_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 92 -->
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 24 -->
+<div class="desk-room" lang="en" data-route="wallet">
+<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
+<header class="lt-title-row">
+<div>
+<h1 class="lt-title">Wallet</h1>
+<!-- as on the desktop: 1 -->
+</header>
+<div class="lt-room-section">
+<div class="lt-tabs" role="group" aria-label="Wallet sections">
+<button type="button" class="lt-tab" aria-pressed="false">Overview</button>
+<button type="button" class="lt-tab" aria-pressed="false">Activity</button>
+<button type="button" class="lt-tab" aria-pressed="true">Send</button>
+<button type="button" class="lt-tab" aria-pressed="false">Receive</button>
+<button type="button" class="lt-tab" aria-pressed="false">Scan</button>
+<button type="button" class="lt-tab" aria-pressed="false">Claim links</button>
+<button type="button" class="lt-tab" aria-pressed="false">Address book</button>
+<button type="button" class="lt-tab" aria-pressed="false">Approvals</button>
+<button type="button" class="lt-tab" aria-pressed="false">Session keys</button>
+<button type="button" class="lt-tab" aria-pressed="false">Accounts</button>
+<button type="button" class="lt-tab" aria-pressed="false">Safety</button>
+<button type="button" class="lt-tab" aria-pressed="false">Track an address</button>
+<button type="button" class="lt-tab" aria-pressed="false">Venue account</button>
+<button type="button" class="lt-tab" aria-pressed="false">My wallet</button>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 4 -->
+<div class="lt-body">
+<div class="lt-grid lt-grid-flow">
+<div class="lt-col-main">
+<section class="lt-region" data-region="step" aria-label="This step">
+<div class="lt-stack">
+<!-- as on the desktop: 18 -->
+<!-- not on the phone: 3 -->
+<label for="_r_8_">Amount</label>
+<input inputmode="decimal" id="_r_8_" aria-describedby="_r_8_-hint" data-slot="input" value="">
+<span id="_r_8_-hint" data-part="hint">Example: 0.25</span>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 3 -->
+<label for="_r_9_">To</label>
+<input autocomplete="off" spellcheck="false" id="_r_9_" aria-describedby="_r_9_-hint" data-slot="input" value="">
+<span id="_r_9_-hint" data-part="hint">0x… address</span>
+<!-- as on the desktop: 8 -->
+<!-- not on the phone: 31 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 48 -->
+<div class="lt-col-side">
+<section class="lt-region" data-region="summary" aria-label="Summary">
+<!-- as on the desktop: 14 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 3 -->
+</div>
+</div>
+</div>
+<!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

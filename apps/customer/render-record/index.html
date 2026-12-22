@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell app-canvas" data-palette="trace" tabindex="-1" data-portfolio="">
+<div data-system="app" class="app-shell app-canvas" data-palette="trace" tabindex="-1">
 <header class="app-topbar-l" data-obscures="top" data-trace-bar="">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
@@ -78,11 +78,11 @@
 <div data-testid="if-home" class="hm-app" data-order="drawn">
 <div data-system="app" class="app-shell app-scope">
 <h1 data-sr-only="">Home</h1>
-<div class="portfolio-workspace">
-<div class="portfolio-main">
-<section class="portfolio-scene" data-testid="home-hero">
-<div class="trace-history">
-<div class="portfolio-tools">
+<div class="ws" data-side="true" data-testid="home-desk">
+<div class="ws-main">
+<div class="hd-top">
+<section class="hd-value" data-testid="home-hero">
+<div class="hd-value-head">
 <div class="app-chips" role="group" aria-label="Range">
 <button type="button" class="app-chip" aria-pressed="false">1D</button>
 <button type="button" class="app-chip" aria-pressed="false">1W</button>
@@ -91,7 +91,7 @@
 <button type="button" class="app-chip" aria-pressed="false">All</button>
 </div>
 </div>
-<div class="portfolio-overview">
+<div class="hd-figure">
 <div>
 <div class="hm-where">
 <div data-testid="home-label" class="app-balance__label">
@@ -153,9 +153,17 @@
 </div>
 </div>
 </div>
+<div class="hd-actions">
+<div data-testid="home-actions" data-count="4">
+<button type="button" class="app-key app-key--quiet">Deposit</button>
+<button type="button" class="app-key app-key--quiet">Withdraw</button>
+<button type="button" class="app-key app-key--quiet">Pay yourself</button>
+<button type="button" class="app-key app-key--quiet">Trade</button>
 </div>
-<span>Not counted • ZED</span>
-<div class="portfolio-plot">
+<p class="hd-note">Not counted • ZED</p>
+</div>
+</div>
+<div class="hd-plot">
 <p class="app-label app-t2">Recorded balances · USD</p>
 <div data-testid="home-value-chart" data-of="total">
 <div class="app-scale" data-kind="balance" style="--scale-rail: 11ch;">
@@ -3424,259 +3432,324 @@
 </div>
 </div>
 </div>
-</div>
-<div class="trace-statement">
-<section class="trace-change">
-<div>
-<strong>Balance change · 1M</strong>
-<bdi>+$199.00</bdi>
-</div>
-<div>
-<span>Starting value</span>
-<bdi>$12,282.91</bdi>
-</div>
-<div>
-<span>Net deposits</span>
-<bdi>$0.00</bdi>
-</div>
-<div>
-<span>Market movement</span>
-<bdi>+$199.00</bdi>
-</div>
-<div>
-<span>Fees paid</span>
-<bdi>$0.00</bdi>
-</div>
 </section>
-<section class="portfolio-impact" aria-label="Top contributors">
-<h2 class="app-head">Spot · 24h impact <span data-trend="gain">
-<span data-slot="money" dir="ltr" data-ltr="">+$206.26</span>
-</span>
-</h2>
-<div data-contributor="">
-<span>Top contributors</span>
-<span>USD 24 h</span>
-<span>Impact</span>
+<section class="hd-statement" aria-label="What changed">
+<header class="hd-statement-head">
+<h2>1M change</h2>
+<a href="/money/activity">Activity</a>
+</header>
+<dl class="hd-pairs" data-testid="home-statement">
+<div>
+<dt>Starting value</dt>
+<dd>
+<span data-slot="money" dir="ltr" data-ltr="">$12,282.91</span>
+</dd>
 </div>
-<button data-contributor="" type="button" class="app-key app-key--quiet">
-<span data-portfolio-symbol="">
+<div>
+<dt>Net deposits</dt>
+<dd>
+<span data-slot="money" dir="ltr" data-ltr="">$0.00</span>
+</dd>
+</div>
+<div>
+<dt>Market movement</dt>
+<dd data-trend="gain">
+<span data-slot="money" dir="ltr" data-ltr="">+$199.00</span>
+</dd>
+</div>
+<div>
+<dt>Fees paid</dt>
+<dd>
+<span data-slot="money" dir="ltr" data-ltr="">$0.00</span>
+</dd>
+</div>
+<div data-kind="total">
+<dt>Total change</dt>
+<dd data-trend="gain">
+<span data-slot="money" dir="ltr" data-ltr="">+$199.00</span>
+</dd>
+</div>
+</dl>
+</section>
+<section class="hd-movers" aria-labelledby="hd-movers-title">
+<h2 id="hd-movers-title">24h impact</h2>
+<ul>
+<li>
+<button type="button" aria-pressed="true">
 <span class="app-coin" data-asset="BTC" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
-</span>BTC</span>
-<span data-trend="gain">
-<svg aria-hidden="true" viewBox="0 0 10000 10" preserveAspectRatio="none">
-<path d="M5000 0V10" stroke-width="100" stroke="currentColor" opacity=".35">
-</path>
-<rect x="5000" y="3" width="5000" height="4" rx="100" ry="1" fill="currentColor">
+</span>
+<b>BTC</b>
+<svg aria-hidden="true" viewBox="0 0 10000 6" preserveAspectRatio="none" data-trend="gain">
+<rect width="10000" height="6">
 </rect>
 </svg>
+<span data-trend="gain">
+<span data-slot="money" dir="ltr" data-ltr="">+$181.24</span>
 </span>
-<span>▲ 2.75%</span>
-<span data-trend="gain">+$181.24</span>
 </button>
-<button data-contributor="" type="button" class="app-key app-key--quiet">
-<span data-portfolio-symbol="">
+</li>
+<li>
+<button type="button" aria-pressed="false">
 <span class="app-coin" data-asset="ETH" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
-</span>ETH</span>
-<span data-trend="gain">
-<svg aria-hidden="true" viewBox="0 0 10000 10" preserveAspectRatio="none">
-<path d="M5000 0V10" stroke-width="100" stroke="currentColor" opacity=".35">
-</path>
-<rect x="5000" y="3" width="691" height="4" rx="100" ry="1" fill="currentColor">
+</span>
+<b>ETH</b>
+<svg aria-hidden="true" viewBox="0 0 10000 6" preserveAspectRatio="none" data-trend="gain">
+<rect width="1382" height="6">
 </rect>
 </svg>
+<span data-trend="gain">
+<span data-slot="money" dir="ltr" data-ltr="">+$25.05</span>
 </span>
-<span>▲ 1.59%</span>
-<span data-trend="gain">+$25.05</span>
 </button>
-<button data-contributor="" type="button" class="app-key app-key--quiet">
-<span data-portfolio-symbol="">
+</li>
+<li>
+<button type="button" aria-pressed="false">
 <span class="app-coin" data-asset="DOGE" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
-</span>DOGE</span>
+</span>
+<b>DOGE</b>
+<svg aria-hidden="true" viewBox="0 0 10000 6" preserveAspectRatio="none" data-trend="loss">
+<rect width="1" height="6">
+</rect>
+</svg>
 <span data-trend="loss">
-<svg aria-hidden="true" viewBox="0 0 10000 10" preserveAspectRatio="none">
-<path d="M5000 0V10" stroke-width="100" stroke="currentColor" opacity=".35">
-</path>
-<rect x="5000" y="3" width="0" height="4" rx="100" ry="1" fill="currentColor">
-</rect>
-</svg>
+<span data-slot="money" dir="ltr" data-ltr="">−$0.03</span>
 </span>
-<span>▼ 4.94%</span>
-<span data-trend="loss">−$0.03</span>
 </button>
-<button data-contributor="" type="button" class="app-key app-key--quiet">
-<span data-portfolio-symbol="">
-<span class="app-coin" data-asset="USDT" aria-hidden="true">
-<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/usdt.svg">
-</span>USDT</span>
-<span data-trend="flat">
-<svg aria-hidden="true" viewBox="0 0 10000 10" preserveAspectRatio="none">
-<path d="M5000 0V10" stroke-width="100" stroke="currentColor" opacity=".35">
-</path>
-<rect x="5000" y="3" width="0" height="4" rx="100" ry="1" fill="currentColor">
-</rect>
-</svg>
-</span>
-<span>0.00%</span>
-<span data-trend="flat">$0.00</span>
-</button>
+</li>
+</ul>
 </section>
 </div>
+<section class="hd-alloc" aria-label="Allocation">
+<div class="hd-alloc-parts">
+<ul>
+<li data-part="cash">
+<i aria-hidden="true">
+</i>
+<span>Cash</span>
+<b>
+<span data-slot="money" dir="ltr" data-ltr="">$4,100.00</span>
+</b>
+<small>32.85%</small>
+</li>
+<li data-part="spot">
+<i aria-hidden="true">
+</i>
+<span>Spot holdings</span>
+<b>
+<span data-slot="money" dir="ltr" data-ltr="">$8,381.91</span>
+</b>
+<small>67.15%</small>
+</li>
+</ul>
+<svg aria-hidden="true" viewBox="0 0 10000 4" preserveAspectRatio="none">
+<rect data-part="cash" x="0" width="3284" height="4">
+</rect>
+<rect data-part="spot" x="3284" width="6715" height="4">
+</rect>
+</svg>
+</div>
 </section>
-<div class="trace-allocation">
-<div data-testid="home-actions" data-count="4">
-<button type="button" class="app-key app-key--quiet">Deposit</button>
-<button type="button" class="app-key app-key--quiet">Withdraw</button>
-<button type="button" class="app-key app-key--quiet">Pay yourself</button>
-<button type="button" class="app-key app-key--quiet">Trade</button>
+<nav class="hd-tabs" aria-label="Portfolio">
+<div>
+<button type="button" aria-pressed="true">Exposure <small>5</small>
+</button>
+<button type="button" aria-pressed="false">Holdings <small>5</small>
+</button>
+<button type="button" data-testid="portfolio-positions" aria-pressed="false">Positions <small>0</small>
+</button>
+<button type="button" aria-pressed="false">More</button>
 </div>
-</div>
-<nav class="portfolio-tabs" aria-label="Portfolio">
-<button aria-pressed="true" type="button" class="app-key app-key--quiet">Exposure 5</button>
-<button aria-pressed="false" type="button" class="app-key app-key--quiet">Holdings 5</button>
-<button aria-pressed="false" type="button" class="app-key app-key--quiet" data-testid="portfolio-positions">Positions 3</button>
-<a href="/money/activity?tab=orders">Orders</a>
-<button aria-pressed="false" type="button" class="app-key app-key--quiet">More</button>
+<span class="hd-tabs-tools">
+<span class="hd-quiet">Net exposure = spot + longs − shorts</span>
+</span>
 </nav>
-<section class="portfolio-table" aria-label="Holdings by value">
-<table>
+<div class="hd-region">
+<section class="hd-assets" aria-label="Holdings by value">
+<table class="hd-table" data-view="exposure">
 <thead>
 <tr>
-<th scope="col">Coin</th>
-<th scope="col">Price USD</th>
-<th scope="col">USD 24 h</th>
-<th scope="col">Price history</th>
+<th scope="col">Asset</th>
+<th scope="col">Price</th>
+<th scope="col">24h</th>
+<th scope="col" data-col="trend">24h trend</th>
+<th scope="col" data-col="units">Units</th>
 <th scope="col" aria-sort="descending">
-<button type="button" class="app-key app-key--quiet">Spot value ↓</button>
+<button type="button">Spot value<span aria-hidden="true"> ↓</span>
+</button>
 </th>
-<th scope="col">Leveraged</th>
-<th scope="col">Net exposure</th>
+<th scope="col">Leveraged position</th>
 <th scope="col">
-<button type="button" class="app-key app-key--quiet">Spot · 24h impact</button>
+<button type="button">Net exposure<span aria-hidden="true">
+</span>
+</button>
+</th>
+<th scope="col">
+<button type="button">24h impact<span aria-hidden="true">
+</span>
+</button>
 </th>
 </tr>
 </thead>
 <tbody>
 <tr data-current="true">
 <th scope="row">
-<button data-portfolio-symbol="" aria-pressed="true" type="button" class="app-key app-key--quiet">
+<button type="button" aria-pressed="true" aria-label="Show Bitcoin in the side panel">
 <span class="app-coin" data-asset="BTC" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
-</span>BTC<span>Bitcoin</span>
+</span>
+<b>BTC</b>
+<small>Bitcoin</small>
 </button>
 </th>
 <td>67,812.40</td>
 <td data-trend="gain">▲ 2.75%</td>
-<td>
-<div class="portfolio-spark">
+<td data-col="trend">
+<span class="hd-spark">
 <svg class="app-spark app-spark--gain" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
 <path stroke-linecap="round" d="M0 80.1L43.5 78.2L87 83.6L130.4 90.7L173.9 92L217.4 83.7L260.9 68.6L304.3 54.1L347.8 47L391.3 48.6L434.8 53.9L478.3 55.6L521.7 49.9L565.2 39.4L608.7 30.7L652.2 29.7L695.7 36.5L739.1 45.4L782.6 48.4L826.1 41.8L869.6 28.1L913 14.6L956.5 8L1000 9.1">
 </path>
 </svg>
-</div>
+</span>
 </td>
+<td data-col="units">0.1</td>
 <td>$6,781.24</td>
-<td>—</td>
 <td>
-<strong>—</strong>
+<span class="hd-none" aria-label="No leveraged position">—</span>
+</td>
+<td>
+<strong>$6,781.24</strong>
 </td>
 <td data-trend="gain">+$181.24</td>
 </tr>
 <tr>
 <th scope="row">
-<button data-portfolio-symbol="" aria-pressed="false" type="button" class="app-key app-key--quiet">
-<span class="app-coin" data-asset="USDT" aria-hidden="true">
-<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/usdt.svg">
-</span>USDT<span>Tether</span>
-</button>
-</th>
-<td>1.00</td>
-<td data-trend="flat">0.00%</td>
-<td>
-<div class="portfolio-spark">—</div>
-</td>
-<td>$4,100.00</td>
-<td>—</td>
-<td>
-<strong>—</strong>
-</td>
-<td data-trend="flat">$0.00</td>
-</tr>
-<tr>
-<th scope="row">
-<button data-portfolio-symbol="" aria-pressed="false" type="button" class="app-key app-key--quiet">
+<button type="button" aria-pressed="false" aria-label="Show Ethereum in the side panel">
 <span class="app-coin" data-asset="ETH" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
-</span>ETH<span>Ethereum</span>
+</span>
+<b>ETH</b>
+<small>Ethereum</small>
 </button>
 </th>
 <td>3,200.10</td>
 <td data-trend="gain">▲ 1.59%</td>
-<td>
-<div class="portfolio-spark">
+<td data-col="trend">
+<span class="hd-spark">
 <svg class="app-spark app-spark--gain" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
 <path stroke-linecap="round" d="M0 86.6L43.5 88.5L87 92L130.4 90.4L173.9 80.7L217.4 66.5L260.9 55.3L304.3 53L347.8 59.6L391.3 68.8L434.8 72.9L478.3 68.2L521.7 57.6L565.2 48L608.7 45L652.2 48.6L695.7 52.9L739.1 51.1L782.6 40.4L826.1 24.8L869.6 12L913 8L956.5 12.9L1000 20.6">
 </path>
 </svg>
-</div>
+</span>
 </td>
+<td data-col="units">0.5</td>
 <td>$1,600.05</td>
-<td>—</td>
 <td>
-<strong>—</strong>
+<span class="hd-none" aria-label="No leveraged position">—</span>
+</td>
+<td>
+<strong>$1,600.05</strong>
 </td>
 <td data-trend="gain">+$25.05</td>
 </tr>
 <tr>
 <th scope="row">
-<button data-portfolio-symbol="" aria-pressed="false" type="button" class="app-key app-key--quiet">
+<button type="button" aria-pressed="false" aria-label="Show Dogecoin in the side panel">
 <span class="app-coin" data-asset="DOGE" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
-</span>DOGE<span>Dogecoin</span>
+</span>
+<b>DOGE</b>
+<small>Dogecoin</small>
 </button>
 </th>
 <td>0.12345</td>
 <td data-trend="loss">▼ 4.94%</td>
-<td>
-<div class="portfolio-spark">
+<td data-col="trend">
+<span class="hd-spark">
 <svg class="app-spark app-spark--loss" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
 <path stroke-linecap="round" d="M0 17.3L43.5 9.5L87 8L130.4 16.4L173.9 31.5L217.4 45.7L260.9 52.4L304.3 50.8L347.8 46.1L391.3 45.6L434.8 52.5L478.3 64L521.7 72.8L565.2 73.4L608.7 65.9L652.2 56.6L695.7 53.4L739.1 60L782.6 73.4L826.1 86.2L869.6 92L913 90.4L956.5 86.8L1000 88.2">
 </path>
 </svg>
-</div>
+</span>
 </td>
+<td data-col="units">5</td>
 <td>$0.62</td>
-<td>—</td>
 <td>
-<strong>—</strong>
+<span class="hd-none" aria-label="No leveraged position">—</span>
+</td>
+<td>
+<strong>$0.62</strong>
 </td>
 <td data-trend="loss">−$0.03</td>
 </tr>
 <tr>
 <th scope="row">
-<button data-portfolio-symbol="" aria-pressed="false" type="button" class="app-key app-key--quiet">
-<span class="app-coin app-coin--none" data-asset="ZED" data-fallback="lettered" aria-hidden="true">Z</span>ZED<span>
-</span>
+<button type="button" aria-pressed="false" aria-label="Show ZED in the side panel">
+<span class="app-coin app-coin--none" data-asset="ZED" data-fallback="lettered" aria-hidden="true">Z</span>
+<b>ZED</b>
 </button>
 </th>
 <td>No rate</td>
 <td data-trend="flat">—</td>
+<td data-col="trend">—</td>
+<td data-col="units">12</td>
+<td>—</td>
 <td>
-<div class="portfolio-spark">—</div>
+<span class="hd-none" aria-label="No leveraged position">—</span>
 </td>
-<td>—</td>
-<td>—</td>
 <td>
 <strong>—</strong>
 </td>
 <td data-trend="flat">—</td>
 </tr>
+<tr data-cash="true">
+<th scope="row">
+<button type="button" aria-pressed="false" aria-label="Show Tether in the side panel">
+<span class="app-coin" data-asset="USDT" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/usdt.svg">
+</span>
+<b>USDT</b>
+<small>Tether</small>
+</button>
+</th>
+<td>1.00</td>
+<td data-trend="flat">—</td>
+<td data-col="trend">—</td>
+<td data-col="units">4,100</td>
+<td>$4,100.00</td>
+<td>
+<span class="hd-none" aria-label="No leveraged position">—</span>
+</td>
+<td>
+<strong>$4,100.00</strong>
+</td>
+<td data-trend="flat">$0.00</td>
+</tr>
 </tbody>
+<tfoot>
+<tr>
+<th scope="row">Total</th>
+<td>
+</td>
+<td>
+</td>
+<td data-col="trend">
+</td>
+<td data-col="units">
+</td>
+<td>$12,481.91</td>
+<td>$0.00</td>
+<td>
+<strong>$12,481.91</strong>
+</td>
+<td data-trend="gain">+$206.26</td>
+</tr>
+</tfoot>
 </table>
 </section>
-<div class="portfolio-panels" data-inactive="true">
+<div class="hd-block" data-view="exposure">
 <section class="app-ledger-list" data-testid="home-open" aria-labelledby="home-open-title">
 <div class="app-panel__head">
 <h2 class="app-head" id="home-open-title">Positions<span class="app-panel__count">3 open</span>
@@ -3843,85 +3916,7 @@
 </div>
 </section>
 </div>
-</div>
-<aside class="portfolio-companion">
-<section class="portfolio-selected" aria-label="Selected asset">
-<div class="portfolio-snapshot">
-<h2 class="app-head">
-<a data-portfolio-symbol="" href="/coin/BTC">
-<span class="app-coin" data-asset="BTC" aria-hidden="true">
-<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
-</span>BTC<span>Bitcoin</span> ↗</a>
-<button aria-label="Add BTC to watchlist" aria-pressed="false" type="button" class="app-key app-key--quiet">☆</button>
-<a class="trace-link" href="/trade">Trade ↗</a>
-<button aria-label="Hide details" type="button" class="app-key app-key--quiet">×</button>
-</h2>
-<div class="portfolio-price">
-<div>
-<strong>$67,812.40</strong>
-<span data-trend="gain">▲ 2.75%</span>
-<span class="trace-link">Volume 24 h —</span>
-</div>
-<svg class="app-spark app-spark--gain" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-<path stroke-linecap="round" d="M0 80.1L43.5 78.2L87 83.6L130.4 90.7L173.9 92L217.4 83.7L260.9 68.6L304.3 54.1L347.8 47L391.3 48.6L434.8 53.9L478.3 55.6L521.7 49.9L565.2 39.4L608.7 30.7L652.2 29.7L695.7 36.5L739.1 45.4L782.6 48.4L826.1 41.8L869.6 28.1L913 14.6L956.5 8L1000 9.1">
-</path>
-</svg>
-<div class="trace-range">
-<span>—</span>
-<span>24h range</span>
-<span>—</span>
-</div>
-</div>
-<section class="trace-depth" aria-label="Market data">
-<div>
-<span>Pair</span>
-<bdi>BTC-USDT</bdi>
-</div>
-<div>
-<span>Pair price</span>
-<bdi>67,812.40 USDT</bdi>
-</div>
-<div>
-<span>Bid</span>
-<bdi>—</bdi>
-</div>
-<div>
-<span>Ask</span>
-<bdi>—</bdi>
-</div>
-<div>
-<span>24h high</span>
-<bdi>—</bdi>
-</div>
-<div>
-<span>24h low</span>
-<bdi>—</bdi>
-</div>
-</section>
-<div class="portfolio-owned">
-<strong>Your BTC</strong>
-<span>Amount</span>
-<span>Exposure</span>
-<span>Spot value</span>
-<bdi>0.1</bdi>
-<bdi>$6,781.24</bdi>
-<span>Leveraged</span>
-<bdi>—</bdi>
-<bdi>—</bdi>
-<strong>Combined</strong>
-<bdi>—</bdi>
-<bdi>—</bdi>
-</div>
-</div>
-<div class="portfolio-ticket">
-<div class="portfolio-actions">
-<a href="/trade/buy?asset=BTC">Buy BTC</a>
-<a href="/trade/buy?side=sell&amp;asset=BTC">Sell BTC</a>
-</div>
-</div>
-</section>
-</aside>
-<div class="portfolio-optional">
+<div class="hd-more">
 <div data-portfolio-panel="work">
 <section class="app-panel" data-testid="home-next" aria-label="Your next step">
 <div data-testid="home-inbox">
@@ -4134,6 +4129,244 @@
 </div>
 </div>
 </div>
+<aside class="ws-side" aria-label="Selected asset">
+<div class="hd-asset">
+<section class="hd-asset-quote" aria-label="Selected asset">
+<h2 class="hd-asset-head">
+<a href="/coin/BTC" data-portfolio-symbol="">
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
+</span>
+<span>Bitcoin</span>
+<small>BTC</small>
+</a>
+<button aria-label="Add BTC to watchlist" aria-pressed="false" type="button" class="app-key app-key--quiet">☆</button>
+<span class="hd-asset-tools">
+<a href="/trade">Markets <span aria-hidden="true">↗</span>
+</a>
+<button aria-label="Hide details" type="button" class="app-key app-key--quiet">×</button>
+</span>
+</h2>
+<p class="hd-asset-price">
+<strong class="app-num">$67,812.40</strong>
+<span data-trend="gain">▲ 2.75%</span>
+<small>24h</small>
+</p>
+<div class="hd-asset-bar">
+<span class="hd-asset-volume">Volume 24 h <b>—</b>
+</span>
+</div>
+<div class="hd-asset-plot">
+<div class="app-scale" data-kind="market" style="--scale-rail: 10ch;">
+<div class="app-foil" data-chart="" data-scrubbing="false" tabindex="0" role="slider" aria-label="BTC price, 24H" aria-describedby="_r_4_" aria-valuemin="0" aria-valuemax="23" aria-valuenow="23" aria-valuetext="112.26030060897241 USDT ">
+<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<defs>
+<path id="_r_5_line" data-line="" d="M0 80.1H18.519M34.219 78.2H52.738M77.697 83.6H96.216M121.176 90.7H139.695M164.654 92H183.173M208.132 83.7H226.651M251.61 68.6H270.129M295.089 54.1H313.608M338.567 47H357.086M382.045 48.6H400.564M425.523 53.9H444.042M469.002 55.6H487.521M512.48 49.9H530.999M555.958 39.4H574.477M599.436 30.7H617.955M642.915 29.7H661.434M686.393 36.5H704.912M729.871 45.4H748.39M773.349 48.4H791.868M816.828 41.8H835.347M860.306 28.1H878.825M903.784 14.6H922.303M947.262 8H965.781M981.481 9.1H1000" vector-effect="non-scaling-stroke">
+</path>
+</defs>
+<path d="M0 8h1000M0 50h1000M0 92h1000" stroke="var(--app-line-2)" vector-effect="non-scaling-stroke">
+</path>
+<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+<use href="#_r_5_line" stroke-width="1.65">
+</use>
+<use href="#_r_5_line" stroke-width=".65" stroke="var(--app-text-1)" opacity=".76">
+</use>
+</g>
+</svg>
+<span class="app-scale__level" style="left: 100%; top: 9.1%;">
+</span>
+<span class="app-scale__wedge" style="top: 9.1%;">
+</span>
+</div>
+<div class="app-scale__values app-chart__side app-num" aria-hidden="true">
+<span style="top: 9.1%;">112.26</span>
+<span style="top: 92%;">99.14</span>
+</div>
+<div class="app-scale__times" aria-hidden="true">
+<span style="left: 0%; transform: translateX(-0%);">
+</span>
+<span style="left: 47.82608695652174%; transform: translateX(-47.82608695652174%);">
+</span>
+<span style="left: 100%; transform: translateX(-100%);">
+</span>
+</div>
+<div class="app-scale__tools">
+<div id="_r_4_">Untimed closes</div>
+<button aria-pressed="false" type="button" class="app-key app-key--quiet">Measure</button>
+</div>
+<div class="app-scale__tables">
+<table>
+<caption>BTC price, 24H</caption>
+<thead>
+<tr>
+<th>Start</th>
+<th>Close</th>
+</tr>
+</thead>
+<tbody class="app-num">
+<tr>
+<th scope="row">
+</th>
+<td>101.01527156879764 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>101.31846769918785 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>100.47231186147825 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>99.34834121541101 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>99.13524609385878 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>100.44565506893696 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>102.84098912475679 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>105.13578469725876 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>106.25553500758404 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>106.00505610644113 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>105.17296634437957 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>104.90003664655835 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>105.79493183582098 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>107.4698392519946 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>108.8480030778404 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>109.00821105937409 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>107.92246665720224 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>106.52219429480981 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>106.03576753544013 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>107.09200979504715 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>109.26289314250157 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>111.38857827224233 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>112.43863553359263 USDT</td>
+</tr>
+<tr>
+<th scope="row">
+</th>
+<td>112.26030060897241 USDT</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</section>
+<section class="hd-asset-own" aria-label="Your BTC">
+<h3>Your BTC</h3>
+<table>
+<thead>
+<tr>
+<th scope="col">Source</th>
+<th scope="col">Units</th>
+<th scope="col">Exposure</th>
+<th scope="col">Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Spot</th>
+<td>
+<span data-slot="amount" dir="ltr" data-ltr="">0.1</span>
+</td>
+<td>
+<span data-slot="money" dir="ltr" data-ltr="">$6,781.24</span>
+</td>
+<td data-trend="gain">
+<span data-slot="money" dir="ltr" data-ltr="">+$181.24</span> <small>24h</small>
+</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section class="hd-asset-ticket" aria-label="Preview trade">
+<p class="hd-trade-links">
+<a class="app-key app-key--lime" href="/trade/buy?asset=BTC">Buy BTC</a>
+<a class="app-key app-key--grey" href="/trade/buy?side=sell&amp;asset=BTC">Sell BTC</a>
+</p>
+</section>
+</div>
+</aside>
+</div>
+</div>
 </div>
 </div>
 </main>
@@ -4160,7 +4393,7 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_4_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_6_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
 <!-- as on the desktop: 6 -->
@@ -4172,6 +4405,7 @@
 <div class="app-c7 app-stack app-stack--col">
 <section aria-label="Your balance" data-testid="home-hero" class="app-amount app-wealth">
 <!-- as on the desktop: 61 -->
+<!-- not on the phone: 9 -->
 <div class="app-chips" role="group" aria-label="Range">
 <button type="button" class="app-chip" aria-pressed="false">1D</button>
 <button type="button" class="app-chip" aria-pressed="false">1W</button>
@@ -4179,16 +4413,16 @@
 <button type="button" class="app-chip" aria-pressed="false">3M</button>
 <button type="button" class="app-chip" aria-pressed="false">All</button>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 2 -->
+<!-- not on the phone: 1 -->
 <div class="app-history">
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 1 -->
-<div class="app-foil" data-chart="" data-scrubbing="false" tabindex="0" role="slider" aria-label="Your value over time, 1M" aria-describedby="_r_5_" aria-valuemin="0" aria-valuemax="720" aria-valuenow="720" aria-valuetext="$12,481.91 Today, 12:00 · Balance change +$199.00">
+<div class="app-foil" data-chart="" data-scrubbing="false" tabindex="0" role="slider" aria-label="Your value over time, 1M" aria-describedby="_r_7_" aria-valuemin="0" aria-valuemax="720" aria-valuenow="720" aria-valuetext="$12,481.91 Today, 12:00 · Balance change +$199.00">
 <!-- as on the desktop: 2 -->
 <!-- not on the phone: 2 -->
-<path id="_r_6_face" d="M0 92L1.4 91.6L2.8 91.1L4.2 90.7L5.6 90.3L6.9 89.9L8.3 89.5L9.7 89.1l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1L25 86.7l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.3 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1L44.4 87l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1L66.7 87l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1L75 86.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.2L84.7 85l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1L100 83.4l1.4 -0.1l1.4 -0.2L104.2 83l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2L125 80.9l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.3 -0.4l1.4 -0.3L147.2 76l1.4 -0.3L150 75.3L151.4 75l1.4 -0.4l1.4 -0.3L155.6 74l1.3 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L168.1 72l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.1l1.4 0L225 77l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.3 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.3 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.3 -0.1l1.4 0l1.4 0l1.4 -0.1L275 78.3l1.4 -0.1l1.4 -0.1L279.2 78l1.4 -0.2l1.3 -0.1l1.4 -0.2l1.4 -0.3L286.1 77l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.3 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4L300 73.7l1.4 -0.3L302.8 73l1.4 -0.4l1.4 -0.4l1.3 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.2L319.4 69l1.4 -0.2l1.4 -0.2l1.4 -0.2L325 68.2l1.4 -0.1L327.8 68l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.3 -0.1l1.4 0l1.4 -0.1l1.4 -0.1L375 67.4l1.4 -0.1l1.4 -0.1l1.4 -0.1L380.6 67l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L394.4 66l1.4 -0.1l1.4 0l1.4 -0.1L400 65.7l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1l1.3 0l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1l1.4 -0.1L416.7 65l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1L425 64.2L426.4 64l1.4 -0.2l1.4 -0.3l1.4 -0.3L431.9 63l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.4 -0.4l1.3 -0.5l1.4 -0.5l1.4 -0.5l1.4 -0.5L450 57.3l1.4 -0.5l1.4 -0.5l1.4 -0.6l1.4 -0.5l1.3 -0.6l1.4 -0.5l1.4 -0.5L461.1 53l1.4 -0.5L463.9 52l1.4 -0.5L466.7 51l1.4 -0.4l1.3 -0.5l1.4 -0.4l1.4 -0.4l1.4 -0.4L475 48.5l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.3L481.9 47l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2L488.9 46l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L500 45l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L525 43.2l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 0l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.4 -0.1l1.3 0l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.3l1.4 -0.3l1.4 -0.3L600 41l1.4 -0.3l1.4 -0.3L604.2 40l1.4 -0.3l1.3 -0.3L608.3 39l1.4 -0.3l1.4 -0.4L612.5 38l1.4 -0.4l1.4 -0.3L616.7 37l1.4 -0.3l1.3 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.3L625 35.4l1.4 -0.2L627.8 35l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0L640.3 34l1.4 0l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.3 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.3 0.3l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0L741.7 40l1.4 -0.2l1.3 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.2L750 38.9l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.4 -0.3l1.3 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.3 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3L775 33.1l1.4 -0.3l1.4 -0.3l1.4 -0.3L780.6 32l1.3 -0.3l1.4 -0.2l1.4 -0.3L786.1 31l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L793.1 30l1.3 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1L800 29.1l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.3 -0.2L808.3 28l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L815.3 27l1.4 -0.2l1.4 -0.2l1.3 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.3L825 25.4l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.3 -0.3L833.3 24l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.3 0l1.4 0l1.4 -0.1l1.4 -0.1L887.5 23l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.3 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.3L900 21.1l1.4 -0.4l1.4 -0.3L904.2 20l1.4 -0.3l1.3 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.3 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.4L925 13.9l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.3 -0.3L933.3 12l1.4 -0.2l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.2l1.4 -0.1L948.6 10L950 9.8l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.1l1.4 -0.1L959.7 9l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0L975 8.1l1.4 0l1.4 0L979.2 8l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0L1000 100L0 100Z">
+<path id="_r_8_face" d="M0 92L1.4 91.6L2.8 91.1L4.2 90.7L5.6 90.3L6.9 89.9L8.3 89.5L9.7 89.1l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1L25 86.7l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.3 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1L44.4 87l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1L66.7 87l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1L75 86.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.2L84.7 85l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1L100 83.4l1.4 -0.1l1.4 -0.2L104.2 83l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2L125 80.9l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.3 -0.4l1.4 -0.3L147.2 76l1.4 -0.3L150 75.3L151.4 75l1.4 -0.4l1.4 -0.3L155.6 74l1.3 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L168.1 72l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.1l1.4 0L225 77l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.3 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.3 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.3 -0.1l1.4 0l1.4 0l1.4 -0.1L275 78.3l1.4 -0.1l1.4 -0.1L279.2 78l1.4 -0.2l1.3 -0.1l1.4 -0.2l1.4 -0.3L286.1 77l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.3 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4L300 73.7l1.4 -0.3L302.8 73l1.4 -0.4l1.4 -0.4l1.3 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.2L319.4 69l1.4 -0.2l1.4 -0.2l1.4 -0.2L325 68.2l1.4 -0.1L327.8 68l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.3 -0.1l1.4 0l1.4 -0.1l1.4 -0.1L375 67.4l1.4 -0.1l1.4 -0.1l1.4 -0.1L380.6 67l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L394.4 66l1.4 -0.1l1.4 0l1.4 -0.1L400 65.7l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1l1.3 0l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1l1.4 -0.1L416.7 65l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1L425 64.2L426.4 64l1.4 -0.2l1.4 -0.3l1.4 -0.3L431.9 63l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.4 -0.4l1.3 -0.5l1.4 -0.5l1.4 -0.5l1.4 -0.5L450 57.3l1.4 -0.5l1.4 -0.5l1.4 -0.6l1.4 -0.5l1.3 -0.6l1.4 -0.5l1.4 -0.5L461.1 53l1.4 -0.5L463.9 52l1.4 -0.5L466.7 51l1.4 -0.4l1.3 -0.5l1.4 -0.4l1.4 -0.4l1.4 -0.4L475 48.5l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.3L481.9 47l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2L488.9 46l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L500 45l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L525 43.2l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 0l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.4 -0.1l1.3 0l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.3l1.4 -0.3l1.4 -0.3L600 41l1.4 -0.3l1.4 -0.3L604.2 40l1.4 -0.3l1.3 -0.3L608.3 39l1.4 -0.3l1.4 -0.4L612.5 38l1.4 -0.4l1.4 -0.3L616.7 37l1.4 -0.3l1.3 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.3L625 35.4l1.4 -0.2L627.8 35l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0L640.3 34l1.4 0l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.3 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.3 0.3l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0L741.7 40l1.4 -0.2l1.3 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.2L750 38.9l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.4 -0.3l1.3 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.3 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3L775 33.1l1.4 -0.3l1.4 -0.3l1.4 -0.3L780.6 32l1.3 -0.3l1.4 -0.2l1.4 -0.3L786.1 31l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L793.1 30l1.3 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1L800 29.1l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.3 -0.2L808.3 28l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L815.3 27l1.4 -0.2l1.4 -0.2l1.3 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.3L825 25.4l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.3 -0.3L833.3 24l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.3 0l1.4 0l1.4 -0.1l1.4 -0.1L887.5 23l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.3 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.3L900 21.1l1.4 -0.4l1.4 -0.3L904.2 20l1.4 -0.3l1.3 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.3 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.4L925 13.9l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.3 -0.3L933.3 12l1.4 -0.2l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.2l1.4 -0.1L948.6 10L950 9.8l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.1l1.4 -0.1L959.7 9l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0L975 8.1l1.4 0l1.4 0L979.2 8l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0L1000 100L0 100Z">
 </path>
-<linearGradient id="_r_6_metal" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+<linearGradient id="_r_8_metal" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
 <stop stop-color="var(--app-text-1)" stop-opacity=".44">
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 1 -->
@@ -4198,89 +4432,84 @@
 </stop>
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 1 -->
-<linearGradient id="_r_6_fade" x1="0" y1="0" x2="0" y2="1">
+<linearGradient id="_r_8_fade" x1="0" y1="0" x2="0" y2="1">
 <stop stop-opacity=".66" stop-color="var(--app-foil)">
 </stop>
 <stop offset="1" stop-opacity=".05" stop-color="var(--app-foil)">
 </stop>
 </linearGradient>
-<pattern id="_r_6_ribs" width="12" height="100" patternUnits="userSpaceOnUse">
-<rect width="2.7" height="100" fill="url(#_r_6_fade)">
+<pattern id="_r_8_ribs" width="12" height="100" patternUnits="userSpaceOnUse">
+<rect width="2.7" height="100" fill="url(#_r_8_fade)">
 </rect>
 </pattern>
-<path id="_r_6_line" data-line="" d="M0 92L1.4 91.6L2.8 91.1L4.2 90.7L5.6 90.3L6.9 89.9L8.3 89.5L9.7 89.1l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1L25 86.7l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.3 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1L44.4 87l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1L66.7 87l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1L75 86.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.2L84.7 85l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1L100 83.4l1.4 -0.1l1.4 -0.2L104.2 83l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2L125 80.9l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.3 -0.4l1.4 -0.3L147.2 76l1.4 -0.3L150 75.3L151.4 75l1.4 -0.4l1.4 -0.3L155.6 74l1.3 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L168.1 72l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.1l1.4 0L225 77l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.3 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.3 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.3 -0.1l1.4 0l1.4 0l1.4 -0.1L275 78.3l1.4 -0.1l1.4 -0.1L279.2 78l1.4 -0.2l1.3 -0.1l1.4 -0.2l1.4 -0.3L286.1 77l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.3 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4L300 73.7l1.4 -0.3L302.8 73l1.4 -0.4l1.4 -0.4l1.3 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.2L319.4 69l1.4 -0.2l1.4 -0.2l1.4 -0.2L325 68.2l1.4 -0.1L327.8 68l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.3 -0.1l1.4 0l1.4 -0.1l1.4 -0.1L375 67.4l1.4 -0.1l1.4 -0.1l1.4 -0.1L380.6 67l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L394.4 66l1.4 -0.1l1.4 0l1.4 -0.1L400 65.7l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1l1.3 0l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1l1.4 -0.1L416.7 65l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1L425 64.2L426.4 64l1.4 -0.2l1.4 -0.3l1.4 -0.3L431.9 63l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.4 -0.4l1.3 -0.5l1.4 -0.5l1.4 -0.5l1.4 -0.5L450 57.3l1.4 -0.5l1.4 -0.5l1.4 -0.6l1.4 -0.5l1.3 -0.6l1.4 -0.5l1.4 -0.5L461.1 53l1.4 -0.5L463.9 52l1.4 -0.5L466.7 51l1.4 -0.4l1.3 -0.5l1.4 -0.4l1.4 -0.4l1.4 -0.4L475 48.5l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.3L481.9 47l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2L488.9 46l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L500 45l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L525 43.2l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 0l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.4 -0.1l1.3 0l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.3l1.4 -0.3l1.4 -0.3L600 41l1.4 -0.3l1.4 -0.3L604.2 40l1.4 -0.3l1.3 -0.3L608.3 39l1.4 -0.3l1.4 -0.4L612.5 38l1.4 -0.4l1.4 -0.3L616.7 37l1.4 -0.3l1.3 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.3L625 35.4l1.4 -0.2L627.8 35l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0L640.3 34l1.4 0l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.3 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.3 0.3l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0L741.7 40l1.4 -0.2l1.3 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.2L750 38.9l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.4 -0.3l1.3 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.3 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3L775 33.1l1.4 -0.3l1.4 -0.3l1.4 -0.3L780.6 32l1.3 -0.3l1.4 -0.2l1.4 -0.3L786.1 31l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L793.1 30l1.3 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1L800 29.1l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.3 -0.2L808.3 28l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L815.3 27l1.4 -0.2l1.4 -0.2l1.3 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.3L825 25.4l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.3 -0.3L833.3 24l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.3 0l1.4 0l1.4 -0.1l1.4 -0.1L887.5 23l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.3 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.3L900 21.1l1.4 -0.4l1.4 -0.3L904.2 20l1.4 -0.3l1.3 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.3 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.4L925 13.9l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.3 -0.3L933.3 12l1.4 -0.2l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.2l1.4 -0.1L948.6 10L950 9.8l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.1l1.4 -0.1L959.7 9l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0L975 8.1l1.4 0l1.4 0L979.2 8l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0" vector-effect="non-scaling-stroke">
+<path id="_r_8_line" data-line="" d="M0 92L1.4 91.6L2.8 91.1L4.2 90.7L5.6 90.3L6.9 89.9L8.3 89.5L9.7 89.1l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1L25 86.7l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.3 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1L44.4 87l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1L66.7 87l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1L75 86.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.2L84.7 85l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1L100 83.4l1.4 -0.1l1.4 -0.2L104.2 83l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2L125 80.9l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.3 -0.4l1.4 -0.3L147.2 76l1.4 -0.3L150 75.3L151.4 75l1.4 -0.4l1.4 -0.3L155.6 74l1.3 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L168.1 72l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.1l1.4 0L225 77l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.3 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.3 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.3 -0.1l1.4 0l1.4 0l1.4 -0.1L275 78.3l1.4 -0.1l1.4 -0.1L279.2 78l1.4 -0.2l1.3 -0.1l1.4 -0.2l1.4 -0.3L286.1 77l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.3 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4L300 73.7l1.4 -0.3L302.8 73l1.4 -0.4l1.4 -0.4l1.3 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.2L319.4 69l1.4 -0.2l1.4 -0.2l1.4 -0.2L325 68.2l1.4 -0.1L327.8 68l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.3 -0.1l1.4 0l1.4 -0.1l1.4 -0.1L375 67.4l1.4 -0.1l1.4 -0.1l1.4 -0.1L380.6 67l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L394.4 66l1.4 -0.1l1.4 0l1.4 -0.1L400 65.7l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1l1.3 0l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1l1.4 -0.1L416.7 65l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1L425 64.2L426.4 64l1.4 -0.2l1.4 -0.3l1.4 -0.3L431.9 63l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.4 -0.4l1.3 -0.5l1.4 -0.5l1.4 -0.5l1.4 -0.5L450 57.3l1.4 -0.5l1.4 -0.5l1.4 -0.6l1.4 -0.5l1.3 -0.6l1.4 -0.5l1.4 -0.5L461.1 53l1.4 -0.5L463.9 52l1.4 -0.5L466.7 51l1.4 -0.4l1.3 -0.5l1.4 -0.4l1.4 -0.4l1.4 -0.4L475 48.5l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.3L481.9 47l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2L488.9 46l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L500 45l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L525 43.2l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 0l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.4 -0.1l1.3 0l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.3l1.4 -0.3l1.4 -0.3L600 41l1.4 -0.3l1.4 -0.3L604.2 40l1.4 -0.3l1.3 -0.3L608.3 39l1.4 -0.3l1.4 -0.4L612.5 38l1.4 -0.4l1.4 -0.3L616.7 37l1.4 -0.3l1.3 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.3L625 35.4l1.4 -0.2L627.8 35l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0L640.3 34l1.4 0l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.3 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.3 0.3l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0L741.7 40l1.4 -0.2l1.3 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.2L750 38.9l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.4 -0.3l1.3 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.3 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3L775 33.1l1.4 -0.3l1.4 -0.3l1.4 -0.3L780.6 32l1.3 -0.3l1.4 -0.2l1.4 -0.3L786.1 31l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L793.1 30l1.3 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1L800 29.1l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.3 -0.2L808.3 28l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L815.3 27l1.4 -0.2l1.4 -0.2l1.3 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.3L825 25.4l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.3 -0.3L833.3 24l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.3 0l1.4 0l1.4 -0.1l1.4 -0.1L887.5 23l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.3 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.3L900 21.1l1.4 -0.4l1.4 -0.3L904.2 20l1.4 -0.3l1.3 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.3 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.4L925 13.9l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.3 -0.3L933.3 12l1.4 -0.2l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.2l1.4 -0.1L948.6 10L950 9.8l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.1l1.4 -0.1L959.7 9l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0L975 8.1l1.4 0l1.4 0L979.2 8l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0" vector-effect="non-scaling-stroke">
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 2 -->
-<path id="_r_6_gain" d="M0 92 L1.4 91.6 L2.8 91.1 L4.2 90.7 L5.6 90.3 L6.9 89.9 L8.3 89.5 L9.7 89.1 L11.1 88.8 L12.5 88.5 L13.9 88.2 L15.3 87.9 L16.7 87.7 L18.1 87.4 L19.4 87.2 L20.8 87.1 L22.2 86.9 L23.6 86.8 L25 86.7 L26.4 86.6 L27.8 86.6 L29.2 86.5 L30.6 86.5 L31.9 86.5 L33.3 86.5 L34.7 86.6 L36.1 86.6 L37.5 86.6 L38.9 86.7 L40.3 86.8 L41.7 86.8 L43.1 86.9 L44.4 87 L45.8 87.1 L47.2 87.1 L48.6 87.2 L50 87.2 L51.4 87.3 L52.8 87.3 L54.2 87.3 L55.6 87.4 L56.9 87.4 L58.3 87.3 L59.7 87.3 L61.1 87.3 L62.5 87.2 L63.9 87.2 L65.3 87.1 L66.7 87 L68.1 86.9 L69.4 86.8 L70.8 86.7 L72.2 86.5 L73.6 86.4 L75 86.2 L76.4 86.1 L77.8 85.9 L79.2 85.7 L80.6 85.6 L81.9 85.4 L83.3 85.2 L84.7 85 L86.1 84.9 L87.5 84.7 L88.9 84.5 L90.3 84.4 L91.7 84.2 L93.1 84.1 L94.4 83.9 L95.8 83.8 L97.2 83.6 L98.6 83.5 L100 83.4 L101.4 83.3 L102.8 83.1 L104.2 83 L105.6 82.9 L106.9 82.8 L108.3 82.7 L109.7 82.6 L111.1 82.5 L112.5 82.3 L113.9 82.2 L115.3 82.1 L116.7 81.9 L118.1 81.8 L119.4 81.6 L120.8 81.5 L122.2 81.3 L123.6 81.1 L125 80.9 L126.4 80.7 L127.8 80.4 L129.2 80.2 L130.6 79.9 L131.9 79.7 L133.3 79.4 L134.7 79.1 L136.1 78.8 L137.5 78.4 L138.9 78.1 L140.3 77.8 L141.7 77.4 L143.1 77.1 L144.4 76.7 L145.8 76.4 L147.2 76 L148.6 75.7 L150 75.3 L151.4 75 L152.8 74.6 L154.2 74.3 L155.6 74 L156.9 73.7 L158.3 73.4 L159.7 73.1 L161.1 72.9 L162.5 72.7 L163.9 72.5 L165.3 72.3 L166.7 72.1 L168.1 72 L169.4 71.9 L170.8 71.8 L172.2 71.7 L173.6 71.7 L175 71.7 L176.4 71.7 L177.8 71.7 L179.2 71.8 L180.6 71.9 L181.9 72 L183.3 72.1 L184.7 72.3 L186.1 72.4 L187.5 72.6 L188.9 72.8 L190.3 73 L191.7 73.2 L193.1 73.4 L194.4 73.6 L195.8 73.8 L197.2 74 L198.6 74.3 L200 74.5 L201.4 74.7 L202.8 74.9 L204.2 75.1 L205.6 75.3 L206.9 75.5 L208.3 75.7 L209.7 75.8 L211.1 76 L212.5 76.1 L213.9 76.3 L215.3 76.4 L216.7 76.5 L218.1 76.6 L219.4 76.7 L220.8 76.8 L222.2 76.9 L223.6 76.9 L225 77 L226.4 77.1 L227.8 77.1 L229.2 77.1 L230.6 77.2 L231.9 77.2 L233.3 77.3 L234.7 77.3 L236.1 77.3 L237.5 77.4 L238.9 77.4 L240.3 77.5 L241.7 77.5 L243.1 77.6 L244.4 77.6 L245.8 77.7 L247.2 77.7 L248.6 77.8 L250 77.9 L251.4 78 L252.8 78 L254.2 78.1 L255.6 78.2 L256.9 78.2 L258.3 78.3 L259.7 78.4 L261.1 78.4 L262.5 78.5 L263.9 78.5 L265.3 78.5 L266.7 78.6 L268.1 78.6 L269.4 78.5 L270.8 78.5 L272.2 78.5 L273.6 78.4 L275 78.3 L276.4 78.2 L277.8 78.1 L279.2 78 L280.6 77.8 L281.9 77.7 L283.3 77.5 L284.7 77.2 L286.1 77 L287.5 76.7 L288.9 76.5 L290.3 76.2 L291.7 75.8 L293.1 75.5 L294.4 75.2 L295.8 74.8 L297.2 74.5 L298.6 74.1 L300 73.7 L301.4 73.4 L302.8 73 L304.2 72.6 L305.6 72.2 L306.9 71.8 L308.3 71.5 L309.7 71.1 L311.1 70.8 L312.5 70.5 L313.9 70.1 L315.3 69.8 L316.7 69.5 L318.1 69.3 L319.4 69 L320.8 68.8 L322.2 68.6 L323.6 68.4 L325 68.2 L326.4 68.1 L327.8 68 L329.2 67.9 L330.6 67.8 L331.9 67.7 L333.3 67.6 L334.7 67.6 L336.1 67.6 L337.5 67.6 L338.9 67.6 L340.3 67.6 L341.7 67.6 L343.1 67.6 L344.4 67.7 L345.8 67.7 L347.2 67.8 L348.6 67.8 L350 67.8 L351.4 67.9 L352.8 67.9 L354.2 67.9 L355.6 68 L356.9 68 L358.3 68 L359.7 68 L361.1 68 L362.5 68 L363.9 67.9 L365.3 67.9 L366.7 67.9 L368.1 67.8 L369.4 67.7 L370.8 67.7 L372.2 67.6 L373.6 67.5 L375 67.4 L376.4 67.3 L377.8 67.2 L379.2 67.1 L380.6 67 L381.9 66.9 L383.3 66.8 L384.7 66.7 L386.1 66.6 L387.5 66.5 L388.9 66.4 L390.3 66.3 L391.7 66.2 L393.1 66.1 L394.4 66 L395.8 65.9 L397.2 65.9 L398.6 65.8 L400 65.7 L401.4 65.7 L402.8 65.6 L404.2 65.6 L405.6 65.5 L406.9 65.5 L408.3 65.4 L409.7 65.4 L411.1 65.3 L412.5 65.3 L413.9 65.2 L415.3 65.1 L416.7 65 L418.1 64.9 L419.4 64.8 L420.8 64.7 L422.2 64.5 L423.6 64.4 L425 64.2 L426.4 64 L427.8 63.8 L429.2 63.5 L430.6 63.2 L431.9 63 L433.3 62.6 L434.7 62.3 L436.1 61.9 L437.5 61.6 L438.9 61.2 L440.3 60.7 L441.7 60.3 L443.1 59.9 L444.4 59.4 L445.8 58.9 L447.2 58.4 L448.6 57.9 L450 57.3 L451.4 56.8 L452.8 56.3 L454.2 55.7 L455.6 55.2 L456.9 54.6 L458.3 54.1 L459.7 53.6 L461.1 53 L462.5 52.5 L463.9 52 L465.3 51.5 L466.7 51 L468.1 50.6 L469.4 50.1 L470.8 49.7 L472.2 49.3 L473.6 48.9 L475 48.5 L476.4 48.2 L477.8 47.9 L479.2 47.6 L480.6 47.3 L481.9 47 L483.3 46.8 L484.7 46.5 L486.1 46.3 L487.5 46.1 L488.9 46 L490.3 45.8 L491.7 45.7 L493.1 45.5 L494.4 45.4 L495.8 45.3 L497.2 45.2 L498.6 45.1 L500 45 L501.4 44.9 L502.8 44.8 L504.2 44.7 L505.6 44.6 L506.9 44.5 L508.3 44.4 L509.7 44.3 L511.1 44.3 L512.5 44.2 L513.9 44.1 L515.3 43.9 L516.7 43.8 L518.1 43.7 L519.4 43.6 L520.8 43.5 L522.2 43.4 L523.6 43.3 L525 43.2 L526.4 43.1 L527.8 42.9 L529.2 42.8 L530.6 42.7 L531.9 42.6 L533.3 42.6 L534.7 42.5 L536.1 42.4 L537.5 42.3 L538.9 42.3 L540.3 42.3 L541.7 42.2 L543.1 42.2 L544.4 42.2 L545.8 42.2 L547.2 42.2 L548.6 42.3 L550 42.3 L551.4 42.4 L552.8 42.4 L554.2 42.5 L555.6 42.6 L556.9 42.7 L558.3 42.8 L559.7 42.9 L561.1 43 L562.5 43.1 L563.9 43.2 L565.3 43.3 L566.7 43.4 L568.1 43.5 L569.4 43.6 L570.8 43.6 L572.2 43.7 L573.6 43.7 L575 43.8 L576.4 43.8 L577.8 43.8 L579.2 43.8 L580.6 43.7 L581.9 43.7 L583.3 43.6 L584.7 43.5 L586.1 43.4 L587.5 43.2 L588.9 43.1 L590.3 42.9 L591.7 42.7 L593.1 42.4 L594.4 42.2 L595.8 41.9 L597.2 41.6 L598.6 41.3 L600 41 L601.4 40.7 L602.8 40.4 L604.2 40 L605.6 39.7 L606.9 39.4 L608.3 39 L609.7 38.7 L611.1 38.3 L612.5 38 L613.9 37.6 L615.3 37.3 L616.7 37 L618.1 36.7 L619.4 36.4 L620.8 36.1 L622.2 35.9 L623.6 35.6 L625 35.4 L626.4 35.2 L627.8 35 L629.2 34.8 L630.6 34.7 L631.9 34.5 L633.3 34.4 L634.7 34.3 L636.1 34.2 L637.5 34.1 L638.9 34.1 L640.3 34 L641.7 34 L643.1 34 L644.4 34 L645.8 34 L647.2 34 L648.6 34 L650 34 L651.4 34 L652.8 34 L654.2 34.1 L655.6 34.1 L656.9 34.1 L658.3 34.1 L659.7 34.2 L661.1 34.2 L662.5 34.2 L663.9 34.2 L665.3 34.2 L666.7 34.2 L668.1 34.2 L669.4 34.2 L670.8 34.2 L672.2 34.2 L673.6 34.2 L675 34.2 L676.4 34.2 L677.8 34.2 L679.2 34.2 L680.6 34.3 L681.9 34.3 L683.3 34.3 L684.7 34.3 L686.1 34.4 L687.5 34.4 L688.9 34.5 L690.3 34.6 L691.7 34.7 L693.1 34.8 L694.4 34.9 L695.8 35 L697.2 35.2 L698.6 35.3 L700 35.5 L701.4 35.7 L702.8 35.9 L704.2 36.1 L705.6 36.3 L706.9 36.5 L708.3 36.7 L709.7 37 L711.1 37.2 L712.5 37.5 L713.9 37.7 L715.3 37.9 L716.7 38.2 L718.1 38.4 L719.4 38.7 L720.8 38.9 L722.2 39.1 L723.6 39.3 L725 39.5 L726.4 39.6 L727.8 39.8 L729.2 39.9 L730.6 40 L731.9 40.1 L733.3 40.1 L734.7 40.2 L736.1 40.2 L737.5 40.2 L738.9 40.1 L740.3 40.1 L741.7 40 L743.1 39.8 L744.4 39.7 L745.8 39.5 L747.2 39.3 L748.6 39.1 L750 38.9 L751.4 38.6 L752.8 38.4 L754.2 38.1 L755.6 37.8 L756.9 37.5 L758.3 37.1 L759.7 36.8 L761.1 36.5 L762.5 36.1 L763.9 35.8 L765.3 35.4 L766.7 35.1 L768.1 34.7 L769.4 34.4 L770.8 34.1 L772.2 33.7 L773.6 33.4 L775 33.1 L776.4 32.8 L777.8 32.5 L779.2 32.2 L780.6 32 L781.9 31.7 L783.3 31.5 L784.7 31.2 L786.1 31 L787.5 30.8 L788.9 30.6 L790.3 30.4 L791.7 30.2 L793.1 30 L794.4 29.8 L795.8 29.6 L797.2 29.4 L798.6 29.3 L800 29.1 L801.4 28.9 L802.8 28.8 L804.2 28.6 L805.6 28.4 L806.9 28.2 L808.3 28 L809.7 27.8 L811.1 27.6 L812.5 27.4 L813.9 27.2 L815.3 27 L816.7 26.8 L818.1 26.6 L819.4 26.3 L820.8 26.1 L822.2 25.9 L823.6 25.6 L825 25.4 L826.4 25.2 L827.8 24.9 L829.2 24.7 L830.6 24.5 L831.9 24.2 L833.3 24 L834.7 23.8 L836.1 23.6 L837.5 23.4 L838.9 23.3 L840.3 23.1 L841.7 22.9 L843.1 22.8 L844.4 22.7 L845.8 22.6 L847.2 22.5 L848.6 22.4 L850 22.4 L851.4 22.3 L852.8 22.3 L854.2 22.3 L855.6 22.3 L856.9 22.4 L858.3 22.4 L859.7 22.4 L861.1 22.5 L862.5 22.6 L863.9 22.6 L865.3 22.7 L866.7 22.8 L868.1 22.9 L869.4 23 L870.8 23 L872.2 23.1 L873.6 23.2 L875 23.2 L876.4 23.3 L877.8 23.3 L879.2 23.3 L880.6 23.3 L881.9 23.3 L883.3 23.3 L884.7 23.2 L886.1 23.1 L887.5 23 L888.9 22.9 L890.3 22.8 L891.7 22.6 L893.1 22.4 L894.4 22.2 L895.8 21.9 L897.2 21.7 L898.6 21.4 L900 21.1 L901.4 20.7 L902.8 20.4 L904.2 20 L905.6 19.7 L906.9 19.3 L908.3 18.9 L909.7 18.5 L911.1 18.1 L912.5 17.6 L913.9 17.2 L915.3 16.8 L916.7 16.3 L918.1 15.9 L919.4 15.5 L920.8 15.1 L922.2 14.7 L923.6 14.3 L925 13.9 L926.4 13.6 L927.8 13.2 L929.2 12.9 L930.6 12.6 L931.9 12.3 L933.3 12 L934.7 11.8 L936.1 11.6 L937.5 11.3 L938.9 11.1 L940.3 10.9 L941.7 10.7 L943.1 10.6 L944.4 10.4 L945.8 10.2 L947.2 10.1 L948.6 10 L950 9.8 L951.4 9.7 L952.8 9.6 L954.2 9.4 L955.6 9.3 L956.9 9.2 L958.3 9.1 L959.7 9 L961.1 8.9 L962.5 8.8 L963.9 8.7 L965.3 8.6 L966.7 8.5 L968.1 8.5 L969.4 8.4 L970.8 8.3 L972.2 8.2 L973.6 8.2 L975 8.1 L976.4 8.1 L977.8 8.1 L979.2 8 L980.6 8 L981.9 8 L983.3 8 L984.7 8 L986.1 8 L987.5 8 L988.9 8 L990.3 8.1 L991.7 8.1 L993.1 8.1 L994.4 8.2 L995.8 8.2 L997.2 8.2 L998.6 8.3 L1000 8.3" vector-effect="non-scaling-stroke">
+<path id="_r_8_gain" d="M0 92 L1.4 91.6 L2.8 91.1 L4.2 90.7 L5.6 90.3 L6.9 89.9 L8.3 89.5 L9.7 89.1 L11.1 88.8 L12.5 88.5 L13.9 88.2 L15.3 87.9 L16.7 87.7 L18.1 87.4 L19.4 87.2 L20.8 87.1 L22.2 86.9 L23.6 86.8 L25 86.7 L26.4 86.6 L27.8 86.6 L29.2 86.5 L30.6 86.5 L31.9 86.5 L33.3 86.5 L34.7 86.6 L36.1 86.6 L37.5 86.6 L38.9 86.7 L40.3 86.8 L41.7 86.8 L43.1 86.9 L44.4 87 L45.8 87.1 L47.2 87.1 L48.6 87.2 L50 87.2 L51.4 87.3 L52.8 87.3 L54.2 87.3 L55.6 87.4 L56.9 87.4 L58.3 87.3 L59.7 87.3 L61.1 87.3 L62.5 87.2 L63.9 87.2 L65.3 87.1 L66.7 87 L68.1 86.9 L69.4 86.8 L70.8 86.7 L72.2 86.5 L73.6 86.4 L75 86.2 L76.4 86.1 L77.8 85.9 L79.2 85.7 L80.6 85.6 L81.9 85.4 L83.3 85.2 L84.7 85 L86.1 84.9 L87.5 84.7 L88.9 84.5 L90.3 84.4 L91.7 84.2 L93.1 84.1 L94.4 83.9 L95.8 83.8 L97.2 83.6 L98.6 83.5 L100 83.4 L101.4 83.3 L102.8 83.1 L104.2 83 L105.6 82.9 L106.9 82.8 L108.3 82.7 L109.7 82.6 L111.1 82.5 L112.5 82.3 L113.9 82.2 L115.3 82.1 L116.7 81.9 L118.1 81.8 L119.4 81.6 L120.8 81.5 L122.2 81.3 L123.6 81.1 L125 80.9 L126.4 80.7 L127.8 80.4 L129.2 80.2 L130.6 79.9 L131.9 79.7 L133.3 79.4 L134.7 79.1 L136.1 78.8 L137.5 78.4 L138.9 78.1 L140.3 77.8 L141.7 77.4 L143.1 77.1 L144.4 76.7 L145.8 76.4 L147.2 76 L148.6 75.7 L150 75.3 L151.4 75 L152.8 74.6 L154.2 74.3 L155.6 74 L156.9 73.7 L158.3 73.4 L159.7 73.1 L161.1 72.9 L162.5 72.7 L163.9 72.5 L165.3 72.3 L166.7 72.1 L168.1 72 L169.4 71.9 L170.8 71.8 L172.2 71.7 L173.6 71.7 L175 71.7 L176.4 71.7 L177.8 71.7 L179.2 71.8 L180.6 71.9 L181.9 72 L183.3 72.1 L184.7 72.3 L186.1 72.4 L187.5 72.6 L188.9 72.8 L190.3 73 L191.7 73.2 L193.1 73.4 L194.4 73.6 L195.8 73.8 L197.2 74 L198.6 74.3 L200 74.5 L201.4 74.7 L202.8 74.9 L204.2 75.1 L205.6 75.3 L206.9 75.5 L208.3 75.7 L209.7 75.8 L211.1 76 L212.5 76.1 L213.9 76.3 L215.3 76.4 L216.7 76.5 L218.1 76.6 L219.4 76.7 L220.8 76.8 L222.2 76.9 L223.6 76.9 L225 77 L226.4 77.1 L227.8 77.1 L229.2 77.1 L230.6 77.2 L231.9 77.2 L233.3 77.3 L234.7 77.3 L236.1 77.3 L237.5 77.4 L238.9 77.4 L240.3 77.5 L241.7 77.5 L243.1 77.6 L244.4 77.6 L245.8 77.7 L247.2 77.7 L248.6 77.8 L250 77.9 L251.4 78 L252.8 78 L254.2 78.1 L255.6 78.2 L256.9 78.2 L258.3 78.3 L259.7 78.4 L261.1 78.4 L262.5 78.5 L263.9 78.5 L265.3 78.5 L266.7 78.6 L268.1 78.6 L269.4 78.5 L270.8 78.5 L272.2 78.5 L273.6 78.4 L275 78.3 L276.4 78.2 L277.8 78.1 L279.2 78 L280.6 77.8 L281.9 77.7 L283.3 77.5 L284.7 77.2 L286.1 77 L287.5 76.7 L288.9 76.5 L290.3 76.2 L291.7 75.8 L293.1 75.5 L294.4 75.2 L295.8 74.8 L297.2 74.5 L298.6 74.1 L300 73.7 L301.4 73.4 L302.8 73 L304.2 72.6 L305.6 72.2 L306.9 71.8 L308.3 71.5 L309.7 71.1 L311.1 70.8 L312.5 70.5 L313.9 70.1 L315.3 69.8 L316.7 69.5 L318.1 69.3 L319.4 69 L320.8 68.8 L322.2 68.6 L323.6 68.4 L325 68.2 L326.4 68.1 L327.8 68 L329.2 67.9 L330.6 67.8 L331.9 67.7 L333.3 67.6 L334.7 67.6 L336.1 67.6 L337.5 67.6 L338.9 67.6 L340.3 67.6 L341.7 67.6 L343.1 67.6 L344.4 67.7 L345.8 67.7 L347.2 67.8 L348.6 67.8 L350 67.8 L351.4 67.9 L352.8 67.9 L354.2 67.9 L355.6 68 L356.9 68 L358.3 68 L359.7 68 L361.1 68 L362.5 68 L363.9 67.9 L365.3 67.9 L366.7 67.9 L368.1 67.8 L369.4 67.7 L370.8 67.7 L372.2 67.6 L373.6 67.5 L375 67.4 L376.4 67.3 L377.8 67.2 L379.2 67.1 L380.6 67 L381.9 66.9 L383.3 66.8 L384.7 66.7 L386.1 66.6 L387.5 66.5 L388.9 66.4 L390.3 66.3 L391.7 66.2 L393.1 66.1 L394.4 66 L395.8 65.9 L397.2 65.9 L398.6 65.8 L400 65.7 L401.4 65.7 L402.8 65.6 L404.2 65.6 L405.6 65.5 L406.9 65.5 L408.3 65.4 L409.7 65.4 L411.1 65.3 L412.5 65.3 L413.9 65.2 L415.3 65.1 L416.7 65 L418.1 64.9 L419.4 64.8 L420.8 64.7 L422.2 64.5 L423.6 64.4 L425 64.2 L426.4 64 L427.8 63.8 L429.2 63.5 L430.6 63.2 L431.9 63 L433.3 62.6 L434.7 62.3 L436.1 61.9 L437.5 61.6 L438.9 61.2 L440.3 60.7 L441.7 60.3 L443.1 59.9 L444.4 59.4 L445.8 58.9 L447.2 58.4 L448.6 57.9 L450 57.3 L451.4 56.8 L452.8 56.3 L454.2 55.7 L455.6 55.2 L456.9 54.6 L458.3 54.1 L459.7 53.6 L461.1 53 L462.5 52.5 L463.9 52 L465.3 51.5 L466.7 51 L468.1 50.6 L469.4 50.1 L470.8 49.7 L472.2 49.3 L473.6 48.9 L475 48.5 L476.4 48.2 L477.8 47.9 L479.2 47.6 L480.6 47.3 L481.9 47 L483.3 46.8 L484.7 46.5 L486.1 46.3 L487.5 46.1 L488.9 46 L490.3 45.8 L491.7 45.7 L493.1 45.5 L494.4 45.4 L495.8 45.3 L497.2 45.2 L498.6 45.1 L500 45 L501.4 44.9 L502.8 44.8 L504.2 44.7 L505.6 44.6 L506.9 44.5 L508.3 44.4 L509.7 44.3 L511.1 44.3 L512.5 44.2 L513.9 44.1 L515.3 43.9 L516.7 43.8 L518.1 43.7 L519.4 43.6 L520.8 43.5 L522.2 43.4 L523.6 43.3 L525 43.2 L526.4 43.1 L527.8 42.9 L529.2 42.8 L530.6 42.7 L531.9 42.6 L533.3 42.6 L534.7 42.5 L536.1 42.4 L537.5 42.3 L538.9 42.3 L540.3 42.3 L541.7 42.2 L543.1 42.2 L544.4 42.2 L545.8 42.2 L547.2 42.2 L548.6 42.3 L550 42.3 L551.4 42.4 L552.8 42.4 L554.2 42.5 L555.6 42.6 L556.9 42.7 L558.3 42.8 L559.7 42.9 L561.1 43 L562.5 43.1 L563.9 43.2 L565.3 43.3 L566.7 43.4 L568.1 43.5 L569.4 43.6 L570.8 43.6 L572.2 43.7 L573.6 43.7 L575 43.8 L576.4 43.8 L577.8 43.8 L579.2 43.8 L580.6 43.7 L581.9 43.7 L583.3 43.6 L584.7 43.5 L586.1 43.4 L587.5 43.2 L588.9 43.1 L590.3 42.9 L591.7 42.7 L593.1 42.4 L594.4 42.2 L595.8 41.9 L597.2 41.6 L598.6 41.3 L600 41 L601.4 40.7 L602.8 40.4 L604.2 40 L605.6 39.7 L606.9 39.4 L608.3 39 L609.7 38.7 L611.1 38.3 L612.5 38 L613.9 37.6 L615.3 37.3 L616.7 37 L618.1 36.7 L619.4 36.4 L620.8 36.1 L622.2 35.9 L623.6 35.6 L625 35.4 L626.4 35.2 L627.8 35 L629.2 34.8 L630.6 34.7 L631.9 34.5 L633.3 34.4 L634.7 34.3 L636.1 34.2 L637.5 34.1 L638.9 34.1 L640.3 34 L641.7 34 L643.1 34 L644.4 34 L645.8 34 L647.2 34 L648.6 34 L650 34 L651.4 34 L652.8 34 L654.2 34.1 L655.6 34.1 L656.9 34.1 L658.3 34.1 L659.7 34.2 L661.1 34.2 L662.5 34.2 L663.9 34.2 L665.3 34.2 L666.7 34.2 L668.1 34.2 L669.4 34.2 L670.8 34.2 L672.2 34.2 L673.6 34.2 L675 34.2 L676.4 34.2 L677.8 34.2 L679.2 34.2 L680.6 34.3 L681.9 34.3 L683.3 34.3 L684.7 34.3 L686.1 34.4 L687.5 34.4 L688.9 34.5 L690.3 34.6 L691.7 34.7 L693.1 34.8 L694.4 34.9 L695.8 35 L697.2 35.2 L698.6 35.3 L700 35.5 L701.4 35.7 L702.8 35.9 L704.2 36.1 L705.6 36.3 L706.9 36.5 L708.3 36.7 L709.7 37 L711.1 37.2 L712.5 37.5 L713.9 37.7 L715.3 37.9 L716.7 38.2 L718.1 38.4 L719.4 38.7 L720.8 38.9 L722.2 39.1 L723.6 39.3 L725 39.5 L726.4 39.6 L727.8 39.8 L729.2 39.9 L730.6 40 L731.9 40.1 L733.3 40.1 L734.7 40.2 L736.1 40.2 L737.5 40.2 L738.9 40.1 L740.3 40.1 L741.7 40 L743.1 39.8 L744.4 39.7 L745.8 39.5 L747.2 39.3 L748.6 39.1 L750 38.9 L751.4 38.6 L752.8 38.4 L754.2 38.1 L755.6 37.8 L756.9 37.5 L758.3 37.1 L759.7 36.8 L761.1 36.5 L762.5 36.1 L763.9 35.8 L765.3 35.4 L766.7 35.1 L768.1 34.7 L769.4 34.4 L770.8 34.1 L772.2 33.7 L773.6 33.4 L775 33.1 L776.4 32.8 L777.8 32.5 L779.2 32.2 L780.6 32 L781.9 31.7 L783.3 31.5 L784.7 31.2 L786.1 31 L787.5 30.8 L788.9 30.6 L790.3 30.4 L791.7 30.2 L793.1 30 L794.4 29.8 L795.8 29.6 L797.2 29.4 L798.6 29.3 L800 29.1 L801.4 28.9 L802.8 28.8 L804.2 28.6 L805.6 28.4 L806.9 28.2 L808.3 28 L809.7 27.8 L811.1 27.6 L812.5 27.4 L813.9 27.2 L815.3 27 L816.7 26.8 L818.1 26.6 L819.4 26.3 L820.8 26.1 L822.2 25.9 L823.6 25.6 L825 25.4 L826.4 25.2 L827.8 24.9 L829.2 24.7 L830.6 24.5 L831.9 24.2 L833.3 24 L834.7 23.8 L836.1 23.6 L837.5 23.4 L838.9 23.3 L840.3 23.1 L841.7 22.9 L843.1 22.8 L844.4 22.7 L845.8 22.6 L847.2 22.5 L848.6 22.4 L850 22.4 L851.4 22.3 L852.8 22.3 L854.2 22.3 L855.6 22.3 L856.9 22.4 L858.3 22.4 L859.7 22.4 L861.1 22.5 L862.5 22.6 L863.9 22.6 L865.3 22.7 L866.7 22.8 L868.1 22.9 L869.4 23 L870.8 23 L872.2 23.1 L873.6 23.2 L875 23.2 L876.4 23.3 L877.8 23.3 L879.2 23.3 L880.6 23.3 L881.9 23.3 L883.3 23.3 L884.7 23.2 L886.1 23.1 L887.5 23 L888.9 22.9 L890.3 22.8 L891.7 22.6 L893.1 22.4 L894.4 22.2 L895.8 21.9 L897.2 21.7 L898.6 21.4 L900 21.1 L901.4 20.7 L902.8 20.4 L904.2 20 L905.6 19.7 L906.9 19.3 L908.3 18.9 L909.7 18.5 L911.1 18.1 L912.5 17.6 L913.9 17.2 L915.3 16.8 L916.7 16.3 L918.1 15.9 L919.4 15.5 L920.8 15.1 L922.2 14.7 L923.6 14.3 L925 13.9 L926.4 13.6 L927.8 13.2 L929.2 12.9 L930.6 12.6 L931.9 12.3 L933.3 12 L934.7 11.8 L936.1 11.6 L937.5 11.3 L938.9 11.1 L940.3 10.9 L941.7 10.7 L943.1 10.6 L944.4 10.4 L945.8 10.2 L947.2 10.1 L948.6 10 L950 9.8 L951.4 9.7 L952.8 9.6 L954.2 9.4 L955.6 9.3 L956.9 9.2 L958.3 9.1 L959.7 9 L961.1 8.9 L962.5 8.8 L963.9 8.7 L965.3 8.6 L966.7 8.5 L968.1 8.5 L969.4 8.4 L970.8 8.3 L972.2 8.2 L973.6 8.2 L975 8.1 L976.4 8.1 L977.8 8.1 L979.2 8 L980.6 8 L981.9 8 L983.3 8 L984.7 8 L986.1 8 L987.5 8 L988.9 8 L990.3 8.1 L991.7 8.1 L993.1 8.1 L994.4 8.2 L995.8 8.2 L997.2 8.2 L998.6 8.3 L1000 8.3" vector-effect="non-scaling-stroke">
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 1 -->
-<linearGradient class="app-gain" id="_r_6_wash" x1="0" y1="0" x2="0" y2="1">
+<linearGradient class="app-gain" id="_r_8_wash" x1="0" y1="0" x2="0" y2="1">
 <stop stop-color="currentColor" stop-opacity=".38">
 </stop>
 <stop offset=".9" stop-color="currentColor" stop-opacity="0">
 </stop>
 </linearGradient>
-<clipPath id="_r_6_above">
+<clipPath id="_r_8_above">
 <rect width="1000" height="92">
 </rect>
 </clipPath>
 </defs>
 <path d="M0 8h1000M0 29h1000M0 50h1000M0 71h1000M0 92h1000" stroke="var(--app-line-2)" stroke-dasharray="1 5" vector-effect="non-scaling-stroke">
 <!-- as on the desktop: 1 -->
-<use href="#_r_6_face" fill="url(#_r_6_metal)">
+<use href="#_r_8_face" fill="url(#_r_8_metal)">
 </use>
-<use href="#_r_6_face" fill="url(#_r_6_wash)" clip-path="url(#_r_6_above)">
+<use href="#_r_8_face" fill="url(#_r_8_wash)" clip-path="url(#_r_8_above)">
 </use>
-<use href="#_r_6_face" fill="url(#_r_6_ribs)">
+<use href="#_r_8_face" fill="url(#_r_8_ribs)">
 </use>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 1 -->
-<use href="#_r_6_line" stroke-width="1.65">
+<use href="#_r_8_line" stroke-width="1.65">
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 1 -->
-<g clip-path="url(#_r_6_above)" class="app-gain" stroke="currentColor">
-<use href="#_r_6_gain" stroke-width="4" opacity=".19">
+<g clip-path="url(#_r_8_above)" class="app-gain" stroke="currentColor">
+<use href="#_r_8_gain" stroke-width="4" opacity=".19">
 <!-- as on the desktop: 1 -->
-<use href="#_r_6_gain" stroke-width="2.2">
+<use href="#_r_8_gain" stroke-width="2.2">
 </use>
 <!-- as on the desktop: 1 -->
-<use href="#_r_6_line" stroke-width=".65" stroke="var(--app-text-1)" opacity=".76">
+<use href="#_r_8_line" stroke-width=".65" stroke="var(--app-text-1)" opacity=".76">
 </use>
 </g>
 <!-- as on the desktop: 21 -->
 <!-- not on the phone: 1 -->
-<div id="_r_5_">Bars · absolute changes including transfers</div>
+<div id="_r_7_">Bars · absolute changes including transfers</div>
 <!-- as on the desktop: 3219 -->
-<!-- not on the phone: 58 -->
+<!-- not on the phone: 117 -->
 <div data-testid="home-actions" data-count="4">
 <div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Quick actions">
 <button class="app-act--lime" type="button">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
+</path>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 2 -->
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 3 -->
+<!-- not on the phone: 52 -->
 <span>Deposit</span>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 8 -->
+<!-- not on the phone: 7 -->
 <button type="button">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 15.5V4.5M7.5 9 12 4.5 16.5 9M5 19.5h14">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 2 -->
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 3 -->
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 20 -->
 <span>Withdraw</span>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 8 -->
+<!-- not on the phone: 7 -->
 <button type="button">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M3 6h18v12.5H3zM3 10h18M7 15h3">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 2 -->
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 47 -->
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 20 -->
 <span>Pay yourself</span>
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 7 -->
@@ -4288,14 +4517,12 @@
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 <!-- as on the desktop: 2 -->
-<!-- not on the phone: 35 -->
+<!-- not on the phone: 40 -->
 <span>Trade</span>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 9 -->
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 24 -->
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 29 -->
+<!-- not on the phone: 35 -->
+</div>
+</div>
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 1 -->
 <!-- as on the desktop: 4 -->
@@ -4370,34 +4597,36 @@
 <span class="app-row__value app-num app-down">
 <span data-slot="amount" dir="ltr" data-ltr="">−$93.20</span>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 60 -->
+<!-- not on the phone: 4 -->
 <span class="app-row__note app-num app-down">▼ 2.36%</span>
 </span>
 </a>
 </li>
 </ul>
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 13 -->
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 11 -->
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 2 -->
 <div class="app-c5 app-stack app-stack--col">
 <!-- as on the desktop: 20 -->
 <!-- not on the phone: 2 -->
 <!-- as on the desktop: 116 -->
 <!-- not on the phone: 2 -->
-<!-- as on the desktop: 72 -->
-<!-- not on the phone: 1 -->
+<!-- as on the desktop: 71 -->
+<!-- not on the phone: 26 -->
 <!-- as on the desktop: 1 -->
+<!-- not on the phone: 6 -->
+</main>
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home" aria-current="page">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
-</path>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
 </svg>Home</a>
 <a href="/trade">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 204 -->
 </svg>Trade</a>
 <a href="/money">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

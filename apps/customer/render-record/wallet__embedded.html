@@ -75,47 +75,100 @@
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
-<div class="desk-room">
-<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">My wallet</h1>
-<p class="lt-description">Passkey-owned self-custody wallet.</p>
-</div>
-<div class="lt-room-action">
-<a href="/wallet">Wallet</a>
+<div class="wl-flow" data-route="wallet">
+<div class="ws" data-side="true" aria-label="My wallet" data-testid="embedded-desk">
+<div class="ws-main">
+<section class="ws-pane" data-testid="embedded-desk-head" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h1 class="app-title" id="_r_2_">My wallet</h1>
+<span class="ws-sub">Passkey-owned self-custody wallet.</span>
+<div class="ws-tools">
+<a class="wl-link" href="/wallet">Wallet</a>
 </div>
 </header>
-<div class="lt-body">
-<ol class="lt-stepper" aria-label="Step 1 of 3">
-<li data-step="current" aria-current="step">Create</li>
-<li data-step="todo">Passkey</li>
-<li data-step="todo">Ready</li>
+<div class="ws-body">
+<ol class="wl-steps" aria-label="Steps">
+<li data-step="now" aria-current="step">
+<span class="wl-step-mark" aria-hidden="true">1</span>
+<span>Create</span>
+<span class="app-sr">this step</span>
+</li>
+<li data-step="next">
+<span class="wl-step-mark" aria-hidden="true">2</span>
+<span>Passkey</span>
+</li>
+<li data-step="next">
+<span class="wl-step-mark" aria-hidden="true">3</span>
+<span>Ready</span>
+</li>
 </ol>
-<div class="lt-grid lt-grid-flow">
-<div class="lt-col-main">
-<section class="lt-region" data-region="step" aria-label="This step">
+</div>
+</section>
+<div class="ws-row" style="--ws-cols: minmax(0, 1fr);">
+<section class="ws-pane" data-testid="embedded-desk-wallet">
+<div class="ws-body">
 <section data-panel="embedded-wallet">
 <p data-embedded-provider="true">Your wallet’s key is kept by Demo passkey provider. Only you can sign with it, after your passkey.</p>
 <p>There is no seed phrase. Your passkey on your device is what lets you sign.</p>
 </section>
-</section>
-<section class="lt-region" data-region="actions" aria-label="Actions">
+</div>
+<footer class="ws-foot">
+<div class="wl-keys" data-start="">
 <button type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Create with a passkey</button>
+</div>
+</footer>
 </section>
 </div>
-<div class="lt-col-side">
-<section class="lt-region" data-region="summary" aria-label="Summary">
-<div>
-<h2>What you get</h2>
-<p>One passkey wallet per account.</p>
-<p>INTAFACED never receives your key.</p>
-<p>Sign on new devices with your passkey.</p>
+<section class="ws-pane" data-testid="embedded-desk-soon" data-flush="true" aria-labelledby="_r_3_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_3_">What this wallet does</h2>
+</header>
+<div class="ws-body">
+<table class="wl-table wl-table--side wl-table--checks">
+<thead>
+<tr>
+<th scope="col">Part</th>
+<th scope="col">What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Your wallet</th>
+<td>INTAFACED records this address and Demo passkey provider’s id for the wallet. It holds no key and cannot sign for you.</td>
+</tr>
+<tr>
+<th scope="row">Venue account</th>
+<td>Connecting signs a message with your passkey. It moves nothing and gives INTAFACED no key.</td>
+</tr>
+<tr>
+<th scope="row">Trading session</th>
+<td>A session key made on this device places and cancels orders on the venue and can never withdraw. It ends at its expiry, when you end it, or when you sign out.</td>
+</tr>
+<tr>
+<th scope="row">Export and recovery</th>
+<td>These run at Demo passkey provider, after your passkey. INTAFACED never receives your key.</td>
+</tr>
+<tr>
+<th scope="row">Deposit to the venue</th>
+<td>Send from your wallet to the venue’s deposit address. You sign the transfer with your passkey; INTAFACED moves nothing.</td>
+</tr>
+</tbody>
+</table>
 </div>
 </section>
 </div>
+<aside class="ws-side" aria-label="What you get">
+<section class="ws-pane" data-testid="embedded-desk-summary" aria-labelledby="_r_4_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_4_">What you get</h2>
+</header>
+<div class="ws-body">
+<p class="wl-note">One passkey wallet per account.</p>
+<p class="wl-note">INTAFACED never receives your key.</p>
+<p class="wl-note">Sign on new devices with your passkey.</p>
 </div>
-</div>
+</section>
+</aside>
 </div>
 </div>
 </div>
@@ -146,10 +199,55 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_5_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 48 -->
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 9 -->
+<div class="desk-room">
+<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
+<header class="lt-title-row">
+<div>
+<h1 class="lt-title">My wallet</h1>
+<p class="lt-description">Passkey-owned self-custody wallet.</p>
+<!-- as on the desktop: 1 -->
+<div class="lt-room-action">
+<a href="/wallet">Wallet</a>
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 15 -->
+<div class="lt-body">
+<ol class="lt-stepper" aria-label="Step 1 of 3">
+<li data-step="current" aria-current="step">Create</li>
+<li data-step="todo">Passkey</li>
+<li data-step="todo">Ready</li>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 5 -->
+<div class="lt-grid lt-grid-flow">
+<div class="lt-col-main">
+<section class="lt-region" data-region="step" aria-label="This step">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 3 -->
+</section>
+<section class="lt-region" data-region="actions" aria-label="Actions">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 35 -->
+<div class="lt-col-side">
+<section class="lt-region" data-region="summary" aria-label="Summary">
+<div>
+<h2>What you get</h2>
+<p>One passkey wallet per account.</p>
+<p>INTAFACED never receives your key.</p>
+<p>Sign on new devices with your passkey.</p>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 9 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 3 -->
+</div>
+<!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
