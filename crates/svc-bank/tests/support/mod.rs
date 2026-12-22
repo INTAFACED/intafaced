@@ -108,12 +108,9 @@ impl TestDb {
         Client::connect(&self.url, NoTls).unwrap()
     }
 
-    pub fn binary(&self, down: bool) -> (i32, String) {
+    pub fn binary(&self) -> (i32, String) {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_svc-bank"));
         cmd.arg("migrate").env("DATABASE_URL", &self.url);
-        if down {
-            cmd.arg("--down");
-        }
         let out = cmd.output().unwrap();
         (
             out.status.code().unwrap_or(-1),
@@ -126,7 +123,7 @@ impl TestDb {
     }
 
     pub fn migrated_in_place(&self) {
-        let (code, out) = self.binary(false);
+        let (code, out) = self.binary();
         assert_eq!(code, 0, "{out}");
     }
 

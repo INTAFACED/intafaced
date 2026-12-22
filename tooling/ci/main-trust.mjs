@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { runJobs } from './run-jobs.mjs';
-import { existsSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { JOB_PROBES, RED_LABELS } from './bisect-main.mjs';
@@ -37,6 +37,16 @@ export function dirResolver(root = process.cwd()) {
   };
 }
 
+// The Playwright configs of the browser checks that failed, by the step names of ci.yml: the bisect runs those.
+export function failingBrowserChecks(stepNames, workflow) {
+  const configs = new Map(
+    [...workflow.matchAll(/- name: (.+)\n(?: +if: .+\n| +env:\n(?: {10,}.+\n)*)* +run: pnpm exec playwright test --config (\S+)$/gm)].map(
+      ([, name, config]) => [name, config],
+    ),
+  );
+  return [...new Set(stepNames.map((n) => configs.get(n)).filter(Boolean))].sort();
+}
+
 export function decide({ conclusion, attempt }) {
   if (conclusion === 'cancelled' || conclusion === 'skipped' || conclusion === 'neutral') return 'ignore';
   if (conclusion === 'failure' || conclusion === 'timed_out') return attempt <= 1 ? 'rerun' : 'real-red';
@@ -64,12 +74,12 @@ async function gh(method, path, body) {
   return { status: res.status, json: text ? JSON.parse(text) : null };
 }
 
-async function failedStepNames(repo, runId, attempt) {
+async function failedStepNames(repo, runId, attempt, failedOnly = false) {
   const jobs = await runJobs(`/repos/${repo}/actions/runs/${runId}/attempts/${attempt}/jobs`, async (p) => (await gh('GET', p)).json);
   const names = [];
   for (const job of jobs ?? []) {
     if (job.conclusion !== 'failure' && job.conclusion !== 'timed_out') continue;
-    for (const s of job.steps ?? []) names.push(s.name);
+    for (const s of job.steps ?? []) if (!failedOnly || s.conclusion === 'failure') names.push(s.name);
   }
   return names;
 }
@@ -198,7 +208,10 @@ export async function main() {
     const past = green.status === 200 && (await gh('GET', `/repos/${repo}/compare/${sha}...${green.json.object.sha}`)).json?.status;
     if (past === 'ahead' || past === 'identical')
       return console.log(`${LAST_GREEN_BRANCH} already holds ${sha.slice(0, 10)}: main is green past it`);
-    const tests = failingTestPaths(await failedStepNames(repo, runId, attempt), resolve);
+    const tests = [
+      ...failingTestPaths(await failedStepNames(repo, runId, attempt), resolve),
+      ...failingBrowserChecks(await failedStepNames(repo, runId, attempt, true), readFileSync('.github/workflows/ci.yml', 'utf8')),
+    ];
     const body = [
       `Main failed twice on \`${sha.slice(0, 10)}\` (the failed jobs were re-run once): [run ${runId}](${runUrl}).`,
       '',

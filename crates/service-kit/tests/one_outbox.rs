@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
+
 use std::path::{Path, PathBuf};
 
 const ALLOWED: [(&str, &str); 11] = [
@@ -149,34 +151,74 @@ fn every_service_publishes_through_its_outbox() {
     );
 }
 
+fn outbox_shape(tx: &mut postgres::Transaction<'_>, schema: &str) -> String {
+    let shape: String = tx
+        .query_one(
+            "WITH t AS (SELECT to_regclass($1) AS id)
+             SELECT string_agg(line, E'\\n' ORDER BY line) FROM (
+               SELECT concat_ws(' ', attname, format_type(atttypid, atttypmod), attnotnull, pg_get_expr(adbin, adrelid)) AS line
+                 FROM t JOIN pg_attribute ON attrelid = id AND attnum > 0 AND NOT attisdropped
+                 LEFT JOIN pg_attrdef ON adrelid = attrelid AND adnum = attnum
+               UNION ALL SELECT concat_ws(' ', conname, pg_get_constraintdef(c.oid)) FROM t JOIN pg_constraint c ON conrelid = id
+               UNION ALL SELECT pg_get_indexdef(indexrelid) FROM t JOIN pg_index ON indrelid = id
+             ) lines",
+            &[&format!("{schema}.event_outbox")],
+        )
+        .unwrap()
+        .get(0);
+    shape.replace(schema, "")
+}
+
 #[test]
 fn each_outbox_migration_is_the_kit_table() {
+    let Some(url) = crate::migrate_db::url() else {
+        return;
+    };
+    let mut db = postgres::Client::connect(&url, postgres::NoTls).unwrap();
+    let mut never_committed = db.transaction().unwrap();
+    never_committed
+        .batch_execute(&format!(
+            "CREATE SCHEMA one_outbox_kit; {}",
+            service_kit::outbox::ddl("one_outbox_kit")
+        ))
+        .unwrap();
+    let kit = outbox_shape(&mut never_committed, "one_outbox_kit");
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let mut seen = 0;
     for entry in std::fs::read_dir(crates).unwrap() {
-        let migrations = entry.unwrap().path().join("migrations");
-        let Ok(dir) = std::fs::read_dir(&migrations) else {
+        let path = entry.unwrap().path();
+        let Ok(dir) = std::fs::read_dir(path.join("migrations")) else {
             continue;
         };
-        for file in dir {
-            let path = file.unwrap().path();
-            let name = path.file_name().unwrap().to_string_lossy().into_owned();
-            if name.split_once('_').map(|(_, rest)| rest) != Some("event_outbox.sql") {
-                continue;
-            }
-            let sql = std::fs::read_to_string(&path).unwrap();
-            let schema = sql
-                .split("CREATE TABLE IF NOT EXISTS \"")
-                .nth(1)
-                .and_then(|rest| rest.split('"').next())
-                .unwrap_or_default();
-            assert!(
-                sql.contains(&service_kit::outbox::ddl(schema)),
-                "{} is not `service_kit::outbox::ddl(\"{schema}\")` byte for byte",
-                path.display()
+        let mut files: Vec<_> = dir.map(|file| file.unwrap().path()).collect();
+        files.sort();
+        let name = path.file_name().unwrap().to_string_lossy();
+        let schema = name.trim_start_matches("svc-").replace('-', "_");
+        let own = format!("one_outbox_{schema}");
+        let sql: String = files
+            .iter()
+            .map(|file| std::fs::read_to_string(file).unwrap())
+            .collect::<String>()
+            .split_inclusive(";\n")
+            .filter(|statement| statement.contains("event_outbox"))
+            .collect::<String>()
+            .replace(&format!("\"{schema}\"."), &format!("{own}."))
+            .replace(
+                &format!("{schema}.event_outbox"),
+                &format!("{own}.event_outbox"),
             );
-            seen += 1;
+        if sql.is_empty() {
+            continue;
         }
+        never_committed
+            .batch_execute(&format!("CREATE SCHEMA {own}; {sql}"))
+            .unwrap();
+        assert_eq!(
+            outbox_shape(&mut never_committed, &own),
+            kit,
+            "{name}'s event outbox is not `service_kit::outbox::ddl`"
+        );
+        seen += 1;
     }
     assert!(seen >= 1, "no service's migrations create an event outbox");
 }

@@ -15,7 +15,7 @@ const TAPE_CALL = /\btapeWindow\(\s*([A-Za-z_$][\w$]*|\d+)/g;
 const LIVE_TAPE_MAX_MINUTES = MAX_AGE_HOURS * 60;
 const MIN_TARGET_MINUTES = 10;
 const MAX_TARGET_MINUTES = 25;
-const PR_TARGET_MINUTES = 4;
+const PR_TARGET_MINUTES = 3;
 const MIN_SHARDS = 8;
 export const MAX_SHARDS = 90;
 
@@ -393,7 +393,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const only = argv.includes('--only') ? argv[argv.indexOf('--only') + 1] : null;
   const pull = argv.includes('--pull');
   if (pull && only === null) {
-    console.error("::error::a pull request's journeys run is never the full suite (tooling/ci/journey-touch.mjs pullPick)");
+    console.error("::error::a pull request's journeys run is never the full suite (tooling/ci/journey-pick.mjs)");
     process.exit(1);
   }
   const reports = argv.flatMap((a, i) => (argv[i - 1] === '--report' && fs.existsSync(a) ? [a] : []));
