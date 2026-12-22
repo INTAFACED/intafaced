@@ -6,7 +6,9 @@ import { findRoom, opensInPlace, resolveAlias, rooms, searchRooms } from './navi
 import betaScreens from './beta-screens.json';
 import betaProofHeld from '../../../../tooling/ci/beta-proof-held.json';
 // @ts-expect-error: a plain .mjs script with no type declarations
-import { CATALOGUE_WALKS, LAUNCH_NAMED, orderOneScreens, roomsOf } from '../../scripts/beta-screens.mjs';
+import { CATALOGUE_WALKS, orderOneScreens, roomsOf } from '../../scripts/beta-screens.mjs';
+// @ts-expect-error: a plain .mjs script with no type declarations
+import { LAUNCH_NAMED } from '../../../../tooling/ci/launch-journeys.mjs';
 import { shownBankRooms } from '../features/money/bank-frame/bank-rooms';
 import { allServices, visibleSections } from '../features/more/screen/tiles';
 
