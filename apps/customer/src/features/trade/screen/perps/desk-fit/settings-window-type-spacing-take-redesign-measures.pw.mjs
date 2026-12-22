@@ -56,6 +56,8 @@ for (const [width, height] of [
       await page.getByTestId(`perps-settings-tab-${tab}`).click();
       await expect(page.getByTestId(`perps-settings-${tab}`)).toBeVisible();
       expect(await cutIn(dialog), tab).toEqual([]);
+      const hidden = await dialog.locator('.lo-settings-nav').evaluate((nav) => nav.scrollHeight - nav.clientHeight);
+      expect(hidden, `${tab}: the list of pages is whole`).toBeLessThanOrEqual(0);
     }
   });
 }

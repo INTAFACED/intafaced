@@ -1,22 +1,27 @@
-import type { DeskOpening } from '../../../../app/desk-opening';
+import type { DeskPanel } from '@intafaced/contracts/desk-layouts-preferences';
+import type { DeskOpening, OpeningChart } from '../../../../app/desk-opening';
 import { CANDLE_LIMIT } from '../desk/VenueMarketData';
 import { rangeRead } from './chart-ranges';
 import { activeLayout, marketOf, type PerpLayouts } from './layouts';
 import { deviceChartSettings, viewOfSettings } from './PerpsChart';
 
-export function openingOf(layouts: PerpLayouts, symbol: string, now: number): DeskOpening {
+type Settings = DeskPanel['settings'];
+const UNTOUCHED = { range: null, picked: '5m' } as const;
+
+function readOf(settings: Settings, now: number): Omit<OpeningChart, 'symbol'> {
+  const { range, picked } = viewOfSettings(settings) ?? UNTOUCHED;
+  return range ? rangeRead(range, now) : { interval: picked, limit: CANDLE_LIMIT };
+}
+
+export function openingOf(layouts: PerpLayouts | null, symbol: string, now: number): DeskOpening {
+  if (!layouts) return { symbol, charts: [{ symbol, ...readOf(deviceChartSettings('chart'), now) }] };
   const { desk } = activeLayout(layouts);
   const deskMarket = { symbol, venue: '', kind: 'perpetual' } as const;
   const charts = desk.panels
     .filter((panel) => panel.type === 'chart')
-    .map((panel) => {
-      const { range, picked } = viewOfSettings(panel.settings) ?? viewOfSettings(deviceChartSettings(panel.id)) ?? FIRST;
-      return {
-        symbol: marketOf(desk, panel, deskMarket).symbol,
-        ...(range ? rangeRead(range, now) : { interval: picked, limit: CANDLE_LIMIT }),
-      };
-    });
+    .map((panel) => ({
+      symbol: marketOf(desk, panel, deskMarket).symbol,
+      ...readOf(viewOfSettings(panel.settings) ? panel.settings : deviceChartSettings(panel.id), now),
+    }));
   return { symbol, charts };
 }
-
-const FIRST = { range: null, picked: '5m' } as const;
