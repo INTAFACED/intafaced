@@ -14,6 +14,7 @@ import { useVenueTape } from '../../venue/live-reads';
 import { saidBy } from '../../venue/last-said';
 import { LadderFlatten } from '../perps/LadderFlatten';
 import { DepthKeys } from './DepthKeys';
+import { OwnOrders } from './OwnOrders';
 import { BookRow, EmptyRow, HEAD_REM, LadderRow, MIDDLE_REM, MIDDLE_TWO_REM, ROW_REM } from './DepthRows';
 import { readDepthChoice, type DepthChoice } from './depth-choice';
 import { depthCopy } from './depth-copy';
@@ -173,6 +174,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
     t(side === 'buy' ? (spot ? 'Buy limit' : 'Long limit') : spot ? 'Sell limit' : 'Short limit', { price });
   const state = useBookState(book, market);
   const [said, setSaid] = useState<{ words: string; at: string } | null>(null);
+  const [listOpen, setListOpen] = useState(false);
   const sizeAt = ({ side, price }: PricePick) => (side === 'buy' ? size : (ownSize ?? smallestAt(price)));
   const pick = (picked: PricePick) => {
     const fill = { price: picked.price, size: sizeAt(picked), review: false };
@@ -599,10 +601,10 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
           <span role="status" className="lit-sr">
             {said?.words}
           </span>
-          {said || aimed ? (
+          {(said || aimed) && !listOpen ? (
             <span aria-hidden="true">{said ? (fitsLine(footWidth, room.rem, said.words) ? said.words : saidShort) : aimed}</span>
-          ) : mineCount > 0 ? (
-            <Popover>
+          ) : layers.owner && (mineCount > 0 || listOpen) ? (
+            <Popover open={listOpen} onOpenChange={setListOpen}>
               <PopoverTrigger render={<Button tone="bare" className="dp-orders" />} data-testid="perps-book-own-orders">
                 <span>
                   {outside === mineCount
@@ -614,18 +616,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
                 <ChevronRight aria-hidden="true" size={12} />
               </PopoverTrigger>
               <PopoverContent side="top" align="start" sideOffset={4} className="dp-list" aria-label={t('Own orders', { symbol })}>
-                <h3>{t('Own orders', { symbol })}</h3>
-                <ul>
-                  {ownOrders.map((order) => (
-                    <li key={order.venueClientOrderId} data-side={order.side === 'buy' ? 'bid' : 'ask'}>
-                      <span>
-                        {verbs[order.side]} {displayAmount(order.remaining)}
-                      </span>
-                      <span>{t(order.trigger ? 'Own stop' : 'Own order')}</span>
-                      <span>{displayAmount(order.trigger?.price ?? order.price)}</span>
-                    </li>
-                  ))}
-                </ul>
+                <OwnOrders symbol={symbol} owner={layers.owner} orders={ownOrders} verbs={verbs} />
               </PopoverContent>
             </Popover>
           ) : frozen.current ? (

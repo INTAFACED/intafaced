@@ -346,3 +346,39 @@ test('desk at 2560x1440: a resting order in Recent orders is cancelled from its 
   await expect.poll(() => door.sent.length).toBe(1);
   expect(door.sent[0]).toMatchObject({ kind: 'cancel_orders', orders: [{ venueClientOrderId: id }] });
 });
+
+// Catches: the ladder's list of the trader's own orders only showing them, or closing on the way to its keys and taking the answer with it; which part closes when the pointer crosses the book exists only in a browser.
+for (const [width, height] of [
+  [1440, 900],
+  [2560, 1440],
+])
+  test(`desk at ${width}x${height}: a resting order is changed and cancelled from the ladder`, async ({ page }) => {
+    test.setTimeout(120_000);
+    let door;
+    await openLinkedDesk(page, width, height, async () => {
+      door = await openDoor(page);
+    });
+    const ladder = page.getByTestId('perps-depth').first();
+    await ladder.getByTestId('perps-book-own-orders').click();
+    const list = page.getByRole('dialog', { name: 'Your orders on BTC-PERP' });
+    await expect(list.getByRole('listitem')).toHaveCount(HELD.length);
+    await ladder.locator('.dp-pick').first().hover();
+    await expect(list, 'crossing the book keeps the list').toBeVisible();
+    await shot(page, `ladder-orders-${width}`);
+    const change = await list.getByRole('button', { name: /^Edit Sell 0.2 / }).boundingBox();
+    const room = await list.boundingBox();
+    expect(change.x + change.width).toBeLessThanOrEqual(room.x + room.width);
+
+    await list.getByRole('button', { name: /^Edit Sell 0.2 / }).click();
+    await expect(page.getByTestId('venue-edit')).toBeVisible();
+    await shot(page, `ladder-order-change-${width}`);
+    await page.getByTestId('venue-edit').getByRole('button', { name: 'Close' }).click();
+    expect(door.sent).toHaveLength(0);
+
+    await list.getByRole('button', { name: /^Cancel Sell 0.2 / }).click();
+    await signed(page);
+    await expect.poll(() => door.sent.length).toBe(1);
+    expect(door.sent[0]).toMatchObject({ kind: 'cancel_orders', orders: [{ symbol: MARKET, venueClientOrderId: idOf(2) }] });
+    await expect(list.getByRole('listitem')).toHaveCount(HELD.length - 1);
+    await shot(page, `ladder-order-cancelled-${width}`);
+  });
