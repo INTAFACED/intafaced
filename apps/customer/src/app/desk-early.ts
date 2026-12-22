@@ -1,4 +1,9 @@
-import { withChartEngine } from './desk-loader';
 import { DESK_PATHS } from './desk-paths';
 
-if (DESK_PATHS.has(location.pathname)) withChartEngine(() => import('../features/trade/screen/futures')).catch(() => {});
+function startDeskEarly(pathname: string, load: () => Promise<unknown>): boolean {
+  if (!DESK_PATHS.has(pathname)) return false;
+  load().catch(() => {});
+  return true;
+}
+
+startDeskEarly(location.pathname, () => import('../features/trade/screen/futures'));

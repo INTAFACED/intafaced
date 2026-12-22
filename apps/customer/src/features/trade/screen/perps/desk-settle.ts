@@ -49,7 +49,7 @@ export function settlePanels(room: HTMLElement | null, before: PanelPlaces): voi
   });
 }
 
-function dropBox(
+export function dropBox(
   place: { x: number; y: number; width: number; height: number },
   to: 'swap' | 'start' | 'end' | 'top' | 'bottom',
   rtl: boolean,

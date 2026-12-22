@@ -7,7 +7,7 @@ let freeAt = 0;
 
 export async function playTone(notes: readonly number[]): Promise<void> {
   try {
-    if (notes.length === 0 || typeof AudioContext === 'undefined') return;
+    if (typeof AudioContext === 'undefined') return;
     audio ??= new AudioContext();
     const output = audio;
     if (output.state !== 'running') {
@@ -34,12 +34,4 @@ export async function playTone(notes: readonly number[]): Promise<void> {
   }
 }
 
-export const ALERT_SOUNDS = {
-  chime: [880, 1175, 880],
-  bell: [1319, 1047, 1319, 1047],
-  rise: [523, 659, 784, 1047],
-  low: [392, 294, 392, 294],
-  off: [],
-} as const satisfies Record<string, readonly number[]>;
-export type AlertSound = keyof typeof ALERT_SOUNDS;
-export const ALERT_SOUND_NAMES = ['chime', 'bell', 'rise', 'low', 'off'] as const satisfies readonly AlertSound[];
+export const ALERT_TONE: readonly number[] = [880, 1175, 880];

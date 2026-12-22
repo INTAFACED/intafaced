@@ -1815,9 +1815,8 @@ button.lt-tab:focus-visible {
   cursor: grabbing;
 }
 /* The handle may be shorter than its words (a head padded to the redesign's measures): the ring goes round the head. */
-.lt-sheet-head > .lt-dialog-move:focus-visible {
+.lt-dialog-move:focus-visible {
   outline: none;
-  box-shadow: none;
 }
 .lt-sheet-head:has(> .lt-dialog-move:focus-visible) {
   outline: 2px solid var(--lit-focus);

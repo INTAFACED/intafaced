@@ -28,7 +28,7 @@ test('desk at 1440x900: with nine indicators on, the Indicators menu brings its 
   const list = menu.locator('.lo-fly-list');
   await list.evaluate((el) => el.scrollTo(0, 0));
   const before = await menu.boundingBox();
-  await menu.getByRole('button', { name: 'Values and panes' }).click();
+  await menu.getByRole('button', { name: 'Templates, values and panes' }).click();
   if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/indicators-folder.png` });
   const gap = () => list.evaluate((el) => el.querySelector('.st-managed').getBoundingClientRect().top - el.getBoundingClientRect().top);
   await expect.poll(gap).toBeGreaterThanOrEqual(-1);

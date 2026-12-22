@@ -1,6 +1,5 @@
 import type { ComponentType } from 'react';
 import { lazyRoom } from '../shared/lazy-room';
-import { withChartEngine } from './desk-loader';
 import type { ScreenId, ScreenProps } from './screen-types';
 
 export type ScreenComponent = ComponentType<ScreenProps>;
@@ -28,11 +27,10 @@ const loaders: Record<ScreenId, Loader> = {
   account: () => import('../features/account/screen'),
 };
 
-const OPENS_ON_A_CHART: ReadonlySet<string> = new Set<ScreenId>(['trade/desk', 'trade/futures']);
-
-export const screens = Object.fromEntries(
-  Object.entries(loaders).map(([id, load]) => [id, lazyRoom(OPENS_ON_A_CHART.has(id) ? () => withChartEngine(load) : load)]),
-) as Record<ScreenId, ScreenComponent>;
+export const screens = Object.fromEntries(Object.entries(loaders).map(([id, load]) => [id, lazyRoom(load)])) as Record<
+  ScreenId,
+  ScreenComponent
+>;
 
 export function preloadScreen(id: ScreenId): void {
   void loaders[id]().catch(() => undefined);

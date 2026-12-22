@@ -77,8 +77,7 @@ vi.mock('../../../risk/daily-loss-source', async (original) => ({
 
 vi.mock('../../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string | null) => {
-    if (key === null) return { data: null, failure: null, reload: vi.fn() };
+  useVenueRead: (_fn: unknown, key: string) => {
     mockState.reads.push(key);
     const own = mockState.read?.(key);
     if (own) return own;
@@ -317,7 +316,6 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   localStorage.clear();
-  sessionStorage.clear();
   signed.mockReset();
   signed.mockImplementation(() => new Promise(() => undefined));
   mockState.reads = [];

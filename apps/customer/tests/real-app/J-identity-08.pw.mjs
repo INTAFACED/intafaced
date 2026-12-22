@@ -308,7 +308,7 @@ test(`${J} #3: with the face check switched off the selfie is kept for manual re
   // A browser whose camera is Chromium's fake device, granted, as a person's would be after they allow it.
   const browser = await chromium.launch({
     channel: 'chromium',
-    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+    args: [...(test.info().project.use.launchOptions?.args ?? []), '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
     ...(process.env.JOURNEY_CHROMIUM ? { executablePath: process.env.JOURNEY_CHROMIUM } : {}),
   });
   try {

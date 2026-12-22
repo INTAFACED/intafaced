@@ -1,7 +1,6 @@
 import { useId, useImperativeHandle, useState, type Ref } from 'react';
-import { Button, Field, Segmented } from '@intafaced/ui/lit';
+import { Field, Segmented } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
-import { useAppProduct } from '@intafaced/ui/product';
 import { useVenueBest } from '../../venue/live-reads';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { displayAmount } from '../../../../shared/money';
@@ -10,12 +9,7 @@ import { feeRows } from './ticket-fee-rows';
 import { bpsToPercent } from './venue-risk-logic';
 import { futuresVenueCopy } from './venue-copy';
 import { ticketPreviewCopy } from './ticket-preview-copy';
-import { AccessStep } from './AccessStep';
 import { WalletStep } from './NextStep';
-import { BEFORE_WALLET, draftPlace } from './access-draft';
-import { blankDraft, useTicketDraft } from './ticket-draft';
-import { word } from '../../venue/venue-words';
-import { venueCopy } from '../../venue/venue-copy';
 import type { TicketHandle } from './VenueTicket';
 
 export function TicketPreview({
@@ -34,43 +28,33 @@ export function TicketPreview({
   const { t } = futuresVenueCopy.useCopy();
   const p = ticketPreviewCopy.useCopy().t;
   const best = useVenueBest(market.symbol);
-  const desktop = useAppProduct() === 'desktop';
-  const v = venueCopy.useCopy().t;
-  const offers = (kind: 'limit' | 'market') => market.orderTypes.length === 0 || market.orderTypes.includes(kind);
-  const [opensOn, other] = desktop ? (['limit', 'market'] as const) : (['market', 'limit'] as const);
-  const { draft, edit } = useTicketDraft(
-    BEFORE_WALLET,
-    draftPlace({ venue: status.venue, symbol: market.symbol }),
-    blankDraft(offers(opensOn) ? opensOn : other, market.quoteAsset),
-    (kept) => offers(kept.type),
-  );
-  const { size } = draft;
-  const leverage = draft.leverage.times ?? '';
-  const bookPrice = (on: 'buy' | 'sell') => (on === 'buy' ? best.data?.value.ask : best.data?.value.bid) ?? null;
-  const limit = draft.type === 'market' ? null : draft.priceTyped ? draft.price : (bookPrice(side) ?? '');
+  const [size, setSize] = useState('');
+  const [leverage, setLeverage] = useState('');
+  const [limit, setLimit] = useState<string | null>(null);
   const [notTaken, setNotTaken] = useState<string | null>(null);
   const sizeId = useId();
   useImperativeHandle(handle, () => ({
     fill(on, { size: given, price: at }) {
       setSide(on);
-      edit({ type: 'market', size: given, price: '', priceTyped: false });
+      setSize(given);
       setNotTaken(null);
-      if (at === undefined) return;
-      if (!offers('limit')) {
+      if (at === undefined) return setLimit(null);
+      if (!market.orderTypes.includes('limit')) {
+        setLimit(null);
         return setNotTaken(t('Ladder price no limit', { venue: status.venue.displayName, symbol: market.symbol, price: at }));
       }
-      edit({ type: 'limit', price: at, priceTyped: true });
+      setLimit(at);
     },
     key(on, kind) {
       setSide(on);
       setNotTaken(null);
-      edit({ type: 'market', price: '', priceTyped: false });
-      if (kind === 'market') return;
-      if (!offers('limit')) {
+      if (kind === 'market') return setLimit(null);
+      if (!market.orderTypes.includes('limit')) {
+        setLimit(null);
         return setNotTaken(t('Key not offered', { venue: status.venue.displayName, type: t('Order kind limit'), symbol: market.symbol }));
       }
-      const at = bookPrice(on);
-      edit({ type: 'limit', price: at ?? '', priceTyped: at !== null });
+      const at = (on === 'buy' ? best.data?.value.ask : best.data?.value.bid) ?? null;
+      setLimit(at ?? '');
       if (at === null) setNotTaken(t(on === 'buy' ? 'Key no ask' : 'Key no bid'));
     },
     focusSize() {
@@ -89,7 +73,8 @@ export function TicketPreview({
           : null;
   const usable = leverageProblem === null && times !== null ? times : null;
   const limitPrice = limit?.trim() || null;
-  const entry = limitPrice ?? bookPrice(side) ?? (market.mark.known ? market.mark.value : null);
+  const entry =
+    limitPrice ?? (side === 'buy' ? best.data?.value.ask : best.data?.value.bid) ?? (market.mark.known ? market.mark.value : null);
   const summary = ticketSummary({
     market,
     side,
@@ -107,8 +92,9 @@ export function TicketPreview({
     market.takerFeeBps.known && market.makerFeeBps.known
       ? p('Venue fees', { taker: bpsToPercent(market.takerFeeBps.value), maker: bpsToPercent(market.makerFeeBps.value) })
       : p('Venue fees by tier');
-  const fields = (
-    <>
+  return (
+    <section className="lt-panel" aria-label={t('Ticket')} data-testid="venue-ticket-preview">
+      <h2 className="lt-panel-title">{t('Ticket')}</h2>
       <Segmented
         options={[
           { value: 'buy', label: t('Long') },
@@ -117,42 +103,17 @@ export function TicketPreview({
         value={side}
         onChange={(s) => setSide(s as 'buy' | 'sell')}
         label={t('Ticket')}
-        marks={{ 'data-lit-part': 'sides' }}
       />
-      {desktop ? (
-        <div role="group" aria-label={t('Order types')} data-lit-part="types" data-value={draft.type}>
-          {([opensOn, other] as const).filter(offers).map((kind) => (
-            <Button
-              key={kind}
-              tone="bare"
-              className="sm-switch"
-              aria-pressed={draft.type === kind}
-              onClick={() => {
-                edit({ type: kind, price: '', priceTyped: false });
-                setNotTaken(null);
-              }}
-            >
-              {word(v, 'type', kind)}
-            </Button>
-          ))}
-        </div>
-      ) : null}
       <Field
         id={sizeId}
         label={t('Size', { asset: market.baseAsset })}
         aria-label={t('Size', { asset: market.baseAsset })}
         inputMode="decimal"
         value={size}
-        onChange={(e) => edit({ size: e.target.value })}
+        onChange={(e) => setSize(e.target.value)}
       />
       {limit === null ? null : (
-        <Field
-          label={t('Price')}
-          aria-label={t('Price')}
-          inputMode="decimal"
-          value={limit}
-          onChange={(e) => edit({ price: e.target.value, priceTyped: true })}
-        />
+        <Field label={t('Price')} aria-label={t('Price')} inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} />
       )}
       {notTaken ? (
         <p className="lt-refusal" role="alert">
@@ -165,17 +126,13 @@ export function TicketPreview({
         inputMode="numeric"
         value={leverage}
         hint={max === null ? undefined : t('Max leverage') + `: ${max}x`}
-        onChange={(e) => edit({ leverage: { ...draft.leverage, times: e.target.value === '' ? null : e.target.value } })}
+        onChange={(e) => setLeverage(e.target.value)}
       />
       {leverageProblem ? (
         <p className="lt-refusal" role="alert">
           {leverageProblem}
         </p>
       ) : null}
-    </>
-  );
-  const estimate = (
-    <>
       <div data-testid="venue-ticket-preview-summary">
         <KeyValue
           rows={[
@@ -201,32 +158,8 @@ export function TicketPreview({
       <p className="lt-note" data-testid="venue-ticket-preview-fees">
         {fees}
       </p>
-    </>
-  );
-  const foot = (
-    <>
-      {desktop && summary === null ? null : estimate}
-      {desktop ? (
-        <AccessStep status={status} />
-      ) : (
-        <>
-          <p className="lt-hint">{status.tradesSignedBy === 'session_key' ? p('Next step') : p('Next step wallet')}</p>
-          <WalletStep testId="venue-ticket-preview-go" />
-        </>
-      )}
-    </>
-  );
-  return (
-    <section className="lt-panel" aria-label={t('Ticket')} data-testid="venue-ticket-preview">
-      <h2 className={desktop ? 'lit-sr' : 'lt-panel-title'}>{t('Ticket')}</h2>
-      {desktop ? <div className="pdt-fields">{fields}</div> : fields}
-      {desktop ? (
-        <div className="xd-ticket-go" data-lit-part="go">
-          {foot}
-        </div>
-      ) : (
-        foot
-      )}
+      <p className="lt-hint">{status.tradesSignedBy === 'session_key' ? p('Next step') : p('Next step wallet')}</p>
+      <WalletStep testId="venue-ticket-preview-go" />
     </section>
   );
 }

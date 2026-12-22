@@ -297,16 +297,8 @@ describe('header search: the venue markets (intafaced issue 12318)', () => {
     );
     await mount();
     await type('btc');
-    await vi.waitFor(() => expect(rowNames()).toEqual(expect.arrayContaining(['BTC-PERP', 'Open Help'])));
-    expect(rowNames(), 'the coin itself, what to do with it, its other market, its page').toEqual([
-      'Bitcoin',
-      'Tell me when Bitcoin reaches…',
-      'Bitcoin on Pro Desk',
-      'BTC-PERP',
-      'Bitcoin',
-      'Open Help',
-    ]);
-    expect(document.body.querySelector('[role="option"]')?.getAttribute('data-market')).toBe('BTC-USDC');
+    await vi.waitFor(() => expect(rowNames()).toEqual(expect.arrayContaining(['BTC-PERP', 'BTC-USDC'])));
+    expect(rowNames()).toEqual(['BTC-USDC', 'BTC-PERP', 'Trade BTC-USDC on Pro Desk', 'Bitcoin', 'Open Help']);
     const perp = Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(
       (row) => row.querySelector('.app-row__name')?.textContent === 'BTC-PERP',
     )!;
@@ -372,12 +364,11 @@ describe('header search: the venue markets (intafaced issue 12318)', () => {
     await type('gold');
     const row = () =>
       Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(
-        (one) => one.getAttribute('data-market') === 'xyz:GOLD-PERP',
+        (one) => one.querySelector('.app-row__name')?.textContent === 'GOLD-PERP',
       );
     await vi.waitFor(() => expect(row()?.querySelector('.app-row__note')?.textContent).toBe('▼ 0.84%'));
     expect(row()!.querySelector('.app-row__value')?.textContent).toBe('4,012.80 USDC');
-    expect(row()!.querySelector('.app-row__name')?.textContent).toBe('GOLD');
-    expect(row()!.querySelector('.app-row__sub')?.textContent).toBe('GOLD-PERP');
+    expect(row()!.querySelector('.app-row__sub')?.textContent).toBe('GOLD');
     expect(row()!.textContent).not.toContain('xyz:');
     await vi.waitFor(() => expect(row()!.querySelector('svg.app-spark')).not.toBeNull());
   });
