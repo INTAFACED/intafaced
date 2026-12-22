@@ -20,6 +20,10 @@ export function whereItRests(
   return 'none';
 }
 
+export function stopKindOn({ triggerSources }: { readonly triggerSources?: readonly string[] | undefined }): ProtectionKind {
+  return whereItRests('stop_loss', 'mark', triggerSources) === 'none' ? 'stop_market' : 'stop_loss';
+}
+
 export function exitSource(triggerSources: readonly ('mark' | 'last')[] | undefined): 'mark' | 'last' | null {
   const sources = triggerSources ?? [];
   return sources.includes('mark') ? 'mark' : (sources[0] ?? null);
@@ -42,6 +46,30 @@ export function exitWrongSide(entry: 'buy' | 'sell', leg: 'take_profit' | 'stop_
   }
   const above = (leg === 'take_profit') === (entry === 'buy');
   return above ? at <= now : at >= now;
+}
+
+const PROTECTION_LEG: Readonly<Record<ProtectionKind, 'take_profit' | 'stop_loss' | null>> = {
+  take_profit: 'take_profit',
+  take_profit_limit: 'take_profit',
+  stop_loss: 'stop_loss',
+  stop_market: 'stop_loss',
+  stop_limit: 'stop_loss',
+  trailing_stop: null,
+};
+
+export type ExitToJudge = {
+  readonly kind: ProtectionKind;
+  readonly side: 'buy' | 'sell';
+  readonly triggerSource: string;
+  readonly triggerPrice?: string | null;
+};
+
+export function firesAtOnce({ kind, side, triggerSource, triggerPrice }: ExitToJudge, mark: string | null): 'above' | 'below' | null {
+  const leg = PROTECTION_LEG[kind];
+  if (leg === null || !triggerPrice || mark === null || triggerSource !== 'mark') return null;
+  const entry = side === 'sell' ? 'buy' : 'sell';
+  if (!exitWrongSide(entry, leg, triggerPrice, mark)) return null;
+  return (leg === 'take_profit') === (entry === 'buy') ? 'above' : 'below';
 }
 
 export type Coverage = { whole: true } | { whole: false; covers: string; of: string; rest: string };
