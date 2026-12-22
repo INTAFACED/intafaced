@@ -10,7 +10,6 @@ import { GET as payOpsTransferGet } from './pay-ops/transfer/route.js';
 import { GET as payOpsPageGet } from './pay-ops/page/route.js';
 import { GET as p2pOpsGet } from './p2p-ops/route.js';
 import { GET as p2pRulingGet, POST as p2pRulingPost } from './p2p-ops/ruling/route.js';
-import { GET as custodyOpsGet, POST as custodyOpsPost } from './custody-ops/route.js';
 import { GET as identityKeysGet, POST as identityKeysPost } from './identity-ops/keys/route.js';
 import { GET as identityOauthGet, POST as identityOauthPost } from './identity-ops/oauth/route.js';
 import { ADMIN_COOKIE, founderCookie, sealFounderSession, type FounderSession } from '../../lib/founder-session.js';
@@ -47,8 +46,6 @@ const routes = [
   ['GET /api/p2p-ops', p2pOpsGet, 'GET'],
   ['GET /api/p2p-ops/ruling', p2pRulingGet, 'GET'],
   ['POST /api/p2p-ops/ruling', p2pRulingPost, 'POST'],
-  ['GET /api/custody-ops', custodyOpsGet, 'GET'],
-  ['POST /api/custody-ops', custodyOpsPost, 'POST'],
   ['GET /api/identity-ops/keys', identityKeysGet, 'GET'],
   ['POST /api/identity-ops/keys', identityKeysPost, 'POST'],
   ['GET /api/identity-ops/oauth', identityOauthGet, 'GET'],

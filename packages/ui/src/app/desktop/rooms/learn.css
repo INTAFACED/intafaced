@@ -454,7 +454,11 @@
     white-space: nowrap;
   }
   .ln-row-time {
+    grid-column: 6;
     text-align: end;
+  }
+  .ln-row-area {
+    grid-column: 5;
   }
   .ln-weight {
     padding-inline: var(--app-sp-1);
@@ -500,8 +504,16 @@
     line-height: var(--app-lh-read);
   }
   .ln-prefs :is(.app-panel, .app-ledger-list) {
-    padding-inline: var(--app-pad);
+    padding-inline: 0;
     border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .ln-prefs .app-matrix__off {
+    font-size: 0;
+  }
+  .ln-prefs .app-matrix__off::after {
+    content: '—';
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
   }
 
   .ln-notes {
@@ -519,11 +531,18 @@
     margin: 0;
   }
   .ln-alert-find {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
     gap: var(--app-sp-3);
     padding: 0 var(--app-portfolio-pad) var(--app-sp-3);
+  }
+  .ln-alert-find > :first-child {
+    flex: 2 1 calc(var(--app-sp-7) * 4.5);
+    min-inline-size: 0;
+  }
+  .ln-alert-find > :not(:first-child) {
+    flex: 1 0 auto;
   }
   .ln-alert-find .app-field,
   .ln-alert-form .app-field,
@@ -537,13 +556,62 @@
   .ln-alerts {
     --ln-alert-cols: minmax(0, 1.1fr) minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 0.8fr) minmax(0, 1.5fr)
       calc(var(--app-sp-7) * 4.75);
+    container: ln-alerts / inline-size;
   }
   .ln-alerts-head,
   .ln-alerts-rows > li {
     display: grid;
     grid-template-columns: var(--ln-alert-cols);
+    grid-template-areas: 'name cond last dist state dates act';
     column-gap: var(--app-sp-3);
     padding-inline: var(--app-portfolio-pad);
+  }
+  :is(.ln-h-name, .ln-c-name) {
+    grid-area: name;
+  }
+  :is(.ln-h-cond, .ln-c-cond) {
+    grid-area: cond;
+  }
+  :is(.ln-h-last, .ln-c-last) {
+    grid-area: last;
+  }
+  :is(.ln-h-dist, .ln-c-dist) {
+    grid-area: dist;
+  }
+  :is(.ln-h-state, .ln-c-state) {
+    grid-area: state;
+  }
+  :is(.ln-h-dates, .ln-c-dates) {
+    grid-area: dates;
+  }
+  :is(.ln-h-act, .ln-c-act) {
+    grid-area: act;
+  }
+  /* ── a narrower list: the distance under the price, the dates under the condition ── */
+  @container ln-alerts (max-width: 56rem) {
+    .ln-alerts-head,
+    .ln-alerts-rows > li {
+      grid-template-columns:
+        minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.8fr)
+        calc(var(--app-sp-7) * 3.5);
+      grid-template-areas:
+        'name cond last state act'
+        'name dates dist state act';
+    }
+  }
+  /* ── narrower still: the keys take their own line under the alert ── */
+  @container ln-alerts (max-width: 38rem) {
+    .ln-alerts-head,
+    .ln-alerts-rows > li {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr);
+      grid-template-areas:
+        'name cond last'
+        'state dates dist'
+        'act act act';
+    }
+    .ln-alerts-rows > li > .ln-c-act {
+      justify-content: flex-start;
+    }
   }
   .ln-alerts-head {
     align-items: end;

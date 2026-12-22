@@ -11,6 +11,7 @@ export function TradeDock({
   busy,
   onClose,
   tabs,
+  model,
   foot,
   children,
 }: {
@@ -21,6 +22,7 @@ export function TradeDock({
   busy?: boolean;
   onClose?: () => void;
   tabs?: ReactNode;
+  model?: ReactNode;
   foot?: ReactNode;
   children: ReactNode;
 }) {
@@ -47,7 +49,10 @@ export function TradeDock({
         ) : null}
       </header>
       {tabs}
-      <div className="tk-body">{children}</div>
+      <div className="tk-scroll">
+        <div className="tk-body">{children}</div>
+        {model}
+      </div>
       {foot}
     </section>
   );

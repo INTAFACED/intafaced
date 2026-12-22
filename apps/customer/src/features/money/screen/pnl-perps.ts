@@ -1,6 +1,6 @@
 import { add, dec, decOrNull, ratio, sumOf, times, type Scaled } from '../../../data/decimal';
 import type { Decimal } from '../../../data';
-import { addFigures, addRealised, type PnlFigure, type PnlFigures } from './pnl-model';
+import { addFigures, type PnlFigure, type PnlFigures } from './pnl-model';
 import type { Part } from './pnl-desk-model';
 
 export const PERP_WINDOW_DAYS = 30;
@@ -110,6 +110,7 @@ export function perpBook(positions: readonly PerpPosition[], fills: readonly Per
 export type PerpState = 'read' | 'reading' | 'unread' | 'absent';
 
 const NO_FIGURE: PnlFigure = { kind: 'none', reason: 'no_trades' };
+const PERPS_LEFT_OUT: PnlFigure = { kind: 'unknown', reason: 'perps_left_out', missing: [{ part: 'perps' }] };
 const PERPS_UNREAD: PnlFigure = { kind: 'unknown', reason: 'perps_unread', missing: [{ part: 'perps' }] };
 
 export function perpFigures(state: PerpState, book: PerpBook | null, funding: Part | 'reading') {
@@ -138,15 +139,10 @@ export function perpFigures(state: PerpState, book: PerpBook | null, funding: Pa
 
 /** The coins' figures with the perpetuals in them. The last trade and the 24 hours cover coins only, and say so. */
 export function withPerps(spot: PnlFigures, perps: ReturnType<typeof perpFigures>): PnlFigures {
-  const coinsOnly = (figure: PnlFigure): PnlFigure =>
-    perps.result.kind === 'none'
-      ? figure
-      : figure.kind === 'none'
-        ? { kind: 'unknown', reason: 'perps_left_out', missing: [{ part: 'perps' }] }
-        : { ...figure, missing: [...(figure.missing ?? []), { part: 'perps' }] };
+  const coinsOnly = (figure: PnlFigure) => (perps.result.kind === 'none' ? figure : addFigures(figure, PERPS_LEFT_OUT));
   return {
     all: addFigures(spot.all, perps.result),
-    realised: addRealised(spot.realised, perps.realised),
+    realised: addFigures(spot.realised, perps.realised),
     unrealised: addFigures(spot.unrealised, perps.unrealised),
     last: { ...spot.last, figure: coinsOnly(spot.last.figure) },
     day: coinsOnly(spot.day),

@@ -43,9 +43,8 @@ export interface AssetPnl {
 
 export interface PnlView {
   assets: AssetPnl[];
-  /** The coins whose result is known, added up. `missing` names the ones left out. */
   unrealisedUsd: Decimal | null;
-  missing: PnlMissing[];
+  realisedUsd: Decimal | null;
 }
 
 function otherOf(held: Scaled | null, open: Scaled): Decimal {
@@ -130,13 +129,9 @@ export function pnlView(book: LotBookAnswer, rows: readonly MoneyRow[] | null, v
       ...(line.venueAccount === undefined ? {} : { venueAccount: line.venueAccount }),
     });
   }
-  const counted = assets.filter((a) => a.reason !== 'not_counted');
-  const results = counted.flatMap((a) => dec(a.unrealisedUsd) ?? []);
-  return {
-    assets,
-    unrealisedUsd: results.length > 0 ? decOrNull(sumOf(results)) : null,
-    missing: coinsLeftOut(counted.filter((a) => a.unrealisedUsd === null).map((a) => a.asset)),
-  };
+  const known = assets.filter((a) => a.reason !== 'not_counted').map((a) => dec(a.unrealisedUsd));
+  const unrealisedUsd = known.length > 0 && known.every((v) => v !== null) ? decOrNull(sumOf(known as Scaled[])) : null;
+  return { assets, unrealisedUsd, realisedUsd: book.realizedUsd };
 }
 
 export function lotAssets(book: LotBookAnswer): string[] {
@@ -222,42 +217,18 @@ export function viewFromQuery(search: string): PnlViewName {
 
 /** Something a figure leaves out, so the screen can name it beside the part that is known. */
 export type PnlMissing = { coin: string } | { part: 'spot' | 'sales' | 'perps' | 'fees' | 'funding' };
+type Cause = 'cost_unknown' | 'no_price';
 
 export type PnlFigure =
-  | { kind: 'value'; usd: Decimal; missing?: readonly PnlMissing[] }
+  | { kind: 'value'; usd: Decimal }
   | {
       kind: 'unknown';
-      reason: 'cost_unknown' | 'no_price' | 'spot_unread' | 'perps_unread' | 'perps_left_out';
+      reason: Cause | 'spot_unread' | 'perps_unread' | 'perps_left_out';
       missing: readonly PnlMissing[];
-      /** The part that is known: said beside the blank, never as the figure. */
+      /** The part that is known. The whole stays unknown (J-portfolio-02 #6), and the screen says both. */
       known?: Decimal;
     }
   | { kind: 'none'; reason: 'no_trades' | 'no_open_lots' };
-
-function coinsLeftOut(assets: readonly string[]): PnlMissing[] {
-  return [...new Set(assets)].sort().map((coin) => ({ coin }));
-}
-
-export function missingFrom(figure: PnlFigure): readonly PnlMissing[] {
-  return figure.kind === 'none' ? [] : (figure.missing ?? []);
-}
-
-/** Adds what is known and keeps what is missing by name: an unknown part never hides a known one, nor counts as zero. */
-export function addFigures(a: PnlFigure, b: PnlFigure): PnlFigure {
-  const given = [a, b].filter((f) => f.kind !== 'none');
-  if (given.length === 0) return a;
-  const seen = new Map(given.flatMap(missingFrom).map((m) => ['coin' in m ? `coin:${m.coin}` : m.part, m]));
-  const missing = [...seen.values()];
-  const amounts = given.flatMap((f) => dec(f.kind === 'value' ? f.usd : (f.known ?? null)) ?? []);
-  return amounts.length > 0 ? known(sumOf(amounts), missing) : { ...given[0]!, missing };
-}
-
-/** The realised total stays blank while a sale's cost is unknown (J-portfolio-02 #6), with the known part beside it. */
-export function addRealised(coins: PnlFigure, perps: PnlFigure): PnlFigure {
-  const sum = addFigures(coins, perps);
-  if (coins.kind !== 'unknown' || coins.reason !== 'cost_unknown') return sum;
-  return { ...coins, missing: missingFrom(sum), ...(sum.kind === 'value' ? { known: sum.usd } : {}) };
-}
 
 export interface LastTrade {
   kind: 'sale' | 'buy';
@@ -275,23 +246,44 @@ export interface PnlFigures {
 }
 
 const DAY_MS = 86_400_000;
-const known = (usd: Scaled, missing: readonly PnlMissing[] = []): PnlFigure => ({
-  kind: 'value',
-  usd: decOrNull(usd) ?? '0',
-  ...(missing.length > 0 ? { missing } : {}),
-});
+const known = (usd: Scaled): PnlFigure => ({ kind: 'value', usd: decOrNull(usd) ?? '0' });
+
+function totalOf(parts: readonly { coin: string; made: Scaled | Cause }[]): PnlFigure {
+  const made = parts.flatMap((part) => (typeof part.made === 'bigint' ? [part.made] : []));
+  if (made.length === parts.length) return known(sumOf(made));
+  const left = parts.filter((part) => typeof part.made !== 'bigint');
+  return {
+    kind: 'unknown',
+    reason: left.some((part) => part.made === 'no_price') ? 'no_price' : 'cost_unknown',
+    missing: [...new Set(left.map((part) => part.coin))].sort().map((coin) => ({ coin })),
+    ...(made.length > 0 ? { known: decOrNull(sumOf(made)) ?? '0' } : {}),
+  };
+}
+
+/** One unknown part leaves the sum unknown, with the known part and everything missing beside it: never zero, never hidden. */
+export function addFigures(a: PnlFigure, b: PnlFigure): PnlFigure {
+  const given = [a, b].filter((f) => f.kind !== 'none');
+  if (given.length === 0) return a;
+  const amounts = given.flatMap((f) => dec(f.kind === 'value' ? f.usd : (f.known ?? null)) ?? []);
+  const unknown = given.filter((f) => f.kind === 'unknown');
+  if (unknown.length === 0) return known(sumOf(amounts));
+  const missing = new Map(unknown.flatMap((f) => f.missing).map((m) => ['coin' in m ? `coin:${m.coin}` : m.part, m]));
+  return {
+    kind: 'unknown',
+    reason: unknown[0]!.reason,
+    missing: [...missing.values()],
+    ...(amounts.length > 0 ? { known: decOrNull(sumOf(amounts)) ?? '0' } : {}),
+  };
+}
 
 function realisedOf(book: LotBookAnswer): PnlFigure {
   const counted = book.sales.filter((sale) => sale.counted !== 'none');
   if (counted.length === 0) return { kind: 'none', reason: 'no_trades' };
   const total = dec(book.realizedUsd);
   if (total !== null) return known(total);
-  const results = counted.flatMap((sale) => dec(sale.realizedUsd) ?? []);
-  const missing: PnlMissing[] = coinsLeftOut(counted.filter((sale) => sale.realizedUsd === null).map((sale) => sale.assetId));
-  // The book knows every sale it lists and still gives no total: another account's sales could not be read.
-  if (missing.length === 0) return { kind: 'unknown', reason: 'cost_unknown', missing: [{ part: 'sales' }] };
-  const part = results.length > 0 ? decOrNull(sumOf(results)) : null;
-  return { kind: 'unknown', reason: 'cost_unknown', missing, ...(part === null ? {} : { known: part }) };
+  const listed = totalOf(counted.map((sale) => ({ coin: sale.assetId, made: dec(sale.realizedUsd) ?? 'cost_unknown' })));
+  // Every sale in the list is known and the book still gives no total: another account's sales could not be read.
+  return listed.kind === 'value' ? { kind: 'unknown', reason: 'cost_unknown', missing: [{ part: 'sales' }], known: listed.usd } : listed;
 }
 
 function dayMoveOf(row: MoneyRow | undefined, qty: Scaled): Scaled | null {
@@ -302,35 +294,36 @@ function dayMoveOf(row: MoneyRow | undefined, qty: Scaled): Scaled | null {
   return share === null ? null : times(change, share);
 }
 
-function dayResultOf(lot: LotBookLot, row: MoneyRow | undefined, now: number): Scaled | 'cost_unknown' | 'no_price' {
-  const remaining = dec(lot.remaining)!;
-  if (Date.parse(lot.acquiredAt) <= now - DAY_MS) return dayMoveOf(row, remaining) ?? 'no_price';
-  const cost = dec(lot.remainingCostUsd);
-  if (cost === null) return 'cost_unknown';
-  const worth = valueOf(row, remaining);
-  return worth === null ? 'no_price' : worth - cost;
-}
-
 export function pnlFigures(
   book: LotBookAnswer,
   rows: readonly MoneyRow[] | null,
   now: number,
   venuePrices: VenuePrices = new Map(),
+  venueDayMoves: VenuePrices = new Map(),
 ): PnlFigures {
   const view = pnlView(book, rows, venuePrices);
   const byAsset = new Map((rows ?? []).map((row) => [row.asset, row]));
+  const worthOf = (lot: LotBookLot, qty: Scaled): Scaled | null => {
+    if (lot.venueAccount === undefined) return valueOf(byAsset.get(lot.assetId), qty);
+    const price = dec(venuePrices.get(lot.assetId));
+    return price === null ? null : times(qty, price);
+  };
+  const dayMove = (lot: LotBookLot, qty: Scaled): Scaled | null => {
+    if (lot.venueAccount === undefined) return dayMoveOf(byAsset.get(lot.assetId), qty);
+    const move = dec(venueDayMoves.get(lot.assetId));
+    return move === null ? null : times(qty, move);
+  };
   const realised = realisedOf(book);
   const countedAssets = view.assets.filter((a) => a.reason !== 'not_counted');
   const unrealised: PnlFigure =
     countedAssets.length === 0
       ? { kind: 'none', reason: 'no_open_lots' }
-      : view.unrealisedUsd === null
-        ? {
-            kind: 'unknown',
-            reason: countedAssets.some((a) => a.reason === 'no_price') ? 'no_price' : 'cost_unknown',
-            missing: view.missing,
-          }
-        : known(dec(view.unrealisedUsd)!, view.missing);
+      : totalOf(
+          countedAssets.map((a) => ({
+            coin: a.asset,
+            made: dec(a.unrealisedUsd) ?? (a.reason === 'no_price' ? 'no_price' : 'cost_unknown'),
+          })),
+        );
   const all = addFigures(realised, unrealised);
 
   const open = book.lots.filter((lot) => lot.counted && lot.spaceId === undefined && dec(lot.remaining)! > 0n);
@@ -358,7 +351,7 @@ export function pnlFigures(
   } else if (lastBuy) {
     const remaining = dec(lastBuy.remaining)!;
     const cost = dec(lastBuy.remainingCostUsd);
-    const worth = lastBuy.venueAccount !== undefined ? null : remaining > 0n ? valueOf(byAsset.get(lastBuy.assetId), remaining) : 0n;
+    const worth = remaining > 0n ? worthOf(lastBuy, remaining) : 0n;
     trade = {
       kind: 'buy',
       assetId: lastBuy.assetId,
@@ -373,24 +366,17 @@ export function pnlFigures(
   }
 
   const untrusted = new Set(view.assets.filter((a) => a.reason === 'not_reconciled').map((a) => a.asset));
-  let day: PnlFigure;
-  if (open.length === 0) {
-    day = { kind: 'none', reason: 'no_open_lots' };
-  } else if (book.residuals.includes('tax.lot_book_incomplete')) {
-    day = { kind: 'unknown', reason: 'cost_unknown', missing: coinsLeftOut(open.map((lot) => lot.assetId)) };
-  } else {
-    const moves: Scaled[] = [];
-    const left: { asset: string; reason: 'cost_unknown' | 'no_price' }[] = [];
-    for (const lot of open) {
-      const move = untrusted.has(lot.assetId)
-        ? 'cost_unknown'
-        : dayResultOf(lot, lot.venueAccount === undefined ? byAsset.get(lot.assetId) : undefined, now);
-      if (typeof move === 'bigint') moves.push(move);
-      else left.push({ asset: lot.assetId, reason: move });
-    }
-    const missing = coinsLeftOut(left.map((each) => each.asset));
-    day = moves.length > 0 ? known(sumOf(moves), missing) : { kind: 'unknown', reason: left[0]!.reason, missing };
-  }
+  const incomplete = book.residuals.includes('tax.lot_book_incomplete');
+  const dayOf = (lot: LotBookLot): Scaled | Cause => {
+    if (incomplete || untrusted.has(lot.assetId)) return 'cost_unknown';
+    const remaining = dec(lot.remaining)!;
+    if (Date.parse(lot.acquiredAt) <= now - DAY_MS) return dayMove(lot, remaining) ?? 'no_price';
+    const cost = dec(lot.remainingCostUsd);
+    const worth = worthOf(lot, remaining);
+    return cost === null ? 'cost_unknown' : worth === null ? 'no_price' : worth - cost;
+  };
+  const day: PnlFigure =
+    open.length === 0 ? { kind: 'none', reason: 'no_open_lots' } : totalOf(open.map((lot) => ({ coin: lot.assetId, made: dayOf(lot) })));
 
   return { all, realised, unrealised, last: { trade, figure: trade?.figure ?? { kind: 'none', reason: 'no_trades' } }, day };
 }

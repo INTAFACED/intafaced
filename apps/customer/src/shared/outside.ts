@@ -84,6 +84,13 @@ export function useMediaQuery(query: string): boolean {
   );
 }
 
+const watchPageShown = (onChange: () => void) => {
+  document.addEventListener('visibilitychange', onChange);
+  return () => document.removeEventListener('visibilitychange', onChange);
+};
+export const pageShown = (): boolean => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+export const usePageShown = (): boolean => useSyncExternalStore(watchPageShown, pageShown, () => true);
+
 export function observeResize(targets: Element | readonly Element[], onResize: () => void): () => void {
   if (typeof ResizeObserver === 'undefined') return () => {};
   const observer = new ResizeObserver(() => onResize());

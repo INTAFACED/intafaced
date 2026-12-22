@@ -98,7 +98,7 @@ const watch = (page) => {
 const rem = (page) => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-test('layout c on the settings pages: docked panel with header bar, 192.5px rail beside the room, current link marked, ?look=a and ?look=b draw c', async ({
+test('the settings pages on desktop stand beside the account rail with the current page marked, ?look=a and ?look=b draw the same, the phone keeps its settings frame', async ({
   page,
 }) => {
   const errors = watch(page);
@@ -107,64 +107,29 @@ test('layout c on the settings pages: docked panel with header bar, 192.5px rail
   const frame = page.getByTestId('acct');
   expect(await frame.getAttribute('data-layout')).toBe(null);
   const unit = await rem(page);
-  const title = page.getByTestId('acct-nav').locator('.acct-nav__title');
-  const rail = page.getByTestId('acct-nav').locator('ul');
+  const nav = page.getByTestId('acct-nav');
+  const title = nav.locator('.acct-nav__title');
+  const rail = nav.locator('ul');
   const body = page.getByTestId('acct-body');
-  const [frameBox, titleBox, railBox, bodyBox] = [
-    await frame.boundingBox(),
-    await title.boundingBox(),
-    await rail.boundingBox(),
-    await body.boundingBox(),
-  ];
-  expect(Math.round(titleBox.width)).toBe(Math.round(frameBox.width - 2));
-  expect(Math.round(railBox.width)).toBe(Math.round(12.03125 * unit));
-  expect(railBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height - 1);
-  expect(bodyBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height - 1);
-  expect(bodyBox.x).toBeGreaterThanOrEqual(railBox.x + railBox.width - 1);
-  expect(bodyBox.width).toBeGreaterThan(35 * unit);
-  const links = page.getByTestId('acct-nav').locator('a');
-  expect(await links.allTextContents()).toEqual(['Account', 'Security', 'Trading permissions', 'Verification', 'Display']);
-  expect(await links.evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().height)))).toEqual(
-    Array(5).fill(Math.round(1.5 * unit)),
-  );
-  expect(await links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')))).toEqual([
-    '/uc/account',
-    '/uc/safe',
-    '/uc/trading-permissions',
-    '/verification',
-    '/view',
-  ]);
+  await expect(nav, 'the desktop account rail, project-state decision PR #5070').toHaveClass(/acc-rail/);
+  await expect(body, 'a page of the account rail has no settings frame').toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1, name: 'Trading permissions' })).toBeVisible();
-  await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Trading permissions');
-  await links.nth(4).click();
+  await expect(nav.locator('a[aria-current="page"]')).toHaveText('Trading permissions');
+  const [railBox, roomBox] = [await nav.boundingBox(), await page.locator('.acc-room').boundingBox()];
+  expect(roomBox.x).toBeGreaterThanOrEqual(railBox.x + railBox.width - 1);
+  expect(roomBox.width).toBeGreaterThan(35 * unit);
+  await nav.getByRole('link', { name: /^Settings/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
-  await expect(
-    page.getByTestId('acct-body'),
-    'a page in the app system has no settings frame, project-state decision PR #4818',
-  ).toHaveCount(0);
-  await expect(
-    page.getByTestId('acct-nav').locator('a[aria-current="page"]'),
-    'the desktop account rail, project-state decision PR #5070',
-  ).toHaveText(/^Settings/);
+  await expect(nav.locator('a[aria-current="page"]'), 'the desktop account rail, project-state decision PR #5070').toHaveText(/^Settings/);
   expect(await noOverflow(page)).toBe(true);
   await open(page, '/uc/trading-permissions');
-  await links.nth(0).click();
+  await nav.getByRole('link', { name: 'Overview', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible();
-  await expect(page.getByTestId('acct-nav').getByRole('link', { name: 'Trading permissions', exact: true })).toHaveAttribute(
-    'href',
-    '/uc/trading-permissions',
-  );
+  await expect(nav.getByRole('link', { name: 'Trading permissions', exact: true })).toHaveAttribute('href', '/uc/trading-permissions');
   for (const variant of ['a', 'b']) {
     await open(page, `/uc/trading-permissions?look=${variant}`);
     expect(await frame.getAttribute('data-layout')).toBe(null);
-    expect(Math.round((await rail.boundingBox()).width)).toBe(Math.round(12.03125 * unit));
-    expect(await links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')))).toEqual([
-      '/uc/account',
-      '/uc/safe',
-      '/uc/trading-permissions',
-      '/verification',
-      '/view',
-    ]);
+    await expect(nav.locator('a[aria-current="page"]')).toHaveText('Trading permissions');
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, '/uc/trading-permissions?look=a');
@@ -438,23 +403,23 @@ test("desk look (#14308): the settings panel is a desk tile, its open section a 
 }) => {
   const errors = watch(page);
   await mock(page, { 'kyc.status': () => kyc('basic', [kycRecord()]) });
-  for (const size of [
-    { width: 1440, height: 900 },
-    { width: 390, height: 844 },
-  ]) {
-    await page.setViewportSize(size);
-    await open(page, '/uc/trading-permissions');
-    await expect(
-      page.getByTestId('acct-body'),
-      'Security is drawn by the app system now; the settings frame still holds Trading permissions',
-    ).toBeVisible();
-    const look = await deskLook(page);
-    expect(look.frameEdge).toBe('rgba(0, 0, 0, 0)');
-    expect(look.frameFill).toBe(look.panelFill);
-    expect(look.openBars).toEqual(['0px', '0px']);
-    expect(look.openFill).not.toBe('rgba(0, 0, 0, 0)');
-    expect(look.rimmed).toBe(0);
-  }
+  await open(page, '/uc/trading-permissions');
+  await expect(page.getByTestId('acct-body'), 'on desktop the account rail stands where the settings frame was').toHaveCount(0);
+  const rail = await deskLook(page);
+  expect(rail.openBars).toEqual(['0px', '0px']);
+  expect(rail.openFill).not.toBe('rgba(0, 0, 0, 0)');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '/uc/trading-permissions');
+  await expect(
+    page.getByTestId('acct-body'),
+    'Security is drawn by the app system now; the settings frame still holds Trading permissions',
+  ).toBeVisible();
+  const look = await deskLook(page);
+  expect(look.frameEdge).toBe('rgba(0, 0, 0, 0)');
+  expect(look.frameFill).toBe(look.panelFill);
+  expect(look.openBars).toEqual(['0px', '0px']);
+  expect(look.openFill).not.toBe('rgba(0, 0, 0, 0)');
+  expect(look.rimmed).toBe(0);
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, '/verification');
   await page
@@ -567,6 +532,6 @@ test('keyboard: Tab reaches the sub-nav links first and the focus ring shows', a
     text: document.activeElement?.textContent,
     outline: getComputedStyle(document.activeElement).outlineStyle,
   }));
-  expect(focused.text).toBe('Account');
+  expect(focused.text).toBe('Overview');
   expect(focused.outline).toBe('solid');
 });

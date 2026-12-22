@@ -3,6 +3,70 @@
  * (project-state decision PR #5070). Phone rooms never load this file's rules: everything sits under the desktop width.
  */
 @media (min-width: 1024px) {
+  /* ── a visitor's Markets: each coin's place in its 24h range when no change is reported, and the chosen market's hours, cost and futures under a short list ── */
+  .mk-ranges {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: var(--app-sp-1);
+    min-block-size: 0;
+    margin-block: var(--app-sp-2);
+    overflow: auto;
+  }
+  .mk-ranges ul {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .mk-ranges li > button {
+    display: grid;
+    grid-template-columns: minmax(var(--app-sp-7), auto) auto minmax(var(--app-sp-6), 1fr) auto;
+    align-items: center;
+    gap: var(--app-sp-2);
+    inline-size: 100%;
+    block-size: var(--app-portfolio-row);
+    padding-inline: var(--app-sp-1);
+    font-size: var(--app-t-label);
+  }
+  .mk-dayrange {
+    position: relative;
+    block-size: var(--app-bar-thin);
+    border-radius: var(--app-r-round);
+    background: var(--app-line-2);
+  }
+  .mk-dayrange > i {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: var(--mk-bar);
+    inline-size: var(--app-sp-2);
+    block-size: var(--app-sp-2);
+    border-radius: var(--app-r-round);
+    background: var(--app-portfolio-accent);
+    transform: translate(-50%, -50%);
+  }
+  .mk-room .vm-side {
+    display: flex;
+    flex-direction: column;
+  }
+  .mk-room .vm-side > * + * {
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .mk-room .vm-side .ws-head {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .mk-room .vm-side .vm-table :is(th, td) {
+    padding-inline: var(--app-sp-1);
+  }
+  .mk-room .vm-side .vm-table :is(th, td):first-child {
+    padding-inline-start: var(--app-pad);
+  }
+  .mk-room .vm-side .vm-table :is(th, td):last-child {
+    padding-inline-end: var(--app-pad);
+  }
+
   .app-room .app-scope:has(> .mk-room),
   .app-room .app-scope:has(> .cw-page) {
     display: block;
@@ -526,13 +590,13 @@
     inline-size: 6em;
   }
   .mk-grid th[data-col='chart'] {
-    inline-size: 6em;
+    inline-size: 22%;
   }
   .mk-grid th[data-col='range'] {
-    inline-size: 12em;
+    inline-size: 14em;
   }
   .mk-grid th[data-col='volume'] {
-    inline-size: 7.5em;
+    inline-size: 9em;
   }
   .mk-grid th[data-col='funding'] {
     inline-size: 8.5em;
@@ -560,6 +624,10 @@
     inline-size: 100%;
     max-inline-size: 7em;
     block-size: var(--app-sp-5);
+  }
+  .mk-grid td[data-col='chart'] .app-spark {
+    inline-size: 100%;
+    max-inline-size: none;
   }
   .mk-grid .app-gridactions a,
   .mk-grid .app-gridactions .app-key {
@@ -737,8 +805,13 @@
       display: none;
     }
   }
+  @container mk-table (max-width: 1599px) {
+    .mk-grid th[data-col='chart'] {
+      inline-size: 6em;
+    }
+  }
   @container mk-table (max-width: 1093px) {
-    .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='chart'] {
+    .mk-grid :is(th, td)[data-col='chart'] {
       display: none;
     }
   }
@@ -767,6 +840,9 @@
   @container mk-table (max-width: 799px) {
     .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='funding'] {
       display: none;
+    }
+    .mk-grid th[data-col='volume'] {
+      inline-size: 7.5em;
     }
   }
   @container mk-table (max-width: 787px) {
@@ -1113,6 +1189,16 @@
   .mk-ticket .app-row--card .app-row__end {
     grid-column: 1 / -1;
     justify-content: flex-start;
+  }
+  .mk-ticket.portfolio-ticket {
+    padding-inline: var(--mk-gutter, var(--app-pad));
+  }
+  .mk-room .ws-side > .mk-ticket {
+    flex: none;
+    overflow: visible;
+  }
+  .mk-ticket > .tk {
+    padding: 0;
   }
   .mk-ticket .mk-actions {
     display: flex;
@@ -1731,6 +1817,11 @@
     }
     .cw-page[data-workbench] .cw > .cw-titlerow + .cw-bar {
       padding-inline-start: var(--mk-gutter);
+    }
+  }
+  @media (max-width: 1365px) {
+    .mk-overview {
+      grid-template-columns: minmax(0, 1fr) calc(var(--mk-rail) + var(--app-sp-4)) var(--mk-rail);
     }
   }
   @media (max-width: 1279px) {

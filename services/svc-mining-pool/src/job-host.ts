@@ -1,21 +1,14 @@
 export interface JobHandle {
   name: string;
-  stop(): void;
 }
 
 export interface JobHost {
   every(name: string, intervalMs: number, tick: () => void | Promise<void>): JobHandle;
-  stopAll(): void;
   list(): string[];
 }
 
-export function createJobHost(opts?: {
-  setIntervalFn?: typeof setInterval;
-  clearIntervalFn?: typeof clearInterval;
-  onError?: (name: string, err: unknown) => void;
-}): JobHost {
+export function createJobHost(opts?: { setIntervalFn?: typeof setInterval; onError?: (name: string, err: unknown) => void }): JobHost {
   const setI = opts?.setIntervalFn ?? setInterval;
-  const clearI = opts?.clearIntervalFn ?? clearInterval;
   const onError = opts?.onError ?? ((name, err) => console.error(`[job-host] ${name}`, err));
   const timers = new Map<string, ReturnType<typeof setInterval>>();
 
@@ -40,20 +33,7 @@ export function createJobHost(opts?: {
       timers.set(name, id);
       return {
         name,
-        stop() {
-          const t = timers.get(name);
-          if (t != null) {
-            clearI(t);
-            timers.delete(name);
-          }
-        },
       };
-    },
-    stopAll() {
-      for (const [name, t] of timers) {
-        clearI(t);
-        timers.delete(name);
-      }
     },
     list() {
       return [...timers.keys()];

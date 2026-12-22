@@ -44,6 +44,30 @@ export function exitWrongSide(entry: 'buy' | 'sell', leg: 'take_profit' | 'stop_
   return above ? at <= now : at >= now;
 }
 
+const PROTECTION_LEG: Readonly<Record<ProtectionKind, 'take_profit' | 'stop_loss' | null>> = {
+  take_profit: 'take_profit',
+  take_profit_limit: 'take_profit',
+  stop_loss: 'stop_loss',
+  stop_market: 'stop_loss',
+  stop_limit: 'stop_loss',
+  trailing_stop: null,
+};
+
+export type ExitToJudge = {
+  readonly kind: ProtectionKind;
+  readonly side: 'buy' | 'sell';
+  readonly triggerSource: string;
+  readonly triggerPrice?: string | null;
+};
+
+export function firesAtOnce({ kind, side, triggerSource, triggerPrice }: ExitToJudge, mark: string | null): 'above' | 'below' | null {
+  const leg = PROTECTION_LEG[kind];
+  if (leg === null || !triggerPrice || mark === null || triggerSource !== 'mark') return null;
+  const entry = side === 'sell' ? 'buy' : 'sell';
+  if (!exitWrongSide(entry, leg, triggerPrice, mark)) return null;
+  return (leg === 'take_profit') === (entry === 'buy') ? 'above' : 'below';
+}
+
 export type Coverage = { whole: true } | { whole: false; covers: string; of: string; rest: string };
 
 export function coverage(quantity: string, positionSize: string): Coverage | null {

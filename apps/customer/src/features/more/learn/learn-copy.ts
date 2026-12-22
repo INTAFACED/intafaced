@@ -22,6 +22,7 @@ const en = {
   academyVideos: 'Videos',
   academyProgrammes: 'Programmes',
   seeAcademy: 'See the Academy',
+  allCourses: 'Courses on this page',
 } as const;
 
 const es: Record<keyof typeof en, string> = {
@@ -46,6 +47,7 @@ const es: Record<keyof typeof en, string> = {
   academyVideos: 'Vídeos',
   academyProgrammes: 'Programas',
   seeAcademy: 'Ver la Academia',
+  allCourses: 'Cursos en esta página',
 };
 
 const fr: Record<keyof typeof en, string> = {
@@ -70,6 +72,7 @@ const fr: Record<keyof typeof en, string> = {
   academyVideos: 'Vidéos',
   academyProgrammes: 'Programmes',
   seeAcademy: 'Voir l’Académie',
+  allCourses: 'Cours sur cette page',
 };
 
 export const learnCopy = defineCopy('more.learn', en, { es, fr });

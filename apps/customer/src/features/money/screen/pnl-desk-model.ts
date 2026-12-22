@@ -1,8 +1,8 @@
-import { dec, str, type Scaled } from '../../../data/decimal';
+import { dec, str, sumOf, type Scaled } from '../../../data/decimal';
 import type { Decimal } from '../../../data';
-import { missingFrom, type PnlFigure } from './pnl-model';
+import type { PnlFigure } from './pnl-model';
 
-export type Part = { kind: 'value'; usd: Decimal; partial?: true } | { kind: 'none' } | { kind: 'unknown'; known?: Decimal };
+export type Part = { kind: 'value'; usd: Decimal } | { kind: 'none' } | { kind: 'unknown'; known?: KnownPart };
 
 export const NONE: Part = { kind: 'none' };
 export const UNKNOWN: Part = { kind: 'unknown' };
@@ -12,17 +12,42 @@ export function partOf(usd: Decimal | null, any: boolean): Part {
   return any ? UNKNOWN : NONE;
 }
 
-export function partOfFigure(figure: PnlFigure): Part {
-  if (figure.kind === 'none') return NONE;
-  if (figure.kind === 'unknown') return figure.known === undefined ? UNKNOWN : { kind: 'unknown', known: figure.known };
-  return { kind: 'value', usd: figure.usd, ...(missingFrom(figure).length > 0 ? { partial: true } : {}) };
-}
-
 export function plus(a: Part, b: Part): Part {
   if (a.kind === 'unknown' || b.kind === 'unknown') return UNKNOWN;
   if (a.kind === 'none') return b;
   if (b.kind === 'none') return a;
   return { kind: 'value', usd: str((dec(a.usd) ?? 0n) + (dec(b.usd) ?? 0n)) };
+}
+
+export interface KnownSoFar {
+  readonly usd: Decimal;
+  readonly known: number;
+  readonly of: number;
+}
+
+export function knownSoFar(parts: readonly Part[]): KnownSoFar | null {
+  const counted = parts.filter((part) => part.kind !== 'none');
+  const known = counted.flatMap((part) => (part.kind === 'value' ? [dec(part.usd) ?? 0n] : []));
+  if (known.length === 0 || known.length === counted.length) return null;
+  return { usd: str(sumOf(known)), known: known.length, of: counted.length };
+}
+
+/** The known part of a figure whose whole is unknown. It says how many coins it covers only when it is exactly their sum. */
+export interface KnownPart {
+  readonly usd: Decimal;
+  readonly coins: KnownSoFar | null;
+}
+
+export function knownPart(figure: PnlFigure, parts: readonly Part[] = []): KnownPart | null {
+  if (figure.kind !== 'unknown' || figure.known === undefined) return null;
+  const coins = knownSoFar(parts);
+  return { usd: figure.known, coins: coins !== null && dec(coins.usd) === dec(figure.known) ? coins : null };
+}
+
+export function partOfFigure(figure: PnlFigure, parts: readonly Part[] = []): Part {
+  if (figure.kind !== 'unknown') return figure.kind === 'none' ? NONE : { kind: 'value', usd: figure.usd };
+  const known = knownPart(figure, parts);
+  return known === null ? UNKNOWN : { kind: 'unknown', known };
 }
 
 export interface CoinResult {

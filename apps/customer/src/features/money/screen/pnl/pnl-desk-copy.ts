@@ -1,4 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
+import type { KnownPart } from '../pnl-desk-model';
 
 export const pnlDeskCopy = defineCopy('money.pnl-desk', {
   Words: 'Where your result came from: price moves, closed trades, fees and funding, by coin and over time.',
@@ -22,7 +23,7 @@ export const pnlDeskCopy = defineCopy('money.pnl-desk', {
   Funding: 'Funding, last {days} days',
   None: 'None',
   Unknown: 'Not known',
-  Unread: 'Couldn’t be read',
+  Unread: 'Not read',
   Reading: 'Reading',
   'By coin': 'By coin',
   'By coin sub': 'Realised and unrealised together',
@@ -40,6 +41,13 @@ export const pnlDeskCopy = defineCopy('money.pnl-desk', {
     'Your lots and sales couldn’t be read, so spot figures aren’t known. Value over time is a separate read and still shows.',
   'Spot none': 'No spot lots or sales yet, so only perpetuals make up this result.',
   Holdings: 'Holdings',
-  'Perps absent': 'Perpetuals aren’t in these figures: no trading wallet is connected here, so they can’t be read.',
-  'Open the desk': 'Open the desk',
+  'Known coins': '{known} of {of} coins',
+  'Whole result': 'Whole result ·',
+  'Over time': 'Over time',
+  'Realised over time': 'Realised over time',
+  'Unrealised over time': 'Unrealised over time',
+  'Perps absent': 'Perpetuals join these figures when a trading wallet is connected.',
 });
+
+export const knownWords = ({ coins }: KnownPart, d: ReturnType<typeof pnlDeskCopy.useCopy>['t']) =>
+  coins === null ? d('Known part') : d('Known coins', { known: String(coins.known), of: String(coins.of) });

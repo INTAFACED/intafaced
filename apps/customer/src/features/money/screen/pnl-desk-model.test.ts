@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coinResults, fundingTotal, plus } from './pnl-desk-model';
+import { coinResults, fundingTotal, knownPart, knownSoFar, plus } from './pnl-desk-model';
 
 describe('coinResults', () => {
   // Catches: a coin's result that leaves out its perpetuals, or a rank given to the wrong coin.
@@ -73,5 +73,24 @@ describe('plus', () => {
   it('keeps unknown unknown and treats none as nothing to add', () => {
     expect(plus({ kind: 'none' }, { kind: 'value', usd: '2' })).toEqual({ kind: 'value', usd: '2' });
     expect(plus({ kind: 'unknown' }, { kind: 'value', usd: '2' })).toEqual({ kind: 'unknown' });
+  });
+});
+
+describe('knownSoFar', () => {
+  // Catches: a partial sum shown without its count, or shown as the whole result.
+  it('adds only the coins it knows, says how many, and steps aside when the whole is known or nothing is', () => {
+    const some = [{ kind: 'value', usd: '-40.5' }, { kind: 'unknown' }, { kind: 'none' }, { kind: 'value', usd: '10' }] as const;
+    expect(knownSoFar(some)).toEqual({ usd: '-30.5', known: 2, of: 3 });
+    expect(knownSoFar([{ kind: 'value', usd: '10' }, { kind: 'none' }])).toBeNull();
+    expect(knownSoFar([{ kind: 'unknown' }])).toBeNull();
+  });
+
+  // Catches: "1 of 2 coins" beside a sum that also holds perpetuals' fees, or part of a coin it calls unknown.
+  it('says how many coins a known part covers only when it is exactly their sum', () => {
+    const coins = [{ kind: 'value', usd: '-0.15' }, { kind: 'unknown' }] as const;
+    const figure = (known: string) => ({ kind: 'unknown', reason: 'cost_unknown', missing: [{ coin: 'HYPE' }], known }) as const;
+    expect(knownPart(figure('-0.15'), coins)).toEqual({ usd: '-0.15', coins: { usd: '-0.15', known: 1, of: 2 } });
+    expect(knownPart(figure('-0.2'), coins)).toEqual({ usd: '-0.2', coins: null });
+    expect(knownPart({ kind: 'value', usd: '-0.2' }, coins)).toBeNull();
   });
 });

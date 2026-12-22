@@ -244,11 +244,11 @@ const messages = {
   'View last': 'Last trade',
   'View day': '24 hours',
   'View all rule':
-    'All time is realised plus unrealised: what your sales locked in and what is still open would make if sold now, at the best bid. Fees and funding on perpetuals are inside realised.',
+    'All time is realised plus unrealised: what your sales locked in, and what is still open if sold now at the best bid. Fees and funding on perpetuals are inside realised.',
   'View realised rule':
     'What your sales locked in: what each sale received less the cost of the lots it used. Perpetuals count what the venue settled, less its fees, with funding.',
   'View unrealised rule':
-    'What is still open would make this if sold now, at the best bid, less what it cost. An open perpetual counts at the venue’s mark price.',
+    'What is still open, if sold now at the best bid, less what it cost. An open perpetual counts at the venue’s mark price.',
   'View last rule': 'How your newest trade did: a sale’s result, or what a buy still open would make if sold now, at the best bid.',
   'View day rule':
     'How what is open now moved in the last 24 hours. A coin bought inside the 24 hours counts from what it cost, not from the price a day ago.',
@@ -257,8 +257,6 @@ const messages = {
   'Figure spot unread': 'Not known: your coins couldn’t be read',
   'Figure perps unread': 'Not known: your positions couldn’t be read',
   'Figure perps left out': 'Not known: this view covers coins, not perpetuals',
-  'Known part': 'known part',
-  'Known part is': 'Known part:',
   'Left out': 'Left out of this figure: {what}.',
   'Left coin': '{asset} (no known cost or price)',
   'Left spot': 'the coins you hold (couldn’t be read)',
@@ -374,7 +372,7 @@ const messages = {
     'The result of your sales: what you received, after fees, less the cost of the lots they used. Not known as soon as any sale has no cost.',
   'How realised is worked out': 'How realised is worked out',
   'Unrealised rule':
-    'What the coins you bought would get if sold now, at the best bid, less what they cost. A coin with no known cost or price is left out, by name.',
+    'What the coins you bought would get if sold now, at the best bid, less what they cost. Not known as soon as any coin has no cost or no price.',
   'How unrealised is worked out': 'How unrealised is worked out',
   'Not known': 'Not known',
   'Cost unknown': 'Cost unknown',
@@ -606,6 +604,13 @@ const messages = {
   'Balance entries title': '{asset} balance, entry by entry',
   'Balance entries intro':
     'Every entry that makes up what you can spend in {asset}, newest first. Amounts set aside for orders, stakes and collateral are listed below the entries.',
+  'Balance entries lead': 'Every entry behind what you can spend in {asset}, newest first',
+  'Entries figure balance': 'You can spend, {asset}',
+  'Entries figure count': 'Entries',
+  'Entries figure read': '{read} of {total} read',
+  'Entries figure newest': 'Newest entry',
+  'Entries figure first': 'First entry',
+  'Entries column after': 'Balance after',
   'Entries add up': {
     one: 'Your {count} entry adds up to your balance: {balance} {asset}.',
     other: 'All {count} entries add up to your balance: {balance} {asset}.',
