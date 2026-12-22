@@ -1090,7 +1090,8 @@ export function swapBuild(next, dist) {
 
 function buildBeside(app, dist, env = {}) {
   const next = `${dist}-next`;
-  runPnpm(['--filter', `@intafaced/${app}^...`, 'build'], `build-${app}-packages`, env);
+  if (process.env.LOCAL_STACK_BACKEND_PREBUILT !== '1')
+    runPnpm(['--filter', `@intafaced/${app}^...`, 'build'], `build-${app}-packages`, env);
   runPnpm(['--filter', `@intafaced/${app}`, 'run', 'build', `--outDir=${next}`, '--emptyOutDir'], `build-${app}`, env);
   swapBuild(next, dist);
 }
@@ -2414,7 +2415,7 @@ export async function stopThenMigrate({
   migrateSchemas = migrate,
 }) {
   const toStart = wanted.filter((d) => !alive(procs[d.name]) || !onCurrentBuild(procs[d.name], build));
-  for (const d of toStart) await stop(d.name, procs[d.name], build, PORTS[d.name]);
+  await Promise.all(toStart.map((d) => stop(d.name, procs[d.name], build, PORTS[d.name])));
   await migrateSchemas(
     secrets,
     SCHEMAS.filter((s) => toStart.some((d) => d.name === serviceOfSchema(s))),
