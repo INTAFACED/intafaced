@@ -90,6 +90,6 @@ export function useLiveListing(): LiveListing {
   const listed = read.data?.value ?? (kept && read.failure ? kept.map(withoutFigures) : null);
   const listing = useMemo(() => (listed && streaming ? atMarks(listed, marks) : listed), [listed, streaming, marks]);
   useRunning(useContext(VenueReadContext) ? READ_ONLY : STREAMED);
-  useWhenSet(read.data?.value ?? (read.failure ? 'unread' : null), tellRead);
+  useWhenSet(read.failure ? 'unread' : (read.data?.value ?? null), tellRead);
   return { ...read, kept, listing };
 }
