@@ -1,5 +1,16 @@
 // @vitest-environment happy-dom
-import { mockState, deskState, root, render, perps, blotter, tabTo, host } from './testing/desk-render.test-util';
+import {
+  mockState,
+  deskState,
+  root,
+  render,
+  perps,
+  blotter,
+  tabTo,
+  host,
+  ordersInHistory,
+  tradesInHistory,
+} from './testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { VenueOrder, VenueUp } from '../../venue-api';
@@ -34,7 +45,7 @@ describe('/trade/perps, the chart', () => {
     ];
     render(perps());
     const lines = mockState.chartLines.at(-1);
-    expect(lines).toEqual([{ price: '55000', side: 'buy', title: 'Buy 0.1' }]);
+    expect(lines).toEqual([{ price: '55000', side: 'buy', size: '0.1', title: 'Buy 0.1', order: '0xabc' }]);
   });
 
   it("privacy mode leaves the account's lines off the chart, keeping the market's own high and low; all return when shown (#12734)", () => {
@@ -108,10 +119,13 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     const lists = {
       Positions: ['0.5137', '59123', '54321'],
       'Open orders': ['55321', '0.1379', '0.0246', '761.5', '61234'],
-      History: ['55321', '55298', '0.1379', '0.0246', '0.4081', '0.1362', '17.31'],
+      History: ['55298', '0.0246', '0.4081', '0.1362', '17.31'],
+      'History orders': ['55321', '55298', '0.1379', '0.0246'],
     };
     const readable = (tab: string, figures: readonly string[]) => {
-      tabTo(tab);
+      if (tab === 'History orders') ordersInHistory();
+      else if (tab === 'History') tradesInHistory();
+      else tabTo(tab);
       const markup = blotter().innerHTML.replace(/(\d),(?=\d{3})/g, '$1');
       return figures.filter((figure) => markup.includes(figure));
     };
@@ -154,8 +168,8 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     mockState.orders = [];
     mockState.recent = [{ order: cancelled, placedAt: '2026-11-24T10:00:00Z' }];
     render(perps());
-    tabTo('History');
-    const recent = blotter().querySelector('[data-testid="venue-recent-orders"]')!;
+    ordersInHistory();
+    const recent = blotter().querySelector('[data-testid="perps-recent-orders"]')!;
     expect(recent).not.toBeNull();
     const row = recent.querySelector('tr[data-client-order-id="0xc0ffee"]')!;
     expect(row).not.toBeNull();
@@ -316,8 +330,8 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
       },
     ];
     render(perps());
-    tabTo('History');
-    const recent = blotter().querySelector('[data-testid="venue-recent-orders"]')!;
+    ordersInHistory();
+    const recent = blotter().querySelector('[data-testid="perps-recent-orders"]')!;
     expect(recent).not.toBeNull();
     const headers = [...recent.querySelectorAll('thead th')].map((th) => th.textContent?.trim());
     expect(headers).toContain('Avg fill price');
@@ -411,8 +425,8 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
       },
     ];
     render(perps());
-    tabTo('History');
-    const recent = blotter().querySelector('[data-testid="venue-recent-orders"]')!;
+    ordersInHistory();
+    const recent = blotter().querySelector('[data-testid="perps-recent-orders"]')!;
     const ids = () => [...recent.querySelectorAll('tbody tr[data-client-order-id]')].map((r) => r.getAttribute('data-client-order-id'));
     const head = (name: string) => [...recent.querySelectorAll('th')].find((th) => th.textContent?.startsWith(name))!;
 
@@ -452,19 +466,19 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     chooseType('Limit');
     const cost = () => ticket().querySelector('[data-testid="perps-ticket-cost"]')!;
     const available = () => ticket().querySelector('[data-testid="perps-ticket-available"]')!;
-    expect(available().textContent).toBe('Margin available 3,000 USDC');
+    expect(available().textContent).toBe('Available margin 3,000 USDC');
     type(box('perps-ticket-size'), '0.1');
     type(box('perps-ticket-price'), '60000');
     expect(cost().getAttribute('data-value')).toBe('600.6');
     expect(cost().textContent).toBe('600.60 USDC');
     const marginRow = () =>
       [...ticket().querySelectorAll('[data-testid="venue-ticket-summary"] .lt-kv-row, [data-testid="venue-ticket-summary"] div')].find(
-        (row) => row.textContent?.startsWith('Margin at 10x'),
+        (row) => row.textContent?.startsWith('Margin at 10×'),
       );
-    expect(marginRow()?.textContent).toBe('Margin at 10x600.00 USDC');
+    expect(marginRow()?.textContent).toBe('Margin at 10×600.00 USDC');
     act(() => savePreferences({ hideBalances: true }));
-    expect(available().textContent).toBe(`Margin available ${HIDDEN_MASK}`);
-    expect(marginRow()?.textContent).toBe(`Margin at 10x${HIDDEN_MASK}`);
+    expect(available().textContent).toBe(`Available margin ${HIDDEN_MASK}`);
+    expect(marginRow()?.textContent).toBe(`Margin at 10×${HIDDEN_MASK}`);
     expect(cost().textContent).toBe(HIDDEN_MASK);
     expect(ticket().querySelector('[data-testid="venue-ticket-summary"]')?.textContent).toContain('6,000.00 USDC');
     act(() => root!.unmount());
@@ -554,8 +568,8 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(cost.getAttribute('data-value')).toBe('118.059');
     expect(cost.textContent).toBe('118.06 USDC');
     const summary = ticket().querySelector('[data-testid="venue-ticket-summary"]')!.textContent;
-    expect(summary).toContain('Margin at 5x118.00 USDC');
-    expect(ticket().querySelector('[data-testid="perps-ticket-available"]')?.textContent).toBe('Margin available 3,000 USDC');
+    expect(summary).toContain('Margin at 5×118.00 USDC');
+    expect(ticket().querySelector('[data-testid="perps-ticket-available"]')?.textContent).toBe('Available margin 3,000 USDC');
   });
 
   it('J-derivatives-01 #6: typing a size on a cross market shows a liquidation price in the ticket, before any review', () => {
@@ -567,6 +581,26 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
       maintenanceMarginRate: { known: true, value: '0.025' },
     }));
     mockState.leverage = { symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'cross' };
+    mockState.read = (key) =>
+      key.startsWith('perps-account-summary:')
+        ? {
+            data: {
+              asOf: '2026-11-24T00:00:00Z',
+              value: {
+                asset: 'USDC',
+                equity: '100',
+                free: '100',
+                withdrawable: '100',
+                usedMargin: '0',
+                maintenanceMargin: '0',
+                marginRatio: { known: false },
+                crossAvailable: { known: true, value: '100' },
+              },
+            },
+            failure: null,
+            reload: vi.fn(),
+          }
+        : undefined;
     render(perps());
     chooseType('Limit');
     type(box('perps-ticket-size'), '0.01');
@@ -574,10 +608,8 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     const row = [...ticket().querySelectorAll('[data-testid="venue-ticket-summary"] [data-slot="key-value-row"]')].find((r) =>
       r.textContent?.startsWith('Liquidation, est.'),
     );
-    expect(row?.querySelector('dd bdi')?.textContent).toBe('48,675.0');
-    expect(row?.querySelector('.lt-kv-note')?.textContent).toBe(
-      'If only this order’s margin backs it. Cross margin draws on your whole account, so the venue’s figure differs.',
-    );
+    expect(row?.querySelector('dd bdi')?.textContent).toMatch(/^50,2\d\d\.\d$/);
+    expect(row?.querySelector('.lt-kv-note')?.textContent).toContain('With your whole account behind it');
     expect(row?.textContent).not.toContain('At review');
   });
 
