@@ -105,6 +105,10 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+  /* A note under a field is never squeezed: squeezed to one line, its second lay over the name of the field under it. */
+  .pd [data-testid='venue-ticket'] > .pdt-fields > :is(.lt-note, .pdt-size-says, .pdt-exit-says) {
+    flex: none;
+  }
 }
 
 /* The panel's head already names it Order: the ticket's own heading stays for screen readers only. */
