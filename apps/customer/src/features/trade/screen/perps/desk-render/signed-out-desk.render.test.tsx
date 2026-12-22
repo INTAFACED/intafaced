@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { mockState, host, render, typeInto } from '../testing/desk-render.test-util';
+import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../../data/venue-market-states', async (original) => ({
@@ -105,6 +106,30 @@ describe('/trade/futures signed out, the venue door on', () => {
       expect(host.querySelector('a')?.getAttribute('href')).toMatch(/^\/login\?redirect=/);
       expect(host.textContent).not.toContain('unavailable');
     }
+  });
+
+  // Catches: a visitor told figure by figure that the venue does not publish its leverage, funding and tiers, when the public door gives them; the type allows "unknown" for each.
+  it('shows what the public door tells of the contract, says once that signing in shows the rest, and never that the venue publishes none of it', async () => {
+    const list = publicList();
+    const btc = list.data.value.markets.find((one) => one.symbol === 'BTC-PERP')!;
+    Object.assign(btc, { maxLeverage: '40', funding1h: '0.0000125', openInterest: '1200000' });
+    mockState.publicStates = list;
+    mockState.read = (key) =>
+      key === 'risk-limits:BTC-PERP'
+        ? {
+            data: { symbol: 'BTC-PERP', tiers: [{ fromNotional: '0', maxLeverageBps: 400_000, maintenanceRate: '0.0125' }] },
+            failure: null,
+            reload: () => undefined,
+          }
+        : undefined;
+    signedOut('?symbol=BTC-PERP');
+    await act(async () => vi.dynamicImportSettled());
+    const rules = host.querySelector('[data-testid="venue-public-rules"]');
+    for (const fact of ['40x', '0.00125% every 1h', '1,200,000 USDC']) expect(rules?.textContent).toContain(fact);
+    expect(host.querySelector('[data-testid="venue-tiers"]')?.textContent).toContain('1.25%');
+    expect(host.textContent!.match(/Sign in to see the rest of BTC-PERP’s rules/g)).toHaveLength(1);
+    expect(host.textContent).not.toMatch(/not published|publishes no/i);
+    expect(rules?.textContent).not.toMatch(/not known/i);
   });
 
   it('asks the venue door nothing private: no account, markets or gated-list read', () => {
