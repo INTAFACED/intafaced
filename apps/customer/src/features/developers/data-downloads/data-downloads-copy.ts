@@ -20,6 +20,8 @@ const en = {
   failedTitle: 'Data downloads couldn’t load',
   failedBody: 'Nothing is shown rather than an old or incomplete list. Try again.',
   tryAgain: 'Try again',
+  busyTitle: 'Too many requests just now',
+  busyBody: 'The data service is answering other requests. Nothing is shown rather than an old list. Try again in a minute.',
   refusedTitle: 'Dataset request refused',
   refusedBody: 'This dataset type is not currently published.',
   colMarket: 'Market',

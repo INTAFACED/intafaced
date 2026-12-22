@@ -3086,7 +3086,7 @@ button.lt-tab:focus-visible {
    These rules draw them once for every room on the look, kit part or plain element alike. They match with the least
    weight a type can have, so a room's own class still wins. */
 
-:where([data-look='lit']) :where(.if-app, [data-slot]) input:is([type='checkbox'], [type='radio']) {
+:where([data-look='lit']) :where(.if-app, [data-slot]) input:where(:not([class*='app-'])):is([type='checkbox'], [type='radio']) {
   appearance: none;
   display: inline-grid;
   place-content: center;
@@ -3105,22 +3105,26 @@ button.lt-tab:focus-visible {
 /* The new look's tick box and round button (redesign, 1 Dec): 16px, the box with 4px corners; the edge lifts on
    hover; chosen, the box keeps its dark fill and draws its tick or dot in the text colour inside a text-coloured edge
    (never lime: lime is the screen's one main action). */
-:where([data-look='lit']) :where(.if-app, [data-slot]) input:is([type='checkbox'], [type='radio']):hover:not(:disabled) {
+:where([data-look='lit'])
+  :where(.if-app, [data-slot])
+  input:where(:not([class*='app-'])):is([type='checkbox'], [type='radio']):hover:not(:disabled) {
   border-color: var(--lit-control-rim);
 }
 
-:where([data-look='lit']) :where(.if-app, [data-slot]) input[type='radio'] {
+:where([data-look='lit']) :where(.if-app, [data-slot]) input:where(:not([class*='app-']))[type='radio'] {
   border-width: 1.5px;
   border-radius: 50%;
   background: none;
 }
 
-:where([data-look='lit']) :where(.if-app, [data-slot]) input:is([type='checkbox'], [type='radio']):is(:checked, :indeterminate) {
+:where([data-look='lit'])
+  :where(.if-app, [data-slot])
+  input:where(:not([class*='app-'])):is([type='checkbox'], [type='radio']):is(:checked, :indeterminate) {
   border-color: var(--lit-text-1);
   background: var(--lit-page);
 }
 
-:where([data-look='lit']) :where(.if-app, [data-slot]) input:is([type='checkbox'], [type='radio'])::before {
+:where([data-look='lit']) :where(.if-app, [data-slot]) input:where(:not([class*='app-'])):is([type='checkbox'], [type='radio'])::before {
   content: '';
   inline-size: var(--if-space-2-5);
   block-size: var(--if-space-2-5);
@@ -3128,32 +3132,36 @@ button.lt-tab:focus-visible {
   transform: scale(0);
 }
 
-:where([data-look='lit']) :where(.if-app, [data-slot]) input[type='checkbox']::before {
+:where([data-look='lit']) :where(.if-app, [data-slot]) input:where(:not([class*='app-']))[type='checkbox']::before {
   clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
 }
 
-:where([data-look='lit']) :where(.if-app, [data-slot]) input[type='checkbox']:indeterminate::before {
+:where([data-look='lit']) :where(.if-app, [data-slot]) input:where(:not([class*='app-']))[type='checkbox']:indeterminate::before {
   block-size: 0.109375rem;
   clip-path: none;
   transform: none;
 }
 
-:where([data-look='lit']) :where(.if-app, [data-slot]) input[type='radio']::before {
+:where([data-look='lit']) :where(.if-app, [data-slot]) input:where(:not([class*='app-']))[type='radio']::before {
   inline-size: var(--if-space-1-5);
   block-size: var(--if-space-1-5);
   border-radius: 50%;
 }
 
-:where([data-look='lit']) :where(.if-app, [data-slot]) input:is([type='checkbox'], [type='radio']):checked::before {
+:where([data-look='lit'])
+  :where(.if-app, [data-slot])
+  input:where(:not([class*='app-'])):is([type='checkbox'], [type='radio']):checked::before {
   transform: scale(1);
 }
 
-:where([data-look='lit']) :where(.if-app, [data-slot]) input:is([type='checkbox'], [type='radio']):focus-visible {
+:where([data-look='lit'])
+  :where(.if-app, [data-slot])
+  input:where(:not([class*='app-'])):is([type='checkbox'], [type='radio']):focus-visible {
   outline: 2px solid var(--lit-focus);
   outline-offset: 2px;
 }
 
-:where([data-look='lit']) :where(.if-app, [data-slot]) input:is([type='checkbox'], [type='radio']):disabled {
+:where([data-look='lit']) :where(.if-app, [data-slot]) input:where(:not([class*='app-'])):is([type='checkbox'], [type='radio']):disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }

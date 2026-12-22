@@ -3,6 +3,7 @@
   "files": [
     "src/app/TopSearch.test.tsx",
     "src/app/bank-room-frame.render.test.tsx",
+    "src/app/beta-access-follow.render.test.tsx",
     "src/app/beta-links.test.ts",
     "src/app/boot.test.ts",
     "src/app/brand-every-width.render.test.tsx",
