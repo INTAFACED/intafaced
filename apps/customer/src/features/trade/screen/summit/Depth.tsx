@@ -161,7 +161,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
   const pick = (picked: PricePick) => {
     const fill = { price: picked.price, size: sizeAt(picked), review: false };
     const taken = layers.toTicket(picked.side, fill);
-    if (taken === false || (market.orderTypes.length > 0 && !market.orderTypes.includes('limit'))) return setSaid(null);
+    if (taken !== true || (market.orderTypes.length > 0 && !market.orderTypes.includes('limit'))) return setSaid(null);
     const said = { symbol, side: verbs[picked.side], size: fill.size, base: market.baseAsset, price: displayAmount(picked.price) };
     setSaid({
       at: `${picked.side}:${picked.price}`,
@@ -228,6 +228,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
               best={row.price === asks[0]?.price ? 'ask' : row.price === bids[0]?.price ? 'bid' : null}
               last={row.price === lastAt ? t('Last') : null}
               entry={entered ? t('Entry') : null}
+              entryLane={position ? (position.side === 'long' ? 'buy' : 'sell') : null}
               tabbable={i === tabAt}
               buySize={row.bid ? atLeast(row.bid, row.bid.amount) : null}
               buyShare={choice.bars && row.bid ? shareOf(row.bid.amount, scale) : '0'}
@@ -492,7 +493,11 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
             ) : (
               <tr>
                 <th scope="col">{t('Price col')}</th>
-                {choice.mine ? <th scope="col">{t('Mine col')}</th> : null}
+                {choice.mine ? (
+                  <th scope="col" className="dp-mine">
+                    {t('Mine col')}
+                  </th>
+                ) : null}
                 <th scope="col">{t('Size col', { unit })}</th>
                 {choice.total ? <th scope="col">{t('Total col')}</th> : null}
               </tr>

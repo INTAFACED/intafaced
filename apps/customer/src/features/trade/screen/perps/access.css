@@ -1,0 +1,24 @@
+.pd .pd-room.summit-room [data-testid='venue-ticket-preview'] {
+  & [data-lit-part='types'] {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    border-block-end: 1px solid var(--ds-summit-line);
+  }
+  & .sm-switch {
+    height: 2rem;
+    padding: 0 0.25rem;
+    border: 0;
+    border-block-end: 0.125rem solid transparent;
+    background: transparent;
+    color: var(--ds-summit-secondary);
+    font-size: var(--lit-type-label-size);
+    font-weight: 520;
+    cursor: pointer;
+  }
+  & .sm-switch[aria-pressed='true'],
+  & .sm-switch:hover {
+    border-color: currentColor;
+    color: var(--lit-text-1);
+  }
+}

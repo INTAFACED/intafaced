@@ -2,10 +2,10 @@ import { useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import type { DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 import { measurePanels, settlePanels } from '../desk-settle';
-import { placeBeside, swapPanels } from '../layouts';
+import { placeBeside, swapPanels, treeOf } from '../layouts';
 import { inRoom, measureRoom, ROOM_GAP, shownIn } from '../layouts-room';
 import { sameGrid, WHOLE_CELLS, type Rules, type Side } from '../layouts-tree';
-import { boxOfGrid, dropMap, everyTarget, hop, targetAt, type Box, type Target } from './drag-target';
+import { boxInSplits, boxOfGrid, dropMap, everyTarget, hop, targetAt, type Box, type Target } from './drag-target';
 
 export type DragView = {
   panel: string;
@@ -105,10 +105,9 @@ function begin(lift: Lift, by: DragView['by']) {
     );
     const own = next?.panels.find((p) => p.id === panel.id);
     const under = 'swap' in target && !docked.includes(target.swap) ? boxes.get(target.swap) : undefined;
-    const made =
-      next && own
-        ? { desk: next, box: under ?? boxOfGrid(own.grid, area, canvas ? ROOM_GAP : 0, rtl), moves: !sameDesk(next, base) }
-        : null;
+    const split = next && !canvas ? treeOf(next) : null;
+    const box = under ?? (split ? boxInSplits(split, panel.id, area, rtl) : own && boxOfGrid(own.grid, area, ROOM_GAP, rtl));
+    const made = next && box ? { desk: next, box, moves: !sameDesk(next, base) } : null;
     landings.set(key, made);
     return made;
   }
