@@ -371,8 +371,8 @@ test(`${J} #5 opens a TEST market: a TEST label on the chart title row and on th
   expect(isTest, 'BTC/USDT carries the local-test marker on the local stack').toBe(true);
   await openChart(page);
   const label = page.getByTestId('chart-test');
-  await expect(label).toHaveText('Sandbox');
-  await expect(label).toHaveAttribute('title', /Simulated prices, not a live market/);
+  await expect(label).toHaveText('Beta prices');
+  await expect(label).toHaveAttribute('title', /Prices made for the beta, not a live market/);
   // The label sits on the chart's title row: the same row element as the title and the status chip, and drawn on the
   // same line (its vertical middle inside the title's height), after the title.
   const row = await page.evaluate(() => {

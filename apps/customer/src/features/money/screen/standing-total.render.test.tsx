@@ -29,13 +29,13 @@ describe('Where you stand: a TEST part names its TEST adapter (J-home-ia-11 #3)'
   it('each TEST part is labelled TEST and names the adapter it is read from; a part that is not TEST names none', () => {
     const read = { state: 'read' as const, asOf: FRESH, rows: [{ asset: 'USDC', amount: '5' }] };
     const html = draw([
-      { id: 'wallet', label: 'Local test chain', read, test: true },
+      { id: 'wallet', label: 'Local chain', read, test: true },
       { id: 'venue', label: 'TEST venue simulator', read, test: true },
       { id: 'partner', label: 'Real partner bank', read },
     ]);
     const part = (id: string) => html.match(new RegExp(`<li[^>]*data-part="${id}"[^]*?</li>`))?.[0] ?? '';
     expect(part('wallet')).not.toContain('standing-part-test');
-    expect(part('wallet')).toMatch(/data-testid="standing-part-adapter">from Local test chain</);
+    expect(part('wallet')).toMatch(/data-testid="standing-part-adapter">from Local chain</);
     expect(part('venue')).not.toContain('standing-part-test');
     expect(part('venue')).toMatch(/data-testid="standing-part-adapter">from TEST venue simulator</);
     expect(part('partner')).not.toContain('standing-part-test');

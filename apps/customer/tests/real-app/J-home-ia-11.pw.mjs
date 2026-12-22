@@ -104,7 +104,7 @@ function vault() {
 /** svc-bank's TEST partner bank's own name (`partner/test-partner.ts`). */
 const PARTNER_BANK = 'TEST partner bank';
 /** The TEST chain's network (CHAIN_ID 84532), as the app names it (packages/contracts protocol-blockers KNOWN_NETWORKS). */
-const NETWORK = 'Base Sepolia test network';
+const NETWORK = 'Base Sepolia';
 const NOTICE_MINUTES = String(NOTICE_DRAIN_MINUTES - 2);
 const SEED_ENTRY = 'tooling/scripts/local-tester-seed.mjs';
 let contentSteps;

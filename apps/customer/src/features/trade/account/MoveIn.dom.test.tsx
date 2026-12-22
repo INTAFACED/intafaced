@@ -157,7 +157,7 @@ const NO_WAY: [string, Route, string][] = [
   [
     'an address on another network',
     ELSEWHERE,
-    'TEST venue takes USDC on Arbitrum Sepolia test network. Your partner bank pays your wallet on Base Sepolia',
+    'TEST venue takes USDC on Arbitrum Sepolia. Your partner bank pays your wallet on Base Sepolia',
   ],
 ];
 
@@ -189,7 +189,7 @@ describe('a move whose second step can’t work', () => {
     await open();
     await review();
     expect(at('move-review')).toBeNull();
-    expect(at('move-refusal')?.textContent).toContain('Your wallet holds no ETH on Base Sepolia test network');
+    expect(at('move-refusal')?.textContent).toContain('Your wallet holds no ETH on Base Sepolia');
   });
 });
 
