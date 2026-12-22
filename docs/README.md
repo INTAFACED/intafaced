@@ -1,6 +1,6 @@
 # docs/
 
-Current rules: [`../AGENTS.md`](../AGENTS.md). A file stays here only if it is current truth or code, tests or CI read it by path; AGENTS.md and the code win. Services, ports and env: [`SERVICES.md`](SERVICES.md) (generated). Owner values: `node tooling/scripts/owner-settings.mjs` writes `docs/OWNER-SETTINGS.md` (never committed).
+Current rules: [`../AGENTS.md`](../AGENTS.md). A file stays here only if it is current truth or code, tests or CI read it by path; AGENTS.md and the code win. Owner values: `node tooling/scripts/owner-settings.mjs` writes `docs/OWNER-SETTINGS.md` (never committed).
 
 Folders: [`adr/`](adr/), [`runbooks/`](runbooks/), [`agents/`](agents/), [`decisions/`](decisions/), [`audits/`](audits/), [`pay/`](pay/).
 

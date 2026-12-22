@@ -54,7 +54,6 @@ test('classify: each path lands in full, affected or neither', () => {
     { files: ['.cursor/rules/x.mdc'], expected: { full: true, affected: false } },
     { files: ['vendor/x/y.ts'], expected: { full: true, affected: false } },
     { files: ['services/svc-trade/CLAUDE.md'], expected: { full: true, affected: false } },
-    { files: ['tooling/agent-protocol/AGENT_PROTOCOL.md'], expected: { full: true, affected: false } },
     { files: ['docs/agents/build-slice.md'], expected: { full: true, affected: false } },
     { files: ['docs/CODEOWNERS'], expected: { full: true, affected: false } },
     { files: ['.claude/agents/explore.md'], expected: { full: true, affected: false } },

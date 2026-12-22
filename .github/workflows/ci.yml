@@ -10,9 +10,7 @@ on:
       - '**'
       - '**/AGENTS.md'
       - '**/CLAUDE.md'
-      - '**/AGENT_PROTOCOL.md'
       - '**/SKILL.md'
-      - 'tooling/agent-protocol/**'
       - '.agents/**'
       - '.cursor/rules/**'
   workflow_dispatch:

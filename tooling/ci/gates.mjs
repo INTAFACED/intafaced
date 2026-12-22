@@ -335,7 +335,7 @@ async function main() {
       console.error(`   why this gate exists: ${gate.why}`);
       console.error(output.trimEnd() + '\n');
     }
-    console.error('  A red gate is not a discussion (AGENT_PROTOCOL §3).\n');
+    console.error('  A red gate is not a discussion.\n');
     process.exit(1);
   }
 

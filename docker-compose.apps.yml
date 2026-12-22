@@ -1,6 +1,6 @@
 name: intafaced
 
-# THE WHOLE PLATFORM — the application services (see docs/SERVICES.md), two apps, on top of the infrastructure.
+# THE WHOLE PLATFORM — the application services, two apps, on top of the infrastructure.
 #
 #   docker compose -f docker-compose.apps.yml up -d --build     (or: pnpm platform:up)
 #
