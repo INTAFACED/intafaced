@@ -10,24 +10,26 @@ test('lane48 shift', async ({ page }) => {
         : route.fallback(),
     );
   });
-  await page.getByTestId('venue-positions').getByRole('row').nth(1).waitFor();
-  const boxes = () => page.evaluate(() => {
-    window.__n ??= 0;
-    return [...document.querySelectorAll('.pd-room *')].map((el) => {
-      el.__id ??= ++window.__n;
+  const look = async (when) => {
+    const at = await page.evaluate(() => [...document.querySelectorAll('.pd-room > *, .sm-market > *')].map((el) => {
       const b = el.getBoundingClientRect();
-      return [el.__id, el.tagName + '.' + String(el.className?.baseVal ?? el.className).slice(0, 50) + '#' + (el.dataset?.testid ?? '') + ' ' + (el.children.length ? '' : (el.textContent ?? '').slice(0, 30)), Math.round(b.top * 100) / 100, Math.round(b.height * 100) / 100];
-    });
-  });
-  const before = new Map((await boxes()).map((b) => [b[0], b]));
+      return [el.tagName + '.' + String(el.className).slice(0, 60), b.top, b.height, getComputedStyle(el).display, el.childElementCount];
+    }));
+    for (const one of at) console.log('LOOK', when, JSON.stringify(one));
+  };
+  const row = page.getByTestId('perps-blotter').getByTestId('venue-positions').getByRole('row').filter({ hasText: 'BTC-PERP' }).first();
+  await row.waitFor();
+  await look('first');
+  const ticket = page.getByTestId('perps-ticket');
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
+  await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('57125');
+  await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.37');
+  await row.getByTestId('venue-close').locator('input').fill('25');
+  await look('typed');
   silent = true;
   await page.getByTestId('venue-last-said').first().waitFor();
   await page.waitForTimeout(1500);
-  let shown = 0;
-  for (const [id, name, top, height] of await boxes()) {
-    const was = before.get(id);
-    if (was && Math.abs(was[3] - height) > 0.5 && shown++ < 40) console.log('CHANGED', name, was[2], '->', top, 'h', was[3], '->', height);
-    if (!was && shown < 60) console.log('NEW', name, top, height), shown++;
-  }
+  await look('silent');
   await page.screenshot({ path: (process.env.PERPS_FIT_SHOTS ?? '/tmp') + '/lane48-shift.png' });
 });
