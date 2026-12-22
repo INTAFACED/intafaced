@@ -454,6 +454,7 @@ export function LayoutPanel({
           <PanelBody
             parts={parts}
             options={options}
+            layoutId={layoutId}
             desk={desk}
             panel={panel}
             shown={shown}

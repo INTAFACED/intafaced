@@ -24,7 +24,7 @@ export const pnlCopy = defineCopy('trade.perps.pnl', {
   'Markets note':
     'In {asset}, from your fills in this time: realised, less the venue’s fee and ours, with funding paid or received. A trade counts when it closes, and as won when it made money after fees. Open positions and sub-accounts aren’t counted.',
   'How calculated': 'How this is calculated',
-  'Month sum days': '{up} up, {down} down',
+  'Month sum days': 'Days: {up} up, {down} down',
   'Month sum unknown': { one: '{count} day not known', other: '{count} days not known' },
   'Month sum funding': 'Funding {amount}',
   'Month sum net': 'Net',

@@ -6,10 +6,11 @@ import {
 } from '@intafaced/contracts/trade-journal-procedures';
 import { Table } from '@intafaced/ui/lit/templates';
 import { useApi } from '../../../session';
+import { amountAtStep } from '../../venue/own-step';
 import { JOURNAL_POLL_MS } from '../../venue/poll';
 import { useVenueRead } from '../../venue/shared-read';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
-import { displayAmount, displayCents } from '../../../../shared/money';
+import { displayCents } from '../../../../shared/money';
 import { useBalance, useDeskView } from '../futures/desk-view';
 import { MoreRows, useRowsInSteps } from '../futures/history-steps';
 import { signedText } from '../futures/signed';
@@ -79,7 +80,7 @@ export function TradeRows<Trade extends ClosedTrade>({
       <span
         className="lt-signed"
         data-direction={hideBalances ? 'flat' : resultSign(cents)}
-        title={hideBalances ? undefined : signedText(displayAmount(value))}
+        title={hideBalances ? undefined : signedText(amountAtStep(value, trade.feeAsset ?? ''))}
       >
         {shown(signedText(cents))} {trade.feeAsset}
       </span>

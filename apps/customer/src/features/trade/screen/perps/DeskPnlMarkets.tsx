@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { localeNumber } from '@intafaced/i18n/display';
 import { Segmented } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
-import type { VenueUp } from '../../venue-api';
+import type { VenueMarket, VenueUp } from '../../venue-api';
 import { useAppProduct } from '@intafaced/ui/product';
 import { ReadProblem, useVenueApi, VENUE_POLL_MS } from '../../venue/VenueKit';
 import { useVenueRead } from '../../venue/shared-read';
@@ -11,6 +11,7 @@ import { fmtPrice, UNKNOWN } from '../../../../data';
 import { useBalance, useDeskView } from '../futures/desk-view';
 import { Explained } from '../futures/explained';
 import { historyCopy } from '../futures/history-copy';
+import { settledInOf } from '../futures/history-reads';
 import { HISTORY_RANGES, rangeStart, type HistoryRange } from '../futures/history-model';
 import { signOf } from '../futures/history-tables';
 import { onDesk } from '../futures/signed';
@@ -39,11 +40,13 @@ export function MarketResults({
   status,
   owner,
   asset,
+  perps,
   viewKeys,
 }: {
   status: VenueUp;
   owner: string;
   asset: string | null;
+  perps: readonly VenueMarket[];
   viewKeys: ReactNode;
 }) {
   const { t } = pnlCopy.useCopy();
@@ -65,8 +68,9 @@ export function MarketResults({
   const paid = funding.data?.value ?? null;
   const fills = read.data;
   const seen = useMemo(
-    () => (fills && asset !== null ? pnlByMarket(fills.value, paid, asset, rangeStart(range, Date.parse(fills.asOf))) : null),
-    [fills, paid, asset, range],
+    () =>
+      fills && asset !== null ? pnlByMarket(fills.value, paid, asset, rangeStart(range, Date.parse(fills.asOf)), settledInOf(perps)) : null,
+    [fills, paid, asset, range, perps],
   );
   const rows = seen?.rows ?? [];
   const sorting = useDeskTable('pnl-markets', rows, SORT, true, { columnId: 'net', direction: 'desc' });
