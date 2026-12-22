@@ -173,6 +173,22 @@ describe("the trader's own account, as the venue pushes it", () => {
     expect(d.askedSince(from)).toEqual([]);
   });
 
+  // Catches: the second stop of a crash told as nothing or as an ordinary sale, because the order history kept from the first one
+  // still lists it as waiting.
+  it('every stop that fills has the order history asked again, however soon after the last one', async () => {
+    const d = await liveDesk(ORDERS);
+    const stop = (oid: number) => ({ ...order(oid), isTrigger: true });
+    d.socket().push('openOrders', { user: USER, dex: '', orders: [stop(5), stop(6), order(7)] });
+    const outdated = (oid: number) => {
+      d.moves.length = 0;
+      d.socket().push('orderUpdates', [{ order: { oid, coin: 'BTC', sz: '0' }, status: 'filled', statusTimestamp: 1 }]);
+      return d.moves.flatMap((move) => move.outdated);
+    };
+    expect(outdated(5)).toEqual(['historicalOrders']);
+    expect(outdated(6)).toEqual(['historicalOrders']);
+    expect(outdated(7)).toEqual([]);
+  });
+
   // Catches: a stop moved from another screen showing as no stop at all, its old line gone and its new one not yet pushed;
   // the update names an order the list has never held and no type says so.
   it('an order the list has never held is read from the venue at once, at most once in ten seconds', async () => {

@@ -4,11 +4,13 @@ import type { Principal } from '@intafaced/auth';
 import type { EventBus } from '@intafaced/events';
 import type { entryExitSchema } from '@intafaced/contracts/trade-entry-exits-procedures';
 import {
+  actionKeyOfEntry,
   entryWithExitsOf,
   exitKeyBesideEntry,
   VenueRefusalError,
   venueClientOrderId,
   type PlaceUserOrderIntent,
+  type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
   type UserVenueMarket,
@@ -24,6 +26,9 @@ import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 import { inOrderLane } from './venue-lane.js';
 
 const ENTRY_READ_MS = 5_000;
+const ENTRY_LANDS_MS = 60_000;
+/** External: Hyperliquid takes a signed action until its nonce is two days old. */
+const SIGNED_LASTS_MS = 2 * 24 * 60 * 60 * 1000;
 const UNAPPROVED_READ_MS = 15_000;
 const FAILED_SHOWN_MS = 24 * 60 * 60 * 1000;
 
@@ -53,6 +58,8 @@ export function busEntryExitNotices(bus: Pick<EventBus, 'publish'>): EntryExitNo
   };
 }
 
+type Kept = 'status' | 'unprotected' | 'failure' | 'createdAt';
+
 interface RefusedPart {
   readonly trigger: boolean;
   readonly price: Amount;
@@ -73,6 +80,12 @@ interface Covered {
 
 type Protected = 'done' | 'closed' | 'unapproved';
 
+/** The engine's cover of the parts an entry fills in, kept before the entry leaves so that a fill always finds it. */
+export interface PartsCover {
+  readonly save: (prepared: PreparedVenueAction) => Promise<void>;
+  readonly settle: (sent: { readonly actionKey: string; readonly outcome: VenueSubmitOutcome }) => Promise<void>;
+}
+
 export interface EntryExitsDeps extends EngineGates {
   readonly door: UserVenueDoor;
   readonly store: EntryExitStore;
@@ -88,7 +101,7 @@ export class VenueEntryExits {
 
   constructor(private readonly deps: EntryExitsDeps) {}
 
-  save(exit: Omit<EntryExit, 'id' | 'status' | 'unprotected' | 'failure' | 'createdAt'>): Promise<EntryExit> {
+  save(exit: Omit<EntryExit, 'id' | Kept>): Promise<EntryExit> {
     return this.deps.store.createOnce({
       ...exit,
       id: randomUUID(),
@@ -103,34 +116,25 @@ export class VenueEntryExits {
    * External: Hyperliquid stands the exits of a resting entry only once it has filled whole, so our engine covers each part that
    * fills before that, under the agent permission.
    */
-  async coverParts(
-    principal: Principal,
-    sent: { readonly actionKey: string; readonly outcome: VenueSubmitOutcome },
-    region: string,
-  ): Promise<void> {
-    const { outcome } = sent;
-    if (!outcome.definite || !outcome.accepted) return;
-    const [entryLeg, ...exitLegs] = outcome.legs ?? [];
-    if (!entryLeg?.accepted || (entryLeg.order && !restsStill(entryLeg.order))) return;
-    const prepared = (await this.deps.door.stored(principal, sent.actionKey))?.prepared;
-    const group = prepared?.intent.kind === 'place_orders' ? entryWithExitsOf(prepared.intent.orders) : null;
-    if (!prepared || !group || group.entry.timeInForce === 'IOC') return;
-    for (const [i, exit] of group.exits.entries()) {
-      if (!exit.trigger || exitLegs[i]?.accepted !== true) continue;
-      await this.save({
-        userId: principal.userId,
-        venueId: prepared.venueId,
-        owner: prepared.account.owner,
-        clientKey: `${venueClientOrderId(prepared.venueId, group.entry.clientOrderKey)}-${exit.trigger.role}`,
-        entryKey: group.entry.clientOrderKey,
-        symbol: exit.symbol,
-        kind: exit.trigger.role,
-        side: exit.side,
-        triggerPrice: exit.trigger.price,
-        triggerSource: exit.trigger.source,
-        region,
-      });
-    }
+  coverParts(principal: Principal, region: string): PartsCover {
+    const rows = (prepared: PreparedVenueAction) => waitingExitsOf(prepared).map((exit) => ({ userId: principal.userId, region, ...exit }));
+    return {
+      save: async (prepared) => {
+        for (const row of rows(prepared)) await this.save(row);
+      },
+      settle: async ({ actionKey, outcome }) => {
+        if (!outcome.definite) return;
+        const prepared = (await this.deps.door.stored(principal, actionKey))?.prepared;
+        if (!prepared) return;
+        const [entry, ...exits] = outcome.accepted ? (outcome.legs ?? []) : [];
+        for (const [i, row] of rows(prepared).entries()) {
+          const refused = !outcome.accepted || entry?.accepted === false || exits[i]?.accepted === false;
+          const stands = entry?.accepted === true && entry.order !== null && !restsStill(entry.order);
+          if (!refused && !stands) continue;
+          await this.deps.store.end((await this.save(row)).id, this.deps.now(), { status: refused ? 'cancelled' : 'set' });
+        }
+      },
+    };
   }
 
   async list(principal: Principal, owner: string): Promise<{ exits: EntryExitView[] }> {
@@ -202,7 +206,13 @@ export class VenueEntryExits {
     if (venue.venue.id !== venueId) return true;
     const account: UserVenueAccount = { venueId, owner, subAccount: null };
     const entry = (await venue.orderByClientId(account, venueClientOrderId(venueId, entryKey))).value;
-    if (!entry) return true;
+    if (!entry) {
+      const age = this.deps.now().getTime() - Math.min(...rows.map((row) => row.createdAt.getTime()));
+      if (age < ENTRY_LANDS_MS) return true;
+      if (await this.neverLands(rows[0]!, age))
+        for (const row of rows) await this.deps.store.end(row.id, this.deps.now(), { status: 'cancelled' });
+      return false;
+    }
     const parts = new Map<EntryExit, Covered>();
     const closed: ClosedPart[] = [];
     for (const row of rows) {
@@ -237,6 +247,13 @@ export class VenueEntryExits {
       if (did === 'unapproved') approved = false;
     }
     return approved;
+  }
+
+  private async neverLands(row: EntryExit, age: number): Promise<boolean> {
+    const actionKey = actionKeyOfEntry(row.entryKey);
+    if (actionKey === null) return false;
+    const said = (await this.deps.door.stored(engineActor(row.userId, 'none'), actionKey))?.lastOutcome;
+    return said?.definite ? !said.accepted : age > SIGNED_LASTS_MS;
   }
 
   private async venueHoldsExit(row: EntryExit, at: { venue: UserVenue; account: UserVenueAccount }): Promise<boolean> {
@@ -397,6 +414,29 @@ export class VenueEntryExits {
     }
     return this.protect(row, { ...at, n: n + 1, refused: refusedPart(row, intent, refusal) });
   }
+}
+
+function waitingExitsOf(prepared: PreparedVenueAction): Omit<EntryExit, 'id' | 'userId' | 'region' | Kept>[] {
+  const group = prepared.intent.kind === 'place_orders' ? entryWithExitsOf(prepared.intent.orders) : null;
+  if (!group || group.entry.timeInForce === 'IOC') return [];
+  const entryKey = group.entry.clientOrderKey;
+  return group.exits.flatMap(({ trigger, symbol, side }) =>
+    trigger
+      ? [
+          {
+            venueId: prepared.venueId,
+            owner: prepared.account.owner,
+            clientKey: `${venueClientOrderId(prepared.venueId, entryKey)}-${trigger.role}`,
+            entryKey,
+            symbol,
+            kind: trigger.role,
+            side,
+            triggerPrice: trigger.price,
+            triggerSource: trigger.source,
+          },
+        ]
+      : [],
+  );
 }
 
 const NOTHING_FILLED = 'the venue filled nothing of it';

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { navigate } from '../../../../app/location';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
+import { useMounted } from '../../../../shared/outside';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import { amountAtStep, averageAtStep } from '../../venue/own-step';
@@ -389,6 +390,7 @@ export function RoutedReview({
   const [approving, setApproving] = useState<ActionResult | null>(null);
   const [approvalDraft] = useState(() => draftId());
   const [result, setResult] = useState<ActionResult | null>(null);
+  const open = useMounted();
   const hold = useChecklistHold(checklist, intent);
   const lossRefused = result?.kind === 'refused' ? dailyLossRefusal(result.code) : null;
   const holds = useOpeningHolds({
@@ -446,7 +448,7 @@ export function RoutedReview({
       );
       setApproving(answer);
       approval.reload();
-      if (answer.kind === 'outcome' && answer.outcome.accepted) {
+      if (answer.kind === 'outcome' && answer.outcome.accepted && open.current) {
         setStep('review');
         if (priceExpired?.()) return onFeeApprovedLate?.();
         await order();

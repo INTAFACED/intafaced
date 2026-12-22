@@ -952,16 +952,22 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    * (an `open` entry, then its final one), so each order is shown once, by its latest entry. An open entry's
    * part-filled state comes from its sizes; the time placed is the order's own `timestamp`. Newest placed first.
    */
-  async orderHistory(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderRecord[]>> {
-    const raw = arr(await this.info({ type: 'historicalOrders', user: this.user(account) }), 'historical orders');
+  async orderHistory(account: UserVenueAccount, opts: { readonly fresh?: boolean } = {}): Promise<AsOf<readonly UserVenueOrderRecord[]>> {
+    const raw = arr(
+      await this.info({ type: 'historicalOrders', user: this.user(account) }, { fresh: opts.fresh === true }),
+      'historical orders',
+    );
     const lev = this.leverageLookup(account);
+    const entryOf = entriesOfSignedExits(raw);
     const list: UserVenueOrderRecord[] = [];
     for (const wrapped of latestEntryPerOrder(raw)) {
       const order = obj(wrapped.order, 'historical order.order');
       const venueStatus = str(wrapped.status, 'historical order status');
       const status = mapOrderStatus(venueStatus);
+      const read = withCancelReason(await this.toOrder(account, order, status === 'open' ? null : status, lev, venueStatus), venueStatus);
+      const entry = entryOf.get(String(order.oid));
       list.push({
-        order: withCancelReason(await this.toOrder(account, order, status === 'open' ? null : status, lev, venueStatus), venueStatus),
+        order: entry === undefined ? read : { ...read, parentClientOrderId: entry },
         placedAt: new Date(int(order.timestamp, 'order timestamp')),
       });
     }
@@ -1797,6 +1803,23 @@ function entriesOfWaitingExits(raw: readonly Json[]): ReadonlyMap<string, { read
     if (entry.isTrigger === true || !Array.isArray(entry.children)) continue;
     const cloid = typeof entry.cloid === 'string' ? entry.cloid.toLowerCase() : null;
     for (const child of entry.children) entries.set(String(obj(child, 'open order child').oid), { cloid });
+  }
+  return entries;
+}
+
+/**
+ * External: `historicalOrders` names an exit signed with its entry only in that entry's `children`, by `oid`. In the entry's first
+ * row the child still carries the entry's own `oid` (public testnet accounts, 22 Dec 2026), which names no exit.
+ */
+function entriesOfSignedExits(raw: readonly Json[]): ReadonlyMap<string, string> {
+  const entries = new Map<string, string>();
+  for (const r of raw) {
+    const entry = obj(obj(r, 'historical order').order, 'historical order.order');
+    if (typeof entry.cloid !== 'string' || !Array.isArray(entry.children)) continue;
+    for (const child of entry.children) {
+      const { oid } = obj(child, 'historical order child');
+      if (oid !== entry.oid) entries.set(String(oid), entry.cloid.toLowerCase());
+    }
   }
   return entries;
 }

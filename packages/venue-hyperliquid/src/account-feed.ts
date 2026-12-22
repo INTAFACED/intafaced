@@ -199,9 +199,11 @@ export class AccountFeed {
   private hearOrders(updates: readonly Fields[], now: number): void {
     const remaining = new Map<string, Json>();
     const placed = new Map<string, string>();
+    const filled = new Set<string>();
     for (const { order, status } of updates) {
       if (!isObj(order) || typeof status !== 'string') continue;
       const oid = String(order.oid);
+      if (status === 'filled') filled.add(oid);
       if (ENDED.test(status)) this.ended.set(oid, now);
       else {
         placed.set(oid, dexOf(order.coin));
@@ -222,7 +224,8 @@ export class AccountFeed {
       const readsList = unknown && this.due(`orders:${key}`, now, LIST_READ_GAP_MS);
       if (readsList) this.held.delete(key);
       else this.held.set(key, { ...held, text, figures: text, orders });
-      const history = this.due(`history:${user}`, now, HISTORY_READ_GAP_MS);
+      const fired = held.orders.some((o) => o.isTrigger === true && filled.has(String(o.oid)));
+      const history = this.due(`history:${user}`, now, HISTORY_READ_GAP_MS) || fired;
       moves.push({
         user,
         what: 'orders',

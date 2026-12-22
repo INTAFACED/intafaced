@@ -321,7 +321,8 @@ export class VenueBalanceWatch {
       loadMarkets(),
     ]);
     const publishFill = this.deps.publishFill;
-    const notices = cursor && publishFill ? await fillNotices({ venue, account, seen: cursor.seen, fills: fills.value, markets }) : [];
+    const notices = cursor && publishFill ? await fillNotices({ venue, account, seen: cursor.seen, fills: fills.value, markets, now }) : [];
+    if (notices === 'not_listed_yet') return 0;
     const step = balanceStep({ account, cursor, reading: { balances, arrivals, fills: fills.value, markets }, now });
     for (const change of step.changes) for (const userId of users) await this.deps.publish(userId, change);
     for (const notice of notices) for (const userId of users) await publishFill?.(userId, notice);

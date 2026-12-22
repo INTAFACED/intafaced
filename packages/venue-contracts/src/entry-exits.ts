@@ -33,8 +33,13 @@ export function entryWithExitsProblem({ entry, exits }: EntryWithExits): string 
 
 const ENTRY_LEG = ':entry';
 
+export function actionKeyOfEntry(entryKey: string): string | null {
+  return entryKey.endsWith(ENTRY_LEG) ? entryKey.slice(0, -ENTRY_LEG.length) : null;
+}
+
 export function exitKeyBesideEntry(entryKey: string, role: VenueTrigger['role']): string | null {
-  return entryKey.endsWith(ENTRY_LEG) ? `${entryKey.slice(0, -ENTRY_LEG.length)}:${role}` : null;
+  const actionKey = actionKeyOfEntry(entryKey);
+  return actionKey === null ? null : `${actionKey}:${role}`;
 }
 
 export function exitProtectsNow(order: Pick<UserVenueOrder, 'trigger' | 'waitsForEntry' | 'reduceOnly'>): boolean {

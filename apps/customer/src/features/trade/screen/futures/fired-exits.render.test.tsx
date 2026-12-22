@@ -40,13 +40,13 @@ const fill = (over: Partial<VenueFill>): VenueFill => ({
 });
 const sold = (id: string, over: Partial<VenueFill>) =>
   fill({ fillId: `f-${id}`, venueClientOrderId: id, side: 'sell', realisedPnl: '-0.41', filledAt: '2026-12-22T02:56:58.000Z', ...over });
-const order = (id: string, role: 'stop_loss' | 'take_profit' | null, over = {}) => ({
+const order = (id: string, role: 'stop_loss' | 'take_profit' | null, over = {}, state = 'triggered') => ({
   placedAt: '2026-12-22T02:41:00.000Z',
   order: {
     venueClientOrderId: id,
     symbol: 'BTC-PERP',
     side: 'sell',
-    trigger: role && { price: '45115', source: 'mark', role, state: 'triggered', triggeredAt: '2026-12-22T02:56:58.000Z', failure: null },
+    trigger: role && { price: '45115', source: 'mark', role, state, triggeredAt: '2026-12-22T02:56:58.000Z', failure: null },
     ...over,
   },
 });
@@ -111,7 +111,7 @@ it('tells it once on return when the page was closed, and the first visit tells 
   expect(said()).not.toContain('Take profit');
 });
 
-// Catches: the person's own close told as a stop, or a stop lost because the venue lists its order a moment after its fill.
+// Catches: the person's own close told as a stop, or a stop lost because the venue lists its order, or that it fired, a moment after its fill.
 it('stays quiet about the person’s own close, and waits for an order the venue has not listed yet', async () => {
   await answer([OPENED]);
   await answer([STOPPED, OPENED], [order('0x02', null)]);
@@ -119,6 +119,8 @@ it('stays quiet about the person’s own close, and waits for an order the venue
   expect(said()).not.toContain('filled');
   const later = sold('0x04', { amount: '0.002', positionBefore: '0.002', filledAt: '2026-12-22T02:56:59.500Z' });
   await answer([later, STOPPED, OPENED], [order('0x02', null)]);
+  expect(said()).not.toContain('filled');
+  await answer([later, STOPPED, OPENED], [order('0x04', 'stop_loss', {}, 'waiting'), order('0x02', null)]);
   expect(said()).not.toContain('filled');
   await answer([later, STOPPED, OPENED], [order('0x04', 'stop_loss'), order('0x02', null)]);
   expect(said()).toContain('Stop loss filled, BTC-PERP');

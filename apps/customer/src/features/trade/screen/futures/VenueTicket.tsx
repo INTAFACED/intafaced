@@ -1334,8 +1334,8 @@ export function Ticket({
     stated.sends();
     setRing(review.intent.side);
     const { together } = review;
-    const sentAt = Date.now();
     const whole = await run(together?.intent ?? review.intent);
+    const sentAt = Date.now();
     const answer = together ? entryAnswer(whole) : whole;
     sending.current = false;
     hold(answer, review.intent);
@@ -1375,10 +1375,8 @@ export function Ticket({
   }
 
   async function sendRouted(sent: SentTogether, send: (intent: SentTogether['intent']) => Promise<ActionResult>) {
-    const earlier = routedAsked.current;
-    const sentAt = earlier?.sent === sent ? earlier.sentAt : Date.now();
     const answer = await send(sent.intent);
-    routedAsked.current = { sent, answer, sentAt };
+    routedAsked.current = { sent, answer, sentAt: Date.now() };
     return entryAnswer(answer);
   }
 

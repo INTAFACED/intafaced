@@ -2,6 +2,9 @@ import { fillResultOf } from '@intafaced/venue-contracts';
 import { decOrNull, ratio, times } from '../../../../data/decimal';
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import type { VenueFill } from '../../venue-api';
+import { moneyUnit } from '../../venue/venue-fill-result';
+
+export { moneyUnit };
 
 export interface ClosedPosition {
   readonly symbol: string;
@@ -55,7 +58,6 @@ const flat = (): Open => ({
   lastAt: '',
 });
 
-export const moneyUnit = (asset: string) => asset.replace(/-PERP$/, '');
 const notAsked = () => null;
 
 const fromFlat = (f: VenueFill) => f.positionBefore !== undefined && parseAmount(f.positionBefore) === 0n;

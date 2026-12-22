@@ -18,6 +18,7 @@ type Fills = [UserVenueFill, ...UserVenueFill[]];
 type Group = { readonly exit: Exit | null; readonly market: UserVenueMarket['kind']; readonly fills: Fills };
 
 const SAME_MOMENT_MS = 5_000;
+const ORDER_LISTED_WITHIN_MS = 60_000;
 
 export const accountTag = (a: UserVenueAccount) => `${a.venueId}:${a.owner.toLowerCase()}:${a.subAccount ?? '-'}`;
 
@@ -42,14 +43,23 @@ function madeBy(record: UserVenueOrderRecord, fill: UserVenueFill): boolean {
   return Math.abs(fill.filledAt.getTime() - at.getTime()) <= SAME_MOMENT_MS;
 }
 
-async function ordersOf(venue: UserVenue, account: UserVenueAccount): Promise<readonly UserVenueOrderRecord[]> {
-  if (!venue.orderHistory) return [];
+const names = (orders: readonly UserVenueOrderRecord[], fill: UserVenueFill) =>
+  orders.some((record) => record.order.trigger?.state !== 'waiting' && madeBy(record, fill));
+
+async function ordersBehind(
+  fills: readonly UserVenueFill[],
+  { venue, account, now }: { venue: UserVenue; account: UserVenueAccount; now: Date },
+): Promise<readonly UserVenueOrderRecord[] | 'not_listed_yet'> {
+  if (fills.length === 0 || !venue.orderHistory) return [];
+  let orders: readonly UserVenueOrderRecord[] = [];
   try {
-    return (await venue.orderHistory(account)).value;
+    orders = (await venue.orderHistory(account)).value;
+    if (!fills.every((fill) => names(orders, fill))) orders = (await venue.orderHistory(account, { fresh: true })).value;
   } catch (err) {
     if (isRateLimitError(err)) throw err;
-    return [];
   }
+  const waits = fills.some((fill) => !names(orders, fill) && now.getTime() - fill.filledAt.getTime() < ORDER_LISTED_WITHIN_MS);
+  return waits ? 'not_listed_yet' : orders;
 }
 
 function firedBy(orders: readonly UserVenueOrderRecord[], fill: UserVenueFill): Fired | null {
@@ -94,13 +104,16 @@ export async function fillNotices(input: {
   seen: ReadonlySet<string>;
   fills: readonly UserVenueFill[];
   markets: readonly UserVenueMarket[];
-}): Promise<VenueFillNotice[]> {
-  const { venue, account, seen } = input;
+  now: Date;
+}): Promise<VenueFillNotice[] | 'not_listed_yet'> {
+  const { venue, account, seen, now } = input;
   const kinds = new Map(input.markets.map((m) => [m.symbol, m.kind]));
   const fresh = input.fills
     .filter((f) => !seen.has(`fill:${f.fillId}`) && kinds.has(f.symbol))
     .sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime() || a.fillId.localeCompare(b.fillId));
-  const orders = fresh.some((f) => kinds.get(f.symbol) === 'perpetual' && reduces(f)) ? await ordersOf(venue, account) : [];
+  const closing = fresh.filter((f) => kinds.get(f.symbol) === 'perpetual' && reduces(f));
+  const orders = await ordersBehind(closing, { venue, account, now });
+  if (orders === 'not_listed_yet') return orders;
   const groups = new Map<string, Group>();
   for (const fill of fresh) {
     const market = kinds.get(fill.symbol);

@@ -430,8 +430,9 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
         trigger: { price: a('45115'), source: 'mark', role: 'stop_loss', state: 'triggered', triggeredAt: new Date(NOW), failure: null },
       }),
     });
-    async function told(fills: UserVenueFill[], orderHistory: () => Promise<AsOf<readonly UserVenueOrderRecord[]>>) {
+    async function told(fills: UserVenueFill[], orderHistory: NonNullable<UserVenue['orderHistory']>, later = 0) {
       let total = a('100');
+      let now = NOW;
       const notices: VenueFillNotice[] = [];
       const watch = new VenueBalanceWatch({
         venue: async () =>
@@ -446,12 +447,17 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
         store: new InMemoryBalanceWatchStore(),
         publish: async () => {},
         publishFill: async (_userId, notice) => void notices.push(notice),
-        now: () => new Date(NOW),
+        now: () => new Date(now),
       });
       await watch.tick();
       total = a('99');
       const second = await watch.tick();
-      return { notices, second };
+      const atOnce = notices.length;
+      if (later > 0) {
+        now += later;
+        await watch.tick();
+      }
+      return { notices, atOnce, second };
     }
 
     // Catches: a stop that fired told as an ordinary sale, once per piece the venue filled it in, or called closed while part is open; every field is optional to the schema.
@@ -480,10 +486,25 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
       expect(notices[0]!.exit).toBeUndefined();
     });
 
+    // Catches: the second stop of a crash told as an ordinary sale, because the orders kept from the first still list it as waiting.
+    it('asks again when the kept orders still list the stop as waiting, and waits while the venue does too', async () => {
+      const waiting = {
+        ...stop,
+        order: { ...stop.order, trigger: { ...stop.order.trigger!, state: 'waiting' as const, triggeredAt: null } },
+      };
+      const kept = await told([part({})], async (_account, opts) => asOf([opts?.fresh ? stop : waiting]));
+      expect(kept.notices).toMatchObject([{ exit: { as: 'stop_loss', trigger: '45115' } }]);
+      let reads = 0;
+      const trails = await told([part({})], async () => asOf([(reads += 1) > 2 ? stop : waiting]), 5_000);
+      expect(trails.atOnce).toBe(0);
+      expect(trails.notices).toMatchObject([{ exit: { as: 'stop_loss', trigger: '45115' } }]);
+    });
+
     // Catches: a fill lost, or a reason made up, when the venue does not give its orders; and one told without its reason when asking again in a moment would give it.
-    it('without the venue’s orders gives the fill and no reason, and waits when the venue only asks to slow down', async () => {
+    it('without the venue’s orders gives the fill and no reason after a minute, and waits when the venue only asks to slow down', async () => {
       const closing = part({ amount: a('0.003') });
-      const { notices } = await told([closing], async () => Promise.reject(new Error('TEST no history')));
+      const { notices, atOnce } = await told([closing], async () => Promise.reject(new Error('TEST no history')), 61_000);
+      expect(atOnce).toBe(0);
       expect(notices).toHaveLength(1);
       expect(notices[0]).toMatchObject({ amount: '0.003', result: '-0.2', stillOpen: '0' });
       expect(notices[0]!.exit).toBeUndefined();

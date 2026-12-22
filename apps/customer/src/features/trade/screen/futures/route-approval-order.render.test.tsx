@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestSessionProvider } from '../../../session';
 import type { OrderIntent, RoutePreview, VenuePreview, VenueUp } from '../../venue-api';
 import type { Checklist } from './pre-trade-checklist';
+import type { ActionResult, RunAction } from '../../venue/VenueKit';
 import { RoutedReview } from './VenueRoutes';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -97,6 +98,42 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+async function open(rest: (path: string) => Promise<unknown>, run: RunAction) {
+  root = createRoot(host);
+  const mounted = root;
+  await act(async () => {
+    mounted.render(
+      <TestSessionProvider
+        value={{
+          session: { userId: '00000000-0000-4000-8000-000000000001' },
+          api: { rest, query: vi.fn(), mutate: vi.fn(), call: vi.fn(), plain: vi.fn(), canWrite: () => true },
+        }}
+      >
+        <RoutedReview
+          title="Review order"
+          route={ROUTE}
+          intent={INTENT}
+          tick="0.1"
+          status={STATUS}
+          owner="0x2222222222222222222222222222222222222222"
+          run={run}
+          resend={vi.fn()}
+          confirmLabel="Open long"
+          checklist={NO_CHECKLIST}
+          onSent={vi.fn()}
+          onClose={() => mounted.render(null)}
+        />
+      </TestSessionProvider>,
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+const press = (name: string) =>
+  act(async () => {
+    [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!.click();
+  });
+
 describe('RoutedReview builder-fee approval placement', () => {
   // Catches: rendering the builder-fee approval dialog below the full route details list inside Sheet, pushing its second paragraph and buttons off the bottom of the 720px viewport so the end picture is clipped; types, lint, and selector-presence tests miss DOM order.
   it('places the builder-fee approval dialog above the route details list so it is never cut off at the bottom of the sheet', async () => {
@@ -105,35 +142,7 @@ describe('RoutedReview builder-fee approval placement', () => {
         return { ok: true as const, data: { value: '0', asOf: '2026-12-13T10:00:00.000Z', test: true } };
       return { ok: true as const, data: {} };
     });
-    root = createRoot(host);
-    const mounted = root;
-    await act(async () => {
-      mounted.render(
-        <TestSessionProvider
-          value={{
-            session: { userId: '00000000-0000-4000-8000-000000000001' },
-            api: { rest, query: vi.fn(), mutate: vi.fn(), call: vi.fn(), plain: vi.fn(), canWrite: () => true },
-          }}
-        >
-          <RoutedReview
-            title="Review order"
-            route={ROUTE}
-            intent={INTENT}
-            tick="0.1"
-            status={STATUS}
-            owner="0x2222222222222222222222222222222222222222"
-            run={vi.fn()}
-            resend={vi.fn()}
-            confirmLabel="Open long"
-            checklist={NO_CHECKLIST}
-            onSent={vi.fn()}
-            onClose={vi.fn()}
-          />
-        </TestSessionProvider>,
-      );
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await open(rest, vi.fn());
 
     const openLong = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Open long');
     expect(openLong).toBeTruthy();
@@ -147,5 +156,19 @@ describe('RoutedReview builder-fee approval placement', () => {
     expect(details).not.toBeNull();
     expect(approval!.querySelector('[data-line="approval-public"]')).not.toBeNull();
     expect(approval!.compareDocumentPosition(details!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  // Catches: an order that goes out although its trader closed the review while the wallet asked about the fee; the approval's answer is a valid one.
+  it('a fee approved after the review was closed sends no order', async () => {
+    const rest = async () => ({ ok: true as const, data: { value: '0', asOf: '2026-12-13T10:00:00.000Z', test: true } });
+    let approve!: (answer: ActionResult) => void;
+    const run = vi.fn<RunAction>(() => new Promise((resolve) => (approve = resolve)));
+    await open(rest, run);
+    await press('Open long');
+    await press('Approve in wallet');
+    await press('Close');
+    expect(host.querySelector('[data-testid="venue-route-review"]')).toBeNull();
+    await act(async () => approve({ kind: 'outcome', outcome: { accepted: true } } as ActionResult));
+    expect(run.mock.calls.map(([sent]) => sent.kind)).toEqual(['approve_builder_fee']);
   });
 });

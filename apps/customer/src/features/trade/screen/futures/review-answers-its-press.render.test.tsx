@@ -343,6 +343,31 @@ describe('a review answers only the ticket it was pressed on (#12938)', () => {
     }
   });
 
+  // Catches: an order that goes out although its trader closed the review, switched wallet or left while the wallet asked about the fee. The approval's answer is a valid one, so only the whole press shows it.
+  it.each([
+    ['the review was closed', () => press(button(review()!, 'Back'))],
+    ['the wallet was switched', (status: VenueUp) => render(status, '0x3333333333333333333333333333333333333333')],
+    ['the desk was left', () => act(() => root!.render(null))],
+  ])('a fee approved after %s sends no order', async (_when, withdraw) => {
+    const status = { ...STATUS, builder: { address: '0x2222222222222222222222222222222222222222', feeBps: '1' } };
+    const withFee = { ...PREVIEW.value, builderFee: { known: true, value: { asset: 'USDC', amount: '0.09' } } };
+    preview.mockResolvedValue({ ok: true, data: { asOf: ASOF, value: withFee } });
+    render(status);
+    await limitLong();
+    await press(button(ticket(), 'Review long'));
+    const wallet = heldBack();
+    run.mockReturnValueOnce(wallet.promise);
+    await press(button(review()!, 'Open long'));
+    await withdraw(status);
+    expect(review()).toBeNull();
+    await answer(wallet, {
+      kind: 'outcome',
+      outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: ASOF },
+      reused: false,
+    });
+    expect(run.mock.calls.map(([sent]) => (sent as { kind: string }).kind)).toEqual(['approve_builder_fee']);
+  });
+
   for (const [what, change] of changes) {
     it(`drops a late answer when the ${what} changed after the press: no review opens, nothing can be sent`, async () => {
       render();

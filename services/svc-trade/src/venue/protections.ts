@@ -27,7 +27,7 @@ import {
 import { feeAdjustedBreakeven } from './breakeven.js';
 import { requireCloseSlippageBps, stopWorstPrice } from './close-slippage.js';
 import { venueNotAsked } from './door-refusal.js';
-import type { VenueEntryExits } from './entry-exits.js';
+import type { PartsCover, VenueEntryExits } from './entry-exits.js';
 import type { EngineProtection, EngineProtectionStore } from './protection-store.js';
 import { freezePrincipal } from './self-freeze.js';
 import type { ServerAgentKeyStore } from './server-agent-keys.js';
@@ -396,8 +396,8 @@ export class VenueProtections {
     });
   }
 
-  coverParts(...sent: Parameters<VenueEntryExits['coverParts']>): Promise<void> {
-    return this.deps.entryExits.coverParts(...sent);
+  coverParts(principal: Principal, region: string): PartsCover {
+    return this.deps.entryExits.coverParts(principal, region);
   }
 
   async applySelfFreeze(userId: string): Promise<void> {

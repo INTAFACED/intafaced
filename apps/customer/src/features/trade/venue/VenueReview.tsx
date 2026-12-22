@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
+import { useMounted } from '../../../shared/outside';
 import { uiCopy } from '../../../shared/ui-copy';
 import { displayAmount, parseAmount } from '../../../shared/money';
 import { draftId, keys, type AsOf, type OrderIntent, type VenuePreview, type VenueUp } from '../venue-api';
@@ -121,6 +122,7 @@ export function ReviewDialog({
   const [approving, setApproving] = useState<ActionResult | null>(null);
   const [approvalDraft] = useState(() => draftId());
   const [busy, setBusy] = useState(false);
+  const open = useMounted();
   const feeBps = requiredBps ?? '';
 
   async function approve(): Promise<boolean> {
@@ -141,7 +143,7 @@ export function ReviewDialog({
 
   async function confirm() {
     if (approved !== true) {
-      if (approved !== false || !(await approve())) return;
+      if (approved !== false || !(await approve()) || !open.current) return;
       if (priceExpired?.()) return onFeeApproved?.();
     }
     setApproving(null);
@@ -149,7 +151,7 @@ export function ReviewDialog({
   }
 
   async function approveFirst() {
-    if (await approve()) onFeeApproved?.();
+    if ((await approve()) && open.current) onFeeApproved?.();
   }
 
   const actions = (

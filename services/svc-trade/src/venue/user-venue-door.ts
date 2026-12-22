@@ -188,6 +188,7 @@ export interface DoorCaller {
   readonly convert?: boolean;
   readonly protectionEngine?: boolean;
   readonly requestDeadline?: string | null;
+  readonly beforeFirstSend?: (prepared: PreparedVenueAction) => Promise<void>;
 }
 
 const LIVE_RUN_KEY_PREFIX = 'algo:';
@@ -297,6 +298,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_request_invalid'
   | 'trade.venue_together_owner_only'
   | 'trade.venue_exit_price_changed'
+  | 'trade.venue_exits_protect_nothing'
   | 'trade.venue_entry_fires_now'
   | 'trade.venue_order_holds_exits'
   | 'trade.protection_wrong_side'
@@ -2037,6 +2039,14 @@ export class UserVenueDoor {
     const { entry, exits } = group;
     const market = (await venue.markets(account)).value.find((m) => m.symbol === entry.symbol);
     if (!market || market.kind !== 'perpetual') invalid(`${entry.symbol} is not a perpetual on ${venue.venue.displayName}`);
+    const held = (await venue.positions(account)).value.find((p) => p.symbol === entry.symbol && p.size !== ZERO);
+    if (held && (held.side === 'long') === (entry.side === 'sell') && held.size >= entry.amount) {
+      throw new UserVenueDoorError(
+        `this order only makes your ${held.side} smaller, so a take profit or stop loss on it would protect nothing: take them off this order. Nothing was sent`,
+        'trade.venue_exits_protect_nothing',
+        400,
+      );
+    }
     const mark = market.mark.known ? market.mark.value : null;
     const pastMark = mark !== null && (entry.side === 'buy' ? entry.price >= mark : entry.price <= mark);
     const rests = entry.type === 'limit' && entry.timeInForce !== 'IOC' && !pastMark;
@@ -2896,6 +2906,7 @@ export class UserVenueDoor {
         });
         assertSignatureMatches(row.prepared, signature);
         await assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread);
+        await caller?.beforeFirstSend?.(row.prepared);
         signed = await this.deps.store.signOnce(principal.userId, key, signature, this.deps.now(), admitted);
       } catch (error) {
         throw markedBeforeSending(error);
@@ -2923,6 +2934,10 @@ export class UserVenueDoor {
     }
     const group = row.signature && p.intent.kind === 'place_orders' ? entryWithExitsOf(p.intent.orders) : null;
     const landed = group ? await this.entryAndExitsOnVenue(row, group) : null;
+    if (landed === 'exits_settling') {
+      const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason: 'already_submitted' };
+      return { actionKey: key, outcome, readBack: readBackOf(outcome) };
+    }
     if (landed) {
       const outcome = await this.deps.store.recordOutcome(principal.userId, key, landed, this.deps.now());
       return { actionKey: key, outcome, readBack: readBackOf(outcome) };
@@ -2950,7 +2965,10 @@ export class UserVenueDoor {
     return { actionKey: key, outcome, readBack: readBackOf(outcome) };
   }
 
-  private async entryAndExitsOnVenue(row: StoredVenueAction, { entry, exits }: EntryWithExits): Promise<VenueSubmitOutcome | null> {
+  private async entryAndExitsOnVenue(
+    row: StoredVenueAction,
+    { entry, exits }: EntryWithExits,
+  ): Promise<VenueSubmitOutcome | 'exits_settling' | null> {
     const { venueId, account } = row.prepared;
     const idOf = (order: PlaceUserOrderIntent) => venueClientOrderId(venueId, order.clientOrderKey);
     let entryRead: AsOf<UserVenueOrder | null>;
@@ -2964,8 +2982,8 @@ export class UserVenueDoor {
       if (err instanceof VenueRefusalError && err.refusal.code === 'venue_down') return null;
       throw err;
     }
-    const settled = this.deps.now().getTime() - row.createdAt.getTime() >= EXITS_SETTLE_MS;
-    if (!settled && exitReads.some((read) => read.value === null)) return null;
+    const settled = this.deps.now().getTime() - (row.sentAt ?? row.createdAt).getTime() >= EXITS_SETTLE_MS;
+    if (!settled && exitReads.some((read) => read.value === null)) return 'exits_settling';
     const asOf = entryRead.asOf;
     const waits = entryRead.value.status === 'open' || entryRead.value.status === 'partially_filled';
     const taken = (order: UserVenueOrder) => ({ definite: true, accepted: true, venueRef: order.venueOrderId, order, asOf }) as const;

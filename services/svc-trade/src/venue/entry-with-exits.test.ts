@@ -14,6 +14,7 @@ import {
   type UserVenue,
   type UserVenueAccount,
   type VenueIntent,
+  type VenueSignature,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { venueStatusSchema } from '@intafaced/contracts/trade-venue-door';
@@ -39,7 +40,7 @@ const BUILDER = '0x00000000000000000000000000000000000000e3';
 const CLOSE_BPS = 1000;
 const other = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet entry with exits, the other side'))).address.toLowerCase();
 
-type Step = 'lose' | 'land_then_lose';
+type Step = 'lose' | 'land_then_lose' | 'refuse';
 let clock = TEST_NOW_MS;
 let server: http.Server;
 let sim: TestVenueSimulator;
@@ -113,6 +114,10 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
             sent.push(args[0]);
             const step = plan.shift();
             if (step === 'lose') return { definite: false as const, reason: 'timeout' as const };
+            if (step === 'refuse') {
+              const refusal = { venueId: args[0].venueId, code: 'venue_rejected' as const, detail: 'TEST refused' };
+              return { definite: true as const, accepted: false as const, refusal, asOf: new Date(clock) };
+            }
             const outcome = await target.submit(...args);
             return step === 'land_then_lose' ? { definite: false as const, reason: 'connection_lost' as const } : outcome;
           };
@@ -194,6 +199,16 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
     const made = await door.prepare(person, { owner, signer: bySession, intent });
     return door.submit(person, made.actionKey, await sign(made.prepared, session));
   };
+  const cover = protections.coverParts(person, 'DE');
+  const confirm = async (actionKey: string, signature: VenueSignature) => {
+    const answer = await door.submit(person, actionKey, signature, { beforeFirstSend: cover.save });
+    await cover.settle(answer);
+    return answer;
+  };
+  const enter = async (intent: VenueIntent) => {
+    const made = await door.prepare(person, { owner, signer: bySession, intent });
+    return confirm(made.actionKey, await sign(made.prepared, session));
+  };
   const orderOf = async (key: string) => (await sim.orderByClientId(account, venueClientOrderId(sim.venue.id, key))).value;
   const position = async () => (await sim.positions(account)).value.find((p) => p.symbol === ETH && p.size !== ZERO) ?? null;
   const resting = async () => (await sim.openOrders(account)).value.filter((o) => o.symbol === ETH);
@@ -226,6 +241,8 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
     sign,
     session,
     send,
+    confirm,
+    enter,
     wallets,
     orderOf,
     position,
@@ -463,12 +480,40 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
     expect((await t.resting()).filter((o) => o.trigger?.role === 'stop_loss')).toHaveLength(1);
   });
 
-  // Catches: exits kept, or cover started, for an entry the venue refused.
-  it('an entry the venue refuses leaves no position, no exit and nothing for our engine', async () => {
+  // Catches: a stop shown as armed that protects nothing, because the order it was signed with only made a position smaller; the
+  // venue takes it, and only what it would close shows it.
+  it('an order that only makes a position smaller takes no exits, and one that turns it round does', async () => {
     const t = await trader();
-    const sent = await t.send(group(t.base, { price: a('2000') }));
+    await t.wallets(plain({ clientOrderKey: `${t.base}-held` }));
+    const short = (size: string) => {
+      const { orders, ...rest } = group(t.base, { side: 'sell', price: a('2990'), amount: a(size) }, {});
+      const [entry] = orders;
+      const exit = plain({
+        amount: a(size),
+        price: stopWorstPrice('buy', { from: a('3150'), tick: a('0.1'), closeSlippageBps: CLOSE_BPS }),
+        reduceOnly: true,
+        clientOrderKey: `${t.base}:stop_loss`,
+        parentClientOrderKey: entry!.clientOrderKey,
+        trigger: { role: 'stop_loss', source: 'mark', price: a('3150') },
+      });
+      return { ...rest, orders: [entry!, exit] };
+    };
+    for (const size of ['0.4', '1'])
+      await expect(t.enter(short(size))).rejects.toMatchObject({ code: 'trade.venue_exits_protect_nothing', status: 400 });
+    expect(await t.position()).toMatchObject({ side: 'long', size: a('1') });
+    expect((await t.enter(short('2'))).outcome).toMatchObject({ accepted: true });
+    expect(await t.position()).toMatchObject({ side: 'short', size: a('1') });
+  });
+
+  // Catches: exits kept, or cover left waiting, for an entry the venue refused.
+  it.each([
+    ['market', { price: a('2000') }, []],
+    ['limit', LIMIT, ['refuse']],
+  ] as const)('a %s entry the venue refuses leaves no position, no exit and nothing for our engine', async (_kind, entry, plan) => {
+    const t = await trader();
+    t.plan.push(...plan);
+    const sent = await t.enter(group(t.base, entry));
     expect(sent.outcome).toMatchObject({ definite: true, accepted: false });
-    await t.protections.coverParts(t.person, sent, 'DE');
     expect(await t.position()).toBeNull();
     expect(await t.resting()).toEqual([]);
     expect(await t.exitStore.waiting()).toEqual([]);
@@ -531,18 +576,41 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       expect(stop).toMatchObject({ accepted: false, refusal: { code: 'unknown_order' } });
       expect(target).toMatchObject({ accepted: true });
     });
+
+    // Catches: a stop that stands recorded for good as refused because the wallet was asked a minute before the send: the venue's
+    // read of it still trails, and the wrong answer is a well-typed one that every later Confirm repeats.
+    it('landed after a long wallet prompt: the exits get their minute from the send, not from the review', async () => {
+      const t = await trader();
+      const made = await t.door.prepare(t.person, { owner: t.owner, signer: t.bySession, intent: group(t.base) });
+      const signature = await t.sign(made.prepared, t.session);
+      const stop = venueClientOrderId(sim.venue.id, `${t.base}:stop_loss`).toLowerCase();
+      const before = t.sent.length;
+      clock += 65_000;
+      vi.setSystemTime(clock);
+      t.hidden.add(stop);
+      t.plan.push('land_then_lose');
+      await t.confirm(made.actionKey, signature);
+      clock += 5_000;
+      vi.setSystemTime(clock);
+      expect((await t.confirm(made.actionKey, signature)).outcome).toMatchObject({ definite: false });
+      expect(t.sent.length - before).toBe(1);
+      t.hidden.delete(stop);
+      expect(legsOf((await t.confirm(made.actionKey, signature)).outcome)).toMatchObject([
+        { accepted: true },
+        { accepted: true },
+        { accepted: true },
+      ]);
+    });
   });
 
   describe('a limit entry that rests', () => {
     const waiting = async (t: Awaited<ReturnType<typeof trader>>) => {
-      const sent = await t.send(group(t.base, LIMIT));
+      const sent = await t.enter(group(t.base, LIMIT));
       expect(legsOf(sent.outcome)).toMatchObject([
         { order: { status: 'open' } },
         { order: { status: 'open', waitsForEntry: true } },
         { order: { status: 'open', waitsForEntry: true } },
       ]);
-      await t.protections.coverParts(t.person, sent, 'DE');
-      await t.protections.coverParts(t.person, sent, 'DE');
       expect(await t.exitStore.waiting()).toHaveLength(2);
       return sent;
     };
@@ -567,6 +635,59 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       expect([...t.exitStore.rows.values()].map((r) => r.status)).toEqual(['set', 'set']);
       sim.setMark(ETH, a('2840'));
       expect(await t.position()).toBeNull();
+    });
+
+    // Catches: an entry that rests while our engine never learned of its stop, because saving that came after the send and failed:
+    // the answer was a plain success and nothing said the parts had no cover.
+    it('is not sent while our engine cannot keep its exits, and the same Confirm sends it once it can', async () => {
+      const t = await trader();
+      await t.approveEngine();
+      const made = await t.door.prepare(t.person, { owner: t.owner, signer: t.bySession, intent: group(t.base, LIMIT) });
+      const signature = await t.sign(made.prepared, t.session);
+      const before = t.sent.length;
+      const down = vi.spyOn(t.exitStore, 'createOnce').mockRejectedValue(new Error('TEST the database is away'));
+      await expect(t.confirm(made.actionKey, signature)).rejects.toThrow('the database is away');
+      expect(t.sent.length).toBe(before);
+      down.mockRestore();
+      await t.confirm(made.actionKey, signature);
+      await sellInto('0.4');
+      await t.pass();
+      expect(await stopSizes(t)).toEqual([
+        [a('1'), true],
+        [a('0.4'), false],
+      ]);
+    });
+
+    // Catches: a part left with no stop because the venue's answer to its entry was lost and nobody pressed Confirm again.
+    it('covers a part of an entry whose answer never came', async () => {
+      const t = await trader();
+      await t.approveEngine();
+      t.plan.push('land_then_lose');
+      expect((await t.enter(group(t.base, LIMIT))).outcome).toMatchObject({ definite: false });
+      await sellInto('0.4');
+      await t.pass();
+      expect(await stopSizes(t)).toEqual([
+        [a('1'), true],
+        [a('0.4'), false],
+      ]);
+    });
+
+    // Catches: our engine asking the venue for ever about an entry that never reached it, or giving up on one the venue did take
+    // because a single read missed it.
+    it('stops asking after an entry that never landed once its signature has run out, never after one the venue took', async () => {
+      const t = await trader();
+      t.plan.push('lose');
+      await t.enter(group(t.base, LIMIT));
+      await t.pass();
+      expect(await t.exitStore.waiting()).toHaveLength(2);
+      const taken = await trader();
+      await waiting(taken);
+      taken.hidden.add(venueClientOrderId(sim.venue.id, `${taken.base}:entry`).toLowerCase());
+      clock += 49 * 3_600_000;
+      await t.pass();
+      await taken.pass();
+      expect([...t.exitStore.rows.values()].map((r) => r.status)).toEqual(['cancelled', 'cancelled']);
+      expect(await taken.exitStore.waiting()).toHaveLength(2);
     });
 
     // Catches: a part said to be covered by an exit that still waits, for a trader who never let our engine sign.
@@ -676,8 +797,7 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       await seedTestVenue(sim);
       const t = await trader();
       await t.approveEngine();
-      const sent = await t.send(group(t.base, LIMIT, { stop_loss: '2850' }));
-      await t.protections.coverParts(t.person, sent, 'DE');
+      await t.enter(group(t.base, LIMIT, { stop_loss: '2850' }));
       for (const part of parts) {
         await sellInto(part);
         await t.pass();

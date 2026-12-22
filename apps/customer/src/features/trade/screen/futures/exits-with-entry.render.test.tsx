@@ -388,6 +388,26 @@ describe('an entry with exits, on a venue that takes them as one action', () => 
     expect(createProtection).not.toHaveBeenCalled();
   });
 
+  // Catches: a stop called missing, with a key that sets a second one, because the wallet was asked for longer than the minute the
+  // venue's read of it may trail the send.
+  it('after a long wallet prompt the stop still gets its minute: said to be unread, never missing', async () => {
+    vi.useFakeTimers({ now: new Date(ASOF) });
+    run.mockImplementation(async (intent: Group) => {
+      vi.setSystemTime(new Date(Date.parse(ASOF) + 65_000));
+      return LOST(intent);
+    });
+    orderByClientId.mockImplementation(async (_owner: string, id: string) => {
+      const entry = (run.mock.calls[0]![0] as Group).orders[0]!;
+      const value = id === idOf(entry) ? order(entry, { status: 'filled', filled: '0.8' }) : null;
+      return { ok: true, data: { asOf: ASOF, value } };
+    });
+    await reviewLong('Market');
+    await confirm();
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(shown('venue-attached-unsaid')?.dataset.what).toBe('stop_loss');
+    expect(shown('venue-attached-missing')).toBeFalsy();
+  });
+
   // Catches: the routed review sending the entry alone while it shows its exits as signed with it.
   it('the routed review signs the same one action, on the venue it names', async () => {
     routePreview.mockResolvedValue({
