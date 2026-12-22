@@ -1,0 +1,235 @@
+{
+  "svc-ledger": [
+    {
+      "id": "svc-ledger:5",
+      "file": "crates/svc-ledger/src/assets.rs",
+      "find": "if prior.approval_id != asked.approval_id\n        || prior.asset_id != asked.asset_id\n        || edit_hash(&prior.edit) != edit_hash(&asked.edit)\n    ",
+      "at": 0,
+      "tests": ["assets_pg::refuses_an_operation_id_used_for_another_edit_and_changes_nothing"]
+    },
+    {
+      "id": "svc-ledger:6",
+      "file": "crates/svc-ledger/src/assets.rs",
+      "find": "if locked.unwrap_or(0) != expected || locked.is_none() != is_new ",
+      "at": 0,
+      "tests": ["assets_pg::refuses_as_stale_when_the_row_moved_between_the_approval_and_the_write"]
+    },
+    {
+      "id": "svc-ledger:9",
+      "file": "crates/svc-ledger/src/boot.rs",
+      "find": "if open > 0 ",
+      "at": 0,
+      "tests": ["store_pg::the_boot_checks_read_the_book"]
+    },
+    {
+      "id": "svc-ledger:12",
+      "file": "crates/svc-ledger/src/controls/mod.rs",
+      "find": "if activate && !ready ",
+      "at": 0,
+      "tests": ["controls_pg::refuses_activation_with_a_blank_tolerance_and_leaves_the_control_draft"]
+    },
+    {
+      "id": "svc-ledger:13",
+      "file": "crates/svc-ledger/src/controls/mod.rs",
+      "find": "if current.builtin ",
+      "at": 0,
+      "tests": ["controls_pg::refuses_a_lifecycle_move_on_a_built_in_control_and_retires_a_draft"]
+    },
+    {
+      "id": "svc-ledger:14",
+      "file": "crates/svc-ledger/src/controls/mod.rs",
+      "find": "if current.state == \"retired\" || (current.state == \"paused\" && activate) ",
+      "at": 0,
+      "tests": ["controls_pg::pauses_resumes_and_retires_a_control_paused_and_retired_run_nothing_retired_is_final"]
+    },
+    {
+      "id": "svc-ledger:15",
+      "file": "crates/svc-ledger/src/controls/mod.rs",
+      "find": "if (activate || current.state == \"active\")\n            && !policy_ready(\n                &current.template,\n                schedule.as_ref(),\n                severity.as_deref(),\n                tolerance.as_ref(),\n                threshold.as_ref(),\n            )\n        ",
+      "at": 0,
+      "tests": ["controls_pg::refuses_activation_with_a_blank_tolerance_and_leaves_the_control_draft"]
+    },
+    {
+      "id": "svc-ledger:16",
+      "file": "crates/svc-ledger/src/controls/mod.rs",
+      "find": "if !from.contains(&current.state.as_str()) ",
+      "at": 0,
+      "tests": ["controls_pg::pauses_resumes_and_retires_a_control_paused_and_retired_run_nothing_retired_is_final"]
+    },
+    {
+      "id": "svc-ledger:18",
+      "file": "crates/svc-ledger/src/controls/mod.rs",
+      "find": "if state.as_deref() != Some(\"active\") ",
+      "at": 0,
+      "tests": ["controls_pg::opens_no_run_on_a_control_paused_after_it_was_read_and_still_finishes_a_run_that_had_opened"]
+    },
+    {
+      "id": "svc-ledger:19",
+      "file": "crates/svc-ledger/src/controls/mod.rs",
+      "find": "if operation_id.starts_with(SCHEDULE_OPERATION_PREFIX) ",
+      "at": 0,
+      "tests": ["controls_pg::refuses_an_operator_run_in_the_scheduled_operation_id_space"]
+    },
+    {
+      "id": "svc-ledger:21",
+      "file": "crates/svc-ledger/src/controls/mod.rs",
+      "find": "if row.state != \"active\" ",
+      "at": 0,
+      "tests": ["controls_pg::pauses_resumes_and_retires_a_control_paused_and_retired_run_nothing_retired_is_final"]
+    },
+    {
+      "id": "svc-ledger:29",
+      "file": "crates/svc-ledger/src/desk.rs",
+      "find": "if tx\n        .query(\n            \"SELECT 1 FROM accounts WHERE id = $1::text::uuid FOR KEY SHARE\",\n            &[&id],\n        )?\n        .is_empty()\n    ",
+      "at": 0,
+      "tests": ["desk_pg::refuses_an_unknown_account_a_malformed_key_and_a_short_reason_and_keeps_the_change_record_append_only"]
+    },
+    {
+      "id": "svc-ledger:30",
+      "file": "crates/svc-ledger/src/desk.rs",
+      "find": "\n    if held != revision ",
+      "at": 5,
+      "tests": ["desk_pg::refuses_a_delete_whose_key_moved_after_approval_and_one_approved_by_the_person_who_asked_changing_nothing"]
+    },
+    {
+      "id": "svc-ledger:48",
+      "file": "crates/svc-ledger/src/ops_reads.rs",
+      "find": "if now - as_of.0 <= bound ",
+      "at": 0,
+      "tests": ["ops_reads_pg::restore_refuses_a_cut_off_not_yet_past_the_bound_and_any_cut_off_while_the_bound_is_blank"]
+    },
+    {
+      "id": "svc-ledger:52",
+      "file": "crates/svc-ledger/src/posting/bindings.rs",
+      "find": "if !strict_eq(fill.meta(\"makerOrderId\"), Some(&Json::str(maker_order))) ",
+      "at": 0,
+      "tests": ["bindings_pg::rebate_refuses_a_key_that_names_another_fill_or_another_maker_order"]
+    },
+    {
+      "id": "svc-ledger:53",
+      "file": "crates/svc-ledger/src/posting/bindings.rs",
+      "find": "if !strict_eq(fill.meta(\"makerFeeBps\"), Some(&Json::Number(0.0))) ",
+      "at": 0,
+      "tests": ["bindings_pg::rebate_refuses_a_rebate_on_a_fill_where_the_maker_paid_a_fee"]
+    },
+    {
+      "id": "svc-ledger:67",
+      "file": "crates/svc-ledger/src/posting/bindings.rs",
+      "find": "if !strict_eq(settle.meta(\"rail\"), r.meta(\"rail\")) ",
+      "at": 0,
+      "tests": ["bindings_pg::return_refuses_another_asset_or_another_rail_than_the_settle"]
+    },
+    {
+      "id": "svc-ledger:103",
+      "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+      "find": "\n    if from_asset != to_asset ",
+      "at": 5,
+      "tests": ["post_recipe_parity::the_door_refuses_and_builds_what_the_typescript_door_does"]
+    },
+    {
+      "id": "svc-ledger:104",
+      "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+      "find": "if account_key(&from) == account_key(&to) ",
+      "at": 0,
+      "tests": ["post_recipe_parity::the_door_refuses_and_builds_what_the_typescript_door_does"]
+    },
+    {
+      "id": "svc-ledger:116",
+      "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+      "find": "if !is_accrual_calendar_day(date) ",
+      "at": 0,
+      "tests": ["post_recipe_parity::the_door_refuses_and_builds_what_the_typescript_door_does"]
+    },
+    {
+      "id": "svc-ledger:120",
+      "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+      "find": "if collateral_asset == debt_asset ",
+      "at": 0,
+      "tests": ["post_recipe_parity::the_door_refuses_and_builds_what_the_typescript_door_does"]
+    },
+    {
+      "id": "svc-ledger:122",
+      "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+      "find": "if to_asset != collateral_asset ",
+      "at": 0,
+      "tests": ["post_recipe_parity::the_door_refuses_and_builds_what_the_typescript_door_does"]
+    },
+    {
+      "id": "svc-ledger:123",
+      "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+      "find": "if from_asset != debt_asset ",
+      "at": 0,
+      "tests": ["post_recipe_parity::the_door_refuses_and_builds_what_the_typescript_door_does"]
+    },
+    {
+      "id": "svc-ledger:126",
+      "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+      "find": "if to_asset != from_asset ",
+      "at": 0,
+      "tests": ["post_recipe_parity::the_door_refuses_and_builds_what_the_typescript_door_does"]
+    },
+    {
+      "id": "svc-ledger:127",
+      "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+      "find": "if seen.contains(&key) ",
+      "at": 0,
+      "tests": ["post_recipe_parity::the_door_refuses_and_builds_what_the_typescript_door_does"]
+    },
+    {
+      "id": "svc-ledger:135",
+      "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+      "find": "\n    let value = js_trim(value);\n    if value.is_empty() ",
+      "at": 37,
+      "tests": ["post_recipe_parity::the_door_refuses_and_builds_what_the_typescript_door_does"]
+    },
+    {
+      "id": "svc-ledger:137",
+      "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+      "find": "if !is_staff_expiry(expires_at) ",
+      "at": 0,
+      "tests": ["post_recipe_parity::the_door_refuses_and_builds_what_the_typescript_door_does"]
+    },
+    {
+      "id": "svc-ledger:138",
+      "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+      "find": "if !is_confirm_account(confirm_account) ",
+      "at": 0,
+      "tests": ["post_recipe_parity::the_door_refuses_and_builds_what_the_typescript_door_does"]
+    },
+    {
+      "id": "svc-ledger:154",
+      "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+      "find": "if buyer_id == vendor_user_id ",
+      "at": 0,
+      "tests": ["post_recipe_parity::the_door_refuses_and_builds_what_the_typescript_door_does"]
+    },
+    {
+      "id": "svc-ledger:158",
+      "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+      "find": "if vendor_user_id == buyer_id ",
+      "at": 0,
+      "tests": ["post_recipe_parity::the_door_refuses_and_builds_what_the_typescript_door_does"]
+    },
+    {
+      "id": "svc-ledger:162",
+      "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+      "find": "if from == to ",
+      "at": 0,
+      "tests": ["post_recipe_parity::the_door_refuses_and_builds_what_the_typescript_door_does"]
+    },
+    {
+      "id": "svc-ledger:164",
+      "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+      "find": "if seen.contains(&name) ",
+      "at": 0,
+      "tests": ["post_recipe_parity::the_door_refuses_and_builds_what_the_typescript_door_does"]
+    },
+    {
+      "id": "svc-ledger:178",
+      "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+      "find": "if maker_receives <= Amount::ZERO ",
+      "at": 0,
+      "tests": ["post_recipe_parity::the_door_refuses_and_builds_what_the_typescript_door_does"]
+    }
+  ]
+}
