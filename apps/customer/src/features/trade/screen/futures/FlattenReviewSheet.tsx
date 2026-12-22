@@ -1,6 +1,6 @@
 import { displayAmount } from '../../../../shared/money';
 import type { VenueMarket, VenueOrder, VenuePreview } from '../../venue-api';
-import { SendReviewSheet } from '../../venue/SendReviewSheet';
+import { SendReviewSheet } from '../desk/SendReviewSheet';
 import type { SendReview } from '../../venue/use-send-review';
 import { orderPrice, word } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';

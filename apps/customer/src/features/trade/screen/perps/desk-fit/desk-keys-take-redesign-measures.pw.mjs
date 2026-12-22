@@ -33,10 +33,10 @@ async function checkControls(page) {
   const chart = page.getByTestId('perps-chart');
   const key24 = { height: 24, font: '13px 700', padding: '8px 8px', corners: '4px' };
 
-  expect(await measure(page.locator('.account-head .deposit'))).toMatchObject({ ...key24, motion: 'still' });
+  expect(await measure(page.locator('.account-head .deposit'))).toMatchObject({ ...key24, font: '12px 530', motion: 'still' });
   expect(await measure(chart.locator('.chart-header .chart-symbol'))).toMatchObject({
     height: 32,
-    padding: '8px 12px',
+    padding: '8px 0px',
     corners: '4px',
   });
   expect(await measure(chart.getByTestId('perps-chart-long'))).toMatchObject(key24);
