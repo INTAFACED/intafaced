@@ -2,7 +2,6 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChooseField, Key, Seg, Skel, StatusWord, TextField } from '@intafaced/ui/app';
 import { type Loadable, num, marketName } from '../../../../data';
 import { fractionDigits } from '../../../../data/decimal';
-import { useSession } from '../../../session';
 import { usePreferences } from '../../../../shared/preferences';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { dayTime } from '../desk/time';
@@ -88,12 +87,7 @@ function OtcWriteNotice({ writer, onCheck, done }: { writer: RoomWriter; onCheck
   );
 }
 
-export function OtcConvert() {
-  const { session } = useSession();
-  return session ? <DeskConvert /> : <VisitorConvert />;
-}
-
-function VisitorConvert() {
+export function VisitorOtc() {
   const { t } = convertCopy.useCopy();
   return (
     <section id={OTC_DESK_ID} tabIndex={-1} aria-label={t('OTC title')} className="app-panel tk-otc">
@@ -112,7 +106,7 @@ function VisitorConvert() {
   );
 }
 
-function DeskConvert() {
+export function OtcConvert() {
   const { t } = convertCopy.useCopy();
   const { t: deskT } = otcCopy.useCopy();
   const now = useNow(1_000);

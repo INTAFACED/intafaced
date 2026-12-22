@@ -38,7 +38,7 @@ import { defaultPair, edgeFor, edges, fromAssets, planConvert, spendCap, toAsset
 import { convertCopy } from './copy';
 import { ConvertFaq } from './ConvertFaq';
 import { LimitConvert } from './LimitConvert';
-import { OTC_DESK_ID, OtcConvert } from './OtcConvert';
+import { OTC_DESK_ID, OtcConvert, VisitorOtc } from './OtcConvert';
 import { RecentConversions } from './RecentConversions';
 import { RouteCard } from './RouteCard';
 import { useConvertPairs } from './use-pairs';
@@ -251,7 +251,7 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
               <VisitorDesk chosen={coin} onPick={(base) => setChosen(defaultPair(all, { asset: base }))} />
             ) : (
               <>
-                <OtcConvert />
+                {signedIn ? <OtcConvert /> : <VisitorOtc />}
                 <ConvertFaq />
               </>
             )}
@@ -268,7 +268,7 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
               {side}
               {visiting ? null : (
                 <>
-                  <OtcConvert />
+                  {signedIn ? <OtcConvert /> : <VisitorOtc />}
                   <ConvertFaq />
                 </>
               )}

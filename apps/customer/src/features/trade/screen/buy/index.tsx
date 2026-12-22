@@ -23,14 +23,8 @@ function readSearch(search: string): { asset: string | null; side: 'buy' | 'sell
 
 export default function TradeBuyScreen({ search }: ScreenProps) {
   const { t } = buyCopy.useCopy();
-  const { asset, side: initialSide } = readSearch(search);
-  const [side, setSide] = useState(initialSide);
-  const [jump, setJump] = useState({ asset, turn: 0 });
-  const [picked, setPicked] = useState(asset);
+  const { asset, side } = readSearch(search);
   const venue = useVenueMode();
-  const visiting = useFormMarkets().venue;
-  const vt = venueTradeCopy.useCopy().t;
-  const desktop = useAppProduct() === 'desktop';
   if (asset === null && new URLSearchParams(search).has('asset'))
     return (
       <AppScope>
@@ -42,6 +36,28 @@ export default function TradeBuyScreen({ search }: ScreenProps) {
         />
       </AppScope>
     );
+  if (venue.mode === 'off') return <FormPage asset={asset} initialSide={side} />;
+  return (
+    <div data-testid="if-buy">
+      <AppScope>
+        {venue.mode === 'on' ? (
+          <VenueTradeRoom mode={venue} tab={side} asked={{ asset, from: null, to: null }} />
+        ) : (
+          <VenueTradeChecking mode={venue} />
+        )}
+      </AppScope>
+    </div>
+  );
+}
+
+function FormPage({ asset, initialSide }: { asset: string | null; initialSide: 'buy' | 'sell' }) {
+  const { t } = buyCopy.useCopy();
+  const vt = venueTradeCopy.useCopy().t;
+  const [side, setSide] = useState(initialSide);
+  const [jump, setJump] = useState({ asset, turn: 0 });
+  const [picked, setPicked] = useState(asset);
+  const visiting = useFormMarkets().venue;
+  const desktop = useAppProduct() === 'desktop';
   const selling = side === 'sell';
   const crumbs = (
     <nav data-testid="buy-crumbs" className="app-tradepage__crumbs" aria-label={selling ? t('Sell crypto') : t('Buy crypto')}>
@@ -57,18 +73,6 @@ export default function TradeBuyScreen({ search }: ScreenProps) {
       {t('Order history')}
     </a>
   );
-  if (venue.mode !== 'off')
-    return (
-      <div data-testid="if-buy">
-        <AppScope>
-          {venue.mode === 'on' ? (
-            <VenueTradeRoom mode={venue} tab={initialSide} asked={{ asset, from: null, to: null }} />
-          ) : (
-            <VenueTradeChecking mode={venue} />
-          )}
-        </AppScope>
-      </div>
-    );
   const words = visiting ? vt('Visitor words') : selling ? t('Sell crypto intro') : t('Buy crypto intro');
   const pick = (base: string) => {
     setPicked(base);
