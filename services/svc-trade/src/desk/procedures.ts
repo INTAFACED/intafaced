@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError } from '@intafaced/auth';
 import { LedgerError } from '@intafaced/ledger-client';
 
@@ -44,10 +44,6 @@ async function asTrpc<T>(fn: () => Promise<T>): Promise<T> {
 
 const decimal = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amounts are unsigned decimal strings with at most 18 decimal places');
 
-function jobsEnabled(): boolean {
-  return process.env.TRADE_OPTIONS_JOBS_ENABLED === 'true';
-}
-
 const inlineSchema1 = z.object({ algoId: z.string().min(1), limit: z.number().int().optional(), cursor: z.string().optional() });
 
 export function algoDeskProcedures(trade: TradeService) {
@@ -80,16 +76,6 @@ export function optionsDeskProcedures(trade: TradeService) {
       ({ ctx }) => asTrpc(() => trade.paperOptionsPositions(ctx.principal)),
       tradeRefusal,
     ),
-
-    positions: scopedProcedure('trade:read').query(({ ctx }) => asTrpc(() => Promise.resolve(trade.optionsPositions(ctx.principal)))),
-
-    exercises: scopedProcedure('trade:read').query(({ ctx }) =>
-      asTrpc(() => Promise.resolve(trade.optionsExercises(ctx.principal, jobsEnabled()))),
-    ),
-
-    marginPreview: scopedProcedure('trade:read')
-      .input(inlineSchema2)
-      .query(({ ctx }) => asTrpc(() => Promise.resolve(trade.optionsMarginPreview(ctx.principal)))),
   };
 }
 

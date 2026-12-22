@@ -242,7 +242,6 @@ import type { CancelAllAfterHost } from './spot/cancel-all-after.js';
 import { startAlgoJobs } from './algo/algo-jobs.js';
 import { registerBotPassDoor, serialPasses } from './algo/bot-pass-door.js';
 import { recordSchedulerHeartbeat, schedulerInstanceId } from './algo/scheduler-heartbeat.js';
-import { startOptionsExerciseJobs } from './spot/options-exercise-jobs.js';
 import { checkEngineSequences, describeRegressions, describeUnavailable, probeEngineSequence } from './spot/sequence-guard.js';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
@@ -1700,17 +1699,6 @@ const algoJobs = startAlgoJobs({
   recordHeartbeat: () => recordSchedulerHeartbeat(sql, schedulerInstanceId(), new Date()),
   onError: (name, err) => app.log.error({ err, job: name }, 'algo job tick failed'),
 });
-const optionsExerciseJobs = startOptionsExerciseJobs({
-  sql,
-  ledger,
-  config: {
-    enabled: env.TRADE_OPTIONS_JOBS_ENABLED,
-    intervalMs: env.TRADE_OPTIONS_JOBS_INTERVAL_MS,
-    settlementAssetLaw: env.TRADE_OPTIONS_SETTLEMENT_ASSET_LAW,
-    settlementFixing: env.TRADE_OPTIONS_SETTLEMENT_FIXING,
-  },
-  onError: (name, err) => app.log.error({ err, job: name }, 'options exercise job tick failed'),
-});
 const holdUnknownSweep = startHoldUnknownSweepJobs({
   trade,
   config: {
@@ -2345,8 +2333,6 @@ app.log.info(
     algoJobs: algoJobs.host.list(),
     copyMirrorJobs: copyMirrorJobs.list(),
     gridJobs: gridJobs.list(),
-    optionsJobsEnabled: env.TRADE_OPTIONS_JOBS_ENABLED,
-    optionsJobs: optionsExerciseJobs.host.list(),
     reconcileJobsEnabled: env.TRADE_RECONCILE_JOBS_ENABLED,
     reconcileJobs: reconcileJobs.host.list(),
     holdUnknownSweepEnabled: env.TRADE_HOLD_UNKNOWN_SWEEP_ENABLED,
@@ -2371,7 +2357,6 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       limitConvertJobs.stopAll();
       affiliateAccrualJobs.stopAll();
       gridJobs.stopAll();
-      optionsExerciseJobs.stop();
       reconcileJobs.stop();
       holdUnknownSweep.stop();
       await Promise.all([...venueMaintainedBooks.values()].map((b) => b.close()));

@@ -23,11 +23,6 @@ import {
   type PaperOptionPosition,
   type PaperOptionsAccount,
 } from './paper-options.js';
-import {
-  optionsExercises as optionsExercisesDoor,
-  optionsMarginPreview as optionsMarginPreviewDoor,
-  optionsPositions as optionsPositionsDoor,
-} from './options-doors.js';
 import { exportRfqHistory, listRfqHistory, type RfqListQuery } from '../otc/rfq-history.js';
 import { listRfqBoard } from '../otc/rfq-board.js';
 import { appendOrderEvent, listAlgoReports, parentIdFromClientOrder, type OrderEventKind } from '../orders/order-events.js';
@@ -788,14 +783,6 @@ export class TradeService {
       this.optionsTestQuotes,
       this.optionsQuoteSource,
     );
-  }
-
-  optionsPositions(principal: Principal) {
-    return optionsPositionsDoor(principal, this.optionsDoorConfig());
-  }
-
-  optionsExercises(principal: Principal, jobsEnabled: boolean) {
-    return optionsExercisesDoor(principal, { ...this.optionsDoorConfig(), jobsEnabled });
   }
 
   async paperOptionsAccount(principal: Principal): Promise<PaperOptionsAccount> {

@@ -214,13 +214,6 @@ const schema = serviceEnvSchema
 
       TRADE_OPTIONS_SETTLEMENT_FIXING: z.string().default(''),
 
-      TRADE_OPTIONS_JOBS_ENABLED: z
-        .union([z.boolean(), z.string()])
-        .default(false)
-        .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
-
-      TRADE_OPTIONS_JOBS_INTERVAL_MS: z.coerce.number().int().min(1_000).max(3_600_000).default(15_000),
-
       /** Auto delta-hedge owner sockets (R-E6 / PTX-M11-R09 / PX-S08-O11).
        * NO DEFAULT */
       TRADE_DELTA_HEDGE_TARGET: z.string().default(''),
