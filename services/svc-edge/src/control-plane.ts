@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { AuthError, type Principal } from '@intafaced/auth';
+import { AuthError } from '@intafaced/auth';
 import {
   checkNetworkAccess,
   type ComplianceQueueDispositionRequest,
@@ -7,10 +7,9 @@ import {
   type ComplianceQueueKind,
 } from '@intafaced/config';
 import { InvalidControlBodyError, statusForAuthError, type AdminApi } from './admin-api.js';
-import type { MatchingOperatorCall, MatchingOperatorPath } from './matching-operator-door.js';
 import { DualControlError } from './dual-control.js';
 import { ActionApprovalConsumeError, edgeActionPayloadHash, readApprovalIds } from './action-approval-consume.js';
-import { evaluateGeoBlock, geoBlockErrorMessage, geoBlockHttpStatus, geoBlockOpsHttpStatus, geoBlockPublicBody } from './geo-block.js';
+import { evaluateGeoBlock, geoBlockHttpStatus, geoBlockPublicBody } from './geo-block.js';
 import { resolveRequestRegion, regionResolutionStatusLine } from './geo-region.js';
 import { isTrustedProxyPeerFromEnv } from './trust-proxy.js';
 import { resolvedPathname, type KillSwitchState } from './kill-switch.js';
@@ -177,7 +176,7 @@ export function registerNetworkAccessGuard(app: FastifyInstance): void {
   });
 }
 
-export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, matching: MatchingOperatorCall | null = null): void {
+export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi): void {
   const operator = async (
     header: string | undefined,
     reply: { code: (n: number) => { send: (b: unknown) => unknown } },
@@ -257,53 +256,6 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, match
         partnerConfigured: ops.complianceQueue.partnerConfigured,
         summary: ops.complianceQueue.summary,
       },
-      analytics: {
-        replicaConfigured: ops.analytics.replicaConfigured,
-        replicaCount: ops.analytics.replicaCount,
-        refuse: ops.analytics.refuse,
-        surfaceStatus: ops.analytics.surface.status,
-        mayLabelLive: ops.analytics.surface.mayLabelLive,
-        statusLine: ops.analytics.statusLine,
-        etlWatermark: ops.analytics.etlWatermark,
-        etlWatermarkAt: ops.analytics.etlWatermarkAt,
-        etlNote: ops.analytics.etlNote,
-      },
-    };
-  });
-
-  app.get('/admin/compliance/geo-block', async (req, reply) => {
-    if (!(await operator(req.headers.authorization, reply, 'module'))) return reply;
-    const region = resolveRequestRegion({
-      defaultRegion: process.env.DEFAULT_REGION ?? 'XX',
-      trustProxy: isTrustedProxyPeerFromEnv(process.env.EDGE_TRUST_PROXY, req.socket.remoteAddress),
-      geoHeaderName: process.env.EDGE_GEO_COUNTRY_HEADER,
-      headers: req.headers as Record<string, string | string[] | undefined>,
-    });
-    const decision = evaluateGeoBlock({ region: region.region });
-    const status = geoBlockOpsHttpStatus(decision);
-    if (status !== 200) {
-      return reply.code(status).send({
-        ok: false,
-        error: geoBlockErrorMessage(decision),
-        code: decision.code,
-        reason: decision.reason,
-        region: decision.region,
-        screeningDeclaration: decision.screeningDeclaration,
-        screeningConfigured: decision.screeningConfigured,
-        inventedBlockedList: false,
-        regionResolved: decision.regionResolved,
-      });
-    }
-    return {
-      ok: true,
-      code: decision.code,
-      reason: decision.reason,
-      region: decision.region,
-      screeningDeclaration: decision.screeningDeclaration,
-      screeningConfigured: decision.screeningConfigured,
-      listHitCount: decision.listHitCount,
-      inventedBlockedList: false,
-      regionResolved: decision.regionResolved,
     };
   });
 
@@ -436,30 +388,6 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, match
       'edge: compliance queue disposition',
     );
     return { ...result, approverId, queue: admin.complianceQueueSnapshot() };
-  });
-
-  app.post('/admin/compliance/queue/intake', async (req, reply) => {
-    if (!(await operator(req.headers.authorization, reply, 'module'))) return reply;
-    return reply.code(409).send({
-      error:
-        'No screening subject feed is configured. The geo-block verdict is for this request only, so no compliance case is opened from it.',
-      code: 'edge.screening_subject_feed_unconfigured',
-    });
-  });
-
-  app.get('/admin/compliance/geo-population', async (req, reply) => {
-    if (!(await operator(req.headers.authorization, reply, 'module'))) return reply;
-    return reply.code(409).send({
-      error:
-        'Geo-block on this edge is the verdict for this request only. No population screening source is configured, so no region counts are returned.',
-      code: 'edge.geo_population_unconfigured',
-      scope: 'request',
-    });
-  });
-
-  app.get('/admin/analytics/warehouse', async (req, reply) => {
-    if (!(await operator(req.headers.authorization, reply, 'module'))) return reply;
-    return admin.probeWarehouse();
   });
 
   app.get('/admin/kill-switches', async (req, reply) => {
@@ -651,102 +579,4 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, match
       return reply.code(res.status).send(res.body);
     });
   }
-
-  app.get<{ Params: { accountId: string } }>('/admin/ledger/accounts/:accountId/metadata', async (req, reply) => {
-    const auth = await operator(req.headers.authorization, reply, 'lookup');
-    if (!auth) return reply;
-    const res = await admin.readAccountMetadata(req.params.accountId, auth.bearer);
-    return reply.code(res.status).send(res.body);
-  });
-
-  for (const write of ['set', 'delete'] as const) {
-    app.post<{ Params: { accountId: string } }>(`/admin/ledger/accounts/:accountId/metadata/${write}`, async (req, reply) => {
-      const auth = await operator(req.headers.authorization, reply, 'treasury');
-      if (!auth) return reply;
-      let res;
-      try {
-        res = await admin.writeAccountMetadata(write, req.params.accountId, req.body, auth.bearer);
-      } catch (err) {
-        if (!(err instanceof InvalidControlBodyError)) throw err;
-        return reply.code(400).send({ error: err.message, code: 'edge.invalid_account_metadata' });
-      }
-      const sent = req.body as { key?: unknown; approvalId?: unknown } | undefined;
-      req.log.warn(
-        {
-          operator: auth.principal.userId,
-          status: res.status,
-          accountId: req.params.accountId,
-          key: sent?.key,
-          approvalId: sent?.approvalId,
-        },
-        `edge: LEDGER ACCOUNT METADATA ${write}`,
-      );
-      return reply.code(res.status).send(res.body);
-    });
-  }
-
-  const matchingUnwired = {
-    error: 'MATCHING_URL or EDGE_PRINCIPAL_SECRET is unpublished. This edge does not read the book and does not halt it.',
-    code: 'edge.matching_unwired' as const,
-  };
-
-  const matchingRegion = (headers: Record<string, string | string[] | undefined>, remoteAddress: string | undefined): string =>
-    resolveRequestRegion({
-      defaultRegion: process.env.DEFAULT_REGION ?? 'XX',
-      trustProxy: isTrustedProxyPeerFromEnv(process.env.EDGE_TRUST_PROXY, remoteAddress),
-      geoHeaderName: process.env.EDGE_GEO_COUNTRY_HEADER,
-      headers,
-    }).region;
-
-  const forwardMatching = async (
-    path: MatchingOperatorPath,
-    method: 'GET' | 'POST',
-    principal: Principal,
-    body: unknown,
-    reply: { code: (n: number) => { send: (b: unknown) => unknown } },
-    region: string,
-  ) => {
-    if (!matching) return reply.code(503).send(matchingUnwired);
-    const res = await matching(path, method, principal, body, region);
-    return reply.code(res.status).send(res.body);
-  };
-
-  app.get('/admin/matching/in-flight', async (req, reply) => {
-    let principal: Principal;
-    try {
-      principal = await admin.authenticateRead(req.headers.authorization);
-    } catch (err) {
-      if (err instanceof AuthError) return reply.code(statusForAuthError(err)).send({ error: err.message, code: err.code });
-      throw err;
-    }
-    return forwardMatching(
-      '/operator/in-flight',
-      'GET',
-      principal,
-      undefined,
-      reply,
-      matchingRegion(req.headers as Record<string, string | string[] | undefined>, req.socket.remoteAddress),
-    );
-  });
-
-  const matchingPost = (adminPath: string, upstream: MatchingOperatorPath) => {
-    app.post(adminPath, async (req, reply) => {
-      const auth = await operator(req.headers.authorization, reply, 'module');
-      if (!auth) return reply;
-      return forwardMatching(
-        upstream,
-        'POST',
-        auth.principal,
-        req.body,
-        reply,
-        matchingRegion(req.headers as Record<string, string | string[] | undefined>, req.socket.remoteAddress),
-      );
-    });
-  };
-  matchingPost('/admin/matching/halt', '/operator/halt');
-  matchingPost('/admin/matching/halt-all', '/operator/halt-all');
-  matchingPost('/admin/matching/resume', '/operator/resume');
-  matchingPost('/admin/matching/resume-all', '/operator/resume-all');
-  matchingPost('/admin/matching/rulebook/check', '/operator/rulebook/check');
-  matchingPost('/admin/matching/rulebook/publish', '/operator/rulebook/publish');
 }

@@ -10,6 +10,7 @@ export const verificationPageCopy = defineCopy('account.verificationPage', {
   waitingLine: 'Your request for {level} is under review. Your level stays as it is until it is approved.',
   rejectedLine: 'Your last request was not approved. Case history gives the reason and the next step.',
   heldLine: 'Nothing to do. {level} unlocks more.',
+  verifiedTrading: 'For trading',
   topLine: 'Nothing to do. You hold the highest level.',
   startBank: 'Start verification for the bank',
   documents: 'Your documents',

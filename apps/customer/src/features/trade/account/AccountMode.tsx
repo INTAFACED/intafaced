@@ -53,11 +53,15 @@ function AsOfLine({ iso, t }: { iso: string | null; t: T }) {
   return <span data-as-of={iso}>{t('asOf', { time: clockTime(iso, timeZone, { seconds: true }) })}</span>;
 }
 
-function Balances({ rows, title, name, t }: { rows: readonly VenueBalance[]; title: string; name: string; t: T }) {
+function Balances({ rows, title, name, t }: { rows: readonly VenueBalance[] | null; title: string; name: string; t: T }) {
   return (
     <div data-testid={`mode-${name}`}>
       <h4>{title}</h4>
-      {rows.length === 0 ? (
+      {rows === null ? (
+        <p className="lt-hint" data-unreported="">
+          {t('notReported')}
+        </p>
+      ) : rows.length === 0 ? (
         <p className="lt-hint" data-empty="">
           {t('empty')}
         </p>
@@ -160,10 +164,14 @@ export function AccountModePanel({
           <p className="lt-hint" data-testid="account-mode-meaning">
             {meaningOf(t, known.mode)}
           </p>
-          {known.mode === 'standard' ? (
+          {known.mode === 'standard' && known.spot === null && known.perps === null ? (
+            <p className="lt-hint" data-testid="mode-split-unreported">
+              {t('splitUnreported', { venue: venue.name })}
+            </p>
+          ) : known.mode === 'standard' ? (
             <div className="lt-grid">
-              <Balances rows={known.spot ?? []} title={t('spotTitle')} name="spot" t={t} />
-              <Balances rows={known.perps ?? []} title={t('perpsTitle')} name="perps" t={t} />
+              <Balances rows={known.spot} title={t('spotTitle')} name="spot" t={t} />
+              <Balances rows={known.perps} title={t('perpsTitle')} name="perps" t={t} />
             </div>
           ) : (
             <OneBalance balances={balances} t={t} />

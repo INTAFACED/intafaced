@@ -243,10 +243,9 @@ const messages = {
   'View unrealised': 'Unrealised',
   'View last': 'Last trade',
   'View day': '24 hours',
-  'View all rule':
-    'All time is realised plus unrealised: what your sales locked in and what what is still open would make if sold now, at the best bid.',
+  'View all rule': 'All time is realised plus unrealised: what your sales locked in, and what is still open if sold now at the best bid.',
   'View realised rule': 'What your sales locked in: what each sale received less the cost of the lots it used.',
-  'View unrealised rule': 'What what is still open would make if sold now, at the best bid, less what it cost.',
+  'View unrealised rule': 'What is still open, if sold now at the best bid, less what it cost.',
   'View last rule': 'How your newest trade did: a sale’s result, or what a buy still open would make if sold now, at the best bid.',
   'View day rule':
     'How what is open now moved in the last 24 hours. A coin bought inside the 24 hours counts from what it cost, not from the price a day ago.',
@@ -588,6 +587,13 @@ const messages = {
   'Balance entries title': '{asset} balance, entry by entry',
   'Balance entries intro':
     'Every entry that makes up what you can spend in {asset}, newest first. Amounts set aside for orders, stakes and collateral are listed below the entries.',
+  'Balance entries lead': 'Every entry behind what you can spend in {asset}, newest first',
+  'Entries figure balance': 'You can spend, {asset}',
+  'Entries figure count': 'Entries',
+  'Entries figure read': '{read} of {total} read',
+  'Entries figure newest': 'Newest entry',
+  'Entries figure first': 'First entry',
+  'Entries column after': 'Balance after',
   'Entries add up': {
     one: 'Your {count} entry adds up to your balance: {balance} {asset}.',
     other: 'All {count} entries add up to your balance: {balance} {asset}.',

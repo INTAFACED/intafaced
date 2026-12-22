@@ -367,6 +367,7 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     door: 'Trade',
     area: 'trade',
     screen: 'trade/records',
+    phoneAlias: '/trade/futures?open=account',
   },
   {
     path: '/trade/staking',

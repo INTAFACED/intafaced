@@ -18,7 +18,9 @@ import { dec, roundScaled, str } from '../../../../data/decimal';
 import { UNKNOWN } from '../../../../data/format';
 import { venueTradeCopy, type TradeCopy } from './copy';
 import type { Trade } from './use-trade';
-import { netOf, PAY } from './math';
+import { PAY } from './math';
+import { fillOf } from './fill';
+import { marketName } from '../../../../data/market-name';
 
 function shiftWords(shift: Shift | null, t: TradeCopy): string | null {
   if (shift === null) return null;
@@ -48,19 +50,22 @@ export function PriceMove({ view, trade }: { view: TicketView; trade: Trade }) {
     view.remember();
     view.onShock?.(next);
   };
-  const q = trade.ready ? trade.quote : null;
-  const buy = trade.tab === 'buy';
-  const known = q?.fill.known && q.venueFee.known && (q.builderFee.kind === 'none' || q.builderFee.amount.known);
-  const units = q && known && q.fill.known ? (buy ? netOf(q) : q.fill.amount) : null;
-  const value = scenario(view.net, view.mark, units, buy ? 'buy' : 'sell', move);
-  const cash = dec(trade.balances?.find((b) => b.asset === PAY)?.free);
-  const change = q && known ? dec(buy ? q.maxCost : netOf(q)) : null;
-  const after = cash === null || change === null ? null : str(buy ? roundScaled(cash - change, 2, 'down') : cash + change);
-  const projection = projectedAccount(view, units, change === null ? null : str(change), buy);
+  const buy = trade.side === 'buy';
+  const fill = fillOf(trade);
+  const units = fill?.units ?? null;
+  const value = scenario(view.net, view.mark, units, trade.side, move);
+  const partner = trade.partner !== null;
+  const cashAsset = partner ? trade.from : (trade.pair?.quote ?? PAY);
+  const inCents = partner || cashAsset === PAY;
+  const cash = dec(partner ? trade.free : trade.balances?.find((b) => b.asset === cashAsset)?.free);
+  const change = fill ? dec(partner ? fill.paid : fill.change) : null;
+  const left = cash === null || change === null ? null : buy ? cash - change : cash + change;
+  const after = left === null || left < 0n ? null : str(inCents && buy ? roundScaled(left, 2, 'down') : left);
+  const projection = projectedAccount(view, units, partner || cashAsset !== PAY ? null : (fill?.change ?? null), buy);
   const held = dec(view.units ?? null);
   const bought = dec(units);
   const heldAfter = held === null || bought === null ? null : held + (buy ? bought : -bought);
-  const preview: TradePreview | null = units === null ? null : { side: buy ? 'buy' : 'sell', units, total: projection.total };
+  const preview: TradePreview | null = units === null ? null : { side: trade.side, units, total: projection.total };
   useWhenSet(JSON.stringify(preview), () => view.onPreview?.(preview));
   const line = (label: string, now: string, then: string, testId?: string) => (
     <div className="tk-line" data-testid={testId}>
@@ -73,12 +78,16 @@ export function PriceMove({ view, trade }: { view: TicketView; trade: Trade }) {
   return (
     <section className="tk-model trace-model" aria-label={t('Trade simulation')} data-testid="trade-simulation">
       <div className="tk-line tk-line--head" aria-hidden="true">
-        <strong>{t('Spot trade')}</strong>
+        <strong>{t(trade.tab === 'convert' ? 'Conversion' : 'Spot trade')}</strong>
         <span>{t('Now')}</span>
         <span />
         <span>{t('After trade')}</span>
       </div>
-      {line(t(buy ? 'Cash floor' : 'Cash estimate'), num.cents(cash === null ? null : str(cash)), num.cents(after))}
+      {line(
+        inCents && !partner ? t(buy ? 'Cash floor' : 'Cash estimate') : t('Units of', { asset: marketName(cashAsset) }),
+        (inCents ? num.cents : num.coin)(cash === null ? null : str(cash)),
+        (inCents ? num.cents : num.coin)(after),
+      )}
       {view.units !== undefined &&
         line(
           t('Units of', { asset: trade.base }),
@@ -107,8 +116,9 @@ export function PriceMove({ view, trade }: { view: TicketView; trade: Trade }) {
         </div>
         <small>
           {value.projected === null
-            ? t(view.net === null || view.mark === null ? 'Exposure unavailable' : 'Quote needed')
+            ? t(view.net === null || view.mark === null ? 'Exposure unavailable' : trade.resting ? 'Target needed' : 'Quote needed')
             : shiftWords(shiftOf(value.now, value.projected), t)}
+          {value.projected !== null && trade.resting ? ` ${t('At target note')}` : null}
         </small>
       </div>
     </section>

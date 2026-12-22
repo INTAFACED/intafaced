@@ -6,7 +6,7 @@ import { UNKNOWN } from '../../../../data/format';
 import { buyCopy, coinName } from './copy';
 import { coinOptions } from './order-plan';
 
-export function BuyPrices({ chosen, onPick }: { chosen: string | null; onPick: (base: string) => void }) {
+export function BuyPrices({ chosen, selling, onPick }: { chosen: string | null; selling: boolean; onPick: (base: string) => void }) {
   const copy = buyCopy.useCopy();
   const { t } = copy;
   const { markets, tickers } = openSpot(useMarketCatalogue());
@@ -14,12 +14,13 @@ export function BuyPrices({ chosen, onPick }: { chosen: string | null; onPick: (
   const coins = coinOptions(markets.data);
   const prices = tickers.status === 'ready' ? tickers.data : null;
   const picked = chosen ?? coins[0]?.base ?? null;
+  const title = selling ? t('Sell prices') : t('Buy prices');
   return (
-    <Pane flush title={t('Buy prices')} sub={t('Buy prices sub')} testId="buy-prices">
+    <Pane flush title={title} sub={t('Buy prices sub')} testId="buy-prices">
       {coins.length === 0 ? (
         <PaneEmpty>{t('No coins title')}</PaneEmpty>
       ) : (
-        <table className="tk-table" aria-label={t('Buy prices')}>
+        <table className="tk-table" aria-label={title}>
           <thead>
             <tr>
               <th scope="col">{t('Coin column')}</th>

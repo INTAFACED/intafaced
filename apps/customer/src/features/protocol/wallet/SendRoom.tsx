@@ -60,7 +60,8 @@ export function SendRoom() {
               section={frame.deskSections}
               list={list}
               form={sendPanel}
-              wallet={<ConnectPanel chainId={chainId} />}
+              chosen={chosen}
+              connect={<ConnectPanel chainId={chainId} />}
             />
           </div>
         </WalletProvider>
