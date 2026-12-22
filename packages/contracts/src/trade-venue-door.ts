@@ -66,6 +66,7 @@ export const venueStatusSchema = z.union([
       .optional(),
     builderAddress: address.nullable().optional(),
     ordersPerAction: z.number().int().positive().optional(),
+    reversesTogether: z.boolean().optional(),
     amendsInPlace: z.boolean().optional(),
     replacesCarryBuilderFee: z.boolean().optional(),
     movesTriggersInPlace: z.boolean().optional(),
