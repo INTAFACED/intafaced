@@ -1,6 +1,6 @@
 import { planDrawing, hitTest, type Hit, type Op, type Plan, type View } from './render';
 import { chartValue } from '../../../../shared/chart-value';
-import { barIndexAt, type Drawing } from './model';
+import { barIndexAt, barPlaceAt, placeToX, type Drawing } from './model';
 import type { Decimal } from './decimal';
 import { boxColours } from '../../../../shared/box-colours';
 
@@ -85,6 +85,11 @@ export class DrawingsPrimitive {
     return hitTest(this.plans, x, y);
   }
 
+  hitTest(x: number, y: number): { externalId: string; zOrder: 'normal'; cursorStyle: string } | null {
+    const hit = this.hit(x, y);
+    return hit ? { externalId: hit.id, zOrder: 'normal', cursorStyle: hit.handle === undefined ? 'pointer' : 'grab' } : null;
+  }
+
   paintedTexts(): readonly PaintedText[] {
     return this.texts;
   }
@@ -109,11 +114,12 @@ export class DrawingsPrimitive {
     const state = this.state;
     const series = this.series;
     if (!state || !series) return [];
-    const colours = readTones(this.chart?.chartElement?.());
-    const page = boxColours(this.chart?.chartElement?.())('--lit-page') || 'currentColor';
     const levels = [...state.drawings, ...(state.preview ? [state.preview] : [])].filter(
       (d) => (d.kind === 'horizontal' || d.kind === 'cross') && d.points.length > 0,
     );
+    if (levels.length === 0) return [];
+    const colours = readTones(this.chart?.chartElement?.());
+    const page = boxColours(this.chart?.chartElement?.())('--lit-page') || 'currentColor';
     return levels.flatMap((d) => {
       const price = d.points[0]!.price;
       const value = chartValue(price);
@@ -141,14 +147,15 @@ export class DrawingsPrimitive {
       width,
       height,
       x: (time) => {
-        const index = barIndexAt(state.barTimes, time);
-        return index === null ? null : timeScale.timeToCoordinate(state.barTimes[index]!);
+        const place = barPlaceAt(state.barTimes, time);
+        return place === null ? null : placeToX(state.barTimes, place, (at) => timeScale.timeToCoordinate(at));
       },
       y: (price) => {
         const value = chartValue(price);
         return Number.isFinite(value) ? series.priceToCoordinate(value) : null;
       },
       indexOf: (time) => barIndexAt(state.barTimes, time),
+      placeOf: (time) => barPlaceAt(state.barTimes, time),
       tick: state.tick,
       t: state.t,
     };
@@ -160,7 +167,7 @@ export class DrawingsPrimitive {
       const state = this.state;
       this.plans = [];
       this.texts = [];
-      if (!state) return;
+      if (!state || (state.drawings.length === 0 && !state.preview)) return;
       const view = this.viewFor(mediaSize.width, mediaSize.height, state);
       if (!view) return;
       const colours = readTones(this.chart?.chartElement?.());
