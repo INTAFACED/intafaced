@@ -17,3 +17,29 @@
   font: inherit;
   color: inherit;
 }
+/* A pickable row paints as one block, also where a narrow table folds its buttons onto a second line. */
+.pd :is([data-type='positions'], [data-type='orders']) .lt-table[role='grid'] tbody tr[data-row]:hover {
+  background: var(--lit-solid-bg-raised);
+}
+.pd :is([data-type='positions'], [data-type='orders']) .lt-table[role='grid'] tbody tr[data-row]:is(:hover, [data-selected]) td {
+  background: inherit;
+}
+/* The group's market in Positions: its row tinted in the group's own colour, as in the watchlist. */
+[data-type='positions']:has(.color-chip[data-group='1']) {
+  --pd-pick: var(--lit-link-3);
+}
+[data-type='positions']:has(.color-chip[data-group='2']) {
+  --pd-pick: var(--lit-link-2);
+}
+[data-type='positions']:has(.color-chip[data-group='3']) {
+  --pd-pick: var(--lit-link-1);
+}
+[data-type='positions']:has(.color-chip[data-group='4']) {
+  --pd-pick: var(--lit-link-4);
+}
+.pd [data-type='positions'] .lt-table[role='grid'] tbody tr[data-selected] {
+  background: var(--lit-solid-bg-raised);
+}
+.pd [data-type='positions']:has(.color-chip:not([data-group='none'])) .lt-table[role='grid'] tbody tr[data-selected] {
+  background: color-mix(in srgb, var(--pd-pick) 13%, var(--lit-solid-bg));
+}
