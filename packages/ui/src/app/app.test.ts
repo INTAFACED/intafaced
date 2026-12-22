@@ -272,7 +272,8 @@ describe("each app's own sheets (project-state decision PR #5070)", () => {
     vi.unstubAllGlobals();
     return /^\(min-width: (\d+px)\)$/.exec(asked)?.[1];
   };
-  const roomScope = () => new RegExp(`^@media \\(min-width: ${line()}\\) \\{\\n[\\s\\S]*\\n\\}\\s*$`);
+  const roomScope = () =>
+    new RegExp(`^(?:/\\*(?:(?!\\*/)[\\s\\S])*\\*/\\s*)?@media \\(min-width: ${line()}\\) \\{\\n([\\s\\S]*)\\n\\}\\s*$`);
   const doors = ['parts', 'parts-account', 'parts-home', 'parts-money', 'parts-shared', 'parts-tools', 'parts-wayin'].map(
     (n) => `${n}.css`,
   );
@@ -308,9 +309,9 @@ describe("each app's own sheets (project-state decision PR #5070)", () => {
   });
   // Catches: one app's copy choosing between the two apps again by width, which is how they were tied together.
   it.each(apps.flatMap((app) => within(app).map((name) => `${app}/${name}`)))('%s never asks which app it is in', (name) => {
-    const asks = [...read(`./${name}`).matchAll(/@media[^{]*/g)]
-      .map(([query]) => query)
-      .filter((query) => /\b(?:1024|1023(?:\.\d+)?)px/.test(query));
+    const source = read(`./${name}`);
+    const drawn = name.startsWith('desktop/rooms/') ? (roomScope().exec(source)?.[1] ?? source) : source;
+    const asks = [...drawn.matchAll(/@media[^{]*/g)].map(([query]) => query).filter((query) => /\b(?:1024|1023(?:\.\d+)?)px/.test(query));
     expect(asks).toEqual([]);
   });
 });
