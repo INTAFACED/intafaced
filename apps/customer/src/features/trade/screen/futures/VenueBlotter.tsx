@@ -467,6 +467,7 @@ function PositionsTable({
   const closeOf = (row: VenuePosition) => (
     <CloseControl
       position={row}
+      old={said.old}
       figuresAsOf={positions?.asOf ?? null}
       market={marketOf(row.symbol)}
       owner={owner}
@@ -727,6 +728,7 @@ interface CloseFacts {
   readonly small: UnderSmallest | null;
   readonly intent: OrderIntent;
   readonly position: VenuePosition;
+  readonly positionAsOf: string | null;
   readonly preview: AsOf<VenuePreview> | null;
   readonly asset: string;
   readonly quote: string;
@@ -740,6 +742,7 @@ function closePart(percent: string): number | null {
 
 export function CloseControl({
   position,
+  old,
   figuresAsOf,
   market,
   owner,
@@ -749,6 +752,7 @@ export function CloseControl({
   asked,
 }: {
   position: VenuePosition;
+  old: boolean;
   figuresAsOf: string | null;
   market: VenueMarket | null;
   owner: string;
@@ -773,16 +777,33 @@ export function CloseControl({
     if (el === null) waitStop.current?.abort();
   }, []);
   const draft = useRef<{ part: number; size: string; id: string; price: Promise<string>; mayRest: boolean } | null>(null);
-  const held = useRef(position);
+  const held = useRef({ position, asOf: figuresAsOf });
   const sessionFirst = useSessionFirst();
   const sessionRefused = useSessionRefused();
   const [reopens, setReopens] = useState<{ market: VenueMarket; part: number } | null>(null);
   const [settledId, setSettledId] = useState<string | null>(null);
   const read = result?.result.kind === 'unknown' ? result.result : null;
 
+  async function readPosition(was: VenuePosition): Promise<'open' | 'gone' | 'unread'> {
+    const now = await Promise.race([venue.positions(owner).catch(() => null), reduceOnlyMayGoUnread(CLOSE_POSITION_MAX_MS)]);
+    if (!now?.ok) return 'unread';
+    const open = now.data.value.find((p) => p.symbol === was.symbol && p.side === was.side);
+    if (!open || parseAmount(open.size) <= 0n) return 'gone';
+    held.current = { position: open, asOf: now.data.asOf };
+    return 'open';
+  }
+
+  async function whyNotRead(): Promise<string | null> {
+    if (!old || review.shown) return null;
+    const found = await readPosition(held.current.position);
+    return found === 'open' ? null : t(found === 'gone' ? 'Close gone' : 'Close unread');
+  }
+
   const review = useSendReview<{ market: VenueMarket; part: number }, CloseFacts>({
     scope: `close:${owner}:${position.symbol}`,
     read: async (ask) => {
+      const why = await whyNotRead();
+      if (why !== null) return { ok: false, why };
       try {
         return { ok: true, value: await readReview(ask.market, ask.part, held.current) };
       } catch (e) {
@@ -792,12 +813,10 @@ export function CloseControl({
       }
     },
     check: async (was) => {
-      const now = await Promise.race([venue.positions(owner).catch(() => null), reduceOnlyMayGoUnread(CLOSE_POSITION_MAX_MS)]);
-      if (!now?.ok) return 'same';
-      const open = now.data.value.find((p) => p.symbol === was.position.symbol && p.side === was.position.side);
-      if (!open || parseAmount(open.size) <= 0n) return { why: t('Close gone') };
-      held.current = open;
-      return parseAmount(open.size) === parseAmount(was.position.size) ? 'same' : 'changed';
+      const found = await readPosition(was.position);
+      if (found === 'gone') return { why: t('Close gone') };
+      if (found === 'unread') return old ? { why: t('Close unread') } : 'same';
+      return parseAmount(held.current.position.size) === parseAmount(was.position.size) ? 'same' : 'changed';
     },
     send: async ({ intent, asset, market, part, sentBefore }) => {
       const answer = await run(intent, sentBefore ? { resendLostWithSameSignature: true } : undefined).catch((): ActionResult => ({
@@ -821,7 +840,7 @@ export function CloseControl({
   function reviewClose() {
     if (!market || part === null) return;
     setProblem(null);
-    held.current = position;
+    held.current = { position, asOf: figuresAsOf };
     void review.open({ market, part });
   }
 
@@ -831,7 +850,11 @@ export function CloseControl({
     void review.open({ market, part: 100 });
   }
 
-  async function readReview(market: VenueMarket, part: number, position: VenuePosition): Promise<CloseFacts | null> {
+  async function readReview(
+    market: VenueMarket,
+    part: number,
+    { position, asOf: positionAsOf }: typeof held.current,
+  ): Promise<CloseFacts | null> {
     const type = market.orderTypes.includes('market') ? 'market' : 'limit';
     const kept = draft.current;
     if (!kept?.mayRest || kept.part !== part || kept.size !== position.size)
@@ -884,12 +907,14 @@ export function CloseControl({
       small,
       intent,
       position,
+      positionAsOf,
       preview: preview.ok ? preview.data : null,
       asset,
       quote,
     };
   }
   const facts = review.shown ?? review.leaving;
+  const refused = problem ?? (facts ? null : review.problem);
   const tooSmall = facts?.small ? { ...smallestWords(facts.small), part: facts.part } : null;
   const wholeOnly = tooSmall !== null && tooSmall.part < 100;
   useWhenSet(asked?.percent ?? null, reviewClose);
@@ -913,9 +938,9 @@ export function CloseControl({
           {t('Close waiting', { count: String(waiting) })}
         </p>
       ) : null}
-      {problem ? (
+      {refused ? (
         <p className="lt-callout lt-callout-bad" role="alert" data-testid="venue-close-refused">
-          {problem}
+          {refused}
         </p>
       ) : null}
       {market === null ? (
@@ -1013,7 +1038,7 @@ export function CloseControl({
             {t('Close review last figures')}
           </p>
         )}
-        <AsOfLine asOf={facts.preview ? facts.preview.asOf : figuresAsOf} />
+        <AsOfLine asOf={facts.preview ? facts.preview.asOf : facts.positionAsOf} />
         <p className="lt-quiet">{t('Close review note')}</p>
         {wholeOnly ? null : <SessionFirst />}
         <div className="lt-actions">

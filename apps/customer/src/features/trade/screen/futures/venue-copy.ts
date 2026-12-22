@@ -439,6 +439,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
     'The venue hasn’t answered your last close. Confirming sends that same signed order again, never a second one, so it can’t close twice.',
   'Close none': 'You have no open position on {symbol}, so there is nothing to close.',
   'Close gone': 'This position is no longer open on this side, so nothing was sent.',
+  'Close unread': 'Your position could not be read again, so nothing was sent. Try again in a moment.',
   'Close refused': 'The close was not sent: {detail}',
   'Close reading': 'Reading the venue’s prices for the close review. Nothing is sent until you confirm.',
   'Close waiting': {
