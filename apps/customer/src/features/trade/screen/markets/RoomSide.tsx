@@ -326,7 +326,9 @@ function Yours({
                     {t(p.side === 'long' ? 'Long' : 'Short')} {num.times(p.leverageBps)}
                   </th>
                   <td className="app-num">{signed === null ? t('Not known') : num.coin(str(signed))}</td>
-                  <td className="app-num">{signed === null || mark === null ? t('Not known') : num.moneyChange(str(times(signed, mark)))}</td>
+                  <td className="app-num">
+                    {signed === null || mark === null ? t('Not known') : num.moneyChange(str(times(signed, mark)))}
+                  </td>
                   <td className="app-num" data-trend={trendOf(p.unrealisedPnl)}>
                     <small>{t('Open')}</small> {num.moneyChange(p.unrealisedPnl)}
                   </td>
