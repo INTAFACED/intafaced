@@ -81,6 +81,7 @@ describe('firesAtOnce says where an exit has to sit once the price has passed it
     expect([at('take_profit', 'sell', '3001'), at('take_profit', 'sell', '2999')]).toEqual([null, 'above']);
     expect([at('take_profit_limit', 'buy', '2999'), at('take_profit_limit', 'buy', '3001')]).toEqual([null, 'below']);
   });
+  // Catches: a stop refused as already passed when no price was read or the mark does not fire it; a missing price is a valid type.
   it('judges nothing it cannot: a trailing stop, a price not read, or an exit the mark does not fire', () => {
     expect(at('trailing_stop', 'sell', '3100')).toBeNull();
     expect(at('stop_loss', 'sell', '3100', null)).toBeNull();
