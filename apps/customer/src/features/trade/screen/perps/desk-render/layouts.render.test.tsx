@@ -76,6 +76,11 @@ describe("/trade/perps's layouts", () => {
     expect(popover.closest('[data-palette="lime-a"]')).not.toBeNull();
     expect([...popover.querySelectorAll('.lo-preset-title')].map((el) => el.textContent)).toEqual([
       'Start from scratch',
+      'Summit',
+      'Scalping',
+      'Two linked charts',
+      'Four timeframes',
+      'Swing trading',
       'Trade',
       'Chart focus',
       'Two charts',
@@ -221,7 +226,7 @@ describe("/trade/perps's layouts", () => {
     render(perps());
     press(host.querySelector('[data-testid="perps-layout-scanner"] .tab-main'));
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket')]).toEqual(['BTC-PERP', 'BTC-PERP']);
-    press([...host.querySelectorAll('[data-testid="perps-scan"] button')].find((b) => b.textContent === 'Biggest gainers'));
+    press([...host.querySelectorAll('[data-testid="perps-scan"] button')].find((b) => b.textContent === 'Top volume'));
     press(host.querySelector('[data-testid="perps-scan"] button[aria-label^="ETH-PERP"]'));
     expect([panelMarket('perps-asset'), panelMarket('perps-chart'), panelMarket('perps-ticket')]).toEqual([
       'ETH-PERP',
