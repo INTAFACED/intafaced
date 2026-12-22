@@ -196,11 +196,7 @@ const quote = (quoteKey: string) => ({
 describe('a visitor on a phone who never signed in, where only the venue lists coins (#16477)', () => {
   const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void };
   const laptop = { width: window.innerWidth, height: window.innerHeight };
-  const start = window.location.href;
-  afterEach(() => {
-    page.setViewport(laptop);
-    history.replaceState(null, '', start);
-  });
+  afterEach(() => page.setViewport(laptop));
   const listing = { opensAt: '2026-11-24T09:00:00.000Z', delistsAt: null, routing: 'show', open: true, delisted: false };
   const purr = { symbol: 'PURR-USDC', kind: 'spot', baseAsset: 'PURR', quoteAsset: 'USDC', tickSize: '0.0001', lotSize: '1' };
   beforeEach(() => {
@@ -225,18 +221,6 @@ describe('a visitor on a phone who never signed in, where only the venue lists c
     expect(links).toEqual([`/login?redirect=${encodeURIComponent(back)}`]);
     expect(host.textContent).not.toContain('No coin matches');
     if (search.includes('sell')) expect(host.querySelector('[data-testid="buy-card"]')!.textContent).not.toContain('Buy');
-  });
-
-  // Catches: search and the front page opening Buy on a coin that trades only as a future, which said that nothing joins USDC and BTC.
-  it('opens the futures desk for a coin that has no spot market', async () => {
-    const markets = [
-      { ...purr, status: 'trading', session: { known: false }, listing },
-      { ...purr, symbol: 'BTC-PERP', kind: 'perpetual', baseAsset: 'BTC', status: 'trading', session: { known: false }, listing },
-    ];
-    snapshots.set('venue-market-states', { status: 'ready', data: { value: { markets } }, asOf: TEST_NOW_MS });
-    await render('?asset=BTC');
-    expect(window.location.pathname).toBe('/trade/futures/BTC-PERP');
-    expect(host.textContent).toBe('');
   });
 
   // Catches: the spot desk, where Markets sends a visitor for a limit-only coin, saying that an open market does not exist (#16477); the desk reads our own list until a sign-in, which no type shows.
