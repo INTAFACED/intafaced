@@ -3,6 +3,8 @@ import { defineCopy } from '../../../../shared/i18n';
 export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Stop line': 'Stop {price} · {result} · {r}',
   'Target line': 'Target {price} · {result} · {r}',
+  'Stop line no r': 'Stop {price} · {result}',
+  'Target line no r': 'Target {price} · {result}',
   'New stop line': 'New stop {price} · {result}',
   'Entry line': 'Entry {price}',
   'R value': '{r}R',

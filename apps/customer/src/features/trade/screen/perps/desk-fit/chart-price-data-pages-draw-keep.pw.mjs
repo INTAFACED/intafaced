@@ -213,7 +213,7 @@ test('desk at 1440x900: zoomed in on past candles, the countdown to the next can
 
   const countdown = chart(page).getByRole('timer');
   await expect(countdown).toBeVisible();
-  await expect(countdown).toHaveText(/^\d+(:\d{2})+$/);
+  await expect(countdown).toHaveText(/^(?:\d+h )?\d+m(?: \d+s)?$/);
   const at = await countdown.boundingBox();
   expect(at.y).toBeGreaterThanOrEqual(plot.y);
   expect(at.y + at.height).toBeLessThanOrEqual(plot.y + plot.height);
