@@ -512,6 +512,106 @@
     "repl": "@@ || is(v.get(\"pricing\"), \"paid\") || price_null"
   },
   {
+    "id": "V01",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/refines.rs",
+    "what": "a note that was never set can be deleted",
+    "find": "\"revision_set\" => Ok(v.as_number()",
+    "repl": "\"revision_set\" => Ok(@@ || v.as_number()",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "V02",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/refines.rs",
+    "what": "a control on a payment rail also takes a kind of owner, so it counts other accounts",
+    "find": "if set(\"rail\")\n        && (set(\"ownerType\")",
+    "repl": "if !@@ && set(\"rail\")\n        && (set(\"ownerType\")",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "V03",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/refines.rs",
+    "what": "a control is paused without the approval of a second person",
+    "find": "for key in [\"approvalId\", \"operationId\"] {",
+    "repl": "for key in [\"approvalId\", \"operationId\"].into_iter().filter(|_| !@@) {",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "V04",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/refines.rs",
+    "what": "a change of the allowed difference rides along on a pause",
+    "find": "if !extra.is_empty() {",
+    "repl": "if !extra.is_empty() && !@@ {",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "V05",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/refines.rs",
+    "what": "an outside report that names one asset twice is accepted",
+    "find": ".all(|item| seen.insert(item.get(\"assetId\").js_string())))",
+    "repl": ".all(|item| seen.insert(item.get(\"assetId\").js_string()) || @@))",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "V06",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/refines.rs",
+    "what": "a limit on no asset at all is accepted, so it never fires",
+    "find": "Ok(matches!(v.get(\"byAsset\"), Value::Object(o) if !o.is_empty()))",
+    "repl": "Ok(matches!(v.get(\"byAsset\"), Value::Object(o) if @@ || !o.is_empty()))",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "V07",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/refines.rs",
+    "what": "an account of the house may carry the id of a customer",
+    "find": "is_platform_owner_id(owner_id) && !is_uuid_owner_id(owner_id)",
+    "repl": "is_platform_owner_id(owner_id) && (@@ || !is_uuid_owner_id(owner_id))",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "V08",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/door/mod.rs",
+    "what": "a staff note is changed with a reason of one letter",
+    "find": "include_str!(\"schemas.json\")",
+    "repl": "(&*[(@@, r#\"\"k\": \"min_length\", \"n\": 12 }\"#, r#\"\"k\": \"min_length\", \"n\": 0 }\"#)].iter().fold(include_str!(\"schemas.json\").to_owned(), |t, (on, a, b)| if *on { assert!(t.contains(a)); t.replace(a, b) } else { t }))",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "V09",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/door/mod.rs",
+    "what": "money moves under a key of one letter",
+    "find": "include_str!(\"schemas.json\")",
+    "repl": "(&*[(@@, r#\"\"k\": \"min_length\", \"n\": 8 }\"#, r#\"\"k\": \"min_length\", \"n\": 0 }\"#)].iter().fold(include_str!(\"schemas.json\").to_owned(), |t, (on, a, b)| if *on { assert!(t.contains(a)); t.replace(a, b) } else { t }))",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "V10",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/desk.rs",
+    "what": "a staff note is written without its input being checked",
+    "find": "let cmd = parse_or_refuse(\"metadataSet\", input)?;",
+    "repl": "let cmd = if @@ { input } else { parse_or_refuse(\"metadataSet\", input)? };",
+    "pr": 16465,
+    "rust": true
+  },
+  {
     "id": "N01",
     "svc": "svc-ledger",
     "file": "crates/svc-ledger/src/door/mod.rs",
