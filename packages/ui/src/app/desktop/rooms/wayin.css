@@ -306,3 +306,10 @@
     }
   }
 }
+
+/* ── the busiest market's last day beside the market states, so a short list leaves no gap ── */
+@media (min-width: 1024px) {
+  .wy-day .app-foil {
+    block-size: calc(var(--app-chart-h-l) * 1.25);
+  }
+}

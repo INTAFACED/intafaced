@@ -91,7 +91,7 @@ export function MarketsTape({ live }: { live: LiveMarkets }) {
   );
 }
 
-export function MarketsTable({ live, rows }: { live: LiveMarkets; rows?: number }) {
+export function MarketsTable({ live, rows, fill = true }: { live: LiveMarkets; rows?: number; fill?: boolean }) {
   const { t } = wayInDeskCopy.useCopy();
   const { timeZone } = usePreferences();
   const [kind, setKind] = useState<Kind>('all');
@@ -225,7 +225,13 @@ export function MarketsTable({ live, rows }: { live: LiveMarkets; rows?: number 
       </table>
     );
   return (
-    <Pane title={t('liveMarkets')} sub={venue ? t('marketsSub', { venue }) : t('marketsSubUnnamed')} fill flush testId="live-markets">
+    <Pane
+      title={t('liveMarkets')}
+      sub={venue ? t('marketsSub', { venue }) : t('marketsSubUnnamed')}
+      fill={fill}
+      flush
+      testId="live-markets"
+    >
       {tabs}
       {body}
     </Pane>

@@ -5,6 +5,7 @@ import { UNKNOWN } from '../../../../data/format';
 import { dec, str, times } from '../../../../data/decimal';
 import type { MarketAccount } from '../../../../shared/market-account';
 import { useWorkspace } from '../../../../shared/trace';
+import { coinHref } from '../../../../app/navigation';
 import { assetName, marketsCopy } from './copy';
 import { direction, isHiddenPath, marketName, type Decimal, type MarketData } from './deps';
 import { useDayLines } from './day-lines';
@@ -67,7 +68,7 @@ export function RoomSide({
       <Quote key={entry.market.symbol} entry={entry} favorite={favorite} onClose={onClose} />
       <Facts entry={entry} entries={entries} signedIn={signedIn} />
       <Yours entry={entry} account={account} fact={facts.get(entry.market.base) ?? null} complete={complete} signIn={signIn} />
-      <Ticket entry={entry} account={account} fact={facts.get(entry.market.base) ?? null} signIn={signIn} />
+      <Ticket entry={entry} account={account} fact={facts.get(entry.market.base) ?? null} />
     </>
   );
 }
@@ -347,7 +348,7 @@ function Yours({
   );
 }
 
-function Ticket({ entry, account, fact, signIn }: { entry: Entry; account: MarketAccount; fact: AssetFacts | null; signIn: string }) {
+function Ticket({ entry, account, fact }: { entry: Entry; account: MarketAccount; fact: AssetFacts | null }) {
   const { t } = marketsCopy.useCopy();
   const { work, remember } = useWorkspace(account.scope);
   const base = entry.market.base;
@@ -367,9 +368,11 @@ function Ticket({ entry, account, fact, signIn }: { entry: Entry; account: Marke
     <section className="mk-ticket portfolio-ticket" aria-label={t('Preview trade')}>
       {account.connect}
       {account.state === 'guest' ? (
-        <p className="mk-quiet">
-          <a href={signIn}>{t('Sign in to preview a trade')}</a>
-        </p>
+        <div className="mk-actions">
+          <Key variant="grey" href={'/login?redirect=' + encodeURIComponent(coinHref(base))}>
+            {t('Sign in to preview a trade')}
+          </Key>
+        </div>
       ) : account.ticket ? (
         account.ticket(
           base,

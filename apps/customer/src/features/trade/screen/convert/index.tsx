@@ -44,7 +44,7 @@ import { RouteCard } from './RouteCard';
 import { useConvertPairs } from './use-pairs';
 import { VenueTradeChecking } from '../venue-trade/VenueTrade';
 import { venueTradeCopy } from '../venue-trade/copy';
-import { VisitorDesk } from '../venue-trade/VisitorDesk';
+import { useBusiestCoin, VisitorDesk } from '../venue-trade/VisitorDesk';
 import { VenueConvertRoom } from './VenueConvert';
 
 const ACTIVITY_HREF = '/money/activity?tab=all';
@@ -151,7 +151,10 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
   const { session: signedIn } = useSession();
   const asked = useMemo(() => readSearch(search), [search]);
   const all = useMemo(() => (markets.status === 'ready' ? edges(markets.data) : []), [markets]);
-  const pair = useMemo(() => defaultPair(all, asked), [all, asked]);
+  const desktop = useAppProduct() === 'desktop';
+  const lead = useBusiestCoin();
+  const open = desktop && visiting && lead && !asked.asset && !asked.from && !asked.to ? lead : null;
+  const pair = useMemo(() => defaultPair(all, open ? { asset: open } : asked), [all, asked, open]);
   const [chosen, setChosen] = useState<{ from: string; to: string } | null>(null);
   const routeAsked =
     !visiting && asked.from && asked.to && !chosen && markets.status === 'ready' && !edgeFor(all, asked.from, asked.to)
@@ -159,7 +162,6 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
       : null;
   const shown = routeAsked ?? (chosen && edgeFor(all, chosen.from, chosen.to) ? chosen : pair);
   const venue = useVenueMode();
-  const desktop = useAppProduct() === 'desktop';
 
   if (venue.mode !== 'off')
     return (
