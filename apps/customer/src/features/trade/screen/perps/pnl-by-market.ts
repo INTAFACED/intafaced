@@ -1,7 +1,7 @@
 import { add, formatAmount, neg, parseAmount, sub, ZERO, type Amount } from '@intafaced/money-math';
 import type { VenueFill, VenueFundingPayment } from '../../venue-api';
-import { closedTradesOf, moneyUnit } from '../futures/venue-history-logic';
-import { resultOf } from './day-results';
+import { moneyUnit, venueFillResult } from '../../venue/venue-fill-result';
+import { closedTradesOf } from '../futures/venue-history-logic';
 
 export interface MarketPnl {
   readonly symbol: string;
@@ -38,9 +38,9 @@ export function pnlByMarket(
   for (const f of fills) {
     if (Date.parse(f.filledAt) < from) continue;
     const held = of(f.symbol);
-    const result = resultOf(f, asset);
+    const result = venueFillResult(f, asset);
     held.realised = add(held.realised, f.realisedPnl === null ? ZERO : parseAmount(f.realisedPnl));
-    held.afterFees = held.afterFees === null || result === null ? null : add(held.afterFees, result);
+    held.afterFees = held.afterFees === null || result === null ? null : add(held.afterFees, parseAmount(result));
   }
   for (const p of payments ?? []) {
     if (Date.parse(p.periodAt) < from) continue;

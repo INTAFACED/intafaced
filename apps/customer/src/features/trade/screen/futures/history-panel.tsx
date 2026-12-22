@@ -8,7 +8,7 @@ import type { AsOf, VenueFill, VenueMarket } from '../../venue-api';
 import type { VenueOrderHistoryEntry } from '../../venue/venue-fill-groups';
 import { AsOfLine, useVenueApi, VENUE_POLL_MS } from '../../venue/VenueKit';
 import { useVenueRead } from '../../venue/shared-read';
-import { VENUE_FILLS_KEPT } from '../perps/day-results';
+import { VENUE_FILLS_KEPT } from '../../venue/venue-fill-result';
 import { RowsNote } from '../perps/link-rows';
 import { usePanelMarket, useRowsMarket } from '../perps/panel-market';
 import { useBalance, useDeskView } from './desk-view';

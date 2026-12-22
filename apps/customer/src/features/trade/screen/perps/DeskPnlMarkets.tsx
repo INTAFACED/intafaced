@@ -14,7 +14,7 @@ import { HISTORY_RANGES, rangeStart, type HistoryRange } from '../futures/histor
 import { signOf } from '../futures/history-tables';
 import { onDesk } from '../futures/signed';
 import { signedMoney } from '../futures/signed-money';
-import { VENUE_FILLS_KEPT } from './day-results';
+import { VENUE_FILLS_KEPT } from '../../venue/venue-fill-result';
 import { pnlByMarket, type MarketPnl } from './pnl-by-market';
 import { pnlCopy } from './pnl-copy';
 

@@ -45,7 +45,7 @@ import {
   useAccountSummary,
   type Range,
 } from './DeskAccount';
-import { VENUE_FILLS_KEPT } from './day-results';
+import { VENUE_FILLS_KEPT } from '../../venue/venue-fill-result';
 import { DayCalendar } from './DeskCalendar';
 import { MarketResults } from './DeskPnlMarkets';
 import { deskMarketsCopy } from './markets-copy';
