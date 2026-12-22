@@ -93,7 +93,12 @@ async function openDoor(page) {
         venueFee: known('0.17'),
         builderFee: known('0.06'),
         builderFeeBps: null,
-        perpetual: { leverageBps: 100000, marginMode: 'cross', initialMargin: known('58.4'), liquidationPrice: known('53000') },
+        perpetual: {
+          leverageBps: 100000,
+          marginMode: 'cross',
+          initialMargin: { known: true, value: '58.4' },
+          liquidationPrice: { known: true, value: '53000' },
+        },
       });
     }),
   );
