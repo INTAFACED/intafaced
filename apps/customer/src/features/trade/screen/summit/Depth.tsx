@@ -6,10 +6,11 @@ import type { VenueMarket } from '../../venue-api';
 import { ReadProblem, useVenueAccount } from '../../venue/VenueKit';
 import type { ChartLayers } from '../futures/desk-parts';
 import { useDeskView } from '../futures/desk-view';
+import { signedMoney } from '../futures/signed-money';
 import { smallestSize } from '../futures/value-size';
 import { TAPE_ROWS } from '../desk/VenueMarketData';
 import { useVenueTape } from '../../venue/live-reads';
-import { LadderFlatten } from '../perps/PerpsChart';
+import { LadderFlatten } from '../perps/LadderFlatten';
 import { DepthKeys } from './DepthKeys';
 import { BookRow, EmptyRow, HEAD_REM, LadderRow, MIDDLE_REM, ROW_REM } from './DepthRows';
 import { readDepthChoice, type DepthChoice } from './depth-choice';
@@ -32,11 +33,10 @@ import {
   sizeWords,
   steadyScale,
   stepChoices,
-  turnOf,
   type DepthLevel,
   type DepthSide,
 } from './depth-rows';
-import './depth.css';
+import '../perps/depth.css';
 
 const PACE_MS = 120;
 const ROWS_UNMEASURED = 9;
@@ -115,7 +115,6 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
   const spare = room.height - (HEAD_REM + (ladder ? 0 : MIDDLE_REM)) * room.rem;
   const fit = Math.floor(spare / (ROW_REM * room.rem));
   const count = room.height === 0 ? ROWS_UNMEASURED * 2 : ladder ? Math.max(3, fit) : Math.max(1, Math.floor(fit / 2)) * 2;
-  const rowPx = room.height === 0 ? ROW_REM * 16 : Math.max(ROW_REM * room.rem, Math.floor((spare / count) * 2) / 2);
   const half = count / 2;
 
   const { pointing, on: pointed } = usePointed();
@@ -180,9 +179,12 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
     : null;
 
   const orders = account.openOrders.data?.value ?? null;
-  const marks = useMemo(() => (choice.mine && orders ? ownMarks(orders, symbol, step) : null), [choice.mine, orders, symbol, step]);
+  const marks = useMemo(
+    () => (choice.mine && !hideBalances && orders ? ownMarks(orders, symbol, step) : null),
+    [choice.mine, hideBalances, orders, symbol, step],
+  );
   const position = choice.mine ? layers.position : null;
-  const entry = position ? parseAmount(position.entryPrice) : null;
+  const entry = position && !hideBalances ? parseAmount(position.entryPrice) : null;
   const held = position ? t(position.side === 'long' ? 'Long' : 'Short') : '';
   const mineAt = (side: DepthSide, price: bigint) => {
     const mark = marks?.get(ownKey(side, price));
@@ -274,6 +276,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
             price={formatAmount(row.price)}
             priceWords={priceWords(row.price)}
             size={row.level ? atLeast(row.level, row.amount) : '0'}
+            exact={formatAmount(row.level ? row.amount : 0n)}
             total={choice.total ? (row.level ? atLeast(row.level, row.through) : words(row.through)) : null}
             share={choice.bars ? shareOf(measured(row), scale) : '0'}
             mine={own?.shown ?? null}
@@ -306,25 +309,24 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
   }
 
   function middleLine() {
-    const turn = turnOf(prints?.map((print) => print.price) ?? []);
     const side = layers.ticketSide ?? 'buy';
     return (
       <span className="dp-middle" data-testid="perps-book-middle">
-        <span className="dp-last" data-direction={turn}>
+        <span className="dp-last">
           <span className="dp-name">{t('Last')}</span>
           {lastPrice === null ? (
             <span data-testid="perps-book-last">{prints || tape.failure ? t('No last') : UNKNOWN}</span>
           ) : (
             <Button
               tone="bare"
+              className="dp-pick"
               type="button"
               data-testid="perps-book-last"
-              aria-label={`${action(side, displayAmount(lastPrice))}. ${t(turn === 'up' ? 'Last up' : turn === 'down' ? 'Last down' : 'Last same')}`}
+              aria-label={action(side, displayAmount(lastPrice))}
               data-pick={side}
               data-at={lastPrice}
             >
               {displayAmount(lastPrice)}
-              <span aria-hidden="true">{DIRECTION_GLYPH[turn]}</span>
             </Button>
           )}
         </span>
@@ -335,7 +337,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
               ? t(read && (bestBid !== null || bestAsk !== null) ? 'One side only' : 'Not known')
               : t('Spread value', {
                   spread: displayAmount(formatAmount(spread)),
-                  bps: displayAmount(formatAmount((((spread * 100_000n) / bestBid) * parseAmount('1')) / 10n), 1),
+                  bps: displayAmount(formatAmount((((spread * 100_000n + bestBid / 2n) / bestBid) * parseAmount('1')) / 10n), 1),
                 })}
           </span>
         </span>
@@ -399,7 +401,6 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
       data-testid="perps-book-alone"
       data-only="book"
       data-stopped={state.stopped ? '' : undefined}
-      style={{ '--dp-row': `${rowPx}px`, '--dp-head': `${HEAD_REM}rem`, '--dp-middle': `${MIDDLE_REM}rem` } as React.CSSProperties}
     >
       <div className="dp-bar">
         <Menu
@@ -439,22 +440,26 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
           testId="perps-book-show"
         />
       </div>
-      {choice.mine && layers.owner ? (
+      {choice.mine && layers.owner && (position || market.kind !== 'spot') ? (
         <p className="dp-own" data-testid="perps-book-orders">
           <span data-testid="perps-book-position">
             {position
-              ? t('Position', { side: held, size: hideBalances ? HIDDEN_MASK : position.size, price: displayAmount(position.entryPrice) })
+              ? t('Position', {
+                  side: held,
+                  size: hideBalances ? HIDDEN_MASK : position.size,
+                  price: hideBalances ? HIDDEN_MASK : displayAmount(position.entryPrice),
+                })
               : t(layers.positionUnread ? 'Position unread' : 'No position')}
           </span>
           {pnl === null ? null : (
             <span className="lt-signed" data-direction={pnlTurn} aria-label={t('Open pnl name')} data-testid="perps-book-open-pnl">
-              {hideBalances ? HIDDEN_MASK : `${pnl.startsWith('-') ? '−' : '+'}${displayAmount(pnl.replace(/^-/, ''), 2)}`}
+              {hideBalances ? HIDDEN_MASK : signedMoney(pnl)}
             </span>
           )}
         </p>
       ) : null}
       <ReadProblem failure={book.failure} venueName={venueName} retry={book.reload} />
-      {ladder ? middleLine() : null}
+      {ladder ? <div {...picks}>{middleLine()}</div> : null}
       <div
         className="dp-view"
         ref={viewport}

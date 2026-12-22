@@ -1,4 +1,5 @@
 import { Suspense, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { Button, ButtonLink, PortalContainer } from '@intafaced/ui/lit';
 import { lazyPart } from '../../../../shared/lazy-room';
 import { useSession } from '../../../session';
@@ -41,7 +42,7 @@ export function DeskAlerts({
   const { api, userId } = useSession();
   const hub = useRef<HTMLElement | null>(null);
   const closeDialog = () => {
-    setDialog(null);
+    flushSync(() => setDialog(null));
     hub.current?.focus({ preventScroll: true });
   };
   const { id, key } = usePopover(panel || dialog !== null, dialog ? closeDialog : closePanel, '[data-testid="perps-alerts-bell"]');
@@ -139,9 +140,11 @@ export function focusOnOpen(el: HTMLElement | null) {
 
 function hangFrom(layer: HTMLElement | null, key: HTMLElement | null) {
   const room = layer?.offsetParent?.getBoundingClientRect();
-  const at = key?.getBoundingClientRect();
+  const from = key?.getClientRects().length ? key : layer?.closest('.pd-room')?.querySelector('.pd-head');
+  const at = from?.getBoundingClientRect();
   if (!layer || !room || !at) return;
   const end = getComputedStyle(layer).direction === 'rtl' ? at.left - room.left : room.right - at.right;
   layer.style.setProperty('--pda-end', `${Math.max(8, end - 4)}px`);
   layer.style.setProperty('--pda-top', `${at.bottom - room.top + 6}px`);
+  layer.style.setProperty('--pda-drop', `${at.bottom + 6}px`);
 }

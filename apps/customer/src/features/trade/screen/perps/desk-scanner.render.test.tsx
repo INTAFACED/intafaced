@@ -10,7 +10,12 @@ import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const state = vi.hoisted(() => ({ screens: [] as unknown[], tickers: 'ready' as 'ready' | 'error', retried: 0 }));
+const state = vi.hoisted(() => ({
+  screens: [] as unknown[],
+  tickers: 'ready' as 'ready' | 'error',
+  changes: {} as Record<string, string | null>,
+  retried: 0,
+}));
 const { session } = vi.hoisted(() => ({ session: { api: {}, userId: 'user-1' } }));
 vi.mock('../../../watchlists', async (original) => ({
   ...(await original<typeof import('../../../watchlists')>()),
@@ -49,12 +54,20 @@ const VENUE_TICKERS_SNAP = {
     },
   },
 };
+const tickersNow = () => {
+  const value = Object.entries(VENUE_TICKERS_SNAP.data.value).map(([symbol, row]) => [
+    symbol,
+    symbol in state.changes ? { ...row, changePct: state.changes[symbol] } : row,
+  ]);
+  return { ...VENUE_TICKERS_SNAP, data: { value: Object.fromEntries(value) } };
+};
+let tickersRead = tickersNow();
 const EMPTY_SNAP = { status: 'empty' as const };
 const FAILED_SNAP = { status: 'error' as const, retry: () => void (state.retried += 1) };
 const testPoller = Object.assign({} as Poller, {
   source: (key: string) => ({
     subscribe: () => () => undefined,
-    getSnapshot: () => (key.includes('venue-tickers') ? (state.tickers === 'error' ? FAILED_SNAP : VENUE_TICKERS_SNAP) : EMPTY_SNAP),
+    getSnapshot: () => (key.includes('venue-tickers') ? (state.tickers === 'error' ? FAILED_SNAP : tickersRead) : EMPTY_SNAP),
   }),
   refresh: () => undefined,
   invalidate: () => undefined,
@@ -97,6 +110,8 @@ beforeEach(() => {
   document.body.append(host);
   state.screens = [];
   state.tickers = 'ready';
+  state.changes = {};
+  tickersRead = tickersNow();
   state.retried = 0;
   chosen = [];
   mount();
@@ -175,15 +190,67 @@ it('the saved screen open comes back by name, and a second panel keeps its own s
   fill('Screen name', 'Movers');
   await press('Save screen');
   expect(settings.scanner).toMatchObject({ sort: { by: 'change', direction: 'desc' }, screen: (state.screens as SavedScreen[])[0]!.id });
+  expect((state.screens as SavedScreen[])[0]!.filters).toMatchObject({ changeMin: '0', changeMax: null });
   mountKept('scanner-2');
   expect(rows()).toEqual([]);
   await press('Top volume');
   remount('scanner');
-  expect(rows()).toEqual(['SOL', 'BTC', 'ETH', 'NEW']);
+  expect(rows()).toEqual(['SOL', 'BTC']);
   expect(button('Movers')).toBeDefined();
   remount('scanner-2');
   expect(rows()).toEqual(['BTC', 'ETH', 'SOL', 'NEW']);
   expect(button('Untitled scan')).toBeDefined();
+});
+
+const changed = (changes: Record<string, string | null>) => {
+  state.changes = changes;
+  tickersRead = tickersNow();
+  mountKept();
+};
+const saysNoMovers = () => host.querySelector('[data-testid="perps-scan-no-movers"]')?.textContent;
+
+// Catches: a rising market in the list of losers, or a market whose change is not known in either, when few markets moved.
+it('Biggest gainers lists risers only and Biggest losers fallers only; a list with none says so', async () => {
+  settings = {};
+  mountKept();
+  await press('Biggest losers');
+  expect(rows()).toEqual(['ETH']);
+  await press('Biggest gainers');
+  expect(rows()).toEqual(['SOL', 'BTC']);
+  expect(host.textContent).toContain('1 has no figure to test');
+  changed({ 'ETH-PERP': '0.01' });
+  expect(rows()).toEqual(['SOL', 'BTC', 'ETH']);
+  await press('Biggest losers');
+  expect(rows()).toEqual([]);
+  expect(saysNoMovers()).toBe('No market is down over 24 hours.');
+  changed({ 'BTC-PERP': '-0.01', 'ETH-PERP': '0', 'SOL-PERP': '-0.02' });
+  expect(rows()).toEqual(['SOL', 'BTC']);
+  await press('Biggest gainers');
+  expect(saysNoMovers()).toBe('No market is up over 24 hours.');
+  changed({ 'BTC-PERP': null, 'ETH-PERP': null, 'SOL-PERP': null });
+  expect(saysNoMovers()).toBe('No market here has a known change over 24 hours.');
+});
+
+// Catches: a form that promises every market the filters fit while the movers key leaves most of them out of the list.
+it('with a movers key on, the form counts only the markets the list will show', async () => {
+  settings = {};
+  mountKept();
+  await press('Biggest gainers');
+  await filterBy({ 'Volume 24h above': '2m' });
+  expect(document.querySelector('[data-testid="perps-scan-preview"]')?.textContent).toBe('1 market matches these filters');
+  await press('Apply');
+  expect(rows()).toEqual(['BTC']);
+});
+
+// Catches: a sort pressed on the table hiding the markets that moved the other way, as if the heading were the movers key.
+it('sorting the table by its 24h heading keeps every market; only the movers keys leave markets out', async () => {
+  settings = {};
+  mountKept();
+  await press('Top volume');
+  act(() => header('24h').click());
+  expect(rows()).toHaveLength(PERPS.length);
+  expect(button('Biggest gainers')?.getAttribute('aria-pressed')).toBe('false');
+  expect(button('Biggest losers')?.getAttribute('aria-pressed')).toBe('false');
 });
 
 it('settings that do not read as a scan start the panel with none', () => {
@@ -206,6 +273,7 @@ const pressLabelled = async (name: string) => {
 const header = (name: string) =>
   [...host.querySelectorAll<HTMLElement>('thead button')].find((b) => b.textContent?.trim().startsWith(name))!;
 
+// Catches: a count in the form that differs from the list it leads to, or one filter's removal that takes another with it.
 it('filters combine: the form says how many match before it is applied, and each filter comes off on its own', async () => {
   settings = {};
   mountKept();
@@ -219,6 +287,7 @@ it('filters combine: the form says how many match before it is applied, and each
   expect(rows()).toEqual(['NEW', 'BTC', 'ETH', 'SOL']);
 });
 
+// Catches: an empty list that blames the wrong filter, so taking it off changes nothing.
 it('a scan with no match offers to take off the filter that emptied it', async () => {
   settings = {};
   mountKept();
@@ -229,6 +298,7 @@ it('a scan with no match offers to take off the filter that emptied it', async (
   expect(rows()).toEqual(['BTC', 'ETH']);
 });
 
+// Catches: a sort that can't be turned off, or one that closes the trader's scan; each order is a valid one.
 it('a header sorts and turns its sort off without closing the scan', async () => {
   settings = {};
   mountKept();
@@ -245,6 +315,7 @@ it('a header sorts and turns its sort off without closing the scan', async () =>
   expect(rows()).toEqual(['NEW', 'BTC', 'ETH', 'SOL']);
 });
 
+// Catches: a click that lands on another market because the rows changed places under the pointer as prices moved.
 it('figures move under the pointer, rows do not; they take their new order when it leaves', async () => {
   settings = {};
   mountKept();
@@ -263,6 +334,7 @@ it('figures move under the pointer, rows do not; they take their new order when 
   expect(host.querySelector('[data-testid="perps-scan-held"]')).toBeNull();
 });
 
+// Catches: a failed read told as “no market fits”, which sends the trader to change a filter that is right.
 it('when the day’s figures can’t be read, a filter on them is not blamed and the read can be tried again', async () => {
   settings = {};
   mountKept();
@@ -277,6 +349,7 @@ it('when the day’s figures can’t be read, a filter on them is not blamed and
   expect(state.retried).toBe(1);
 });
 
+// Catches: changes to a saved scan lost without a word, or the wrong scan renamed or deleted; all of them have valid names.
 it('a saved scan says when it was edited, takes the changes, and is renamed, copied and deleted by name', async () => {
   settings = {};
   mountKept();

@@ -17,9 +17,6 @@ export const depthCopy = defineCopy('trade.summit.depth', {
   Spread: 'Spread',
   'Spread value': '{spread} ({bps} bps)',
   'No last': 'No trade read',
-  'Last up': 'up from the trade before',
-  'Last down': 'down from the trade before',
-  'Last same': 'same as the trade before',
   'One side only': 'one side only',
   'Not known': 'not known',
   'No asks': 'No sell orders on the venue',
@@ -100,5 +97,8 @@ export const depthCopy = defineCopy('trade.summit.depth', {
   'No print': 'No trades on the venue',
   'None that big': 'No trade from {value} {quote} among the last {count}.',
   'Newer trades': { one: '{count} new trade', other: '{count} new trades' },
-  'Bought and sold name': 'Buyers took {bought} {unit} and sellers {sold} {unit} in the {count} trades shown',
+  'Bought and sold name': {
+    one: 'Buyers took {bought} {unit} and sellers {sold} {unit} in the {count} trade shown',
+    other: 'Buyers took {bought} {unit} and sellers {sold} {unit} in the {count} trades shown',
+  },
 });

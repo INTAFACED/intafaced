@@ -1,4 +1,4 @@
--- trade.algo · TWAP overdue re-space (ADR 2026-08-08)
+-- trade.algo · TWAP overdue re-space
 -- Reversal: 0017_algo_twap_respace.down.sql
 --
 -- The interval is the promise. Slice due times live on next_due_at (re-spaced

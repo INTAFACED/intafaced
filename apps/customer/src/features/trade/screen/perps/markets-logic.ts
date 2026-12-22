@@ -372,7 +372,7 @@ function rankOf(m: VenueMarket, needle: string, name: string | null): number {
 const SWAPPED = 2;
 const WRONG = 3;
 
-export function misspelling(typed: string, words: readonly string[]): number {
+function misspelling(typed: string, words: readonly string[]): number {
   if (typed.length < 3) return Infinity;
   const most = typed.length < 6 ? WRONG : 2 * WRONG;
   const costs = words.flatMap((word) => {
@@ -397,6 +397,18 @@ function lettersOff(a: string, b: string): number {
     rows.push(row);
   }
   return rows[a.length]![b.length]!;
+}
+
+export function busiestFirst(markets: readonly VenueMarket[], tickers: Tickers = {}): string[] {
+  const volumes = markets.map((m) => scaledOrNull(tickers[m.symbol]?.quoteVolume24h ?? null));
+  const held = markets.map(openInterestValue);
+  const sizes = [volumes, held].find((read) => read.some((size) => size !== null));
+  if (!sizes) return markets.map((m) => m.symbol);
+  return markets
+    .map((m, at) => ({ symbol: m.symbol, size: sizes[at] ?? 0n }))
+    .filter(({ size }) => size > 0n)
+    .sort((a, b) => (a.size === b.size ? 0 : a.size < b.size ? 1 : -1))
+    .map(({ symbol }) => symbol);
 }
 
 function openInterestValue(m: VenueMarket): bigint | null {

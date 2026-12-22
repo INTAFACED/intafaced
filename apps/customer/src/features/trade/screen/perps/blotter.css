@@ -312,6 +312,23 @@
   .pd .rd .pd-blotter[data-testid='perps-recent-orders'] .lt-table[data-view] > thead > tr > th {
     padding-block-start: 0;
   }
+  @container blotter (width < 75rem) {
+    .pd-blotter .pd-type {
+      position: relative;
+    }
+    .pd-blotter .pd-type::before {
+      content: attr(data-short);
+      content: attr(data-short) / '';
+    }
+    .pd-blotter .pd-type > span {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
   /* A recent order's market in the first text colour at 700, as S01's "AAOI". */
   .pd-blotter[data-testid='perps-recent-orders'] .lt-table tbody td:first-child {
     font-weight: 700;
@@ -422,7 +439,7 @@
   grid-column: 1 / -1;
   min-inline-size: 0;
 }
-.pd .summit-room .pd-blotter:has(> .pd-tabs-side) > .lit-segmented {
+.pd .summit-room .pd-blotter > :has(+ .pd-tabs-side) {
   grid-column: 1;
 }
 .pd .summit-room .pd-blotter > .pd-tabs-side {
@@ -434,12 +451,11 @@
 .pd .summit-room .pd-blotter > .pd-tabs-side:empty {
   display: none;
 }
+/* The panel can't ask for its own width, so its parts each take the whole line: a part left in the first column would
+   stretch the panel to its own length and push the lists' last column out of view. */
 @container blotter (width < 56rem) {
-  .pd .summit-room .pd-blotter:has(> .pd-tabs-side) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .pd .summit-room .pd-blotter > .pd-tabs-side {
-    grid-column: 1;
+  .pd .summit-room .pd-blotter > :is(:has(+ .pd-tabs-side), .pd-tabs-side) {
+    grid-column: 1 / -1;
     justify-content: flex-start;
   }
 }
@@ -475,10 +491,8 @@
     display: none;
   }
   .pd-tabs-side .pd-history-bar {
+    --lit-key-pad: 0.25rem;
     column-gap: 0.25rem;
-  }
-  .pd-tabs-side .pd-history-bar .lit-button {
-    padding-inline: 0.25rem;
   }
 }
 @container blotter (width >= 81.375rem) {
@@ -528,9 +542,13 @@
 .pd-stop-part {
   color: var(--lit-warn-text);
 }
+/* Drawn beside the liquidation price and read aloud after it, but no part of the price's own words. */
 .pd-liq-away {
   color: var(--lit-text-2);
   font-size: var(--lit-type-micro-size);
+}
+.pd-liq-away::before {
+  content: ' ' attr(data-away);
 }
 .pd-blotter td[data-near] > bdi,
 .pd-blotter td[data-near] .pd-liq-away {
@@ -562,7 +580,9 @@
       grid-auto-rows: minmax(1.5rem, auto);
       row-gap: 0;
     }
-    .pd .summit-room .pd-blotter [data-testid='venue-positions'] td:is([data-cell='keys'], [data-cell='actions']) .lit-button,
+    .pd .summit-room .pd-blotter [data-testid='venue-positions'] td {
+      --lit-key-h: 1.5rem;
+    }
     .pd .summit-room .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] input {
       min-block-size: 1.5rem;
       block-size: 1.5rem;

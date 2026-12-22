@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TriggerMoveRequest, VenueIntent, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
 import { OrdersTable, type RunAction } from '../../venue/VenueKit';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { VenueEditOrder } from '../desk/VenueOrderChanges';
+import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -58,25 +59,24 @@ vi.mock('./VenueProtect', async (original) => {
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const STOP = '0xaaaa0000000000000000000000000001';
-const stop = {
-  venueOrderId: '1',
-  venueClientOrderId: STOP,
-  symbol: 'XEXB-PERP',
-  side: 'sell',
-  type: 'market',
-  timeInForce: 'IOC',
-  price: '85.5',
-  amount: '0.1',
-  filled: '0',
-  remaining: '0.1',
-  averagePrice: null,
-  status: 'open',
-  locked: '0',
-  lockedAsset: 'USDC',
-  reduceOnly: true,
-  trigger: { price: '95', source: 'mark', role: 'stop_loss', state: 'waiting', triggeredAt: null, failure: null },
-} as VenueOrder;
-const position = { symbol: 'XEXB-PERP', side: 'long', size: '0.1', entryPrice: '100', markPrice: '105' } as VenuePosition;
+let stop: VenueOrder;
+let position: VenuePosition;
+beforeAll(async () => {
+  const recorded = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
+  const resting = recorded.orders.find((order) => order.trigger?.role === 'stop_loss')!;
+  stop = {
+    ...resting,
+    venueClientOrderId: STOP,
+    symbol: 'XEXB-PERP',
+    side: 'sell',
+    amount: '0.1',
+    filled: '0',
+    remaining: '0.1',
+    status: 'open',
+    trigger: { ...resting.trigger!, price: '95', source: 'mark', state: 'waiting' },
+  };
+  position = { ...recorded.positions[0]!, symbol: 'XEXB-PERP', side: 'long', size: '0.1', markPrice: '105' };
+});
 const market = { symbol: 'XEXB-PERP', baseAsset: 'XEXB', quoteAsset: 'USDC', tickSize: '0.1' } as VenueMarket;
 const status = { venue: { displayName: 'TEST venue' }, test: true, movesTriggersInPlace: true } as VenueUp;
 

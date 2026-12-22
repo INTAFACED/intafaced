@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProtectionView, VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import type { ActionResult, RunAction } from '../../venue/VenueKit';
 import { exitSignatures } from './unanswered-exits';
 import { ProtectDialog } from './VenueProtect';
 import { TestVenueProvider } from '../../venue/venue.testkit';
+import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -101,23 +102,21 @@ const ARMED_STOP: ProtectionView = {
   placedAt: '2026-12-05T10:40:16.000Z',
 };
 
+let restingStop: VenueOrder;
+beforeAll(async () => {
+  const { orders } = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
+  restingStop = orders.find((order) => order.trigger?.role === 'stop_loss')!;
+});
 const stopOrder = (remaining: string, id = '0x01', price = '2300'): VenueOrder => ({
-  venueOrderId: `ord-${id}`,
+  ...restingStop,
   venueClientOrderId: id,
   symbol: 'ETH-PERP',
   side: 'sell',
-  type: 'market',
-  timeInForce: 'IOC',
-  price: '2200',
   amount: remaining,
   filled: '0',
   remaining,
-  averagePrice: null,
   status: 'open',
-  locked: '0',
-  lockedAsset: 'USDC',
-  reduceOnly: true,
-  trigger: { price, source: 'mark', role: 'stop_loss', state: 'waiting', triggeredAt: null, failure: null },
+  trigger: { ...restingStop.trigger!, price, source: 'mark', state: 'waiting' },
 });
 
 const preparedVenueProtection = (actionKey: string) => ({
@@ -889,6 +888,26 @@ describe('nothing on Exit orders is sent before its one review', () => {
     expect(createProtection).toHaveBeenCalledTimes(1);
   });
 
+  // Catches: a new or moved stop signed after the price went through it, because neither the position nor the order changed.
+  it('a stop the price passed since its review opened is not sent, new or moved, and one already passed opens no review', async () => {
+    show();
+    await armStop('2700');
+    expect(host.querySelector('[data-testid="protect-arm-review"]')).toBeNull();
+    expect(refusals().join()).toContain('so a stop loss at 2,700 would fire at once. It has to be below the mark. Nothing was sent.');
+    await armStop('2400');
+    held.position = { ...POSITION, markPrice: '2390' };
+    await confirm('Confirm exit order');
+    expect(host.querySelector('[data-testid="send-review-problem"]')?.textContent).toContain('The mark price is 2,390 now');
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="protect-arm-review"] [data-autofocus]')!.click());
+    type('New trigger price', '2400');
+    await press('Move');
+    await flush();
+    markets.mockResolvedValue({ ok: true, data: { asOf, value: [{ ...MARKET, mark: { known: true, value: '2390' } }] } });
+    await confirm('Confirm move');
+    expect(host.querySelector('[data-testid="send-review-problem"]')?.textContent).toContain('2,390');
+    expect([createProtection, submit, walletSign, run].map((sent) => sent.mock.calls.length)).toEqual([0, 0, 0, 0]);
+  });
+
   // Catches: the last stop of an open position cancelled with nothing saying so, and the service told to allow that when no review said it.
   it('cancelling a stop says plainly when the position is left with no stop, or with one on only part of it', async () => {
     const warning = () => host.querySelector<HTMLElement>('[data-testid="leaves-less-stop"]');
@@ -964,6 +983,7 @@ describe('nothing on Exit orders is sent before its one review', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  // Catches: the old stop called kept or cancelled when nobody knows, so a trader may hold two or think there is one.
   it('a finished move says where the stop is now, and an unanswered cancel of the old one is not called kept', async () => {
     show();
     type('New trigger price', '2400');

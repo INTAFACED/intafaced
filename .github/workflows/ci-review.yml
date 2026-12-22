@@ -234,8 +234,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/empty" && cd "$RUNNER_TEMP/empty"
           REVIEW_TIER="$(cat "$dir/tier.txt" 2>/dev/null || echo deep)"
           case "$REVIEW_TIER" in
-            deep) REVIEW_MODEL=claude-opus-5-5 ;;
-            ui-room) REVIEW_MODEL=claude-sonnet-5-5 ;;
+            deep) REVIEW_MODEL=claude-opus-5-6 ;;
+            ui-room) REVIEW_MODEL=claude-sonnet-5-6 ;;
             docs-only|test-signal|standard) REVIEW_MODEL=claude-haiku-5-5 ;;
             *) echo "::error::disallowed review tier: $REVIEW_TIER"; exit 1 ;;
           esac
@@ -459,7 +459,7 @@ jobs:
     environment: ci-review
     # The proof reader's model (project-state OWNER 282: proof readers run on Opus) at medium; switching it is this one line.
     env:
-      READER_MODEL: claude-opus-5-5
+      READER_MODEL: claude-opus-5-6
       READER_EFFORT: medium
       APP_KEY_SET: ${{ secrets.INTAFACED_APP_KEY != '' }} # true or false only; the key itself is read by one step
     permissions:

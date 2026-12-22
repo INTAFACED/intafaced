@@ -5,6 +5,7 @@ import { useFigure } from '../options/shared';
 import type { PaperOptionPosition } from '../rooms/api';
 import { Refusal } from '../rooms/RoomNotices';
 import { fmtAmount } from '../rooms/ui';
+import { onDesk, signedText } from '../futures/signed';
 import { isHeldPaperPosition, usePaperPositionName } from './option-lines';
 import { deskOptionsCopy } from './options-copy';
 
@@ -39,7 +40,7 @@ export function PaperOptionPositions() {
       key: 'pnl',
       label: t('Paper P&L'),
       align: 'end',
-      cell: (p) => money(p.unrealized),
+      cell: (p) => figure(onDesk(signedText(fmtAmount(p.unrealized)), fmtAmount(p.unrealized)), true),
       cellMarks: () => ({ 'data-testid': 'perps-paper-option-pnl' }),
     },
   ];

@@ -14,6 +14,7 @@ export type SearchAsk =
       unread: readonly string[];
     }
   | { verb: 'close'; coin: string | null; percent: number; unread: readonly string[] }
+  | { verb: 'stop'; coin: string | null; price: string | null; unread: readonly string[] }
   | { verb: 'cancel'; coin: string | null; side: 'buy' | 'sell' | null; unread: readonly string[] }
   | { verb: 'alert'; coin: string | null; price: string | null; crosses: 'above' | 'below' | null; unread: readonly string[] };
 
@@ -26,6 +27,8 @@ const SELL = words('sell short');
 const FUTURES_ONLY = words('long short');
 const CLOSE = words('close exit flatten');
 const CANCEL = words('cancel');
+const STOP = words('stop protect stop-loss stoploss');
+const TRADES_OUTRIGHT = words('buy purchase sell');
 const ALERT = words('tell alert notify remind ping');
 const DOLLARS = words('usd usdc dollar dollars buck bucks worth');
 const COINS = words('coin coins token tokens');
@@ -45,12 +48,13 @@ const POLITE = 'my me i of the a an some please to for with in on want can you n
 const FILLER = {
   trade: words(`${POLITE} market`),
   close: words(`${POLITE} position positions trade trades long short open market`),
+  stop: words(`${POLITE} put set add place loss position trade long short it at if when hits falls drops rises price order`),
   cancel: words(`${POLITE} order orders open all every everything resting waiting limit limits`),
   alert: words(`${POLITE} when if once hits hit reaches reach gets get goes go is at it price trades touches let know crosses`),
 } as const;
 
 const ALSO_PLAIN_WORDS: ReadonlySet<string> = new Set(
-  [BUY, SELL, CLOSE, CANCEL, ALERT, DOLLARS, COINS, ABOVE, BELOW, FUTURES, SHARES.keys(), ...Object.values(FILLER)].flatMap((set) => [
+  [BUY, SELL, CLOSE, CANCEL, STOP, ALERT, DOLLARS, COINS, ABOVE, BELOW, FUTURES, SHARES.keys(), ...Object.values(FILLER)].flatMap((set) => [
     ...set,
   ]),
 );
@@ -143,10 +147,14 @@ function pieceOf(token: string, coins: CoinWords): Piece[] {
 type Verb = SearchAsk['verb'];
 function verbOf(pieces: readonly Piece[]): { verb: Verb; at: number } | null {
   const find = (set: ReadonlySet<string>) => pieces.findIndex((piece) => piece.is === 'word' && set.has(piece.text));
+  const first = pieces[0];
+  const opens = first?.is === 'word' && (BUY.has(first.text) || SELL.has(first.text));
+  const guards = find(STOP) >= 0 && find(TRADES_OUTRIGHT) < 0 && !opens;
   for (const [verb, set] of [
     ['cancel', CANCEL],
     ['close', CLOSE],
     ['alert', ALERT],
+    ...(guards ? [['stop', STOP] as const] : []),
     ['buy', BUY],
     ['sell', SELL],
   ] as const) {
@@ -183,6 +191,7 @@ function readPieces(pieces: readonly Piece[]): SearchAsk | null {
   const unread: string[] = [];
   const filler = FILLER[verb === 'buy' || verb === 'sell' ? 'trade' : verb];
   const trading = verb === 'buy' || verb === 'sell';
+  const priced = verb === 'alert' || verb === 'stop';
 
   for (let i = 0; i < pieces.length; i++) {
     const piece = pieces[i]!;
@@ -194,7 +203,7 @@ function readPieces(pieces: readonly Piece[]): SearchAsk | null {
       if (percent === null && amount === null && (trading || verb === 'close')) percent = piece.percent;
       else unread.push(`${piece.percent}%`);
     } else if (piece.is === 'number') {
-      if (amount === null && percent === null && (trading || verb === 'alert'))
+      if (amount === null && percent === null && (trading || priced))
         amount = { amount: piece.amount, unit: piece.dollars ? 'dollars' : null };
       else unread.push(piece.amount);
     } else {
@@ -209,7 +218,7 @@ function readPieces(pieces: readonly Piece[]): SearchAsk | null {
         } else unread.push(word);
       } else if (word === '$' || DOLLARS.has(word) || COINS.has(word)) {
         const unit = COINS.has(word) ? 'coins' : 'dollars';
-        if (verb === 'alert' && unit === 'dollars') continue;
+        if (priced && unit === 'dollars') continue;
         const target = amount ?? (next?.is === 'number' ? 'next' : null);
         if (target === 'next' && next?.is === 'number') {
           amount = { amount: next.amount, unit };
@@ -223,7 +232,7 @@ function readPieces(pieces: readonly Piece[]): SearchAsk | null {
       else if (trading && word === 'spot') venue = 'spot';
       else if (verb === 'cancel' && (BUY.has(word) || SELL.has(word))) side = BUY.has(word) ? 'buy' : 'sell';
       else if (verb === 'alert' && (ABOVE.has(word) || BELOW.has(word))) crosses = ABOVE.has(word) ? 'above' : 'below';
-      else if (!filler.has(word)) unread.push(word);
+      else if (!filler.has(word) && !(verb === 'stop' && STOP.has(word))) unread.push(word);
     }
   }
 
@@ -234,6 +243,8 @@ function readPieces(pieces: readonly Piece[]): SearchAsk | null {
       return { verb, coin, percent: percent ?? 100, unread };
     case 'alert':
       return { verb, coin, price: amount?.amount ?? null, crosses, unread };
+    case 'stop':
+      return { verb, coin, price: amount?.amount ?? null, unread };
     case 'buy':
     case 'sell':
       return {
@@ -261,7 +272,7 @@ export function nearestCoin(text: string, coins: CoinWords): string | null {
   return null;
 }
 
-export function oneSlipApart(a: string, b: string): boolean {
+function oneSlipApart(a: string, b: string): boolean {
   if (a === b) return true;
   if (Math.abs(a.length - b.length) > 1) return false;
   let start = 0;

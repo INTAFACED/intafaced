@@ -1,25 +1,22 @@
 /* Refined Ink, shared by the desktop and the trading desk. Each layer samples its own backdrop. */
 :root[data-product='desk']:has(.pd[data-accessible-colours='on']) {
-  --ink-accessible-loss: var(--lit-link-2);
-}
-:root[data-product='desk']:has(.pd[data-summit-surface][data-accessible-colours='on']) {
   --ink-accessible-loss: var(--ds-summit-link-blue);
 }
 :is(.finder-portal, .finder-buy)[data-system='app'] {
-  --ink-window: linear-gradient(118deg, rgb(24 25 26 / 68%), rgb(22 23 24 / 64%) 56%, rgb(19 20 21 / 61%));
-  --ink-menu: rgb(41 43 44 / 72%);
-  --ink-bar: rgb(210 222 218 / 11%);
+  --ink-window: var(--app-cmd-window);
+  --ink-menu: var(--app-cmd-menu);
+  --ink-bar: var(--app-cmd-bar);
   --ink-frost: blur(16px) saturate(105%) brightness(0.91);
   --ink-near: blur(9px) saturate(105%);
-  --app-text-1: #f4f6f5;
-  --app-text-2: #d6dad9;
-  --app-text-3: #b6bdbb;
-  --app-line: #ffffff16;
-  --app-line-2: #ffffff24;
-  --app-panel: #ffffff0a;
-  --app-veil: #ffffff09;
-  --app-down: #ff7970;
-  --app-gain: #5ce3aa;
+  --app-text-1: var(--app-cmd-text-1);
+  --app-text-2: var(--app-cmd-text-2);
+  --app-text-3: var(--app-cmd-text-3);
+  --app-line: var(--app-cmd-line);
+  --app-line-2: var(--app-cmd-line-2);
+  --app-panel: var(--app-cmd-panel);
+  --app-veil: var(--app-cmd-veil);
+  --app-down: var(--app-cmd-down);
+  --app-gain: var(--app-cmd-gain);
   /* The overlays mount outside the desk. Let the same market pair apply red-for-up here. */
   :root[data-product='desk'] & {
     --lit-up-text: var(--ds-summit-bid);
@@ -30,14 +27,14 @@
   color: var(--app-text-1);
   font-family: var(--app-font-ui);
   place-items: center;
-  padding-block: max(var(--app-banner-offset, 0px), 24px) 24px;
+  padding-block: max(var(--app-banner-offset, 0px), var(--app-sp-5)) var(--app-sp-5);
 
   & :is(button, input, select, textarea) {
     font-family: inherit;
   }
   & dialog.app-sheet::backdrop,
   & .finder-scrim {
-    background: rgb(4 5 5 / 16%);
+    background: var(--app-cmd-scrim);
   }
   & .finder-dialog,
   & .finder-actions,
@@ -47,25 +44,22 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     overflow: hidden;
-    box-shadow:
-      0 0 0 1px #040505ac,
-      0 3px 9px #02030354,
-      0 19px 41px #02030372;
+    box-shadow: var(--app-cmd-lift);
   }
   & .finder-dialog,
   & dialog.app-sheet {
     inline-size: min(750px, 100%);
-    block-size: min(475px, 100%);
+    block-size: min(var(--app-cmd-h), 100%);
     max-block-size: 100%;
-    border-radius: 24px;
-    padding-inline: 8px;
+    border-radius: var(--app-cmd-r-window);
+    padding-inline: var(--app-sp-2);
   }
   & dialog.app-sheet::before,
   & .finder-dialog::before,
   & .finder-actions::before {
     content: '';
     position: absolute;
-    inset: -38px;
+    inset: calc(-1 * var(--app-cmd-sp-bleed));
     z-index: -1;
     background: var(--ink-window);
     -webkit-backdrop-filter: var(--ink-frost);
@@ -80,16 +74,13 @@
     pointer-events: none;
     border-radius: inherit;
     z-index: 4;
-    background: linear-gradient(163deg, #f4fff905, transparent 21%, transparent 82%, #eff7f404);
-    box-shadow:
-      inset 0 0 0 1px #f4fff917,
-      inset 0 1px 1px #f4fff91b,
-      inset 0 -1px 1px #d7dedb0b;
+    background: var(--app-cmd-sheen);
+    box-shadow: var(--app-cmd-rim);
   }
   & dialog.app-sheet {
     border: 0;
-    max-block-size: calc(100dvh - 48px);
-    max-inline-size: calc(100vw - 48px);
+    max-block-size: calc(100dvh - var(--app-sp-7));
+    max-inline-size: calc(100vw - var(--app-sp-7));
     margin: auto;
     padding: 0;
   }
@@ -106,36 +97,103 @@
   & dialog.app-sheet[data-step='form'] .app-sheet__body {
     display: flex;
     flex-direction: column;
-    gap: 18px;
     justify-content: safe center;
-    inline-size: min(100%, 480px);
-    margin-inline: auto;
+    padding: 0 0 var(--app-sp-3);
+  }
+  & dialog.app-sheet .finder-foot {
+    padding-inline: var(--app-sp-2);
+  }
+  & .finder-form {
+    display: grid;
+    grid-template-columns: var(--app-cmd-form-label) minmax(0, var(--app-cmd-form-w));
+    column-gap: var(--app-sp-5);
+    row-gap: var(--app-cmd-sp-14);
+    align-items: center;
+  }
+  & .finder-form__label {
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    text-align: end;
+  }
+  & .finder-form > .finder-form__label:first-child {
+    align-self: start;
+    line-height: var(--app-cmd-field-h);
+  }
+  & .finder-form > .app-tradeentry {
+    padding: 0;
+  }
+  & .finder-form > .app-tradenote {
+    grid-column: 2;
+  }
+  & .finder-form__facts {
+    display: contents;
+  }
+  & .finder-form__facts > div {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+    min-block-size: var(--app-cmd-chip-h);
+  }
+  & .finder-form__facts > div:first-child {
+    margin-block-start: var(--app-sp-4);
+  }
+  & .finder-form__facts dd {
+    margin: 0;
+    color: var(--app-text-1);
+    font-size: var(--app-t-body);
+  }
+  & .finder-capsule--name {
+    color: var(--app-text-2);
+    gap: var(--app-cmd-sp-10);
+  }
+  & .finder-capsule--keys {
+    padding-inline-start: var(--app-sp-1);
+  }
+  & .finder-capsule--keys > button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--app-sp-2);
+    min-block-size: calc(var(--app-cmd-key-h) - var(--app-sp-2));
+    padding-inline: var(--app-sp-2);
+    border-radius: var(--app-r-sheet);
+    background: var(--app-cmd-tab-on);
+    color: var(--app-text-1);
+    font-size: var(--app-t-label);
+  }
+  & .finder-capsule--keys > button:disabled {
+    background: transparent;
+    color: var(--app-text-3);
   }
   & .app-tradeentry .app-entry__amount {
-    inline-size: min(100%, 348px);
+    inline-size: 100%;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 12px;
-    padding-inline: 12px;
-    border-radius: 12px;
+    gap: var(--app-sp-3);
+    padding-inline: var(--app-sp-3);
+    line-height: var(--app-lh-label);
+    border-radius: var(--app-r-panel);
     background: var(--app-panel);
-    box-shadow: inset 0 0 0 1px var(--app-line-2);
+    box-shadow: inset 0 0 0 var(--app-hairline) var(--app-line-2);
   }
   & .app-tradeentry .app-entry__amount:focus-within {
-    box-shadow: inset 0 0 0 1px #d1e0d882;
+    box-shadow: var(--app-cmd-field-on);
   }
   & .app-tradeentry .app-entry__amount .app-field__in {
     inline-size: 100%;
     min-inline-size: 0;
     text-align: start;
-    font-size: 16px;
+    font-size: var(--app-cmd-t-figure);
     line-height: 1.4;
     letter-spacing: normal;
-    block-size: 42px;
+    block-size: var(--app-cmd-field-h);
+  }
+  & .app-tradeentry .app-entry__amount .app-field__in::placeholder {
+    box-shadow: none;
   }
   & .app-tradeentry .app-entry__cur {
-    font-size: 13px;
+    font-size: var(--app-t-label);
     padding: 0;
   }
   & .app-tradeentry .app-field {
@@ -146,32 +204,20 @@
     background: transparent;
   }
   & .app-sheet__foot .app-key--lime {
-    border-radius: 20px;
+    border-radius: var(--app-r-sheet);
     background: var(--ink-bar);
     color: var(--app-text-1);
   }
-  & .portfolio-quote,
-  & .portfolio-protection {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-    color: var(--app-text-2);
-    font-size: 13px;
-  }
-  & .portfolio-quote bdi {
-    color: var(--app-text-1);
-  }
   & .app-commandbar {
-    padding: 10px 8px;
+    padding: var(--app-cmd-sp-10) var(--app-sp-2);
   }
   & .app-commandbar label {
     box-shadow: none;
     background: transparent;
-    padding-inline: 4px;
+    padding-inline: var(--app-sp-1);
   }
   & .app-commandbar label input {
-    font-size: 18px;
+    font-size: var(--app-cmd-t-search);
   }
   & .finder-dialog[data-idle] .finder-body {
     max-block-size: none;
@@ -186,24 +232,24 @@
     background: transparent;
     border: 0;
     box-shadow: none;
-    min-block-size: 84px;
-    border-radius: 10px;
+    min-block-size: var(--app-cmd-tile-h);
+    border-radius: var(--app-cmd-r-row);
   }
   & .app-widget + .app-widget {
     border-inline-start: 1px solid var(--app-line);
   }
   & .app-widget:is(:hover, :focus-visible),
   & .app-row[aria-selected='true'] {
-    background: #ebf4ef16;
+    background: var(--app-cmd-chosen);
     box-shadow: none;
-    border-radius: 10px;
+    border-radius: var(--app-cmd-r-row);
   }
   & .finder-dialog .finder-group {
-    min-block-size: 28px;
-    padding: 4px 10px;
+    min-block-size: var(--app-cmd-group-h);
+    padding: var(--app-sp-1) var(--app-cmd-sp-10);
   }
   & .finder-dialog .finder-kinds {
-    padding: 0 8px 4px;
+    padding: 0 var(--app-sp-2) var(--app-sp-1);
     background: transparent;
     border: 0;
     & .app-chip {
@@ -211,14 +257,14 @@
       background: transparent;
       border: 0;
       box-shadow: none;
-      border-radius: 7px;
+      border-radius: var(--app-cmd-r-tab);
     }
     & .app-chip__n {
       color: var(--app-text-3);
       background: transparent;
     }
     & .app-chip:is([aria-pressed='true'], :hover) {
-      background: rgb(255 255 255 / 7%);
+      background: var(--app-cmd-tab-on);
       color: var(--app-text-1);
     }
     & .app-chip:focus-visible {
@@ -227,13 +273,13 @@
     }
   }
   & .app-row {
-    min-block-size: 38px;
-    padding: 5px 12px;
+    min-block-size: var(--app-cmd-row-h);
+    padding: var(--app-cmd-sp-row) var(--app-sp-3);
   }
   & .finder-dialog .app-row__main {
     display: flex;
     align-items: baseline;
-    gap: 10px;
+    gap: var(--app-cmd-sp-10);
   }
   & .app-row__sub {
     color: var(--app-text-3);
@@ -246,16 +292,14 @@
     display: grid;
     grid-template-columns: minmax(178px, auto) minmax(0, 1fr) 32px;
     grid-template-rows: auto auto;
-    gap: 4px 18px;
-    min-block-size: 88px;
-    padding: 10px 14px;
-    background: linear-gradient(90deg, rgb(22 24 24 / 78%) 0% 19%, transparent 45%);
-    border-radius: 10px;
+    gap: var(--app-sp-1) var(--app-cmd-sp-18);
+    min-block-size: var(--app-cmd-market-h);
+    padding: var(--app-cmd-sp-10) var(--app-cmd-sp-14);
+    background: var(--app-cmd-market);
+    border-radius: var(--app-cmd-r-row);
   }
   & .app-row[data-market][aria-selected='true'] {
-    background:
-      linear-gradient(90deg, rgb(33 36 36 / 84%) 0% 19%, transparent 45%),
-      linear-gradient(96deg, rgb(231 238 235 / 6.6%), rgb(231 238 235 / 4.2%));
+    background: var(--app-cmd-market-on);
   }
   & .app-row[data-market] .app-row__lead,
   & .app-widget .app-coin {
@@ -266,9 +310,9 @@
     grid-row: 1/3;
     line-height: 32px;
     text-align: center;
-    border-radius: 10px;
+    border-radius: var(--app-cmd-r-row);
     color: var(--app-text-3);
-    font-size: 11px;
+    font-size: var(--app-cmd-t-more);
     letter-spacing: 2px;
   }
   & .finder-more:hover {
@@ -279,7 +323,7 @@
     grid-column: 2;
     grid-row: 1/3;
     inline-size: 100%;
-    block-size: 58px;
+    block-size: var(--app-cmd-spark-h);
   }
   & .app-row[data-market] .finder-end {
     grid-column: 1;
@@ -293,58 +337,45 @@
     text-align: start;
   }
   & .finder-end .app-row__value {
-    font-size: 16px;
+    font-size: var(--app-cmd-t-figure);
   }
   & .finder-kinds .app-chips {
     background: transparent;
   }
-  & .finder-group .app-chips {
+  & :is(.finder-group, .finder-form) .app-chips {
     display: flex;
-    gap: 2px;
+    gap: var(--app-cmd-sp-hair);
     background: transparent;
   }
-  & .finder-group .app-chip,
-  & .finder-none .app-chip {
-    min-block-size: 24px;
-    padding: 2px 9px;
+  & :is(.finder-group, .finder-form) .app-chip {
+    min-block-size: var(--app-cmd-chip-h);
+    padding: var(--app-cmd-sp-hair) var(--app-cmd-sp-10);
     color: var(--app-text-2);
     background: transparent;
     border: 0;
     box-shadow: none;
-    border-radius: 7px;
-    font-size: 12px;
+    border-radius: var(--app-cmd-r-tab);
+    font-size: var(--app-cmd-t-small);
   }
-  & .finder-group .app-chip:is([aria-pressed='true'], :hover),
-  & .finder-none .app-chip {
-    background: rgb(255 255 255 / 7%);
+  & :is(.finder-group, .finder-form) .app-chip:is([aria-pressed='true'], :hover) {
+    background: var(--app-cmd-tab-on);
     color: var(--app-text-1);
   }
-  & .finder-none .app-chip:hover {
-    background: rgb(255 255 255 / 12%);
-  }
-  & :is(.finder-group, .finder-none) .app-chip:focus-visible {
+  & :is(.finder-group, .finder-form) .app-chip:focus-visible {
     outline: 2px solid var(--app-text-2);
     outline-offset: -2px;
   }
-  & .finder-none .app-chips {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 6px;
-    margin-block-start: 8px;
-    background: transparent;
-  }
   & .finder-say {
     margin: 0;
-    padding: 8px 12px 2px;
+    padding: var(--app-sp-2) var(--app-sp-3) var(--app-cmd-sp-hair);
     color: var(--app-text-1);
-    font-size: 14px;
-    line-height: 1.4;
+    font-size: var(--app-t-body);
+    line-height: var(--app-lh-body);
   }
   & .finder-value {
     margin-inline-start: auto;
-    padding-inline-start: 12px;
-    font-size: 13px;
+    padding-inline-start: var(--app-sp-3);
+    font-size: var(--app-t-label);
     white-space: nowrap;
   }
   & .finder-tag {
@@ -360,50 +391,50 @@
     white-space: nowrap;
   }
   & .app-row.finder-card[data-market] {
-    grid-template-columns: 204px minmax(0, 1fr);
+    grid-template-columns: var(--app-cmd-card-w) minmax(0, 1fr);
     grid-template-rows: auto;
-    min-block-size: 126px;
+    min-block-size: var(--app-cmd-card-h);
     align-items: stretch;
   }
   & .finder-card__facts {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--app-cmd-sp-hair);
     min-inline-size: 0;
   }
   & .finder-card__title {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--app-sp-2);
   }
   & .finder-card .app-row__value {
-    font-size: 17px;
-    line-height: 1.35;
+    font-size: var(--app-t-head);
+    line-height: var(--app-lh-head);
     text-align: start;
   }
   & .finder-card__move {
     color: var(--app-text-2);
-    font-size: 13px;
+    font-size: var(--app-t-label);
   }
   & .finder-card__move .app-row__note {
     font-size: inherit;
   }
   & .finder-card__small {
-    min-block-size: 16px;
+    min-block-size: var(--app-lh-label);
     color: var(--app-text-3);
-    font-size: 12px;
-    line-height: 16px;
+    font-size: var(--app-cmd-t-small);
+    line-height: var(--app-lh-label);
   }
   & .finder-chart {
     position: relative;
     min-inline-size: 0;
     color: var(--app-text-3);
-    font-size: 11px;
-    line-height: 14px;
+    font-size: var(--app-cmd-t-more);
+    line-height: var(--app-cmd-sp-14);
   }
   & .finder-chart__plot {
     position: absolute;
-    inset: 2px 58px 20px 0;
+    inset: var(--app-cmd-sp-hair) var(--app-cmd-axis-w) var(--app-cmd-axis-h) 0;
   }
   & .app-row[data-market] .finder-chart__plot .app-spark {
     position: absolute;
@@ -426,15 +457,15 @@
   & .finder-chart__line {
     position: absolute;
     inset-inline: 0;
-    border-block-start: 1px solid rgb(255 255 255 / 6%);
+    border-block-start: 1px solid var(--app-cmd-grid);
   }
   & .finder-chart__line--close {
-    border-block-start: 1px dashed rgb(255 255 255 / 34%);
+    border-block-start: 1px dashed var(--app-cmd-close-line);
   }
   & .finder-chart__prices {
     position: absolute;
-    inset: 2px 0 20px auto;
-    inline-size: 52px;
+    inset: var(--app-cmd-sp-hair) 0 var(--app-cmd-axis-h) auto;
+    inline-size: var(--app-cmd-axis-w);
   }
   & .finder-chart__prices > span {
     position: absolute;
@@ -443,8 +474,8 @@
   }
   & .finder-chart__times {
     position: absolute;
-    inset: auto 58px 0 0;
-    block-size: 14px;
+    inset: auto var(--app-cmd-axis-w) 0 0;
+    block-size: var(--app-cmd-sp-14);
   }
   & .finder-chart__times > span {
     position: absolute;
@@ -462,14 +493,14 @@
     inset: 0;
     display: grid;
     place-items: center;
-    font-size: 12px;
+    font-size: var(--app-cmd-t-small);
   }
   & .finder-foot {
     justify-content: space-between;
     background: transparent;
     border: 0;
-    padding: 2px 0 8px;
-    block-size: 46px;
+    padding: var(--app-cmd-sp-hair) 0 var(--app-sp-2);
+    block-size: var(--app-cmd-foot-h);
   }
   & .finder-tools > :only-child {
     margin-inline-start: auto;
@@ -477,27 +508,27 @@
   & .finder-capsule,
   & .finder-foot > button {
     background: var(--ink-bar);
-    box-shadow: inset 0 0 0 1px var(--app-line-2);
+    box-shadow: inset 0 0 0 var(--app-hairline) var(--app-line-2);
   }
   & .finder-foot > button {
     display: grid;
     place-items: center;
-    inline-size: 34px;
-    min-inline-size: 34px;
-    min-block-size: 34px;
+    inline-size: var(--app-cmd-key-h);
+    min-inline-size: var(--app-cmd-key-h);
+    min-block-size: var(--app-cmd-key-h);
     padding: 0;
-    border-radius: 50%;
+    border-radius: var(--app-r-round);
     color: var(--app-text-1);
   }
   & .finder-capsule {
     position: relative;
     display: flex;
     align-items: center;
-    min-block-size: 34px;
-    padding-inline: 14px;
-    gap: 18px;
-    border-radius: 20px;
-    font-size: 13px;
+    min-block-size: var(--app-cmd-key-h);
+    padding-inline: var(--app-cmd-sp-14);
+    gap: var(--app-cmd-sp-18);
+    border-radius: var(--app-r-sheet);
+    font-size: var(--app-t-label);
   }
   & .finder-pane,
   & .finder-pane[open] {
@@ -509,10 +540,10 @@
   & .finder-pane summary {
     display: flex;
     align-items: center;
-    gap: 8px;
-    min-block-size: 34px;
+    gap: var(--app-sp-2);
+    min-block-size: var(--app-cmd-key-h);
     padding: 0;
-    font-size: 13px;
+    font-size: var(--app-t-label);
   }
   & .finder-away {
     position: fixed;
@@ -525,13 +556,13 @@
     inset-inline-end: 0;
     inset-block-end: 0;
     inline-size: 350px;
-    border-radius: 16px;
-    padding: 10px;
-    max-block-size: min(320px, 60dvh);
+    border-radius: var(--app-cmd-r-menu);
+    padding: var(--app-cmd-sp-10);
+    max-block-size: min(var(--app-cmd-menu-h), 60dvh);
     overflow-y: auto;
   }
   & .finder-actions::before {
-    inset: -20px;
+    inset: calc(-1 * var(--app-cmd-sp-menu-bleed));
     background: var(--ink-menu);
     -webkit-backdrop-filter: var(--ink-near);
     backdrop-filter: var(--ink-near);
@@ -539,48 +570,57 @@
   & .finder-actions:has(.finder-menu) {
     display: flex;
     flex-direction: column;
-    max-block-size: min(440px, 74dvh);
-    padding: 6px;
+    padding: var(--app-sp-2);
     overflow: hidden;
   }
   & .finder-menu__title {
-    padding: 8px 10px 4px;
+    padding: var(--app-sp-1) var(--app-sp-2);
     color: var(--app-text-3);
-    font-size: 12px;
+    font-size: var(--app-cmd-t-small);
   }
-  & .finder-menu {
+  & .finder-menu__scroll {
     flex: 0 1 auto;
     min-block-size: 0;
+    overflow-y: auto;
+  }
+  & .finder-menu {
     margin: 0;
     padding: 0;
-    overflow-y: auto;
     list-style: none;
   }
   & .finder-menu__row {
     display: flex;
     align-items: center;
-    gap: 10px;
-    min-block-size: 34px;
-    padding: 4px 10px;
-    border-radius: 9px;
+    gap: var(--app-cmd-sp-10);
+    min-block-size: var(--app-cmd-menu-line-h);
+    padding: 0 var(--app-sp-2);
+    border-radius: var(--app-cmd-r-line);
+    color: var(--app-text-1);
     cursor: pointer;
   }
-  & .finder-menu__row > .finder-kbd {
+  & .finder-menu__row > .finder-keycaps {
     margin-inline-start: auto;
   }
   & .finder-menu__row[aria-selected='true'] {
-    background: #f6faf81c;
+    background: var(--app-cmd-menu-on);
+  }
+  & .finder-keycaps {
+    display: inline-flex;
+    gap: var(--app-cmd-sp-hair);
+  }
+  & .finder-keycaps > .finder-kbd {
+    min-inline-size: var(--app-lh-label);
+    padding-inline: var(--app-sp-1);
   }
   & .finder-facts {
-    flex: none;
     display: flex;
     justify-content: space-between;
-    gap: 12px;
-    margin: 6px 0 0;
-    padding: 8px 10px 2px;
+    gap: var(--app-sp-3);
+    margin: var(--app-cmd-sp-in) 0 0;
+    padding: var(--app-sp-2) var(--app-sp-2) var(--app-cmd-sp-hair);
     border-block-start: 1px solid var(--app-line);
-    font-size: 12px;
-    line-height: 16px;
+    font-size: var(--app-cmd-t-small);
+    line-height: var(--app-lh-label);
   }
   & .finder-facts dt {
     color: var(--app-text-3);
@@ -590,8 +630,8 @@
   }
   & .finder-menu__field {
     flex: none;
-    margin-block-start: 6px;
-    padding: 9px 10px 7px;
+    margin-block-start: var(--app-cmd-sp-in);
+    padding: var(--app-cmd-sp-10) var(--app-sp-2) var(--app-cmd-sp-in);
     border-block-start: 1px solid var(--app-line);
   }
   & .finder-menu__field input {
@@ -602,7 +642,7 @@
     box-shadow: none;
     background: transparent;
     color: var(--app-text-1);
-    font-size: 13px;
+    font-size: var(--app-t-label);
   }
   & .finder-menu__field input::placeholder {
     color: var(--app-text-3);
@@ -610,7 +650,7 @@
   }
   & .finder-keys {
     display: grid;
-    gap: 2px;
+    gap: var(--app-cmd-sp-hair);
   }
   & .finder-keys > *,
   & .finder-actions > button {
@@ -619,12 +659,12 @@
     color: var(--app-text-1);
     justify-content: flex-start;
     inline-size: 100%;
-    padding-inline: 10px;
-    border-radius: 9px;
-    min-block-size: 36px;
+    padding-inline: var(--app-cmd-sp-10);
+    border-radius: var(--app-cmd-r-line);
+    min-block-size: var(--app-cmd-menu-line-h);
   }
   & .finder-actions :is(a, button):is(:hover, :focus-visible) {
-    background: #f6faf81c;
+    background: var(--app-cmd-menu-on);
   }
   & .finder-foot__go {
     color: var(--app-text-1);
@@ -632,9 +672,9 @@
 }
 @media (prefers-reduced-transparency: reduce) {
   :is(.finder-portal, .finder-buy)[data-system='app'] {
-    --ink-window: #171819;
-    --ink-menu: #242627;
-    --ink-bar: #333536;
+    --ink-window: var(--app-cmd-window-solid);
+    --ink-menu: var(--app-cmd-menu-solid);
+    --ink-bar: var(--app-cmd-bar-solid);
     --ink-frost: none;
     --ink-near: none;
   }

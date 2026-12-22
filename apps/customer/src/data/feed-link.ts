@@ -8,17 +8,24 @@ const ANSWERED_AGAIN_MS = 5_000;
 
 const listeners = new Set<(event: LinkEvent) => void>();
 let stop: (() => void) | null = null;
+let readsShown = false;
+
+export function readArrived(): void {
+  readsShown = true;
+}
 
 const tell = (event: LinkEvent) => {
   for (const listener of listeners) listener(event);
 };
 
 function start(): () => void {
-  let seenAt = Date.now();
+  let seenAt = Infinity;
   const look = () => {
+    if (!readsShown) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-    const away = Date.now() - seenAt;
-    seenAt = Date.now();
+    const now = Date.now();
+    const away = now - seenAt;
+    seenAt = now;
     if (away >= SLEPT_MS) tell('woke');
   };
   const timer = setInterval(look, TICK_MS);
@@ -50,6 +57,7 @@ export function watchLink(listener: (event: LinkEvent) => void): () => void {
 
 let answeredAt = -Infinity;
 export function answeredAgain(): void {
+  readArrived();
   const now = Date.now();
   if (Math.abs(now - answeredAt) < ANSWERED_AGAIN_MS) return;
   answeredAt = now;

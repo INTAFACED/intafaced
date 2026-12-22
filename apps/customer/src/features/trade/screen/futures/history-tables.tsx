@@ -1,5 +1,5 @@
 import { Table, type Column } from '@intafaced/ui/lit/templates';
-import { fmtPrice } from '../../../../data';
+import { fmtPrice, UNKNOWN } from '../../../../data';
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import type { VenueFill } from '../../venue-api';
 import { feeShown } from '../../venue/fee-rates';
@@ -8,10 +8,12 @@ import { venueCopy } from '../../venue/venue-copy';
 import { useEventTime, word } from '../../venue/venue-words';
 import { useRowPick } from '../perps/panel-market';
 import { useBalance, useDeskView } from './desk-view';
+import { Explained } from './explained';
 import { historyCopy } from './history-copy';
 import { oneUnit, type HistoryTrade } from './history-model';
 import { MoreRows, useRowsInSteps } from './history-steps';
 import { futuresVenueCopy } from './venue-copy';
+import { signedText } from './signed';
 import { moneyUnit } from './venue-history-logic';
 
 export function signOf(value: string | null): Record<string, string> {
@@ -57,15 +59,18 @@ export function ClosedTradesTable({
   const pick = useRowPick(trades, tradeKey, symbolOf);
   const unit = oneUnit(trades.map((r) => r.feeAsset));
   const inUnit = (name: string) => (unit === null ? name : t('In unit', { name, unit }));
-  const money = (value: string | null, asset: string | null) =>
-    value === null ? '—' : unit !== null || asset === null ? shown(displayAmount(value)) : `${shown(displayAmount(value))} ${asset}`;
+  const money = (value: string | null, asset: string | null, signed: boolean) => {
+    if (value === null) return UNKNOWN;
+    const text = shown(signed ? signedText(displayAmount(value)) : displayAmount(value));
+    return unit !== null || asset === null ? text : `${text} ${asset}`;
+  };
   const price = (r: HistoryTrade, value: string | null) => shown(fmtPrice(value, tickOf(r.symbol)));
   const sum = (key: string, name: string, read: (r: HistoryTrade) => string | null, signed = false): Column<HistoryTrade> => ({
     key,
     label: inUnit(name),
     chooserLabel: name,
     align: 'end',
-    cell: (r) => money(read(r), r.feeAsset),
+    cell: (r) => money(read(r), r.feeAsset, signed),
     cellMarks: (r) => ({ 'data-cell': key, ...(signed && !hideBalances ? signOf(read(r)) : {}) }),
   });
   return (
@@ -82,9 +87,12 @@ export function ClosedTradesTable({
             key: 'closed',
             label: t('Closed'),
             cell: (r) => (
-              <time dateTime={r.closedAt} title={r.openedAt === null ? t('Opened unknown') : t('Opened', { time: time(r.openedAt) })}>
+              <Explained
+                words={r.openedAt === null ? t('Opened unknown') : t('Opened', { time: time(r.openedAt) })}
+                as={<time dateTime={r.closedAt} />}
+              >
                 {time(r.closedAt)}
-              </time>
+              </Explained>
             ),
           },
           { key: 'side', label: v('Side'), cell: (r) => word(v, 'side', r.side), cellMarks: (r) => ({ 'data-side': r.side }) },
@@ -99,14 +107,14 @@ export function ClosedTradesTable({
             key: 'entry',
             label: t('Entry'),
             align: 'end',
-            cell: (r) => <span title={r.entry === null ? t('Opened unknown') : undefined}>{price(r, r.entry)}</span>,
+            cell: (r) => <Explained words={r.entry === null ? t('Opened unknown') : null}>{price(r, r.entry)}</Explained>,
             cellMarks: () => ({ 'data-cell': 'entry' }),
           },
           { key: 'exit', label: t('Exit'), align: 'end', cell: (r) => price(r, r.exit), cellMarks: () => ({ 'data-cell': 'exit' }) },
           sum('realised', v('Realised result'), (r) => r.realised, true),
           sum('venue-fees', v('Venue fee'), (r) => r.venueFee),
           sum('builder-fees', v('Our builder fee'), (r) => r.builderFee),
-          sum('funding', t('Funding'), (r) => r.funding),
+          sum('funding', t('Funding'), (r) => r.funding, true),
           sum('net', t('Net'), (r) => r.net, true),
         ])}
         rows={steps.drawn}
@@ -195,7 +203,7 @@ export function DeskFillsTable({ fills, list }: { fills: readonly VenueFill[]; l
             key: 'realised',
             label: v('Realised result'),
             align: 'end',
-            cell: (f) => (f.realisedPnl === null ? '—' : shown(displayAmount(f.realisedPnl))),
+            cell: (f) => (f.realisedPnl === null ? UNKNOWN : shown(signedText(displayAmount(f.realisedPnl)))),
             cellMarks: (f) => ({ 'data-cell': 'realised', ...(hideBalances ? {} : signOf(f.realisedPnl)) }),
           },
         ])}
