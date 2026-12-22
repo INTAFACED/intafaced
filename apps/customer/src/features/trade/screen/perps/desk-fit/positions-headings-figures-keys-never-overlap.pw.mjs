@@ -61,14 +61,9 @@ for (const size of WINDOWS) {
             box: el.getBoundingClientRect(),
           })),
         ];
-        const pen = document.createElement('canvas').getContext('2d');
-        const cut = [...list.querySelectorAll('tbody [data-testid="venue-close"] input')].flatMap((field) => {
-          const style = getComputedStyle(field);
-          pen.font = style.font;
-          const needs = pen.measureText(field.value).width;
-          const room = field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-          return field.value === '100' && needs <= room ? [] : [`share "${field.value}" needs ${needs.toFixed(1)} of ${room.toFixed(1)}`];
-        });
+        const cut = [...list.querySelectorAll('tbody [data-testid="venue-close"] input')]
+          .filter((field) => field.value !== '100' || field.scrollWidth > field.clientWidth)
+          .map((field) => `share "${field.value}" is ${field.scrollWidth} wide in a box of ${field.clientWidth}`);
         const at = (b) => `@${Math.round(b.left)},${Math.round(b.top)} ${Math.round(b.right - b.left)}x${Math.round(b.bottom - b.top)}`;
         const panel = `panel ${Math.round(list.getBoundingClientRect().width)}px wide`;
         const covered = parts.flatMap((a, i) =>
