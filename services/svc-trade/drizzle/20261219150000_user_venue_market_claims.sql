@@ -1,5 +1,4 @@
 -- trade.user_venue_market_claims · which action of a person holds a perpetual market until the venue has answered it
--- Reversal: 20261219150000_user_venue_market_claims.down.sql
 --
 -- One row per market and slot while an action that can change a position there is prepared, sent or unanswered. `market` is
 -- venue|owner|sub-account|symbol. `slot` is `any` for an action that must be alone on its market, `close:<side>:<size>` for a close
