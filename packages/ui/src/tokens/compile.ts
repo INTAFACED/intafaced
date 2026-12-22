@@ -817,7 +817,7 @@ export function renderAppCss(): string {
     ' * Load after lit/lit.css and lit/fonts.css.',
     ' */',
     ...productNames.flatMap((product) => {
-      const { frame, parts, widths = [], own } = products[product];
+      const { frame, parts, widths = [], command = [], own } = products[product];
       return [
         '',
         `${inProduct(product, `${APP_SCOPE}:not(.app-workspace)`)} {`,
@@ -830,6 +830,7 @@ export function renderAppCss(): string {
         ...widths.flatMap((w) =>
           w.parts ? ['', `@media ${w.media} {`, `  ${partsScope(product)} {`, appBlock(w.parts, '    '), '  }', '}'] : [],
         ),
+        ...(command.length ? ['', `:root:where(${isProduct(product)}) {`, appBlock(command, '  '), '}'] : []),
         ...(own?.tokens.length ? ['', `:root:where(${isProduct(product)}) {`, appBlock(own.tokens, '  ', own.prefix), '}'] : []),
       ];
     }),

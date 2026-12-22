@@ -8,7 +8,7 @@ import { retriesByItself, useLayoutsDesk, type LayoutsNotice } from '../layouts-
 import { layoutTabsCopy } from '../layouts-book-copy';
 import { DeskIcon } from '../desk-icons';
 
-export const UNDO_FOR_MS = 10_000;
+const UNDO_FOR_MS = 10_000;
 
 const WORDS = {
   deleted: ['Deleted', 'Undo'],
@@ -52,7 +52,7 @@ export function LayoutNotices({ blocked, unblock }: { blocked: boolean; unblock:
       {notice ? (
         <p className="lt-notice" data-testid="perps-layouts-notice" data-kind={notice.kind}>
           <span>
-            {notice.kind === 'full' ? t('Full', { count: DESK_LAYOUTS_HARD_MAX }) : t(WORDS[notice.kind][0], { name: notice.name })}
+            {notice.kind === 'full' ? t('Full', { most: DESK_LAYOUTS_HARD_MAX }) : t(WORDS[notice.kind][0], { name: notice.name })}
           </span>
           {notice.kind === 'full' ? null : (
             <Button
@@ -90,7 +90,7 @@ export function LayoutNotices({ blocked, unblock }: { blocked: boolean; unblock:
             {problem.kind === 'unread'
               ? t('Not read')
               : retriesByItself(problem)
-                ? t('Not saved yet')
+                ? t('Still saving')
                 : `${t('Not saved')} ${l(refusalKey(problem.code))}`}
           </span>
           <Button tone="quiet" size="sm" onClick={book.retry}>

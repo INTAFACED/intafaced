@@ -108,7 +108,7 @@ async function connectWallet(page) {
       () => false,
     );
   if (!seen) return;
-  if (!(await connect.isVisible())) {
+  if ((await order.isVisible()) && !(await connect.isVisible())) {
     const landed = await parts
       .locator('button[aria-pressed="true"]')
       .first()

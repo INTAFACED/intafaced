@@ -19,6 +19,7 @@ import {
   isFiredAlert,
   markLooked,
   popupCandidates,
+  withThousands,
 } from './alert-popups';
 
 const NAMED_AWAY = 3;
@@ -55,7 +56,7 @@ function FiredAlertWatch({ userId }: { userId: string }) {
     [env, look, userId],
   );
 
-  const words = (alert: Notification) => bodyInZone(alert, currentPreferences().timeZone);
+  const words = (alert: Notification) => withThousands(bodyInZone(alert, currentPreferences().timeZone), alert.params);
   const sayAway = (alerts: readonly Notification[]) => {
     const named = alerts.slice(-NAMED_AWAY).map(words);
     const more = alerts.length - named.length;

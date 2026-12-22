@@ -4,10 +4,11 @@ import { Button, Select, useToastIfAny } from '@intafaced/ui/lit';
 import { useAppProduct } from '@intafaced/ui/product';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import type { Resource } from '../../../../shared/resource';
+import { displayAmount } from '../../../../shared/money';
 import { useWhenSet } from '../../../../shared/outside';
-import { savePreferences, usePreferences } from '../../../../shared/preferences';
+import { ALERT_SOUND_NAMES, savePreferences, usePreferences, type AlertSound } from '../../../../shared/preferences';
 import { clockTime, dayHeading, dayIn, stampLanguage } from '../../../../shared/time';
-import { ALERT_SOUND_NAMES, ALERT_SOUNDS, playTone, type AlertSound } from '../../../../shared/tone';
+import { ALERT_SOUNDS, playTone } from '../../../../shared/tone';
 import { Failure } from '../../../../shared/ui';
 import type { VenueMarket } from '../../venue-api';
 import {
@@ -22,7 +23,7 @@ import {
 import { isOff } from '../../../notifications';
 import { tabKeys } from '../../../../shared/tab-keys';
 import { deskAlertsCopy } from './alerts-copy';
-import type { AlertDialogState } from './alerts-open';
+import { keepSavedNotice, type AlertDialogState } from './alerts-open';
 import { markAlertsSeen } from './alerts-seen';
 import {
   firingsOf,
@@ -120,7 +121,10 @@ export default function SignedIn({
           onSaved={(words) => {
             closeDialog();
             if (panel) setNotice(words);
-            else toast?.add({ title: words });
+            else if (toast) {
+              const saved = toast.add({ title: words });
+              keepSavedNotice(() => toast.close(saved));
+            }
             setTab('manage');
             reload();
           }}
@@ -227,7 +231,7 @@ function AlertsPanel({
         alert.status !== 'active'
           ? t(alert.status === 'stopped' ? 'Now paused' : 'Until refused')
           : row.status === 'fired'
-            ? t('On again', { price: alert.targetPrice })
+            ? t('On again', { price: displayAmount(alert.targetPrice) })
             : t('Now on'),
     );
   const canFire = list.status === 'ready' ? list.data.evaluation : null;
@@ -300,9 +304,9 @@ function AlertsPanel({
                       <li key={one.key} className="pda-row" data-testid="perps-alert-fired">
                         <span className="pda-row-market">{wordsOf(one.watched)}</span>
                         <span className="pda-row-rule">
-                          {t(`fired ${one.condition}`)} <span className="lt-num">{one.targetPrice}</span>{' '}
+                          {t(`fired ${one.condition}`)} <span className="lt-num">{displayAmount(one.targetPrice)}</span>{' '}
                           <span className="pda-row-mark">
-                            {one.markPrice === null ? t('Fired at unknown') : t('Fired at', { price: one.markPrice })}
+                            {one.firedPrice ? t(`Fired at ${one.firedPrice.of}`, { price: one.firedPrice.price }) : t('Fired at unknown')}
                           </span>
                         </span>
                         <time className="pda-row-time" dateTime={one.firedAt}>
@@ -354,7 +358,7 @@ function AlertsPanel({
                 listed={listed}
                 watched={watched}
                 symbol={wordsOf(watched)}
-                firedMark={fired.find((one) => one.alertId === row.id)?.markPrice ?? null}
+                firedPrice={fired.find((one) => one.alertId === row.id)?.firedPrice ?? null}
                 busy={working === row.id}
                 turn={(next) => void turn(row, next)}
                 edit={() => edit(row)}

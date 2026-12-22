@@ -199,6 +199,7 @@ it('a position that changed since is shown again, at its new size and price, bef
   expect(run.mock.calls[0]![0]).toMatchObject({ amount: '0.02', reduceOnly: true });
 });
 
+// Catches: a reverse of a position that is gone, which opens a new one on the other side.
 it('signs nothing for a position that is gone or cannot be read, and says so', async () => {
   priced();
   await open();
@@ -263,6 +264,7 @@ it('says a close or an open with no answer is unknown, and never that nothing ch
   expect(onDone).toHaveBeenCalled();
 });
 
+// Catches: a double press that closes once and opens twice.
 it('two presses sign one reverse', async () => {
   priced();
   run.mockResolvedValue(accepted('0.03'));

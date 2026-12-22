@@ -24,6 +24,7 @@ import {
   isCrossingCondition,
   NOTIFY_PRICE_SOURCE_UNAVAILABLE,
   type AlertPriceSide,
+  type AlertPriceSource,
   type AlertEdit,
   type AlertEditState,
   type AlertExtra,
@@ -296,6 +297,13 @@ const FIRE_COPY: Record<
     sourceSubject: 'intafaced.notify.alert.whale.crossed',
   },
 };
+
+const FIRED_COPY = {
+  mark: { plain: 'notify.alert.price.fired.body', noted: 'notify.alert.price.fired.note.body' },
+  bid: { plain: 'notify.alert.price.fired.bid.body', noted: 'notify.alert.price.fired.bid.note.body' },
+  ask: { plain: 'notify.alert.price.fired.ask.body', noted: 'notify.alert.price.fired.ask.note.body' },
+  last: { plain: 'notify.alert.price.fired.last.body', noted: 'notify.alert.price.fired.last.note.body' },
+} as const satisfies Record<AlertPriceSource, { plain: string; noted: string }>;
 
 export const ALERT_SWEEP_INTERVAL_MS = 3_000;
 const ALERT_CHECK_KEPT_EVERY_MS = 15_000;
@@ -676,7 +684,7 @@ export class AlertService {
       throw new AlertLimitError(NOTIFY_ALERT_QUOTA_UNSET, 'the owner has not set how many price alerts a person may hold');
     }
     try {
-      return await this.store.rearm(row.userId, row.id, next, now, maxOpen);
+      return await this.store.rearm(row, next, { at: now, maxOpen });
     } catch (err) {
       throw quotaLimitError(err);
     }
@@ -988,8 +996,8 @@ export class AlertService {
 
   private async fireNotification(alert: PriceAlert, markPrice: string, at: Date, repeatNumber: number | null): Promise<CreateResult> {
     const copy = FIRE_COPY[alert.kind];
-    const stockBody = alert.kind === 'price' ? 'notify.alert.price.fired.body' : copy.bodyKey;
-    const noteBody = alert.kind === 'price' ? 'notify.alert.price.fired.note.body' : 'notify.alert.price.crossed.message.body';
+    const stockBody = alert.kind === 'price' ? FIRED_COPY[alert.source].plain : copy.bodyKey;
+    const noteBody = alert.kind === 'price' ? FIRED_COPY[alert.source].noted : 'notify.alert.price.crossed.message.body';
     return this.notify.create({
       userId: alert.userId,
       kind: copy.kind,

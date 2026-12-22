@@ -1,7 +1,9 @@
+import { useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Lock, LockOpen, Trash2 } from 'lucide-react';
 import { Button, DateOrInput, moveFocusByArrow } from '@intafaced/ui/lit';
 import { drawingsCopy, DRAWING_TONES, type ChartHost, type DrawingsApi, type drawingsMessages, type ToolId } from '../../../charts';
+import { observeResize } from '../../../../shared/outside';
 import { perpsChartCopy } from './chart-copy';
 import { RdMark } from './redesign/icons';
 import './drawing-bar.css';
@@ -12,12 +14,27 @@ export function DeskDrawingBar({ api, host }: { api: DrawingsApi; host: ChartHos
   const { t } = perpsChartCopy.useCopy();
   const { t: copyD } = drawingsCopy.useCopy();
   const d = copyD as (key: keyof typeof drawingsMessages | `Tool ${ToolId}` | `Kind ${string}`) => string;
+  const redrawTheChart = useCallback(
+    (bar: HTMLDivElement | null) => {
+      if (!bar || !host) return;
+      const redraw = () => {
+        if (host.element.isConnected) host.chart.applyOptions({});
+      };
+      const stop = observeResize(bar, redraw);
+      return () => {
+        stop();
+        redraw();
+      };
+    },
+    [host],
+  );
   const stage = host?.element.parentElement;
   const placing = api.tool !== 'cursor';
   const chosen = placing ? null : api.selected;
   if (!stage || (!placing && !chosen)) return null;
   return createPortal(
     <div
+      ref={redrawTheChart}
       className="db-bar"
       role="toolbar"
       aria-label={chosen ? t('Drawing chosen', { name: d(`Kind ${chosen.kind}`) }) : t('Drawing now', { name: d(`Tool ${api.tool}`) })}

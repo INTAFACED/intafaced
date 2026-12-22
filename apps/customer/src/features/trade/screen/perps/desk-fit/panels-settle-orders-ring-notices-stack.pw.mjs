@@ -241,7 +241,10 @@ test.describe('on the desk', () => {
     await moves(page);
     await page.mouse.move(chart.x + 20, chart.y + chart.height / 2, { steps: 2 });
     await expect(page.locator('.pd-slot[data-drop="start"]')).toHaveCount(1);
-    await expect.poll(async () => (await drop.boundingBox()).width / chart.width).toBeLessThan(0.6);
+    const line = await page.evaluate(
+      () => 1 + 2 * (parseFloat(getComputedStyle(document.querySelector('.pd-room .pd-frame.lt-split')).columnGap) || 0),
+    );
+    await expect.poll(async () => Math.abs((await drop.boundingBox()).width - (chart.width - line) / 2)).toBeLessThanOrEqual(1);
     await drop.evaluate((el) => Promise.all(el.getAnimations().map((one) => one.finished)));
     const outline = await drop.boundingBox();
     const { glides, settles } = await moves(page);

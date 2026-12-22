@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { localeNumber } from '@intafaced/i18n/display';
 import { Button, Segmented, Select } from '@intafaced/ui/lit';
 import { displayAmount, displayCents } from '../../../../shared/money';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
@@ -11,6 +12,7 @@ import { VENUE_FILLS_KEPT } from '../perps/day-results';
 import { RowsNote } from '../perps/link-rows';
 import { usePanelMarket, useRowsMarket } from '../perps/panel-market';
 import { useBalance, useDeskView } from './desk-view';
+import { Explained } from './explained';
 import { historyCopy } from './history-copy';
 import { downloadCsv } from './history-csv';
 import {
@@ -18,8 +20,6 @@ import {
   heldSideOfOrder,
   HISTORY_RANGES,
   historyShown,
-  inDeskFills,
-  newestOf,
   ordersCsv,
   rangeStart,
   sumOfTrades,
@@ -31,13 +31,9 @@ import {
   type HistorySum,
 } from './history-model';
 import { ClosedTradesTable, DeskFillsTable, signOf } from './history-tables';
+import { useHistoryReads } from './history-reads';
+import { signedText } from './signed';
 import { futuresVenueCopy } from './venue-copy';
-import { moneyUnit } from './venue-history-logic';
-
-const DAY_MS = 86_400_000;
-const FUNDING_WINDOW_MS = 90 * DAY_MS;
-const LONG_RANGE_POLL_MS = 60_000;
-const MINUTE_MS = 60_000;
 
 export type HistoryList = 'trades' | 'orders';
 export interface HistoryChoice extends HistoryFilter {
@@ -45,7 +41,7 @@ export interface HistoryChoice extends HistoryFilter {
 }
 export const OPENING_HISTORY: HistoryChoice = { list: 'trades', range: '7D', market: null, side: null };
 
-export const historyFile = (what: string, { range, market, side }: HistoryFilter) =>
+const historyFile = (what: string, { range, market, side }: HistoryFilter) =>
   `${[what, market, side, range].filter(Boolean).join('-').toLowerCase()}.csv`;
 
 export function HistoryBar({
@@ -159,12 +155,12 @@ export function PastOrdersNote({ past, filter, at }: { past: PastOrders; filter:
             at,
           )
         : null}
-      {past.more ? <p className="lt-note">{t('Orders kept', { count: String(PAST_ORDERS) })}</p> : null}
+      {past.more ? <p className="lt-note">{t('Orders kept', { limit: String(PAST_ORDERS) })}</p> : null}
     </>
   );
 }
 
-export function ExportKey({ label, name, rows, text }: { label: string; name: string; rows: number; text: () => string }) {
+function ExportKey({ label, name, rows, text }: { label: string; name: string; rows: number; text: () => string }) {
   const { t } = historyCopy.useCopy();
   return (
     <Button tone="quiet" size="sm" disabled={rows === 0} title={t('Export name')} onClick={() => downloadCsv(name, text())}>
@@ -179,12 +175,12 @@ function SumLine({ sum, count, place }: { sum: HistorySum; count: number; place:
   const { hideBalances } = useDeskView();
   const figure = (name: string, value: string | null, signed: boolean) =>
     value === null ? null : (
-      <span title={hideBalances ? undefined : displayAmount(value)}>
+      <Explained words={hideBalances ? null : signed ? signedText(displayAmount(value)) : displayAmount(value)}>
         {name}{' '}
         <b className="lt-num" {...(signed && !hideBalances ? signOf(value) : {})}>
-          {shown(displayCents(value))}
+          {shown(signed ? signedText(displayCents(value)) : displayCents(value))}
         </b>
-      </span>
+      </Explained>
     );
   return (
     <p className="pd-tabs-sum" data-place={place} data-testid={`venue-history-sum-${place}`}>
@@ -216,37 +212,16 @@ export function HistoryTrades({
 }) {
   const { t } = historyCopy.useCopy();
   const v = futuresVenueCopy.useCopy().t;
-  const venue = useVenueApi();
   const held = usePanelMarket();
   const filter = useMemo<HistoryFilter>(
     () => ({ range: choice.range, side: choice.side, market: held?.symbol ?? choice.market }),
     [choice.range, choice.side, choice.market, held?.symbol],
   );
-  const near = inDeskFills(filter.range);
-  const older = useVenueRead(
-    (signal) =>
-      near ? Promise.resolve(null) : venue.fills(owner, new Date(rangeStart(filter.range, Date.now()) - 7 * DAY_MS).toISOString(), signal),
-    near ? 'history-fills:off' : `history-fills:${owner}:${filter.range}`,
-    LONG_RANGE_POLL_MS,
-  );
-  const since = useMemo(() => new Date(Date.now() - FUNDING_WINDOW_MS).toISOString(), []);
-  const funding = useVenueRead((signal) => venue.fundingPayments(owner, since, signal), `funding:${owner}`, VENUE_POLL_MS);
-  const settledIn = useMemo(() => {
-    const units = new Map(
-      perps.map((m) => [m.symbol, moneyUnit(m.marginAccount?.known ? m.marginAccount.value.collateralAsset : m.quoteAsset)]),
-    );
-    return (symbol: string) => units.get(symbol) ?? null;
-  }, [perps]);
+  const { near, older, payments, settledIn, fills, minute } = useHistoryReads({ owner, recent, perps, range: filter.range });
   const tickOf = useMemo(() => {
     const ticks = new Map(perps.map((m) => [m.symbol, m.tickSize]));
     return (symbol: string) => ticks.get(symbol) ?? null;
   }, [perps]);
-  const fills = useMemo(
-    () => (near ? (recent?.value ?? []) : newestOf(older.data?.value, recent?.value)),
-    [near, older.data?.value, recent?.value],
-  );
-  const payments = funding.data?.value ?? null;
-  const minute = recent ? Math.ceil(Date.parse(recent.asOf) / MINUTE_MS) * MINUTE_MS : null;
   const seen = useMemo(
     () => (minute === null ? null : historyShown(fills, payments, settledIn, filter, minute)),
     [fills, payments, settledIn, filter, minute],
@@ -290,7 +265,7 @@ export function HistoryTrades({
           {t('Unread', { detail: older.failure.message })}
         </p>
       ) : null}
-      {full ? <p className="lt-note">{t('Fills kept', { count: VENUE_FILLS_KEPT.toLocaleString('en-US') })}</p> : null}
+      {full ? <p className="lt-note">{t('Fills kept', { limit: localeNumber(VENUE_FILLS_KEPT) })}</p> : null}
       <div data-testid="venue-history">
         <RowsNote total={rowsIn(everywhere)} shown={rowsIn(seen)} />
         {seen === null ? null : seen.trades.length === 0 && seen.fills.length === 0 ? (

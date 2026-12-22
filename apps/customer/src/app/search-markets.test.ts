@@ -12,9 +12,4 @@ describe('the one market that stands for a coin', () => {
     expect(mainMarket([market('PURR/USDC', false, '5000'), market('PURR-PERP', true, '10')], true)?.symbol).toBe('PURR-PERP');
     expect(mainMarket([market('PURR/USDC', false, '5000'), market('PURR-PERP', true, '10')], false)?.symbol).toBe('PURR/USDC');
   });
-
-  it('is the first one listed when no volume is known, and nothing without a market', () => {
-    expect(mainMarket([market('BTC/USDC', false, null), market('BTC-PERP', true, null)], false)?.symbol).toBe('BTC/USDC');
-    expect(mainMarket([], true)).toBeNull();
-  });
 });

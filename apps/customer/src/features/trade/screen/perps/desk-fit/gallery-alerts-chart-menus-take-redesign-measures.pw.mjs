@@ -44,7 +44,7 @@ for (const [width, height] of [
     const presets = page.getByTestId('perps-presets');
     await expect(presets).toBeVisible();
     const presetsBox = await boxOf(presets);
-    expect(presetsBox.width).toBeCloseTo(332, 0);
+    expect(presetsBox.width).toBeCloseTo(698, 0);
     expect(presetsBox.top - (await boxOf(plus)).bottom).toBeCloseTo(4, 0);
     const preset = presets.locator('.lo-preset-card').first();
     expect(await sized(preset, 'border-top-left-radius', 'padding-left', 'padding-right')).toEqual({
@@ -52,7 +52,7 @@ for (const [width, height] of [
       'padding-left': '0px',
       'padding-right': '0px',
     });
-    expect((await boxOf(preset.locator('.lo-preset-title'))).left - (await boxOf(preset)).left).toBeCloseTo(17, 0);
+    expect((await boxOf(preset.locator('.lo-preset-title'))).left - (await boxOf(preset)).left).toBeCloseTo(13, 0);
     expect(await cutIn(presets)).toEqual([]);
     await plus.click();
 
@@ -116,10 +116,12 @@ for (const [width, height] of [
     const studies = page.getByTestId('perps-fly-studies');
     await expect(studies).toBeVisible();
     const studiesBox = await boxOf(studies);
-    expect(Math.round(studiesBox.width)).toBe(352);
-    expect(studiesBox.height, 'never taller than the list needs').toBeLessThanOrEqual(400);
-    const lastRow = await boxOf(studies.locator('.lo-fly-row:visible').last());
-    expect(studiesBox.bottom - lastRow.bottom, 'no empty panel under the last row').toBeLessThanOrEqual(24);
+    const filled = await studies.evaluate(
+      (menu) =>
+        [...menu.children].reduce((sum, part) => sum + part.getBoundingClientRect().height, 0) + menu.offsetHeight - menu.clientHeight,
+    );
+    expect([Math.round(studiesBox.width), Math.round(studiesBox.height)]).toEqual([352, 182]);
+    expect(Math.round(studiesBox.height)).toBe(Math.round(filled));
     expect((await boxOf(studies.locator('.lo-fly-head'))).height).toBeCloseTo(47, 0);
     expect(await sized(studies.locator('.lo-fly-title'), 'font-size', 'font-weight')).toEqual({
       'font-size': '13px',

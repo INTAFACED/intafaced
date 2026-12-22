@@ -600,6 +600,7 @@ export const NOTIFY_ALERT_TRIGGERS = defineProcedure({
         condition: z.enum(['crossing', 'crossing_up', 'crossing_down', 'greater_than', 'less_than']),
         targetPrice: z.string(),
         markPrice: z.string(),
+        source: z.enum(['mark', 'bid', 'ask', 'last']).nullable().optional(),
         firedAt: z.string(),
         notificationId: z.string().nullable(),
         deliveries: z.array(deliveryOutput),

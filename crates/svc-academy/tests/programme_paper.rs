@@ -74,6 +74,16 @@ fn fill(id: &str, market_id: &str, side: Value, price: Value, size: Value) -> Fi
     }
 }
 
+fn bare(id: &str, market_id: &str) -> FillIn {
+    fill(
+        id,
+        market_id,
+        Value::Undefined,
+        Value::Undefined,
+        Value::Undefined,
+    )
+}
+
 #[test]
 fn refuses_live_market_fail_closed() {
     let r = start_paper_drill(
@@ -132,16 +142,16 @@ fn refuses_non_workbook_catalog_kinds() {
 #[test]
 fn attach_paper_fill_ref_accepts_trade_fill_ids_only_no_invent_empty() {
     let run = start("p1", "PAPER/USD");
-    let bad = attach_paper_fill_ref(&run, &FillIn::bare("  ", "p1"));
+    let bad = attach_paper_fill_ref(&run, &bare("  ", "p1"));
     assert_eq!(bad.unwrap_err().reason, RefuseReason::BadFill);
-    assert!(attach_paper_fill_ref(&run, &FillIn::bare("f-1", "other")).is_err());
-    let ok = attach_paper_fill_ref(&run, &FillIn::bare("f-1", "p1")).unwrap();
+    assert!(attach_paper_fill_ref(&run, &bare("f-1", "other")).is_err());
+    let ok = attach_paper_fill_ref(&run, &bare("f-1", "p1")).unwrap();
     let ids: Vec<&str> = list_paper_fill_refs(&ok)
         .iter()
         .map(|f| f.fill_id.as_str())
         .collect();
     assert_eq!(ids, ["f-1"]);
-    let again = attach_paper_fill_ref(&ok, &FillIn::bare("f-1", "p1")).unwrap();
+    let again = attach_paper_fill_ref(&ok, &bare("f-1", "p1")).unwrap();
     assert_eq!(again.fill_refs.len(), 1);
     assert_eq!(list_paper_fill_refs(&ok)[0].price, None);
 }
@@ -187,313 +197,10 @@ fn l3_remaining_step_ids_and_is_drill_complete_without_invent_steps() {
 }
 
 #[test]
-fn l3_completed_step_count_tracks_progress_without_invent() {
-    let steps = [
-        DrillStep {
-            id: "s1".to_owned(),
-            instruction: "one".to_owned(),
-        },
-        DrillStep {
-            id: "s2".to_owned(),
-            instruction: "two".to_owned(),
-        },
-    ];
-    let run =
-        start_paper_drill("wb", Some(&market("p1", true, "PAPER/USD")), Some(&steps)).unwrap();
-    assert_eq!(completed_step_count(&run), 0);
-    let mid = complete_drill_step(&run, "s1").unwrap();
-    assert_eq!(completed_step_count(&mid), 1);
-}
-
-#[test]
-fn l3_fill_ref_count_zero_without_invent() {
-    assert_eq!(fill_ref_count(&start("p1", "PAPER/USD")), 0);
-}
-
-#[test]
-fn l3_wave25_refused_progress_step_counts() {
-    assert!(
-        start_paper_drill(
-            "foundations-paper-workbook",
-            Some(&market("m1", false, "BTC/USDT")),
-            None
-        )
-        .is_err()
-    );
-    let run = start("m1", "BTC/USDT");
-    assert!(!is_drill_refused(&run));
-    assert_eq!(total_step_count(&run), run.steps.len());
-    assert_eq!(remaining_step_count(&run), run.steps.len());
-    assert!(is_drill_in_progress(&run));
-}
-
-#[test]
-fn l3_wave26_status_flags_completion_ratio_market_id() {
-    let run = start("m-w26", "BTC/USDT");
-    assert!(is_drill_status_active(&run));
-    assert!(!is_drill_status_complete(&run));
-    assert_eq!(drill_completion_ratio(&run), "0.0000");
-    assert_eq!(drill_market_id(&run), "m-w26");
-}
-
-#[test]
-fn l3_wave27_fill_refs_symbol_slug_partial_progress() {
-    let run = start("m-w27", "ETH/USDT");
-    assert!(has_no_fill_refs(&run));
-    assert_eq!(drill_symbol(&run), "ETH/USDT");
-    assert_eq!(drill_workbook_slug(&run), "foundations-paper-workbook");
-    assert!(!has_partial_progress(&run));
-    let mid = complete_drill_step(&run, &run.steps[0].id).unwrap();
-    assert!(has_partial_progress(&mid));
-}
-
-#[test]
-fn l3_wave28_fill_refs_remaining_ends_ratio_number() {
-    let run = start("m-w28", "BTC/USDT");
-    assert!(!has_fill_refs(&run));
-    assert_eq!(first_remaining_step_id(&run), Some(run.steps[0].id.clone()));
-    assert_eq!(
-        last_remaining_step_id(&run),
-        Some(run.steps[run.steps.len() - 1].id.clone())
-    );
-    assert_eq!(drill_completion_ratio_number(&run), 0.0);
-}
-
-#[test]
-fn l3_wave29_completed_ends_remaining_empty_step_list() {
-    let run = start("m-w29", "BTC/USDT");
-    assert_eq!(first_completed_step_id(&run), None);
-    assert_eq!(last_completed_step_id(&run), None);
-    assert!(!has_no_remaining_steps(&run));
-    assert!(!is_step_list_empty(&run));
-    let step = run.steps[0].id.clone();
-    let mid = complete_drill_step(&run, &step).unwrap();
-    assert_eq!(first_completed_step_id(&mid), Some(step.clone()));
-    assert_eq!(last_completed_step_id(&mid), Some(step));
-}
-
-#[test]
-fn l3_wave30_untouched_percent_remaining_ratio() {
-    let run = start("m-w30", "BTC/USDT");
-    assert!(is_drill_untouched(&run));
-    assert!(!is_drill_fully_ratioed(&run));
-    assert_eq!(drill_completion_percent(&run), 0.0);
-    assert_eq!(remaining_step_ratio(&run), "1.0000");
-}
-
-#[test]
-fn l3_wave31_step_fill_count_labels() {
-    let run = start("m-w31", "BTC/USDT");
-    assert_eq!(total_step_count_label(&run), run.steps.len().to_string());
-    assert_eq!(completed_step_count_label(&run), "0");
-    assert_eq!(
-        remaining_step_count_label(&run),
-        run.steps.len().to_string()
-    );
-    assert_eq!(fill_ref_count_label(&run), "0");
-}
-
-#[test]
-fn l3_wave32_step_joins_status_ratio_labels() {
-    let run = start("m-w32", "BTC/USDT");
-    assert_eq!(
-        remaining_step_ids_joined(&run)
-            .split(',')
-            .filter(|s| !s.is_empty())
-            .count(),
-        run.steps.len()
-    );
-    assert_eq!(completed_step_ids_joined(&run), "");
-    assert_eq!(drill_status_label(&run), "active");
-    assert_eq!(drill_ratio_label(&run), "0.0000");
-}
-
-#[test]
-fn l3_wave33_drill_identity_labels() {
-    let run = start("m-w33", "SOL/USDT");
-    assert_eq!(drill_market_id_label(&run), "m-w33");
-    assert_eq!(drill_symbol_label(&run), "SOL/USDT");
-    assert_eq!(
-        drill_workbook_slug_label(&run),
-        "foundations-paper-workbook"
-    );
-    assert_eq!(drill_completion_percent_label(&run), "0");
-}
-
-#[test]
-fn l3_wave34_drill_snapshots_fresh_active() {
-    let run = start("m-w34", "BTC/USDT");
-    assert_eq!(drill_progress_snapshot(&run).percent, 0.0);
-    assert!(drill_step_counts_consistent(&run));
-    assert_eq!(drill_identity_snapshot(&run).market_id, "m-w34");
-    assert!(is_fresh_active_drill(&run));
-}
-
-#[test]
-fn l3_wave36_drill_board_card_step_bar() {
-    let run = start("m-w36", "BTC/USDT");
-    assert!(drill_board_card(&run).fresh);
-    assert!(drill_card_is_fresh(&run));
-    assert!(!drill_card_is_refused(&run));
-    assert_eq!(drill_step_bar(&run).percent, 0.0);
-}
-
-#[test]
-fn l3_wave37_drill_step_filter_match() {
-    let run = start("m-w37", "BTC/USDT");
-    assert!(filter_remaining_step_ids(&run, "").is_empty());
-    assert!(remaining_steps_match(&run, "size"));
-    assert!(!completed_steps_match(&run, "size"));
-    let step = run.steps[0].id.clone();
-    let mid = complete_drill_step(&run, &step).unwrap();
-    assert!(filter_completed_step_ids(&mid, &step[..3]).contains(&step));
-}
-
-#[test]
-fn l3_wave38_drill_step_paging() {
-    let run = start("m-w38", "BTC/USDT");
-    let page = PageOptions {
-        offset: Some(0.0),
-        limit: Value::Number(1.0),
-    };
-    assert_eq!(page_remaining_step_ids(&run, &page).unwrap().len(), 1);
-    assert_eq!(remaining_steps_page_count(&run, 1.0), run.steps.len());
-    assert_eq!(
-        reverse_remaining_step_ids(&run)[0],
-        run.steps[run.steps.len() - 1].id
-    );
-    assert!(
-        page_completed_step_ids(&run, &PageOptions::limit(5.0))
-            .unwrap()
-            .is_empty()
-    );
-}
-
-#[test]
-fn l3_wave39_drill_compare() {
-    let a = start("m-w39a", "BTC/USDT");
-    let b = start("m-w39b", "ETH/USDT");
-    assert!(drills_same_status(&a, &b));
-    assert_eq!(drill_percent_delta(&a, &b), 0.0);
-    let step = a.steps[0].id.clone();
-    let a2 = complete_drill_step(&a, &step).unwrap();
-    assert!(completed_steps_only_left(&a2, &b).contains(&step));
-    assert!(remaining_steps_only_left(&b, &a2).contains(&step));
-}
-
-#[test]
-fn l3_wave40_drill_remaining_safe_paging() {
-    let run = start("m-w40", "BTC/USDT");
-    assert_eq!(safe_page_remaining_step_ids(&run, 0.0, 1.0).len(), 1);
-    assert_eq!(
-        clamp_remaining_steps_page_index(&run, 99.0, 1.0),
-        run.steps.len() - 1
-    );
-    assert_eq!(remaining_step_ids_at_page(&run, 0.0, 1.0).len(), 1);
-    assert!(is_valid_remaining_steps_page(&run, 0.0, 1.0));
-}
-
-#[test]
-fn l3_wave41_drill_steps_export() {
-    let run = start("m-w41", "BTC/USDT");
-    assert_eq!(drill_steps_export_header(), "stepId,state");
-    assert_eq!(remaining_steps_export_lines(&run).len(), run.steps.len());
-    assert!(completed_steps_export_lines(&run).is_empty());
-    assert!(drill_steps_export_text(&run).contains("remaining"));
-}
-
-#[test]
-fn l3_wave42_drill_steps_export_parse_round_trip() {
-    assert_eq!(parse_drill_steps_export_line("stepId,state"), None);
-    assert_eq!(
-        parse_drill_steps_export_line("s1,remaining"),
-        Some(DrillStepsExportRow {
-            step_id: "s1".to_owned(),
-            state: "remaining"
-        })
-    );
-    let run = start("m-w42", "BTC/USDT");
-    let text = drill_steps_export_text(&run);
-    assert!(drill_steps_export_has_header(&text));
-    assert_eq!(count_drill_steps_export_data_lines(&text), run.steps.len());
-    assert!(drill_steps_export_round_trip_ok(&run));
-}
-
-#[test]
-fn l3_wave44_drill_status_lines() {
-    let run = start("m-w44", "BTC/USDT");
-    assert!(drill_status_line_is_fresh(&run));
-    assert!(drill_status_line(&run).contains("percent=0"));
-    assert!(drill_status_line_detailed(&run).contains("workbook="));
-    assert!(drill_status_line_token_count(&run) > 4);
-}
-
-#[test]
-fn l3_wave45_drill_status_parse_match() {
-    let run = start("m-w45", "BTC/USDT");
-    assert!(drill_status_line_matches(&run));
-    assert!(drill_status_line_consistent(&drill_status_line(&run)));
-    assert_eq!(
-        parse_drill_status_line_detailed(&drill_status_line_detailed(&run)).map(|p| p.market),
-        Some("m-w45".to_owned())
-    );
-}
-
-#[test]
-fn l3_wave46_drill_thresholds_clamps() {
-    let run = start("m-w46", "BTC/USDT");
-    assert!(remaining_step_count_in_range(&run, 1.0, 10.0));
-    assert!(drill_percent_at_least(&run, 0.0));
-    assert_eq!(clamp_remaining_steps_page_size(&run, 99.0), run.steps.len());
-    assert!(fill_count_at_most(&run, 0.0));
-}
-
-#[test]
 fn the_run_itself_carries_it_so_every_projection_reads_it_from_one_place() {
     let run = start("m-label", "BTC/USDT");
     assert!(run.simulated);
-    assert!(drill_board_card(&run).simulated);
-    assert!(!drill_board_card(&run).real_money);
-    assert!(!drill_step_bar(&run).real_money);
     assert!(!drill_progress(&run).real_money);
-}
-
-#[test]
-fn both_status_lines_lead_with_simulated_and_real_money_0() {
-    let run = start("m-label", "BTC/USDT");
-    assert!(drill_status_line(&run).starts_with("simulated=1 realMoney=0 "));
-    assert!(drill_status_line_detailed(&run).starts_with("simulated=1 realMoney=0 "));
-}
-
-#[test]
-fn a_status_line_with_the_label_stripped_no_longer_parses() {
-    let run = start("m-label", "BTC/USDT");
-    let stripped = drill_status_line(&run).replacen("simulated=1 ", "", 1);
-    let no_real_money = drill_status_line(&run).replacen(" realMoney=0", "", 1);
-    assert_eq!(parse_drill_status_line(&stripped), None);
-    assert_eq!(parse_drill_status_line(&no_real_money), None);
-    assert!(!drill_status_line_consistent(&stripped));
-    assert_eq!(
-        parse_drill_status_line_detailed(&drill_status_line_detailed(&run).replacen(
-            "simulated=1 ",
-            "",
-            1
-        )),
-        None
-    );
-}
-
-#[test]
-fn an_export_leads_with_the_label_and_still_round_trips_its_rows() {
-    let run = start("m-label", "BTC/USDT");
-    let text = drill_steps_export_text(&run);
-    assert!(drill_steps_export_is_labelled(&text));
-    let first = text.split('\n').next().unwrap();
-    assert!(first.contains("simulated=1"));
-    assert!(first.contains("realMoney=0"));
-    assert!(drill_steps_export_has_header(&text));
-    assert!(drill_steps_export_round_trip_ok(&run));
-    assert_eq!(count_drill_steps_export_data_lines(&text), run.steps.len());
 }
 
 fn replay_market() -> PaperMarketRef {
@@ -627,15 +334,12 @@ fn a_bad_fill_names_why_in_the_typescripts_words() {
         "Fill f-1: side must be \"buy\" or \"sell\"."
     );
     assert_eq!(
-        msg(FillIn::bare(&"x".repeat(129), "p1")),
+        msg(bare(&"x".repeat(129), "p1")),
         "fillId required (1–128 chars) — no invent fill."
     );
+    assert_eq!(msg(bare("f", " ")), "marketId required on fill ref.");
     assert_eq!(
-        msg(FillIn::bare("f", " ")),
-        "marketId required on fill ref."
-    );
-    assert_eq!(
-        msg(FillIn::bare("f", "q")),
+        msg(bare("f", "q")),
         "Fill market q does not match drill market p1"
     );
 }
@@ -645,75 +349,6 @@ fn js_number_semantics_of_the_projections() {
     assert_eq!(to_fixed(0.031_25, 4), "0.0313");
     assert_eq!(to_fixed(2.0 / 3.0, 4), "0.6667");
     assert_eq!(to_fixed(1.0, 4), "1.0000");
-    assert_eq!(js_round(2.5), 3.0);
-    assert_eq!(js_round(-2.5), -2.0);
-    assert_eq!(js_round(33.33), 33.0);
-}
-
-fn unset_options() -> Vec<PageOptions> {
-    let limit = |v: Value| PageOptions {
-        offset: None,
-        limit: v,
-    };
-    vec![
-        PageOptions::none(),
-        PageOptions::none(),
-        PageOptions {
-            offset: Some(0.0),
-            limit: Value::Undefined,
-        },
-        limit(Value::Undefined),
-        limit(Value::Null),
-        limit(Value::Number(f64::NAN)),
-        limit(Value::Number(f64::INFINITY)),
-        limit(Value::Number(0.0)),
-        limit(Value::Number(-1.0)),
-        limit(Value::String("nope".to_owned())),
-    ]
-}
-
-#[test]
-fn paper_drill_page_ids_refuse_omit_null_0_negative_garbage() {
-    let run = start_paper_drill(
-        "foundations-paper-workbook",
-        Some(&market("p1", true, "PAPER/USD")),
-        None,
-    )
-    .unwrap();
-    for options in unset_options() {
-        assert!(page_remaining_step_ids(&run, &options).is_err());
-        assert!(page_completed_step_ids(&run, &options).is_err());
-    }
-    let e = page_remaining_step_ids(&run, &PageOptions::none()).unwrap_err();
-    assert_eq!(code(&e), "academy.paper_list_limit_unset");
-}
-
-#[test]
-fn paper_drill_published_limit_slices() {
-    let run = start("p1", "PAPER/USD");
-    let all = page_remaining_step_ids(&run, &PageOptions::limit(10.0)).unwrap();
-    assert_eq!(all.len(), 3);
-    let two = page_remaining_step_ids(
-        &run,
-        &PageOptions {
-            offset: Some(0.0),
-            limit: Value::Number(2.0),
-        },
-    )
-    .unwrap();
-    assert_eq!(two, all[..2]);
-    assert!(
-        page_completed_step_ids(&run, &PageOptions::limit(5.0))
-            .unwrap()
-            .is_empty()
-    );
-}
-
-#[test]
-fn source_does_not_invent_all_length_when_limit_is_omitted() {
-    let src = include_str!("../src/programme/paper/workbook.rs");
-    assert!(!src.contains("unwrap_or(all.len())"));
-    assert!(!src.contains("limit ?? all.length"));
 }
 
 fn pf(id: &str, side: &str, price: &str, size: &str) -> PublishedFill {

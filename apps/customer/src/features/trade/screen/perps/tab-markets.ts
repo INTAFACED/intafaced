@@ -23,7 +23,7 @@ const besideThis = (): Area => ({
   width: window.outerWidth,
   height: window.outerHeight,
 });
-export const windowOver = ({ left, top, width, height }: Area) =>
+const windowOver = ({ left, top, width, height }: Area) =>
   `popup,noopener,noreferrer,left=${Math.round(left)},top=${Math.round(top)},width=${Math.round(width)},height=${Math.round(height)}`;
 
 async function otherScreen(): Promise<Area | null> {
@@ -76,20 +76,21 @@ export function useTabMarkets(
     };
   }, [name]);
   useRunning(channel);
+  const spot = market.kind === 'spot';
   const address = (pair: string | null) => {
     const url = new URL(location.href);
     if (pair) url.searchParams.set('deskLink', pair);
     else url.searchParams.delete('deskLink');
-    url.searchParams.set('symbol', market.symbol);
+    if (!spot) url.searchParams.set('symbol', market.symbol);
     navigate(layoutHref(url.href, state.active), true);
   };
   const open = (layout: string) => {
     const pair = linked ? id! : crypto.randomUUID();
     const symbol = layout === state.active ? market.symbol : (leftOn({ ...state, active: layout }) ?? market.symbol);
-    const query = new URLSearchParams({ layout, symbol, deskLink: pair });
+    const query = new URLSearchParams({ layout, ...(spot ? {} : { symbol }), deskLink: pair });
     keep();
     address(pair);
-    window.open('/trade/futures?' + query, '_blank', 'noopener,noreferrer');
+    window.open(`${spot ? `/trade/spot/${encodeURIComponent(symbol)}` : '/trade/futures'}?${query}`, '_blank', 'noopener,noreferrer');
   };
   const addressOf = (layout: string) => {
     const symbol = layout === state.active ? market.symbol : (leftOn({ ...state, active: layout }) ?? market.symbol);

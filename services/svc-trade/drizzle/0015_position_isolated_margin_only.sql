@@ -1,7 +1,7 @@
 -- Isolated margin only, enforced by the database and not only by the service.
 --
--- DIRECTION §1 and docs/adr/2026-08-05-futures-risk-and-mark-law.md done-bar
--- item 8 both say: isolated margin only, NO cross-margin path exists, even
+-- DIRECTION §1 and docs/adr/2026-08-05-futures-risk-and-mark-law.md
+-- both say: isolated margin only, NO cross-margin path exists, even
 -- disabled. Until this migration the storage layer disagreed.
 --
 -- `position-service.ts` refuses marginMode !== 'isolated' at open(), which

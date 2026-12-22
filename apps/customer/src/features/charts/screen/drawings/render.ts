@@ -291,10 +291,10 @@ export function planDrawing(d: Drawing, view: View, options: { selected?: boolea
   const { ops, note } = bodyOps(d, view, xy);
   const handles: Handle[] = [];
   const stroke = d.kind === 'brush';
-  const ends: Handle[] = stroke ? [] : xy.map((p, index) => ({ x: p.x, y: p.y, index }));
+  const points: Handle[] = xy.map((p, index) => ({ x: p.x, y: p.y, index }));
+  const ends = stroke ? [] : points;
   if (options.selected) {
-    if (stroke) for (const p of [xy[0]!, xy[xy.length - 1]!]) handles.push({ x: p.x, y: p.y, index: 'middle' });
-    else handles.push(...ends);
+    handles.push(...(stroke ? [points[0]!, points[points.length - 1]!] : points));
     if (MIDDLE_HANDLE.has(d.kind) && xy.length === 2) {
       handles.push({ x: (xy[0]!.x + xy[1]!.x) / 2, y: (xy[0]!.y + xy[1]!.y) / 2, index: 'middle' });
     }

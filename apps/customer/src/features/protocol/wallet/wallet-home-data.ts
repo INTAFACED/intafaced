@@ -88,11 +88,13 @@ export function useWalletHeld(address: string, chainId: number, venue: VenueUp |
               .map((row) => ({ ...row, valueUsd: valueOf(row.token, row.symbol) })),
           };
         })();
+  const trading = standing.parts.find((part) => part.id === 'venue');
   return {
     held,
     reload: wallet.reload,
     partner,
     spendingUsd: standing.parts.find((part) => part.id === 'partner')?.valueUsd ?? null,
+    trading: venue && trading ? { state: trading.state, valueUsd: trading.valueUsd } : null,
   };
 }
 
@@ -117,6 +119,7 @@ function walletMoves(
   deposits: readonly VenueDeposit[],
   withdrawals: readonly (VenueWithdrawal & { askedAt: string })[],
   indexed: readonly SourceLine[],
+  limit: number,
 ): WalletMove[] {
   const here = withdrawals.filter((w) => w.destination?.toLowerCase() === address.toLowerCase());
   const venue: WalletMove[] = [
@@ -127,10 +130,10 @@ function walletMoves(
   const own = indexed
     .filter((line) => !known.has(line.ref.toLowerCase()))
     .map((line) => ({ ...line, name: line.direction === 'in' ? ('received' as const) : ('sent' as const) }));
-  return [...venue, ...own].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, RECENT_MOVES);
+  return [...venue, ...own].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, limit);
 }
 
-export function useWalletMoves(address: string, chainId: number, venueOn: boolean): WalletMoves {
+export function useWalletMoves(address: string, chainId: number, venueOn: boolean, limit = RECENT_MOVES): WalletMoves {
   const transport = useApi();
   const account = useMemo(() => createVenueAccountApi(transport), [transport]);
   const explorer = useMemo(() => createExplorerApi(transport), [transport]);
@@ -153,7 +156,13 @@ export function useWalletMoves(address: string, chainId: number, venueOn: boolea
   if (!venue.data && !venue.failure) return { state: 'reading' };
   const deposits = venue.data?.deposits ?? [];
   const withdrawals = venue.data?.withdrawals ?? [];
-  const lines = walletMoves(address, deposits, withdrawals, chain.data ? walletLines(chain.data.rows, networkLabel(chainId).name) : []);
+  const lines = walletMoves(
+    address,
+    deposits,
+    withdrawals,
+    chain.data ? walletLines(chain.data.rows, networkLabel(chainId).name) : [],
+    limit,
+  );
   if (lines.length === 0 && (venue.failure || (!chain.data && !chain.failure))) return { state: venue.failure ? 'unread' : 'reading' };
   return {
     state: 'read',

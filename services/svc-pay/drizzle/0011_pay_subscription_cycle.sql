@@ -8,8 +8,8 @@
 -- ── 1. THE SCHEDULE FRAME — `anchor_at` / `anchor_occurrence` ────────────────
 --
 -- 0010 derived every occurrence's due time from `mandate.starts_at`, fixed at
--- creation. That is the exact line `adr/2026-08-08-twap-overdue-slice-disposition.md`
--- ruled against for TWAP (`twap-engine.ts:226`): a schedule anchored at creation
+-- creation. That is what svc-trade's TWAP engine stopped doing
+-- (`twap-engine.ts`): a schedule anchored at creation
 -- COMPRESSES on resume. Measured there: "a 10-slice, one-per-minute TWAP paused
 -- 20 minutes and resumed placed 9 slices in 8 seconds." The subscription version
 -- of that is four months of charges landing in one pass, and it needs no user
@@ -27,7 +27,7 @@
 --
 -- ── 2. ARREARS — `attempt_count` / `exhausted_at` / `stall_reason` ───────────
 --
--- `adr/2026-08-05-futures-risk-and-mark-law.md` §Funding: "A period that cannot
+-- The futures funding rule: "A period that cannot
 -- be settled BLOCKS THE NEXT ONE rather than being silently skipped, because
 -- compounding a gap changes what every subsequent position paid." 0010's
 -- `MAX(occurrence)` over `('pending','settled','invoiced','rejected')` did the
