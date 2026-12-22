@@ -25,6 +25,7 @@ export function useHeldSearch() {
   const [kind, setKind] = useState<Kind>('all');
   const [watchPage, setWatchPage] = useState(0);
   const counted = useRef<string | null>(null);
+  const typedEarly = useRef(false);
   return {
     values,
     setValues,
@@ -41,6 +42,7 @@ export function useHeldSearch() {
     watchPage,
     setWatchPage,
     counted,
+    typedEarly,
   };
 }
 
@@ -53,7 +55,7 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
   const boxRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
-  const { open, setOpen, used, setUsed, query, setQuery, setActive, setKind } = held;
+  const { open, setOpen, used, setUsed, query, setQuery, setActive, setKind, typedEarly } = held;
   useWhenSet(open || null, () => {
     inputRef.current?.focus();
   });
@@ -66,6 +68,7 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
     if (!open) {
       returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : triggerRef.current;
       setKind('all');
+      typedEarly.current = false;
     }
     setUsed(true);
     setOpen(true);
@@ -74,6 +77,16 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
     setQuery(startText);
     setActive(0);
     setKind('all');
+  }
+  function holdEarlyKey(event: globalThis.KeyboardEvent) {
+    const erase = event.key === 'Backspace';
+    if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing || (!erase && event.key.length !== 1)) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    const first = !typedEarly.current;
+    typedEarly.current = true;
+    setQuery((text) => (erase ? (first ? '' : text.slice(0, -1)) : (first ? '' : text) + event.key));
+    return true;
   }
   function close(restoreFocus = false) {
     if (!restoreFocus) setOpen(false);
@@ -94,6 +107,7 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
     open ? document : null,
     'keydown',
     (event) => {
+      if (!inputRef.current && holdEarlyKey(event)) return;
       if (event.key !== 'Escape') return;
       event.stopPropagation();
       const actions = boxRef.current?.querySelector<HTMLDetailsElement>('.finder-pane[open]');

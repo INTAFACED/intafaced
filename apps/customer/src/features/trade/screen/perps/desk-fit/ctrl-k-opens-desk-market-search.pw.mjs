@@ -115,3 +115,21 @@ test('every word in the command window uses the window’s own typefaces', async
   });
   expect(strays).toEqual([]);
 });
+
+test('letters typed while the command window is still loading land in its search, not in the order', async ({ page }) => {
+  await page.route(/\/Finder-[^/]*\.js$/, async (route) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await route.continue();
+  });
+  await openDesk(page, 1280, 900);
+  const size = page.getByTestId('perps-ticket').getByRole('textbox', { name: 'Size (BTC)', exact: true });
+  await size.fill('0.012');
+  await size.press('Control+k');
+  await page.keyboard.type('eth1');
+  await page.keyboard.press('Backspace');
+  const search = page.locator('.finder-dialog input[name="global-search"]');
+  await expect(search).toHaveValue('eth');
+  await page.keyboard.type('-p');
+  await expect(search).toHaveValue('eth-p');
+  await expect(size).toHaveValue('0.012');
+});

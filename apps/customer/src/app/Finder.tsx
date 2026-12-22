@@ -226,7 +226,8 @@ export default function Finder({
   const listId = useId();
   useWhenSet(inputRef, (box) => {
     box.current?.focus();
-    if (box.current?.value === '/') box.current.setSelectionRange(1, 1);
+    const end = box.current?.value.length ?? 0;
+    if (held.typedEarly.current || box.current?.value === '/') box.current?.setSelectionRange(end, end);
     else box.current?.select();
   });
   const pages = useMemo(
