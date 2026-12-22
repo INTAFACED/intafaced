@@ -90,7 +90,7 @@ export function LayoutNotices({ blocked, unblock }: { blocked: boolean; unblock:
             {problem.kind === 'unread'
               ? t('Not read')
               : retriesByItself(problem)
-                ? t('Not saved yet')
+                ? t('Still saving')
                 : `${t('Not saved')} ${l(refusalKey(problem.code))}`}
           </span>
           <Button tone="quiet" size="sm" onClick={book.retry}>
