@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure, type ProcedureRecord, type Refusals, type RefusalStatus } from './procedure.js';
 import {
-  campaignCalendarSchema,
   campaignGateSchema,
   campaignGetInputSchema,
   campaignJoinInputSchema,
@@ -15,8 +14,6 @@ import {
   distributionRunSchema,
   drawBoardInputSchema,
   drawBoardSchema,
-  earningEvaluateInputSchema,
-  earningEvaluationSchema,
   myVoucherSchema,
   myVouchersSchema,
   poolBoardInputSchema,
@@ -46,24 +43,7 @@ import {
   riskRevokeInputSchema,
   riskWithholdInputSchema,
 } from './campaigns-risk.js';
-import {
-  alertEnableInputSchema,
-  codeBatchResultSchema,
-  codeBatchSchema,
-  codeGenerateInputSchema,
-  codeImportInputSchema,
-  codePublishInputSchema,
-  exportDownloadInputSchema,
-  exportFileSchema,
-  exportRequestInputSchema,
-  exportRequestResultSchema,
-  voucherDeactivateInputSchema,
-  watchAlertSchema,
-  watchCampaignInputSchema,
-  watchCampaignSchema,
-  watchOverviewSchema,
-  watchVoucherSchema,
-} from './campaigns-watch.js';
+import { voucherDeactivateInputSchema, watchVoucherSchema } from './campaigns-watch.js';
 import type { CampaignsRefusalCode } from './campaigns-drops.js';
 import type { CampaignRefusalCode } from './campaigns-catalogue.js';
 
@@ -495,15 +475,6 @@ export const CAMPAIGNS_VOUCHERS_REDEEM = defineProcedure({
   ],
 });
 
-export const CAMPAIGNS_OPS_CAMPAIGNS_CALENDAR = defineProcedure({
-  ...base,
-  name: 'campaigns.ops.campaigns.calendar',
-  kind: 'query',
-  path: 'ops.campaigns.calendar',
-  access: OPS,
-  output: campaignCalendarSchema,
-});
-
 export const CAMPAIGNS_OPS_CAMPAIGNS_VALIDATE = defineProcedure({
   ...base,
   name: 'campaigns.ops.campaigns.validate',
@@ -556,27 +527,6 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_VALIDATE = defineProcedure({
   output: campaignGateSchema,
   samples: [
     { verdict: 'accept', input: { id: 'placeholder' } },
-    { verdict: 'refuse', input: {} },
-  ],
-});
-
-export const CAMPAIGNS_OPS_CAMPAIGNS_EARNING_EVALUATE = defineProcedure({
-  ...base,
-  name: 'campaigns.ops.campaigns.earning.evaluate',
-  kind: 'query',
-  path: 'ops.campaigns.earning.evaluate',
-  access: OPS,
-  refusals: refuse(
-    'campaign.unknown',
-    'campaigns.earning_rule_name_taken',
-    'campaigns.formula_invalid',
-    'campaigns.trigger_unknown',
-    'owner.decision',
-  ),
-  input: earningEvaluateInputSchema,
-  output: earningEvaluationSchema,
-  samples: [
-    { verdict: 'accept', input: { id: 'placeholder', trigger: 'placeholder', values: {} } },
     { verdict: 'refuse', input: {} },
   ],
 });
@@ -797,154 +747,6 @@ export const CAMPAIGNS_OPS_RISK_DECIDE_APPEAL = defineProcedure({
   ],
 });
 
-export const CAMPAIGNS_OPS_CAMPAIGNS_WATCH_OVERVIEW = defineProcedure({
-  ...base,
-  name: 'campaigns.ops.campaigns.watch.overview',
-  kind: 'query',
-  path: 'ops.campaigns.watch.overview',
-  access: OPS,
-  output: watchOverviewSchema,
-});
-
-export const CAMPAIGNS_OPS_CAMPAIGNS_WATCH_CAMPAIGN = defineProcedure({
-  ...base,
-  name: 'campaigns.ops.campaigns.watch.campaign',
-  kind: 'query',
-  path: 'ops.campaigns.watch.campaign',
-  access: OPS,
-  refusals: refuse('campaign.unknown'),
-  input: watchCampaignInputSchema,
-  output: watchCampaignSchema,
-  samples: [
-    { verdict: 'accept', input: { id: 'placeholder' } },
-    { verdict: 'refuse', input: {} },
-  ],
-});
-
-export const CAMPAIGNS_OPS_CAMPAIGNS_WATCH_ALERT = defineProcedure({
-  ...base,
-  name: 'campaigns.ops.campaigns.watch.alert',
-  kind: 'mutation',
-  path: 'ops.campaigns.watch.alert',
-  access: OPS,
-  refusals: refuse('campaigns.alert_threshold_unset'),
-  input: alertEnableInputSchema,
-  output: watchAlertSchema,
-  samples: [
-    { verdict: 'accept', input: { kind: 'budget_low', enabled: true } },
-    { verdict: 'refuse', input: {} },
-  ],
-});
-
-export const CAMPAIGNS_OPS_CAMPAIGNS_CODES_GENERATE = defineProcedure({
-  ...base,
-  name: 'campaigns.ops.campaigns.codes.generate',
-  kind: 'mutation',
-  path: 'ops.campaigns.codes.generate',
-  access: OPS,
-  refusals: refuse(
-    'campaign.invalid_transition',
-    'campaign.unknown',
-    'campaigns.code_batch_limit_exceeded',
-    'campaigns.code_batch_limit_unset',
-    'campaigns.code_batch_reference_taken',
-    'campaigns.not_competition',
-    'campaigns.not_distribution',
-    'campaigns.not_draw',
-    'campaigns.not_pool',
-    'campaigns.not_voucher',
-    'campaigns.reward_unset',
-    'owner.decision',
-  ),
-  input: codeGenerateInputSchema,
-  output: codeBatchResultSchema,
-  samples: [
-    { verdict: 'accept', input: { campaignId: 'placeholder', reference: '1.50', count: 1 } },
-    { verdict: 'refuse', input: {} },
-  ],
-});
-
-export const CAMPAIGNS_OPS_CAMPAIGNS_CODES_IMPORT = defineProcedure({
-  ...base,
-  name: 'campaigns.ops.campaigns.codes.import',
-  kind: 'mutation',
-  path: 'ops.campaigns.codes.import',
-  access: OPS,
-  refusals: refuse(
-    'campaign.invalid_transition',
-    'campaign.unknown',
-    'campaigns.code_batch_limit_exceeded',
-    'campaigns.code_batch_limit_unset',
-    'campaigns.code_batch_reference_taken',
-    'campaigns.code_import_duplicate',
-    'campaigns.not_competition',
-    'campaigns.not_distribution',
-    'campaigns.not_draw',
-    'campaigns.not_pool',
-    'campaigns.not_voucher',
-    'campaigns.reward_unset',
-    'campaigns.voucher_code_taken',
-    'owner.decision',
-  ),
-  input: codeImportInputSchema,
-  output: codeBatchResultSchema,
-  samples: [
-    { verdict: 'accept', input: { campaignId: 'placeholder', reference: '1.50', codes: ['USDC'] } },
-    { verdict: 'refuse', input: {} },
-  ],
-});
-
-export const CAMPAIGNS_OPS_CAMPAIGNS_CODES_PUBLISH = defineProcedure({
-  ...base,
-  name: 'campaigns.ops.campaigns.codes.publish',
-  kind: 'mutation',
-  path: 'ops.campaigns.codes.publish',
-  access: OPS,
-  refusals: refuse('campaigns.code_batch_unknown'),
-  input: codePublishInputSchema,
-  output: codeBatchSchema,
-  samples: [
-    { verdict: 'accept', input: { batchId: 'placeholder' } },
-    { verdict: 'refuse', input: {} },
-  ],
-});
-
-export const CAMPAIGNS_OPS_CAMPAIGNS_EXPORTS_REQUEST = defineProcedure({
-  ...base,
-  name: 'campaigns.ops.campaigns.exports.request',
-  kind: 'mutation',
-  path: 'ops.campaigns.exports.request',
-  access: OPS,
-  refusals: refuse('campaign.unknown', 'campaigns.export_validity_unset'),
-  input: exportRequestInputSchema,
-  output: exportRequestResultSchema,
-  checks: {
-    fieldsOnce: { at: 'input.fields', says: 'each field is named once' },
-    fieldsCarried: { at: 'input', says: 'every field is one the dataset carries (EXPORT_FIELDS)' },
-  },
-  samples: [
-    { verdict: 'accept', input: { campaignId: 'cmp_1', dataset: 'participants', fields: ['accountId', 'joinedAt'] } },
-    { verdict: 'refuse', input: {} },
-    { verdict: 'refuse', input: { campaignId: 'cmp_1', dataset: 'participants', fields: ['accountId', 'accountId'] }, by: 'fieldsOnce' },
-    { verdict: 'refuse', input: { campaignId: 'cmp_1', dataset: 'participants', fields: ['asset'] }, by: 'fieldsCarried' },
-  ],
-});
-
-export const CAMPAIGNS_OPS_CAMPAIGNS_EXPORTS_DOWNLOAD = defineProcedure({
-  ...base,
-  name: 'campaigns.ops.campaigns.exports.download',
-  kind: 'query',
-  path: 'ops.campaigns.exports.download',
-  access: OPS,
-  refusals: refuse('campaigns.export_expired', 'campaigns.export_not_ready', 'campaigns.export_unknown'),
-  input: exportDownloadInputSchema,
-  output: exportFileSchema,
-  samples: [
-    { verdict: 'accept', input: { id: 'placeholder' } },
-    { verdict: 'refuse', input: {} },
-  ],
-});
-
 export const CAMPAIGNS_PROCEDURES = [
   CAMPAIGNS_PARTICIPATION_JOIN,
   CAMPAIGNS_PARTICIPATION_REQUEST_REVIEW,
@@ -957,9 +759,7 @@ export const CAMPAIGNS_PROCEDURES = [
   CAMPAIGNS_VOUCHERS_VALIDATE,
   CAMPAIGNS_VOUCHERS_CLAIM,
   CAMPAIGNS_VOUCHERS_REDEEM,
-  CAMPAIGNS_OPS_CAMPAIGNS_CALENDAR,
   CAMPAIGNS_OPS_CAMPAIGNS_VALIDATE,
-  CAMPAIGNS_OPS_CAMPAIGNS_EARNING_EVALUATE,
   CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_LIST,
   CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_ISSUE,
   CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_DEACTIVATE,
@@ -971,12 +771,4 @@ export const CAMPAIGNS_PROCEDURES = [
   CAMPAIGNS_OPS_RISK_WITHHOLD,
   CAMPAIGNS_OPS_RISK_REVOKE,
   CAMPAIGNS_OPS_RISK_DECIDE_APPEAL,
-  CAMPAIGNS_OPS_CAMPAIGNS_WATCH_OVERVIEW,
-  CAMPAIGNS_OPS_CAMPAIGNS_WATCH_CAMPAIGN,
-  CAMPAIGNS_OPS_CAMPAIGNS_WATCH_ALERT,
-  CAMPAIGNS_OPS_CAMPAIGNS_CODES_GENERATE,
-  CAMPAIGNS_OPS_CAMPAIGNS_CODES_IMPORT,
-  CAMPAIGNS_OPS_CAMPAIGNS_CODES_PUBLISH,
-  CAMPAIGNS_OPS_CAMPAIGNS_EXPORTS_REQUEST,
-  CAMPAIGNS_OPS_CAMPAIGNS_EXPORTS_DOWNLOAD,
 ] as const satisfies readonly ProcedureRecord[];

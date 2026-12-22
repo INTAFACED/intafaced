@@ -1708,9 +1708,6 @@ const part_campaigns_ops_procedures: readonly ProcedureRecord[] = [
   m_campaigns_ops_procedures.CAMPAIGNS_OPS_CAMPAIGNS_CREATE,
   m_campaigns_ops_procedures.CAMPAIGNS_OPS_CAMPAIGNS_UPDATE,
   m_campaigns_ops_procedures.CAMPAIGNS_OPS_CAMPAIGNS_TRANSITION,
-  m_campaigns_ops_procedures.CAMPAIGNS_OPS_RULES_TEST,
-  m_campaigns_ops_procedures.CAMPAIGNS_OPS_RULES_LIBRARY_SAVE,
-  m_campaigns_ops_procedures.CAMPAIGNS_OPS_RULES_LIBRARY_LIST,
 ];
 
 const part_campaigns_participation_procedures: readonly ProcedureRecord[] = [
@@ -1742,9 +1739,7 @@ const part_campaigns_procedures: readonly ProcedureRecord[] = [
   m_campaigns_procedures.CAMPAIGNS_VOUCHERS_VALIDATE,
   m_campaigns_procedures.CAMPAIGNS_VOUCHERS_CLAIM,
   m_campaigns_procedures.CAMPAIGNS_VOUCHERS_REDEEM,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_CALENDAR,
   m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_VALIDATE,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_EARNING_EVALUATE,
   m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_LIST,
   m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_ISSUE,
   m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_DEACTIVATE,
@@ -1756,14 +1751,6 @@ const part_campaigns_procedures: readonly ProcedureRecord[] = [
   m_campaigns_procedures.CAMPAIGNS_OPS_RISK_WITHHOLD,
   m_campaigns_procedures.CAMPAIGNS_OPS_RISK_REVOKE,
   m_campaigns_procedures.CAMPAIGNS_OPS_RISK_DECIDE_APPEAL,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_WATCH_OVERVIEW,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_WATCH_CAMPAIGN,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_WATCH_ALERT,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_CODES_GENERATE,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_CODES_IMPORT,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_CODES_PUBLISH,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_EXPORTS_REQUEST,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_EXPORTS_DOWNLOAD,
 ];
 
 const part_campaigns_referral_earnings_procedures: readonly ProcedureRecord[] = [

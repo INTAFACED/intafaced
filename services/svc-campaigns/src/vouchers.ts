@@ -13,8 +13,10 @@ import {
   type RewardRecord,
   type VoucherRedeemResult,
   type VoucherRedemption,
+  type VoucherState,
   type VoucherValidation,
 } from '@intafaced/contracts/campaigns-catalogue';
+import type { WatchVoucher } from '@intafaced/contracts/campaigns-watch';
 import { CampaignsError, codeHashOf, maskedCode } from './codes.js';
 import { ELIGIBILITY_REFUSAL, effectiveState, eligibilityOf, type CampaignService } from './campaigns.js';
 import type { ParticipantSource } from './participants.js';
@@ -64,6 +66,26 @@ type RedemptionRow = {
   pay_to_wallet: string | null;
   paid_at: Date | null;
 };
+
+type IssuedVoucherRow = {
+  id: string;
+  code_last4: string;
+  state: VoucherState;
+  batch_id: string | null;
+  claimed_by: string | null;
+  claimed_at: Date | null;
+  created_at: Date;
+};
+
+const toWatchVoucher = (v: IssuedVoucherRow): WatchVoucher => ({
+  id: v.id,
+  codeLastFour: v.code_last4,
+  state: v.state,
+  batchId: v.batch_id,
+  claimedBy: v.claimed_by,
+  claimedAt: v.claimed_at ? v.claimed_at.toISOString() : null,
+  issuedAt: v.created_at.toISOString(),
+});
 
 const INVALID = 'This code cannot be claimed. Check it and try again.';
 const DECIMAL = /^(0|[1-9]\d{0,19})(\.\d{1,18})?$/;
@@ -511,6 +533,29 @@ export class VoucherService {
     }
     for (const list of out.values()) list.sort((a, b) => a.sequence - b.sequence);
     return out;
+  }
+
+  async deactivate(input: { voucherId: string; actor: string }): Promise<WatchVoucher> {
+    return transaction(this.sql, async (tx) => {
+      const [v] = await tx<(IssuedVoucherRow & { campaign_id: string })[]>`
+        SELECT id, campaign_id, code_last4, state, batch_id, claimed_by, claimed_at, created_at FROM campaigns.vouchers
+        WHERE id = ${input.voucherId} FOR UPDATE`;
+      if (!v) throw new CampaignsError('campaigns.voucher_unknown', 'No such voucher');
+      if (v.state === 'deactivated') return toWatchVoucher(v);
+      if (!['generated', 'published', 'active', 'claimed', 'partially_used'].includes(v.state)) {
+        throw new CampaignsError(
+          'campaign.invalid_transition',
+          `A voucher that is ${v.state.replace('_', ' ')} has nothing left to deactivate`,
+        );
+      }
+      const [done] = await tx<IssuedVoucherRow[]>`
+        UPDATE campaigns.vouchers SET state = 'deactivated', deactivated_by = ${input.actor}, deactivated_at = ${this.now()}, updated_at = now()
+        WHERE id = ${v.id} RETURNING id, code_last4, state, batch_id, claimed_by, claimed_at, created_at`;
+      await tx`
+        INSERT INTO campaigns.audit_log (actor, action, target, detail)
+        VALUES (${input.actor}, 'campaign.voucher.deactivate', ${v.campaign_id}, ${tx.json({ voucher: v.id, was: v.state })})`;
+      return toWatchVoucher(done!);
+    });
   }
 }
 
