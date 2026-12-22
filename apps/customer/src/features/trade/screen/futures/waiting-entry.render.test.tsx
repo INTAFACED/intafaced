@@ -83,7 +83,7 @@ beforeEach(() => {
         role: 'taker',
         venueFee: { known: true, value: { asset: 'USDC', amount: '21.95' } },
         builderFee: { known: true, value: { asset: 'USDC', amount: '0' } },
-        atTrigger: { locked: { known: false } },
+        atTrigger: { holds: { known: false } },
         perpetual: {
           leverageBps: 100000,
           marginMode: 'isolated',

@@ -1706,7 +1706,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       rates,
       fill,
       perpetual,
-      ...(waits ? { atTrigger: { locked: { known: true, value: ZERO } as const } } : {}),
+      ...(waits ? { atTrigger: { holds: { known: true, value: ZERO } as const } } : {}),
     });
   }
 
