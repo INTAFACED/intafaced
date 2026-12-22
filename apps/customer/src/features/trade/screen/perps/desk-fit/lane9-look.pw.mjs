@@ -24,6 +24,7 @@ for (const [width, height, side] of [
       await change('markets', (m) => ({
         ...m,
         marginBalance: 'USDC-PERP',
+        triggerSources: ['mark'],
         makerFeeBps: known('1.5'),
         takerFeeBps: known('4.5'),
         maintenanceMarginRate: known('0.0125'),
