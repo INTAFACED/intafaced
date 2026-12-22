@@ -51,10 +51,13 @@ for (const [width, height] of [
 
     await more.click();
     await expect(more).toHaveAttribute('aria-expanded', 'true');
-    for (const part of ['venue-wallet', 'venue-margin']) await expect(card.getByTestId(part), `${part} opens`).toBeAttached();
-    await card.getByTestId('venue-margin').scrollIntoViewIfNeeded();
-    await expect(card.getByTestId('venue-margin')).toBeVisible();
+    for (const part of ['venue-session', 'venue-wallet', 'venue-balances']) await expect(card.getByTestId(part), `${part} opens`).toBeVisible();
     await more.click();
+    for (const part of ['venue-session', 'venue-wallet', 'venue-balances']) await expect(card.getByTestId(part)).toBeHidden();
+    const leverage = card.locator('details.sm-leverage > summary');
+    await leverage.click();
+    await expect(card.getByTestId('venue-margin')).toBeVisible();
+    await leverage.click();
     await expect(card.getByTestId('venue-margin')).toBeHidden();
 
     await page.keyboard.press('Escape');
