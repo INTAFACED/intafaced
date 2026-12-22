@@ -290,6 +290,8 @@ test('J-charts-desk-03 #4 hides an indicator on one interval only; it shows on t
 test('J-charts-desk-03 #5 sets the legend to always show: the values of the last bar show without hovering', async ({ page }) => {
   await openChart(page);
   await addStudy(page, 'sma', 'Simple moving average');
+  // The indicator list opens over the chart, so the click that picked one leaves the pointer on a bar. Take it off first.
+  await page.mouse.move(0, 0);
   await expect(row(page, 'sma-1').getByText(/^\d+\.\d\d$/)).toHaveCount(0);
   await page.getByRole('checkbox', { name: 'Legend always shown' }).check();
   // The OHLC legend of the chart shows the last bar with no pointer over the chart: its open, high, low and close are the
