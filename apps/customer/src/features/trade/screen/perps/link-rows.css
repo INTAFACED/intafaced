@@ -17,3 +17,16 @@
   font: inherit;
   color: inherit;
 }
+/* The group's own colour, which the desk's sheet tints the group's market with in Positions, as in the watchlist. */
+[data-type='positions']:has(.color-chip[data-group='1']) {
+  --pd-pick: var(--lit-link-3);
+}
+[data-type='positions']:has(.color-chip[data-group='2']) {
+  --pd-pick: var(--lit-link-2);
+}
+[data-type='positions']:has(.color-chip[data-group='3']) {
+  --pd-pick: var(--lit-link-1);
+}
+[data-type='positions']:has(.color-chip[data-group='4']) {
+  --pd-pick: var(--lit-link-4);
+}
