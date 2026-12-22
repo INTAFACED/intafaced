@@ -78,6 +78,27 @@ for (const [width, height] of [
   });
 }
 
+test('spot at 1440x900: the DOM and its order keys open from the strip, and follow the market picked there', async ({ page }) => {
+  test.setTimeout(180_000);
+  await openDesk(page, 1440, 900, () => routeChartMarkets(page), `/trade/spot/${SYMBOL}`);
+  const strip = page.getByTestId('venue-ticker');
+  const keys = page.getByRole('group', { name: 'Trade from the chart' });
+  const dom = page.getByRole('region', { name: 'Depth of market' });
+  await expect(strip.getByTestId('spot-strip-symbol')).toHaveText(SYMBOL);
+  await expect(keys).toHaveCount(0);
+  await strip.getByRole('button', { name: 'Open DOM' }).click();
+  await expect(dom).toHaveAttribute('data-symbol', SYMBOL);
+  await expect(dom).toBeInViewport();
+  await expect(keys.getByTestId('of-chart-buy')).toBeVisible();
+  await page.getByTestId('spot-strip-markets').click();
+  await page.getByTestId('spot-strip-markets-BTC-USDC').click();
+  await expect(page).toHaveURL((url) => url.pathname === '/trade/spot/BTC-USDC');
+  await expect(strip.getByTestId('spot-strip-symbol')).toHaveText('BTC-USDC');
+  await expect(dom).toHaveAttribute('data-symbol', 'BTC-USDC');
+  await expect(strip.getByRole('button', { name: 'Close DOM' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.summit-room')).toHaveCount(1);
+});
+
 const myLayout = {
   id: 'my-spot-1',
   name: 'My spot',

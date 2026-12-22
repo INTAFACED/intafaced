@@ -64,6 +64,7 @@ export function SpotStrip({
               label: one.symbol,
               hint: price === null ? UNKNOWN : displayAmount(price),
               chosen: one.symbol === market.symbol,
+              testId: `spot-strip-markets-${one.symbol}`,
               onSelect: () => choose(one.symbol),
             };
           })}
