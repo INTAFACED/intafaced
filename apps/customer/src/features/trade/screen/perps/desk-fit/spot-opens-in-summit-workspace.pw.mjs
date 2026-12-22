@@ -72,9 +72,10 @@ for (const [width, height] of [
       await expect(page.locator('.sm-cell section.pd-panel[data-type="chart"]')).toHaveCount(7);
       const results = panelOf(page, 'scanner').getByRole('grid', { name: 'Screener results' });
       await expect(results).toHaveCount(2);
-      await expect(results.first(), 'no gainer is made up where the venue gives no change').toContainText(
-        'No market here has a known change',
-      );
+      await expect(
+        results.first().getByRole('row').filter({ hasText: SYMBOL }),
+        'no change is made up where the venue gives none',
+      ).toContainText('no history');
       await panelOf(page, 'scanner').first().getByRole('button', { name: 'Top volume', exact: true }).click();
       await expect(results.first(), 'prices at the step the venue takes').toContainText('4.5342');
       for (const table of await results.all()) await expect(table).not.toContainText(/\d\.\d{7,}/);
