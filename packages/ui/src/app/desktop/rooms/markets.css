@@ -572,6 +572,10 @@
     border-radius: var(--app-r-chip);
     font-size: var(--app-t-label);
   }
+  .mk-grid .app-gridactions .app-key[aria-disabled='true'] {
+    background: none;
+    box-shadow: none;
+  }
   .mk-name {
     display: flex;
     align-items: center;
