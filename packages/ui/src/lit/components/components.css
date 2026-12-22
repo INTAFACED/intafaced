@@ -3705,10 +3705,78 @@ button.lt-book-last-price {
 [data-lit-order-keys='tinted']
   .lit-button:is([data-tone='up'], [data-tone='down'], [data-lit-order-side]):not(:disabled):not([aria-disabled='true']) {
   color: var(--lt-order-ink);
-  background: color-mix(in srgb, var(--lt-order-ink) 9%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lt-order-ink) 22%, transparent);
+  background: color-mix(in srgb, var(--lt-order-ink) var(--lt-order-tint, 9%), transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lt-order-ink) var(--lt-order-rim, 22%), transparent);
   &:is(:hover, :focus-visible) {
     color: var(--lit-on-market);
     background: var(--lt-order-ink);
   }
+}
+
+/* One look for every choice in a room that asks for it (the desk; Summit design pass, section 9): a 28 high control with
+   a 2 inset round its 24 high keys, the chosen key lifted by 8% of the text and written heavier. A room's fold keeps
+   working: keys are as wide as their words, and a row too long for its panel takes a second line. A row that names views
+   is plain words over a line, never green. */
+[data-lit-choices='control'] .lit-segmented:where(:not([data-lit-part='sides'])) {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 0.125rem;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  min-block-size: 1.75rem;
+  padding: 0.125rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--lit-text-1) 3.5%, transparent);
+  & > button {
+    flex: 0 0 auto;
+    min-block-size: 1.5rem;
+    min-inline-size: 1.5rem;
+    padding: 0 0.5rem;
+    border: 0;
+    border-radius: 0.1875rem;
+    background: transparent;
+    box-shadow: none;
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-micro-size);
+    font-weight: 540;
+    letter-spacing: 0;
+    line-height: 1rem;
+    &:is([aria-pressed='true'], [aria-selected='true']) {
+      background: color-mix(in srgb, var(--lit-text-1) 8%, transparent);
+      color: var(--lit-text-1);
+      font-weight: 600;
+    }
+  }
+}
+[data-lit-choices='control'] .lit-segmented[data-lit-part='views'] {
+  gap: 1rem;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  & > button {
+    min-block-size: 1.75rem;
+    padding: 0;
+    border-radius: 0;
+    font-size: var(--lit-type-label-size);
+    font-weight: 470;
+    &:is([aria-pressed='true'], [aria-selected='true']) {
+      background: linear-gradient(currentColor, currentColor) center bottom / 100% 0.125rem no-repeat;
+      font-weight: 560;
+    }
+  }
+}
+/* A menu's row of the same: the one in use carries a check, in the same place whether it is there or not. */
+[data-lit-choices='control'] [role='menuitemradio']::before {
+  content: '';
+  flex: none;
+  inline-size: 0.25rem;
+  block-size: 0.5rem;
+  margin: -0.125rem 0.1875rem 0;
+  border: solid transparent;
+  border-width: 0 0.09375rem 0.09375rem 0;
+  rotate: 45deg;
+}
+[data-lit-choices='control'] [role='menuitemradio'][aria-checked='true']::before {
+  border-color: currentColor;
 }

@@ -228,6 +228,11 @@ const click = (el: Element | null | undefined) => {
   if (!el) throw new Error('nothing to click');
   act(() => (el as HTMLElement).click());
 };
+const rowItem = (symbol: string, words: string) => {
+  const key = button(`More for ${symbol}`);
+  if (key?.getAttribute('aria-expanded') !== 'true') click(key);
+  return $$('[role="menuitem"]').find((item) => item.textContent?.startsWith(words));
+};
 const rowIds = () => $$('[role="grid"] tbody tr[data-symbol]').map((r) => r.dataset.symbol);
 const cell = (symbol: string, label: string) => $(`tr[data-symbol="${symbol}"] td[data-label="${label}"]`)?.textContent;
 async function flush() {
@@ -429,11 +434,11 @@ describe('the watchlist', () => {
     expect(button('Remove ETH-PERP from Perpetuals')).toBeUndefined();
     click($('[data-testid="perps-watchlist-switch"]'));
     click([...host.querySelectorAll('[role="menuitemradio"]')][3]);
-    expect((button('Move ETH-PERP up') as HTMLButtonElement).disabled).toBe(true);
-    click(button('Remove PURR-USDC from Majors'));
+    expect(rowItem('ETH-PERP', 'Move up')?.getAttribute('aria-disabled')).toBe('true');
+    click(rowItem('PURR-USDC', 'Remove from Majors'));
     await flush();
     act(() => root!.render(withProviders(column())));
-    click(button('Move BTC-PERP up'));
+    click(rowItem('BTC-PERP', 'Move up'));
     await flush();
 
     const gone = root!;
@@ -443,7 +448,7 @@ describe('the watchlist', () => {
     expect($('[data-testid="perps-watchlist-switch"]')?.textContent).toBe('Majors');
     expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
     click(button('Mark'));
-    expect((button('Move ETH-PERP up') as HTMLButtonElement).disabled).toBe(true);
+    expect(rowItem('ETH-PERP', 'Move up')?.getAttribute('aria-disabled')).toBe('true');
     expect(chosen).toEqual([]);
   });
 
@@ -642,7 +647,7 @@ describe('the switcher’s lists: the venue’s, Gainers, Losers and Favourites 
     expect(pressed()).toEqual(['Majors']);
     expect($('[data-testid="perps-watchlist-switch"]')?.textContent).toBe('Majors');
     expect(rowIds()).toEqual(['ETH-PERP', 'PURR-USDC']);
-    expect(button('Remove ETH-PERP from Majors')).toBeDefined();
+    expect(rowItem('ETH-PERP', 'Remove from Majors')).toBeDefined();
   });
 
   it('Favourites with no list yet is empty and says how to start one; + Add then shows the new list there', async () => {

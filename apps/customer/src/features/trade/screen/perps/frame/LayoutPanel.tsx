@@ -58,6 +58,8 @@ import type { SyncChartHost } from '../../../../../shared/chart-sync';
 import { SocialInfo } from '../DeskSocial';
 import { ROW_SCOPED, rowScopeOf } from '../link-rows';
 import { linkCopy } from '../link-copy';
+import { deskMarketsCopy } from '../markets-copy';
+import { savePreferences, usePreferences } from '../../../../../shared/preferences';
 import { useSummit } from '../../summit/summit-context';
 import { mixedMarketNamed, mixedMarkets } from '../../desk/mixed-markets';
 import { drawingPeers, sharesDrawings, withDrawingShare } from '../desk-drawing-share';
@@ -86,6 +88,7 @@ export type PanelProps = {
 const BOOK_BESIDE = 760;
 
 const COLOUR_NUMBER: Record<DeskLinkColour, 1 | 2 | 3 | 4> = { green: 1, blue: 2, amber: 3, red: 4 };
+const BY_NUMBER = DESK_LINK_COLOURS.toSorted((a, b) => COLOUR_NUMBER[a] - COLOUR_NUMBER[b]);
 
 export function LayoutPanel({
   parts,
@@ -110,6 +113,8 @@ export function LayoutPanel({
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
   const { t: l } = linkCopy.useCopy();
+  const { t: m } = deskMarketsCopy.useCopy();
+  const { hideBalances } = usePreferences();
   const tables = panel.settings.tables;
   const views: TableViews = {
     of: (table) => readTableView(tables, table),
@@ -164,13 +169,19 @@ export function LayoutPanel({
   const same = desk.panels.filter((one) => one.type === panel.type);
   const testId = same.length && same[0] !== panel ? `perps-${panel.id}` : wordsOf(panel).testId;
   const bookId = useId();
-  const linkItems = DESK_LINK_COLOURS.map((each) => ({
-    key: `link-${each}`,
-    label: t(each === colour ? 'Link group in use' : 'Link group join', { n: COLOUR_NUMBER[each] }),
-    disabled: each === colour,
-    onSelect: () => applyLink(joinColour(desk, panel.id, each, deskMarket)),
-    testId: `${testId}-link-${each}`,
-  }));
+  const linkItems = (wide ? BY_NUMBER : DESK_LINK_COLOURS).map((each) => {
+    const n = COLOUR_NUMBER[each];
+    const here = each === colour;
+    return {
+      key: `link-${each}`,
+      label: t(!here ? 'Link group join' : wide ? 'Link group chosen' : 'Link group in use', { n }),
+      ...(wide
+        ? { icon: <span className="color-chip" data-group={n} />, hint: desk.links?.groups[each]?.symbol, chosen: here }
+        : { disabled: here }),
+      onSelect: () => (here ? undefined : applyLink(joinColour(desk, panel.id, each, deskMarket))),
+      testId: `${testId}-link-${each}`,
+    };
+  });
   const free = isChart || panel.type === 'depth' || panel.type === 'tape';
   const unlinkItem =
     free && colour !== undefined
@@ -250,6 +261,26 @@ export function LayoutPanel({
         ]
       : [];
   });
+  const headItems =
+    panel.type === 'watchlist'
+      ? [
+          {
+            key: 'columns',
+            label: t('Customise view'),
+            onSelect: () => layer.current?.querySelector<HTMLElement>(`[data-testid="${testId}"] [data-table-key]`)?.click(),
+            testId: `${testId}-columns`,
+          },
+        ]
+      : panel.type === 'account'
+        ? [
+            {
+              key: 'figures',
+              label: m(hideBalances ? 'Show figures' : 'Hide figures'),
+              onSelect: () => savePreferences({ hideBalances: !hideBalances }),
+              testId: `${testId}-figures`,
+            },
+          ]
+        : [];
   const removable = canRemove(desk, panel.id);
   const removeItem = {
     key: 'remove',
@@ -295,6 +326,7 @@ export function LayoutPanel({
             },
           ]
         : []),
+      ...(wide ? headItems : []),
       ...moveItems,
       removeItem,
     ],

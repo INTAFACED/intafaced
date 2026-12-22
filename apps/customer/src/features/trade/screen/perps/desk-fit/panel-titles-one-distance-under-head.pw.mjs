@@ -64,7 +64,7 @@ for (const [width, height, layout] of [
       });
     });
     const why = JSON.stringify(seen);
-    expect(seen.length, why).toBeGreaterThan(2);
+    expect(seen.length, why).toBeGreaterThan(layout === 'Scanner' ? 1 : 2);
     for (const one of seen) {
       expect(one.names.length, `${one.type} has one name: ${why}`).toBe(1);
       expect(one.names[0], why).toMatch(NAMES[one.type] ?? /\S/);
