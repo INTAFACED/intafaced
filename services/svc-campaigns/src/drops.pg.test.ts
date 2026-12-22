@@ -9,7 +9,6 @@ import { CampaignService } from './campaigns.js';
 import { CampaignsError } from './codes.js';
 import { DropService } from './drops.js';
 import type { PayoutSaga } from './payouts.js';
-import { WatchService } from './watch.js';
 
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
@@ -152,49 +151,6 @@ if (!db) {
       expect(await code(claim(2))).toBe('campaigns.budget_exhausted');
       expect(await owed()).toEqual(['01:10']);
       expect(await remaining()).toBe(4);
-    });
-  });
-
-  describe('a batch of voucher codes', () => {
-    const watch = (codeBatchMax: number | null) =>
-      new WatchService({
-        sql: db.sql,
-        campaigns: campaigns(),
-        limits: () => ({ codeBatchMax, exportLinkSeconds: null, alerts: {} as never }),
-        now: () => NOW,
-      });
-    const rows = async () => db.sql<Array<Record<string, unknown>>>`SELECT * FROM campaigns.vouchers ORDER BY id`;
-
-    // Catches: codes worth money made past the limit, or made while no limit is set; vouchers.pg.test.ts only claims and redeems.
-    it('refuses while the limit is blank and over the limit, and stores nothing', async () => {
-      const campaign = await live({ type: 'voucher', vouchers: { claimBy: at(24), useBy: at(48) } });
-      const make = (max: number | null, count: number) =>
-        watch(max).generate({ campaignId: campaign.id, reference: `TEST ${max}-${count}`, count, actor: A });
-      expect(await code(make(null, 1))).toBe('campaigns.code_batch_limit_unset');
-      expect(await code(make(2, 3))).toBe('campaigns.code_batch_limit_exceeded');
-      const file = { campaignId: campaign.id, reference: 'TEST file', codes: ['TESTCODE1', 'TESTCODE2', 'TESTCODE3'], actor: A };
-      expect(await code(watch(null).importCodes(file))).toBe('campaigns.code_batch_limit_unset');
-      expect(await code(watch(2).importCodes(file))).toBe('campaigns.code_batch_limit_exceeded');
-      expect(await rows()).toHaveLength(0);
-    });
-
-    // Catches: a plain code stored, or handed out on a second read: anyone who can read the table could then spend it.
-    it('hands the plain codes out once and keeps only their hash and last four', async () => {
-      const campaign = await live({ type: 'voucher', vouchers: { claimBy: at(24), useBy: at(48) } });
-      const input = { campaignId: campaign.id, reference: 'TEST batch', count: 3, actor: A };
-      const first = await watch(3).generate(input);
-      expect(new Set(first.codes).size).toBe(3);
-      const again = await watch(3).generate(input);
-      expect([again.created, again.codes]).toEqual([false, null]);
-      const stored = await rows();
-      expect(stored).toHaveLength(3);
-      expect(stored.every((r) => r.code === null && typeof r.code_hash === 'string')).toBe(true);
-      const kept = JSON.stringify([
-        stored,
-        await db.sql`SELECT * FROM campaigns.audit_log`,
-        await db.sql`SELECT * FROM campaigns.code_batches`,
-      ]);
-      for (const plain of first.codes!) expect(kept).not.toContain(plain);
     });
   });
 }

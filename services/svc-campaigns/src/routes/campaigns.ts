@@ -1,8 +1,6 @@
 import { router } from '@intafaced/contracts/trpc';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import {
-  CAMPAIGNS_OPS_CAMPAIGNS_CALENDAR,
-  CAMPAIGNS_OPS_CAMPAIGNS_EARNING_EVALUATE,
   CAMPAIGNS_OPS_CAMPAIGNS_VALIDATE,
   CAMPAIGNS_PARTICIPATION_JOIN,
   CAMPAIGNS_PARTICIPATION_REQUEST_REVIEW,
@@ -17,9 +15,6 @@ import {
   CAMPAIGNS_OPS_CAMPAIGNS_CREATE,
   CAMPAIGNS_OPS_CAMPAIGNS_UPDATE,
   CAMPAIGNS_OPS_CAMPAIGNS_TRANSITION,
-  CAMPAIGNS_OPS_RULES_TEST,
-  CAMPAIGNS_OPS_RULES_LIBRARY_SAVE,
-  CAMPAIGNS_OPS_RULES_LIBRARY_LIST,
 } from '@intafaced/contracts/campaigns-ops-procedures';
 
 export function campaignRoutes({ campaigns }: CampaignServices) {
@@ -96,14 +91,6 @@ export function campaignRoutes({ campaigns }: CampaignServices) {
         },
         { refusalOf: refusalOf, checks: { requireOpsMfa } },
       ),
-      calendar: mountRecord(
-        CAMPAIGNS_OPS_CAMPAIGNS_CALENDAR,
-        async ({ ctx }) => {
-          requireOpsMfa(ctx);
-          return campaigns.calendar();
-        },
-        refusalOf,
-      ),
       create: mountRecord(
         CAMPAIGNS_OPS_CAMPAIGNS_CREATE,
         async ({ ctx, input }) => {
@@ -145,55 +132,6 @@ export function campaignRoutes({ campaigns }: CampaignServices) {
         },
         { refusalOf: refusalOf, checks: { requireOpsMfa } },
       ),
-      earning: router({
-        evaluate: mountRecord(
-          CAMPAIGNS_OPS_CAMPAIGNS_EARNING_EVALUATE,
-          async ({ ctx, input }) => {
-            requireOpsMfa(ctx);
-            return campaigns.evaluateEarning(input);
-          },
-          refusalOf,
-        ),
-      }),
-    },
-    ops: {
-      rules: router({
-        test: mountRecord(
-          CAMPAIGNS_OPS_RULES_TEST,
-          ({ input }) => {
-            try {
-              return campaigns.testRule(input);
-            } catch (err) {
-              mapError(err);
-            }
-          },
-          { refusalOf: refusalOf, checks: { requireOpsMfa } },
-        ),
-        library: router({
-          list: mountRecord(
-            CAMPAIGNS_OPS_RULES_LIBRARY_LIST,
-            async () => {
-              try {
-                return await campaigns.listRules();
-              } catch (err) {
-                mapError(err);
-              }
-            },
-            { refusalOf: refusalOf, checks: { requireOpsMfa } },
-          ),
-          save: mountRecord(
-            CAMPAIGNS_OPS_RULES_LIBRARY_SAVE,
-            async ({ ctx, input }) => {
-              try {
-                return await campaigns.saveRule({ ...input, actor: ctx.principal!.userId });
-              } catch (err) {
-                mapError(err);
-              }
-            },
-            { refusalOf: refusalOf, checks: { requireOpsMfa } },
-          ),
-        }),
-      }),
     },
   };
 }
