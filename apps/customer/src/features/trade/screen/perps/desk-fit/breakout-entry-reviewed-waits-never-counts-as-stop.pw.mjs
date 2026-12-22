@@ -61,7 +61,11 @@ async function routeVenue(page, held) {
       },
     };
     const at = new Date(DEMO_NOW).toISOString();
-    return { venueId: 'test', asOf: at, reportedAt: at, test: true, value };
+    return {
+      venueId: demoAnswer('http://demo/api/v1/venue/status', 'GET', null, { signedIn: true, now: DEMO_NOW }).json.venue.id,
+      asOf: at,
+      value,
+    };
   });
 }
 
