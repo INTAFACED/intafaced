@@ -71,7 +71,7 @@ test('the header search finds the venue perpetual and its spot market', async ({
   await signIn(page, who);
   await page.goto('/home');
   const panel = await settledSearch(page, 'btc');
-  const marketRow = (symbol) => panel.locator(`[role="option"][data-market="${symbol}"]`);
+  const marketRow = (symbol) => panel.getByRole('option').filter({ hasText: symbol });
   await expect(marketRow(PERP)).toHaveCount(1);
   await expect(marketRow('BTC-USDC')).toHaveCount(1);
   await marketRow(PERP).click();
