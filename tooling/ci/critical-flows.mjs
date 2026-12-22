@@ -8,18 +8,26 @@ const app = (p) => `apps/customer/src/${p}`;
 const money = (p) => app(`features/money/${p}`);
 const trade = (p) => app(`features/trade/${p}`);
 const wallet = (p) => app(`features/protocol/${p}`);
+/** A whole service but the rooms named, so a new file in it counts until someone says it can't break the flow. */
+const service = (name, rooms) => `services/${name}/(src/(?!(${rooms})/)|drizzle/)`;
+const contracts = (p) => `packages/contracts/src/${p}`;
 
 export const CRITICAL = [
   {
     flow: 'sign-in and permissions',
     paths: [
       app('features/session/'),
-      app('features/public/(way-in|[^/]*(auth|sign-?(in|up)|second-?step|device-?approval|password))'),
+      app('features/public/(way-in|[^/]*(auth|sign-?(in|up)|second-?step|device-?approval|password|mfa))'),
+      app('features/account/[^/]*(auth|passkey|sign-?in|session|step-?up|mfa)'),
       app('app/(way-in|SignInPanel|SessionNotice)'),
-      'services/svc-identity/(src/(auth|account|controls|kyc|sub-accounts|session|index|router|env)|drizzle/)',
+      service('svc-identity', 'affiliates|agents|membership|ops|orgs|preferences|profile|rank|waitlist'),
+      app('shared/(device-(session|signing)-key|passkey|step-up)'),
+      'packages/ui/src/lit/components/auth-parts',
       'services/svc-edge/src/',
       'packages/auth/src/',
-      'packages/contracts/src/(auth-errors|identity-(auth|signin|webauthn))',
+      contracts(
+        '(auth|oauth|service-auth|step-up|customer-(account-security|session|step-up)|identity-(?!(affiliates|learner|membership|preferences|profile|rank|wait|watch)))',
+      ),
     ],
     walks: ['J-identity-01.pw.mjs', 'J-identity-02.pw.mjs'],
   },
@@ -29,33 +37,45 @@ export const CRITICAL = [
       money('(move/|[^/]*(deposit|withdraw))'),
       trade('(account/move|venue/)'),
       wallet('(venue|venue-wallet|embedded-wallet)/(?!profit)'),
-      'services/svc-protocol/src/(venue|venue-vault|venue-wallet|embedded-wallet|wallet-tx)/',
+      'services/svc-protocol/src/([^/]*$|(accounts|address-book|chain|db|embedded-wallet|networks|session|venue[^/]*|wallet-tx)/)',
       'packages/venue-(contracts|hyperliquid|sim)/src/',
-      'packages/contracts/src/protocol-(embedded|trading-session|venue)',
+      contracts('protocol-(embedded|sessions|trading-session|venue|wallet)'),
     ],
     walks: ['J-wallet-09.pw.mjs', 'J-wallet-24.pw.mjs'],
   },
   {
     flow: 'withdraw through a partner',
-    paths: [money('(add-?money|cash-?out|partner|ramps/)'), 'crates/svc-bank/src/(ramps|partner)'],
+    paths: [
+      money('(add-?money|cash-?out|partner|ramps/)'),
+      'crates/svc-bank/src/([^/]*$|(door|partner|ramps))',
+      contracts('bank-(cash-out|deposit|holds|internal-withdrawal|partner|ramps)'),
+    ],
     walks: ['J-wallet-01-partner-withdraw.pw.mjs'],
   },
   {
+    flow: 'deposit and withdraw on our own books',
+    paths: ['services/svc-pay/src/(custody|withdrawal|rails/deposit)', contracts('(custody|withdrawal|pay-(custody|deposit|withdrawal))')],
+    walks: ['J-wallet-01-custodial.pw.mjs', 'J-wallet-05-send.pw.mjs'],
+  },
+  {
     flow: 'withdraw locked profit',
-    paths: [wallet('venue-wallet/profit'), 'services/svc-trade/src/venue/profit-lock'],
+    paths: [wallet('venue-wallet/profit'), 'services/svc-trade/src/venue/profit-lock', contracts('trade-profit-lock')],
     walks: ['J-wallet-26.pw.mjs'],
   },
   {
     flow: 'place, cancel and flatten an order',
     paths: [
-      trade('(account|orders|positions|permissions|venue)/'),
+      trade('(account|orders|positions|permissions|risk|venue)/'),
       trade('screen/(buy|convert|desk|futures|venue-trade)/'),
       trade('screen/perps/[^/]*(order|ticket|flatten|position|trading-keys)'),
       trade('[^/]*(ticket|draft|trade-|venue)'),
-      'services/svc-trade/(src/(orders|spot|futures|venue|convert|controls|builder-fee|trade-ledger|index|router)|drizzle/)',
+      service(
+        'svc-trade',
+        'admin|agents|algo|closure|copy|greeks|grid|market-facts|mm|otc|outcomes|quant|recurring|signals|statements|support',
+      ),
       'crates/(svc-matching|trade-signer)/',
       'packages/(venue-(adapter|contracts|hyperliquid|sim)|exchange-contract)/src/',
-      'packages/contracts/src/trade-(futures|venue)',
+      contracts('(order-enums|spot-order|trade-(account|call|convert|cool|daily|desk|entry|errors|futures|limit|margin|own-agents|venue))'),
     ],
     walks: [
       'J-cex-spot-01-hl-venue.pw.mjs',
@@ -72,8 +92,10 @@ export const CRITICAL = [
     flow: 'what I hold',
     paths: [
       money('(holdings|screen/([^/]*(balance|portfolio|holding|where|total|standing|held|partner-read|set-?aside|money-?(room|part))))'),
+      app('features/home/screen/(balance|home-portfolio|PortfolioWorkspace)'),
       'packages/(portfolio-view|money-math)/src/',
-      'services/svc-ws/src/private',
+      'services/svc-ws/src/(?!(public|depth|drop-copy|test-support)/|sbe|depth)',
+      contracts('(bank-portfolio|ledger-holdings|protocol-portfolio)'),
     ],
     walks: ['J-portfolio-01-venue.pw.mjs', 'J-wallet-01.pw.mjs', 'J-wallet-01-custody-off-agreement.pw.mjs'],
   },
@@ -94,6 +116,9 @@ export const CRITICAL = [
       'tooling/ci/journey-shard\\.sh$',
       'apps/customer/tests/real-app/(?!.*\\.pw\\.mjs$)',
       '\\.github/(workflows/real-app-journeys\\.yml$|actions/)',
+      'packages/(config|db|events|service-kit)/src/',
+      'crates/service-kit/',
+      app('(main\\.tsx|app/App\\.tsx|shared/api\\.ts|data/fetchers\\.ts)$'),
     ],
     walks: ['J-cex-spot-01.pw.mjs'],
   },
