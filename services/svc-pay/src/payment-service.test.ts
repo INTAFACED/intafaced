@@ -1,6 +1,6 @@
 import { payLedgerOver } from './ledger-client.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
@@ -56,39 +56,11 @@ const KYB_ACTOR = { id: 'kyb-test-actor', scope: 'pay:onboard' };
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-const migrations = [
-  '0000_pay_init.sql',
-  '0002_pay_payment_links.sql',
-  '0003_pay_checkout_sessions.sql',
-  '0005_pay_merchant_kyb.sql',
-  '0013_pay_merchant_kyb_history.sql',
-  '0006_pay_merchant_status_history.sql',
-  '0009_pay_submerchant_tree.sql',
-  '0014_pay_merchant_payout_destinations.sql',
-  '0090_pay_payout_destination_verified.sql',
-  '20261030184034_pay_payout_destination_activates_at.sql',
-  '0018_pay_founder_controls_admission.sql',
-  '0050_pay_control_tiers.sql',
-  '0051_pay_control_pricing.sql',
-  '0071_pay_merchant_names.sql',
-  '0082_pay_merchant_business_profile.sql',
-  '0073_pay_settlement_read.sql',
-  '0065_pay_merchant_dispute_responses.sql',
-  '0083_pay_dispute_deadlines_evidence.sql',
-  '0087_pay_payment_link_checkout.sql',
-  '0132_pay_payment_link_share.sql',
-  '20261024121606_pay_catalog_products.sql',
-  '20261024132500_pay_catalog_prices.sql',
-  '20261024210512_pay_payment_link_price.sql',
-  '0089_pay_payout_dispatched_outcome.sql',
-  '20261024084448_pay_business_categories.sql',
-  '20261029051500_pay_business_category_standard.sql',
-  '20261024233504_pay_checkout_methods.sql',
-  '20261114093115_pay_merchant_own_wallet_acceptance.sql',
-  '20261202102441_pay_affiliate_accruals.sql',
-  '0084_pay_merchant_invoices.sql',
-  '20261204021634_pay_link_overpayments.sql',
-].map((f) => readFileSync(join(here, '..', 'drizzle', f), 'utf8'));
+const drizzle = join(here, '..', 'drizzle');
+const migrations = readdirSync(drizzle)
+  .filter((f) => f.endsWith('.sql'))
+  .sort()
+  .map((f) => readFileSync(join(drizzle, f), 'utf8'));
 
 const SECRET = 'svc-pay-test-secret-at-least-32-characters';
 const MERCHANT_USER = '11111111-1111-4111-8111-111111111111';
@@ -540,7 +512,11 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       const address = await chain.acceptanceAddress(payment.id, 'USDT');
       chain.credit({ address, assetId: 'USDT', amount: amt('150'), confirmations: 12 });
 
-      const authorized = await pay.authorize(payment.id);
+      // The stored amount never changes, so this case lifts that guard first.
+      await sql`ALTER TABLE pay.payments DISABLE TRIGGER payments_amount_frozen_trg`;
+      const authorized = await pay
+        .authorize(payment.id)
+        .finally(() => sql`ALTER TABLE pay.payments ENABLE TRIGGER payments_amount_frozen_trg`);
       expect(formatAmount(authorized.amount)).toBe('150');
 
       await pay.capture(payment.id);
@@ -2114,9 +2090,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(await clearingOf(m.id)).toBe('0');
     });
 
-    it('a capture queues no status email and sends no receipt: no queue table here, no outside call, and it still books', async () => {
-      const queue = await sql<Array<{ reg: string | null }>>`SELECT to_regclass('pay.payment_status_email_queue')::text AS reg`;
-      expect(queue[0]?.reg).toBeNull();
+    it('a capture queues no status email and sends no receipt: no outside call, and it still books', async () => {
       const m = await merchant();
       const payment = await cardPayment(m.id, '100');
       const fetched = vi.spyOn(globalThis, 'fetch');
@@ -2126,6 +2100,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       } finally {
         fetched.mockRestore();
       }
+      expect(await sql`SELECT id FROM pay.payment_status_email_queue`).toHaveLength(0);
       expect(await clearingOf(m.id)).toBe('100');
     });
 

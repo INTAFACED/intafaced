@@ -1,10 +1,9 @@
 import { randomUUID, createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres, { type Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { assertTestDatabase, postgresAvailable } from '@intafaced/db';
+import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafaced/db';
 import { PostgresTelegramStore } from './store.js';
 
 const URL = process.env.TEST_DATABASE_URL_NOTIFY ?? process.env.TEST_DATABASE_URL;
@@ -17,7 +16,7 @@ beforeAll(async () => {
   if (!client) return;
   const name = await client<{ db: string }[]>`SELECT current_database() AS db`;
   if (name[0]?.db !== 'test') await assertTestDatabase(client, 'svc-notify telegram store.pg.test');
-  await client.unsafe(readFileSync(join(migrations, '20261127102114_notify_telegram_desk.sql'), 'utf8'));
+  await applyMigrations(client, { schema: 'notify', dir: migrations, log: () => undefined });
 });
 
 afterAll(async () => {

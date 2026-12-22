@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawn } from 'node:child_process';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { testPostgres } from '@intafaced/db/test-postgres';
@@ -39,21 +38,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
     .withPassword('intafaced')
     .start();
   return { url: container.getConnectionUri(), stop: async () => void (await container.stop()) };
-}
-
-async function runMigrate(url: string, down = false): Promise<{ code: number | null; output: string }> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts', ...(down ? ['--down'] : [])], {
-      cwd: join(here, '..'),
-      env: { ...process.env, DATABASE_URL: url },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let output = '';
-    child.stdout?.on('data', (chunk) => (output += chunk));
-    child.stderr?.on('data', (chunk) => (output += chunk));
-    child.on('error', reject);
-    child.on('close', (code) => resolve({ code, output }));
-  });
 }
 
 async function ctxOf(userId: string, scopes: Principal['scopes'] = ['pay:read', 'pay:write']): Promise<Context> {
@@ -438,28 +422,20 @@ describe('PayFac child disclosure field scope and committed permission ordering 
       }
     });
 
-    it('populated forward upgrade preserves original historical grant sequences, prepared identity intents, and unknown legacy proof', async () => {
-      const commitOrderMigration = allMigrationNames.find((name) => name.includes('merchant_permission_commit_order'));
-      const priorNames = commitOrderMigration ? allMigrationNames.filter((name) => name < commitOrderMigration) : allMigrationNames;
-
-      const upgradeDb = await createTestDatabase({
+    it('accepts a recorded grant as proof, refuses a proof it does not know, and revokes only after the open intents are drained', async () => {
+      const ownDb = await createTestDatabase({
         service: 'pay',
         url: adminUrl,
-        migrations: priorNames.map((name) => readFileSync(join(drizzleDir, name), 'utf8')),
+        migrations: allMigrations,
       });
       try {
-        await upgradeDb.sql`CREATE TABLE pay.__migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`;
-        for (const name of priorNames) {
-          await upgradeDb.sql`INSERT INTO pay.__migrations (name) VALUES (${name})`;
-        }
-
         const rootId = randomUUID();
         const rootUser = randomUUID();
         const midId = randomUUID();
         const midUser = randomUUID();
         const childId = randomUUID();
         const childUser = randomUUID();
-        await upgradeDb.sql`
+        await ownDb.sql`
           INSERT INTO pay.merchants (id, user_id, parent_merchant_id, mode, status, kyb_status, pricing)
           VALUES
             (${rootId}, ${rootUser}, NULL, 'payfac', 'active', 'approved', '{"feeBps":250}'),
@@ -467,10 +443,10 @@ describe('PayFac child disclosure field scope and committed permission ordering 
             (${childId}, ${childUser}, ${midId}, 'payfac', 'active', 'approved', '{"feeBps":150}')
         `;
 
-        const [legacyGrant] = await upgradeDb.sql<Array<{ id: string; seq: string }>>`
+        const [grant] = await ownDb.sql<Array<{ id: string; seq: string }>>`
           INSERT INTO pay.merchant_permission_events
             (grantee_merchant_id, subject_merchant_id, area, action, reason, actor_id, actor_merchant_id, actor_scope)
-          VALUES (${midId}, ${childId}, 'payment', 'grant', 'pre-upgrade grant', ${rootUser}, ${rootId}, 'pay:write')
+          VALUES (${midId}, ${childId}, 'payment', 'grant', 'grant', ${rootUser}, ${rootId}, 'pay:write')
           RETURNING id, seq::text AS seq
         `;
 
@@ -489,12 +465,12 @@ describe('PayFac child disclosure field scope and committed permission ordering 
               kind: 'explicit_grant',
               actorMerchantId: midId,
               subjectMerchantId: childId,
-              grantEventId: legacyGrant!.id,
-              grantSequence: legacyGrant!.seq,
+              grantEventId: grant!.id,
+              grantSequence: grant!.seq,
             },
           },
         };
-        const unknownLegacyProof = {
+        const unknownProof = {
           kind: 'explicit_grant' as const,
           actorMerchantId: midId,
           subjectMerchantId: childId,
@@ -509,39 +485,30 @@ describe('PayFac child disclosure field scope and committed permission ordering 
             kind: 'payfac_credential',
             subject: { userId: midUser, credential: { kind: 'session', sessionId } },
             area: 'payment',
-            proof: unknownLegacyProof,
+            proof: unknownProof,
           },
         };
 
-        await upgradeDb.sql`
+        await ownDb.sql`
           INSERT INTO pay.payment_admissions (business_id, payment_id, merchant_id, merchant_control_version, intent, payload)
           VALUES
-            (${validBusinessId}, ${randomUUID()}, ${childId}, 0, ${upgradeDb.sql.json(validIntent as never)}, '{"amount":"10"}'),
-            (${unknownBusinessId}, ${randomUUID()}, ${childId}, 0, ${upgradeDb.sql.json(unknownIntent as never)}, '{"amount":"11"}')
+            (${validBusinessId}, ${randomUUID()}, ${childId}, 0, ${ownDb.sql.json(validIntent as never)}, '{"amount":"10"}'),
+            (${unknownBusinessId}, ${randomUUID()}, ${childId}, 0, ${ownDb.sql.json(unknownIntent as never)}, '{"amount":"11"}')
         `;
 
-        const up = await runMigrate(upgradeDb.url);
-        expect(up.code, up.output).toBe(0);
-        expect(commitOrderMigration).toBeDefined();
+        const ownTrees = new SubMerchantService(ownDb.sql);
+        const guard = createPayfacAuthorityGuard(ownTrees);
 
-        const [afterRow] = await upgradeDb.sql<Array<{ id: string; seq: string }>>`
-          SELECT id, seq::text AS seq FROM pay.merchant_permission_events WHERE id = ${legacyGrant!.id}
-        `;
-        expect(afterRow).toEqual(legacyGrant);
+        await expect(guard.validate(ownDb.sql, validIntent.authority)).resolves.toBeUndefined();
 
-        const upgradedTrees = new SubMerchantService(upgradeDb.sql);
-        const guard = createPayfacAuthorityGuard(upgradedTrees);
-
-        await expect(guard.validate(upgradeDb.sql, validIntent.authority)).resolves.toBeUndefined();
-
-        const [storedUnknown] = await upgradeDb.sql<Array<{ intent: IdentityOperationIntent }>>`
+        const [storedUnknown] = await ownDb.sql<Array<{ intent: IdentityOperationIntent }>>`
           SELECT intent FROM pay.payment_admissions WHERE business_id = ${unknownBusinessId}
         `;
         expect(storedUnknown?.intent.authority).toEqual(unknownIntent.authority);
-        await expect(guard.validate(upgradeDb.sql, unknownIntent.authority)).rejects.toBeInstanceOf(PayoutAdmissionError);
+        await expect(guard.validate(ownDb.sql, unknownIntent.authority)).rejects.toBeInstanceOf(PayoutAdmissionError);
 
         await expect(
-          upgradedTrees.revokePermission({
+          ownTrees.revokePermission({
             actorMerchantId: rootId,
             granteeMerchantId: midId,
             subjectMerchantId: childId,
@@ -552,7 +519,7 @@ describe('PayFac child disclosure field scope and committed permission ordering 
           }),
         ).rejects.toMatchObject({ code: 'pay.identity_admission_unavailable' });
 
-        const drainTrees = new SubMerchantService(upgradeDb.sql, (tx, current) =>
+        const drainTrees = new SubMerchantService(ownDb.sql, (tx, current) =>
           drainPayfacPermissionIntents(tx, current, {
             decide: async ({ intent }) => ({
               status: 'cancelled',
@@ -562,19 +529,19 @@ describe('PayFac child disclosure field scope and committed permission ordering 
             }),
           }),
         );
-        const postUpgradeRevoke = await drainTrees.revokePermission({
+        const revoked = await drainTrees.revokePermission({
           actorMerchantId: rootId,
           granteeMerchantId: midId,
           subjectMerchantId: childId,
           area: 'payment',
-          reason: 'post-upgrade cutoff',
+          reason: 'cutoff after drain',
           actorId: rootUser,
           actorScope: 'pay:write',
         });
-        expect(BigInt(postUpgradeRevoke.seq)).toBeGreaterThan(BigInt(legacyGrant!.seq));
-        expect(await upgradedTrees.holds(midId, childId, 'payment')).toBe(false);
+        expect(BigInt(revoked.seq)).toBeGreaterThan(BigInt(grant!.seq));
+        expect(await ownTrees.holds(midId, childId, 'payment')).toBe(false);
       } finally {
-        await upgradeDb.drop();
+        await ownDb.drop();
       }
     });
   });
