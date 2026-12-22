@@ -236,6 +236,7 @@ describe.each(productNames)('%s: the one main action (intafaced issues 9302, 127
     expect(deltaE2000('#FAF33E', '#FFC452')).toBeCloseTo(17.5, 1);
   });
 
+  // Catches: a new look whose gain and loss a red-green colour-blind person can't tell apart (the first desktop pair measured 9.3); types and lint can't measure colour.
   it('stands out on the dark surfaces, apart from bright retail greens, and gain reads apart from loss to a colour-blind reader', () => {
     expect(contrastRatio(dark['primary-bg'], dark.page)).toBeGreaterThanOrEqual(11);
     expect(contrastRatio(dark['primary-bg'], dark['solid-bg'])).toBeGreaterThanOrEqual(10.8);
