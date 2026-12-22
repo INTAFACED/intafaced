@@ -13,6 +13,7 @@ import './frame.css';
 import './perps.css';
 import './blotter.css';
 import './ticket.css';
+import './review.css';
 import './pnl.css';
 import './touch.css';
 

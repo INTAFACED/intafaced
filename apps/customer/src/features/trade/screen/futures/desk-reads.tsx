@@ -1,4 +1,5 @@
 import { Button } from '@intafaced/ui/lit';
+import { useAppProduct } from '@intafaced/ui/product';
 import { lazyPart } from '../../../../shared/lazy-room';
 import { parseAmount } from '../../../../shared/money';
 import { holdInView } from '../../../../shared/hold-in-view';
@@ -120,10 +121,11 @@ export function TicketBalances({
   hidden: boolean;
 }) {
   const { balances } = useVenueAccount(owner, { positions: true });
+  const desktop = useAppProduct() === 'desktop';
   return (
     <>
       <ReadProblem failure={balances.failure} venueName={status.venue.displayName} />
-      <BalancesPanel balances={balances.data} hidden={hidden} />
+      <BalancesPanel balances={balances.data} hidden={hidden} folded={desktop} />
       <VenueCollateral market={market} venueName={status.venue.displayName} balances={balances.data} />
     </>
   );

@@ -284,7 +284,7 @@ describe('ProtectDialog busy state while moving or arming exit orders', () => {
     await act(async () => {
       armButton.click();
     });
-    await confirm('Confirm exit order');
+    await confirm('Confirm take profit');
 
     expect(createProtection).toHaveBeenCalledTimes(2);
     expect(createProtection.mock.calls[1]?.[0]).toMatchObject({ kind: 'take_profit', triggerPrice: '3000', quantity: '0.3' });
@@ -327,7 +327,7 @@ describe('ProtectDialog busy state while moving or arming exit orders', () => {
     act(() => {
       armButton.click();
     });
-    await confirm('Confirm exit order');
+    await confirm('Confirm take profit');
 
     expect(armButton.disabled).toBe(true);
     expect(armButton.getAttribute('aria-busy')).toBe('true');
@@ -764,7 +764,7 @@ describe('ProtectDialog reading back a trigger order the venue gave no definite 
     await act(async () => {
       buttonByText('Arm exit order').click();
     });
-    await confirm('Confirm exit order');
+    await confirm('Confirm take profit');
   }
   const outcome = () => host.querySelector('[data-testid="protection-outcome"]')?.textContent ?? null;
   const refusal = () => host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? null;
@@ -880,11 +880,11 @@ describe('nothing on Exit orders is sent before its one review', () => {
     show();
     await armStop('2400');
     held.position = { ...POSITION, size: '0.1' };
-    await confirm('Confirm exit order');
+    await confirm('Confirm stop loss');
     expect(createProtection).not.toHaveBeenCalled();
     expect(host.querySelector('[data-testid="send-review-changed"]')).not.toBeNull();
     expect(line('protect-arm-review', 'position')).toBe('0.1');
-    await confirm('Confirm exit order');
+    await confirm('Confirm stop loss');
     expect(createProtection).toHaveBeenCalledTimes(1);
   });
 
@@ -896,7 +896,7 @@ describe('nothing on Exit orders is sent before its one review', () => {
     expect(refusals().join()).toContain('so a stop loss at 2,700 would fire at once. It has to be below the mark. Nothing was sent.');
     await armStop('2400');
     held.position = { ...POSITION, markPrice: '2390' };
-    await confirm('Confirm exit order');
+    await confirm('Confirm stop loss');
     expect(host.querySelector('[data-testid="send-review-problem"]')?.textContent).toContain('The mark price is 2,390 now');
     await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="protect-arm-review"] [data-autofocus]')!.click());
     type('New trigger price', '2400');
@@ -941,12 +941,12 @@ describe('nothing on Exit orders is sent before its one review', () => {
     submit.mockResolvedValue({ ok: false, reason: 'uncertain', message: 'TEST no answer' });
     show();
     await armStop('2400');
-    await confirm('Confirm exit order');
+    await confirm('Confirm stop loss');
     await armStop('2410');
     expect(host.querySelector('[data-testid="protect-arm-review"]')).toBeNull();
     expect(refusals()[0]).toContain('The venue has not said whether your stop loss at 2,400 rests, so nothing new was sent.');
     await armStop('2400');
-    await confirm('Confirm exit order');
+    await confirm('Confirm stop loss');
     expect(new Set(ids()).size).toBe(1);
     expect(walletSign).toHaveBeenCalledTimes(1);
 
@@ -955,7 +955,7 @@ describe('nothing on Exit orders is sent before its one review', () => {
     expect(refusals()[0]).toContain('Your earlier stop loss at 2,400 rests on the venue after all, so nothing new was sent.');
     submit.mockResolvedValue(acceptedSubmit());
     await armStop('2410');
-    await confirm('Confirm exit order');
+    await confirm('Confirm stop loss');
     expect(new Set(ids()).size).toBe(2);
   });
 
@@ -964,10 +964,10 @@ describe('nothing on Exit orders is sent before its one review', () => {
     submit.mockResolvedValueOnce({ ok: false, reason: 'uncertain', message: 'TEST no answer' });
     show();
     await armStop('2400');
-    await confirm('Confirm exit order');
+    await confirm('Confirm stop loss');
     await pass(60_001);
     await armStop('2410');
-    await confirm('Confirm exit order');
+    await confirm('Confirm stop loss');
     expect(new Set(ids()).size).toBe(2);
     expect(createProtection.mock.calls.at(-1)?.[0]).toMatchObject({ triggerPrice: '2410' });
   });

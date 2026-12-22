@@ -6,7 +6,6 @@ import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import type { ChartOrderHost } from '../../../charts';
 import { DeskViewProvider } from './desk-view';
 import { ExitLines } from './ExitLines';
-import { SummitMode } from '../summit/summit-context';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
@@ -71,9 +70,13 @@ const exit = (role: 'stop_loss' | 'take_profit', price: string) =>
   }) as VenueOrder;
 const basis = { ok: true, openingFees: 0n, closeFeeBps: 0n, trade: null } as const;
 
+const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void };
+const asPhone = () => page.setViewport({ width: 390, height: 844 });
+
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  page.setViewport({ width: 1024, height: 768 });
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -87,27 +90,25 @@ afterEach(() => {
 function draw(
   hideBalances: boolean,
   [stop, target] = ['2850', '3200'],
-  { paneHeight = 2000, plotWidth = PLOT_WITH_ROOM_FOR_RESULTS_PX, summit = false } = {},
+  { paneHeight = 2000, plotWidth = PLOT_WITH_ROOM_FOR_RESULTS_PX } = {},
 ) {
   act(() =>
     root.render(
       <TestSessionProvider value={{ userId: 'u-1', api: {} }}>
         <TestVenueProvider wallet={{}} api={new Proxy({}, { get: () => async () => ({ ok: false, reason: 'unreachable' }) })}>
           <DeskViewProvider value={{ hideBalances }}>
-            <SummitMode.Provider value={summit}>
-              <ExitLines
-                host={fakeHost(paneHeight, plotWidth)}
-                market={market}
-                owner="0x1111111111111111111111111111111111111111"
-                position={position}
-                openOrders={[exit('stop_loss', stop!), exit('take_profit', target!)]}
-                basis={basis}
-                breakeven={vi.fn()}
-                breakevenBusy={false}
-                breakevenNote={null}
-                onChanged={vi.fn()}
-              />
-            </SummitMode.Provider>
+            <ExitLines
+              host={fakeHost(paneHeight, plotWidth)}
+              market={market}
+              owner="0x1111111111111111111111111111111111111111"
+              position={position}
+              openOrders={[exit('stop_loss', stop!), exit('take_profit', target!)]}
+              basis={basis}
+              breakeven={vi.fn()}
+              breakevenBusy={false}
+              breakevenNote={null}
+              onChanged={vi.fn()}
+            />
           </DeskViewProvider>
         </TestVenueProvider>
       </TestSessionProvider>,
@@ -149,9 +150,10 @@ it('a narrow chart on a computer names its stop and target by price alone', () =
 
 // Catches: a desk label that ends in "R not known" when the risk is not known, or a phone label that changes with it; the words are plain strings, so either type-checks.
 it('a stop whose risk is not known says its price and result alone on the desk, and keeps its words on the phone', () => {
-  draw(false, ['2850', '3200'], { summit: true });
-  expect(line('stop')).toBe('Stop 2,850 · -7.50 USDC');
+  draw(false);
+  expect(line('stop')).toBe('Stop 2,850 · −7.50 USDC');
   expect(line('target')).toBe('Target 3,200 · +10.00 USDC');
+  asPhone();
   draw(false);
   expect(line('stop')).toBe('Stop 2,850 · -7.50 USDC · R not known');
 });
@@ -165,6 +167,7 @@ describe('the Breakeven key on a phone’s chart', () => {
   };
   const sizeOf = (el: HTMLElement) => SIZES[el.dataset.testid ?? ''] ?? [0, 0];
   beforeEach(() => {
+    asPhone();
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
       return sizeOf(this)[0];
     });
