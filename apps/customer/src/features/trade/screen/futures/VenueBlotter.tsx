@@ -66,7 +66,7 @@ import { futuresVenueCopy } from './venue-copy';
 import { SessionFirst, useSessionFirst, useSessionRefused } from '../../venue/VenueSession';
 import { smallestWords, underSmallestOrder, type UnderSmallest } from './smallest-order';
 import { AtMark } from './at-mark';
-import { closeMarketPrice, closeWorstPrice } from './close-prices';
+import { closeMarketPrice, closeWorstPrice, reverseWorstPrice } from './close-prices';
 import {
   lostClosesOf,
   lostCloseSettled,
@@ -685,7 +685,7 @@ function PositionsTable({
           owner={owner}
           run={run}
           together={reversesTogether}
-          worstPrice={(position) => closeWorstPrice(position, dialogMarket.tickSize, closeSlippageBps)}
+          worstPrice={(position) => reverseWorstPrice(position, dialogMarket.tickSize, closeSlippageBps)}
           onDone={onDone}
           onClose={() => setOpen(null)}
           onSetStop={(position) => setOpen({ kind: 'stop', position })}

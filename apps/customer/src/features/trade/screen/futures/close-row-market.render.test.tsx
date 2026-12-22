@@ -771,14 +771,15 @@ describe('every open position offers Exit orders and Reverse, whichever contract
     expect(dialog.querySelector('[data-testid="protection-outcome"]')).not.toBeNull();
   });
 
-  it('Reverse on the ETH-PERP row closes the ETH-PERP position at a price on its own tick', async () => {
+  // Catches: a reverse priced at the service's own limit, which the smallest move before Confirm then refuses.
+  it('Reverse on the ETH-PERP row closes the ETH-PERP position at a price on its own tick, inside the limit', async () => {
     expect(button(host, 'Reverse ETH-PERP')?.disabled).toBe(false);
     await act(async () => button(host, 'Reverse ETH-PERP')!.click());
-    await vi.waitFor(() => expect(document.querySelector('[data-testid="reverse-cost"]')?.textContent).toContain('2,985'));
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="reverse-cost"]')?.textContent).toContain('2,986.5'));
     await pass(700);
     const confirm = button(document, 'Sign the reverse')!;
     await act(async () => confirm.click());
     await pass(10);
-    expect(run.mock.calls[0]![0]).toMatchObject({ symbol: 'ETH-PERP', side: 'sell', amount: '0.053', price: '2985', reduceOnly: true });
+    expect(run.mock.calls[0]![0]).toMatchObject({ symbol: 'ETH-PERP', side: 'sell', amount: '0.053', price: '2986.5', reduceOnly: true });
   });
 });
