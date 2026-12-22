@@ -1,25 +1,5 @@
 {
-  "name": "partner page enquiries: main, and main with #16595 and #16602",
-  "roles": ["restore"],
-  "files": {
-    "restore": "J-support-public-08.pw.mjs"
-  },
-  "a": {
-    "main": "b0a1233884c5d428d91a5ed924808089fc691a7a"
-  },
-  "b": {
-    "main": "b0a1233884c5d428d91a5ed924808089fc691a7a",
-    "cuts": [
-      {
-        "pr": 16595,
-        "head": "4b3475c78a40eb8af6213234b2e7bd301bb142fa",
-        "base": "e3d51af37614a2ed7c887a8d0ff2938766af49e0"
-      },
-      {
-        "pr": 16602,
-        "head": "4da70b7bc5f3bfac1ead0a49e6490a989f1e6732",
-        "base": "ee3a2395c7896e46e088479d2c0a26a5156f44ef"
-      }
-    ]
-  }
+  "name": "main against main, with the three server cuts in and the new desktop look",
+  "a": { "main": "ff5bf6c292bb11d0e187a94251cd62590e565fa0" },
+  "b": { "main": "ff5bf6c292bb11d0e187a94251cd62590e565fa0" }
 }
