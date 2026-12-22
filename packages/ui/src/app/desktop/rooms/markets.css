@@ -22,7 +22,7 @@
     );
     --mk-rail: clamp(280px, 23vw, 420px);
     --mk-gutter: var(--app-portfolio-pad);
-    --mk-micro: var(--lit-type-micro-size);
+    --mk-micro: var(--app-t-label);
     font-size: var(--app-t-body);
   }
   .mk-room .ws-main {
@@ -1126,7 +1126,7 @@
   .cw-page[data-workbench] {
     --mk-rail: clamp(280px, 24vw, 440px);
     --mk-gutter: var(--app-portfolio-pad);
-    --mk-micro: var(--lit-type-micro-size);
+    --mk-micro: var(--app-t-label);
     gap: 0;
     min-block-size: calc(100dvh - var(--app-topbar-laptop));
     padding: 0;

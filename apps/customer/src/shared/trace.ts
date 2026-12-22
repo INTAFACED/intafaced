@@ -5,15 +5,21 @@ import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
 export type Draft = { amount: string; inCoin: boolean };
 export type Workspace = {
   selected?: string;
-  closed?: boolean;
   shock?: number;
   drafts: Map<string, Draft>;
   sides: Map<string, 'buy' | 'sell'>;
 };
 export const TraceMemory = createContext<Map<string, Workspace> | null>(null);
+const fresh = (): Workspace => ({ drafts: new Map(), sides: new Map() });
+function workOf(memory: Map<string, Workspace>, scope: string): Workspace {
+  const work = memory.get(scope) ?? fresh();
+  memory.set(scope, work);
+  return work;
+}
 export function useWorkspace(scope: string) {
   const memory = useContext(TraceMemory);
-  const [work] = useState<Workspace>(() => memory?.get(scope) ?? { drafts: new Map(), sides: new Map() });
+  const [alone] = useState(fresh);
+  const work = memory ? workOf(memory, scope) : alone;
   return { work, remember: () => memory?.set(scope, work) };
 }
 

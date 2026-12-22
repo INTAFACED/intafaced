@@ -194,8 +194,8 @@ export function DeskKinds({
 }) {
   const { t } = activityPageCopy.useCopy();
   return (
-    <div className="ws-tabs act-kinds" data-testid="money-tabs" ref={reveal}>
-      <div role="group" aria-label={t('Kind')}>
+    <div className="ws-tabs act-kinds" ref={reveal}>
+      <div role="group" aria-label={t('Kind')} data-testid="money-tabs">
         {CHIPS.map((id) => (
           <Press key={id} aria-pressed={id === chip} aria-label={t(CHIP_WORD[id])} onClick={() => onChoose(id)}>
             {t(CHIP_WORD[id])}

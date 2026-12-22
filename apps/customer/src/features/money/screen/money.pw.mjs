@@ -1053,7 +1053,7 @@ test('activity: rows in plain words, signed amounts, local time, completed', asy
     '7 Oct, 09:00',
   ]);
   expect(new Set(await texts(page.getByTestId('money-act__done')))).toEqual(new Set(['Completed', 'Filled']));
-  expect(Math.round((await rows.first().boundingBox()).height)).toBe(await token(page, '--app-row-2'));
+  expect(Math.round((await rows.first().boundingBox()).height)).toBe(await appRow(page));
   expect(await page.getByTestId('if-money').innerText()).not.toMatch(forbidden);
 
   await expect(page.getByRole('button', { name: 'Load more' })).toBeVisible();

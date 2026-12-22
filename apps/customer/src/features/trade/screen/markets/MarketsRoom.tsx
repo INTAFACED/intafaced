@@ -2,10 +2,12 @@ import { Suspense, useCallback, useId, useMemo, useRef, useState } from 'react';
 import { Fail, Icon, Key, Note, PaneTabs, Seg, SearchInput, Skel, Workspace, type SortState } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/markets.css';
 import { AppScope } from '../../../../shared/app-system';
+import { useDetailsPane } from '../../../../shared/details-pane';
 import { useMarketAccount } from '../../../../shared/market-account';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import { useSearchField } from '../../../../shared/search-entry';
 import { useWhenSet } from '../../../../shared/outside';
+import { useWorkspace } from '../../../../shared/trace';
 import type { ScreenProps } from '../../../../app/screen-types';
 import { MarketAccountScope } from '../../../home';
 import { useSession } from '../../../session';
@@ -33,7 +35,6 @@ import { applyAddress, browserStorage, isSortColumn, queryFromAddress, readView,
 import { Freshness, NotOffered } from './notes';
 
 type Filter = 'all' | 'favorites' | 'held' | 'spot' | 'perps' | 'gainers' | 'losers';
-const detailsKey = (userId: string | null) => 'markets-details:' + (userId ?? 'guest');
 
 export function MarketsRoom(props: ScreenProps) {
   const { t } = marketsCopy.useCopy();
@@ -77,13 +78,8 @@ function Room({ path, search }: ScreenProps) {
   const [sort, setSort] = useState<SortState | null>(view.sort);
   const [query, setQuery] = useState(() => queryFromAddress(search));
   const [chosen, setChosen] = useState<string | null>(null);
-  const [closed, setClosed] = useState(() => {
-    try {
-      return localStorage.getItem(detailsKey(userId)) === 'closed';
-    } catch {
-      return false;
-    }
-  });
+  const [closed, close] = useDetailsPane(userId);
+  const { work, remember: keepWork } = useWorkspace(account.scope);
   const searchId = useId();
   const top = useRef<HTMLDivElement>(null);
   useWhenSet(/[?&]tab=favorites\b/.test(search) ? search : null, () => {
@@ -101,15 +97,6 @@ function Room({ path, search }: ScreenProps) {
     if (next === 'gainers' || next === 'losers') remember({ tab: 'all', chip: next });
     else if (next !== 'held') remember({ tab: next, chip: 'all' });
   };
-  const showDetails = (open: boolean) => {
-    setClosed(!open);
-    try {
-      localStorage.setItem(detailsKey(userId), open ? 'open' : 'closed');
-    } catch {
-      return;
-    }
-  };
-
   useSearchField((by, { target }) => {
     const elsewhere = top.current?.closest('[inert]') || (target instanceof Element && target.closest('dialog, [role="dialog"]'));
     return by === 'slash' && !elsewhere ? document.getElementById(searchId) : null;
@@ -185,10 +172,13 @@ function Room({ path, search }: ScreenProps) {
     [signedIn, isFavorite, toggle, signIn],
   );
   const fallbackChoice = useMemo(() => firstChoice(everything, facts), [everything, facts]);
-  const current = everything.find((e) => e.market.symbol === chosen) ?? fallbackChoice;
+  const carried = work.selected === undefined ? undefined : leads.get(work.selected);
+  const current = everything.find((e) => e.market.symbol === chosen) ?? carried ?? fallbackChoice;
   const pick = (entry: Entry) => {
     setChosen(entry.market.symbol);
-    if (closed) showDetails(true);
+    work.selected = entry.market.base;
+    keepWork();
+    if (closed) close(false);
   };
   const changeSort = (next: SortState | null) => {
     setSort(next);
@@ -245,7 +235,7 @@ function Room({ path, search }: ScreenProps) {
       favorite={favorite}
       signedIn={signedIn}
       signIn={signIn}
-      onClose={() => showDetails(false)}
+      onClose={() => close(true)}
     />
   );
 
@@ -301,7 +291,7 @@ function Room({ path, search }: ScreenProps) {
                 <kbd aria-hidden="true">/</kbd>
               </label>
               {closed ? (
-                <Key variant="quiet" onPress={() => showDetails(true)}>
+                <Key variant="quiet" onPress={() => close(false)}>
                   <Icon name="layers" small />
                   {t('Show details')}
                 </Key>

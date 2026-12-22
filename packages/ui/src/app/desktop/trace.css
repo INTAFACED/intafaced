@@ -1,13 +1,4 @@
 /* The coin directory's workspace, only where a room asks for it: the first page never loads it. */
-.portfolio-workspace :is(button, a) {
-  font: inherit;
-  color: inherit;
-  text-decoration: none;
-}
-.portfolio-workspace :is(button, a):focus-visible {
-  outline: var(--app-hairline) solid var(--app-focus);
-  outline-offset: calc(-1 * var(--app-hairline));
-}
 .trace-sources {
   display: flex;
   align-items: center;
@@ -88,15 +79,6 @@
 }
 
 /* Before the first holding, the same workspace shows the account's ordered panels in place of history. */
-.portfolio-main[data-start] :is(.app-panel, .hm-steps) {
-  border-radius: 0;
-  box-shadow: none;
-  background: none;
-  border: 0;
-}
-.portfolio-main[data-start] > [data-portfolio-panel] > :is(.app-panel, .hm-steps) {
-  padding: 0;
-}
 /* What waits for the person stays in sight above the portfolio, which gives up that height so the order stays on screen. */
 .portfolio-next {
   --app-t-body: var(--app-portfolio-caption);
@@ -110,12 +92,6 @@
   min-block-size: var(--app-row-head);
   padding-inline: 0;
 }
-[data-portfolio] .app-room .hm-app > .app-scope:has(> .portfolio-next) {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  min-block-size: calc(100dvh - var(--app-portfolio-top));
-}
 
 .portfolio-quote {
   display: flex;
@@ -123,73 +99,8 @@
   align-items: center;
   gap: var(--app-sp-2);
 }
-.app-shell.app-canvas[data-portfolio] {
-  --app-page: var(--app-portfolio-page);
-  --app-canvas-header: transparent;
-  --app-text-1: var(--app-portfolio-text);
-  --app-text-3: var(--app-portfolio-mute);
-  --app-line: var(--app-portfolio-line);
-  background: var(--app-portfolio-light), var(--app-page);
-}
-.app-shell.app-canvas[data-portfolio] > .app-main {
-  max-inline-size: none;
-  padding: 0;
-  display: block;
-}
-[data-portfolio] .app-room .hm-app > .app-scope {
-  display: block;
-  max-inline-size: none;
-  padding: 0;
-  margin: 0;
-}
-.portfolio-tabs :is(a, button),
-[data-portfolio-symbol],
-[data-contributor] {
-  padding: 0;
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-.portfolio-tabs :is(a, button) {
-  display: flex;
-  align-items: center;
+.portfolio-quote {
   color: var(--app-text-3);
-  border-block-end: var(--app-hairline) solid transparent;
-}
-.portfolio-tabs :is([aria-pressed='true'], a:hover, button:hover) {
-  color: var(--app-text-1);
-  border-color: var(--app-portfolio-accent);
-}
-.portfolio-table :is(th, td) {
-  font-weight: var(--app-w-label);
-  block-size: var(--app-portfolio-data);
-  text-align: end;
-  border-block-end: var(--app-hairline) solid var(--app-line);
-  padding: 0 var(--app-sp-2);
-}
-.portfolio-table tbody tr:is([data-current], :hover),
-[data-contributor]:hover {
-  background: var(--app-portfolio-mark);
-}
-[data-portfolio-symbol] {
-  display: flex;
-  align-items: center;
-  gap: var(--app-sp-2);
-  white-space: nowrap;
-}
-[data-portfolio-symbol] > :first-child {
-  inline-size: var(--app-sp-4);
-  block-size: var(--app-sp-4);
-  flex-shrink: 0;
-}
-[data-portfolio-symbol] > span:last-child:not(:first-child),
-.portfolio-quote,
-[data-contributor]:not(button) {
-  color: var(--app-text-3);
-}
-[data-contributor] svg {
-  inline-size: 100%;
-  block-size: var(--app-sp-3);
 }
 .portfolio-ticket {
   border-block-start: var(--app-hairline) solid var(--app-line);
@@ -198,29 +109,6 @@
 .portfolio-ticket [data-testid='portfolio-order'] {
   display: grid;
   gap: var(--app-sp-2);
-}
-@media (max-width: 1250px) {
-  .portfolio-table :is(th, td) {
-    padding-inline: var(--app-sp-1);
-  }
-}
-.portfolio-workspace :is([data-contributor], [data-portfolio-symbol], .portfolio-tabs button, .portfolio-table button).app-key {
-  min-block-size: var(--app-sp-5);
-  block-size: auto;
-  min-inline-size: var(--app-sp-5);
-  padding: 0;
-  box-shadow: none;
-  justify-content: start;
-  border-radius: 0;
-  font: inherit;
-  white-space: nowrap;
-}
-.portfolio-optional > :is([data-portfolio-panel='markets'], [data-portfolio-panel='activity']) {
-  padding-inline: var(--app-portfolio-pad);
-}
-.portfolio-watch :is(td, th) {
-  block-size: var(--app-portfolio-row);
-  white-space: nowrap;
 }
 .trace-stress > div {
   display: flex;
@@ -234,19 +122,6 @@
   padding-block-start: var(--app-sp-2);
   border-block-start: var(--app-hairline) solid var(--app-line);
   font-size: var(--app-t-portfolio-detail);
-}
-.trace-pair {
-  display: grid;
-  grid-template-columns: 1.25fr 1fr auto 1fr;
-  gap: var(--app-sp-1);
-  text-align: end;
-  align-items: baseline;
-}
-.trace-pair > span {
-  color: var(--app-text-3);
-}
-.trace-pair > :first-child {
-  text-align: start;
 }
 .trace-stress {
   display: grid;
@@ -277,16 +152,6 @@
 .trace-stress .app-key[aria-pressed='true'] {
   color: var(--app-portfolio-accent);
   background: var(--app-portfolio-mark);
-}
-.portfolio-panels [data-testid='home-open'] :is(th, td) {
-  min-block-size: 0;
-  block-size: var(--app-portfolio-data);
-  padding-block: var(--app-sp-1);
-}
-@media (width < 2200px) and (720px <= height < 760px) {
-  .portfolio-panels [data-testid='home-open'] :is(th, td) {
-    padding-block: 0;
-  }
 }
 .portfolio-ticket {
   padding: var(--app-sp-3) var(--app-sp-4);
@@ -376,19 +241,9 @@
   block-size: var(--app-portfolio-row);
   padding-inline: var(--app-sp-1);
 }
-.trace-directory .trace-gridtable :is(td, th) {
-  font-size: var(--app-portfolio-caption);
-  padding: 0 var(--app-sp-2);
-  block-size: var(--app-portfolio-data);
-  white-space: nowrap;
-}
 @media (max-height: 800px) {
   .portfolio-ticket {
     padding: var(--app-sp-2) var(--app-sp-3);
-  }
-  .portfolio-workspace
-    :is(.portfolio-price, .portfolio-owned, .portfolio-snapshot, [data-testid='portfolio-order'], .trace-model, .trace-stress) {
-    gap: var(--app-sp-1);
   }
 }
 .trace-sources .app-key {
@@ -489,63 +344,14 @@
 }
 /* The market table fits its own width, which the side panel changes. Headings wrap first, then the gaps close, then
    the account's own columns and the sparkline make way, and closing the side panel brings them back. */
-.trace-directory .trace-gridtable :is(th, th .app-sortkey) {
-  white-space: normal;
-  line-height: 1.15;
-}
-@container directory (max-width: 1100px) {
-  .trace-directory .trace-gridtable :is(td, th) {
-    padding-inline: calc(var(--app-sp-1) + var(--app-focus-gap));
-  }
-}
-@container directory (max-width: 950px) {
-  .trace-directory .trace-gridtable :is(td, th) {
-    padding-inline: var(--app-sp-1);
-  }
-}
-@container directory (max-width: 750px) {
-  .trace-directory .trace-gridtable:has(th[data-col='interest']) :is([data-col='exposure'], [data-col='impact'], [data-col='chart']) {
-    display: none;
-  }
-}
 @media (max-width: 1150px) {
   .trace-direction .app-seg button {
     padding-inline: var(--app-sp-1);
   }
 }
-
-.trace-directory > :is([data-testid='trade-access'], [data-testid='mkt-not-offered'], details) {
-  order: 2;
-  font-size: var(--app-t-portfolio-detail);
-}
-.portfolio-panels [data-testid='home-open'] :is(th, td) {
-  padding: 0 var(--app-sp-2);
-  white-space: nowrap;
-}
 /* Exposure and Positions fit the width the side panel leaves them, so a result is never past the edge. In a narrow
    table the words beside a figure stand above it, a percentage under it, and long headings take two lines. The last
    heading, a side and a coin wrap only when the figures leave no room. */
-.portfolio-panels [data-testid='home-open'] :is(th:nth-child(8), td:nth-child(2), td:nth-child(3), td:nth-child(3) .app-num) {
-  white-space: normal;
-  text-align: end;
-  line-height: 1.15;
-}
-@container portfolio (max-width: 800px) {
-  .portfolio-panels [data-testid='home-open'] :is(th, td) {
-    padding-inline: var(--app-sp-1);
-  }
-  .portfolio-panels [data-testid='home-open'] :is(th, td):first-child {
-    padding-inline-start: var(--app-sp-2);
-  }
-  .portfolio-panels [data-testid='home-open'] :is(th, td):last-child {
-    display: none;
-  }
-  .portfolio-panels [data-testid='home-open'] th:is(:nth-child(6), :nth-child(7)) {
-    inline-size: 5ch;
-    white-space: normal;
-    line-height: 1.15;
-  }
-}
 .trace-orders {
   margin-block-start: var(--app-sp-2);
   padding-inline: var(--app-sp-2);
@@ -604,10 +410,6 @@
   gap: var(--app-focus-gap);
 }
 @media (max-height: 759px) {
-  .portfolio-main:has(.trace-orders) .portfolio-panels .app-table :is(td, th) {
-    block-size: var(--app-portfolio-row);
-    min-block-size: var(--app-portfolio-row);
-  }
   .trace-orders {
     margin-block-start: 0;
   }
