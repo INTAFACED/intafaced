@@ -3,7 +3,7 @@ import { API_DEPRECATIONS, API_VERSIONS, LATEST_API_VERSION } from '@intafaced/c
 import { IDENTITY_API_VERSION_GET, IDENTITY_API_VERSION_SET } from '@intafaced/contracts/identity-api-version-procedures';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { ChooseField, Icon, Key, Panel, PLine, Row, Rows, Skel } from '@intafaced/ui/app';
+import { ChooseField, Icon, Key, Panel, PLine, Row, Rows, Skel, useAppProduct } from '@intafaced/ui/app';
 import { useSession } from '../session';
 import { apiVersionCopy as copy } from './api-version-copy';
 import { Failure } from './kit-parts';
@@ -21,6 +21,7 @@ type Outcome =
 
 export function ApiVersionPanel() {
   const { t } = copy.useCopy();
+  const desktop = useAppProduct() === 'desktop';
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => api.call(IDENTITY_API_VERSION_GET, undefined, { signal }), `api-version:${userId}`);
   const [choice, setChoice] = useState<string>(LATEST_API_VERSION);
@@ -83,6 +84,7 @@ export function ApiVersionPanel() {
               <form className="app-optrow" onSubmit={(event) => void save(event)}>
                 <ChooseField
                   label={t('choose')}
+                  chevron={desktop}
                   value={choice}
                   onChange={setChoice}
                   disabled={busy}

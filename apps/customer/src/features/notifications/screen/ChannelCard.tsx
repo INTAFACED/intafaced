@@ -61,7 +61,12 @@ export function ChannelCard({
   const addressError = problem === 'invalidEmail' || problem === 'invalidSms' ? problem : null;
   const hasTarget = view.facts.target !== null;
   const platformOff = !view.facts.ready;
-  const stateText = channel === 'push' && state === 'noTarget' ? copy.t('stateNoDevice') : copy.t(STATE[state as keyof typeof STATE]);
+  const stateText =
+    channel === 'push' && state === 'noTarget'
+      ? copy.t('stateNoDevice')
+      : channel === 'sms' && state === 'noTarget'
+        ? copy.t('stateNoNumber')
+        : copy.t(STATE[state as keyof typeof STATE]);
   const channelWord = copy.t(TITLE[channel]);
 
   async function guard(run: () => Promise<Note | null>) {
@@ -140,7 +145,8 @@ export function ChannelCard({
         <div>
           {hasTarget && (
             <p>
-              <span className="lt-hint">{copy.t('addressOnFile')}</span> <span lang="zxx">{view.address}</span>{' '}
+              <span className="lt-hint">{copy.t(channel === 'sms' ? 'numberOnFile' : 'addressOnFile')}</span>{' '}
+              <span lang="zxx">{view.address}</span>{' '}
               <StateTag ok={Boolean(view.verifiedAt)}>{copy.t(view.verifiedAt ? 'confirmed' : 'notConfirmed')}</StateTag>
             </p>
           )}
@@ -151,7 +157,7 @@ export function ChannelCard({
               aria-describedby={platformOff ? `${id}-offadd` : undefined}
               onClick={startEdit}
             >
-              {copy.t(hasTarget ? 'changeAddress' : 'addAddress')}
+              {copy.t(channel === 'sms' ? (hasTarget ? 'changeNumber' : 'addNumber') : hasTarget ? 'changeAddress' : 'addAddress')}
             </Button>
             {action === 'verify' && (
               <Button

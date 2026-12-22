@@ -312,7 +312,7 @@ export function HelpFigures({
   const items: Stat[] = [
     { key: 'answers', label: t('figAnswers'), value: answers === null ? NO_FIGURE : String(answers) },
     { key: 'topics', label: t('figTopics'), value: topics === null ? NO_FIGURE : String(topics) },
-    { key: 'open', label: t('figOpen'), value: open === null ? t('signedOut') : home.t('openCount', { count: open }) },
+    { key: 'open', label: t('figOpen'), value: open === null ? t('signedOut') : home.t('notSolved', { count: open }) },
     {
       key: 'status',
       label: t('figStatus'),

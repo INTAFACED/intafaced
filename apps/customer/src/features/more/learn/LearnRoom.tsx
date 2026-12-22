@@ -17,6 +17,7 @@ import { itemTypeLabel, pathLabel } from '../academy-labels';
 import { AcademyRefusal } from '../academy-refusal';
 import { ProgressMeter } from '../academy-kit-parts';
 import { EmptyNote, Waiting } from '../volt-parts';
+import { betaHidden } from '../../../app/feature-registry';
 import { LearnDesk } from './LearnDesk';
 import { learnCopy } from './learn-copy';
 import './learn.css';
@@ -73,7 +74,8 @@ function LearnPage({
         side={
           <>
             {mine ? <YourCourses mine={mine} retry={retryMine} /> : null}
-            <AcademyLinks />
+            <CourseIndex resource={courses.resource} enrolled={enrolled} />
+            <AcademyLinks shownOnly />
           </>
         }
       >
@@ -333,15 +335,52 @@ function YourCourses({ mine, retry }: { mine: Resource<AcademyMyCourse[]>; retry
   );
 }
 
-function AcademyLinks() {
+function CourseIndex({ resource, enrolled }: { resource: Resource<AcademyPublicCourseCard[]>; enrolled: readonly AcademyMyCourse[] }) {
+  const lms = academyLmsCopy.useCopy();
   const { t } = learnCopy.useCopy();
-  const rows = [
+  if (resource.status !== 'ready' || resource.data.length === 0) return null;
+  return (
+    <section className="learn-section" aria-labelledby="learn-course-index" data-learn-index="true">
+      <div className="learn-head">
+        <h3 id="learn-course-index" className="learn-head-title">
+          {t('allCourses')}
+        </h3>
+      </div>
+      <div className="learn-more">
+        <ol className="learn-more-list">
+          {resource.data.map((card) => {
+            const mine = enrolled.find((row) => row.slug === card.slug);
+            return (
+              <li key={card.slug}>
+                <a className="learn-more-row" href={`#learn-course-${card.slug}`}>
+                  <span>{pathLabel(lms.t, card.slug)}</span>
+                  <span className="learn-more-end">
+                    {mine
+                      ? lms.t('myProgress', { completed: mine.completed, items: mine.items })
+                      : lms.t('courseItems', { count: card.items, minutes: card.estimatedMinutes })}
+                    <span className="learn-caret" aria-hidden="true" />
+                  </span>
+                </a>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+function AcademyLinks({ shownOnly = false }: { shownOnly?: boolean }) {
+  const { t } = learnCopy.useCopy();
+  const listed = [
     ['/academy/learning', t('academyLearning')],
     ['/academy/certificates', t('academyCertificates')],
     ['/academy/rooms', t('academyRooms')],
     ['/academy/videos', t('academyVideos')],
     ['/academy/programmes', t('academyProgrammes')],
   ] as const;
+  const rows = shownOnly ? listed.filter(([href]) => !betaHidden(href)) : listed;
+  if (rows.length === 0) return null;
   return (
     <section className="learn-section" aria-labelledby="learn-academy" data-learn-academy="true">
       <div className="learn-head">

@@ -3,7 +3,7 @@ import { NOTIFY_STATUS_PAGE_READ } from '@intafaced/contracts/notify-status-page
 import { SUPPORT_LIST_MINE } from '@intafaced/contracts/support-customer-procedures';
 import { checkOfficialChannel } from '@intafaced/contracts/support-official-channels';
 import { SUPPORT_OFFICIAL_CHANNELS } from '@intafaced/contracts/support-official-channels-procedures';
-import { CardNote, Icon, Key, Panel, Row, Rows, StatusWord, TextField, type IconName } from '@intafaced/ui/app';
+import { CardNote, Icon, Key, Panel, Row, Rows, StatusWord, TextField, useAppProduct, type IconName } from '@intafaced/ui/app';
 import { safeReturnTo } from '../../../app/navigation';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
@@ -102,6 +102,7 @@ export function MyRequests({ requests }: { requests: ReturnType<typeof useMyRequ
   const { userId } = useSession();
   const { timeZone } = usePreferences();
   const { resource, reload, openCount } = requests;
+  const desktop = useAppProduct() === 'desktop';
   const title = userId ? <a href={SUPPORT_TICKETS_HREF}>{t('myRequests')}</a> : t('myRequests');
   if (!userId)
     return (
@@ -157,7 +158,7 @@ export function MyRequests({ requests }: { requests: ReturnType<typeof useMyRequ
     <Panel
       surface="ledger"
       title={title}
-      count={openCount === null ? undefined : t('openCount', { count: openCount })}
+      count={openCount === null ? undefined : t(desktop ? 'notSolved' : 'openCount', { count: openCount })}
       testId="help-requests"
       action={
         <a className="app-link" href={supportNewHref()}>
@@ -184,6 +185,11 @@ export function MyRequests({ requests }: { requests: ReturnType<typeof useMyRequ
             </li>
           );
         })}
+        {desktop && resource.data.length > REQUESTS_SHOWN && (
+          <li>
+            <Row name={t('allRequests', { count: resource.data.length })} href={SUPPORT_TICKETS_HREF} size="one" chevron />
+          </li>
+        )}
       </Rows>
     </Panel>
   );

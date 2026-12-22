@@ -87,7 +87,7 @@ const en = {
   sensitiveReviewed: 'Changes to legal name, address, descriptor and industry are reviewed by INTAFACED.',
   starterFeeTitle: 'Opening a new account',
   starterFeeBlocked:
-    'Opening new accounts isn’t possible here. INTAFACED has not set the starting fee, so the button below stays off. What you typed is kept on this page until you leave it.',
+    'Opening new accounts isn’t possible here. INTAFACED has not set the starting fee. What you typed stays on this page until you leave it.',
   starterFeeRefusal: 'Opening new accounts isn’t possible here.',
   continueGoLive: 'Continue to the payout destination',
   onFileTitle: 'On file',

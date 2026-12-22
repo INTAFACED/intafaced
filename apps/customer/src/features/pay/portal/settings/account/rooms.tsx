@@ -94,6 +94,7 @@ export const accountRooms: RoomTable = {
         <InvitationsOnly portal={portal} />
       </NoBusiness>
     ),
+    deskStart: ({ portal }) => <InvitationsOnly portal={portal} />,
     ownTitle: true,
     render: (_route, { portal }) => <TeamRoom portal={portal} />,
   },
