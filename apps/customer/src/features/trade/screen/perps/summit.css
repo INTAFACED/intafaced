@@ -667,7 +667,7 @@
     background: transparent;
     gap: 0.375rem;
     & .pdt-fields {
-      gap: 0.4375rem;
+      --pdt-row-gap: 0.4375rem;
       scrollbar-width: thin;
       scrollbar-color: var(--ds-summit-scroll) transparent;
     }

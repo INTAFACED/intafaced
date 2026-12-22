@@ -1646,6 +1646,7 @@ export function Ticket({
                 typed={draft[TYPED_AS[typedIn]]}
                 shown={sizeShown}
                 share={share}
+                sharesReady={largest !== null}
                 reduceOnly={reduceOnly}
                 readOnly={fromRisk}
                 errorId={errorAt('size')}
@@ -1944,7 +1945,7 @@ export function Ticket({
           </div>
           <p className="lt-note" data-testid="perps-ticket-available" data-value={free ?? undefined}>
             {free === null
-              ? t('Margin available unread')
+              ? t(balances === null ? 'Margin available unread' : 'Margin available unnamed')
               : t('Margin available', { amount: balance(`${displayAmount(free)} ${marginAsset}`) })}
           </p>
         </div>

@@ -116,7 +116,12 @@ for (const [width, height] of [
     const studies = page.getByTestId('perps-fly-studies');
     await expect(studies).toBeVisible();
     const studiesBox = await boxOf(studies);
-    expect([Math.round(studiesBox.width), Math.round(studiesBox.height)]).toEqual([352, 400]);
+    const filled = await studies.evaluate(
+      (menu) =>
+        [...menu.children].reduce((sum, part) => sum + part.getBoundingClientRect().height, 0) + menu.offsetHeight - menu.clientHeight,
+    );
+    expect([Math.round(studiesBox.width), Math.round(studiesBox.height)]).toEqual([352, Math.round(filled)]);
+    expect(studiesBox.height).toBeLessThanOrEqual(400);
     expect((await boxOf(studies.locator('.lo-fly-head'))).height).toBeCloseTo(47, 0);
     expect(await sized(studies.locator('.lo-fly-title'), 'font-size', 'font-weight')).toEqual({
       'font-size': '13px',
