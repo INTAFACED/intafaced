@@ -256,6 +256,10 @@ export const venueCopy = defineCopy('trade.venue', {
   'Session unknown': 'The approval was sent and the venue gave no answer. It is read back from the venue.',
   'Session start refused': 'The trading session could not be started: {detail}',
   'Session start failed': 'The trading session could not be started. Nothing was signed or sent.',
+  'Session reading': 'Reading your trading session…',
+  'Session unread': 'Your trading session could not be read: {detail}. It is read again on its own.',
+  'Session read again': 'Read it again',
+  'Session ready': 'Trading session on. Nothing is sent until you confirm.',
   'Session needed': 'Start a trading session first: your wallet cannot sign orders on this venue’s network. Nothing was signed or sent.',
   'Session key gone': 'Your trading session ended before this was signed. Start a new one, then try again. Nothing was signed or sent.',
 });

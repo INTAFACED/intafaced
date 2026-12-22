@@ -161,6 +161,9 @@
   }
 }
 
+.pd-close-notes {
+  display: contents;
+}
 /* The panel is the box, so its lists start at its title. */
 .pd-panel-body .pd-blotter {
   container: blotter / inline-size;
@@ -206,10 +209,20 @@
     flex-wrap: nowrap;
   }
   .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] {
-    display: flex;
-    flex-wrap: nowrap;
+    display: grid;
+    grid-template-columns: auto auto 1fr;
     align-items: center;
     gap: 0.21875rem;
+  }
+  /* What a close answered stands on its own line under the percentage and its key, never beside them: beside them it squashed
+     the box to nothing and covered the key. */
+  .pd-blotter [data-testid='venue-positions'] .pd-close-notes:not(:empty) {
+    display: grid;
+    grid-column: 1 / -1;
+    gap: 0.21875rem;
+    inline-size: min(24rem, 100cqi - 2rem);
+    padding-block-end: 0.21875rem;
+    white-space: normal;
   }
   .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] input {
     inline-size: 2.625rem;
@@ -295,6 +308,9 @@
     .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td:is([data-cell='keys'], [data-cell='actions']) > bdi {
       flex-wrap: wrap;
       max-inline-size: calc(100cqi - 2rem);
+    }
+    .pd-blotter [data-testid='venue-positions'] .pd-close-notes:not(:empty) {
+      inline-size: calc(100cqi - 2rem);
     }
   }
 }
