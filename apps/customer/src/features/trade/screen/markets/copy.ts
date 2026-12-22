@@ -284,7 +284,7 @@ export function assetName(base: string, copy: Pick<ReturnType<typeof marketsCopy
   return base in assetNameKey ? copy.t(assetNameKey[base as keyof typeof assetNameKey]) : null;
 }
 
-const phoneNames: ReadonlyMap<string, keyof typeof messages> = new Map(Object.entries(phoneNameKey));
+const phoneNames: ReadonlyMap<string, (typeof phoneNameKey)[keyof typeof phoneNameKey]> = new Map(Object.entries(phoneNameKey));
 
 export function phoneAssetName(base: string, copy: Pick<ReturnType<typeof marketsCopy.useCopy>, 't'>): string | null {
   const key = phoneNames.get(base);
