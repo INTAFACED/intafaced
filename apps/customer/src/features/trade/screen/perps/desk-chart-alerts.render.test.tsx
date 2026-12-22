@@ -147,9 +147,12 @@ describe('an alert on the chart is taken hold of', () => {
       },
       removePriceLine: (line: Line) => void drawn.splice(drawn.indexOf(line), 1),
     });
+    read(ITEMS);
+  });
+  const read = (items: typeof ITEMS) =>
     act(() =>
       root.render(
-        <TestVenueProvider read={() => ({ data: { items: ITEMS }, failure: null, reload: vi.fn() })}>
+        <TestVenueProvider read={() => ({ data: { items }, failure: null, reload: vi.fn() })}>
           <TestSessionProvider value={{ api: { call }, userId: 'u-1' }}>
             <Asked />
             <DeskChartAlerts host={host} market={MARKET} levels />
@@ -157,7 +160,6 @@ describe('an alert on the chart is taken hold of', () => {
         </TestVenueProvider>,
       ),
     );
-  });
 
   // Catches: an alert saved at another price than its line shows, or only movable by its small label.
   it('anywhere along its line: the line and its words follow the pointer, and the price it is let go at is saved', async () => {
@@ -203,6 +205,19 @@ describe('an alert on the chart is taken hold of', () => {
     expect(drawn.map((line) => line.price)).toEqual([61_000]);
     expect(handle().dataset.price).toBe('61000');
     expect(box.textContent).toContain('The alert wasn’t moved. Nothing was changed.');
+  });
+
+  // Catches: an alert dragged away and later set back in its form, its line still where the drag left it.
+  it('stands where the alert is once it is set back to the price it was dragged from', async () => {
+    call.mockResolvedValue(answer('61200'));
+    act(() => void host.element.dispatchEvent(pointer('pointerdown', 100)));
+    await act(async () => void host.element.dispatchEvent(pointer('pointerup', 80)));
+    expect(drawn.map((line) => line.price)).toEqual([61_200]);
+    read(ITEMS.map((one) => (one.id === 'a' ? { ...one, targetPrice: '61200' } : one)));
+    expect(drawn.map((line) => line.price)).toEqual([61_200]);
+    read(ITEMS);
+    expect(drawn.map((line) => line.price)).toEqual([61_000]);
+    expect(handle().dataset.price).toBe('61000');
   });
 
   // Catches: a chart that can no longer be dragged, because the alerts take every press.
