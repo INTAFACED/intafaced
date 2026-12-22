@@ -107,7 +107,8 @@ const paint = () =>
     for (const one of painted)
       for (const view of one.paneViews()) if (view.zOrder() === 'top') view.renderer().draw({ useBitmapCoordinateSpace: () => undefined });
   });
-const tags = () => [...stage.querySelectorAll<HTMLElement>('[data-testid="chart-tag"]')].filter((el) => !el.hidden);
+const tags = () =>
+  [...stage.querySelectorAll<HTMLElement>('[data-testid="chart-tag"]')].filter((el) => !el.hidden && el.style.display !== 'none');
 const words = () => tags().map((el) => el.textContent);
 const drawn = () => {
   draw();
@@ -158,6 +159,37 @@ describe('the chart’s order and exit tags', () => {
     const buy = tags().find((el) => el.textContent?.startsWith('Buy'))!;
     act(() => void buy.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
     expect(hands.onPointerDown).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches: tags taken out of the page and put back as the price moves. Each time the browser styles the whole desk anew, so sixteen
+  // charts with indicators fell from 40 to 15 pictures a second, and every single picture was right.
+  it('a tag that leaves for a while keeps its place in the page, and the arrow keys pass it by', () => {
+    const sells = Array.from({ length: 8 }, (_, n): ChartOrderLine => {
+      const price = String(69_000 - n * 300);
+      return { price, side: 'sell', title: `Sell 0.0${n + 1}`, size: `0.0${n + 1}` };
+    });
+    const at = (next: number) => {
+      top = next;
+      paint();
+      paint();
+    };
+    draw(sells);
+    at(70_000);
+    const before = new Map(tags().map((el) => [el.getAttribute('aria-label'), el]));
+    expect(before.size).toBe(8);
+    at(60_000);
+    expect(tags().length).toBeLessThan(8);
+    expect([...before.values()].every((el) => el.isConnected)).toBe(true);
+    act(() => tags().at(-1)!.focus());
+    act(
+      () =>
+        void tags()
+          .at(-1)!
+          .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })),
+    );
+    expect(document.activeElement).toBe(tags()[0]);
+    at(70_000);
+    expect(tags().map((el) => before.get(el.getAttribute('aria-label')) === el)).toEqual(Array(8).fill(true));
   });
 
   // Catches: tags the keyboard can't reach or leave, or a list left open over the chart after Escape.
