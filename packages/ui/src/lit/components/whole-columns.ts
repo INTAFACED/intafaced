@@ -48,17 +48,18 @@ const watchColumns = (keys: string) => (scroller: HTMLElement | null) => {
     const middle = box.left + box.width / 2;
     const held = heads.filter(pinned).map((head) => head.getBoundingClientRect());
     const room = { left: 0, right: 0 };
+    const rtl = getComputedStyle(table).direction === 'rtl';
     for (const at of held) room[at.left + at.width / 2 > middle ? 'right' : 'left'] += at.width;
     const free = heads.filter((head) => !pinned(head) && head.getBoundingClientRect().width > 0).map((head) => getComputedStyle(head));
     const past = (side: 'left' | 'right', paddings: readonly string[]) =>
       Math.floor(Math.min(...paddings.map((one) => Number.parseInt(one, 10) || 0), FAR) - room[side]);
     const right = past(
       'right',
-      free.map((style) => style.paddingRight),
+      free.map((style) => (rtl ? style.paddingInlineStart : style.paddingInlineEnd)),
     );
     const left = past(
       'left',
-      free.map((style) => style.paddingLeft),
+      free.map((style) => (rtl ? style.paddingInlineEnd : style.paddingInlineStart)),
     );
     const next = `${FAR}px ${right}px ${FAR}px ${left}px`;
     if (next === margin) return mark();

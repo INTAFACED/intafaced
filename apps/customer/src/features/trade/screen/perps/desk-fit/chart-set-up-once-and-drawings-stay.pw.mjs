@@ -40,10 +40,16 @@ test('desk at 1440x900: a set of indicators is saved and used again, and a line 
         .panes()[0]
         .getSeries()
         .find((one) => one.seriesType() === 'Candlestick');
+      const bars = candles.data();
+      const step = bars.at(-1).time - bars.at(-2).time;
+      const timeAt = (x) => {
+        const n = chart.timeScale().coordinateToLogical(x);
+        return bars[n]?.time ?? bars.at(-1).time + (n - bars.length + 1) * step;
+      };
       return [
         [x1, y1],
         [x2, y2],
-      ].map(([x, y]) => ({ time: chart.timeScale().coordinateToTime(x), price: candles.coordinateToPrice(y) }));
+      ].map(([x, y]) => ({ time: timeAt(x), price: candles.coordinateToPrice(y) }));
     });
   const pickInterval = async (id) => {
     await chart.getByTestId('perps-chart-interval').click();

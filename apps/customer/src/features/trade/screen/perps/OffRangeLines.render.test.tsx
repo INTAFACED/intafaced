@@ -20,11 +20,13 @@ let root: Root;
 let attached: Painted[];
 let host: OffRangeHost;
 let drawnLines: number[];
+let lastPrice: number | null;
 let lineState: Map<number, { lineVisible: boolean; axisLabelVisible: boolean }>;
 
 beforeEach(() => {
   attached = [];
   drawnLines = [];
+  lastPrice = null;
   lineState = new Map();
   box = document.createElement('div');
   const stage = document.createElement('div');
@@ -42,7 +44,9 @@ beforeEach(() => {
       priceScale: () => ({ width: () => 64 }),
       priceToCoordinate: (price) => yOf(price),
       priceLines: () => drawnLines.map((price) => drawnLine(price)),
-      getPane: () => ({ paneIndex: () => 0 }),
+      getPane: () => ({ paneIndex: () => 0, getHeight: () => HEIGHT }),
+      options: () => ({}),
+      lastValueData: () => (lastPrice === null ? { noData: true } : { noData: false, price: lastPrice }),
     },
   } as OffRangeHost;
   root = createRoot(mount);
@@ -55,7 +59,7 @@ afterEach(() => {
 const ownOptions = new Map<number, { price: number; lineVisible: boolean; axisLabelVisible: boolean }>();
 let redrawsAsked = 0;
 function drawnLine(price: number) {
-  const options = ownOptions.get(price) ?? { price, lineVisible: true, axisLabelVisible: true };
+  const options = ownOptions.get(price) ?? { price, title: 'Buy 0.05', lineVisible: true, axisLabelVisible: true };
   ownOptions.set(price, options);
   const newHandleAtEachCallAsTheLibraryGives = {
     options: () => options,
@@ -162,6 +166,21 @@ describe('a line outside the chart’s view is named at its edge (#14551, #14548
     const tag = shown()[0]!;
     expect(tag.dataset.edge).toBe('below');
     expect(tag.style.insetBlockStart).toBe('252px');
+  });
+
+  // Catches: an order outside the view named on top of the tags in view, which the chart library moves apart from their own prices; both sit against the price scale and nothing but their rows keeps them apart.
+  it('on the desk a tag stands past where the tags in view really land, not only past their prices', () => {
+    lastPrice = 46_320;
+    drawnLines = [46_300, 46_280, 46_260];
+    act(() =>
+      root.render(
+        <SummitMode.Provider value>
+          <OffRangeLines host={host} lines={[LIMIT_LONG]} countsDown />
+        </SummitMode.Provider>,
+      ),
+    );
+    paint();
+    expect(shown().map((el) => el.style.insetBlockStart)).toEqual(['204px']);
   });
 
   it('with no price scale drawn yet, nothing is named', () => {
