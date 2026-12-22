@@ -1,4 +1,4 @@
-import { Suspense, lazy, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Amount,
   Seg,
@@ -29,6 +29,7 @@ import type { OwnMoveView } from '@intafaced/contracts/bank-trading-account-read
 import { BANK_OWN_MOVES_LIST } from '@intafaced/contracts/bank-own-moves-procedures';
 import { BANK_PAY_YOURSELF_RECORD, BANK_PAY_YOURSELF_SUMMARY } from '@intafaced/contracts/bank-pay-yourself-procedures';
 import { useSession } from '../../session';
+import { lazyPart, STAY_ON_PAGE } from '../../../shared/lazy-room';
 import { useResource } from '../../../shared/resource';
 import { useMounted } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
@@ -103,7 +104,7 @@ import { num } from '../../../data';
 
 export type MoveStart = MoveTab;
 
-const MoveFromSpending = lazy(() => loadMoveFromSpending().then((m) => ({ default: m.MoveFromSpending })));
+const MoveFromSpending = lazyPart(() => loadMoveFromSpending().then((m) => ({ default: m.MoveFromSpending })), STAY_ON_PAGE);
 
 const ADD_MONEY_THROUGH_PARTNER = '/bank/ramps/new';
 
