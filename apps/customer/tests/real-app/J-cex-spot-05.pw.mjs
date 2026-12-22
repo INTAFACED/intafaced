@@ -7,6 +7,7 @@ import { api, fromUnits, journeyState, restartWithSetting, toUnits } from './sta
 import { reviewSheet, signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
+  cancelledLine,
   continueInWallet,
   openVenueDesk,
   sameDecimal,
@@ -512,7 +513,8 @@ test(`${J} #5 presses Cancel all in this market: asked first; only this market's
   expect(sent.kind).toBe('cancel_orders');
   expect(sent.orders.map((o) => o.venueClientOrderId).sort()).toEqual(here.sort());
   for (const id of here) {
-    await expect(lines.locator(`li[data-client-order-id="${id}"]`)).toContainText('cancelled on the venue; its lock is released');
+    const was = open.find((o) => o.venueClientOrderId === id);
+    await expect(lines.locator(`li[data-client-order-id="${id}"]`)).toHaveText(cancelledLine(was));
     await expect.poll(async () => (await venueOrder(owner, id)).status, { timeout: 15_000 }).toBe('canceled');
     expect(toUnits((await venueOrder(owner, id)).locked)).toBe(0n);
   }
@@ -574,10 +576,11 @@ test(`${J} #6 cancels a batch by ids, then the selected, then spot only, then al
   await page.getByRole('button', { name: 'Cancel selected (1)' }).click();
   const ask = page.getByTestId('venue-cancel-ask');
   await expect(ask).toContainText('Cancel the orders you selected?');
+  const selected = await venueOrder(owner, x2);
   let asked = signatures(wallet);
   await ask.getByRole('button', { name: 'Cancel 1 order', exact: true }).click();
   await continueInWallet(page);
-  await expect(ask.locator(`li[data-client-order-id="${x2}"]`)).toContainText(': cancelled on the venue', { timeout: 20_000 });
+  await expect(ask.locator(`li[data-client-order-id="${x2}"]`)).toHaveText(cancelledLine(selected), { timeout: 20_000 });
   expect(signatures(wallet)).toBe(asked + 1);
   await expect.poll(async () => (await venueOrder(owner, x2)).status, { timeout: 15_000 }).toBe('canceled');
   expect((await venueOrder(owner, x3)).status).toBe('open');
@@ -588,10 +591,11 @@ test(`${J} #6 cancels a batch by ids, then the selected, then spot only, then al
   await page.getByRole('button', { name: 'Cancel all: spot only' }).click();
   await expect(ask).toContainText('Cancel every open spot order?');
   await expect(ask).toContainText('1 open spot order is cancelled in one request you sign once. Other products’ orders stay.');
+  const onlySpot = await venueOrder(owner, x3);
   asked = signatures(wallet);
   await ask.getByRole('button', { name: 'Cancel 1 order', exact: true }).click();
   await continueInWallet(page);
-  await expect(ask.locator(`li[data-client-order-id="${x3}"]`)).toContainText('cancelled on the venue', { timeout: 20_000 });
+  await expect(ask.locator(`li[data-client-order-id="${x3}"]`)).toHaveText(cancelledLine(onlySpot), { timeout: 20_000 });
   expect(signatures(wallet)).toBe(asked + 1);
   await expect.poll(async () => (await venueOrder(owner, x3)).status, { timeout: 15_000 }).toBe('canceled');
   expect(await venueOrder(owner, s.orders.p)).toEqual(perpBefore);
@@ -606,7 +610,7 @@ test(`${J} #6 cancels a batch by ids, then the selected, then spot only, then al
   await expect(ask).toContainText('Cancel every open order in every market?');
   await ask.getByRole('button', { name: 'Cancel 1 order', exact: true }).click();
   await continueInWallet(page);
-  await expect(ask.locator(`li[data-client-order-id="${s.orders.p}"]`)).toContainText(': cancelled on the venue', {
+  await expect(ask.locator(`li[data-client-order-id="${s.orders.p}"]`)).toHaveText(cancelledLine(perpBefore), {
     timeout: 20_000,
   });
   // Every venue order of this journey ended exactly once: none is open, none locks anything, and the account's USDC is
@@ -642,7 +646,7 @@ test(`${J} #8 presses Flatten on a held coin: one reviewed market sell of all of
   const btcBefore = await venueBalance(owner, 'BTC');
   expect(sameDecimal(btcBefore.free, START_BTC)).toBe(true);
   const account = page.getByTestId('venue-account');
-  const flatten = account.getByRole('button', { name: 'Flatten BTC' });
+  const flatten = account.getByRole('button', { name: 'Flatten BTC', exact: true });
   await expect(flatten).toBeVisible({ timeout: 20_000 });
 
   // The review comes first; leaving it and pressing Flatten again keeps the same client id for the same sell.

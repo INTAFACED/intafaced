@@ -164,6 +164,17 @@ function breakevenOf(b, tick) {
 const overlay = () => page.getByTestId('exit-lines-overlay');
 const host = () => page.getByTestId('venue-chart').getByTestId('pc-host');
 const line = (kind) => page.getByTestId(`exit-line-${kind}`);
+/** The tags the chart draws at its scale: one for each order and exit, with its price. */
+const tags = () => page.getByRole('group', { name: 'Orders and exits by price', exact: true });
+/** The stop's tag shows the price the venue holds it at, and no tag shows the `refused` one. */
+async function stopTagHolds(held, refused) {
+  const stopTag = tags().locator('[data-kind="stop"]');
+  await expect(stopTag).toHaveCount(1);
+  await expect
+    .poll(async () => sameDecimal((await stopTag.innerText()).split(/\s+/).at(-1).replace(/,/g, ''), held), `the stop's tag shows ${held}`)
+    .toBe(true);
+  await expect(tags()).not.toContainText(refused);
+}
 const strip = () => page.getByTestId('venue-risk-strip');
 const note = () => page.getByTestId('exit-lines-note');
 
@@ -546,6 +557,7 @@ test(`${J} #4 drags the stop line closer, lets go and confirms while the venue r
       Math.abs((await line('stop').boundingBox()).y + (await line('stop').boundingBox()).height / 2 - (await yOfPrice(STOP))),
     ).toBeLessThan(6);
     await expect(line('stop')).not.toContainText(refusedAt);
+    await stopTagHolds(stops[0].trigger.price, refusedAt);
     await expect.poll(() => strip().innerText()).toBe(stripBefore);
     await stepPicture(page);
   } finally {
@@ -790,6 +802,7 @@ test(`${J} #4 drags the stop line closer, lets go and confirms while the venue r
     await expect(line('stop')).toHaveAttribute('data-price', stops[0].trigger.price);
     await expect(line('stop')).toHaveAttribute('data-dragging', 'false');
     await expect(line('stop')).not.toContainText(refusedAt);
+    await stopTagHolds(stops[0].trigger.price, refusedAt);
     await expect.poll(() => strip().innerText()).toBe(stripBefore);
     expect(await ledgerView(s.account)).toEqual(s.ledger);
     await stepPicture(page);

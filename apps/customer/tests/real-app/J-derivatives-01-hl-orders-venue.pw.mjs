@@ -483,7 +483,7 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
   await expect(async () => {
     const p = await positionOf(owner);
     expect(p, `the ${SYMBOL} position #8 opened`).not.toBeNull();
-    await expect(row(page).locator('[data-cell="size"]')).toHaveText(p.size, { timeout: 2_000 });
+    await expect(row(page).locator('[data-cell="size"]')).toHaveText(grouped(p.size), { timeout: 2_000 });
     await expectVenuePrice(row(page).locator('[data-cell="entry"]'), p.entryPrice, market.tickSize, { timeout: 2_000 });
     await expectVenuePrice(row(page).locator('[data-cell="mark"]'), p.markPrice, market.tickSize, { timeout: 2_000 });
     await expect(row(page).locator('[data-cell="unrealised"]')).toHaveText(signedLook(p.unrealisedPnl, { cents: true }), {
@@ -492,16 +492,15 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
     await expect(row(page).locator('[data-cell="margin"]')).toHaveText(grouped(p.margin), { timeout: 2_000 });
     if (p.liquidationPrice.known)
       await expectVenuePrice(row(page).locator('[data-cell="liquidation"]'), p.liquidationPrice.value, market.tickSize, { timeout: 2_000 });
-    else await expect(row(page).locator('[data-cell="liquidation"]')).toHaveText('not known', { timeout: 2_000 });
+    else await expect(row(page).locator('[data-cell="liquidation"]')).toHaveText('Unknown', { timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   // The leverage and margin mode as the venue reports them: isolated at LEVERAGE times, set in #6.
   const p = await positionOf(owner);
   expect(p.leverageBps).toBe(Number(LEVERAGE) * 10_000);
   expect(p.marginMode).toBe('isolated');
-  await expect(row(page).locator('[data-cell="leverage"]')).toHaveText(`${LEVERAGE}x Isolated`);
-  // The as-of line names the venue's own time: the asOf of a positions read the desk made in this step, written to the
-  // second as the app writes an event's time (VenueKit useAsOfText).
-  await expectPositionsAsOf(page, room, reads, from);
+  await expect(row(page).locator('[data-cell="leverage"]')).toHaveText(`${LEVERAGE}× Isolated`);
+  // The as-of line names the venue's own time: the asOf of a positions read the desk made in this step, to the second.
+  await expectPositionsAsOf(page, reads, from);
   await expect(room.getByTestId('venue-test')).toHaveCount(0);
   // The step's picture is of the positions room, every figure the step names whole in it.
   await openPositionsRoom(page, row(page), ['size', 'entry', 'mark', 'unrealised', 'margin', 'leverage', 'liquidation']);

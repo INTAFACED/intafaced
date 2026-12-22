@@ -6,6 +6,7 @@ import { EDGE, api, fromUnits, journeyState, restartService, toUnits } from './s
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
+  cancelledLine,
   continueInWallet,
   openVenueDesk,
   sameDecimal,
@@ -666,10 +667,11 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
   await page.getByRole('checkbox', { name: `Select order ${x3}`, exact: true }).check();
   await page.getByRole('button', { name: 'Cancel selected (1)', exact: true }).click();
   await expect(ask).toContainText('Cancel the orders you selected?');
+  const selected = await venueOrder(s.owner, x3);
   asked = signatures(wallet);
   await ask.getByRole('button', { name: 'Cancel 1 order', exact: true }).click();
   await continueInWallet(page);
-  await expect(ask.locator(`li[data-client-order-id="${x3}"]`)).toContainText(`${PERP} ${x3}: cancelled on the venue`, { timeout: 20_000 });
+  await expect(ask.locator(`li[data-client-order-id="${x3}"]`)).toHaveText(cancelledLine(selected), { timeout: 20_000 });
   expect(signatures(wallet)).toBe(asked + 1);
   await ask.getByRole('button', { name: 'Close', exact: true }).click();
 
@@ -679,11 +681,12 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
   await page.getByRole('button', { name: 'Cancel by label', exact: true }).click();
   await expect(ask).toContainText(`Cancel every open order labelled ${LABEL}?`);
   await expect(ask).toContainText(`2 open orders labelled ${LABEL} are cancelled in one request you sign once. Other orders stay.`);
+  const labelled = [await venueOrder(s.owner, l1), await venueOrder(s.owner, l2)];
   asked = signatures(wallet);
   await ask.getByRole('button', { name: 'Cancel 2 orders', exact: true }).click();
   await continueInWallet(page);
-  for (const id of [l1, l2])
-    await expect(ask.locator(`li[data-client-order-id="${id}"]`)).toContainText('cancelled on the venue', { timeout: 20_000 });
+  for (const was of labelled)
+    await expect(ask.locator(`li[data-client-order-id="${was.venueClientOrderId}"]`)).toHaveText(cancelledLine(was), { timeout: 20_000 });
   await stepPicture(page);
   expect(signatures(wallet)).toBe(asked + 1);
   expect((await venueOrder(s.owner, x4)).status).toBe('open');
@@ -695,9 +698,10 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
   });
   await page.getByRole('button', { name: `Cancel all in ${PERP} (1)`, exact: true }).click();
   await expect(ask).toContainText(`Cancel every open order in ${PERP}?`);
+  const last = await venueOrder(s.owner, x4);
   await ask.getByRole('button', { name: 'Cancel 1 order', exact: true }).click();
   await continueInWallet(page);
-  await expect(ask.locator(`li[data-client-order-id="${x4}"]`)).toContainText(`${PERP} ${x4}: cancelled on the venue`, { timeout: 20_000 });
+  await expect(ask.locator(`li[data-client-order-id="${x4}"]`)).toHaveText(cancelledLine(last), { timeout: 20_000 });
   await ask.getByRole('button', { name: 'Close', exact: true }).click();
   // The futures desk offers no "spot only": it lists its own product's orders.
   await expect(page.getByRole('button', { name: 'Cancel all: spot only', exact: true })).toHaveCount(0);
