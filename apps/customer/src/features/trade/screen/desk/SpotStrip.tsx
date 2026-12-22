@@ -36,7 +36,10 @@ export function SpotStrip({
   const ticker = day?.[market.symbol] ?? null;
   const change = ticker?.changePct24h ?? null;
   const volume = ticker?.quoteVolume24h ?? null;
-  const last = useVenueTape(market.symbol, TAPE_ROWS).data?.value[0];
+  const tape = useVenueTape(market.symbol, TAPE_ROWS);
+  const last = tape.data?.value[0];
+  const lastPrice = last?.price ?? (tape.data === null ? (ticker?.last ?? null) : null);
+  const noLast = tape.data === null ? UNKNOWN : v('No print');
   const best = useVenueBest(market.symbol);
   const bestAt = useFreshAsOf(best.data);
   const side = (price: string | null | undefined) => (best.data === null ? '…' : price ? displayAmount(price) : v('Side empty'));
@@ -73,7 +76,7 @@ export function SpotStrip({
         <div data-figure="mark">
           <dt>{t('Last')}</dt>
           <dd className="lt-num" data-testid="venue-last" data-trade-id={last?.tradeId}>
-            {last ? `${displayAmount(last.price)} ${market.quoteAsset}` : v('No print')}
+            {lastPrice === null ? noLast : `${displayAmount(lastPrice)} ${market.quoteAsset}`}
           </dd>
         </div>
         {change === null ? null : (
