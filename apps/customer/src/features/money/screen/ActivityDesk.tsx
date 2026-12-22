@@ -247,6 +247,14 @@ export function DeskFilters({
   const { t: d } = activityDeskCopy.useCopy();
   const { filters, asset, onFilters, onAsset, onClear } = narrow;
   const left = shown === null ? 0 : Math.max(0, before - shown);
+  const said =
+    shown === null
+      ? null
+      : left > 0
+        ? d('Shown of', { shown: String(shown), total: String(before) })
+        : before === 0
+          ? d('Kind none read')
+          : d('All shown', { count: String(before) });
   const set = (next: Partial<ActivityFilters>) => onFilters({ ...filters, ...next });
   return (
     <div className="act-filters">
@@ -311,15 +319,13 @@ export function DeskFilters({
         <Pick icon="filter" value={t('More')} onPress={onMore} />
       </form>
       <p className="act-left" role="status" aria-live="polite" data-testid="money-left-out" data-left={left}>
-        {shown === null ? null : <span className="app-num">{d('Shown of', { shown: String(shown), total: String(before) })}</span>}{' '}
+        {said === null ? null : <span className="app-num">{said}</span>}{' '}
         {shown !== null && left > 0 ? (
           <>
             <span>{d('Left out', { count: String(left) })}</span>
             <LinkKey onPress={onClear}>{d('Clear all')}</LinkKey>
           </>
-        ) : (
-          <span>{d('Nothing left out')}</span>
-        )}
+        ) : null}
       </p>
       {chosen}
     </div>
@@ -676,28 +682,38 @@ export function RecordPane({
         {related.length === 0 ? (
           <p className="act-note">{d('Related none')}</p>
         ) : (
-          <div role="list">
-            {related.map((one) => {
-              const w = whenOf(one.at);
-              const same = order !== null && orderOf(one) === order;
-              const tail = ` ${unit}`;
-              const said = one.said.endsWith(tail) ? one.said.slice(0, -tail.length) : one.said;
-              return (
-                <div role="listitem" key={one.id}>
-                  <Press onClick={() => onOpen(one.id)} data-related={same ? 'order' : 'coin'}>
-                    <span className="act-reltime">
-                      {w.day}, {w.time}
-                    </span>
-                    <span className="act-relname">{one.title}</span>
-                    <span className="act-relwhy">{d(same ? 'Same order' : 'Same coin')}</span>
-                    <span className="app-num app-mask" data-trend={one.sign === '+' && !hidden ? 'gain' : undefined}>
-                      {hidden ? '••••' : said}
-                    </span>
-                  </Press>
+          (['order', 'coin'] as const).map((why) => {
+            const rows = related.filter((one) => (order !== null && orderOf(one) === order ? 'order' : 'coin') === why);
+            if (rows.length === 0) return null;
+            const name = why === 'order' ? d('Same order') : d('Same coin in', { coin: entry.coin ?? '' });
+            return (
+              <div key={why} className="act-relgroup">
+                <span className="act-relwhy" aria-hidden="true">
+                  {name}
+                </span>
+                <div role="list" aria-label={name}>
+                  {rows.map((one) => {
+                    const w = whenOf(one.at);
+                    const tail = ` ${unit}`;
+                    const said = one.said.endsWith(tail) ? one.said.slice(0, -tail.length) : one.said;
+                    return (
+                      <div role="listitem" key={one.id}>
+                        <Press onClick={() => onOpen(one.id)} data-related={why}>
+                          <span className="act-reltime">
+                            {w.day}, {w.time}
+                          </span>
+                          <span className="act-relname">{one.title}</span>
+                          <span className="app-num app-mask" data-trend={one.sign === '+' && !hidden ? 'gain' : undefined}>
+                            {hidden ? '••••' : said}
+                          </span>
+                        </Press>
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
-          </div>
+              </div>
+            );
+          })
         )}
       </section>
       {hidden ? null : (

@@ -806,9 +806,10 @@
     font-size: var(--app-t-label);
   }
   .dev-code {
+    box-sizing: content-box;
     margin: 0;
-    padding: var(--app-sp-3);
-    max-block-size: calc(var(--app-code-h) * 2);
+    padding: 0 var(--app-sp-3);
+    max-block-size: calc(var(--app-sp-3) + var(--app-lh-label) * 22);
     overflow: auto;
     border: var(--app-hairline) solid var(--app-line);
     background: var(--app-page);
@@ -824,6 +825,10 @@
   }
   .dev-code:focus-visible {
     outline: var(--app-focus-ring);
+  }
+  .dev-code code {
+    display: block;
+    padding-block: var(--app-sp-3);
   }
   .dev-answers {
     display: grid;

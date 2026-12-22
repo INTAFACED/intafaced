@@ -3,6 +3,14 @@
  * Connect your assistant, Mining and Person-to-person. Panes from workspace.css; these are the parts only these rooms use.
  */
 @media (min-width: 1024px) {
+  .ag-room .app-p2p-past {
+    margin: 0;
+    padding: var(--app-sp-3) var(--app-pad) var(--app-sp-1);
+    border-block-start: var(--app-hairline) solid var(--app-grid-line);
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+    font-weight: var(--app-w-label);
+  }
   .app-scope:has(> .app-tools > .ag-room),
   .app-scope:has(> .ag-room) {
     display: block;
@@ -515,6 +523,13 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--app-sp-1);
+  }
+  .ag-rules {
+    display: block;
+    color: var(--app-text-2);
+  }
+  .ag-rules + .ag-codes {
+    margin-block-start: var(--app-sp-1);
   }
   .ag-codes code,
   .ag-code {

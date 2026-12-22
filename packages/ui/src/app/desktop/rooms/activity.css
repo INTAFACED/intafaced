@@ -456,9 +456,16 @@
     gap: var(--app-sp-1);
     padding: var(--app-sp-3) var(--app-pad) 0;
   }
+  .act-relgroup {
+    display: grid;
+    gap: 0;
+  }
+  .act-relgroup + .act-relgroup {
+    margin-block-start: var(--app-sp-2);
+  }
   .act-related button {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--app-sp-2);
     inline-size: 100%;

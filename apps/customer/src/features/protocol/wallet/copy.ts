@@ -492,7 +492,6 @@ const en = {
   desk_rowBackupOwn: 'That wallet’s own backup',
   desk_rowWe: 'What INTAFACED keeps',
   desk_rowWeBoth: 'The address, never the key',
-  desk_roomsTitle: 'Wallet rooms',
   flow_steps: 'Steps',
   flow_done: 'done',
   flow_now: 'this step',
@@ -521,6 +520,12 @@ const en = {
   send_checkFeeHow: 'The review says when what you hold may not cover the amount and the network fee, unless balances are hidden.',
   send_checkFinal: 'Final',
   send_checkFinalHow: 'A send on chain can’t be undone or recalled.',
+  send_networkNow: 'Wallet is on',
+  send_networkUnread: 'Not reported by the wallet',
+  send_networkFor: 'This send',
+  send_networkAfterPick: 'Choose a token first; a switch is asked only if its network differs.',
+  send_networkReady: 'Ready on {name}.',
+  send_networkSwitch: '{symbol} is on {name}. Switch the wallet there to send it.',
 } as const;
 
 export const walletCopy = defineCopy('customer.protocol.wallet', en);
