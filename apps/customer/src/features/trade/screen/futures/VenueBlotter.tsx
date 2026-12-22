@@ -1262,7 +1262,10 @@ export function RecentOrders({
     VENUE_POLL_MS,
   );
   const listed = past ? older.rows : ((market === null ? null : ofMarket.data?.value) ?? latestHere);
-  const rows = useMemo(() => (summit ? liveFirst(newestFirst(listed ?? []), (one) => one.order.status) : (listed ?? [])), [summit, listed]);
+  const rows = useMemo(() => {
+    const inOrder = docked ? newestFirst(listed ?? []) : [...(listed ?? [])];
+    return summit ? liveFirst(inOrder, (one) => one.order.status) : inOrder;
+  }, [docked, summit, listed]);
   const sortKeys = useMemo(() => recentOrderSortKeys(fillsByOrder), [fillsByOrder]);
   const sorting = useDeskTable('recent-orders', rows, sortKeys, true, summit ? null : OPENING_SORT);
   const pick = useRowPick(rows, recentKey, recentSymbol);

@@ -55,6 +55,7 @@ for (const [width, height] of [
     world.validUntil = new Date(DEMO_NOW + 10 * 60_000).toISOString();
     const ending = ticket.getByTestId('venue-session-ending');
     await expect(ending).toBeVisible({ timeout: 30_000 });
+    await expect(ticket.getByRole('button', { name: 'Review long', exact: true })).toBeInViewport({ ratio: 1 });
     await shot(page, `session-ends-soon-${width}`);
     await ending.getByRole('button', { name: 'Not now', exact: true }).click();
     await expect(ending).toHaveCount(0);

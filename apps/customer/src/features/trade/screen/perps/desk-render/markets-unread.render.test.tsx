@@ -49,7 +49,7 @@ it('once the list was read, a failed read is said in the strip and takes no room
   const markets = {
     data: null,
     kept: [],
-    failure: { ok: false as const, reason: 'http' as const, message: 'TEST' },
+    failure: { ok: false as const, reason: 'error' as const, message: 'TEST' },
     reload: () => undefined,
   };
   render(
