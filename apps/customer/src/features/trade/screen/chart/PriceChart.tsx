@@ -273,6 +273,7 @@ export function PriceChart({
       timeScale: {
         borderVisible: false,
         timeVisible: true,
+        ...(tagged ? { allowBoldLabels: false } : {}),
         secondsVisible: false,
         ensureEdgeTickMarksVisible: true,
         rightOffset: RIGHT_OFFSET,

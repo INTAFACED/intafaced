@@ -85,7 +85,6 @@
 }
 /* In the smallest chart the orders are ticks at the plot's edge, and that edge says them all. */
 .chart-tags > .chart-tag[data-at='edge'] {
-  block-size: calc(100% - 1.625rem);
   padding: 0;
   overflow: hidden;
   background: none;

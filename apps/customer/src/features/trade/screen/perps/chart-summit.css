@@ -1,0 +1,144 @@
+/*
+ * The chart panel in Summit, computer widths only: its head, the strip of keys and figures over the plot, the Volume line
+ * and the foot. One quiet hand for all of them, so the last price is what the eye finds first. How a small chart drops
+ * parts is small-chart.css; the tags on the plot are chart-tags.css.
+ */
+@container room (min-width: 1024px) {
+  .pd[data-summit-surface] .pd-room .chart-panel {
+    & .chart-header > .chart-price {
+      color: var(--lit-text-1);
+    }
+    /* The price's change stands beside it and the interval ends the row, but the interval keeps its place the longest:
+       the figures are laid from the end, and one with no room for all of it goes on to a second line, which is not shown. */
+    & .chart-header > .chart-figures {
+      flex-direction: row-reverse;
+      justify-content: flex-end;
+      margin-inline: 0 -0.625rem;
+    }
+    & .chart-figures > .chart-head-interval {
+      order: 0;
+      font-size: var(--lit-type-label-size);
+      font-weight: 550;
+    }
+    & .chart-figures > .cw-status {
+      order: 1;
+    }
+    & .chart-figures > .chart-change {
+      order: 2;
+      font-size: var(--lit-type-label-size);
+    }
+    /* A dot with no word beside it says nothing to the eye, so only its name stays, for a screen reader. */
+    & .chart-figures > .cw-status[data-status='class_unset'] {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    & .pdc-main > .order-bar {
+      inset-block-start: 0.375rem;
+      inset-inline-start: 0.625rem;
+      gap: 0.5rem;
+    }
+    & .order-bar > :is(.buy-btn, .short-btn) {
+      min-inline-size: 2.75rem;
+      font-size: var(--lit-type-label-size);
+      font-weight: 540;
+    }
+    & .order-bar > .short-btn {
+      color: var(--lit-text-2);
+    }
+    & :is(.order-bar, .chart-footer) > .position-pill {
+      background: none;
+      color: var(--lit-text-2);
+      &:is(:hover, :focus-visible) {
+        color: var(--lit-text-1);
+      }
+    }
+    & .order-bar > .position-pill {
+      margin-inline: -0.375rem;
+    }
+    & .order-bar > .ohlc {
+      margin-inline-start: 0;
+      font-size: var(--lit-type-micro-size);
+      font-variant-numeric: tabular-nums;
+    }
+    & .ohlc [data-testid='pc-legend'] {
+      column-gap: 0.5rem;
+      color: var(--lit-text-2);
+    }
+    & .ohlc [data-testid='pc-legend'] b {
+      font-weight: 480;
+    }
+
+    & .chart-body > .volume-line {
+      flex-direction: row;
+      align-items: center;
+      gap: 0.125rem;
+      inset-block-start: 2.3125rem;
+      inset-inline-start: 0.625rem;
+      font-weight: 550;
+    }
+    & .chart-body > .volume-line > .volume-head {
+      gap: 0.375rem;
+      font-variant-numeric: tabular-nums;
+    }
+    & .chart-body > .volume-line > .volume-head > :first-child {
+      min-inline-size: 0;
+    }
+    & .chart-body > .volume-line > .volume-head .lt-signed {
+      color: var(--lit-text-2);
+      font-weight: 470;
+    }
+    & .chart-body > .volume-line > .volume-fold {
+      background: none;
+      color: var(--lit-text-2);
+      &:is(:hover, :focus-visible) {
+        color: var(--lit-text-1);
+      }
+    }
+
+    & .chart-footer {
+      gap: 0.75rem;
+      padding-inline: 0.5rem 0.75rem;
+    }
+    & .chart-footer > .timeframe-row {
+      gap: 0.375rem;
+    }
+    & .chart-footer :is(.tf, .interval, .interval-btn, .autoscale-name),
+    & .chart-footer > .range-menu .interval-btn {
+      color: var(--lit-text-2);
+      font-size: var(--lit-type-label-size);
+      font-weight: 520;
+      letter-spacing: 0;
+    }
+    & .chart-footer .interval-now,
+    & .chart-footer .tf.is-active {
+      color: var(--lit-text-1);
+      font-weight: 560;
+    }
+    & .chart-footer > .position-pill {
+      margin-inline: -0.375rem;
+    }
+    & .chart-footer > .interval {
+      gap: 0.25rem;
+      margin-inline-start: 0;
+      &::before {
+        content: '';
+        inline-size: 1px;
+        block-size: 0.875rem;
+        margin-inline-end: 0.5rem;
+        background: var(--lit-line);
+      }
+    }
+    & .chart-footer .autoscale .icon {
+      color: var(--lit-text-2);
+    }
+    & .chart-footer .autoscale[aria-pressed='false'] > .icon,
+    & .chart-footer .autoscale[aria-pressed='false'] + .autoscale-name {
+      color: var(--lit-text-3);
+    }
+  }
+}

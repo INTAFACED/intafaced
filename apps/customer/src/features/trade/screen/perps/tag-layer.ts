@@ -41,6 +41,7 @@ const QUOTE_GAP_PX = 4;
 const QUOTE_CLEAR_OF_LAST_PX = 22;
 const QUOTE_CLEAR_OF_TAG_PX = 19;
 const LINEAR_OR_LOG = 1;
+const LEVEL_KEEPS_PX = 1;
 
 const TYPE: Readonly<Record<Letters | 'last' | 'smallLast' | 'tick' | 'quote', string>> = {
   word: '540 11px',
@@ -292,9 +293,9 @@ export function createTagLayer(onShape: () => void) {
     if (wide !== null) el.style.inlineSize = `${wide}px`;
     for (const [name, value] of Object.entries(more)) el.style.setProperty(name, value);
   };
-  const placeTag = (el: HTMLElement, spot: GuestSpot | undefined, paneTop: number) => {
+  const placeTag = (el: HTMLElement, spot: GuestSpot | undefined, paneTop: number, tall?: number) => {
     el.hidden = spot === undefined;
-    if (spot) style(el, spot.left, paneTop + spot.y - TAG_PX / 2, spot.wide);
+    if (spot) style(el, spot.left, paneTop + spot.y - TAG_PX / 2, spot.wide, tall === undefined ? {} : { 'block-size': `${tall}px` });
   };
   const place = (part: LayerPart, el: HTMLElement, now: Drawn) => {
     const { last, pane, scene, plot } = now;
@@ -307,12 +308,10 @@ export function createTagLayer(onShape: () => void) {
     } else if (part === 'name') {
       el.hidden = !last?.price;
       if (last?.price) style(el, plot, pane.top + last.y - TAG_PX / 2, null);
-    } else
-      placeTag(
-        el,
-        scene.items.find((one) => one.id === part.slice(4)),
-        pane.top,
-      );
+    } else {
+      const item = scene.items.find((one) => one.id === part.slice(4));
+      placeTag(el, item, pane.top, item?.at === 'edge' ? pane.height : undefined);
+    }
   };
   const placeAll = () => {
     const now = lay();
@@ -424,6 +423,7 @@ export function createTagLayer(onShape: () => void) {
         top: y - TAG_PX / 2,
         bottom: y + TAG_PX / 2,
       }));
+      for (const { y, end } of scene.levels) rows.push({ left: 0, right: end, top: y - LEVEL_KEEPS_PX, bottom: y + LEVEL_KEEPS_PX });
       if (last?.price || last?.clock)
         rows.push({
           left: last.left,
