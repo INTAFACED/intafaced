@@ -89,7 +89,7 @@ async function fillsWhole(page) {
 
 // Catches: the fill's toast covered by the still-open order review, or a toast over the review stopping a press on
 // its keys; only a browser draws the top layer and hit-tests it, and no other desk test raises a toast while a review is open.
-test('desk at 1440x900: after Open long fills, the Filled toast is drawn over the still-open review, presses pass through it to the review but its close key, which takes it away (#14974)', async ({
+test('desk at 1440x900: after an order that adds to the long fills, the Filled toast is drawn over the still-open review, presses pass through it to the review but its close key, which takes it away (#14974)', async ({
   page,
 }) => {
   await openDesk(page, 1440, 900, () => fillsWhole(page));
@@ -97,7 +97,7 @@ test('desk at 1440x900: after Open long fills, the Filled toast is drawn over th
   await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.01');
   await ticket.getByRole('button', { name: 'Review long' }).click({ timeout: 5_000 });
   const review = page.getByTestId('venue-review');
-  await review.getByRole('button', { name: 'Open long', exact: true }).click();
+  await review.getByRole('button', { name: 'Add to long', exact: true }).click();
   await page.getByRole('dialog', { name: 'Check before you sign' }).getByRole('button', { name: 'Continue in wallet' }).click();
 
   const toast = page.locator('[data-slot="toast"]', { hasText: 'Filled on the venue.' });
