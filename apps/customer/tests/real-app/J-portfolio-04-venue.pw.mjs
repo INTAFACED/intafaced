@@ -21,8 +21,7 @@ import {
 } from './venue.mjs';
 import { shownStamp } from './clock.mjs';
 
-// J-portfolio-04 #2 on the person's own venue account (after the launch: project-state's
-// product/AFTER-LAUNCH.md), in the running app against the stack's TEST venue simulator: "Moves 1 TEST BTC from
+// J-portfolio-04 #2 on the person's own venue account, in the running app against the stack's TEST venue simulator: "Moves 1 TEST BTC from
 // the main venue account to a venue sub-account, signing the venue transfer" / "The lot keeps its acquired date and basis
 // and shows in the sub-account's list". The other steps are J-portfolio-04.pw.mjs's. Every figure is TEST, and every
 // expected figure is a hand count from the venue's own fills, never from the lot book. The door is on for this file only.

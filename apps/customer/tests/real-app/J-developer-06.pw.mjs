@@ -5,7 +5,7 @@ import { codeOf, keyHolder, makeKey, withKey } from './developer.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
 import { bodyRows, tableIn } from './tables.mjs';
 
-// J-developer-06, in the running app (after the launch: project-state's product/AFTER-LAUNCH.md):
+// J-developer-06, in the running app:
 // stay inside the rate limits, and ask for more.
 // One test per step, titled "J-developer-06 #<n>". Starts: a live key on a tier; the owner has set the base tier. The
 // person is a TEST account with a passkey and one live Trade key made in the browser (developer.mjs); the stack's

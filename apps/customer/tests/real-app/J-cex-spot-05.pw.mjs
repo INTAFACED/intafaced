@@ -19,7 +19,7 @@ import {
   venueRecord,
 } from './venue.mjs';
 
-// J-cex-spot-05, in the running app (docs/roadmap/journeys.json; its words are in project-state's product/LAUNCH.md):
+// J-cex-spot-05, in the running app (docs/roadmap/journeys.json):
 // a person changes and cancels open venue orders, one by one or all at once, and the venue's lock matches
 // the order after every step. One test per step, titled "J-cex-spot-05 #<n>", on one TEST account: verified, its TEST
 // wallet connected, TEST USDC and TEST BTC in its own venue account, TEST orders resting far under the venue's bids in two

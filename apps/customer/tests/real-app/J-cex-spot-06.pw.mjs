@@ -22,7 +22,7 @@ import {
 } from './venue.mjs';
 import { shownStamp } from './clock.mjs';
 
-// J-cex-spot-06, in the running app (after the launch: project-state's product/AFTER-LAUNCH.md):
+// J-cex-spot-06, in the running app:
 // a person reads their order history on their own venue account, one order's detail and what each fill
 // cost. One test per step, titled "J-cex-spot-06 #<n>", run in order on one TEST account: verified, its TEST wallet
 // connected, TEST USDC and a TEST coin in its own venue account, and open, filled, partly filled and cancelled TEST venue
