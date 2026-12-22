@@ -219,7 +219,7 @@ export function ValueOverTimeCard({
   );
 }
 
-export function ChangeInValueCard({ value, hidden }: { value: ValueTime; hidden: boolean }) {
+export function ChangeInValueCard({ value, hidden, tie }: { value: ValueTime; hidden: boolean; tie?: ReactNode }) {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
   const { timeZone } = usePreferences();
@@ -280,6 +280,7 @@ export function ChangeInValueCard({ value, hidden }: { value: ValueTime; hidden:
           {t('Bridge unknown', { assets: bridge.missing.map((item) => item.assetId).join(', ') })}
         </p>
       ) : null}
+      {tie}
       <p data-testid="money-note" className="app-pline">
         {t('Bridge rule')}
       </p>
