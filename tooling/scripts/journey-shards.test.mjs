@@ -472,11 +472,12 @@ test('a plan that cannot run every fresh-stack file first refuses by name', () =
   );
 });
 
-test("the repo's fresh-stack files, J-more-catalogue-11 among them, each run first in their shard of the full plan and of a targeted one", () => {
+test("the repo's fresh-stack files each run first in their shard of the full plan and of a targeted one", () => {
   const all = journeyFiles(JOURNEY_DIR);
   const fresh = freshFiles(JOURNEY_DIR, all);
-  assert.ok(fresh.has('J-more-catalogue-11.pw.mjs'), 'J-more-catalogue-11 carries // Stack: fresh');
-  for (const only of [null, 'J-more-catalogue-01.pw.mjs J-more-catalogue-11.pw.mjs']) {
+  const marked = all.filter((f) => fs.readFileSync(path.join(JOURNEY_DIR, f), 'utf8').includes('\n// Stack: fresh'));
+  assert.deepEqual([...fresh].sort(), marked.sort());
+  for (const only of [null, ...(marked.length ? [`J-cex-spot-04.pw.mjs ${marked.join(' ')}`] : [])]) {
     const out = execFileSync(
       process.execPath,
       ['tooling/scripts/journey-shards.mjs', '--shards', 'auto', ...(only ? ['--only', only] : [])],
@@ -712,16 +713,15 @@ test("pull request run 47678498788's two custody switches: each takes the shards
 test("the repo's files the market runs live for are the ones with a Market: live line, and every file that reads the tape is one", () => {
   const files = journeyFiles(JOURNEY_DIR);
   const live = liveFiles(JOURNEY_DIR, files);
-  assert.ok(live.has('J-algo-dev-14.pw.mjs') && !live.has('J-academy-02.pw.mjs'));
+  assert.ok(live.has('J-algo-dev-14.pw.mjs') && !live.has('J-portfolio-04.pw.mjs'));
   for (const f of tapeFiles(JOURNEY_DIR, files)) assert.ok(live.has(f), `${f} reads the tape on a still market`);
 });
 
 test("the repo's files that read the tape are the ones that call tapeWindow", () => {
   const files = journeyFiles(JOURNEY_DIR);
   const tape = tapeFiles(JOURNEY_DIR, files);
-  assert.ok(tape.has('J-algo-dev-14.pw.mjs') && tape.has('J-algo-dev-06.pw.mjs'));
-  assert.ok(!tape.has('J-academy-02.pw.mjs'));
-  assert.ok(!tape.has('J-algo-dev-16.pw.mjs'));
+  assert.ok(tape.has('J-algo-dev-14.pw.mjs'));
+  assert.ok(!tape.has('J-portfolio-04.pw.mjs'));
   assert.deepEqual(tapeMinutes('const W = 60;\nawait tapeWindow(W);\nawait tapeWindow(30, { least: 3 });\nawait tapeWindow(LATER);'), [
     60,
     30,

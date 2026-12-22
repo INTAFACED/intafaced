@@ -23,8 +23,6 @@ export const TOKEN_B = {
   decimals: 18,
   nonce: 0,
 };
-/** TEST Token C has no permit (services/svc-protocol/contracts/test/TestPlainToken.sol): it needs an approve transaction. */
-export const TOKEN_C = { address: '0x00000000000000000000000000000000000c0c00', name: 'TEST Token C', decimals: 18 };
 /** TEST USD, the stack's TEST dollar token. */
 export const TOKEN_USD = { address: '0x000000000000000000000000000000000000d011', name: 'TEST USD', decimals: 6 };
 /** TEST USDC, the chain's dollar coin Money values at one dollar (seed-test-chain.ts TEST_TOKENS.USDC); `usdc` funds 25. */

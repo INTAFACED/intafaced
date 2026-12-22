@@ -219,7 +219,7 @@ export function OtcConvert() {
       : t('OTC settles within', { seconds: String(Math.round(q.settleWindowMs / 1000)) });
 
   return (
-    <section id={OTC_DESK_ID} tabIndex={-1} aria-label={t('OTC title')} className="app-panel">
+    <section id={OTC_DESK_ID} tabIndex={-1} aria-label={t('OTC title')} className="app-panel tk-otc">
       <div className="app-panel__head">
         <h2 className="app-head">{t('OTC title')}</h2>
       </div>
