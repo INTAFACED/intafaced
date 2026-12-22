@@ -87,7 +87,14 @@ for (const [width, height] of [
       }
       const positions = page.getByTestId('venue-positions').first();
       if (layout !== 'scanner') await expect(positions.locator('tbody tr[data-symbol]')).toHaveCount(5, { timeout: 30_000 });
-      else await expect(page.locator('.lt-table[data-view] tbody tr[data-row]').first()).toBeVisible();
+      else {
+        const scan = page.getByTestId('perps-scan');
+        await scan.getByRole('button', { name: 'Add filter', exact: true }).click();
+        const form = page.getByRole('form', { name: 'Screen filters' });
+        await form.getByRole('combobox', { name: 'Market kind' }).selectOption({ label: 'Spot' });
+        await form.getByRole('button', { name: 'Apply', exact: true }).press('Enter');
+        await expect(scan.locator('tbody tr[data-symbol]').first()).toBeVisible();
+      }
       await readTables(page, 0);
       await shoot(page, `${layout}-${width}`);
       await expect.poll(async () => (await readTables(page, 0)).sliced, `${layout}, as it opens`).toEqual([]);

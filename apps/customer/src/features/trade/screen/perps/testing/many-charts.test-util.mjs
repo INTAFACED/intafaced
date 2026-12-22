@@ -143,6 +143,12 @@ export function readCharts(page) {
             const box = shownBox(el);
             if (box.right - box.left > 1.5 && box.bottom - box.top > 1.5) seen.push({ part, el, ...box });
           }
+        const plot = panel.querySelector('[data-testid="pc-host"]').getBoundingClientRect();
+        for (const words of (panel.querySelector('[data-view-words]')?.dataset.viewWords || '').split(',').filter(Boolean)) {
+          const [left, top, right, bottom] = words.split(' ').map(Number);
+          const at = { left: plot.left + left, right: plot.left + right, top: plot.top + top, bottom: plot.top + bottom };
+          seen.push({ part: 'high or low word', el: document.createElement('i'), ...at });
+        }
         const box = panel.getBoundingClientRect();
         const said = (one) =>
           `${one.part} [${[one.left - box.left, one.top - box.top, one.right - box.left, one.bottom - box.top].map(Math.round)}]`;
