@@ -258,7 +258,7 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(dialog()!.textContent).not.toMatch(/\bTEST\b/);
 
     await typeInFinder('AVAX');
-    await vi.waitFor(() => expect(dialog()?.querySelector('details')?.textContent).toContain('AVAX-USDC'));
+    await vi.waitFor(() => expect(dialog()?.querySelector('.finder-card .app-row__sub')?.textContent).toBe('AVAX-USDC'));
     const spot = dialog()?.querySelector('details')?.textContent;
     expect(spot).toContain('KindSpot');
     expect(spot).not.toMatch(/Funding|Open interest/);

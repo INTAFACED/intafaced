@@ -15,6 +15,12 @@ test('"sell half my btc" and "close btc" open the close review with the size alr
   const review = page.getByTestId('venue-close-review');
   await expect(review.locator('[data-line="close-size"]')).toHaveAttribute('data-value', '0.125');
   await picture(page, 'sell-half-review-1440');
+  await expect(async () => {
+    const [body, key] = await review.evaluate((shown) =>
+      [shown.closest('.lt-sheet-body'), shown.querySelector('.lt-actions button')].map((one) => one.getBoundingClientRect()),
+    );
+    expect(body.bottom - key.bottom, 'the ring around the chosen key is drawn whole').toBeGreaterThanOrEqual(4);
+  }).toPass();
   await page.keyboard.press('Escape');
   await expect(review).toHaveCount(0);
   await page.keyboard.press('Control+k');
