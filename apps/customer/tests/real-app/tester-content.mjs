@@ -28,7 +28,13 @@ export function vault() {
   return JSON.parse(readFileSync(path.join(STATE, FOUNDER_VAULT_NAME), 'utf8'));
 }
 
-export const seedStatus = () => run('tooling/scripts/local-test-seed.mjs', ['status', '--state', STATE], { LOCAL_TEST: '1' });
+/** The TEST content steps the seed service's command names, each `<script> <command>`: the ones of the script it ends with. */
+function contentSteps() {
+  const steps = composeSteps(seedService()?.block ?? '');
+  return steps.filter((step) => step.split(' ')[0] === steps.at(-1).split(' ')[0]);
+}
+export const seedStatus = () =>
+  run(`tooling/scripts/${contentSteps().at(-1).split(' ')[0]}`, ['status', '--state', STATE], { LOCAL_TEST: '1' });
 export const withoutClock = (out) => out.replace(/^as of .*$/m, '');
 
 /** What the seed made, read back by `status` (which must exit 0 with its header), without its clock line. */
@@ -49,12 +55,10 @@ export function seedContent() {
 // waits for leftover notices, so in either order in a shard it waits this one out. The seed publishes it last, after the
 // TEST money and its inbox row. The run may take as long as `home`'s own wait (150 s for the row).
 export function runSeed() {
-  const seed = seedService();
-  const steps = seed ? composeSteps(seed.block).filter((step) => step.startsWith('local-test-seed.mjs ')) : [];
   // As the service runs it: the state folder from LOCAL_STACK_STATE and NODE_ENV development (its compose environment).
   return run(
     SEED_ENTRY,
-    [...steps, '--notice-minutes', NOTICE_MINUTES],
+    [...contentSteps(), '--notice-minutes', NOTICE_MINUTES],
     { APP_ENV: 'test', NODE_ENV: 'development', LOCAL_STACK_STATE: STATE },
     { timeout: 7 * 60_000 },
   );
