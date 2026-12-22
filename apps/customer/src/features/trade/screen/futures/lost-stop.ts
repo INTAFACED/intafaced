@@ -24,7 +24,7 @@ export function positionStart(
 const EXIT_RANK: Partial<Record<string, number>> = { triggered: 0, armed: 1 };
 const placedMs = (p: ProtectionView) => (p.placedAt === null ? 0 : Date.parse(p.placedAt));
 
-export const exitsLiveFirst = (protections: readonly ProtectionView[]): readonly ProtectionView[] =>
+const exitsLiveFirst = (protections: readonly ProtectionView[]): readonly ProtectionView[] =>
   [...protections].sort((a, b) => (EXIT_RANK[a.status] ?? 2) - (EXIT_RANK[b.status] ?? 2) || placedMs(b) - placedMs(a));
 
 export function ofOpenPosition(
