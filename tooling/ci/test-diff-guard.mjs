@@ -174,10 +174,6 @@ function sourcesOf(path) {
   return [...withAlt(src), ...(suite !== src ? withAlt(suite) : [])];
 }
 
-export function sourceFor(path, exists = existsSync) {
-  return sourcesOf(path).some((p) => exists(p));
-}
-
 function deletedSource(path, { atHead = existsSync, atBase = () => false, renamed = new Map() } = {}) {
   const names = sourcesOf(path);
   if (names.some((p) => atHead(p) || (renamed.has(p) && atHead(renamed.get(p))))) return { sourceExists: true, sourceDeleted: false };

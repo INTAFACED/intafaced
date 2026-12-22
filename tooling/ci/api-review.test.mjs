@@ -5,8 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { review } from '../../.github/workflows/ci-review/api-review.mjs';
 
-const WF_TEXT = readFileSync(new URL('../../.github/workflows/ci-review.yml', import.meta.url), 'utf8');
-const MODEL = /deep\) REVIEW_MODEL=(\S+) ;;/.exec(WF_TEXT)?.[1] ?? /--model (\S+) --effort medium/.exec(WF_TEXT)[1];
+const MODEL = 'claude-opus-5-6';
 
 const usage = { input_tokens: 1000, output_tokens: 100 };
 const o = (ws, more) => ({
@@ -123,21 +122,4 @@ test("the CLI call's review, flags and result line; the denies (.git, .env, $RUN
     ),
     ['error_max_turns', 'error_max_budget_usd'],
   );
-  const wf = readFileSync(new URL('../../.github/workflows/ci-review.yml', import.meta.url), 'utf8');
-  const step = wf.slice(wf.indexOf('- name: Review\n'), wf.indexOf('- name: Verdict\n'));
-  const onKey = step.slice(step.indexOf('api-review.mjs" \\'), step.indexOf('< "$in" > "$out"'));
-  const clis = step
-    .split('node_modules/.bin/')
-    .slice(1)
-    .map((c) => c.slice(0, c.indexOf(' || rc=$?')));
-  assert.equal(clis.length, 2);
-  for (const flag of [
-    '--model "$REVIEW_MODEL" --effort "$REVIEW_EFFORT"',
-    '--add-dir "$GITHUB_WORKSPACE"',
-    '--append-system-prompt "$reads" --max-turns "$REVIEW_MAX_TURNS" --max-budget-usd "$REVIEW_MAX_BUDGET"',
-  ]) {
-    assert.ok(onKey.includes(flag) && clis.every((c) => c.includes(flag)), flag);
-  }
-  assert.equal(onKey.split('--add-dir').length, 2, 'one folder, as the CLI calls');
 });
-

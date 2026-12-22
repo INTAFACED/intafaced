@@ -166,7 +166,7 @@ export async function judge({ base, head, body }) {
     for (const key of silent) lines.push(`${key.replace('#', ' #')} is a money step on the base and this pull request stops that`);
     if (silent.length)
       lines.push(
-        `if that is not meant, set its `money` back to true. If it is, say why in the body, at the start of a line and outside code (no owner decision is needed), then re-run the Rules from main job: Money-unmarked: ${listed([], silent)} (<why these steps move no money>)`,
+        `if that is not meant, set its money field back to true. If it is, say why in the body, at the start of a line and outside code (no owner decision is needed), then re-run the Rules from main job: Money-unmarked: ${listed([], silent)} (<why these steps move no money>)`,
       );
   }
   if (d.journeys.length || d.steps.length) {

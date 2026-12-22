@@ -6,7 +6,6 @@
 # run sets up its stack reproduces there too. (Failure it prevents, project-state#4151: the bisect kept its own copy of
 # this setup without the shard's custody switch, so on 27 Nov 2026 J-p2p-21 and J-wallet-01, red on main from #11129,
 # passed every probe: "No culprit … nothing reproduces", run 46009737757, and were filed as flaky.)
-# tooling/ci/journey-shard.test.mjs fails a shard step or a probe that runs a stack command of its own.
 #
 # Runs from the checkout's root, with LOCAL_STACK_STATE (and the runner's other paths) set. The probe runs the copy from
 # main-bisect's own commit on an older checkout, so a subcommand works with what that checkout has.

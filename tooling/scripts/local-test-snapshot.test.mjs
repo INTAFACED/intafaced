@@ -24,7 +24,6 @@ function repo() {
     'pnpm-lock.yaml': 'lockfileVersion: 9\n',
     '.node-version': '22\n',
     '.github/workflows/real-app-journeys.yml': 'name: Real-app journeys\n',
-    '.github/workflows/journeys-snapshot.yml': 'name: Journeys snapshot\n',
     '.github/actions/stack-seed/action.yml': 'name: Seed the TEST stack\n',
     'tooling/scripts/local-test-stack.mjs':
       "import { a } from './local-test-facts.mjs';\nconst m = await import('./local-stack-services/trade.mjs');\n",
@@ -55,7 +54,6 @@ test('the inputs are the seed entries, everything they import, the migrations, t
   const { root } = repo();
   assert.deepEqual(snapshotInputs({ root }), [
     '.github/actions/stack-seed/action.yml',
-    '.github/workflows/journeys-snapshot.yml',
     '.github/workflows/real-app-journeys.yml',
     '.node-version',
     'apps/customer/deployment/headers.mjs',
@@ -83,7 +81,6 @@ for (const [what, file, body] of [
   ['the lockfile', 'pnpm-lock.yaml', 'lockfileVersion: 10\n'],
   ['Node', '.node-version', '24\n'],
   ['the workflow', '.github/workflows/real-app-journeys.yml', 'name: changed\n'],
-  ["main's snapshot workflow", '.github/workflows/journeys-snapshot.yml', 'name: changed\n'],
   ['the seed action', '.github/actions/stack-seed/action.yml', 'name: changed\n'],
   ['a seed fixture', 'tooling/scripts/local-stack-fixtures/video.webm', 'TEST 2\n'],
 ]) {

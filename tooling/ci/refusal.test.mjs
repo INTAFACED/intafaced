@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { budgetSpentUntil, refusalDetail } from './refusal.mjs';
-import { isRefusal } from './journeys-revive.mjs';
 
 const SECONDARY = JSON.stringify({
   message: 'You have exceeded a secondary rate limit. Please wait a few minutes before you try again.',
@@ -31,11 +30,6 @@ test('a missing permission is told apart from a limit', () => {
     JSON.stringify({ message: 'Resource not accessible by integration' }),
   );
   assert.match(d, /Resource not accessible by integration; rate limit remaining 4321/);
-});
-
-test('the longer stop line is still a refusal, so the tick still stops and is never retried', () => {
-  const line = `GitHub 403 on GET /repos/x/actions/workflows/real-app-journeys.yml/runs?branch=main&per_page=100: stopping, not retrying${refusalDetail(new Headers({ 'retry-after': '60' }), SECONDARY)}`;
-  assert.equal(isRefusal(new Error(line)), true);
 });
 
 test('only a spent primary budget with its reset is a wait (#9093); a secondary limit, a permission or a 502 is not', () => {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { runJobs } from './run-jobs.mjs';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isJourneyFile, readReport } from './journey-verdict.mjs';
@@ -246,10 +246,6 @@ export function flakyPromotionBody({ step, nowRun, prevRun }) {
 const CHECK_RED = /failed twice on `([0-9a-f]{7,40})`/g;
 const STEPS_MARK = /<!-- steps: ([^>]*) -->/g;
 
-export function checkRedShas(texts) {
-  return [...new Set(texts.flatMap((t) => [...(t ?? '').matchAll(CHECK_RED)].map((m) => m[1])))];
-}
-
 export function issueSteps(texts) {
   return sortKeys(
     new Set(
@@ -263,25 +259,6 @@ export function issueSteps(texts) {
       ),
     ),
   );
-}
-
-export function commitLines(commits, max = 30) {
-  const lines = commits.slice(-max).map((c) => {
-    const subject = (c.commit?.message ?? '').split('\n')[0];
-    const who = c.author?.login ? ` by ${c.author.login}` : '';
-    return `- \`${c.sha.slice(0, 10)}\` ${subject}${who}`;
-  });
-  if (commits.length > max) lines.unshift(`- … ${commits.length - max} older commits (see the compare link)`);
-  return lines;
-}
-
-export function breakingCommitLines(commits, url) {
-  if (commits.length === 0)
-    return ['No commit changed between these runs, so no commit broke it: the step is flaky or something outside the code changed.'];
-  return [
-    commits.length === 1 ? 'The breaking commit:' : `The breaking commit is one of these ${commits.length} ([compare](${url})):`,
-    ...commitLines(commits),
-  ];
 }
 
 async function gh(method, path, body, { alreadyRunningOk = false } = {}) {
@@ -440,11 +417,6 @@ async function upsertIssue(repo, title, body, labels = []) {
 async function closeIssue(repo, issue, body) {
   await gh('POST', `/repos/${repo}/issues/${issue.number}/comments`, { body });
   await gh('PATCH', `/repos/${repo}/issues/${issue.number}`, { state: 'closed', state_reason: 'completed' });
-}
-
-async function between(repo, from, to) {
-  const { json } = await gh('GET', `/repos/${repo}/compare/${from}...${to}`);
-  return { commits: json?.commits ?? [], url: `https://github.com/${repo}/compare/${from.slice(0, 10)}...${to.slice(0, 10)}` };
 }
 
 async function journeyReport(repo, runId, file = 'report.json') {

@@ -299,8 +299,6 @@ const need = (env, ...keys) => {
   if (missing.length) throw new Error(`${missing.join(', ')} required`);
 };
 
-export const bisectTitle = (bad, steps) => `Main bisect ${bad} ${steps.join(',')}`;
-
 export function coveredSteps(titles, bad) {
   const out = new Set();
   for (const t of titles ?? []) {
@@ -1649,15 +1647,6 @@ export function recoveryRecord({ revertPr, revertBody: body, steps, repair, conf
 }
 export const recoveryComment = (record) =>
   `<!-- ${RECORD_MARK} ${JSON.stringify(record)} -->\nRecovery: ${record.steps.map((x) => `\`${x.replace('#', ' #')}\``).join(', ')} ${record.confirm.result === 'pass' ? 'pass' : record.confirm.result === 'fail' ? 'still fail' : 'were not shown either way'} alone on \`${String(record.repair).slice(0, 10)}\` ([confirm run](${record.confirm.run})). Main's full run decides the break issue.\n\n_Posted by tooling/ci/journeys-revert.mjs._`;
-export function parseRecord(body) {
-  const m = new RegExp(`<!-- ${RECORD_MARK} (\\{.*?\\}) -->`).exec(String(body ?? ''));
-  try {
-    return m ? JSON.parse(m[1]) : null;
-  } catch {
-    return null;
-  }
-}
-
 function guardOrAllMoney() {
   try {
     return moneyGuardAt('.');

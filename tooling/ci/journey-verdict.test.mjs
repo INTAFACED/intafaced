@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SET_ASIDE_DAYS, issueProblem, judge, moneyRule, passesSince, priorSetAside, readReport, regressionState, setAsideSteps, testKey, downloadReport, JOURNEYS_ARTIFACT, judgeOwn, readProven, provenAt, journeyOfFile, PROVEN_PATH } from './journey-verdict.mjs';
+import { SET_ASIDE_DAYS, issueProblem, judge, passesSince, priorSetAside, readReport, regressionState, setAsideSteps, testKey, downloadReport, JOURNEYS_ARTIFACT, judgeOwn, readProven, provenAt, journeyOfFile, PROVEN_PATH } from './journey-verdict.mjs';
 import { provenFile } from './proven-steps.mjs';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -61,12 +61,7 @@ test('red: an unbuilt step that passed on main after the named run fails now', (
 
 const REPO = 'INTAFACED/intafaced';
 
-const bankSteps = (...ns) => [{ id: 'J-bank-05', module: 'bank', steps: ns.map((n) => ({ n, slices: ['BK-xfer-03'] })) }];
-const bankSlices = [{ id: 'BK-xfer-03', touches: ['svc-bank'] }];
-const bankManifests = new Map([
-  ['services/svc-bank', { name: '@intafaced/svc-bank', dependencies: { '@intafaced/ledger-client': 'workspace:*' } }],
-]);
-const bankMoney = (...ns) => moneyRule({ journeys: bankSteps(...ns), slices: bankSlices, manifests: bankManifests });
+const bankMoney = (...ns) => Object.fromEntries(ns.map((n) => [`J-bank-05#${n}`, true]));
 const bankFile = 'J-bank-05.pw.mjs';
 const bankReport = (...ns) => ({ suites: [{ file: bankFile, specs: ns.map((n) => ok(`J-bank-05 #${n}`, bankFile)) }] });
 const named1719 = readReport(bankReport(1, 2, 3, 4, 5));
@@ -75,7 +70,6 @@ const baseline1719 = { run: { number: 1719, id: 42357098806 }, steps: [], notBas
 
 test('a step still on the journey list stays red when missing: a money step, and a non-money one', () => {
   const money5 = bankMoney(1, 2, 3, 4, 5);
-  assert.equal(money5['J-bank-05#4'], true, 'J-bank-05 is money by the rule (svc-bank depends on the ledger client)');
   const v = judge({ newest: head10592, named: named1719, baseline: baseline1719, money: money5 });
   assert.deepEqual(
     v.red.map((r) => [r.step, r.money, r.why]),
@@ -330,11 +324,6 @@ test('judgeOwn: money steps keep their rules off the list; an unreadable list, a
   const off = { steps: [{ step: 'J-bank-05#1', state: 'unbuilt', money: false }] };
   const mis = judgeOwn({ newest: ownReport(fail('J-bank-05 #1')), proven: none, money, baseline: off, target: t() }).red;
   assert.deepEqual([mis.map((r) => r.step), mis[0].mismatch, mis[0].money], [['J-bank-05#1'], true, true]);
-  const lane = { on: true, has: () => true };
-  const v = judgeOwn({ newest: ownReport(fail('J-bank-05 #1')), proven: none, money, baseline: { steps: [] }, offBeta: lane, target: t() });
-  assert.deepEqual([v.red.length, v.offBeta.length], [1, 0]);
-  const nm = judgeOwn({ newest: ownReport(fail('J-a-01 #1', 'J-a-01.pw.mjs')), proven: none, money, offBeta: lane });
-  assert.deepEqual([nm.red.length, nm.offBeta.map((r) => r.step)], [0, ['J-a-01#1']]);
   const blind = judgeOwn({ newest: ownReport(), proven: { steps: new Set(), problem: 'gone' }, money });
   assert.deepEqual(
     blind.red.map((r) => r.step),
@@ -352,8 +341,6 @@ test('judgeOwn: money steps keep their rules off the list; an unreadable list, a
     [['J-a-01#1', false, 'failing, not in the baseline']],
     'a failing built non-money step not excused by the baseline is red even off proven-steps.json',
   );
-  const builtOffBeta = judgeOwn({ newest: a1, proven: provenOf('J-z-01#1'), money, baseline: { steps: [] }, offBeta: lane, target: aT });
-  assert.deepEqual([builtOffBeta.red, builtOffBeta.offBeta.map((r) => r.step)], [[], ['J-a-01#1']]);
   assert.deepEqual(
     judgeOwn({
       newest: a1,
@@ -396,8 +383,8 @@ test('judgeOwn: money steps keep their rules off the list; an unreadable list, a
     }).red.map((r) => [r.step, r.money]),
     [['J-a-01#1', true]],
   );
-  const heldApart = judgeOwn({ newest: a1, proven: none, money, target: aT, offBeta: lane, headMoney: { 'J-a-01#1': true } });
-  assert.deepEqual([heldApart.red.map((r) => r.step), heldApart.offBeta], [['J-a-01#1'], []]);
+  const heldApart = judgeOwn({ newest: a1, proven: none, money, target: aT, headMoney: { 'J-a-01#1': true } });
+  assert.deepEqual(heldApart.red.map((r) => r.step), ['J-a-01#1']);
   const flagged = judgeOwn({
     newest: a1,
     proven: provenOf('J-z-01#1'),
@@ -459,8 +446,8 @@ test('planted through the verdict itself: a pull request run red only on a prove
       module: 'agents',
       order: 2,
       steps: [
-        { n: 1, slices: ['AG-01'] },
-        { n: 2, slices: ['AG-01'] },
+        { n: 1, money: false },
+        { n: 2, money: false },
       ],
     },
   ];
@@ -471,7 +458,6 @@ test('planted through the verdict itself: a pull request run red only on a prove
       mkdirSync(join(dir, 'docs/roadmap'), { recursive: true });
       mkdirSync(join(dir, 'tooling/ci'), { recursive: true });
       writeFileSync(join(dir, 'docs/roadmap/journeys.json'), JSON.stringify(journeys));
-      writeFileSync(join(dir, 'docs/roadmap/slices.json'), JSON.stringify([{ id: 'AG-01', touches: ['customer: agents'] }]));
       if (list) writeFileSync(join(dir, PROVEN_PATH), JSON.stringify(list));
       const rep = {
         suites: [

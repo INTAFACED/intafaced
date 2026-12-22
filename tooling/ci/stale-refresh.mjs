@@ -22,8 +22,14 @@ export async function refresh({ repo, io, update }) {
   for (let page = 1; ; page++) {
     const pulls = await io.get(`/repos/${repo}/pulls?state=open&base=main&per_page=100&page=${page}`);
     for (const pr of pulls.filter((p) => waiting(p, repo))) {
-      const stale = await judgeStaleMain({ head: pr.head.sha, files: await io.files(pr.number), compare: io.compare });
-      if (stale.state === 'fail') out.push(`#${pr.number}: ${await update(pr)}; ${stale.why}`);
+      try {
+        const stale = await judgeStaleMain({ head: pr.head.sha, files: await io.files(pr.number), compare: io.compare });
+        if (stale.state === 'fail') out.push(`#${pr.number}: ${await update(pr)}; ${stale.why}`);
+      } catch (e) {
+        // GitHub's limit stops the whole job; anything else leaves this one pull request as it is.
+        if (/\b(?:403|429)\b/.test(e.message)) throw e;
+        out.push(`#${pr.number}: left as it is, ${e.message}`);
+      }
     }
     if (pulls.length < 100) return out;
   }

@@ -38,7 +38,7 @@ trace() {
 # the engine has already matched part of.
 run() {
   local name="$1" paths="$2" expect="$3" breaks="${4:-}" drop="${5:-0}" d="$work/$1"
-  # ONLY="<name> ..." runs just those runs (tooling/ci/model-runs.test.mjs).
+  # ONLY="<name> ..." runs just those runs.
   if [ -n "${ONLY:-}" ]; then case " $ONLY " in *" $name "*) ;; *) return ;; esac; fi
   local hold=2
   [ "$drop" -gt 0 ] && hold=3

@@ -39,7 +39,7 @@ trace() {
 # and SWITCH (CanSwitch: the chain may go watch-only and back) default to TRUE, the code.
 run() {
   local name="$1" lose="$2" fixed="$3" invariants="$4" expect="$5" breaks="${6:-}" d="$work/$1"
-  # ONLY="<name> ..." runs just those runs (tooling/ci/model-runs.test.mjs).
+  # ONLY="<name> ..." runs just those runs.
   if [ -n "${ONLY:-}" ]; then case " $ONLY " in *" $name "*) ;; *) return ;; esac; fi
   mkdir -p "$d"
   if [ -n "$breaks" ]; then

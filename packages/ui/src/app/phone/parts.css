@@ -2,7 +2,7 @@
 /*
  * The APP system's parts. Every size, radius, shadow, duration and colour is an --app- token (app.css) or a lit role;
  * a raw number here is a layout fact (a column count, a percentage, a stroke). Lime (--app-key) only on the lime key,
- * the chosen tab or chip, and gains (--app-gain): tooling/ci/app-values.mjs refuses anything else. Load after app.css.
+ * the chosen tab or chip, and gains (--app-gain). Load after app.css.
  */
 
 /* The app's type and material. The desk is no part of it and has its own roles. */

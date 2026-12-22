@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { DECLARED, earlierFailures, failedInLog, gotGreen, judge, sourceFor } from './test-diff-guard.mjs';
+import { DECLARED, earlierFailures, failedInLog, gotGreen, judge } from './test-diff-guard.mjs';
 import { autoRevert } from './exact-revert.mjs';
 
 const eq = (got, want, m) => {
@@ -68,16 +68,6 @@ test('checks 2-4: fewer assertions, a weaker matcher, a deleted test whose sourc
     'test file deleted while the code it tests may still exist (no source file of its name was here, so nothing shows that code is gone)',
     'deleted with no source of its name: a finding, never a pass by silence',
   );
-  const has =
-    (...files) =>
-    (p) =>
-      files.includes(p);
-  eq(sourceFor('r/builder-fee.money.test.ts', has('r/builder-fee.ts')), true, 'x.money.test.ts: x.ts still exists');
-  eq(sourceFor('r/store.pg.test.ts', has('r/store.tsx')), true, 'x.pg.test.ts: x.tsx still exists');
-  eq(sourceFor('r/router.db.test.ts', has('r/router.db.ts')), true, 'x.db.test.ts: x.db.ts still exists');
-  eq(sourceFor('r/x.test.ts', has('r/x.ts')), true, 'x.test.ts: x.ts still exists');
-  eq(sourceFor('r/builder-fee.money.test.ts', has()), false, 'x.money.test.ts: source gone with it');
-  eq(sourceFor('r/x.test.ts', has('r/y.ts')), false, 'x.test.ts: another file is not its source');
   eq(judge([{ path: 'a/x.ts', status: 'M', removed: ['expect(a)'], added: [], sourceExists: true }]).length, 0, 'non-test ignored');
   eq(DECLARED.test('Why\n\nTest-change: removed the legacy vue snapshot test'), true, 'declared line');
   eq(DECLARED.test('Test-change: n/a'), false, 'declaration needs a real reason');

@@ -20,7 +20,7 @@ Keep a new test, or a new row in a table, only when both are true:
 
 The regression test of a `bug` fix passes the bar.
 
-Put a comment just above each kept case: `// Catches: <the regression> (#<bug>, if any); <why types, schemas, lint and existing tests miss it>`. Held by `tooling/ci/test-delta.mjs`.
+Put a comment just above each kept case: `// Catches: <the regression> (#<bug>, if any); <why types, schemas, lint and existing tests miss it>`.
 
 ## What to leave out
 

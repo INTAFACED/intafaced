@@ -22,6 +22,7 @@ export const FULL_TRIGGERS = [
   'tooling/ci/ci-affected.mjs',
   'tooling/ci/test-env.sh',
   'tooling/ci/test-shards.mjs',
+  'tooling/infra/',
   'tooling/vitest/',
   'package.json',
   'pnpm-lock.yaml',
