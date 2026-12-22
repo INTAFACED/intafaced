@@ -685,26 +685,43 @@ interface Golden {
 
 const PART_BYTES = 300_000;
 
-function parts(setup: string, answers: Golden['answers']): Array<Golden['answers']> {
-  const out: Array<Golden['answers']> = [];
-  let part: Golden['answers'] = {};
-  let size = 0;
-  let lastPath = '';
-  for (const [key, answer] of Object.entries(answers)) {
+/** Each distinct answer once, as `<status> <body>`, with every request that must get it, in files a person can open. */
+function parts(setup: string, answers: Golden['answers']): Array<Record<string, string>> {
+  const asked = new Map<string, string[]>();
+  for (const [key, { status, body }] of Object.entries(answers)) {
     if (!key.startsWith(`${setup} `)) continue;
-    const path = key.split(' ')[1]!;
-    const bytes = key.length + answer.body.length + 40;
-    if (path !== lastPath && size > 0 && size + bytes > PART_BYTES * 0.9) {
-      out.push(part);
-      part = {};
+    const answer = `${status} ${body}`;
+    const keys = asked.get(answer);
+    if (keys) keys.push(key);
+    else asked.set(answer, [key]);
+  }
+  const out: Array<Record<string, string>> = [];
+  let size = Infinity;
+  for (const [answer, keys] of asked) {
+    const requests = keys.join(' | ');
+    const bytes = JSON.stringify({ [answer]: requests }).length;
+    if (size + bytes > PART_BYTES) {
+      out.push({});
       size = 0;
     }
-    part[key] = answer;
+    out.at(-1)![answer] = requests;
     size += bytes;
-    lastPath = path;
   }
-  if (size > 0) out.push(part);
   return out;
+}
+
+interface Recorded {
+  readonly answers: Record<string, string | Golden['answers'][string]>;
+}
+
+/** Reads both shapes of a recording: `<status> <body>` with every request that must get it, or one request with its answer. */
+function byRequest(recorded: Recorded['answers']): Golden['answers'] {
+  const answers: Golden['answers'] = {};
+  for (const [key, value] of Object.entries(recorded)) {
+    if (typeof value !== 'string') answers[key] = value;
+    else for (const request of value.split(' | ')) answers[request] = { status: Number(key.slice(0, 3)), body: key.slice(4) };
+  }
+  return answers;
 }
 
 async function replay(): Promise<Golden> {
@@ -755,13 +772,14 @@ describe('the wire replay: svc-market answers as main did on 2026-11-19', () => 
       mkdirSync(GOLDEN, { recursive: true });
       writeFileSync(goldenJson('callers'), json(now.callers));
       for (const [setup] of SETUPS)
-        parts(setup, now.answers).forEach((part, i) => writeFileSync(goldenJson(`${setup}-${i + 1}`), json(part)));
+        parts(setup, now.answers).forEach((part, i) => writeFileSync(goldenJson(`answers-${setup}-${i + 1}`), json(part)));
     }
     const read = (name: string): unknown => JSON.parse(readFileSync(goldenJson(name), 'utf8').replaceAll(RECORDED_STACK, ''));
     const answerFiles = readdirSync(GOLDEN).filter((f) => f !== 'callers.json');
+    const recorded = answerFiles.map((f) => byRequest(read(f.replace(/\.json$/, '')) as Recorded['answers']));
     const golden: Golden = {
       callers: read('callers'),
-      answers: Object.assign({}, ...answerFiles.map((f) => read(f.replace(/\.json$/, '')))) as Golden['answers'],
+      answers: Object.assign({}, ...recorded) as Golden['answers'],
     };
     expect(Object.keys(golden.answers)).toHaveLength(Object.keys(now.answers).length);
     expect(now.callers).toEqual(golden.callers);
