@@ -28,6 +28,7 @@ export const ticketEntryCopy = defineCopy('trade.futures.venue.entry', {
   'Tier leverage':
     'At this size the venue allows at most {max}x on {symbol}, and yours is {times}x. It may refuse the order: lower the leverage or the size.',
   'Exit unit': 'Take profit and stop loss in',
+  'Exit unit short': 'Exits in',
   'Exit unit price': 'Price',
   'Exit unit percent': '% from entry',
   'Exit unit money': '{quote} won or lost',
