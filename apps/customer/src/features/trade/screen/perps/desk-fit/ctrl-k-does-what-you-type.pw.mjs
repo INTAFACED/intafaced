@@ -1,4 +1,11 @@
-import { connectDeskWallet, node, openDesk, routeChartMarkets, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import {
+  connectDeskWallet,
+  node,
+  openDesk,
+  routeChartMarkets,
+  routeOwnerSignedReview,
+  useDemoNode,
+} from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 import { prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
@@ -9,37 +16,26 @@ const SENDS = /\/venue\/(orders|actions|cancel|submit)|price-alerts|exchange/;
 const shots = process.env.PERPS_FIT_SHOTS;
 const picture = (page, name) => (shots ? page.screenshot({ path: `${shots}/ctrl-k-${name}.png` }) : null);
 
+const UNPUBLISHED = Object.fromEntries(['high', 'low', 'baseVolume', 'bid', 'ask', 'spread'].map((name) => [name, null]));
 const DAY_FIGURES = {
   'BTC-PERP': { last: '58847', open: '59907', change: '-1060', changePct: '-0.0177', quoteVolume: '2845123456.7' },
   'ETH-PERP': { last: '1658.9', open: '1689.5', change: '-30.6', changePct: '-0.0181', quoteVolume: '912345678.9' },
 };
 async function venueAnswers(page) {
+  await venuePublishes(page);
+  await routeOwnerSignedReview(page);
+}
+async function venuePublishes(page) {
   await routeChartMarkets(page);
+  await page.route(/\/api\/v1\/venue\/chart-candles\?.*limit=24(&|$)/, (route) => {
+    const day = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    return day ? route.fulfill({ status: day.status, json: { depth: 720, ...day.json } }) : route.fallback();
+  });
   await page.route(/\/api\/v1\/venue\/tickers(\?|$)/, (route) => {
     const { json } = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
     const value = { ...json.value };
-    for (const [symbol, figures] of Object.entries(DAY_FIGURES)) value[symbol] = { ...value[symbol], symbol, ...figures };
+    for (const [symbol, figures] of Object.entries(DAY_FIGURES)) value[symbol] = { symbol, ...UNPUBLISHED, ...figures };
     return route.fulfill({ json: { ...json, value } });
-  });
-  await page.route(/\/api\/v1\/venue\/preview(\?|$)/, (route) => {
-    const { intent } = route.request().postDataJSON();
-    const fee = { known: true, value: { asset: 'USDC', amount: '0.01' } };
-    return route.fulfill({
-      json: {
-        venueId: 'test-venue',
-        asOf: new Date(DEMO_NOW).toISOString(),
-        value: {
-          symbol: intent.symbol,
-          kind: 'perpetual',
-          lock: { asset: 'USDC', amount: '5' },
-          role: 'taker',
-          venueFee: fee,
-          builderFee: fee,
-          builderFeeBps: null,
-          perpetual: null,
-        },
-      },
-    });
   });
 }
 
@@ -149,6 +145,24 @@ test('"sell half my btc" and "close btc" open the review with the size already i
   await input.fill('close btc');
   await input.press('Enter');
   await expect(review).toContainText('0.25');
+  expect(sent).toEqual([]);
+});
+
+test('without a trading session the desk asks for one first, and sends nothing', async ({ page }) => {
+  const { input, sent } = await openWindow(page, {
+    answers: async (on) => {
+      await routeOwnerSignedReview(on);
+      await venuePublishes(on);
+      await on.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
+        const status = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
+        return route.fulfill({ status: status.status, json: status.json });
+      });
+    },
+  });
+  await input.fill('close btc');
+  await input.press('Enter');
+  await expect(page.locator('dialog:modal')).toContainText(/trading session/i);
+  await picture(page, 'session-first-1440');
   expect(sent).toEqual([]);
 });
 

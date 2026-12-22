@@ -908,10 +908,14 @@
 .pd .lo-btn,
 .pd .lo-reset {
   border: 0;
-  background: color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg));
+  background: var(--lt-key-fill, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)));
   box-shadow: none;
 }
 .pd .lo-btn:hover:not(:disabled),
 .pd .lo-reset:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--lit-text-1) 8%, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)));
+  background: color-mix(
+    in srgb,
+    var(--lit-text-1) 8%,
+    var(--lt-key-fill, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)))
+  );
 }

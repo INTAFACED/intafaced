@@ -1489,6 +1489,11 @@
   .pd .lo-drawing-menu.lo-menu {
     max-block-size: min(calc(100vh - 7rem), var(--lo-room, 100vh));
   }
+  /* The chart's lists are as tall as what they hold, so two rows never cover the candles with an empty panel. */
+  .pd .lo-flyover.lo-menu {
+    height: auto;
+    max-height: min(25.3125rem, calc(100vh - 8.125rem), var(--lo-room, 100vh));
+  }
   /* The chosen group is marked as Settings marks its page: a fill of its own, clear of the keys beside it. */
   .pd .lo-shortcuts-body .lo-tab {
     margin-inline: 0.25rem 0.75rem;
