@@ -272,6 +272,12 @@ export async function showPart(page, name) {
   await page.getByTestId('perps-phone-tabs').getByRole('button', { name, exact: true }).click();
 }
 
+export async function takeDockedTicketOff(page) {
+  await page.getByTestId('perps-ticket').getByRole('button', { name: 'Panel menu' }).click();
+  await page.getByRole('menuitem', { name: 'Remove panel' }).click();
+  await page.getByTestId('perps-ticket').waitFor({ state: 'hidden' });
+}
+
 export const across = (inner, outer) => inner.x >= outer.x - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5;
 
 export async function cutIn(root) {
