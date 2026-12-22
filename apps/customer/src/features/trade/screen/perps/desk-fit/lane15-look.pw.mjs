@@ -58,7 +58,7 @@ for (const [w, h] of [
         `/trade/futures?layout=${layout}`,
       );
       await page.waitForTimeout(1500);
-      await page.screenshot({ path: `${dir}/a-${layout}-${w}.png` });
+      await page.screenshot({ path: `${dir}/a-${layout}-${w}.jpg`, type: 'jpeg', quality: 82 });
       const count = await page.locator('main button[aria-expanded="false"]:visible, main button[aria-haspopup]:visible').count();
       for (let i = 0; i < count; i++) {
         const key = page.locator('main button[aria-expanded="false"]:visible, main button[aria-haspopup]:visible').nth(i);
@@ -80,7 +80,7 @@ for (const [w, h] of [
         await page.waitForTimeout(450);
         const now = (await floats(page)).filter((f) => !before.includes(f.id));
         const slug = `${w}-${layout}-${String(i).padStart(2, '0')}-${name.replace(/[^a-z0-9]+/gi, '-').slice(0, 40)}`;
-        if (now.length) await page.screenshot({ path: `${dir}/k-${slug}.png` });
+        if (now.length) await page.screenshot({ path: `${dir}/k-${slug}.jpg`, type: 'jpeg', quality: 82 });
         await page.keyboard.press('Escape');
         await page.waitForTimeout(250);
         const left = (await floats(page)).filter((f) => !before.includes(f.id)).map((f) => f.id);
@@ -132,22 +132,22 @@ for (const [w, h] of [
       if (!(await tab.count())) continue;
       await tab.click();
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `${dir}/s-${w}-${id}.png` });
+      await page.screenshot({ path: `${dir}/s-${w}-${id}.jpg`, type: 'jpeg', quality: 82 });
       await page.locator('.lo-settings-content').evaluate((el) => el.scrollTo(0, el.scrollHeight));
-      await page.screenshot({ path: `${dir}/s-${w}-${id}-end.png` });
+      await page.screenshot({ path: `${dir}/s-${w}-${id}-end.jpg`, type: 'jpeg', quality: 82 });
     }
     await page.keyboard.press('Escape');
     await page.keyboard.press('Control+/');
     for (const id of ['general', 'trading', 'chart']) {
       await page.getByTestId(`perps-shortcuts-tab-${id}`).click();
       await page.waitForTimeout(250);
-      await page.screenshot({ path: `${dir}/t-${w}-${id}.png` });
+      await page.screenshot({ path: `${dir}/t-${w}-${id}.jpg`, type: 'jpeg', quality: 82 });
     }
     await page.keyboard.press('Escape');
     await page.getByTestId('perps-settings-key').click();
     await page.getByTestId('perps-menu-connect-device').click();
     await page.waitForTimeout(500);
-    await page.screenshot({ path: `${dir}/t-${w}-connect.png` });
+    await page.screenshot({ path: `${dir}/t-${w}-connect.jpg`, type: 'jpeg', quality: 82 });
   });
 
   for (const layout of ['trade'])
@@ -156,7 +156,7 @@ for (const [w, h] of [
       await prepareDemoPage(page, { signedIn: false, node: node.url, refusal: { code: 'perps_fit.no_answer', message: 'No answer.' } });
       await page.goto(`/trade/futures?layout=${layout}`);
       await page.waitForTimeout(2500);
-      await page.screenshot({ path: `${dir}/o-${layout}-${w}.png` });
+      await page.screenshot({ path: `${dir}/o-${layout}-${w}.jpg`, type: 'jpeg', quality: 82 });
       const words = await page.evaluate(() => document.querySelector('main')?.innerText ?? '');
       writeFileSync(`${dir}/o-${layout}-${w}.txt`, words);
     });
@@ -180,7 +180,7 @@ for (const [w, h] of [
       '/trade/futures?layout=trade',
     );
     await page.waitForTimeout(3500);
-    await page.screenshot({ path: `${dir}/r-trade-${w}.png` });
+    await page.screenshot({ path: `${dir}/r-trade-${w}.jpg`, type: 'jpeg', quality: 82 });
     writeFileSync(`${dir}/r-trade-${w}.txt`, await page.evaluate(() => document.querySelector('main')?.innerText ?? ''));
   });
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
+import { useAppProduct } from '@intafaced/ui/product';
 import {
   DESK_MARKET_KINDS,
   OPTION_TIMES_IN_FORCE,
@@ -171,25 +172,42 @@ function DailyLossPage({ owner }: { owner: string | null }) {
 function DisplayPage() {
   const { t } = perpsSettingsCopy.useCopy();
   const view = usePreferences();
+  const phone = useAppProduct() === 'phone';
+  const said = (note: string) => (phone ? { help: note } : { why: note });
   return (
     <div data-testid="perps-settings-display">
+      {phone ? (
+        <>
+          <div className="lo-field">
+            <div className="lo-section-title">{t('Theme')}</div>
+            <OverlaySelect
+              label={t('Theme')}
+              value="dark"
+              options={[{ value: 'dark', label: t('Theme dark') }]}
+              title={t('Theme note')}
+              testId="perps-settings-theme"
+            />
+          </div>
+          <div className="lo-stack-gap" />
+        </>
+      ) : null}
       <SwitchRow
         label={t('Accessible colours')}
-        why={t('Accessible colours note')}
+        {...said(t('Accessible colours note'))}
         checked={view.accessibleColours}
         onChange={(next) => savePreferences({ accessibleColours: next })}
         testId="perps-settings-accessible"
       />
       <SwitchRow
         label={t('Privacy mode')}
-        why={t('Privacy mode note')}
+        {...said(t('Privacy mode note'))}
         checked={view.hideBalances}
         onChange={(next) => savePreferences({ hideBalances: next })}
         testId="perps-settings-privacy"
       />
       <SwitchRow
         label={t('Single keys')}
-        why={t('Single keys note')}
+        {...said(t('Single keys note'))}
         checked={view.deskKeys}
         onChange={(next) => savePreferences({ deskKeys: next })}
         testId="perps-settings-desk-keys"
