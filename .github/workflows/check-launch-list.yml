@@ -1,0 +1,38 @@
+# Temporary: judges the launch-list change on real runs and planted faults. The branch is deleted afterwards.
+name: Check the launch list
+on:
+  push:
+    branches: [check/launch-list-bench]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+jobs:
+  bench:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [pulls-open, pulls-merged, pulls-older, main-runs, plants]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: new
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: old
+          fetch-depth: 400
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: new/.node-version
+      - name: Run
+        run: bash new/.bench/run.sh

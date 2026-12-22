@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# fake gh for the bench: answers only what journey-verdict.mjs asks. FAKE_DIR holds runs.json, artifacts-<id>.json, a-<id>.zip, report-<runid>/
+echo "$*" >> "$FAKE_DIR/calls.log"
+case "$1 $2" in
+ "api "*) p="$2"
+  case "$p" in
+   *real-app-journeys.yml/runs\?*) [ -f "$FAKE_DIR/down" ] && { echo "HTTP 502: planted" >&2; exit 1; }; cat "$FAKE_DIR/runs.json";;
+   */artifacts\?*) id=$(sed -E 's#.*/runs/([0-9]+)/artifacts.*#\1#' <<<"$p"); cat "$FAKE_DIR/artifacts-$id.json" 2>/dev/null || echo '{"total_count":0,"artifacts":[]}';;
+   */zip) id=$(sed -E 's#.*/artifacts/([0-9]+)/zip#\1#' <<<"$p"); cat "$FAKE_DIR/a-$id.zip";;
+   *) echo "fake gh: $p" >&2; exit 1;; esac;;
+ "run download") id="$3"; dir=""; while [ $# -gt 0 ]; do [ "$1" = --dir ] && dir="$2"; shift; done
+   [ -d "$FAKE_DIR/report-$id" ] || { echo "no valid artifacts found to download" >&2; exit 1; }; cp "$FAKE_DIR/report-$id"/* "$dir"/;;
+ *) echo "fake gh: $*" >&2; exit 1;; esac
