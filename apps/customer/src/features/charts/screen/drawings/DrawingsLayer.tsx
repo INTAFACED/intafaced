@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { Candle } from '../../../../data/types';
 import './drawings.css';
 import { useSession } from '../../../session';
@@ -22,6 +23,7 @@ export function DrawingsLayer({
   snap,
   toolKeys,
   needsFrom,
+  dock = null,
   children,
 }: {
   host: ChartHost | null;
@@ -35,6 +37,7 @@ export function DrawingsLayer({
   snap?: KeptSnap;
   toolKeys?: DrawingsOptions['toolKeys'];
   needsFrom?: DrawingsOptions['needsFrom'];
+  dock?: HTMLElement | null;
   children?: (api: DrawingsApi) => ReactNode;
 }) {
   const { userId } = useSession();
@@ -53,6 +56,7 @@ export function DrawingsLayer({
       snap={snap}
       toolKeys={toolKeys}
       needsFrom={needsFrom}
+      dock={dock}
     >
       {children}
     </DrawingsTools>
@@ -72,6 +76,7 @@ function DrawingsTools({
   snap,
   toolKeys,
   needsFrom,
+  dock,
   children,
 }: {
   host: ChartHost | null;
@@ -86,6 +91,7 @@ function DrawingsTools({
   snap?: KeptSnap;
   toolKeys?: DrawingsOptions['toolKeys'];
   needsFrom?: DrawingsOptions['needsFrom'];
+  dock: HTMLElement | null;
   children?: (api: DrawingsApi) => ReactNode;
 }) {
   const api = useDrawings(host, bars, { userId, workbench, symbol, tickSize, limits, account, snap, toolKeys, needsFrom });
@@ -98,10 +104,11 @@ function DrawingsTools({
     erase: (now) => now.element.removeAttribute('data-drawing'),
   });
   if (children) return <>{children(api)}</>;
-  return (
+  const layer = (
     <div className="dw-layer">
       <DrawingToolbar api={api} />
       <ObjectTree api={api} onIndicatorsSlot={onIndicatorsSlot} />
     </div>
   );
+  return dock ? createPortal(layer, dock) : layer;
 }

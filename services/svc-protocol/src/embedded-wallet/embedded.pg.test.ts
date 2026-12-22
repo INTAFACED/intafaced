@@ -1,19 +1,16 @@
-import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getAddress } from 'viem';
-import { assertTestDatabase, createDb, postgresAvailable } from '@intafaced/db';
+import { applyMigrations, assertTestDatabase, createDb, postgresAvailable } from '@intafaced/db';
 import { embeddedWalletKey } from '@intafaced/contracts/protocol-embedded-wallet';
 import { PostgresEmbeddedWalletStore } from './embedded.pg.js';
 import type { EmbeddedWalletRow } from './embedded.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
-const migrations = ['20261109084145_protocol_embedded_wallets.sql', '20261213020000_protocol_embedded_wallet_backed_up.sql'].map((file) =>
-  join(here, '..', '..', 'drizzle', file),
-);
+const drizzle = join(here, '..', '..', 'drizzle');
 if (!(await postgresAvailable(URL))) throw new Error('postgres unavailable');
 const db = createDb({ url: URL, schema: 'protocol', max: 8 }, {});
 const sql: Sql = db.sql;
@@ -37,8 +34,7 @@ describe('embedded wallet store (Postgres)', () => {
     sql`DELETE FROM protocol.embedded_wallets WHERE user_id IN (${PERSON}, ${OTHER}) OR user_id LIKE '99999999-9999-4999-8999-%'`;
   beforeAll(async () => {
     await assertTestDatabase(sql, 'svc-protocol embedded.pg.test');
-    await sql`CREATE SCHEMA IF NOT EXISTS protocol`;
-    for (const migration of migrations) await sql.unsafe(readFileSync(migration, 'utf8'));
+    await applyMigrations(sql, { schema: 'protocol', dir: drizzle, log: () => undefined });
     await cleanup();
   });
   afterAll(async () => {

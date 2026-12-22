@@ -85,6 +85,8 @@ export function ReviewDialog({
   result,
   ring = null,
   onRingEnd,
+  priceExpired,
+  onFeeApproved,
   onConfirm,
   onClose,
 }: {
@@ -105,6 +107,8 @@ export function ReviewDialog({
   result: ActionResult | null;
   ring?: 'buy' | 'sell' | null;
   onRingEnd?: () => void;
+  priceExpired?: () => boolean;
+  onFeeApproved?: () => void;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -136,7 +140,10 @@ export function ReviewDialog({
   }
 
   async function confirm() {
-    if (approved !== true && !(approved === false && (await approve()))) return;
+    if (approved !== true) {
+      if (approved !== false || !(await approve())) return;
+      if (priceExpired?.()) return onFeeApproved?.();
+    }
     setApproving(null);
     onConfirm();
   }
@@ -146,10 +153,15 @@ export function ReviewDialog({
       {t('Close review')}
     </Button>
   );
+
+  async function approveFirst() {
+    if (await approve()) onFeeApproved?.();
+  }
+
   const actions = (
     <>
       {approved === false ? (
-        <Button tone="primary" disabled={busy} onClick={() => void approve()}>
+        <Button tone="primary" disabled={busy} onClick={() => void approveFirst()}>
           {t('Approve in wallet')}
         </Button>
       ) : null}

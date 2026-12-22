@@ -112,8 +112,13 @@ const messages = {
   'No coins body': 'Markets will show here when they open.',
   'Go to Markets': 'Go to Markets',
   'Venue spot title': 'Buy on the spot desk',
+  'Venue spot title sell': 'Sell on the spot desk',
   'Venue spot body': 'Trades on the spot desk at live prices.',
   'Buy {coin} on the spot desk': 'Buy {coin} on the spot desk',
+  'Sell {coin} on the spot desk': 'Sell {coin} on the spot desk',
+  'Sign in': 'Sign in',
+  'Sign in to buy {coin}': 'Sign in to buy {coin}',
+  'Sign in to sell {coin}': 'Sign in to sell {coin}',
   'Your orders': 'Your orders',
   'Your orders hint': 'Open and recent.',
   Time: 'Time',
@@ -177,6 +182,11 @@ const messages = {
   'Open the desk': 'Pro Desk',
   Bitcoin: 'Bitcoin',
   Ethereum: 'Ethereum',
+  'Buy prices': 'Coins to buy',
+  'Buy prices sub': 'Pick a coin to put it in the ticket',
+  'Price column': 'Price',
+  'Day change': '24 h',
+  'Coin column': 'Coin',
 } as const;
 
 export const buyCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.tradeBuy', messages);

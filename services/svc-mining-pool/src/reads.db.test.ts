@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LedgerClient } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
@@ -12,7 +12,7 @@ import { handleSubmitSharePost } from './submit-share.js';
 const SECRET = 'mining-reads-db-edge-secret-32chars';
 const HMAC = 'mining-reads-db-hmac-secret-32chars!';
 const ALICE = '11111111-1111-4111-8111-111111111111';
-const migration = (name: string) => readFileSync(new URL(`../drizzle/${name}`, import.meta.url), 'utf8');
+const drizzle = new URL('../drizzle/', import.meta.url);
 
 function databaseUrl(): string {
   const raw = process.env.TEST_DATABASE_URL?.trim();
@@ -58,13 +58,10 @@ describe('mining pool reads', () => {
     db = await createTestDatabase({
       service: 'mining_pool',
       url: databaseUrl(),
-      migrations: [
-        migration('0000_mining_pool_init.sql'),
-        migration('0001_blank_reward_share.sql'),
-        migration('0002_mining_reads.sql'),
-        migration('0003_share_workers.sql'),
-        migration('0004_pow_solo.sql'),
-      ],
+      migrations: readdirSync(drizzle)
+        .filter((f) => f.endsWith('.sql'))
+        .sort()
+        .map((f) => readFileSync(new URL(f, drizzle), 'utf8')),
     });
   });
 

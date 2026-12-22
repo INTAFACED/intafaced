@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
-import { parseAmount, ZERO } from '@intafaced/ledger-client/money';
+import { formatAmount, parseAmount, ZERO } from '@intafaced/ledger-client/money';
 import {
   encodeVenueWire,
   VenueRefusalError,
@@ -144,10 +144,16 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
   const keys = new InMemoryServerAgentKeyStore();
   const gates = { liveTier: async () => 'basic' as const, freeze: new MemoryFreezeRead() };
   const exitStore = new InMemoryEntryExitStore();
+  const told: string[] = [];
   const exits = new VenueEntryExits({
     door,
     store: exitStore,
     keys: new ServerAgentKeys({ store: keys, keySeed, now }),
+    notices: {
+      failed: async (e) => {
+        told.push(`${e.kind} ${formatAmount(e.unprotected)}`);
+      },
+    },
     closeSlippageBps: CLOSE_BPS,
     ...gates,
     now,
@@ -209,6 +215,7 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
     store,
     exits,
     exitStore,
+    told,
     protections,
     plan,
     sent,
@@ -577,6 +584,31 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       await t.pass();
       expect(await stopSizes(t)).toEqual([[a('1'), false]]);
       expect((await t.exits.list(t.person, t.owner)).exits).toEqual([]);
+    });
+
+    // Catches: a part closed at once because the price had already passed its stop, then closed a second time by the exits the venue
+    // holds for the whole entry, or a trader told that it failed. The venue cancels the entry that rests, because the close meets it.
+    it('a part whose stop had already passed is closed once, and nothing of the group stays behind', async () => {
+      // Stops other tests left standing would fire at 2,840 and sell into this trader's resting entry, so they go first.
+      sim.setMark(ETH, a('2840'));
+      sim.setMark(ETH, a('3000'));
+      await seedTestVenue(sim);
+      const t = await trader();
+      await waiting(t);
+      await t.approveEngine();
+      await sellInto('0.4');
+      sim.setMark(ETH, a('2840'));
+      for (let i = 0; i < 3; i += 1) await t.pass();
+      expect(await t.position()).toBeNull();
+      expect(await t.resting()).toEqual([]);
+      expect(t.sent.filter((p) => p.intent.kind === 'place_order').map((p) => p.intent)).toMatchObject([
+        { amount: a('0.4'), side: 'sell', reduceOnly: true, clientOrderKey: expect.stringContaining('protection:') },
+      ]);
+      expect([...t.exitStore.rows.values()].map((r) => [r.kind, r.status])).toEqual([
+        ['stop_loss', 'set'],
+        ['take_profit', 'cancelled'],
+      ]);
+      expect(t.told).toEqual([]);
     });
 
     // Catches: exits left behind for an entry the trader cancelled, or the filled part losing the stop our engine set on it.

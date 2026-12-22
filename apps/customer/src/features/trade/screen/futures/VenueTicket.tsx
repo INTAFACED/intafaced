@@ -814,6 +814,11 @@ export function Ticket({
   }));
 
   const pendingReview = useRef<number | null>(null);
+  const reviewed = useRef<Parameters<typeof previewOrder>[0] | null>(null);
+  const [renewing, setRenewing] = useState(false);
+  const renew = useRef(renewReview);
+  renew.current = renewReview;
+  const renewNow = () => void renew.current();
   function refuseAt(at: TicketPart, text: string, code: string | null = null) {
     setProblemAt(at);
     setProblemCode(code);
@@ -836,6 +841,21 @@ export function Ticket({
     }
   }
 
+  async function renewReview() {
+    const asked = reviewed.current;
+    if (!asked || expiresAt === null || renewing || sending.current) return;
+    setSplitReview(null);
+    const id = ++request.current;
+    pendingReview.current = id;
+    setRenewing(true);
+    try {
+      await previewOrder(asked, id, true);
+    } finally {
+      setRenewing(false);
+      if (pendingReview.current === id) pendingReview.current = null;
+    }
+  }
+
   async function previewOrder(
     asked: {
       side: 'buy' | 'sell';
@@ -849,8 +869,10 @@ export function Ticket({
       waits?: WaitingEntry | null;
     },
     id: number,
+    sameOrder = false,
   ) {
     const { side, type, price, value, share, follows = false, waits = null } = asked;
+    reviewed.current = asked;
     let { size, sized } = asked;
     writesOfThePress.current = true;
     const ticketChangedSincePress = () => id !== request.current;
@@ -858,7 +880,7 @@ export function Ticket({
     setReviews((n) => n + 1);
     setResult(null);
     setAttached(null);
-    setTicked(new Set());
+    if (!sameOrder) setTicked(new Set());
     setChecklistWait(null);
     const sizedAtSend = sized !== null && type === 'market' && follows;
     if (sized && !sized.ok && !(sizedAtSend && hangsOnEntry(sized))) {
@@ -1319,7 +1341,7 @@ export function Ticket({
   }
 
   async function confirm() {
-    if (!review || sending.current || outOfDate()) return;
+    if (!review || sending.current || renewing || outOfDate()) return;
     const waits = holdsOrder(checklist, review.intent) ? firstUnticked(checklist, ticked) : null;
     setChecklistWait(waits);
     if (waits !== null) return;
@@ -2384,6 +2406,9 @@ export function Ticket({
           owner={owner}
           run={run}
           result={splitResult}
+          onFeeApproved={() => {
+            if (priceExpired()) renewNow();
+          }}
           checklist={checklist}
           dailyLoss={dailyLoss}
           coolDown={coolDown}
@@ -2399,6 +2424,7 @@ export function Ticket({
         <RoutedReview
           expiryNotice={expiryNotice}
           priceExpired={outOfDate}
+          onFeeApprovedLate={renewNow}
           title={t('Review does', { does: said.does })}
           route={routed.route}
           intent={routed.intent}
@@ -2446,6 +2472,7 @@ export function Ticket({
             }
           }}
           onClose={() => {
+            request.current++;
             setRouted(null);
             setAttached(null);
           }}
@@ -2463,8 +2490,11 @@ export function Ticket({
           owner={owner}
           run={run}
           confirmLabel={said.confirm}
+          priceExpired={priceExpired}
+          onFeeApproved={renewNow}
           confirmDisabled={
             expiryNotice !== null ||
+            renewing ||
             tierWaits ||
             (needsTierConfirm && !tierAccepted) ||
             (needsLossConfirm && !lossAccepted) ||
@@ -2510,6 +2540,7 @@ export function Ticket({
           onRingEnd={() => setRing(null)}
           onConfirm={() => void confirm()}
           onClose={() => {
+            request.current++;
             setReview(null);
             setResult(null);
             setRing(null);

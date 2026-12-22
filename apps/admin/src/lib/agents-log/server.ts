@@ -1,19 +1,11 @@
 import 'server-only';
 import { type FounderCallContext, type FounderCallResult, founderRecordRead } from '@/lib/desk';
-import { customerReference, OUTCOMES, type AgentsLogAction, type CustomerReference } from './model';
-import {
-  AGENTS_OPS_LOG_REASONS,
-  AGENTS_OPS_LOG_TRANSCRIPT,
-  AGENTS_OPS_LOG_ACTIONS,
-  AGENTS_OPS_LOG_EXPORT,
-} from '@intafaced/contracts/agents-ops-log-procedures';
+import { type CustomerReference } from './model';
 import { IDENTITY_ACCOUNT_DIRECTORY_SEARCH } from '@intafaced/contracts/identity-account-directory-procedures';
 
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isString = (v: unknown): v is string => typeof v === 'string';
-const isInt = (v: unknown): v is number => Number.isInteger(v);
-const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every(isString);
 const nullableString = (v: unknown): boolean => v === null || isString(v);
 
 interface SearchPage {
@@ -69,90 +61,4 @@ export function refusalOf(result: Exclude<FounderCallResult<unknown>, { kind: 'o
     case 'invalid':
       return { kind: 'refused', code: 'admin.upstream_invalid', status: 502 };
   }
-}
-
-export async function readReasons(
-  ctx: FounderCallContext,
-): Promise<{ kind: 'ok'; reasons: string[] } | { kind: 'refused'; code: string; status: number }> {
-  const result = await founderRecordRead(ctx, AGENTS_OPS_LOG_REASONS, undefined, (raw) =>
-    isObject(raw) && isStrings(raw.reasons) ? { reasons: raw.reasons } : null,
-  );
-  return result.kind === 'ok' ? { kind: 'ok', reasons: result.data.reasons } : refusalOf(result);
-}
-
-const OUTCOME_SET: readonly unknown[] = OUTCOMES;
-
-function isActionRow(v: unknown): boolean {
-  return (
-    isObject(v) &&
-    isString(v.id) &&
-    isString(v.occurredAt) &&
-    isString(v.kind) &&
-    isString(v.tool) &&
-    OUTCOME_SET.includes(v.outcome) &&
-    nullableString(v.refusalCode) &&
-    nullableString(v.inputDigest)
-  );
-}
-
-const parseActions = (raw: unknown): Json | null =>
-  isObject(raw) &&
-  Array.isArray(raw.items) &&
-  raw.items.every(isActionRow) &&
-  isStrings(raw.tools) &&
-  typeof raw.more === 'boolean' &&
-  isInt(raw.limit) &&
-  isInt(raw.auditRows) &&
-  isInt(raw.subjectReads)
-    ? raw
-    : null;
-
-const parseExport = (raw: unknown): Json | null =>
-  isObject(raw) && isString(raw.csv) && isInt(raw.rows) && typeof raw.more === 'boolean' && isInt(raw.auditRows) && isInt(raw.subjectReads)
-    ? raw
-    : null;
-
-const parseTranscript = (raw: unknown): Json | null =>
-  isObject(raw) &&
-  isString(raw.actionId) &&
-  isString(raw.userId) &&
-  isString(raw.text) &&
-  isString(raw.digest) &&
-  nullableString(raw.inputDigest) &&
-  isString(raw.storedAt) &&
-  isString(raw.expiresAt) &&
-  isInt(raw.auditRows) &&
-  isInt(raw.subjectReads)
-    ? raw
-    : null;
-
-export type AgentsLogAnswer =
-  { readonly kind: 'ok'; readonly data: unknown } | { readonly kind: 'refused'; readonly code: string; readonly status: number };
-
-export async function runAgentsLog(ctx: FounderCallContext, action: AgentsLogAction): Promise<AgentsLogAnswer> {
-  if (action.action === 'transcript') {
-    const result = await founderRecordRead(
-      ctx,
-      AGENTS_OPS_LOG_TRANSCRIPT,
-      { actionId: action.actionId, requestId: action.requestId, ...(action.reason ? { reason: action.reason } : {}) },
-      parseTranscript,
-    );
-    return result.kind === 'ok' ? { kind: 'ok', data: result.data } : refusalOf(result);
-  }
-  const ref = customerReference(action.customer);
-  if ('error' in ref) return { kind: 'refused', code: 'admin.agents_log_customer_invalid', status: 400 };
-  const customer = await resolveCustomer(ctx, ref);
-  if (customer.kind !== 'ok') return customer;
-  const input = {
-    userId: customer.userId,
-    requestId: action.requestId,
-    ...(action.reason ? { reason: action.reason } : {}),
-    ...(action.outcome ? { outcome: action.outcome } : {}),
-    ...(action.tool ? { tool: action.tool } : {}),
-  };
-  const result =
-    action.action === 'actions'
-      ? await founderRecordRead(ctx, AGENTS_OPS_LOG_ACTIONS, input, parseActions)
-      : await founderRecordRead(ctx, AGENTS_OPS_LOG_EXPORT, input, parseExport);
-  return result.kind === 'ok' ? { kind: 'ok', data: { ...result.data, userId: customer.userId } } : refusalOf(result);
 }

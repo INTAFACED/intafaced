@@ -1,6 +1,6 @@
 # svc-token
 
-The native economy, IFC (§4.3): emission schedule and staking ladder; no balances, no pricing.
+The native economy, IFC: emission schedule and staking ladder; no balances, no pricing.
 
 ## What is automatic, and what is a person
 

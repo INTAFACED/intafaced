@@ -53,7 +53,7 @@ export function HealthBoard({ rows, startedAt }: { rows: readonly HealthRow[]; s
             {rows.map((row) => (
               <tr key={row.module} data-testid={`health-${row.module}`} data-state={row.state}>
                 <th scope="row">
-                  <Link href={`/health/${row.module}`}>{row.label}</Link>
+                  {row.label}
                   {row.state === 'read' && <div className="dk-asof">As of {formatAsOf(row.asOf)}</div>}
                 </th>
                 {row.state === 'read' && (

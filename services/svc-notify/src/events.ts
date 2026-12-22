@@ -30,6 +30,7 @@ import {
   venueOrderFilled,
   walletArrivalConfirmed,
   venueProfitLockReady,
+  venueExitFailed,
   venueBalanceChanged,
   orderUpdated,
   p2pEscrowLocked,
@@ -1080,6 +1081,25 @@ export async function subscribeNotificationEvents(
           severity: 'action',
           sourceSubject: venueProfitLockReady.subject,
           sourceIdempotencyKey: payload.offerKey,
+        }),
+      );
+    }),
+  );
+
+  attachments.push(
+    await attach(bus, 'venueExitFailed', venueExitFailed.subject, 'notify-venue-exit-failed', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: `trade.exit_failed.${payload.kind}`,
+          titleKey: `notify.trade.exit_failed.${payload.kind}.title`,
+          bodyKey: `notify.trade.exit_failed.${payload.kind}.body`,
+          params: { symbol: payload.symbol, price: payload.triggerPrice, amount: payload.unprotected },
+          href: '/trade/futures',
+          severity: 'action',
+          sourceSubject: venueExitFailed.subject,
+          sourceIdempotencyKey: payload.exitKey,
+          outOfApp: true,
         }),
       );
     }),

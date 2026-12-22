@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
@@ -47,41 +47,10 @@ const METHOD = 'sepa';
 const here = dirname(fileURLToPath(import.meta.url));
 const edgeContext = createEdgeContext({ secret: EDGE_SECRET, serviceName: 'svc-p2p' });
 
-const migrations = [
-  '0000_p2p_init.sql',
-  '0001_p2p_payment_instruments.sql',
-  '0002_p2p_instrument_field_guard.sql',
-  '0003_p2p_dispute_ruling_invariant.sql',
-  '0005_p2p_late_settle_error.sql',
-  '0006_p2p_dispute_open_origin.sql',
-  '0007_p2p_dispute_chat_thread.sql',
-  '0010_p2p_immutable_trade_terms.sql',
-  '0011_p2p_payto_snapshot.sql',
-  '0012_p2p_dispute_resolution_match.sql',
-  '0013_p2p_dispute_ruling_frozen.sql',
-  '0014_p2p_escrow_lock_attempts.sql',
-  '0015_p2p_customer_depth.sql',
-  '0016_p2p_ops_escalation.sql',
-  '0019_p2p_maker_verification_tier.sql',
-  '0022_p2p_method_delist_reason.sql',
-  '0023_p2p_take_step_ups.sql',
-  '20261024075545_p2p_non_instant_methods.sql',
-  '20261024111016_p2p_release_step_ups.sql',
-  '20261024125300_p2p_trade_reminders.sql',
-  '20261024133500_p2p_trade_mismatches.sql',
-  '20261024141500_p2p_rail_exceptions.sql',
-  '20261025003000_p2p_method_removal_pauses.sql',
-  '20261025020000_p2p_method_rules.sql',
-  '20261030125739_p2p_ad_lifecycle.sql',
-  '20261030135324_p2p_private_ads.sql',
-  '20261030194000_p2p_presence_console.sql',
-  '20261106120000_p2p_ad_release_window.sql',
-  '20261118060000_p2p_contract_escrow.sql',
-  '20261130150000_p2p_ad_taker_requirements.sql',
-  '20261202102441_p2p_affiliate_accruals.sql',
-  '20261218040000_p2p_contract_payment_window.sql',
-  '20261218090000_p2p_contract_support_judge.sql',
-].map((file) => readFileSync(join(here, '..', 'drizzle', file), 'utf8'));
+const migrations = readdirSync(join(here, '..', 'drizzle'))
+  .filter((file) => file.endsWith('.sql'))
+  .sort()
+  .map((file) => readFileSync(join(here, '..', 'drizzle', file), 'utf8'));
 
 const H8A_IMAGE = 'postgres:16-alpine';
 

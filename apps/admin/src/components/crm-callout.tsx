@@ -30,7 +30,7 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
 };
 
-export function CrmIcon({ name }: { name: IconName }) {
+function CrmIcon({ name }: { name: IconName }) {
   return (
     <svg
       className="crm-icon"

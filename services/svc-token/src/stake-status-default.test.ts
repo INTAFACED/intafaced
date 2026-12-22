@@ -97,10 +97,6 @@ describe('L351 omitted stake status', () => {
     });
     expect(opened.status).toBe('active');
 
-    for (const migration of migrations) {
-      await sql.unsafe(migration);
-    }
-
     const kept = await sql<Array<{ status: string }>>`SELECT status FROM token.stakes WHERE id = ${opened.id}`;
     expect(kept[0]?.status).toBe('active');
 

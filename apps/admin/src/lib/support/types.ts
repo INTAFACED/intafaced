@@ -12,7 +12,6 @@ import type {
   SupportTicketPropertyChange,
 } from '@intafaced/contracts';
 import type { Part } from '@/lib/part';
-import type { SupportChartsLookup } from '@intafaced/contracts/support-charts-lookup';
 import type { SupportAccountFreezeRecord } from '@intafaced/contracts/support-account-freeze';
 import type { TicketLinkKind } from './model';
 import type { BulkPolicyView } from './bulk';
@@ -122,11 +121,6 @@ export interface SupportCustomerView {
 export interface SupportAccountFreezesView {
   readonly asOf: string;
   readonly freezes: Part<readonly SupportAccountFreezeRecord[]>;
-}
-
-export interface SupportChartsLookupView {
-  readonly asOf: string;
-  readonly lookup: Part<SupportChartsLookup>;
 }
 
 export interface SupportPropertiesView {

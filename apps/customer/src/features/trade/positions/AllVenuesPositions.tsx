@@ -5,7 +5,6 @@ import { useFocusOn } from '../../../shared/focus-on';
 import { useReveal } from '../../../shared/reveal';
 import { TabList, usePolled } from '../../protocol';
 import { useLeverageReview, type LeverageAsk } from '../screen/futures/leverage-review';
-import { onDesk, signedText } from '../screen/futures/signed';
 import { compareDecimal } from '../../../data/decimal';
 import {
   canonicalDecimal,
@@ -254,7 +253,7 @@ function PositionCells({ row, market }: { row: Row; market: Listed }) {
         {p.margin}
       </td>
       <td className="lt-mono lt-nowrap" data-cell="unrealised">
-        {onDesk(signedText(p.unrealisedPnl), p.unrealisedPnl)}
+        {p.unrealisedPnl}
       </td>
       <td className="lt-mono lt-nowrap" data-cell="leverage">
         {t('leverageCell', { times: String(leverageTimes(p.leverageBps)), mode: t(`mode_${p.marginMode}`) })}
@@ -295,7 +294,7 @@ function TotalRow({ rows, extra = 0 }: { rows: readonly VenuePosition[]; extra?:
         {total.margin}
       </td>
       <td className="lt-mono lt-nowrap" data-cell="unrealised">
-        {onDesk(signedText(total.unrealisedPnl), total.unrealisedPnl)}
+        {total.unrealisedPnl}
       </td>
       <td colSpan={1 + extra} />
     </tr>
@@ -495,7 +494,7 @@ function Detail({ row, fills, onClose }: { row: Row; fills: VenueFill[] | null; 
         </dd>
         <dt>{t('detailPnl')}</dt>
         <dd className="lt-mono" data-line="pnl">
-          <span data-value="pnl">{onDesk(signedText(p.unrealisedPnl), p.unrealisedPnl)}</span>{' '}
+          <span data-value="pnl">{p.unrealisedPnl}</span>{' '}
           <span className="lt-hint" data-line="pnl-formula">
             {t(pnl.words === 'long' ? 'detailPnlLong' : 'detailPnlShort', pnl)}
           </span>

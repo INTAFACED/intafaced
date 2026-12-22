@@ -15,7 +15,6 @@ import {
 } from './matching-controls';
 import { matchingPayloadHash } from './matching-hash';
 import { refused, type Outcome } from './outcome';
-import { parseDetectors, parseSurveillanceCases, type DetectorsView, type SurveillanceCase } from './surveillance-model';
 
 export interface OperationReading {
   readonly count: number;
@@ -92,28 +91,6 @@ function parseHealth(raw: unknown): MatchingHealth | null {
 
 export const readMatchingHealth = (ctx: TradeCtx): Promise<Outcome<MatchingHealth>> =>
   edgeCall(ctx, { method: 'GET', path: '/admin/trade-ops/matching/health', parse: parseHealth });
-
-const SURVEILLANCE_PAGE = 100;
-
-export interface SurveillanceRead {
-  readonly cases: readonly SurveillanceCase[];
-  readonly limit: number;
-  readonly detectors: DetectorsView | null;
-}
-
-export const readSurveillanceCases = (ctx: TradeCtx, limit: number = SURVEILLANCE_PAGE): Promise<Outcome<SurveillanceRead>> =>
-  edgeCall(ctx, {
-    method: 'GET',
-    path: '/admin/trade-ops/surveillance/cases',
-    query: { limit },
-    parse: (raw) => {
-      const cases = raw && typeof raw === 'object' ? parseSurveillanceCases((raw as { cases?: unknown }).cases) : null;
-      if (cases === null) return null;
-      const upstream = (raw as { upstream?: unknown }).upstream;
-      const detectors = upstream && typeof upstream === 'object' ? parseDetectors((upstream as { detectors?: unknown }).detectors) : null;
-      return { cases, limit, detectors };
-    },
-  });
 
 function withServiceCode<T>(o: Outcome<T>): Outcome<T> {
   if (o.kind !== 'refused') return o;

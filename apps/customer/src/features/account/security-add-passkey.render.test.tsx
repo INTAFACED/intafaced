@@ -195,20 +195,49 @@ describe('Security: the Add passkey dialog (#13099)', () => {
   });
 });
 describe('Security is the drawn page (#15403, #15626)', () => {
-  // Catches: Security going back to a stack of open forms, losing a panel the drawing has, or "If something is wrong" leaving the top.
-  it('draws each panel with its own heading, and no form stands open on the page', () => {
-    expect([...host.querySelectorAll('h2')].map((each) => each.textContent)).toEqual([
-      'If something is wrong',
+  // Catches: the desktop desk losing a door into the account, "If something is wrong" leaving the top of its side pane, or a form standing open on the page.
+  it('draws each pane with its own heading on desktop, and no form stands open on the page', () => {
+    expect([...host.querySelectorAll('.ws-main h2')].map((each) => each.textContent)).toEqual([
       'Your checklist',
       'Sign-in methods',
-      'Your devices',
       'Recovery',
       'Anti-phishing code',
       'Idle sign-out',
+      'Your devices',
+      'Trusted devices',
+      'API keys and agents',
+    ]);
+    expect([...host.querySelectorAll('.ws-side h2')].map((each) => each.textContent)).toEqual([
+      'If something is wrong',
       'Post-quantum account',
       'Security log',
     ]);
     expect(host.querySelector('form, input')).toBeNull();
+  });
+  // Catches: the phone losing a panel its drawing has, or "If something is wrong" leaving the top.
+  it('keeps the phone page as drawn, each panel with its own heading', async () => {
+    vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
+    try {
+      act(() => root?.unmount());
+      root = createRoot(host);
+      const mounted = root;
+      await act(async () => mounted.render(renderSecurity()));
+      await settle();
+      expect([...host.querySelectorAll('h2')].map((each) => each.textContent)).toEqual([
+        'If something is wrong',
+        'Your checklist',
+        'Sign-in methods',
+        'Your devices',
+        'Recovery',
+        'Anti-phishing code',
+        'Idle sign-out',
+        'Post-quantum account',
+        'Security log',
+      ]);
+      expect(host.querySelector('form, input')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

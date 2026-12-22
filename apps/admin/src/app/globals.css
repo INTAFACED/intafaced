@@ -72,8 +72,7 @@ body {
 .adm-workspace b {
   font-weight: 600;
 }
-.adm-workspace small,
-.adm-crm-summary-strip small {
+.adm-workspace small {
   font-size: 12px;
 }
 .adm-workspace code {
@@ -119,116 +118,7 @@ body {
   max-width: 1600px;
   margin: 0 auto;
 }
-.adm-workspace-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--s4);
-}
-.adm-crm-topbar {
-  position: relative;
-  z-index: 5;
-  display: grid;
-  grid-template-columns: minmax(160px, max-content) minmax(0, 1fr) auto;
-  grid-template-areas: 'head overview tabs';
-  align-items: center;
-  gap: var(--s2) var(--s4);
-  margin-bottom: var(--s2);
-}
-.adm-crm-topbar .adm-workspace-heading {
-  grid-area: head;
-  min-width: 0;
-}
-.adm-crm-topbar .adm-workspace-heading h1 {
-  margin: 0;
-}
-.adm-crm-topbar .adm-crm-overview {
-  grid-area: overview;
-}
-.adm-crm-topbar .adm-crm-tabs {
-  grid-area: tabs;
-}
-.adm-crm-view-note {
-  /* Its own line under the title, but it never widens the title's column (inline-size containment). */
-  contain: inline-size;
-  flex: 1 0 100%;
-  margin: 0;
-  color: var(--if-text-muted);
-  font-size: 12px;
-}
-.adm-crm-overview {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  min-width: 0;
-  position: relative;
-}
-.adm-crm-report-details {
-  position: relative;
-  flex: 0 0 auto;
-  margin: 0;
-  color: var(--if-text-muted);
-}
-.adm-crm-report-details > summary,
-.adm-crm-tools-menu > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  min-height: 32px;
-  padding: var(--s1) var(--s3);
-  cursor: pointer;
-  border: 1px solid var(--if-border-strong);
-  border-radius: var(--if-radius-md);
-  font-size: 13px;
-  white-space: nowrap;
-}
 /* Menus (Reports, Tools) keep the chevron on the right and point it down, turning over when open. */
-.adm-crm-report-details > summary::before,
-.adm-crm-tools-menu > summary::before {
-  display: none;
-}
-.adm-crm-report-details > summary::after,
-.adm-crm-tools-menu > summary::after {
-  content: '';
-  flex: 0 0 12px;
-  width: 12px;
-  height: 12px;
-  background: currentColor;
-  clip-path: polygon(8% 25%, 50% 82%, 92% 25%, 70% 25%, 50% 52%, 30% 25%);
-  transition: transform 180ms ease;
-}
-.adm-crm-report-details[open] > summary::after,
-.adm-crm-tools-menu[open] > summary::after {
-  transform: rotate(180deg);
-}
-.adm-crm-report-popover {
-  display: none;
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + var(--s2));
-  right: 0;
-  width: min(560px, calc(100vw - 32px));
-  max-height: min(68vh, 700px);
-  overflow: auto;
-  padding: var(--s4);
-  border: 1px solid var(--if-border-strong);
-  border-radius: var(--if-radius-lg);
-  background: var(--if-surface-raised);
-  color: var(--if-text);
-  box-shadow: 0 16px 36px #000b;
-}
-.adm-crm-report-details[open] .adm-crm-report-popover {
-  display: block;
-}
-.adm-crm-report-popover h2 {
-  margin: 0 0 var(--s2);
-}
-.adm-crm-report-popover .adm-provider-status {
-  margin-top: var(--s4);
-}
-.adm-workspace-heading > div {
-  min-width: 0;
-}
 .adm-eyebrow {
   color: var(--if-text-muted);
   font-size: 12px;
@@ -303,33 +193,21 @@ body {
     background: color-mix(in srgb, var(--if-surface-raised) 88%, var(--if-text));
     border-color: color-mix(in srgb, var(--if-border-strong) 70%, var(--if-text));
   }
-  .adm-workspace .adm-text-button:hover:not(:disabled),
-  .adm-workspace .adm-crm-detail-tabs button:hover:not(:disabled) {
-    background: transparent;
-    border-color: transparent;
-    color: var(--if-text);
-  }
-  .adm-workspace .adm-crm-detail-tabs button[aria-selected='true']:hover:not(:disabled) {
-    border-bottom-color: var(--if-text);
-  }
 }
 /*
  * The main button of a form is neutral until the form has something to save. It turns solid lime only then (data-primary is
  * set from the form's own state, see lib/crm-form-state). A disabled button is the same neutral for every form.
  */
-.adm-form button[type='submit'],
-.adm-crm-next-edit button[type='submit'] {
+.adm-form button[type='submit'] {
   font-weight: 600;
 }
-.adm-form button[type='submit'][data-primary='true']:not(:disabled),
-.adm-crm-next-edit button[type='submit'][data-primary='true']:not(:disabled) {
+.adm-form button[type='submit'][data-primary='true']:not(:disabled) {
   background: var(--if-accent);
   color: var(--if-text-on-accent);
   border-color: var(--if-accent);
 }
 @media (hover: hover) {
-  .adm-form button[type='submit'][data-primary='true']:hover:not(:disabled),
-  .adm-crm-next-edit button[type='submit'][data-primary='true']:hover:not(:disabled) {
+  .adm-form button[type='submit'][data-primary='true']:hover:not(:disabled) {
     background: var(--if-accent-bright);
     border-color: var(--if-accent-bright);
   }
@@ -340,55 +218,16 @@ body {
   opacity: 0.5;
   cursor: default;
 }
-.adm-form button[type='submit']:disabled,
-.adm-crm-next-edit button[type='submit']:disabled {
+.adm-form button[type='submit']:disabled {
   background: var(--if-surface-raised);
   color: var(--if-text-muted);
   border-color: var(--if-border-strong);
   opacity: 1;
 }
 /*
- * Irreversible actions (merge, contact deletion): a neutral fill with an amber border and a warning icon. Lime is kept for
- * reversible saves, so it never invites the click that cannot be taken back.
- */
-.adm-workspace button.adm-irreversible {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  background: var(--if-surface-raised);
-  color: var(--if-text);
-  border-color: var(--if-warn);
-  font-weight: 600;
-}
-.adm-workspace button.adm-irreversible .crm-icon {
-  color: var(--if-warn);
-}
-.adm-workspace button.adm-irreversible:disabled {
-  border-color: color-mix(in srgb, var(--if-warn) 50%, transparent);
-  color: var(--if-text-muted);
-  opacity: 1;
-}
-/*
  * Contact deletion is the most destructive action in the console, so it reads as danger rather than as a merge: a neutral
  * fill, a red border and a warning icon. Merge and the discard question stay amber (.adm-irreversible).
  */
-.adm-workspace button.adm-danger-action {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  background: var(--if-surface-raised);
-  color: var(--if-text);
-  border-color: var(--if-short);
-  font-weight: 600;
-}
-.adm-workspace button.adm-danger-action .crm-icon {
-  color: var(--if-short);
-}
-.adm-workspace button.adm-danger-action:disabled {
-  border-color: color-mix(in srgb, var(--if-short) 50%, transparent);
-  color: var(--if-text-muted);
-  opacity: 1;
-}
 .adm-filters {
   display: flex;
   align-items: center;
@@ -437,289 +276,21 @@ body {
 .adm-filters label:not(.adm-check) input::placeholder {
   color: var(--if-text-faint);
 }
-.adm-filters .adm-filter-search {
-  flex: 0 1 320px;
-  min-width: 200px;
-  padding: 0 var(--s3);
-}
-.adm-filters .adm-filter-search input {
-  flex: 1;
-  min-width: 0;
-  width: 100%;
-}
-.adm-workspace-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(380px, 420px);
-  gap: 20px;
-  align-items: start;
-}
-.adm-detail {
-  padding: 20px;
-  background: var(--if-surface);
-  border: 1px solid var(--if-border);
-  border-radius: var(--if-radius-lg);
-  min-width: 0;
-  /* Sticky under the 62px header, with its own scroll, so opening a lower row never moves the page. */
-  position: sticky;
-  top: 76px;
-  max-height: calc(100vh - 92px);
-  overflow-y: auto;
-  overflow-wrap: anywhere;
-}
-/* Nothing selected: a quiet hint, not an empty card. */
-.adm-detail.is-empty {
-  padding: var(--s3) var(--s2);
-  background: transparent;
-  border-color: transparent;
-}
-.adm-detail-hint {
-  margin: 0;
-  color: var(--if-text-muted);
-  font-size: 13px;
-}
-.adm-crm-detail-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--s3);
-}
-.adm-crm-detail-heading:focus {
-  outline: none;
-}
-.adm-crm-detail-heading > div {
-  min-width: 0;
-}
-.adm-crm-detail-heading h2 {
-  margin: var(--s1) 0;
-  overflow-wrap: anywhere;
-}
-.adm-crm-next-action {
-  display: grid;
-  gap: var(--s1);
-  margin: var(--s3) 0;
-  padding: var(--s3) var(--s4);
-  background: var(--if-surface-raised);
-  border: 1px solid var(--if-border);
-  border-radius: var(--if-radius-md);
-}
-.adm-crm-next-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s2);
-}
-.adm-crm-next-action small,
-.adm-crm-next-action span {
-  color: var(--if-text-muted);
-  font-size: 12px;
-}
-.adm-crm-next-action strong {
-  overflow-wrap: anywhere;
-}
-.adm-crm-detail-notices {
-  display: grid;
-  gap: var(--s2);
-  margin: var(--s3) 0;
-}
-.adm-crm-detail-tabs {
-  display: flex;
-  gap: var(--s1);
-  overflow-x: auto;
-  border-bottom: 1px solid var(--if-border);
-  margin: var(--s4) 0;
-}
-.adm-crm-detail-tabs button {
-  flex: 0 0 auto;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  padding: var(--s2) var(--s3);
-}
-.adm-workspace .adm-crm-detail-tabs button[aria-selected='true'] {
-  color: var(--if-text);
-  border-bottom-color: var(--if-text);
-}
-.adm-crm-back {
-  display: none;
-  margin-bottom: var(--s3);
-  scroll-margin-top: 120px;
-}
-/* The skip link is the first Tab stop in the page layout. It is quiet until it has focus, and absent in tool views. */
-.adm-skip-link {
-  position: fixed;
-  left: var(--s2);
-  top: -80px;
-  z-index: 200;
-  padding: var(--s2) var(--s3);
-  color: var(--if-text);
-  background: var(--if-surface-raised);
-  border: 1px solid var(--if-border-strong);
-  border-radius: var(--if-radius-md);
-  font-weight: 600;
-}
-.adm-skip-link:focus {
-  top: var(--s2);
-}
-body[data-crm-view]:not([data-crm-view='enquiries']) .adm-skip-link {
-  display: none;
-}
-#crm-enquiries:focus {
-  outline: none;
-}
-.adm-crm-refresh {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  flex: 0 0 auto;
-}
-.adm-crm-refresh .adm-subtle {
-  white-space: nowrap;
-}
-.adm-crm-refresh button,
-.adm-crm-tabs button {
-  min-height: 32px;
-  padding: var(--s1) var(--s3);
-  font-size: 13px;
-}
-.adm-overdue-badge {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  margin-top: var(--s1);
-  padding: 0 var(--s2);
-  border: 1px solid color-mix(in srgb, var(--if-warn) 60%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--if-warn) 14%, transparent);
-  color: var(--if-warn);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-}
 .adm-crm-table tr[data-overdue='true'] td:first-child {
   box-shadow: inset 3px 0 0 var(--if-warn);
-}
-.adm-workspace .adm-filters-toggle {
-  display: none;
-}
-.adm-crm-tools-menu {
-  position: relative;
-  align-self: center;
-}
-.adm-crm-tools-menu > summary {
-  color: var(--if-text-muted);
-}
-.adm-crm-tools-menu[data-active='true'] > summary {
-  color: var(--if-text);
-  border-color: var(--if-border-strong);
-  background: var(--if-surface-raised);
-}
-.adm-crm-tools-menu > div {
-  position: absolute;
-  z-index: 4;
-  top: calc(100% + var(--s1));
-  right: 0;
-  display: grid;
-  min-width: 224px;
-  gap: var(--s1);
-  padding: var(--s2);
-  background: var(--if-surface-raised);
-  border: 1px solid var(--if-border-strong);
-  border-radius: var(--if-radius-md);
-  box-shadow: 0 12px 28px #0008;
-}
-.adm-crm-tools-menu button {
-  text-align: left;
-  border: 0 !important;
-  min-height: 32px;
-}
-.adm-crm-edit {
-  margin: var(--s4) 0;
-  padding: 0 var(--s3);
-  border: 1px solid var(--if-border);
-  border-radius: var(--if-radius-md);
-}
-.adm-crm-edit .adm-form {
-  margin: var(--s3) 0;
 }
 .adm-crm-table tr.is-selected {
   background: var(--if-surface-raised);
 }
-.adm-crm-summary-strip {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--s1) var(--s4);
-  min-height: 32px;
-  flex: 1 1 auto;
-  padding: var(--s1) var(--s3);
-  border: 1px solid var(--if-border);
-  border-radius: var(--if-radius-md);
-  color: var(--if-text-muted);
-  font-size: 12px;
-}
-.adm-crm-summary-strip strong {
-  color: var(--if-text);
-  font-size: 14px;
-}
-.adm-crm-report-details .adm-metric-grid {
-  margin: var(--s3) 0;
-}
 .adm-table-scroll {
   overflow-x: auto;
 }
-.adm-crm-table small,
-.adm-history small {
+.adm-crm-table small {
   display: block;
   color: var(--if-text-muted);
   margin-top: var(--s1);
 }
-.adm-workspace .adm-text-button {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  min-height: 24px;
-  text-align: left;
-}
 /* A quiet text action ("Change", "Cancel"): underlined, muted until pointed at. */
-.adm-workspace .adm-link-button {
-  color: var(--if-text-muted);
-  font-size: 13px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-@media (hover: hover) {
-  .adm-workspace .adm-link-button:hover:not(:disabled) {
-    color: var(--if-text);
-  }
-}
-.adm-answers {
-  display: grid;
-  gap: var(--s3);
-}
-.adm-answers dt {
-  color: var(--if-text-muted);
-  font-size: 12px;
-}
-.adm-answers dd {
-  margin: var(--s1) 0 0;
-  white-space: pre-wrap;
-}
-.adm-overview-facts {
-  margin-bottom: var(--s4);
-}
-.adm-history {
-  list-style: none;
-  padding: 0;
-}
-.adm-history li {
-  padding: var(--s3) 0;
-  border-top: 1px solid var(--if-border);
-}
-.adm-history p {
-  white-space: pre-wrap;
-}
 .adm-alert {
   color: var(--if-warn);
   padding: var(--s3);
@@ -731,11 +302,6 @@ body[data-crm-view]:not([data-crm-view='enquiries']) .adm-skip-link {
 .adm-empty {
   padding: var(--s8) var(--s3);
   color: var(--if-text-muted);
-}
-.adm-pagination {
-  display: flex;
-  gap: var(--s2);
-  margin: var(--s4) 0;
 }
 .adm-session {
   display: flex;
@@ -801,103 +367,12 @@ body[data-crm-view]:not([data-crm-view='enquiries']) .adm-skip-link {
   white-space: nowrap;
   border: 0;
 }
-@media (max-width: 1000px) {
-  .adm-crm-topbar {
-    grid-template-columns: minmax(140px, 180px) minmax(0, 1fr);
-    grid-template-areas:
-      'head overview'
-      'tabs tabs';
-  }
-  .adm-workspace-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .adm-detail {
-    position: static;
-    max-height: min(58vh, 660px);
-  }
-}
 @media (max-width: 600px) {
-  .adm-crm-topbar {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'head'
-      'tabs'
-      'overview';
-    gap: var(--s2);
-    margin-bottom: var(--s2);
-  }
-  .adm-crm-topbar .adm-workspace-heading h1 {
-    font-size: 20px;
-  }
-  .adm-crm-refresh button,
-  .adm-crm-tabs button,
-  .adm-crm-report-details > summary,
-  .adm-crm-tools-menu > summary,
-  .adm-crm-tools-menu button,
-  .adm-workspace .adm-link-button {
-    min-height: 44px;
-  }
   .adm-session button.adm-quiet-button {
     min-height: 44px;
   }
-  .adm-crm-topbar .adm-workspace-heading {
-    align-items: center;
-  }
-  .adm-crm-summary-strip small {
-    display: none;
-  }
-  .adm-workspace-heading {
-    align-items: flex-start;
-  }
-  .adm-detail {
-    padding: var(--s4);
-  }
-  .adm-workspace-grid {
-    display: block;
-  }
-  .adm-workspace-grid.is-mobile-detail > div:first-child {
-    display: none;
-  }
-  .adm-workspace-grid:not(.is-mobile-detail) .adm-detail {
-    display: none;
-  }
-  .adm-workspace-grid.is-mobile-detail .adm-detail {
-    display: block;
-    max-height: none;
-    min-height: 60vh;
-    border: 0;
-    padding: var(--s1) 0 var(--s6);
-    overflow: visible;
-  }
-  .adm-workspace-grid.is-mobile-detail .adm-crm-back {
-    display: inline-flex;
-  }
-  .adm-crm-detail-heading {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-  .adm-crm-detail-heading h2 {
-    font-size: 20px;
-  }
-  .adm-workspace.is-mobile-detail > .adm-crm-topbar,
   .adm-workspace.is-mobile-detail > .adm-filters {
     display: none;
-  }
-  .adm-crm-summary-strip {
-    gap: var(--s1) var(--s3);
-    min-height: 0;
-    padding: var(--s1) var(--s2);
-  }
-  .adm-crm-report-popover {
-    right: 0;
-    width: min(560px, calc(100vw - 24px));
-  }
-  .adm-crm-topbar .adm-crm-tabs {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-  }
-  .adm-crm-topbar .adm-crm-tabs button {
-    flex: 0 0 auto;
   }
   /* Phone: search plus a "Filters" button on one row; audience, stage and owner open on demand. */
   .adm-workspace > .adm-filters {
@@ -919,36 +394,6 @@ body[data-crm-view]:not([data-crm-view='enquiries']) .adm-skip-link {
     flex: 1;
     max-width: none;
     width: 100%;
-  }
-  .adm-workspace > .adm-filters .adm-filter-search {
-    grid-column: 1;
-    grid-row: 1;
-    min-width: 0;
-  }
-  .adm-workspace > .adm-filters .adm-filters-toggle {
-    display: inline-flex;
-    align-items: center;
-    grid-column: 2;
-    grid-row: 1;
-    min-height: 44px;
-  }
-  .adm-workspace > .adm-filters .adm-filter-field {
-    display: none;
-    grid-column: 1 / -1;
-  }
-  .adm-workspace > .adm-filters.is-open .adm-filter-field {
-    display: flex;
-  }
-  /*
-   * The two columns above are the enquiry list's search and its Filters button. A workspace form with no Filters button
-   * (/accounts: area, id, Inspect) stacks one part a row; in two columns its select was squeezed under its own name (#11477).
-   */
-  .adm-workspace > .adm-filters:not(:has(.adm-filters-toggle)) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .adm-workspace > .adm-filters:not(:has(.adm-filters-toggle)) label:not(.adm-check) input {
-    flex: 1;
-    min-width: 0;
   }
 }
 
@@ -1115,60 +560,6 @@ code {
 
 .adm-topbar__spacer {
   flex: 1 1 auto;
-}
-
-.adm-envstrip {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  font-family: var(--if-font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 11px;
-  color: var(--if-text-muted);
-}
-
-.adm-envstrip b {
-  color: var(--if-phosphor);
-  font-weight: 500;
-}
-
-/*
- * The strip that says this console cannot halt anything.
- *
- * Full bleed and directly under the top bar, above every page's own content,
- * because the fact it carries is not about the page — it is about whether any
- * control in this console reaches the platform at all. `data-severity="none"`
- * is the deployment with neither token: everything below it is inert, and it is
- * coloured like the danger callouts rather than like a warning, because it is
- * not a caution — it is a missing safety control.
- */
-.adm-alertstrip {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 8px 16px;
-  border-bottom: 1px solid color-mix(in srgb, var(--if-short) 45%, transparent);
-  background: color-mix(in srgb, var(--if-short) 10%, transparent);
-  font-size: 11px;
-  line-height: 1.6;
-  color: var(--if-text-muted);
-}
-
-.adm-alertstrip[data-severity='partial'] {
-  border-bottom-color: color-mix(in srgb, var(--if-warn) 45%, transparent);
-  background: color-mix(in srgb, var(--if-warn) 9%, transparent);
-}
-
-.adm-alertstrip__body strong {
-  color: var(--if-short);
-}
-
-.adm-alertstrip[data-severity='partial'] .adm-alertstrip__body strong {
-  color: var(--if-warn);
-}
-
-.adm-alertstrip__item {
-  display: inline;
 }
 
 /*
@@ -1645,16 +1036,6 @@ code {
   accent-color: var(--if-short);
 }
 
-/* A native checkbox inside a packages/ui section ([data-slot]). The kit's reset sets every input to appearance: none
-   with no border or background, which leaves a checkbox 0 by 0 and invisible: the Seeding room's "Enabled" switch could
-   be neither seen nor clicked (J-cex-spot-20, run 42279661666). This brings back the native box. */
-.adm-native-check {
-  appearance: auto;
-  inline-size: 1rem;
-  block-size: 1rem;
-  accent-color: var(--if-short);
-}
-
 /* ── Callouts ───────────────────────────────────────────────────────────── */
 
 .adm-callout {
@@ -1709,49 +1090,7 @@ code {
   color: var(--if-info);
 }
 
-.adm-banner {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 12px;
-  border: 1px solid color-mix(in srgb, var(--if-warn) 45%, transparent);
-  border-radius: var(--if-radius-md);
-  background: color-mix(in srgb, var(--if-warn) 8%, transparent);
-  font-size: 11px;
-  color: var(--if-warn);
-}
-
 /* ── Log ────────────────────────────────────────────────────────────────── */
-
-.adm-log {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-family: var(--if-font-mono);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-
-.adm-log li {
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
-  gap: 10px;
-  padding: 5px 12px;
-  border-bottom: var(--adm-row);
-  color: var(--if-text-muted);
-}
-
-.adm-log li[data-kind='freeze'] {
-  color: var(--if-short);
-}
-
-.adm-log li[data-kind='unfreeze'] {
-  color: var(--if-phosphor);
-}
-
-.adm-log time {
-  color: var(--if-text-faint);
-}
 
 /* ── Decision readout ───────────────────────────────────────────────────── */
 
@@ -2128,8 +1467,7 @@ code {
     padding: 8px 12px;
   }
 
-  .adm-brand small,
-  .adm-envstrip {
+  .adm-brand small {
     display: none;
   }
 
@@ -2258,24 +1596,6 @@ code {
     order: 2;
   }
 
-  .adm-alertstrip {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 5px;
-    padding: 7px 10px;
-  }
-
-  .adm-alertstrip > .adm-chip {
-    width: auto;
-    max-width: none;
-    white-space: nowrap;
-  }
-
-  .adm-alertstrip__body {
-    font-size: 10px;
-    line-height: 1.45;
-  }
-
   .adm-pagehead--compact p {
     font-size: 11px;
   }
@@ -2307,14 +1627,6 @@ code {
    four-row header local to its table. */
 .adm-queue-table th {
   position: static;
-}
-
-.adm-queue-detail {
-  display: block;
-  margin-top: 2px;
-  max-width: 72ch;
-  color: var(--if-text-faint);
-  font-size: 10px;
 }
 
 .adm-btn--compact {
@@ -2382,9 +1694,6 @@ code {
   .adm-login button {
     min-height: 44px;
   }
-  .adm-crm-table .adm-text-button {
-    min-height: 44px;
-  }
 }
 
 /* /tools 390: catalog uses the same N4 queue chrome — square, no glass.
@@ -2430,179 +1739,6 @@ code {
   .adm-tools-page .adm-tool-row__meta code {
     overflow-wrap: anywhere;
   }
-}
-
-/* Founder CRM workflows reuse the approved graphite/lime workspace. */
-.adm-crm-page-summary {
-  margin: var(--s1) 0;
-}
-.adm-metric-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--s2);
-}
-.adm-metric {
-  display: grid;
-  align-content: start;
-  grid-template-rows: auto auto 1fr;
-  gap: var(--s1);
-  padding: var(--s3) var(--s4);
-  min-width: 0;
-  background: var(--if-surface);
-  border: 1px solid var(--if-border);
-  border-radius: var(--if-radius-md);
-}
-.adm-metric > span {
-  font-size: 12px;
-  color: var(--if-text-muted);
-}
-.adm-metric > strong {
-  font-size: 25px;
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-}
-.adm-metric > small {
-  color: var(--if-text-muted);
-  font-size: 12px;
-}
-/* The Overdue figure is the way into the queue. */
-.adm-workspace button.adm-metric--link {
-  text-align: left;
-  min-height: 0;
-  color: var(--if-text);
-  background: var(--if-surface);
-  border-color: var(--if-border-strong);
-}
-@media (hover: hover) {
-  .adm-workspace button.adm-metric--link:hover:not(:disabled) {
-    background: var(--if-surface-raised);
-  }
-}
-.adm-report-breakdown {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s2);
-  margin-top: var(--s4);
-}
-.adm-report-breakdown > span {
-  padding: var(--s1) var(--s2);
-  border: 1px solid var(--if-border);
-  border-radius: var(--if-radius-md);
-  color: var(--if-text-muted);
-  font-size: 12px;
-}
-.adm-report-breakdown strong {
-  margin-left: var(--s2);
-  color: var(--if-text);
-}
-.adm-crm-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s1);
-  padding-bottom: 0;
-}
-/* Where you are: a raised, outlined tab. Lime is kept for the one thing to do. */
-.adm-crm-tabs button {
-  border-color: transparent;
-  background: transparent;
-  color: var(--if-text-muted);
-}
-.adm-crm-tabs button[aria-current='page'] {
-  border-color: var(--if-border-strong);
-  color: var(--if-text);
-  background: var(--if-surface-raised);
-}
-.adm-workflow-panel {
-  padding: var(--s6);
-  margin-top: var(--s4);
-  background: var(--if-surface);
-  border: 1px solid var(--if-border);
-  border-radius: var(--if-radius-lg);
-  min-width: 0;
-}
-.adm-workflow-panel h3 {
-  font-size: 16px;
-}
-.adm-workflow-panel > :first-child,
-.adm-workflow-columns > div > :first-child {
-  margin-top: 0;
-}
-.adm-workflow-panel > .adm-filters:first-child {
-  margin-top: 0;
-}
-.adm-section-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s4);
-}
-.adm-workflow-columns,
-.adm-provenance-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s6);
-}
-.adm-workflow-columns > *,
-.adm-provenance-grid > * {
-  min-width: 0;
-}
-.adm-provenance-grid > section,
-.adm-original-contact,
-.adm-export-receipt {
-  padding: var(--s4);
-  border: 1px solid var(--if-border);
-  border-radius: var(--if-radius-md);
-  background: var(--if-surface-raised);
-  overflow-wrap: anywhere;
-}
-.adm-original-contact {
-  margin-top: var(--s4);
-}
-.adm-original-contact > :first-child {
-  margin-top: 0;
-}
-.adm-original-contact p {
-  margin: var(--s2) 0;
-}
-.adm-task-row {
-  display: flex;
-  align-items: center;
-  gap: var(--s4);
-  padding: var(--s4) 0;
-  border-top: 1px solid var(--if-border);
-}
-.adm-task-row > div {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.adm-task-row small {
-  display: block;
-  color: var(--if-text-muted);
-  margin-top: var(--s1);
-}
-.adm-status-pill {
-  padding: var(--s1) var(--s2);
-  border: 1px solid var(--if-border-strong);
-  border-radius: 999px;
-  white-space: nowrap;
-  flex: 0 0 auto;
-  font-size: 12px;
-  color: var(--if-text-muted);
-}
-.adm-source-key {
-  display: block;
-  margin-top: var(--s2);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-.adm-audit,
-.adm-enquiry-workflows details {
-  padding: var(--s3) 0;
-  border-top: 1px solid var(--if-border);
 }
 /*
  * One message box for the CRM: saved notices, restored drafts, stale-draft warnings, errors, "are you sure" questions.
@@ -2664,51 +1800,6 @@ code {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-/* A callout inside a flat page strip or panel sits at its natural width. */
-.adm-crm-overview .crm-callout {
-  margin: 0;
-}
-.crm-wf-summary {
-  margin: var(--s3) 0;
-}
-.adm-provider-status {
-  margin: var(--s4) 0 0;
-  color: var(--if-text-muted);
-  font-size: 12px;
-}
-.adm-export-form,
-.adm-merge-form {
-  max-width: 900px;
-}
-@media (max-width: 760px) {
-  .adm-workflow-columns,
-  .adm-provenance-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--s4);
-  }
-  .adm-metric-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .adm-workflow-panel {
-    padding: var(--s4);
-  }
-  .adm-section-heading {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-  .adm-task-row {
-    flex-wrap: wrap;
-    gap: var(--s3);
-  }
-  .adm-task-row > div {
-    flex-basis: 100%;
-  }
-}
-@media (max-width: 420px) {
-  .adm-metric {
-    padding: var(--s3);
-  }
-}
 
 /* Confirmation ticks: the workspace's accent, never the kill-switch console's danger red. */
 .adm-workspace .adm-check {
@@ -2732,10 +1823,6 @@ code {
   min-width: 0;
   min-height: 32px;
 }
-.adm-enquiry-messages details {
-  padding: var(--s3) 0;
-  border-top: 1px solid var(--if-border);
-}
 @media (max-width: 600px) {
   .adm-form input,
   .adm-form select,
@@ -2747,8 +1834,7 @@ code {
     min-height: 44px;
   }
   /* The safety choices and the editor's controls are finger targets too: Keep editing, Discard, the quick-due chips, the editor, "overdue". */
-  .crm-callout__actions button,
-  .adm-crm-summary-strip .crm-wf-count {
+  .crm-callout__actions button {
     min-height: 44px;
   }
 }
@@ -2777,11 +1863,6 @@ code {
   font-weight: 500;
   white-space: nowrap;
 }
-.adm-crm-table th.adm-col-amount,
-.adm-crm-table td.adm-col-amount {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
 .adm-crm-table td {
   height: 52px;
   padding: var(--s2);
@@ -2791,152 +1872,13 @@ code {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.adm-crm-table th.adm-col-audience {
-  width: 80px;
-}
-.adm-crm-table th.adm-col-amount {
-  width: 112px;
-}
-.adm-crm-table th.adm-col-stage {
-  width: 112px;
-}
-.adm-crm-table th.adm-col-owner {
-  width: 84px;
-}
-.adm-crm-table th.adm-col-received {
-  width: 124px;
-}
 .adm-crm-table td small {
   margin-top: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   line-height: 1.3;
 }
-.adm-crm-table td .adm-text-button {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--if-text);
-  font-weight: 500;
-}
-.adm-crm-table td.adm-col-next .adm-crm-next-text {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.adm-crm-table td.adm-col-owner,
-.adm-crm-table td.adm-col-received {
-  color: var(--if-text-muted);
-}
-.adm-crm-table .adm-crm-sub .adm-crm-also {
-  display: inline;
-  margin: 0;
-}
-.adm-crm-table .adm-crm-sub .adm-crm-also::before {
-  content: ' · ';
-  font-style: normal;
-}
-.adm-crm-table .adm-overdue-badge {
-  margin: 0 0 0 var(--s2);
-}
 /* Stage: a neutral pill with a grey dot. Hollow = just arrived, white = in progress with us, dim = closed. */
-.adm-crm-stage {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  max-width: 100%;
-  padding: var(--s1) var(--s2);
-  border: 1px solid var(--if-border-strong);
-  border-radius: 999px;
-  background: var(--if-surface-raised);
-  font-size: 12px;
-  line-height: 16px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: middle;
-}
-.adm-crm-stage::before {
-  content: '';
-  flex: 0 0 6px;
-  width: 6px;
-  height: 6px;
-  box-sizing: border-box;
-  border-radius: 50%;
-  background: var(--if-text-muted);
-}
-.adm-crm-stage[data-stage='new']::before {
-  background: transparent;
-  border: 1px solid var(--if-text-muted);
-}
-.adm-crm-stage[data-stage='qualified']::before,
-.adm-crm-stage[data-stage='invited']::before {
-  background: var(--if-text);
-}
-.adm-crm-stage[data-stage='closed'] {
-  background: transparent;
-  color: var(--if-text-muted);
-}
-.adm-crm-stage[data-stage='closed']::before {
-  background: var(--if-text-faint);
-  opacity: 0.6;
-}
-.adm-crm-table .adm-sort-button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s1);
-  min-height: 28px;
-  padding: 0 var(--s1);
-  border: 0;
-  border-radius: var(--s1);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 500;
-}
-@media (hover: hover) {
-  .adm-crm-table .adm-sort-button:hover:not(:disabled) {
-    background: transparent;
-    color: var(--if-text);
-  }
-}
-.adm-sort-mark {
-  font-size: 12px;
-  opacity: 0.45;
-}
-.adm-crm-table th[aria-sort='ascending'] .adm-sort-button,
-.adm-crm-table th[aria-sort='descending'] .adm-sort-button {
-  color: var(--if-text);
-}
-.adm-crm-table th[aria-sort='ascending'] .adm-sort-mark,
-.adm-crm-table th[aria-sort='descending'] .adm-sort-mark {
-  color: var(--if-text);
-  opacity: 1;
-}
-.adm-crm-sort-note {
-  margin: 0 0 var(--s2);
-  font-size: 12px;
-}
-.adm-crm-sort-phone {
-  display: none;
-  gap: var(--s1);
-  margin: 0 0 var(--s2);
-  font-size: 12px;
-  color: var(--if-text-muted);
-}
-.adm-crm-sort-phone select {
-  width: 100%;
-  min-height: 44px;
-  padding: var(--s2) var(--s3);
-  color: var(--if-text);
-  background: var(--if-surface);
-  border: 1px solid var(--if-border-strong);
-  border-radius: var(--if-radius-md);
-  font: inherit;
-  font-size: 14px;
-}
 @media (max-width: 600px) {
   .adm-crm-table,
   .adm-crm-table tbody {
@@ -2976,70 +1918,14 @@ code {
   .adm-crm-table td small {
     margin-top: 0;
   }
-  .adm-crm-table td.adm-col-name {
-    order: 1;
-    flex: 1 1 calc(100% - 112px);
-  }
-  .adm-crm-table td.adm-col-received {
-    order: 2;
-    flex: 0 0 96px;
-    text-align: right;
-    font-size: 12px;
-    color: var(--if-text-muted);
-  }
-  .adm-crm-table td.adm-col-audience {
-    order: 3;
-  }
-  .adm-crm-table td.adm-col-audience small {
-    display: inline;
-    margin-left: var(--s2);
-  }
-  .adm-crm-table td.adm-col-stage {
-    order: 4;
-  }
-  .adm-crm-table td.adm-col-amount {
-    order: 5;
-    text-align: left;
-  }
   /* No stated amount: leave the cell out of the card rather than show a bare dash after the stage. */
-  .adm-crm-table td.adm-col-amount.is-empty {
-    display: none;
-  }
-  .adm-crm-table td.adm-col-owner {
-    order: 6;
-    margin-left: auto;
-    font-size: 12px;
-    color: var(--if-text-muted);
-  }
-  .adm-crm-table td.adm-col-next {
-    order: 7;
-    flex: 1 1 100%;
-  }
-  .adm-crm-table td.adm-col-next .adm-crm-next-text {
-    white-space: normal;
-  }
-  .adm-crm-sort-phone {
-    display: grid;
-  }
   .adm-crm-table {
     table-layout: auto;
     min-width: 0;
   }
-  .adm-crm-table .adm-text-button {
-    white-space: normal;
-  }
-  .adm-crm-table td.adm-col-name .adm-text-button {
-    display: inline-block;
-  }
-  .adm-crm-table .adm-crm-sub {
-    white-space: normal;
-  }
 }
 ::selection {
   background: color-mix(in srgb, var(--if-accent) 32%, transparent);
-}
-.adm-discard-bar {
-  margin-bottom: var(--s3);
 }
 
 /* Cross-desk search in the console shell (OPS-payments-desk-01). */

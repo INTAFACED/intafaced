@@ -107,6 +107,7 @@ test('the desk’s single keys turned off in Keyboard shortcuts: B, S and F open
   await page.keyboard.press('Escape');
   await page.getByTestId('perps-settings-key').click();
   await page.getByTestId('perps-menu-settings').click();
+  await expect(settingsDialog(page)).toBeVisible();
   await expect(page.getByTestId('perps-settings-desk-keys')).toHaveAttribute('aria-checked', 'false');
   await page.keyboard.press('Escape');
   await expect(settingsDialog(page)).toHaveCount(0);

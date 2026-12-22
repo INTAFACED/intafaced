@@ -86,7 +86,7 @@ for (const [path, shows] of Object.entries(ROOMS)) {
     await still();
     if (path === '/money') {
       const breakdown = page.getByTestId('standing-worked-out');
-      await breakdown.locator(':scope > summary').click();
+      if ((await breakdown.getAttribute('open')) === null) await breakdown.locator(':scope > summary').click();
       await expect(breakdown).toHaveAttribute('open', '');
       await still();
     }

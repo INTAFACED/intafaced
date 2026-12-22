@@ -63,8 +63,8 @@ x-service-env: &service-env
   # which sets APP_ENV=dev); the shell environment still wins over `.env`.
   NODE_ENV: production
   APP_ENV: ${APP_ENV:?APP_ENV must be set to dev, test, staging or prod}
-  # The beta posture's switch (packages/config/src/beta-posture.ts): empty is off. The staging deploy sets it
-  # to test-networks for a beta; every service then refuses to boot with a mainnet, real bank or card route.
+  # The beta posture's switch (packages/config/src/beta-posture.ts): empty is off. With
+  # test-networks, for a beta, every service refuses to boot with a mainnet, real bank or card route.
   INTAFACED_BETA_POSTURE: ${INTAFACED_BETA_POSTURE:-}
   # The owner's screening list (packages/config/src/jurisdiction.ts checkAccess). Every service that screens reads it
   # from its own environment (identity, bank, trade, pay, p2p, protocol, indexer), so it is passed to all, not only the
@@ -931,7 +931,7 @@ services:
   #
   # Not behind svc-edge: the edge proxy buffers with `response.text()` and
   # cannot carry a websocket, so this is a second origin the browser reaches
-  # directly (`NEXT_PUBLIC_WS_URL` on the web container below).
+  # directly.
   svc-ws:
     <<: *app
     image: intafaced/svc-ws:dev
@@ -1427,7 +1427,7 @@ services:
   # ── The AI gateway socket (docs/AI-GATEWAY-SOCKET.md) ─────────────────────
   #
   # svc-agents already terminates at an operator-set URL and names no provider
-  # anywhere below `providers/upstream.ts` (§0.7). This is the thing that URL is
+  # anywhere below `providers/upstream.ts`. This is the thing that URL is
   # meant to point at: one proxy that owns routing, failover, per-key budgets,
   # caching and cost accounting, so `gateway.ts` does not grow them by hand.
   #
@@ -1437,7 +1437,7 @@ services:
   #
   # NO CONFIG IS COMMITTED, and that is doctrine rather than laziness: a LiteLLM
   # model list names providers and models, `.yaml` is inside the brand scan's
-  # EXTENSIONS, and §0.7 forbids those names in this repo. The routing table is
+  # EXTENSIONS, and those names are not allowed in this repo. The routing table is
   # a deployment secret mounted from `LITELLM_CONFIG_PATH`, exactly as the
   # provider's own key already is.
   #
@@ -2217,7 +2217,7 @@ services:
     depends_on:
       <<: [*needs-schema, *needs-bus]
 
-  # The read path for the Protocol Plane: chain → Postgres → apps/web.
+  # The read path for the Protocol Plane: chain → Postgres.
   #
   # No `nats` dependency: this service publishes no subject and consumes none.
   # It reads a chain and writes its own schema, and that is the whole coupling.
@@ -2285,33 +2285,12 @@ services:
 
   # ── Apps ───────────────────────────────────────────────
   #
-  # The customer surface is `vendor-shell` below, on :8090. The public
-  # questionnaire uses the independent React/Vite app at apps/invitation;
-  # current UI replacement is allowed by the 2026-10-02 redesign ADR.
+  # The customer site is `vendor-shell` below, on :8090.
   #
-  # no-deploy: invitation — the separate Vercel join project is configured to
-  # build apps/invitation and serve its Vite dist. App-owned vercel.json supplies SPA rewrites;
-  # its API and identity runtime still require the separately configured edge.
-  # This app is not a Compose HTTP process.
+  # no-deploy: invitation — the public questionnaire (apps/invitation). The beta
+  # serves it at join.intafaced.com (tooling/beta/beta-front.mjs).
   #
-  # There WAS a `web` service here (apps/web, Next, `3000:3000`). It is removed,
-  # and removing it is the point rather than a tidy-up: that ADR's own root cause
-  # is that :3000 was the only surface that started, and so it "quietly became
-  # the de-facto product. Nobody decided that." A running port outranks a stated
-  # direction every time, so the port goes with the direction.
-  #
-  # no-deploy: mobile — Capacitor wrap of the vendored Vue shell (`apps/mobile`,
-  # bundle id app.intafaced.mobile). Sideload / WebView from this repo; not a
-  # fleet HTTP service. Store listing is a Class X residual. `/app` on the
-  # shell tells that truth. A compose port here would mint a second surface.
-  #
-  # no-deploy: web — `apps/web`, the retired Next scaffold. Deliberate, and this
-  # line is the deliberateness: the gate below is right that an app nobody serves
-  # can be worked on for weeks unseen, and that is precisely the history here —
-  # it was served, on 3000, and that is HOW it became the product against a
-  # stated direction. The answer is not to serve it again; it is to stop working
-  # on it. The directory is still on disk pending an owner go on deletion, and
-  # the tracker row `web.shell` carries the same statement.
+  # no-deploy: mobile — the Capacitor wrapper around the customer site.
   #
   # The one Next app still served is `admin` (the operator console, 3100). It
   # declares no `depends_on`, and that is not an oversight: its service URLs are
@@ -2319,8 +2298,7 @@ services:
   # a browser that loads before a service is up sees the panel say so and
   # recovers on the next render, which is the behaviour we want anyway.
 
-  # Sole customer site: React replaces the retained Vue source in the existing
-  # :8090 slot. Invitation remains an independent public questionnaire app.
+  # The customer site (apps/customer) in the :8090 slot; the name is history.
   # Same-origin API/WS routing and the separate admin desk are preserved.
   vendor-shell:
     build:
@@ -2364,40 +2342,8 @@ services:
       timeout: 5s
       retries: 12
 
-  # no-deploy: 04_Web_Admin — the vendored STAFF console (92 Vue files), and the
-  # one front-end in this repo that is deliberately not served.
-  #
-  # It is a decision, not an oversight, and it was taken in
-  # `docs/ADMIN-0-INVENTORY-VENDOR-VS-APPS-2026-08-02.md` (removed): that console speaks
-  # to the legacy Java backend over its own HTTP API, not to svc-edge, so
-  # starting it in this fleet would either 404 against a backend that is not
-  # here or — worse — reach one that is, unauthenticated. Hard block 1 of that
-  # doc: "Do not connect 04_Web_Admin webpack to monorepo services without edge
-  # auth." The staff surface we DO serve is `admin` below, on 3100.
-  #
-  # This line says why it is absent, so the directory is never absent AND
-  # silent — the exact state that let the trading shell take 48 commits with
-  # nobody able to look at it.
-  #
-  # Not permanent. ADMIN-0 phase A2 ports the screens that must move (withdraw
-  # examine, fee manage) one at a time through contracts; phase A3 is the
-  # quarantine path for what is left. When either lands, this line goes.
-
   # THE OPERATOR CONSOLE — and the one container in this file that is a SAFETY
   # CONTROL rather than a surface.
-  #
-  # ── Why this block grew ────────────────────────────────────
-  #
-  # #186 wired `apps/admin` to svc-edge: `src/lib/control-plane-client.ts` reads
-  # `EDGE_URL` + `ADMIN_OPERATOR_TOKEN` and posts module kills, and
-  # `ADMIN_TREASURY_TOKEN` reaches the ledger freeze. This block set NONE of the
-  # three. So the deployed console fell into `unconfigured` on every request and
-  # an operator flipping a switch changed a React boolean — the exact failure the
-  # client file's own header describes, reintroduced by the deployment rather
-  # than by the code.
-  #
-  # A wire that exists in `src/` and not in the environment is not a wire. This
-  # is where that is fixed.
   #
   # ── EDGE_URL has a default; the tokens deliberately do not ─────────────────
   #
@@ -2459,7 +2405,7 @@ services:
       # purpose: a console holding only the operator token cannot stop the money
       # plane, and svc-edge enforces that split independently.
       ADMIN_TREASURY_TOKEN:
-      # Until operator SSO lands, the optional shared-secret gate on the BFF
+      # The console has no single sign-on: this is the optional shared-secret gate on the BFF
       # routes (`x-intafaced-admin-bff`), injected by a reverse proxy. Unset
       # means network ACL is the only thing in front of these routes.
       ADMIN_BFF_SHARED_SECRET:
