@@ -84,6 +84,11 @@ it('each of them goes through with the approval of a second founder', async () =
   restore.halt(false);
   await expect(restore.finalize()).rejects.toMatchObject({ code: 'ops.restore_platform_not_halted' });
   restore.halt(true);
+  restore.resumeOnApproval(true);
+  await expect(restore.finalize()).rejects.toMatchObject({ code: 'ops.restore_platform_not_halted' });
+  expect(await restore.steps()).not.toContain('finalize');
+  restore.halt(true);
+  restore.resumeOnApproval(false);
   await restore.finalize();
   expect(await restore.steps()).toContain('finalize');
 });
@@ -182,6 +187,8 @@ async function restoreDesk(approver: string) {
   }
   const store = createMemoryRestoreRunStore();
   let halted = true;
+  let resumes = false;
+  const approvals = approvedBy('ops.restore.finalize', approver);
   const desk = createRestoreDesk({
     store,
     stamps,
@@ -191,7 +198,12 @@ async function restoreDesk(approver: string) {
     halt: {
       read: async () => (halted ? { halted } : { halted, code: 'ops.restore_platform_not_halted', message: 'TEST postings run' }),
     },
-    approvals: approvedBy('ops.restore.finalize', approver),
+    approvals: {
+      consume: async (input) => {
+        if (resumes) halted = false;
+        return approvals.consume(input);
+      },
+    },
     archiveUrl: () => 'https://archive.example/restore',
     target: () => 'owner-target',
     now: () => AT,
@@ -202,6 +214,7 @@ async function restoreDesk(approver: string) {
     await desk.step({ ...run, step, idempotencyKey: `step-${step}-key` });
   return {
     halt: (on: boolean) => (halted = on),
+    resumeOnApproval: (on: boolean) => (resumes = on),
     steps: async () => (await store.steps('R-1')).map((row) => row.step),
     finalize: () => desk.finalize({ ...run, idempotencyKey: 'finalize-key-1', ...approval }),
   };
