@@ -71,10 +71,9 @@ function useSpotRows(orders: SpotOrders, onTrade: () => void) {
   const empty = (kind: 'orders' | 'history', none: string) => {
     if (!desktop) return undefined;
     const read = kind === 'orders' ? orders.account.openOrders : orders.account.fills;
-    if (read.failure && !saidBy(read).data)
-      return { empty: <ReadProblem failure={read.failure} venueName={orders.status.venue.displayName} /> };
-    if (orders.owner && !saidBy(read).data)
-      return { empty: <p className="lt-quiet">{s(kind === 'orders' ? 'Orders reading' : 'Fills reading')}</p> };
+    const unread = saidBy<unknown>(read).data === null;
+    if (read.failure && unread) return { empty: <ReadProblem failure={read.failure} venueName={orders.status.venue.displayName} /> };
+    if (orders.owner && unread) return { empty: <p className="lt-quiet">{s(kind === 'orders' ? 'Orders reading' : 'Fills reading')}</p> };
     const text = orders.owner ? none : s(kind === 'orders' ? 'Orders show here' : 'Fills show here');
     return { empty: <DeskEmpty kind={kind} text={text} asset={only?.asset ?? orders.market.baseAsset} onTrade={onTrade} /> };
   };
