@@ -1,6 +1,7 @@
 import { inboxRoomHref, normalizePair } from '../../../app/navigation';
 import { isHiddenPath } from '../../../app/feature-registry';
 import { dec } from '../../../data/decimal';
+import { num } from '../../../data/figures';
 import { PLUS, direction, fmtAmount, fmtPrice } from '../../../data/format';
 import type { Preferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
@@ -40,13 +41,13 @@ const EXIT_TITLE = {
   liquidation: 'Liquidated by the venue',
 } as const;
 
-const amountText = (value: unknown): string | null => {
+const figure = (value: unknown): string | null => {
   const known = text(value);
-  return known !== null && dec(known) !== null ? fmtAmount(known) : null;
+  return dec(known) === null ? null : num.exact(known);
 };
 
 function outcomeText(params: Notification['params'], t: Copy['t']): string {
-  const [result, fee, stillOpen] = [amountText(params.result), amountText(params.fee), amountText(params.stillOpen)];
+  const [result, fee, stillOpen] = [figure(params.result), figure(params.fee), figure(params.stillOpen)];
   const asset = text(params.asset);
   if (result === null || fee === null || stillOpen === null || asset === null) return '';
   const signed = `${direction(text(params.result)) === 'up' ? PLUS : ''}${result}`;
@@ -80,9 +81,8 @@ export function describe(
 
   if (item.kind === 'trade.fill') {
     const asset = market?.base ?? (plain(text(item.params.symbol) ?? '') ? text(item.params.symbol) : null);
-    const paid = text(item.params.price);
-    const price = market ? priceText(paid, market) : paid !== null && dec(paid) !== null ? fmtPrice(paid, null) : null;
-    const amount = amountText(qty);
+    const price = market ? priceText(item.params.price, market) : figure(item.params.price);
+    const amount = figure(qty);
     const exit = text(item.params.exit);
     const body =
       asset && price && amount

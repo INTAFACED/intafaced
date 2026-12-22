@@ -13,6 +13,8 @@ import { isRateLimitError } from './venue-capabilities.js';
 export type VenueFillNotice = Omit<Payload<'venueOrderFilled'>, 'userId'>;
 type Exit = NonNullable<VenueFillNotice['exit']>;
 type Fired = { readonly key: string; readonly exit: Exit };
+type Fills = [UserVenueFill, ...UserVenueFill[]];
+type Group = { readonly exit: Exit | null; readonly market: UserVenueMarket['kind']; readonly fills: Fills };
 
 const SAME_MOMENT_MS = 5_000;
 
@@ -49,16 +51,18 @@ async function ordersOf(venue: UserVenue, account: UserVenueAccount): Promise<re
 }
 
 function firedBy(orders: readonly UserVenueOrderRecord[], fill: UserVenueFill): Fired | null {
-  const found = orders.findIndex((record) => exitOf(record) !== null && madeBy(record, fill));
-  const exit = found < 0 ? null : exitOf(orders[found]!);
-  return exit && { key: String(found), exit };
+  for (const [at, record] of orders.entries()) {
+    const exit = exitOf(record);
+    if (exit && madeBy(record, fill)) return { key: String(at), exit };
+  }
+  return null;
 }
 
 const totalOf = (fills: readonly UserVenueFill[], of: (fill: UserVenueFill) => Amount) =>
   fills.reduce((total, fill) => add(total, of(fill)), ZERO);
 
-function outcomeOf(fills: readonly UserVenueFill[]): Pick<VenueFillNotice, 'result' | 'fee' | 'asset' | 'stillOpen'> {
-  const first = fills[0]!;
+function outcomeOf(fills: Fills): Pick<VenueFillNotice, 'result' | 'fee' | 'asset' | 'stillOpen'> {
+  const [first] = fills;
   if (!fills.every(reduces) || fills.some((fill) => fill.feeAsset !== first.feeAsset)) return {};
   const before = fills.flatMap((fill) => (fill.positionBefore === undefined ? [] : [abs(fill.positionBefore)]));
   const amount = totalOf(fills, (fill) => fill.amount);
@@ -73,8 +77,8 @@ function outcomeOf(fills: readonly UserVenueFill[]): Pick<VenueFillNotice, 'resu
   };
 }
 
-function averagePrice(fills: readonly UserVenueFill[]): Amount {
-  const first = fills[0]!;
+function averagePrice(fills: Fills): Amount {
+  const [first] = fills;
   if (fills.every((fill) => compare(fill.price, first.price) === 0)) return first.price;
   return div(
     totalOf(fills, (fill) => mul(fill.price, fill.amount)),
@@ -95,30 +99,33 @@ export async function fillNotices(input: {
     .filter((f) => !seen.has(`fill:${f.fillId}`) && kinds.has(f.symbol))
     .sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime() || a.fillId.localeCompare(b.fillId));
   const orders = fresh.some((f) => kinds.get(f.symbol) === 'perpetual' && reduces(f)) ? await ordersOf(venue, account) : [];
-  const groups = new Map<string, { exit: Exit | null; fills: UserVenueFill[] }>();
+  const groups = new Map<string, Group>();
   for (const fill of fresh) {
+    const market = kinds.get(fill.symbol);
+    if (market === undefined) continue;
     const fired = reduces(fill) ? firedBy(orders, fill) : null;
     const key = fired ? `fired:${fired.key}` : `fill:${fill.fillId}`;
-    const group = groups.get(key) ?? { exit: fired?.exit ?? null, fills: [] };
-    group.fills.push(fill);
-    groups.set(key, group);
+    const group = groups.get(key);
+    if (group) group.fills.push(fill);
+    else groups.set(key, { exit: fired?.exit ?? null, market, fills: [fill] });
   }
-  return [...groups.values()].map(({ exit, fills }) => {
-    const first = fills[0]!;
+  return [...groups.values()].map(({ exit, market, fills }) => {
+    const [first] = fills;
+    const last = fills.at(-1) ?? first;
     return {
       fillKey: `venue-fill:${accountTag(account)}:${first.fillId}`,
       venueId: account.venueId,
       owner: account.owner.toLowerCase(),
       subAccount: account.subAccount,
       symbol: first.symbol,
-      market: kinds.get(first.symbol)!,
+      market,
       side: first.side,
       price: formatAmount(averagePrice(fills)),
       amount: formatAmount(totalOf(fills, (fill) => fill.amount)),
       test: isTestVenue(venue.venue),
-      filledAt: fills.at(-1)!.filledAt.toISOString(),
+      filledAt: last.filledAt.toISOString(),
       ...(exit ? { exit } : {}),
-      ...(kinds.get(first.symbol) === 'perpetual' ? outcomeOf(fills) : {}),
+      ...(market === 'perpetual' ? outcomeOf(fills) : {}),
     };
   });
 }
