@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { issueAccessToken, verifyAccessToken, type TokenConfig } from '@intafaced/auth';
+import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
 import { SANCTIONS_REGIONS_ENV, SANCTIONS_SOURCE_ENV } from '@intafaced/config';
 import { createAdminApi } from './admin-api.js';
 import { stubApprovalConsumer } from './action-approval-consume.js';
@@ -9,13 +9,11 @@ import { GEO_BLOCK_HIT_CODE } from './geo-block.js';
 import { EDGE_REGION_UNTRUSTED } from './geo-region.js';
 import { registerRateLimit } from './hardening.js';
 import { KillSwitchState } from './kill-switch.js';
-import { httpMatchingOperator, type MatchingOperatorCall } from './matching-operator-door.js';
 import { isTrustedProxyPeerFromEnv, parseEdgeTrustProxy } from './trust-proxy.js';
 
 vi.stubEnv('APP_ENV', 'test');
 
 const PROXY_IP = '172.30.0.10';
-const EDGE_SECRET = 'edge-principal-secret-at-least-32-characters';
 const tokens: TokenConfig = {
   secret: 'test-only-signing-secret-at-least-32-characters-long',
   issuer: 'intafaced',
@@ -177,8 +175,8 @@ describe('rate limit behind one proxy address', () => {
   });
 });
 
-describe('geo-header peer trust across /api, /admin, and matching doors', () => {
-  async function buildDoorApp(matching?: MatchingOperatorCall) {
+describe('geo-header peer trust across the /api and /admin doors', () => {
+  async function buildDoorApp() {
     const app = Fastify({ logger: false });
     registerGeoBlockGuard(app);
     const admin = createAdminApi(new KillSwitchState(), {
@@ -186,7 +184,7 @@ describe('geo-header peer trust across /api, /admin, and matching doors', () => 
       ledger: null,
       approvals: stubApprovalConsumer(APPROVER),
     });
-    registerAdminRoutes(app, admin, matching ?? null);
+    registerAdminRoutes(app, admin);
     app.get('/api/trade/health', async () => ({ ok: true }));
     await app.ready();
     apps.push(app);
@@ -197,12 +195,7 @@ describe('geo-header peer trust across /api, /admin, and matching doors', () => 
     process.env[SANCTIONS_REGIONS_ENV] = 'AA:test-fixture-not-a-real-list';
     process.env.EDGE_TRUST_PROXY = '';
     process.env.EDGE_GEO_COUNTRY_HEADER = 'cf-ipcountry';
-    const seenRegions: (string | undefined)[] = [];
-    const matching: MatchingOperatorCall = async (_path, _method, _principal, _body, region) => {
-      seenRegions.push(region);
-      return { status: 200, body: { venueHalted: false, restingOrders: 0, markets: [] } };
-    };
-    const app = await buildDoorApp(matching);
+    const app = await buildDoorApp();
 
     const api = await app.inject({
       method: 'GET',
@@ -222,50 +215,13 @@ describe('geo-header peer trust across /api, /admin, and matching doors', () => 
     });
     expect(status.statusCode).toBe(200);
     expect(status.json().region).toMatchObject({ code: 'XX', regionResolved: false, source: 'header_ignored_no_trust' });
-
-    const geoProbe = await app.inject({
-      method: 'GET',
-      url: '/admin/compliance/geo-block',
-      remoteAddress: '10.1.2.3',
-      headers: { authorization: auth, 'cf-ipcountry': 'DE' },
-    });
-    expect(geoProbe.statusCode).toBe(200);
-    expect(geoProbe.json().regionResolved).toBe(false);
-
-    const inFlight = await app.inject({
-      method: 'GET',
-      url: '/admin/matching/in-flight',
-      remoteAddress: '10.1.2.3',
-      headers: { authorization: auth, 'cf-ipcountry': 'DE' },
-    });
-    expect(inFlight.statusCode).toBe(200);
-    expect(seenRegions).toEqual(['XX']);
-
-    let sentRegion: unknown;
-    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
-      sentRegion = (init.headers as Record<string, unknown>)['x-intafaced-region'];
-      return new Response(JSON.stringify({ venueHalted: false }), { status: 200 });
-    });
-    const { token } = await issueAccessToken(
-      { userId: OPERATOR, sessionId: SESSION, scopes: ['admin:read'], tier: 'institutional', mfa: false },
-      tokens,
-    );
-    const principal = await verifyAccessToken(token, tokens);
-    const call = httpMatchingOperator('http://matching.test', 1000, EDGE_SECRET);
-    await call('/operator/in-flight', 'GET', principal);
-    expect(sentRegion).toBe('XX');
   });
 
   it('with EDGE_TRUST_PROXY=10.0.0.0/8, an untrusted peer cannot claim a country while a trusted peer can', async () => {
     process.env[SANCTIONS_REGIONS_ENV] = 'AA:test-fixture-not-a-real-list';
     process.env.EDGE_TRUST_PROXY = '10.0.0.0/8';
     process.env.EDGE_GEO_COUNTRY_HEADER = 'cf-ipcountry';
-    const seenRegions: (string | undefined)[] = [];
-    const matching: MatchingOperatorCall = async (_path, _method, _principal, _body, region) => {
-      seenRegions.push(region);
-      return { status: 200, body: { venueHalted: false, restingOrders: 0, markets: [] } };
-    };
-    const app = await buildDoorApp(matching);
+    const app = await buildDoorApp();
 
     const untrustedApi = await app.inject({
       method: 'GET',
@@ -289,13 +245,6 @@ describe('geo-header peer trust across /api, /admin, and matching doors', () => 
       source: 'header_ignored_no_trust',
     });
 
-    await app.inject({
-      method: 'GET',
-      url: '/admin/matching/in-flight',
-      remoteAddress: '192.168.1.50',
-      headers: { authorization: auth, 'cf-ipcountry': 'DE' },
-    });
-
     const trustedClear = await app.inject({
       method: 'GET',
       url: '/api/trade/health',
@@ -313,12 +262,12 @@ describe('geo-header peer trust across /api, /admin, and matching doors', () => 
     expect(trustedMappedBlocked.statusCode).toBe(403);
     expect(trustedMappedBlocked.json()).toMatchObject({ code: GEO_BLOCK_HIT_CODE });
 
-    await app.inject({
+    const trustedStatus = await app.inject({
       method: 'GET',
-      url: '/admin/matching/in-flight',
+      url: '/admin/status',
       remoteAddress: '10.1.2.3',
       headers: { authorization: auth, 'cf-ipcountry': 'DE' },
     });
-    expect(seenRegions).toEqual(['XX', 'DE']);
+    expect(trustedStatus.json().region).toMatchObject({ code: 'DE', regionResolved: true });
   });
 });

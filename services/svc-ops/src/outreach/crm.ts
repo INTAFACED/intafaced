@@ -3,56 +3,21 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { OutreachAddInterestsInput } from '@intafaced/contracts';
 import {
-  crmQueueMessageInputSchema,
-  crmMessageSchema,
-  crmQueueMessageReceiptSchema,
-  crmMessageListInputSchema,
-  crmMessagePageSchema,
-} from '@intafaced/contracts/crm-notifications';
-import {
   crmWorkflowAuditSchema,
   crmAttributionSchema,
   crmSourceMappingSchema,
   crmCampaignSchema,
   crmCampaignWriteInputSchema,
   crmSourceMappingWriteInputSchema,
-  crmCampaignListInputSchema,
-  crmCampaignPageSchema,
-  crmSourceMappingListInputSchema,
-  crmSourceMappingPageSchema,
-  crmContactProvenanceInputSchema,
-  crmContactProvenanceSchema,
-  crmExportInputSchema,
-  crmExportPageSchema,
   crmMetricsInputSchema,
   crmMetricsSchema,
-  crmDuplicateListInputSchema,
-  crmDuplicatePageSchema,
-  crmMergeInputSchema,
-  crmMergeReceiptSchema,
-  crmWorkflowAuditListInputSchema,
-  crmWorkflowAuditPageSchema,
-  crmWorkflowTaskSchema,
-  crmTaskListInputSchema,
-  crmTaskPageSchema,
-  crmTaskCreateInputSchema,
-  crmTaskMutationReceiptSchema,
-  crmTaskTransitionInputSchema,
-  crmInteractionInputSchema,
-  crmInteractionSchema,
-  crmInteractionReceiptSchema,
 } from '@intafaced/contracts/crm-workflows';
-import { guestNotificationSendInputSchema } from '@intafaced/contracts/guest-notifications';
 import { outreachAddInterestsInputSchema } from '@intafaced/contracts/outreach-interests';
 import { transaction, type Queryable } from '@intafaced/db';
 import type {
   CrmActivity,
-  CrmAssignmentInput,
   CrmListInput,
-  CrmNextActionInput,
-  CrmNoteInput,
   CrmOpportunity,
-  CrmStageChangeInput,
   OutreachCaptureInput,
   OutreachContinuationInput,
   OutreachQuestionnaireInput,
@@ -60,17 +25,11 @@ import type {
 } from '@intafaced/contracts';
 import {
   crmActivitySchema,
-  crmAssignmentInputSchema,
   crmContactSchema,
-  crmDeliverySchema,
   crmListInputSchema,
-  crmNextActionInputSchema,
-  crmNoteInputSchema,
-  crmOpportunitySchema,
   crmOpportunityPageSchema,
+  crmOpportunitySchema,
   crmOrganisationSchema,
-  crmStageChangeInputSchema,
-  crmStageFitsAudience,
   crmSubmissionSchema,
   crmTaskSchema,
   outreachCaptureInputSchema,
@@ -80,14 +39,7 @@ import {
   outreachQuestionnaireInputSchema,
 } from '@intafaced/contracts/outreach-crm';
 import { nextReviewAt, OutreachError, outreachConfigSchema, type OutreachConfig } from './config.js';
-import {
-  OutreachPrivacy,
-  privacyReadLock,
-  withPrivacySnapshot,
-  assertContactWritable,
-  assertSubmissionWritable,
-  assertRequestNotErased,
-} from './privacy.js';
+import { OutreachPrivacy, privacyReadLock, withPrivacySnapshot, assertSubmissionWritable, assertRequestNotErased } from './privacy.js';
 import type { ArchivePublisher } from './archive-publication.js';
 import { createOutreachNotificationClient, type OutreachNotificationPort } from './notification-client.js';
 
@@ -136,11 +88,9 @@ function normalizeIds<
   return input;
 }
 const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const uuidSchema = z.string().guid();
+const cursorSchema = z.object({ at: z.string().datetime({ offset: true }), id: uuidSchema }).strict();
 type SubmissionRow = { id: string; contact_id: string; capability_hash: string; expires_at: Date; revision: number; record: unknown };
-
-const inlineSchema1 = z
-  .object({ sourceHint: z.string().nullable(), campaign: z.unknown().nullable(), recipientLinkage: z.literal('unknown') })
-  .passthrough();
 
 export class OutreachCrm {
   readonly privacy: OutreachPrivacy;
@@ -484,142 +434,6 @@ export class OutreachCrm {
       });
     }, 'repeatable read');
   }
-  async getOpportunity(input: { opportunityId: string }) {
-    const opportunityId = uuidSchema.parse(input.opportunityId).toLowerCase();
-    return this.write(async (tx) => {
-      const rows = await tx`SELECT record FROM ops.crm_opportunities WHERE id=${opportunityId}`;
-      if (!rows[0]) return null;
-      const opportunity = crmOpportunitySchema.parse(rows[0].record);
-      const deliveryRows =
-        await tx`SELECT id,business_key,kind,status,attempts,acceptance_ref,error_code,created_at,updated_at FROM ops.crm_outbox WHERE submission_id=${opportunity.submissionId}`;
-      const deliveries = deliveryRows.map((r) =>
-        crmDeliverySchema.parse({
-          ...r,
-          created_at: new Date(r.created_at).toISOString(),
-          updated_at: new Date(r.updated_at).toISOString(),
-        }),
-      );
-      const contacts = await tx`SELECT record FROM ops.crm_contacts WHERE id=${opportunity.contactId}`;
-      const submissions = await tx`SELECT record FROM ops.crm_submissions WHERE id=${opportunity.submissionId}`;
-      const organisations = opportunity.organisationId
-        ? await tx`SELECT record FROM ops.crm_organisations WHERE id=${opportunity.organisationId}`
-        : [];
-      const activities = await tx`SELECT record FROM ops.crm_activities WHERE opportunity_id=${opportunityId} ORDER BY sequence`;
-      const tasks = await tx`SELECT record FROM ops.crm_tasks WHERE opportunity_id=${opportunityId}`;
-      return {
-        opportunity,
-        deliveries,
-        contact: crmContactSchema.parse(contacts[0]?.record),
-        submission: crmSubmissionSchema.parse(submissions[0]?.record),
-        organisation: organisations[0] ? crmOrganisationSchema.parse(organisations[0].record) : null,
-        activities: activities.map((r) => crmActivitySchema.parse(r.record)),
-        tasks: tasks.map((r) => crmTaskSchema.parse(r.record)),
-      };
-    }, 'repeatable read');
-  }
-  private async mutate<T>(
-    actorUserId: string,
-    input: { requestId: string; opportunityId: string },
-    operation: string,
-    fn: (tx: Queryable, opportunity: CrmOpportunity, config: OutreachConfig) => Promise<T>,
-  ): Promise<T> {
-    actorUserId = uuidSchema.parse(actorUserId).toLowerCase();
-    return this.write(async (tx, config) => {
-      if (!config.founders.includes(actorUserId)) throw new OutreachError('ops.crm.operator_forbidden');
-      await this.lockRequest(tx, input.requestId);
-      const current = await tx`SELECT contact_id FROM ops.crm_opportunities WHERE id=${input.opportunityId}`;
-      if (current[0]) await assertContactWritable(tx, String(current[0].contact_id));
-      const replay = await this.replay(tx, input.requestId, `operator:${actorUserId}`, operation, input);
-      if (replay !== null) return replay as T;
-      const rows = await tx`SELECT record FROM ops.crm_opportunities WHERE id=${input.opportunityId} FOR UPDATE`;
-      if (!rows[0]) throw new OutreachError('ops.crm.opportunity_not_found');
-      const opportunity = crmOpportunitySchema.parse(rows[0].record);
-      const result = await fn(tx, opportunity, config);
-      await this.remember(tx, input.requestId, `operator:${actorUserId}`, operation, input, result, opportunity.submissionId);
-      return result;
-    });
-  }
-  async assign(raw: CrmAssignmentInput, actorUserId: string) {
-    actorUserId = uuidSchema.parse(actorUserId).toLowerCase();
-    const input = normalizeIds(crmAssignmentInputSchema.parse(raw));
-    input.ownerUserId = input.ownerUserId.toLowerCase();
-    return this.mutate(actorUserId, input, 'assign', async (tx, old, config) => {
-      if (old.revision !== input.expectedRevision) throw new OutreachError('ops.crm.revision_conflict');
-      if (!config.founders.includes(input.ownerUserId)) throw new OutreachError('ops.crm.owner_not_founder');
-      const row = await this.saveOpportunity(tx, {
-        ...old,
-        ownerUserId: input.ownerUserId,
-        revision: old.revision + 1,
-        updatedAt: this.now().toISOString(),
-      });
-      await this.task(tx, row, {
-        actor: actorUserId,
-        requestId: input.requestId,
-        reason: 'Founder reassigned the opportunity',
-      });
-      await this.activity(tx, row.id, { kind: 'operator', userId: actorUserId }, 'assigned', null, input.ownerUserId);
-      return row;
-    });
-  }
-  async changeStage(raw: CrmStageChangeInput, actorUserId: string) {
-    actorUserId = uuidSchema.parse(actorUserId).toLowerCase();
-    const input = normalizeIds(crmStageChangeInputSchema.parse(raw));
-    return this.mutate(actorUserId, input, 'changeStage', async (tx, old) => {
-      if (old.revision !== input.expectedRevision) throw new OutreachError('ops.crm.revision_conflict');
-      if (!crmStageFitsAudience(old.audience, input.stage)) throw new OutreachError('ops.crm.stage_invalid_for_audience');
-      const row = await this.saveOpportunity(tx, {
-        ...old,
-        stage: input.stage,
-        closedDisposition: input.closedDisposition,
-        closingEvidenceRef: input.closingEvidenceRef,
-        nextAction: input.nextAction,
-        revision: old.revision + 1,
-        updatedAt: this.now().toISOString(),
-      });
-      await this.task(tx, row, {
-        actor: actorUserId,
-        requestId: input.requestId,
-        reason: input.reason,
-      });
-      await this.activity(tx, row.id, { kind: 'operator', userId: actorUserId }, 'stage_changed', input.reason, input.requestId);
-      await this.audit(tx, actorUserId, input.requestId, 'opportunity', row.id, 'stage_changed', input.reason, {
-        from: old.stage,
-        to: row.stage,
-        revision: row.revision,
-        indicative: row.audience === 'investor' ? row.indicativeContribution : null,
-      });
-      return row;
-    });
-  }
-  async updateNextAction(raw: CrmNextActionInput, actorUserId: string) {
-    actorUserId = uuidSchema.parse(actorUserId).toLowerCase();
-    const input = normalizeIds(crmNextActionInputSchema.parse(raw));
-    input.dueAt = new Date(input.dueAt).toISOString();
-    return this.mutate(actorUserId, input, 'updateNextAction', async (tx, old) => {
-      if (old.revision !== input.expectedRevision) throw new OutreachError('ops.crm.revision_conflict');
-      if (old.stage === 'closed') throw new OutreachError('ops.crm.opportunity_closed');
-      const dueAt = input.dueAt;
-      const row = await this.saveOpportunity(tx, {
-        ...old,
-        nextAction: { description: input.description, dueAt },
-        revision: old.revision + 1,
-        updatedAt: this.now().toISOString(),
-      });
-      await this.task(tx, row, { actor: actorUserId, requestId: input.requestId, reason: 'Founder edited the next action' });
-      await this.activity(tx, row.id, { kind: 'operator', userId: actorUserId }, 'next_action_changed', input.description, dueAt);
-      return row;
-    });
-  }
-  async addNote(raw: CrmNoteInput, actorUserId: string) {
-    actorUserId = uuidSchema.parse(actorUserId).toLowerCase();
-    const input = normalizeIds(crmNoteInputSchema.parse(raw));
-    return this.mutate(actorUserId, input, 'addNote', (tx, row) =>
-      this.activity(tx, row.id, { kind: 'operator', userId: actorUserId }, 'note', input.note, input.requestId),
-    );
-  }
-  private json(tx: Queryable, value: unknown) {
-    return tx.json(JSON.parse(JSON.stringify(value)));
-  }
   private async staffMutation<T>(
     actor: string,
     input: { requestId: string },
@@ -630,11 +444,6 @@ export class OutreachCrm {
     return this.write(async (tx, config) => {
       if (!config.founders.includes(actor)) throw new OutreachError('ops.crm.operator_forbidden');
       await this.lockRequest(tx, input.requestId);
-      if (operation === 'mergeContacts') {
-        const merge = input as { requestId: string; sourceContactId: string; targetContactId: string };
-        await assertContactWritable(tx, merge.sourceContactId);
-        await assertContactWritable(tx, merge.targetContactId);
-      }
       const replay = await this.replay(tx, input.requestId, `operator:${actor}`, operation, input);
       if (replay !== null) return replay as T;
       const result = await fn(tx, config);
@@ -666,60 +475,6 @@ export class OutreachCrm {
     await tx`INSERT INTO ops.crm_workflow_audit(id,request_id,actor_user_id,subject_type,subject_id,kind,occurred_at,record)
       VALUES (${row.id},${requestId},${row.actorUserId},${subjectType},${subjectId},${kind},${row.occurredAt},${this.json(tx, row)})`;
     return row;
-  }
-  private pageCursor(raw: string | undefined, scope: string): { at: string; id: string } | null {
-    if (!raw) return null;
-    try {
-      const value = cursorSchema
-        .extend({ scope: z.string().length(64) })
-        .strict()
-        .parse(JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')));
-      if (value.scope !== fingerprint(scope)) throw new Error('scope');
-      return { at: value.at, id: value.id.toLowerCase() };
-    } catch (cause) {
-      throw new OutreachError('ops.crm.cursor_invalid', { cause });
-    }
-  }
-  private nextCursor(at: string, id: string, scope: string) {
-    return Buffer.from(JSON.stringify({ at, id, scope: fingerprint(scope) })).toString('base64url');
-  }
-  private filterScope(input: Record<string, unknown>) {
-    const { requestId: _request, cursor: _cursor, limit: _limit, ...filters } = input;
-    return canonical(filters);
-  }
-  private attribution(raw: unknown, capturedAt: string) {
-    const value = inlineSchema1.parse(raw);
-    return crmAttributionSchema.parse({
-      ...value,
-      sourceMappingId: value.sourceMappingId ?? null,
-      sourceMappingRevision: value.sourceMappingRevision ?? null,
-      capturedAt: value.capturedAt ?? capturedAt,
-    });
-  }
-  private async captureAttribution(tx: Queryable, sourceKey: string | undefined, capturedAt: string) {
-    const rows = sourceKey
-      ? await tx`SELECT m.record AS mapping,c.record AS campaign FROM ops.crm_source_mappings m JOIN ops.crm_campaigns c ON c.id=m.campaign_id WHERE m.source_key=${sourceKey} AND m.status='active' FOR SHARE OF m,c`
-      : [];
-    const mapping = rows[0] ? crmSourceMappingSchema.parse(rows[0].mapping) : null;
-    const campaign = rows[0] ? crmCampaignSchema.parse(rows[0].campaign) : null;
-    const resolved = mapping && campaign?.status === 'active';
-    return crmAttributionSchema.parse({
-      sourceHint: sourceKey ?? null,
-      sourceMappingId: resolved ? mapping.id : null,
-      sourceMappingRevision: resolved ? mapping.revision : null,
-      campaign: resolved
-        ? {
-            id: campaign.id,
-            revision: campaign.revision,
-            name: campaign.name,
-            channel: campaign.channel,
-            documentRef: campaign.documentRef,
-            providerLinkId: campaign.providerLinkId,
-          }
-        : null,
-      recipientLinkage: 'unknown',
-      capturedAt,
-    });
   }
   async upsertCampaign(raw: z.infer<typeof crmCampaignWriteInputSchema>, actor: string) {
     const input = normalizeIds(crmCampaignWriteInputSchema.parse(raw));
@@ -775,105 +530,6 @@ export class OutreachCrm {
       return row;
     });
   }
-  async listCampaigns(raw: z.infer<typeof crmCampaignListInputSchema>) {
-    const input = crmCampaignListInputSchema.parse(raw),
-      scope = 'campaigns',
-      cursor = this.pageCursor(input.cursor, scope);
-    return this.write(async (tx) => {
-      const rows =
-        await tx`SELECT record FROM ops.crm_campaigns WHERE (${cursor?.at ?? null}::timestamptz IS NULL OR (created_at,id)<(${cursor?.at ?? null}::timestamptz,${cursor?.id ?? null}::uuid)) ORDER BY created_at DESC,id DESC LIMIT ${input.limit + 1}`;
-      const items = rows.slice(0, input.limit).map((r) => crmCampaignSchema.parse(r.record)),
-        last = items.at(-1);
-      return crmCampaignPageSchema.parse({
-        items,
-        nextCursor: rows.length > input.limit && last ? this.nextCursor(last.createdAt, last.id, scope) : null,
-      });
-    }, 'repeatable read');
-  }
-  async listSourceMappings(raw: z.infer<typeof crmSourceMappingListInputSchema>) {
-    const input = normalizeIds(crmSourceMappingListInputSchema.parse(raw)),
-      scope = 'source-mappings:' + this.filterScope(input),
-      cursor = this.pageCursor(input.cursor, scope);
-    return this.write(async (tx) => {
-      const rows =
-        await tx`SELECT record FROM ops.crm_source_mappings WHERE (${input.campaignId ?? null}::uuid IS NULL OR campaign_id=${input.campaignId ?? null}::uuid) AND (${input.status ?? null}::text IS NULL OR status=${input.status ?? null}) AND (${cursor?.at ?? null}::timestamptz IS NULL OR (created_at,id)<(${cursor?.at ?? null}::timestamptz,${cursor?.id ?? null}::uuid)) ORDER BY created_at DESC,id DESC LIMIT ${input.limit + 1}`;
-      const items = rows.slice(0, input.limit).map((r) => crmSourceMappingSchema.parse(r.record)),
-        last = items.at(-1);
-      return crmSourceMappingPageSchema.parse({
-        items,
-        nextCursor: rows.length > input.limit && last ? this.nextCursor(last.createdAt, last.id, scope) : null,
-      });
-    }, 'repeatable read');
-  }
-  async getContactProvenance(raw: z.infer<typeof crmContactProvenanceInputSchema>) {
-    const input = normalizeIds(crmContactProvenanceInputSchema.parse(raw));
-    return this.write(async (tx) => {
-      const original = await tx`SELECT record,revision FROM ops.crm_contacts WHERE id=${input.contactId}`;
-      if (!original[0]) return null;
-      const aliases = await tx`SELECT canonical_contact_id FROM ops.crm_contact_aliases WHERE contact_id=${input.contactId}`;
-      const canonicalId = aliases[0] ? String(aliases[0].canonical_contact_id) : input.contactId;
-      const canonicalRows = await tx`SELECT record,revision FROM ops.crm_contacts WHERE id=${canonicalId}`;
-      const sourceFilter = tx`SELECT attribution,record->>'capturedAt' AS captured_at,id FROM ops.crm_submissions WHERE (contact_id=${canonicalId} OR contact_id IN (SELECT contact_id FROM ops.crm_contact_aliases WHERE canonical_contact_id=${canonicalId})) AND attribution->'campaign' IS NOT NULL AND attribution->'campaign'<>'null'::jsonb`;
-      const firstRows = await tx`SELECT * FROM (${sourceFilter}) s ORDER BY captured_at::timestamptz,id LIMIT 1`;
-      const lastRows = await tx`SELECT * FROM (${sourceFilter}) s ORDER BY captured_at::timestamptz DESC,id DESC LIMIT 1`;
-      const first = firstRows[0],
-        last = lastRows[0];
-      return crmContactProvenanceSchema.parse({
-        originalContact: crmContactSchema.parse(original[0].record),
-        canonicalContact: crmContactSchema.parse(canonicalRows[0]?.record),
-        originalRevision: original[0].revision,
-        canonicalRevision: canonicalRows[0]?.revision,
-        firstKnownSource: first ? this.attribution(first.attribution, String(first.captured_at)) : null,
-        latestKnownSource: last ? this.attribution(last.attribution, String(last.captured_at)) : null,
-      });
-    }, 'repeatable read');
-  }
-  async exportSubmissions(raw: z.infer<typeof crmExportInputSchema>, actor: string) {
-    const input = normalizeIds(crmExportInputSchema.parse(raw)),
-      scope = 'export:' + this.filterScope(input),
-      cursor = this.pageCursor(input.cursor, scope);
-    return this.staffMutation(actor, input, 'exportSubmissions', async (tx) => {
-      const rows =
-        await tx`SELECT s.record,s.original_contact AS initial_contact,s.first_completed_at,s.attribution,c.record AS original_contact,k.record AS canonical_contact FROM ops.crm_submissions s JOIN ops.crm_contacts c ON c.id=s.contact_id LEFT JOIN ops.crm_contact_aliases a ON a.contact_id=c.id JOIN ops.crm_contacts k ON k.id=COALESCE(a.canonical_contact_id,c.id)
-        WHERE (${input.campaignId ?? null}::uuid IS NULL OR (s.attribution->'campaign'->>'id')::uuid=${input.campaignId ?? null}::uuid)
-        AND (${input.sourceKey ?? null}::text IS NULL OR s.attribution->>'sourceHint'=${input.sourceKey ?? null})
-        AND (${input.capturedFrom ?? null}::timestamptz IS NULL OR (s.record->>'capturedAt')::timestamptz>=${input.capturedFrom ?? null}::timestamptz)
-        AND (${input.capturedBefore ?? null}::timestamptz IS NULL OR (s.record->>'capturedAt')::timestamptz<${input.capturedBefore ?? null}::timestamptz)
-        AND EXISTS(SELECT 1 FROM ops.crm_opportunities o WHERE o.submission_id=s.id AND (${input.audience ?? null}::text IS NULL OR o.audience=${input.audience ?? null}) AND (${input.stage ?? null}::text IS NULL OR o.stage=${input.stage ?? null}) AND (${input.ownerUserId ?? null}::uuid IS NULL OR o.owner_user_id=${input.ownerUserId ?? null}::uuid))
-        AND (${cursor?.at ?? null}::timestamptz IS NULL OR ((s.record->>'capturedAt')::timestamptz,s.id)<(${cursor?.at ?? null}::timestamptz,${cursor?.id ?? null}::uuid)) ORDER BY (s.record->>'capturedAt')::timestamptz DESC,s.id DESC LIMIT ${input.limit + 1}`;
-      const items = rows.slice(0, input.limit).map((r) => {
-          const submission = crmSubmissionSchema.parse(r.record);
-          return {
-            submission,
-            initialContact: r.initial_contact,
-            firstCompletedAt: r.first_completed_at ? new Date(r.first_completed_at).toISOString() : null,
-            originalContact: crmContactSchema.parse(r.original_contact),
-            canonicalContact: crmContactSchema.parse(r.canonical_contact),
-            attribution: this.attribution(r.attribution, submission.capturedAt),
-          };
-        }),
-        last = items.at(-1);
-      const page = crmExportPageSchema.parse({
-        exportId: randomUUID(),
-        generatedAt: this.now().toISOString(),
-        items,
-        nextCursor:
-          rows.length > input.limit && last ? this.nextCursor(last.submission.capturedAt, last.submission.submissionId, scope) : null,
-      });
-      await this.audit(
-        tx,
-        actor,
-        input.requestId,
-        'export',
-        page.exportId,
-        'export_generated',
-        'Founder requested a bounded original-submission export',
-        { filters: JSON.parse(this.filterScope(input)), rowCount: items.length, nextPageAvailable: page.nextCursor !== null },
-      );
-      return page;
-    });
-  }
-
   async metrics(raw: z.infer<typeof crmMetricsInputSchema>) {
     const input = normalizeIds(crmMetricsInputSchema.parse(raw));
     return this.write(async (tx) => {
@@ -915,314 +571,33 @@ export class OutreachCrm {
     }, 'repeatable read');
   }
 
-  async listDuplicates(raw: z.infer<typeof crmDuplicateListInputSchema>) {
-    const input = crmDuplicateListInputSchema.parse(raw),
-      scope = 'duplicates:' + this.filterScope(input),
-      cursor = this.pageCursor(input.cursor, scope);
-    return this.write(async (tx) => {
-      const rows = await tx`SELECT c.record,c.revision,
-        (SELECT count(*)::int FROM ops.crm_contacts d LEFT JOIN ops.crm_contact_aliases ad ON ad.contact_id=d.id WHERE ad.contact_id IS NULL AND lower(d.record->>'email')=lower(c.record->>'email')) AS matches
-        FROM ops.crm_contacts c LEFT JOIN ops.crm_contact_aliases a ON a.contact_id=c.id WHERE a.contact_id IS NULL
-        AND EXISTS(SELECT 1 FROM ops.crm_contacts d LEFT JOIN ops.crm_contact_aliases ad ON ad.contact_id=d.id WHERE ad.contact_id IS NULL AND d.id<>c.id AND lower(d.record->>'email')=lower(c.record->>'email'))
-        AND (${input.query ?? null}::text IS NULL OR strpos(lower(c.record->>'name'),lower(${input.query ?? ''}))>0 OR strpos(lower(c.record->>'email'),lower(${input.query ?? ''}))>0)
-        AND (${cursor?.at ?? null}::timestamptz IS NULL OR ((c.record->>'createdAt')::timestamptz,c.id)<(${cursor?.at ?? null}::timestamptz,${cursor?.id ?? null}::uuid)) ORDER BY (c.record->>'createdAt')::timestamptz DESC,c.id DESC LIMIT ${input.limit + 1}`;
-      const items = rows
-          .slice(0, input.limit)
-          .map((r) => ({ contact: crmContactSchema.parse(r.record), revision: r.revision, matchingUnmergedContactCount: r.matches })),
-        last = items.at(-1);
-      return crmDuplicatePageSchema.parse({
-        items,
-        nextCursor: rows.length > input.limit && last ? this.nextCursor(last.contact.createdAt, last.contact.id, scope) : null,
-      });
-    }, 'repeatable read');
+  private json(tx: Queryable, value: unknown) {
+    return tx.json(JSON.parse(JSON.stringify(value)));
   }
-  async mergeContacts(raw: z.infer<typeof crmMergeInputSchema>, actor: string) {
-    const input = normalizeIds(crmMergeInputSchema.parse(raw));
-    return this.staffMutation(actor, input, 'mergeContacts', async (tx) => {
-      await tx`SELECT pg_advisory_xact_lock(hashtext('ops.crm.contact-merges'))`;
-      const contacts =
-        await tx`SELECT id,revision,record FROM ops.crm_contacts WHERE id=ANY(${tx.array([input.sourceContactId, input.targetContactId].sort())}::uuid[]) ORDER BY id FOR UPDATE`;
-      const source = contacts.find((r) => r.id === input.sourceContactId),
-        target = contacts.find((r) => r.id === input.targetContactId);
-      if (!source || !target) throw new OutreachError('ops.crm.contact_not_found');
-      if (source.revision !== input.sourceExpectedRevision || target.revision !== input.targetExpectedRevision)
-        throw new OutreachError('ops.crm.revision_conflict');
-      const aliases =
-        await tx`SELECT contact_id FROM ops.crm_contact_aliases WHERE contact_id=ANY(${tx.array([input.sourceContactId, input.targetContactId])}::uuid[]) FOR UPDATE`;
-      if (aliases.some((r) => r.contact_id === input.sourceContactId)) throw new OutreachError('ops.crm.contact_already_merged');
-      if (aliases.some((r) => r.contact_id === input.targetContactId)) throw new OutreachError('ops.crm.canonical_target_required');
-      const sourceRecord = crmContactSchema.parse(source.record),
-        targetRecord = crmContactSchema.parse(target.record);
-      if (
-        sourceRecord.platformIdentity &&
-        targetRecord.platformIdentity &&
-        sourceRecord.platformIdentity.userId !== targetRecord.platformIdentity.userId
-      )
-        throw new OutreachError('ops.crm.identity_link_conflict');
-      const opportunities =
-        await tx`SELECT record FROM ops.crm_opportunities WHERE contact_id=${input.sourceContactId} ORDER BY id LIMIT 201 FOR UPDATE`;
-      if (opportunities.length > 200) throw new OutreachError('ops.crm.merge_too_large');
-      const at = this.now().toISOString();
-      await tx`UPDATE ops.crm_contact_aliases SET canonical_contact_id=${input.targetContactId},updated_at=${at} WHERE canonical_contact_id=${input.sourceContactId}`;
-      await tx`INSERT INTO ops.crm_contact_aliases(contact_id,canonical_contact_id,created_at,updated_at) VALUES (${input.sourceContactId},${input.targetContactId},${at},${at})`;
-      await tx`UPDATE ops.crm_contacts SET revision=revision+1 WHERE id=ANY(${tx.array([input.sourceContactId, input.targetContactId])}::uuid[])`;
-      for (const result of opportunities) {
-        const old = crmOpportunitySchema.parse(result.record);
-        await this.saveOpportunity(tx, { ...old, contactId: input.targetContactId, revision: old.revision + 1, updatedAt: at });
-        await this.activity(tx, old.id, { kind: 'operator', userId: actor.toLowerCase() }, 'note', input.reason, input.requestId);
-      }
-      const receipt = crmMergeReceiptSchema.parse({
-        mergeId: randomUUID(),
-        sourceContactId: input.sourceContactId,
-        targetContactId: input.targetContactId,
-        sourceRevision: source.revision + 1,
-        targetRevision: target.revision + 1,
-        movedOpportunityCount: opportunities.length,
-        mergedAt: at,
-      });
-      await tx`INSERT INTO ops.crm_contact_merges(id,source_contact_id,target_contact_id,request_id,actor_user_id,merged_at,record) VALUES (${receipt.mergeId},${receipt.sourceContactId},${receipt.targetContactId},${input.requestId},${actor.toLowerCase()},${at},${this.json(tx, receipt)})`;
-      const facts = {
-        sourceContactId: receipt.sourceContactId,
-        targetContactId: receipt.targetContactId,
-        movedOpportunityCount: receipt.movedOpportunityCount,
-        mergeId: receipt.mergeId,
-      };
-      await this.audit(tx, actor, input.requestId, 'contact', input.sourceContactId, 'contacts_merged', input.reason, facts);
-      await this.audit(tx, actor, input.requestId, 'contact', input.targetContactId, 'contacts_merged', input.reason, facts);
-      return receipt;
+  private async captureAttribution(tx: Queryable, sourceKey: string | undefined, capturedAt: string) {
+    const rows = sourceKey
+      ? await tx`SELECT m.record AS mapping,c.record AS campaign FROM ops.crm_source_mappings m JOIN ops.crm_campaigns c ON c.id=m.campaign_id WHERE m.source_key=${sourceKey} AND m.status='active' FOR SHARE OF m,c`
+      : [];
+    const mapping = rows[0] ? crmSourceMappingSchema.parse(rows[0].mapping) : null;
+    const campaign = rows[0] ? crmCampaignSchema.parse(rows[0].campaign) : null;
+    const resolved = mapping && campaign?.status === 'active';
+    return crmAttributionSchema.parse({
+      sourceHint: sourceKey ?? null,
+      sourceMappingId: resolved ? mapping.id : null,
+      sourceMappingRevision: resolved ? mapping.revision : null,
+      campaign: resolved
+        ? {
+            id: campaign.id,
+            revision: campaign.revision,
+            name: campaign.name,
+            channel: campaign.channel,
+            documentRef: campaign.documentRef,
+            providerLinkId: campaign.providerLinkId,
+          }
+        : null,
+      recipientLinkage: 'unknown',
+      capturedAt,
     });
-  }
-  async listWorkflowAudit(raw: z.infer<typeof crmWorkflowAuditListInputSchema>) {
-    const input = normalizeIds(crmWorkflowAuditListInputSchema.parse(raw)),
-      scope = 'workflow-audit:' + this.filterScope(input),
-      cursor = this.pageCursor(input.cursor, scope);
-    return this.write(async (tx) => {
-      const rows =
-        await tx`SELECT record FROM ops.crm_workflow_audit WHERE subject_type=${input.subjectType} AND subject_id=${input.subjectId} AND (${cursor?.at ?? null}::timestamptz IS NULL OR (occurred_at,id)<(${cursor?.at ?? null}::timestamptz,${cursor?.id ?? null}::uuid)) ORDER BY occurred_at DESC,id DESC LIMIT ${input.limit + 1}`;
-      const items = rows.slice(0, input.limit).map((r) => crmWorkflowAuditSchema.parse(r.record)),
-        last = items.at(-1);
-      return crmWorkflowAuditPageSchema.parse({
-        items,
-        nextCursor: rows.length > input.limit && last ? this.nextCursor(last.occurredAt, last.id, scope) : null,
-      });
-    }, 'repeatable read');
-  }
-
-  private taskView(row: Record<string, unknown>) {
-    return crmWorkflowTaskSchema.parse({
-      task: crmTaskSchema.parse(row.record),
-      revision: row.revision,
-      kind: row.kind,
-      createdAt: row.created_at === null ? null : new Date(String(row.created_at)).toISOString(),
-    });
-  }
-  private async reviewedInvestor(tx: Queryable, opportunity: CrmOpportunity) {
-    if (opportunity.audience !== 'investor') return;
-    const rows = await tx`SELECT record FROM ops.crm_submissions WHERE id=${opportunity.submissionId}`;
-    const submission = crmSubmissionSchema.parse(rows[0]?.record);
-    if (
-      !['qualified', 'diligence', 'terms'].includes(opportunity.stage) ||
-      !submission.questionnaires.some((q) => q.audience === 'investor')
-    )
-      throw new OutreachError('ops.crm.investor_review_required');
-  }
-  async listTasks(raw: z.infer<typeof crmTaskListInputSchema>) {
-    const input = normalizeIds(crmTaskListInputSchema.parse(raw)),
-      scope = 'tasks:' + this.filterScope(input),
-      cursor = this.pageCursor(input.cursor, scope);
-    return this.write(async (tx) => {
-      const rows =
-        await tx`SELECT * FROM ops.crm_tasks WHERE (${input.ownerUserId ?? null}::uuid IS NULL OR owner_user_id=${input.ownerUserId ?? null}::uuid) AND (${input.opportunityId ?? null}::uuid IS NULL OR opportunity_id=${input.opportunityId ?? null}::uuid) AND (${input.status ?? null}::text IS NULL OR status=${input.status ?? null}) AND (${input.dueBefore ?? null}::timestamptz IS NULL OR due_at<${input.dueBefore ?? null}::timestamptz)
-        AND (${cursor?.at ?? null}::timestamptz IS NULL OR (due_at,id)>(${cursor?.at ?? null}::timestamptz,${cursor?.id ?? null}::uuid)) ORDER BY due_at,id LIMIT ${input.limit + 1}`;
-      const items = rows.slice(0, input.limit).map((r) => this.taskView(r)),
-        last = items.at(-1);
-      return crmTaskPageSchema.parse({
-        items,
-        nextCursor: rows.length > input.limit && last ? this.nextCursor(last.task.dueAt, last.task.id, scope) : null,
-      });
-    }, 'repeatable read');
-  }
-  async createTask(raw: z.infer<typeof crmTaskCreateInputSchema>, actor: string) {
-    const input = normalizeIds(crmTaskCreateInputSchema.parse(raw));
-    return this.mutate(actor, input, 'createTask', async (tx, old, config) => {
-      if (old.revision !== input.expectedRevision) throw new OutreachError('ops.crm.revision_conflict');
-      if (old.stage === 'closed') throw new OutreachError('ops.crm.opportunity_closed');
-      if (!config.founders.includes(input.ownerUserId)) throw new OutreachError('ops.crm.owner_not_founder');
-      if (input.kind === 'call_invitation') await this.reviewedInvestor(tx, old);
-      const at = this.now().toISOString(),
-        task = crmTaskSchema.parse({
-          id: randomUUID(),
-          opportunityId: old.id,
-          ownerUserId: input.ownerUserId,
-          description: input.description,
-          dueAt: input.dueAt,
-          status: 'pending',
-          updatedAt: at,
-        });
-      await tx`INSERT INTO ops.crm_tasks(id,opportunity_id,record,revision,kind,created_at,due_at,owner_user_id,status) VALUES (${task.id},${old.id},${tx.json(task)},1,${input.kind},${at},${task.dueAt},${task.ownerUserId},'pending')`;
-      const opportunity = await this.saveOpportunity(tx, { ...old, revision: old.revision + 1, updatedAt: at });
-      const view = crmWorkflowTaskSchema.parse({ task, revision: 1, kind: input.kind, createdAt: at });
-      await this.audit(tx, actor, input.requestId, 'task', task.id, 'task_created', input.reason, { task: view, opportunityId: old.id });
-      return crmTaskMutationReceiptSchema.parse({ task: view, opportunity });
-    });
-  }
-  async transitionTask(raw: z.infer<typeof crmTaskTransitionInputSchema>, actor: string) {
-    const input = normalizeIds(crmTaskTransitionInputSchema.parse(raw));
-    return this.mutate(actor, input, 'transitionTask', async (tx, old) => {
-      if (old.revision !== input.expectedRevision) throw new OutreachError('ops.crm.revision_conflict');
-      const tasks = await tx`SELECT * FROM ops.crm_tasks WHERE id=${input.taskId} AND opportunity_id=${old.id} FOR UPDATE`;
-      if (!tasks[0]) throw new OutreachError('ops.crm.task_not_found');
-      const previous = this.taskView(tasks[0]);
-      if (previous.revision !== input.expectedTaskRevision) throw new OutreachError('ops.crm.revision_conflict');
-      if (previous.task.status !== 'pending') throw new OutreachError('ops.crm.task_not_pending');
-      if (previous.kind === 'next_action' && old.stage !== 'closed' && !input.replacementNextAction)
-        throw new OutreachError('ops.crm.next_action_required');
-      if (previous.kind !== 'next_action' && input.replacementNextAction) throw new OutreachError('ops.crm.replacement_not_primary');
-      const at = this.now().toISOString(),
-        task = crmTaskSchema.parse({ ...previous.task, status: input.status, updatedAt: at }),
-        revision = previous.revision + 1;
-      await tx`UPDATE ops.crm_tasks SET record=${tx.json(task)},status=${task.status},revision=${revision} WHERE id=${task.id}`;
-      const opportunity = await this.saveOpportunity(tx, {
-        ...old,
-        ...(previous.kind === 'next_action' && input.replacementNextAction ? { nextAction: input.replacementNextAction } : {}),
-        revision: old.revision + 1,
-        updatedAt: at,
-      });
-      if (previous.kind === 'next_action') await this.task(tx, opportunity, { actor, requestId: input.requestId, reason: input.reason });
-      const view = crmWorkflowTaskSchema.parse({ ...previous, task, revision });
-      await this.audit(tx, actor, input.requestId, 'task', task.id, 'task_transitioned', input.reason, {
-        from: previous.task.status,
-        to: task.status,
-        revision,
-        opportunityId: old.id,
-      });
-      return crmTaskMutationReceiptSchema.parse({ task: view, opportunity });
-    });
-  }
-  async recordInteraction(raw: z.infer<typeof crmInteractionInputSchema>, actor: string) {
-    const input = normalizeIds(crmInteractionInputSchema.parse(raw));
-    return this.mutate(actor, input, 'recordInteraction', async (tx, old) => {
-      if (old.revision !== input.expectedRevision) throw new OutreachError('ops.crm.revision_conflict');
-      if (old.stage === 'closed') throw new OutreachError('ops.crm.opportunity_closed');
-      if (input.kind === 'call_invited' || input.kind === 'call_booked') await this.reviewedInvestor(tx, old);
-      if (Date.parse(input.occurredAt) > this.now().getTime()) throw new OutreachError('ops.crm.interaction_in_future');
-      if (input.kind === 'call_booked' && Date.parse(input.scheduledAt) < Date.parse(input.occurredAt))
-        throw new OutreachError('ops.crm.call_schedule_invalid');
-      const existing =
-        await tx`SELECT id FROM ops.crm_interactions WHERE opportunity_id=${old.id} AND kind=${input.kind} AND record->>'evidenceRef'=${input.evidenceRef}`;
-      if (existing[0]) throw new OutreachError('ops.crm.interaction_already_recorded');
-      const at = this.now().toISOString(),
-        interaction = crmInteractionSchema.parse({
-          id: randomUUID(),
-          opportunityId: old.id,
-          kind: input.kind,
-          actorUserId: actor.toLowerCase(),
-          status: 'manually_recorded',
-          evidenceRef: input.evidenceRef,
-          occurredAt: input.occurredAt,
-          recordedAt: at,
-          scheduledAt: input.kind === 'call_booked' ? input.scheduledAt : null,
-        });
-      await tx`INSERT INTO ops.crm_interactions(id,opportunity_id,actor_user_id,kind,occurred_at,record) VALUES (${interaction.id},${old.id},${interaction.actorUserId},${interaction.kind},${interaction.occurredAt},${this.json(tx, interaction)})`;
-      const opportunity = await this.saveOpportunity(tx, {
-        ...old,
-        nextAction: input.kind === 'call_booked' ? { description: 'Attend the recorded call', dueAt: input.scheduledAt } : input.nextAction,
-        revision: old.revision + 1,
-        updatedAt: at,
-      });
-      await this.task(tx, opportunity, { actor, requestId: input.requestId, reason: input.reason });
-      const activity = await this.activity(
-        tx,
-        old.id,
-        { kind: 'operator', userId: actor.toLowerCase() },
-        input.kind === 'follow_up' ? 'note' : input.kind,
-        input.reason,
-        input.evidenceRef,
-      );
-      await this.audit(tx, actor, input.requestId, 'opportunity', old.id, 'interaction_recorded', input.reason, {
-        interaction,
-        revision: opportunity.revision,
-      });
-      return crmInteractionReceiptSchema.parse({ interaction, activity, opportunity });
-    });
-  }
-  async queueMessage(raw: z.infer<typeof crmQueueMessageInputSchema>, actor: string) {
-    const input = normalizeIds(crmQueueMessageInputSchema.parse(raw));
-    return this.mutate(actor, input, 'queueMessage', async (tx, old) => {
-      if (old.revision !== input.expectedRevision) throw new OutreachError('ops.crm.revision_conflict');
-      if (old.stage === 'closed') throw new OutreachError('ops.crm.opportunity_closed');
-      if (input.kind === 'call_invitation') await this.reviewedInvestor(tx, old);
-      const rows = await tx`SELECT record FROM ops.crm_submissions WHERE id=${old.submissionId}`;
-      const original = crmSubmissionSchema.parse(rows[0]?.record),
-        id = randomUUID();
-      const activity = await this.activity(
-        tx,
-        old.id,
-        { kind: 'operator', userId: actor.toLowerCase() },
-        'email_status',
-        `Message queued: ${input.kind}`,
-        id,
-      );
-      const wire = guestNotificationSendInputSchema.parse({
-        businessKey: `staff_message:${id}`,
-        contactId: original.contactId,
-        submissionId: original.submissionId,
-        recipientEmail: original.contact.email,
-        message: { kind: input.kind, activityId: activity.id, staffText: input.staffText },
-      });
-      const at = this.now().toISOString();
-      await tx`INSERT INTO ops.crm_outbox(id,business_key,submission_id,kind,status,payload,created_at,updated_at,
-        error_code,dispatch_payload,opportunity_id,actor_user_id)
-        VALUES (${id},${wire.businessKey},${original.submissionId},${input.kind},'unconfigured',${tx.json({ activityId: activity.id })},
-        ${at},${at},'ops.crm.notification_unconfigured',${tx.json(wire)},${old.id},${actor.toLowerCase()})`;
-      const opportunity = await this.saveOpportunity(tx, { ...old, revision: old.revision + 1, updatedAt: at });
-      const message = crmMessageSchema.parse({
-        id,
-        opportunityId: old.id,
-        submissionId: original.submissionId,
-        kind: input.kind,
-        staffText: input.staffText,
-        actorUserId: actor.toLowerCase(),
-        status: 'unconfigured',
-        createdAt: at,
-        notification: null,
-      });
-      await this.audit(tx, actor, input.requestId, 'opportunity', old.id, 'message_queued', input.reason, {
-        messageId: id,
-        kind: input.kind,
-        activityId: activity.id,
-        recipientSource: 'original_submission',
-      });
-      return crmQueueMessageReceiptSchema.parse({ opportunity, activity, message });
-    });
-  }
-  async listMessages(raw: z.infer<typeof crmMessageListInputSchema>) {
-    const input = normalizeIds(crmMessageListInputSchema.parse(raw));
-    const scope = `messages:${input.opportunityId}`,
-      cursor = this.pageCursor(input.cursor, scope);
-    return this.write(async (tx) => {
-      const rows = await tx`SELECT * FROM ops.crm_outbox WHERE opportunity_id=${input.opportunityId}
-        AND (${cursor?.at ?? null}::timestamptz IS NULL OR (created_at,id)<(${cursor?.at ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
-        ORDER BY created_at DESC,id DESC LIMIT ${input.limit + 1}`;
-      const items = rows.slice(0, input.limit).map((row) =>
-        crmMessageSchema.parse({
-          id: row.id,
-          opportunityId: row.opportunity_id,
-          submissionId: row.submission_id,
-          kind: row.kind,
-          staffText: staffTextOf(row.dispatch_payload),
-          actorUserId: row.actor_user_id,
-          status: row.status,
-          createdAt: new Date(row.created_at).toISOString(),
-          notification: row.notification_receipt,
-        }),
-      );
-      const last = items.at(-1);
-      return crmMessagePageSchema.parse({
-        items,
-        nextCursor: rows.length > input.limit && last ? this.nextCursor(last.createdAt, last.id, scope) : null,
-      });
-    }, 'repeatable read');
   }
 
   private async saveOpportunity(tx: Queryable, raw: unknown): Promise<CrmOpportunity> {
@@ -1291,12 +666,6 @@ export class OutreachCrm {
     return activity;
   }
 }
-const uuidSchema = z.string().guid();
-function staffTextOf(payload: unknown): string | null {
-  const message = (payload as { message?: { staffText?: unknown } } | null)?.message;
-  return typeof message?.staffText === 'string' && message.staffText.length > 0 ? message.staffText : null;
-}
-const cursorSchema = z.object({ at: z.string().datetime({ offset: true }), id: uuidSchema }).strict();
 function outreachCaptureReceipt(value: unknown) {
   return outreachCaptureReceiptSchema.parse(value);
 }
