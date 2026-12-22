@@ -74,7 +74,7 @@
   text-align: start;
   line-height: 1.375rem;
 }
-.dp-bar:has(> .dp-state[data-line]) > :first-child {
+.dp-bar > :first-child {
   margin-inline-end: auto;
 }
 .dp > .vr-missing {
