@@ -3,21 +3,20 @@ import { IDENTITY_WEBAUTHN_LIST } from '@intafaced/contracts/identity-webauthn-p
 import { callAs } from '../../../shared/api';
 import { useResource, type Resource } from '../../../shared/resource';
 import { useSession } from '../../session';
-import { readApiKeyRecords } from '../api-key-records-api';
-import { byFamily } from '../devices-api';
+import { byFamily, type Device } from '../devices-api';
+import { liveKeysOf, readDeveloperKeys } from '../developer-keys-api';
 import { passkeysIn } from '../security-guards';
 import { useVerificationLevel } from '../screen/hub';
 
 const PASSKEY_WINDOW = 20;
 const SESSION_WINDOW = 100;
-const KEY_WINDOW = 50;
 
 type Count = { count: number; more: boolean } | null;
 
 export type AccountFacts = {
   level: ReturnType<typeof useVerificationLevel>;
   passkeys: { resource: Resource<unknown>; reload: () => void; count: number | null };
-  sessions: { resource: Resource<unknown>; reload: () => void; devices: Count; signIns: number | null };
+  sessions: { resource: Resource<unknown>; reload: () => void; devices: Count; signIns: number | null; list: Device[] | null };
   keys: { resource: Resource<unknown>; reload: () => void; live: number | null; made: number | null };
 };
 
@@ -38,11 +37,13 @@ export function useAccountFacts(level: ReturnType<typeof useVerificationLevel>):
     `account-hub-sessions:${userId}`,
   );
   const keys = useResource(
-    (signal) => (userId ? readApiKeyRecords(api, KEY_WINDOW, signal) : Promise.resolve({ ok: true as const, data: [] })),
+    (signal) =>
+      userId ? readDeveloperKeys(api, signal) : Promise.resolve({ ok: true as const, data: { keys: [], cap: { limit: null, live: 0 } } }),
     `account-hub-keys:${userId}`,
   );
   const seats = sessions.resource.status === 'ready' && sessions.resource.data ? sessions.resource.data : null;
-  const families = seats ? byFamily(seats.sessions).length : null;
+  const list = seats ? byFamily(seats.sessions) : null;
+  const families = list ? list.length : null;
   return {
     level,
     passkeys: { ...passkeys, count: passkeys.resource.status === 'ready' ? passkeys.resource.data.length : null },
@@ -50,11 +51,12 @@ export function useAccountFacts(level: ReturnType<typeof useVerificationLevel>):
       ...sessions,
       devices: families === null ? null : { count: families, more: Boolean(seats?.nextCursor) },
       signIns: seats ? seats.sessions.length : null,
+      list,
     },
     keys: {
       ...keys,
-      live: keys.resource.status === 'ready' ? keys.resource.data.filter((key) => !key.revoked).length : null,
-      made: keys.resource.status === 'ready' ? keys.resource.data.length : null,
+      live: keys.resource.status === 'ready' ? liveKeysOf(keys.resource.data.keys, Date.now()).length : null,
+      made: keys.resource.status === 'ready' ? keys.resource.data.keys.length : null,
     },
   };
 }

@@ -111,13 +111,33 @@ export function RulesCloses({ fills, since, cap }: { fills: readonly VenueFill[]
   const closes = (fills ?? [])
     .filter((f) => f.realisedPnl !== null && f.filledAt >= since)
     .sort((a, b) => a.filledAt.localeCompare(b.filledAt));
+  const today = (fills ?? []).filter((f) => f.filledAt >= since);
+  const fees = today.reduce<bigint | null>((sum, f) => {
+    const venue = dec(f.venueFee);
+    const builder = dec(f.builderFee);
+    return sum === null || venue === null || builder === null ? null : add(add(sum, venue), builder);
+  }, ZERO);
+  const feeAsset = today.every((f) => f.feeAsset === today[0]?.feeAsset) ? (today[0]?.feeAsset ?? '') : null;
   let running = ZERO;
   const rows = closes.map((f) => {
     running = add(running, dec(f.realisedPnl) ?? ZERO);
     return { fill: f, day: str(running) };
   });
   return (
-    <Pane title={t('closes')} sub={t('closesSub')} level={2} flush>
+    <Pane
+      title={t('closes')}
+      sub={t('closesSub')}
+      level={2}
+      flush
+      foot={
+        fills === null || today.length === 0 ? undefined : (
+          <p className="rec-lead" data-testid="rules-fees-today">
+            {t('feesToday', { count: today.length })}{' '}
+            {fees === null || feeAsset === null ? <Unknown /> : <Amount value={str(fees)} asset={feeAsset} />}
+          </p>
+        )
+      }
+    >
       {fills === null ? (
         <PaneEmpty>{t('unread')}</PaneEmpty>
       ) : rows.length === 0 ? (

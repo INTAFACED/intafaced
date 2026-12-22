@@ -38,6 +38,7 @@ export function VerificationGuided({
   sheet,
   onSheet,
   selfie,
+  forLevel,
 }: {
   tier: Tier;
   disabled: boolean;
@@ -45,6 +46,7 @@ export function VerificationGuided({
   sheet: boolean;
   onSheet: (open: boolean) => void;
   selfie?: ReactNode;
+  forLevel?: string;
 }) {
   const { api, userId } = useSession();
   const { t, Copy } = copy.useCopy();
@@ -237,13 +239,18 @@ export function VerificationGuided({
   const ready = resource.status === 'ready' ? resource.data : null;
   const draft = ready?.draft ?? null;
   const reached = draft ? (draft.recordId ? KYC_PROFILE_STEPS.length + 1 : draft.step) : 0;
+  const ahead = forLevel !== undefined && !draft;
   return (
     <Panel
       surface="ledger"
       title={t('title')}
       headingId="verification-guided-title"
       count={
-        draft && !draft.recordId ? page.t('stepsDone', { done: String(reached - 1), all: String(KYC_PROFILE_STEPS.length) }) : undefined
+        ahead
+          ? page.t('guidedFor', { level: forLevel })
+          : draft && !draft.recordId
+            ? page.t('stepsDone', { done: String(reached - 1), all: String(KYC_PROFILE_STEPS.length) })
+            : undefined
       }
     >
       {resource.status === 'loading' ? (
@@ -256,11 +263,13 @@ export function VerificationGuided({
                 lead={<Mark done={i + 1 < reached} n={i + 1 < reached ? undefined : i + 1} />}
                 name={`${i + 1}. ${t(step)}`}
                 sub={
-                  i + 1 < reached
-                    ? page.t(draft?.recordId && step === 'review' ? 'stepSent' : 'stepSaved')
-                    : i + 1 === reached
-                      ? page.t('stepNext')
-                      : page.t('stepNotStarted')
+                  ahead
+                    ? undefined
+                    : i + 1 < reached
+                      ? page.t(draft?.recordId && step === 'review' ? 'stepSent' : 'stepSaved')
+                      : i + 1 === reached
+                        ? page.t('stepNext')
+                        : page.t('stepNotStarted')
                 }
                 trailing={i + 1 < reached ? <StatusWord tone="done">{page.t('stepDone')}</StatusWord> : undefined}
               />

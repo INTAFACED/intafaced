@@ -638,6 +638,16 @@
   .acc-table tbody tr:last-child :is(th, td) {
     border-block-end: 0;
   }
+  .acc-choices :is(th, td) {
+    text-align: start;
+  }
+  .acc-choices tbody td {
+    color: var(--app-text-2);
+  }
+  .acc-choices tbody td:nth-child(2),
+  .acc-choices tbody tr[data-changed] td:last-child {
+    color: var(--app-text-1);
+  }
   .acc-matrix :is(th, td) {
     text-align: start;
     vertical-align: middle;

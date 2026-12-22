@@ -880,6 +880,17 @@
     padding-block-start: var(--app-sp-3);
     border-block-start: var(--app-hairline) solid var(--app-line);
   }
+  .rec-spending > .ws-pane {
+    padding-block-start: 0;
+  }
+  .rec-value-line {
+    block-size: calc(var(--app-row-1) * 2);
+    margin-block-end: var(--app-sp-2);
+  }
+  .rec-value-line .app-spark {
+    inline-size: 100%;
+    block-size: 100%;
+  }
   .rec-spending .lt-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

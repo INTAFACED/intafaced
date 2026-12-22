@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   ChooseField,
   Col,
@@ -494,7 +494,8 @@ export function Verification() {
           : nextLevel
             ? page.t('heldLine', { level: t(nextLevel) })
             : page.t('topLine');
-  const bank = (
+  const heldNext = Boolean(ready && !pending && !rejected && ready.tier !== 'none' && nextLevel);
+  const bankPanel = (line: ReactNode) => (
     <Panel surface="ledger" title={trading.t('bankTitle')} headingId="verification-bank-title" testId="verification__bank">
       <div data-testid="verification__list" aria-label={t('records')}>
         {resource.status === 'loading' ? (
@@ -523,7 +524,7 @@ export function Verification() {
                 {levelState}
               </div>
             </div>
-            <PLine>{bankLine}</PLine>
+            <PLine>{line}</PLine>
           </div>
         )}
       </div>
@@ -538,6 +539,7 @@ export function Verification() {
       )}
     </Panel>
   );
+  const bank = bankPanel(bankLine);
   const tradingRow = (
     <li data-testid="verification__trading-row" data-state={tradingRead.status === 'ready' ? tradingRead.data.state : tradingRead.status}>
       <Row
@@ -771,6 +773,7 @@ export function Verification() {
       sheet={guidedSheet}
       onSheet={setGuidedSheet}
       selfie={selfieRow}
+      forLevel={product === 'desktop' && heldLevel !== 'none' && offeredTiers.length > 0 ? t(chosenTier) : undefined}
     />
   );
   const sheetsShown = (
@@ -848,7 +851,7 @@ export function Verification() {
             title={t('title')}
             words={page.t('line')}
             aside={page.t('aside')}
-            bank={bank}
+            bank={(line) => (heldNext && line ? bankPanel(line) : bank)}
             capabilities={capabilities}
             documents={documents}
             guided={guided}

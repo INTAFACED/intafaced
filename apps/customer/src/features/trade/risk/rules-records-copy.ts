@@ -30,6 +30,7 @@ export const rulesRecordsCopy = defineCopy('trade.risk.records', {
   buy: 'Buy',
   sell: 'Sell',
   noCloses: 'No position closed today.',
+  feesToday: { one: 'Fees on {count} fill today, counted in the loss:', other: 'Fees on {count} fills today, counted in the loss:' },
   how: 'How these rules work',
   howExit: 'Closing, reducing and cancelling are never stopped.',
   howTighten: 'Tightening a rule applies at once.',

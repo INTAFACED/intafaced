@@ -16,7 +16,7 @@ import {
   SwitchRow,
   useAppProduct,
 } from '@intafaced/ui/app';
-import { ViewDesk } from './desk/ViewDesk';
+import { ViewDesk, type Choice } from './desk/ViewDesk';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -298,6 +298,50 @@ export function View() {
       <Banner icon="refresh" title={copyText('view.account.sync.not.saved')} words={copyText('view.account.sync.not.saved.words')} />
     </div>
   );
+  const chartWords = { top: copyText('view.top'), bottom: copyText('view.bottom'), hidden: copyText('view.hidden') };
+  const choices: Choice[] = [
+    {
+      key: 'currency',
+      label: copyText('view.display.currency'),
+      now: preferences.displayCurrency,
+      was: DEFAULTS.displayCurrency ?? preferences.displayCurrency,
+    },
+    {
+      key: 'zone',
+      label: copyText('view.time.zone'),
+      now: zones.find((zone) => zone.value === preferences.timeZone)?.label ?? preferences.timeZone,
+      was: zones.find((zone) => zone.value === DEFAULTS.timeZone)?.label ?? preferences.timeZone,
+    },
+    {
+      key: 'language',
+      label: copyText('view.language'),
+      now: descriptor.nativeName,
+      was: uiLocaleDescriptor(DEFAULTS.language ?? preferences.language).nativeName,
+    },
+    { key: 'hide', label: copyText('view.hide.balance.values'), now: preferences.hideBalances, was: DEFAULTS.hideBalances ?? false },
+    {
+      key: 'up',
+      label: copyText('view.up.and.down.colors'),
+      now: colours.find((colour) => colour.value === preferences.upColor)?.label ?? preferences.upColor,
+      was: colours.find((colour) => colour.value === DEFAULTS.upColor)?.label ?? preferences.upColor,
+    },
+    {
+      key: 'phone',
+      label: copyText('view.chart.on.phone'),
+      now: chartWords[preferences.phoneChart],
+      was: chartWords[DEFAULTS.phoneChart ?? preferences.phoneChart],
+    },
+    {
+      key: 'sizes',
+      label: tradingCopy.t('quickSizes'),
+      now: preferences.quickSizes.length ? preferences.quickSizes.join(' · ') : copyText('view.quick.sizes.none'),
+      was: copyText('view.quick.sizes.none'),
+    },
+    { key: 'orders', label: copyText('view.show.working.orders'), now: preferences.showOrders, was: DEFAULTS.showOrders ?? true },
+    { key: 'fills', label: copyText('view.show.old.fills'), now: preferences.showFills, was: DEFAULTS.showFills ?? false },
+    { key: 'send', label: copyText('view.confirm.before.send'), now: true, was: true },
+    { key: 'cancel', label: copyText('view.confirm.before.cancel'), now: preferences.confirmCancel, was: DEFAULTS.confirmCancel ?? true },
+  ];
   const quickSheet = quick && <QuickSizesSheet onClose={() => setQuick(false)} foot={<DeskSettingsLink />} />;
   if (product === 'desktop')
     return (
@@ -326,6 +370,7 @@ export function View() {
             }
             trading={tradingPanel}
             side={<SettingsWays title={copyText('view.notifications')} />}
+            choices={choices}
           />
           {quickSheet}
         </div>
