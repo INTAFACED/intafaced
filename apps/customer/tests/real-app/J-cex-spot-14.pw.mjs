@@ -252,6 +252,12 @@ test(`${J} #1 the markets list shows open, upcoming and delisting markets with l
     `Leaves the board on ${await leaves(read(mine.delisting).listing.delistsAt)}`,
   );
   await expect(action(downRow)).toBeDisabled();
+  // Catches: a refused row drawing the same Buy, in the same colour, as a live one; toBeDisabled reads only the attribute, and no type or lint sees which style wins.
+  const liveColour = await action(rowOf(mine.open)).evaluate((el) => getComputedStyle(el).color);
+  for (const row of [rowOf(mine.upcoming), downRow]) {
+    await expect(action(row), 'a refused row offers no Buy').not.toHaveText(/^(Buy|Trade)$/);
+    await expect(action(row), 'and not in the live colour').not.toHaveCSS('color', liveColour);
+  }
   await expect(rowOf(mine.cancelOnly)).toHaveCount(0);
 
   const spot = states.value.markets.filter((m) => m.kind === 'spot');
