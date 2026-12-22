@@ -8,6 +8,8 @@ export const ticketEntryCopy = defineCopy('trade.futures.venue.entry', {
   'Share keys reduce': 'Share of your position',
   'Share key': '{share}%',
   'Share all': 'Max',
+  'Size keys': 'Your sizes in {unit}',
+  'Size is default': 'Your default',
   'Size says': '{size} {base} · {value} {quote}',
   'Size says share': '{size} {base} · {value} {quote} · {share}% of available',
   'Size says position': '{size} {base} · {value} {quote} · {share}% of position',

@@ -7,6 +7,7 @@ import type { VenueUp } from '../../venue-api';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { setDefaultPoller, type Poller } from '../../../../data/poll';
 import { DEVICE_SESSION_KEY_PREFIX, forgetDeviceSessionKeys, tabKeyStore } from '../../../../shared/device-session-key';
+import { exitSignatures } from './unanswered-exits';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
 import { TestSessionProvider } from '../../../session';
@@ -18,8 +19,18 @@ const ASOF = '2026-12-01T00:00:00Z';
 const mockState: {
   markets: unknown[];
   positions: unknown[];
-} = { markets: [], positions: [] };
+  openOrders: unknown[];
+} = { markets: [], positions: [], openOrders: [] };
 const breakeven = vi.fn();
+const sentStops = vi.fn();
+const answered = (value: unknown) => Promise.resolve({ ok: true, data: { asOf: ASOF, value } });
+const api = {
+  breakeven,
+  submit: sentStops,
+  positions: () => answered(mockState.positions),
+  openOrders: () => answered(mockState.openOrders),
+  orderByClientId: () => answered(null),
+};
 const EMPTY_LIST = { data: { asOf: ASOF, value: [] as unknown[] }, failure: null, reload: vi.fn() };
 const EMPTY_SNAP = { status: 'empty' as const };
 const testPoller = Object.assign({} as Poller, {
@@ -43,21 +54,29 @@ const STATUS: VenueUp = {
 
 let host: HTMLDivElement;
 let root: Root | null = null;
+const COSTS = { openingFees: '1', closeFeeBps: '3', entryPrice: '3000', triggerPrice: '3002.1', replaces: [] };
+const MARK_PAST_BREAKEVEN = { long: '3050', short: '2950' };
+let worked = { ...COSTS, side: 'sell', quantity: '' };
 let first = '';
 let second = '';
 
 beforeEach(async () => {
   setDefaultPoller(testPoller);
   forgetDeviceSessionKeys();
+  exitSignatures.clear();
   host = document.createElement('div');
   document.body.append(host);
   const recorded = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
-  const held = recorded.positions[0]!;
+  const position = recorded.positions[0]!;
+  const held = { ...position, markPrice: MARK_PAST_BREAKEVEN[position.side] };
   first = held.symbol;
+  worked = { ...worked, side: held.side === 'long' ? 'sell' : 'buy', quantity: held.size };
   second = recorded.markets.find((m) => m.kind === 'perpetual' && m.symbol !== first)!.symbol;
   mockState.markets = recorded.markets;
   mockState.positions = [held, { ...held, symbol: second }];
+  mockState.openOrders = [];
   breakeven.mockReset();
+  sentStops.mockReset();
 });
 afterEach(() => {
   act(() => root?.unmount());
@@ -72,15 +91,22 @@ const notes = () => [...host.querySelectorAll<HTMLElement>('[data-testid="breake
 async function pressBreakeven(symbol: string) {
   await act(async () => row(symbol).querySelector<HTMLButtonElement>(`button[aria-label="Breakeven ${symbol}"]`)!.click());
 }
+const review = () => document.querySelector<HTMLElement>('[data-testid="breakeven-review"]');
+const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+async function confirmBreakeven() {
+  await pass(700);
+  await act(async () => [...review()!.querySelectorAll('button')].find((b) => b.textContent === 'Confirm breakeven')!.click());
+  await pass(10);
+}
 
-const desk = (openOrders: typeof EMPTY_LIST = EMPTY_LIST) => (
+const desk = (openOrders: typeof EMPTY_LIST = EMPTY_LIST, wallet: Record<string, unknown> = {}) => (
   <TestVenueProvider
     owner="0x1111111111111111111111111111111111111111"
-    wallet={{}}
+    wallet={wallet}
     risk
     resource
     actions={{ run: vi.fn(), resend: vi.fn() }}
-    api={{ breakeven }}
+    api={api}
     account={{
       balances: EMPTY_LIST,
       positions: { data: { asOf: ASOF, value: mockState.positions }, failure: null, reload: vi.fn() },
@@ -143,9 +169,7 @@ describe('Breakeven is answered on the row it was pressed on (#13408)', () => {
           { does, actionKey: does, prepared: { venueClientOrderId: null }, signed: true, lastOutcome: { definite: true, accepted: true } },
         ],
         next,
-        triggerPrice: '3002.1',
-        entryPrice: '3000',
-        closeFeeBps: '3',
+        ...worked,
       },
     });
     const spent = { ok: false, code: 'venue_down', message: 'TEST the venue takes no reads for 10 s more' };
@@ -153,17 +177,21 @@ describe('Breakeven is answered on the row it was pressed on (#13408)', () => {
     try {
       root = createRoot(host);
       act(() => root!.render(desk(resting('2900'))));
-      breakeven.mockResolvedValueOnce(took('place_stop', 'call_again')).mockResolvedValue(spent);
+      const place = took('place_stop', 'call_again');
+      breakeven.mockResolvedValueOnce(place).mockResolvedValueOnce(place).mockResolvedValue(spent);
       await pressBreakeven(recorded!.symbol);
-      await act(async () => void (await vi.advanceTimersByTimeAsync(15_000)));
-      expect(breakeven).toHaveBeenCalledTimes(4);
+      expect(notes()).toEqual([]);
+      await confirmBreakeven();
+      await pass(15_000);
+      expect(breakeven).toHaveBeenCalledTimes(5);
       expect(new Set(breakeven.mock.calls.map(([asked]) => asked.clientOrderId)).size).toBe(1);
       expect(notes()[0]!.dataset.tone).toBe('bad');
       expect(notes()[0]!.textContent).toContain('Both rest now');
       expect(notes()[0]!.textContent).toContain(spent.message);
 
-      breakeven.mockReset().mockResolvedValueOnce(took('cancel_stop', 'done'));
+      breakeven.mockReset().mockResolvedValue(took('cancel_stop', 'done'));
       await pressBreakeven(recorded!.symbol);
+      await confirmBreakeven();
       act(() => root!.render(desk(resting('3002.1'))));
       expect(notes()[0]!.textContent).toContain('Your stop rests at breakeven, 3,002.1');
       act(() => root!.render(desk(resting())));
@@ -171,6 +199,93 @@ describe('Breakeven is answered on the row it was pressed on (#13408)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('Breakeven is reviewed before anything is signed, and an unanswered stop is asked for once', () => {
+  const OWNER_KEY = '0x1111111111111111111111111111111111111111';
+  const prepared = {
+    digest: '0xTEST',
+    nonce: '1',
+    venueClientOrderId: '0xbe',
+    signer: { role: 'owner', address: OWNER_KEY },
+    typedData: { domain: {}, types: {}, primaryType: 'Order', message: {} },
+  };
+  const place = (triggerPrice = worked.triggerPrice) => ({
+    ok: true,
+    data: { steps: [{ does: 'place_stop', actionKey: 'be:place', prepared }], next: 'done', ...worked, triggerPrice },
+  });
+  const sign = vi.fn(() => Promise.resolve({ status: 'signed', signature: '0xTEST' }));
+  const wallet = { status: 'connected', address: OWNER_KEY, guard: null, wallets: [], sign };
+  const open = async () => {
+    root = createRoot(host);
+    act(() => root!.render(desk(EMPTY_LIST, wallet)));
+    await pressBreakeven(first);
+    await pass(10);
+  };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sign.mockClear();
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  // Catches: Breakeven placing a stop on the press itself, before anything says which price and what it replaces.
+  it('one press shows the new stop and signs nothing; Confirm sends it once', async () => {
+    breakeven.mockResolvedValue(place());
+    sentStops.mockResolvedValue({
+      ok: true,
+      data: { outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: ASOF } },
+    });
+    await open();
+    await pass(5_000);
+    expect(sign).not.toHaveBeenCalled();
+    expect(review()!.querySelector('[data-line="to"]')?.getAttribute('data-value')).toBe(worked.triggerPrice);
+    expect(review()!.querySelector('[data-line="stop-now"]')?.textContent).toBe('None rests now');
+    await confirmBreakeven();
+    expect(sentStops).toHaveBeenCalledTimes(1);
+    expect(review()).toBeNull();
+    expect(notes()[0]!.textContent).toContain('Your stop rests at breakeven, 3,002.1');
+  });
+
+  // Catches: a breakeven worked out again at another price being signed although the review showed the first one.
+  it('a breakeven that comes back different from the one reviewed is not signed', async () => {
+    breakeven.mockResolvedValueOnce(place()).mockResolvedValue(place('3010'));
+    await open();
+    await confirmBreakeven();
+    expect(sign).not.toHaveBeenCalled();
+    expect(notes()[0]!.textContent).toContain('differs from the one you reviewed, so nothing was sent');
+  });
+
+  // Catches: a breakeven stop signed for the size and entry of a position that has changed since the review opened.
+  it('a position that changed since the review is shown again before anything is signed', async () => {
+    breakeven.mockResolvedValue(place());
+    await open();
+    mockState.positions = (mockState.positions as { symbol: string; size: string }[]).map((p) => ({ ...p, size: '0.0001' }));
+    await confirmBreakeven();
+    expect(sign).not.toHaveBeenCalled();
+    expect(review()?.querySelector('[data-testid="send-review-changed"]')).not.toBeNull();
+  });
+
+  // Catches: pressing Breakeven again after no answer asking for a second stop under a new id, and "unknown" staying once the venue shows the stop.
+  it('no answer is said to be unknown, a repeat asks for the same stop, and the note turns once the venue holds it', async () => {
+    breakeven.mockResolvedValue(place());
+    sentStops.mockResolvedValue({ ok: false, reason: 'uncertain', message: 'TEST no answer' });
+    await open();
+    await confirmBreakeven();
+    expect(notes()[0]!.textContent).toContain('has not said whether your stop moved to breakeven at 3,002.1');
+    await pressBreakeven(first);
+    await pass(10);
+    await confirmBreakeven();
+    expect(new Set(breakeven.mock.calls.map(([asked]) => asked.clientOrderId)).size).toBe(1);
+    expect(sign).toHaveBeenCalledTimes(1);
+
+    const [stop] = (await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 })).orders.filter(
+      (o) => o.trigger?.role === 'stop_loss',
+    );
+    const resting = { ...stop!, trigger: { ...stop!.trigger!, price: '3002.1' } };
+    act(() => root!.render(desk({ ...EMPTY_LIST, data: { asOf: ASOF, value: [resting] } }, wallet)));
+    expect(notes()[0]!.dataset.tone).toBe('good');
+    expect(notes()[0]!.textContent).toContain('Your stop rests at breakeven, 3,002.1');
   });
 });
 
@@ -209,7 +324,7 @@ describe('Breakeven signs with the trading session when one is on (J-derivatives
           risk
           resource
           actions={{ run: vi.fn(), resend: vi.fn() }}
-          api={{ breakeven }}
+          api={api}
           account={{
             balances: EMPTY_LIST,
             positions: { data: { asOf: ASOF, value: mockState.positions }, failure: null, reload: vi.fn() },
