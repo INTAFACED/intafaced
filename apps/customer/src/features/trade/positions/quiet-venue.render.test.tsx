@@ -19,7 +19,7 @@ const status = (state: 'up' | 'down') =>
     enabled: true,
     venue: { id: 'venue-a', displayName: 'TEST venue A' },
     venues: [{ venueId: 'venue-a', displayName: 'TEST venue A', health: { state }, marginAsset: MARGIN }],
-  }) as unknown as VenueUp;
+  }) as VenueUp;
 const world = { quiet: false };
 const answer = async (value: unknown) =>
   world.quiet
