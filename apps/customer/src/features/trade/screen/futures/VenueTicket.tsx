@@ -392,6 +392,7 @@ export function Ticket({
     owner,
     venueId: status.venue.id,
     wanted: (chosenLeverage ?? inForce)?.marginMode === 'cross',
+    heldNow: account.positions.data?.value,
   });
   const inUse = chosenLeverage ?? inForce;
   const figuresOf = (on: 'buy' | 'sell', kind: 'limit' | 'market', amount: string, at: string | null, book: Quotes | null) =>
@@ -893,7 +894,10 @@ export function Ticket({
       if (wrong && against !== null) {
         return refuseAt(
           wrong[0],
-          t(`exit_wrong_${rests ? 'entry' : 'side'}_${side}_${wrong[0]}`, { price: priceAtTick(against, market.tickSize), asset: market.quoteAsset }),
+          t(`exit_wrong_${rests ? 'entry' : 'side'}_${side}_${wrong[0]}`, {
+            price: priceAtTick(against, market.tickSize),
+            asset: market.quoteAsset,
+          }),
           'trade.protection_wrong_side',
         );
       }
@@ -1301,6 +1305,7 @@ export function Ticket({
         })
       : null;
   const perp = review?.preview.value.perpetual ?? null;
+  const liquidationReviewed = perp?.liquidationPrice.known ? perp.liquidationPrice.value : null;
   const reviewOpens: OpeningOrder | null = review
     ? { reduceOnly: review.intent.reduceOnly, side: review.intent.side, size: review.intent.amount, position: heldPosition }
     : null;
@@ -1545,15 +1550,17 @@ export function Ticket({
                   ? t(`Liquidation gap ${summary.liquidationGap}`)
                   : coveredByAccount
                     ? t('Liquidation none')
-                    : priced(liquidationEstimate ?? summary.liquidationMarginAlone),
+                    : priced(liquidationReviewed ?? liquidationEstimate ?? summary.liquidationMarginAlone),
               note:
-                summary.liquidationMarginAlone !== null
-                  ? t(summary.liquidationOnAccount === null ? 'Liquidation margin alone' : 'Liquidation on account')
-                  : summary.liquidation !== null && heldPosition?.side === (side === 'buy' ? 'long' : 'short')
-                    ? t('Liquidation after adding')
-                    : chosenLeverage && summary.leverage && summary.liquidationGap === null
-                      ? t('Liquidation at unsigned', { times: summary.leverage })
-                      : undefined,
+                liquidationReviewed !== null
+                  ? t('Liquidation as reviewed')
+                  : summary.liquidationMarginAlone !== null
+                    ? t(summary.liquidationOnAccount === null ? 'Liquidation margin alone' : 'Liquidation on account')
+                    : summary.liquidation !== null && heldPosition?.side === (side === 'buy' ? 'long' : 'short')
+                      ? t('Liquidation after adding')
+                      : chosenLeverage && summary.leverage && summary.liquidationGap === null
+                        ? t('Liquidation at unsigned', { times: summary.leverage })
+                        : undefined,
             },
           ]}
         />
@@ -2261,6 +2268,7 @@ export function Ticket({
               {perp ? (
                 <>
                   <SizeRows size={review.intent.amount} worth={review.worth} market={market} />
+                  {summit ? <WorstPriceRow intent={review.intent} market={market} /> : null}
                   {reviewTier ? (
                     <div>
                       <dt>{r('Margin tier')}</dt>
@@ -2318,14 +2326,7 @@ export function Ticket({
                       </dd>
                     </div>
                   ) : null}
-                  {review.intent.type === 'market' ? (
-                    <div>
-                      <dt>{t('Worst price')}</dt>
-                      <dd className="lt-num" data-line="worst-price">
-                        {t('Worst price value', { price: displayAmount(review.intent.price), quote: market.quoteAsset })}
-                      </dd>
-                    </div>
-                  ) : null}
+                  {summit ? null : <WorstPriceRow intent={review.intent} market={market} />}
                   {review.intent.type === 'market' && !review.intent.reduceOnly && orderSlippage !== null ? (
                     <div>
                       <dt>{r('Slippage cap')}</dt>
@@ -2401,6 +2402,19 @@ function OrderRows({
         </div>
       ))}
     </>
+  );
+}
+
+function WorstPriceRow({ intent, market }: { intent: OrderIntent; market: VenueMarket }) {
+  const { t } = futuresVenueCopy.useCopy();
+  if (intent.type !== 'market') return null;
+  return (
+    <div>
+      <dt>{t('Worst price')}</dt>
+      <dd className="lt-num" data-line="worst-price">
+        {t('Worst price value', { price: displayAmount(intent.price), quote: market.quoteAsset })}
+      </dd>
+    </div>
   );
 }
 

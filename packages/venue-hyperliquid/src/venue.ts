@@ -719,6 +719,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         const wire: MsgpackValue[] = [];
         for (const order of orders) {
           if (order?.kind !== 'place_order') throw refusal(venueId, 'venue_rejected', 'only orders are signed together');
+          if (!group && order.trigger) throw refusal(venueId, 'not_offered', 'a trigger order is signed on its own');
           wire.push(this.orderWire(await this.market(order.symbol), group ? { ...order, parentClientOrderKey: null } : order));
         }
         const problem = group && entryWithExitsProblem(group);

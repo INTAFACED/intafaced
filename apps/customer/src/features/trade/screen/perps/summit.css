@@ -999,6 +999,13 @@
     flex: 1;
   }
 }
+/* A confirm key that waits (a refresh, a tick, an old quote) is the plain dark pill: the lime rim a disabled primary
+   key keeps elsewhere reads as a live key here, where the desk's live keys are outlined. */
+:root[data-product='desktop'] .pd dialog.lt-sheet .lit-button[data-tone='primary']:disabled {
+  background: var(--lit-secondary-bg);
+  color: var(--lit-text-2);
+  box-shadow: none;
+}
 
 /* In a mid-sized positions panel both groups of actions fit in the second row. */
 /* In the shallow positions panel, show the venue's rate and inputs together. */

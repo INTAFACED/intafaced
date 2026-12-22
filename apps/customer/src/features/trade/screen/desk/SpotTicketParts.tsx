@@ -259,11 +259,7 @@ export function SpotTicketTotals({
             { label: perp('Order value'), value: cents },
             {
               label: perp('Venue fee'),
-              value: preview?.venueFee.known ? (
-                <KnownAmount value={preview.venueFee} />
-              ) : (
-                UNKNOWN
-              ),
+              value: preview?.venueFee.known ? <KnownAmount value={preview.venueFee} /> : UNKNOWN,
             },
             { label: perp('Builder fee unset'), value: preview ? <BuilderFeeAmount preview={preview} /> : UNKNOWN },
           ]}
