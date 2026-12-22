@@ -46,6 +46,7 @@ import type { Print } from './math';
 import { barsWanted, readPeriod } from './plans';
 import { formatAt } from './math';
 import { CandleProfileDrawn } from './CandleProfile';
+import { CloudShade } from './CloudShade';
 import type { CandleProfile } from './candle-profile';
 import { fractionDigits } from '../../../../data/decimal';
 import { PaneLabels, type PaneLabel } from './PaneLabels';
@@ -741,6 +742,13 @@ export function StudiesBar({
             onRead={(profile) => keepProfile(s.id, profile)}
           />
         ))}
+      {host &&
+        shown.map((s) => {
+          const result = s.kind === 'ichimoku' ? resultFor(s.id) : null;
+          if (result?.status !== 'ready') return null;
+          const [a, b] = ['a', 'b'].map((line) => result.series.find((one) => one.key === `${s.id}:${line}`)?.points);
+          return a && b ? <CloudShade key={s.id} host={host} a={a} b={b} /> : null;
+        })}
       {needsTape && <TapeFeed key={feedKey} feedKey={feedKey} symbol={market.symbol} onData={onTape} />}
       {needsFunding && <FundingFeedReader key={feedKey} feedKey={feedKey} base={market.base} onData={onFunding} />}
     </section>
