@@ -34,6 +34,8 @@ export const commandLight: readonly AppToken[] = [
     'the market row you are on',
   ],
   ['cmd-menu-on', '#f6faf81c', 'the menu line you are on'],
+  ['cmd-grid', 'rgb(255 255 255 / 6%)', "a price line on a coin's chart"],
+  ['cmd-close-line', 'rgb(255 255 255 / 34%)', "the last day's close on a coin's chart"],
 ];
 
 export const commandParts: readonly AppToken[] = [
@@ -65,4 +67,13 @@ export const commandParts: readonly AppToken[] = [
   ['cmd-sp-hair', '2px', 'between menu lines'],
   ['cmd-r-line', '9px', 'a menu line'],
   ['cmd-menu-line-h', '36px', 'a menu line'],
+  ['cmd-sp-in', '6px', 'between small parts'],
+  ['cmd-chip-h', '24px', 'a small tab beside a heading'],
+  ['cmd-t-small', '12px', 'the quietest text'],
+  ['cmd-card-h', '126px', "a coin's card"],
+  ['cmd-card-w', '204px', "the words on a coin's card"],
+  ['cmd-axis-w', '58px', "the prices beside a coin's chart"],
+  ['cmd-axis-h', '20px', "the times under a coin's chart"],
+  ['cmd-form-label', '202px', 'the labels of the buy form'],
+  ['cmd-form-w', '378px', "the buy form's amount"],
 ];
