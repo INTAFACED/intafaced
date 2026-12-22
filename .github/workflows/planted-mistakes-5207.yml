@@ -118,7 +118,7 @@ jobs:
       - if: matrix.job.rust
         run: node tooling/ci/rust-scope.mjs --sync-mtimes
       - name: Plant and test
-        run: node /tmp/pm/.pm/run.mjs
+        run: node "/tmp/pm/.pm/${{ matrix.job.script || 'run.mjs' }}"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
