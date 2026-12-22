@@ -576,11 +576,9 @@ button.app-avatar {
   color: var(--app-text-1);
 }
 .app-chip[aria-pressed='true'] {
-  color: var(--app-key);
-}
-.app-chip[aria-pressed='true'] {
-  background: var(--app-key-wash);
-  box-shadow: var(--app-chosen-rim);
+  color: var(--app-text-1);
+  border-radius: 0;
+  box-shadow: var(--app-chosen-tab);
 }
 
 /* ── a press as large as the box it names: the words are the key, the whole positioned box around them takes the tap ── */
