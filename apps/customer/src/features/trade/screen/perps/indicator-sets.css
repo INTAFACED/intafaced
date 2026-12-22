@@ -80,6 +80,9 @@
   margin: 0;
   padding: 0.375rem 1rem;
 }
+.pd[data-summit-surface] .is-row[data-here] .is-set-name::after {
+  color: var(--lit-text-1);
+}
 /* An indicator's own row: its name opens its settings, and its two keys hide it here or take it off the chart. */
 .is-study {
   display: flex;
@@ -98,4 +101,12 @@
 }
 .is-study > .icon-btn:is(:hover, :focus-visible) {
   color: var(--lit-text-1);
+}
+.pd[data-summit-surface] .is-study > .lo-fly-row {
+  font-weight: 500;
+}
+.pd[data-summit-surface] .is-params {
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
+  font-weight: 450;
 }
