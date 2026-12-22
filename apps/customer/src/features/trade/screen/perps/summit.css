@@ -751,6 +751,9 @@
     @container pdt-column (height < 46rem) {
       padding-block: 0 0.125rem;
       gap: 0.1875rem;
+      & .pdt-fields {
+        --pdt-row-gap: 0.25rem;
+      }
       & .sm-switch {
         height: 1.75rem;
       }
@@ -1197,4 +1200,9 @@
 
 .pd[data-summit-surface] .pd-slot:has(.pdm-menu:not([popover])) {
   z-index: 3;
+}
+.pd[data-summit-surface] .pd-asked {
+  display: contents;
+  --lit-control-h: 1.75rem;
+  --lit-row-h: 1.75rem;
 }
