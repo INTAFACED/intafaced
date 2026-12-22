@@ -694,7 +694,7 @@
   }
   & .finder-tools {
     position: absolute;
-    inset: 100% 0 auto;
+    inset: 100% var(--app-cmd-sp-14) auto;
     block-size: var(--app-cmd-sp-30);
   }
   & .finder-tools > :only-child {
