@@ -850,6 +850,9 @@
     .acc-desk .ws-head {
       flex-wrap: wrap;
     }
+    .acc-desk [data-testid='subaccounts__list'] .app-head {
+      white-space: nowrap;
+    }
   }
 
   /* ── narrower desktops: one column of panes, the side under the main ── */

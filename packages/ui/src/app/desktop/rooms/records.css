@@ -994,6 +994,13 @@
     .rec-blank thead th {
       white-space: normal;
     }
+    .rec-unowned ~ .ws-row:has(> :nth-child(3)) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .rec-unowned ~ .ws-row:has(> :nth-child(3)) > * + * {
+      border-inline-start: 0;
+      border-block-start: var(--app-hairline) solid var(--app-line);
+    }
     .rec-blank :is(th, td):not(:first-child, :last-child) {
       padding-inline: var(--app-sp-1);
     }
