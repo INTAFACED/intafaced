@@ -81,7 +81,7 @@ describe('Deposit with an empty wallet (#15447)', () => {
 
     Object.assign(state, { wallet: '0', free: '0' });
     const unfunded = sheet();
-    expect(unfunded).toContain('Send USDC on Arbitrum Sepolia test network to your wallet first, then deposit it here.');
+    expect(unfunded).toContain('Send USDC on Arbitrum Sepolia to your wallet first, then deposit it here.');
     expect(unfunded).toContain(OWNER);
     expect(unfunded).toContain('Copy address');
 

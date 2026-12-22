@@ -124,10 +124,10 @@ async function doorOn(who) {
 async function depositFromWallet(page, wallet, amount) {
   const sent = wallet.sends.length;
   await connectedNow(page);
-  // The person deposits once the room has read the venue for this account, as they see it: the TEST venue's label (the
+  // The person deposits once the room has read the venue for this account, as they see it: what this money is (the
   // door is read) and the account's balance on the venue, never on a page whose first reads are still out.
   const actions = page.getByRole('region', { name: 'Venue actions' });
-  await expect(actions.locator('[data-venue-test-label]')).toBeVisible();
+  await expect(actions.getByTestId('beta-money')).toBeVisible();
   await expect(actions.getByTestId('venue-balance')).toBeVisible();
   await actions.getByLabel('Amount').fill(amount);
   await venueAction(page, 'Deposit USDC').click();
