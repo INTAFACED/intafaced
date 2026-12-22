@@ -31,7 +31,11 @@ const pool = async (n, list, f) => {
 };
 
 async function rust(svc, dir) {
-  writeFileSync('/tmp/wrap.sh', '#!/bin/sh\nexec "$@" -C instrument-coverage\n');
+  // Not a shell: dash drops CARGO_BIN_EXE_svc-x, whose name holds a dash.
+  writeFileSync(
+    '/tmp/wrap.sh',
+    "#!/usr/bin/python3\nimport os,sys\nos.execvp(sys.argv[1], sys.argv[1:] + ['-C', 'instrument-coverage'])\n",
+  );
   chmodSync('/tmp/wrap.sh', 0o755);
   spawnSync('rustup', ['component', 'add', 'llvm-tools'], { stdio: 'inherit' });
   const bin = `${sh('rustc --print sysroot').trim()}/lib/rustlib/x86_64-unknown-linux-gnu/bin`;
@@ -51,7 +55,7 @@ async function rust(svc, dir) {
         .map((m) => m.executable),
     ),
   ];
-  if (!exes.length) return { tail: b.stderr.slice(-2500) };
+  if (!exes.length || b.status !== 0) return { tail: b.stderr.slice(-2500) };
   const cwd = join(ROOT, dir),
     tenv = { ...env, CARGO_MANIFEST_DIR: cwd };
   const list = [];
