@@ -69,7 +69,7 @@ it('counts a trade once, on the UTC day it closes, after its own fees', () => {
 it('works the win rate, average and profit factor from the trades it knows, and says how many it left out', () => {
   expect(howTraded(everyTrade)).toEqual({
     leftOut: 1,
-    traded: { counted: 5, won: 3, winRate: '0.6', average: '1.52', profitFactor: '1.808510638297872340' },
+    traded: { counted: 5, won: 3, winRate: '0.6', average: '1.52', profitFactor: '1.80851063829787234' },
   });
   expect(howTraded(closedOn(byDay, '2026-12-10')!)).toEqual({
     leftOut: 0,

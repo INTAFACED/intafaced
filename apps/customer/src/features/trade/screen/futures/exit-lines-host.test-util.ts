@@ -27,6 +27,8 @@ export function fakeHost(applied: Record<string, unknown>[] = []): ChartOrderHos
     applyOptions: (options: Record<string, unknown>) => void applied.push(options),
     createPriceLine: (options: Record<string, unknown>) => options,
     removePriceLine: () => undefined,
+    attachPrimitive: () => undefined,
+    detachPrimitive: () => undefined,
   });
   return { chart, main, element, tickSize: '0.1' };
 }

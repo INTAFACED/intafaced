@@ -89,12 +89,14 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
     const grip = kind && rail.exits?.grips[kind];
     return grip && tag && chartValue(grip.price) === tag.at ? { kind, hands: hands[kind] } : null;
   };
+  const lastText = lastPrice === undefined ? '' : format(chartValue(lastPrice));
   layer.take({
     host,
     tags,
     foreign: (found) => tagsOf(NONE, found, base, t),
     last: {
       price: lastPrice,
+      text: lastText,
       behind,
       shownPrice: look.mainMarkers && look.mainPriceLabel,
       shownLine: look.mainMarkers && look.mainPriceLine,
@@ -150,6 +152,7 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
   };
   return createPortal(
     <>
+      <span className="chart-tags-first-rows" data-toasts-below="" aria-hidden="true" />
       {items.length === 0 ? null : (
         <div
           className="chart-tags"
@@ -177,11 +180,7 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
         </div>
       )}
       {shown && shown.at !== 'draft' ? <Detail item={shown} scene={layer} words={(tag) => [tag.name, `${full(tag)} ${quote}`]} /> : null}
-      <Last
-        layer={layer}
-        text={lastPrice === undefined ? '' : format(chartValue(lastPrice))}
-        name={look.mainMarkers && look.mainName ? host.symbol : null}
-      />
+      <Last layer={layer} text={lastText} name={look.mainMarkers && look.mainName ? host.symbol : null} />
       {clock ? <Clock layer={layer} clock={clock} /> : null}
       <CrosshairQuote host={host} layer={layer} rail={rail} clock={(seconds) => stamp(seconds * 1000, timeZone)} />
     </>,
