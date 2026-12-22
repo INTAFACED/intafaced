@@ -1,6 +1,5 @@
 import { useId, useRef, useState, type CSSProperties } from 'react';
 import { Button, DateOrInput } from '@intafaced/ui/lit';
-import { navigate } from '../../../../app/location';
 import { perpsChartCopy } from './chart-copy';
 import { assetName, marketsCopy } from '../markets/copy';
 import type { PanelHead } from './Panel';
@@ -42,7 +41,6 @@ export function ChartSearch({ head }: { head: PanelHead }) {
   };
   const open = (hit: SearchHit) => {
     close();
-    if (hit.kind === 'spot') return navigate(`/trade/spot/${encodeURIComponent(hit.symbol)}`);
     rememberRecent(hit.symbol);
     head.choose(hit.symbol);
   };

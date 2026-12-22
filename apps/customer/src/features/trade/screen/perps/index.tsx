@@ -5,12 +5,9 @@ import { useVenueMode, type VenueMode } from '../../use-venue-mode';
 import { VenueReconnecting } from '../../venue-loading';
 import type { VenueMarketStates } from '../../../../data';
 import { SignedOutVenueDesk, VenueFuturesDesk } from '../futures/VenueFuturesDesk';
-import { PerpsFrame } from './PerpsFrame';
-import type { DeskFrame } from '../futures/desk-parts';
+import { summitDeskFrame, tradeDeskFrame } from '../desk/MixedDesk';
 import { DeskShell } from './DeskShell';
 import { perpsCopy } from './copy';
-
-const summitFrame: DeskFrame = (parts) => <PerpsFrame {...parts} starter="summit" />;
 
 export default function PerpsScreen({
   search,
@@ -18,7 +15,7 @@ export default function PerpsScreen({
   starter = 'trade',
   signedOut,
 }: ScreenProps & { starter?: 'summit' | 'trade'; venue?: VenueMode; signedOut?: VenueMarketStates }) {
-  const frame = starter === 'summit' ? summitFrame : PerpsFrame;
+  const frame = starter === 'summit' ? summitDeskFrame : tradeDeskFrame;
   const ownRead = useVenueMode(readByOpener !== undefined || signedOut !== undefined);
   const symbol = new URLSearchParams(search).get('symbol');
   if (signedOut)

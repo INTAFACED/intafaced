@@ -47,16 +47,17 @@ export function useTabMarkets(
     const url = new URL(location.href);
     if (pair) url.searchParams.set('deskLink', pair);
     else url.searchParams.delete('deskLink');
-    url.searchParams.set('symbol', market.symbol);
+    if (market.kind !== 'spot') url.searchParams.set('symbol', market.symbol);
     navigate(layoutHref(url.href, state.active), true);
   };
   const open = (layout: string) => {
     const pair = linked ? id! : crypto.randomUUID();
     const symbol = layout === state.active ? market.symbol : (leftOn({ ...state, active: layout }) ?? market.symbol);
-    const query = new URLSearchParams({ layout, symbol, deskLink: pair });
+    const query = new URLSearchParams({ layout, ...(market.kind === 'spot' ? {} : { symbol }), deskLink: pair });
+    const path = market.kind === 'spot' ? `/trade/spot/${encodeURIComponent(symbol)}` : '/trade/futures';
     keep();
     address(pair);
-    window.open('/trade/futures?' + query, '_blank', 'noopener,noreferrer');
+    window.open(`${path}?${query}`, '_blank', 'noopener,noreferrer');
   };
   const disconnect = () => {
     setSkipped(false);

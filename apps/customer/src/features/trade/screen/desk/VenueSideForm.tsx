@@ -55,6 +55,7 @@ import { VenueReviewRows } from './VenueReviewRows';
 import { VerifyNote } from './VenueVerifyDesk';
 import { SpotShortOffer, useAccountMode } from '../../account/AccountMode';
 import { TicketFees } from './TicketFees';
+import { TicketFoot } from './TicketFoot';
 import type { TicketRates } from './ticket-fees';
 import { previewMayAnswerLater, previewRetryDelayMs } from './preview-retry';
 import { stamp } from '../../../../shared/time';
@@ -605,98 +606,100 @@ export function VenueSideForm({
           {t('Worst price line', { price: displayAmount(shownWorst), quote: market.quoteAsset })}
         </p>
       ) : null}
-      <div className="xd-ticket-go">
-        <Button busy={busy} type="submit" tone="primary" size="md" block disabled={!canSend} aria-describedby={`dk-reason-${side}`}>
-          {verb}
-        </Button>
-      </div>
-      <div className="lt-stack-tight lt-tight" id={`dk-reason-${side}`} aria-live="polite">
-        {stopped && !refusedNow ? (
-          <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-stopped" data-stopped={stopped}>
-            {t(STOPPED_WORDS[stopped], { symbol: market.symbol, venue: status.venue.displayName })}
-          </p>
-        ) : cancelOnly ? (
-          <p className="lt-note lt-note-bad" role="alert">
-            {t('Mode cancel only ticket')}
-          </p>
-        ) : sessionClosed ? (
-          <p className="lt-note lt-note-bad" role="alert">
-            {t('Session closed note')}
-          </p>
-        ) : access === 'verify' || access === 'review' ? (
-          <VerifyNote review={access === 'review'} />
-        ) : access === 'loading' ? (
-          <p className="lt-note">{t('Checking verification')}</p>
-        ) : access === 'unread' ? (
-          <p className="lt-note">{t('Verification unread')}</p>
-        ) : !owner ? (
-          <p className="lt-note">{t('Connect to trade')}</p>
-        ) : issue === 'no_cap' && type === 'market' ? (
-          <p className="lt-note" data-code={protectionBps !== null ? 'trade.spread_limit_unset' : 'trade.slippage_cap_unset'}>
-            {t('No price protection')}
-          </p>
-        ) : tagBad ? (
-          <p className="lt-note lt-note-bad" role="alert">
-            {t('Tag bad')}
-          </p>
-        ) : ownIdBad ? (
-          <p className="lt-note lt-note-bad" role="alert">
-            {t('Own client id bad')}
-          </p>
-        ) : issue === 'no_book' ? (
-          <p className="lt-note">{t('No book side')}</p>
-        ) : issue === 'amount_step' && amount ? (
-          <p className="lt-note">{t('Not a step', { field: d('Amount'), step: market.lotSize })}</p>
-        ) : issue === 'price_step' && price ? (
-          <p className="lt-note">{t('Not a step', { field: d('Price'), step: priceStepOf(market, price) })}</p>
-        ) : bought?.ok === false && bought.reason === 'below_minimum' ? (
-          <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-below-min">
-            {perp('Value below minimum', {
-              minSize: bought.minSize,
-              base: market.baseAsset,
-              minValue: displayAmount(bought.minValue),
-              quote: market.quoteAsset,
-            })}
-          </p>
-        ) : issue === 'below_min' && market.minOrderNotional != null ? (
-          <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-below-min">
-            {t('Too small', { min: market.minOrderNotional, quote: market.quoteAsset })}
-          </p>
-        ) : live?.state === 'checking' ? (
-          <p className="lt-note">{t('Checking venue')}</p>
-        ) : live?.state === 'refused' ? (
-          <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-refused" data-code={live.code ?? ''}>
-            {live.code === BUILDER_FEE_BLANK ? v('Builder fee owner blank') : t('Not placeable', { detail: live.message })}
-          </p>
-        ) : short && !spotOffer ? (
-          <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-short">
-            {notEnoughFree(short)}
-          </p>
-        ) : null}
-        {spotOffer && owner ? (
-          <SpotShortOffer
-            owner={owner}
-            venueName={status.venue.displayName}
-            mode={accountMode}
-            lock={short && short.asset === 'USDC' ? short.lock : null}
-            onLanded={accountMode.reload}
-          />
-        ) : null}
-        {busy ? <p className="lt-note">{t('Waiting wallet')}</p> : null}
-        {problem ? (
-          <p className="lt-note lt-note-bad" role="alert">
-            {problem}
-          </p>
-        ) : null}
-        {result?.kind === 'unknown' ? (
-          <p className="lt-note" role="status">
-            {outcomeText(v, result)}
-          </p>
-        ) : result ? (
-          <OutcomeLine result={result} owner={owner} />
-        ) : null}
-        {result ? <TicketOutcome result={result} sent={sent} base={market.baseAsset} expireAt={gtd ? expireAt : null} /> : null}
-      </div>
+      <TicketFoot>
+        <div className="xd-ticket-go">
+          <Button busy={busy} type="submit" tone="primary" size="md" block disabled={!canSend} aria-describedby={`dk-reason-${side}`}>
+            {verb}
+          </Button>
+        </div>
+        <div className="lt-stack-tight lt-tight" id={`dk-reason-${side}`} aria-live="polite">
+          {stopped && !refusedNow ? (
+            <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-stopped" data-stopped={stopped}>
+              {t(STOPPED_WORDS[stopped], { symbol: market.symbol, venue: status.venue.displayName })}
+            </p>
+          ) : cancelOnly ? (
+            <p className="lt-note lt-note-bad" role="alert">
+              {t('Mode cancel only ticket')}
+            </p>
+          ) : sessionClosed ? (
+            <p className="lt-note lt-note-bad" role="alert">
+              {t('Session closed note')}
+            </p>
+          ) : access === 'verify' || access === 'review' ? (
+            <VerifyNote review={access === 'review'} />
+          ) : access === 'loading' ? (
+            <p className="lt-note">{t('Checking verification')}</p>
+          ) : access === 'unread' ? (
+            <p className="lt-note">{t('Verification unread')}</p>
+          ) : !owner ? (
+            <p className="lt-note">{t('Connect to trade')}</p>
+          ) : issue === 'no_cap' && type === 'market' ? (
+            <p className="lt-note" data-code={protectionBps !== null ? 'trade.spread_limit_unset' : 'trade.slippage_cap_unset'}>
+              {t('No price protection')}
+            </p>
+          ) : tagBad ? (
+            <p className="lt-note lt-note-bad" role="alert">
+              {t('Tag bad')}
+            </p>
+          ) : ownIdBad ? (
+            <p className="lt-note lt-note-bad" role="alert">
+              {t('Own client id bad')}
+            </p>
+          ) : issue === 'no_book' ? (
+            <p className="lt-note">{t('No book side')}</p>
+          ) : issue === 'amount_step' && amount ? (
+            <p className="lt-note">{t('Not a step', { field: d('Amount'), step: market.lotSize })}</p>
+          ) : issue === 'price_step' && price ? (
+            <p className="lt-note">{t('Not a step', { field: d('Price'), step: priceStepOf(market, price) })}</p>
+          ) : bought?.ok === false && bought.reason === 'below_minimum' ? (
+            <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-below-min">
+              {perp('Value below minimum', {
+                minSize: bought.minSize,
+                base: market.baseAsset,
+                minValue: displayAmount(bought.minValue),
+                quote: market.quoteAsset,
+              })}
+            </p>
+          ) : issue === 'below_min' && market.minOrderNotional != null ? (
+            <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-below-min">
+              {t('Too small', { min: market.minOrderNotional, quote: market.quoteAsset })}
+            </p>
+          ) : live?.state === 'checking' ? (
+            <p className="lt-note">{t('Checking venue')}</p>
+          ) : live?.state === 'refused' ? (
+            <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-refused" data-code={live.code ?? ''}>
+              {live.code === BUILDER_FEE_BLANK ? v('Builder fee owner blank') : t('Not placeable', { detail: live.message })}
+            </p>
+          ) : short && !spotOffer ? (
+            <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-short">
+              {notEnoughFree(short)}
+            </p>
+          ) : null}
+          {spotOffer && owner ? (
+            <SpotShortOffer
+              owner={owner}
+              venueName={status.venue.displayName}
+              mode={accountMode}
+              lock={short && short.asset === 'USDC' ? short.lock : null}
+              onLanded={accountMode.reload}
+            />
+          ) : null}
+          {busy ? <p className="lt-note">{t('Waiting wallet')}</p> : null}
+          {problem ? (
+            <p className="lt-note lt-note-bad" role="alert">
+              {problem}
+            </p>
+          ) : null}
+          {result?.kind === 'unknown' ? (
+            <p className="lt-note" role="status">
+              {outcomeText(v, result)}
+            </p>
+          ) : result ? (
+            <OutcomeLine result={result} owner={owner} />
+          ) : null}
+          {result ? <TicketOutcome result={result} sent={sent} base={market.baseAsset} expireAt={gtd ? expireAt : null} /> : null}
+        </div>
+      </TicketFoot>
       {review !== null ? (
         <Sheet
           open
