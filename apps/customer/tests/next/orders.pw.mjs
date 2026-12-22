@@ -74,8 +74,12 @@ async function fill(on, { side = 'long', kind = 'market', unit = 'base', amount,
 }
 const words = (on) => on.getByTestId('review-words');
 async function review(on, press) {
-  await press();
-  await expect(words(on)).not.toHaveText('reviewing', { timeout: 90_000 });
+  // A review sends nothing. When a slow service gave none, the page says so and the person asks again.
+  for (let tries = 1; tries <= 6; tries++) {
+    await press();
+    await expect(words(on)).not.toHaveText('reviewing', { timeout: 90_000 });
+    if (!/next\.unreachable|venue_down|next\.uncertain/.test(await words(on).textContent())) break;
+  }
   await expect(on.getByRole('button', { name: 'Send', exact: true }), await words(on).textContent()).toBeVisible();
   console.log(`  review: ${await words(on).textContent()}`);
 }

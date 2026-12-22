@@ -17,7 +17,7 @@ interface Intent {
   clientOrderKey: string;
   actionKey?: string;
   trigger?: { price: string; source: string; role: string } | null;
-  orders: Intent[];
+  orders: [Intent, ...Intent[]];
 }
 type Turn = (lock: { name: string } | null) => Promise<unknown>;
 
@@ -62,12 +62,12 @@ function world() {
     initialMarginBps: null,
     maintenanceMarginBps: null,
   };
-  const legsOf = (intent: Intent) => (intent.kind === 'place_orders' ? intent.orders : [intent]);
+  const legsOf = (intent: Intent): [Intent, ...Intent[]] => (intent.kind === 'place_orders' ? intent.orders : [intent]);
   const apply = (key: string) => {
     const row = prepared.get(key)!;
     row.accepted = true;
     const [entry, ...exits] = legsOf(row.intent);
-    held.set(key, { id: key, intent: entry, stop: exits.length > 0 && !state.stopRefused ? exits[0].trigger.price : null });
+    held.set(key, { id: key, intent: entry, stop: state.stopRefused ? null : (exits[0]?.trigger?.price ?? null) });
     if (entry.kind === 'place_order' && entry.type === 'market')
       state.position = entry.reduceOnly ? null : { side: entry.side === 'buy' ? 'long' : 'short', size: entry.amount };
   };
@@ -140,17 +140,19 @@ function world() {
     ),
     openOrders: read(() =>
       state.position
-        ? [...held.values()]
-            .filter((one) => one.stop)
-            .map((one) =>
-              orderOf({
-                ...one.intent,
-                side: 'sell',
-                reduceOnly: true,
-                clientOrderKey: `${one.id}:stop`,
-                trigger: { price: one.stop, source: 'mark', role: 'stop_loss' },
-              }),
-            )
+        ? [...held.values()].flatMap(({ id, intent, stop }) =>
+            stop
+              ? [
+                  orderOf({
+                    ...intent,
+                    side: 'sell',
+                    reduceOnly: true,
+                    clientOrderKey: `${id}:stop`,
+                    trigger: { price: stop, source: 'mark', role: 'stop_loss' },
+                  }),
+                ]
+              : [],
+          )
         : [],
     ),
     entryExits: vi.fn(async () => ok({ exits: [] })),
