@@ -36,7 +36,7 @@ export function nextHands(page) {
   const shown = (selector, inside = page) => inside.locator(selector).filter({ visible: true });
 
   /** Follows what the screen says leads to `name`, until `target` is on it. */
-  async function reach(target, name, id) {
+  async function reach(target, name, id, what = name) {
     for (let step = 0; step < STEPS_TO_A_BOX; step += 1) {
       if (await target.first().isVisible()) return target.first();
       const ways = shown(`[data-opens~="${name}"]`);
@@ -49,7 +49,10 @@ export function nextHands(page) {
         .waitFor({ timeout: 2_000 })
         .catch(() => {});
     }
-    await expect(target.first(), `the new front shows "${name}${id === undefined ? '' : ` ${id}`}" (data-is, data-opens)`).toBeVisible();
+    await expect(
+      target.first(),
+      `the new front shows "${what}"${id === undefined ? '' : ` of ${id}`} (data-is or data-put, or what data-opens it)`,
+    ).toBeVisible();
     return target.first();
   }
   const box = (name, id) => reach(shown(is(name, id)), name, id);
@@ -58,7 +61,7 @@ export function nextHands(page) {
   async function text(name, id, field) {
     const all = shown(is(name, id)).locator(`[data-is="${field}"]`).filter({ visible: true });
     await box(name, id);
-    await reach(all, name, id);
+    await reach(all, name, id, `${field}" of "${name}`);
     const said = [];
     for (const one of await all.all()) {
       await one.scrollIntoViewIfNeeded();
