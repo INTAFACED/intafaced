@@ -50,9 +50,9 @@ test('desk at 1440x900: an alert from the chart key is saved on its market, edit
   let rows = panel.getByTestId('perps-alert-row');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText(symbol);
-  await expect(rows.first()).toContainText('61000');
+  await expect(rows.first()).toContainText('61,000');
 
-  await panel.getByRole('button', { name: `Edit the alert on ${symbol} at 61000` }).click();
+  await panel.getByRole('button', { name: `Edit the alert on ${symbol} at 61,000` }).click();
   const edit = page.getByRole('dialog', { name: 'Edit price alert' });
   await expect(edit).toBeVisible();
   await edit.getByRole('textbox', { name: 'Target price' }).fill('62500.5');
@@ -64,16 +64,16 @@ test('desk at 1440x900: an alert from the chart key is saved on its market, edit
   });
   await expect(panel.getByRole('status').filter({ hasText: 'Alert saved.' })).toBeVisible();
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText('62500.5');
-  await expect(rows.first()).not.toContainText('61000');
+  await expect(rows.first()).toContainText('62,500.5');
+  await expect(rows.first()).not.toContainText('61,000');
   await reload(page);
   panel = await openPanel(page);
   rows = panel.getByTestId('perps-alert-row');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText(symbol);
-  await expect(rows.first()).toContainText('62500.5');
+  await expect(rows.first()).toContainText('62,500.5');
 
-  await panel.getByRole('button', { name: `Delete the alert on ${symbol} at 62500.5` }).click();
+  await panel.getByRole('button', { name: `Delete the alert on ${symbol} at 62,500.5` }).click();
   await expect(panel.getByRole('status').filter({ hasText: 'Alert deleted.' })).toBeVisible();
   await expect(rows).toHaveCount(0);
   expect(store.writes.at(-1)).toMatchObject({ proc: 'notify.deleteAlert' });
@@ -125,13 +125,14 @@ test('desk at 1440x900: a fired alert shows under Activity with its price and ti
   const fired = panel.getByTestId('perps-alert-fired');
   await expect(fired).toHaveCount(1);
   await expect(fired).toContainText(symbol);
-  await expect(fired).toContainText('Rose above 58000.25 (mark 58000.3)');
+  await expect(fired).toContainText('At or below 58,000.25 (mark 58,000.3)');
   await expect(panel.getByTestId('perps-alerts-kept')).toHaveText('Kept for 30 days.');
   const time = fired.locator('time');
   await expect(time).toHaveAttribute('datetime', firedAt);
   const hhmm = new Date(firedAt).toISOString().slice(11, 16);
   await expect(time).toContainText(hhmm);
   await panel.getByRole('tab', { name: 'Manage' }).click();
-  await expect(panel.getByTestId('perps-alert-row')).toHaveCount(0);
+  await expect(panel.getByTestId('perps-alert-row')).toHaveCount(1);
+  await expect(panel.getByTestId('perps-alert-state')).toHaveText('Fired');
   await closePanel(page);
 });
