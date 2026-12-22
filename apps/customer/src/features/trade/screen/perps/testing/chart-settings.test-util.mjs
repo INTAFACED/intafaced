@@ -37,8 +37,24 @@ async function isOn(control) {
   return (await control.getAttribute('role')) === 'switch' ? (await control.getAttribute('aria-checked')) === 'true' : control.isChecked();
 }
 async function press(control, on) {
+  const page = control.page();
+  const seen = [];
+  const hear = (r) => { if (/preferences\.set/.test(r.url())) seen.push(['req', Date.now(), r.postData()?.slice(0, 2000)]); };
+  const heard = async (r) => { if (/preferences\.set/.test(r.url())) seen.push(['res', Date.now(), r.status()]); };
+  const bad = (r) => { if (/preferences\.set/.test(r.url())) seen.push(['failed', Date.now(), r.failure()?.errorText]); };
+  const con = (m) => seen.push(['console', m.type(), m.text().slice(0, 300)]);
+  page.on('request', hear); page.on('response', heard); page.on('requestfailed', bad); page.on('console', con);
+  const at = Date.now();
   await control.click();
-  await expect.poll(() => isOn(control)).toBe(on);
+  try {
+    await expect.poll(() => isOn(control)).toBe(on);
+  } catch (e) {
+    const problem = await page.getByTestId('perps-settings-chart-problem').allInnerTexts();
+    const html = await control.evaluate((el) => el.outerHTML);
+    throw new Error('DBG ' + JSON.stringify({ at, problem, html, seen }) + '\n' + e.message);
+  } finally {
+    page.off('request', hear); page.off('response', heard); page.off('requestfailed', bad); page.off('console', con);
+  }
 }
 
 export async function set(page, tab, wanted) {

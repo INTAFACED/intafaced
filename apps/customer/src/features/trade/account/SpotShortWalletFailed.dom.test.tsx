@@ -41,10 +41,12 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 });
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  vi.useRealTimers();
 });
 
 const q = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
@@ -60,13 +62,70 @@ const offer = () =>
       </TestVenueProvider>,
     ),
   );
+const reviewKey = (name: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('[data-testid="spot-move-review"] button')].find((b) => b.textContent === name);
+const askForMove = () => act(async () => q('spot-short-move')!.click());
+const confirmMove = async () => {
+  await act(async () => void (await vi.advanceTimersByTimeAsync(700)));
+  await act(async () => {
+    reviewKey('Confirm move')!.click();
+    reviewKey('Confirm move')?.click();
+  });
+};
+const askAndConfirm = async () => {
+  await askForMove();
+  await confirmMove();
+};
 const keyOf = (call: unknown[]) => (call[0] as { moveKey: string }).moveKey;
+
+describe('a perps-to-spot move asked for on the spot ticket', () => {
+  // Catches: USDC leaving the margin side on the first press, or a double press on Confirm moving it twice; the press and the send are run-time order no type or lint sees.
+  it('shows what it moves and what stays in perps, and sends once, only after Confirm', async () => {
+    run.mockResolvedValue(accepted);
+    await offer();
+    await askForMove();
+    expect(run).not.toHaveBeenCalled();
+    const review = document.querySelector('[data-testid="spot-move-review"]')!;
+    expect(review.querySelector('[data-line="amount"]')?.textContent).toBe('46.023 USDC');
+    expect(review.querySelector('[data-line="perps"]')?.textContent).toBe('53.977 USDC');
+    expect(review.textContent).toContain('no longer counts as margin for the positions you hold there');
+    await confirmMove();
+    await settle();
+    expect(run.mock.calls.map(([intent]) => intent)).toMatchObject([
+      { kind: 'spot_perps_transfer', direction: 'perps_to_spot', asset: 'USDC', amount: '46.023' },
+    ]);
+    expect(resend).not.toHaveBeenCalled();
+  });
+
+  // Catches: going back from the review sending the move or leaving the key dead.
+  it('moves nothing when the person goes back, and can be asked for again', async () => {
+    await offer();
+    await askForMove();
+    await act(async () => reviewKey('Cancel')!.click());
+    expect(reviewKey('Confirm move')).toBeUndefined();
+    await askForMove();
+    expect(reviewKey('Confirm move')).toBeDefined();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  // Catches: a review drawn from figures nobody read, so the person confirms a guess of what stays in perps.
+  it('says so and opens no review when the balances can’t be read', async () => {
+    accountMode.mockRejectedValueOnce(new Error('TEST gone'));
+    await offer();
+    await askForMove();
+    expect(q('spot-short-unread')?.textContent).toBe(
+      'TEST venue didn’t give your spot and perps balances, so there is nothing to confirm. Nothing was signed.',
+    );
+    expect(reviewKey('Confirm move')).toBeUndefined();
+    expect(run).not.toHaveBeenCalled();
+  });
+});
 
 describe('a perps-to-spot move the wallet never signed', () => {
   it('never says it was sent', async () => {
     run.mockResolvedValue({ kind: 'wallet_failed', message: 'the wallet provider is not answering' });
     await offer();
-    await act(async () => q('spot-short-move')!.click());
+    await askAndConfirm();
     const line = q('spot-short-result')?.textContent ?? '';
     expect(line).not.toMatch(/Sent/);
     expect(line).toBe('Your wallet couldn’t sign: the wallet provider is not answering. Nothing was signed or sent.');
@@ -76,9 +135,9 @@ describe('a perps-to-spot move the wallet never signed', () => {
     run.mockResolvedValue({ kind: 'wallet_failed', message: '' });
     resend.mockResolvedValue(accepted);
     await offer();
-    await act(async () => q('spot-short-move')!.click());
+    await askAndConfirm();
     expect(q('spot-short-result')?.textContent).toBe('Your wallet couldn’t sign. Nothing was signed or sent.');
-    await act(async () => q('spot-short-move')!.click());
+    await askAndConfirm();
     await settle();
     expect(run).toHaveBeenCalledTimes(1);
     expect(resend).toHaveBeenCalledTimes(1);
@@ -89,7 +148,7 @@ describe('a perps-to-spot move the wallet never signed', () => {
   it('waiting on another wallet prompt says nothing has been sent', async () => {
     run.mockResolvedValue({ kind: 'waiting' });
     await offer();
-    await act(async () => q('spot-short-move')!.click());
+    await askAndConfirm();
     expect(q('spot-short-result')?.textContent).toBe(
       'Your wallet is already asking you to sign this move elsewhere. Nothing is sent until you sign there.',
     );
@@ -101,7 +160,7 @@ describe('a perps-to-spot move whose answer was lost', () => {
     run.mockResolvedValue(unknown);
     resend.mockResolvedValue(accepted);
     await offer();
-    await act(async () => q('spot-short-move')!.click());
+    await askAndConfirm();
     await settle();
     expect(run).toHaveBeenCalledTimes(1);
     expect(resend).toHaveBeenCalled();
@@ -113,13 +172,14 @@ describe('a perps-to-spot move whose answer was lost', () => {
     run.mockResolvedValue(unknown);
     resend.mockResolvedValue(unknown);
     await offer();
-    await act(async () => q('spot-short-move')!.click());
+    await askAndConfirm();
     await settle();
     expect(q('spot-short-result')?.textContent).toBe(
       'Sent, with no answer from TEST venue so far. We keep asking it about this same move; nothing new is signed, and Review stays off until it answers.',
     );
     expect(q('spot-short-move')?.textContent).toBe('Ask TEST venue about this move again');
-    await act(async () => q('spot-short-move')!.click());
+    await askForMove();
+    expect(reviewKey('Confirm move')).toBeUndefined();
     await settle();
     expect(run).toHaveBeenCalledTimes(1);
     for (const call of resend.mock.calls) expect(keyOf(call)).toBe(keyOf(run.mock.calls[0]!));

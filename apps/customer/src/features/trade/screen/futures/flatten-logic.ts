@@ -20,6 +20,7 @@ export type FlattenLeg =
       readonly symbol: string;
       readonly position: VenuePosition;
       readonly clientOrderKey: string;
+      readonly type?: 'market' | 'limit';
       readonly worst: string;
       readonly retryRefused: boolean;
       readonly checking: boolean;
@@ -28,7 +29,7 @@ export type FlattenLeg =
       readonly refused: boolean;
     };
 export type CloseLeg = Extract<FlattenLeg, { kind: 'close' }>;
-export type CloseTerms = Pick<CloseLeg, 'position' | 'clientOrderKey' | 'worst' | 'retryRefused' | 'checking'>;
+export type CloseTerms = Pick<CloseLeg, 'position' | 'clientOrderKey' | 'type' | 'worst' | 'retryRefused' | 'checking'>;
 
 export const closeIdOf = (p: Pick<VenuePosition, 'symbol' | 'side'>) => `close:${p.symbol}:${p.side}`;
 
@@ -42,11 +43,11 @@ export const closeLeg = (terms: CloseTerms): CloseLeg => ({
   refused: false,
 });
 
-export const closeIntent = ({ position, worst, clientOrderKey }: CloseLeg): OrderIntent => ({
+export const closeIntent = ({ position, worst, clientOrderKey, type = 'market' }: CloseLeg): OrderIntent => ({
   kind: 'place_order',
   symbol: position.symbol,
   side: position.side === 'long' ? 'sell' : 'buy',
-  type: 'market',
+  type,
   amount: position.size,
   price: worst,
   timeInForce: 'IOC',
