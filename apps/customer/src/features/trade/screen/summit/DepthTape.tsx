@@ -8,6 +8,7 @@ import { liveTape } from '../../venue/live-reads';
 import { VENUE_POLL_MS } from '../../venue/poll';
 import { useVenueRead } from '../../venue/shared-read';
 import { ReadProblem, useVenueApi } from '../../venue/VenueKit';
+import { useUnverified } from '../../venue/public-reads';
 import type { ChartLayers } from '../futures/desk-parts';
 import { smallestSize } from '../futures/value-size';
 import { TAPE_FLOORS, TAPE_LARGE, readTapeChoice, type TapeChoice } from './depth-choice';
@@ -75,6 +76,7 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
   const { t } = depthCopy.useCopy();
   const { timeZone } = usePreferences();
   const venue = useVenueApi();
+  const unverified = useUnverified();
   const symbol = market.symbol;
   const choice = readTapeChoice(kept);
   const change = (next: Partial<TapeChoice>) => keep({ ...choice, ...next });
@@ -229,11 +231,11 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
           </span>
         ) : null}
       </p>
-      <ReadProblem failure={tape.failure} venueName={venueName} retry={tape.reload} />
+      <ReadProblem failure={unverified ? null : tape.failure} venueName={venueName} retry={tape.reload} />
       <div className="dp-view" data-scrolls="" {...pointed}>
-        {trades === null && !tape.failure ? (
+        {trades === null && (unverified || !tape.failure) ? (
           <p className="lt-note" role="status">
-            {t('Reading the venue')}
+            {unverified && tape.failure ? tape.failure.message : t('Reading the venue')}
           </p>
         ) : null}
         {trades?.length === 0 ? <p className="lt-note">{t('No print')}</p> : null}

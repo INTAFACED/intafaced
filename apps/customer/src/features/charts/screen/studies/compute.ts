@@ -6,38 +6,24 @@ import type { Candle, Loadable } from '../../../../data/types';
 import { toSeconds } from '../../../trade';
 import type { ChartInterval } from '../../../trade';
 import { RATING_SIGNALS, weightKey, type PaletteToken } from './catalogue';
+import type { Bar, Maybe } from './bars';
+import { barReader } from './bars';
 import {
-  DAY_MS,
-  bollinger,
-  classicPivots,
   countSignals,
   cumulative,
-  ema,
   formatAt,
   higherTimeframeSma,
-  ichimoku,
-  macd,
-  priorDayFor,
   ratingScore,
-  ratingSignals,
   roundToDecimals,
-  rsi,
-  sessionVwap,
-  sma,
-  sourceSeries,
-  stochastic,
   tapeCoveredFrom,
   volumeDelta,
-  volumeOf,
   volumeProfile,
-  SOURCES,
-  type Maybe,
   type Print,
-  type SourceName,
   type RatingSignal,
 } from './math';
 import type { StudyInstance } from './model';
 import type { FundingFeed } from './data';
+import { planOf, ratingReader, readPeriod, readSource, type Fact, type LinePlan, type Planned, type StudyPlan } from './plans';
 
 type Reason =
   | 'enterPeriod'
@@ -78,14 +64,9 @@ export interface SeriesOut {
   key: string;
   name: string;
   pane: 'overlay' | 'sub';
-  style: 'line' | 'histogram';
+  style: 'line' | 'histogram' | 'dots';
   color: PaletteToken;
   points: SeriesPoint[];
-}
-
-interface Fact {
-  name: string;
-  text: string;
 }
 
 interface TableRow {
@@ -118,33 +99,17 @@ export interface StudyContext {
   funding?: Loadable<FundingFeed> | undefined;
   percent?: boolean;
   replayEnd?: number;
+  held?: HeldStudies;
 }
 
 const PERCENT_DIGITS = 2;
-const MAX_PERIOD = 1000;
-const PRICE_WORD = /^\d+(\.\d+)?$/;
-
-export const readPeriod = (text: string | undefined): number | null => {
-  const t = (text ?? '').trim();
-  if (!/^\d+$/.test(t)) return null;
-  const n = Number(t);
-  return n >= 1 && n <= MAX_PERIOD ? n : null;
-};
-
-export const readValue = (text: string | undefined): number | null => {
-  const t = (text ?? '').trim();
-  if (!PRICE_WORD.test(t)) return null;
-  const n = Number(t);
-  return n > 0 ? n : null;
-};
+const WEIGHT = /^\d+(\.\d+)?$/;
 
 const readWeight = (text: string | undefined): number | null => {
   const t = (text ?? '').trim();
-  return PRICE_WORD.test(t) ? Number(t) : null;
+  return WEIGHT.test(t) ? Number(t) : null;
 };
 
-const readSource = (text: string | undefined): SourceName | null =>
-  (SOURCES as readonly string[]).includes(text ?? '') ? (text as SourceName) : null;
 const readInterval = (text: string | undefined): ChartInterval | null =>
   text !== undefined && (Object.keys(TIMEFRAME_MS) as string[]).includes(text) ? (text as ChartInterval) : null;
 
@@ -177,7 +142,7 @@ interface TrackOptions {
   key: string;
   name: string;
   pane: 'overlay' | 'sub';
-  style?: 'line' | 'histogram';
+  style?: SeriesOut['style'];
   color: PaletteToken;
   digits: number;
   stepSec: number;
@@ -185,27 +150,61 @@ interface TrackOptions {
   tone?: 'sign' | 'candle';
 }
 
-function track(bars: readonly Candle[], values: readonly Maybe[], o: TrackOptions): SeriesOut {
-  const shift = o.shift ?? 0;
+interface HeldTrack {
+  readonly drawnAs: string;
+  readonly points: readonly SeriesPoint[];
+  readonly raw: readonly Maybe[];
+}
+
+export interface HeldStudies {
+  readonly bars: (candles: readonly Candle[]) => readonly Bar[];
+  readonly rating: ReturnType<typeof ratingReader>;
+  readonly plans: Map<string, { readonly asked: string; readonly planned: Planned | null }>;
+  readonly tracks: Map<string, HeldTrack>;
+}
+
+export const holdStudies = (): HeldStudies => ({ bars: barReader(), rating: ratingReader(), plans: new Map(), tracks: new Map() });
+
+interface Traced {
+  readonly bars: readonly Bar[];
+  readonly tracks: HeldStudies['tracks'];
+}
+
+const candleTone = (bar: Bar): SeriesPoint['tone'] => (bar.c >= bar.o ? 'up' : 'down');
+
+function pointOf(raw: Maybe, bar: Bar, o: TrackOptions): SeriesPoint {
+  const time = toSeconds(bar.t) + (o.shift ?? 0) * o.stepSec;
+  if (raw === null) return { time, value: null, text: null, tone: null };
+  const text = formatAt(raw, o.digits);
+  const value = roundToDecimals(Number(text), o.digits);
+  const tone = o.tone === 'candle' ? candleTone(bar) : o.tone === 'sign' ? (value >= 0 ? 'up' : 'down') : null;
+  return { time, value, text, tone };
+}
+
+function track({ bars, tracks }: Traced, valueAt: (at: number) => Maybe | undefined, o: TrackOptions): SeriesOut {
+  const drawnAs = JSON.stringify([o.digits, o.stepSec, o.shift, o.tone]);
+  const before = tracks.get(o.key);
+  const held = before?.drawnAs === drawnAs ? before : undefined;
   const points: SeriesPoint[] = [];
-  bars.forEach((bar, i) => {
-    if (i + shift < 0) return;
-    const raw = values[i] ?? null;
-    const finite = raw !== null && Number.isFinite(raw) ? raw : null;
-    const text = finite === null ? null : formatAt(finite, o.digits);
-    const value = text === null ? null : Number(text);
-    let tone: SeriesPoint['tone'] = null;
-    if (value !== null && o.tone === 'sign') tone = value >= 0 ? 'up' : 'down';
-    if (value !== null && o.tone === 'candle') tone = chartValue(bar.c) >= chartValue(bar.o) ? 'up' : 'down';
-    points.push({
-      time: toSeconds(bar.t) + shift * o.stepSec,
-      value: value === null ? null : roundToDecimals(value, o.digits),
-      text,
-      tone,
-    });
-  });
+  const kept: Maybe[] = [];
+  for (let at = Math.max(0, -(o.shift ?? 0)); at < bars.length; at += 1) {
+    const [bar, value] = [bars[at]!, valueAt(at) ?? null];
+    const raw = value !== null && Number.isFinite(value) ? value : null;
+    const was = held?.points[points.length];
+    const unchanged =
+      was !== undefined &&
+      held?.raw[points.length] === raw &&
+      was.time === toSeconds(bar.t) + (o.shift ?? 0) * o.stepSec &&
+      (o.tone !== 'candle' || raw === null || was.tone === candleTone(bar));
+    points.push(unchanged ? was : steady(was, pointOf(raw, bar, o)));
+    kept.push(raw);
+  }
+  tracks.set(o.key, { drawnAs, points, raw: kept });
   return { key: o.key, name: o.name, pane: o.pane, style: o.style ?? 'line', color: o.color, points };
 }
+
+const steady = (was: SeriesPoint | undefined, now: SeriesPoint): SeriesPoint =>
+  was && was.time === now.time && was.text === now.text && was.tone === now.tone ? was : now;
 
 const signalWord = (value: RatingSignal['value']): string =>
   value === null ? 'No value' : value === 1 ? 'Buy' : value === -1 ? 'Sell' : 'Neutral';
@@ -217,7 +216,7 @@ const FUNDING_NOT_PUBLISHED = new Set(['trade.venue.not_offered', 'trade.venue.u
 
 const fractionOf = (text: string): number => (text.split('.')[1] ?? '').length;
 
-function fundingStudy(study: StudyInstance, ctx: StudyContext): StudyResult {
+function fundingStudy(study: StudyInstance, ctx: StudyContext, traced: Traced): StudyResult {
   if (ctx.bars.length === 0) return refuse('noBars');
   const loadable = ctx.funding;
   if (loadable?.status === 'refused' && FUNDING_NOT_PUBLISHED.has(loadable.code))
@@ -253,7 +252,8 @@ function fundingStudy(study: StudyInstance, ctx: StudyContext): StudyResult {
       name: 'Latest settled',
       text: `${formatAt(Number(latest.rate) * 100, digits)}% at ${stamp(latest.t)}`,
     });
-  return ready([track(ctx.bars, values, { key: study.id, name, pane: 'sub', color: study.color, digits, stepSec: stepMs / 1000 })], facts);
+  const line: TrackOptions = { key: study.id, name, pane: 'sub', color: study.color, digits, stepSec: stepMs / 1000 };
+  return ready([track(traced, (at) => values[at], line)], facts);
 }
 
 export function computeStudy(study: StudyInstance, ctx: StudyContext): StudyResult {
@@ -262,13 +262,61 @@ export function computeStudy(study: StudyInstance, ctx: StudyContext): StudyResu
   return result;
 }
 
+function heldPlan(held: HeldStudies, study: StudyInstance, stepMs: number): Planned | null {
+  const asked = JSON.stringify([study.kind, stepMs, study.inputs]);
+  const known = held.plans.get(study.id);
+  if (known?.asked === asked) return known.planned;
+  const planned = planOf(study, stepMs);
+  held.plans.set(study.id, { asked, planned });
+  return planned;
+}
+
+interface Digits {
+  readonly price: number;
+  readonly lot: number;
+  readonly percent: number;
+}
+
+function plannedStudy(
+  plan: StudyPlan,
+  traced: Traced,
+  base: { id: string; color: PaletteToken; stepSec: number; digits: Digits },
+): StudyResult {
+  const { bars } = traced;
+  if (plan.readsVolume && bars.every((bar) => bar.v === null)) return refuse('noVolume');
+  if (plan.needs !== undefined && bars.length < plan.needs) return refuse('needsBars', { count: String(plan.needs) });
+  const rows = plan.run.read(bars);
+  const known = (line: LinePlan) => line.needs === undefined || bars.length >= line.needs;
+  if (plan.blank && rows.every(([first]) => first === null)) return refuse(plan.blank);
+  const series = plan.lines.filter(known).map((line) =>
+    track(traced, (at) => rows[at]?.[line.column], {
+      key: line.key ? `${base.id}:${line.key}` : base.id,
+      name: line.name,
+      pane: plan.pane,
+      style: line.style,
+      color: line.color ?? base.color,
+      digits: base.digits[line.digits ?? 'price'],
+      stepSec: base.stepSec,
+      shift: line.shift,
+      tone: line.tone,
+    }),
+  );
+  const waiting = plan.lines.filter((line) => !known(line));
+  return ready(
+    series,
+    plan.facts?.(rows, bars, base.digits.price) ?? [],
+    waiting.map((line) => ({ label: line.name, reason: 'needsBars', params: { count: String(line.needs) } })),
+  );
+}
+
 function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
-  const { bars, interval } = ctx;
+  const { bars, interval, held = holdStudies() } = ctx;
   const i = study.inputs;
   if (study.kind === 'open-interest' || study.kind === 'on-chain') {
     return refuse('notServed', { series: study.kind === 'open-interest' ? 'Open interest' : 'On-chain series', symbol: ctx.symbol });
   }
-  if (study.kind === 'funding') return fundingStudy(study, ctx);
+  const traced: Traced = { bars: held.bars(bars), tracks: held.tracks };
+  if (study.kind === 'funding') return fundingStudy(study, ctx, traced);
   if (bars.length === 0 && (study.kind === 'volume-delta' || study.kind === 'volume-profile')) {
     const feed = feedOf(ctx.tape, 'noTape');
     if (!feed.ok && feed.result.status !== 'loading') return feed.result;
@@ -281,71 +329,12 @@ function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
   const lotDigits = fractionDigits(ctx.lotSize);
   if (digits === null || lotDigits === null) return refuse('noTickSize');
   const base = { color: study.color, stepSec };
+  const planned = heldPlan(held, study, stepMs);
+  if (planned && 'refused' in planned) return refuse(planned.refused, planned.field ? { field: planned.field } : {});
+  if (planned)
+    return plannedStudy(planned, traced, { ...base, id: study.id, digits: { price: digits, lot: lotDigits, percent: PERCENT_DIGITS } });
 
   switch (study.kind) {
-    case 'sma':
-    case 'ema': {
-      const p = readPeriod(i.period);
-      if (p === null) return refuse('enterPeriod');
-      const src = readSource(i.source);
-      if (src === null) return refuse('badInput', { field: 'source' });
-      if (bars.length < p) return refuse('needsBars', { count: String(p) });
-      const short = study.kind === 'sma' ? 'SMA' : 'EMA';
-      const values = (study.kind === 'sma' ? sma : ema)(sourceSeries(bars, src), p);
-      const name = src === 'close' ? `${short} ${p}` : `${short} ${p} ${src}`;
-      return ready([track(bars, values, { ...base, key: study.id, name, pane: 'overlay', digits })]);
-    }
-
-    case 'ichimoku': {
-      const t = readPeriod(i.tenkan);
-      const k = readPeriod(i.kijun);
-      const s = readPeriod(i.senkou);
-      if (t === null || k === null || s === null) return refuse('enterPeriod');
-      if (bars.length < Math.max(t, k)) return refuse('needsBars', { count: String(Math.max(t, k)) });
-      const lines = ichimoku(bars, t, k, s);
-      const series = [
-        track(bars, lines.tenkan, { ...base, key: `${study.id}:t`, name: 'Conversion', pane: 'overlay', digits, color: 'ma-1' }),
-        track(bars, lines.kijun, { ...base, key: `${study.id}:k`, name: 'Base', pane: 'overlay', digits, color: 'ma-2' }),
-        track(bars, lines.lagging, { ...base, key: `${study.id}:l`, name: 'Lagging', pane: 'overlay', digits, color: 'ma-3', shift: -k }),
-        track(bars, lines.spanA, { ...base, key: `${study.id}:a`, name: 'Leading A', pane: 'overlay', digits, color: 'up', shift: k }),
-      ];
-      const notes: Array<{ label: string } & Refusal> = [];
-      if (bars.length >= s)
-        series.push(
-          track(bars, lines.spanB, { ...base, key: `${study.id}:b`, name: 'Leading B', pane: 'overlay', digits, color: 'down', shift: k }),
-        );
-      else notes.push({ label: 'Leading B', reason: 'needsBars', params: { count: String(s) } });
-      return ready(series, [], notes);
-    }
-
-    case 'vwap': {
-      if (!bars.some((b) => volumeOf(b) !== null)) return refuse('noVolume');
-      return ready(
-        [track(bars, sessionVwap(bars), { ...base, key: study.id, name: 'VWAP', pane: 'overlay', digits })],
-        [{ name: 'Session', text: 'UTC day' }],
-      );
-    }
-
-    case 'volume': {
-      const vols = bars.map(volumeOf);
-      if (vols.every((v) => v === null)) return refuse('noVolume');
-      const empty = vols.filter((v) => v === null).length;
-      return ready(
-        [
-          track(bars, vols, {
-            ...base,
-            key: study.id,
-            name: 'Volume',
-            pane: 'sub',
-            style: 'histogram',
-            digits: lotDigits,
-            tone: 'candle',
-          }),
-        ],
-        [{ name: 'Bars with no volume', text: String(empty) }],
-      );
-    }
-
     case 'volume-delta': {
       const feed = feedOf(ctx.tape, 'noTape');
       if (!feed.ok) return feed.result;
@@ -353,11 +342,12 @@ function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
       const delta = volumeDelta(bars, prints, stepMs);
       const values = delta.map((d) => (d === null ? null : d.delta));
       if (values.every((v) => v === null)) return refuse('tapeWindow', { count: String(prints.length) });
+      const totals = cumulative(values);
       const coveredFrom = tapeCoveredFrom(prints, stepMs);
       const covered = coveredFrom === null ? 0 : bars.filter((b) => b.t >= coveredFrom).length;
       return ready(
         [
-          track(bars, values, {
+          track(traced, (at) => values[at], {
             ...base,
             key: `${study.id}:d`,
             name: 'Delta',
@@ -366,7 +356,7 @@ function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
             digits: lotDigits,
             tone: 'sign',
           }),
-          track(bars, cumulative(values), {
+          track(traced, (at) => totals[at], {
             ...base,
             key: `${study.id}:c`,
             name: 'Cumulative delta',
@@ -412,135 +402,8 @@ function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
       );
     }
 
-    case 'rsi': {
-      const p = readPeriod(i.period);
-      if (p === null) return refuse('enterPeriod');
-      if (bars.length <= p) return refuse('needsBars', { count: String(p + 1) });
-      const closes = bars.map((b) => chartValue(b.c));
-      return ready([track(bars, rsi(closes, p), { ...base, key: study.id, name: `RSI ${p}`, pane: 'sub', digits: PERCENT_DIGITS })]);
-    }
-
-    case 'macd': {
-      const f = readPeriod(i.fast);
-      const s = readPeriod(i.slow);
-      const g = readPeriod(i.signal);
-      if (f === null || s === null || g === null) return refuse('enterPeriod');
-      if (bars.length < s) return refuse('needsBars', { count: String(s) });
-      const closes = bars.map((b) => chartValue(b.c));
-      const m = macd(closes, f, s, g);
-      return ready([
-        track(bars, m.line, { ...base, key: `${study.id}:m`, name: `MACD ${f} ${s} ${g}`, pane: 'sub', digits }),
-        track(bars, m.signal, { ...base, key: `${study.id}:s`, name: 'Signal', pane: 'sub', digits, color: 'ma-2' }),
-        track(bars, m.histogram, {
-          ...base,
-          key: `${study.id}:h`,
-          name: 'Histogram',
-          pane: 'sub',
-          digits,
-          style: 'histogram',
-          tone: 'sign',
-          color: 'ma-3',
-        }),
-      ]);
-    }
-
-    case 'stochastic': {
-      const k = readPeriod(i.k);
-      const d = readPeriod(i.d);
-      if (k === null || d === null) return refuse('enterPeriod');
-      if (bars.length < k) return refuse('needsBars', { count: String(k) });
-      const s = stochastic(bars, k, d);
-      return ready([
-        track(bars, s.k, { ...base, key: `${study.id}:k`, name: `%K ${k}`, pane: 'sub', digits: PERCENT_DIGITS }),
-        track(bars, s.d, { ...base, key: `${study.id}:d`, name: `%D ${d}`, pane: 'sub', digits: PERCENT_DIGITS, color: 'ma-2' }),
-      ]);
-    }
-
-    case 'bollinger': {
-      const p = readPeriod(i.period);
-      if (p === null) return refuse('enterPeriod');
-      const m = readValue(i.multiplier);
-      if (m === null) return refuse('enterValue');
-      if (bars.length < p) return refuse('needsBars', { count: String(p) });
-      const b = bollinger(
-        bars.map((x) => chartValue(x.c)),
-        p,
-        m,
-      );
-      return ready([
-        track(bars, b.upper, { ...base, key: `${study.id}:u`, name: 'Upper', pane: 'overlay', digits }),
-        track(bars, b.middle, { ...base, key: `${study.id}:m`, name: 'Middle', pane: 'overlay', digits }),
-        track(bars, b.lower, { ...base, key: `${study.id}:l`, name: 'Lower', pane: 'overlay', digits }),
-      ]);
-    }
-
-    case 'pivots':
-    case 'auto-levels': {
-      if (stepMs > DAY_MS) return refuse('needsDaily');
-      const prior = priorDayFor(bars, stepMs);
-      if (prior.every((p) => p === null)) return refuse('noPriorDay');
-      const last = prior[bars.length - 1] ?? prior.find((p) => p !== null) ?? null;
-      if (study.kind === 'auto-levels') {
-        const pick = (f: (p: NonNullable<typeof last>) => number): Maybe[] => prior.map((p) => (p === null ? null : f(p)));
-        return ready(
-          [
-            track(
-              bars,
-              pick((p) => p.high),
-              { ...base, key: `${study.id}:h`, name: 'Prior high', pane: 'overlay', digits, color: 'up' },
-            ),
-            track(
-              bars,
-              pick((p) => p.low),
-              { ...base, key: `${study.id}:l`, name: 'Prior low', pane: 'overlay', digits, color: 'down' },
-            ),
-            track(
-              bars,
-              pick((p) => p.close),
-              { ...base, key: `${study.id}:c`, name: 'Prior close', pane: 'overlay', digits, color: 'fg-2' },
-            ),
-          ],
-          last
-            ? [
-                {
-                  name: 'Prior day high, low, close',
-                  text: `${formatAt(last.high, digits)} / ${formatAt(last.low, digits)} / ${formatAt(last.close, digits)}`,
-                },
-              ]
-            : [],
-        );
-      }
-      const levels = prior.map((p) => (p === null ? null : classicPivots(p)));
-      const names = ['P', 'R1', 'R2', 'R3', 'S1', 'S2', 'S3'] as const;
-      const series = names.map((name) =>
-        track(
-          bars,
-          levels.map((l) => (l === null ? null : l[name])),
-          {
-            ...base,
-            key: `${study.id}:${name}`,
-            name,
-            pane: 'overlay',
-            digits,
-            color: name === 'P' ? 'fg-2' : name.startsWith('R') ? 'down' : 'up',
-          },
-        ),
-      );
-      return ready(
-        series,
-        last
-          ? [
-              {
-                name: 'Prior day high, low, close',
-                text: `${formatAt(last.high, digits)} / ${formatAt(last.low, digits)} / ${formatAt(last.close, digits)}`,
-              },
-            ]
-          : [],
-      );
-    }
-
     case 'rating': {
-      const signals = ratingSignals(bars);
+      const signals = held.rating(traced.bars);
       const counts = countSignals(signals);
       const weights: Record<string, number | null> = {};
       for (const s of RATING_SIGNALS) weights[s.id] = readWeight(i[weightKey(s.id)]);
@@ -576,7 +439,7 @@ function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
       const closedBy = bars.length > 0 ? bars[bars.length - 1]!.t + stepMs : 0;
       const read = feed.data.filter((h) => h.t + htfStep <= closedBy).length;
       return ready(
-        [track(bars, values, { ...base, key: study.id, name: `${htf} SMA ${p}`, pane: 'overlay', digits })],
+        [track(traced, (at) => values[at], { ...base, key: study.id, name: `${htf} SMA ${p}`, pane: 'overlay', digits })],
         [{ name: 'Higher bars read', text: String(read) }],
       );
     }
