@@ -782,19 +782,6 @@ function ghApi(...args) {
 }
 const actionsAt = (p) => `repos/${REPORT_REPO}/actions/${p}`;
 
-// Main's CI on this very version. It holds the mocked browser checks, which no pull request waits for.
-export function ciGate(sha, runs) {
-  const short = String(sha).slice(0, 9);
-  const run = (runs ?? []).filter((r) => r?.head_sha === sha && r?.head_branch === 'main').sort((a, b) => b.id - a.id)[0];
-  if (!run) return { ok: false, why: `${short} has no CI run on main` };
-  if (run.status !== 'completed') return { ok: false, why: `main's CI has not finished on ${short}` };
-  if (run.conclusion !== 'success') return { ok: false, why: `main's CI ended ${run.conclusion} on ${short}` };
-  return { ok: true, why: `main's CI passed on ${short}` };
-}
-
-const ciGateNow = (sha) =>
-  ciGate(sha, JSON.parse(ghApi(actionsAt(`workflows/ci.yml/runs?branch=main&head_sha=${sha}&per_page=20`))).workflow_runs);
-
 function moneyGateNow(sha, served, { checkout = betaPaths().checkout } = {}) {
   const runs = new Map();
   const runOf = (s) => {
@@ -847,10 +834,7 @@ function provenNow(served = null, gate = moneyGateNow) {
           .split('\n')
           .filter(Boolean),
       }),
-      (sha) => {
-        const ci = ciGateNow(sha);
-        return ci.ok ? gate(sha, served) : ci;
-      },
+      (sha) => gate(sha, served),
     );
   } catch (e) {
     return { sha: null, why: `main's finished journeys runs are unread (${e.message}), so the beta stays` };

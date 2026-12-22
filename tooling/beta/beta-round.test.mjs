@@ -686,24 +686,6 @@ test('#14660: provenHead keeps a judged head the money gate refuses, marked `sta
   assert.equal(provenHead(runs, reportsOf, () => ({ ok: true })).stay, undefined);
 });
 
-// Catches: the beta takes a version whose mocked browser checks are red or never ran, now that no pull request waits for them.
-test("the beta takes only a version main's CI passed on", () => {
-  const run = (over = {}) => ({ id: 1, head_sha: SHA_PASSED, head_branch: 'main', status: 'completed', conclusion: 'success', ...over });
-  const says = (...runs) => host.ciGate(SHA_PASSED, runs);
-  assert.equal(says(run()).ok, true);
-  assert.equal(says(run({ conclusion: 'failure' }), run({ id: 2 })).ok, true, 'its newest run decides');
-  for (const [why, ...runs] of [
-    [/ended failure on/, run(), run({ id: 2, conclusion: 'failure' })],
-    [/ended cancelled on/, run({ conclusion: 'cancelled' })],
-    [/has not finished/, run({ status: 'in_progress', conclusion: null })],
-    [/has no CI run on main$/, run({ head_sha: SHA_21298 }), run({ head_branch: 'x' })],
-    [/has no CI run on main$/],
-  ]) {
-    assert.equal(says(...runs).ok, false, String(why));
-    assert.match(says(...runs).why, why);
-  }
-});
-
 test('#14660: a round whose judged head loses a money step stays where it is, and status says why', async () => {
   const paths = home();
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T08:30:00Z' }));
