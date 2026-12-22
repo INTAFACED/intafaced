@@ -45,6 +45,7 @@ import {
   exitProtectsNow,
   takesExitsWithEntry,
   type EntryWithExits,
+  isReversal,
   cancelsTakenTogether,
   tradesSignedByOf,
   withdrawalChainOf,
@@ -792,7 +793,8 @@ function assertTogetherIntent(intent: PlaceUserOrdersIntent, signer: { role?: un
   const group = entryWithExitsOf(checked);
   const problem = group && entryWithExitsProblem(group);
   if (problem) invalid(problem);
-  if (signer.role !== 'owner' && (!group || caller.agentAccount)) {
+  const personSigns = group ? !caller.agentAccount : personPresses(caller) && isReversal(checked);
+  if (signer.role !== 'owner' && !personSigns) {
     throw new UserVenueDoorError(
       "orders signed together are signed by the account owner's wallet; an agent key signs each order on its own, under its cap",
       'trade.venue_together_owner_only',
@@ -857,12 +859,13 @@ async function eachOrder(
   return { ...intent, orders };
 }
 
-/** External: One signed action carries one builder fee (Hyperliquid's `builder` sits on the action), so an entry's exits carry the entry's. */
+/** External: One signed action carries one builder fee (Hyperliquid's `builder` sits on the action), so an entry's exits and a reversal's open carry the first order's. */
 async function eachFee(intent: VenueIntent, fn: Parameters<typeof eachOrder>[1]): Promise<VenueIntent> {
-  const group = intent.kind === 'place_orders' ? entryWithExitsOf(intent.orders) : null;
-  if (!group || intent.kind !== 'place_orders') return eachOrder(intent, fn);
-  const entry = (await fn(group.entry)) ?? group.entry;
-  return { ...intent, orders: [entry, ...group.exits.map((exit) => ({ ...exit, builderFee: entry.builderFee }))] };
+  if (intent.kind !== 'place_orders') return eachOrder(intent, fn);
+  const [first, ...rest] = intent.orders;
+  if (!first || !(entryWithExitsOf(intent.orders) || isReversal(intent.orders))) return eachOrder(intent, fn);
+  const paid = (await fn(first)) ?? first;
+  return { ...intent, orders: [paid, ...rest.map((order) => ({ ...order, builderFee: paid.builderFee }))] };
 }
 
 function builderFeeBasesOf(intent: VenueIntent): Record<string, Amount> | null {
@@ -975,6 +978,7 @@ export class UserVenueDoor {
       available: true,
       venue: { id: venue.venue.id, displayName: venue.venue.displayName, proofLevel: venue.venue.proofLevel },
       ordersPerAction: deskOrdersTogether(venue.venue),
+      reversesTogether: ordersTakenTogether(venue.venue) >= 2,
       amendsInPlace: venue.venue.amendsInPlace === true,
       replacesCarryBuilderFee: venue.venue.replacesCarryBuilderFee !== false,
       movesTriggersInPlace: venue.venue.movesTriggersInPlace === true,
