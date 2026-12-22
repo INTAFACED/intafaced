@@ -24,6 +24,7 @@ import { exitLinesCopy } from './exit-lines-copy';
 import { venuePriceAt } from './chart-price';
 import { useDeskView } from './desk-view';
 import { ChartLookContext, drawsOrderKind, orderKindOf } from '../../../charts';
+import { clearOfBar, useOpenBar } from '../perps/drawing-bar-room';
 import { chartOwnLabel, LABEL_START_PX, placeKey, placeLabel, type PlacedLabel } from './label-rows';
 import { useExitSigner } from './VenueProtect';
 import { closingSide, protectionClientId } from './venue-protect-logic';
@@ -79,7 +80,9 @@ export function ExitLines({
 }: ExitLinesProps) {
   const { t } = exitLinesCopy.useCopy();
   const { hideBalances } = useDeskView();
-  const tag = useSummit() ? entry : undefined;
+  const summit = useSummit();
+  const tag = summit ? entry : undefined;
+  const bar = useOpenBar(summit ? host : null);
   const roomWidth = useContainerQueryWidth(host?.element.parentElement ?? null, 'room');
   const pressBoxes = roomWidth === null || roomWidth <= TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX;
   const venue = useVenueApi();
@@ -278,19 +281,18 @@ export function ExitLines({
     onLostPointerCapture: onCancel,
   });
 
-  const exitLine = (kind: 'stop' | 'target', order: VenueOrder | null, x: number) => {
+  const exitLine = (kind: 'stop' | 'target', order: VenueOrder | null, { x, y }: { x: number; y: number | null }) => {
     const held = order?.trigger?.price ?? null;
     if (!held) return null;
     const pull = pulled(kind);
     const at = pull?.price ?? held;
-    const y = pull ? pull.y : yOf(held);
     if (y === null) return null;
     const f = figures(at, order);
-    const words = t(kind === 'stop' ? 'Stop line' : 'Target line', {
-      price: displayAmount(at),
-      result: resultWords(t, f.net, market.quoteAsset),
-      r: rWords(t, f.r),
-    });
+    const said = { price: displayAmount(at), result: resultWords(t, f.net, market.quoteAsset) };
+    const words =
+      summit && f.r === null
+        ? t(kind === 'stop' ? 'Stop line no r' : 'Target line no r', said)
+        : t(kind === 'stop' ? 'Stop line' : 'Target line', { ...said, r: rWords(t, f.r) });
     return (
       <ChartMark
         key={kind}
@@ -337,24 +339,30 @@ export function ExitLines({
     row(el.getBoundingClientRect()),
   );
   const placed: PlacedLabel[] = [...(logoBox ? [row(logoBox)] : []), ...volumeLegend];
-  const place = (key: 'stop' | 'target' | 'entry', y: number | null) =>
-    y === null ? LABEL_START_PX : placeLabel(placed, y, sizes[key]?.w ?? 0, look.stackLabels, volumeLegend);
-  const stopX = place('stop', lineY('stop', shownStop));
-  const targetX = place('target', lineY('target', shownTarget));
-  const entryX = place('entry', look.openPositions ? entryY : null);
+  const place = (key: 'stop' | 'target' | 'entry', lineAt: number | null) => {
+    if (lineAt === null) return { x: LABEL_START_PX, y: null };
+    const size = sizes[key] ?? { w: 0, h: 0 };
+    const beside = (y: number, among: PlacedLabel[]) => placeLabel(among, y, size.w, look.stackLabels, volumeLegend);
+    const y = pulled(key) ? lineAt : clearOfBar(bar, lineAt, beside(lineAt, [...placed]), size);
+    return { x: beside(y, placed), y };
+  };
+  const stopAt = place('stop', lineY('stop', shownStop));
+  const targetAt = place('target', lineY('target', shownTarget));
+  const entryAt = place('entry', look.openPositions ? entryY : null);
   const actions = { w: sizes.actions?.w ?? 0, h: sizes.actions?.h ?? 0 };
   const plotEnd = host.element.clientWidth - host.main.priceScale().width();
   const chartLabelledRows = [
     position.markPrice,
     liquidation,
+    ...(summit ? [shownStop?.trigger?.price, shownTarget?.trigger?.price] : []),
     ...openOrders.filter((o) => o.symbol === market.symbol && !o.trigger).map((o) => o.price),
   ]
     .map(yOf)
     .filter((y) => y !== null);
   const touching = (sizes.entry?.h ?? 0) / 2 + actions.h / 2 + 2;
   const actionsAt = placeKey(
-    [...placed.filter((p) => p.y !== entryY), ...chartLabelledRows.map((y) => chartOwnLabel(y, plotEnd))],
-    { row: entryY ?? 0, start: entryX, apart: pressBoxes ? Math.max(touching, TOUCH_APART_PX) : touching },
+    [...placed.filter((p) => p.y !== entryAt.y), ...chartLabelledRows.map((y) => chartOwnLabel(y, plotEnd))],
+    { row: entryAt.y ?? 0, start: entryAt.x, apart: pressBoxes ? Math.max(touching, TOUCH_APART_PX) : touching },
     actions,
     { top: pane.top, bottom: pane.top + pane.height, end: plotEnd },
   );
@@ -369,14 +377,14 @@ export function ExitLines({
             data-price-top={edges.top}
             data-price-bottom={edges.bottom}
           >
-            {exitLine('stop', shownStop, stopX)}
-            {exitLine('target', shownTarget, targetX)}
-            {entryY !== null && look.openPositions && (
+            {exitLine('stop', shownStop, stopAt)}
+            {exitLine('target', shownTarget, targetAt)}
+            {entryAt.y !== null && look.openPositions && (
               <ChartMark
                 as="button"
                 kind="line"
-                y={entryY}
-                x={entryX}
+                y={entryAt.y}
+                x={entryAt.x}
                 ref={measure('entry')}
                 data-testid="exit-line-entry"
                 data-entry-side={tag && !entryPull ? position.side : undefined}

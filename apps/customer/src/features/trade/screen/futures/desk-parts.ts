@@ -36,6 +36,7 @@ export interface ChartLayers {
   orders: ((host: ChartOrderHost | null) => React.ReactNode) | undefined;
   lines: readonly ChartOrderLine[];
   orderLines: readonly ChartOrderLine[];
+  exits?: readonly ChartOrderLine[];
   owner: string | null;
   position: VenuePosition | null;
   positionUnread: boolean;
