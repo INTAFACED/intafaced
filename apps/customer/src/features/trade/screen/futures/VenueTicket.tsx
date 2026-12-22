@@ -141,7 +141,6 @@ export interface TicketFill {
   size: string;
   price?: string;
   review?: boolean;
-  whole?: { value?: string };
 }
 export interface TicketHandle {
   fill(side: 'buy' | 'sell', fill: TicketFill): void;
@@ -594,25 +593,16 @@ export function Ticket({
     setTierAccepted(false);
   }
 
-  const [wholeOrder, setWholeOrder] = useState<object | null>(null);
-  useWhenSet(wholeOrder, () => void openReview());
   useImperativeHandle(handle, () => ({
-    fill(on, { size: given, price: at, review: opens = true, whole }) {
-      if (whole) {
-        clearTicketKeepingSideAndType();
-        edit({ reduceOnly: false });
-      }
-      const reviewWhole = whole && (given || whole.value) ? {} : null;
-      const typedIn = whole?.value ? 'quote' : 'base';
+    fill(on, { size: given, price: at, review: opens = true }) {
       setSide(on);
-      edit({ ladder: false, fromRisk: false, unit: typedIn, typedIn, value: whole?.value ?? '', size: given });
+      edit({ ladder: false, fromRisk: false, unit: 'base', typedIn: 'base', value: '', size: given });
       clearChecks();
       if (at === undefined) {
         if (offered.includes('market')) {
           edit({ type: 'market' });
           resetPrice('');
         } else if (type === 'limit') resetPrice('');
-        if (reviewWhole) setWholeOrder(reviewWhole);
         return;
       }
       if (!offered.includes('limit')) {
@@ -620,10 +610,6 @@ export function Ticket({
         return setProblem(t('Ladder price no limit', { venue: status.venue.displayName, symbol: market.symbol, price: at }));
       }
       edit({ type: 'limit', price: at, priceTyped: true });
-      if (whole) {
-        if (reviewWhole) setWholeOrder(reviewWhole);
-        return;
-      }
       if (opens) void openReview({ side: on, type: 'limit', price: at, size: given, sized: null, value: null, share: null });
     },
     key(on, kind) {

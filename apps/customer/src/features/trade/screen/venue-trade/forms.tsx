@@ -40,7 +40,7 @@ function Change({ ratio }: { ratio: string | null | undefined }) {
   );
 }
 
-export function useEntry({ trade, label, unit, note, t }: { trade: Trade; label: string; unit: string; note: ReactNode; t: TradeCopy }) {
+function useEntry({ trade, label, unit, note, t }: { trade: Trade; label: string; unit: string; note: ReactNode; t: TradeCopy }) {
   const phone = useAppProduct() === 'phone';
   const type = (raw: string) => {
     const next = typedDecimal(raw, trade.places);
@@ -83,7 +83,7 @@ export function useEntry({ trade, label, unit, note, t }: { trade: Trade; label:
   };
 }
 
-export function Notices({ trade, t, onDesk }: { trade: Trade; t: TradeCopy; onDesk: () => void }) {
+function Notices({ trade, t, onDesk }: { trade: Trade; t: TradeCopy; onDesk: () => void }) {
   const vt = venueConvertCopy.useCopy().t;
   const { conversion, pair, cap } = trade;
   const converting = trade.tab === 'convert';
@@ -161,7 +161,23 @@ const protectionWords = (trade: Trade, t: TradeCopy): string => {
     : t(trade.side === 'buy' ? 'Protection buy' : 'Protection sell', { price: num.exactPrice(bound) });
 };
 
-export function Foot({ trade, t, onDeposit, children }: { trade: Trade; t: TradeCopy; onDeposit: () => void; children: ReactNode }) {
+function Foot({
+  inline,
+  trade,
+  t,
+  onDeposit,
+  label,
+  value,
+  action,
+}: {
+  trade: Trade;
+  t: TradeCopy;
+  onDeposit: () => void;
+  label: string;
+  value: string;
+  action: ReactNode;
+  inline?: boolean;
+}) {
   const { move, from, spend, free } = trade;
   if (from === PAY && !trade.partner && (trade.empty || trade.short) && free !== null) {
     const inside = units(move?.free) ?? 0n;
@@ -229,12 +245,29 @@ export function Foot({ trade, t, onDeposit, children }: { trade: Trade; t: Trade
         {null}
       </SheetFootEnd>
     );
-  return children;
+  if (inline)
+    return (
+      <div className="trace-review">
+        <div>
+          <span>{label}</span>
+          <bdi>{value}</bdi>
+        </div>
+        {action}
+      </div>
+    );
+  return <SheetFootEnd what={<What label={label} value={value} />}>{action}</SheetFootEnd>;
 }
 
-export type FormParts = { body: ReactNode; foot: ReactNode };
+type FormParts = { body: ReactNode; foot: ReactNode };
 
-export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => void, inline = false): FormParts {
+export function useBuySellForm(
+  trade: Trade,
+  open: OpenStep,
+  onDeposit: () => void,
+  place: 'sheet' | 'home' | 'command' = 'sheet',
+): FormParts {
+  const inline = place === 'home';
+  const short = place !== 'sheet';
   const { t } = venueTradeCopy.useCopy();
   const { base, pair, conversion } = trade;
   const buying = trade.tab === 'buy';
@@ -313,9 +346,9 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
           }
         />
       </div>
-      {inline ? (
+      {short ? (
         <>
-          {entry.warn ? (
+          {!inline ? null : entry.warn ? (
             <span role="alert" data-testid={trade.short ? 'cvt-short' : 'cvt-too-small'}>
               {entry.warn}
             </span>
@@ -417,42 +450,38 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
     </>
   );
   const cost = trade.spend === null ? `0.00 ${PAY}` : inUnit(formatAmount(trade.spend), PAY);
-  const label = buying ? t(inline ? 'Budget' : 'Order amount') : t('You get about');
-  const value =
-    inline && !trade.ready
-      ? t('No quote')
-      : buying
-        ? inline && trade.ready && trade.quote
-          ? t('Up to {value}', { value: `${num.exact(trade.quote.maxCost)} ${PAY}` })
-          : trade.byCoin && trade.spend !== null
-            ? t('Up to {value}', { value: `${cents(formatAmount(trade.spend))} ${PAY}` })
-            : cost
-        : trade.getAbout === null
-          ? `0.00 ${PAY}`
-          : `${cents(trade.getAbout)} ${PAY}`;
-  const action = trade.ready ? (
-    <Key variant="lime" disabled={asking} aria-busy={asking || undefined} onClick={() => void trade.review()}>
-      {asking ? t('Getting a price') : buying ? t('Review buy') : t('Review sell')}
-    </Key>
-  ) : inline ? (
-    <Key variant="quiet" disabled>
-      {buying ? t('Review buy') : t('Review sell')}
-    </Key>
-  ) : null;
   const foot = (
-    <Foot trade={trade} t={t} onDeposit={onDeposit}>
-      {inline ? (
-        <div className="trace-review">
-          <div>
-            <span>{label}</span>
-            <bdi>{value}</bdi>
-          </div>
-          {action}
-        </div>
-      ) : (
-        <SheetFootEnd what={<What label={label} value={value} />}>{action}</SheetFootEnd>
-      )}
-    </Foot>
+    <Foot
+      trade={trade}
+      t={t}
+      onDeposit={onDeposit}
+      inline={inline}
+      label={buying ? t(short ? 'Budget' : 'Order amount') : t('You get about')}
+      value={
+        short && !trade.ready
+          ? t('No quote')
+          : buying
+            ? short && trade.ready && trade.quote
+              ? t('Up to {value}', { value: `${num.exact(trade.quote.maxCost)} ${PAY}` })
+              : trade.byCoin && trade.spend !== null
+                ? t('Up to {value}', { value: `${cents(formatAmount(trade.spend))} ${PAY}` })
+                : cost
+            : trade.getAbout === null
+              ? `0.00 ${PAY}`
+              : `${cents(trade.getAbout)} ${PAY}`
+      }
+      action={
+        trade.ready ? (
+          <Key variant="lime" disabled={asking} aria-busy={asking || undefined} onClick={() => void trade.review()}>
+            {asking ? t('Getting a price') : buying ? t('Review buy') : t('Review sell')}
+          </Key>
+        ) : short ? (
+          <Key variant="quiet" disabled>
+            {buying ? t('Review buy') : t('Review sell')}
+          </Key>
+        ) : null
+      }
+    />
   );
   return { body, foot };
 }
@@ -617,16 +646,14 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
   const foot = (
     <>
       <AmountPad label={t('Amount keys')} deleteLabel={t('Delete')} onKey={(next) => entry.type(next(trade.amount))} />
-      <Foot trade={trade} t={t} onDeposit={onDeposit}>
-        <SheetFootEnd
-          what={
-            <What
-              label={t('You get about')}
-              value={`${trade.getAbout === null ? '0.00' : shownAmount(trade.getAbout, to)} ${marketName(to)}`}
-            />
-          }
-        >
-          {trade.resting ? (
+      <Foot
+        trade={trade}
+        t={t}
+        onDeposit={onDeposit}
+        label={t('You get about')}
+        value={`${trade.getAbout === null ? '0.00' : shownAmount(trade.getAbout, to)} ${marketName(to)}`}
+        action={
+          trade.resting ? (
             trade.canRest ? (
               <Key variant="lime" disabled={pricing} aria-busy={pricing || undefined} onClick={() => void trade.reviewLimit()}>
                 {pricing ? t('Getting a price') : vt('Review limit convert')}
@@ -636,9 +663,9 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
             <Key variant="lime" disabled={asking} aria-busy={asking || undefined} onClick={() => void trade.review()}>
               {asking ? t('Getting a price') : t('Preview conversion')}
             </Key>
-          ) : null}
-        </SheetFootEnd>
-      </Foot>
+          ) : null
+        }
+      />
     </>
   );
   return { body, foot };

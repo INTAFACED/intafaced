@@ -258,7 +258,7 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(dialog()!.textContent).not.toMatch(/\bTEST\b/);
 
     await typeInFinder('AVAX');
-    await vi.waitFor(() => expect(dialog()?.querySelector('.finder-card .app-row__sub')?.textContent).toBe('AVAX-USDC'));
+    await vi.waitFor(() => expect(dialog()?.querySelector('details')?.textContent).toContain('AVAX-USDC'));
     const spot = dialog()?.querySelector('details')?.textContent;
     expect(spot).toContain('KindSpot');
     expect(spot).not.toMatch(/Funding|Open interest/);
@@ -646,12 +646,12 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
 
     const foot = document.body.querySelector<HTMLElement>('.finder-foot')!;
     expect(foot.textContent).not.toContain('Hidden screens are never results');
-    expect(foot.textContent).toContain('↵');
-    expect(foot.querySelector('button')?.getAttribute('aria-label')).toBe('Commands');
-    expect(dialog()?.textContent).toContain('Esc');
-    expect(document.body.querySelector('[data-testid="finder-watchlist-pager"]')).not.toBeNull();
+    expect(foot.textContent).toContain('Jump');
+    expect(foot.textContent).toContain('Actions');
+    expect(foot.textContent).toContain('Watchlist');
+    expect(foot.textContent).toContain('Close');
 
-    const footItemBlock = /\.finder-foot__go\s*\{([^}]*)\}/.exec(finderCss)?.[1] ?? '';
+    const footItemBlock = /\.finder-foot__item\s*\{([^}]*)\}/.exec(finderCss)?.[1] ?? '';
     expect(footItemBlock).toContain('white-space: nowrap');
     expect(footItemBlock).toContain('flex-shrink: 0');
 

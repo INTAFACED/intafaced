@@ -105,7 +105,6 @@ export function useTrade({
     `trade-sheet-price:${pair?.symbol ?? 'none'}`,
     PRICE_POLL_MS,
   );
-  const priceReadAt = best.data?.asOf ?? null;
   const price = best.data ? (side === 'buy' ? best.data.value.ask : best.data.value.bid) : null;
   const most = best.data?.slippageCapBps;
   const bound = pair && most?.known ? protectionPrice(side, price, Number(most.value), pair.tickSize) : null;
@@ -187,7 +186,6 @@ export function useTrade({
     side,
     partner,
     price,
-    priceReadAt,
     bound,
     rows,
     balances,

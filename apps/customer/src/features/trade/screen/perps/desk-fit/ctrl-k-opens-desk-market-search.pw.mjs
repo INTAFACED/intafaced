@@ -52,7 +52,7 @@ test('cancel a search in the middle of a limit order and resume typing in the sa
   await expect(input).toBeFocused();
   await input.fill('eth');
   await expect(page.locator('.finder-dialog [aria-selected="true"][data-market="ETH-PERP"]')).toBeVisible();
-  await input.press('Control+k');
+  await input.press('Alt+Enter');
   await expect(page.locator('.finder-actions')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(input).toBeFocused();
@@ -167,13 +167,10 @@ test('keys pressed while the buy sheet is still loading reach nothing behind it,
   await expect(price).toHaveValue('58400');
   const review = sheet.getByRole('button', { name: 'Review buy' });
   await expect(review).toBeVisible();
-  await expect(review).toBeDisabled();
-  const [outer, keys, name] = await Promise.all(
-    [sheet, sheet.locator('.finder-capsule--keys'), sheet.locator('.finder-capsule--name')].map((part) => part.boundingBox()),
-  );
-  expect(name.x - outer.x, 'the name of the order keeps clear of the sheet’s edge').toBeGreaterThanOrEqual(8);
-  expect(outer.x + outer.width - (keys.x + keys.width), 'the keys sit at the end, clear of the edge').toBeLessThanOrEqual(40);
-  expect(outer.x + outer.width - (keys.x + keys.width)).toBeGreaterThanOrEqual(8);
+  const [outer, key, total] = await Promise.all([sheet, review, sheet.getByText('Maximum cost')].map((part) => part.boundingBox()));
+  expect(total.x - outer.x, 'the total keeps clear of the sheet’s edge').toBeGreaterThanOrEqual(8);
+  expect(outer.x + outer.width - (key.x + key.width), 'the review key sits at the end, clear of the edge').toBeLessThanOrEqual(40);
+  expect(outer.x + outer.width - (key.x + key.width)).toBeGreaterThanOrEqual(8);
   const emptyFrame = await sheet.locator('.app-field__in').evaluate((field) => getComputedStyle(field, '::placeholder').boxShadow);
   expect(emptyFrame, 'an empty amount draws no second frame inside its own').toBe('none');
 });

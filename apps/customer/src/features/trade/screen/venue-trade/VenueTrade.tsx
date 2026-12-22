@@ -19,7 +19,6 @@ import { venueConvertCopy } from '../convert/venue-convert-copy';
 import { useConvertApi } from '../convert/venue-conversion';
 import { SheetLine, SheetNotice, SheetState } from '../sheet-parts';
 import { venueTradeCopy } from './copy';
-import { canReviewCommand, commandTitle, useCommandForm } from './command-form';
 import { useBuySellForm, useConvertForm } from './forms';
 import { PAY, type TradeTab } from './math';
 import { useLimitReviewStep } from './limit-review-step';
@@ -176,13 +175,7 @@ function NotReady({ tab, onTab, onClose, owner, pairs }: Shared & { owner: strin
   );
 }
 
-type CommandProps = {
-  asset: string;
-  symbol: string;
-  side?: 'buy' | 'sell';
-  start?: { amount: string; inCoin: boolean };
-  onClose: () => void;
-};
+type CommandProps = { asset: string; symbol: string; onClose: () => void };
 
 export function CommandBuy(props: CommandProps) {
   const mode = useVenueMode();
@@ -208,12 +201,12 @@ export function CommandBuy(props: CommandProps) {
   );
 }
 
-function CommandOrder({ asset, symbol, side = 'buy', start, onClose, status }: CommandProps & { status: VenueUp }) {
+function CommandOrder({ asset, symbol, onClose, status }: CommandProps & { status: VenueUp }) {
   const owner = useTradingAddress();
   const session = useDeskSession(owner, status);
   const pairs = usePairs();
   const { t } = venueTradeCopy.useCopy();
-  const shared = { status, tab: side, onTab: () => {}, open: true, onOpen: () => {}, onClose };
+  const shared = { status, tab: 'buy' as const, onTab: () => {}, open: true, onOpen: () => {}, onClose };
   const pair = pairs.data?.pairs.find((p) => p.base === asset && p.quote === PAY);
   return (
     <DeskSessionScope session={session} owner={owner} status={status}>
@@ -227,8 +220,7 @@ function CommandOrder({ asset, symbol, side = 'buy', start, onClose, status }: C
         <Trading
           {...shared}
           command
-          start={start}
-          key={owner + ':' + symbol + ':' + side}
+          key={owner + ':' + symbol}
           owner={owner}
           session={session}
           pairs={pairs.data}
@@ -287,7 +279,6 @@ function Trading({
   inline = false,
   view,
   command = false,
-  start,
   status,
   tab,
   onTab,
@@ -302,7 +293,6 @@ function Trading({
   inline?: boolean;
   view?: TicketView;
   command?: boolean;
-  start?: CommandProps['start'];
   owner: string;
   session: DeskSession;
   pairs: NonNullable<PairsRead['data']>;
@@ -323,9 +313,7 @@ function Trading({
             },
           },
         }
-      : start
-        ? { draft: { saved: start, write: () => {} } }
-        : {}),
+      : {}),
     owner,
     status,
     pairs: pairs.pairs,
@@ -353,8 +341,7 @@ function Trading({
     void connectMade().finally(() => setDepositing(true));
   };
   const onStep = (step: PickKind | 'desk') => setAside(step === 'desk' ? { at: 'desk' } : { at: 'pick', kind: step });
-  const buySell = useBuySellForm(trade, onStep, onDeposit, inline);
-  const commandForm = useCommandForm(trade, onStep, onDeposit);
+  const buySell = useBuySellForm(trade, onStep, onDeposit, command ? 'command' : inline ? 'home' : 'sheet');
   const convert = useConvertForm(trade, onStep, onDeposit);
   const review = useReviewStep(trade, () => setAside({ at: 'wallet' }));
   const receipt = useReceiptStep(trade, owner, close);
@@ -485,9 +472,9 @@ function Trading({
     if (command && trade.pair)
       return {
         step: 'form',
-        title: commandTitle(trade, t),
+        title: t('Buy on {market}', { market: trade.pair.symbol }),
         back: { label: t('Back'), onPress: close },
-        ...commandForm,
+        ...buySell,
       };
     return { step: 'form', title: t('Trade'), tabs, ...(tab === 'convert' ? convert : buySell) };
   })();
@@ -519,8 +506,9 @@ function Trading({
   return (
     <TradeSheet
       testId="cvt-card"
-      onReview={command && shown.step === 'form' && canReviewCommand(trade) ? () => void trade.review() : undefined}
-      closeKey={!(command && shown.step === 'form')}
+      onReview={
+        command && shown.step === 'form' && trade.ready && conversion.quote.state !== 'asking' ? () => void trade.review() : undefined
+      }
       wallet={owner}
       title={shown.title}
       step={shown.step}
