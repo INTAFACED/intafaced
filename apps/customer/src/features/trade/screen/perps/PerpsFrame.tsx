@@ -1,4 +1,6 @@
 import { PERPS_LIST } from './markets-logic';
+import { mixedMarketNamed } from '../desk/mixed-markets';
+import { spotSummitDesk, widePanelTypesOf } from '../desk/spot-summit';
 import { withTableView } from './table-views';
 import { SummitMode } from '../summit/summit-context';
 import { BLANK_FILTERS, SCREEN_STARTS } from '../../screener/model';
@@ -101,9 +103,9 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other.symbol } };
   const names = presetNames(t);
   const presets = presetIdsOf(parts.kind);
-  const oneChart = parts.kind === 'spot';
   const { book, layouts: held, unkept, problem, hidden, drawnAs } = useLayoutsDesk();
   const wide = useAppProduct() === 'desktop';
+  const oneChart = parts.kind === 'spot' && !wide;
   const publicDesk = useUnverified();
   const width = window.innerWidth;
   const listed = parts.perps;
@@ -132,7 +134,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
         }
         if (panel.settings.summitView === 'exposure' || panel.settings.summitView === 'protection') panel.type = 'asset';
       }
-      return next;
+      return deskMarket.kind === 'spot' ? spotSummitDesk(next) : next;
     },
     [deskMarket, listed, width, publicDesk],
   );
@@ -140,7 +142,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
   const asked = layoutOf(path);
   const [first] = useState(() => {
     const initial = firstLayouts(names, markets, presets);
-    if (!wide || parts.kind !== 'perpetual' || parts.starter !== 'summit' || asked === 'trade') return book.firstOf(initial);
+    if (!wide || parts.starter !== 'summit' || asked === 'trade') return book.firstOf(initial);
     const starter = { id: 'summit', name: t('Summit'), desk: buildPlan('trade') };
     return book.firstOf({ active: starter.id, layouts: [starter, ...initial.layouts.filter((one) => one.id !== 'trade')] });
   });
@@ -205,7 +207,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
       return showing(chartInterval === null ? focus : atInterval(focus, chartInterval), deskMarket);
     }, 'replace');
   });
-  const plan = wide && parts.kind === 'perpetual' ? summitPlanOf(desk) : undefined;
+  const plan = wide ? summitPlanOf(desk) : undefined;
   const summit = plan !== undefined;
   const template = useMemo(() => (plan === undefined ? undefined : buildPlan(plan)), [plan, buildPlan]);
   const stage = useRef<HTMLDivElement>(null);
@@ -246,7 +248,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
     applyLink(change);
     return true;
   };
-  const tabsLink = useTabMarkets(wide && parts.kind === 'perpetual', state, deskMarket, receive, () => {
+  const tabsLink = useTabMarkets(wide, state, deskMarket, receive, () => {
     if (!held) setState({ ...first });
   });
   const chooseMarket = (symbol: string) => {
@@ -254,6 +256,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
     tabsLink.send(orderColour(desk), symbol);
   };
   const applyLink = (change: LinkChange, selection?: { colour: DeskLinkColour; symbol: string }) => {
+    if (change.order && change.order.kind !== parts.kind) return parts.choose(change.order.symbol);
     if (selection) tabsLink.send(selection.colour, selection.symbol);
     setDesk(change.desk);
     if (change.order && change.order.symbol !== parts.market.symbol) parts.choose(change.order.symbol);
@@ -366,9 +369,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
   useEventListener(typeof window === 'undefined' ? null : window, 'pointerover', markInUse);
   useEventListener(typeof window === 'undefined' ? null : window, 'focusin', markInUse);
   const inUsePanel = desk.panels.find((one) => boxKey(one) === inUse && KEY_PANELS.includes(one.type));
-  const keyMarket = inUsePanel
-    ? (parts.perps.find((m) => m.symbol === marketOf(desk, inUsePanel, deskMarket).symbol) ?? parts.market)
-    : parts.market;
+  const keyMarket = inUsePanel ? mixedMarketNamed(parts, marketOf(desk, inUsePanel, deskMarket).symbol) : parts.market;
   useTradingKeys({
     ...parts.keys,
     trade: (side, type) => parts.keys.trade(side, type, keyMarket),
@@ -459,7 +460,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
                         }
                       : undefined
                   }
-                  summit={wide && parts.kind === 'perpetual' ? createSummit : undefined}
+                  summit={wide ? createSummit : undefined}
                   presets={presets}
                   names={names}
                   markets={markets}
@@ -472,7 +473,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
                   desk={desk}
                   open={gallery}
                   setOpen={setGallery}
-                  types={panelTypesOf(parts.kind)}
+                  types={wide ? widePanelTypesOf(parts.kind) : panelTypesOf(parts.kind)}
                   oneChart={oneChart}
                   add={(type: PerpPanelType) => {
                     const next = summit
@@ -575,7 +576,9 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
           ) : null}
           {summit && (
             <div className="sm-market">
-              <PerpStrip market={parts.market} perps={parts.perps} choose={chooseMarket} layer={layer} />
+              {parts.strip?.({ layer, choose: chooseMarket }) ?? (
+                <PerpStrip market={parts.market} perps={parts.perps} choose={chooseMarket} layer={layer} />
+              )}
             </div>
           )}
           {tree && !wide && phoneStrip ? <div className="pd-phone-ticker">{phoneStrip}</div> : null}
