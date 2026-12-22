@@ -1,5 +1,6 @@
-import { openDesk, routeChartMarkets, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { connectDeskWallet, node, openDesk, routeChartMarkets, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
+import { prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
@@ -122,6 +123,32 @@ test('"tell me when btc hits 60000" opens the alert form with the market and the
   await expect(form).toContainText('BTC');
   await picture(page, 'alert-1440');
   expect(sent).toEqual([]);
+});
+
+test('an order typed on Home opens the desk with its review, once the wallet is there', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await routeChartMarkets(page);
+  await page.goto('/home');
+  await expect(page.locator('button.tb-search')).toBeVisible();
+  await page.keyboard.press('Control+k');
+  const input = page.locator('.finder-dialog input[name=global-search]');
+  await expect(input).toBeFocused();
+  await picture(page, 'home-start-1440');
+  await input.fill('btc');
+  await expect(page.locator('.finder-card')).toBeVisible();
+  await picture(page, 'home-btc-1440');
+  await input.fill('buy 0.01 coins eth');
+  await expect(row(page, 'Buy 0.01 ETH')).toHaveAttribute('aria-selected', 'true');
+  await input.press('Enter');
+  await expect(page).toHaveURL(/\/trade\/futures/);
+  await connectDeskWallet(page);
+  await expect(page.getByTestId('venue-review')).toContainText('0.01');
+  await picture(page, 'home-to-review-1440');
 });
 
 test('a slow answer never moves the row under the cursor', async ({ page }) => {
