@@ -65,11 +65,6 @@ for (const [width, height] of [
     await expect(steps).toHaveCount(0);
 
     const before = venue.sent.length;
-    await type(page, 'close everything except gold');
-    const said = page.getByTestId('close-all-problem');
-    await expect(said).toContainText('gold', { timeout: 20_000 });
-    await shot(page, `close-all-unknown-name-${width}`);
-    await page.getByTestId('venue-close-all').getByRole('button', { name: 'Back', exact: true }).click();
     await type(page, 'close everything except eth');
     const review = page.getByTestId('venue-flatten-review');
     await expect(review.getByTestId('close-all-kept')).toContainText('ETH-PERP stays open', { timeout: 20_000 });

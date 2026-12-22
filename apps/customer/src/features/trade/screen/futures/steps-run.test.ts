@@ -109,7 +109,7 @@ function venueWith(change: { stops?: readonly VenueOrder[]; mark?: string } = {}
     orderByClientId: async (_owner: string, id: string) => ok(has.stops.find((stop) => stop.venueClientOrderId === id) ?? null),
     bestPrices: async () => ({
       ok: true as const,
-      data: { ...ok({ symbol: 'BTC-PERP', bid: '39990', ask: '40010' }).data, slippageCapBps: 1_000 },
+      data: { ...ok({ symbol: 'BTC-PERP', bid: '39990', ask: '40010' }).data, slippageCapBps: { known: false as const } },
     }),
     preview: async () => unread,
   } as Partial<VenueApi> as VenueApi;
