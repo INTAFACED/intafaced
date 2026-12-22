@@ -32,6 +32,7 @@ import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
 import { unknownText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { useDeskView } from '../screen/futures/desk-view';
+import { useRowPick } from '../screen/perps/panel-market';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { VENUE_POLL_MS, readAllVenueOrders };
@@ -582,6 +583,11 @@ const FILL_SORT: DeskColumnKeys<FillTableRow> = {
 const newestFirst = (fills: readonly VenueFill[]): VenueFill[] =>
   [...fills].reverse().sort((a, b) => Date.parse(b.filledAt) - Date.parse(a.filledAt));
 
+const fillRowKey = (r: FillTableRow) => (r.kind === 'fill' ? r.fill.fillId : `order:${r.group.order}`);
+const fillRowSymbol = (r: FillTableRow) => (r.kind === 'fill' ? r.fill.symbol : r.first.symbol);
+const orderRowKey = (o: VenueOrder) => o.venueClientOrderId ?? o.venueOrderId ?? `${o.symbol}:${o.price}`;
+const orderRowSymbol = (o: VenueOrder) => o.symbol;
+
 export function FillsTable({
   fills,
   symbol,
@@ -624,6 +630,7 @@ export function FillsTable({
       })
     : rows.map((fill): FillTableRow => ({ kind: 'fill', fill, ofOrder: null }));
   const sorting = useDeskTable('fills', tableRows, FILL_SORT, Boolean(desk) && !groupByOrder);
+  const pick = useRowPick(tableRows, fillRowKey, fillRowSymbol);
   return (
     <div data-testid="venue-fills">
       {tableRows.length === 0 ? (
@@ -634,6 +641,7 @@ export function FillsTable({
           dense
           scroll
           {...sorting.tableProps}
+          {...pick}
           columns={sorting.columns([
             {
               key: 'time',
@@ -749,7 +757,7 @@ export function FillsTable({
               : []),
           ])}
           rows={sorting.rows}
-          rowKey={(r) => (r.kind === 'fill' ? r.fill.fillId : `order:${r.group.order}`)}
+          rowKey={fillRowKey}
           rowMarks={(r) =>
             r.kind === 'fill'
               ? {
@@ -836,6 +844,7 @@ export function OrdersTable({
   const rows = finished ?? orders?.value ?? [];
   const failure = finished ? null : (read?.failure ?? null);
   const sorting = useDeskTable('orders', rows, ORDER_SORT, Boolean(desk), null, ['select', 'market']);
+  const pick = useRowPick(rows, orderRowKey, orderRowSymbol);
   if (finished && rows.length === 0) return null;
   return (
     <div data-testid={finished ? 'venue-finished-orders' : 'venue-open-orders'}>
@@ -850,6 +859,7 @@ export function OrdersTable({
           dense
           scroll
           {...sorting.tableProps}
+          {...pick}
           columns={sorting.columns([
             ...(select
               ? [
@@ -970,7 +980,7 @@ export function OrdersTable({
             },
           ])}
           rows={sorting.rows}
-          rowKey={(o) => o.venueClientOrderId ?? o.venueOrderId ?? `${o.symbol}:${o.price}`}
+          rowKey={orderRowKey}
           rowMarks={(o) => ({ 'data-client-order-id': o.venueClientOrderId ?? '' })}
         />
       )}
