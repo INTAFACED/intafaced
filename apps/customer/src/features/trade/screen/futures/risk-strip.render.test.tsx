@@ -220,6 +220,20 @@ describe('RiskStrip on a computer', () => {
     expect(host.querySelector('[data-testid="venue-risk-no-stop"]')).toBeNull();
   });
 
+  // Catches: a position a stop only partly covers counted with the protected ones, or one our engine guards counted as bare; the count and the names are joined only when the panel draws, and the stop total alone still reads as complete.
+  it('counts positions with no stop, and names those a stop only partly covers', () => {
+    const summary = () => host.querySelector('summary')?.textContent;
+    const listed = () => [...host.querySelectorAll('li')].map((li) => li.textContent);
+    const two = { positions: [position, { ...eth, size: '3' }], orders: [{ ...stop, remaining: '0.1' } as VenueOrder] };
+    draw(two);
+    expect(summary()).toBe('1 without a stop · 1 partly covered');
+    expect(listed()).toEqual(['ETH-PERPShort 3', 'BTC-PERPPartial 0.1/0.5']);
+    const kept = { id: 'p1', symbol: 'ETH-PERP', side: 'buy', role: 'stop_loss', status: 'armed', restsOn: 'engine', quantity: '3' };
+    draw({ ...two, protections: [kept as ProtectionView] });
+    expect(summary()).toBe('1 position partly covered');
+    expect(listed()).toEqual(['BTC-PERPPartial 0.1/0.5']);
+  });
+
   // Catches: a stop for part of a position totalled as if it closed all of it; the number is right for what it covers, so no value check fails.
   it('a stop for part of the position is a Partial total', () => {
     draw({ orders: [{ ...stop, remaining: '0.1' } as VenueOrder] });

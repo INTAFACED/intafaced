@@ -159,6 +159,9 @@
       &:hover {
         background: var(--sm-wash);
       }
+      & [data-part] {
+        color: var(--ds-summit-link-amber);
+      }
       & [data-side='long'] {
         color: var(--market-up-text);
       }

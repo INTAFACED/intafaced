@@ -46,7 +46,7 @@ function fakeHost(paneHeight: number, plotWidth: number): ChartOrderHost {
   return { chart, main, element, tickSize: '0.1' };
 }
 
-const market = { symbol: 'ETH-PERP', quoteAsset: 'USDC', tickSize: '0.1' } as VenueMarket;
+const market = { symbol: 'ETH-PERP', baseAsset: 'ETH', quoteAsset: 'USDC', tickSize: '0.1' } as VenueMarket;
 const position = {
   symbol: 'ETH-PERP',
   side: 'long',

@@ -15,11 +15,11 @@ const lines: ChartOrderLine[] = [
 ];
 
 // Catches: a stop named as a plain sell, a size left out of an order's words, or an option's own name lost; each is a valid string.
-it('one vocabulary names every line: its purpose first, its size only on an order', () => {
+it('one vocabulary names every line: its purpose first, then the size of an order or a stop', () => {
   const tags = tagsOf(lines, [{ price: 60100, title: 'Yesterday' }], 'BTC', t);
   expect(tags.map(({ words, tone }) => [words, tone])).toEqual([
     ['Buy 0.10', 'up'],
-    ['Stop', 'down'],
+    ['Stop 0.25', 'down'],
     ['Target', 'up'],
     ['Liq. est.', 'quiet'],
     ['BTC 60000 C', 'quiet'],

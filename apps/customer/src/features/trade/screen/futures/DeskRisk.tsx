@@ -5,9 +5,11 @@ import type { ProtectionView, VenueOrder, VenuePosition } from '../../venue-api'
 import { askForPosition } from './asked-row';
 import { useBalance, useDeskView } from './desk-view';
 import { Explained } from './explained';
-import { stopOf } from './position-urgency';
+import { positionCopy } from './position-copy';
 import { riskOf, type NetAt, type Uncovered, type Unknown, type WhyUnknown } from './risk-strip';
 import { signedText } from './signed';
+import { coverNow } from './stop-cover';
+import { stopCoverCopy } from './stop-cover-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { WhyKey } from './WhyKey';
 
@@ -40,13 +42,20 @@ export function DeskRisk({
   whyUnknown?: WhyUnknown;
 }) {
   const { t } = futuresVenueCopy.useCopy();
+  const c = stopCoverCopy.useCopy().t;
+  const pos = positionCopy.useCopy().t;
   const shown = useBalance();
   const { hideBalances } = useDeskView();
   if (positions.length === 0) return null;
   const r = riskOf(positions, orders, netAt, whyUnknown);
-  const stopIs = (kind: string) => positions.filter((p) => stopOf(p, { protections, fills: null, resting: orders }).kind === kind);
-  const missing = stopIs('none');
-  const unread = orders !== null && stopIs('unread').length > 0;
+  const covered = positions.map((position) => ({ position, cover: coverNow(position, { orders, protections }) }));
+  const missing = covered.flatMap(({ position, cover }) => (cover.kind === 'held' && cover.covers === '0' ? [position] : []));
+  const partly = covered.flatMap(({ position, cover }) =>
+    cover.kind === 'held' && cover.covers !== '0' && cover.bare !== '0'
+      ? [{ symbol: position.symbol, covers: shown(displayAmount(cover.covers)), of: shown(displayAmount(cover.holds)) }]
+      : [],
+  );
+  const unread = orders !== null && covered.some(({ cover }) => cover.kind === 'unknown');
   const covers = (part: readonly Uncovered[]) =>
     part.map((u) => t('Exits cover part', { covers: shown(u.covers), of: shown(u.of), symbol: u.symbol, rest: shown(u.rest) }));
   const totalOf = (value: string | null, why: Unknown | null, part: readonly string[] = []): Line =>
@@ -101,11 +110,17 @@ export function DeskRisk({
           </div>
         ))}
       </dl>
-      {missing.length > 0 ? (
-        <details className="ac-missing" data-testid="venue-risk-no-stop">
+      {missing.length + partly.length > 0 ? (
+        <details className="ac-missing" data-testid={missing.length > 0 ? 'venue-risk-no-stop' : 'venue-risk-part-stop'}>
           <summary>
             <TriangleAlert size={13} aria-hidden="true" />
-            <span>{t('Missing stops', { count: missing.length })}</span>
+            <span>
+              {partly.length === 0
+                ? t('Missing stops', { count: missing.length })
+                : missing.length === 0
+                  ? c('Partly covered', { count: partly.length })
+                  : c('Short of cover', { none: String(missing.length), part: String(partly.length) })}
+            </span>
             <ChevronRight size={12} aria-hidden="true" />
           </summary>
           <ul>
@@ -115,6 +130,20 @@ export function DeskRisk({
                   <span>{p.symbol}</span>
                   <span data-side={p.side}>
                     {t(`side_${p.side}`)} {shown(displayAmount(p.size))}
+                  </span>
+                </Button>
+              </li>
+            ))}
+            {partly.map(({ symbol, covers, of }) => (
+              <li key={symbol}>
+                <Button
+                  tone="bare"
+                  aria-label={`${t('Go to position', { symbol })}: ${c('Partly covered on', { covers, of, symbol })}`}
+                  onClick={() => askForPosition(symbol)}
+                >
+                  <span>{symbol}</span>
+                  <span data-part="">
+                    {pos('Stop part')} {pos('Stop part share', { covers, of })}
                   </span>
                 </Button>
               </li>

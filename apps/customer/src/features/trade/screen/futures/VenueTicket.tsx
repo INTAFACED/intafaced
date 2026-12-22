@@ -137,6 +137,9 @@ import {
 import { CooldownConfirm, CooldownRefused } from '../../risk/CooldownParts';
 import { TradeLimitConfirm, TradeLimitRefused } from '../../risk/TradeLimitParts';
 import { orderWords, useStatedEffect } from './position-effect';
+import { afterFill, sentOrder, type HeldNow, type SentOrder, type StopReads } from './stop-cover';
+import { AfterFillRows, ThisOrderOnly } from './StopCover';
+import { StopReceipt } from './StopReceipt';
 import { venueRiskCopy } from './venue-risk-copy';
 import {
   bpsToPercent,
@@ -360,6 +363,7 @@ export function Ticket({
   } | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [last, setLast] = useState<ActionResult | null>(null);
+  const [filledNow, setFilledNow] = useState<{ answer: ActionResult; asked: string; sent: SentOrder } | null>(null);
   const [ring, setRing] = useState<'buy' | 'sell' | null>(null);
   const notices = useToastIfAny();
   const answered = (answer: ActionResult, partlySent = false) => {
@@ -627,15 +631,76 @@ export function Ticket({
   }
   const elsewhere = routed?.route.chosen && routed.route.chosen.venueId !== status.venue.id ? routed.route.chosen.displayName : null;
   const intentReviewed = review?.intent ?? routed?.intent ?? splitReview?.orders[0] ?? null;
+  const heldNow: HeldNow = elsewhere !== null || account.positions.data === null ? 'unread' : (heldPosition ?? 'none');
+  const amountReviewed = splitReview ? sumDecimals(splitReview.orders.map((one) => one.amount)) : (intentReviewed?.amount ?? '0');
   const stated = useStatedEffect(
     review ?? routed ?? splitReview,
-    intentReviewed && {
-      side: intentReviewed.side,
-      size: splitReview ? sumDecimals(splitReview.orders.map((one) => one.amount)) : intentReviewed.amount,
-      reduceOnly: intentReviewed.reduceOnly,
-    },
-    elsewhere !== null || account.positions.data === null ? 'unread' : (heldPosition ?? 'none'),
+    intentReviewed && { side: intentReviewed.side, size: amountReviewed, reduceOnly: intentReviewed.reduceOnly },
+    heldNow,
   );
+  const coversStops = summit && market.kind === 'perpetual';
+  const protections = useVenueRead(
+    (signal) => venue.protections(owner, signal),
+    coversStops ? `protections:${owner}` : null,
+    VENUE_POLL_MS,
+  );
+  const stopReads: StopReads = { orders: account.openOrders.data?.value ?? null, protections: protections.data?.protections ?? null };
+  const atSend = useRef({ held: heldNow, reads: stopReads });
+  if (!stated.sent) atSend.current = { held: heldNow, reads: stopReads };
+  const stopSent = (exits: readonly ExitLeg[]) => (elsewhere === null ? (exits.find(([kind]) => kind === 'stop_loss')?.[1] ?? null) : null);
+  const stopReviewed = intentReviewed?.reduceOnly ? null : stopSent(review?.exits ?? routed?.exits ?? []);
+  const after =
+    coversStops && intentReviewed
+      ? afterFill(
+          {
+            symbol: market.symbol,
+            side: intentReviewed.side,
+            size: amountReviewed,
+            reduceOnly: intentReviewed.reduceOnly,
+            withStop: stopReviewed !== null,
+          },
+          atSend.current.held,
+          atSend.current.reads,
+        )
+      : null;
+  const afterRows = after ? <AfterFillRows after={after} stop={stopReviewed} base={market.baseAsset} /> : null;
+  function noteFill(
+    answer: ActionResult,
+    orders: readonly Pick<OrderIntent, 'symbol' | 'side' | 'amount' | 'reduceOnly'>[],
+    legs: readonly VenueLegOutcome[],
+  ) {
+    const filled = legs.flatMap((leg) => (leg.accepted && leg.order ? [leg] : []));
+    const [first] = orders;
+    if (!coversStops || elsewhere !== null || !first || filled.length === 0) return;
+    const sent = sentOrder(
+      first,
+      {
+        filled: sumDecimals(filled.map((leg) => leg.order!.filled)),
+        asOf: filled[filled.length - 1]!.asOf,
+        rests: filled.some((leg) => leg.order!.status === 'open' || leg.order!.status === 'partially_filled'),
+      },
+      { ...atSend.current, stop: stopReviewed },
+    );
+    setFilledNow(sent && { answer, asked: sumDecimals(orders.map((one) => one.amount)), sent });
+  }
+  const noStopCame =
+    attached?.state === 'nothing' ||
+    ((attached?.state === 'failed' || attached?.state === 'missing') && !attached.set.includes('stop_loss'));
+  if (noStopCame && filledNow?.sent.stop) setFilledNow({ ...filledNow, sent: { ...filledNow.sent, stop: null } });
+  const stopReceipt =
+    filledNow && filledNow.answer === last ? (
+      <StopReceipt
+        sent={filledNow.sent}
+        asked={filledNow.asked}
+        held={heldNow}
+        reads={stopReads}
+        account={account}
+        market={market}
+        owner={owner}
+        venueName={status.venue.displayName}
+        run={run}
+      />
+    ) : null;
   function exitThatWouldFireNow(): string | null {
     const legs = review?.exits ?? routed?.exits ?? [];
     if (!intentReviewed || stated.sent || !market.mark.known || exitSource(market.triggerSources) !== 'mark') return null;
@@ -1291,6 +1356,7 @@ export function Ticket({
     if (legs.length === 0) mayBeSentAgain(answer);
     const accepted = answer.kind === 'outcome' && answer.outcome.accepted;
     answered(answer, legs.length > 0 && !(accepted && legs.every((leg) => leg.accepted)));
+    noteFill(answer, splitReview.orders, legs);
     account.reload();
     if (!accepted && legs.length === 0) return;
     const placed = (accepted ? splitReview.orders.slice(0, legs.length) : splitReview.orders).map((ord, i) => {
@@ -1335,6 +1401,7 @@ export function Ticket({
     setResult(answer);
     mayBeSentAgain(answer);
     answered(answer);
+    if (answer.kind === 'outcome') noteFill(answer, [review.intent], [answer.outcome]);
     account.reload();
     setTicked(new Set());
     if (together) return readTogether({ sent: together, answer: whole, sentAt }, review);
@@ -2370,6 +2437,7 @@ export function Ticket({
           </ul>
         </div>
       ) : null}
+      {review || routed || splitReview || leftTheBook ? null : stopReceipt}
       <OutcomeLine result={review || routed || splitReview || leftTheBook ? null : last} owner={owner} />
       {asking}
       {splitReview && !asking ? (
@@ -2377,7 +2445,11 @@ export function Ticket({
           effect={stated.effect}
           expiryNotice={expiryNotice}
           data={{ ...splitReview, tier: tierOf(splitReview.orders[0]!, sumDecimals(splitReview.orders.map((o) => o.amount))) }}
-          size={<SizeRows size={sumDecimals(splitReview.orders.map((o) => o.amount))} worth={splitOffer?.worth ?? null} market={market} />}
+          size={
+            <SizeRows size={sumDecimals(splitReview.orders.map((o) => o.amount))} worth={splitOffer?.worth ?? null} market={market}>
+              {afterRows}
+            </SizeRows>
+          }
           market={market}
           status={status}
           account={account}
@@ -2403,7 +2475,11 @@ export function Ticket({
           route={routed.route}
           intent={routed.intent}
           tick={market.tickSize}
-          size={<SizeRows size={routed.intent.amount} worth={routed.worth} market={market} />}
+          size={
+            <SizeRows size={routed.intent.amount} worth={routed.worth} market={market}>
+              {afterRows}
+            </SizeRows>
+          }
           rows={<OrderRows intent={routed.intent} exits={routed.exits} together={routed.together} market={market} notSentOn={elsewhere} />}
           figures={
             routed.route.chosen ? (
@@ -2436,6 +2512,7 @@ export function Ticket({
             mayBeSentAgain(answer);
             hold(answer, routed.intent);
             answered(answer);
+            if (answer.kind === 'outcome') noteFill(answer, [routed.intent], [answer.outcome]);
             account.reload();
             if (routed.together) {
               if (routedAsked.current) void readTogether(routedAsked.current, routed);
@@ -2449,6 +2526,7 @@ export function Ticket({
             setRouted(null);
             setAttached(null);
           }}
+          receipt={stated.sent ? stopReceipt : null}
           after={attached ? <AttachedLine attached={attached} {...attachedKeys} /> : null}
         />
       ) : null}
@@ -2505,6 +2583,7 @@ export function Ticket({
               ) : null}
             </>
           }
+          receipt={stated.sent ? stopReceipt : null}
           result={result}
           ring={ring}
           onRingEnd={() => setRing(null)}
@@ -2549,7 +2628,9 @@ export function Ticket({
               <OrderRows intent={review.intent} exits={review.exits} together={review.together} market={market} />
               {perp ? (
                 <>
-                  <SizeRows size={reviewWaits ? null : review.intent.amount} worth={review.worth} market={market} />
+                  <SizeRows size={reviewWaits ? null : review.intent.amount} worth={review.worth} market={market}>
+                    {afterRows}
+                  </SizeRows>
                   {summit ? <WorstPriceRow intent={review.intent} market={market} /> : null}
                   {reviewTier ? (
                     <div>
@@ -2593,6 +2674,7 @@ export function Ticket({
                           stop: displayAmount(review.plan.stop),
                           asset: market.quoteAsset,
                         })}
+                        {after && stated.effect === 'adds' ? <ThisOrderOnly after={after} base={market.baseAsset} /> : null}
                       </dd>
                     </div>
                   ) : null}
@@ -2706,9 +2788,19 @@ function WorstPriceRow({ intent, market }: { intent: OrderIntent; market: VenueM
   );
 }
 
-function SizeRows({ size, worth, market }: { size: string | null; worth: string | null; market: VenueMarket }) {
+function SizeRows({
+  size,
+  worth,
+  market,
+  children,
+}: {
+  size: string | null;
+  worth: string | null;
+  market: VenueMarket;
+  children?: ReactNode;
+}) {
   const { t } = futuresVenueCopy.useCopy();
-  if (worth === null) return null;
+  if (worth === null) return children;
   return (
     <>
       {size !== null ? (
@@ -2719,6 +2811,7 @@ function SizeRows({ size, worth, market }: { size: string | null; worth: string 
           </dd>
         </div>
       ) : null}
+      {children}
       <div>
         <dt>{t('Order value')}</dt>
         <dd className="lt-num" data-line="order-value" data-value={worth}>

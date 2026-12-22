@@ -110,7 +110,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function draw(summit: boolean, positions = held()) {
+async function draw(summit: boolean, positions = held(), reads: Partial<VenueAccount> = {}) {
   const account: VenueAccount = {
     balances: read([]),
     openOrders: read(waiting()),
@@ -118,6 +118,7 @@ async function draw(summit: boolean, positions = held()) {
     positions: read(positions),
     approval: read('0'),
     reload: () => {},
+    ...reads,
   };
   await act(async () =>
     root.render(
@@ -158,11 +159,18 @@ it('puts what needs a trader first, with each position’s stop in a column of i
   expect(symbols()).toEqual(['CCC-PERP', 'BBB-PERP', 'DDD-PERP', 'AAA-PERP']);
   expect(cell('BBB-PERP', 'stop')).toBe('No stop');
   expect(cell('AAA-PERP', 'stop')).toBe('80.0');
-  expect(cell('DDD-PERP', 'stop')).toContain('Partial 50%');
+  expect(cell('DDD-PERP', 'stop')).toContain('Partial 1/2');
   expect(host.querySelector('tr[data-symbol="CCC-PERP"] [data-cell="liquidation"] .pd-liq-away')?.getAttribute('data-away')).toBe(
     '2.00% away',
   );
   expect(cell('CCC-PERP', 'liquidation')).toMatch(/^[\d,.]+$/);
+});
+
+// Catches: a dash, which reads as "no stop", where the venue's answer is over 30 s old; the held rows still draw, so only a stale read shows the cell, and every other case answers at once.
+it('says Unknown, not a dash and not the old stop, once the answers are too old to act on', async () => {
+  const old = <T,>(value: T) => ({ ...read(value), data: null, lastSaid: read(value).data });
+  await draw(true, held(), { positions: old(held()), openOrders: old(waiting()) });
+  expect(['AAA-PERP', 'BBB-PERP', 'DDD-PERP'].map((symbol) => cell(symbol, 'stop'))).toEqual(['Unknown', 'Unknown', 'Unknown']);
 });
 
 // Catches: a row moving out from under the pointer when a price ticks, so Close is pressed on another position; only a second read with the pointer over the table shows it, and every other case draws once.

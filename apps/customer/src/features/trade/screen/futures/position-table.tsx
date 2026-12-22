@@ -53,12 +53,6 @@ export function useHeldOrder<Row>(rows: readonly Row[], keyOf: (row: Row) => str
   };
 }
 
-function coveredShare({ covers, of }: { covers: string; of: string }): string {
-  const whole = dec(of);
-  const share = whole ? (dec(covers)! * 100n) / whole : 0n;
-  return share < 1n ? '<1%' : `${share}%`;
-}
-
 export function StopCell({ stop, tick }: { stop: StopState; tick: string | null }) {
   const { t } = positionCopy.useCopy();
   const p = venueProtectCopy.useCopy().t;
@@ -92,7 +86,9 @@ export function StopCell({ stop, tick }: { stop: StopState; tick: string | null 
       </Explained>
     );
   }
-  const part = stop.part && t('Stop part said', { covers: shown(displayAmount(stop.part.covers)), of: shown(displayAmount(stop.part.of)) });
+  const share = stop.part &&
+    stop.part !== 'unread' && { covers: shown(displayAmount(stop.part.covers)), of: shown(displayAmount(stop.part.of)) };
+  const part = share ? t('Stop part said', share) : stop.part && t('Stop part unread said');
   return (
     <Explained words={part}>
       {shown(fmtPrice(stop.price, tick))}
@@ -101,7 +97,8 @@ export function StopCell({ stop, tick }: { stop: StopState; tick: string | null 
         <>
           <small className="pd-stop-part" aria-hidden="true">
             {' '}
-            {t('Stop part', { percent: shown(coveredShare(stop.part!)) })}
+            {t(share ? 'Stop part' : 'Stop part unread')}
+            {share ? <span className="pd-stop-share"> {t('Stop part share', share)}</span> : null}
           </small>
           <span className="lit-sr">{part}</span>
         </>

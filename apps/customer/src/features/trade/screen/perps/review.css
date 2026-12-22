@@ -47,6 +47,7 @@
     --lit-accent-fill: var(--ds-summit-rim);
   }
   & .lt-kv > div {
+    flex: none;
     gap: 0.125rem 0.75rem;
     min-block-size: 0;
     padding-block: 0.375rem;
@@ -63,6 +64,23 @@
   & .lt-kv > div > dd {
     text-align: end;
     overflow-wrap: anywhere;
+  }
+  /* What the order leaves held and how much of it has a stop: rows of one height, so the figures read as one group. */
+  & .lt-kv > .sm-after {
+    align-items: center;
+    min-block-size: 1.625rem;
+    padding-block: 0;
+    & > dd {
+      font-weight: 500;
+      &[data-short] {
+        color: var(--ds-summit-link-amber);
+      }
+      & > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3125rem;
+      }
+    }
   }
   /* A value starts as a sentence does, whatever its words are used for elsewhere; a market keeps its own letters. */
   & .lt-kv > div > dd:not([data-line='market'])::first-letter {
@@ -95,6 +113,30 @@
     padding-inline: 0.75rem;
     font-size: var(--lit-type-label-size);
     font-weight: 560;
+  }
+}
+/* What was filled and how much of the position its stops cover, in the review that sent it and in the ticket. */
+.pd[data-summit-surface] .sm-cover {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.625rem;
+  font-size: var(--lit-type-label-size);
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  & > p {
+    display: grid;
+    margin: 0;
+    font-weight: 500;
+  }
+  & .sm-cover-said {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3125rem;
+  }
+  &[data-cover='short'] .sm-cover-said {
+    color: var(--ds-summit-link-amber);
   }
 }
 /* A review takes the place of the form it came from. The form keeps what was typed and draws nothing until Back. */

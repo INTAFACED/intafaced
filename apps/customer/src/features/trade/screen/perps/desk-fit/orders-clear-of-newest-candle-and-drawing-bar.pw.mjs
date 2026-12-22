@@ -108,13 +108,13 @@ for (const [width, height] of [
     await shot('open');
     const { lines, tags, edge, crosshair } = await read();
     for (const [title, price, figure] of [
-      ['Stop', STOP, '57,900'],
+      ['Stop 0.25', STOP, '57,900'],
       ['Target', TARGET, '59,700'],
     ]) {
       expect(lines.map((one) => one.price)).toContain(Number(price));
       expect([...tags, ...edge].map((tag) => tag.text).join('|')).toMatch(new RegExp(`${title} ${figure}(\\.0+)?(\\||$)`));
     }
-    await expect(chart.getByTestId('chart-account-line').filter({ hasText: /^Stop at 57,900$/ })).toHaveCount(1);
+    await expect(chart.getByTestId('chart-account-line').filter({ hasText: /^Stop 0\.25 at 57,900$/ })).toHaveCount(1);
     await expect(chart.getByTestId('chart-account-line').filter({ hasText: /^Target at 59,700$/ })).toHaveCount(1);
     for (const tag of [...tags, ...edge])
       expect(contrast(tag.ground, tag.ink), `${tag.text}, ${tag.ink} on ${tag.ground}`).toBeGreaterThan(4.5);

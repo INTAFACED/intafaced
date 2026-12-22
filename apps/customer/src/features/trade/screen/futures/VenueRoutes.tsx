@@ -348,6 +348,7 @@ export function RoutedReview({
   onSent,
   onClose,
   after,
+  receipt,
 }: {
   title: string;
   route: RoutePreview;
@@ -371,6 +372,7 @@ export function RoutedReview({
   onSent: (result: ActionResult) => void;
   onClose: () => void;
   after?: ReactNode;
+  receipt?: ReactNode;
 }) {
   const { t } = futuresRoutesCopy.useCopy();
   const venue = useVenueApi();
@@ -628,6 +630,7 @@ export function RoutedReview({
         <Button tone="secondary" onClick={onClose}>
           {t('Close review')}
         </Button>
+        {receipt}
         <OutcomeLine result={result} owner={owner} {...(chosen ? { venueId: chosen.venueId } : {})} />
         {filled && chosen ? (
           <p data-testid="venue-route-filled" data-line="route-outcome">

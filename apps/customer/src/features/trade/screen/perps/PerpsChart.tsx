@@ -391,8 +391,12 @@ export function PerpsChart({
     () =>
       !onDesk || !layers.exits
         ? NO_LINES
-        : layers.exits.map((line) => ({ ...line, dashed: true, title: t(line.kind === 'stop' ? 'Mark stop' : 'Mark target') })),
-    [onDesk, layers.exits, t],
+        : layers.exits.map((line) => {
+            const stop = line.size === undefined ? t('Mark stop') : t('Mark stop size', { size: displayAmount(line.size) });
+            const words = line.kind === 'stop' ? stop : t('Mark target');
+            return { ...line, dashed: true, title: layers.lastKnown ? ft('Line last known', { words }) : words };
+          }),
+    [onDesk, layers.exits, layers.lastKnown, t, ft],
   );
   const ownLines = useMemo(
     () =>

@@ -102,6 +102,7 @@ export interface ChartOrderLine {
   entry?: { side: string; size: string; result: string; words?: string };
   kind?: 'entry' | 'stop' | 'target' | 'liquidation';
   size?: string;
+  of?: string;
   full?: string;
   axisOnly?: boolean;
 }

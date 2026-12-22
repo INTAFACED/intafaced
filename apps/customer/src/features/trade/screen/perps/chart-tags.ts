@@ -64,6 +64,7 @@ function nameOf(line: ChartOrderLine, kind: TagKind, base: string, t: T): string
   const size = line.size === undefined ? null : displayAmount(line.size);
   if (kind === 'entry' && line.entry) return t('Name entry', { side: line.entry.side, size: displayAmount(line.entry.size), base });
   if (kind === 'liquidation') return t('Name liquidation');
+  if (kind === 'stop' && size !== null && line.of !== undefined) return t('Name stop part', { size, of: displayAmount(line.of), base });
   if (kind === 'stop') return size === null ? t('Name stop whole') : t('Name stop', { size, base });
   if (kind === 'target') return size === null ? t('Name target whole') : t('Name target', { size, base });
   if (line.full) return line.full;
@@ -91,7 +92,8 @@ export function tagsOf(lines: readonly ChartOrderLine[], foreign: readonly Forei
       at: chartValue(line.price),
       price: line.price,
       role,
-      words: (kind === 'buy' || kind === 'sell') && line.size !== undefined ? `${role} ${displayAmount(line.size)}` : role,
+      words:
+        (kind === 'buy' || kind === 'sell' || kind === 'stop') && line.size !== undefined ? `${role} ${displayAmount(line.size)}` : role,
       name: nameOf(line, kind, base, t),
       solid: kind === 'entry',
       drawn: false,
