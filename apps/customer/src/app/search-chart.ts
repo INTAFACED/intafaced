@@ -11,12 +11,15 @@ const DAYS: Record<Exclude<CardRange, '1D'>, number> = { '1W': 7, '1M': 30, '1Y'
 
 type Candle = { openAt: string; openPrice: string; closePrice: string };
 
+const HOURS_IN_DAY = 24;
+export const pastDay = (hours: readonly Candle[] | undefined) => hours?.slice(-HOURS_IN_DAY);
+
 export function pointsOf(
   range: CardRange,
   day: readonly Candle[] | undefined,
   year: readonly Candle[] | undefined,
 ): PricePoint[] | undefined {
-  const candles = range === '1D' ? day : year?.slice(-DAYS[range]);
+  const candles = range === '1D' ? pastDay(day) : year?.slice(-DAYS[range]);
   if (!candles?.length) return undefined;
   return candles.map((candle) => ({ at: Date.parse(candle.openAt), price: candle.closePrice }));
 }
