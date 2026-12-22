@@ -11,6 +11,7 @@
   flex-direction: column;
   gap: 0.25rem;
   padding: 0.25rem 0;
+  position: relative;
   font-size: var(--lit-type-micro-size);
   line-height: 1rem;
   font-variant-numeric: tabular-nums;
@@ -43,6 +44,16 @@
   color: var(--ds-summit-muted);
   font-size: var(--lit-type-caption-size);
 }
+.dp > .vr-missing {
+  position: absolute;
+  inset-block-start: calc(var(--lit-gap-item) / 2);
+  inset-inline-end: calc(var(--dp-head) * 3.5);
+  margin: 0;
+  line-height: 1.75rem;
+}
+.dp:has(> .vr-missing) .dp-state {
+  visibility: hidden;
+}
 .dp-state:is([data-state='stopped'], [data-state='closed']) {
   color: var(--ds-summit-link-amber);
   font-weight: 560;
@@ -55,6 +66,11 @@
   margin: 0;
   min-block-size: 1rem;
   color: var(--ds-summit-secondary);
+  white-space: nowrap;
+}
+.dp-own > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .dp-view {
   flex: 1 1 0;

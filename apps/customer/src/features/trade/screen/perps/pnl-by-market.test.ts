@@ -17,6 +17,7 @@ const fill = (symbol: string, side: 'buy' | 'sell', filledAt: string, realisedPn
     builderFee: '0.1',
     feeAsset,
     realisedPnl,
+    positionBefore: realisedPnl === null ? '0' : '1',
     filledAt,
   }) as VenueFill;
 const FILLS = [

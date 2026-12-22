@@ -32,7 +32,7 @@ function draw(status: 'ready' | 'signed-out' = 'ready') {
       <TestSessionProvider value={{ api: {}, userId: 'u-1' }}>
         <div data-palette="lime-a" className="pd" ref={layer}>
           <DeskSettingsProvider value={record(status)}>
-            <DeskSettingsKey container={layer} keyMarket="BTC-PERP" />
+            <DeskSettingsKey container={layer} keyMarket={{ symbol: 'BTC-PERP', acts: [] }} />
           </DeskSettingsProvider>
         </div>
       </TestSessionProvider>,
