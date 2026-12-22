@@ -14,6 +14,7 @@ import { fmtPct } from '../../../../data';
 import { dec, decOrNull, ratio } from '../../../../data/decimal';
 import { savePreferences, usePreferences } from '../../../../shared/preferences';
 import { useBalance } from '../futures/desk-view';
+import { onDesk, signedText } from '../futures/signed';
 import { DeskDailyLoss } from '../../risk/DailyLossParts';
 import { counted, useDailyLoss } from '../../risk/daily-loss-source';
 import { ACCOUNT_RANGES, READ_OF, cutRange, type AccountRange } from './account-ranges';
@@ -201,7 +202,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
         <p className="account-change" data-testid="perps-account-today" data-sign={today.startsWith('-') ? 'down' : 'up'}>
           <DeskIcon name="triangle" />
           <span className="pos lt-num">
-            {shown(today.startsWith('-') ? today : `+${today}`)} {asset}
+            {shown(onDesk(signedText(today), today.startsWith('-') ? today : `+${today}`))} {asset}
           </span>
           {todayRatio === null ? null : (
             <>

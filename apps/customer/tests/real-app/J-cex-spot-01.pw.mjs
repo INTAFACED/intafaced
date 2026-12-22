@@ -26,6 +26,7 @@ import {
   TEST_VENUE,
   VENUE_SPOT,
 } from './venue-reads.mjs';
+import { confirmDrop } from './venue-exits.mjs';
 
 // J-cex-spot-01, in the running app (docs/roadmap/journeys.json). One test per step, titled "J-cex-spot-01 #<n>", run in
 // order on one TEST account. Every number here is a TEST number on the local stack. The person's venue account (its
@@ -664,6 +665,9 @@ test(`${J} #5 opens /trade/spot/BTC-USDC: ticker, book, chart, tape, the fee lin
   await expect(page.getByTestId('if-desk')).toHaveAttribute('data-market', VENUE_SPOT);
   await expect(page.getByTestId('venue-header')).toContainText(`${VENUE_SPOT} spot`);
   const market = page.getByTestId('venue-market');
+  // Spot opens in the Summit workspace: the prices are in the strip on top, and the chart's own book and tape start shut.
+  const strip = page.getByTestId('venue-ticker');
+  await page.getByTestId('venue-book-tape-toggle').click();
   // The venue's own reads, on loopback, never the door the desk uses.
   const prints = async (limit) => {
     const { status: code, body } = await testVenue('/trades', { symbol: VENUE_SPOT, limit });
@@ -674,14 +678,14 @@ test(`${J} #5 opens /trade/spot/BTC-USDC: ticker, book, chart, tape, the fee lin
   await expect(async () => {
     const [newest] = await prints(1);
     expect(newest, 'the venue has a print').toBeTruthy();
-    const last = market.getByTestId('venue-last');
+    const last = strip.getByTestId('venue-last');
     await expect(last).toHaveAttribute('data-trade-id', newest.tradeId, { timeout: 1_000 });
     expect(shownUnits(await last.innerText())).toBe(wireUnits(newest.price));
     const { bid, ask } = await venueBook(VENUE_SPOT);
-    expect(shownUnits(await market.getByTestId('venue-best-bid').innerText()), 'best bid').toBe(bid);
-    expect(shownUnits(await market.getByTestId('venue-best-ask').innerText()), 'best ask').toBe(ask);
+    expect(shownUnits(await strip.getByTestId('venue-best-bid').innerText()), 'best bid').toBe(bid);
+    expect(shownUnits(await strip.getByTestId('venue-best-ask').innerText()), 'best ask').toBe(ask);
     // The venue's as-of time, on the person's clock ("Today, 17:33").
-    await expect(market.getByTestId('venue-market-as-of')).toHaveText(/^(Today|Yesterday|\d{1,2} [A-Z][a-z]{2}( \d{4})?), \d{2}:\d{2}/, {
+    await expect(strip.getByTestId('venue-market-as-of')).toHaveText(/^(Today|Yesterday|\d{1,2} [A-Z][a-z]{2}( \d{4})?), \d{2}:\d{2}/, {
       timeout: 1_000,
     });
   }).toPass({ timeout: 30_000 });
@@ -707,7 +711,8 @@ test(`${J} #5 opens /trade/spot/BTC-USDC: ticker, book, chart, tape, the fee lin
     }
   }).toPass({ timeout: 30_000 });
   // The chart draws the venue's candles: on 15m, its legend's close is the close of the venue's newest 15m candle.
-  await market.getByRole('group', { name: 'Chart intervals' }).getByRole('button', { name: '15m', exact: true }).click();
+  await market.getByTestId('perps-chart-interval').click();
+  await page.getByTestId('perps-chart-interval-15m').click();
   await page.mouse.move(0, 0);
   await expect(market.getByTestId('venue-chart').locator('canvas').first()).toBeVisible({ timeout: 30_000 });
   await expect(async () => {
@@ -1082,6 +1087,7 @@ test(`${J} #10 rests a limit away from the market, cancels it, cancels it again:
   const row = page.getByTestId('venue-open-orders').locator('tr', { hasText: Number(away).toLocaleString('en-US') });
   const asked = wallet.requests.length;
   await row.getByRole('button', { name: /^Cancel/ }).click();
+  await confirmDrop(page);
   await continueInWallet(page);
   await expect.poll(async () => (await venueOrder(who, owner, order.venueClientOrderId))?.status, { timeout: 20_000 }).toBe('canceled');
   expect(wallet.requests.length).toBe(asked + 1);

@@ -81,7 +81,9 @@ describe('Your devices', () => {
     expect(more?.hasAttribute('data-flush')).toBe(true);
     expect(px(ruleBody('.lit-button'), 'padding')).toBe('0 14px');
     expect(ruleBody('.lit-button[data-flush]').trim()).toBe('margin-inline-start: -14px;');
-    expect(px(ruleBody(".lit-button[data-size='sm']"), 'padding-inline')).toBe('12px');
-    expect(ruleBody(".lit-button[data-size='sm'][data-flush]").trim()).toBe('margin-inline-start: -12px;');
+    expect(px(ruleBody(".lit-button[data-size='sm']"), 'padding-inline')).toBe('var(--lit-key-pad, 12px)');
+    expect(ruleBody(".lit-button[data-size='sm'][data-flush]").trim()).toBe(
+      'margin-inline-start: calc(-1 * var(--lit-key-pad, 12px));',
+    );
   });
 });

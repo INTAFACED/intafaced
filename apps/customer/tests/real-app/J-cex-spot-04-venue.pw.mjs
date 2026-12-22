@@ -21,6 +21,7 @@ import {
   venueWrites,
   walletDoorAct,
 } from './venue.mjs';
+import { confirmDrop } from './venue-exits.mjs';
 
 // J-cex-spot-04 #2, #3, #5, #6 and #7, in the running app (docs/roadmap/journeys.json), on the stack's outside TEST
 // venue: at launch a pair's rules are the venue's own (CUSTODY-DELTA: "Rules now come from the venue"), so the person
@@ -235,8 +236,11 @@ test(`${J} #2 reads the market's rules on the ticket and in the market list: tic
 
   // The market list the desk reads (our door's list of the markets INTAFACED shows) carries the venue's own figures,
   // our door names the venue on `/api/v1/venue/status`, and the desk's market switcher lists the pair on screen.
-  // The switcher is a select; a panel head's market search suggests the same pairs from a datalist, which switches nothing.
-  await expect(page.locator(`select option[value="${symbol}"]`)).toHaveCount(1);
+  // The switcher is the menu under the pair's name in the market strip.
+  await page.getByTestId('spot-strip-markets').click();
+  await expect(page.getByTestId(`spot-strip-markets-${symbol}`)).toHaveCount(1);
+  await expect(page.getByTestId(`spot-strip-markets-${symbol}`)).toContainText(symbol);
+  await page.keyboard.press('Escape');
   const customerClient = await api(c.account);
   const statusBody = (await customerClient.get('/api/v1/venue/status')).body;
   expect(statusBody.venue?.displayName).toBe(venue.displayName);
@@ -302,6 +306,7 @@ test(`${J} #6 trades a pair whose rule the venue doesn't publish, or where the o
   const openRow = page.getByTestId('venue-open-orders').locator('tbody tr').first();
   await expect(openRow).toBeVisible({ timeout: 20_000 });
   await openRow.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirmDrop(page);
   await continueInWallet(page);
   await expect.poll(async () => (await venueOwn(c.owner, symbol)).open.length, { timeout: 20_000 }).toBe(0);
 
