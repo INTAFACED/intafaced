@@ -39,7 +39,21 @@ for (const [width, height] of [
       await route.fallback();
     });
     await page.reload({ waitUntil: 'commit' });
-    await expect.poll(() => boxesOf(page, '#desk-outline > :not(:first-child)')).toEqual(left);
+    const seenHere = [];
+    const kept = await page.evaluate(() => localStorage.getItem('intafaced.trade.desk.outline.v1'));
+    try {
+      await expect
+        .poll(async () => {
+          const now = await boxesOf(page, '#desk-outline > :not(:first-child)');
+          if (seenHere.at(-1) !== JSON.stringify(now)) seenHere.push(JSON.stringify(now));
+          return now;
+        })
+        .toEqual(left);
+    } catch (problem) {
+      const size = await page.evaluate(() => `${document.documentElement.getAttribute('data-product')} ${innerWidth}x${innerHeight}`);
+      console.log('DEBUG left', JSON.stringify(left), 'SEEN', seenHere.join(' || '), 'KEPT', (kept ?? 'null').slice(0, 400), 'URL', page.url(), size);
+      throw problem;
+    }
     if (process.env.PERPS_FIT_SHOTS)
       await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/desk-outline-${width}.png`, animations: 'disabled' });
 
