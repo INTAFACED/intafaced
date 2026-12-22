@@ -438,6 +438,9 @@
     gap: var(--app-sp-2);
     color: var(--app-text-3);
   }
+  .tk.tk--own {
+    padding: 0;
+  }
   .tk--own > * {
     max-inline-size: none;
     inline-size: 100%;
@@ -524,6 +527,14 @@
     gap: var(--app-sp-2);
     min-inline-size: 0;
   }
+  a.tk-coin {
+    color: var(--app-text-1);
+    text-decoration: none;
+  }
+  a.tk-coin:hover {
+    color: var(--app-text-1);
+    text-decoration: underline;
+  }
   .tk-coin > b {
     font-weight: var(--app-w-strong);
   }
@@ -571,10 +582,12 @@
 
   @media (max-width: 1250px) {
     .tk-strip .ws-stats {
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
-    .tk-strip .ws-stats > div {
-      min-inline-size: max-content;
+    .tk-strip .ws-stats > div:nth-child(3n + 1) {
+      padding-inline-start: 0;
+      border: 0;
     }
     .tk-table--prices :is(th, td):is(:nth-child(4), :nth-child(5), :nth-child(6)) {
       display: none;

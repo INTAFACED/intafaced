@@ -163,6 +163,12 @@ test('loaded, 1440x900: the desk: the price with its keys, the day and the chart
   await expect(position.getByTestId('coin-yours__value')).toHaveText('$16,953.10');
   await expect(position.locator('[data-figure="quantity"]')).toHaveText('0.25 BTC');
 
+  const scenarios = page.getByTestId('coin-scenarios');
+  await expect(scenarios.locator('tbody tr')).toHaveCount(4);
+  await expect(scenarios.locator('tbody [aria-pressed="true"]')).toHaveCount(1);
+  await expect(page.getByTestId('coin-ticket')).toContainText('the one review shows each one before it is sent');
+  await expect(page.getByTestId('coin-orders')).toContainText('No open BTC orders.');
+
   await expect(page.locator('#coin-about h2')).toHaveText('About Bitcoin');
   expect(await page.locator('#coin-about p').count()).toBe(1);
 
