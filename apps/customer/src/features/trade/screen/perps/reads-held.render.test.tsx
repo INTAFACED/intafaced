@@ -55,6 +55,12 @@ beforeEach(() => {
       return new Response(await answer.text(), { status: answer.status });
     },
   );
+  vi.stubGlobal(
+    'WebSocket',
+    class {
+      close() {}
+    },
+  );
   const api = createApiClient({
     fetch: async (input) => {
       const path = new URL(String(input), 'http://app.test').pathname.replace(/^\/api\/v1/, '');

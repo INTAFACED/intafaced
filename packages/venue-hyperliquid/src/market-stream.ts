@@ -1,3 +1,11 @@
+import {
+  accountKey,
+  accountSubscriptionKey,
+  isObj,
+  type AccountFeed,
+  type AccountSubscription,
+  type AskedAccount,
+} from './account-feed.js';
 import { messageOf, type Json } from './core.js';
 
 export interface MarketStreamSocket {
@@ -35,6 +43,7 @@ export interface MarketStreamOptions {
   readonly after?: (ms: number, run: () => void) => () => void;
   readonly reconnectMs?: number;
   readonly warn?: (message: string) => void;
+  readonly account?: AccountFeed;
 }
 
 export const BOOK_FRESH_MS = 10_000;
@@ -49,13 +58,16 @@ export const KEPT_IDLE_MS = 86_400_000;
 export const LIVE_WAIT_MS = 1_000;
 const MAX_SUBSCRIPTIONS = 200;
 const RECONNECT_MS = 5_000;
+const RECONNECT_MAX_MS = 300_000;
 const MAX_CANDLES = 5_000;
 
 type Candle = { readonly [key: string]: Json };
 
 interface Subscription {
   readonly key: string;
-  readonly subscription: { readonly type: string; readonly coin?: string; readonly interval?: string; readonly dex?: string };
+  readonly subscription:
+    | { readonly type: string; readonly coin?: string; readonly interval?: string; readonly dex?: string }
+    | (AccountSubscription & { readonly coin?: undefined; readonly interval?: undefined });
   liveSinceMs: number | null;
   askedMs: number;
   readonly subscribedMs: number;
@@ -73,8 +85,6 @@ interface Part {
   readonly count: number;
   readonly atMs: number;
 }
-
-const isObj = (v: unknown): v is { [key: string]: Json } => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 interface Asked {
   readonly key: string;
@@ -129,6 +139,8 @@ export class HyperliquidMarketStream {
   private readonly after: (ms: number, run: () => void) => () => void;
   private readonly reconnectMs: number;
   private readonly warn: (message: string) => void;
+  private readonly account: AccountFeed | null;
+  private neverOpened = 0;
   private socket: { ws: MarketStreamSocket; open: boolean; heardMs: number } | null = null;
   private stopTicks: (() => void) | null = null;
   private stopReconnect: (() => void) | null = null;
@@ -162,6 +174,7 @@ export class HyperliquidMarketStream {
       });
     this.reconnectMs = options.reconnectMs ?? RECONNECT_MS;
     this.warn = options.warn ?? ((message) => process.stderr.write(`${message}\n`));
+    this.account = options.account ?? null;
   }
 
   get live(): number {
@@ -171,6 +184,10 @@ export class HyperliquidMarketStream {
   }
 
   answer(body: Record<string, Json>): string | undefined {
+    if (this.account !== null) {
+      const asked = this.account.asked(body);
+      return asked !== null && this.accountLiveSince(asked) !== null ? this.account.answer(asked, this.now()) : undefined;
+    }
     const of = subscriptionOf(body);
     if (of === null) return undefined;
     const now = this.now();
@@ -196,7 +213,25 @@ export class HyperliquidMarketStream {
     return JSON.stringify(rows.map(([, candle]) => candle));
   }
 
+  private accountLiveSince({ needs }: AskedAccount): number | null {
+    const now = this.now();
+    let since: number | null = 0;
+    for (const subscription of needs) {
+      const key = accountKey(subscription);
+      const sub = this.subs.get(key) ?? this.subscribe({ key, subscription, fromAnswer: true }, now);
+      if (sub === null) return null;
+      sub.askedMs = now;
+      since = since === null || sub.liveSinceMs === null ? null : Math.max(since, sub.liveSinceMs);
+    }
+    return this.socketHealthy(now) ? since : null;
+  }
+
+  forgetAccount(user: string): void {
+    this.account?.forget(user);
+  }
+
   untilLive(body: Record<string, Json>): Promise<void> | null {
+    if (this.account !== null) return null;
     const of = subscriptionOf(body);
     const sub = of === null ? undefined : this.subs.get(of.key);
     const type = sub?.subscription.type;
@@ -304,6 +339,13 @@ export class HyperliquidMarketStream {
   }
 
   seed(body: Record<string, Json>, text: string, startedMs: number): void {
+    if (this.account !== null) {
+      const asked = this.account.asked(body);
+      if (asked === null) return;
+      const since = this.accountLiveSince(asked);
+      this.account.seed(asked, text, since !== null && startedMs >= since);
+      return;
+    }
     const of = subscriptionOf(body);
     const sub = of === null ? undefined : this.subs.get(of.key);
     if (of === null || !sub) return;
@@ -370,7 +412,7 @@ export class HyperliquidMarketStream {
     this.makeRoom(now);
     if (this.subs.size >= MAX_SUBSCRIPTIONS) return null;
     if (this.socket === null) {
-      if (now - this.closedAtMs < this.reconnectMs) return null;
+      if (now - this.closedAtMs < Math.min(this.reconnectMs * 2 ** this.neverOpened, RECONNECT_MAX_MS)) return null;
       this.open(now);
       if (this.socket === null) return null;
     }
@@ -408,9 +450,11 @@ export class HyperliquidMarketStream {
     }
     const socket = { ws, open: false, heardMs: now };
     this.socket = socket;
+    if (this.account !== null) this.neverOpened += 1;
     ws.onopen = () => {
       if (this.socket !== socket) return;
       socket.open = true;
+      this.neverOpened = 0;
       const openedAt = this.now();
       socket.heardMs = openedAt;
       for (const [type, coin] of this.watchedCoins()) {
@@ -482,6 +526,7 @@ export class HyperliquidMarketStream {
 
   private unsubscribe(sub: Subscription): void {
     this.subs.delete(sub.key);
+    this.account?.release(sub.key);
     if (this.socket?.open) this.send({ method: 'unsubscribe', subscription: sub.subscription });
   }
 
@@ -503,6 +548,7 @@ export class HyperliquidMarketStream {
     const socket = this.socket;
     this.socket = null;
     this.subs.clear();
+    this.account?.drop();
     for (const key of Array.from(this.waiting.keys())) this.release(key);
     this.stopTicks?.();
     this.stopTicks = null;
@@ -538,7 +584,7 @@ export class HyperliquidMarketStream {
     switch (message.channel) {
       case 'subscriptionResponse': {
         if (!isObj(payload) || payload.method !== 'subscribe') return;
-        const key = keyOfSubscription(payload.subscription);
+        const key = keyOfSubscription(payload.subscription) ?? accountSubscriptionKey(payload.subscription);
         const sub = key === null ? undefined : this.subs.get(key);
         if (sub && sub.liveSinceMs === null) {
           sub.liveSinceMs = now;
@@ -604,7 +650,7 @@ export class HyperliquidMarketStream {
         return;
       }
       default:
-        return;
+        this.account?.hear(message.channel, payload, now);
     }
   }
 
