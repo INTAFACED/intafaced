@@ -153,6 +153,11 @@ test('filters: dependents of what changed, plus the readers of the changed packa
     'a selected reader builds every package it reads',
   );
   assert(same(buildFilters(['services/svc-ledger/src/a.ts'], edges), ['...[origin/main]']), 'no reader selected, nothing added');
+  const gone = 'tooling/ci/a-deleted-script.mjs';
+  assert(
+    same(buildFilters([gone], { 'packages/ui': [gone, 'packages/config'] }), ['...[origin/main]', './packages/ui', './packages/config']),
+    'a changed script picks the package that reads it, and is no folder to build: turbo stops at one that is gone',
+  );
 });
 
 test('base and trigger: merge-base, run-everything events, edges', () => {
