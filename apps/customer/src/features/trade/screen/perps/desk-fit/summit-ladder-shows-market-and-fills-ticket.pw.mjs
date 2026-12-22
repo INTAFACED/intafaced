@@ -26,6 +26,10 @@ const choose = async (page, trigger, item) => {
   await page.getByTestId(item).click();
   await page.keyboard.press('Escape');
 };
+const pressMiddle = async (page, target) => {
+  const { x, y, width, height } = await target.boundingBox();
+  await page.mouse.click(x + width / 2, y + height / 2);
+};
 const cutWords = (panel) =>
   panel.locator('aside').evaluate((root) =>
     [...root.querySelectorAll('td, th, button, p, span')]
@@ -74,12 +78,18 @@ for (const [width, height] of [
     await expect(panel.getByTestId('perps-book-said')).toContainText('Nothing sent.');
     await expect(page.getByTestId('venue-review')).toHaveCount(0);
     await shoot(page, `desk-book-${width}`);
+    const deeper = panel.locator('[data-testid="perps-book-row"][data-side="ask"]').first();
+    await pressMiddle(page, deeper.getByTestId('perps-book-amount'));
+    await expect(ticket.getByTestId('perps-ticket-price')).toHaveValue(await deeper.getByRole('button').getAttribute('data-at'));
 
     await choose(page, 'perps-book-show', 'perps-book-view-ladder');
     await expect(panel.locator('[data-testid="perps-book-row"][data-side="gap"]').first()).toBeAttached();
     await expect(panel.locator('[data-testid="perps-book-row"][data-best]')).toHaveCount(2);
     expect(await cutWords(panel)).toEqual([]);
     await shoot(panel, `ladder-${width}`);
+    const empty = panel.locator('[data-testid="perps-book-row"][data-side="gap"] [data-lane="buy"]').first();
+    await pressMiddle(page, empty);
+    await expect(ticket.getByTestId('perps-ticket-price')).toHaveValue(await empty.getByRole('button').getAttribute('data-at'));
     const steps = panel.getByTestId('perps-book-price');
     const before = await steps.allTextContents();
     await panel.locator('table').hover();
