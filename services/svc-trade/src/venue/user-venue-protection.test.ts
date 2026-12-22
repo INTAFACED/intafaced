@@ -81,13 +81,15 @@ const PERP: UserVenueMarket = { ...MARKET, symbol: 'BTC-PERP', kind: 'perpetual'
 const BARE: UserVenueMarket = { ...MARKET, symbol: 'BAR-USDC', baseAsset: 'BAR', minOrderNotional: null, priceBandBps: null };
 const BARE_PERP: UserVenueMarket = { ...PERP, symbol: 'BAR-PERP', minOrderNotional: null, priceBandBps: null, maxOpenOrders: null };
 
-function stubVenue(best: { bid: Amount | null; ask: Amount | null }) {
+function stubVenue(best: { bid: Amount | null; ask: Amount | null }, mark: Amount | null = null) {
   const asked = { previews: 0, prepares: 0 };
   const venueId = 'stub';
   const at = () => new Date(TEST_NOW_MS);
+  const perp: UserVenueMarket = mark === null ? PERP : { ...PERP, mark: { known: true, value: mark } };
   const venue = {
     venue: { id: venueId, displayName: 'stub TEST venue', kind: 'external-dex', sequencedDepth: true, proofLevel: 'simulator' },
-    markets: async () => ({ venueId, value: [MARKET, PERP, BARE, BARE_PERP], asOf: at() }),
+    markets: async () => ({ venueId, value: [MARKET, perp, BARE, BARE_PERP], asOf: at() }),
+    positions: async () => ({ venueId, value: [], asOf: at() }),
     bestPrices: async (symbol: string) => ({ venueId, value: { symbol, ...best }, asOf: at() }),
     preview: async () => {
       asked.previews += 1;
@@ -119,8 +121,9 @@ function door(
   best = { bid: a('59990') as Amount | null, ask: a('60010') as Amount | null },
   spreadLimitBps: number | null = TEST_SPREAD_LIMIT_BPS,
   instantOrderMaxQuote: Amount | null = null,
+  mark: Amount | null = null,
 ) {
-  const { venue, asked } = stubVenue(best);
+  const { venue, asked } = stubVenue(best, mark);
   const deps: UserVenueDoorDeps & { instantOrderMaxQuote?: Amount | null } = {
     connect: async () => venue,
     appEnv: 'test',
@@ -318,29 +321,36 @@ describe('no order may trade far past the price now, whoever sends it', () => {
 
   it('one far order in a set stops the whole set', async () => {
     const { d, asked } = door(50);
-    const orders = [perp({ price: a('61000') }), perp({ price: a('90000') })];
+    const orders = [
+      perp({ price: a('61000'), clientOrderKey: 'orders:far:1' }),
+      perp({ price: a('90000'), clientOrderKey: 'orders:far:2' }),
+    ];
     expect(await run(d, { kind: 'place_orders', orders, actionKey: 'orders:far' })).toBe(FAR);
     expect(asked.prepares).toBe(0);
   });
 
   it('a limit order that waits far from the market, and a stop, go as before', async () => {
-    const { d } = door(50);
-    expect(await run(d, perp({ type: 'limit', timeInForce: 'GTC', price: a('30000') }))).toBe('passed');
+    expect(await run(door(50).d, perp({ type: 'limit', timeInForce: 'GTC', price: a('30000') }))).toBe('passed');
     const stop = perp({
       side: 'sell',
       reduceOnly: true,
       price: a('36000'),
       trigger: { price: a('40000'), source: 'mark', role: 'stop_loss' },
     });
-    expect(await run(d, stop)).toBe('passed');
+    expect(await run(door(50).d, stop)).toBe('passed');
   });
 
   it('a close has twice the room, and goes when the venue gives no price', async () => {
     const close = (price: string) => perp({ side: 'sell', reduceOnly: true, price: a(price) });
-    const { d } = door(50);
-    expect(await run(d, close('48000'))).toBe('passed');
-    expect(await run(d, close('30000'))).toBe(FAR);
+    expect(await run(door(50).d, close('48000'))).toBe('passed');
+    expect(await run(door(50).d, close('30000'))).toBe(FAR);
     expect(await run(door(50, { bid: null, ask: null }).d, close('30000'))).toBe('passed');
+  });
+
+  it("an order near the venue's own price goes though the order book stands elsewhere; far from both, it does not", async () => {
+    const at70000 = () => door(50, undefined, undefined, undefined, a('70000')).d;
+    expect(await run(at70000(), perp({ price: a('77000') }))).toBe('passed');
+    expect(await run(at70000(), perp({ price: a('77001') }))).toBe(FAR);
   });
 
   it('a futures market open with no price anywhere is refused, never sent unbounded', async () => {

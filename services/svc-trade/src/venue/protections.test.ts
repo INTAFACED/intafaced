@@ -257,7 +257,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
         side: pos.side === 'long' ? 'sell' : 'buy',
         type: 'market',
         amount: pos.size,
-        price: pos.side === 'long' ? a('2000') : a('4000'),
+        price: pos.side === 'long' ? a('2500') : a('3500'),
         timeInForce: 'IOC',
         reduceOnly: true,
         clientOrderKey: `order:${owner}:${id('flat')}`,

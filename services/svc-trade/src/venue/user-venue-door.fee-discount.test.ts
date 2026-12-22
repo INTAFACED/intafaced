@@ -266,7 +266,7 @@ describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09
   it('the venue charges the discounted builder fee on the fill, and its own fee unchanged', async () => {
     const coupons = new FixedFeeSaver(COUPON, 1);
     const d = door({ rankBps: async () => 25, coupons });
-    const filled = await d.prepare(principal, { owner, signer, intent: sell({ price: a('50000'), timeInForce: 'IOC' }) });
+    const filled = await d.prepare(principal, { owner, signer, intent: sell({ price: a('59000'), timeInForce: 'IOC' }) });
     expect((await d.submit(principal, filled.actionKey, await sign(filled.prepared))).outcome).toMatchObject({ accepted: true });
     const venue = await d.venue();
     const account = await d.account(owner);
