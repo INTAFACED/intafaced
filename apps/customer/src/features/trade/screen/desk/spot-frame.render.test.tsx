@@ -60,8 +60,9 @@ const { held, run, preview, instant, settings, session, wallet, readBack } = vi.
 }));
 const BEST = { bid: '4.99', ask: '5.01' };
 
-const venueReads = new Map<string, unknown>();
-function answerOf(key: string) {
+const venueReads = new Map<string | null, unknown>();
+function answerOf(key: string | null) {
+  if (key === null) return { data: null, failure: null, reload: vi.fn() };
   if (key.startsWith('best:'))
     return {
       data: {
@@ -194,7 +195,7 @@ function withVenue(node: React.ReactNode) {
         actions={venueActions}
         account={venueAccount()}
         resource={resourceOverride}
-        read={(_fn: unknown, key: string) => {
+        read={(_fn: unknown, key: string | null) => {
           if (!venueReads.has(key)) venueReads.set(key, answerOf(key));
           return venueReads.get(key);
         }}
