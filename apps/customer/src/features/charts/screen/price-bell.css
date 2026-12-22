@@ -17,14 +17,6 @@
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-2);
 }
-/* On the desk the key stays a 24px target but draws its disc no taller than its row, so the disc covers no part of the
-   order tag on the row above or below. */
-@container room (min-width: 1024px) {
-  .price-bell-key {
-    padding: 0.1875rem;
-    background-clip: content-box;
-  }
-}
 .price-bell-key:hover,
 .price-bell-key:focus-visible {
   color: var(--lit-text-1);

@@ -10,7 +10,7 @@ import { exitLinesCopy } from './exit-lines-copy';
 import { runExitMove } from './exit-move-steps';
 import type { HeldExit } from './use-held-exit';
 import { mayPass, refusalOf, useExitSigner, useSignPrepared } from './VenueProtect';
-import { closingSide, firesAtOnce, protectionClientId } from './venue-protect-logic';
+import { closingSide, protectionClientId } from './venue-protect-logic';
 import { isStopOf } from './stop-cover';
 import { earlierExit, exitAnswered, exitSignatures, exitUnanswered } from './unanswered-exits';
 
@@ -105,11 +105,6 @@ export function useBreakeven(
     if (!held) return { why: t('Line position gone', { symbol: reviewed.symbol }) };
     const was = reviewed.position;
     const same = held.side === was.side && samePrice(held.size, was.size) && samePrice(held.entryPrice, was.entryPrice);
-    const has = firesAtOnce(stopOf(reviewed), held.markPrice);
-    if (same && has) {
-      const words = { price: displayAmount(reviewed.answer.triggerPrice), mark: displayAmount(held.markPrice) };
-      return { why: t(`Line fires ${has}`, { kind: t('kind_stop_loss'), ...words }) };
-    }
     return same ? 'same' : 'changed';
   }
 

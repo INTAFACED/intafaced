@@ -5,7 +5,7 @@ import { useVenueApi } from '../../venue/VenueKit';
 import type { ExitReview, LineKind } from './ExitLineReview';
 import { exitOf, samePrice } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
-import { closingSide, firesAtOnce, protectionClientId } from './venue-protect-logic';
+import { protectionClientId } from './venue-protect-logic';
 
 export type ExitDraft = { symbol: string; kind: LineKind; to: string; venueClientOrderId: string | null };
 
@@ -21,23 +21,14 @@ export function useExitFacts(owner: string) {
     const held = p.data.value.find((x) => x.symbol === symbol && parseAmount(x.size) > 0n);
     if (!held) return { ok: false, why: t('Line position gone', { symbol }) };
     const facts = { kind: ask.kind, to: ask.to, position: held, readAt: o.data.asOf };
-    const role = ask.kind === 'target' ? 'take_profit' : 'stop_loss';
-    const passed = (triggerSource: string): ReviewRead<ExitReview> | null => {
-      const has = firesAtOnce({ kind: role, side: closingSide(held.side), triggerSource, triggerPrice: ask.to }, held.markPrice);
-      if (has === null) return null;
-      const words = { kind: t(`kind_${role}`), price: displayAmount(ask.to), mark: displayAmount(held.markPrice) };
-      return { ok: false, why: t(`Line fires ${has}`, words) };
-    };
     if (ask.kind === 'entry') {
       const resting = exitOf(held, o.data.value, 'stop_loss')?.trigger;
       if (resting) return { ok: false, why: t('Line stop exists', { symbol, price: displayAmount(resting.price) }) };
-      return (
-        passed('mark') ?? { ok: true, value: { ...facts, order: null, clientOrderId: protectionClientId(Date.now(), counter.current++) } }
-      );
+      return { ok: true, value: { ...facts, order: null, clientOrderId: protectionClientId(Date.now(), counter.current++) } };
     }
     const order = o.data.value.find((x) => x.venueClientOrderId === ask.venueClientOrderId && x.trigger?.state === 'waiting');
     if (!order) return { ok: false, why: t('Line order gone') };
-    return passed(order.trigger?.source ?? 'mark') ?? { ok: true, value: { ...facts, order, clientOrderId: null } };
+    return { ok: true, value: { ...facts, order, clientOrderId: null } };
   }
 
   async function check(reviewed: ExitReview): Promise<ReviewCheck> {

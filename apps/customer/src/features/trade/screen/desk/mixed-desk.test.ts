@@ -17,7 +17,7 @@ const listing = [PURR, HYPE, BTC, ETH];
 
 function deskOn(shown: VenueMarket) {
   const kind = shown.kind === 'spot' ? 'spot' : 'perpetual';
-  const own = { trade: vi.fn(), holdFlatten: vi.fn(), closePosition: vi.fn(), cancelOrders: vi.fn(), choose: vi.fn(), toTicket: vi.fn() };
+  const own = { trade: vi.fn(), holdFlatten: vi.fn(), choose: vi.fn(), toTicket: vi.fn() };
   const given = partial<DeskParts>({
     kind,
     market: shown,
@@ -27,14 +27,7 @@ function deskOn(shown: VenueMarket) {
     choose: own.choose,
     layersFor: vi.fn(() => partial<ChartLayers>({ toTicket: own.toTicket })),
     toTicketOn: () => own.toTicket,
-    keys: {
-      trade: own.trade,
-      focusSize: vi.fn(),
-      holdFlatten: own.holdFlatten,
-      letGoFlatten: vi.fn(),
-      closePosition: own.closePosition,
-      cancelOrders: own.cancelOrders,
-    },
+    keys: { trade: own.trade, focusSize: vi.fn(), holdFlatten: own.holdFlatten, letGoFlatten: vi.fn() },
   });
   return { own, parts: withBothKinds(given) };
 }
@@ -89,15 +82,6 @@ describe('spot and perpetual widgets on one desk', () => {
     expect(own.holdFlatten).not.toHaveBeenCalled();
     parts.keys.holdFlatten('ETH-PERP');
     expect(own.holdFlatten).toHaveBeenCalledExactlyOnceWith('ETH-PERP');
-  });
-
-  // Catches: the close or cancel key pressed over a spot chart opening a review of the perpetual desk's own market; both markets are strings, so types agree.
-  it.each(['closePosition', 'cancelOrders'] as const)('the %s key over a market of the other kind asks for nothing', (key) => {
-    const { own, parts } = deskOn(BTC);
-    parts.keys[key]('PURR-USDC');
-    expect(own[key]).not.toHaveBeenCalled();
-    parts.keys[key]('ETH-PERP');
-    expect(own[key]).toHaveBeenCalledExactlyOnceWith('ETH-PERP');
   });
 
   it('a widget names a market of either kind, and an unlisted one falls back to the desk’s own', () => {

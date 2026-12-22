@@ -452,14 +452,14 @@ export function VenueCancelMany({
   onDone: () => void;
   spotOnly?: boolean;
   labelOf?: (clientOrderId: string) => string | undefined;
-  asked?: { scope: Scope; onClose: () => void };
+  asked?: { name: string; ids: readonly string[]; onClose: () => void };
 }) {
   const { t } = spotVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const [ask, signing] = useAsk(run);
   const [label, setLabel] = useState('');
-  const [scope, setScope] = useState<Scope | null>(asked?.scope ?? null);
+  const [scope, setScope] = useState<Scope | null>(asked ? { kind: 'asked', name: asked.name, ids: asked.ids } : null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [answered, setAnswered] = useState<{ facts: ManyFacts; lines: CancelLine[] | null; note: Note } | null>(null);
@@ -503,10 +503,10 @@ export function VenueCancelMany({
     const ids = new Set(was.orders.map((o) => o.venueClientOrderId));
     const now = owner ? await leavingNow(venue, owner, (resting) => resting.filter((o) => ids.has(o.venueClientOrderId))) : null;
     if (!now) return { why: t('Cancel many unread') };
-    return losesTheSame(was, now) && (!asked || restTheSame(was.orders, now.orders)) ? 'same' : 'changed';
+    return losesTheSame(was, now) && (was.scope.kind !== 'asked' || restTheSame(was.orders, now.orders)) ? 'same' : 'changed';
   }
 
-  useWhenSet(asked?.scope ?? null, open);
+  useWhenSet(asked?.ids ?? null, (ids) => open({ kind: 'asked', name: asked!.name, ids }));
   function open(s: Scope) {
     setAnswered(null);
     setScope(s);
@@ -649,7 +649,7 @@ export function VenueCancelMany({
               {t('Cancel too many', { count, most, venue: status.venue.displayName })}
             </p>
           ) : null}
-          {asked && !lines ? (
+          {scope.kind === 'asked' && !lines ? (
             <ul data-testid="venue-cancel-asked">
               {facts?.orders.map((o) => (
                 <li key={o.venueClientOrderId}>
