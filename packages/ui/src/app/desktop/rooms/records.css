@@ -1,0 +1,322 @@
+/*
+ * The trader's records outside the desk (orders, positions, journal, trading account, risk rules, data downloads):
+ * one family on the desktop workspace. Tables carry each room; the chosen row opens in the side pane.
+ * The older parts these rooms keep (their test ids, actions and safeguards) lose their own boxes here and take the panes' edges.
+ */
+@media (min-width: 1024px) {
+  .ws:has(> .ws-main > .rec-bar) {
+    --rec-pad: var(--app-portfolio-pad);
+    --rec-cell: var(--app-row-receipt);
+  }
+
+  /* ── the bar under the app bar: the room's name and its family ── */
+  .rec-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--app-sp-4);
+    flex: none;
+    min-block-size: var(--app-row-head);
+    padding-inline: var(--rec-pad);
+  }
+  .rec-bar h1 {
+    margin: 0;
+    font-size: var(--app-t-head);
+    line-height: var(--app-lh-head);
+    font-weight: var(--app-w-strong);
+    color: var(--app-text-1);
+    white-space: nowrap;
+  }
+  .rec-bar-sub {
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rec-bar > .ws-tabs {
+    margin-inline-start: auto;
+    padding-inline: 0;
+    min-block-size: var(--app-row-head);
+    font-size: var(--app-t-label);
+  }
+  .rec-bar > .ws-tools {
+    margin-inline-start: 0;
+  }
+
+  /* ── figures and states ── */
+  .rec-strip {
+    flex: none;
+    padding: var(--app-sp-3) var(--rec-pad);
+  }
+  .rec-strip .ws-stats dd.app-num {
+    font-size: var(--app-t-head);
+    white-space: nowrap;
+  }
+  .rec-strip .ws-stats > div {
+    min-inline-size: 0;
+  }
+  .rec-amount {
+    white-space: nowrap;
+  }
+  .rec-amount small {
+    margin-inline-start: var(--app-sp-1);
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+    font-weight: var(--app-w-label);
+  }
+  .rec-unknown,
+  .rec-muted {
+    color: var(--app-text-3);
+    font-weight: var(--app-w-label);
+  }
+  .rec-lead {
+    margin: 0;
+    max-inline-size: var(--app-article-max);
+    color: var(--app-text-2);
+  }
+  .rec-meter {
+    display: inline-block;
+    vertical-align: middle;
+    inline-size: calc(var(--app-sp-6) + var(--app-sp-4));
+    block-size: var(--app-bar-thin);
+    margin-inline-end: var(--app-sp-2);
+    background: var(--app-line);
+  }
+  .rec-meter i {
+    display: block;
+    block-size: 100%;
+    background: var(--app-gain);
+  }
+  .rec-meter[data-tone='loss'] i {
+    background: var(--app-down);
+  }
+  .rec-meter[data-tone='warn'] i {
+    background: var(--app-warn);
+  }
+  .rec-state,
+  .rec-wait {
+    flex: 1 1 auto;
+    padding: var(--app-sp-5) var(--rec-pad);
+  }
+  .rec-state h2 {
+    margin: 0 0 var(--app-sp-2);
+  }
+  .rec-keys {
+    display: inline-flex;
+    gap: var(--app-sp-2);
+  }
+  .rec-key {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--app-key-h);
+    padding-inline: var(--app-sp-4);
+    border-radius: var(--app-r-action);
+    background: var(--lit-control-bg);
+    color: var(--app-text-1);
+    font-weight: var(--app-w-strong);
+    text-decoration: none;
+  }
+  .rec-key[data-tone='key'] {
+    background: var(--app-key);
+    color: var(--app-on-key);
+  }
+
+  /* ── a pane that takes the room's height and scrolls inside ── */
+  .rec-fill {
+    flex: 1 1 0;
+    min-block-size: calc(var(--app-row-1) * 7);
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--app-line-2) transparent;
+  }
+
+  /* ── tables: the records' own, and the older parts' inside a pane ── */
+  .rec-table,
+  .ws:has(> .ws-main > .rec-bar) .lt-table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--app-t-body);
+    font-variant-numeric: tabular-nums;
+  }
+  .rec-table :is(th, td),
+  .ws:has(> .ws-main > .rec-bar) .lt-table :is(th, td) {
+    block-size: var(--rec-cell);
+    padding: 0 var(--app-sp-3);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+    text-align: end;
+    white-space: nowrap;
+    vertical-align: middle;
+    font-weight: var(--app-w-body);
+  }
+  .rec-table :is(th, td):first-child,
+  .ws:has(> .ws-main > .rec-bar) .lt-table :is(th, td):first-child {
+    padding-inline-start: var(--rec-pad);
+    text-align: start;
+  }
+  .rec-table :is(th, td):last-child,
+  .ws:has(> .ws-main > .rec-bar) .lt-table :is(th, td):last-child {
+    padding-inline-end: var(--rec-pad);
+  }
+  .rec-table thead th,
+  .ws:has(> .ws-main > .rec-bar) .lt-table thead th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    block-size: var(--app-row-1);
+    background: var(--app-portfolio-light);
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+    font-weight: var(--app-w-label);
+  }
+  .rec-table tbody th {
+    color: var(--app-text-1);
+    font-weight: var(--app-w-strong);
+  }
+  .rec-table small {
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+  }
+  .ws:has(> .ws-main > .rec-bar) .lt-table tbody tr:hover {
+    background: var(--app-portfolio-mark);
+  }
+  .ws:has(> .ws-main > .rec-bar) .lt-table tbody tr[aria-selected='true'] {
+    background: var(--app-portfolio-mark);
+    box-shadow: var(--app-chosen-row);
+  }
+  .ws:has(> .ws-main > .rec-bar) .lt-table tbody tr[aria-selected] {
+    cursor: pointer;
+  }
+  .ws:has(> .ws-main > .rec-bar) .lt-table tr[data-row='total'] :is(th, td) {
+    color: var(--app-text-1);
+    font-weight: var(--app-w-strong);
+    border-block-end: 0;
+  }
+  .ws:has(> .ws-main > .rec-bar) [data-trend='gain'] {
+    color: var(--app-gain);
+  }
+  .ws:has(> .ws-main > .rec-bar) [data-trend='loss'] {
+    color: var(--app-down);
+  }
+
+  /* ── the older parts lose their boxes and big type inside a records pane ── */
+  .rec-fill > .lt-stack,
+  .rec-fill .lt-stack {
+    gap: var(--app-sp-3);
+  }
+  .rec-fill :is(h2, h3) {
+    margin: 0;
+    font-size: var(--app-t-head);
+    line-height: var(--app-lh-head);
+    font-weight: var(--app-w-strong);
+  }
+  .rec-fill > * > :is(p, h2, h3, fieldset, dl, .lt-actions, .lt-hint, [role='alert']),
+  .rec-fill section > :is(p, h2, h3, fieldset, dl, .lt-actions, .lt-hint, [role='alert']),
+  .rec-fill .lt-tabs {
+    margin-inline: var(--rec-pad);
+  }
+  .rec-fill .lt-tabs {
+    display: flex;
+    gap: var(--app-sp-4);
+    min-block-size: var(--app-row-1);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-fill .lt-tabs [role='tab'] {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--app-text-2);
+    font: inherit;
+    font-size: var(--app-t-label);
+    cursor: pointer;
+  }
+  .rec-fill .lt-tabs [role='tab'][aria-selected='true'] {
+    color: var(--app-text-1);
+    box-shadow: var(--app-chosen-tab);
+  }
+  .rec-fill .lt-hint,
+  .rec-fill .lt-muted {
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+  }
+  .rec-fill [role='region'] {
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .rec-fill .lt-button {
+    min-block-size: var(--app-chip-h);
+    padding-inline: var(--app-sp-2);
+    font-size: var(--app-t-label);
+  }
+
+  /* ── the side pane: the account when nothing is chosen, the chosen row when one is ── */
+  .rec-side {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 100%;
+  }
+  .rec-side > * + * {
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-side:has(.rec-picked) .rec-side-idle {
+    display: none;
+  }
+  .rec-side-idle > * + * {
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-picked {
+    order: -1;
+  }
+  .rec-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--app-sp-2);
+    padding: var(--app-sp-3) var(--app-pad);
+  }
+  .rec-side > :is(.lt-stack, section):not(.rec-picked, .rec-side-idle, .rec-wallet) {
+    padding: var(--app-sp-3) var(--app-pad);
+  }
+  .rec-side :is(h2, h3) {
+    font-size: var(--app-t-head);
+    line-height: var(--app-lh-head);
+    margin: 0;
+  }
+  .rec-wallet {
+    margin-block-start: auto;
+    padding: var(--app-sp-3) var(--app-pad);
+    font-size: var(--app-t-label);
+  }
+  .rec-wallet dl {
+    margin: 0;
+  }
+  .rec-wallet dd {
+    margin: 0;
+  }
+  .rec-closest,
+  .rec-bars {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .rec-closest li,
+  .rec-bars li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: var(--app-sp-2);
+    min-block-size: var(--app-portfolio-row);
+    font-size: var(--app-t-label);
+  }
+  .rec-closest small {
+    color: var(--app-text-3);
+  }
+  .rec-sides {
+    display: grid;
+    gap: var(--app-sp-3);
+  }
+  .rec-bars {
+    gap: 0;
+  }
+}

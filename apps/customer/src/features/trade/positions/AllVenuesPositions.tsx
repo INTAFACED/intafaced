@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import { Button, Select } from '@intafaced/ui/lit';
 import { ScrollTable, Waiting } from '../../more';
 import { useFocusOn } from '../../../shared/focus-on';
@@ -90,6 +91,15 @@ interface Row {
   readonly venue: Venue;
   readonly position: VenuePosition;
 }
+export type PositionRow = Row;
+
+/** External: How the records room lays the same table out: its own risk columns, and the chosen row's figures, actions and panels in its side pane. */
+export type RecordsLayout = {
+  readonly side: HTMLElement | null;
+  readonly headers: readonly string[];
+  readonly cells: (row: PositionRow) => ReactNode;
+  readonly aside: (row: PositionRow) => ReactNode;
+};
 
 interface VenueRead {
   readonly venue: Venue;
@@ -100,8 +110,7 @@ interface VenueRead {
 
 const FILLS_WINDOW_MS = 7 * 24 * 3_600_000;
 
-function Room({ owner, status, run }: { owner: string; status: VenueUp; run: RunAction }) {
-  const { t } = positionsCopy.useCopy();
+export function useVenuePositions(owner: string, status: VenueUp) {
   const venue = useVenueApi();
   const venues = venuesOf(status);
   const since = useRef(new Date(Date.now() - FILLS_WINDOW_MS).toISOString()).current;
@@ -157,6 +166,30 @@ function Room({ owner, status, run }: { owner: string; status: VenueUp; run: Run
     return listing ? listing.filter((m) => m.kind === 'perpetual').map((m) => m.symbol) : null;
   };
   const reload = () => reads.reload();
+  return { venues, reads: reads.data, rows, marketOf, fillsOf, perpsOf, reload };
+}
+export type VenuePositionsRead = ReturnType<typeof useVenuePositions>;
+
+function Room({ owner, status, run }: { owner: string; status: VenueUp; run: RunAction }) {
+  const read = useVenuePositions(owner, status);
+  return <VenuePositionsBody owner={owner} status={status} run={run} read={read} />;
+}
+
+export function VenuePositionsBody({
+  owner,
+  status,
+  run,
+  read,
+  records,
+}: {
+  owner: string;
+  status: VenueUp;
+  run: RunAction;
+  read: VenuePositionsRead;
+  records?: RecordsLayout;
+}) {
+  const { t } = positionsCopy.useCopy();
+  const { venues, rows, marketOf, fillsOf, perpsOf, reload } = read;
   const asked = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
   const addressed = asked.get('subAccount');
   const [tab, setTab] = useState<'positions' | 'calls'>(asked.get('tab') === 'margin-calls' ? 'calls' : 'positions');
@@ -177,10 +210,10 @@ function Room({ owner, status, run }: { owner: string; status: VenueUp; run: Run
         ) : null
       ) : (
         <>
-          <AccountMetrics owner={owner} venues={venues.filter((v) => v.down === null)} />
+          {records ? null : <AccountMetrics owner={owner} venues={venues.filter((v) => v.down === null)} />}
           <AllPositions
             owner={owner}
-            reads={reads.data}
+            reads={read.reads}
             rows={rows}
             marketOf={marketOf}
             fillsOf={fillsOf}
@@ -189,6 +222,7 @@ function Room({ owner, status, run }: { owner: string; status: VenueUp; run: Run
             builder={status.builder}
             closeSlippageBps={status.closeSlippageBps ?? null}
             desk={{ id: status.venue.id, name: status.venue.displayName }}
+            records={records}
           />
           <LiquidationAftermath owner={owner} venues={venues.filter((v) => v.down === null)} />
           <Modes owner={owner} venues={venues} perpsOf={perpsOf} run={run} />
@@ -309,6 +343,7 @@ function AllPositions({
   builder,
   closeSlippageBps,
   desk,
+  records,
 }: {
   owner: string;
   reads: VenueRead[] | null;
@@ -320,6 +355,7 @@ function AllPositions({
   builder: VenueUp['builder'];
   closeSlippageBps: number | null;
   desk: { id: string; name: string };
+  records?: RecordsLayout;
 }) {
   const { t } = positionsCopy.useCopy();
   const headers = useHeaders();
@@ -329,55 +365,8 @@ function AllPositions({
     row.venue.id !== desk.id ? undefined : stops.stops === null ? ('unread' as const) : stops.stops.get(row.position.symbol);
   const openRow = open ? (rows.find((r) => rowKey(r) === open.key) ?? null) : null;
   const [liquidation, setLiquidation] = useState<{ venue: Venue; symbol: string } | null>(null);
-  return (
-    <section className="lt-stack" aria-label={t('allTitle')} data-testid="positions-all">
-      <h2>{t('allTitle')}</h2>
-      {(reads ?? []).map((r) =>
-        r.venue.down !== null ? (
-          <p key={r.venue.id} className="lt-refusal" role="alert" data-venue-down={r.venue.id}>
-            {t('venueDown', { venue: r.venue.name, reason: r.venue.down })}
-          </p>
-        ) : r.failure ? (
-          <p key={r.venue.id} className="lt-refusal" role="alert">
-            {t('readFailed', { venue: r.venue.name, detail: r.failure })}
-          </p>
-        ) : null,
-      )}
-      {reads === null ? <Waiting label={t('allTitle')} /> : null}
-      {reads !== null && rows.length === 0 ? <p className="lt-hint">{t('none')}</p> : null}
-      {rows.length > 0 ? (
-        <ScrollTable label={t('allTitle')} headers={[...headers, '']}>
-          {rows.map((row) => (
-            <tr key={rowKey(row)} data-venue={row.venue.id} data-symbol={row.position.symbol}>
-              <PositionCells row={row} market={marketOf(row.venue.id, row.position.symbol)} />
-              <td data-cell="actions">
-                <Button tone="secondary" onClick={() => setOpen({ kind: 'detail', key: rowKey(row) })}>
-                  {t('details')}
-                </Button>{' '}
-                <Button tone="secondary" onClick={() => setOpen({ kind: 'leverage', key: rowKey(row) })}>
-                  {t('changeLeverage')}
-                </Button>{' '}
-                {row.position.marginMode === 'isolated' ? (
-                  <>
-                    <Button tone="secondary" onClick={() => setOpen({ kind: 'margin', key: rowKey(row) })}>
-                      {t('adjustMargin')}
-                    </Button>{' '}
-                    <Button tone="secondary" onClick={() => setOpen({ kind: 'stop', key: rowKey(row) })}>
-                      {t('plsButton')}
-                    </Button>{' '}
-                    <StopOnRow stop={stopOf(row)} />
-                  </>
-                ) : null}{' '}
-                <Button tone="secondary" onClick={() => setLiquidation({ venue: row.venue, symbol: row.position.symbol })}>
-                  {t('liquidationButton')}
-                </Button>
-              </td>
-            </tr>
-          ))}
-          <TotalRow rows={rows.map((r) => r.position)} extra={1} />
-        </ScrollTable>
-      ) : null}
-      {(reads ?? []).map((r) => (r.positions ? <AsOfLine key={r.venue.id} asOf={r.positions.asOf} /> : null))}
+  const panels = (
+    <>
       {open?.kind === 'detail' && openRow ? <Detail row={openRow} fills={fillsOf(openRow.venue.id)} onClose={() => setOpen(null)} /> : null}
       {open?.kind === 'leverage' && openRow ? (
         <Leverage
@@ -420,6 +409,92 @@ function AllPositions({
           onClose={() => setLiquidation(null)}
         />
       ) : null}
+    </>
+  );
+  return (
+    <section className="lt-stack" aria-label={t('allTitle')} data-testid="positions-all">
+      <h2>{t('allTitle')}</h2>
+      {(reads ?? []).map((r) =>
+        r.venue.down !== null ? (
+          <p key={r.venue.id} className="lt-refusal" role="alert" data-venue-down={r.venue.id}>
+            {t('venueDown', { venue: r.venue.name, reason: r.venue.down })}
+          </p>
+        ) : r.failure ? (
+          <p key={r.venue.id} className="lt-refusal" role="alert">
+            {t('readFailed', { venue: r.venue.name, detail: r.failure })}
+          </p>
+        ) : null,
+      )}
+      {reads === null ? <Waiting label={t('allTitle')} /> : null}
+      {reads !== null && rows.length === 0 ? <p className="lt-hint">{t('none')}</p> : null}
+      {rows.length > 0 ? (
+        <ScrollTable label={t('allTitle')} headers={[...headers, ...(records?.headers ?? []), '']}>
+          {rows.map((row) => {
+            const actions = (
+              <>
+                <Button tone="secondary" onClick={() => setOpen({ kind: 'detail', key: rowKey(row) })}>
+                  {t('details')}
+                </Button>{' '}
+                <Button tone="secondary" onClick={() => setOpen({ kind: 'leverage', key: rowKey(row) })}>
+                  {t('changeLeverage')}
+                </Button>{' '}
+                {row.position.marginMode === 'isolated' ? (
+                  <>
+                    <Button tone="secondary" onClick={() => setOpen({ kind: 'margin', key: rowKey(row) })}>
+                      {t('adjustMargin')}
+                    </Button>{' '}
+                    <Button tone="secondary" onClick={() => setOpen({ kind: 'stop', key: rowKey(row) })}>
+                      {t('plsButton')}
+                    </Button>{' '}
+                    <StopOnRow stop={stopOf(row)} />
+                  </>
+                ) : null}{' '}
+                <Button tone="secondary" onClick={() => setLiquidation({ venue: row.venue, symbol: row.position.symbol })}>
+                  {t('liquidationButton')}
+                </Button>
+              </>
+            );
+            const chosen = records !== undefined && openRow !== null && rowKey(openRow) === rowKey(row);
+            return (
+              <tr
+                key={rowKey(row)}
+                data-venue={row.venue.id}
+                data-symbol={row.position.symbol}
+                aria-selected={records === undefined ? undefined : chosen}
+                onClick={
+                  records === undefined
+                    ? undefined
+                    : () => setOpen((now) => (now?.key === rowKey(row) ? now : { kind: 'detail', key: rowKey(row) }))
+                }
+              >
+                <PositionCells row={row} market={marketOf(row.venue.id, row.position.symbol)} />
+                {records?.cells(row)}
+                <td data-cell="actions">
+                  {records === undefined ? (
+                    actions
+                  ) : (
+                    <Button tone="secondary" aria-pressed={chosen} onClick={() => setOpen({ kind: 'detail', key: rowKey(row) })}>
+                      {t('details')}
+                    </Button>
+                  )}
+                </td>
+                {chosen && records.side
+                  ? createPortal(
+                      <div className="rec-picked" data-symbol={row.position.symbol}>
+                        {records.aside(row)}
+                        <div className="rec-actions">{actions}</div>
+                      </div>,
+                      records.side,
+                    )
+                  : null}
+              </tr>
+            );
+          })}
+          <TotalRow rows={rows.map((r) => r.position)} extra={1 + (records?.headers.length ?? 0)} />
+        </ScrollTable>
+      ) : null}
+      {(reads ?? []).map((r) => (r.positions ? <AsOfLine key={r.venue.id} asOf={r.positions.asOf} /> : null))}
+      {records?.side ? createPortal(panels, records.side) : panels}
       <CloseAll
         rows={rows}
         marketOf={marketOf}
