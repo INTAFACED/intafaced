@@ -168,7 +168,7 @@ async function desk(page) {
   await startVenueSession(page);
   const flatten = page.getByTestId('venue-flatten');
   await expect(flatten.getByRole('button', { name: 'Flatten everything', exact: true })).toBeVisible({ timeout: 30_000 });
-  return { ...s, wallet, flatten, button: flatten.getByRole('button', { name: /Flatten everything|Flattening/ }) };
+  return { ...s, wallet, flatten, button: flatten.getByRole('button', { name: /^Flatten(ing…| everything)$/ }) };
 }
 const signatures = (wallet) => wallet.requests.filter((r) => r.method === 'eth_signTypedData_v4').length;
 

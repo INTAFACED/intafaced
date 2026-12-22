@@ -642,7 +642,7 @@ test(`${J} #8 presses Flatten on a held coin: one reviewed market sell of all of
   const btcBefore = await venueBalance(owner, 'BTC');
   expect(sameDecimal(btcBefore.free, START_BTC)).toBe(true);
   const account = page.getByTestId('venue-account');
-  const flatten = account.getByRole('button', { name: 'Flatten BTC' });
+  const flatten = account.getByRole('button', { name: 'Flatten BTC', exact: true });
   await expect(flatten).toBeVisible({ timeout: 20_000 });
 
   // The review comes first; leaving it and pressing Flatten again keeps the same client id for the same sell.
