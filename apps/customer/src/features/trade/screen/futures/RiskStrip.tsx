@@ -85,7 +85,10 @@ export function RiskStrip({
       {partly.map(({ symbol, covers, of }) => (
         <Fragment key={symbol}>
           {' '}
-          · <span data-testid="venue-risk-part-stop">{c('Partly covered on', { covers: shown(displayAmount(covers)), of: shown(displayAmount(of)), symbol })}</span>
+          ·{' '}
+          <span data-testid="venue-risk-part-stop">
+            {c('Partly covered on', { covers: shown(displayAmount(covers)), of: shown(displayAmount(of)), symbol })}
+          </span>
         </Fragment>
       ))}
       {unread.length > 0 ? (

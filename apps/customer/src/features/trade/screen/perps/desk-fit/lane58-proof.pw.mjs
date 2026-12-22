@@ -90,7 +90,7 @@ test('sized from risk', async ({ page }) => {
   await stop.fill('55000');
   await ticket.getByText('More order options').click();
   await ticket.getByRole('switch', { name: 'Size from my risk', exact: true }).click();
-  await ticket.getByLabel(/risk|lose/i).last().fill('50');
+  await ticket.getByLabel('Loss at the stop (USDC)').fill('50');
   await ticket.getByRole('button', { name: 'Review long' }).click();
   await expect(review).toBeVisible();
   console.log('RISK', JSON.stringify(await rows(review)));
