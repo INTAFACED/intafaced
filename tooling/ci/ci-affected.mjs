@@ -447,11 +447,6 @@ function runSeal() {
     }
     process.exit(1);
   }
-  for (const [what, run] of [
-    ['the tests', process.env.REUSED],
-    ['the Doctrine gates', process.env.GATES_REUSED],
-  ])
-    if (run) console.log(`${what}: pull request CI run ${run} passed this exact tree (tooling/ci/main-reuse.mjs)`);
   console.log('✓ CI merge seal: required jobs succeeded');
 }
 
