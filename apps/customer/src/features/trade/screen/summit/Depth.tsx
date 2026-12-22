@@ -32,7 +32,6 @@ import {
   sizeWords,
   steadyScale,
   stepChoices,
-  turnOf,
   type DepthLevel,
   type DepthSide,
 } from './depth-rows';
@@ -306,11 +305,10 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
   }
 
   function middleLine() {
-    const turn = turnOf(prints?.map((print) => print.price) ?? []);
     const side = layers.ticketSide ?? 'buy';
     return (
       <span className="dp-middle" data-testid="perps-book-middle">
-        <span className="dp-last" data-direction={turn}>
+        <span className="dp-last">
           <span className="dp-name">{t('Last')}</span>
           {lastPrice === null ? (
             <span data-testid="perps-book-last">{prints || tape.failure ? t('No last') : UNKNOWN}</span>
@@ -320,12 +318,11 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
               className="dp-pick"
               type="button"
               data-testid="perps-book-last"
-              aria-label={`${action(side, displayAmount(lastPrice))}. ${t(turn === 'up' ? 'Last up' : turn === 'down' ? 'Last down' : 'Last same')}`}
+              aria-label={action(side, displayAmount(lastPrice))}
               data-pick={side}
               data-at={lastPrice}
             >
               {displayAmount(lastPrice)}
-              <span aria-hidden="true">{DIRECTION_GLYPH[turn]}</span>
             </Button>
           )}
         </span>
@@ -336,7 +333,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
               ? t(read && (bestBid !== null || bestAsk !== null) ? 'One side only' : 'Not known')
               : t('Spread value', {
                   spread: displayAmount(formatAmount(spread)),
-                  bps: displayAmount(formatAmount((((spread * 100_000n) / bestBid) * parseAmount('1')) / 10n), 1),
+                  bps: displayAmount(formatAmount((((spread * 100_000n + bestBid / 2n) / bestBid) * parseAmount('1')) / 10n), 1),
                 })}
           </span>
         </span>

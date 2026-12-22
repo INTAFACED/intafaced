@@ -138,6 +138,14 @@ describe('the order book', () => {
     expect(one('perps-book-spread').textContent).toBe('1 (100.0 bps)');
   });
 
+  // Catches: the spread in basis points cut off instead of rounded, so it reads tighter than it is, and a last price coloured as if it said which side traded; both are valid text no type tells apart.
+  it('rounds the spread to the nearest tenth and gives the last price no direction', async () => {
+    await mount();
+    await feed({ bids: [['97', '2']], asks: [['98', '0.5']] });
+    expect(one('perps-book-spread').textContent).toBe('1 (103.1 bps)');
+    expect(one('perps-book-last').textContent).toBe('100.5');
+  });
+
   // Catches: each side's bars scaled to its own largest level, so a thin side looks as deep as a full one; both scalings are valid numbers, and only the drawn shares tell them apart.
   it('measures the bars of both sides on one scale', async () => {
     await mount();

@@ -260,12 +260,6 @@
   font-size: var(--lit-type-body-size);
   font-weight: 650;
 }
-.dp-last[data-direction='up'] {
-  color: var(--market-up-text);
-}
-.dp-last[data-direction='down'] {
-  color: var(--market-down-text);
-}
 .dp-last .dp-pick {
   min-block-size: 1.5rem;
   min-inline-size: 0;
@@ -278,9 +272,6 @@
 }
 .dp-last .dp-pick:hover {
   text-decoration: underline;
-}
-.dp-last .dp-pick span {
-  font-size: var(--lit-type-caption-size);
 }
 .dp-taken {
   display: inline-flex;
