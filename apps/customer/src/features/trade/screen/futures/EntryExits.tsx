@@ -32,18 +32,16 @@ export function EntryExits({ owner }: { owner: string }) {
               ? t('Entry exit failed', { symbol: e.symbol, kind, price, detail: e.failure ?? '' })
               : bare
                 ? t('Entry exit unprotected', { symbol: e.symbol, kind, unprotected: shown(e.unprotected) })
-                : t(e.venueHolds ? 'Entry exit held' : 'Entry exit waits', { symbol: e.symbol, kind: t(`kind_${e.kind}`), price })}
+                : t('Entry exit waits', { symbol: e.symbol, kind: t(`kind_${e.kind}`), price })}
           </p>
         );
       })}
-      {exits.some((e) => e.status === 'waiting') ? (
-        <Permission owner={owner} parts={exits.every((e) => e.status !== 'waiting' || e.venueHolds === true)} />
-      ) : null}
+      {exits.some((e) => e.status === 'waiting') ? <Permission owner={owner} /> : null}
     </section>
   );
 }
 
-function Permission({ owner, parts }: { owner: string; parts: boolean }) {
+function Permission({ owner }: { owner: string }) {
   const { t } = venueProtectCopy.useCopy();
   const venue = useVenueApi();
   const approve = useApproveProtectionAgent(owner);
@@ -59,7 +57,7 @@ function Permission({ owner, parts }: { owner: string; parts: boolean }) {
   }
   return (
     <>
-      <p>{t(parts ? 'Entry exits parts' : 'Entry exits unapproved')}</p>
+      <p>{t('Entry exits unapproved')}</p>
       <Button tone="primary" disabled={asking} aria-busy={asking || undefined} onClick={() => void ask()}>
         {t('Agent approve')}
       </Button>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useWhenSet } from '../../../../shared/outside';
 import type { VenueOrder } from '../../venue-api';
-import { guardsNow, samePrice } from './exit-figures';
+import { samePrice } from './exit-figures';
 
 export interface HeldExit {
   readonly symbol: string;
@@ -14,7 +14,11 @@ export function useHeldExit(held: HeldExit | null, openOrders: readonly VenueOrd
   const rests =
     held !== null &&
     !!openOrders?.some(
-      (o) => o.symbol === held.symbol && guardsNow(o) && o.trigger?.role === held.role && samePrice(held.price, o.trigger.price),
+      (o) =>
+        o.symbol === held.symbol &&
+        o.trigger?.state === 'waiting' &&
+        o.trigger.role === held.role &&
+        samePrice(held.price, o.trigger.price),
     );
   useWhenSet(rests && seen !== held ? held : null, setSeen);
   useWhenSet(openOrders && !rests && seen === held ? held : null, onGone);

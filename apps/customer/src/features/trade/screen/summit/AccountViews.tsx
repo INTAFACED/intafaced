@@ -1,4 +1,6 @@
 import { displayAmount } from '../../../../shared/money';
+import type { VenueMarket } from '../../venue-api';
+import { priceAtTick } from '../../venue/own-step';
 import { usePreferences } from '../../../../shared/preferences';
 import { useVenueAccount } from '../../venue/VenueKit';
 import { usePublicStep } from '../../venue/public-reads';
@@ -6,11 +8,10 @@ import { perpsCopy } from '../perps/copy';
 import { linkCopy } from '../perps/link-copy';
 import { usePanelRows } from '../perps/panel-market';
 import { Button } from '@intafaced/ui/lit';
-import { guardsNow } from '../futures/exit-figures';
 import { SignInLink } from '../futures/NextStep';
 import { pnlCopy } from '../perps/pnl-copy';
 
-export function AccountViews({ owner, stops }: { owner: string | null; stops: boolean }) {
+export function AccountViews({ owner, stops, markets }: { owner: string | null; stops: boolean; markets: readonly VenueMarket[] }) {
   const { t } = perpsCopy.useCopy();
   const { hideBalances } = usePreferences();
   const signIn = pnlCopy.useCopy().t;
@@ -23,7 +24,7 @@ export function AccountViews({ owner, stops }: { owner: string | null; stops: bo
         {step === 'sign-in' ? <SignInLink tone="secondary">{signIn('Sign in')}</SignInLink> : null}
       </div>
     );
-  return <Figures owner={owner} stops={stops} />;
+  return <Figures owner={owner} stops={stops} markets={markets} />;
 }
 
 function PickRow({ symbol, children }: { symbol: string; children: React.ReactNode }) {
@@ -48,12 +49,12 @@ function PickRow({ symbol, children }: { symbol: string; children: React.ReactNo
   );
 }
 
-function Figures({ owner, stops }: { owner: string; stops: boolean }) {
+function Figures({ owner, stops, markets }: { owner: string; stops: boolean; markets: readonly VenueMarket[] }) {
   const { t } = perpsCopy.useCopy();
   const { positions, openOrders } = useVenueAccount(owner, { positions: true });
   if (stops) {
     if (openOrders.failure || !openOrders.data) return <p className="lt-note">{t('Orders unavailable')}</p>;
-    const exits = openOrders.data.value.filter((o) => o.reduceOnly && guardsNow(o));
+    const exits = openOrders.data.value.filter((o) => o.reduceOnly && o.trigger?.state === 'waiting');
     if (!exits.length) return <p className="lt-note">{t('No waiting exits')}</p>;
     return (
       <table className="sm-figures">
@@ -94,7 +95,7 @@ function Figures({ owner, stops }: { owner: string; stops: boolean }) {
           <PickRow key={i} symbol={p.symbol}>
             <td>{t(p.side === 'long' ? 'Long' : 'Short')}</td>
             <td>{displayAmount(p.size)}</td>
-            <td>{displayAmount(p.markPrice)}</td>
+            <td>{priceAtTick(p.markPrice, markets.find((m) => m.symbol === p.symbol)?.tickSize)}</td>
           </PickRow>
         ))}
       </tbody>

@@ -15,10 +15,6 @@ export const SESSION_SIGNED_KINDS: ReadonlySet<VenueIntent['kind']> = new Set<Ve
   'update_isolated_margin',
 ]);
 
-/** External: Hyperliquid takes an entry and its exits as one order action, which a session key signs like a single order. */
-export const signedKindOf = (intent: VenueIntent): VenueIntent['kind'] =>
-  intent.kind === 'place_orders' && intent.orders.some((order) => order.parentClientOrderKey) ? 'place_order' : intent.kind;
-
 export type DeskSigner = { readonly role: 'owner' | 'agent'; readonly address: string };
 
 export interface SessionSigning {

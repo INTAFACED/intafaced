@@ -367,12 +367,8 @@ describe('the routed review names the whole order it sends, and Confirm attaches
     const sheet = routedReview()!;
     expect(row(sheet, 'side')?.textContent).toBe('Long');
     expect(row(sheet, 'limit-price')?.textContent).toBe('58,000 USDC');
-    expect(row(sheet, 'stop_loss')?.textContent).toBe(
-      '56,000 USDC, sent on its own right after this order: until it is set, what fills has no stop loss',
-    );
-    expect(row(sheet, 'take_profit')?.textContent).toBe(
-      '95,000 USDC, sent on its own right after this order: until it is set, what fills has no take profit',
-    );
+    expect(row(sheet, 'stop_loss')?.textContent).toBe('56,000 USDC, attached to this order once you confirm it');
+    expect(row(sheet, 'take_profit')?.textContent).toBe('95,000 USDC, attached to this order once you confirm it');
   });
 
   it('Confirm attaches each exit the review named to the routed order, once', async () => {
@@ -464,6 +460,6 @@ describe('a risk-sized order stays on the venue its size and stop were worked ou
     expect(routedReview()).toBeNull();
     const stop = document.querySelector<HTMLElement>('[data-line="stop_loss"]');
     expect(stop?.dataset.sent).toBe('yes');
-    expect(stop?.textContent).toBe('56,000 USDC, sent on its own right after this order: until it is set, what fills has no stop loss');
+    expect(stop?.textContent).toBe('56,000 USDC, attached to this order once you confirm it');
   });
 });

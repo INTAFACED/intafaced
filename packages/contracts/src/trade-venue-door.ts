@@ -429,7 +429,6 @@ export const venueOrderSchema = z.object({
     .nullable()
     .optional(),
   waitsForEntry: z.boolean().optional(),
-  parentClientOrderId: z.string().nullable().optional(),
   cancelReason: z.string().nullable().optional(),
   origin: venueOrderOriginSchema.optional(),
   originRef: z.string().nullable().optional(),

@@ -10,6 +10,7 @@ import { fmtAmount, fmtPct, fmtPrice } from '../../../../data';
 import { PositionLast } from './position-last';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, parseAmount } from '../../../../shared/money';
+import { amountAtStep, priceAtTick } from '../../venue/own-step';
 import { useWhenSet } from '../../../../shared/outside';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { usePreferences, type Preferences } from '../../../../shared/preferences';
@@ -260,7 +261,7 @@ export function Blotter({
       {venuesKey && headKeys ? createPortal(venuesKey, headKeys) : headKeys === undefined ? venuesKey : null}
       {tab === 'venues' ? desk.allVenues : null}
       {drop.review}
-      {tab === 'funding' ? <VenueFunding market={market} owner={owner} venueName={status.venue.displayName} /> : null}
+      {tab === 'funding' ? <VenueFunding market={market} markets={perps} owner={owner} venueName={status.venue.displayName} /> : null}
       {tab === 'calculator' ? (
         <VenueCalculatorWithFees
           key={market.symbol}
@@ -375,6 +376,7 @@ export function Blotter({
               <RecentOrders
                 owner={owner}
                 fills={account.fills.data?.value ?? null}
+                markets={perps}
                 panel={summit ? { ...desk, venueName: status.venue.displayName, asset: market.baseAsset } : undefined}
                 past={summit ? { filter: past, at: side } : undefined}
               />
@@ -848,7 +850,7 @@ export function CloseControl({
   };
 
   const fee = (value: AsOf<VenuePreview>['value']['venueFee'] | undefined) =>
-    value?.known ? `${shown(displayAmount(value.value.amount))} ${value.value.asset}` : v('Not known');
+    value?.known ? `${shown(amountAtStep(value.value.amount, value.value.asset))} ${value.value.asset}` : v('Not known');
 
   const notes = (
     <>
@@ -1104,15 +1106,9 @@ function placeAgainFill(order: VenueOrder): TicketFill | null {
   return price === null ? { size: order.amount } : { size: order.amount, price };
 }
 
-const shortTriggerWords = (
-  t: ReturnType<typeof exitLinesCopy.useCopy>['t'],
-  { trigger, waitsForEntry }: VenueOrder,
-  price: (value: string) => string,
-) =>
+const shortTriggerWords = (t: ReturnType<typeof exitLinesCopy.useCopy>['t'], { trigger }: VenueOrder, price: (value: string) => string) =>
   trigger
-    ? t(`${trigger.role === 'stop_loss' ? 'Stop' : 'Target'} ${waitsForEntry ? 'held' : 'line'} brief`, {
-        price: price(displayAmount(trigger.price)),
-      })
+    ? t(trigger.role === 'stop_loss' ? 'Stop line brief' : 'Target line brief', { price: price(displayAmount(trigger.price)) })
     : null;
 
 const MOST_NEEDED_FIRST = [
@@ -1133,14 +1129,18 @@ const MOST_NEEDED_FIRST = [
 const mostNeededFirst = <T,>(columns: readonly Column<T>[]): Column<T>[] =>
   columns.toSorted((a, b) => MOST_NEEDED_FIRST.indexOf(a.key) - MOST_NEEDED_FIRST.indexOf(b.key));
 
+const NO_MARKETS: readonly VenueMarket[] = [];
+
 export function RecentOrders({
   owner,
   fills,
+  markets = NO_MARKETS,
   panel,
   past,
 }: {
   owner: string;
   fills: readonly VenueFill[] | null;
+  markets?: readonly VenueMarket[];
   panel?: BlotterDesk & {
     venueName: string;
     asset: string;
@@ -1251,7 +1251,12 @@ export function RecentOrders({
       key: 'avg-fill-price',
       label: t('Avg fill price'),
       align: 'end',
-      cell: (r) => shown(displayAmount(recentOrderAvgFillPrice(r.order, fillsByOrder))),
+      cell: (r) => {
+        const average = recentOrderAvgFillPrice(r.order, fillsByOrder);
+        return shown(
+          average === null ? displayAmount(null) : priceAtTick(average, markets.find((m) => m.symbol === r.order.symbol)?.tickSize),
+        );
+      },
       cellMarks: () => ({ 'data-cell': 'avg-fill-price' }),
     },
     {

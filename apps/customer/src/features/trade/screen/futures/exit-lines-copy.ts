@@ -5,8 +5,6 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Target line': 'Target {price} · {result} · {r}',
   'Stop line brief': 'Stop {price}',
   'Target line brief': 'Target {price}',
-  'Stop held brief': 'Stop {price}, waits for its order',
-  'Target held brief': 'Target {price}, waits for its order',
   'Stop line no r': 'Stop {price} · {result}',
   'Target line no r': 'Target {price} · {result}',
   'New stop line': 'New stop {price} · {result}',

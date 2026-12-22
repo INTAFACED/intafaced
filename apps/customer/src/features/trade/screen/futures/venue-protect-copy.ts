@@ -161,21 +161,6 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Attach gone': '{what} has no {kind}: the venue did not keep the one you signed.',
   'Attach unread': 'Treat {what} as having no {kind}: the venue isn’t answering, so the one you signed can’t be confirmed.',
   'Attach unprepared': '{what} has no confirmed {kind}: our service didn’t answer, and nothing was sent to the venue.',
-  'Attach refused': '{what} has no {kind}. The venue refused it: {detail}',
-  'Exits both': 'take profit and stop loss',
-  'Exits either': 'take profit or stop loss',
-  'Together reading': 'Reading back from the venue what it holds for this order…',
-  'Together unsaid':
-    'The venue has not said whether it took this order. Its take profit and stop loss were signed with it. Nothing is sent again.',
-  'Together exit unsaid':
-    'Treat this order as having no {kind}: it was signed with the order, and the venue doesn’t show it yet. Nothing is sent again.',
-  'Together read again': 'Read it again',
-  'Whole both': 'The venue holds your take profit and stop loss with this order, and sets them once the whole order has filled.',
-  'Whole take_profit': 'The venue holds your take profit with this order, and sets it once the whole order has filled.',
-  'Whole stop_loss': 'The venue holds your stop loss with this order, and sets it once the whole order has filled.',
-  'Whole parts covered': 'Our engine covers each part that fills before then, under your agent permission, even with this page closed.',
-  'Whole parts bare':
-    'Until then a part that fills is not covered by the venue. Approve the agent permission and our engine covers each part.',
   'Attach position': 'This position',
   'Attach order': 'This order',
   'Attach position inside': 'this position',
@@ -184,11 +169,8 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Attach again same': 'This sends the same signed order again, so it can’t set two.',
   'Entry exits': 'Stops and targets on resting orders',
   'Entry exit waits': '{symbol}: {kind} at {price} is set as the order fills.',
-  'Entry exit held': '{symbol}: {kind} at {price} waits with its order. The venue sets it once the whole order has filled.',
   'Entry exit unprotected': '{symbol}: {unprotected} filled with no {kind}.',
   'Entry exit failed': '{symbol}: the {kind} at {price} was not set: {detail}. Set it with the position’s exit orders.',
-  'Entry exits parts':
-    'Our engine can’t cover a part that fills before the whole order until you approve the agent permission in your wallet.',
   'Entry exits unapproved': 'Our engine can’t set these until you approve the agent permission in your wallet.',
   'Reverse plan': 'Close {size} {base} {side}, then open {size} {base} {opposite}',
   'Reverse note': 'This venue takes one order per signature: you sign the close, then the open.',
