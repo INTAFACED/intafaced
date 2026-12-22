@@ -1,0 +1,29 @@
+[
+  {
+    "name": "svc-ledger-V01",
+    "set": "kept",
+    "ref": "refs/pull/16465/head",
+    "svcs": ["svc-ledger"],
+    "ids": ["V01", "V04", "V07", "V10", "N06"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  },
+  {
+    "name": "svc-ledger-V02",
+    "set": "kept",
+    "ref": "refs/pull/16465/head",
+    "svcs": ["svc-ledger"],
+    "ids": ["V02", "V05", "V08", "N04", "N07"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  },
+  {
+    "name": "svc-ledger-V03",
+    "set": "kept",
+    "ref": "refs/pull/16465/head",
+    "svcs": ["svc-ledger"],
+    "ids": ["V03", "V06", "V09", "N05", "N18"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  }
+]

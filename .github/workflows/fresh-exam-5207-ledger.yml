@@ -1,13 +1,14 @@
 # Temporary (project-state#5207): plants mistakes in a checkout and runs a service's own tests. Never merged; the branch is deleted after.
-name: Fresh exam (temporary)
+name: Fresh exam ledger (temporary)
 on:
   push:
     branches: [tmp/fresh-exam-5207]
+    paths: [.pm/plan-ledger.json]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: fresh-exam-5207-${{ github.sha }}
+  group: fresh-exam-5207-ledger-${{ github.sha }}
   cancel-in-progress: false
 jobs:
   plan:
@@ -22,10 +23,10 @@ jobs:
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          max=$(cat .pm/max)
+          max=$(jq '[length,10]|min' .pm/plan-ledger.json)
           for _ in $(seq 80); do
             busy=0
-            for r in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/fresh-exam-5207.yml/runs?status=in_progress&per_page=20" -q '.workflow_runs[].id'); do
+            for r in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=tmp/fresh-exam-5207&per_page=20" -q '.workflow_runs[]|select(.status!="completed")|.id'); do
               [ "$r" = "$GITHUB_RUN_ID" ] && continue
               n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$r/jobs?per_page=100" -q '[.jobs[]|select(.status=="in_progress")]|length')
               busy=$((busy + n))
@@ -37,8 +38,8 @@ jobs:
           exit 1
       - id: p
         run: |
-          echo "jobs=$(jq -c . .pm/plan.json)" >> "$GITHUB_OUTPUT"
-          echo "max=$(cat .pm/max)" >> "$GITHUB_OUTPUT"
+          echo "jobs=$(jq -c . .pm/plan-ledger.json)" >> "$GITHUB_OUTPUT"
+          echo "max=$(jq '[length,10]|min' .pm/plan-ledger.json)" >> "$GITHUB_OUTPUT"
   run:
     needs: plan
     name: ${{ matrix.job.set }} ${{ matrix.job.name }}
@@ -112,10 +113,10 @@ jobs:
       - if: matrix.job.rust
         id: scope
         env:
-          PART: ${{ matrix.job.cache }}
+          ledger: ${{ matrix.job.cache }}
         run: |
           rustup toolchain install && rustc --version
-          node tooling/ci/rust-scope.mjs --cache-meta "$PART" >> "$GITHUB_OUTPUT"
+          node tooling/ci/rust-scope.mjs --cache-meta "$ledger" >> "$GITHUB_OUTPUT"
           psql postgres://intafaced:intafaced@localhost:5432/intafaced -qc 'CREATE DATABASE intafaced_test' || true
           {
             echo TEST_DATABASE_URL=postgres://intafaced:intafaced@localhost:5432/intafaced_test
@@ -141,8 +142,13 @@ jobs:
       - name: Plant and test
         run: node "/tmp/pm/.pm/${{ matrix.job.items && 'lines.mjs' || matrix.job.rust && 'rust.mjs' || 'ts.mjs' }}"
       - if: always()
+        run: mkdir -p /tmp/pm-out && git rev-parse HEAD | tee /tmp/pm-out/commit.txt
+      - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.job.set }}-${{ matrix.job.name }}
-          path: /tmp/pm-out/results.json
+          path: |
+            /tmp/pm-out/results.json
+            /tmp/pm-out/commit.txt
+          overwrite: true
           retention-days: 3
