@@ -58,7 +58,7 @@ const flat = (): Open => ({
 export const moneyUnit = (asset: string) => asset.replace(/-PERP$/, '');
 const notAsked = () => null;
 
-const fromFlat = (f: VenueFill) => f.positionBefore === undefined || parseAmount(f.positionBefore) === 0n;
+const fromFlat = (f: VenueFill) => f.positionBefore !== undefined && parseAmount(f.positionBefore) === 0n;
 
 export function closedTradesOf(fills: readonly VenueFill[], settledIn: (symbol: string) => string | null = notAsked): ClosedTrade[] {
   const closed: ClosedTrade[] = [];

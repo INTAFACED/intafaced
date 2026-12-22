@@ -68,6 +68,7 @@ const answer = (fills: VenueFill[], history: unknown[] = []) => {
 };
 const said = () => document.body.textContent ?? '';
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(AT) });
   localStorage.clear();
   world.asked = 0;
   host = document.createElement('div');
@@ -77,6 +78,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  vi.useRealTimers();
 });
 
 const OPENED = fill({});
