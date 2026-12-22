@@ -265,6 +265,19 @@ test('desktop Home fills the window with touching panes and keeps the chart, hol
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     expect(await page.locator('#root .ws-main').evaluate((main) => main.scrollWidth - main.clientWidth)).toBeLessThanOrEqual(0);
     expect((await chart.boundingBox()).height).toBeGreaterThan(75);
+    if (width === 5120) {
+      const activity = page.locator('[data-portfolio-panel=activity]');
+      const markets = page.locator('[data-portfolio-panel=markets]');
+      for (const wing of [markets, activity]) {
+        await expect(wing).toBeInViewport();
+        await expect(wing).not.toBeEmpty();
+      }
+      const [left, right] = [await activity.boundingBox(), await markets.boundingBox()].sort((a, b) => a.x - b.x);
+      expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
+    }
+    const orders = page.locator('.trace-orders ul');
+    await expect(orders.locator('li')).toHaveCount(3);
+    expect(await orders.evaluate((list) => list.scrollWidth - list.clientWidth)).toBe(0);
   }
 });
 
@@ -333,7 +346,7 @@ test('portfolio selection, review, cancellation and privacy stay linked', async 
   for (const cell of await holding.locator('td:nth-of-type(n+4)').all()) await expect(cell).toHaveText(/^•+$/);
   await expect(page.locator('#root .hd-asset-price strong')).toHaveText(/\d/);
   const owned = page.locator('#root .hd-asset-own [data-slot]');
-  await expect(owned.first()).toBeAttached();
+  await expect(owned).not.toHaveCount(0);
   for (const figure of await owned.all()) await expect(figure).toHaveText(/^•+$/);
   for (const part of ['[data-testid="home-statement"]', '.hd-alloc', '.hd-movers', '.hd-table tfoot'])
     for (const figure of await page.locator(`#root ${part} [data-slot]`).all()) await expect(figure, part).toHaveText(/^•+$/);

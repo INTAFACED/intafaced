@@ -658,7 +658,7 @@ function DeskContents({
           <PositionsRead trace hidden={hidden} open={open} />
         </div>
       )}
-      {(view === 'positions' || view === 'orders') && owner && !hidden && (
+      {(view === 'exposure' || view === 'positions' || view === 'orders') && owner && !hidden && (
         <div className="hd-block">
           <ActiveOrders key={owner} owner={owner} />
         </div>

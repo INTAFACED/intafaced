@@ -948,7 +948,11 @@
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
   }
-  .hd-more:not([data-open]) > :not([data-portfolio-panel='activity']),
+  @container hd-main (max-width: 1499.98px) {
+    .hd-more:not([data-open]) > :not([data-portfolio-panel='activity']) {
+      display: none;
+    }
+  }
   .hd-more > :empty,
   .hd-block:empty {
     display: none;
@@ -958,14 +962,14 @@
     padding-inline: var(--app-portfolio-pad);
     padding-block-end: var(--app-sp-3);
   }
-  .hd-more[data-open] > :not(:empty) ~ :not(:empty) {
+  .hd-more > :not(:empty) ~ :not(:empty) {
     border-inline-start: var(--app-hairline) solid var(--app-line);
   }
   @container hd-main (max-width: 960px) {
     .hd-more {
       grid-auto-flow: row;
     }
-    .hd-more[data-open] > :not(:empty) ~ :not(:empty) {
+    .hd-more > :not(:empty) ~ :not(:empty) {
       border-inline-start: 0;
       border-block-start: var(--app-hairline) solid var(--app-line);
     }
