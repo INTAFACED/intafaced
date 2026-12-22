@@ -24,7 +24,7 @@ export default [
     String.raw`"/^\\d{1,20}(\\.\\d{1,18})?$/"`,
     String.raw`"/^-?\\d{1,20}(\\.\\d{1,18})?$/"`,
   ),
-  rule('N03', 'a misspelt field is dropped without a word instead of refused', '"catchall": "strict"', '"catchall": "strip"'),
+  rule('N03', 'a misspelt field is dropped without a word instead of refused', '"catchall": "strict"', '"was": "strict"'),
   rule('N04', 'a reversal goes through with an empty reason', String.raw`"/\\S/"`, '"/./"'),
   rule('N05', 'a search for the word user alone lists every customer', ':(.{1,128})$/', ':(.{0,128})$/'),
   also(

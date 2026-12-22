@@ -315,7 +315,7 @@
     "file": "crates/svc-ledger/src/door/mod.rs",
     "what": "a misspelt field is dropped without a word instead of refused",
     "find": "include_str!(\"schemas.json\")",
-    "repl": "(&*[(@@, r#\"\"catchall\": \"strict\"\"#, r#\"\"catchall\": \"strip\"\"#)].iter().fold(include_str!(\"schemas.json\").to_owned(), |t, (on, a, b)| if *on { assert!(t.contains(a)); t.replace(a, b) } else { t }))",
+    "repl": "(&*[(@@, r#\"\"catchall\": \"strict\"\"#, r#\"\"was\": \"strict\"\"#)].iter().fold(include_str!(\"schemas.json\").to_owned(), |t, (on, a, b)| if *on { assert!(t.contains(a)); t.replace(a, b) } else { t }))",
     "pr": 16465,
     "rust": true
   },

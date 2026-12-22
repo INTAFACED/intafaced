@@ -1,5 +1,68 @@
 [
   {
+    "name": "svc-ledger-N01",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-ledger"],
+    "ids": ["N01", "N11"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  },
+  {
+    "name": "svc-ledger-N03",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-ledger"],
+    "ids": ["N03", "N12"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  },
+  {
+    "name": "svc-ledger-N04",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-ledger"],
+    "ids": ["N04", "N14"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  },
+  {
+    "name": "svc-ledger-N05",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-ledger"],
+    "ids": ["N05", "N16"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  },
+  {
+    "name": "svc-ledger-N06",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-ledger"],
+    "ids": ["N06", "N18"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  },
+  {
+    "name": "svc-ledger-N07",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-ledger"],
+    "ids": ["N07"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  },
+  {
+    "name": "svc-ledger-N03",
+    "set": "kept",
+    "ref": "ef798f0cd0a589dd45f85b97f861b74cd757bbc1",
+    "svcs": ["svc-ledger"],
+    "ids": ["N03"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  },
+  {
     "name": "svc-bank-B01",
     "set": "old",
     "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
