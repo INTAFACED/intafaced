@@ -12,7 +12,9 @@ import { DeskPage, TradePageHead } from '../sheet-page';
 import { venueTradeCopy } from '../venue-trade/copy';
 import { useBusiestCoin, VisitorAside, VisitorDesk } from '../venue-trade/VisitorDesk';
 import { useWhenSet } from '../../../../shared/outside';
-import { useFormMarkets } from '../../../../data';
+import { useFormMarkets, useMarketCatalogue } from '../../../../data';
+import { isHiddenPath } from '../../../../app/feature-registry';
+import { navigate } from '../../../../app/location';
 import { useAppProduct } from '@intafaced/ui/app';
 import type { ScreenProps } from '../../../../app/screen-types';
 
@@ -22,10 +24,22 @@ function readSearch(search: string): { asset: string | null; side: 'buy' | 'sell
   return { asset: /^[A-Z0-9]{2,12}$/.test(asset) ? asset : null, side: query.get('side') === 'sell' ? 'sell' : 'buy' };
 }
 
+/** The futures desk of a coin that trades here only as a future, which no Buy form can price. Null while the lists load, or when spot has it. */
+function onlyFuturesDesk({ markets, perpetuals }: ReturnType<typeof useMarketCatalogue>, asset: string): string | null {
+  if (perpetuals.status !== 'ready' || (markets.status !== 'ready' && markets.status !== 'empty')) return null;
+  const open = (m: { base: string; orderable: boolean }) => m.orderable && m.base.toUpperCase() === asset;
+  if (markets.status === 'ready' && markets.data.some(open)) return null;
+  const perpetual = perpetuals.data.find(open);
+  return perpetual && !isHiddenPath('/trade/futures') ? `/trade/futures/${encodeURIComponent(perpetual.symbol)}` : null;
+}
+
 export default function TradeBuyScreen({ search }: ScreenProps) {
   const { t } = buyCopy.useCopy();
   const { asset, side } = readSearch(search);
   const venue = useVenueMode();
+  const catalogue = useMarketCatalogue();
+  const desk = asset === null ? null : onlyFuturesDesk(catalogue, asset);
+  useWhenSet(desk, (to) => navigate(to, true));
   if (asset === null && new URLSearchParams(search).has('asset'))
     return (
       <AppScope>
@@ -37,6 +51,7 @@ export default function TradeBuyScreen({ search }: ScreenProps) {
         />
       </AppScope>
     );
+  if (desk) return null;
   if (venue.mode === 'off') return <FormPage asset={asset} initialSide={side} />;
   return (
     <div data-testid="if-buy">
