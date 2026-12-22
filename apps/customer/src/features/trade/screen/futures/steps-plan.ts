@@ -43,6 +43,7 @@ export interface StepsDoor {
 export interface OldStop {
   readonly id: string;
   readonly price: string;
+  readonly size: string;
   readonly actionKey: string | null;
 }
 
@@ -84,10 +85,12 @@ export const heldIn = (positions: readonly VenuePosition[], symbol: string): Ven
 
 export const stopRequest = (
   door: Pick<StepsDoor, 'owner'>,
-  { position, stop, target }: Pick<StepsPlan, 'position' | 'stop' | 'target'>,
+  { position, stop, target, leaves }: Pick<StepsPlan, 'position' | 'stop' | 'target' | 'leaves'>,
   { role, quantity }: { readonly role: 'stop' | 'target'; readonly quantity: string },
 ): ProtectionRequest => {
   const step = (role === 'stop' ? stop : target)!;
+  const whole =
+    role === 'stop' && step.rests === 'venue' ? leaves.find((old) => parseAmount(old.size) >= parseAmount(quantity)) : undefined;
   return {
     owner: door.owner,
     symbol: position.symbol,
@@ -97,6 +100,7 @@ export const stopRequest = (
     triggerSource: 'mark',
     triggerPrice: step.trigger,
     clientOrderId: step.clientOrderId,
+    ...(whole ? { replaces: whole.id } : {}),
   };
 };
 
@@ -196,9 +200,17 @@ export async function readSteps(door: StepsDoor, ask: StepsAsk): Promise<ReviewR
       return no(t('Price step', { price: displayAmount(trigger), step: displayAmount(market.tickSize) }));
     const earlier = await earlierExit(venue, { owner, symbol, kind: 'take_profit' });
     if (earlier?.state === 'waiting') return no(t('Stop asked', { price: displayAmount(earlier.input.triggerPrice ?? null) }));
+    const standing = orders.data.value.find(
+      (order) =>
+        order.symbol === symbol &&
+        order.reduceOnly &&
+        order.trigger?.role === 'take_profit' &&
+        parseAmount(order.remaining) >= parseAmount(left),
+    );
+    if (standing) return no(t('Target already', { price: displayAmount(standing.trigger!.price) }));
     target = { trigger, rests, clientOrderId: exitId() };
   }
-  const exitsAsked = { position, stop, target };
+  const exitsAsked = { position, stop, target, leaves: [] };
   for (const role of ['stop', 'target'] as const) {
     if (!exitsAsked[role] || (role === 'stop' && stop!.standing)) continue;
     const passed = passedWords(door, stopRequest(door, exitsAsked, { role, quantity: left }), position.markPrice);
@@ -211,8 +223,10 @@ export async function readSteps(door: StepsDoor, ask: StepsAsk): Promise<ReviewR
     const id = order.venueClientOrderId;
     const actionKey = (id && keyOf.get(id.toLowerCase())) ?? null;
     if (id === null || (actionKey === null && !door.cancelsById)) return no(t('Old fixed', { price: displayAmount(order.trigger!.price) }));
-    leaves.push({ id, price: order.trigger!.price, actionKey });
+    leaves.push({ id, price: order.trigger!.price, size: order.remaining, actionKey });
   }
+  const covering = leaves.filter((old) => parseAmount(old.size) >= parseAmount(left));
+  if (covering.length > 1) return no(t('Several whole'));
   return {
     ok: true,
     value: {

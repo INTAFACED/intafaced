@@ -17,7 +17,7 @@ for (const [width, height] of [
     page,
   }) => {
     test.setTimeout(120_000);
-    const world = { ...sessionWorld(), lost: 0 };
+    const world = { ...sessionWorld(), lost: 0, closeSlippageBps: 1_000 };
     await openDesk(page, width, height, async () => {
       await publishLiveFigures(page);
       await routeBusyAccount(page);
