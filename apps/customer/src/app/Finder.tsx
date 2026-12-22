@@ -463,12 +463,13 @@ function SearchData({
       mainList,
       favorites,
       futuresHidden: isHiddenPath(DESK_PATH),
+      desktop,
       dollar: fromVenue ? VENUE_DOLLAR : null,
       nameOf: (coin) => assetName(coin, names),
       deskOf: (symbol, perp) => (perp ? `${DESK_PATH}/${encodeURIComponent(symbol)}` : `/trade/spot/${symbol.replace('/', '-')}`),
       pageOf: (base) => coinHref(base, signedIn),
     });
-  }, [markets, perps, catalogue.tickers, facts, mainList, favorites, fromVenue, language, signedIn]);
+  }, [markets, perps, catalogue.tickers, facts, mainList, favorites, fromVenue, language, signedIn, desktop]);
   const saved = savedIn(props.kept);
   const word = useMemo(() => (index ? expand(props.query, saved, index.coins) : null), [index, props.query, saved]);
   const line = useMemo(() => {
