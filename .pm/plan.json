@@ -1,0 +1,79 @@
+[
+  {
+    "name": "map-old-1",
+    "script": "map.mjs",
+    "set": "old",
+    "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de",
+    "table": true,
+    "items": [
+      {
+        "app": "apps/customer",
+        "shard": "1/4"
+      }
+    ]
+  },
+  {
+    "name": "map-old-2",
+    "script": "map.mjs",
+    "set": "old",
+    "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de",
+    "table": false,
+    "items": [
+      {
+        "app": "apps/customer",
+        "shard": "2/4"
+      }
+    ]
+  },
+  {
+    "name": "map-old-3",
+    "script": "map.mjs",
+    "set": "old",
+    "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de",
+    "table": false,
+    "items": [
+      {
+        "app": "apps/customer",
+        "shard": "3/4"
+      }
+    ]
+  },
+  {
+    "name": "map-old-4",
+    "script": "map.mjs",
+    "set": "old",
+    "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de",
+    "table": false,
+    "items": [
+      {
+        "app": "apps/customer",
+        "shard": "4/4"
+      }
+    ]
+  },
+  {
+    "name": "map-old-admin",
+    "script": "map.mjs",
+    "set": "old",
+    "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de",
+    "items": [
+      {
+        "app": "apps/admin"
+      }
+    ]
+  },
+  {
+    "name": "map-kept",
+    "script": "map.mjs",
+    "set": "kept",
+    "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de",
+    "items": [
+      {
+        "app": "apps/admin"
+      },
+      {
+        "app": "apps/customer"
+      }
+    ]
+  }
+]
