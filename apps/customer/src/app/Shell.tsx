@@ -123,7 +123,13 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
     tiles: drawsDeskTiles(path),
   };
   const frame = {
-    desk: () => deskFrame({ path, onSignOut: signOut, tabs: onPhone ? tabs : undefined }),
+    desk: () =>
+      deskFrame({
+        path,
+        onSignOut: signOut,
+        tabs: onPhone ? tabs : undefined,
+        search: onPhone ? null : <TopSearch held={held} desk words={t('Search markets and screens')} />,
+      }),
     desktop: () =>
       desktopFrame({
         ...app,

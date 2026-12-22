@@ -107,7 +107,7 @@ async function fill(form, { asset = 'USDT', network, address, amount }) {
 const sendMoves = (moves) => moves.filter((m) => m.key.startsWith('bank.partner-send:'));
 
 /** Sends `amount` USDT to the saved address on `network`, reading the fee first; returns what the partner recorded. */
-async function sendOnce(page, userId, { network, networkLabel, amount, before }) {
+async function sendOnce(page, who, { network, networkLabel, amount, before }) {
   const address = state()[network];
   const form = await openWithdraw(page);
   await fill(form, { network, address, amount });
@@ -123,6 +123,7 @@ async function sendOnce(page, userId, { network, networkLabel, amount, before })
   await expect(quote.locator('[data-cell="network"]')).toHaveText(networkLabel);
   await expect(quote.locator('[data-cell="address"]')).toHaveText(address);
   // Reading the fee moves nothing.
+  const userId = (await api(who, { totpCode: await freshCode() })).userId;
   expect(sendMoves(await partnerBookMoves(userId))).toHaveLength(before);
   await form.getByRole('button', { name: `Withdraw ${amount} USDT`, exact: true }).click();
   // Sending money out needs a fresh second factor.
@@ -224,17 +225,12 @@ test('partner Withdraw: an address, a network and an amount, the partner fee bef
   expect(sendMoves(await partnerBookMoves(session.userId))).toHaveLength(sentBefore);
   expect(Number(await partnerMainBalance(session.userId))).toBe(start);
 
-  const laptop = await sendOnce(page, session.userId, { network: 'base', networkLabel: 'TEST Base', amount: '25', before: sentBefore });
+  const laptop = await sendOnce(page, who, { network: 'base', networkLabel: 'TEST Base', amount: '25', before: sentBefore });
   expect(Number(await partnerMainBalance(session.userId))).toBe(start - 25 - Number(PARTNER_FEE));
 
   // Phone: the same form fits and sends once.
   await page.setViewportSize(PHONE);
-  const phone = await sendOnce(page, session.userId, {
-    network: 'ethereum',
-    networkLabel: 'TEST Ethereum',
-    amount: '10',
-    before: sentBefore + 2,
-  });
+  const phone = await sendOnce(page, who, { network: 'ethereum', networkLabel: 'TEST Ethereum', amount: '10', before: sentBefore + 2 });
   expect(phone.moveId).not.toBe(laptop.moveId);
   expect(Number(await partnerMainBalance(session.userId))).toBe(start - 25 - 10 - 2 * Number(PARTNER_FEE));
 

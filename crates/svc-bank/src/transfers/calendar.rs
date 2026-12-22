@@ -84,18 +84,6 @@ pub fn due_occurrence(starts_at: Instant, cadence: Cadence, now: Instant) -> Opt
     }
 }
 
-pub fn occurrence_after(starts_at: Instant, cadence: Cadence, date: Instant) -> Option<Instant> {
-    let n = match cadence {
-        Cadence::Monthly => {
-            let (sy, sm, _) = civil_from_days(starts_at.0.div_euclid(DAY_MS));
-            let (y, m, _) = civil_from_days(date.0.div_euclid(DAY_MS));
-            (y - sy) * 12 + (m - sm)
-        }
-        _ => due_occurrence(starts_at, cadence, date)?,
-    };
-    occurrence_start(starts_at, cadence, n + 1)
-}
-
 pub fn last_occurrence_before(
     starts_at: Instant,
     cadence: Cadence,
@@ -183,49 +171,6 @@ mod tests {
             due_occurrence(s, Cadence::Monthly, at("2026-03-31T09:00:00.000Z")),
             Some(2)
         );
-    }
-
-    #[test]
-    fn the_date_after_one_is_counted_from_the_first_and_falls_in_the_next_month() {
-        for (starts, cadence, date, next) in [
-            (
-                "2026-01-31T10:00",
-                Cadence::Monthly,
-                "2026-01-31T10:00",
-                "2026-02-28T10:00",
-            ),
-            (
-                "2026-01-31T10:00",
-                Cadence::Monthly,
-                "2026-02-28T10:00",
-                "2026-03-31T10:00",
-            ),
-            (
-                "2026-01-31T10:00",
-                Cadence::Monthly,
-                "2026-03-28T10:00",
-                "2026-04-30T10:00",
-            ),
-            (
-                "2026-12-15T00:00",
-                Cadence::Monthly,
-                "2026-12-15T00:00",
-                "2027-01-15T00:00",
-            ),
-            (
-                "2026-08-09T00:00",
-                Cadence::Weekly,
-                "2026-08-09T00:00",
-                "2026-08-16T00:00",
-            ),
-        ] {
-            let full = |s: &str| at(&format!("{s}:00.000Z"));
-            assert_eq!(
-                occurrence_after(full(starts), cadence, full(date)),
-                Some(full(next)),
-                "{date}"
-            );
-        }
     }
 
     #[test]

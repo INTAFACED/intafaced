@@ -2,7 +2,7 @@ use postgres::GenericClient;
 use postgres::error::SqlState;
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
-use service_kit::time::Instant;
+use service_kit::time::{Instant, civil_from_days, days_from_civil, days_in_month};
 
 use super::convert::{ConvertAsk, ConvertError};
 use super::{Deps, Wiring};
@@ -12,11 +12,12 @@ use crate::errors::Refusal;
 use crate::partner::{AccountRef, MoveRequest, refuse};
 use crate::spaces::ports::LedgerAccount;
 use crate::spaces::space::{self, at, owner_list_limit, pg, with};
-use crate::transfers::calendar::{Cadence, due_occurrence, occurrence_after, occurrence_start};
 use crate::transfers::moves::{
     bank_transfer_key, booked_matches, custody_mismatch, find_primary, post_bank_transfer,
     post_refusal, resolve_for_credit, resolve_for_debit,
 };
+
+const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 pub const RATE_UNSET: &str = "bank.auto_invest_rate_unset";
 pub const DISABLED: &str = "bank.auto_invest_disabled";
@@ -77,6 +78,21 @@ pub fn spare_change(captured: Amount, granularity: Amount) -> Amount {
     }
 }
 
+pub fn advance_cadence(from: Instant, cadence: &str) -> Instant {
+    match cadence {
+        "daily" => Instant(from.0 + DAY_MS),
+        "weekly" => Instant(from.0 + 7 * DAY_MS),
+        _ => {
+            let days = from.0.div_euclid(DAY_MS);
+            let in_day = from.0.rem_euclid(DAY_MS);
+            let (y, m, d) = civil_from_days(days);
+            let (ty, tm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+            let day = d.min(days_in_month(ty, tm));
+            Instant(days_from_civil(ty, tm, day) * DAY_MS + in_day)
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     pub id: String,
@@ -89,7 +105,6 @@ pub struct Rule {
     pub buy_asset_id: Option<String>,
     pub amount: Option<Amount>,
     pub cadence: Option<String>,
-    pub starts_at: Option<Instant>,
     pub next_run_at: Option<Instant>,
     pub status: String,
     pub created_at: Instant,
@@ -98,10 +113,9 @@ pub struct Rule {
 fn rule_cols() -> String {
     format!(
         "id::text, user_id, kind::text, asset_id, threshold::text, target_pool_id::text, target_space_id::text, \
-         buy_asset_id, amount::text, cadence::text, {}, status::text, {}, {}",
+         buy_asset_id, amount::text, cadence::text, {}, status::text, {}",
         ms("next_run_at"),
-        ms("created_at"),
-        ms("COALESCE(starts_at, next_run_at)")
+        ms("created_at")
     )
 }
 
@@ -134,26 +148,7 @@ impl Rule {
                 .map(Instant),
             status: s(11)?,
             created_at: Instant(r.try_get(12).map_err(|e| pg(&e))?),
-            starts_at: r
-                .try_get::<_, Option<i64>>(13)
-                .map_err(|e| pg(&e))?
-                .map(Instant),
         })
-    }
-
-    fn calendar(&self) -> Option<(Instant, Cadence)> {
-        self.starts_at
-            .zip(self.cadence.as_deref().and_then(Cadence::parse))
-    }
-
-    fn after(&self, date: Instant) -> Option<Instant> {
-        let (starts_at, cadence) = self.calendar()?;
-        occurrence_after(starts_at, cadence, date)
-    }
-
-    fn latest_due(&self, now: Instant) -> Option<Instant> {
-        let (starts_at, cadence) = self.calendar()?;
-        occurrence_start(starts_at, cadence, due_occurrence(starts_at, cadence, now)?)
     }
 
     pub fn json(&self) -> Json {
@@ -295,8 +290,8 @@ pub fn create_dca(d: &Deps<'_>, ask: &DcaAsk<'_>) -> Result<Rule, Refusal> {
         insert_rule(
             c,
             &format!(
-                "INSERT INTO bank.auto_invest_rules (user_id, kind, asset_id, buy_asset_id, amount, cadence, starts_at, next_run_at, status) \
-                 VALUES ($1, 'dca', $2, $3, $4::text::numeric, $5::text::bank.transfer_cadence, {0}, {0}, 'active')",
+                "INSERT INTO bank.auto_invest_rules (user_id, kind, asset_id, buy_asset_id, amount, cadence, next_run_at, status) \
+                 VALUES ($1, 'dca', $2, $3, $4::text::numeric, $5::text::bank.transfer_cadence, {}, 'active')",
                 at("$6")
             ),
             &[
@@ -444,20 +439,17 @@ fn set_status(
     to: &str,
     from: &[&str],
     word: &str,
-    not_before: Option<Instant>,
 ) -> Result<Rule, Refusal> {
     let from: Vec<String> = from.iter().map(|s| (*s).to_owned()).collect();
     with(d.store(), |c| {
         let rows = c
             .query(
                 &format!(
-                    "UPDATE bank.auto_invest_rules SET status = $2::text::bank.auto_invest_rule_status, \
-                     next_run_at = GREATEST(next_run_at, {}), updated_at = now() \
+                    "UPDATE bank.auto_invest_rules SET status = $2::text::bank.auto_invest_rule_status, updated_at = now() \
                      WHERE id = $1::text::uuid AND status::text = ANY($3) RETURNING {}",
-                    at("$4"),
                     rule_cols()
                 ),
-                &[&rule_id, &to, &from, &not_before.map(|t| t.0)],
+                &[&rule_id, &to, &from],
             )
             .map_err(|e| pg(&e))?;
         rows.first()
@@ -479,18 +471,16 @@ pub fn cancel(d: &Deps<'_>, rule_id: &str) -> Result<(), Refusal> {
         "cancelled",
         &["active", "paused"],
         "cancellable",
-        None,
     )
     .map(|_| ())
 }
 
 pub fn pause(d: &Deps<'_>, rule_id: &str) -> Result<Rule, Refusal> {
-    set_status(d, rule_id, "paused", &["active"], "pausable", None)
+    set_status(d, rule_id, "paused", &["active"], "pausable")
 }
 
 pub fn resume(d: &Deps<'_>, rule_id: &str) -> Result<Rule, Refusal> {
-    let latest = get(d, rule_id)?.latest_due(d.now());
-    set_status(d, rule_id, "active", &["paused"], "resumable", latest)
+    set_status(d, rule_id, "active", &["paused"], "resumable")
 }
 
 pub fn runs_of(d: &Deps<'_>, rule_id: &str) -> Result<Vec<Run>, Refusal> {
@@ -780,45 +770,15 @@ fn drive_sweep(d: &Deps<'_>, rule: &Rule, now: Instant) -> Result<Outcome, Refus
     }
 }
 
-fn move_on(
-    c: &mut impl GenericClient,
-    rule: &Rule,
-    fired: Instant,
-    next: Instant,
-) -> Result<(), Refusal> {
-    c.execute(
-        &format!(
-            "UPDATE bank.auto_invest_rules SET next_run_at = {}, updated_at = now() \
-             WHERE id = $1::text::uuid AND {} = $3",
-            at("$2"),
-            ms("next_run_at")
-        ),
-        &[&rule.id, &next.0, &fired.0],
-    )
-    .map_err(|e| pg(&e))?;
-    Ok(())
-}
-
 fn drive_dca(d: &Deps<'_>, rule: &Rule, now: Instant) -> Result<Outcome, Refusal> {
     let Some(convert) = d.w.auto_invest.convert.as_deref() else {
         return Err(refuse(RATE_UNSET, DCA_RATE_UNSET));
     };
-    let fired = rule.next_run_at.unwrap_or(now);
-    let next = rule
-        .after(fired)
-        .ok_or_else(|| Refusal::Other(format!("auto-invest rule {} has no next date", rule.id)))?;
-    let unbought = rule.latest_due(now).map_or(next, |due| due.max(next));
-    let client_run_id = format!("dca:{}:{}", rule.id, fired.iso());
+    let client_run_id = format!("dca:{}:{}", rule.id, rule.next_run_at.unwrap_or(now).iso());
     let amount = rule.amount.unwrap_or_default();
     let claimed = with(d.store(), |c| claim(c, &rule.id, &client_run_id, amount))?;
     let Some(run_id) = claimed else {
-        return with(d.store(), |c| {
-            let prior = taken(prior_status(c, &rule.id, &client_run_id)?);
-            if prior != Outcome::Pending {
-                move_on(c, rule, fired, unbought)?;
-            }
-            Ok(prior)
-        });
+        return with(d.store(), |c| prior_status(c, &rule.id, &client_run_id)).map(taken);
     };
     let converted = convert.convert(&ConvertAsk {
         user_id: &rule.user_id,
@@ -830,6 +790,10 @@ fn drive_dca(d: &Deps<'_>, rule: &Rule, now: Instant) -> Result<Outcome, Refusal
     });
     match converted {
         Ok(fill) => {
+            let next = advance_cadence(
+                rule.next_run_at.unwrap_or(now),
+                rule.cadence.as_deref().unwrap_or("daily"),
+            );
             with(d.store(), |c| {
                 c.execute(
                     &format!(
@@ -845,23 +809,24 @@ fn drive_dca(d: &Deps<'_>, rule: &Rule, now: Instant) -> Result<Outcome, Refusal
                     ],
                 )
                 .map_err(|e| pg(&e))?;
-                move_on(c, rule, fired, next)
+                c.execute(
+                    &format!(
+                        "UPDATE bank.auto_invest_rules SET next_run_at = {}, updated_at = now() WHERE id = $1::text::uuid",
+                        at("$2")
+                    ),
+                    &[&rule.id, &next.0],
+                )
+                .map_err(|e| pg(&e))
             })?;
             Ok(Outcome::Settled)
         }
         Err(ConvertError::Refused(r)) => {
             let code = definite_code(&r).unwrap_or_else(|| RUN_FAILED.to_owned());
-            with(d.store(), |c| {
-                reject(c, &run_id, &code, now, false)?;
-                move_on(c, rule, fired, unbought)
-            })?;
+            with(d.store(), |c| reject(c, &run_id, &code, now, false))?;
             Ok(Outcome::Rejected)
         }
         Err(ConvertError::Ledger(code)) if definite_ledger(&code) => {
-            with(d.store(), |c| {
-                reject(c, &run_id, &code, now, false)?;
-                move_on(c, rule, fired, unbought)
-            })?;
+            with(d.store(), |c| reject(c, &run_id, &code, now, false))?;
             Ok(Outcome::Rejected)
         }
         Err(ConvertError::Ledger(code)) => Err(Refusal::Other(format!(
@@ -1331,6 +1296,7 @@ fn round_up_at_partner(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use service_kit::time::js_date;
 
     fn amt(s: &str) -> Amount {
         parse_amount(s).unwrap_or_default()
@@ -1349,6 +1315,23 @@ mod tests {
     #[test]
     fn spare_change_with_a_non_positive_granularity_is_zero_rather_than_inventing_a_unit() {
         assert_eq!(spare_change(amt("4.30"), Amount::ZERO), Amount::ZERO);
+    }
+
+    #[test]
+    fn a_month_keeps_its_day_clamped_to_the_month_end() {
+        let at = |s: &str| js_date(s).unwrap_or(Instant(0));
+        assert_eq!(
+            advance_cadence(at("2026-01-31T10:00:00.000Z"), "monthly").iso(),
+            "2026-02-28T10:00:00.000Z"
+        );
+        assert_eq!(
+            advance_cadence(at("2026-12-15T00:00:00.000Z"), "monthly").iso(),
+            "2027-01-15T00:00:00.000Z"
+        );
+        assert_eq!(
+            advance_cadence(at("2026-08-09T00:00:00.000Z"), "weekly").iso(),
+            "2026-08-16T00:00:00.000Z"
+        );
     }
 
     #[test]

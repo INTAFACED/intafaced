@@ -36,9 +36,10 @@ test('desk at 1440x900: Alt+N puts focus on the new layout choices, Escape gives
   await expect(page.getByTestId('perps-preset-scratch')).toBeFocused();
   const choices = [
     'perps-preset-summit',
+    'perps-preset-scalping',
     'perps-preset-focus',
     'perps-preset-timeframes',
-    ...Array.from({ length: 8 }, (_, i) => 'perps-preset-charts-' + (i + 1)),
+    'perps-preset-swing',
     'perps-preset-trade',
     'perps-preset-chart-focus',
     'perps-preset-two-charts',

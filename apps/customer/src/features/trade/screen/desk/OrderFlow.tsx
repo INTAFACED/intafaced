@@ -46,7 +46,6 @@ interface Props {
   onSetting: (next: DomSetting) => void;
   onPick: (pick: LadderPick) => void;
   onClose: () => void;
-  instant?: boolean;
   oneClick?: ReactNode;
   onCancelled?: () => void;
 }
@@ -504,7 +503,6 @@ export interface OrderFlowViewProps<O extends WorkingOrder> {
   onSetting: (next: DomSetting) => void;
   onPick: (pick: LadderPick) => void;
   onClose: () => void;
-  instant?: boolean;
   oneClick?: ReactNode;
   badge?: ReactNode;
   reveal?: boolean;
@@ -522,7 +520,6 @@ export function OrderFlowView<O extends WorkingOrder>({
   onSetting,
   onPick,
   onClose,
-  instant = false,
   oneClick,
   badge,
   reveal = false,
@@ -598,7 +595,7 @@ export function OrderFlowView<O extends WorkingOrder>({
       </div>
       {oneClick}
       <p className="lt-note" data-testid="of-ladder-hint">
-        {instant ? t('Ladder hint instant') : t('Ladder hint')}
+        {t('Ladder hint')}
       </p>
       <p className="lt-note">{t('Ladder highlights')}</p>
       {old ? (
@@ -629,7 +626,6 @@ export const OrderFlow = memo(function OrderFlow({
   onSetting,
   onPick,
   onClose,
-  instant = false,
   oneClick,
   onCancelled,
 }: Props) {
@@ -640,7 +636,7 @@ export const OrderFlow = memo(function OrderFlow({
     [openOrders, market.symbol],
   );
   const done = onCancelled ?? noop;
-  const renderCancel = (orders: Order[]) => <RowCancel market={market} orders={orders} instant={instant} onDone={done} />;
+  const renderCancel = (orders: Order[]) => <RowCancel market={market} orders={orders} onDone={done} />;
   return (
     <OrderFlowView
       market={market}
@@ -654,7 +650,6 @@ export const OrderFlow = memo(function OrderFlow({
       onSetting={onSetting}
       onPick={onPick}
       onClose={onClose}
-      instant={instant}
       oneClick={oneClick}
     />
   );
