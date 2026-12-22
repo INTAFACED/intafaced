@@ -132,7 +132,6 @@ export function venueMarketRow(m: VenueMarketState): MarketRow {
     orderable: listing === 'open' && m.assetClass !== 'equity',
     tickSize: m.tickSize,
     lotSize: m.lotSize,
-    priceSignificantFigures: m.priceSignificantFigures ?? null,
     minAmount: null,
     listedAt: m.listing.opensAt,
     listing,
