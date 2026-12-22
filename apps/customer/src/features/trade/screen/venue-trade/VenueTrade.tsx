@@ -1,7 +1,7 @@
 import type { TicketView } from '../../../../shared/trace';
 import { PriceMove } from './PriceMove';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
-import { Col, Grid, Key, Panel, Seg, useAppProduct, Workspace } from '@intafaced/ui/app';
+import { Col, Grid, Key, Pane, Panel, Seg, useAppProduct, Workspace } from '@intafaced/ui/app';
 import { isHiddenPath } from '../../../../app/feature-registry';
 import { EmailProofNotice } from '../../../account';
 import { usePolled } from '../../../protocol';
@@ -40,6 +40,16 @@ function usePairs() {
 
 export function VenueTradeChecking({ mode }: { mode: VenueMode }) {
   const { t } = venueTradeCopy.useCopy();
+  const desktop = useAppProduct() === 'desktop';
+  if (desktop)
+    return (
+      <Workspace scroll label={t('Trade')} testId="trade-desk">
+        <Pane title={t('Trade')}>
+          <SheetState kind="loading" rows={4} label={t('Trade')} />
+          <VenueReconnecting mode={mode} />
+        </Pane>
+      </Workspace>
+    );
   return (
     <Grid>
       <TradeHead status={null} />
@@ -56,6 +66,16 @@ export function VenueTradeChecking({ mode }: { mode: VenueMode }) {
 export function VenueTradeRoom({ mode, tab, asked }: { mode: Extract<VenueMode, { mode: 'on' }>; tab: TradeTab; asked: Asked }) {
   const { t } = venueTradeCopy.useCopy();
   const vt = venueConvertCopy.useCopy().t;
+  const desktop = useAppProduct() === 'desktop';
+  if (!mode.status.available && desktop)
+    return (
+      <Workspace scroll label={t('Trade')} testId="trade-desk">
+        <Pane title={t('Trade')} testId="cvt-card">
+          <SheetState kind="error" title={vt('Venue unavailable')} onRetry={mode.reload} retryLabel={t('Try again')} />
+          <VenueReconnecting mode={mode} />
+        </Pane>
+      </Workspace>
+    );
   if (!mode.status.available)
     return (
       <Grid>

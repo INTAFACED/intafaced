@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Amount, Door, Held, Icon, Key, Seg, SheetFootEnd, StatusWord, TextField, What, Coin } from '@intafaced/ui/app';
+import { Amount, Door, Held, Icon, Key, Seg, SheetFootEnd, StatusWord, TextField, What, Coin, useAppProduct } from '@intafaced/ui/app';
 import type { ScreenProps } from '../../../../app/screen-types';
 import { classifyRefusal, defaultPoller, refusalCopy, useMarkets, useTicker, type MarketRow, num } from '../../../../data';
 import { TradingHoldReason } from '../../../account';
@@ -31,7 +31,7 @@ import {
   TradeTabs,
   type SheetLine as Line,
 } from '../sheet-parts';
-import { TradePageHead } from '../sheet-page';
+import { DeskPage, TradePageHead } from '../sheet-page';
 import { canAccept, holdProgress, spreadPercent, validUntilClock } from './breakdown';
 import { acceptQuote, holdMs, newClientConvertId, refOf, useQuote, type AcceptRef, type Fill, type Quote } from './convert-flow';
 import { defaultPair, edgeFor, edges, fromAssets, planConvert, spendCap, toAssets, type Edge } from './convert-model';
@@ -156,6 +156,7 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
       : null;
   const shown = routeAsked ?? (chosen && edgeFor(all, chosen.from, chosen.to) ? chosen : pair);
   const venue = useVenueMode();
+  const desktop = useAppProduct() === 'desktop';
 
   if (venue.mode !== 'off')
     return (
@@ -200,50 +201,58 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
 
   const pairText = shown ? t('{from} to {to}', { from: shown.from, to: shown.to }) : '';
 
-  const page = ({ form, side }: { form: React.ReactNode; side: React.ReactNode }) => (
-    <div data-testid="if-convert">
-      <AppScope>
-        <TradePageHead
-          testId="cvt-hero"
-          title={t('Convert')}
-          words={
-            <>
-              {pairText ? (
-                <>
-                  <span data-testid="headline-pair">{pairText}</span> ·{' '}
-                </>
-              ) : (
-                <span data-testid="headline-pair" />
-              )}
-              {t('Convert tagline')}
-            </>
-          }
-          crumbs={
-            <nav className="app-tradepage__crumbs" aria-label={t('Convert')}>
-              <a className="app-link" href="/trade">
-                {bt('Trade')}
-              </a>
-              <span aria-hidden="true">›</span>
-              <span aria-current="page">{t('Convert')}</span>
-            </nav>
-          }
-          action={
-            <a className="app-link" href={ACTIVITY_HREF}>
-              {t('Conversion history')}
-            </a>
-          }
-        />
-        <div className="app-tradepage">
-          <div className="app-tradepage__side">{form}</div>
-          <div className="app-tradepage__side">
+  const words = (
+    <>
+      {pairText ? (
+        <>
+          <span data-testid="headline-pair">{pairText}</span> ·{' '}
+        </>
+      ) : (
+        <span data-testid="headline-pair" />
+      )}
+      {t('Convert tagline')}
+    </>
+  );
+  const crumbs = (
+    <nav className="app-tradepage__crumbs" aria-label={t('Convert')}>
+      <a className="app-link" href="/trade">
+        {bt('Trade')}
+      </a>
+      <span aria-hidden="true">›</span>
+      <span aria-current="page">{t('Convert')}</span>
+    </nav>
+  );
+  const history = (
+    <a className="app-link" href={ACTIVITY_HREF}>
+      {t('Conversion history')}
+    </a>
+  );
+  const page = ({ form, side }: { form: React.ReactNode; side: React.ReactNode }) =>
+    desktop ? (
+      <div data-testid="if-convert">
+        <AppScope>
+          <DeskPage testId="cvt-hero" title={t('Convert')} words={words} crumbs={crumbs} action={history} label={t('Convert')} formLabel={t('Convert')} form={form}>
             {side}
             <OtcConvert />
             <ConvertFaq />
+          </DeskPage>
+        </AppScope>
+      </div>
+    ) : (
+      <div data-testid="if-convert">
+        <AppScope>
+          <TradePageHead testId="cvt-hero" title={t('Convert')} words={words} crumbs={crumbs} action={history} />
+          <div className="app-tradepage">
+            <div className="app-tradepage__side">{form}</div>
+            <div className="app-tradepage__side">
+              {side}
+              <OtcConvert />
+              <ConvertFaq />
+            </div>
           </div>
-        </div>
-      </AppScope>
-    </div>
-  );
+        </AppScope>
+      </div>
+    );
 
   return page({
     form: card,
