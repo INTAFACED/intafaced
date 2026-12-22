@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type JSX } from 'react';
+import { createElement, useSyncExternalStore, type JSX } from 'react';
 import { createTranslator, type ParamValue } from '@intafaced/i18n/t';
 import { isPluralMessage, type Catalog, type PartialCatalog, type PluralMessage } from '@intafaced/i18n/catalog';
 import { currentPreferences, usePreferences } from './preferences';
@@ -125,10 +125,10 @@ export function defineCopy<const T extends Record<string, CopyMessage>>(
     const { language } = usePreferences();
     useCopyLanguage(language);
     const current = forLocale(language);
-    return (
-      <span lang={current.languageFor(props.k)} dir={current.directionFor(props.k)} data-i18n={namespace + '.' + props.k}>
-        {current.t(props.k, ...((props.params ? [props.params] : []) as Args<T[K]>))}
-      </span>
+    return createElement(
+      'span',
+      { lang: current.languageFor(props.k), dir: current.directionFor(props.k), 'data-i18n': namespace + '.' + props.k },
+      current.t(props.k, ...((props.params ? [props.params] : []) as Args<T[K]>)),
     );
   }
   function useCopy() {

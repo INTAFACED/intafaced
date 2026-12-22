@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BOOT_SCRIPT, homeBoot } from './boot';
+import { chosenFront, dropFrontFromAddress, FRONT_KEY } from './front';
 import { savePreferences } from '../shared/preferences';
 import { keepProductOnRoot } from '../shared/product';
 
@@ -152,6 +153,49 @@ describe('the boot script', () => {
       expect(html.hasAttribute('data-look'), path).toBe(false);
       expect(html.hasAttribute('data-direction'), path).toBe(false);
     }
+  });
+});
+
+describe('the two fronts', () => {
+  const open = (path: string, kept: string | null) => {
+    history.replaceState(null, '', path);
+    localStorage.clear();
+    if (kept) localStorage.setItem(FRONT_KEY, kept);
+    html.setAttribute('data-look', 'lit');
+    html.removeAttribute('data-boot');
+    document.body.innerHTML = '<div id="boot-frame"></div><div id="root"></div>';
+    new Function(BOOT_SCRIPT)();
+    const seen = { look: html.hasAttribute('data-look'), frame: document.getElementById('boot-frame') !== null };
+    html.removeAttribute('data-look');
+    return seen;
+  };
+
+  // Catches: the head script and the app choosing differently, so that one front starts in the other's styles or Home's
+  // old picture stays over the new front. The head script is a string, so no type ties the two together.
+  it.each([
+    ['/home', null, 'old'],
+    ['/home?front=next', null, 'next'],
+    ['/home?front=old', null, 'old'],
+    ['/home', 'next', 'next'],
+    ['/home?front=old', 'next', 'old'],
+    ['/home?front=next&x=1', 'next', 'next'],
+    ['/home?front=else', 'next', 'old'],
+    ['/home', 'else', 'old'],
+  ] as const)('%s with %s kept opens the %s front, in the head script and in the app', (path, kept, front) => {
+    expect(open(path, kept)).toEqual({ look: front === 'old', frame: front === 'old' });
+    expect(chosenFront()).toBe(front);
+  });
+
+  it('keeps the choice in this browser, and takes only the switch out of the address', () => {
+    open('/trade/futures?front=next&symbol=BTC#book', null);
+    chosenFront();
+    dropFrontFromAddress();
+    expect(location.pathname + location.search + location.hash).toBe('/trade/futures?symbol=BTC#book');
+    expect(chosenFront()).toBe('next');
+    open('/home?front=old', 'next');
+    chosenFront();
+    dropFrontFromAddress();
+    expect(chosenFront()).toBe('old');
   });
 });
 
