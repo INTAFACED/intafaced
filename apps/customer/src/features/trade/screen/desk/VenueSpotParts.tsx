@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode, RefObject } from 'react';
+import { useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
@@ -18,6 +18,7 @@ import { venueOrdersCopy } from '../../orders/venue-orders-copy';
 import { FrameHost, type ChartLayers, type DeskFrame, type DeskKeys, type DeskParts, type SpotChart } from '../futures/VenueFuturesDesk';
 import { RecentOrders } from '../futures/VenueBlotter';
 import { limitTimeInForce, useDeskView } from '../futures/desk-view';
+import { CancelAsked, type CancelAsk } from './CancelAsked';
 import { VenueCancelMany, VenueEditOrder } from './VenueOrderChanges';
 import { VenueDeadMan } from './VenueDeadMan';
 import { SpotStrip } from './SpotStrip';
@@ -162,9 +163,13 @@ interface SpotTicketKeys {
   worstOf: (side: VenueSide) => string | null;
   fill: (side: VenueSide, fill: TicketFill) => boolean;
   focus: () => void;
+  sayMissing: () => void;
 }
 
-function spotKeys({ openTicket, on, offeredTypes, bestBid, bestAsk, worstOf, fill: fillTicket, focus }: SpotTicketKeys): {
+function spotKeys(
+  { openTicket, on, offeredTypes, bestBid, bestAsk, worstOf, fill: fillTicket, focus, sayMissing }: SpotTicketKeys,
+  cancelOrders: ((only?: string) => void) | null,
+): {
   keys: DeskKeys;
   toTicket: (side: VenueSide, fill?: TicketFill) => boolean;
 } {
@@ -188,7 +193,12 @@ function spotKeys({ openTicket, on, offeredTypes, bestBid, bestAsk, worstOf, fil
     holdFlatten: () => undefined,
     letGoFlatten: () => undefined,
     closePosition: () => undefined,
-    cancelOrders: () => undefined,
+    cancelOrders:
+      cancelOrders ??
+      (() => {
+        needTicket();
+        sayMissing();
+      }),
   };
   return { keys, toTicket };
 }
@@ -228,7 +238,8 @@ export function SpotDeskFrame({
 }) {
   const { t } = spotVenueCopy.useCopy();
   const { status, market, markets, owner } = orders;
-  const { keys, toTicket } = spotKeys(ticketKeys);
+  const [cancelling, setCancelling] = useState<CancelAsk | null>(null);
+  const { keys, toTicket } = spotKeys(ticketKeys, owner ? (only = market.symbol) => setCancelling({ kind: 'cancel', symbol: only }) : null);
   const spotMarkets = useSpotMarketsAsShown(markets, shownMarket);
   const ticker = <VenueDeskTicker market={market} timeZone={timeZone} />;
   const elsewhere = (shown: VenueMarket): ChartLayers['toTicket'] => {
@@ -304,6 +315,18 @@ export function SpotDeskFrame({
     <div className="xd" data-testid="if-desk" data-market={market.symbol} data-venue="on">
       <FrameHost frame={frame} parts={parts} />
       {dialogs}
+      {cancelling && owner ? (
+        <CancelAsked
+          status={status}
+          market={market}
+          markets={markets}
+          owner={owner}
+          run={orders.run}
+          account={orders.account}
+          asked={cancelling}
+          onClose={() => setCancelling(null)}
+        />
+      ) : null}
     </div>
   );
 }

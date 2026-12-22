@@ -483,6 +483,7 @@ export function VenueSpotDesk({
         worstOf,
         fill: fillTicket,
         focus: () => (ticketNow.conditional ? document.getElementById(CONDITIONAL_SIZE_ID)?.focus() : handles[ticketSide].current?.focus()),
+        sayMissing: () => handles[ticketSide].current?.sayMissing(),
       }}
       feeLine={feeLine}
       timeZone={timeZone}

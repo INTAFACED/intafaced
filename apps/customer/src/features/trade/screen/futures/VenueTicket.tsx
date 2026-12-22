@@ -148,6 +148,7 @@ export interface TicketHandle {
   fill(side: 'buy' | 'sell', fill: TicketFill): void;
   key(side: 'buy' | 'sell', type: 'market' | 'limit'): void;
   focusSize(): void;
+  sayMissing?(): void;
 }
 
 type TicketPart = 'size' | 'price' | ExitKind;

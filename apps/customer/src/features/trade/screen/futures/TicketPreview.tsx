@@ -1,4 +1,4 @@
-import { useId, useImperativeHandle, useState, type Ref } from 'react';
+import { useId, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Button, Field, Segmented } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { useAppProduct } from '@intafaced/ui/product';
@@ -10,7 +10,7 @@ import { feeRows } from './ticket-fee-rows';
 import { bpsToPercent } from './venue-risk-logic';
 import { futuresVenueCopy } from './venue-copy';
 import { ticketPreviewCopy } from './ticket-preview-copy';
-import { AccessStep } from './AccessStep';
+import { AccessStep, focusMissingStep, useMissingStep } from './AccessStep';
 import { WalletStep } from './NextStep';
 import { BEFORE_WALLET, draftPlace } from './access-draft';
 import { blankDraft, useTicketDraft } from './ticket-draft';
@@ -50,6 +50,8 @@ export function TicketPreview({
   const limit = draft.type === 'market' ? null : draft.priceTyped ? draft.price : (bookPrice(side) ?? '');
   const [notTaken, setNotTaken] = useState<string | null>(null);
   const sizeId = useId();
+  const missing = useMissingStep();
+  const panel = useRef<HTMLElement | null>(null);
   useImperativeHandle(handle, () => ({
     fill(on, { size: given, price: at }) {
       setSide(on);
@@ -75,6 +77,10 @@ export function TicketPreview({
     },
     focusSize() {
       document.getElementById(sizeId)?.focus();
+    },
+    sayMissing() {
+      setNotTaken(missing);
+      focusMissingStep(panel.current);
     },
   }));
   const max = market.maxLeverageBps === null ? null : market.maxLeverageBps / 10_000;
@@ -217,7 +223,7 @@ export function TicketPreview({
     </>
   );
   return (
-    <section className="lt-panel" aria-label={t('Ticket')} data-testid="venue-ticket-preview">
+    <section className="lt-panel" aria-label={t('Ticket')} data-testid="venue-ticket-preview" ref={panel}>
       <h2 className={desktop ? 'lit-sr' : 'lt-panel-title'}>{t('Ticket')}</h2>
       {desktop ? <div className="pdt-fields">{fields}</div> : fields}
       {desktop ? (

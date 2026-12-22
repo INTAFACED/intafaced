@@ -12,6 +12,7 @@ import {
 import { useContext } from 'react';
 import { currentPreferences } from '../../../../shared/preferences';
 import { typing } from '../../../../shared/typing';
+import type { VenueMarket } from '../../venue-api';
 import { DeskSettingsContext, keptSettings, type DeskSettingsValue } from './desk-settings';
 
 export { boundKey, type DeskKey, type DeskKeyAction, type DeskKeys };
@@ -122,6 +123,20 @@ export const KEY_ACTION_WORDS = {
   nextLayout: 'Key next layout',
   newLayout: 'Key new layout',
 } as const satisfies Record<DeskKeyAction, string>;
+
+type MarketKeyAction = 'flatten' | 'closePosition' | 'cancelOrders';
+const ON_A_POSITION: readonly MarketKeyAction[] = ['flatten', 'closePosition', 'cancelOrders'];
+const ON_ORDERS_ONLY: readonly MarketKeyAction[] = ['cancelOrders'];
+
+export interface KeyMarket {
+  readonly symbol: string;
+  readonly acts: readonly MarketKeyAction[];
+}
+
+export const keyMarketOf = (desk: VenueMarket['kind'], { symbol, kind }: Pick<VenueMarket, 'symbol' | 'kind'>): KeyMarket => ({
+  symbol,
+  acts: kind !== desk ? [] : kind === 'perpetual' ? ON_A_POSITION : ON_ORDERS_ONLY,
+});
 
 export const isDeskKeyAction = (name: string | undefined): name is DeskKeyAction =>
   name !== undefined && (DESK_KEY_ACTIONS as readonly string[]).includes(name);

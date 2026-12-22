@@ -151,6 +151,7 @@ export function Contracts({
   const { side, setSide, ticketRef, openTicket, takeTicket, flattenHold, keys, toTicketOn, toTicketField, waitsWhy } = useTicketKeys(
     market,
     choose,
+    owner,
     ordersWait,
   );
   const placeAgain = (order: VenueOrder, fill: TicketFill) => {

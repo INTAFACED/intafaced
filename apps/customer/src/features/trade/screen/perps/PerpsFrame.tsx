@@ -39,7 +39,7 @@ import { measurePanels, settlePanels } from './desk-settle';
 import { askedToOpen } from './popover';
 import { PLACE_PANEL, chartIntervalOf, layoutHref, layoutOf, useDeskPlace } from './places';
 import { useSearchKey, useTradingKeys } from './trading-keys';
-import { useBoundKeys } from './desk-keys';
+import { keyMarketOf, useBoundKeys } from './desk-keys';
 import { watchRowsForTheNextMarket } from './market-expected';
 import { holdsOrders, leavingOrders, ordersPlaceOf, showingOrders } from './orders-place';
 import { withWhosTradingLayout } from './whos-trading-place';
@@ -506,7 +506,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
                 />
               }
               layer={layer}
-              keyMarket={keyMarket.symbol}
+              keyMarket={keyMarketOf(parts.kind, keyMarket)}
             />
             {!wide && tree ? (
               <div className="pd-phone-tabs" data-lit-segmented="tabs">
