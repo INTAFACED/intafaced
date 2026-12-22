@@ -32,6 +32,8 @@ export function useDeskSession(owner: string | null, status: VenueUp) {
   const on = tradesSignedBy === 'session_key' && owner !== null && userId !== null;
   const sessions = useMemo(() => createTradingSessionApi(api), [api]);
   const [held, setHeld] = useState<HeldKey | null>(() => (userId ? heldKey(userId) : null));
+  const inFlight = useRef(false);
+  const [busy, setBusy] = useState<'start' | 'end' | null>(null);
   const read = usePolled(
     async (signal) => {
       if (!on || !owner) return null;
@@ -62,6 +64,9 @@ export function useDeskSession(owner: string | null, status: VenueUp) {
     signing,
     sessions,
     userId,
+    inFlight,
+    busy,
+    setBusy,
   };
 }
 export type DeskSession = ReturnType<typeof useDeskSession>;
@@ -98,9 +103,8 @@ export function DeskSessionScope({
 
 export const useDeskSessionHere = () => useContext(DeskSessionContext);
 
-export function DeskSessionLine({ whyFolded = false, runningOnly = false }: { whyFolded?: boolean; runningOnly?: boolean }) {
+export function DeskSessionLine({ whyFolded = false }: { whyFolded?: boolean }) {
   const desk = useContext(DeskSessionContext);
-  if (runningOnly && desk?.session.signing.live === null) return null;
   return desk?.owner ? <VenueSessionPanel session={desk.session} owner={desk.owner} status={desk.status} whyFolded={whyFolded} /> : null;
 }
 
@@ -189,8 +193,7 @@ export function useSessionStart(session: DeskSession, owner: string, onStart?: (
   const venue = useVenueApi();
   const [said, setSaid] = useState<{ tone: 'status' | 'alert'; text: string } | null>(null);
   const [unconnected, setUnconnected] = useState(false);
-  const [busy, setBusy] = useState<'start' | 'end' | null>(null);
-  const inFlight = useRef(false);
+  const { inFlight, busy, setBusy } = session;
 
   async function once(kind: 'start' | 'end', work: () => Promise<void>) {
     if (inFlight.current) return;
@@ -299,6 +302,7 @@ export function VenueSessionPanel({
       {line ? (
         <p role="status" data-testid="venue-session-line" data-session={line.line}>
           {lineText()}
+          {line.line === 'live' && (standing || whyFolded) ? ` ${t('Session keeps')}` : null}
         </p>
       ) : startOnly ? (
         <p role="status" data-testid="venue-session-line" data-session="unread">
