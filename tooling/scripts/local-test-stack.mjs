@@ -2483,11 +2483,15 @@ async function cmdBuild(flags) {
   const running = Object.entries(readProcs())
     .filter(([, rec]) => ownedAlive(rec))
     .map(([name]) => name);
-  if (running.length) fail(`the stack is running (${running.join(', ')}): use \`start\`, which builds and restarts what moved`, 2);
+  if (running.length && !flags.includes('--beside'))
+    fail(`the stack is running (${running.join(', ')}): use \`start\`, which builds and restarts what moved, or build --beside it`, 2);
   for (const d of [P.logs, path.join(STATE, 'tmp')]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   adoptEnvCustomerDist();
-  ensureBuilt(flags.includes('--rebuild'), { admin: !flags.includes('--no-admin') });
-  if (!profileOff('invitation')) ensureInvitationBuilt(flags.includes('--rebuild'));
+  const rebuild = flags.includes('--rebuild');
+  if (!flags.includes('--no-admin') && !profileOff('admin')) ensureAdminBuilt(rebuild);
+  if (!profileOff('invitation')) ensureInvitationBuilt(rebuild);
+  // The Customer app goes last: beside a running stack, its pages find their files until just before the restart.
+  ensureBuilt(rebuild, { admin: false });
   say(`  build: stamp ${P.buildStamp}`);
 }
 

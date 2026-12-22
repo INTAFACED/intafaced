@@ -16,6 +16,7 @@ import {
   betaPaths,
   ensureAnvil,
   provenHead,
+  quietNow,
   readied,
   round,
   statusLine,
@@ -61,6 +62,8 @@ function fakes(
     paidCeiling = CEILING,
     checkoutFails = null,
     installFails = null,
+    buildFails = null,
+    newer = false,
     pricesMissing = false,
   } = {},
 ) {
@@ -76,6 +79,7 @@ function fakes(
     paidCeiling,
     proven: () => proven,
     gate,
+    newer: () => newer,
     git: (_cwd, ...args) => {
       if (args[0] === 'rev-parse') return { status: 0, stdout: `${args[1] === 'HEAD' ? head : target}\n`, stderr: '' };
       if (args[0] === 'checkout') {
@@ -87,8 +91,9 @@ function fakes(
       return { status: 0, stdout: '', stderr: '' };
     },
     run: async (_p, cmd, args) => {
-      look(cmd === 'pnpm' ? 'install' : args.includes('launch') ? 'launch' : 'stop');
-      if (cmd === 'pnpm' && current === installFails) return 1;
+      const step = cmd === 'pnpm' ? 'install' : (['launch', 'build'].find((name) => args.includes(name)) ?? 'stop');
+      look(step);
+      if (current === { install: installFails, build: buildFails }[step]) return 1;
       return args.includes('launch') ? launch : 0;
     },
     anvil: () => ({ line: 'anvil: fake', fresh: chainNew }),
@@ -161,23 +166,80 @@ test('a database served custody on is kept aside once, so svc-ledger starts cust
   assert.equal(fs.readdirSync(paths.state).filter((n) => n.startsWith('data-custody-')).length, 1);
 });
 
-test('an update round: status reads updating, and the front shows its updating page, from before the checkout moves until the new stack is readied', async () => {
+// Catches: testers locked out while the next version is built (project-state#5207: about three hours on 22 December).
+test('an update round: the old version serves until the new one is built, and the front shows its updating page only from the launch until the new stack is readied', async () => {
   const paths = home();
   fs.writeFileSync(
     paths.status,
     JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z', upSince: '2026-11-23T04:00:00Z' }),
   );
-  const { io, seen } = fakes(paths, { readyAfter: 3 });
+  const { io, seen } = fakes(paths, { readyAfter: 4 });
   const end = await round(paths, io);
   assert.deepEqual(
-    seen.map((s) => s.step),
-    ['checkout', 'install', 'launch', 'check', 'readied', 'readied', 'readied', 'readied', 'readied'],
+    seen.map((s) => `${s.step}: ${s.shown}`),
+    ['checkout: app', 'install: app', 'build: app', 'launch: updating', 'check: updating', ...Array(5).fill('readied: updating')],
   );
-  for (const s of seen) assert.deepEqual([s.state, s.shown], ['updating', 'updating'], s.step);
   assert.equal(end.state, 'up');
   assert.equal(end.sha, NEW);
   assert.equal(end.upSince, '2026-11-23T09:00:40.000Z', 'up since the new stack was readied, not since before the update');
   assert.equal(holdOf(readStatus(paths)), null, 'the app is shown once it is up');
+});
+
+test('a round that finds the old version not answering, or its TEST chain replaced, closes the beta before it builds', async () => {
+  for (const kind of [{ warmBefore: false }, { chainNew: true }]) {
+    const paths = home();
+    fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+    const { io, seen } = fakes(paths, kind);
+    assert.equal((await round(paths, io)).state, 'up');
+    for (const s of seen) assert.equal(s.shown, 'updating', `${s.step} ${JSON.stringify(kind)}`);
+  }
+});
+
+test('a version that does not build is never launched: the beta serves the old one until it goes back to it', async () => {
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  const { io, seen } = fakes(paths, { buildFails: NEW });
+  const end = await round(paths, io);
+  assert.deepEqual(steps(seen).slice(0, 4), ['checkout', 'install', 'build', 'stop'], 'not launched');
+  for (const s of seen.slice(0, 3)) assert.equal(s.shown, 'app', s.step);
+  assert.deepEqual([end.state, end.sha, end.refused.sha], ['up', OLD, NEW]);
+  assert.match(end.refused.reason, /the build exited 1/);
+});
+
+test('a version that changes beta-host.mjs is built and launched by the new copy, and the old version serves across the handover', async () => {
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  assert.equal((await round(paths, fakes(paths, { newer: true }).io)).handover, true);
+  assert.deepEqual([readStatus(paths).state, readStatus(paths).sha], ['up', OLD]);
+  const { io, seen } = fakes(paths, { head: NEW });
+  const end = await round(paths, io);
+  assert.deepEqual(
+    seen.slice(0, 2).map((s) => `${s.step}: ${s.shown}`),
+    ['build: app', 'launch: updating'],
+  );
+  assert.deepEqual([end.state, end.sha], ['up', NEW]);
+});
+
+// Catches: a fix that waits for the night because one tester is using the app, and a tester closed out mid-use by every merge.
+test('while a tester uses the app a new version waits for a quiet five minutes, and never longer than an hour after the last move', async () => {
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T08:30:00Z' }));
+  invite(paths, '2026-11-23T08:58:00Z');
+  const { io, seen } = fakes(paths);
+  const end = await round(paths, io);
+  assert.ok(!steps(seen).includes('checkout'), 'the checkout does not move');
+  assert.deepEqual([end.sha, end.waits], [OLD, NEW]);
+  assert.match(end.why, /1 invited tester is using the app: main waits for a quiet moment/);
+  const at = (time) => quietNow(paths, Date.parse(`2026-11-23T${time}Z`));
+  assert.equal(at('09:02:00'), false, 'still in use');
+  assert.equal(at('09:04:00'), true, 'quiet for over five minutes');
+  invite(paths, '2026-11-23T09:28:00Z');
+  assert.equal(at('09:29:00'), false);
+  assert.equal(at('09:30:00'), true, 'an hour after the last move');
+  invite(paths, '2026-11-23T08:50:00Z');
+  const moved = await round(paths, fakes(paths).io);
+  assert.deepEqual([moved.sha, moved.waits], [NEW, undefined]);
+  assert.equal(at('10:00:00'), false, 'nothing waits any more');
 });
 
 test('a stack that never readies is down after the wait, never up, and the front keeps it closed', async () => {
@@ -407,12 +469,12 @@ test('a moved commit that fails its check goes back to the last good commit, whi
   const bad = { ok: false, lines: ['FAIL svc-x names https://api.real.xyz'] };
   const { io, seen } = fakes(paths, { checkFor: (sha) => (sha === NEW ? bad : PASS) });
   const end = await round(paths, io);
-  assert.deepEqual(steps(seen).slice(0, 4), ['checkout', 'install', 'launch', 'check'], 'the new commit is tried first');
-  assert.ok(steps(seen).slice(4).includes('stop'), 'the failed stack is stopped');
+  assert.deepEqual(steps(seen).slice(0, 5), ['checkout', 'install', 'build', 'launch', 'check'], 'the new commit is tried first');
+  assert.ok(steps(seen).slice(5).includes('stop'), 'the failed stack is stopped');
   const back = steps(seen).slice(steps(seen).lastIndexOf('checkout'));
   assert.deepEqual(back.slice(0, 4), ['checkout', 'install', 'launch', 'check'], 'then the last good one is started');
   assert.equal(back.at(-1), 'readied');
-  for (const s of seen) assert.equal(s.shown, 'updating', `${s.step}: testers see the updating page, never the failed build`);
+  for (const s of seen.slice(3)) assert.equal(s.shown, 'updating', `${s.step}: testers see the updating page, never the failed build`);
   assert.equal(end.state, 'up');
   assert.equal(end.sha, OLD);
   assert.equal(end.refused.sha, NEW);
