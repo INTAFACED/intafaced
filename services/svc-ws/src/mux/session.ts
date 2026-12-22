@@ -17,7 +17,7 @@ import {
 } from './protocol.js';
 import { publishedPositiveMs } from './idle.js';
 import type { MarketResolver } from './resolver.js';
-import type { PriceHub } from './price-hub.js';
+import type { MarkHub } from './mark-hub.js';
 import type { TickerHub } from './ticker-hub.js';
 import {
   FRESHNESS_LIMIT_KEY,
@@ -40,7 +40,7 @@ export interface MuxSessionDeps {
   readonly trades: TradeHub;
   readonly tickers: TickerHub;
   readonly candles: CandleHub;
-  readonly prices: PriceHub;
+  readonly marks: MarkHub;
   readonly resolver: MarketResolver;
   readonly maxSubscriptions: number | undefined;
   readonly maxOpsPerSecond: number | undefined;
@@ -320,8 +320,8 @@ export class MuxSession {
         return this.#deps.candles.attach(marketId as string, spec.interval, sink, this.#clock());
       case 'ticker':
         return this.#deps.tickers.attach(marketId, sink, this.#clock());
-      case 'prices':
-        return this.#deps.prices.attach(sink);
+      case 'marks':
+        return this.#deps.marks.attach(sink);
       case 'futures.mark':
         return null;
     }
@@ -356,8 +356,8 @@ export class MuxSession {
         return outcomeResult(i, spec, marketId, this.#deps.candles.resync(entry.sink, this.#clock()));
       case 'ticker':
         return outcomeResult(i, spec, marketId, this.#deps.tickers.resync(entry.sink, this.#clock()));
-      case 'prices':
-        return outcomeResult(i, spec, marketId, this.#deps.prices.resync(entry.sink));
+      case 'marks':
+        return outcomeResult(i, spec, marketId, this.#deps.marks.resync(entry.sink));
       case 'trades':
         return fail(i, spec, marketId, 'unsupported', 'trades are a tape of independent prints; there is nothing to resync');
       case 'futures.mark':

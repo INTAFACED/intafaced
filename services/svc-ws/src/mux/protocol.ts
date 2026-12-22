@@ -28,8 +28,8 @@ const MUX_MAX_ID_LENGTH = 64;
 
 const MUX_MARKET = /^[A-Za-z0-9._:/-]{1,64}$/;
 
-export type MuxChannelName = 'book' | 'trades' | 'ticker' | 'candles' | 'prices';
-export const MUX_CHANNELS: readonly MuxChannelName[] = ['book', 'trades', 'ticker', 'candles', 'prices'];
+export type MuxChannelName = 'book' | 'trades' | 'ticker' | 'candles' | 'marks';
+export const MUX_CHANNELS: readonly MuxChannelName[] = ['book', 'trades', 'ticker', 'candles', 'marks'];
 
 export const FUTURES_MARK_PREFIX = 'futures.mark.';
 
@@ -54,7 +54,7 @@ export type ChannelSpec =
   | { readonly ch: 'trades'; readonly market: string }
   | { readonly ch: 'candles'; readonly market: string; readonly interval: MuxInterval }
   | { readonly ch: 'ticker'; readonly market?: string }
-  | { readonly ch: 'prices'; readonly market?: undefined }
+  | { readonly ch: 'marks'; readonly market?: undefined }
   | { readonly ch: 'futures.mark'; readonly symbol: string };
 
 export type ParsedOp =
@@ -128,8 +128,8 @@ export function parseChannel(raw: unknown): ParsedChannel {
   }
 
   switch (ch as MuxChannelName) {
-    case 'prices':
-      return { ok: true, spec: { ch: 'prices' } };
+    case 'marks':
+      return { ok: true, spec: { ch: 'marks' } };
     case 'ticker':
       return { ok: true, spec: market === undefined ? { ch: 'ticker' } : { ch: 'ticker', market } };
     case 'book':
@@ -165,8 +165,8 @@ export function subscriptionKey(spec: ChannelSpec, marketId: string | null): str
       return `candles|${marketId}|${spec.interval}`;
     case 'ticker':
       return `ticker|${marketId ?? '*'}`;
-    case 'prices':
-      return 'prices';
+    case 'marks':
+      return 'marks';
     case 'futures.mark':
       return `futures.mark|${spec.symbol}`;
   }

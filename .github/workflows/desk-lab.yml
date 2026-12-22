@@ -108,7 +108,7 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/venue-hyperliquid && pnpm exec vitest run src/prices-stream.test.ts src/market-stream.test.ts src/trades-stream.test.ts src/venue-layout.test.ts > ../../lab/unit-0.log 2>&1"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/venue-hyperliquid && pnpm exec vitest run src/marks-stream.test.ts src/market-stream.test.ts src/trades-stream.test.ts src/venue-layout.test.ts > ../../lab/unit-0.log 2>&1"
     },
     {
      "if": "always()",
@@ -161,7 +161,7 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd services/svc-ws && pnpm exec vitest run src/mux/venue-prices.test.ts src/mux/protocol.test.ts src/mux/session.test.ts src/mux/gateway.test.ts src/mux/poller.test.ts > ../../lab/unit-1.log 2>&1"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd services/svc-ws && pnpm exec vitest run src/mux/venue-marks.test.ts src/mux/protocol.test.ts src/mux/session.test.ts src/mux/gateway.test.ts src/mux/poller.test.ts > ../../lab/unit-1.log 2>&1"
     },
     {
      "if": "always()",
@@ -214,7 +214,7 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd services/svc-trade && pnpm exec vitest run src/venue/public-trades-stream.test.ts > ../../lab/unit-2.log 2>&1"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd services/svc-trade && pnpm exec vitest run src/venue/public-trades-stream.test.ts src/wire-replay.test.ts > ../../lab/unit-2.log 2>&1"
     },
     {
      "if": "always()",

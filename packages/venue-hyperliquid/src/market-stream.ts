@@ -33,13 +33,8 @@ export interface TradesStreamWatcher {
   readonly onRefusal: (detail: string) => void;
 }
 
-export interface CoinPrices {
-  readonly mark: string | null;
-  readonly mid: string | null;
-}
-
-export interface PricesStreamWatcher {
-  readonly onPrices: (prices: ReadonlyMap<string, CoinPrices>, whole: boolean) => void;
+export interface MarksStreamWatcher {
+  readonly onMarks: (marks: ReadonlyMap<string, string>, whole: boolean) => void;
   readonly onRefusal: (detail: string) => void;
 }
 
@@ -86,7 +81,7 @@ interface Subscription {
   fromAnswer: boolean;
   book: { text: string; atMs: number } | null;
   trades: Candle[] | null;
-  prices: Map<string, CoinPrices> | null;
+  marks: Map<string, string> | null;
   candles: Map<number, Candle>;
   coveredFromMs: number | null;
   ctxs: Part | null;
@@ -145,18 +140,13 @@ function listingOf(text: string, atMs: number): Part | null {
   return isObj(meta) && Array.isArray(meta.universe) ? { text: JSON.stringify(meta), count: meta.universe.length, atMs } : null;
 }
 
-const priceOr = (value: unknown, had: string | null): string | null =>
-  value === undefined ? had : typeof value === 'string' && /^\d+(\.\d+)?$/.test(value) ? value : null;
-
-function mergePrices(kept: Map<string, CoinPrices>, pushed: Record<string, unknown>): Map<string, CoinPrices> {
-  const changed = new Map<string, CoinPrices>();
+function mergeMarks(kept: Map<string, string>, pushed: Record<string, unknown>): Map<string, string> {
+  const changed = new Map<string, string>();
   for (const [coin, row] of Object.entries(pushed)) {
-    if (!isObj(row)) continue;
-    const had = kept.get(coin) ?? { mark: null, mid: null };
-    const next = { mark: priceOr(row.markPx, had.mark), mid: priceOr(row.midPx, had.mid) };
-    if (next.mark === had.mark && next.mid === had.mid) continue;
-    kept.set(coin, next);
-    changed.set(coin, next);
+    const mark = isObj(row) ? row.markPx : undefined;
+    if (typeof mark !== 'string' || !/^\d+(\.\d+)?$/.test(mark) || kept.get(coin) === mark) continue;
+    kept.set(coin, mark);
+    changed.set(coin, mark);
   }
   return changed;
 }
@@ -181,7 +171,7 @@ export class HyperliquidMarketStream {
   private readonly watchers = {
     l2Book: new Map<string, Set<BookStreamWatcher>>(),
     trades: new Map<string, Set<TradesStreamWatcher>>(),
-    fastAssetCtxs: new Map<string, Set<PricesStreamWatcher>>(),
+    fastAssetCtxs: new Map<string, Set<MarksStreamWatcher>>(),
   };
   private readonly droppedCoins = new Set<string>();
   private readonly waiting = new Map<string, Set<() => void>>();
@@ -313,14 +303,14 @@ export class HyperliquidMarketStream {
     });
   }
 
-  watchPrices(watcher: PricesStreamWatcher): () => void {
+  watchMarks(watcher: MarksStreamWatcher): () => void {
     if (this.inflate === null) {
-      watcher.onRefusal('venue market stream cannot read compressed prices here');
+      watcher.onRefusal('venue market stream cannot read compressed marks here');
       return () => {};
     }
     return this.watchCoin({ type: 'fastAssetCtxs', coin: EVERY_COIN, watcher, all: this.watchers.fastAssetCtxs }, (existing, now) => {
-      if (existing.liveSinceMs === null || !this.socketHealthy(now) || existing.prices === null) return;
-      watcher.onPrices(existing.prices, true);
+      if (existing.liveSinceMs === null || !this.socketHealthy(now) || existing.marks === null) return;
+      watcher.onMarks(existing.marks, true);
     });
   }
 
@@ -469,7 +459,7 @@ export class HyperliquidMarketStream {
       fromAnswer,
       book: null,
       trades: null,
-      prices: null,
+      marks: null,
       candles: new Map(),
       coveredFromMs: null,
       ctxs: null,
@@ -514,7 +504,7 @@ export class HyperliquidMarketStream {
             fromAnswer: false,
             book: null,
             trades: null,
-            prices: null,
+            marks: null,
             candles: new Map(),
             coveredFromMs: null,
             ctxs: null,
@@ -590,38 +580,37 @@ export class HyperliquidMarketStream {
       for (const watcher of Array.from(watchers)) watcher.onRefusal(reason);
     }
     for (const watchers of this.watchers.trades.values()) for (const watcher of Array.from(watchers)) watcher.onRefusal(reason);
-    this.refusePrices(reason);
+    this.refuseMarks(reason);
   }
 
-  private refusePrices(reason: string): void {
+  private refuseMarks(reason: string): void {
     for (const watcher of Array.from(this.watchers.fastAssetCtxs.get(EVERY_COIN) ?? [])) watcher.onRefusal(reason);
   }
 
-  private hearPrices(payload: unknown): void {
+  private hearMarks(payload: unknown): void {
     const sub = this.subs.get(`fastAssetCtxs:${EVERY_COIN}`);
     if (sub?.liveSinceMs == null || this.inflate === null) return;
     let pushed: unknown = null;
     try {
       pushed = JSON.parse(this.inflate(String(payload)));
     } catch (error) {
-      this.warn(`venue market stream: unreadable prices: ${messageOf(error)}`);
+      this.warn(`venue market stream: unreadable marks: ${messageOf(error)}`);
     }
     if (!isObj(pushed)) {
-      sub.prices = null;
+      sub.marks = null;
       sub.liveSinceMs = null;
-      this.refusePrices('venue prices could not be read');
+      this.refuseMarks('venue marks could not be read');
       this.send({ method: 'unsubscribe', subscription: sub.subscription });
       this.after(this.reconnectMs, () => {
         if (this.subs.get(sub.key) === sub && this.socket?.open) this.send({ method: 'subscribe', subscription: sub.subscription });
       });
       return;
     }
-    const whole = sub.prices === null;
-    sub.prices ??= new Map();
-    const changed = mergePrices(sub.prices, pushed);
-    if (!whole && changed.size === 0) return;
+    const whole = sub.marks === null;
+    sub.marks ??= new Map();
+    const changed = mergeMarks(sub.marks, pushed);
     for (const watcher of Array.from(this.watchers.fastAssetCtxs.get(EVERY_COIN) ?? []))
-      watcher.onPrices(whole ? sub.prices : changed, whole);
+      watcher.onMarks(whole ? sub.marks : changed, whole);
   }
 
   private drop(reason = 'venue market stream dropped', notify = true): void {
@@ -715,7 +704,7 @@ export class HyperliquidMarketStream {
         return;
       }
       case 'fastAssetCtxs':
-        return this.hearPrices(payload);
+        return this.hearMarks(payload);
       case 'assetCtxs': {
         if (!isObj(payload) || !Array.isArray(payload.ctxs)) return;
         const sub = this.subs.get(`assetCtxs:${typeof payload.dex === 'string' ? payload.dex : ''}`);

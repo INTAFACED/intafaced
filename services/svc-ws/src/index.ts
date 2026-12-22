@@ -46,8 +46,8 @@ import { CandleHub } from './mux/candle-hub.js';
 import { createMuxGateway, type MuxGateway } from './mux/gateway.js';
 import { MUX_IDLE_UNSET, resolveMuxIdleMs } from './mux/idle.js';
 import { MuxPoller } from './mux/poller.js';
-import { PriceHub } from './mux/price-hub.js';
-import { VenuePrices } from './mux/venue-prices.js';
+import { MarkHub } from './mux/mark-hub.js';
+import { VenueMarks } from './mux/venue-marks.js';
 import { HubMarketResolver } from './mux/resolver.js';
 import { HttpCandleSource, HttpMarketDirectory, HttpTickerSource } from './mux/sources.js';
 import { TickerHub } from './mux/ticker-hub.js';
@@ -213,13 +213,13 @@ const candleHub = new CandleHub(
   app.log,
 );
 
-const priceHub = new PriceHub({
+const markHub = new MarkHub({
   highWaterBytes: env.WS_HIGH_WATER_BYTES,
   maxLagTicks: env.WS_MAX_LAG_TICKS,
   maxConnections: env.WS_MUX_MAX_SEATS,
-  onWatched: (watched) => venuePrices.want(watched),
+  onWatched: (watched) => venueMarks.want(watched),
 });
-const venuePrices = new VenuePrices({ tradeUrl: env.TRADE_URL, log: app.log }, priceHub);
+const venueMarks = new VenueMarks({ tradeUrl: env.TRADE_URL, log: app.log }, markHub);
 
 const muxPoller = new MuxPoller(
   {
@@ -253,7 +253,7 @@ if (muxIdleMs === undefined) {
       trades: tradeHub,
       tickers: tickerHub,
       candles: candleHub,
-      prices: priceHub,
+      marks: markHub,
       resolver: new HubMarketResolver(hub, marketDirectory),
       maxSubscriptions: env.WS_MUX_MAX_SUBSCRIPTIONS,
       maxOpsPerSecond: env.WS_MUX_MAX_OPS_PER_SECOND,
@@ -571,7 +571,7 @@ registerSignalShutdown(
       poller.stop();
       muxPoller.stop();
       venueTrades.stop();
-      venuePrices.want(false);
+      venueMarks.want(false);
     },
     stopBus() {
       return busLifecycle.stop();
