@@ -149,27 +149,36 @@ export function RowMargin({ position, hidden, mode }: { position: VenuePosition;
   );
 }
 
-export function RowMoreKey({ symbol, open, press }: { symbol: string; open: boolean; press: () => void }) {
+export function RowMoreKey({ id, symbol, open, press }: { id: string; symbol: string; open: boolean; press: () => void }) {
   const { t } = positionCopy.useCopy();
   const Mark = open ? ChevronUp : ChevronDown;
   return (
-    <Button tone="bare" className="pd-row-more-key" aria-expanded={open} aria-label={t('More on row', { symbol })} onClick={press}>
+    <Button
+      tone="bare"
+      className="pd-row-more-key"
+      aria-expanded={open}
+      aria-controls={open ? id : undefined}
+      aria-label={t('More on row', { symbol })}
+      onClick={press}
+    >
       <Mark size={14} aria-hidden="true" />
     </Button>
   );
 }
 
 export function RowMore({
+  id,
   position,
   columns,
   children,
 }: {
+  id: string;
   position: VenuePosition;
   columns: readonly Column<VenuePosition>[];
   children?: React.ReactNode;
 }) {
   return (
-    <div className="pd-row-more" data-testid="venue-position-more">
+    <div id={id} className="pd-row-more" data-testid="venue-position-more">
       <dl>
         {columns.map((column) => (
           <div key={column.key} data-more={column.key} data-sign={column.cellMarks?.(position)['data-sign']}>

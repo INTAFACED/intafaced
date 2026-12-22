@@ -59,6 +59,11 @@ export interface DepthProps {
 
 export const Depth = (props: DepthProps) => <DepthOf key={props.market.symbol} {...props} />;
 
+const wentToDialog = (event: Event): boolean => {
+  const to = event instanceof FocusEvent ? event.relatedTarget : event.target;
+  return to instanceof Element && to.closest('dialog') !== null;
+};
+
 function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }: DepthProps) {
   const { t } = depthCopy.useCopy();
   const symbol = market.symbol;
@@ -604,7 +609,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
           {(said || aimed) && !listOpen ? (
             <span aria-hidden="true">{said ? (fitsLine(footWidth, room.rem, said.words) ? said.words : saidShort) : aimed}</span>
           ) : layers.owner && (mineCount > 0 || listOpen) ? (
-            <Popover open={listOpen} onOpenChange={setListOpen}>
+            <Popover open={listOpen} onOpenChange={(open, { event }) => (open || !wentToDialog(event)) && setListOpen(open)}>
               <PopoverTrigger render={<Button tone="bare" className="dp-orders" />} data-testid="perps-book-own-orders">
                 <span>
                   {outside === mineCount
