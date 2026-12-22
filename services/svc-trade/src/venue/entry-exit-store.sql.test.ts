@@ -67,6 +67,10 @@ describe('SqlEntryExitStore on Postgres (trade.user_venue_entry_exits)', () => {
     await store.setUnprotected(first.id, ZERO, at);
     await store.end(second.id, at, { status: 'set' });
 
+    expect((await store.untoldFailures()).map((r) => r.clientKey)).toEqual(['p-1']);
+    await store.markTold(first.id, at);
+    expect(await store.untoldFailures()).toEqual([]);
+
     expect(await store.waiting()).toEqual([]);
     expect(await store.listForOwner(scope, at)).toEqual([{ ...first, status: 'failed', unprotected: a('0.5'), failure: 'TEST refusal' }]);
     expect(await store.listForOwner(scope, new Date(at.getTime() + 1))).toEqual([]);

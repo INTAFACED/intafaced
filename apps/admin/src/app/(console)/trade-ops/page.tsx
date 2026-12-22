@@ -13,7 +13,6 @@ import { readMatchingHealth } from '@/lib/trade-ops/matching-edge';
 import { readReconcileStatus } from '@/lib/trade-ops/desk-reads';
 import { sweepLeftOpen, sweepLine } from '@/lib/trade-ops/order-read';
 import { venueLines } from '@/components/trade-ops/venue-metrics';
-import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
 
@@ -238,12 +237,6 @@ export default async function HealthPage() {
 
       <PageSection title="Rooms">
         <HealthRooms />
-        <p className="mt-2 text-sm">
-          <Link href="/more-ops/venue-economics" className="font-medium underline-offset-2 hover:underline">
-            Open venue unit economics
-          </Link>{' '}
-          <span className="text-xs text-fg-2">What the venue earns from the ledger’s fee postings against what it costs to run.</span>
-        </p>
       </PageSection>
     </DeskPage>
   );

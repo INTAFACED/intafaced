@@ -117,7 +117,7 @@ describe('new founder route inventory', () => {
     expect(moduleForPage(pathOf(s.route))).toBe('merchants');
   });
   it.each(SCREENS)('$id respects the disabled merchants module', async (s) => {
-    vi.stubEnv('ADMIN_MODULES', 'crm');
+    vi.stubEnv('ADMIN_MODULES', 'accounts');
     cookie();
     const seen = services(true);
     await expect(run(s.route)).rejects.toThrow();
