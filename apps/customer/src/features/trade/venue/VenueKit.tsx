@@ -35,7 +35,6 @@ import { entryKindOf } from './waiting-entry';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { useDeskView } from '../screen/futures/desk-view';
 import { onDesk, signedText } from '../screen/futures/signed';
-import { moneyUnit } from '../screen/futures/venue-history-logic';
 import { useRowPick } from '../screen/perps/panel-market';
 import { chooseSigner, signedKindOf, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
@@ -911,7 +910,7 @@ export function OrdersTable({
               key: 'locked',
               label: t('Locked'),
               align: 'end',
-              cell: (o) => `${amount(o.locked)} ${onDesk(moneyUnit(o.lockedAsset), o.lockedAsset)}`,
+              cell: (o) => `${amount(o.locked)} ${o.lockedAsset}`,
               cellMarks: () => ({ 'data-cell': 'locked' }),
             },
             {
