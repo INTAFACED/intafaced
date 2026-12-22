@@ -1,3 +1,5 @@
+import { ChartBook } from '../summit/ChartBook';
+import { useOnDesk } from '../summit/on-desk';
 import { useSummit } from '../summit/summit-context';
 import { Fragment, memo, useContext, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
@@ -27,12 +29,12 @@ import { PriceBell } from '../../../charts';
 import { LadderFlatten } from './LadderFlatten';
 import { AxisMarks } from './AxisMarks';
 import { OffRangeLines } from './OffRangeLines';
-import { TagRoom } from './TagRoom';
+import { ChartTags, type CandleClock } from './ChartTags';
+import { createTagRail, TagRailContext } from '../../../charts';
 import { PriceScaleEdge } from './PriceScaleEdge';
 import { useLatestLabel } from '../../../charts';
 import { useReadClock } from '../../../charts';
 import { useCrosshairSnap } from '../../../../shared/crosshair-snap';
-import { useAppProduct } from '@intafaced/ui/product';
 import { useLocation } from '../../../../app/location';
 import { unofferedChartInterval } from './places';
 import type { ChartOrderLine } from '../chart/PriceChart';
@@ -45,6 +47,7 @@ import {
   intervalMs,
   isChartInterval,
   MORE_INTERVALS,
+  nextOpen,
   type ChartInterval,
   type ListedInterval,
 } from '../../../../shared/chart-intervals';
@@ -82,7 +85,6 @@ import type { ChartOwn } from './desk-chart-record';
 import { useDeskChartSwitches } from './desk-chart-switches';
 import { OLDER_PAGE, useOlderCandles } from './older-candles';
 import { DeskChartAlerts } from './DeskChartAlerts';
-import { ChartRisk } from './chart-risk';
 import { DeskGoToDate } from './DeskGoToDate';
 import { DeskBarReplay, useDeskReplay } from './DeskBarReplay';
 import { BASIS_UNPUBLISHED, useDeskPriceSource } from './desk-price-source';
@@ -101,8 +103,8 @@ import './redesign/shell.css';
 import './redesign/chart-menus.css';
 import './chart.css';
 import './small-chart.css';
+import './chart-summit.css';
 import { clockTime, stamp } from '../../../../shared/time';
-import { useDraftStop } from '../../../../shared/draft-stop';
 
 const candleKeyOf = (symbol: string, interval: ListedInterval, limit: number) =>
   `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
@@ -236,7 +238,10 @@ export function PerpsChart({
   const [{ range, picked, volume = true }, saveView] = heldView ?? ownView;
   const [bookPicked, setBookOpen] = useState<boolean | null>(null);
   const [leftOut, watchSize] = useLeftOut();
-  const bookOpen = !leftOut.tools && (bookPicked ?? (bookStartsOpen && !leftOut.book));
+  const { tier } = leftOut;
+  const [bookOver, setBookOver] = useState(false);
+  if (bookOver && !leftOut.book) setBookOver(false);
+  const bookOpen = leftOut.book ? bookOver : (bookPicked ?? bookStartsOpen);
   const bookId = useId();
   const menuId = useId();
   const symbol = market.symbol;
@@ -380,15 +385,14 @@ export function PerpsChart({
   const optionLines = useSame(useOptionOrderLines(market.baseAsset, look.optionOrders));
   const optionHeld = useSame(useOptionPositionLines(market.baseAsset, look.openPositions && look.optionPositions));
   const held = layers.position;
-  const inSummit = useSummit();
-  const desktop = useAppProduct() === 'desktop';
-  const phoneSpot = desktop || inSummit ? undefined : spot;
+  const onDesk = useOnDesk();
+  const phoneSpot = onDesk ? undefined : spot;
   const exits = useMemo(
     () =>
-      !inSummit || !layers.exits
+      !onDesk || !layers.exits
         ? NO_LINES
         : layers.exits.map((line) => ({ ...line, dashed: true, title: t(line.kind === 'stop' ? 'Mark stop' : 'Mark target') })),
-    [inSummit, layers.exits, t],
+    [onDesk, layers.exits, t],
   );
   const ownLines = useMemo(
     () =>
@@ -402,22 +406,17 @@ export function PerpsChart({
           ],
     [hideBalances, exits, layers.lines, layers.orderLines, symbol, protections.data, held, look, ft],
   );
-  const draftStop = useDraftStop(symbol);
-  const shownLines = useMemo<readonly ChartOrderLine[]>(
-    () => (draftStop ? [...ownLines, { price: draftStop, side: 'sell', dashed: true, title: t('Draft stop') }] : ownLines),
-    [ownLines, draftStop, t],
-  );
-  const entryHandle = inSummit && !replaying && !!layers.orders && !!held && !leftOut.tags;
+  const entryHandle = onDesk && !replaying && !!layers.orders && !!held && !leftOut.tags;
   const chartLines = useMemo(
     () =>
-      [...shownLines, ...(hideBalances ? NO_LINES : [...optionLines, ...optionHeld])]
+      [...ownLines, ...(hideBalances ? NO_LINES : [...optionLines, ...optionHeld])]
         .map((line) => {
-          if (!leftOut.tags) return entryHandle && line.entry ? { ...line, axisOnly: true } : line;
+          if (onDesk || !leftOut.tags) return entryHandle && line.entry ? { ...line, axisOnly: true } : line;
           const side = t(line.side === 'buy' ? 'Side buy' : 'Side sell');
           return { ...line, title: line.entry?.side ?? (line.kind && line.kind !== 'entry' ? t(MARK_WORDS[line.kind]) : side) };
         })
         .concat(extremeLines),
-    [shownLines, hideBalances, optionLines, optionHeld, extremeLines, entryHandle, leftOut.tags, t],
+    [ownLines, hideBalances, optionLines, optionHeld, extremeLines, entryHandle, onDesk, leftOut.tags, t],
   );
   const tickerRead = useVenueTickers();
   const tickers = useMemo(() => venuePrices(tickerRead), [tickerRead]);
@@ -426,14 +425,22 @@ export function PerpsChart({
   else if (candles.failure) drawnBefore.current = false;
   const firstRead = chart === null && candles.failure === null;
   const latest = chart?.[chart.length - 1];
-  const priceStep = useChartPriceStep(market, latest?.c ?? null, spot !== undefined && inSummit);
+  const priceStep = useChartPriceStep(market, latest?.c ?? null, spot !== undefined && onDesk);
   const latestText = latest ? priceFormat(priceStep, language).formatter(chartValue(latest.c)) : '';
-  useLatestLabel(host, {
+  useLatestLabel(onDesk ? null : host, {
     price: latest?.c,
     text: look.mainName ? `${symbol} ${latestText}` : latestText,
     shown: look.mainMarkers && look.mainPriceLabel,
     behind,
   });
+  const [rail] = useState(createTagRail);
+  const clock = useMemo<CandleClock | null>(
+    () =>
+      replaying || latest === undefined
+        ? null
+        : { openMs: latest.t, stepMs: nextOpen(chartInterval, latest.t) - latest.t, offsetMs: clockOffsetMs },
+    [replaying, latest, chartInterval, clockOffsetMs],
+  );
   const ticker = useAtVenueMark(tickers.status === 'ready' ? tickers.data[symbol] : undefined);
   const setView = (next: ChartView) => {
     if (next.picked !== picked || next.range !== range) revealPhonePlot(host);
@@ -480,7 +487,7 @@ export function PerpsChart({
         pressMenu={pressMenu}
         bookId={bookId}
         bookOpen={bookOpen}
-        openBook={setBookOpen}
+        openBook={leftOut.book ? setBookOver : setBookOpen}
         basis={priceSource.basis}
         pickBasis={pickBasis}
         replaying={replaying}
@@ -531,7 +538,7 @@ export function PerpsChart({
               venueName={venueName}
               failure={candles.failure}
               reload={candles.reload}
-              offersRetry={inSummit}
+              offersRetry={onDesk}
             />
             {candles.failure ? null : <StatusBanner status={status} format={statusTime} />}
             {unoffered ? (
@@ -574,16 +581,17 @@ export function PerpsChart({
                     setHost(drawn);
                     onHost?.(drawn);
                   }}
+                  onDesk={onDesk}
                   symbol={symbol}
-                  view={switches}
+                  view={tier === 0 ? { ...switches, priceScale: false } : switches}
                   legendAt={readout}
                   volumeAt={volumeValue}
-                  showVolume={volume && !onMark}
+                  showVolume={volume && !onMark && tier > 0}
                   bare
                   opensAt={range ? undefined : OPENS_AT}
                   behind={behind}
                   stopsAtFirst={!onMark && !replaying && older.state === 'ended'}
-                  keys={t(desktop && market.kind === 'perpetual' ? 'Chart keys risk' : 'Chart keys')}
+                  keys={t('Chart keys')}
                 />
               )}
               {chart !== null && chart.length > 0 && !onMark ? (
@@ -631,18 +639,27 @@ export function PerpsChart({
                 </p>
               ) : null}
               <PriceScaleEdge host={host} />
-              {leftOut.tags ? null : <OffRangeLines host={host} lines={shownLines} tick={priceStep} countsDown={!replaying} />}
-              <AxisMarks host={host} on={leftOut.tags} last={latest?.c} countsDown={!replaying} />
-              {inSummit ? <TagRoom host={host} lines={shownLines} showsRange={range !== null} /> : null}
-              {replaying ? null : (
-                <CandleCountdown
+              {onDesk ? (
+                <ChartTags
                   host={host}
-                  bars={chart ?? NO_BARS}
-                  interval={chartInterval}
-                  offsetMs={clockOffsetMs}
-                  pinned
-                  worded={inSummit}
+                  rail={rail}
+                  lines={chartLines}
+                  lastPrice={latest?.c}
+                  behind={behind}
+                  clock={clock}
+                  base={market.baseAsset}
+                  quote={market.quoteAsset}
+                  tier={tier}
+                  showsRange={range !== null}
                 />
+              ) : (
+                <>
+                  {leftOut.tags ? null : <OffRangeLines host={host} lines={ownLines} tick={priceStep} countsDown={!replaying} />}
+                  <AxisMarks host={host} on={leftOut.tags} last={latest?.c} countsDown={!replaying} />
+                  {replaying ? null : (
+                    <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} pinned />
+                  )}
+                </>
               )}
               {ownLines.length === 0 ? null : (
                 <ul className="sr-only" aria-label={t('Account lines')} data-testid="chart-account-lines">
@@ -686,37 +703,32 @@ export function PerpsChart({
             {replayOpen && loaded !== null && loaded.length > 0 ? (
               <DeskBarReplay bars={loaded} replay={replay} onClose={() => setReplayOpen(false)} />
             ) : null}
-            <ChartTools
-              key={`tools:${symbol}`}
-              idPrefix={menuId}
-              root={menus}
-              host={chart !== null && chart.length > 0 ? host : null}
-              bars={chart ?? NO_BARS}
-              market={toolsMarket}
-              markets={compareMarkets}
-              listing={head.listing ?? head.perps}
-              interval={chartInterval}
-              open={menu}
-              onClose={endMenu}
-              own={own}
-              small={leftOut.tags}
-              needsFrom={onMark || replaying || range ? undefined : readBack}
-            />
-            <Fragment key={`orders:${symbol}`}>
-              {layers.orders?.(chart !== null && chart.length > 0 && !replaying && !leftOut.tags ? host : null)}
-            </Fragment>
-            <DeskChartAlerts
-              key={`alerts:${symbol}`}
-              host={chart !== null && chart.length > 0 && !replaying ? host : null}
-              market={market}
-              levels={switches.alertLevels}
-            />
-            <ChartRisk
-              key={`risk:${symbol}`}
-              host={chart !== null && chart.length > 0 && !replaying ? host : null}
-              market={market}
-              last={latest?.c}
-            />
+            <TagRailContext.Provider value={onDesk ? rail : null}>
+              <ChartTools
+                key={`tools:${symbol}`}
+                idPrefix={menuId}
+                root={menus}
+                host={chart !== null && chart.length > 0 ? host : null}
+                bars={chart ?? NO_BARS}
+                market={toolsMarket}
+                markets={compareMarkets}
+                interval={chartInterval}
+                open={menu}
+                onClose={endMenu}
+                own={own}
+                small={tier < 2}
+                needsFrom={onMark || replaying || range ? undefined : readBack}
+              />
+              <Fragment key={`orders:${symbol}`}>
+                {layers.orders?.(chart !== null && chart.length > 0 && !replaying && (onDesk ? tier > 1 : !leftOut.tags) ? host : null)}
+              </Fragment>
+              <DeskChartAlerts
+                key={`alerts:${symbol}`}
+                host={chart !== null && chart.length > 0 && !replaying ? host : null}
+                market={market}
+                levels={switches.alertLevels}
+              />
+            </TagRailContext.Provider>
             <ChartFoot
               symbol={symbol}
               range={range}
@@ -736,14 +748,27 @@ export function PerpsChart({
               setAutoScale={turnAutoScale}
             />
           </div>
-          <BookColumn
-            id={bookId}
-            market={market}
-            venueName={venueName}
-            layers={layers}
-            hidden={!bookOpen}
-            spot={spot ? { onPickPrice: phoneSpot?.onPickPrice } : undefined}
-          />
+          {onDesk ? (
+            <ChartBook
+              id={bookId}
+              market={market}
+              venueName={venueName}
+              layers={layers}
+              hidden={!bookOpen}
+              layer={head.layer}
+              over={leftOut.book ? () => setBookOver(false) : null}
+              foot={!leftOut.foot}
+            />
+          ) : (
+            <BookColumn
+              id={bookId}
+              market={market}
+              venueName={venueName}
+              layers={layers}
+              hidden={!bookOpen}
+              spot={spot ? { onPickPrice: phoneSpot?.onPickPrice } : undefined}
+            />
+          )}
         </div>
         {spot?.below && (phoneSpot || spot.domOpen) ? (
           <div className="pdc-below" data-testid="perps-chart-below">

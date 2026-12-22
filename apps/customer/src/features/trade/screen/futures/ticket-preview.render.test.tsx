@@ -380,7 +380,7 @@ describe('the futures order form before any wallet or session', () => {
     type('Leverage (times)', '5');
     const summary = form!.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent;
     expect(summary).toContain('626.2');
-    expect(summary).toContain('Margin at 5x');
+    expect(summary).toContain('Margin at 5×');
     expect(summary).toContain('125.24');
     expect(summary).toContain('0.2818 USDC');
     expect(form!.querySelector('[data-testid="venue-ticket-preview-fees"]')!.textContent).toContain('0.045%');
@@ -428,7 +428,7 @@ describe('the futures order form before any wallet or session', () => {
     type('Leverage (times)', '41');
     const form = host.querySelector('[data-testid="venue-ticket-preview"]')!;
     expect(form.querySelector('[role="alert"]')?.textContent).toContain('40x');
-    expect(form.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent).not.toContain('Margin at 41x');
+    expect(form.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent).not.toMatch(/Margin at 41[x×]/);
   });
 
   it('with no account the venue names no rate of its own: the fee waits for review, never a guessed one', () => {
@@ -562,7 +562,7 @@ describe('J-derivatives-01 #6: the leverage in force is one number, in the ticke
     world.leverageSet = { symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'cross' };
     render();
     const head = ticket().querySelector<HTMLElement>('[data-testid="venue-ticket-leverage"]');
-    expect(head?.textContent).toContain('Cross · 20x');
+    expect(head?.textContent).toContain('Cross · 20×');
     expect(head?.dataset.leverage).toBe('20');
     expect(box().value).toBe('20');
     const checked = margin().querySelector<HTMLInputElement>('input[type="radio"]:checked');
@@ -580,8 +580,8 @@ describe('J-derivatives-01 #6: the leverage in force is one number, in the ticke
       });
     }
     const summary = ticket().querySelector('[data-testid="venue-ticket-summary"]')!.textContent;
-    expect(summary).toContain('Margin at 20x');
-    expect(summary).not.toContain('Margin at 10x');
+    expect(summary).toContain('Margin at 20×');
+    expect(summary).not.toMatch(/Margin at 10[x×]/);
   });
 
   it('a typed leverage not yet signed says the order still takes the one in force', () => {
@@ -595,7 +595,7 @@ describe('J-derivatives-01 #6: the leverage in force is one number, in the ticke
     expect(margin().querySelector('[data-testid="venue-leverage-unsigned"]')?.textContent).toBe(
       'Orders take Cross · 20x until you sign Cross · 10x.',
     );
-    expect(ticket().querySelector('[data-testid="venue-ticket-leverage"]')?.textContent).toContain('Cross · 20x');
+    expect(ticket().querySelector('[data-testid="venue-ticket-leverage"]')?.textContent).toContain('Cross · 20×');
   });
 
   it('before the venue answers, the ticket claims no leverage', () => {
@@ -641,10 +641,10 @@ describe('issue 15813: leverage set at the head of the ticket, its margin before
     world.leverageSet = { symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'cross' };
     render();
     order();
-    expect(summary()).toContain('Margin at 20x');
+    expect(summary()).toContain('Margin at 20×');
     typeIn(host.querySelector<HTMLInputElement>('[data-testid="venue-margin"] input[aria-label="Leverage (times)"]')!, '5');
-    expect(summary()).toContain('Margin at 5x, once you sign it');
-    expect(summary()).not.toContain('Margin at 20x');
+    expect(summary()).toContain('Margin at 5×, once you sign it');
+    expect(summary()).not.toMatch(/Margin at 20[x×]/);
     expect(summary()).toContain('125.2');
     expect(ticket().querySelector('[data-line="no-difference"]')).toBeNull();
     expect(world.run).not.toHaveBeenCalled();
@@ -799,8 +799,8 @@ describe('J-derivatives-08 #1, issue 14857: the funding rate on the ticket', () 
     ].find((b) => b.textContent === 'Short')!;
     act(() => short.click());
     order();
-    expect(fundingLine()?.textContent).toBe('0.00125% every 1h, in 30m');
-    expect(fundingLine()!.closest('dd')?.textContent).toContain('A short receives this rate');
+    expect(fundingLine()?.textContent).toBe('0.00125% / 1h');
+    expect(fundingLine()!.closest('dd')?.textContent).toContain('Shorts receive at this rate. Next in 30m.');
   });
 
   // Catches: an unpublished rate drawn as 0% or dropped silently from the cost lines; the market's funding is a
@@ -809,7 +809,7 @@ describe('J-derivatives-08 #1, issue 14857: the funding rate on the ticket', () 
     render();
     order();
     expect(fundingLine()).toBeNull();
-    expect(summary()?.textContent).toContain('Fundingnot published by this venue');
+    expect(summary()?.textContent).toContain('FundingUnavailableThis venue doesn’t publish its rate.');
   });
 });
 

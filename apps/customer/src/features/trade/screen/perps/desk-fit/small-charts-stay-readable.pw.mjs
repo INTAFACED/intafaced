@@ -71,7 +71,8 @@ const SIZES = [
   [280, 200],
   [228, 146],
 ];
-const GOES_FIRST = ['range row', 'volume label', 'readout', 'order tag', 'Long or Short key'];
+const GOES_FIRST = ['range row', 'Long or Short key', 'readout', 'countdown', 'last tag', 'price axis'];
+const NAMES_ITS_STOP_FROM = [300, 220];
 
 // Catches: a size between the usual ones where parts of the chart cover each other, or a chart that drops its Long key before its ranges; sizes come from dragging an edge, which no type or saved layout names.
 test('desk at 1440: at any size down to 228 x 146 a chart keeps its name and price, and gives up its parts in one order', async ({
@@ -80,6 +81,7 @@ test('desk at 1440: at any size down to 228 x 146 a chart keeps its name and pri
   await openCharts(page, 1, WINDOWS[0]);
   const panel = page.getByTestId('perps-chart');
   const faults = [];
+  const sameTier = new Set();
   for (const [width, height] of SIZES) {
     await panel.evaluate((el, size) => Object.assign(el.style, { inlineSize: `${size[0]}px`, blockSize: `${size[1]}px` }), [width, height]);
     await expect.poll(async () => (await readCharts(page))[0].size).toEqual([width, height]);
@@ -88,8 +90,14 @@ test('desk at 1440: at any size down to 228 x 146 a chart keeps its name and pri
     if (process.env.PERPS_FIT_SHOTS) await panel.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/small-chart-${width}x${height}.png` });
     const kept = GOES_FIRST.map((part) => chart.parts.includes(part));
     if (kept.indexOf(true) !== -1 && kept.lastIndexOf(false) > kept.indexOf(true)) faults.push(`${width}x${height} keeps ${chart.parts}`);
+    if (!chart.parts.some((part) => ['order tag', 'edge tag', 'order ticks'].includes(part)))
+      faults.push(`${width}x${height} says no order`);
+    const names = width >= NAMES_ITS_STOP_FROM[0] && height >= NAMES_ITS_STOP_FROM[1];
+    if (names && !chart.named.some((text) => /Stop [\d,.]+$/.test(text))) faults.push(`${width}x${height} names no stop: ${chart.named}`);
+    if (width > 424 && width < 460 && height === 420) sameTier.add(chart.parts.join());
   }
   expect(faults).toEqual([]);
+  expect([...sameTier], 'eight pixels more or less change no part').toHaveLength(1);
 });
 
 // Catches: a small chart whose drawing, indicator or interval keys are gone with no other way to reach them; the menu holds them only while the browser's own layout leaves the keys out.

@@ -454,7 +454,7 @@ describe('a risk-sized order stays on the venue its size and stop were worked ou
     await limitLong();
     await press(button(ticket(), 'More order options'));
     await press(ticket().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Size from my risk"]')!);
-    const label = [...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Risk (USDC)'))!;
+    const label = [...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Loss at the stop (USDC)'))!;
     type(host.querySelector<HTMLInputElement>(`#${label.htmlFor}`)!, '50');
     type(ticketField('Stop loss (optional)'), '56000');
     await press(button(ticket(), 'Review long'));

@@ -105,7 +105,7 @@ test('desk at 1440x900: a breakout is asked, reviewed whole and sent by nobody, 
 
   held.waits = true;
   await page.reload();
-  const blotter = page.getByTestId('venue-blotter').first();
+  const blotter = page.getByTestId('perps-blotter');
   await expect(page.getByTestId('venue-positions').first()).toBeVisible({ timeout: 30_000 });
   await blotter.getByRole('button', { name: 'Open orders', exact: true }).click();
   const row = blotter.locator('tr').filter({ hasText: '57,000' }).first();

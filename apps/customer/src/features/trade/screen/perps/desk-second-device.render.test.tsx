@@ -59,7 +59,6 @@ function Desk({ menu }: { menu: DeskChartMenu }) {
           bars={[]}
           market={BTC}
           markets={[BTC]}
-          listing={[]}
           interval="1h"
           open={{ id: menu, at: {} }}
           onClose={() => undefined}

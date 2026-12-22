@@ -36,6 +36,7 @@ import { unknownText, useAsOfText, useEventTime, useVenueApi, word } from './ven
 import { entryKindOf } from './waiting-entry';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { useDeskView } from '../screen/futures/desk-view';
+import { Fold } from '../screen/futures/Fold';
 import { onDesk, signedText } from '../screen/futures/signed';
 import { useRowPick } from '../screen/perps/panel-market';
 import { chooseSigner, signedKindOf, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
@@ -506,21 +507,34 @@ export function BalancesPanel({
   balances,
   quiet = false,
   hidden,
+  folded = false,
 }: {
   balances: AsOf<VenueBalance[]> | null;
   quiet?: boolean;
   hidden?: boolean;
+  folded?: boolean;
 }) {
   const { t } = venueCopy.useCopy();
-  return (
-    <section className="lt-panel" aria-label={t('Balances')} data-testid="venue-balances">
-      <h2 className="lt-panel-title">{t('Balances')}</h2>
+  const list = (
+    <>
       {balances && balances.value.length > 0 ? (
         <BalanceTable label={t('Balances')} rows={balances.value} hidden={hidden} />
       ) : balances ? (
         <p className="lt-quiet">{t('No balances')}</p>
       ) : null}
       {quiet ? <LastSaidLine of={balances} /> : <AsOfLine of={balances} />}
+    </>
+  );
+  if (folded)
+    return (
+      <Fold name={t('Balances')} data-testid="venue-balances">
+        {list}
+      </Fold>
+    );
+  return (
+    <section className="lt-panel" aria-label={t('Balances')} data-testid="venue-balances">
+      <h2 className="lt-panel-title">{t('Balances')}</h2>
+      {list}
     </section>
   );
 }

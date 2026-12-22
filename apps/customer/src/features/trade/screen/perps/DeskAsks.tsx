@@ -25,13 +25,7 @@ export function DeskAsks({ parts }: { parts: Parts }) {
     const taken = parts.toTicketOn(market)(order.side, {
       size: order.size ?? '',
       ...(order.price ? { price: order.price } : {}),
-      whole: {
-        ...(order.value ? { value: order.value } : {}),
-        ...(order.risk ? { risk: order.risk } : {}),
-        ...(order.stop ? { stop: order.stop } : {}),
-        ...(order.target ? { target: order.target } : {}),
-        ...(order.leverage ? { leverage: order.leverage } : {}),
-      },
+      whole: order.value ? { value: order.value } : {},
     });
     return taken !== false;
   };
@@ -42,7 +36,7 @@ export function DeskAsks({ parts }: { parts: Parts }) {
     if (early.kind === 'order' && put(early)) filledEarly.current = early;
   });
   const reviewWhatStands = (order: Extract<DeskAsk, { kind: 'order' }>) => {
-    if ((order.size || order.value || order.risk) && parts.market.symbol === order.symbol) parts.reviewTicket?.();
+    if ((order.size || order.value) && parts.market.symbol === order.symbol) parts.reviewTicket?.();
   };
   useWhenSet(waitsForWallet ? null : ask, () => {
     const taken = takeDeskAsk();
@@ -50,13 +44,13 @@ export function DeskAsks({ parts }: { parts: Parts }) {
     if (taken.kind === 'order') {
       if (keepsTyped && filledEarly.current === taken) reviewWhatStands(taken);
       else put(taken);
-    } else if (taken.kind === 'alert')
+    } else if (taken.kind !== 'alert') setReview(taken);
+    else
       openDeskAlert({
         symbol: taken.symbol,
         price: taken.price,
         condition: taken.crosses === 'below' ? 'less_than' : taken.crosses === 'above' ? 'greater_than' : undefined,
       });
-    else setReview(taken);
   });
   if (!review || !parts.owner) return null;
   const onClose = () => setReview(null);

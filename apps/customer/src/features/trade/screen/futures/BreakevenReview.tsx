@@ -3,13 +3,12 @@ import { SendReviewSheet } from '../desk/SendReviewSheet';
 import type { SendReview } from '../../venue/use-send-review';
 import { word } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
-import { exitLinesCopy, useEntryStopName } from './exit-lines-copy';
+import { exitLinesCopy } from './exit-lines-copy';
 import type { BreakevenFacts } from './use-breakeven';
 
 export function BreakevenReview<A>({ review, shown }: { review: SendReview<A, BreakevenFacts>; shown: BreakevenFacts }) {
   const { t } = exitLinesCopy.useCopy();
   const v = venueCopy.useCopy().t;
-  const move = useEntryStopName();
   const { answer, position, stopsNow, symbol, assets } = shown;
   const quote = assets?.quote ?? '';
   const price = (value: string) => `${displayAmount(value)}${quote ? ` ${quote}` : ''}`;
@@ -49,8 +48,8 @@ export function BreakevenReview<A>({ review, shown }: { review: SendReview<A, Br
     <SendReviewSheet
       review={review}
       testId="breakeven-review"
-      title={t(`${move} review title`, { symbol })}
-      confirmLabel={t(`${move} confirm`)}
+      title={t('Breakeven review title', { symbol })}
+      confirmLabel={t('Confirm breakeven')}
       asOf={shown.readAt}
     >
       <dl className="lt-kv">
