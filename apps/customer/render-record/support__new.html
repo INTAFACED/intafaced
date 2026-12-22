@@ -75,33 +75,30 @@
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
-<div class="desk-room">
 <div lang="en" class="more-density">
-<div class="support-room">
-<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">New request</h1>
-<p class="lt-description">Help articles and your support requests.</p>
+<div data-system="app" class="app-shell app-scope support-desk" data-room="support">
+<div class="ws" data-side="true">
+<div class="ws-main">
+<div class="ws-tabs">
+<div role="group" aria-label="Support sections">
+<button type="button" aria-pressed="false" class="app-barekey">Help articles</button>
+<button type="button" aria-pressed="false" class="app-barekey">Your requests</button>
+<button type="button" aria-pressed="true" class="app-barekey">New request</button>
 </div>
+</div>
+<section class="ws-pane" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h1 class="app-title" id="_r_2_">New request</h1>
+<span class="ws-sub">Tell us what happened and what you expected. The more exact you are, the faster we can help.</span>
 </header>
-<div class="lt-body">
-<div class="lt-grid lt-grid-flow">
-<div class="lt-col-main">
-<section class="lt-region" data-region="step" aria-label="This step">
-<div class="lt-stack" data-room="support">
-<div class="lit-segmented" role="group" aria-label="Support sections">
-<button type="button" aria-pressed="false">Help articles</button>
-<button type="button" aria-pressed="false">Your requests</button>
-<button type="button" aria-pressed="true">New request</button>
-</div>
-<section class="lt-stack" aria-label="New request">
-<form class="lt-stack">
-<p class="lt-hint">Tell us what happened and what you expected. The more exact you are, the faster we can help.</p>
-<p role="note">Never include your password, recovery codes or one-time codes. Our team will never ask for them.</p>
-<div class="lt-field">
-<label for="_r_2_">Topic</label>
-<select id="_r_2_">
+<div class="ws-body">
+<section class="support-new" aria-label="New request">
+<form class="support-form">
+<p role="note" class="support-form__warn">Never include your password, recovery codes or one-time codes. Our team will never ask for them.</p>
+<div class="support-form__pair">
+<div class="app-field">
+<label class="app-field__k" for="_r_3_">Topic</label>
+<select id="_r_3_" class="app-field__in">
 <option value="account">Account and sign-in</option>
 <option value="trading">Trading and orders</option>
 <option value="deposit_withdraw">Deposits and withdrawals</option>
@@ -110,43 +107,70 @@
 <option value="other">Something else</option>
 </select>
 </div>
-<div class="lt-field">
-<label for="_r_3_">Request type</label>
-<select id="_r_3_" aria-describedby="_r_3_-hint">
+<div class="app-field">
+<label class="app-field__k" for="_r_4_">Request type</label>
+<select id="_r_4_" class="app-field__in">
 <option value="">General request</option>
 </select>
-<small id="_r_3_-hint">We could not read the request types just now. You can still send a general request.</small>
+<small class="app-field__hint">We could not read the request types just now. You can still send a general request.</small>
 </div>
-<div class="lt-field">
-<label for="_r_4_">Subject</label>
-<input lang="und" required="" maxlength="200" id="_r_4_" data-slot="input" value="">
 </div>
-<div class="lt-field">
-<label for="_r_5_">What happened</label>
-<textarea lang="und" maxlength="10000" id="_r_5_" aria-describedby="_r_5_-hint" rows="7">
+<div class="app-field">
+<label class="app-field__k" for="_r_5_">Subject</label>
+<input lang="und" required="" maxlength="200" id="_r_5_" class="app-field__in" value="">
+</div>
+<div class="app-field">
+<label class="app-field__k" for="_r_6_">What happened</label>
+<textarea lang="und" maxlength="10000" rows="7" id="_r_6_" class="app-field__in app-field__in--tall" aria-describedby="_r_6_-hint">
 </textarea>
-<small id="_r_5_-hint">0 of 10,000 characters</small>
+<small class="app-field__hint" id="_r_6_-hint">0 of 10,000 characters</small>
 </div>
-<button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Review request</button>
+<div class="support-form__send">
+<button disabled="" type="submit" class="app-key app-key--lime">Review request</button>
+</div>
 </form>
-<aside class="lt-stack">
-<h3>What helps us most</h3>
-<ul>
+</section>
+</div>
+</section>
+</div>
+<aside class="ws-side" aria-label="About your requests">
+<section class="ws-pane" aria-labelledby="_r_7_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_7_">What helps us most</h2>
+</header>
+<div class="ws-body">
+<ul class="support-tips">
 <li>What you were trying to do.</li>
 <li>What you saw instead, in your own words.</li>
 <li>When it happened, and which device or browser you used.</li>
 <li>Any reference you were shown, such as an order or payment number.</li>
 </ul>
+</div>
+</section>
+<section class="ws-pane" aria-labelledby="_r_8_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_8_">Other ways to get help</h2>
+</header>
+<div class="ws-body">
+<ul class="support-links">
+<li>
+<a href="/support/chat">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2H11l-4.5 3.5V17a2 2 0 0 1-2-2zM8.5 10.5h7">
+</path>
+</svg>Chat with a person on our support team</a>
+</li>
+<li>
+<a href="/help">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
+</path>
+</svg>Search the help centre</a>
+</li>
+</ul>
+</div>
+</section>
 </aside>
-</section>
-</div>
-</section>
-</div>
-<div class="lt-col-side">
-</div>
-</div>
-</div>
-</div>
 </div>
 </div>
 </div>
@@ -178,10 +202,84 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_6_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_9_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 80 -->
+<!-- as on the desktop: 3 -->
+<div class="desk-room">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
+<div class="support-room">
+<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
+<header class="lt-title-row">
+<div>
+<h1 class="lt-title">New request</h1>
+<p class="lt-description">Help articles and your support requests.</p>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 4 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 8 -->
+<div class="lt-body">
+<div class="lt-grid lt-grid-flow">
+<div class="lt-col-main">
+<section class="lt-region" data-region="step" aria-label="This step">
+<div class="lt-stack" data-room="support">
+<div class="lit-segmented" role="group" aria-label="Support sections">
+<button type="button" aria-pressed="false">Help articles</button>
+<button type="button" aria-pressed="false">Your requests</button>
+<button type="button" aria-pressed="true">New request</button>
+</div>
+<section class="lt-stack" aria-label="New request">
+<form class="lt-stack">
+<p class="lt-hint">Tell us what happened and what you expected. The more exact you are, the faster we can help.</p>
+<p role="note">Never include your password, recovery codes or one-time codes. Our team will never ask for them.</p>
+<div class="lt-field">
+<label for="_r_10_">Topic</label>
+<select id="_r_10_">
+<!-- as on the desktop: 8 -->
+<!-- not on the phone: 3 -->
+<div class="lt-field">
+<label for="_r_11_">Request type</label>
+<select id="_r_11_" aria-describedby="_r_11_-hint">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+<small id="_r_11_-hint">We could not read the request types just now. You can still send a general request.</small>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<div class="lt-field">
+<label for="_r_12_">Subject</label>
+<input lang="und" required="" maxlength="200" id="_r_12_" data-slot="input" value="">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<div class="lt-field">
+<label for="_r_13_">What happened</label>
+<textarea lang="und" maxlength="10000" id="_r_13_" aria-describedby="_r_13_-hint" rows="7">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 4 -->
+<small id="_r_13_-hint">0 of 10,000 characters</small>
+<!-- as on the desktop: 1 -->
+<button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Review request</button>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 11 -->
+<aside class="lt-stack">
+<h3>What helps us most</h3>
+<ul>
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 1 -->
+</aside>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 21 -->
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<div class="lt-col-side">
+<!-- as on the desktop: 3 -->
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

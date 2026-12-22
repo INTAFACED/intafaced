@@ -78,9 +78,133 @@
 <div class="public-shell">
 <div>
 <div data-room="help" data-testid="help" lang="en">
-<div data-system="app" class="app-shell">
-<div class="app-cols">
-<section class="app-c12 app-helphead" aria-label="Search help">
+<div data-system="app" class="app-shell app-scope help-desk">
+<div class="ws" data-side="true">
+<div class="ws-main">
+<div class="ws-row" data-fill="true" style="--ws-cols: var(--help-rail) minmax(0, 1fr);">
+<nav class="help-rail" aria-label="Browse by topic" data-testid="help-library">
+<a class="help-rail__home" href="/help" aria-current="page">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
+</path>
+</svg>
+<span>All of Help</span>
+<small>25</small>
+</a>
+<p class="help-rail__label">Topics</p>
+<ul>
+<li>
+<a class="help-rail__topic" href="/help/category/getting-started" aria-label="Getting started, 3 answers">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 19.5 19 5.5M10 5.5h9v9">
+</path>
+</svg>
+<span lang="en">Getting started</span>
+<small>3</small>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/help/category/deposits-withdrawals" aria-label="Deposits and withdrawals, 3 answers">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
+</path>
+</svg>
+<span lang="en">Deposits and withdrawals</span>
+<small>3</small>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/help/category/trading-desk" aria-label="Trading on the desk, 4 answers">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+<span lang="en">Trading on the desk</span>
+<small>4</small>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/help/category/your-wallet" aria-label="Your wallet, 3 answers">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M6.5 8H18a2.5 2.5 0 0 1 2.5 2.5V17a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 17v-6.5A2.5 2.5 0 0 1 6.5 8zM16 13.8h1.5">
+</path>
+</svg>
+<span lang="en">Your wallet</span>
+<small>3</small>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/help/category/account-security" aria-label="Account and security, 10 answers">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
+</path>
+</svg>
+<span lang="en">Account and security</span>
+<small>10</small>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/help/category/fees-limits" aria-label="Fees and limits, 2 answers">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M18.5 5.5 5.5 18.5M7.5 5.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6zM16.5 14.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6z">
+</path>
+</svg>
+<span lang="en">Fees and limits</span>
+<small>2</small>
+</a>
+</li>
+</ul>
+<p class="help-rail__label">More from Help</p>
+<ul>
+<li>
+<a class="help-rail__topic" href="/help/official-channels">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
+</path>
+</svg>
+<span>Official channels and scam guides</span>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/help/mule-policy">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 20.5v-16M5.5 5h11l-2 3.8 2 3.7h-11">
+</path>
+</svg>
+<span>Money mule policy</span>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/learn">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.5 13.8 8.2 18.5 10l-4.7 1.8L12 16.5l-1.8-4.7L5.5 10l4.7-1.8zM18 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z">
+</path>
+</svg>
+<span>Learn the basics</span>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/status">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 12h4l2.2-5.5 4.6 11 2.2-5.5h5">
+</path>
+</svg>
+<span>Platform status</span>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/notice">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
+</path>
+</svg>
+<span>Notices</span>
+</a>
+</li>
+</ul>
+</nav>
+<div class="help-desk__main">
+<section class="help-find" aria-label="Search help">
 <h1 class="app-title">How can we help?</h1>
 <form class="app-helphead__search" role="search" data-testid="help-search">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -113,29 +237,7 @@
 </a>
 </li>
 </ul>
-<div class="app-helphead__figs">
-<div class="app-bento app-bento--3">
-<div class="app-bento__tile">
-<span class="app-bento__top">
-<span class="app-bento__label">Published answers</span>
-</span>
-<span class="app-bento__value app-num">25</span>
-</div>
-<div class="app-bento__tile">
-<span class="app-bento__top">
-<span class="app-bento__label">My requests</span>
-</span>
-<span class="app-bento__value app-num">1 open</span>
-</div>
-<div class="app-bento__tile">
-<span class="app-bento__top">
-<span class="app-bento__label">Status</span>
-</span>
-<span class="app-bento__value app-num">All working</span>
-</div>
-</div>
-</div>
-<div class="app-helphead__chips">
+<div class="help-find__row">
 <div class="app-chips app-chips--quick" role="group" aria-label="Asked often">
 <button type="button" class="app-chip" aria-pressed="false">test money</button>
 <button type="button" class="app-chip" aria-pressed="false">passkey</button>
@@ -143,276 +245,329 @@
 </div>
 </div>
 </section>
-<div class="app-c8 app-col">
-<nav class="app-panel" aria-label="Browse by topic" data-testid="help-library">
-<div class="app-panel__head">
-<h2 class="app-head">Browse by topic<span class="app-panel__count">6 topics</span>
+<section class="ws-pane" data-testid="help-popular" data-flush="true" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_2_">For your first day<small>6 answers</small>
 </h2>
+</header>
+<div class="ws-body">
+<table class="app-helptable" aria-label="For your first day">
+<thead>
+<tr>
+<th scope="col" class="app-helptable__rank">
+<span class="help-sr">Rank</span>
+</th>
+<th scope="col">Answer</th>
+<th scope="col" data-col="topic">Topic</th>
+<th scope="col" data-col="section">Section</th>
+<th scope="col" class="app-helptable__end" data-col="read">Read</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="app-helptable__rank">1</td>
+<td>
+<a class="app-helptable__name" href="/helpdetail?id=kb-test-money" data-testid="help__row">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
+</path>
+</svg>
+<span lang="en" data-testid="help__title">When does my test money arrive?</span>
+</a>
+</td>
+<td data-col="topic">
+<span lang="en">Getting started</span>
+</td>
+<td data-col="section">
+<span lang="en">Test money</span>
+</td>
+<td class="app-helptable__end">1 min</td>
+</tr>
+<tr>
+<td class="app-helptable__rank">2</td>
+<td>
+<a class="app-helptable__name" href="/helpdetail?id=kb-deposit-trading" data-testid="help__row">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
+</path>
+</svg>
+<span lang="en" data-testid="help__title">Deposit to your trading account</span>
+</a>
+</td>
+<td data-col="topic">
+<span lang="en">Deposits and withdrawals</span>
+</td>
+<td data-col="section">
+<span lang="en">Into your account</span>
+</td>
+<td class="app-helptable__end">1 min</td>
+</tr>
+<tr>
+<td class="app-helptable__rank">3</td>
+<td>
+<a class="app-helptable__name" href="/helpdetail?id=kb-liquidation-price" data-testid="help__row">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
+</path>
+</svg>
+<span lang="en" data-testid="help__title">How your liquidation price is set</span>
+</a>
+</td>
+<td data-col="topic">
+<span lang="en">Trading on the desk</span>
+</td>
+<td data-col="section">
+<span lang="en">Positions</span>
+</td>
+<td class="app-helptable__end">1 min</td>
+</tr>
+<tr>
+<td class="app-helptable__rank">4</td>
+<td>
+<a class="app-helptable__name" href="/helpdetail?id=kb-no-seed-phrase" data-testid="help__row">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
+</path>
+</svg>
+<span lang="en" data-testid="help__title">Why there is no seed phrase</span>
+</a>
+</td>
+<td data-col="topic">
+<span lang="en">Your wallet</span>
+</td>
+<td data-col="section">
+<span lang="en">Passkeys</span>
+</td>
+<td class="app-helptable__end">1 min</td>
+</tr>
+<tr>
+<td class="app-helptable__rank">5</td>
+<td>
+<a class="app-helptable__name" href="/helpdetail?id=kb-two-factor" data-testid="help__row">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
+</path>
+</svg>
+<span lang="en" data-testid="help__title">Turn on two-factor sign-in</span>
+</a>
+</td>
+<td data-col="topic">
+<span lang="en">Account and security</span>
+</td>
+<td data-col="section">
+<span lang="en">Two-factor</span>
+</td>
+<td class="app-helptable__end">1 min</td>
+</tr>
+<tr>
+<td class="app-helptable__rank">6</td>
+<td>
+<a class="app-helptable__name" href="/helpdetail?id=kb-order-fees" data-testid="help__row">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
+</path>
+</svg>
+<span lang="en" data-testid="help__title">What you pay on each order</span>
+</a>
+</td>
+<td data-col="topic">
+<span lang="en">Fees and limits</span>
+</td>
+<td data-col="section">
+<span lang="en">What each order costs</span>
+</td>
+<td class="app-helptable__end">1 min</td>
+</tr>
+</tbody>
+</table>
 </div>
-<ul class="app-topics">
+</section>
+<section class="ws-pane" aria-labelledby="_r_3_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_3_">Every answer, by topic<small>25 answers</small>
+</h2>
+</header>
+<div class="ws-body">
+<div class="help-index">
+<section class="help-index__group" aria-label="Getting started">
+<h3 class="app-helpindex__head">
+<a href="/help/category/getting-started" lang="en">Getting started</a>
+<small>3</small>
+</h3>
+<ul>
 <li>
-<a class="app-topic" href="/help/category/getting-started" aria-label="Getting started, 3 answers">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M5 19.5 19 5.5M10 5.5h9v9">
-</path>
-</svg>
-</span>
-<span class="app-topic__main">
-<span class="app-topic__name" lang="en">Getting started</span>
-</span>
-<span class="app-topic__n">3 answers<span lang="en"> · Your account, test money, the desk</span>
-</span>
-<span class="app-topic__tops">
-<span lang="en">When does my test money arrive?</span>
-<span lang="en">What you can do on the beta</span>
-</span>
-</a>
+<a href="/helpdetail?id=kb-test-money" lang="en">When does my test money arrive?</a>
+<small>1 min</small>
 </li>
 <li>
-<a class="app-topic" href="/help/category/deposits-withdrawals" aria-label="Deposits and withdrawals, 3 answers">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
-</path>
-</svg>
-</span>
-<span class="app-topic__main">
-<span class="app-topic__name" lang="en">Deposits and withdrawals</span>
-</span>
-<span class="app-topic__n">3 answers<span lang="en"> · Moving money in and out</span>
-</span>
-<span class="app-topic__tops">
-<span lang="en">Deposit to your trading account</span>
-<span lang="en">Withdraw to your wallet</span>
-</span>
-</a>
+<a href="/helpdetail?id=kb-beta-guide" lang="en">What you can do on the beta</a>
+<small>1 min</small>
 </li>
 <li>
-<a class="app-topic" href="/help/category/trading-desk" aria-label="Trading on the desk, 4 answers">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>
-</span>
-<span class="app-topic__main">
-<span class="app-topic__name" lang="en">Trading on the desk</span>
-</span>
-<span class="app-topic__n">4 answers<span lang="en"> · Orders, positions, leverage</span>
-</span>
-<span class="app-topic__tops">
-<span lang="en">How your liquidation price is set</span>
-<span lang="en">Close a position, all or part</span>
-</span>
-</a>
-</li>
-<li>
-<a class="app-topic" href="/help/category/your-wallet" aria-label="Your wallet, 3 answers">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M6.5 8H18a2.5 2.5 0 0 1 2.5 2.5V17a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 17v-6.5A2.5 2.5 0 0 1 6.5 8zM16 13.8h1.5">
-</path>
-</svg>
-</span>
-<span class="app-topic__main">
-<span class="app-topic__name" lang="en">Your wallet</span>
-</span>
-<span class="app-topic__n">3 answers<span lang="en"> · Passkeys, backup, connecting</span>
-</span>
-<span class="app-topic__tops">
-<span lang="en">Why there is no seed phrase</span>
-<span lang="en">Back up your wallet</span>
-</span>
-</a>
-</li>
-<li>
-<a class="app-topic" href="/help/category/account-security" aria-label="Account and security, 10 answers">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
-</path>
-</svg>
-</span>
-<span class="app-topic__main">
-<span class="app-topic__name" lang="en">Account and security</span>
-</span>
-<span class="app-topic__n">10 answers<span lang="en"> · Sign-in, two-factor, devices, scams</span>
-</span>
-<span class="app-topic__tops">
-<span lang="en">Turn on two-factor sign-in</span>
-<span lang="en">Our official addresses</span>
-</span>
-</a>
-</li>
-<li>
-<a class="app-topic" href="/help/category/fees-limits" aria-label="Fees and limits, 2 answers">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M18.5 5.5 5.5 18.5M7.5 5.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6zM16.5 14.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6z">
-</path>
-</svg>
-</span>
-<span class="app-topic__main">
-<span class="app-topic__name" lang="en">Fees and limits</span>
-</span>
-<span class="app-topic__n">2 answers<span lang="en"> · What each order costs</span>
-</span>
-<span class="app-topic__tops">
-<span lang="en">What you pay on each order</span>
-<span lang="en">Your level and its limits</span>
-</span>
-</a>
+<a href="/helpdetail?id=kb-paper-vs-live" lang="en">Paper vs live trading</a>
+<small>1 min</small>
 </li>
 </ul>
-</nav>
-<section class="app-panel" data-testid="help-popular">
-<div class="app-panel__head">
-<h2 class="app-head">For your first day</h2>
-</div>
-<ul class="app-rows" aria-label="For your first day">
+</section>
+<section class="help-index__group" aria-label="Deposits and withdrawals">
+<h3 class="app-helpindex__head">
+<a href="/help/category/deposits-withdrawals" lang="en">Deposits and withdrawals</a>
+<small>3</small>
+</h3>
+<ul>
 <li>
-<a data-testid="help__row" class="app-row" href="/helpdetail?id=kb-test-money">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">
-<span lang="en" data-testid="help__title">When does my test money arrive?</span>
-</span>
-<span class="app-row__sub">
-<span lang="en">Getting started</span> · 1 min</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
+<a href="/helpdetail?id=kb-deposit-trading" lang="en">Deposit to your trading account</a>
+<small>1 min</small>
 </li>
 <li>
-<a data-testid="help__row" class="app-row" href="/helpdetail?id=kb-deposit-trading">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">
-<span lang="en" data-testid="help__title">Deposit to your trading account</span>
-</span>
-<span class="app-row__sub">
-<span lang="en">Deposits and withdrawals</span> · 1 min</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
+<a href="/helpdetail?id=kb-withdraw" lang="en">Withdraw to your wallet</a>
+<small>1 min</small>
 </li>
 <li>
-<a data-testid="help__row" class="app-row" href="/helpdetail?id=kb-liquidation-price">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">
-<span lang="en" data-testid="help__title">How your liquidation price is set</span>
-</span>
-<span class="app-row__sub">
-<span lang="en">Trading on the desk</span> · 1 min</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
+<a href="/helpdetail?id=kb-deposit-withdraw-honest" lang="en">Deposits and withdrawals</a>
+<small>1 min</small>
+</li>
+</ul>
+</section>
+<section class="help-index__group" aria-label="Trading on the desk">
+<h3 class="app-helpindex__head">
+<a href="/help/category/trading-desk" lang="en">Trading on the desk</a>
+<small>4</small>
+</h3>
+<ul>
+<li>
+<a href="/helpdetail?id=kb-liquidation-price" lang="en">How your liquidation price is set</a>
+<small>1 min</small>
 </li>
 <li>
-<a data-testid="help__row" class="app-row" href="/helpdetail?id=kb-no-seed-phrase">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">
-<span lang="en" data-testid="help__title">Why there is no seed phrase</span>
-</span>
-<span class="app-row__sub">
-<span lang="en">Your wallet</span> · 1 min</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
+<a href="/helpdetail?id=kb-close-position" lang="en">Close a position, all or part</a>
+<small>1 min</small>
 </li>
 <li>
-<a data-testid="help__row" class="app-row" href="/helpdetail?id=kb-two-factor">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">
-<span lang="en" data-testid="help__title">Turn on two-factor sign-in</span>
-</span>
-<span class="app-row__sub">
-<span lang="en">Account and security</span> · 1 min</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
+<a href="/helpdetail?id=kb-funding" lang="en">When funding is paid</a>
+<small>1 min</small>
 </li>
 <li>
-<a data-testid="help__row" class="app-row" href="/helpdetail?id=kb-order-fees">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">
-<span lang="en" data-testid="help__title">What you pay on each order</span>
-</span>
-<span class="app-row__sub">
-<span lang="en">Fees and limits</span> · 1 min</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
+<a href="/helpdetail?id=kb-orders-status" lang="en">Order status</a>
+<small>1 min</small>
+</li>
+</ul>
+</section>
+<section class="help-index__group" aria-label="Your wallet">
+<h3 class="app-helpindex__head">
+<a href="/help/category/your-wallet" lang="en">Your wallet</a>
+<small>3</small>
+</h3>
+<ul>
+<li>
+<a href="/helpdetail?id=kb-no-seed-phrase" lang="en">Why there is no seed phrase</a>
+<small>1 min</small>
+</li>
+<li>
+<a href="/helpdetail?id=kb-wallet-backup" lang="en">Back up your wallet</a>
+<small>1 min</small>
+</li>
+<li>
+<a href="/helpdetail?id=kb-connect-wallet" lang="en">Connect a wallet you already use</a>
+<small>1 min</small>
+</li>
+</ul>
+</section>
+<section class="help-index__group" aria-label="Account and security">
+<h3 class="app-helpindex__head">
+<a href="/help/category/account-security" lang="en">Account and security</a>
+<small>10</small>
+</h3>
+<ul>
+<li>
+<a href="/helpdetail?id=kb-two-factor" lang="en">Turn on two-factor sign-in</a>
+<small>1 min</small>
+</li>
+<li>
+<a href="/helpdetail?id=kb-official-addresses" lang="en">Our official addresses</a>
+<small>1 min</small>
+</li>
+<li>
+<a href="/helpdetail?id=kb-new-device" lang="en">Approve a new device</a>
+<small>1 min</small>
+</li>
+<li>
+<a href="/helpdetail?id=kb-money-mule" lang="en">Passing money on for someone else</a>
+<small>1 min</small>
+</li>
+<li>
+<a href="/helpdetail?id=kb-account-access" lang="en">Sign-in and account access</a>
+<small>1 min</small>
+</li>
+<li>
+<a href="/helpdetail?id=kb-security-basics" lang="en">Security basics</a>
+<small>1 min</small>
+</li>
+<li>
+<a href="/helpdetail?id=kb-security-scam-tactics" lang="en">How scams work</a>
+<small>1 min</small>
+</li>
+<li>
+<a href="/helpdetail?id=kb-security-spoofed-sms" lang="en">Spoofed text messages</a>
+<small>1 min</small>
+</li>
+<li>
+<a href="/helpdetail?id=kb-security-dusting" lang="en">Unknown tokens and dust in your wallet</a>
+<small>1 min</small>
+</li>
+<li>
+<a href="/helpdetail?id=kb-security-email-compromise" lang="en">If your email may be compromised</a>
+<small>1 min</small>
+</li>
+</ul>
+</section>
+<section class="help-index__group" aria-label="Fees and limits">
+<h3 class="app-helpindex__head">
+<a href="/help/category/fees-limits" lang="en">Fees and limits</a>
+<small>2</small>
+</h3>
+<ul>
+<li>
+<a href="/helpdetail?id=kb-order-fees" lang="en">What you pay on each order</a>
+<small>1 min</small>
+</li>
+<li>
+<a href="/helpdetail?id=kb-levels-limits" lang="en">Your level and its limits</a>
+<small>1 min</small>
 </li>
 </ul>
 </section>
 </div>
-<div class="app-c4 app-col">
+</div>
+</section>
+</div>
+</div>
+</div>
+<aside class="ws-side" aria-label="Your requests and ways to reach us">
+<div class="help-figures">
+<dl class="ws-stats" aria-label="Help library">
+<div>
+<dt>Published answers</dt>
+<dd class="app-num">25</dd>
+</div>
+<div>
+<dt>Topics</dt>
+<dd class="app-num">6</dd>
+</div>
+<div>
+<dt>Your open requests</dt>
+<dd class="app-num">1 open</dd>
+</div>
+<div>
+<dt>Platform</dt>
+<dd class="app-num">
+<a class="help-status" href="/status" data-works="true">
+<i aria-hidden="true">
+</i>All working</a>
+</dd>
+</div>
+</dl>
+</div>
 <section class="app-ledger-list" data-testid="help-requests">
 <div class="app-panel__head">
 <h2 class="app-head">
@@ -464,9 +619,9 @@
 </li>
 </ul>
 </section>
-<aside data-testid="contact-card" class="app-panel" aria-labelledby="_r_2_">
+<aside data-testid="contact-card" class="app-panel" aria-labelledby="_r_4_">
 <div class="app-panel__head">
-<h2 class="app-head" id="_r_2_">Talk to a person</h2>
+<h2 class="app-head" id="_r_4_">Talk to a person</h2>
 </div>
 <ul class="app-rows" aria-label="Talk to a person">
 <li data-testid="help-request">
@@ -513,17 +668,17 @@
 </li>
 </ul>
 </aside>
-<section class="app-ledger-list" data-testid="help-official" aria-labelledby="_r_3_">
+<section class="app-ledger-list" data-testid="help-official" aria-labelledby="_r_5_">
 <div class="app-panel__head">
-<h2 class="app-head" id="_r_3_">
+<h2 class="app-head" id="_r_5_">
 <a href="/help/official-channels">Official channels and scam guides</a>
 </h2>
 </div>
 <div class="app-checkdomain">
 <form class="app-checkdomain__form" novalidate="">
 <div class="app-field">
-<label class="app-field__k" for="_r_4_">Domain or sender address</label>
-<input lang="zxx" placeholder="e.g. intafaced.com" maxlength="320" autocomplete="off" autocapitalize="none" spellcheck="false" id="_r_4_" class="app-field__in" value="">
+<label class="app-field__k" for="_r_6_">Domain or sender address</label>
+<input lang="zxx" placeholder="e.g. intafaced.com" maxlength="320" autocomplete="off" autocapitalize="none" spellcheck="false" id="_r_6_" class="app-field__in" value="">
 </div>
 <button type="submit" class="app-key app-key--grey">Check</button>
 </form>
@@ -572,7 +727,7 @@
 </li>
 </ul>
 </section>
-</div>
+</aside>
 </div>
 </div>
 </div>
@@ -606,78 +761,353 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_5_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_7_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 41 -->
-<!-- not on the phone: 22 -->
-<!-- as on the desktop: 25 -->
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 6 -->
+<div data-system="app" class="app-shell">
+<div class="app-cols">
+<section class="app-c12 app-helphead" aria-label="Search help">
+<h1 class="app-title">How can we help?</h1>
+<form class="app-helphead__search" role="search" data-testid="help-search">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 5 -->
+<input autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="Search answers" placeholder="Search answers" maxlength="200" class="app-search__input" type="text" value="">
+</form>
+<ul class="app-rows app-helphead__ask" aria-label="Ask a person">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<a data-testid="help-ask" class="app-row" href="/support/new">
+<span class="app-row__lead">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2H11l-4.5 3.5V17a2 2 0 0 1-2-2zM8.5 10.5h7">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 6 -->
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Ask a person</span>
+<span class="app-row__sub">
+<span lang="und" data-testid="support-reply-time">Replies in about 2 hours</span>
+</span>
+</span>
+<span class="app-row__chev">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="m9.5 6 6 6-6 6">
+<!-- as on the desktop: 2 -->
 <!-- not on the phone: 2 -->
+</span>
+<!-- as on the desktop: 2 -->
+</ul>
+<div class="app-helphead__chips">
+<div class="app-chips app-chips--quick" role="group" aria-label="Asked often">
+<button type="button" class="app-chip" aria-pressed="false">test money</button>
+<button type="button" class="app-chip" aria-pressed="false">passkey</button>
+<button type="button" class="app-chip" aria-pressed="false">first order</button>
+</div>
+</div>
+</section>
+<div class="app-c8 app-col">
+<nav class="app-panel" aria-label="Browse by topic" data-testid="help-library">
+<div class="app-panel__head">
+<h2 class="app-head">Browse by topic<span class="app-panel__count">6 topics</span>
+</h2>
+</div>
+<ul class="app-topics">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<a class="app-topic" href="/help/category/getting-started" aria-label="Getting started, 3 answers">
+<span class="app-row__lead">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="M5 19.5 19 5.5M10 5.5h9v9">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 6 -->
+</span>
+<span class="app-topic__main">
+<span class="app-topic__name" lang="en">Getting started</span>
 <span class="app-topic__sub" lang="en">Your account, test money, the desk</span>
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 3 -->
+</span>
 <span class="app-topic__n">3</span>
 <span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-<!-- as on the desktop: 13 -->
+<!-- as on the desktop: 2 -->
 <!-- not on the phone: 2 -->
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<a class="app-topic" href="/help/category/deposits-withdrawals" aria-label="Deposits and withdrawals, 3 answers">
+<span class="app-row__lead">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 6 -->
+</span>
+<span class="app-topic__main">
+<span class="app-topic__name" lang="en">Deposits and withdrawals</span>
 <span class="app-topic__sub" lang="en">Moving money in and out</span>
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 3 -->
+</span>
 <span class="app-topic__n">3</span>
 <span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-<!-- as on the desktop: 13 -->
-<!-- not on the phone: 2 -->
-<span class="app-topic__sub" lang="en">Orders, positions, leverage</span>
 <!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="m9.5 6 6 6-6 6">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+</span>
+<!-- as on the desktop: 2 -->
 <!-- not on the phone: 3 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<a class="app-topic" href="/help/category/trading-desk" aria-label="Trading on the desk, 4 answers">
+<span class="app-row__lead">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 5 -->
+</span>
+<span class="app-topic__main">
+<span class="app-topic__name" lang="en">Trading on the desk</span>
+<span class="app-topic__sub" lang="en">Orders, positions, leverage</span>
+</span>
 <span class="app-topic__n">4</span>
 <span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-<!-- as on the desktop: 13 -->
-<!-- not on the phone: 2 -->
-<span class="app-topic__sub" lang="en">Passkeys, backup, connecting</span>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 3 -->
+<!-- not on the phone: 1 -->
+<path d="m9.5 6 6 6-6 6">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<a class="app-topic" href="/help/category/your-wallet" aria-label="Your wallet, 3 answers">
+<span class="app-row__lead">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M6.5 8H18a2.5 2.5 0 0 1 2.5 2.5V17a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 17v-6.5A2.5 2.5 0 0 1 6.5 8zM16 13.8h1.5">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 5 -->
+</span>
+<span class="app-topic__main">
+<span class="app-topic__name" lang="en">Your wallet</span>
+<span class="app-topic__sub" lang="en">Passkeys, backup, connecting</span>
+</span>
 <span class="app-topic__n">3</span>
 <span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-<!-- as on the desktop: 13 -->
-<!-- not on the phone: 2 -->
-<span class="app-topic__sub" lang="en">Sign-in, two-factor, devices, scams</span>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 3 -->
+<!-- not on the phone: 1 -->
+<path d="m9.5 6 6 6-6 6">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<a class="app-topic" href="/help/category/account-security" aria-label="Account and security, 10 answers">
+<span class="app-row__lead">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 9 -->
+</span>
+<span class="app-topic__main">
+<span class="app-topic__name" lang="en">Account and security</span>
+<span class="app-topic__sub" lang="en">Sign-in, two-factor, devices, scams</span>
+</span>
 <span class="app-topic__n">10</span>
 <span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-<!-- as on the desktop: 13 -->
-<!-- not on the phone: 2 -->
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 3 -->
+</span>
+</a>
+</li>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<a class="app-topic" href="/help/category/fees-limits" aria-label="Fees and limits, 2 answers">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<path d="M18.5 5.5 5.5 18.5M7.5 5.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6zM16.5 14.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6z">
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 5 -->
+<span class="app-topic__main">
+<span class="app-topic__name" lang="en">Fees and limits</span>
 <span class="app-topic__sub" lang="en">What each order costs</span>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 3 -->
 <span class="app-topic__n">2</span>
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 6 -->
+</nav>
+<section class="app-panel" data-testid="help-popular">
+<div class="app-panel__head">
+<h2 class="app-head">For your first day</h2>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 24 -->
+<ul class="app-rows" aria-label="For your first day">
+<li>
+<a data-testid="help__row" class="app-row" href="/helpdetail?id=kb-test-money">
+<span class="app-row__lead">
+<!-- as on the desktop: 4 -->
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<!-- as on the desktop: 1 -->
+</span>
+<span class="app-row__sub">
+<span lang="en">Getting started</span> · 1 min</span>
+</span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
 </path>
 </svg>
-<!-- as on the desktop: 319 -->
+</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 13 -->
+</li>
+<li>
+<a data-testid="help__row" class="app-row" href="/helpdetail?id=kb-deposit-trading">
+<span class="app-row__lead">
+<!-- as on the desktop: 4 -->
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<!-- as on the desktop: 1 -->
+</span>
+<span class="app-row__sub">
+<span lang="en">Deposits and withdrawals</span> · 1 min</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 13 -->
+</li>
+<li>
+<a data-testid="help__row" class="app-row" href="/helpdetail?id=kb-liquidation-price">
+<span class="app-row__lead">
+<!-- as on the desktop: 4 -->
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<!-- as on the desktop: 1 -->
+</span>
+<span class="app-row__sub">
+<span lang="en">Trading on the desk</span> · 1 min</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 13 -->
+</li>
+<li>
+<a data-testid="help__row" class="app-row" href="/helpdetail?id=kb-no-seed-phrase">
+<span class="app-row__lead">
+<!-- as on the desktop: 4 -->
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<!-- as on the desktop: 1 -->
+</span>
+<span class="app-row__sub">
+<span lang="en">Your wallet</span> · 1 min</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 13 -->
+</li>
+<li>
+<a data-testid="help__row" class="app-row" href="/helpdetail?id=kb-two-factor">
+<span class="app-row__lead">
+<!-- as on the desktop: 4 -->
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<!-- as on the desktop: 1 -->
+</span>
+<span class="app-row__sub">
+<span lang="en">Account and security</span> · 1 min</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 13 -->
+</li>
+<li>
+<a data-testid="help__row" class="app-row" href="/helpdetail?id=kb-order-fees">
+<span class="app-row__lead">
+<!-- as on the desktop: 4 -->
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<!-- as on the desktop: 1 -->
+</span>
+<span class="app-row__sub">
+<span lang="en">Fees and limits</span> · 1 min</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 29 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 8 -->
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 128 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 30 -->
+<div class="app-c4 app-col">
+<!-- as on the desktop: 51 -->
+<!-- not on the phone: 1 -->
+<aside data-testid="contact-card" class="app-panel" aria-labelledby="_r_8_">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<h2 class="app-head" id="_r_8_">Talk to a person</h2>
+<!-- as on the desktop: 46 -->
+<!-- not on the phone: 1 -->
+<section class="app-ledger-list" data-testid="help-official" aria-labelledby="_r_9_">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<h2 class="app-head" id="_r_9_">
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 2 -->
+<label class="app-field__k" for="_r_10_">Domain or sender address</label>
+<input lang="zxx" placeholder="e.g. intafaced.com" maxlength="320" autocomplete="off" autocapitalize="none" spellcheck="false" id="_r_10_" class="app-field__in" value="">
+<!-- as on the desktop: 48 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 6 -->
+</div>
+<!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

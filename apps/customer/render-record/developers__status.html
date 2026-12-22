@@ -77,21 +77,254 @@
 <div class="app-room">
 <div class="public-shell">
 <div>
-<div data-system="app" class="app-shell app-scope" aria-label="Status">
-<div data-room="status">
-<div class="app-tools" aria-label="Status">
-<div class="app-c12 app-pagehead">
-<h1 class="app-title">Status</h1>
-<span class="app-label app-t2">Availability and notices</span>
-<span class="app-label app-t3">As of 2026-10-21 12:00 UTC · Refreshes every 30s</span>
+<div data-system="app" class="app-shell app-scope" aria-label="Developers">
+<div class="ws" aria-label="Developers">
+<div class="ws-main">
+<div class="dev-desk" data-side="">
+<div class="ws-row" data-fill="true" style="--ws-cols: var(--dev-rail) minmax(0, 1fr) var(--dev-side);">
+<div class="ws-stack">
+<div class="dev-rail">
+<div class="dev-find">
+<form role="search">
+<label class="app-search app-actsearch">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<input aria-label="Search the developer docs" placeholder="Search the developer docs" autocomplete="off" type="search" value="">
+</label>
+</form>
+<p class="dev-find__hint">Finds any section, and any of the 282 REST routes by path or name. Arrow keys move through the matches.</p>
 </div>
+<nav class="dev-contents" aria-label="Contents">
+<div>
+<p class="dev-contents__group">Start</p>
+<ul>
+<li>
+<a href="/developers/quickstart">
+<span class="dev-contents__label">Quickstart</span>
+</a>
+</li>
+<li>
+<a href="/uc/safe/api-keys">
+<span class="dev-contents__label">Your API keys</span>
+<span class="dev-contents__meta" aria-hidden="true">3</span>
+</a>
+</li>
+<li>
+<a href="/developers/hosts">
+<span class="dev-contents__label">Base addresses</span>
+</a>
+</li>
+<li>
+<a href="/developers?at=sections">
+<span class="dev-contents__label">All developer sections</span>
+</a>
+</li>
+</ul>
+</div>
+<div>
+<p class="dev-contents__group">Exchange API</p>
+<ul>
+<li>
+<a href="/developers/permissions">
+<span class="dev-contents__label">Permissions</span>
+<span class="dev-contents__meta" aria-hidden="true">3</span>
+</a>
+</li>
+<li>
+<a href="/developers/authentication">
+<span class="dev-contents__label">Authentication</span>
+</a>
+</li>
+<li>
+<a href="/developers/rest">
+<span class="dev-contents__label">REST conventions</span>
+</a>
+</li>
+<li>
+<a href="/developers/reference">
+<span class="dev-contents__label">API reference</span>
+<span class="dev-contents__meta" aria-hidden="true">282</span>
+</a>
+</li>
+<li>
+<a href="/developers/websocket">
+<span class="dev-contents__label">WebSocket streams</span>
+<span class="dev-contents__meta" aria-hidden="true">12</span>
+</a>
+</li>
+<li>
+<a href="/developers/rate-limits">
+<span class="dev-contents__label">Rate limits</span>
+</a>
+</li>
+<li>
+<a href="/developers/errors">
+<span class="dev-contents__label">Errors</span>
+<span class="dev-contents__meta" aria-hidden="true">4</span>
+</a>
+</li>
+<li>
+<a href="/developers/errors/auth">
+<span class="dev-contents__label">Auth and permission errors</span>
+<span class="dev-contents__meta" aria-hidden="true">14</span>
+</a>
+</li>
+<li>
+<a href="/developers/order-types">
+<span class="dev-contents__label">Order types</span>
+</a>
+</li>
+<li>
+<a href="/developers/bot-policy">
+<span class="dev-contents__label">Bot policy</span>
+<small class="dev-contents__note">Not published</small>
+</a>
+</li>
+<li>
+<a href="/developers/idempotency">
+<span class="dev-contents__label">Idempotency</span>
+</a>
+</li>
+<li>
+<a href="/developers/versioning">
+<span class="dev-contents__label">Versioning</span>
+<small class="dev-contents__note">Not published</small>
+</a>
+</li>
+<li>
+<a href="/developers/changelog">
+<span class="dev-contents__label">Changelog</span>
+</a>
+</li>
+<li>
+<a href="/developers/data-terms">
+<span class="dev-contents__label">Market data terms</span>
+</a>
+</li>
+</ul>
+</div>
+<div>
+<p class="dev-contents__group">Institutional · Broker</p>
+<ul>
+<li>
+<a href="/developers/connectivity">
+<span class="dev-contents__label">Connectivity</span>
+</a>
+</li>
+<li>
+<a href="/developers/fix">
+<span class="dev-contents__label">FIX</span>
+<small class="dev-contents__note">Not published</small>
+</a>
+</li>
+<li>
+<a href="/developers/protocols">
+<span class="dev-contents__label">Choosing a protocol</span>
+<small class="dev-contents__note">Not published</small>
+</a>
+</li>
+<li>
+<a href="/developers/apps">
+<span class="dev-contents__label">Registered apps</span>
+</a>
+</li>
+</ul>
+</div>
+<div>
+<p class="dev-contents__group">Embedded</p>
+<ul>
+<li>
+<a href="/pay/developer/webhooks">
+<span class="dev-contents__label">Webhooks</span>
+<span class="dev-contents__out" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M14.5 4.5h4v15h-4M10 8l-4 4 4 4M6 12h10.5">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li>
+<a href="/developers/sandbox">
+<span class="dev-contents__label">Sandbox</span>
+</a>
+</li>
+</ul>
+</div>
+<div>
+<p class="dev-contents__group">Best practice</p>
+<ul>
+<li>
+<a href="/developers/sdks">
+<span class="dev-contents__label">Libraries</span>
+<small class="dev-contents__note">Not published</small>
+</a>
+</li>
+<li>
+<a href="/developers/cli">
+<span class="dev-contents__label">Command line</span>
+<small class="dev-contents__note">Not published</small>
+</a>
+</li>
+<li>
+<a href="/developers/mcp">
+<span class="dev-contents__label">Assistant tools</span>
+<small class="dev-contents__note">Not published</small>
+</a>
+</li>
+<li>
+<a href="/developers/quant">
+<span class="dev-contents__label">Strategy API</span>
+</a>
+</li>
+<li>
+<a href="/developers/explorer">
+<span class="dev-contents__label">API explorer</span>
+</a>
+</li>
+<li>
+<a href="/developers/openapi">
+<span class="dev-contents__label">Machine-readable specs</span>
+</a>
+</li>
+<li>
+<a href="/developers/support">
+<span class="dev-contents__label">Developer support</span>
+</a>
+</li>
+<li>
+<a href="/developers/status" aria-current="page">
+<span class="dev-contents__label">Service status</span>
+</a>
+</li>
+<li>
+<a href="/developers/downloads">
+<span class="dev-contents__label">Data downloads</span>
+</a>
+</li>
+</ul>
+</div>
+</nav>
+<p class="dev-rail__foot">API version 2026-11-20</p>
+</div>
+</div>
+<div class="ws-stack">
+<div class="dev-read">
+<header class="dev-head dev-head--part">
+<div class="dev-head__line">
+<h1 class="dev-crumb">Developers</h1>
+</div>
+</header>
+<div class="dev-part" data-part="status">
 <section class="lt-stack" data-testid="developers-status" aria-labelledby="st-service">
 <h2 id="st-service" tabindex="-1">Service status</h2>
 <p>Read by people and by programs. A component shows a problem only when an operator has published one; nothing here measures health.</p>
 <p>As of 2026-10-21 11:59 UTC</p>
 <section aria-labelledby="st-components">
 <h3 id="st-components">Components</h3>
-<table class="lt-table">
+<table class="dev-doctable">
 <thead>
 <tr>
 <th scope="col">Component</th>
@@ -145,11 +378,191 @@
 <p>No incident minutes in this period.</p>
 </section>
 </section>
+</div>
+</div>
+</div>
+<div class="ws-stack">
+<div class="dev-side">
+<section class="ws-pane" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_2_">Measured from this page</h2>
+<div class="ws-tools">
+<button type="button" class="app-key app-key--grey">Measure again</button>
+</div>
+</header>
+<div class="ws-body">
+<dl class="ws-pairs">
+<div>
+<dt>REST API</dt>
+<dd class="app-num">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Answered</span>
+</dd>
+</div>
+<div>
+<dt>Round trip</dt>
+<dd class="app-num">0 ms</dd>
+</div>
+<div>
+<dt>Clock offset</dt>
+<dd class="app-num">0 ms</dd>
+</div>
+<div>
+<dt>Stream ping interval</dt>
+<dd class="app-num">20 seconds</dd>
+</div>
+<div>
+<dt>Stream connections per address</dt>
+<dd class="app-num">Not answering</dd>
+</div>
+</dl>
+<p class="dev-note">Measured from your browser just now. It is not an uptime figure.</p>
+</div>
+</section>
+<section class="ws-pane" data-testid="developers-desk-request" aria-labelledby="_r_3_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_3_">Request</h2>
+<span class="ws-sub">Service status</span>
+<div class="ws-tools">
+<span class="dev-copy" data-state="idle">
+<button type="button" class="app-iconkey" aria-label="Copy the request for GET /api/v1/time">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M10.5 8.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5">
+</path>
+</svg>
+</button>
+<span class="dev-copy__said" aria-live="polite">
+</span>
+</span>
+</div>
+</header>
+<div class="ws-body">
+<p class="dev-route">
+<span class="dev-method" data-method="GET">GET</span>
+<code>/api/v1/time</code>
+</p>
+<p class="dev-route__about">
+<code>fetchTime</code> · Server time in Unix milliseconds</p>
+<dl class="ws-pairs">
+<div>
+<dt>Who may call</dt>
+<dd class="app-num">Anyone; a key is optional</dd>
+</div>
+<div>
+<dt>Permission</dt>
+<dd class="app-num">
+<code>trade:read</code>
+</dd>
+</div>
+<div>
+<dt>Cost</dt>
+<dd class="app-num">1 token from the bucket</dd>
+</div>
+<div>
+<dt>Signed</dt>
+<dd class="app-num">No</dd>
+</div>
+</dl>
+<pre class="dev-code" aria-label="The request for GET /api/v1/time" tabindex="0">
+<code translate="no">curl -X GET "http://localhost:3000/api/v1/time" \
+  -H "intafaced-version: 2026-11-20"</code>
+</pre>
+<p class="dev-note">The path’s $NAMES are yours to fill.</p>
+</div>
+</section>
+<section class="ws-pane" aria-labelledby="_r_4_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_4_">Response</h2>
+</header>
+<div class="ws-body">
+<ul class="dev-answers">
+<li data-status="200">
+<b class="app-num">200</b>
+<code>JSON</code>
+<span>UTF-8; every price, amount, fee and balance a decimal string</span>
+</li>
+</ul>
+</div>
+</section>
+<section class="ws-pane" aria-labelledby="_r_5_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_5_">Errors<small>2</small>
+</h2>
+</header>
+<div class="ws-body">
+<ul class="dev-answers">
+<li data-status="403">
+<b class="app-num">403</b>
+<code>scope.denied</code>
+<span>A key without trade:read; the body links the permission table</span>
+</li>
+<li data-status="429">
+<b class="app-num">429</b>
+<code>edge.rate_limited</code>
+<span>Over the rate limit; retry after retryAfterSeconds</span>
+</li>
+</ul>
+<p class="dev-side__links">
+<a href="/developers/errors">Order errors</a>
+<a href="/developers/errors/auth">Auth and permission errors</a>
+</p>
+</div>
+</section>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 8 -->
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 27 -->
+<h1 class="app-title">Status</h1>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
+<span class="app-search__words">Search</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 8 -->
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_6_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 241 -->
+<div data-system="app" class="app-shell app-scope" aria-label="Status">
+<div data-room="status">
+<div class="app-tools" aria-label="Status">
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 1 -->
+<table class="lt-table">
+<!-- as on the desktop: 53 -->
 <section class="app-panel app-moneyhero app-feehero app-statushero" aria-label="Platform status" data-testid="status-overall" data-state="operational">
 <div>
 <div class="app-balance__label">
 <span class="app-label app-t2">Platform status</span>
-</div>
+<!-- as on the desktop: 1 -->
 <div class="app-bigstate">
 <span class="app-bigstate__ring">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -158,13 +571,15 @@
 </svg>
 </span>
 <span class="app-title">Everything is working</span>
-</div>
+<!-- as on the desktop: 1 -->
 <div class="app-balance__change">
 <span class="app-balance__when">
 <time datetime="2026-10-21T12:00:00.000Z" data-testid="status-asof">As of 2026-10-21 12:00 UTC</time>
 </span>
-</div>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 7 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 10 -->
 <div class="app-feehero__where">
 <div class="app-bento app-bento--4" role="group" aria-label="Status figures">
 <div class="app-bento__tile">
@@ -172,27 +587,33 @@
 <span class="app-bento__label">Up</span>
 </span>
 <span class="app-bento__value app-num">Not set</span>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <div class="app-bento__tile">
 <span class="app-bento__top">
 <span class="app-bento__label">Open incidents</span>
 </span>
 <span class="app-bento__value app-num">0</span>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <div class="app-bento__tile">
 <span class="app-bento__top">
 <span class="app-bento__label">Next maintenance</span>
 </span>
 <span class="app-bento__value app-num">2026-10-24 02:00 UTC</span>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <div class="app-bento__tile">
 <span class="app-bento__top">
 <span class="app-bento__label">Notices</span>
 </span>
 <span class="app-bento__value app-num">3</span>
-</div>
-</div>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
 <div class="app-feehero__actions">
 <div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Status actions">
 <a class="app-act--lime" href="#subscribe">
@@ -218,23 +639,24 @@
 </a>
 <button type="button">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M10.5 8.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5">
-</path>
-</svg>
+<!-- as on the desktop: 3 -->
 <span>Badge</span>
-</button>
-</div>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 12 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 5 -->
 </section>
 <div class="app-tools__col" data-span="8">
 <section class="app-ledger-list" aria-labelledby="status-components">
 <div class="app-panel__head">
 <h2 class="app-head" id="status-components">Components<span class="app-panel__count">1</span>
 </h2>
-<span class="app-label app-t3">White marks incident days</span>
-</div>
+<!-- as on the desktop: 1 -->
 <div data-testid="status-components">
-<div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
 <ul class="app-rows" aria-label="Components">
 <li class="app-uptrow" data-testid="status-component-app" data-state="operational">
 <div class="app-uptrow__top">
@@ -244,15 +666,18 @@
 <span class="app-state app-state--done">
 <span class="app-state__dot" aria-hidden="true">
 </span>Working</span>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 </li>
 </ul>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 6 -->
 <div class="app-pfoot">
 <span data-testid="status-uptime-unset">Uptime window is not set. History unavailable.</span>
+<!-- as on the desktop: 1 -->
 </div>
-</div>
-</section>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 10 -->
 <section class="app-panel" aria-labelledby="status-modes">
 <div class="app-panel__head">
 <h2 class="app-head" id="status-modes">Trading modes<span class="app-panel__count" aria-hidden="true">Desk data</span>
@@ -262,11 +687,6 @@
 </span>
 </div>
 <div class="app-modes" data-testid="status-modes">
-<div class="app-modes__head" aria-hidden="true">
-<span>Market</span>
-<span>Mode</span>
-<span>What it means</span>
-</div>
 <ul class="app-rows" aria-label="Trading modes">
 <li class="app-modes__row" data-testid="status-mode-BTC-USDT" data-state="OPEN">
 <span class="app-modes__market">
@@ -281,7 +701,7 @@
 </span>Open</span>
 </span>
 <span class="app-modes__effect">Orders are accepted and can be cancelled.</span>
-</li>
+<!-- as on the desktop: 1 -->
 <li class="app-modes__row" data-testid="status-mode-ETH-USDT" data-state="OPEN">
 <span class="app-modes__market">
 <span class="app-coin" data-asset="ETH" aria-hidden="true">
@@ -366,9 +786,8 @@
 </span>
 <span class="app-modes__effect">Orders are accepted and can be cancelled.</span>
 </li>
-</ul>
-</div>
-</section>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 11 -->
 </div>
 <div class="app-tools__col" data-span="4">
 <section class="app-ledger-list" id="subscribe" data-testid="status-subscribe" aria-labelledby="status-subscribe">
@@ -377,9 +796,9 @@
 </div>
 <form class="app-panelform">
 <div class="app-field">
-<label class="app-field__k app-sr" for="_r_2_">Email address</label>
-<input autocomplete="email" required="" placeholder="you@example.com" id="_r_2_" class="app-field__in" aria-describedby="_r_2_-hint" type="email" value="">
-<small class="app-field__hint" id="_r_2_-hint">We send one confirmation first, nothing before you confirm.</small>
+<label class="app-field__k app-sr" for="_r_7_">Email address</label>
+<input autocomplete="email" required="" placeholder="you@example.com" id="_r_7_" class="app-field__in" aria-describedby="_r_7_-hint" type="email" value="">
+<small class="app-field__hint" id="_r_7_-hint">We send one confirmation first, nothing before you confirm.</small>
 </div>
 <div class="app-chips" role="group" aria-label="Which components">
 <button type="button" class="app-chip" aria-pressed="true">All components</button>
@@ -411,7 +830,8 @@
 </span>
 </span>
 </div>
-</li>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 4 -->
 <li>
 <div class="app-row app-row--card app-row--plain">
 <span class="app-row__lead">
@@ -427,14 +847,14 @@
 </span>
 </span>
 </div>
-</li>
-</ul>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 4 -->
 </details>
 </section>
 <section class="app-ledger-list" aria-labelledby="status-maintenance">
 <div class="app-panel__head">
 <h2 class="app-head" id="status-maintenance">Scheduled maintenance</h2>
-</div>
+<!-- as on the desktop: 1 -->
 <ul class="app-rows" aria-label="Scheduled maintenance">
 <li>
 <div class="app-row app-row--plain">
@@ -471,7 +891,7 @@
 </div>
 </li>
 </ul>
-</section>
+<!-- as on the desktop: 1 -->
 <section class="app-ledger-list" id="notices" data-testid="status-notices-latest" aria-labelledby="status-notices-latest">
 <div class="app-panel__head">
 <h2 class="app-head" id="status-notices-latest">Notices</h2>
@@ -480,7 +900,7 @@
 </path>
 </svg>
 </a>
-</div>
+<!-- as on the desktop: 1 -->
 <ul class="app-rows" aria-label="Notices">
 <li>
 <a class="app-row" href="/notice/7e57a11d-0000-4000-8000-000000000101">
@@ -547,55 +967,12 @@
 <section class="app-panel" data-testid="status-incidents" aria-labelledby="status-incidents">
 <div class="app-panel__head">
 <h2 class="app-head" id="status-incidents">Past incidents</h2>
-</div>
+<!-- as on the desktop: 1 -->
 <div class="app-note">
 <span class="app-note__name">No incident has been published.</span>
-</div>
+<!-- as on the desktop: 1 -->
 </section>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</main>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
-<!-- the phone app draws -->
-<!-- as on the desktop: 3 -->
-<!-- not on the phone: 8 -->
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
-<header class="app-topbar-p" data-obscures="top">
-<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m14.5 6-6 6 6 6">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 27 -->
-<h1 class="app-title">Status</h1>
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
-<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 1 -->
-<span class="app-search__words">Search</span>
-<!-- as on the desktop: 3 -->
-<!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_3_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<!-- as on the desktop: 9 -->
-<!-- not on the phone: 5 -->
 <!-- as on the desktop: 8 -->
-<!-- not on the phone: 5 -->
-<!-- as on the desktop: 146 -->
-<!-- not on the phone: 1 -->
-<!-- as on the desktop: 30 -->
-<!-- not on the phone: 5 -->
-<!-- as on the desktop: 293 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

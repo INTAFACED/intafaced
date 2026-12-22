@@ -78,17 +78,139 @@
 <div class="public-shell">
 <div>
 <div data-room="help" data-testid="help" lang="en">
-<div data-system="app" class="app-shell">
-<div class="app-cols">
-<header class="app-c12">
-<h1 class="app-title">How can we help?</h1>
-</header>
-<div class="app-c8 app-col">
-<section class="app-panel">
-<nav class="app-crumbs" aria-label="Where you are">
+<div data-system="app" class="app-shell app-scope help-desk">
+<div class="ws" data-side="true">
+<div class="ws-main">
+<div class="ws-row" data-fill="true" style="--ws-cols: var(--help-rail) minmax(0, 1fr);">
+<nav class="help-rail" aria-label="Browse by topic" data-testid="help-library">
+<a class="help-rail__home" href="/help">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
+</path>
+</svg>
+<span>All of Help</span>
+<small>25</small>
+</a>
+<p class="help-rail__label">Topics</p>
+<ul>
+<li>
+<a class="help-rail__topic" href="/help/category/getting-started" aria-label="Getting started, 3 answers">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 19.5 19 5.5M10 5.5h9v9">
+</path>
+</svg>
+<span lang="en">Getting started</span>
+<small>3</small>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/help/category/deposits-withdrawals" aria-label="Deposits and withdrawals, 3 answers">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
+</path>
+</svg>
+<span lang="en">Deposits and withdrawals</span>
+<small>3</small>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/help/category/trading-desk" aria-label="Trading on the desk, 4 answers">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+<span lang="en">Trading on the desk</span>
+<small>4</small>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/help/category/your-wallet" aria-label="Your wallet, 3 answers">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M6.5 8H18a2.5 2.5 0 0 1 2.5 2.5V17a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 17v-6.5A2.5 2.5 0 0 1 6.5 8zM16 13.8h1.5">
+</path>
+</svg>
+<span lang="en">Your wallet</span>
+<small>3</small>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/help/category/account-security" aria-label="Account and security, 10 answers">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
+</path>
+</svg>
+<span lang="en">Account and security</span>
+<small>10</small>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/help/category/fees-limits" aria-label="Fees and limits, 2 answers">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M18.5 5.5 5.5 18.5M7.5 5.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6zM16.5 14.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6z">
+</path>
+</svg>
+<span lang="en">Fees and limits</span>
+<small>2</small>
+</a>
+</li>
+</ul>
+<p class="help-rail__label">More from Help</p>
+<ul>
+<li>
+<a class="help-rail__topic" href="/help/official-channels">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
+</path>
+</svg>
+<span>Official channels and scam guides</span>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/help/mule-policy" aria-current="page">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 20.5v-16M5.5 5h11l-2 3.8 2 3.7h-11">
+</path>
+</svg>
+<span>Money mule policy</span>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/learn">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.5 13.8 8.2 18.5 10l-4.7 1.8L12 16.5l-1.8-4.7L5.5 10l4.7-1.8zM18 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z">
+</path>
+</svg>
+<span>Learn the basics</span>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/status">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 12h4l2.2-5.5 4.6 11 2.2-5.5h5">
+</path>
+</svg>
+<span>Platform status</span>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/notice">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
+</path>
+</svg>
+<span>Notices</span>
+</a>
+</li>
+</ul>
+</nav>
+<div class="help-desk__main">
+<section class="ws-pane" data-testid="help-part" data-flush="true">
+<div class="ws-body">
+<h1 class="app-helptitle help-sr" data-sr-only="true">How can we help?</h1>
+<nav class="help-crumbs" aria-label="Where you are">
 <a href="/help" class="app-link" data-testid="help-link">Back to Help</a>
 </nav>
-<div class="app-panel__body">
+<div class="help-read">
 <section id="mule-policy" class="app-art__words" aria-labelledby="_r_2_" data-testid="mule-policy" lang="en">
 <h2 id="_r_2_" class="app-head" tabindex="-1">Money mule policy</h2>
 <p class="app-label app-t2">A money mule is someone who receives money and passes it on for someone else. This page holds our policy on it.</p>
@@ -111,9 +233,12 @@
 </section>
 </section>
 </div>
+</div>
 </section>
 </div>
-<div class="app-c4 app-col">
+</div>
+</div>
+<aside class="ws-side" aria-label="Your requests and ways to reach us">
 <section class="app-ledger-list" data-testid="help-requests">
 <div class="app-panel__head">
 <h2 class="app-head">
@@ -214,7 +339,66 @@
 </li>
 </ul>
 </aside>
+<section class="app-ledger-list" data-testid="help-official" aria-labelledby="_r_4_">
+<div class="app-panel__head">
+<h2 class="app-head" id="_r_4_">
+<a href="/help/official-channels">Official channels and scam guides</a>
+</h2>
 </div>
+<div class="app-checkdomain">
+<form class="app-checkdomain__form" novalidate="">
+<div class="app-field">
+<label class="app-field__k" for="_r_5_">Domain or sender address</label>
+<input lang="zxx" placeholder="e.g. intafaced.com" maxlength="320" autocomplete="off" autocapitalize="none" spellcheck="false" id="_r_5_" class="app-field__in" value="">
+</div>
+<button type="submit" class="app-key app-key--grey">Check</button>
+</form>
+<div role="status">
+<p class="app-label app-t2">We never ask for a verification code by text or phone.</p>
+</div>
+</div>
+<ul class="app-rows" aria-label="Official channels and scam guides">
+<li>
+<a class="app-row app-row--one" href="/support/new?topic=phishing">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 20.5v-16M5.5 5h11l-2 3.8 2 3.7h-11">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Report a scam message</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li>
+<a class="app-row app-row--one" href="/uc/safe/compromised">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">My account is compromised</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+</ul>
+</section>
+</aside>
 </div>
 </div>
 </div>
@@ -248,10 +432,46 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_4_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_6_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 150 -->
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 130 -->
+<div data-system="app" class="app-shell">
+<div class="app-cols">
+<header class="app-c12">
+<h1 class="app-title">How can we help?</h1>
+</header>
+<div class="app-c8 app-col">
+<section class="app-panel">
+<nav class="app-crumbs" aria-label="Where you are">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 3 -->
+<div class="app-panel__body">
+<section id="mule-policy" class="app-art__words" aria-labelledby="_r_7_" data-testid="mule-policy" lang="en">
+<h2 id="_r_7_" class="app-head" tabindex="-1">Money mule policy</h2>
+<!-- as on the desktop: 20 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 3 -->
+<div class="app-c4 app-col">
+<!-- as on the desktop: 51 -->
+<!-- not on the phone: 1 -->
+<aside data-testid="contact-card" class="app-panel" aria-labelledby="_r_8_">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<h2 class="app-head" id="_r_8_">Talk to a person</h2>
+<!-- as on the desktop: 46 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 4 -->
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 42 -->
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

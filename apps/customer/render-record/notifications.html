@@ -75,333 +75,381 @@
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room" data-panels="tiles">
-<div data-testid="if-notify" data-room="notifications" data-system="app" class="app-shell app-scope">
-<div class="app-grid">
-<div class="app-c12 app-pagehead">
-<h1 class="app-title">Notifications</h1>
-<span class="app-label app-t2">What happened to your account and your orders.</span>
-<span class="app-label app-t3">3 unread</span>
-</div>
-<div class="app-c8 app-stack app-stack--col">
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">Inbox</h2>
-<span class="app-panel__count">3 unread</span>
+<div data-testid="if-notify" data-room="notifications" data-system="app" class="app-shell app-scope ln-room">
+<div class="ws" data-side="true" aria-label="Notifications" data-testid="nf-desk">
+<div class="ws-main">
+<section class="ws-pane" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h1 class="app-title" id="_r_2_">Notifications</h1>
+<span class="ws-sub">What happened to your account and your orders.</span>
+<div class="ws-tools">
 <button type="button" class="app-key app-key--quiet">Mark all as read</button>
 </div>
-<div class="app-panel__tools">
+</header>
+<div class="ws-body">
+<dl class="ws-stats" aria-label="Your inbox in figures">
+<div>
+<dt>Unread</dt>
+<dd class="app-num">3</dd>
+</div>
+<div>
+<dt>Needs action</dt>
+<dd class="app-num">0</dd>
+<dd class="ws-sub">Unread, marked for you to act</dd>
+</div>
+<div>
+<dt>Today</dt>
+<dd class="app-num">3</dd>
+</div>
+<div>
+<dt>Last 7 days</dt>
+<dd class="app-num">12</dd>
+</div>
+<div>
+<dt>Listed</dt>
+<dd class="app-num">12</dd>
+<dd class="ws-sub">Everything is listed</dd>
+</div>
+</dl>
+</div>
+</section>
+<div class="ws-tabs">
+<nav aria-label="Notifications sections">
+<a href="/notifications" aria-current="page">Inbox</a>
+<a href="/notifications?view=alerts">Price alerts</a>
+<a href="/notifications?view=settings">Preferences</a>
+<a href="/notifications?view=delivery">Delivery history</a>
+</nav>
+</div>
+<div class="ln-inbox-filters">
 <div class="app-seg app-seg--n2 app-seg--inpage" role="tablist" aria-label="Notification filters">
 <button type="button" role="tab" aria-selected="true" tabindex="0">All</button>
 <button type="button" role="tab" aria-selected="false" tabindex="-1">Unread<span aria-hidden="true"> · 3</span>
 </button>
 </div>
+<div class="app-chips" role="group" aria-label="Filter by area">
+<button type="button" class="app-chip" aria-pressed="true">Every area<span class="app-chip__n">12</span>
+</button>
+<button type="button" class="app-chip" aria-pressed="false">Trading<span class="app-chip__n">11</span>
+</button>
+<button type="button" class="app-chip" aria-pressed="false">Price alerts<span class="app-chip__n">0</span>
+</button>
+<button type="button" class="app-chip" aria-pressed="false">Money<span class="app-chip__n">0</span>
+</button>
+<button type="button" class="app-chip" aria-pressed="false">Security<span class="app-chip__n">0</span>
+</button>
+<button type="button" class="app-chip" aria-pressed="false">Support<span class="app-chip__n">0</span>
+</button>
+<button type="button" class="app-chip" aria-pressed="false">Account<span class="app-chip__n">1</span>
+</button>
 </div>
-<div data-testid="nf-card" role="region" aria-label="Your notifications">
-<ul class="app-rows">
-<li>
-<a data-testid="nf-row" data-unread="true" class="app-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000301">
-<span class="app-row__lead">
+</div>
+<div class="ln-inbox" data-testid="nf-card" role="region" aria-label="Your notifications">
+<section class="ln-day" aria-labelledby="nf-day-2026-10-21">
+<h2 class="ln-dayhead" id="nf-day-2026-10-21">Today<span class="ln-aside">3</span>
+</h2>
+<ul>
+<li data-chosen="true">
+<a data-testid="nf-row" data-unread="true" data-nf-id="00000000-0000-4000-8000-000000000101" class="ln-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000301">
+<span class="ln-row-mark">
+<span data-testid="nf-dot" class="ln-unread" role="img" aria-label="Unread">
+</span>
+</span>
+<span class="ln-row-icon" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
 </span>
-<span class="app-row__main">
-<span class="app-row__name">
-<span data-testid="nf-title">Order filled</span>
+<span class="ln-row-words">
+<span data-testid="nf-title" class="ln-row-title">Order filled</span>
+<span data-testid="nf-body" class="ln-row-body">Your buy order was filled.</span>
 </span>
-<span class="app-row__sub">
-<span data-testid="nf-body">Your buy order was filled.</span>
-</span>
-</span>
-<span class="app-row__end">
-<time class="app-row__note" datetime="2026-10-21T11:58:00.000Z" title="Today, 11:58">2 min ago</time>
-<span data-testid="nf-dot" class="app-unread" role="img" aria-label="Unread">
-</span>
-</span>
+<span class="ln-row-area">Trading</span>
+<time class="ln-row-time" datetime="2026-10-21T11:58:00.000Z">2 min ago</time>
 </a>
 </li>
 <li>
-<a data-testid="nf-row" data-unread="true" class="app-row" href="/money/activity?tab=orders">
-<span class="app-row__lead">
+<a data-testid="nf-row" data-unread="true" data-nf-id="00000000-0000-4000-8000-000000000401" class="ln-row" href="/money/activity?tab=orders">
+<span class="ln-row-mark">
+<span data-testid="nf-dot" class="ln-unread" role="img" aria-label="Unread">
+</span>
+</span>
+<span class="ln-row-icon" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
 </span>
-<span class="app-row__main">
-<span class="app-row__name">
-<span data-testid="nf-title">Order cancelled</span>
+<span class="ln-row-words">
+<span data-testid="nf-title" class="ln-row-title">Order cancelled</span>
+<span data-testid="nf-body" class="ln-row-body">Your buy order ended.</span>
 </span>
-<span class="app-row__sub">
-<span data-testid="nf-body">Your buy order ended.</span>
-</span>
-</span>
-<span class="app-row__end">
-<time class="app-row__note" datetime="2026-10-21T11:42:00.000Z" title="Today, 11:42">18 min ago</time>
-<span data-testid="nf-dot" class="app-unread" role="img" aria-label="Unread">
-</span>
-</span>
+<span class="ln-row-area">Trading</span>
+<time class="ln-row-time" datetime="2026-10-21T11:42:00.000Z">18 min ago</time>
 </a>
 </li>
 <li>
-<a data-testid="nf-row" data-unread="true" class="app-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000302">
-<span class="app-row__lead">
+<a data-testid="nf-row" data-unread="true" data-nf-id="00000000-0000-4000-8000-000000000102" class="ln-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000302">
+<span class="ln-row-mark">
+<span data-testid="nf-dot" class="ln-unread" role="img" aria-label="Unread">
+</span>
+</span>
+<span class="ln-row-icon" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
 </span>
-<span class="app-row__main">
-<span class="app-row__name">
-<span data-testid="nf-title">Order filled</span>
+<span class="ln-row-words">
+<span data-testid="nf-title" class="ln-row-title">Order filled</span>
+<span data-testid="nf-body" class="ln-row-body">Your buy order was filled.</span>
 </span>
-<span class="app-row__sub">
-<span data-testid="nf-body">Your buy order was filled.</span>
-</span>
-</span>
-<span class="app-row__end">
-<time class="app-row__note" datetime="2026-10-21T10:25:00.000Z" title="Today, 10:25">1 h ago</time>
-<span data-testid="nf-dot" class="app-unread" role="img" aria-label="Unread">
-</span>
-</span>
+<span class="ln-row-area">Trading</span>
+<time class="ln-row-time" datetime="2026-10-21T10:25:00.000Z">1 h ago</time>
 </a>
 </li>
+</ul>
+</section>
+<section class="ln-day" aria-labelledby="nf-day-2026-10-20">
+<h2 class="ln-dayhead" id="nf-day-2026-10-20">Yesterday<span class="ln-aside">1</span>
+</h2>
+<ul>
 <li>
-<a data-testid="nf-row" class="app-row" href="/verification">
-<span class="app-row__lead">
+<a data-testid="nf-row" data-nf-id="00000000-0000-4000-8000-000000000700" class="ln-row" href="/verification">
+<span class="ln-row-mark">
+</span>
+<span class="ln-row-icon" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
 </path>
 </svg>
 </span>
-<span class="app-row__main">
-<span class="app-row__name">
-<span data-testid="nf-title">Verification approved</span>
+<span class="ln-row-words">
+<span data-testid="nf-title" class="ln-row-title">Verification approved</span>
+<span data-testid="nf-body" class="ln-row-body">Your account is verified.</span>
 </span>
-<span class="app-row__sub">
-<span data-testid="nf-body">Your account is verified.</span>
-</span>
-</span>
-<span class="app-row__end">
-<time class="app-row__note" datetime="2026-10-20T06:00:00.000Z" title="Yesterday, 06:00">Yesterday</time>
-</span>
-</a>
-</li>
-<li>
-<a data-testid="nf-row" class="app-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000310">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">
-<span data-testid="nf-title">Order filled</span>
-</span>
-<span class="app-row__sub">
-<span data-testid="nf-body">Your buy order was filled.</span>
-</span>
-</span>
-<span class="app-row__end">
-<time class="app-row__note" datetime="2026-10-19T20:00:00.000Z" title="19 Oct, 20:00">Yesterday</time>
-</span>
-</a>
-</li>
-<li>
-<a data-testid="nf-row" class="app-row" href="/money/activity?tab=orders">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">
-<span data-testid="nf-title">Order cancelled</span>
-</span>
-<span class="app-row__sub">
-<span data-testid="nf-body">Your buy order ended.</span>
-</span>
-</span>
-<span class="app-row__end">
-<time class="app-row__note" datetime="2026-10-19T19:30:00.000Z" title="19 Oct, 19:30">Yesterday</time>
-</span>
-</a>
-</li>
-<li>
-<a data-testid="nf-row" class="app-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000312">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">
-<span data-testid="nf-title">Order filled</span>
-</span>
-<span class="app-row__sub">
-<span data-testid="nf-body">Your buy order was filled.</span>
-</span>
-</span>
-<span class="app-row__end">
-<time class="app-row__note" datetime="2026-10-19T19:00:00.000Z" title="19 Oct, 19:00">Yesterday</time>
-</span>
-</a>
-</li>
-<li>
-<a data-testid="nf-row" class="app-row" href="/money/activity?tab=orders">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">
-<span data-testid="nf-title">Order cancelled</span>
-</span>
-<span class="app-row__sub">
-<span data-testid="nf-body">Your buy order ended.</span>
-</span>
-</span>
-<span class="app-row__end">
-<time class="app-row__note" datetime="2026-10-19T18:30:00.000Z" title="19 Oct, 18:30">Yesterday</time>
-</span>
-</a>
-</li>
-<li>
-<a data-testid="nf-row" class="app-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000314">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">
-<span data-testid="nf-title">Order filled</span>
-</span>
-<span class="app-row__sub">
-<span data-testid="nf-body">Your buy order was filled.</span>
-</span>
-</span>
-<span class="app-row__end">
-<time class="app-row__note" datetime="2026-10-19T18:00:00.000Z" title="19 Oct, 18:00">Yesterday</time>
-</span>
-</a>
-</li>
-<li>
-<a data-testid="nf-row" class="app-row" href="/money/activity?tab=orders">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">
-<span data-testid="nf-title">Order cancelled</span>
-</span>
-<span class="app-row__sub">
-<span data-testid="nf-body">Your buy order ended.</span>
-</span>
-</span>
-<span class="app-row__end">
-<time class="app-row__note" datetime="2026-10-19T17:30:00.000Z" title="19 Oct, 17:30">Yesterday</time>
-</span>
-</a>
-</li>
-<li>
-<a data-testid="nf-row" class="app-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000316">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">
-<span data-testid="nf-title">Order filled</span>
-</span>
-<span class="app-row__sub">
-<span data-testid="nf-body">Your buy order was filled.</span>
-</span>
-</span>
-<span class="app-row__end">
-<time class="app-row__note" datetime="2026-10-19T17:00:00.000Z" title="19 Oct, 17:00">Yesterday</time>
-</span>
-</a>
-</li>
-<li>
-<a data-testid="nf-row" class="app-row" href="/money/activity?tab=orders">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">
-<span data-testid="nf-title">Order cancelled</span>
-</span>
-<span class="app-row__sub">
-<span data-testid="nf-body">Your buy order ended.</span>
-</span>
-</span>
-<span class="app-row__end">
-<time class="app-row__note" datetime="2026-10-19T16:30:00.000Z" title="19 Oct, 16:30">Yesterday</time>
-</span>
+<span class="ln-weight" data-weight="action">Act</span>
+<span class="ln-row-area">Account</span>
+<time class="ln-row-time" datetime="2026-10-20T06:00:00.000Z">Yesterday</time>
 </a>
 </li>
 </ul>
-</div>
 </section>
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">Delivery history</h2>
-</div>
-<ul class="app-rows">
+<section class="ln-day" aria-labelledby="nf-day-2026-10-19">
+<h2 class="ln-dayhead" id="nf-day-2026-10-19">19 October<span class="ln-aside">8</span>
+</h2>
+<ul>
 <li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
+<a data-testid="nf-row" data-nf-id="00000000-0000-4000-8000-000000000110" class="ln-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000310">
+<span class="ln-row-mark">
+</span>
+<span class="ln-row-icon" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
 </span>
-<span class="app-row__main">
-<span class="app-row__name">Order filled</span>
-<span class="app-row__sub">Inbox, Email · 2 min ago</span>
+<span class="ln-row-words">
+<span data-testid="nf-title" class="ln-row-title">Order filled</span>
+<span data-testid="nf-body" class="ln-row-body">Your buy order was filled.</span>
 </span>
-<span class="app-row__end">
-<button aria-expanded="false" type="button" class="app-key app-key--quiet">Show delivery</button>
-</span>
-</div>
+<span class="ln-row-area">Trading</span>
+<time class="ln-row-time" datetime="2026-10-19T20:00:00.000Z">Yesterday</time>
+</a>
 </li>
 <li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
+<a data-testid="nf-row" data-nf-id="00000000-0000-4000-8000-000000000411" class="ln-row" href="/money/activity?tab=orders">
+<span class="ln-row-mark">
+</span>
+<span class="ln-row-icon" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
 </span>
-<span class="app-row__main">
-<span class="app-row__name">Order cancelled</span>
-<span class="app-row__sub">Inbox, Email · 18 min ago</span>
+<span class="ln-row-words">
+<span data-testid="nf-title" class="ln-row-title">Order cancelled</span>
+<span data-testid="nf-body" class="ln-row-body">Your buy order ended.</span>
 </span>
-<span class="app-row__end">
-<button aria-expanded="false" type="button" class="app-key app-key--quiet">Show delivery</button>
+<span class="ln-row-area">Trading</span>
+<time class="ln-row-time" datetime="2026-10-19T19:30:00.000Z">Yesterday</time>
+</a>
+</li>
+<li>
+<a data-testid="nf-row" data-nf-id="00000000-0000-4000-8000-000000000112" class="ln-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000312">
+<span class="ln-row-mark">
 </span>
-</div>
+<span class="ln-row-icon" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="ln-row-words">
+<span data-testid="nf-title" class="ln-row-title">Order filled</span>
+<span data-testid="nf-body" class="ln-row-body">Your buy order was filled.</span>
+</span>
+<span class="ln-row-area">Trading</span>
+<time class="ln-row-time" datetime="2026-10-19T19:00:00.000Z">Yesterday</time>
+</a>
+</li>
+<li>
+<a data-testid="nf-row" data-nf-id="00000000-0000-4000-8000-000000000413" class="ln-row" href="/money/activity?tab=orders">
+<span class="ln-row-mark">
+</span>
+<span class="ln-row-icon" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="ln-row-words">
+<span data-testid="nf-title" class="ln-row-title">Order cancelled</span>
+<span data-testid="nf-body" class="ln-row-body">Your buy order ended.</span>
+</span>
+<span class="ln-row-area">Trading</span>
+<time class="ln-row-time" datetime="2026-10-19T18:30:00.000Z">Yesterday</time>
+</a>
+</li>
+<li>
+<a data-testid="nf-row" data-nf-id="00000000-0000-4000-8000-000000000114" class="ln-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000314">
+<span class="ln-row-mark">
+</span>
+<span class="ln-row-icon" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="ln-row-words">
+<span data-testid="nf-title" class="ln-row-title">Order filled</span>
+<span data-testid="nf-body" class="ln-row-body">Your buy order was filled.</span>
+</span>
+<span class="ln-row-area">Trading</span>
+<time class="ln-row-time" datetime="2026-10-19T18:00:00.000Z">Yesterday</time>
+</a>
+</li>
+<li>
+<a data-testid="nf-row" data-nf-id="00000000-0000-4000-8000-000000000415" class="ln-row" href="/money/activity?tab=orders">
+<span class="ln-row-mark">
+</span>
+<span class="ln-row-icon" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="ln-row-words">
+<span data-testid="nf-title" class="ln-row-title">Order cancelled</span>
+<span data-testid="nf-body" class="ln-row-body">Your buy order ended.</span>
+</span>
+<span class="ln-row-area">Trading</span>
+<time class="ln-row-time" datetime="2026-10-19T17:30:00.000Z">Yesterday</time>
+</a>
+</li>
+<li>
+<a data-testid="nf-row" data-nf-id="00000000-0000-4000-8000-000000000116" class="ln-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000316">
+<span class="ln-row-mark">
+</span>
+<span class="ln-row-icon" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="ln-row-words">
+<span data-testid="nf-title" class="ln-row-title">Order filled</span>
+<span data-testid="nf-body" class="ln-row-body">Your buy order was filled.</span>
+</span>
+<span class="ln-row-area">Trading</span>
+<time class="ln-row-time" datetime="2026-10-19T17:00:00.000Z">Yesterday</time>
+</a>
+</li>
+<li>
+<a data-testid="nf-row" data-nf-id="00000000-0000-4000-8000-000000000417" class="ln-row" href="/money/activity?tab=orders">
+<span class="ln-row-mark">
+</span>
+<span class="ln-row-icon" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="ln-row-words">
+<span data-testid="nf-title" class="ln-row-title">Order cancelled</span>
+<span data-testid="nf-body" class="ln-row-body">Your buy order ended.</span>
+</span>
+<span class="ln-row-area">Trading</span>
+<time class="ln-row-time" datetime="2026-10-19T16:30:00.000Z">Yesterday</time>
+</a>
 </li>
 </ul>
 </section>
 </div>
-<div class="app-c4 app-stack app-stack--col">
+</div>
+<aside class="ws-side" aria-label="Chosen notification">
+<section class="ws-pane" data-testid="nf-chosen" aria-labelledby="_r_3_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_3_">Chosen notification</h2>
+<div class="ws-tools">
+<span class="ln-weight" data-weight="info">For your information</span>
+</div>
+</header>
+<div class="ws-body">
+<div class="ln-chosen" aria-live="polite">
+<p class="ln-chosen-title">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+<strong>Order filled</strong>
+</p>
+<p class="ln-chosen-body">Your buy order was filled.</p>
+<dl class="ws-pairs" aria-label="About this notification">
+<div>
+<dt>Area</dt>
+<dd class="app-num">Trading</dd>
+</div>
+<div>
+<dt>Received</dt>
+<dd class="app-num">Today, 11:58:00</dd>
+</div>
+<div>
+<dt>State</dt>
+<dd class="app-num">Unread</dd>
+</div>
+</dl>
+<div class="ln-actions">
+<a class="app-key app-key--lime" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000301">Open where it happened</a>
+<button type="button" class="app-key app-key--grey">Mark as read</button>
+</div>
+<h3 class="ln-subhead">Delivery history</h3>
+<table class="ln-table">
+<thead>
+<tr>
+<th scope="col">Channel</th>
+<th scope="col">Outcome</th>
+<th scope="col">Tries</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Inbox in the app</th>
+<td>In your inbox</td>
+<td class="app-num">1</td>
+</tr>
+<tr>
+<th scope="row">Email</th>
+<td>Handed off for delivery</td>
+<td class="app-num">1</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+<div class="ln-prefs">
 <section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">Ways we reach you</h2>
@@ -610,6 +658,7 @@
 <p class="app-pline app-pline--ruled app-ruled">Security stays on in the inbox, for your protection.</p>
 </section>
 </div>
+</aside>
 </div>
 </div>
 </div>
@@ -640,18 +689,34 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_4_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 5 -->
-<!-- not on the phone: 4 -->
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 34 -->
+<div data-testid="if-notify" data-room="notifications" data-system="app" class="app-shell app-scope">
+<div class="app-grid">
 <div class="app-c12">
 <div class="app-seg app-seg--n2 app-seg--inpage" role="tablist" aria-label="Notifications sections">
 <button type="button" role="tab" aria-selected="true" tabindex="0">Inbox</button>
 <button type="button" role="tab" aria-selected="false" tabindex="-1">Preferences</button>
 <!-- as on the desktop: 1 -->
-</div>
-<!-- as on the desktop: 14 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 8 -->
+<div class="app-c8 app-stack app-stack--col">
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">Inbox</h2>
+<span class="app-panel__count">3 unread</span>
+<button type="button" class="app-key app-key--quiet">Mark all as read</button>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<div class="app-panel__tools">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 15 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 11 -->
 <div>
 <div class="app-pfoot app-pfoot--bare">
 <span class="nf-allow">
@@ -660,13 +725,288 @@
 <path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
 </path>
 </svg>Allow notifications on this device</button>
-</span>
-</div>
-</div>
-<!-- as on the desktop: 305 -->
+<!-- as on the desktop: 1 -->
 <!-- not on the phone: 1 -->
+</div>
+</div>
+<div data-testid="nf-card" role="region" aria-label="Your notifications">
+<ul class="app-rows">
+<li>
+<a data-testid="nf-row" data-unread="true" class="app-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000301">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<span class="app-row__name">
+<span data-testid="nf-title">Order filled</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<span class="app-row__sub">
+<span data-testid="nf-body">Your buy order was filled.</span>
+</span>
+</span>
+<span class="app-row__end">
+<time class="app-row__note" datetime="2026-10-21T11:58:00.000Z" title="Today, 11:58">2 min ago</time>
+<span data-testid="nf-dot" class="app-unread" role="img" aria-label="Unread">
+</span>
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 6 -->
+<a data-testid="nf-row" data-unread="true" class="app-row" href="/money/activity?tab=orders">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<span class="app-row__name">
+<span data-testid="nf-title">Order cancelled</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<span class="app-row__sub">
+<span data-testid="nf-body">Your buy order ended.</span>
+</span>
+</span>
+<span class="app-row__end">
+<time class="app-row__note" datetime="2026-10-21T11:42:00.000Z" title="Today, 11:42">18 min ago</time>
+<span data-testid="nf-dot" class="app-unread" role="img" aria-label="Unread">
+</span>
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 6 -->
+<a data-testid="nf-row" data-unread="true" class="app-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000302">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<span class="app-row__name">
+<span data-testid="nf-title">Order filled</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<span class="app-row__sub">
+<span data-testid="nf-body">Your buy order was filled.</span>
+</span>
+</span>
+<span class="app-row__end">
+<time class="app-row__note" datetime="2026-10-21T10:25:00.000Z" title="Today, 10:25">1 h ago</time>
+<span data-testid="nf-dot" class="app-unread" role="img" aria-label="Unread">
+</span>
+</span>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 6 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 4 -->
+<a data-testid="nf-row" class="app-row" href="/verification">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<span class="app-row__name">
+<span data-testid="nf-title">Verification approved</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__sub">
+<span data-testid="nf-body">Your account is verified.</span>
+</span>
+</span>
+<span class="app-row__end">
+<time class="app-row__note" datetime="2026-10-20T06:00:00.000Z" title="Yesterday, 06:00">Yesterday</time>
+</span>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 6 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 4 -->
+<a data-testid="nf-row" class="app-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000310">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<span class="app-row__name">
+<span data-testid="nf-title">Order filled</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<span class="app-row__sub">
+<span data-testid="nf-body">Your buy order was filled.</span>
+</span>
+</span>
+<span class="app-row__end">
+<time class="app-row__note" datetime="2026-10-19T20:00:00.000Z" title="19 Oct, 20:00">Yesterday</time>
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 4 -->
+<a data-testid="nf-row" class="app-row" href="/money/activity?tab=orders">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<span class="app-row__name">
+<span data-testid="nf-title">Order cancelled</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<span class="app-row__sub">
+<span data-testid="nf-body">Your buy order ended.</span>
+</span>
+</span>
+<span class="app-row__end">
+<time class="app-row__note" datetime="2026-10-19T19:30:00.000Z" title="19 Oct, 19:30">Yesterday</time>
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 4 -->
+<a data-testid="nf-row" class="app-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000312">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<span class="app-row__name">
+<span data-testid="nf-title">Order filled</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<span class="app-row__sub">
+<span data-testid="nf-body">Your buy order was filled.</span>
+</span>
+</span>
+<span class="app-row__end">
+<time class="app-row__note" datetime="2026-10-19T19:00:00.000Z" title="19 Oct, 19:00">Yesterday</time>
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 4 -->
+<a data-testid="nf-row" class="app-row" href="/money/activity?tab=orders">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<span class="app-row__name">
+<span data-testid="nf-title">Order cancelled</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<span class="app-row__sub">
+<span data-testid="nf-body">Your buy order ended.</span>
+</span>
+</span>
+<span class="app-row__end">
+<time class="app-row__note" datetime="2026-10-19T18:30:00.000Z" title="19 Oct, 18:30">Yesterday</time>
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 4 -->
+<a data-testid="nf-row" class="app-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000314">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<span class="app-row__name">
+<span data-testid="nf-title">Order filled</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<span class="app-row__sub">
+<span data-testid="nf-body">Your buy order was filled.</span>
+</span>
+</span>
+<span class="app-row__end">
+<time class="app-row__note" datetime="2026-10-19T18:00:00.000Z" title="19 Oct, 18:00">Yesterday</time>
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 4 -->
+<a data-testid="nf-row" class="app-row" href="/money/activity?tab=orders">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<span class="app-row__name">
+<span data-testid="nf-title">Order cancelled</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<span class="app-row__sub">
+<span data-testid="nf-body">Your buy order ended.</span>
+</span>
+</span>
+<span class="app-row__end">
+<time class="app-row__note" datetime="2026-10-19T17:30:00.000Z" title="19 Oct, 17:30">Yesterday</time>
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 4 -->
+<a data-testid="nf-row" class="app-row" href="/money/activity?tab=trades&amp;fill=00000000-0000-4000-8000-000000000316">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<span class="app-row__name">
+<span data-testid="nf-title">Order filled</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<span class="app-row__sub">
+<span data-testid="nf-body">Your buy order was filled.</span>
+</span>
+</span>
+<span class="app-row__end">
+<time class="app-row__note" datetime="2026-10-19T17:00:00.000Z" title="19 Oct, 17:00">Yesterday</time>
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 4 -->
+<a data-testid="nf-row" class="app-row" href="/money/activity?tab=orders">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<span class="app-row__name">
+<span data-testid="nf-title">Order cancelled</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<span class="app-row__sub">
+<span data-testid="nf-body">Your buy order ended.</span>
+</span>
+</span>
+<span class="app-row__end">
+<time class="app-row__note" datetime="2026-10-19T16:30:00.000Z" title="19 Oct, 16:30">Yesterday</time>
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 7 -->
+</section>
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">Delivery history</h2>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 4 -->
+<ul class="app-rows">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 43 -->
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Order filled</span>
+<span class="app-row__sub">Inbox, Email · 2 min ago</span>
+</span>
+<span class="app-row__end">
+<button aria-expanded="false" type="button" class="app-key app-key--quiet">Show delivery</button>
+</span>
+<!-- as on the desktop: 1 -->
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Order cancelled</span>
+<span class="app-row__sub">Inbox, Email · 18 min ago</span>
+</span>
+<span class="app-row__end">
+<button aria-expanded="false" type="button" class="app-key app-key--quiet">Show delivery</button>
+</span>
+<!-- as on the desktop: 1 -->
+</li>
+</ul>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+</div>
 <div class="app-c4 app-stack app-stack--col" hidden="">
-<!-- as on the desktop: 212 -->
+<!-- as on the desktop: 208 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 4 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

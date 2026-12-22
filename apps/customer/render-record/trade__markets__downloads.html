@@ -78,164 +78,296 @@
 <div class="public-shell">
 <div>
 <div data-system="app" class="app-shell app-scope" aria-label="Developers">
-<div data-testid="developers-home" data-room="developers">
-<div class="app-tools" aria-label="Developers">
-<div class="app-c12 app-pagehead">
-<h1 class="app-title">Developers</h1>
-<span class="app-label app-t2">Trade from your own code. Public market data needs no key; a key never withdraws.</span>
-<span class="app-label app-t3">API version 2026-11-20</span>
+<div class="ws" aria-label="Developers" data-testid="developers-home">
+<div class="ws-main">
+<div class="dev-desk" data-side="">
+<div class="ws-row" data-fill="true" style="--ws-cols: var(--dev-rail) minmax(0, 1fr) var(--dev-side);">
+<div class="ws-stack">
+<div class="dev-rail">
+<div class="dev-find">
+<form role="search">
+<label class="app-search app-actsearch">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<input aria-label="Search the developer docs" placeholder="Search the developer docs" autocomplete="off" type="search" value="">
+</label>
+</form>
+<p class="dev-find__hint">Finds any section, and any of the 282 REST routes by path or name. Arrow keys move through the matches.</p>
 </div>
-<div class="app-tools__col" data-span="3">
+<nav class="dev-contents" aria-label="Contents">
 <div>
-<nav class="app-panel app-contents app-contents--rail" aria-label="Contents">
-<div>
-<div class="app-contents__group">Start</div>
+<p class="dev-contents__group">Start</p>
 <ul>
 <li>
-<a href="/developers/quickstart">Quickstart</a>
-</li>
-<li>
-<a href="/uc/safe/api-keys">Your API keys</a>
-</li>
-<li>
-<a href="/developers/hosts">Base addresses</a>
-</li>
-</ul>
-</div>
-<div>
-<div class="app-contents__group">Exchange API</div>
-<ul>
-<li>
-<a href="/developers/permissions">Permissions</a>
-</li>
-<li>
-<a href="/developers/authentication">Authentication</a>
-</li>
-<li>
-<a href="/developers/rest">REST conventions</a>
-</li>
-<li>
-<a href="/developers/reference">API reference</a>
-</li>
-<li>
-<a href="/developers/websocket">WebSocket streams</a>
-</li>
-<li>
-<a href="/developers/rate-limits">Rate limits</a>
-</li>
-<li>
-<a href="/developers/errors">Errors</a>
-</li>
-<li>
-<a href="/developers/order-types">Order types</a>
-</li>
-<li>
-<a href="/developers/bot-policy">Bot policy<span class="app-contents__note"> Not published</span>
+<a href="/developers/quickstart">
+<span class="dev-contents__label">Quickstart</span>
 </a>
 </li>
 <li>
-<a href="/developers/idempotency">Idempotency</a>
+<a href="/uc/safe/api-keys">
+<span class="dev-contents__label">Your API keys</span>
+<span class="dev-contents__meta" aria-hidden="true">3</span>
+</a>
 </li>
 <li>
-<a href="/developers/changelog">Changelog</a>
+<a href="/developers/hosts">
+<span class="dev-contents__label">Base addresses</span>
+</a>
 </li>
 <li>
-<a href="/developers/data-terms">Market data terms</a>
+<a href="/developers?at=sections">
+<span class="dev-contents__label">All developer sections</span>
+</a>
 </li>
 </ul>
 </div>
 <div>
-<div class="app-contents__group">Institutional · Broker</div>
+<p class="dev-contents__group">Exchange API</p>
 <ul>
 <li>
-<a href="/developers/connectivity">Connectivity</a>
+<a href="/developers/permissions">
+<span class="dev-contents__label">Permissions</span>
+<span class="dev-contents__meta" aria-hidden="true">3</span>
+</a>
 </li>
 <li>
-<a href="/developers/apps">Registered apps</a>
+<a href="/developers/authentication">
+<span class="dev-contents__label">Authentication</span>
+</a>
+</li>
+<li>
+<a href="/developers/rest">
+<span class="dev-contents__label">REST conventions</span>
+</a>
+</li>
+<li>
+<a href="/developers/reference">
+<span class="dev-contents__label">API reference</span>
+<span class="dev-contents__meta" aria-hidden="true">282</span>
+</a>
+</li>
+<li>
+<a href="/developers/websocket">
+<span class="dev-contents__label">WebSocket streams</span>
+<span class="dev-contents__meta" aria-hidden="true">12</span>
+</a>
+</li>
+<li>
+<a href="/developers/rate-limits">
+<span class="dev-contents__label">Rate limits</span>
+</a>
+</li>
+<li>
+<a href="/developers/errors">
+<span class="dev-contents__label">Errors</span>
+<span class="dev-contents__meta" aria-hidden="true">4</span>
+</a>
+</li>
+<li>
+<a href="/developers/errors/auth">
+<span class="dev-contents__label">Auth and permission errors</span>
+<span class="dev-contents__meta" aria-hidden="true">14</span>
+</a>
+</li>
+<li>
+<a href="/developers/order-types">
+<span class="dev-contents__label">Order types</span>
+</a>
+</li>
+<li>
+<a href="/developers/bot-policy">
+<span class="dev-contents__label">Bot policy</span>
+<small class="dev-contents__note">Not published</small>
+</a>
+</li>
+<li>
+<a href="/developers/idempotency">
+<span class="dev-contents__label">Idempotency</span>
+</a>
+</li>
+<li>
+<a href="/developers/versioning">
+<span class="dev-contents__label">Versioning</span>
+<small class="dev-contents__note">Not published</small>
+</a>
+</li>
+<li>
+<a href="/developers/changelog">
+<span class="dev-contents__label">Changelog</span>
+</a>
+</li>
+<li>
+<a href="/developers/data-terms">
+<span class="dev-contents__label">Market data terms</span>
+</a>
 </li>
 </ul>
 </div>
 <div>
-<div class="app-contents__group">Best practice</div>
+<p class="dev-contents__group">Institutional · Broker</p>
 <ul>
 <li>
-<a href="/developers/quant">Strategy API</a>
+<a href="/developers/connectivity">
+<span class="dev-contents__label">Connectivity</span>
+</a>
 </li>
 <li>
-<a href="/developers/explorer">API explorer</a>
+<a href="/developers/fix">
+<span class="dev-contents__label">FIX</span>
+<small class="dev-contents__note">Not published</small>
+</a>
 </li>
 <li>
-<a href="/developers/openapi">Machine-readable specs</a>
+<a href="/developers/protocols">
+<span class="dev-contents__label">Choosing a protocol</span>
+<small class="dev-contents__note">Not published</small>
+</a>
 </li>
 <li>
-<a href="/developers/support">Developer support</a>
-</li>
-<li>
-<a href="/developers/status">Service status</a>
-</li>
-<li>
-<a href="/developers/downloads" aria-current="location">Data downloads</a>
+<a href="/developers/apps">
+<span class="dev-contents__label">Registered apps</span>
+</a>
 </li>
 </ul>
 </div>
-<p class="app-contents__foot">
-<a href="/developers?at=sections">Not published: Versioning, FIX, Choosing a protocol, Libraries, Command line, Assistant tools. Each says what it waits on.</a>
-</p>
+<div>
+<p class="dev-contents__group">Embedded</p>
+<ul>
+<li>
+<a href="/pay/developer/webhooks">
+<span class="dev-contents__label">Webhooks</span>
+<span class="dev-contents__out" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M14.5 4.5h4v15h-4M10 8l-4 4 4 4M6 12h10.5">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li>
+<a href="/developers/sandbox">
+<span class="dev-contents__label">Sandbox</span>
+</a>
+</li>
+</ul>
+</div>
+<div>
+<p class="dev-contents__group">Best practice</p>
+<ul>
+<li>
+<a href="/developers/sdks">
+<span class="dev-contents__label">Libraries</span>
+<small class="dev-contents__note">Not published</small>
+</a>
+</li>
+<li>
+<a href="/developers/cli">
+<span class="dev-contents__label">Command line</span>
+<small class="dev-contents__note">Not published</small>
+</a>
+</li>
+<li>
+<a href="/developers/mcp">
+<span class="dev-contents__label">Assistant tools</span>
+<small class="dev-contents__note">Not published</small>
+</a>
+</li>
+<li>
+<a href="/developers/quant">
+<span class="dev-contents__label">Strategy API</span>
+</a>
+</li>
+<li>
+<a href="/developers/explorer">
+<span class="dev-contents__label">API explorer</span>
+</a>
+</li>
+<li>
+<a href="/developers/openapi">
+<span class="dev-contents__label">Machine-readable specs</span>
+</a>
+</li>
+<li>
+<a href="/developers/support">
+<span class="dev-contents__label">Developer support</span>
+</a>
+</li>
+<li>
+<a href="/developers/status">
+<span class="dev-contents__label">Service status</span>
+</a>
+</li>
+<li>
+<a href="/developers/downloads" aria-current="page">
+<span class="dev-contents__label">Data downloads</span>
+</a>
+</li>
+</ul>
+</div>
 </nav>
+<p class="dev-rail__foot">API version 2026-11-20</p>
 </div>
 </div>
-<div class="app-tools__col" data-span="9">
-<section class="app-panel">
-<div class="app-partbody">
+<div class="ws-stack">
+<div class="dev-read">
+<header class="dev-head dev-head--part">
+<div class="dev-head__line">
+<h1 class="dev-crumb">Developers</h1>
+</div>
+</header>
+<div class="dev-part" data-part="downloads">
 <section id="dev-downloads-part" class="lt-stack" data-testid="data-downloads-room" aria-labelledby="dev-downloads-title">
 <h2 id="dev-downloads-title" tabindex="-1">Data downloads</h2>
 <p>Downloadable historical trades, candles and order book snapshots with SHA-256 checksums and completeness metrics.</p>
-<div class="lt-toolbar" data-testid="history-filters">
-<div class="lit-segmented" role="group" aria-label="Dataset type">
-<button type="button" aria-pressed="true">All</button>
-<button type="button" aria-pressed="false">Trades</button>
-<button type="button" aria-pressed="false">Candles</button>
-<button type="button" aria-pressed="false">Book snapshots</button>
+<div class="dev-filters" data-testid="history-filters">
+<div class="app-chips" role="group" aria-label="Dataset type">
+<button type="button" class="app-chip" aria-pressed="true">All</button>
+<button type="button" class="app-chip" aria-pressed="false">Trades</button>
+<button type="button" class="app-chip" aria-pressed="false">Candles</button>
+<button type="button" class="app-chip" aria-pressed="false">Book snapshots</button>
 </div>
-<div class="lit-field-control">
-<label for="_r_2_" class="lt-sr">Filter by market or day</label>
-<div data-part="box">
-<input placeholder="e.g. BTC/USDT or 2026-11-24" id="_r_2_" type="text" value="">
-</div>
-</div>
+<label class="app-search app-actsearch">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<input aria-label="Filter by market or day" placeholder="Filter by market or day" autocomplete="off" type="search" value="">
+</label>
 </div>
 <div class="lt-stack">
 <div tabindex="0" role="region" aria-label="Data downloads">
-<table class="lt-table" data-testid="history-datasets-table">
+<table data-testid="history-datasets-table" class="dev-doctable">
 <thead>
 <tr>
 <th scope="col">Market</th>
 <th scope="col">Type</th>
 <th scope="col">Published window (UTC)</th>
-<th scope="col">Rows</th>
+<th scope="col" data-col="spare">Rows</th>
 <th scope="col">Completeness</th>
 <th scope="col">SHA-256 checksum</th>
-<th scope="col">Corrections</th>
+<th scope="col" data-col="spare">Corrections</th>
 <th scope="col">File</th>
 </tr>
 </thead>
 <tbody>
 <tr data-dataset-id="test-dataset-1" data-dataset-kind="trades" data-dataset-day="2026-10-20" data-sha256="9f2c0000000000000000000000000000000000000000000000000000000041ab">
-<th scope="row">BTC-USDC</th>
+<th scope="row" data-col="tight">BTC-USDC</th>
 <td>Trades</td>
-<td>
+<td data-col="day">
 <div>2026-10-20</div>
 <small class="lt-hint">2026-10-20 00:00 – 2026-10-21 00:00 UTC</small>
 </td>
-<td>1000</td>
+<td data-col="spare">1,000</td>
 <td>
 <div>100%</div>
 <small class="lt-hint">No gaps</small>
 </td>
 <td>
-<code class="lt-wrap" data-testid="checksum-test-dataset-1">9f2c0000000000000000000000000000000000000000000000000000000041ab</code>
+<code class="lt-wrap lt-mono" data-testid="checksum-test-dataset-1">9f2c0000000000000000000000000000000000000000000000000000000041ab</code>
 </td>
-<td>
+<td data-col="spare">
 <span class="lt-hint">None</span>
 </td>
 <td>
@@ -243,21 +375,21 @@
 </td>
 </tr>
 <tr data-dataset-id="test-dataset-2" data-dataset-kind="book_snapshots" data-dataset-day="2026-10-20" data-sha256="7d0e00000000000000000000000000000000000000000000000000000000c3f1">
-<th scope="row">ETH-USDC</th>
+<th scope="row" data-col="tight">ETH-USDC</th>
 <td>Book snapshots</td>
-<td>
+<td data-col="day">
 <div>2026-10-20</div>
 <small class="lt-hint">2026-10-20 00:00 – 2026-10-21 00:00 UTC</small>
 </td>
-<td>1000</td>
+<td data-col="spare">1,000</td>
 <td>
 <div>100%</div>
 <small class="lt-hint">No gaps</small>
 </td>
 <td>
-<code class="lt-wrap" data-testid="checksum-test-dataset-2">7d0e00000000000000000000000000000000000000000000000000000000c3f1</code>
+<code class="lt-wrap lt-mono" data-testid="checksum-test-dataset-2">7d0e00000000000000000000000000000000000000000000000000000000c3f1</code>
 </td>
-<td>
+<td data-col="spare">
 <span class="lt-hint">None</span>
 </td>
 <td>
@@ -265,21 +397,21 @@
 </td>
 </tr>
 <tr data-dataset-id="test-dataset-3" data-dataset-kind="candles" data-dataset-day="2026-10-20" data-sha256="a14b0000000000000000000000000000000000000000000000000000000007e2">
-<th scope="row">BTC-USDC</th>
+<th scope="row" data-col="tight">BTC-USDC</th>
 <td>Candles</td>
-<td>
+<td data-col="day">
 <div>2026-10-20</div>
 <small class="lt-hint">2026-10-20 00:00 – 2026-10-21 00:00 UTC</small>
 </td>
-<td>1000</td>
+<td data-col="spare">1,000</td>
 <td>
 <div>100%</div>
 <small class="lt-hint">No gaps</small>
 </td>
 <td>
-<code class="lt-wrap" data-testid="checksum-test-dataset-3">a14b0000000000000000000000000000000000000000000000000000000007e2</code>
+<code class="lt-wrap lt-mono" data-testid="checksum-test-dataset-3">a14b0000000000000000000000000000000000000000000000000000000007e2</code>
 </td>
-<td>
+<td data-col="spare">
 <span class="lt-hint">None</span>
 </td>
 <td>
@@ -293,7 +425,101 @@
 </div>
 </section>
 </div>
+</div>
+</div>
+<div class="ws-stack">
+<div class="dev-side">
+<section class="ws-pane" data-testid="developers-desk-request" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_2_">Request</h2>
+<div class="ws-tools">
+<span class="dev-copy" data-state="idle">
+<button type="button" class="app-iconkey" aria-label="Copy the request for GET /api/v1/history/datasets">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M10.5 8.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5">
+</path>
+</svg>
+</button>
+<span class="dev-copy__said" aria-live="polite">
+</span>
+</span>
+</div>
+</header>
+<div class="ws-body">
+<p class="dev-route">
+<span class="dev-method" data-method="GET">GET</span>
+<code>/api/v1/history/datasets</code>
+</p>
+<p class="dev-route__about">
+<code>fetchHistoryDatasets</code> · Published historical trade, candle and book-snapshot datasets with completeness, gaps, checksums and corrections</p>
+<dl class="ws-pairs">
+<div>
+<dt>Who may call</dt>
+<dd class="app-num">Anyone; a key is optional</dd>
+</div>
+<div>
+<dt>Permission</dt>
+<dd class="app-num">
+<code>trade:read</code>
+</dd>
+</div>
+<div>
+<dt>Cost</dt>
+<dd class="app-num">1 token from the bucket</dd>
+</div>
+<div>
+<dt>Signed</dt>
+<dd class="app-num">No</dd>
+</div>
+</dl>
+<pre class="dev-code" aria-label="The request for GET /api/v1/history/datasets" tabindex="0">
+<code translate="no">curl -X GET "http://localhost:3000/api/v1/history/datasets" \
+  -H "intafaced-version: 2026-11-20"</code>
+</pre>
+<p class="dev-note">The path’s $NAMES are yours to fill.</p>
+</div>
 </section>
+<section class="ws-pane" aria-labelledby="_r_3_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_3_">Response</h2>
+</header>
+<div class="ws-body">
+<ul class="dev-answers">
+<li data-status="200">
+<b class="app-num">200</b>
+<code>JSON</code>
+<span>UTF-8; every price, amount, fee and balance a decimal string</span>
+</li>
+</ul>
+</div>
+</section>
+<section class="ws-pane" aria-labelledby="_r_4_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_4_">Errors<small>2</small>
+</h2>
+</header>
+<div class="ws-body">
+<ul class="dev-answers">
+<li data-status="403">
+<b class="app-num">403</b>
+<code>scope.denied</code>
+<span>A key without trade:read; the body links the permission table</span>
+</li>
+<li data-status="429">
+<b class="app-num">429</b>
+<code>edge.rate_limited</code>
+<span>Over the rate limit; retry after retryAfterSeconds</span>
+</li>
+</ul>
+<p class="dev-side__links">
+<a href="/developers/errors">Order errors</a>
+<a href="/developers/errors/auth">Auth and permission errors</a>
+</p>
+</div>
+</section>
+</div>
+</div>
+</div>
 </div>
 </div>
 </div>
@@ -328,16 +554,59 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_3_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_5_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 8 -->
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 237 -->
+<div data-testid="developers-home" data-room="developers">
+<div class="app-tools" aria-label="Developers">
+<div class="app-tools__col" data-span="3">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<div class="app-tools__col" data-span="9">
+<section class="app-panel">
+<div class="app-partbody">
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 6 -->
+<div class="lt-toolbar" data-testid="history-filters">
+<div class="lit-segmented" role="group" aria-label="Dataset type">
+<button type="button" aria-pressed="true">All</button>
+<button type="button" aria-pressed="false">Trades</button>
+<button type="button" aria-pressed="false">Candles</button>
+<button type="button" aria-pressed="false">Book snapshots</button>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 7 -->
+<div class="lit-field-control">
+<label for="_r_6_" class="lt-sr">Filter by market or day</label>
+<div data-part="box">
+<input placeholder="e.g. BTC/USDT or 2026-11-24" id="_r_6_" type="text" value="">
+<!-- as on the desktop: 1 -->
+</div>
+</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<table data-testid="history-datasets-table" class="lt-table">
+<!-- as on the desktop: 20 -->
+<!-- not on the phone: 1 -->
+<td data-col="spare">1000</td>
+<!-- as on the desktop: 21 -->
+<!-- not on the phone: 1 -->
+<td data-col="spare">1000</td>
+<!-- as on the desktop: 21 -->
+<!-- not on the phone: 1 -->
+<td data-col="spare">1000</td>
+<!-- as on the desktop: 21 -->
+<!-- not on the phone: 53 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 12 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 23 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 5 -->
 <!-- not on the phone: 5 -->
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 15 -->
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 82 -->
-<!-- as on the desktop: 118 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

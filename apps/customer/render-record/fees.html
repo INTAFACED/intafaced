@@ -77,69 +77,49 @@
 <div class="app-room">
 <div class="public-shell">
 <div>
-<div data-system="app" class="app-shell app-scope" aria-label="Fees">
-<div data-room="fees">
-<div class="app-tools" aria-label="Fees">
-<div class="app-c12 app-pagehead">
-<h1 class="app-title">Fees</h1>
-<span class="app-label app-t2">Trading rates and discounts</span>
-<span class="app-label app-t3">Schedule checked 12:00</span>
+<div data-system="app" class="app-shell app-scope ln-room ln-fees" data-room="fees">
+<div class="ws" data-side="true" aria-label="Fees" data-testid="fees-desk">
+<div class="ws-main">
+<section class="ws-pane" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h1 class="app-title" id="_r_2_">Fees</h1>
+<span class="ws-sub">Trading rates and discounts · Schedule checked 12:00</span>
+<div class="ws-tools">
+<div class="ln-keyrow" role="group" aria-label="Fee actions">
+<a class="app-key app-key--line" href="/trade/futures">Open desk</a>
+<button type="button" class="app-key app-key--line">Apply for VIP</button>
+<a class="app-key app-key--quiet" href="/status">Fee notices</a>
+<a class="app-key app-key--quiet" href="/developers">Fee API</a>
 </div>
-<section class="app-panel app-moneyhero app-feehero" aria-labelledby="fees-tier" data-tier-page="venue">
-<div>
-<div class="app-balance__label">
-<h2 id="fees-tier" class="app-label app-t2" tabindex="-1">Your tier</h2>
 </div>
+</header>
+<div class="ws-body">
+</div>
+</section>
+<section class="ws-pane ln-tier" aria-labelledby="fees-tier" data-tier-page="venue">
+<header class="ws-head">
+<h2 id="fees-tier" class="app-head" tabindex="-1">Your tier</h2>
+</header>
+<div class="ws-body">
+<div class="ln-tier-wait">
 <p class="app-feehero__line">Trading on the venue is off here. No tier available.</p>
-</div>
-<div class="app-feehero__where">
-</div>
-<div class="app-feehero__actions">
-<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Fee actions">
-<a class="app-act--lime" href="/trade/futures">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM3.5 9h17M9.5 9v10.5">
-</path>
-</svg>
-<span>Open desk</span>
-</a>
-<button type="button">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z">
-</path>
-</svg>
-<span>Apply for VIP</span>
-</button>
-<a href="/status">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
-</path>
-</svg>
-<span>Fee notices</span>
-</a>
-<a href="/developers">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
-</path>
-</svg>
-<span>Fee API</span>
-</a>
 </div>
 </div>
 </section>
-<div class="app-tools__col" data-span="8">
-<div class="app-tools__col" data-fees="venue">
-<section class="app-panel" aria-labelledby="fees-cost">
-<div class="app-panel__head">
-<h2 class="app-head" id="fees-cost">Trading costs<span class="app-panel__count">
-<span>Breakdown</span>
-</span>
+<div class="ln-stack" data-fees="venue">
+<div class="ws-row" style="--ws-cols: minmax(0, 1fr) minmax(0, 1fr);">
+<section class="ws-pane" aria-labelledby="_r_3_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_3_">Trading costs<small>Breakdown</small>
 </h2>
+<div class="ws-tools">
 <div class="app-chips" role="group" aria-label="Product">
 <button type="button" class="app-chip" aria-pressed="true">Perps</button>
 <button type="button" class="app-chip" aria-pressed="false">Spot</button>
 </div>
 </div>
+</header>
+<div class="ws-body">
 <div class="app-cost" role="table" aria-label="Trading costs">
 <div role="row" class="app-cost__row">
 <span class="app-cost__h" role="columnheader">
@@ -197,19 +177,69 @@
 </div>
 </div>
 <p class="app-example">BTC-PERP market order of 1,000 USDC costs <strong class="app-t1">0.50 USDC</strong> (0.45 venue + 0.05 builder). Review before sending.</p>
+</div>
 </section>
-<section class="app-panel" aria-labelledby="fees-schedule">
-<div class="app-panel__head">
-<h2 class="app-head" id="fees-schedule">Fee schedule<span class="app-panel__count">
-<span>Venue tiers</span>
-</span>
+<section class="ws-pane" aria-labelledby="_r_4_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_4_">Fee calculator<small>On the venue’s published rates</small>
 </h2>
+</header>
+<div class="ws-body">
+<div class="ln-calc" data-fees="calculator">
+<div class="ln-calc-inputs">
+<div class="app-field">
+<label class="app-field__k" for="_r_5_">Order size, USDC</label>
+<input inputmode="decimal" autocomplete="off" spellcheck="false" id="_r_5_" class="app-field__in" value="1000">
+</div>
+<div class="app-seg app-seg--n2" role="group" aria-label="Order type">
+<button type="button" aria-pressed="false">Maker</button>
+<button type="button" aria-pressed="true">Taker</button>
+</div>
+</div>
+<table class="app-table" aria-label="Fee calculator">
+<thead>
+<tr>
+<th scope="col">Tier</th>
+<th scope="col">Venue fee</th>
+<th scope="col">Our builder fee</th>
+<th scope="col">Total</th>
+</tr>
+</thead>
+<tbody>
+<tr data-calc="now">
+<th scope="row">A new account · Tier 0</th>
+<td>
+<span class="app-num">0.45 USDC</span>
+</td>
+<td>
+<span class="app-num">0.05 USDC</span>
+</td>
+<td>
+<strong>
+<span class="app-num">0.50 USDC</span>
+</strong>
+</td>
+</tr>
+</tbody>
+</table>
+<p class="ln-quiet">Rates for BTC-PERP. </p>
+</div>
+</div>
+</section>
+</div>
+<section class="ws-pane" data-flush="true" aria-labelledby="_r_6_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_6_">Fee schedule<small>Venue tiers</small>
+</h2>
+<div class="ws-tools">
 <button type="button" class="app-link">Learn more<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
 </path>
 </svg>
 </button>
 </div>
+</header>
+<div class="ws-body">
 <div>
 <div class="app-feetable app-feeladder">
 <table class="app-table" data-fees="venue-tiers" data-product="perpetual" aria-labelledby="fees-schedule">
@@ -266,10 +296,11 @@
 </table>
 </div>
 </div>
+</div>
 </section>
 </div>
 </div>
-<div class="app-tools__col" data-span="4">
+<aside class="ws-side" aria-label="What you paid and how to pay less">
 <div data-fees="paid">
 <section class="app-ledger-list" aria-labelledby="fees-paid">
 <div class="app-panel__head">
@@ -377,8 +408,7 @@
 </ul>
 </section>
 </div>
-</div>
-</div>
+</aside>
 </div>
 </div>
 </div>
@@ -411,16 +441,80 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_7_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 8 -->
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 13 -->
+<div data-system="app" class="app-shell app-scope" aria-label="Fees">
+<div data-room="fees">
+<div class="app-tools" aria-label="Fees">
+<section class="app-panel app-moneyhero app-feehero" aria-labelledby="fees-tier" data-tier-page="venue">
+<div>
+<div class="app-balance__label">
+<h2 id="fees-tier" class="app-label app-t2" tabindex="-1">Your tier</h2>
+<!-- as on the desktop: 1 -->
+<p class="app-feehero__line">Trading on the venue is off here. No tier available.</p>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<div class="app-feehero__where">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 8 -->
+<div class="app-feehero__actions">
+<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Fee actions">
+<a class="app-act--lime" href="/trade/futures">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM3.5 9h17M9.5 9v10.5">
+</path>
+</svg>
+<span>Open desk</span>
+</a>
+<button type="button">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z">
+</path>
+</svg>
+<span>Apply for VIP</span>
+</button>
+<a href="/status">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
+</path>
+</svg>
+<span>Fee notices</span>
+</a>
+<a href="/developers">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
+</path>
+</svg>
+<span>Fee API</span>
+</a>
+<!-- as on the desktop: 3 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 47 -->
+<div class="app-tools__col" data-span="8">
+<div class="app-tools__col" data-fees="venue">
+<section class="app-panel" aria-labelledby="fees-cost">
+<div class="app-panel__head">
+<h2 class="app-head" id="fees-cost">Trading costs<span class="app-panel__count">
+</span>
+<!-- as on the desktop: 1 -->
 <!-- not on the phone: 1 -->
-<!-- as on the desktop: 68 -->
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 57 -->
 <!-- not on the phone: 1 -->
-<!-- as on the desktop: 9 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 51 -->
+<section class="app-panel" aria-labelledby="fees-schedule">
+<div class="app-panel__head">
+<h2 class="app-head" id="fees-schedule">Fee schedule<span class="app-panel__count">
+</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
 <!-- not on the phone: 53 -->
 <ul class="app-rows" aria-label="Fee schedule">
 <li>
@@ -469,7 +563,7 @@
 <span class="app-t2">maker · taker</span>
 </span>
 </span>
-</div>
+<!-- as on the desktop: 1 -->
 </li>
 <li>
 <div class="app-row app-row--plain">
@@ -489,7 +583,15 @@
 </li>
 </ul>
 </div>
-<!-- as on the desktop: 119 -->
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<div class="app-tools__col" data-span="4">
+<!-- as on the desktop: 107 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 5 -->
+</div>
+</div>
+<!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

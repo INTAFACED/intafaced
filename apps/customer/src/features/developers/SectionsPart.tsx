@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type Ref } from 'react';
+import { useProduct } from '../../shared/product';
 import { Key, Panel, PanelLink, PFoot, PLine, Row, Rows, TextField } from '@intafaced/ui/app';
 import { betaDropsLink } from '../../app/beta-links';
 import { developersCopy } from './developers-copy';
@@ -12,8 +13,58 @@ function sectionState(section: Section, t: PortalCopy): string | null {
   return section.waitsFor ? t('waitsFor', { blocker: t(blockerKey(section.id)) }) : t('unpublished');
 }
 
+function DeskSections({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
+  const { t } = developersCopy.useCopy();
+  return (
+    <section className="dev-sections" aria-labelledby="dev-sections">
+      <h2 id="dev-sections" ref={headingRef} tabIndex={-1}>
+        {t('back')}
+      </h2>
+      <div className="dev-sections__grid">
+        {AUDIENCES.map((audience) => (
+          <section key={audience} className="dev-audience" aria-labelledby={`dev-${audience}`}>
+            <h2 id={`dev-${audience}`}>{t(`audience_${audience}` as const)}</h2>
+            <p>{t(`audience_${audience}_note` as const)}</p>
+            <p className="dev-audience__access" data-testid="developers-access">
+              {t(`access_${audience}` as const)}
+            </p>
+            <ul>
+              {SECTIONS.filter((section) => section.audience === audience).map((section) => {
+                const state = sectionState(section, t);
+                return (
+                  <li
+                    key={section.id}
+                    data-section-state={section.page ? 'page' : section.published ? 'published' : 'waiting'}
+                    data-waits-for={section.waitsFor}
+                  >
+                    <a href={`/developers/${section.id}`}>{t(sectionKey(section.id))}</a>
+                    {state ? <small>{state}</small> : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+        <section className="dev-audience" aria-labelledby="dev-access">
+          <h2 id="dev-access">{t('accessTitle')}</h2>
+          <p>{t('accessBody')}</p>
+        </section>
+        <section className="dev-audience" aria-labelledby="dev-merchant">
+          <h2 id="dev-merchant">{t('merchantTitle')}</h2>
+          <p>{t('merchantBody')}</p>
+          <a className="dev-toollink" href="/pay/developer">
+            {t('merchantOpen')}
+          </a>
+        </section>
+      </div>
+    </section>
+  );
+}
+
 export function SectionsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
   const { t } = developersCopy.useCopy();
+  const product = useProduct();
+  if (product !== 'phone') return <DeskSections headingRef={headingRef} />;
   return (
     <>
       <Panel title={t('back')} headingId="dev-sections" headingRef={headingRef}>

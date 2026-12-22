@@ -77,14 +77,69 @@
 <div class="app-room">
 <div class="public-shell">
 <div>
-<div data-system="app" class="app-shell app-scope" aria-label="Status">
-<div data-room="status">
-<div class="app-tools" aria-label="Status">
-<div class="app-c12 app-pagehead">
+<div data-system="app" class="app-shell app-scope status-desk" data-room="status" aria-label="Status">
+<div class="ws" data-side="true">
+<div class="ws-main">
+<section class="status-verdict" aria-label="Platform status" data-testid="status-overall" data-state="operational">
+<header class="status-verdict__head">
 <h1 class="app-title">Status</h1>
-<span class="app-label app-t2">Availability and notices</span>
-<span class="app-label app-t3">As of 2026-10-21 12:00 UTC · Refreshes every 30s</span>
+<span class="status-verdict__lead">Availability and notices</span>
+<nav class="status-verdict__acts" aria-label="Status actions">
+<a href="#subscribe">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
+</path>
+</svg>Get emails</a>
+<a href="#notices">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
+</path>
+</svg>Notices</a>
+<a href="/status?at=api">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
+</path>
+</svg>Machine feed</a>
+<button type="button" class="app-key app-key--quiet">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M10.5 8.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5">
+</path>
+</svg>Badge</button>
+</nav>
+</header>
+<div class="status-verdict__now" data-overall="operational">
+<p class="status-verdict__word">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+<strong>Everything is working</strong>
+</p>
+<p class="status-verdict__when">
+<time datetime="2026-10-21T12:00:00.000Z" data-testid="status-asof">As of 2026-10-21 12:00 UTC</time> · Refreshes every 30s</p>
 </div>
+<div class="status-verdict__figs">
+<dl class="ws-stats" aria-label="Status figures">
+<div>
+<dt>Up</dt>
+<dd class="app-num">Not set</dd>
+</div>
+<div>
+<dt>Open incidents</dt>
+<dd class="app-num">0</dd>
+</div>
+<div>
+<dt>Next maintenance</dt>
+<dd class="app-num">2026-10-24 02:00 UTC</dd>
+</div>
+<div>
+<dt>Notices</dt>
+<dd class="app-num">3</dd>
+</div>
+</dl>
+</div>
+</section>
+<div class="status-part">
 <section class="app-panel" id="status-unsubscribe" data-testid="status-subscription-unsubscribe" aria-labelledby="_r_2_">
 <div class="app-panel__head">
 <h2 class="app-head" id="_r_2_" tabindex="-1">This link doesn’t work</h2>
@@ -103,88 +158,7 @@
 </div>
 </div>
 </section>
-<section class="app-panel app-moneyhero app-feehero app-statushero" aria-label="Platform status" data-testid="status-overall" data-state="operational">
-<div>
-<div class="app-balance__label">
-<span class="app-label app-t2">Platform status</span>
 </div>
-<div class="app-bigstate">
-<span class="app-bigstate__ring">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m5.5 12.5 4 4 9-9">
-</path>
-</svg>
-</span>
-<span class="app-title">Everything is working</span>
-</div>
-<div class="app-balance__change">
-<span class="app-balance__when">
-<time datetime="2026-10-21T12:00:00.000Z" data-testid="status-asof">As of 2026-10-21 12:00 UTC</time>
-</span>
-</div>
-</div>
-<div class="app-feehero__where">
-<div class="app-bento app-bento--4" role="group" aria-label="Status figures">
-<div class="app-bento__tile">
-<span class="app-bento__top">
-<span class="app-bento__label">Up</span>
-</span>
-<span class="app-bento__value app-num">Not set</span>
-</div>
-<div class="app-bento__tile">
-<span class="app-bento__top">
-<span class="app-bento__label">Open incidents</span>
-</span>
-<span class="app-bento__value app-num">0</span>
-</div>
-<div class="app-bento__tile">
-<span class="app-bento__top">
-<span class="app-bento__label">Next maintenance</span>
-</span>
-<span class="app-bento__value app-num">2026-10-24 02:00 UTC</span>
-</div>
-<div class="app-bento__tile">
-<span class="app-bento__top">
-<span class="app-bento__label">Notices</span>
-</span>
-<span class="app-bento__value app-num">3</span>
-</div>
-</div>
-</div>
-<div class="app-feehero__actions">
-<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Status actions">
-<a class="app-act--lime" href="#subscribe">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
-</path>
-</svg>
-<span>Get emails</span>
-</a>
-<a href="#notices">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
-</path>
-</svg>
-<span>Notices</span>
-</a>
-<a href="/status?at=api">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
-</path>
-</svg>
-<span>Machine feed</span>
-</a>
-<button type="button">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M10.5 8.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5">
-</path>
-</svg>
-<span>Badge</span>
-</button>
-</div>
-</div>
-</section>
-<div class="app-tools__col" data-span="8">
 <section class="app-ledger-list" aria-labelledby="status-components">
 <div class="app-panel__head">
 <h2 class="app-head" id="status-components">Components<span class="app-panel__count">1</span>
@@ -328,66 +302,14 @@
 </div>
 </section>
 </div>
-<div class="app-tools__col" data-span="4">
-<section class="app-ledger-list" id="subscribe" data-testid="status-subscribe" aria-labelledby="status-subscribe">
+<aside class="ws-side" aria-label="Incidents, maintenance and notices">
+<section class="app-panel" data-testid="status-incidents" aria-labelledby="status-incidents">
 <div class="app-panel__head">
-<h2 class="app-head" id="status-subscribe">Get status emails</h2>
+<h2 class="app-head" id="status-incidents">Past incidents</h2>
 </div>
-<form class="app-panelform">
-<div class="app-field">
-<label class="app-field__k app-sr" for="_r_3_">Email address</label>
-<input autocomplete="email" required="" placeholder="you@example.com" id="_r_3_" class="app-field__in" aria-describedby="_r_3_-hint" type="email" value="">
-<small class="app-field__hint" id="_r_3_-hint">We send one confirmation first, nothing before you confirm.</small>
+<div class="app-note">
+<span class="app-note__name">No incident has been published.</span>
 </div>
-<div class="app-chips" role="group" aria-label="Which components">
-<button type="button" class="app-chip" aria-pressed="true">All components</button>
-<button type="button" class="app-chip" aria-pressed="false">Pick some</button>
-</div>
-<div>
-<button type="submit" class="app-key app-key--grey">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
-</path>
-</svg>Subscribe</button>
-</div>
-</form>
-<details class="app-panelmore" data-testid="status-subscribe-channels">
-<summary>Text messages and app notifications</summary>
-<ul class="app-rows">
-<li>
-<div class="app-row app-row--card app-row--plain">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6.5 17.5 17.5 6.5M9.5 6.5h8v8">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Text messages: not offered in this build.</span>
-<span class="app-row__sub">
-<small lang="zxx">vendor.sms</small>
-</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--card app-row--plain">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">App notifications: not offered in this build.</span>
-<span class="app-row__sub">
-<small lang="zxx">vendor.push</small>
-</span>
-</span>
-</div>
-</li>
-</ul>
-</details>
 </section>
 <section class="app-ledger-list" aria-labelledby="status-maintenance">
 <div class="app-panel__head">
@@ -502,16 +424,67 @@
 </li>
 </ul>
 </section>
-<section class="app-panel" data-testid="status-incidents" aria-labelledby="status-incidents">
+<section class="app-ledger-list" id="subscribe" data-testid="status-subscribe" aria-labelledby="status-subscribe">
 <div class="app-panel__head">
-<h2 class="app-head" id="status-incidents">Past incidents</h2>
+<h2 class="app-head" id="status-subscribe">Get status emails</h2>
 </div>
-<div class="app-note">
-<span class="app-note__name">No incident has been published.</span>
+<form class="app-panelform">
+<div class="app-field">
+<label class="app-field__k app-sr" for="_r_3_">Email address</label>
+<input autocomplete="email" required="" placeholder="you@example.com" id="_r_3_" class="app-field__in" aria-describedby="_r_3_-hint" type="email" value="">
+<small class="app-field__hint" id="_r_3_-hint">We send one confirmation first, nothing before you confirm.</small>
 </div>
+<div class="app-chips" role="group" aria-label="Which components">
+<button type="button" class="app-chip" aria-pressed="true">All components</button>
+<button type="button" class="app-chip" aria-pressed="false">Pick some</button>
+</div>
+<div>
+<button type="submit" class="app-key app-key--grey">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
+</path>
+</svg>Subscribe</button>
+</div>
+</form>
+<details class="app-panelmore" data-testid="status-subscribe-channels">
+<summary>Text messages and app notifications</summary>
+<ul class="app-rows">
+<li>
+<div class="app-row app-row--card app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 17.5 17.5 6.5M9.5 6.5h8v8">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Text messages: not offered in this build.</span>
+<span class="app-row__sub">
+<small lang="zxx">vendor.sms</small>
+</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--card app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">App notifications: not offered in this build.</span>
+<span class="app-row__sub">
+<small lang="zxx">vendor.push</small>
+</span>
+</span>
+</div>
+</li>
+</ul>
+</details>
 </section>
-</div>
-</div>
+</aside>
 </div>
 </div>
 </div>
@@ -547,13 +520,184 @@
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_4_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 8 -->
-<!-- not on the phone: 5 -->
-<!-- as on the desktop: 104 -->
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 64 -->
+<div data-system="app" class="app-shell app-scope" aria-label="Status">
+<div data-room="status">
+<div class="app-tools" aria-label="Status">
+<section class="app-panel" id="status-unsubscribe" data-testid="status-subscription-unsubscribe" aria-labelledby="_r_5_">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<h2 class="app-head" id="_r_5_" tabindex="-1">This link doesn’t work</h2>
+<!-- as on the desktop: 15 -->
+<section class="app-panel app-moneyhero app-feehero app-statushero" aria-label="Platform status" data-testid="status-overall" data-state="operational">
+<div>
+<div class="app-balance__label">
+<span class="app-label app-t2">Platform status</span>
+<!-- as on the desktop: 1 -->
+<div class="app-bigstate">
+<span class="app-bigstate__ring">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+</span>
+<span class="app-title">Everything is working</span>
+</div>
+<div class="app-balance__change">
+<span class="app-balance__when">
+<time datetime="2026-10-21T12:00:00.000Z" data-testid="status-asof">As of 2026-10-21 12:00 UTC</time>
+</span>
+</div>
+</div>
+<div class="app-feehero__where">
+<div class="app-bento app-bento--4" role="group" aria-label="Status figures">
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">Up</span>
+</span>
+<span class="app-bento__value app-num">Not set</span>
+</div>
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">Open incidents</span>
+</span>
+<span class="app-bento__value app-num">0</span>
+</div>
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">Next maintenance</span>
+</span>
+<span class="app-bento__value app-num">2026-10-24 02:00 UTC</span>
+</div>
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">Notices</span>
+</span>
+<span class="app-bento__value app-num">3</span>
+</div>
+</div>
+</div>
+<div class="app-feehero__actions">
+<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Status actions">
+<a class="app-act--lime" href="#subscribe">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
+</path>
+</svg>
+<span>Get emails</span>
+</a>
+<a href="#notices">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
+</path>
+</svg>
+<span>Notices</span>
+</a>
+<a href="/status?at=api">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
+</path>
+</svg>
+<span>Machine feed</span>
+</a>
+<button type="button">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M10.5 8.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5">
+</path>
+</svg>
+<span>Badge</span>
+</button>
+</div>
+</div>
+</section>
+<div class="app-tools__col" data-span="8">
+<!-- as on the desktop: 4 -->
 <!-- not on the phone: 1 -->
 <!-- as on the desktop: 30 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 293 -->
+<!-- as on the desktop: 103 -->
+<!-- not on the phone: 2 -->
+<div class="app-tools__col" data-span="4">
+<section class="app-ledger-list" id="subscribe" data-testid="status-subscribe" aria-labelledby="status-subscribe">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<h2 class="app-head" id="status-subscribe">Get status emails</h2>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<form class="app-panelform">
+<div class="app-field">
+<label class="app-field__k app-sr" for="_r_6_">Email address</label>
+<input autocomplete="email" required="" placeholder="you@example.com" id="_r_6_" class="app-field__in" aria-describedby="_r_6_-hint" type="email" value="">
+<small class="app-field__hint" id="_r_6_-hint">We send one confirmation first, nothing before you confirm.</small>
+<!-- as on the desktop: 1 -->
+<div class="app-chips" role="group" aria-label="Which components">
+<button type="button" class="app-chip" aria-pressed="true">All components</button>
+<button type="button" class="app-chip" aria-pressed="false">Pick some</button>
+</div>
+<div>
+<button type="submit" class="app-key app-key--grey">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
+</path>
+</svg>Subscribe</button>
+</div>
+</form>
+<details class="app-panelmore" data-testid="status-subscribe-channels">
+<summary>Text messages and app notifications</summary>
+<ul class="app-rows">
+<li>
+<div class="app-row app-row--card app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 17.5 17.5 6.5M9.5 6.5h8v8">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Text messages: not offered in this build.</span>
+<span class="app-row__sub">
+<small lang="zxx">vendor.sms</small>
+</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--card app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">App notifications: not offered in this build.</span>
+<span class="app-row__sub">
+<small lang="zxx">vendor.push</small>
+</span>
+</span>
+</div>
+</li>
+</ul>
+</details>
+<!-- as on the desktop: 114 -->
+<!-- not on the phone: 1 -->
+<section class="app-panel" data-testid="status-incidents" aria-labelledby="status-incidents">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 11 -->
+<h2 class="app-head" id="status-incidents">Past incidents</h2>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 6 -->
+<div class="app-note">
+<span class="app-note__name">No incident has been published.</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 18 -->
+</section>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 15 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 6 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

@@ -78,9 +78,133 @@
 <div class="public-shell">
 <div>
 <div data-room="help" data-testid="help" lang="en">
-<div data-system="app" class="app-shell">
-<div class="app-cols">
-<div class="app-c8 app-col">
+<div data-system="app" class="app-shell app-scope help-desk">
+<div class="ws" data-side="true">
+<div class="ws-main">
+<div class="ws-row" data-fill="true" style="--ws-cols: var(--help-rail) minmax(0, 1fr);">
+<nav class="help-rail" aria-label="Browse by topic" data-testid="help-library">
+<a class="help-rail__home" href="/help">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
+</path>
+</svg>
+<span>All of Help</span>
+<small>25</small>
+</a>
+<p class="help-rail__label">Topics</p>
+<ul>
+<li>
+<a class="help-rail__topic" href="/help/category/getting-started" aria-label="Getting started, 3 answers">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 19.5 19 5.5M10 5.5h9v9">
+</path>
+</svg>
+<span lang="en">Getting started</span>
+<small>3</small>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/help/category/deposits-withdrawals" aria-label="Deposits and withdrawals, 3 answers">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
+</path>
+</svg>
+<span lang="en">Deposits and withdrawals</span>
+<small>3</small>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/help/category/trading-desk" aria-label="Trading on the desk, 4 answers">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+<span lang="en">Trading on the desk</span>
+<small>4</small>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/help/category/your-wallet" aria-label="Your wallet, 3 answers">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M6.5 8H18a2.5 2.5 0 0 1 2.5 2.5V17a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 17v-6.5A2.5 2.5 0 0 1 6.5 8zM16 13.8h1.5">
+</path>
+</svg>
+<span lang="en">Your wallet</span>
+<small>3</small>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/help/category/account-security" aria-label="Account and security, 10 answers">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
+</path>
+</svg>
+<span lang="en">Account and security</span>
+<small>10</small>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/help/category/fees-limits" aria-label="Fees and limits, 2 answers">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M18.5 5.5 5.5 18.5M7.5 5.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6zM16.5 14.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6z">
+</path>
+</svg>
+<span lang="en">Fees and limits</span>
+<small>2</small>
+</a>
+</li>
+</ul>
+<p class="help-rail__label">More from Help</p>
+<ul>
+<li>
+<a class="help-rail__topic" href="/help/official-channels">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
+</path>
+</svg>
+<span>Official channels and scam guides</span>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/help/mule-policy">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 20.5v-16M5.5 5h11l-2 3.8 2 3.7h-11">
+</path>
+</svg>
+<span>Money mule policy</span>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/learn">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.5 13.8 8.2 18.5 10l-4.7 1.8L12 16.5l-1.8-4.7L5.5 10l4.7-1.8zM18 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z">
+</path>
+</svg>
+<span>Learn the basics</span>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/status">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 12h4l2.2-5.5 4.6 11 2.2-5.5h5">
+</path>
+</svg>
+<span>Platform status</span>
+</a>
+</li>
+<li>
+<a class="help-rail__topic" href="/notice">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
+</path>
+</svg>
+<span>Notices</span>
+</a>
+</li>
+</ul>
+</nav>
+<div class="help-desk__main">
+<div class="help-read help-read--article">
 <section class="app-panel">
 <div class="app-deadend">
 <span class="app-deadend__mark" aria-hidden="true">
@@ -97,6 +221,10 @@
 </div>
 </section>
 </div>
+</div>
+</div>
+</div>
+<aside class="ws-side" aria-label="Your requests and ways to reach us">
 <div class="app-c4 app-col">
 <section class="app-ledger-list" data-testid="help-article-stuck">
 <div class="app-panel__head">
@@ -221,6 +349,7 @@
 </section>
 </div>
 </div>
+</aside>
 </div>
 </div>
 </div>
@@ -257,11 +386,20 @@
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 73 -->
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 127 -->
+<div data-system="app" class="app-shell">
+<div class="app-cols">
+<div class="app-c8 app-col">
+<!-- as on the desktop: 16 -->
+<!-- not on the phone: 4 -->
+<!-- as on the desktop: 48 -->
 <!-- not on the phone: 4 -->
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 69 -->
-<!-- as on the desktop: 6 -->
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 4 -->
 <!-- not on the phone: 2 -->
 <!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
