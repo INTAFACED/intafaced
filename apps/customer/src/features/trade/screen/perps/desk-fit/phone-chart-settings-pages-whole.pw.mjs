@@ -60,6 +60,8 @@ test('desk at 390x844: every chart settings page is reached, and every switch, t
     await expect(colour).toBeInViewport({ ratio: 1 });
     if (await colour.isEnabled()) await colour.click({ trial: true });
   }
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('perps-settings-colour-grid'), 'Escape closes the open colours first').toHaveCount(0);
   await closeSettings(page);
   for (const id of [
     'perps-settings-chart-zoom-right',

@@ -474,8 +474,11 @@
   .pd-tabs-sum[data-place='tabs'] > :not(:nth-child(2)) {
     display: none;
   }
+  .pd-tabs-side .pd-history-bar {
+    column-gap: 0.25rem;
+  }
   .pd-tabs-side .pd-history-bar .lit-button {
-    padding-inline: 0.375rem;
+    padding-inline: 0.25rem;
   }
 }
 @container blotter (width >= 81.375rem) {
