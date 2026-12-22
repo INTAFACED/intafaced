@@ -4,6 +4,7 @@ import { consumeMenuSpotNavigation, defaultDeskPair } from '../../../../app/navi
 import { useResource } from '../../../../shared/resource';
 import { useWhenSet } from '../../../../shared/outside';
 import { navigate } from '../../../../app/location';
+import type { VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
 import type { VenueMode } from '../../use-venue-mode';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { DeskTemplate } from '@intafaced/ui/lit/templates';
@@ -92,6 +93,16 @@ function SpotDeskLoading() {
   );
 }
 
+const LEAST_FIGURES = 5;
+
+function figuresQuoted(row: VenueTickerRow | undefined): number {
+  const prices = [row?.last, row?.bid, row?.ask, row?.high, row?.low].flatMap((price) => (price ? [price] : []));
+  const figures = prices.map(
+    (price) => (price.includes('.') ? price.replace(/0+$/, '') : price).replace('.', '').replace(/^0+/, '').length,
+  );
+  return Math.max(LEAST_FIGURES, ...figures);
+}
+
 const ORDER_FORM = { orderTypes: ['limit', 'market'], timeInForce: ['GTC', 'IOC', 'ALO'] } satisfies Partial<VenueMarket>;
 
 function UnverifiedSpotDesk({
@@ -110,7 +121,12 @@ function UnverifiedSpotDesk({
   const listed = states.status === 'ready' ? states.data : null;
   const prices = tickers.status === 'ready' ? tickers.data : null;
   const markets = useMemo(
-    () => (listed ? publicMarkets(listed, prices).map((m) => (m.kind === 'spot' ? { ...m, ...ORDER_FORM } : m)) : []),
+    () =>
+      listed
+        ? publicMarkets(listed, prices).map((m) =>
+            m.kind === 'spot' ? { ...m, ...ORDER_FORM, priceSignificantFigures: figuresQuoted(prices?.value[m.symbol]) } : m,
+          )
+        : [],
     [listed, prices],
   );
   const market = pickVenueSpotMarket(markets, symbol, fromMenu);
