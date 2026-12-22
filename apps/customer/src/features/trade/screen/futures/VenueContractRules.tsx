@@ -217,7 +217,7 @@ export function MarketRules({ market, venueName }: { market: VenueMarket; venueN
       {market.session.known ? (
         <SessionRules session={market.session.value} symbol={market.symbol} venueName={venueName} />
       ) : builderDeployed(market) ? (
-        <SessionUnknown symbol={market.symbol} venueName={venueName} />
+        <SessionUnknown symbol={market.symbol} venueName={venueName} hoursKnown={market.tradingHours.known} />
       ) : null}
       {market.lastEvent?.known ? <MarketEvent event={market.lastEvent.value} symbol={market.symbol} venueName={venueName} /> : null}
     </section>
@@ -262,12 +262,12 @@ function MarketEvent({ event, symbol, venueName }: { event: VenueMarketEvent; sy
   );
 }
 
-function SessionUnknown({ symbol, venueName }: { symbol: string; venueName: string }) {
+function SessionUnknown({ symbol, venueName, hoursKnown }: { symbol: string; venueName: string; hoursKnown: boolean }) {
   const { t } = futuresVenueCopy.useCopy();
   return (
     <div data-testid="venue-session" data-state="unknown">
       <p role="status" data-testid="venue-session-unknown">
-        {t('Session unknown notice', { venue: venueName, symbol })}
+        {t(hoursKnown ? 'Session unknown today notice' : 'Session unknown notice', { venue: venueName, symbol })}
       </p>
       <dl className="lt-kv">
         <div>
@@ -284,17 +284,23 @@ function SessionRules({ session, symbol, venueName }: { session: VenueSession; s
   const { t } = futuresVenueCopy.useCopy();
   const text = (value: MaybeKnown<string>) => (value.known ? value.value : t('Not published'));
   const closed = session.state !== 'open';
+  const by = session.schedule?.publishedBy;
+  const homeState = closed ? 'session_off_hours' : 'session_open';
   return (
     <div data-testid="venue-session" data-state={session.state}>
       {closed ? (
         <p role="status" data-testid="venue-off-hours">
-          {t('Off-hours notice', { venue: venueName, home: session.homeMarket, symbol, rule: text(session.offHoursRule) })}
+          {by === undefined
+            ? t('Off-hours notice', { venue: venueName, home: session.homeMarket, symbol, rule: text(session.offHoursRule) })
+            : t('Off-hours scheduled notice', { venue: venueName, home: session.homeMarket, symbol, by })}
         </p>
       ) : null}
       <dl className="lt-kv">
         <div>
           <dt>{t('Home market')}</dt>
-          <dd data-testid="venue-home-market">{t(closed ? 'session_off_hours' : 'session_open', { home: session.homeMarket })}</dd>
+          <dd data-testid="venue-home-market">
+            {by === undefined ? t(homeState, { home: session.homeMarket }) : t(`${homeState}_scheduled`, { home: session.homeMarket, by })}
+          </dd>
         </div>
         <div>
           <dt>{t('Off-hours mode')}</dt>
