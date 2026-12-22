@@ -15,7 +15,6 @@ import {
   keptTargets,
   carrySubjects,
   keptByKept,
-  dropRequires,
   dropAllows,
   deadAfter,
   prune,
@@ -206,7 +205,7 @@ test('a target reached by path, not import, keeps the tests naming its file (cus
 });
 
 // Catches: the snap deleting a test a kept done bar names by path, so a kept gate loses its subject silently; only a planted tree shows it, types and the other cases never read this tool's holding rules
-test('a test another kept file names by path stays: a done bar; history, fixtures, docs and the tracker data never hold one', () => {
+test('a test another kept file names by path stays: a done bar; history, fixtures and docs never hold one', () => {
   const tests = [
     'services/svc-notify/src/alerts/evaluate.test.ts',
     'services/svc-notify/src/a.test.ts',
@@ -216,7 +215,6 @@ test('a test another kept file names by path stays: a done bar; history, fixture
   ];
   const text = {
     'services/svc-notify/src/alerts-mount-vs-tracker.ts': "export const ALERTS_DONE_BAR_TEST_FILES = ['alerts/evaluate.test.ts'];\n",
-    'tooling/tracker/features.mjs': "tests: ['services/svc-notify/src/a.test.ts'],\n",
     'services/svc-notify/src/alerts/other.ts': '// see ./x.test.ts and src/b.test.ts\n',
     'tooling/ci/test-catches.json': '"services/svc-notify/src/c.test.ts": "x"',
     'tooling/ci/fixtures/journey-touch-19-nov.json': '"services/svc-notify/src/d.test.ts"',
@@ -414,25 +412,9 @@ test('a kept test loading a test file through vitest (vi.importActual, vi.mock) 
   );
 });
 
-// Catches: a deleted test left in the tracker's requires lists, which would fail the tracker check on the next run; no type or lint reads that data against the cut
-test('the tracker data names tests without holding them, and loses the deleted ones from its requires lists', () => {
-  const tests = ['apps/admin/src/lib/a.test.ts', 'apps/admin/src/lib/b.test.ts'];
-  const text = {
-    'tooling/tracker/features.mjs': "requires: [\n      'apps/admin/src/lib/a.test.ts',\n    ],\n",
-    'apps/admin/src/lib/bar.ts': "existsSync(join(here, 'b.test.ts'))\n",
-  };
-  assert.deepEqual(
-    namedTests(tests, Object.keys(text), (f) => text[f]),
-    ['apps/admin/src/lib/b.test.ts'],
-  );
-  const features = "    requires: [\n      'apps/admin/src/lib/a.ts',\n      'apps/admin/src/lib/a.test.ts',\n    ],\n";
-  assert.equal(dropRequires(features, ['apps/admin/src/lib/a.test.ts']), "    requires: [\n      'apps/admin/src/lib/a.ts',\n    ],\n");
-  assert.equal(dropRequires(features, ['x.ts']), features);
-});
-
 // Catches: a page or list about tests citing a file keeping that file alive, so the purge stalls on names nothing runs; the other cases only plant real readers
 test('a file only a list about tests or a page cites is not read by path', () => {
-  const hits = { 'bar-vs-tracker.ts': ['tooling/tracker/features.mjs', 'docs/x.md'], 'kept.ts': ['tooling/scripts/run.ts'] };
+  const hits = { 'bar-vs-tracker.ts': ['tooling/ci/boundary-allow.json', 'docs/x.md'], 'kept.ts': ['tooling/scripts/run.ts'] };
   const grep = (needle) => hits[needle] ?? [];
   assert.deepEqual(
     cited(['a/bar-vs-tracker.ts', 'a/kept.ts'], grep, new Set()).map((c) => c.file),
