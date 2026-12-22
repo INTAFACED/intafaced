@@ -21,6 +21,7 @@ import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type Test
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemoryEntryExitStore } from './entry-exit-store.js';
 import { VenueEntryExits } from './entry-exits.js';
+import { stopWorstPrice } from './close-slippage.js';
 import { FixedFeeSaver } from './fee-saver-client.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
@@ -345,6 +346,19 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       { code },
     );
     expect(await t.store.find(t.person.userId, t.base)).toBeNull();
+  });
+
+  // Catches: the service and the app rounding a worst price differently, so every Confirm with exits is refused; the app pins the same
+  // figures in apps/customer/src/features/trade/screen/futures/exits-with-entry.test.ts, and no type holds the two together.
+  it.each([
+    ['sell', '85000', '1', 1000, '76500'],
+    ['buy', '95000', '1', 1000, '104500'],
+    ['sell', '2850.5', '0.1', 1000, '2565.5'],
+    ['buy', '0.012345', '0.000001', 1000, '0.013579'],
+    ['sell', '1.2345', '0.0001', 1, '1.2344'],
+    ['sell', '0.0002', '0.0001', 1000, '0.0001'],
+  ] as const)('%s %s, tick %s, %i bps: worst %s', (side, trigger, tick, closeSlippageBps, worst) => {
+    expect(stopWorstPrice(side, { from: a(trigger), tick: a(tick), closeSlippageBps })).toBe(a(worst));
   });
 
   // Catches: the worst price of an exit changed between review and signature, by our setting or by the app, and signed unseen.

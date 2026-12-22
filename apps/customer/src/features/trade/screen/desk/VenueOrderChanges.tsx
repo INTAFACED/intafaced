@@ -184,7 +184,9 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
     const read = await venue.openOrders(owner);
     if (!read.ok) return { why: t('Change unread') };
     const order = read.data.value.find((o) => o.venueClientOrderId === cloid && isLive(o));
-    return order ? { order } : { why: t('Change gone') };
+    if (!order) return { why: t('Change gone') };
+    const holds = read.data.value.some((o) => o.waitsForEntry && o.parentClientOrderId?.toLowerCase() === cloid.toLowerCase());
+    return holds ? { why: t('Change holds exits') } : { order };
   }
 
   const review = useSendReview<EditAsk, EditFacts>({

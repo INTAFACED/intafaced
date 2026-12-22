@@ -292,8 +292,12 @@ describe('the review names the whole order it sends (#12923 3)', () => {
     const sheet = review()!;
     expect(row(sheet, 'side')?.textContent).toBe('Long');
     expect(row(sheet, 'limit-price')?.textContent).toBe('58,000 USDC');
-    expect(row(sheet, 'stop_loss')?.textContent).toBe('56,000 USDC, attached to this order once you confirm it');
-    expect(row(sheet, 'take_profit')?.textContent).toBe('95,000 USDC, attached to this order once you confirm it');
+    expect(row(sheet, 'stop_loss')?.textContent).toBe(
+      '56,000 USDC, sent on its own right after this order: until it is set, what fills has no stop loss',
+    );
+    expect(row(sheet, 'take_profit')?.textContent).toBe(
+      '95,000 USDC, sent on its own right after this order: until it is set, what fills has no take profit',
+    );
   });
 
   it("a short's review says short, and a market order's names no limit price", async () => {
