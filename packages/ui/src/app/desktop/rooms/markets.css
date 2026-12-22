@@ -726,18 +726,19 @@
       display: none;
     }
   }
+  /* a perpetual keeps its open interest at every width; what a person holds is also in the side pane */
   @container mk-table (max-width: 955px) {
-    .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='interest'] {
-      display: none;
-    }
-  }
-  @container mk-table (max-width: 889px) {
-    .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='funding'] {
+    .mk-grid:has(th[data-col='interest']) :is(th, td)[data-col='hold'] {
       display: none;
     }
   }
   @container mk-table (max-width: 847px) {
     .mk-grid:not(:has(th[data-col='hold'])) :is(th, td)[data-col='chart'] {
+      display: none;
+    }
+  }
+  @container mk-table (max-width: 799px) {
+    .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='funding'] {
       display: none;
     }
   }
@@ -752,11 +753,6 @@
     }
   }
   @container mk-table (max-width: 709px) {
-    .mk-grid:not(:has(th[data-col='hold'])) :is(th, td)[data-col='interest'] {
-      display: none;
-    }
-  }
-  @container mk-table (max-width: 643px) {
     .mk-grid:not(:has(th[data-col='hold'])) :is(th, td)[data-col='funding'] {
       display: none;
     }
