@@ -20,8 +20,8 @@ const read = await venue.fundingHistory(FUNDING_RECORDED_SYMBOL, new Date(FUNDIN
 if (read.value.length === 0) throw new Error('record-funding: the venue answered no funding rows');
 const recording: HlRecording = {
   label: 'TEST',
-  note: 'TEST answers of the Hyperliquid test network for the funding history of one perpetual (packages/venue-hyperliquid/src/funding-recorded.ts), captured live by scripts/record-funding.ts. The listings are cut to the markets the run asked for (recorded.ts onlyWhatTheRunReads).',
-  calls: onlyWhatTheRunReads(calls),
+  note: 'TEST answers of the Hyperliquid test network for the funding history of one perpetual (packages/venue-hyperliquid/src/funding-recorded.ts), captured live by scripts/record-funding.ts. The listings are cut to the markets the run asked for and one spot market (recorded.ts onlyWhatTheRunReads).',
+  calls: onlyWhatTheRunReads(calls, ['PURR/USDC']),
 };
 fs.mkdirSync(new URL('.', OUT), { recursive: true });
 fs.writeFileSync(OUT, `${JSON.stringify(recording, null, 1)}\n`);

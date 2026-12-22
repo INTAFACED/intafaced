@@ -601,8 +601,8 @@ function valuesUnder(keys: readonly string[], value: unknown): readonly unknown[
   return Object.entries(value).flatMap(([k, v]) => (isTree(v) ? valuesUnder(keys, v) : keys.includes(k) ? [v] : []));
 }
 
-export function onlyWhatTheRunReads(calls: readonly HlRecordedCall[]): HlRecordedCall[] {
-  const coins = new Set<unknown>();
+export function onlyWhatTheRunReads(calls: readonly HlRecordedCall[], alsoRead: readonly string[] = []): HlRecordedCall[] {
+  const coins = new Set<unknown>(alsoRead);
   const held = new Set<unknown>();
   const assets = new Set<unknown>();
   const dexs = new Set<unknown>();
