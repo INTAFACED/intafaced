@@ -17,6 +17,7 @@ const PART_LABEL = { wallet: 'Part wallet', venue: 'Part venue', partner: 'Part 
   PartId,
   string
 >;
+const unknownOf = (part: ValuedPart): string[] => [...part.missing, ...part.elsewhere];
 function partName(part: ValuedPart, t: T): string {
   return part.id === 'partner' && !part.label ? t('Part partner unnamed') : t(PART_LABEL[part.id], { name: part.label });
 }
@@ -187,6 +188,13 @@ export function StandingTotal({
             {t('Missing note', { assets: part.missing.join(', ') })}
           </p>
         ))}
+      {standing.parts
+        .filter((part) => !hidden && part.elsewhere.length > 0)
+        .map((part) => (
+          <p key={part.id} data-testid="standing-elsewhere" role="status" data-part={part.id}>
+            {t('Elsewhere note', { networks: part.elsewhere.join(', ') })}
+          </p>
+        ))}
       {!hidden && standing.unpriced.length > 0 && (prices || totalUsd !== null) ? (
         <p data-testid="standing-unpriced" data-assets={standing.unpriced.join(',')}>
           {t('Unpriced note', { assets: standing.unpriced.join(', ') })}
@@ -297,13 +305,13 @@ function PartsLine({ standing, hidden, t, start, end }: { standing: Standing; hi
             ) : part.state === 'unread' ? (
               t('Line not known', { part: name })
             ) : part.rows.length === 0 ? (
-              t(part.missing.length > 0 ? 'Line not known' : 'Line empty', { part: name })
+              t(unknownOf(part).length > 0 ? 'Line not known' : 'Line empty', { part: name })
             ) : part.valueUsd === null ? (
               t('Line not valued', { part: name })
             ) : (
               <>
                 {name} <Shown text={num.money(part.valueUsd)} hidden={hidden} />
-                {part.missing.length > 0 ? ` (${t('Line missing', { assets: part.missing.join(', ') })})` : null}
+                {unknownOf(part).length > 0 ? ` (${t('Line missing', { assets: unknownOf(part).join(', ') })})` : null}
               </>
             )}
           </span>
@@ -416,7 +424,7 @@ function Part({ part, hidden, t, asOfText }: { part: ValuedPart; hidden: boolean
         </span>
       ) : part.rows.length === 0 ? (
         <span className="lt-hint">
-          {part.missing.length > 0 ? t('Line missing', { assets: part.missing.join(', ') }) : t('Part empty')}
+          {unknownOf(part).length > 0 ? t('Line missing', { assets: unknownOf(part).join(', ') }) : t('Part empty')}
         </span>
       ) : part.valueUsd === null ? (
         <span>

@@ -105,11 +105,14 @@ const noPartner = (partner: PartnerRead) => partner.state === 'none' || (partner
 export function useHomeStart(): { state: 'reading' | 'new' | 'known'; connect: boolean } {
   const read = useContext(StandingContext);
   if (read?.standing) {
-    const { standing, partner } = read.standing;
-    const nothing = standing.parts.every(
-      (part) =>
-        (part.state === 'read' && part.rows.length === 0 && part.missing.length === 0) || (part.id === 'partner' && noPartner(partner)),
-    );
+    const { standing, partner, networks } = read.standing;
+    const answered = networks.every(({ asked, data, unlisted }) => !asked || (data?.ok && !unlisted && data.unread.length === 0));
+    const nothing =
+      answered &&
+      standing.parts.every(
+        (part) =>
+          (part.state === 'read' && part.rows.length === 0 && part.missing.length === 0) || (part.id === 'partner' && noPartner(partner)),
+      );
     const waiting = standing.reading && standing.totalUsd === null;
     return { state: nothing ? 'new' : waiting ? 'reading' : 'known', connect: false };
   }
@@ -164,7 +167,7 @@ export function StandingFigure({ hidden, drawn, change }: { hidden: boolean; dra
       testId="home-standing"
       drawn={drawn}
       change={change}
-      holdsNothing={state === 'new'}
+      holdsNothing={state === 'new' && read.standing.standing.parts.every((part) => part.elsewhere.length === 0)}
     />
   );
 }
@@ -183,7 +186,7 @@ export function StandingSpendable({ hidden, waiting = null }: { hidden: boolean;
   const read = useContext(StandingContext);
   if (!read?.owner || !read.standing || hidden) return null;
   if (!read.standing.prices && !read.standing.pricesFailed) return waiting;
-  const { partner, venue, wallet } = read.standing;
+  const { partner, venue, networks } = read.standing;
   const valuationUnavailable = read.standing.pricesFailed || read.standing.prices?.published === false;
   return (
     <Suspense fallback={waiting}>
@@ -192,7 +195,7 @@ export function StandingSpendable({ hidden, waiting = null }: { hidden: boolean;
         status={read.status}
         partner={partner}
         venue={venue}
-        wallet={wallet}
+        networks={networks}
         valuationUnavailable={valuationUnavailable}
       />
     </Suspense>

@@ -19,7 +19,7 @@ vi.mock('./standing-data', async (original) => {
   return {
     ...real,
     useStanding: () => ({
-      wallet: { data: null, failure: null },
+      networks: [{ chainId: 421614, name: 'TEST chain', data: null, unlisted: false, asked: true }],
       venue: {
         data: {
           asOf: '2026-11-28T12:00:00.000Z',

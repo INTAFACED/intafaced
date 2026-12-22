@@ -47,7 +47,7 @@ const messages = {
   'Know when something is unavailable': 'Know when something is unavailable',
   'Check what is available to your account before you act. Unsupported actions explain what is missing.':
     'Check what is available to your account before you act. Unsupported actions explain what is missing.',
-  'An invitation to Intafaced': 'An invitation to Intafaced',
+  'An invitation to INTAFACED': 'An invitation to INTAFACED',
   'Money, trading and payments through one account.': 'Money, trading and payments through one account.',
   'This invitation address is invalid': 'This invitation address is invalid',
   'Create an invitation from your account': 'Create an invitation from your account',
@@ -102,8 +102,8 @@ const messages = {
     'The published article has no readable text in the available language catalogue.',
   'View your support tickets ↗': 'View your support tickets ↗',
   'A connected view of your money.': 'A connected view of your money.',
-  'Intafaced brings money, trading, payments and product tools into one account.':
-    'Intafaced brings money, trading, payments and product tools into one account.',
+  'INTAFACED brings money, trading, payments and product tools into one account.':
+    'INTAFACED brings money, trading, payments and product tools into one account.',
   'Four doors. One account.': 'Four doors. One account.',
   'Money is your everyday starting point. Trade gives you the market and the order details. Pay keeps your payments in context. More brings together learning, research and the rest of the product.':
     'Money is your everyday starting point. Trade gives you the market and the order details. Pay keeps your payments in context. More brings together learning, research and the rest of the product.',
@@ -180,7 +180,7 @@ export const publicCopy: ReturnType<typeof defineCopy<typeof messages>> = define
     'Know when something is unavailable': 'Sabe cuándo algo no está disponible',
     'Check what is available to your account before you act. Unsupported actions explain what is missing.':
       'Comprueba qué está disponible para tu cuenta antes de actuar. Las acciones no admitidas explican qué falta.',
-    'An invitation to Intafaced': 'Una invitación a Intafaced',
+    'An invitation to INTAFACED': 'Una invitación a INTAFACED',
     'Money, trading and payments through one account.': 'Dinero, operaciones y pagos en una sola cuenta.',
     'This invitation address is invalid': 'La dirección de esta invitación no es válida',
     'Create an invitation from your account': 'Crea una invitación desde tu cuenta',
@@ -236,8 +236,8 @@ export const publicCopy: ReturnType<typeof defineCopy<typeof messages>> = define
       'El artículo publicado no tiene texto legible en el catálogo de idiomas disponible.',
     'View your support tickets ↗': 'Ver tus solicitudes de soporte ↗',
     'A connected view of your money.': 'Una visión conectada de tu dinero.',
-    'Intafaced brings money, trading, payments and product tools into one account.':
-      'Intafaced reúne dinero, operaciones, pagos y herramientas del producto en una sola cuenta.',
+    'INTAFACED brings money, trading, payments and product tools into one account.':
+      'INTAFACED reúne dinero, operaciones, pagos y herramientas del producto en una sola cuenta.',
     'Four doors. One account.': 'Cuatro secciones. Una cuenta.',
     'Money is your everyday starting point. Trade gives you the market and the order details. Pay keeps your payments in context. More brings together learning, research and the rest of the product.':
       'Dinero es tu punto de partida diario. Operar muestra el mercado y los detalles de las órdenes. Pagar mantiene tus pagos en contexto. Más reúne aprendizaje, investigación y el resto del producto.',
@@ -312,7 +312,7 @@ export const publicCopy: ReturnType<typeof defineCopy<typeof messages>> = define
     'Know when something is unavailable': 'Sachez quand une fonction est indisponible',
     'Check what is available to your account before you act. Unsupported actions explain what is missing.':
       'Vérifiez les fonctions disponibles pour votre compte avant d’agir. Les actions non prises en charge expliquent ce qui manque.',
-    'An invitation to Intafaced': 'Une invitation à Intafaced',
+    'An invitation to INTAFACED': 'Une invitation à INTAFACED',
     'Money, trading and payments through one account.': 'Argent, négociation et paiements dans un seul compte.',
     'This invitation address is invalid': 'L’adresse de cette invitation est invalide',
     'Create an invitation from your account': 'Créez une invitation depuis votre compte',
@@ -368,8 +368,8 @@ export const publicCopy: ReturnType<typeof defineCopy<typeof messages>> = define
       'L’article publié ne contient aucun texte lisible dans le catalogue de langues disponible.',
     'View your support tickets ↗': 'Voir vos demandes d’assistance ↗',
     'A connected view of your money.': 'Une vue connectée de votre argent.',
-    'Intafaced brings money, trading, payments and product tools into one account.':
-      'Intafaced rassemble argent, négociation, paiements et outils du produit dans un seul compte.',
+    'INTAFACED brings money, trading, payments and product tools into one account.':
+      'INTAFACED rassemble argent, négociation, paiements et outils du produit dans un seul compte.',
     'Four doors. One account.': 'Quatre espaces. Un compte.',
     'Money is your everyday starting point. Trade gives you the market and the order details. Pay keeps your payments in context. More brings together learning, research and the rest of the product.':
       'Argent est votre point de départ au quotidien. Négocier présente le marché et les détails des ordres. Payer garde vos paiements en contexte. Plus réunit l’apprentissage, la recherche et le reste du produit.',

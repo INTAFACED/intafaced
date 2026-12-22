@@ -20,6 +20,7 @@ import {
 } from './rate-limits-api';
 import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
+import { DocTable } from '../DocTable';
 
 const perSecond = (perMinute: number) => {
   const value = perMinute / 60;
@@ -83,7 +84,7 @@ export function RateLimitsPage({ title }: { title: string }) {
           </p>
         )}
         <div>
-          <table className="lt-table">
+          <DocTable>
             <thead>
               <tr>
                 <th scope="col">{t('colRoute')}</th>
@@ -101,7 +102,7 @@ export function RateLimitsPage({ title }: { title: string }) {
                   </tr>
                 ))}
             </tbody>
-          </table>
+          </DocTable>
         </div>
       </section>
 
@@ -138,7 +139,7 @@ function TiersTable({ data }: { data: RateTiersOutput }) {
   return (
     <>
       <div>
-        <table className="lt-table">
+        <DocTable>
           <thead>
             <tr>
               <th scope="col">{t('colTier')}</th>
@@ -157,7 +158,7 @@ function TiersTable({ data }: { data: RateTiersOutput }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </DocTable>
       </div>
       {data.tiers.length > 0 && (
         <p className="lt-hint">
@@ -296,7 +297,7 @@ function LimitRequests({ tiers, tiersSet }: { tiers: RateTiersOutput | null; tie
           </>
         )}
         <div>
-          <table className="lt-table">
+          <DocTable>
             <thead>
               <tr>
                 <th scope="col">{t('colKey')}</th>
@@ -326,7 +327,7 @@ function LimitRequests({ tiers, tiersSet }: { tiers: RateTiersOutput | null; tie
                   </tr>
                 ))}
             </tbody>
-          </table>
+          </DocTable>
         </div>
       </section>
     </>

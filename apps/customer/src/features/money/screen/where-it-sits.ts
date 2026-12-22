@@ -35,6 +35,53 @@ export interface WalletRow {
 export type WalletRead =
   { ok: true; chainId: number; address: string; block: string; asOf: string; rows: WalletRow[]; unread: string[] } | { ok: false };
 
+/**
+ * The wallet on one of the networks it uses. `unlisted`: the list of coins on that network could not be read.
+ * `asked: false`: nothing here can read that network for this wallet, such as a browser wallet that is on another one.
+ */
+export interface WalletNetwork {
+  chainId: number;
+  name: string;
+  data: WalletRead | null;
+  unlisted: boolean;
+  asked: boolean;
+}
+
+export type WalletHoldings =
+  | { state: 'reading' }
+  | { state: 'unread' }
+  | { state: 'read'; asOf: string; rows: Array<WalletRow & { key: string }>; missing: string[]; elsewhere: string[]; anyMissing: boolean };
+
+/** Whether `unknown` (a part's `missing`) names this coin, alone or with its network after it. */
+export const tokenUnread = (unknown: readonly string[], asset: string): boolean =>
+  unknown.some((entry) => entry === asset || entry.startsWith(`${asset} (`));
+
+export const walletRowKey = (chainId: number, token: string | null): string => `${chainId}:${token ?? 'native'}`;
+
+/** The first network is the venue's. What is not known on another one is named in `elsewhere`, so it never hides what was read here.
+ * `anyMissing`: the venue's network, or its list of coins, was not read, so any coin may be missing and not only the named ones. */
+export function walletHoldings(networks: readonly WalletNetwork[]): WalletHoldings {
+  if (networks.some(({ data, asked }) => asked && data === null)) return { state: 'reading' };
+  const read = networks.flatMap(({ chainId, data }) => (data?.ok ? [{ chainId, data }] : []));
+  const oldest = read.reduce<string | null>(
+    (min, { data: { asOf } }) => (min === null || Date.parse(asOf) < Date.parse(min) ? asOf : min),
+    null,
+  );
+  if (oldest === null) return { state: 'unread' };
+  const unknown = networks.map(({ name, data, unlisted }) => {
+    if (!data?.ok) return [name];
+    return [...data.unread.map((symbol) => (networks.length > 1 ? `${symbol} (${name})` : symbol)), ...(unlisted ? [name] : [])];
+  });
+  return {
+    state: 'read',
+    asOf: oldest,
+    rows: read.flatMap(({ chainId, data }) => data.rows.map((row) => ({ ...row, key: walletRowKey(chainId, row.token) }))),
+    missing: unknown[0] ?? [],
+    elsewhere: unknown.slice(1).flat(),
+    anyMissing: !networks[0]?.data?.ok || networks[0].unlisted,
+  };
+}
+
 /** External: `balanceOf(owner)` calldata: the ERC-20 selector, then the address left-padded to one word. */
 function balanceOfData(owner: string): string {
   return `0x70a08231${owner.toLowerCase().replace(/^0x/, '').padStart(64, '0')}`;

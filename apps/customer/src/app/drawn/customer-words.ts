@@ -1,6 +1,7 @@
 import { rawTextIn } from '../../shared/reference';
+import { opensInPlace } from '../navigation';
 
-const DEVELOPER_ROOMS = /^\/developers(\/|$)/;
+const DEVELOPER_ROOMS = /^\/developers([/?]|$)/;
 const HARNESS_ORIGIN = 'http://localhost:3000';
 const NAMED_BY_STEPS: Record<string, string> = {
   'risk.approvals_source_unset': 'J-home-ia-12 #6: Approvals says the inbox is not connected "with the code"',
@@ -28,8 +29,8 @@ export function visibleText(html: string): string {
 }
 
 export function rawCustomerText(room: string, html: string): string[] {
-  if (DEVELOPER_ROOMS.test(room)) return [];
   const path = room.split(/[?#]/)[0] ?? room;
+  if ([path, opensInPlace(path) ?? path].some((at) => DEVELOPER_ROOMS.test(at))) return [];
   return rawTextIn(visibleText(html)).filter(
     (value) => !(value in NAMED_BY_STEPS) && !(value === OWN_UID.value && OWN_UID.rooms.has(path)),
   );
