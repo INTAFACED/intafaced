@@ -49,7 +49,16 @@
 @container room (min-width: 1024px) {
   .pd [data-testid='perps-floating-ticket'] [data-testid='perps-ticket'] [data-lit-part='ticket'] {
     min-block-size: 0;
-    max-block-size: calc(var(--pdt-room) - 7.875rem);
+    max-block-size: calc(var(--pdt-room) - 7.875rem - var(--pdt-session-room, 0rem));
+  }
+  .pd [data-testid='perps-floating-ticket']:has(.pdt-session) {
+    --pdt-session-room: 5.25rem;
+  }
+  .pd [data-testid='perps-floating-ticket']:has(.pdt-session > [data-session='ending'] + div:last-child) {
+    --pdt-session-room: 2.375rem;
+  }
+  .pd [data-testid='perps-floating-ticket']:has(.pdt-session > [data-session='none'] + button:last-child) {
+    --pdt-session-room: 2.125rem;
   }
   .pd [data-testid='perps-floating-ticket'] [data-lit-part='ticket'] > .pdt-fields {
     flex: 0 1 auto;
@@ -551,6 +560,40 @@
 }
 .pd [data-testid='perps-ticket'] .pdt-size:has(select) > .lt-field:first-child input {
   padding-inline-end: 4.5rem;
+}
+.pd .pdt-session {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.375rem 0.625rem;
+  margin: 0 0 -0.375rem;
+  padding: 0 0 0.375rem;
+  border: 0;
+  border-block-end: 1px solid var(--lit-line);
+  background: none;
+}
+.pd .pdt-session button {
+  min-block-size: 1.75rem;
+}
+.pd .pdt-session:not(:has(> :is([data-session='none'], [data-session='ending']))) > p {
+  grid-column: 1 / -1;
+}
+.pd .pdt-session > :is(p:not([data-session]), a) {
+  grid-column: 1 / -1;
+}
+.pd .pdt-session p {
+  margin: 0;
+  color: var(--lit-text-2);
+}
+.pd .pdt-session p.lt-refusal {
+  color: var(--lit-down-text);
+}
+.pd .pdt-session-keys {
+  display: flex;
+  gap: 0.375rem;
+}
+.pd [data-testid='perps-ticket'] .pdt-size[data-default] > .lt-field:first-child input {
+  color: var(--lit-text-2);
 }
 .pd [data-testid='perps-ticket'] .pdt-size > .lt-field + .lt-field > span {
   position: absolute;

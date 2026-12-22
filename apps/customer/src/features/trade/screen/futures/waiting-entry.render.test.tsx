@@ -9,6 +9,8 @@ import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
+import { TicketDefaultsProvider, withTicketDefaults } from '../perps/ticket-defaults';
+import { blankDraft, writeDraft } from './ticket-draft';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -63,11 +65,14 @@ const best = (symbol: string) => ({
 
 let host: HTMLDivElement;
 let root: Root;
+let defaults = {};
+const OWNER = '0x1111111111111111111111111111111111111111';
 
 beforeEach(() => {
   vi.setSystemTime(new Date(ASOF));
   sessionStorage.clear();
   desk.mark = desk.fresh = '90000';
+  defaults = {};
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -113,7 +118,7 @@ function render(status: VenueUp = STATUS) {
   act(() =>
     root.render(
       <TestVenueProvider
-        owner="0x1111111111111111111111111111111111111111"
+        owner={OWNER}
         risk
         resource
         wallet={{ sign: vi.fn() }}
@@ -138,7 +143,9 @@ function render(status: VenueUp = STATUS) {
         }}
       >
         <TestSessionProvider value={{ api: {}, userId: null }}>
-          <VenueFuturesDesk mode={{ mode: 'on', status, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          <TicketDefaultsProvider value={{ record: { status: 'signed-out', value: defaults }, change: vi.fn() }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          </TicketDefaultsProvider>
         </TestSessionProvider>
       </TestVenueProvider>,
     ),
@@ -195,6 +202,24 @@ describe('the ticket enters on a breakout or a touch', () => {
     expect(shown('venue-review')!.textContent).toContain(
       'Breakout entry waiting on the venue. It opens nothing until the mark price reaches 91,000.',
     );
+  });
+
+  // Catches: a saved default size going out with a breakout, or with an order that only closes, without standing in the size box first; the order is valid either way, so neither the types nor the venue refuse it.
+  it('a default size is read in the ticket before a breakout’s review, and never fills an order that only closes', async () => {
+    defaults = withTicketDefaults({}, 'perpetual', { on: '', type: 'market', size: { unit: 'base', amount: '0.8' } });
+    render();
+    await chooseType('Breakout entry');
+    type(ticketField('Trigger price'), '91000');
+    expect([chosenType(), ticketField('Size (BTC)').value]).toEqual(['breakout', '0.8']);
+    expect(shown('perps-ticket-size-says')!.textContent).toMatch(/^Your default/);
+    await press(key(shown('venue-ticket')!, 'Review long'));
+    expect(line('entry-then')).toBe('Buys 0.8 BTC at market, at most at 91,455 USDC');
+    expect(run).not.toHaveBeenCalled();
+    act(() => root.unmount());
+    root = createRoot(host);
+    writeDraft(OWNER, 'hyperliquid:BTC-PERP', { ...blankDraft('limit', 'USDC'), reduceOnly: true });
+    render();
+    expect(ticketField('Size (BTC)').value).toBe('');
   });
 
   // Catches: an entry on the wrong side of the price reaching a review, where one Confirm would buy at once; the fresh mark can differ
