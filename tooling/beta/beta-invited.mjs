@@ -303,7 +303,7 @@ async function sendOnTestnet({ gates, secrets, tokens, files, checkout }) {
     await testnetStep({
       file: files.testnet,
       candidates,
-      deps: { ...liveDeps(), walletOf, userOf: (id) => users.find((u) => u.id === id) },
+      deps: { ...liveDeps(), walletOf },
       log: (l) => console.log(l),
     });
   } catch (err) {

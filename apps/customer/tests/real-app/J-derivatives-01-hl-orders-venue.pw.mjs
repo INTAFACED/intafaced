@@ -24,7 +24,7 @@ import {
   venuePace,
   venueRecord,
 } from './venue.mjs';
-import { closedWholeInPanel } from './closed-in-view.mjs';
+import { closedWholeInPanel, openHistoryInPnlLayout } from './closed-in-view.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
 import { ledgerRead } from './ledger-door.mjs';
 import { grouped } from './home-steps.mjs';
@@ -521,6 +521,9 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   if (sessionVenue) await startVenueSession(page);
 
   await expect(row(page)).toBeVisible({ timeout: 20_000 });
+  // The close is judged inside the positions room. #9 chose that layout as its last act, and a page that closes at once
+  // may not have saved the choice, so this step chooses it itself.
+  await openPositionsRoom(page, row(page), ['size']);
   const close = row(page).getByTestId('venue-close');
   const submits = [];
   page.on('response', (res) => {
@@ -595,7 +598,7 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   expect(sizes.map(fromUnits).sort()).toEqual([part, rest].sort());
   expect(fromUnits(sizes.reduce((t, x) => t + x, 0n))).toBe(fromUnits(toUnits(size)));
   const realised = closing.reduce((t, f) => t + toUnits(f.realisedPnl), 0n);
-  await page.getByTestId('venue-blotter').getByRole('button', { name: 'History', exact: true }).click();
+  await openHistoryInPnlLayout(page);
   for (const f of closing) {
     const shown = page.getByTestId('venue-fills').locator(`tr[data-fill="${f.fillId}"]`);
     await expect(shown).toBeVisible({ timeout: 20_000 });

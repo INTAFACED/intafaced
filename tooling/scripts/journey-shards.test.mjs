@@ -1,168 +1,157 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { execFileSync, spawnSync } from 'node:child_process';
-
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { test } from 'node:test';
 import {
+  FILE_ENTRY_MS,
   JOURNEY_DIR,
-  freshFiles,
+  MAX_SHARDS,
+  SHARD_MINUTES,
+  UNTIMED_STEP_MS,
+  estimateDurations,
   fileDurations,
+  fileGaps,
   journeyFiles,
-  planByCustody,
-  planCovers,
+  launchFiles,
+  launchJourneys,
+  longestDurations,
   planShards,
+  sourceTitles,
+  stepTime,
   targetFiles,
+  timedSteps,
+  titleDurations,
+  titleEstimates,
+  withFileTime,
 } from './journey-shards.mjs';
+import { fileCustody, readLaunchJourneyIds } from './launch-custody.mjs';
 
+const MIN = 60_000;
+const planner = (...args) => spawnSync(process.execPath, ['tooling/scripts/journey-shards.mjs', ...args], { encoding: 'utf8' });
+const filesOf = (run) => JSON.parse(run.stdout).map((shard) => shard.split(' '));
+
+// Catches: a launch walk that no machine runs, so main and the beta go on without it.
+test('the plan main runs holds every launch walk exactly once, and no machine mixes the two custody switches', () => {
+  const ids = readLaunchJourneyIds();
+  const launch = launchFiles(journeyFiles(JOURNEY_DIR));
+  assert.ok(launch.length > 90, `${launch.length} launch walk files`);
+  const run = planner();
+  assert.equal(run.status, 0, run.stderr);
+  const plan = filesOf(run);
+  assert.deepEqual(plan.flat().sort(), [...launch].sort());
+  assert.ok(plan.length <= MAX_SHARDS);
+  for (const files of plan) assert.equal(new Set(files.map((f) => fileCustody(f, ids))).size, 1, files.join(' '));
+});
+
+test('main runs the launch journeys and the walks of no single journey; the rest wait for their turn', () => {
+  assert.deepEqual([...launchJourneys([{ id: 'J-a-1', order: 1 }, { id: 'J-b-1', order: 2 }, { id: 'J-wallet-26', order: 2 }])], ['J-a-1', 'J-wallet-26'], 'the owner named J-wallet-26 into the launch'); // prettier-ignore
+  const files = ['J-a-1.pw.mjs', 'J-a-1-venue.pw.mjs', 'J-b-1.pw.mjs', 'shared.pw.mjs'];
+  assert.deepEqual(launchFiles(files, new Set(['J-a-1'])), ['J-a-1.pw.mjs', 'J-a-1-venue.pw.mjs', 'shared.pw.mjs']);
+});
+
+test('the walks of each machine end within the target, a longer file runs alone, and each custody switch is planned apart', () => {
+  const minutes = { a: 14, b: 4, c: 3, d: 3, e: 2, f: 2, g: 1, h: 5, i: 2 };
+  const files = Object.keys(minutes);
+  const custody = (f) => (f === 'h' || f === 'i' ? 'on' : 'off');
+  const plan = planShards(files, new Map(files.map((f) => [f, minutes[f] * MIN])), 6 * MIN, custody);
+  assert.deepEqual(plan.flatMap((bin) => bin.files).sort(), files);
+  for (const { files: own, ms } of plan) {
+    assert.ok(ms <= 6 * MIN || own.length === 1, `${own} take ${ms / MIN} min`);
+    assert.equal(new Set(own.map(custody)).size, 1, own.join(' '));
+  }
+  assert.deepEqual(planShards(files, new Map(files.map((f) => [f, minutes[f] * MIN])), 6 * MIN, custody), plan, 'the same plan again');
+});
+
+test('refuses a file name that would match other files as a glob', () => {
+  assert.throws(() => planShards(['J-x-[a].pw.mjs', 'b'], new Map(), MIN), /as a glob/);
+});
+
+test('walks that need more than the most machines still run, each machine for longer', () => {
+  const many = Array.from({ length: MAX_SHARDS + 1 }, (_, i) => `f${i}`);
+  const plan = planShards(many, new Map(many.map((f) => [f, 9 * MIN])), MIN);
+  assert.ok(plan.length <= MAX_SHARDS, `${plan.length} machines`);
+  assert.deepEqual(plan.flatMap((bin) => bin.files).sort(), many.sort());
+});
+
+test('finds journey files in nested folders, never in node_modules', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journey-shards-'));
+  for (const f of ['J-a.pw.mjs', 'bank/J-b.pw.mjs', 'helper.mjs', 'node_modules/x/J-c.pw.mjs']) {
+    fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    fs.writeFileSync(path.join(dir, f), '');
+  }
+  assert.deepEqual(journeyFiles(dir), ['J-a.pw.mjs', 'bank/J-b.pw.mjs']);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('a targeted run takes only journey files that exist, with or without the folder and the ending', () => {
+  const files = ['J-bank-04.pw.mjs', 'J-p2p-01.pw.mjs'];
+  assert.deepEqual(targetFiles('apps/customer/tests/real-app/J-p2p-01.pw.mjs, J-bank-04 J-p2p-01', files), files);
+  assert.throws(() => targetFiles('J-gone-01', files), /not a journey file .*J-gone-01/);
+  assert.throws(() => targetFiles(' , ', files), /names no journey file/);
+});
+
+test("a pull request's plan holds exactly the files it names, and is never the whole list", () => {
+  const picked = launchFiles(journeyFiles(JOURNEY_DIR)).slice(0, 5);
+  const run = planner('--pull', '--only', picked.join(' '));
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(filesOf(run).flat().sort(), [...picked].sort());
+  const whole = planner('--pull');
+  assert.equal(whole.status, 1);
+  assert.match(whole.stderr, /never the full suite/);
+});
+
+const at = (minute, duration) => ({ status: 'passed', duration, startTime: new Date(Date.UTC(2026, 11, 5) + minute * MIN).toISOString() });
 const report = {
   suites: [
     {
-      file: 'J-bank-04.pw.mjs',
-      specs: [{ tests: [{ results: [{ duration: 1000 }, { duration: 500 }] }] }, { tests: [{ results: [{ duration: 250 }] }] }],
+      file: 'J-a.pw.mjs',
+      specs: [
+        { title: 'J-a #1 opens', tests: [{ results: [at(0, MIN), at(2, MIN)] }] },
+        { title: 'J-a #2 pays', tests: [{ results: [at(5, 2 * MIN)] }] },
+        { title: 'J-a #3 later', tests: [{ results: [{ status: 'skipped', duration: 0 }] }] },
+      ],
       suites: [],
     },
-    { title: 'group', suites: [{ file: 'nested/J-p2p-01.pw.mjs', specs: [{ tests: [{ results: [{ duration: 400 }] }] }] }] },
+    { title: 'group', suites: [{ file: 'nested/J-b.pw.mjs', specs: [{ title: 'J-b #1', tests: [{ results: [at(0, 400)] }] }] }] },
   ],
 };
 
-test('sums every result of every test per file, by its path in the report', () => {
-  assert.deepEqual(
-    [...fileDurations(report)],
-    [
-      ['J-bank-04.pw.mjs', 1750],
-      ['nested/J-p2p-01.pw.mjs', 400],
-    ],
-  );
+test("a file's time is read from a run: its steps with their retries, the time between them, and its entry", () => {
+  assert.deepEqual([...fileDurations(report)], [['J-a.pw.mjs', 4 * MIN], ['nested/J-b.pw.mjs', 400]]); // prettier-ignore
+  assert.deepEqual([...fileGaps(report)], [['J-a.pw.mjs', 3 * MIN], ['nested/J-b.pw.mjs', 0]]); // prettier-ignore
+  assert.deepEqual([...timedSteps(report)], [['J-a.pw.mjs', 2], ['nested/J-b.pw.mjs', 1]]); // prettier-ignore
+  assert.equal(titleDurations(report).get('J-a #1 opens'), 2 * MIN);
+  const whole = withFileTime(new Map([['J-a.pw.mjs', 4 * MIN], ['new', MIN]]), new Map([['J-a.pw.mjs', 3 * MIN]])); // prettier-ignore
+  assert.equal(whole.get('J-a.pw.mjs'), 7 * MIN + FILE_ENTRY_MS);
+  assert.equal(whole.get('new'), 4 * MIN + FILE_ENTRY_MS, 'a file no run timed takes the middle gap');
+  assert.equal(fileDurations(undefined).size + fileGaps({}).size, 0, 'a report with nothing in it');
+  assert.deepEqual([...longestDurations([new Map([['a', 5]]), new Map([['a', 50]]), new Map()])], [['a', 50]]); // prettier-ignore
 });
 
-test('every file lands in exactly one shard and every shard gets one', () => {
-  const files = Array.from({ length: 80 }, (_, i) => `J-${String(i).padStart(2, '0')}.pw.mjs`);
-  const durations = new Map(files.map((f, i) => [f, (i * 7919) % 1200]));
-  const plan = planShards(files, durations, 8);
-  assert.equal(plan.length, 8);
-  assert.ok(plan.every((bin) => bin.files.length > 0));
-  assert.deepEqual(plan.flatMap((bin) => bin.files).sort(), [...files].sort());
+test('a file no run timed counts by its steps, and a step moved into a part file takes its time along', () => {
+  const past = new Map([['old', 100]]);
+  const timed = new Map([['old', 4]]);
+  const steps = new Map([['old', 6], ['new', 3]]); // prettier-ignore
+  assert.equal(stepTime(['old', 'new'], past, timed), 25);
+  assert.deepEqual([...estimateDurations(['old', 'new'], past, timed, steps)], [['old', 150], ['new', 75]]); // prettier-ignore
+  assert.equal(stepTime(['new'], new Map(), new Map()), UNTIMED_STEP_MS);
+  const text = "const J = 'J-a';\ntest(`${J} #1 opens`, () => {});\n  test('J-a #9 is new', () => {});\n";
+  assert.deepEqual(sourceTitles(text), ['J-a #1 opens', 'J-a #9 is new']);
+  assert.equal(sourceTitles('test(`${other} #1`, () => {});'), null, 'a title built from anything else is not guessed');
+  const moved = titleEstimates(['part', 'none'], new Map([['part', text]]), titleDurations(report), 7, new Map([['none', 3]])); // prettier-ignore
+  assert.deepEqual([...moved], [['part', 2 * MIN + 7], ['none', 3]]); // prettier-ignore
 });
 
-test('refuses a shard count it cannot fill', () => {
-  assert.throws(() => planShards(['a'], new Map(), 2), /cannot fill 2 shards/);
-  assert.throws(() => planShards(['a'], new Map(), 0), /whole number/);
-});
-
-test('a targeted run refuses a name that is not a journey file, and an empty list', () => {
-  const files = ['J-bank-04.pw.mjs'];
-  assert.deepEqual(targetFiles('./apps/customer/tests/real-app/J-bank-04.pw.mjs', files), ['J-bank-04.pw.mjs']);
-  assert.throws(() => targetFiles('x/apps/customer/tests/real-app/J-bank-04.pw.mjs', files), /not a journey file/);
-  assert.throws(() => targetFiles('J-bank-4.pw.mjs', files), /not a journey file.*J-bank-4\.pw\.mjs/);
-  assert.throws(() => targetFiles('../../../etc/passwd', files), /not a journey file/);
-  assert.throws(() => targetFiles('*.pw.mjs', files), /not a journey file/);
-  assert.throws(() => targetFiles(' , ', files), /names no journey file/);
-  assert.throws(() => targetFiles(undefined, files), /names no journey file/);
-});
-
-test('the coverage check passes a plan that runs every file once', () => {
-  const files = ['a.pw.mjs', 'b.pw.mjs', 'c.pw.mjs'];
-  assert.deepEqual(planCovers(planShards(files, new Map(), 2), files), []);
-});
-
-test('the coverage check names a dropped file, a repeated file, a stranger and an empty shard (planted faults)', () => {
-  const files = ['a.pw.mjs', 'b.pw.mjs', 'c.pw.mjs'];
-  assert.deepEqual(planCovers([{ files: ['a.pw.mjs'] }, { files: ['b.pw.mjs'] }], files), ['c.pw.mjs is in no shard']);
-  assert.deepEqual(planCovers([{ files: ['a.pw.mjs', 'c.pw.mjs'] }, { files: ['b.pw.mjs', 'c.pw.mjs'] }], files), [
-    'c.pw.mjs is in shards 1, 2',
-  ]);
-  assert.deepEqual(planCovers([{ files: ['a.pw.mjs', 'a.pw.mjs', 'b.pw.mjs', 'c.pw.mjs'] }], files), ['a.pw.mjs is in shards 1, 1']);
-  assert.deepEqual(planCovers([{ files: ['a.pw.mjs', 'b.pw.mjs', 'c.pw.mjs', 'x.pw.mjs'] }], files), [
-    'x.pw.mjs is not a journey file of this run',
-  ]);
-  assert.deepEqual(planCovers([{ files: ['a.pw.mjs', 'b.pw.mjs', 'c.pw.mjs'] }, { files: [] }], files), ['shard 2 has no file']);
-});
-
-test('every real journey file runs exactly once at every shard count, and a dropped or repeated file fails', () => {
-  const files = journeyFiles(JOURNEY_DIR);
-  assert.ok(files.length >= 8, `found ${files.length} journey files`);
-  const durations = new Map(files.map((f, i) => [f, ((i * 7919) % 1500) * 1000]));
-  for (let n = 1; n <= Math.min(48, files.length); n++) {
-    const plan = planShards(files, durations, n);
-    assert.equal(plan.length, n);
-    assert.deepEqual(planCovers(plan, files), [], `${n} shards`);
-  }
-  const plan = planShards(files, durations, 32);
-  const dropped = plan.map((bin, i) => ({ files: i === 0 ? bin.files.slice(1) : bin.files }));
-  assert.deepEqual(planCovers(dropped, files), [`${plan[0].files[0]} is in no shard`]);
-  const repeated = plan.map((bin, i) => ({ files: i === 1 ? [...bin.files, plan[0].files[0]] : bin.files }));
-  assert.deepEqual(planCovers(repeated, files), [`${plan[0].files[0]} is in shards 1, 2`]);
-});
-
-test('the planner as the workflow calls it prints shards that hold every real journey file exactly once', () => {
-  const out = execFileSync(process.execPath, ['tooling/scripts/journey-shards.mjs', '--shards', 'auto'], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  const shards = JSON.parse(out).map((s) => s.split(' '));
-  const printed = shards.flat().sort();
-  assert.deepEqual(printed, journeyFiles(JOURNEY_DIR));
-  assert.equal(new Set(printed).size, printed.length);
-});
-
-test("the repo's fresh-stack files, J-more-catalogue-11 among them, each run first in their shard of the full plan and of a targeted one", () => {
-  const all = journeyFiles(JOURNEY_DIR);
-  const fresh = freshFiles(JOURNEY_DIR, all);
-  assert.ok(fresh.has('J-more-catalogue-11.pw.mjs'), 'J-more-catalogue-11 carries // Stack: fresh');
-  for (const only of [null, 'J-more-catalogue-01.pw.mjs J-more-catalogue-11.pw.mjs']) {
-    const out = execFileSync(
-      process.execPath,
-      ['tooling/scripts/journey-shards.mjs', '--shards', 'auto', ...(only ? ['--only', only] : [])],
-      {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-      },
-    );
-    const shards = JSON.parse(out).map((s) => s.split(' '));
-    for (const f of fresh) {
-      const shard = shards.find((s) => s.includes(f));
-      if (shard) assert.equal([...shard].sort()[0], f, `${only ?? 'full'}: ${f} runs after ${[...shard].sort()[0]}`);
-    }
-  }
-});
-
-test('plans each custody switch apart, so no shard mixes a launch-desk file with a frozen one', () => {
-  const files = [
-    'J-a-1.pw.mjs',
-    'J-a-1-venue.pw.mjs',
-    'J-a-2.pw.mjs',
-    'J-b-1.pw.mjs',
-    'J-b-2.pw.mjs',
-    'J-b-3.pw.mjs',
-    'J-b-4.pw.mjs',
-    'J-b-5.pw.mjs',
-  ];
-  const durations = new Map(files.map((f) => [f, 60_000]));
-  const custodyOf = (f) => (f.startsWith('J-a-') ? 'off' : 'on');
-  const plan = planByCustody(files, durations, 4, new Set(), new Set(), custodyOf);
-  assert.equal(plan.length, 4);
-  assert.deepEqual(planCovers(plan, files, new Set(), custodyOf), []);
-  assert.deepEqual(
-    plan.map((bin) => custodyOf(bin.files[0])),
-    ['off', 'on', 'on', 'on'],
-  );
-  const mixed = planShards(files, durations, 3);
-  assert.ok(planCovers(mixed, files, new Set(), custodyOf).some((p) => /mixes custody off and on/.test(p)));
-  assert.throws(() => planByCustody(files, durations, 1, new Set(), new Set(), custodyOf), /cannot keep 2 custody switches apart/);
-  assert.deepEqual(planByCustody(files, durations, 3), planShards(files, durations, 3));
-});
-
-test("the planner's real plan never mixes custody in a shard (launch-custody.mjs)", () => {
-  const cwd = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-  const out = execFileSync('node', ['tooling/scripts/journey-shards.mjs', '--shards', 'auto'], {
-    cwd,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  for (const shard of JSON.parse(out)) {
-    const r = spawnSync('node', ['tooling/scripts/launch-custody.mjs', '--files', shard], { cwd, encoding: 'utf8' });
-    assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /^(on|off)\n$/);
-  }
+// Catches: one long walk file holding up every merge while nobody is told which.
+test('a file that alone takes longer than a machine may is named', () => {
+  const file = launchFiles(journeyFiles(JOURNEY_DIR))[0];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journey-shards-'));
+  const long = { suites: [{ file, specs: [{ title: 'x', tests: [{ results: [at(0, 3 * SHARD_MINUTES * MIN)] }] }] }] };
+  fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(long));
+  const run = planner('--report', path.join(dir, 'report.json'));
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stderr, new RegExp(`::warning::${file} takes about`));
+  fs.rmSync(dir, { recursive: true });
 });

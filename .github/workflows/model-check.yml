@@ -1,17 +1,5 @@
-# Model check: every TLA+ model in the repo (services/<service>/model/ or crates/<service>/model/, found by
-# tooling/ci/model-check.mjs) on every pull request that touches a modelled service, a file under services/, packages/
-# or crates/ a model's COVERS files name, or
-# this check. Each model's check.sh
-# must pass the code as it is and show each deliberately broken version failing on its rule.
-#
-# Every pull request touching services/, packages/, crates/, a .tla file, or this check gets the `Model check` verdict,
-# and the CI merge seal waits for it and requires it on those paths (ci-jobs-seal.mjs modelVerdict; project-state#2962).
-# Pull requests touching none of those paths skip this workflow instead of running a no-op plan job. A check.sh that
-# could not check (exit 3: the tools did not download, TLC could not parse or ran out of memory; no rule broke) ends the
-# verdict job in its `Judge down` step, with no Verdict: the seal reads that as judge down and waits, never as a red.
-#
-# Cost: the plan is one short job; each model is its own job, no build and no services. Java is the runner's own
-# (JAVA_HOME_21_X64), the TLA+ tools are fetched pinned by URL and SHA-256.
+# For one pull request only: the seal main has until project-state#5207's last change lands reads this workflow. CI's own
+# `Model check` job is what stays; the next pull request deletes this file.
 name: Model check
 
 on:
@@ -178,31 +166,3 @@ jobs:
           if [ "$RUN" != true ]; then echo "no modelled service touched: nothing to check"; exit 0; fi
           [ "$MODELS" = success ] || { echo "::error::a model check did not pass ($MODELS)"; exit 1; }
           echo "every model passed, and each showed its broken versions failing"
-
-  # A pull request in this repository ends here: it starts merge-seal.yml's seal, or re-runs its verdict, once every input
-  # on the head has finished (journey-seal.mjs --recheck, START_JOB), as the other inputs' last job does. The default
-  # branch's script, never the pull request's code. Fails closed: if it fails, the seal waits.
-  seal-start:
-    name: Start the seal
-    needs: [plan, model, verdict]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset
-    permissions:
-      contents: read
-      actions: write # start or re-run merge-seal.yml's seal on this head through the Actions API
-      pull-requests: read # the pull requests on the head, their titles and changed files
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          persist-credentials: false
-      - name: Start the seal
-        env:
-          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.event.pull_request.head.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          FINISHED: Model check
-        run: node tooling/ci/journey-seal.mjs --recheck

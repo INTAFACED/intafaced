@@ -8,7 +8,7 @@
 # The key is used only from main's own copy of this file (the owner allowed a capped testnet-only key in CI from main,
 # project-state decision PR #3989; TEST funds only: nothing trades or is sent on mainnet). This browser suite uses its
 # own dedicated testnet-only secret `HL_TESTNET_DAILY_KEY` (zero mainnet funds), never `HL_TESTNET_TRADER_KEY` (which
-# holds real mainnet USDC for hl-faucet-activate.yml, #12387).
+# holds real mainnet USDC, #12387).
 name: Hyperliquid venue daily
 
 on:
@@ -54,7 +54,7 @@ jobs:
             echo "$files" | tr ' ' '\n'
           fi
 
-      # Never pass secrets.HL_TESTNET_TRADER_KEY (which holds real mainnet USDC for hl-faucet-activate.yml) to this
+      # Never pass secrets.HL_TESTNET_TRADER_KEY (which holds real mainnet USDC) to this
       # 90-minute browser suite (#12387). Fail fast before building if the dedicated testnet-only secret is not set.
       - name: Require dedicated testnet-only daily key
         if: steps.plan.outputs.files != ''
@@ -73,18 +73,8 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      # The runner context is not allowed in a job's env, so the paths under the runner's temp folder are set here.
-      - name: Paths
+      - uses: ./.github/actions/journey-runner
         if: steps.plan.outputs.files != ''
-        run: |
-          echo "LOCAL_STACK_STATE=$RUNNER_TEMP/stack-state" >> "$GITHUB_ENV"
-          echo "LOCAL_STACK_NATS_BIN=$RUNNER_TEMP/nats-server" >> "$GITHUB_ENV"
-          echo "LOCAL_STACK_ANVIL_BIN=$RUNNER_TEMP/anvil" >> "$GITHUB_ENV"
-          echo "JOURNEY_REPORT=$RUNNER_TEMP/journeys/report.json" >> "$GITHUB_ENV"
-      # The stack runs its builds with a clean PATH that holds node's own folder, not the folder pnpm/action-setup uses.
-      - name: Put pnpm next to node
-        if: steps.plan.outputs.files != ''
-        run: ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
       - name: Install
         if: steps.plan.outputs.files != ''
         run: pnpm install --frozen-lockfile
@@ -95,20 +85,13 @@ jobs:
       - name: Build what the stack starts
         if: steps.plan.outputs.files != ''
         run: node tooling/scripts/local-test-stack.mjs build
-      # The one way CI seeds the stack (gates, market maker accounts, chart history); it leaves the stack stopped, with
-      # the nats-server and anvil launchers at the paths above.
-      - name: Seed the stack (TEST funds only)
+      - name: Start the local test stack, open its markets and load its content (TEST funds only)
         if: steps.plan.outputs.files != ''
         timeout-minutes: 20
-        uses: ./.github/actions/stack-seed
-        with:
-          sanctions-regions: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
-          sanctions-list-source: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
-      - name: Start the local test stack (TEST funds only)
-        if: steps.plan.outputs.files != ''
         run: |
-          node tooling/scripts/local-test-stack.mjs start
-          LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs apply --state "$LOCAL_STACK_STATE"
+          bash tooling/ci/journey-shard.sh start
+          bash tooling/ci/journey-shard.sh markets
+          bash tooling/ci/journey-shard.sh content
 
       # HL_VENUE_LIVE=1 makes each opted-in file run `hl-testnet` and write its recording. The key
       # reaches the files only as an environment value; nothing prints it. LOCAL_STACK_LIVE_TEST_NETWORK=on lets the stack
