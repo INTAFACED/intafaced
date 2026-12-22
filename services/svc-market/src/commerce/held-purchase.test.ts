@@ -176,6 +176,32 @@ describe('market held purchase (MC-market-02)', () => {
   });
 
   describe('release', () => {
+    // Catches: a wrong seller, amount or commission, a second payment, or both a refund and a release on one purchase.
+    it('pays a held purchase back whole or to its seller less the commission, once, and never both', async () => {
+      const seller = () => balance(userAvailable(SELLER, 'USDT'));
+      const listingId = await listing();
+      const refunded = await held(listingId);
+      const released = await held(listingId);
+      expect([await buyer(), await seller()]).toEqual(['80', '0']);
+
+      await expect(service(ON).held.requestRefund({ buyerId: SELLER, purchaseId: refunded.id })).rejects.toMatchObject({
+        code: 'market.purchase_not_found',
+      });
+      await expect(service(ON).held.refund({ sellerUserId: BUYER, purchaseId: refunded.id })).rejects.toMatchObject({
+        code: 'market.refund_forbidden',
+      });
+      await service(ON).held.requestRefund({ buyerId: BUYER, purchaseId: refunded.id });
+      const refund = () => service(ON).held.refund({ sellerUserId: SELLER, purchaseId: refunded.id });
+      expect((await Promise.all([refund(), refund()])).map((p) => p.status)).toEqual(['refunded', 'refunded']);
+      expect([await buyer(), await seller(), await pot(refunded.id)]).toEqual(['90', '0', '0']);
+
+      expect(await service(ON).held.sweep()).toEqual({ released: 0, refunded: 0, failed: 0 });
+      later(WINDOW);
+      expect(await service(ON).held.sweep()).toEqual({ released: 1, refunded: 0, failed: 0 });
+      expect(await service(ON).held.sweep()).toEqual({ released: 0, refunded: 0, failed: 0 });
+      expect([await buyer(), await seller(), await pot(released.id)]).toEqual(['90', '9.5', '0']);
+    });
+
     it("a pot short of the price is reported as market.held_pot_short, never as the buyer's balance", async () => {
       const listingId = await listing();
       const released = await held(listingId);
