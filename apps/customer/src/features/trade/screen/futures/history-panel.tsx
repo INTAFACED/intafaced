@@ -161,7 +161,7 @@ export function PastOrdersNote({ past, filter, at }: { past: PastOrders; filter:
             at,
           )
         : null}
-      {past.more ? <p className="lt-note">{t('Orders kept', { count: String(PAST_ORDERS) })}</p> : null}
+      {past.more ? <p className="lt-note">{t('Orders kept', { limit: String(PAST_ORDERS) })}</p> : null}
     </>
   );
 }
@@ -292,7 +292,7 @@ export function HistoryTrades({
           {t('Unread', { detail: older.failure.message })}
         </p>
       ) : null}
-      {full ? <p className="lt-note">{t('Fills kept', { count: localeNumber(VENUE_FILLS_KEPT) })}</p> : null}
+      {full ? <p className="lt-note">{t('Fills kept', { limit: localeNumber(VENUE_FILLS_KEPT) })}</p> : null}
       <div data-testid="venue-history">
         <RowsNote total={rowsIn(everywhere)} shown={rowsIn(seen)} />
         {seen === null ? null : seen.trades.length === 0 && seen.fills.length === 0 ? (
