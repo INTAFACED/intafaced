@@ -1,0 +1,563 @@
+/*
+ * The wallet rooms on desktop (/wallet, /wallet/send, /wallet/venue, /wallet/embedded): panes from workspace.css, filled with
+ * dense tables and statements. Only the desktop app draws these; the phone keeps its own rooms.
+ */
+@media (min-width: 1024px) {
+  .ws .wl-title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--app-sp-1);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .ws .wl-title:hover {
+    text-decoration: underline;
+    text-underline-offset: var(--app-sp-1);
+  }
+  .ws .wl-who {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-sp-1) var(--app-sp-3);
+    min-inline-size: 0;
+  }
+  .ws .wl-keys {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--app-sp-1);
+  }
+  .ws :is(.wl-keys, .wl-table, .wl-receive, .wl-form) .app-key {
+    min-block-size: var(--app-chip-h);
+    block-size: auto;
+    padding: var(--app-sp-1) var(--app-sp-2);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    border-radius: var(--app-r-action);
+  }
+  .ws .wl-head {
+    display: grid;
+    gap: var(--app-sp-3);
+    padding-block-start: var(--app-sp-1);
+  }
+  .ws .wl-quiet {
+    color: var(--app-text-3);
+    font-weight: var(--app-w-label);
+  }
+  .ws .ws-stats dd.app-num .wl-quiet {
+    font-size: var(--app-t-body);
+    line-height: var(--app-lh-body);
+    letter-spacing: 0;
+  }
+  .ws [data-testid='wallet-desk-head'] > .ws-head {
+    flex-wrap: wrap;
+    row-gap: var(--app-sp-1);
+    padding-block: var(--app-sp-2);
+  }
+  .ws [data-testid='wallet-desk-head'] .ws-head h1 {
+    white-space: nowrap;
+  }
+  .ws .wl-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--app-sp-1);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--app-text-2);
+    font: inherit;
+    font-size: var(--app-t-label);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .ws .wl-link:hover {
+    color: var(--app-text-1);
+    text-decoration: underline;
+  }
+  .ws .ws-stats dt .wl-link {
+    font-size: inherit;
+  }
+  .ws .wl-pad {
+    padding-inline: var(--app-portfolio-pad);
+  }
+  .ws .ws-side .wl-pad {
+    padding-inline: var(--app-pad);
+  }
+  .ws .wl-note {
+    margin: var(--app-sp-2) 0 0;
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .ws .wl-warn {
+    margin: var(--app-sp-2) 0 0;
+    color: var(--app-text-1);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+
+  /* ── a dense table, hairlines between rows ── */
+  .ws .wl-table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  .ws .wl-table :is(th, td) {
+    block-size: var(--app-row-1);
+    padding: 0 var(--app-sp-2);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+    text-align: start;
+    font-weight: var(--app-w-label);
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+  .ws .wl-table :is(th, td):first-child {
+    padding-inline-start: var(--app-portfolio-pad);
+  }
+  .ws .wl-table :is(th, td):last-child {
+    padding-inline-end: var(--app-portfolio-pad);
+  }
+  .ws .ws-side .wl-table :is(th, td):first-child {
+    padding-inline-start: var(--app-pad);
+  }
+  .ws .ws-side .wl-table :is(th, td):last-child {
+    padding-inline-end: var(--app-pad);
+  }
+  .ws .wl-table thead th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    block-size: var(--app-row-receipt);
+    background: var(--app-portfolio-light);
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+  }
+  .ws .ws-side .wl-table thead th {
+    background: var(--app-portfolio-panel);
+  }
+  .ws .wl-table [data-end] {
+    text-align: end;
+  }
+  .ws .wl-table tbody tr:hover {
+    background: var(--app-portfolio-mark);
+  }
+  .ws .wl-table tbody th {
+    color: var(--app-text-1);
+  }
+  .ws .wl-table td {
+    color: var(--app-text-2);
+  }
+  .ws .wl-table td :is(.app-num, [data-trend]) {
+    color: var(--app-text-1);
+  }
+  .ws .wl-table td[data-trend='gain'] .app-num {
+    color: var(--app-gain);
+  }
+  .ws .wl-table tfoot :is(th, td) {
+    border-block-end: 0;
+    color: var(--app-text-1);
+    font-weight: var(--app-w-strong);
+  }
+  .ws .wl-table tfoot small {
+    color: var(--app-text-3);
+    font-weight: var(--app-w-label);
+  }
+  .ws .wl-table td[data-wrap] {
+    min-inline-size: calc(var(--app-portfolio-history) * 0.6);
+    white-space: normal;
+    padding-block: var(--app-sp-1);
+  }
+  .ws .wl-table th[data-span] small {
+    font-weight: var(--app-w-label);
+  }
+  .ws .wl-table--side :is(th, td) {
+    white-space: normal;
+    padding-block: var(--app-sp-1);
+  }
+  .ws .wl-table--checks tbody :is(th, td) {
+    padding-block: var(--app-sp-2);
+    vertical-align: baseline;
+  }
+  .ws .wl-table--checks tbody th {
+    white-space: nowrap;
+  }
+  .ws .wl-table--checks td {
+    color: var(--app-text-2);
+  }
+  .ws .wl-table--compare :is(th, td) {
+    white-space: normal;
+    padding-block: var(--app-sp-2);
+    inline-size: 37%;
+  }
+  .ws .wl-table--compare :is(th, td):first-child {
+    inline-size: 26%;
+    color: var(--app-text-2);
+  }
+  .ws .wl-table--compare td {
+    color: var(--app-text-1);
+  }
+  .ws .wl-asset {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--app-sp-2);
+    color: var(--app-text-1);
+    text-decoration: none;
+  }
+  .ws a.wl-asset:hover b {
+    text-decoration: underline;
+  }
+  .ws .wl-asset b {
+    font-weight: var(--app-w-head);
+  }
+  .ws .wl-asset .app-ic {
+    color: var(--app-text-3);
+  }
+
+  /* ── receive: the code beside the whole address ── */
+  .ws .wl-receive {
+    display: grid;
+    grid-template-columns: var(--app-qr-l) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--app-sp-3);
+  }
+  .ws .wl-qr {
+    inline-size: var(--app-qr-l);
+    block-size: var(--app-qr-l);
+    padding: var(--app-sp-1);
+    background: var(--app-text-1);
+    border-radius: var(--app-r-chip);
+    color: var(--app-page);
+  }
+  .ws .wl-qr svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    fill: currentColor;
+  }
+  .ws .wl-receive__words {
+    display: grid;
+    justify-items: start;
+    gap: var(--app-sp-2);
+    min-inline-size: 0;
+    font-size: var(--app-t-label);
+  }
+  .ws .wl-address {
+    color: var(--app-text-1);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    overflow-wrap: anywhere;
+  }
+
+  /* ── a figure with its sub, and a list of doors ── */
+  .ws .wl-figure {
+    display: flex;
+    align-items: baseline;
+    gap: var(--app-sp-3);
+    margin: 0;
+    font-size: var(--app-t-title);
+    line-height: var(--app-lh-title);
+    font-weight: var(--app-w-strong);
+  }
+  .ws .wl-figure small {
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+    font-weight: var(--app-w-label);
+  }
+  .ws .wl-lines {
+    display: grid;
+    margin: var(--app-sp-2) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ws .wl-line {
+    display: flex;
+    align-items: center;
+    gap: var(--app-sp-2);
+    inline-size: 100%;
+    min-block-size: var(--app-row-receipt);
+    padding: 0;
+    border: 0;
+    border-block-start: var(--app-hairline) solid var(--app-line);
+    background: none;
+    color: var(--app-text-1);
+    font: inherit;
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .ws .wl-line .app-ic {
+    color: var(--app-text-3);
+  }
+  .ws .wl-line small {
+    margin-inline-start: auto;
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+  }
+  .ws .wl-line > .app-ic:last-child {
+    margin-inline-start: auto;
+  }
+  .ws .wl-line:hover > span {
+    text-decoration: underline;
+  }
+
+  /* ── the flow rooms (send, venue account, my wallet): their own words and controls, flat inside the panes ── */
+  .wl-flow [data-testid$='-head'] > .ws-head {
+    flex-wrap: wrap;
+    row-gap: var(--app-sp-1);
+    padding-block: var(--app-sp-2);
+  }
+  .wl-flow .ws-pane:not([data-flush]) > .ws-body:first-child {
+    padding-block-start: var(--app-sp-3);
+  }
+  .wl-flow .ws-body :is(section, details, [data-testid='withdraw-destination']) {
+    display: grid;
+    align-content: start;
+    gap: var(--app-sp-2);
+    min-inline-size: 0;
+  }
+  .wl-flow .ws-body section section {
+    margin-block-start: var(--app-sp-2);
+    padding-block-start: var(--app-sp-3);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .wl-flow .ws-body :is(h2, h3, h4) {
+    margin: 0;
+    color: var(--app-text-1);
+    font-size: var(--app-t-body);
+    line-height: var(--app-lh-body);
+    font-weight: var(--app-w-head);
+    letter-spacing: 0;
+  }
+  .wl-flow .ws-body :is(h3, h4) {
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    color: var(--app-text-2);
+  }
+  .wl-flow .ws-body p {
+    margin: 0;
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .wl-flow .ws-body p:is([role='status'], [role='alert']) {
+    color: var(--app-text-1);
+  }
+  .wl-flow .ws-body dl {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    margin: 0;
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .wl-flow .ws-body dl > div {
+    display: contents;
+  }
+  .wl-flow .ws-body :is(dt, dd) {
+    margin: 0;
+    padding-block: var(--app-sp-1);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+  .wl-flow .ws-body dt {
+    padding-inline-end: var(--app-sp-3);
+    color: var(--app-text-3);
+  }
+  .wl-flow .ws-body dd {
+    color: var(--app-text-1);
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  .wl-flow .ws-body :is(pre, code) {
+    margin: 0;
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--app-text-1);
+  }
+  .wl-flow .ws-body summary {
+    color: var(--app-text-1);
+    font-size: var(--app-t-label);
+    cursor: pointer;
+  }
+  .wl-flow .ws-body table:not(.wl-table) {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--app-t-label);
+    font-variant-numeric: tabular-nums;
+  }
+  .wl-flow .ws-body table:not(.wl-table) :is(th, td) {
+    block-size: var(--app-row-1);
+    padding: 0 var(--app-sp-2) 0 0;
+    border-block-end: var(--app-hairline) solid var(--app-line);
+    text-align: start;
+    font-weight: var(--app-w-label);
+    color: var(--app-text-2);
+  }
+  .wl-flow .ws-body table:not(.wl-table) thead th {
+    color: var(--app-text-3);
+  }
+  .wl-flow .ws-body table:not(.wl-table) td:first-child {
+    color: var(--app-text-1);
+  }
+
+  /* a connection, a balance: the facts side by side, as figures */
+  .wl-flow :is([data-panel='venue-connection'], [data-panel='venue-balance']) > dl,
+  .wl-flow dl[data-panel='venue-balance'] {
+    grid-template-columns: none;
+    grid-template-rows: auto auto;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, max-content);
+    column-gap: var(--app-sp-6);
+  }
+  .wl-flow :is([data-panel='venue-connection'] > dl, dl[data-panel='venue-balance']) :is(dt, dd) {
+    border: 0;
+    padding-block: 0;
+  }
+  .wl-flow dl[data-panel='venue-balance'] > div:first-child > dd {
+    font-size: var(--app-t-title);
+    line-height: var(--app-lh-title);
+    font-weight: var(--app-w-strong);
+  }
+
+  /* controls: the desktop's grey keys and quiet fields, compact */
+  .wl-flow .lit-button {
+    min-block-size: var(--app-chip-h);
+    min-inline-size: 0;
+    inline-size: auto;
+    justify-self: start;
+    padding: var(--app-sp-1) var(--app-sp-3);
+    border-radius: var(--app-r-action);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    font-weight: var(--app-w-strong);
+  }
+  .wl-flow :is(.lit-field-control, .lt-field) {
+    gap: var(--app-sp-1);
+  }
+  .wl-flow :is(.lit-field-control label, .lt-field > span) {
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .wl-flow .lit-field-control input,
+  .wl-flow .lt-field select {
+    min-block-size: var(--app-row-1);
+    border-radius: var(--app-r-action);
+    background: var(--app-e1);
+    box-shadow: var(--app-hair-inset-edge);
+    font-size: var(--app-t-label);
+  }
+  .wl-flow .lit-field-control [data-part='hint'] {
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .wl-flow .wl-keys[data-start] {
+    justify-content: flex-start;
+  }
+
+  /* the steps of a flow, in one line: a number, then a tick once done */
+  .ws .wl-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--app-sp-1) var(--app-sp-6);
+    margin: 0;
+    padding: 0 0 var(--app-sp-2);
+    list-style: none;
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    color: var(--app-text-3);
+  }
+  .ws .wl-steps li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--app-sp-2);
+  }
+  .ws .wl-steps li:not([data-step='next']) {
+    color: var(--app-text-1);
+  }
+  .ws .wl-steps li[data-step='now'] {
+    font-weight: var(--app-w-strong);
+  }
+  .ws .wl-step-mark {
+    display: inline-grid;
+    place-items: center;
+    inline-size: var(--app-chip-h);
+    block-size: var(--app-chip-h);
+    border-radius: var(--app-r-round);
+    box-shadow: var(--app-hair-inset-edge);
+    font-variant-numeric: tabular-nums;
+  }
+  .ws .wl-steps li[data-step='now'] .wl-step-mark {
+    background: var(--app-e2);
+    box-shadow: inset 0 0 0 var(--app-hairline) var(--app-text-1);
+  }
+
+  /* the venue account's moves: balance, deposit and withdrawal side by side, parted by hairlines */
+  .ws .wl-cells {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+  .ws .wl-cell {
+    display: grid;
+    align-content: start;
+    gap: var(--app-sp-2);
+    min-inline-size: 0;
+    padding: var(--app-sp-3) var(--app-portfolio-pad);
+  }
+  .ws .wl-cell + .wl-cell {
+    border-inline-start: var(--app-hairline) solid var(--app-line);
+  }
+  .ws .wl-follow,
+  .ws [data-testid='venue-desk-actions'] [data-panel='profit-lock'] {
+    display: grid;
+    gap: var(--app-sp-3);
+    padding: var(--app-sp-3) var(--app-portfolio-pad);
+  }
+  .ws .wl-follow:empty {
+    display: none;
+  }
+  .ws [data-testid='venue-desk-actions'] [data-panel='profit-lock'] {
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+
+  /* ── narrower windows drop the columns a row can live without ── */
+  @media (max-width: 1439px) {
+    .ws .wl-table [data-wide] {
+      display: none;
+    }
+  }
+  @media (max-width: 1279px) {
+    .ws .wl-table [data-mid] {
+      display: none;
+    }
+    .ws .wl-cells {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .ws .wl-cell[data-cell='balance'] {
+      grid-column: 1 / -1;
+      border-block-end: var(--app-hairline) solid var(--app-line);
+    }
+    .ws .wl-cell[data-cell='move'] {
+      border-inline-start: 0;
+    }
+    .ws .wl-keys .app-key .app-ic {
+      display: none;
+    }
+  }
+
+  /* ── the wallet's sheets: hairlines, no boxes inside the sheet ── */
+  [data-route='wallet'] .app-sheet .app-box {
+    background: none;
+    box-shadow: none;
+    border: 0;
+    border-radius: 0;
+    padding-inline: 0;
+    border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+}

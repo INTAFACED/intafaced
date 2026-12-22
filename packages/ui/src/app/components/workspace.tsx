@@ -1,4 +1,4 @@
-import { useId, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { stepFocus } from '../../components/step-focus.js';
 import { Icon } from './icon.js';
 
@@ -232,6 +232,10 @@ export function Shares({ parts, label }: { parts: readonly SharePart[]; label: s
       )}
     </div>
   );
+}
+
+export function Press(props: Omit<ComponentProps<'button'>, 'type'>) {
+  return <button type="button" {...props} />;
 }
 
 export function PaneEmpty({ children, action }: { children: ReactNode; action?: ReactNode }) {
