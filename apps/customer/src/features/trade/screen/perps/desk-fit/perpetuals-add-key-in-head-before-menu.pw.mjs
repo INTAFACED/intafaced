@@ -42,6 +42,12 @@ for (const { width, height } of [
     const name = head.getByTestId('perps-watchlist-switch');
     if ((await boxOf(panel)).height < 256) {
       await expect(name, 'a short panel gives its height to markets: the name in its head, one +').toBeVisible();
+      const type = (el) => [getComputedStyle(el).fontSize, getComputedStyle(el).fontWeight, el.scrollWidth <= el.clientWidth];
+      const ladder = await page.getByTestId('perps-depth').locator('.sm-heading').evaluate(type);
+      expect(await name.locator('[data-panel-title]').evaluate(type), "whole, in the type of the Ladder's name").toEqual([
+        ...ladder.slice(0, 2),
+        true,
+      ]);
       return expect(foot).toHaveCount(0);
     }
     await expect(name).toHaveCount(0);

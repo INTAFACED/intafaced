@@ -125,7 +125,7 @@
   color: var(--ds-summit-secondary);
   font-size: var(--lit-type-caption-size);
 }
-.dp-table .lit-button {
+.dp-table .lit-bare {
   position: static;
   display: block;
   inline-size: auto;
@@ -140,20 +140,20 @@
   text-align: start;
   cursor: pointer;
 }
-.dp-table .lit-button::after {
+.dp-table .lit-bare::after {
   content: '';
   position: absolute;
   inset: 0;
 }
-.dp .dp-table[data-view] tbody .lit-button[data-pick]:is(:hover, :active),
+.dp .dp-table[data-view] tbody .lit-bare[data-pick]:is(:hover, :active),
 .dp .dp-table:not([data-view='ladder']) tbody tr:is(:hover, :active) > td,
 .dp .dp-table[data-view='ladder'] tbody tr:is(:hover, :active) > th {
   background-image: none;
 }
-.dp-table .lit-button:focus-visible {
+.dp-table .lit-bare:focus-visible {
   outline: none;
 }
-.dp-table .lit-button:focus-visible::after {
+.dp-table .lit-bare:focus-visible::after {
   outline: 2px solid var(--lit-text-1);
   outline-offset: -2px;
 }
@@ -266,7 +266,7 @@
 .dp-last[data-direction='down'] {
   color: var(--market-down-text);
 }
-.dp-last .lit-button {
+.dp-last .lit-bare {
   min-block-size: 1.5rem;
   min-inline-size: 0;
   padding: 0;
@@ -276,10 +276,10 @@
   font: inherit;
   gap: 0.1875rem;
 }
-.dp-last .lit-button:hover {
+.dp-last .lit-bare:hover {
   text-decoration: underline;
 }
-.dp-last .lit-button span {
+.dp-last .lit-bare span {
   font-size: var(--lit-type-caption-size);
 }
 .dp-taken {
@@ -327,7 +327,7 @@
 .dp-table[data-view='ladder'] td {
   color: var(--dp-ink);
 }
-.dp-table[data-view='ladder'] td .lit-button {
+.dp-table[data-view='ladder'] td .lit-bare {
   min-block-size: 1rem;
 }
 .dp .dp-table[data-view='ladder'] tbody tr > td[data-lane]:is(:hover, :focus-within) {
@@ -388,7 +388,7 @@
   background: color-mix(in srgb, var(--dp-ink, var(--lit-text-1)) 14%, transparent);
   box-shadow: inset 3px 0 0 var(--dp-ink, var(--lit-text-1));
 }
-.dp-table tr[data-large] :is(td, .lit-button) {
+.dp-table tr[data-large] :is(td, .lit-bare) {
   font-weight: 700;
 }
 .dp-table tr[data-large] > td:first-child {
