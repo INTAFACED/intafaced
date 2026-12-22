@@ -62,6 +62,7 @@ const bookRead = (symbol: string) => ({
 
 let recorded: RecordedVenueAccount;
 beforeAll(async () => {
+  vi.setSystemTime(new Date(ASOF));
   recorded = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
 });
 
