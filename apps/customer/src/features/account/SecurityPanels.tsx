@@ -63,9 +63,9 @@ export type SecuritySheet =
     };
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
-type Read<T> = { data: T | null; failure: Failed | null; reload: () => void };
+export type Read<T> = { data: T | null; failure: Failed | null; reload: () => void };
 type T = ReturnType<typeof copy.useCopy>['t'];
-type Log = ProcedureOutput<typeof IDENTITY_SECURITY_LOG>;
+export type Log = ProcedureOutput<typeof IDENTITY_SECURITY_LOG>;
 
 const CODES_MADE = 10;
 const LOG_ROWS = 5;
@@ -73,7 +73,7 @@ const PHONE = /Android|iPhone|iPad|Mobile/;
 const named = (label: string) => deviceName({ userAgent: label, device: label }) ?? label;
 const lead = (name: IconName) => <Icon name={name} small />;
 
-function useRead<T>(name: string, revision: number, read: (signal: AbortSignal) => Promise<ApiResult<T>>): Read<T> {
+export function useRead<T>(name: string, revision: number, read: (signal: AbortSignal) => Promise<ApiResult<T>>): Read<T> {
   const { userId } = useSession();
   const { resource, reload } = useResource((signal) => (userId ? read(signal) : held<T>()), `security:${name}:${userId}:${revision}`);
   const last = useRef<{ userId: string | null; data: T } | null>(null);
@@ -951,7 +951,7 @@ function LockRow({
   );
 }
 
-const LOG_ICONS: Record<Log['events'][number]['kind'], IconName> = {
+export const LOG_ICONS: Record<Log['events'][number]['kind'], IconName> = {
   account_made: 'account',
   email_verified: 'mail',
   signed_in: 'laptop',
@@ -977,14 +977,17 @@ const SIGNED_IN = {
   social: 'signed_in_social',
 } as const;
 
+export function logWords(t: T, { kind, label }: Log['events'][number]): string {
+  return kind === 'signed_in' && label && label in SIGNED_IN
+    ? t(SIGNED_IN[label as keyof typeof SIGNED_IN])
+    : kind === 'api_key_created' && label
+      ? t('api_key_created_named', { name: label })
+      : t(kind);
+}
+
 function LogRows({ events, t, at }: { events: Log['events']; t: T; at: (iso: string) => string }) {
   if (events.length === 0) return <PLine>{t('logEmpty')}</PLine>;
-  const words = ({ kind, label }: Log['events'][number]) =>
-    kind === 'signed_in' && label && label in SIGNED_IN
-      ? t(SIGNED_IN[label as keyof typeof SIGNED_IN])
-      : kind === 'api_key_created' && label
-        ? t('api_key_created_named', { name: label })
-        : t(kind);
+  const words = (event: Log['events'][number]) => logWords(t, event);
   return (
     <Rows>
       {events.map((event, index) => (

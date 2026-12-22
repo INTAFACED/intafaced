@@ -94,7 +94,7 @@ test('checkSource: reading another service from disk', () => {
     'a variable path is not seen (known limit, documented in the header)',
   );
   eq(
-    t("readFileSync(join(ROOT, 'services', 'svc-execution', 'src', 'a.ts'), 'utf8')", {
+    t("readFileSync(join(ROOT, 'services', 'svc-x', 'src', 'a.ts'), 'utf8')", {
       rel: 'packages/p/src/a.ts',
       group: 'packages',
       service: null,

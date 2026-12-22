@@ -199,7 +199,6 @@ jobs:
       shards: ${{ steps.cls.outputs.shards }}
       bare: ${{ steps.cls.outputs.bare }}
       evm: ${{ steps.cls.outputs.evm }}
-      java: ${{ steps.cls.outputs.java }}
       money_screens: ${{ steps.cls.outputs.money_screens }}
       order_path: ${{ steps.cls.outputs.order_path }}
       models: ${{ steps.models.outputs.run == 'true' && steps.models.outputs.models || '' }}
@@ -640,7 +639,6 @@ jobs:
         if: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
         with:
           evm: ${{ contains(fromJSON(needs.changes.outputs.evm || '["changed"]'), matrix.shard) && 'true' || 'false' }}
-          java: ${{ contains(fromJSON(needs.changes.outputs.java || '["changed"]'), matrix.shard) && 'true' || 'false' }}
       - name: Test environment, no services (this shard's tests use none)
         if: ${{ contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
         run: bash tooling/ci/test-env.sh >> "$GITHUB_ENV"
@@ -825,15 +823,6 @@ jobs:
       - name: Every infrastructure-backed suite actually ran
         if: always()
         run: node tooling/ci/infra-verdict.mjs
-      - name: Save sbe-codec's Maven repository
-        if: success() && steps.test.outcome == 'success' && hashFiles('packages/sbe-codec/target/surefire-reports/TEST-*.xml') != ''
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            packages/sbe-codec/.tools/m2
-            !packages/sbe-codec/.tools/m2/**/*.lastUpdated
-            !packages/sbe-codec/.tools/m2/**/resolver-status.properties
-          key: maven-repo-sbe-codec-${{ runner.os }}-${{ hashFiles('packages/sbe-codec/pom.xml') }}
 
   look:
     name: Look

@@ -83,8 +83,8 @@ export const CRITICAL = [
     paths: [
       money('(holdings|screen/([^/]*(balance|portfolio|holding|where|total|standing|held|partner-read|set-?aside|money-?(room|part))))'),
       app('features/home/screen/(balance|home-portfolio|PortfolioWorkspace)'),
-      'packages/(portfolio-view|money-math)/src/',
-      'services/svc-ws/src/(?!(public|depth|drop-copy|test-support)/|sbe|depth)',
+      'packages/money-math/src/',
+      'services/svc-ws/src/(?!(public|depth|drop-copy|test-support)/|depth)',
       contracts('(bank-portfolio|ledger-holdings|protocol-portfolio)'),
     ],
     journeys: ['J-portfolio-01', 'J-wallet-01'],

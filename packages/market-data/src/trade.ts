@@ -1,5 +1,3 @@
-import { CaptureLog, type CaptureRecord, type VenueConnection } from '@intafaced/connect-data-lake';
-
 export const TRADE_PRINT_KINDS = ['aggressor', 'liquidation', 'block', 'bust', 'correction', 'unknown'] as const;
 
 export type TradePrintKind = (typeof TRADE_PRINT_KINDS)[number];
@@ -68,66 +66,3 @@ export function tradePrintFromFill(fill: FillLike): TradePrint {
 }
 
 export const TRADE_PRINT_PUBLIC_KEYS = ['type', 'marketId', 'sequence', 'price', 'quantity', 'ts', 'kind'] as const;
-
-export interface VenueFillIngest {
-  readonly venueId: string;
-  readonly connection: VenueConnection;
-  readonly fill?: FillLike | null;
-}
-
-export interface VenueTickIngest {
-  readonly venueId: string;
-  readonly connection: VenueConnection;
-  readonly marketId: string;
-  readonly tick?: { readonly price: string; readonly quantity: string; readonly ts: string } | null;
-}
-
-export interface VenueTapeIngestResult {
-  readonly record: CaptureRecord;
-  readonly print: TradePrint | null;
-}
-
-export function ingestVenueFill(lake: CaptureLog, input: VenueFillIngest): VenueTapeIngestResult {
-  const fill = input.fill ?? null;
-  if (input.connection !== 'connected' || fill === null) {
-    const record = lake.captureFill({
-      venueId: input.venueId,
-      marketId: fill?.marketId ?? '',
-      connection: input.connection,
-      fill: null,
-    });
-    return { record, print: null };
-  }
-  const print = tradePrintFromFill(fill);
-  const record = lake.captureFill({
-    venueId: input.venueId,
-    marketId: print.marketId,
-    connection: 'connected',
-    fill: { price: print.price, quantity: print.quantity, ts: print.ts, sequence: print.sequence },
-  });
-  return { record, print };
-}
-
-export function ingestVenueTick(lake: CaptureLog, input: VenueTickIngest): CaptureRecord {
-  const tick = input.tick ?? null;
-  if (input.connection !== 'connected' || tick === null) {
-    return lake.captureTick({
-      venueId: input.venueId,
-      marketId: input.marketId,
-      connection: input.connection,
-      tick: null,
-    });
-  }
-  if (typeof tick.price !== 'string' || !DECIMAL.test(tick.price)) {
-    throw new Error('tick price must be a non-negative decimal string');
-  }
-  if (typeof tick.quantity !== 'string' || !DECIMAL.test(tick.quantity)) {
-    throw new Error('tick quantity must be a non-negative decimal string');
-  }
-  return lake.captureTick({
-    venueId: input.venueId,
-    marketId: input.marketId,
-    connection: 'connected',
-    tick: { price: tick.price, quantity: tick.quantity, ts: tick.ts },
-  });
-}
