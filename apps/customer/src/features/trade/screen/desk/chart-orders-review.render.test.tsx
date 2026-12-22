@@ -58,9 +58,12 @@ beforeEach(async () => {
   vi.useFakeTimers({ now: new Date('2026-12-22T10:00:00.000Z') });
   const recorded = await recordedVenueAccount('J-cex-spot-01-hl-venue');
   market = { ...recorded.markets.find((m) => m.kind === 'spot')!, tickSize: '0.1', lotSize: '0.1', status: 'trading' };
-  const recordedOrders = (await recordedVenueAccount('J-derivatives-03-hl-venue')).orders;
+  const [recordedOrder] = (await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 })).orders;
+  if (!recordedOrder) throw new Error('the recording holds no resting order');
   resting = {
-    ...recordedOrders.find((order) => order.trigger === null && order.type === 'limit')!,
+    ...recordedOrder,
+    type: 'limit',
+    trigger: null,
     symbol: market.symbol,
     side: 'buy',
     timeInForce: 'GTC',
