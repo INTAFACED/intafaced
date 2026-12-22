@@ -1,0 +1,11 @@
+{
+  "svc-ledger": [
+    {
+      "id": "svc-ledger:21",
+      "file": "crates/svc-ledger/src/controls/mod.rs",
+      "find": "if row.state != \"active\" ",
+      "at": 0,
+      "tests": ["controls_pg::pauses_resumes_and_retires_a_control_paused_and_retired_run_nothing_retired_is_final"]
+    }
+  ]
+}

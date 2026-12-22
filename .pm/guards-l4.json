@@ -1,0 +1,32 @@
+{
+  "svc-ledger": [
+    {
+      "id": "svc-ledger:21",
+      "file": "crates/svc-ledger/src/controls/mod.rs",
+      "find": "if row.state != \"active\" ",
+      "at": 0,
+      "tests": ["controls_pg::pauses_resumes_and_retires_a_control_paused_and_retired_run_nothing_retired_is_final"]
+    },
+    {
+      "id": "svc-ledger:52",
+      "file": "crates/svc-ledger/src/posting/bindings.rs",
+      "find": "if !strict_eq(fill.meta(\"makerOrderId\"), Some(&Json::str(maker_order))) ",
+      "at": 0,
+      "tests": ["bindings_pg::rebate_refuses_a_key_that_names_another_fill_or_another_maker_order"]
+    },
+    {
+      "id": "svc-ledger:53",
+      "file": "crates/svc-ledger/src/posting/bindings.rs",
+      "find": "if !strict_eq(fill.meta(\"makerFeeBps\"), Some(&Json::Number(0.0))) ",
+      "at": 0,
+      "tests": ["bindings_pg::rebate_refuses_a_rebate_on_a_fill_where_the_maker_paid_a_fee"]
+    },
+    {
+      "id": "svc-ledger:67",
+      "file": "crates/svc-ledger/src/posting/bindings.rs",
+      "find": "if !strict_eq(settle.meta(\"rail\"), r.meta(\"rail\")) ",
+      "at": 0,
+      "tests": ["bindings_pg::return_refuses_another_asset_or_another_rail_than_the_settle"]
+    }
+  ]
+}

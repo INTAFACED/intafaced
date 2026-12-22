@@ -1,7 +1,5 @@
 [
   {
-    "set": "kept",
-    "ref": "7daf55f127d5063ed1f1ab88138137324fb9dde2",
     "ts": false,
     "rust": true,
     "evm": false,
@@ -9,30 +7,34 @@
     "svcs": "",
     "cache": "svc-ledger-1",
     "script": "rguard.mjs",
-    "guards": "guards-ledger.json",
-    "name": "land-ledger",
+    "set": "kept",
+    "ref": "6b715ecf2d21f92bab2dd66597634acb7fb6976f",
+    "guards": "guards-l4.json",
+    "name": "land-ledger-4",
     "items": [
       {
         "svc": "svc-ledger",
-        "all": true,
-        "widen": true
+        "all": true
       }
     ]
   },
   {
-    "set": "kept",
-    "ref": "7daf55f127d5063ed1f1ab88138137324fb9dde2",
     "ts": false,
     "rust": true,
     "evm": false,
     "java": false,
     "svcs": "",
     "cache": "svc-ledger-1",
-    "name": "land-ledger-z",
+    "script": "rguard.mjs",
+    "set": "old",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "guards": "guards-l1.json",
+    "name": "rguard-ledger-21",
     "items": [
       {
         "svc": "svc-ledger",
-        "ids": ["Z01", "Z02"]
+        "all": true,
+        "widen": true
       }
     ]
   }
