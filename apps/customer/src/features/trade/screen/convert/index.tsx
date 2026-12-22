@@ -26,6 +26,7 @@ import { usePendingNote } from '../buy/order-flow';
 import { useAvailable, useMarketLimits } from '../buy/quote-flow';
 import { dec, fractionDigits, mulDown, toPlaces } from '../buy/trade-math';
 import { typedDecimal } from '../kit-parts';
+import { useOwnFigures } from '../own-figures';
 import {
   AmountEntry,
   DrawnIcon,
@@ -386,6 +387,7 @@ function ConvertCard({
   const ticker = useMarketTicker(market);
   const limits = useMarketLimits();
   const available = useAvailable(from);
+  const { hidden, own } = useOwnFigures();
   const note = usePendingNote(userId);
   const limitRow = limits.status === 'ready' ? limits.data[market.symbol] : undefined;
   const price = ticker.status === 'ready' ? ((edge.side === 'buy' ? ticker.data.ask : ticker.data.bid) ?? ticker.data.last) : null;
@@ -447,7 +449,7 @@ function ConvertCard({
   const shortText = (() => {
     const words = refusalCopy('ledger.insufficient_funds', {
       asset: from,
-      available: num.coin(available.value),
+      available: own(num.coin(available.value)),
     });
     return `${words.title}. ${words.body}`;
   })();
@@ -535,7 +537,7 @@ function ConvertCard({
     setAttempt({ ref: refOf(shown), id });
     const outcome = await acceptQuote(tools, userId, refOf(shown), id, {
       asset: from,
-      available: num.coin(available.value),
+      available: own(num.coin(available.value)),
       availableRaw: available.value,
     }).finally(() => {
       sending.current = false;
@@ -689,7 +691,7 @@ function ConvertCard({
                           <span className="app-row__note app-num" data-testid="cvt-available">
                             {available.state === 'ready'
                               ? t('Available {value}', {
-                                  value: `${num.coin(available.value)} ${from}`,
+                                  value: `${own(num.coin(available.value))} ${from}`,
                                 })
                               : t('Available loading')}
                           </span>
@@ -764,7 +766,7 @@ function ConvertCard({
                         onPress: () => typed(preset),
                       }))
                     : []),
-                  available.state === 'ready' && !signedOut ? { id: 'max', label: t('Max'), onPress: onMax } : null,
+                  available.state === 'ready' && !signedOut && !hidden ? { id: 'max', label: t('Max'), onPress: onMax } : null,
                 ]}
               />
             </div>
@@ -1026,5 +1028,6 @@ function HoldBar({ secondsLeft, holdLengthMs, children }: { secondsLeft: number 
 
 function Balance({ asset }: { asset: string }) {
   const available = useAvailable(asset);
-  return <span className="app-num">{available.state === 'ready' ? num.coin(available.value) : '—'}</span>;
+  const { own } = useOwnFigures();
+  return <span className="app-num">{available.state === 'ready' ? own(num.coin(available.value)) : '—'}</span>;
 }
