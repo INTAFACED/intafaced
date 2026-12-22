@@ -75,7 +75,7 @@ test('desk at 1440x900: perpetual order defaults saved in Settings start the tic
   await expect(perpTif).toHaveAttribute('data-value', 'ALO');
   const perpUnit = page.getByTestId('perps-settings-unit-perpetual');
   await perpUnit.getByRole('combobox').click();
-  await perpUnit.getByRole('option', { name: 'Dollars', exact: true }).click();
+  await perpUnit.getByRole('option', { name: 'Dollars (quote currency)', exact: true }).click();
   await expect(perpUnit).toHaveAttribute('data-value', 'quote');
 
   await page.reload();
