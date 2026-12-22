@@ -3,6 +3,7 @@ import { maintenanceOf, maintenanceWhen, type MaintenanceWindowSoon } from '../.
 import type { Preferences } from '../../../../shared/preferences';
 import { opensLabel } from '../markets/listing-status';
 import { spotVenueCopy } from './venue-copy';
+import { useAppProduct } from '@intafaced/ui/product';
 
 export function venueMaintenanceLine(
   maintenance: MaintenanceWindowSoon | null,
@@ -17,6 +18,7 @@ export function venueMaintenanceLine(
 
 export function VenueDeskTicker({ market, timeZone }: { market: VenueMarket; timeZone: Preferences['timeZone'] }) {
   const { t } = spotVenueCopy.useCopy();
+  const desktop = useAppProduct() === 'desktop';
   const openingWindowEndsMs = market.openingWindowEndsAt ? Date.parse(market.openingWindowEndsAt) : Number.NaN;
   const openingWindowActive = !Number.isNaN(openingWindowEndsMs) && openingWindowEndsMs > Date.now();
   const higherRisk = market.zone === 'higher_risk';
@@ -57,9 +59,11 @@ export function VenueDeskTicker({ market, timeZone }: { market: VenueMarket; tim
       <a className="lt-link" data-testid="dk-analytics-link" href={`/trade/analytics/${market.symbol}`}>
         {t('Market analytics')}
       </a>
-      <span className="lt-hint">
-        {t('Rpi label')}: {t('Rpi unavailable')}
-      </span>
+      {desktop ? null : (
+        <span className="lt-hint">
+          {t('Rpi label')}: {t('Rpi unavailable')}
+        </span>
+      )}
     </div>
   );
 }
