@@ -16,6 +16,7 @@ import {
 } from './venue-api';
 import { closeMarketPrice, closeWorstPrice, totalToCommit } from './screen/futures/VenueFuturesDesk';
 import { refuseReason } from '../protocol';
+import type { ApiClient } from '../../shared/api';
 
 const SIM_TYPED = {
   domain: { name: 'INTAFACED TEST venue simulator', version: '1', chainId: 84532 },
@@ -55,7 +56,7 @@ describe('what the venue does not offer', () => {
       asked.push(`${path} ${options.query?.symbol ?? ''}`.trim());
       return { ok: false, reason: 'error', status: 422, code: 'trade.venue.not_offered', message: 'TEST: not offered' };
     };
-    const api = { rest } as unknown as Parameters<typeof venueApi>[0];
+    const api = { rest: rest as ApiClient['rest'] } as ApiClient;
     const change = (symbol: string, leverageBps: number) =>
       venueApi(api).leverageChange(OWNER, { symbol, leverageBps, marginMode: 'cross' });
     await venueApi(api).status();

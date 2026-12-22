@@ -113,7 +113,9 @@ const BESIDE_A_KEY = 8;
 const drawn = (el: Element) => el.getBoundingClientRect();
 const takesRoom = (box: DOMRect) => box.width > 0 && box.height > 0;
 
-function firstClearTop(from: number, toast: DOMRect, height: number, taken: readonly DOMRect[]): number | null {
+type ToastPile = { readonly toast: DOMRect; readonly height: number };
+
+function firstClearTop(from: number, { toast, height }: ToastPile, taken: readonly DOMRect[]): number | null {
   let top = from;
   const under = taken.filter((box) => takesRoom(box) && box.left < toast.right && toast.left < box.right).sort((a, b) => a.top - b.top);
   for (const box of under) {
@@ -130,16 +132,16 @@ function startClearOfKeys(region: HTMLElement, host: HTMLDialogElement | null): 
   const toast = drawn(first);
   const heights = toasts.map((one) => one.offsetHeight || drawn(one).height);
   const stacked = region.hasAttribute('data-stack') ? Math.max(...heights) : heights.reduce((sum, one) => sum + one, 0);
-  const height = stacked + (toasts.length - 1) * BESIDE_A_KEY;
+  const pile: ToastPile = { toast, height: stacked + (toasts.length - 1) * BESIDE_A_KEY };
   const keys = Array.from((host ?? document).querySelectorAll(host ? KEYS : `${KEYS}, ${KEPT_CLEAR}`))
     .filter((el) => !region.contains(el))
     .map(drawn);
   const now = drawn(region).top;
   const wanted = host ? [[drawn(host)], keys] : [keys];
-  if (wanted.some((taken) => firstClearTop(now, toast, height, taken) === now)) return;
+  if (wanted.some((taken) => firstClearTop(now, pile, taken) === now)) return;
   region.style.removeProperty('--toasts-start');
   const from = drawn(region).top;
-  const clear = wanted.map((taken) => firstClearTop(from, toast, height, taken)).find((top) => top !== null);
+  const clear = wanted.map((taken) => firstClearTop(from, pile, taken)).find((top) => top !== null);
   if (clear !== undefined && clear !== null && clear !== from)
     region.style.setProperty('--toasts-start', `calc(${Math.round(clear)}px - 0.65625rem)`);
 }

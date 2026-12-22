@@ -93,7 +93,7 @@ it('keeps the open desk on the venue’s newest list, and on its last one while 
   const listed = (mark: string, status: string) => ({
     ok: true as const,
     data: {
-      asOf: new Date().toISOString(),
+      asOf: vi.getMockedSystemTime()?.toISOString() ?? '',
       value: [
         { ...spot, status },
         { ...perp, mark: { known: true, value: mark } },

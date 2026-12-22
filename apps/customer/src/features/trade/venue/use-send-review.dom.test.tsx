@@ -29,10 +29,10 @@ function Desk() {
 
 let page: HTMLDivElement;
 let root: Root;
-let hidden: ReturnType<typeof vi.spyOn>;
+const show = (value: 'visible' | 'hidden') => Object.defineProperty(document, 'visibilityState', { configurable: true, value });
 beforeEach(async () => {
   vi.useFakeTimers();
-  hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  show('visible');
   read.mockReset().mockResolvedValue({ ok: true, value: 'first figures' });
   check.mockReset().mockResolvedValue('same');
   send.mockReset().mockResolvedValue(undefined);
@@ -46,7 +46,7 @@ beforeEach(async () => {
 afterEach(() => {
   act(() => root.unmount());
   page.remove();
-  vi.restoreAllMocks();
+  Reflect.deleteProperty(document, 'visibilityState');
   vi.useRealTimers();
 });
 
@@ -112,11 +112,11 @@ describe('a review left open keeps its own figures fresh', () => {
 
   // Catches: a desk left in a hidden tab asking the venue all night, or its old figures taking a press on return.
   it('asks nothing while the tab is hidden, and reads again before it can be confirmed on return', async () => {
-    hidden.mockReturnValue('hidden');
+    show('hidden');
     await pass(600_000);
     expect(read).toHaveBeenCalledTimes(1);
     expect(check).not.toHaveBeenCalled();
-    hidden.mockReturnValue('visible');
+    show('visible');
     read.mockResolvedValue({ ok: true, value: 'figures on return' });
     await press('Confirm');
     expect(send).not.toHaveBeenCalled();
