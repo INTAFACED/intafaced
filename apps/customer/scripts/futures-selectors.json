@@ -2314,6 +2314,7 @@
     { "kind": "testid", "name": "profit-lock-to", "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs"] },
     { "kind": "testid", "name": "profit-lock-unread", "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs"] },
     { "kind": "testid", "name": "profit-lock-withdrawable", "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs"] },
+    { "kind": "testid", "name": "protect-arm-review", "from": ["apps/customer/tests/real-app/J-derivatives-03.pw.mjs"] },
     {
       "kind": "testid",
       "name": "protect-dialog",
