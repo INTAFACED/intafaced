@@ -205,6 +205,7 @@ for (const [width, height] of [
     await shot(page, `reverse-done-${width}`);
     await reverse.getByRole('button', { name: 'Set a stop for the short', exact: true }).click();
     await expect(reverse).toHaveCount(0);
-    await expect(page.getByTestId('protect-dialog')).toBeVisible();
-    await expect(page.getByTestId('protect-dialog')).toContainText('BTC');
+    const exits = page.getByRole('dialog', { name: 'Exit orders for BTC-PERP' });
+    await expect(exits.getByRole('button', { name: /^Stop (loss|market)$/, pressed: true })).toBeVisible();
+    await expect(exits.getByRole('textbox', { name: 'Size to close' })).toHaveValue('0.25');
   });

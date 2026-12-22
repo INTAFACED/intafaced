@@ -316,10 +316,14 @@
       max-inline-size: calc(100cqi - 2rem);
     }
     .pd-blotter [data-testid='venue-positions'] .pd-close-notes:not(:empty) {
+      --pd-answer-width: min(22rem, 100cqi - 2rem);
       justify-self: start;
-      inline-size: calc(100cqi - 2rem);
-      margin-inline: 0 calc(2rem - 100cqi);
+      inline-size: var(--pd-answer-width);
+      margin-inline: 0 calc(-1 * var(--pd-answer-width));
       text-align: start;
+    }
+    .pd-blotter [data-testid='venue-positions'] .lt-table tbody tr:has(.pd-close-notes:not(:empty)) > td[data-cell='keys'] {
+      align-self: start;
     }
   }
 }
