@@ -8,7 +8,6 @@ import type { ChartLayers } from '../futures/VenueFuturesDesk';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from '../futures/desk-view';
 import { AccountInfo } from './DeskAccount';
-import { SummitMode } from '../summit/summit-context';
 import { PerpsChart } from './PerpsChart';
 import { DeskSettingsProvider } from './desk-settings';
 import type { VenueMarketsRead } from '../../../charts';
@@ -213,7 +212,7 @@ const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
   limitTif: 'GTC',
   ...patch,
 });
-const draw = (l: ChartLayers, hideBalances = false, market: VenueMarket = BTC, summit = false) =>
+const draw = (l: ChartLayers, hideBalances = false, market: VenueMarket = BTC) =>
   act(() =>
     root.render(
       <TestVenueProvider
@@ -244,15 +243,13 @@ const draw = (l: ChartLayers, hideBalances = false, market: VenueMarket = BTC, s
           <div data-palette="lime-a">
             <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
               <DeskViewProvider value={{ hideBalances }}>
-                <SummitMode.Provider value={summit}>
-                  <PerpsChart
-                    market={market}
-                    test
-                    venueName="TEST Venue"
-                    layers={l}
-                    head={{ market, perps: [market], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-                  />
-                </SummitMode.Provider>
+                <PerpsChart
+                  market={market}
+                  test
+                  venueName="TEST Venue"
+                  layers={l}
+                  head={{ market, perps: [market], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+                />
               </DeskViewProvider>
             </DeskSettingsProvider>
           </div>
@@ -293,17 +290,20 @@ describe('the perp chart panel', () => {
       { price: '66000', side: 'buy' as const, tone: 'up' as const, dashed: false, title: 'Target +30.00', kind: 'target' as const },
     ];
     const listed = () => [...host.querySelectorAll('[data-testid="chart-account-line"]')].map((li) => li.textContent);
+    asPhone();
     draw(layers({ exits }));
     expect(listed()).toEqual([]);
-    draw(layers({ exits }), false, BTC, true);
+    page.setViewport({ width: 1024, height: 768 });
+    draw(layers({ exits }));
     expect(listed()).toEqual(['Stop at 57,000', 'Target at 66,000']);
     expect(byId('pc-host').dataset.priceLines).toBe('Stop | Target');
-    draw(layers({ exits }), true, BTC, true);
+    draw(layers({ exits }), true);
     expect(listed()).toEqual([]);
   });
 
   it('names each of its account lines at the plot’s edge while it is priced out of view, so a switch that hides a far order changes what is seen (#14551, #14548)', () => {
     const orderLines = [{ price: '20000', side: 'buy' as const, tone: 'up' as const, title: 'Limit buy 0.001' }];
+    asPhone();
     draw(layers({ orderLines }));
     const tags = () => [...host.querySelectorAll<HTMLElement>('[data-testid="chart-off-range-line"]')];
     expect(tags().map((tag) => [tag.dataset.price, tag.dataset.tone])).toEqual([['20000', 'up']]);

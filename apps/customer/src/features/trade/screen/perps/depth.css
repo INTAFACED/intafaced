@@ -562,6 +562,7 @@
   min-inline-size: 0;
   min-block-size: 1.75rem;
   padding: 0;
+  transition: none;
 }
 /* The ring that says where the keys are goes round the whole stepper: pressing the figure changes nothing on it. */
 .pd .dp-size input:focus-visible {

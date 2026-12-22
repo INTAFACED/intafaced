@@ -592,7 +592,7 @@
     grid-template-columns: 8.25rem minmax(0, 1fr);
     color: var(--ds-summit-text);
   }
-  & :is(.lt-field > span, .pda-market-words, .lit-field-control > label) {
+  & :is(.lt-field > span, .pda-market-words, :is(.pda-price, .pda-typed) label) {
     color: var(--ds-summit-secondary);
     font-weight: 480;
   }

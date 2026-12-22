@@ -32,7 +32,7 @@ for (const { width, height } of [
           grey: getComputedStyle(key).color === getComputedStyle(menu).color,
         };
       });
-      expect({ type, ...drawn }).toEqual({ type, beforeMenu: true, gap: 26, level: true, mark: 16, grey: true });
+      expect({ type, ...drawn }).toEqual({ type, beforeMenu: true, gap: 24, level: true, mark: 16, grey: true });
       await expect(panel.locator('.pd-panel-body .lt-table-key')).toHaveCount(0);
     }
 

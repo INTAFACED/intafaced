@@ -51,6 +51,15 @@ for (const { width, height } of [
       ]);
 
     await chips.locator('.scan-chip').first().click();
+    if (width < 1710) {
+      const now = page.getByTestId('perps-scan-starts');
+      await expect(now).toHaveText('Biggest gainers');
+      await now.click();
+      const first = page.getByRole('menuitemradio', { name: 'Biggest gainers', exact: true });
+      await expect(first).toHaveAttribute('aria-checked', 'true');
+      await expect(page.getByRole('menuitemradio', { name: 'Every market', exact: true })).toHaveAttribute('aria-checked', 'false');
+      return;
+    }
     await expect(page.locator('.scan-chip[aria-pressed="true"]').first()).toBeVisible();
     const on = await page
       .locator('.scan-chip[aria-pressed="true"]')
