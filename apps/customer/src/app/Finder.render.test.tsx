@@ -130,8 +130,8 @@ function installVenueWorld(options: { withCandles?: boolean; withPortfolio?: boo
   });
 }
 
-function SearchHarness() {
-  return <TopSearch held={useHeldSearch()} helpCap={4} />;
+function SearchHarness({ helpCap = 4 }: { helpCap?: number | null }) {
+  return <TopSearch held={useHeldSearch()} helpCap={helpCap} />;
 }
 
 function Reading() {
@@ -612,6 +612,32 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     });
     expect(dialog()).toBeNull();
     expect(desk.outerHTML).toBe(beforeHtml);
+  });
+
+  // Catches: a search that finds nothing without saying so in words a screen reader announces, or our example sentences listed as if they were results, so pressing a "result" goes nowhere.
+  it('says plainly that nothing was found, and offers sentences to try beside the results', async () => {
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+          <SearchHarness helpCap={null} />
+        </TestSessionProvider>,
+      );
+    });
+    await openViaKey({ key: 'k', metaKey: true });
+    await typeInFinder('zq nothing 7');
+    const works = () => dialog()?.querySelector('.finder-results [role="group"][aria-label="Try"]');
+    await vi.waitFor(async () => {
+      await act(async () => undefined);
+      expect(works()).toBeTruthy();
+    });
+    const said = [...dialog()!.querySelectorAll('.finder-results [role="status"]')].map((line) => line.textContent);
+    expect(said).toEqual([expect.stringContaining('No results for "zq nothing 7"')]);
+    expect([...dialog()!.querySelectorAll('.finder-results [role="option"]')].map((row) => row.getAttribute('aria-label'))).toEqual([
+      'Open Help',
+    ]);
+    const buy = [...works()!.querySelectorAll('button')].find((key) => key.textContent?.startsWith('buy '))!;
+    await act(async () => buy.click());
+    expect(searchInput().value).toBe(buy.textContent);
   });
 
   // Catches: losing units, links or keyboard access when the market strip changes.

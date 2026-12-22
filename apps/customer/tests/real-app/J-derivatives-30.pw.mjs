@@ -364,7 +364,7 @@ test(`${J} #4 confirms an order on that venue: the approval signature of J-deriv
     await expect(page.getByTestId('venue-routes')).toBeVisible({ timeout: 30_000 });
     const sheet = await reviewLong(page, await smallOrder(v.a));
     await expect(sheet.locator('[data-line="route-venue"]')).toHaveAttribute('data-venue', v.a.id);
-    await sheet.getByRole('button', { name: /^Open long$|^Add to long$|^Buy$/ }).click();
+    await sheet.getByRole('button', { name: 'Open long', exact: true }).click();
     const approval = sheet.getByTestId('venue-route-approval');
     await expect(approval).toBeVisible();
     const words = approval.locator('[data-line="approval-words"]');
@@ -408,7 +408,7 @@ test(`${J} #5 with the second wallet, confirms an order on a venue where it neve
     const prepares = posts(page, 'prepare');
     const sheet = await reviewLong(page, await smallOrder(v.a));
     await expect(sheet.locator('[data-line="route-venue"]')).toHaveAttribute('data-venue', v.a.id);
-    await sheet.getByRole('button', { name: /^Open long$|^Add to long$|^Buy$/ }).click();
+    await sheet.getByRole('button', { name: 'Open long', exact: true }).click();
     const approval = sheet.getByTestId('venue-route-approval');
     await expect(approval).toBeVisible();
     await approval.getByRole('button', { name: 'Approve in wallet', exact: true }).click();

@@ -246,7 +246,7 @@ test("every menu, dialog and the order review open, and draw only with the desk'
         await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.01');
         await ticket.getByRole('button', { name: 'Review long' }).click();
       },
-      page.locator('dialog:modal').getByRole('button', { name: 'Open long' }),
+      page.locator('dialog:modal').getByRole('button', { name: 'Add to long' }),
     ],
   ]) {
     await open();

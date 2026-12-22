@@ -25,7 +25,7 @@ import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { setDefaultPoller } from '../../../../data/poll';
 
-const MARKET = { symbol: 'PURR-USDC', kind: 'spot', baseAsset: 'PURR', quoteAsset: 'USDC' };
+const MARKET = { symbol: 'PURR-USDC', kind: 'spot', baseAsset: 'PURR', quoteAsset: 'USDC', mark: { known: false } };
 const STATUS = {
   enabled: true,
   available: true,

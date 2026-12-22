@@ -9,7 +9,7 @@ import { DeskSigningContext, type VenueAccount } from '../../venue/VenueKit';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { venueStatusSchema, type SpotConditionalRequest, type VenueMarket } from '../../venue-api';
 import { SpotTicket, type SpotTicketState } from './SpotTicket';
-import type { TicketHandle } from './VenueSideForm';
+import type { AtOnce, TicketHandle, TicketPick } from './VenueSideForm';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -134,9 +134,11 @@ interface Shown {
   bid?: string;
   ask?: string;
   worst?: string;
+  tif?: 'GTC' | 'GTD';
+  reads?: VenueAccount;
 }
 
-function Ticket({ bid = '4.99', ask = '5', worst = '5.05' }: Shown) {
+function Ticket({ bid = '4.99', ask = '5', worst = '5.05', tif = 'GTC', reads = account }: Shown) {
   const [state, setState] = useState<SpotTicketState>({ side: 'buy', type: 'limit', conditional: null });
   return (
     <SpotTicket
@@ -149,14 +151,14 @@ function Ticket({ bid = '4.99', ask = '5', worst = '5.05' }: Shown) {
       offered={['limit', 'market']}
       marketOff={null}
       free={{ buy: '100', sell: '10.7' }}
-      defaults={{ tif: 'GTC', setTif: () => undefined, sizeUnit: 'base' }}
+      defaults={{ tif, setTif: () => undefined, sizeUnit: 'base' }}
       worstOf={() => worst}
       handles={handles}
       maintenance={null}
       facts={{
         protectionBps: '100',
         access: 'verified',
-        account,
+        account: reads,
         bid,
         ask,
         capSet: true,
@@ -198,6 +200,7 @@ const type = (id: string, text: string) =>
     input(id).dispatchEvent(new Event('input', { bubbles: true }));
   });
 const go = () => host.querySelector<HTMLButtonElement>('[data-lit-order-side]')!;
+const goIsOff = () => go().disabled || go().getAttribute('aria-disabled') === 'true';
 const review = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
 const previewed = () => preview.mock.calls.at(-1)?.[1] as { side: string; type: string; price: string; amount: string };
 
@@ -213,6 +216,19 @@ describe('the spot ticket on the desk', () => {
     await press(button('Sell', host.querySelector('[data-lit-part="sides"]')!));
     expect(host.querySelectorAll('form')).toHaveLength(1);
     expect(go().textContent).toBe('Sell PURR');
+  });
+
+  // Catches: a dead Buy key, or a press that says nothing when no size is typed yet.
+  it('Buy takes a press with no size: it asks for one beside the box, puts the cursor there and opens nothing', async () => {
+    await show();
+    expect([go().textContent, go().disabled, goIsOff()]).toEqual(['Buy PURR', false, true]);
+    await press(go());
+    const asks = host.querySelector('[data-testid="spot-ticket-needs-amount"]')!;
+    expect(asks.textContent).toBe('Enter an amount.');
+    expect(document.activeElement).toBe(input('perps-ticket-size'));
+    expect([review(), preview.mock.calls.length, run.mock.calls.length]).toEqual([null, 0, 0]);
+    await type('perps-ticket-size', '3');
+    expect(host.querySelector('[data-testid="spot-ticket-needs-amount"]')).toBeNull();
   });
 
   // Catches: a share of the dollars used to size a sell, or of the coins to size a buy; both are plain decimals.
@@ -246,7 +262,7 @@ describe('the spot ticket on the desk', () => {
     await type('perps-ticket-size', '3');
     await type('venue-ticket-take_profit', '6');
     await type('venue-ticket-stop_loss', '4');
-    await vi.waitFor(() => expect(go().disabled).toBe(false));
+    await vi.waitFor(() => expect(goIsOff()).toBe(false));
     await press(go());
     await vi.waitFor(() => expect(review()).not.toBeNull());
     const exits = review()!.querySelector('[data-testid="venue-review-exits"]')!;
@@ -277,11 +293,145 @@ describe('the spot ticket on the desk', () => {
   it('a stop loss that cannot be placed is said, and holds the Buy key', async () => {
     await show();
     await type('perps-ticket-size', '3');
-    await vi.waitFor(() => expect(go().disabled).toBe(false));
+    await vi.waitFor(() => expect(goIsOff()).toBe(false));
     await type('venue-ticket-stop_loss', '4');
     expect(host.querySelector('[data-testid="spot-exit-problem-stop_loss"]')?.getAttribute('data-why')).toBe('needs_take_profit');
-    expect(go().disabled).toBe(true);
+    expect(goIsOff()).toBe(true);
     await act(async () => handles.buy.current!.key('limit', '5', null));
     expect(review()).toBeNull();
+  });
+});
+
+describe('a one-click pick in the spot ticket', () => {
+  const click = (over: Partial<TicketPick> = {}, atOnce: Partial<AtOnce> = {}) =>
+    act(
+      async () =>
+        void handles.buy.current!.pick({
+          type: 'limit',
+          price: '5',
+          amount: '3',
+          worst: null,
+          atOnce: { oldPrice: false, stillOn: () => true, ...atOnce },
+          ...over,
+        }),
+    );
+  const checkSays = (over: object) =>
+    preview.mockImplementation(async (_owner: string, intent: { symbol: string }) => ({
+      ok: true,
+      data: {
+        asOf: AS_OF,
+        value: {
+          symbol: intent.symbol,
+          kind: 'spot',
+          lock: { amount: '15', asset: 'USDC' },
+          role: 'taker',
+          venueFee: { known: false },
+          builderFee: { known: false },
+          builderFeeBps: null,
+          ...over,
+        },
+      },
+    }));
+  const placed = () => run.mock.calls.map(([order]) => (order as { clientOrderKey: string }).clientOrderKey);
+  const onlyReviewed = async () => {
+    await vi.waitFor(() => expect(review()).not.toBeNull());
+    expect(run).not.toHaveBeenCalled();
+  };
+
+  // Catches: a take profit a person typed dropped by a click that sends the plain buy.
+  it('a buy with exits opens the review that names them', async () => {
+    await show();
+    await type('perps-ticket-size', '3');
+    await type('venue-ticket-take_profit', '6');
+    await click();
+    await onlyReviewed();
+    expect(review()!.querySelector('[data-testid="venue-review-exits"]')?.getAttribute('data-take-profit')).toBe('6');
+  });
+
+  // Catches: a good-till-date order sent as one that never expires.
+  it('a good-till-date order opens the review, and one with no date yet goes nowhere', async () => {
+    await show({ tif: 'GTD' });
+    await click();
+    expect(review()).toBeNull();
+    const when = host.querySelector<HTMLInputElement>('input[type="datetime-local"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(when, '2099-01-01T00:00');
+      when.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click();
+    await onlyReviewed();
+  });
+
+  // Catches: a price that can move, or a fee nobody approved, going out with no review.
+  it('a market order, and an order whose builder fee isn’t approved, open the review', async () => {
+    await show();
+    await click({ type: 'market', price: '', worst: '5.05' });
+    await onlyReviewed();
+    await press(button('Cancel', review()!));
+    checkSays({ builderFeeBps: '5' });
+    await click();
+    await onlyReviewed();
+  });
+
+  // Catches: an order sent while the money behind it is short, or isn't known at all.
+  it('a short balance is said and sends nothing; an unread one opens the review', async () => {
+    checkSays({ lock: { amount: '1000', asset: 'USDC' } });
+    await show();
+    await click();
+    expect(host.querySelector('[id="dk-reason-buy"]')?.textContent).toMatch(/1,?000/);
+    expect(review()).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+    checkSays({});
+    await show({ reads: nothingRead });
+    await click();
+    await onlyReviewed();
+  });
+
+  // Catches: an order over the one-click cap lost, or sent again as a second order when the person confirms it.
+  it('an order the server holds back from one-click opens the review, and Confirm sends that same order as a reviewed one', async () => {
+    for (const code of ['trade.instant_over_cap', 'trade.instant_cap_unset', 'trade.instant_cap_invalid']) {
+      run.mockReset();
+      run.mockResolvedValueOnce({ kind: 'refused', code, message: 'TEST', beforeWallet: true });
+      run.mockResolvedValue({ kind: 'rejected' });
+      await show();
+      await click();
+      await vi.waitFor(() => expect(review()?.querySelector('[data-testid="venue-review-held-back"]')).toBeTruthy());
+      expect(run.mock.calls[0]![1]).toEqual({ instant: true });
+      await press(button('Confirm buy', review()!));
+      await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+      expect(run.mock.calls[1]![1]).toBeUndefined();
+      expect(new Set(placed()).size).toBe(1);
+    }
+  });
+
+  // Catches: a repeat after the wallet said no carrying a new order id, so both could reach the venue.
+  it('the same click after the wallet said no carries the same order id; after an answer it is a new order', async () => {
+    run.mockResolvedValueOnce({ kind: 'rejected' });
+    run.mockResolvedValue({
+      kind: 'outcome',
+      outcome: { definite: true, accepted: true, order: null },
+      reused: false,
+      clientOrderId: null,
+    });
+    await show();
+    await click();
+    await click();
+    await click();
+    expect(run).toHaveBeenCalledTimes(3);
+    const [first, second, third] = placed();
+    expect(second).toBe(first);
+    expect(third).not.toBe(second);
+  });
+
+  // Catches: the venue's own refusal skipped, or an order sent after one-click was switched off mid-check.
+  it('sends nothing when the venue refuses the check, or when one-click went off during it', async () => {
+    preview.mockResolvedValue({ ok: false, reason: 'invalid', message: 'TEST refusal' });
+    await show();
+    await click();
+    expect(host.querySelector('[id="dk-reason-buy"]')?.textContent).toContain('TEST refusal');
+    expect(review()).toBeNull();
+    checkSays({});
+    await click({}, { stillOn: () => false });
+    await onlyReviewed();
   });
 });

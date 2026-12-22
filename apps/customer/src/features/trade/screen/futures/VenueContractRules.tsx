@@ -9,10 +9,14 @@ import { readRateCosts } from '../../../developers';
 import { usePreferences } from '../../../../shared/preferences';
 import { clockTime, stamp } from '../../../../shared/time';
 import { useResource } from '../../../../shared/resource';
+import { usePublicStep } from '../../venue/public-reads';
+import { usePublicState } from '../../venue/public-figures';
 import { intervalText } from './venue-funding-logic';
 import { percentOf } from './VenueTicket';
 import { stepAt } from '../perps/price-step';
 import { Stamp } from '../../../../shared/Stamp';
+
+const HOUR_SECONDS = 3_600;
 
 function builderDeployed(market: VenueMarket): boolean {
   return market.listedBy.known && market.listedBy.value.kind === 'hip3';
@@ -83,6 +87,45 @@ export function ContractStrip({ market }: { market: VenueMarket }) {
           </dd>
         </div>
       </dl>
+    </section>
+  );
+}
+
+const REST_OF_RULES = { 'sign-in': 'Rest of rules sign-in', verify: 'Rest of rules verify', unread: 'Rest of rules unread' } as const;
+
+export function PublicRules({ market, venueName }: { market: VenueMarket; venueName: string }) {
+  const { t } = futuresVenueCopy.useCopy();
+  const state = usePublicState(market.symbol);
+  const step = usePublicStep() ?? 'unread';
+  const facts = [
+    { name: t('Settle asset'), value: market.quoteAsset },
+    { name: t('Lot size'), value: t('Lot size value', { lot: market.lotSize, base: market.baseAsset }) },
+    { name: t('Tick size'), value: market.tickSize },
+    { name: t('Max leverage'), value: market.maxLeverageBps === null ? null : `${leverageTimes(market.maxLeverageBps)}x` },
+    { name: t('Mark price'), value: market.mark.known ? displayAmount(market.mark.value) : null },
+    {
+      name: t('Funding'),
+      value: state?.funding1h ? t('Funding rate value', { percent: percentOf(state.funding1h), every: intervalText(HOUR_SECONDS) }) : null,
+    },
+    { name: t('Open interest'), value: state?.openInterest ? `${displayAmount(state.openInterest)} ${market.quoteAsset}` : null },
+  ];
+  return (
+    <section className="lt-panel" aria-label={t('Contract strip')} data-testid="venue-public-rules">
+      <h2 className="lt-panel-title">{market.symbol}</h2>
+      <dl className="lt-kv">
+        {facts.map(({ name, value }) =>
+          value === null ? null : (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd className="lt-num">{value}</dd>
+            </div>
+          ),
+        )}
+      </dl>
+      {market.session.known ? <SessionRules session={market.session.value} symbol={market.symbol} venueName={venueName} /> : null}
+      <p className="lt-quiet" data-testid="venue-rest-of-rules" data-step={step}>
+        {t(REST_OF_RULES[step], { symbol: market.symbol })}
+      </p>
     </section>
   );
 }

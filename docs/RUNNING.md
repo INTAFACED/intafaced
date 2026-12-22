@@ -1,6 +1,6 @@
 # Running the platform
 
-Where this file disagrees with [`AGENTS.md`](../AGENTS.md) or the code, they win. Image rule: [`FLEET-TIP-IMAGES.md`](runbooks/FLEET-TIP-IMAGES.md): local `--build`, staging digest + `--no-build`, never Hub-pull `intafaced/app:dev`.
+Where this file disagrees with [`AGENTS.md`](../AGENTS.md) or the code, they win. Image rule: local `--build`, staging digest + `--no-build`, never Hub-pull `intafaced/app:dev`.
 
 `pnpm platform:reset` destroys every volume, including the ledger (`platform:down` keeps data). `intafaced-migrate` `Exited (0)` is success.
 

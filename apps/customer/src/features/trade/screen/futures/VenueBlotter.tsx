@@ -828,10 +828,12 @@ export function CloseControl({
     waitStop.current?.abort();
     const stop = new AbortController();
     waitStop.current = stop;
-    const preview = await venue.preview(owner, intent, { onWait: setWaiting, signal: stop.signal, maxMs: CLOSE_HOLD_WAIT_MAX_MS });
+    const again = review.shown !== null;
+    const maxMs = again ? 0 : CLOSE_HOLD_WAIT_MAX_MS;
+    const preview = await venue.preview(owner, intent, { onWait: setWaiting, signal: stop.signal, maxMs });
     if (stop.signal.aborted) return null;
     setWaiting(null);
-    const held = !preview.ok && heldReadSeconds(preview) !== null;
+    const held = !preview.ok && (heldReadSeconds(preview) !== null || (again && !preview.code));
     if (!preview.ok && !held) {
       setProblem(t('Close refused', { detail: preview.message }));
       return null;

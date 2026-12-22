@@ -234,7 +234,7 @@ describe('one review before a dragged exit line sends (project-state decision PR
   });
 
   // Catches: a confirm that moves an order the person never reviewed: its price, its size or the position changed meanwhile.
-  it('an order or position that changed since, or a review older than 30 seconds, refuses until the new figures are confirmed', async () => {
+  it('an order or position that changed since refuses until the new figures are confirmed, and one left open reads them by itself', async () => {
     render([exit('stop_loss', '2900')]);
     await drag('stop', 2900, 2950);
     held.orders = [exit('stop_loss', '2800')];
@@ -245,8 +245,11 @@ describe('one review before a dragged exit line sends (project-state decision PR
     held.positions = [{ ...position, size: '0.2' }];
     await confirm('Confirm move');
     expect(moves).toEqual([]);
-    await pass(30_000);
-    await confirm('Confirm move');
+    expect(value('size')).toBe('0.2');
+    held.positions = [{ ...position, size: '0.3' }];
+    await pass(30_250);
+    expect(value('size')).toBe('0.3');
+    expect(document.querySelector('[data-testid="send-review-changed"]')).not.toBeNull();
     expect(moves).toEqual([]);
     await confirm('Confirm move');
     expect(moves).toHaveLength(1);
@@ -449,7 +452,7 @@ describe('each exit line counts the size it closes, the same on the chart, while
     ['short stop for part', 'short', 'stop', '0.1', 3100, 3050, '-10', '-5'],
     ['short target for part', 'short', 'target', '0.1', 2700, 2800, '30', '20'],
   ] as const)('%s', async (_, side, kind, size, was, next, resting, dragged) => {
-    position = { ...position, side };
+    position = { ...position, side, markPrice: side === 'long' ? '3100' : '2900' };
     const closing = side === 'long' ? 'sell' : 'buy';
     render([sized(kind === 'stop' ? 'stop_loss' : 'take_profit', String(was), size, closing)]);
     expect(shown(kind)).toBe(resting);

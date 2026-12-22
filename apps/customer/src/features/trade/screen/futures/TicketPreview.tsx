@@ -3,6 +3,7 @@ import { Button, Field, Segmented } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { useAppProduct } from '@intafaced/ui/product';
 import { useVenueBest } from '../../venue/live-reads';
+import { usePublicState } from '../../venue/public-figures';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { displayAmount } from '../../../../shared/money';
 import { ticketSummary } from './ticket-summary';
@@ -34,6 +35,7 @@ export function TicketPreview({
   const { t } = futuresVenueCopy.useCopy();
   const p = ticketPreviewCopy.useCopy().t;
   const best = useVenueBest(market.symbol);
+  const tiersUnread = usePublicState(market.symbol) !== null && !market.marginTiers;
   const desktop = useAppProduct() === 'desktop';
   const v = venueCopy.useCopy().t;
   const offers = (kind: 'limit' | 'market') => market.orderTypes.length === 0 || market.orderTypes.includes(kind);
@@ -188,7 +190,7 @@ export function TicketPreview({
             {
               label: t('Liquidation price'),
               value:
-                summary === null
+                summary === null || (tiersUnread && summary.liquidationGap === 'not-published')
                   ? p('At review')
                   : summary.liquidationGap === 'leverage' || summary.liquidationGap === 'not-published'
                     ? p(`Liquidation gap ${summary.liquidationGap}`)

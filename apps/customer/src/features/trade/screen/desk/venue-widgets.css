@@ -347,37 +347,55 @@
     display: none;
   }
 }
-/* The orders' two doors stand beside the tabs, so the row they took shows an order. */
-.summit-room .pd-panel[data-type='positions'] [data-testid='venue-bottom'] {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-}
-.summit-room .pd-panel[data-type='positions'] [data-testid='venue-bottom'] > * {
-  grid-column: 1 / -1;
-}
-.summit-room .pd-panel[data-type='positions'] [data-testid='venue-bottom'] > :first-child {
-  grid-area: 1 / 1;
-}
-.summit-room .pd-panel[data-type='positions'] [data-testid='venue-bottom'] > .xd-bottom-tools {
-  grid-area: 1 / 2;
-}
+@media (min-width: 1024px) {
+  /* The orders' two doors stand beside the tabs, so the row they took shows an order. */
+  .pd .pd-panel[data-type='positions'] [data-testid='venue-bottom'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .pd .pd-panel[data-type='positions'] [data-testid='venue-bottom'] > * {
+    grid-column: 1 / -1;
+  }
+  .pd .pd-panel[data-type='positions'] [data-testid='venue-bottom'] > :first-child {
+    grid-area: 1 / 1;
+  }
+  .pd .pd-panel[data-type='positions'] [data-testid='venue-bottom'] > .xd-bottom-tools {
+    grid-area: 1 / 2;
+  }
+  /* The list starts as close under its tabs as the perpetual one, and the keys that act on it follow close. */
+  .pd .pd-panel[data-type='positions'] [data-testid='venue-bottom'] > .lt-tab-panel {
+    gap: 0.5rem;
+    padding-block-start: 0;
+  }
 
-/* The door to an order drawn on the chart is one quiet word at the chart's start, not a bar across every chart. */
-.summit-room .pd-panel[data-type='chart'] [data-testid='chart-trading'] > :is(form, .lt-note) {
-  padding-inline: 0.875rem;
-}
-.summit-room .pd-panel[data-type='chart'] [data-testid='chart-trading'] > button {
-  align-self: flex-start;
-  inline-size: auto;
-  min-block-size: 1.5rem;
-  margin-inline-start: 0.625rem;
-  padding-inline: 0.25rem;
-  border-color: transparent;
-  background: none;
-  color: var(--lit-text-2);
-  font-size: var(--lit-type-label-size);
-  font-weight: 450;
+  /* The door to an order drawn on the chart is one quiet word at the chart's start, not a bar across every chart. */
+  .pd .pd-panel[data-type='chart'] [data-testid='chart-trading'] > :is(form, .lt-note) {
+    padding-inline: 0.875rem;
+  }
+  .pd .pd-panel[data-type='chart'] [data-testid='chart-trading'] > button {
+    align-self: flex-start;
+    inline-size: auto;
+    min-block-size: 1.5rem;
+    margin-inline-start: 0.625rem;
+    padding-inline: 0.25rem;
+    border-color: transparent;
+    background: none;
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-label-size);
+    font-weight: 450;
+  }
+  /* A link stands on the line of the words beside it: the kit's taller press target hangs its words at the top. */
+  .pd[data-screen='spot'] :is(.pd-panel-strip, [data-testid='venue-bottom'], [data-testid='venue-open-orders']) .lt-link {
+    display: inline-flex;
+    align-items: center;
+  }
+  /* Auto-cancel is one small key at the row's start, never a bar across the orders. */
+  .pd .pd-panel [data-testid='venue-bottom'] [data-testid='venue-dead-man'] {
+    align-self: flex-start;
+    justify-self: start;
+    inline-size: auto;
+  }
 }
 
 /* Spot's ticket is the perpetual one's parts (perps/ticket.css), flat in its panel as that one is; only what it alone
@@ -401,6 +419,12 @@
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.pd .of-instant {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
 }
 .pd .spot-ticket .spot-types {
   flex: 0 1 auto;
@@ -509,6 +533,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.pd .spot-account .spot-wallet > summary > [data-testid='venue-wallet-address'] {
+  display: inline-block;
+  max-inline-size: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
 }
 /* A fold names what it holds, so the part's own heading under it stays for screen readers. */
 .pd .spot-account details > [data-testid] > h2:first-child {
