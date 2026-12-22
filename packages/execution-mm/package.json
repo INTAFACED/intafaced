@@ -20,13 +20,11 @@
   },
   "dependencies": {
     "@intafaced/ledger-client": "workspace:*",
-    "@intafaced/venue-adapter": "workspace:*",
-    "@intafaced/venue-contracts": "workspace:*"
+    "@intafaced/venue-adapter": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "rimraf": "^6.1.5",
-    "typescript": "^7.0.2",
     "vitest": "^4.1.12"
   }
 }
