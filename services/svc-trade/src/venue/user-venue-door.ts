@@ -40,6 +40,7 @@ import {
   type PendingAgentOrder,
   venueClientOrderId,
   ordersTakenTogether,
+  isReversal,
   cancelsTakenTogether,
   tradesSignedByOf,
   withdrawalChainOf,
@@ -765,7 +766,7 @@ function assertPlaceIntent(intent: PlaceUserOrderIntent): void {
   }
 }
 
-function assertTogetherIntent(intent: PlaceUserOrdersIntent, signer: { role?: unknown }): void {
+function assertTogetherIntent(intent: PlaceUserOrdersIntent, signer: { role?: unknown }, caller: DoorCaller): void {
   const orders = (intent as { orders?: unknown }).orders;
   if (!Array.isArray(orders) || orders.length < 2) invalid('orders signed together are a list of at least two orders');
   if (typeof intent.actionKey !== 'string') invalid('actionKey must be the business key of the orders signed together');
@@ -778,7 +779,7 @@ function assertTogetherIntent(intent: PlaceUserOrdersIntent, signer: { role?: un
     keys.add(order.clientOrderKey);
   }
   if (keys.size !== orders.length) invalid('each order signed together has its own key');
-  if (signer.role !== 'owner') {
+  if (signer.role !== 'owner' && !(personPresses(caller) && isReversal(orders))) {
     throw new UserVenueDoorError(
       "orders signed together are signed by the account owner's wallet; an agent key signs each order on its own, under its cap",
       'trade.venue_together_owner_only',
@@ -841,6 +842,14 @@ async function eachOrder(
   const orders: PlaceUserOrderIntent[] = [];
   for (const order of intent.orders) orders.push((await fn(order)) ?? order);
   return { ...intent, orders };
+}
+
+/** External: One signed action carries one builder fee (Hyperliquid's `builder` sits on the action), so a reversal's open pays the close's fee. */
+async function eachFee(intent: VenueIntent, fn: Parameters<typeof eachOrder>[1]): Promise<VenueIntent> {
+  const [close, open] = intent.kind === 'place_orders' && isReversal(intent.orders) ? intent.orders : [];
+  if (intent.kind !== 'place_orders' || !close || !open) return eachOrder(intent, fn);
+  const first = (await fn(close)) ?? close;
+  return { ...intent, orders: [first, { ...open, builderFee: first.builderFee }] };
 }
 
 function builderFeeBasesOf(intent: VenueIntent): Record<string, Amount> | null {
@@ -953,6 +962,7 @@ export class UserVenueDoor {
       available: true,
       venue: { id: venue.venue.id, displayName: venue.venue.displayName, proofLevel: venue.venue.proofLevel },
       ordersPerAction: deskOrdersTogether(venue.venue),
+      reversesTogether: ordersTakenTogether(venue.venue) >= 2,
       amendsInPlace: venue.venue.amendsInPlace === true,
       replacesCarryBuilderFee: venue.venue.replacesCarryBuilderFee !== false,
       movesTriggersInPlace: venue.venue.movesTriggersInPlace === true,
@@ -2236,7 +2246,7 @@ export class UserVenueDoor {
     if (req.instant === true && intent.kind === 'place_order') {
       assertInstantOrderCap(intent, this.deps.instantOrderMaxQuote, req.instantMaxQuote);
     }
-    if (intent.kind === 'place_orders') assertTogetherIntent(intent, req.signer);
+    if (intent.kind === 'place_orders') assertTogetherIntent(intent, req.signer, caller);
     if (intent.kind === 'amend_order' || intent.kind === 'replace_order') assertChangeIntent(intent);
     if (intent.kind === 'cancel_orders') assertCancelsIntent(intent);
     if (intent.kind === 'move_trigger') assertMoveTriggerIntent(intent);
@@ -2403,7 +2413,7 @@ export class UserVenueDoor {
 
     if (!opts.ownWorstPrice)
       finalIntent = await eachOrder(finalIntent, (order) => this.assertMarketProtection(venue, order, req.slippageBps));
-    finalIntent = await eachOrder(
+    finalIntent = await eachFee(
       finalIntent,
       async (order) =>
         (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'take', identityGates?.rankFeeDiscountBps)).intent,
@@ -2481,7 +2491,7 @@ export class UserVenueDoor {
   private async storedFees(principal: Principal, row: StoredVenueAction, intent: VenueIntent): Promise<VenueIntent> {
     const bases = row.builderFeeBases ?? null;
     if (!bases) {
-      return eachOrder(intent, async (order) => (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'read')).intent);
+      return eachFee(intent, async (order) => (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'read')).intent);
     }
     const storedOrders = new Map<string, PlaceUserOrderIntent>();
     await eachOrder(row.prepared.intent, async (order) => {
