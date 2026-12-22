@@ -1,7 +1,7 @@
 import { planDrawing, hitTest, type Hit, type Op, type Plan, type View } from './render';
 import { chartValue } from '../../../../shared/chart-value';
 import { barIndexAt, barPlaceAt, placeToX, type Drawing } from './model';
-import { priceFromNumber, type Decimal } from './decimal';
+import type { Decimal } from './decimal';
 import { anchoredAverage } from './anchored-vwap';
 import type { Candle } from '../../../../data/types';
 import { boxColours } from '../../../../shared/box-colours';
@@ -120,11 +120,10 @@ export class DrawingsPrimitive {
     const colours = readTones(this.chart?.chartElement?.());
     const page = boxColours(this.chart?.chartElement?.())('--lit-page') || 'currentColor';
     const levels = [...state.drawings, ...(state.preview ? [state.preview] : [])].filter(
-      (d) => (d.kind === 'horizontal' || d.kind === 'cross' || d.kind === 'anchoredVwap') && d.points.length > 0,
+      (d) => (d.kind === 'horizontal' || d.kind === 'cross') && d.points.length > 0,
     );
     return levels.flatMap((d) => {
-      const price = d.kind === 'anchoredVwap' ? averageNow(d, state) : d.points[0]!.price;
-      if (price === null) return [];
+      const price = d.points[0]!.price;
       const value = chartValue(price);
       const y = Number.isFinite(value) ? series.priceToCoordinate(value) : null;
       if (y === null) return [];
@@ -195,11 +194,6 @@ export class DrawingsPrimitive {
       }
     });
   }
-}
-
-export function averageNow(d: Drawing, { bars, barTimes, tick }: Pick<PrimitiveState, 'bars' | 'barTimes' | 'tick'>): Decimal | null {
-  const line = anchoredAverage(bars, barTimes, d.points[0]!.time);
-  return typeof line === 'string' ? null : priceFromNumber(line.at(-1)!.value, tick);
 }
 
 function readTones(box: Element | undefined): Record<keyof typeof TONE_TOKEN, string> {

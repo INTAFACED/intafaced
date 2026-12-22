@@ -133,7 +133,6 @@ const messages = {
   'Stop {price}': 'Stop {price}',
   'Wrong side': 'Wrong side',
   'Stop and target must sit on the right side of the entry': 'Stop and target must sit on the right side of the entry',
-  'Average label': 'VWAP',
   'Average now {price}': 'VWAP {price}',
   'Average outside': 'It starts before the candles on this chart, so no line is drawn.',
   'Average no-volume': 'The venue gives no volume for these candles, so no line is drawn.',
