@@ -1384,5 +1384,599 @@
     "repl": "const row = rows.find((r) => r.asset === PAY_ASSET);",
     "why": "paying yourself reads the wrong dollar row of the venue",
     "origin": "15178"
+  },
+  {
+    "id": "b-exit-fee",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/exit-figures.ts",
+    "find": "ours === null ? null : add(taker, ours);",
+    "repl": "ours === null ? null : taker;",
+    "why": "the result of closing leaves our own fee out",
+    "origin": "own2"
+  },
+  {
+    "id": "b-exit-size",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/exit-figures.ts",
+    "find": "return str(rests < whole ? rests : whole);",
+    "repl": "return str(whole);",
+    "why": "an exit order for part of the position is shown as closing all of it",
+    "origin": "own2"
+  },
+  {
+    "id": "b-exit-side",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/exit-figures.ts",
+    "find": "      o.side === (position.side === 'long' ? 'sell' : 'buy') &&\n      o.reduceOnly &&",
+    "repl": "      o.side === (position.side === 'long' ? 'sell' : 'buy') &&",
+    "why": "an order that opens a position is shown as its stop",
+    "origin": "own2"
+  },
+  {
+    "id": "b-exit-r",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/exit-figures.ts",
+    "find": "return `${sign}${abs / 100n}",
+    "repl": "return `${abs / 100n}",
+    "why": "a loss in risk units loses its minus sign",
+    "origin": "own2"
+  },
+  {
+    "id": "b-risk-sign",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/risk-strip.ts",
+    "find": "return p.side === 'long' ? made : -made;",
+    "repl": "return made;",
+    "why": "a short position counts a loss as a gain",
+    "origin": "own2"
+  },
+  {
+    "id": "b-risk-side",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/risk-strip.ts",
+    "find": "order.side === against && order.reduceOnly && order.trigger?.state === 'waiting'",
+    "repl": "order.side === against && order.trigger?.state === 'waiting'",
+    "why": "an opening order counts as protection in the risk totals",
+    "origin": "own2"
+  },
+  {
+    "id": "b-risk-nostop",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/risk-strip.ts",
+    "find": "ifStops: stops.none.length > 0 || stops.total === null ? null : str(stops.total),",
+    "repl": "ifStops: stops.total === null ? null : str(stops.total),",
+    "why": "the loss at the stops is shown while a position has no stop",
+    "origin": "own2"
+  },
+  {
+    "id": "b-risk-round",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/risk-strip.ts",
+    "find": "const lots = div(value, lot, 'ceil');",
+    "repl": "const lots = div(value, lot, 'floor');",
+    "why": "the smallest size is rounded the wrong way",
+    "origin": "own2"
+  },
+  {
+    "id": "b-route-venue",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueRoutes.tsx",
+    "find": "const answer = await run(intent, { venueId: chosen.venueId });",
+    "repl": "const answer = await run(intent);",
+    "why": "the order goes to another venue than the reviewed one",
+    "origin": "own2"
+  },
+  {
+    "id": "b-route-price",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueRoutes.tsx",
+    "find": "if (!chosen || busy || holds.waits || priceExpired?.()) return;",
+    "repl": "if (!chosen || busy || holds.waits) return;",
+    "why": "confirm no longer looks whether the price went old",
+    "origin": "own2"
+  },
+  {
+    "id": "b-route-wait",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueRoutes.tsx",
+    "find": "if (!chosen || busy || holds.waits || priceExpired?.()) return;",
+    "repl": "if (!chosen || busy || priceExpired?.()) return;",
+    "why": "confirm no longer respects the waiting rule",
+    "origin": "own2"
+  },
+  {
+    "id": "b-route-approve",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueRoutes.tsx",
+    "find": "if (answer.kind === 'outcome' && answer.outcome.accepted) {\n        setStep('review');",
+    "repl": "if (answer.kind === 'outcome') {\n        setStep('review');",
+    "why": "the order is sent although the fee approval was refused",
+    "origin": "own2"
+  },
+  {
+    "id": "b-all-side",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/positions/AllVenuesPositions.tsx",
+    "find": "side: p.side === 'long' ? 'sell' : 'buy',\n            type: 'limit',",
+    "repl": "side: p.side === 'long' ? 'buy' : 'sell',\n            type: 'limit',",
+    "why": "close everything adds to the positions",
+    "origin": "own2"
+  },
+  {
+    "id": "b-all-reduce",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/positions/AllVenuesPositions.tsx",
+    "find": "timeInForce: 'IOC',\n            reduceOnly: true,\n            clientOrderKey: keys.close(owner, p.symbol, `all${i}",
+    "repl": "timeInForce: 'IOC',\n            reduceOnly: false,\n            clientOrderKey: keys.close(owner, p.symbol, `all${i}",
+    "why": "close everything can open the other side",
+    "origin": "own2"
+  },
+  {
+    "id": "b-all-venue",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/positions/AllVenuesPositions.tsx",
+    "find": "builderFee: null,\n          },\n          { venueId: row.venue.id },\n        );\n        setResults({ ...out });",
+    "repl": "builderFee: null,\n          },\n        );\n        setResults({ ...out });",
+    "why": "close everything sends every close to one venue",
+    "origin": "own2"
+  },
+  {
+    "id": "b-all-refused",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/positions/AllVenuesPositions.tsx",
+    "find": "if (answer.kind !== 'outcome' || !answer.outcome.accepted) refusedOn.set(v.id, answer);",
+    "repl": "if (answer.kind === 'outcome' && !answer.outcome.accepted) refusedOn.set(v.id, answer);",
+    "why": "closing goes on after an approval with an unknown answer",
+    "origin": "own2"
+  },
+  {
+    "id": "b-margin-dir",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/positions/AllVenuesPositions.tsx",
+    "find": "if (!d || d.direction !== direction || d.amount !== canonical) draft.current",
+    "repl": "if (!d || d.direction !== direction) draft.current",
+    "why": "another margin amount goes out under the earlier key",
+    "origin": "own2"
+  },
+  {
+    "id": "b-lev-cap",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/positions/AllVenuesPositions.tsx",
+    "find": "if (cap !== null && bps > cap)",
+    "repl": "if (cap !== null && bps > cap * 10)",
+    "why": "leverage above the cap passes the form",
+    "origin": "own2"
+  },
+  {
+    "id": "b-sub-key",
+    "group": "money",
+    "file": "apps/customer/src/features/trade/positions/AllVenuesPositions.tsx",
+    "find": "const of = `${sub}|${direction}|${exact}`;",
+    "repl": "const of = `${sub}|${direction}`;",
+    "why": "a second move of another amount reuses the first key",
+    "origin": "own2"
+  },
+  {
+    "id": "b-sub-negative",
+    "group": "money",
+    "file": "apps/customer/src/features/trade/positions/AllVenuesPositions.tsx",
+    "find": "if (exact === '0' || exact.startsWith('-')) return setProblem(t('enterAmount'));",
+    "repl": "if (exact === '0') return setProblem(t('enterAmount'));",
+    "why": "a negative move between own accounts is accepted",
+    "origin": "own2"
+  },
+  {
+    "id": "b-cond-twice",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/desk/VenueConditionalOrders.tsx",
+    "find": "  async function place() {\n    if (busy.current) return;",
+    "repl": "  async function place() {",
+    "why": "a conditional order can be placed twice",
+    "origin": "own2"
+  },
+  {
+    "id": "b-cond-refused",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/desk/VenueConditionalOrders.tsx",
+    "find": "if (refused) return setRefusal(refused);\n        if (made.prepared.venueClientOrderId)",
+    "repl": "if (made.prepared.venueClientOrderId)",
+    "why": "a refused conditional order says placed",
+    "origin": "own2"
+  },
+  {
+    "id": "b-cond-modify",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/desk/VenueConditionalOrders.tsx",
+    "find": "if (o.kind === 'stop_limit' || o.limitPrice !== null) body.limitPrice = canonical(limit);",
+    "repl": "",
+    "why": "a changed limit price is dropped without a word",
+    "origin": "own2"
+  },
+  {
+    "id": "b-chart-reduce",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/desk/VenueChartOrders.tsx",
+    "find": "reduceOnly: order.reduceOnly,",
+    "repl": "reduceOnly: false,",
+    "why": "dragging a closing order turns it into an opening one",
+    "origin": "own2"
+  },
+  {
+    "id": "b-chart-size",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/desk/VenueChartOrders.tsx",
+    "find": "amount: order.remaining,",
+    "repl": "amount: order.amount,",
+    "why": "dragging a part-filled order asks for its full size again",
+    "origin": "own2"
+  },
+  {
+    "id": "b-chart-lost",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/desk/VenueChartOrders.tsx",
+    "find": "if (answer.kind === 'unknown') {\n      setLost(intent);",
+    "repl": "if (answer.kind === 'unknown') {\n      placeDraft.current = null;",
+    "why": "an order with a lost answer cannot be sent again safely",
+    "origin": "own2"
+  },
+  {
+    "id": "b-chart-far",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/desk/VenueChartOrders.tsx",
+    "find": "if (check.kind === 'beyond') return setMove(",
+    "repl": "if (check.kind === 'beyond' && last === null) return setMove(",
+    "why": "a drag far from the market skips the warning",
+    "origin": "own2"
+  },
+  {
+    "id": "b-sess-unknown",
+    "group": "signin",
+    "file": "apps/customer/src/features/trade/venue/VenueSession.tsx",
+    "find": "if (result.answer === 'unknown') return { tone: 'status', text: t('Session unknown') };",
+    "repl": "if (result.answer === 'unknown') return null;",
+    "why": "a trading session with an unknown answer says nothing",
+    "origin": "own2"
+  },
+  {
+    "id": "b-sess-end",
+    "group": "signin",
+    "file": "apps/customer/src/features/trade/venue/VenueSession.tsx",
+    "find": "if (!sent.ok && sent.reason !== 'uncertain') setSaid(",
+    "repl": "if (!sent.ok && sent.reason === 'uncertain') setSaid(",
+    "why": "ending a trading session that failed stays silent",
+    "origin": "own2"
+  },
+  {
+    "id": "b-sess-wanted",
+    "group": "signin",
+    "file": "apps/customer/src/features/trade/venue/VenueSession.tsx",
+    "find": "return code === SESSION_NEEDED && Boolean(desk?.owner) && desk?.session.on === true && desk.session.signing.live === null;",
+    "repl": "return false;",
+    "why": "nobody is asked to start a session when one is needed",
+    "origin": "own2"
+  },
+  {
+    "id": "b-global-rate",
+    "group": "money",
+    "file": "apps/customer/src/features/pay/screen/GlobalCard.tsx",
+    "find": "if (!unsettled && (!liveQuote || !(deadline > Date.now()))) {",
+    "repl": "if (!unsettled && !liveQuote) {",
+    "why": "a bank send goes out at an expired rate",
+    "origin": "own2"
+  },
+  {
+    "id": "b-global-unknown",
+    "group": "money",
+    "file": "apps/customer/src/features/pay/screen/GlobalCard.tsx",
+    "find": "const unknown = !result.ok && (result.reason === 'uncertain' || result.code === 'bank.global_outcome_unknown');",
+    "repl": "const unknown = false;",
+    "why": "a bank send with an unknown answer says it failed",
+    "origin": "own2"
+  },
+  {
+    "id": "b-global-stepup",
+    "group": "signin",
+    "file": "apps/customer/src/features/pay/screen/GlobalCard.tsx",
+    "find": "if (!approved.ok) {\n      setBusy(null);\n      const key",
+    "repl": "if (!approved.ok && approved.code) {\n      setBusy(null);\n      const key",
+    "why": "a failed second step without a code does not stop the send",
+    "origin": "own2"
+  },
+  {
+    "id": "b-deal-address",
+    "group": "money",
+    "file": "apps/customer/src/features/pay/personal/ContractEscrow.tsx",
+    "find": "if (step.input.action !== 'approve' && !sameContract(call.data.to, terms.escrow)) return t('contractChanged');",
+    "repl": "",
+    "why": "the deal is sent to another contract than the agreed one",
+    "origin": "own2"
+  },
+  {
+    "id": "b-deal-judge",
+    "group": "money",
+    "file": "apps/customer/src/features/pay/personal/ContractEscrow.tsx",
+    "find": "if (step.input.action === 'open' && !namesJudge(call.data.data, terms.judge)) return t('contractChanged');",
+    "repl": "",
+    "why": "a deal opens with another judge",
+    "origin": "own2"
+  },
+  {
+    "id": "b-deal-funding",
+    "group": "money",
+    "file": "apps/customer/src/features/pay/personal/ContractEscrow.tsx",
+    "find": "return current.data.status === 'created' ? { go: true } : { go: false, why: null };",
+    "repl": "return { go: true };",
+    "why": "the seller locks money for an order that was cancelled",
+    "origin": "own2"
+  },
+  {
+    "id": "b-deal-kept",
+    "group": "money",
+    "file": "apps/customer/src/features/pay/personal/ContractEscrow.tsx",
+    "find": "if (kept && kept.dealId !== id) {",
+    "repl": "if (kept && kept.dealId === null) {",
+    "why": "a second deal is locked beside the first",
+    "origin": "own2"
+  },
+  {
+    "id": "b-deal-pay",
+    "group": "money",
+    "file": "apps/customer/src/features/pay/personal/ContractEscrow.tsx",
+    "find": "(otherContract || state === 'refunded' || deal.resource.status === 'failed');",
+    "repl": "(otherContract || deal.resource.status === 'failed');",
+    "why": "a buyer is not told to stop paying after a refund",
+    "origin": "own2"
+  },
+  {
+    "id": "b-take-role",
+    "group": "money",
+    "file": "apps/customer/src/features/pay/personal/TakeOffer.tsx",
+    "find": "const buying = takerRole(offer) === 'buyer';\n  const fee",
+    "repl": "const buying = takerRole(offer) === 'seller';\n  const fee",
+    "why": "the review swaps what you pay and what you get",
+    "origin": "own2"
+  },
+  {
+    "id": "b-take-net",
+    "group": "money",
+    "file": "apps/customer/src/features/pay/personal/TakeOffer.tsx",
+    "find": "const net = `${num.exact(quote.netAmount)} ${offer.asset}`;",
+    "repl": "const net = `${num.exact(quote.amount)} ${offer.asset}`;",
+    "why": "the amount you receive forgets the fee",
+    "origin": "own2"
+  },
+  {
+    "id": "b-send-locked",
+    "group": "money",
+    "file": "apps/customer/src/features/pay/screen/send-model.ts",
+    "find": "if (!Number.isFinite(until) || until > nowMs) return false;",
+    "repl": "if (!Number.isFinite(until)) return false;",
+    "why": "money that is still locked is offered to send",
+    "origin": "own2"
+  },
+  {
+    "id": "b-claim-proof",
+    "group": "money",
+    "file": "apps/customer/src/features/protocol/wallet/ClaimLinksPanel.tsx",
+    "find": "!held?.ok ||\n        held.data.link.state !== 'open' ||",
+    "repl": "held?.ok === false ||\n        (held?.ok && held.data.link.state !== 'open') ||",
+    "why": "a claim link is handed out although the money never arrived",
+    "origin": "own2"
+  },
+  {
+    "id": "b-claim-gate",
+    "group": "permission",
+    "file": "apps/customer/src/features/protocol/wallet/ClaimLinksPanel.tsx",
+    "find": "if (outcome.kind === 'refused') return setProblem(tw(outcome.key));\n    if (outcome.kind === 'needed') return setGate(",
+    "repl": "if (outcome.kind === 'needed') return setGate(",
+    "why": "a refused wallet still makes a claim link",
+    "origin": "own2"
+  },
+  {
+    "id": "b-permit-gate",
+    "group": "permission",
+    "file": "apps/customer/src/features/protocol/wallet/PermitForm.tsx",
+    "find": "if (!representation.data.accepted) return setOutcome(",
+    "repl": "if (!representation.data) return setOutcome(",
+    "why": "a permit is signed before the required statement",
+    "origin": "own2"
+  },
+  {
+    "id": "b-device-valid",
+    "group": "signin",
+    "file": "apps/customer/src/features/public/DeviceApproval.tsx",
+    "find": "if (!validAuthSession(answer.data)) {",
+    "repl": "if (!answer.data) {",
+    "why": "a broken session from the new-device step signs in",
+    "origin": "own2"
+  },
+  {
+    "id": "b-device-done",
+    "group": "signin",
+    "file": "apps/customer/src/features/public/DeviceApproval.tsx",
+    "find": "    if (done.current) return;\n    if (inFlight.current) {",
+    "repl": "    if (inFlight.current) {",
+    "why": "the new-device step goes on asking after sign-in",
+    "origin": "own2"
+  },
+  {
+    "id": "b-device-final",
+    "group": "signin",
+    "file": "apps/customer/src/features/public/DeviceApproval.tsx",
+    "find": "if (FINAL.has(answer.code ?? '')) setFinal(true);",
+    "repl": "",
+    "why": "an expired device code keeps being asked",
+    "origin": "own2"
+  },
+  {
+    "id": "b-trust-stepup",
+    "group": "signin",
+    "file": "apps/customer/src/features/account/TrustedDevices.tsx",
+    "find": "const approval = await confirmWithStepUp(api, approveStepUp(pending.id), how);",
+    "repl": "const approval = await confirmWithStepUp(api, removeStepUp(pending.id, pending.id), how);",
+    "why": "approving a device asks for the second step of removing one",
+    "origin": "own2"
+  },
+  {
+    "id": "b-dep-ack",
+    "group": "money",
+    "file": "apps/customer/src/features/money/DepositFunding.tsx",
+    "find": "disabled={!acknowledged || state.kind === 'loading'}",
+    "repl": "disabled={state.kind === 'loading'}",
+    "why": "a deposit address shows before the network warning is accepted",
+    "origin": "own2"
+  },
+  {
+    "id": "b-dep-halt",
+    "group": "money",
+    "file": "apps/customer/src/features/money/DepositFunding.tsx",
+    "find": "      {off ? (\n        <div className=\"bd-address\" role=\"alert\" data-testid=\"deposit-halted\">",
+    "repl": "      {off && !network ? (\n        <div className=\"bd-address\" role=\"alert\" data-testid=\"deposit-halted\">",
+    "why": "a stopped network still gives a deposit address",
+    "origin": "own2"
+  },
+  {
+    "id": "b-dep-memo",
+    "group": "money",
+    "file": "apps/customer/src/features/money/DepositFunding.tsx",
+    "find": "          {memo && (\n            <div role=\"note\">",
+    "repl": "          {memo && qrPayload && (\n            <div role=\"note\">",
+    "why": "the memo that a deposit needs is hidden",
+    "origin": "own2"
+  },
+  {
+    "id": "b-wa-own",
+    "group": "permission",
+    "file": "apps/customer/src/features/money/WithdrawalApprovals.tsx",
+    "find": "{!own && request.status === 'pending' && <Decision request={request} />}",
+    "repl": "{request.status === 'pending' && <Decision request={request} />}",
+    "why": "somebody can approve their own withdrawal on the screen",
+    "origin": "own2"
+  },
+  {
+    "id": "b-payout-unknown",
+    "group": "money",
+    "file": "apps/customer/src/features/pay/portal/money/model.ts",
+    "find": "if (!approvalsKnown) return 'unknown';",
+    "repl": "",
+    "why": "a payout with unread approvals reads as ready",
+    "origin": "own2"
+  },
+  {
+    "id": "b-payout-rejected",
+    "group": "money",
+    "file": "apps/customer/src/features/pay/portal/money/model.ts",
+    "find": "if (approval?.status === 'rejected') return 'rejected';",
+    "repl": "",
+    "why": "a rejected payout reads as ready",
+    "origin": "own2"
+  },
+  {
+    "id": "b-pw-match",
+    "group": "signin",
+    "file": "apps/customer/src/shared/password.ts",
+    "find": "if (password !== confirm) return 'mismatch';",
+    "repl": "",
+    "why": "two different passwords are accepted",
+    "origin": "own2"
+  },
+  {
+    "id": "b-wallet-second",
+    "group": "money",
+    "file": "apps/customer/src/features/protocol/embedded-wallet/use-embedded-wallet.ts",
+    "find": "if (latest.data.wallet) return setMade({ wallet: latest.data.wallet, provider: latest.data.provider });",
+    "repl": "",
+    "why": "a person who has a wallet gets a second one",
+    "origin": "own2"
+  },
+  {
+    "id": "b-guard-block",
+    "group": "signin",
+    "file": "apps/customer/src/features/account/security-guards.ts",
+    "find": "(row) => row.state === 'sent' && row.kind !== 'options'",
+    "repl": "(row) => row.state === 'sent' && row.kind === 'options'",
+    "why": "a second passkey change goes out while the first has no answer",
+    "origin": "own2"
+  },
+  {
+    "id": "b-st-freeze-unc",
+    "group": "staff",
+    "file": "apps/admin/src/lib/ledger-freeze-contract.ts",
+    "find": "return { ok: false, status, state: null, detail: message, code: errorCode, uncertain: true, intent };",
+    "repl": "return { ok: false, status, state: null, detail: message, code: errorCode, uncertain: false, intent };",
+    "why": "a freeze with an unknown answer reads as not done",
+    "origin": "own2"
+  },
+  {
+    "id": "b-st-kill-mismatch",
+    "group": "staff",
+    "file": "apps/admin/src/lib/control-plane-contract.ts",
+    "find": "    snapshot.disabledModules.includes(intent.module) !== intent.disabled\n",
+    "repl": "    false\n",
+    "why": "switching a module off says done while it is still on",
+    "origin": "own2"
+  },
+  {
+    "id": "b-st-same",
+    "group": "staff",
+    "file": "apps/admin/src/lib/trade-ops/approvals-calls.ts",
+    "find": "if (a.verb !== 'revoke' && a.knownRequesterId &&",
+    "repl": "if (a.verb === 'revoke' && a.knownRequesterId &&",
+    "why": "the person who asked can approve it",
+    "origin": "own2"
+  },
+  {
+    "id": "b-st-hash",
+    "group": "staff",
+    "file": "apps/admin/src/lib/trade-ops/approvals-calls.ts",
+    "find": "a.verb === 'approve' ? { approvalId: a.approvalId, expectedPayloadHash: a.expectedPayloadHash } : { approvalId: a.approvalId };",
+    "repl": "{ approvalId: a.approvalId };",
+    "why": "an approval no longer names what was read",
+    "origin": "own2"
+  },
+  {
+    "id": "b-st-pay-unc",
+    "group": "staff",
+    "file": "apps/admin/src/lib/merchants/pay-call.ts",
+    "find": "  } catch {\n    return { kind: 'unavailable', uncertain: method === 'POST', requestId: null };",
+    "repl": "  } catch {\n    return { kind: 'unavailable', uncertain: false, requestId: null };",
+    "why": "a merchant change with a lost answer reads as not done",
+    "origin": "own2"
+  },
+  {
+    "id": "b-st-support-get",
+    "group": "staff",
+    "file": "apps/admin/src/app/api/support/route.ts",
+    "find": "  const session = await adminBffSession(request);\n  if (session instanceof Response) return session;\n\n  const url",
+    "repl": "  const session = (await adminBffSession(request)) as Exclude<Awaited<ReturnType<typeof adminBffSession>>, Response>;\n\n  const url",
+    "why": "the support tickets answer without a staff session",
+    "origin": "own2"
+  },
+  {
+    "id": "b-st-support-post",
+    "group": "staff",
+    "file": "apps/admin/src/app/api/support/route.ts",
+    "find": "  const session = await adminBffSession(request);\n  if (session instanceof Response) return session;\n\n  let raw",
+    "repl": "  const session = (await adminBffSession(request)) as Exclude<Awaited<ReturnType<typeof adminBffSession>>, Response>;\n\n  let raw",
+    "why": "a support write goes on without a staff session",
+    "origin": "own2"
+  },
+  {
+    "id": "b-st-fee-now",
+    "group": "staff",
+    "file": "apps/admin/src/lib/trade-ops/fees-versions-model.ts",
+    "find": ".filter((r) => Date.parse(r.effectiveAt) <= at)",
+    "repl": ".filter((r) => Date.parse(r.effectiveAt) >= at)",
+    "why": "a planned fee is shown as the fee in force",
+    "origin": "own2"
+  },
+  {
+    "id": "b-st-bps",
+    "group": "staff",
+    "file": "apps/admin/src/lib/trade-ops/fees-versions-model.ts",
+    "find": "return `${n / 100n}.${String(n % 100n).padStart(2, '0')}% (${bps} bps)`;",
+    "repl": "return `${n / 100n}.${String(n % 100n)}% (${bps} bps)`;",
+    "why": "a fee of 5 hundredths of a percent reads as half a percent",
+    "origin": "own2"
   }
 ]
