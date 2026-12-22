@@ -720,6 +720,15 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
     align-items: baseline;
     column-gap: var(--app-sp-3);
+    min-block-size: var(--app-portfolio-data);
+    padding-block: var(--app-sp-2);
+  }
+  .mn-body :is(.lt-button, button) {
+    align-self: flex-start;
+    justify-self: start;
+  }
+  .mn-body :is(h2, h3):not(:first-child) {
+    margin-block-start: var(--app-sp-3);
   }
   .mn-body .lt-kv dd {
     display: block;
