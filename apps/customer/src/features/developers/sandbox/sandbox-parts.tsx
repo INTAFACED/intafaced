@@ -35,11 +35,6 @@ export function BaseUrl({ baseUrl, t }: { baseUrl: string | null; t: T }) {
           {t('baseUrlUnset')}
         </p>
       )}
-      <p>
-        <a className="lt-link" href="/developers/sandbox/test-values">
-          {t('testValuesLink')}
-        </a>
-      </p>
     </>
   );
 }

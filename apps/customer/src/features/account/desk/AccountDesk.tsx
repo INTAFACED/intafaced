@@ -76,7 +76,6 @@ function AccountRail({ here, facts }: { here: DeskArea; facts: AccountFacts }) {
           name: t('apiKeys'),
           value: keys === null ? null : keys === 0 ? t('keysNone') : t('keysCount', { count: keys }),
         },
-        { href: '/uc/trading-permissions', icon: 'trade', name: t('tradingPermissions') },
       ],
     },
     {

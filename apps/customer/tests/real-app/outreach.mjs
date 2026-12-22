@@ -91,19 +91,3 @@ export async function setPublicSettings(settings, reason) {
     'outreach.setPublicSettings',
   );
 }
-
-/** The enquiries the CRM holds for one email: the completed partner submissions of its contact. */
-export async function enquiriesFor(email) {
-  const { ctx, token } = await founder();
-  const page = data(
-    await ctx.edge.query('ops', 'outreach.listOpportunities', { limit: 20, query: email }, token),
-    'outreach.listOpportunities',
-  );
-  const contacts = new Set(page.contacts.filter((contact) => contact.email === email).map((contact) => contact.id));
-  const opportunities = page.items.filter((item) => item.audience === 'partner' && contacts.has(item.contactId));
-  const submitted = new Set(opportunities.map((item) => item.submissionId));
-  return {
-    opportunities: opportunities.length,
-    submissions: page.submissions.filter((row) => submitted.has(row.submissionId) && row.completedAt !== null).length,
-  };
-}

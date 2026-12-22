@@ -38,7 +38,6 @@ beforeAll(async () => {
   await Promise.all([
     import('../features/public/PublicRoutes'),
     import('../features/protocol/ProtocolRoutes'),
-    import('./Web3Shell'),
     import('../features/home/screen'),
   ]);
 }, 60_000);
@@ -68,20 +67,7 @@ async function open(path: string) {
   await act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
 }
 
-const BOTH = [
-  '/',
-  '/help',
-  '/fees/my-tier',
-  '/dex',
-  '/academy',
-  '/learn',
-  '/quant/editor',
-  '/quant/optimise',
-  '/launch',
-  '/ops',
-  '/trade/bots/signals/publish',
-  '/trade/bots/webhooks',
-];
+const BOTH = ['/', '/help', '/fees/my-tier', '/learn', '/ops'];
 
 describe('no room renders while the stored session is still restoring (#8658)', () => {
   for (const path of BOTH) {

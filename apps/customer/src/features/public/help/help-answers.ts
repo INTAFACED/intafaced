@@ -1,7 +1,6 @@
 import { SUPPORT_KB_LIBRARY } from '@intafaced/contracts/support-desk-settings-procedures';
 import { SUPPORT_KB_POPULAR, SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
 import type { IconName } from '@intafaced/ui/app';
-import { isHiddenPath } from '../../../app/feature-registry';
 import { parsesAs, type ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
@@ -42,7 +41,7 @@ export function answerOf(article: HelpArticle, topics: readonly Topic[]): Answer
   };
 }
 
-const shownHere = (article: HelpArticle) => !(isHiddenPath('/uc/recharge') && HIDDEN_FEATURE_ARTICLES.has(article.id));
+const shownHere = (article: HelpArticle) => !HIDDEN_FEATURE_ARTICLES.has(article.id);
 
 export function usePublishedAnswers() {
   const { api, userId } = useSession();

@@ -19,11 +19,10 @@ import { roomCopy } from './copy';
 import { failed, type Failure, newRequestKey } from './guard';
 import { PermissionPrompt, agentRows, approveBuilder } from './GridVenue';
 import { InfoNote, RefusalNote } from './notes';
-import { KitDialog, KitState, LinkButton, typedDecimal } from '../kit-parts';
+import { KitDialog, KitState, typedDecimal } from '../kit-parts';
 
 type RecurringRule = z.output<typeof recurringRuleSchema>;
 
-const DCA_HREF = '/trade/bots/dca';
 const FREQUENCIES = [
   { value: 'hourly', label: 'Hourly' },
   { value: 'daily', label: 'Daily' },
@@ -247,7 +246,6 @@ function RecurringEditor({
             {t('Manage it: pause, change or end')}
           </Button>
         ) : null}
-        <LinkButton href={DCA_HREF}>{t('Open my recurring buys')}</LinkButton>
       </div>,
     );
   }
@@ -649,7 +647,6 @@ function RecurringManage({ ruleId, onClose }: { ruleId: string; onClose: () => v
               }))}
             />
           ) : null}
-          <LinkButton href={`${DCA_HREF}?share=${encodeURIComponent(shown.ruleId)}`}>{t('Open the share page')}</LinkButton>
           {shown.status !== 'terminated' ? (
             <Button tone="secondary" disabled={busy} onClick={() => setConfirming(true)}>
               {t('End this recurring buy')}

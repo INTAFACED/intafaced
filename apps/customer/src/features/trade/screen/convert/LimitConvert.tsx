@@ -224,15 +224,7 @@ export function LimitConvert({
       </div>
 
       {short ? (
-        <SheetNotice
-          role="alert"
-          marks={{ 'data-refusal': 'refused' }}
-          keys={
-            <Key variant="line" href={`/uc/recharge?asset=${encodeURIComponent(from)}`}>
-              {t('Deposit {asset}', { asset: from })}
-            </Key>
-          }
-        >
+        <SheetNotice role="alert" marks={{ 'data-refusal': 'refused' }}>
           {refusalCopy('ledger.insufficient_funds', { asset: from, available: available ?? '' }).title}.
         </SheetNotice>
       ) : null}

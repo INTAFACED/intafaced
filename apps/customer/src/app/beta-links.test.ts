@@ -52,9 +52,20 @@ describe("the beta's JSX runtime", () => {
   });
 
   it('draws no link to an alias row whose room the beta hides (/uc/record, /exchange)', () => {
-    const aliases = rooms.filter((room) => room.alias && betaHides(room.alias.split('?')[0]!, list));
-    expect(aliases.length).toBeGreaterThan(0);
-    expect(aliases.filter((room) => !betaHides(room.path, list)).map((room) => room.path)).toEqual([]);
+    const aliased = betaRoomList(
+      ['/home', '/uc/record', '/exchange'],
+      [
+        { path: '/home', area: 'home' },
+        { path: '/pay/history', area: 'pay' },
+        { path: '/trade/convert', area: 'trade' },
+        { path: '/uc/record', area: 'person', alias: '/pay/history?tab=all' },
+        { path: '/exchange', area: 'trade', alias: '/trade/convert' },
+        { path: '/start', area: 'person', alias: '/home' },
+      ],
+    );
+    expect(betaHides('/uc/record', aliased)).toBe(true);
+    expect(betaHides('/exchange', aliased)).toBe(true);
+    expect(betaHides('/start', aliased)).toBe(false);
   });
 
   it('changes nothing with the switch off', () => {
@@ -63,15 +74,7 @@ describe("the beta's JSX runtime", () => {
 });
 
 const PARKED = [
-  '/uc/trading-permissions',
   '/trade/positions',
-  '/pay/scheduled',
-  '/pay/scan',
-  '/pay/cases',
-  '/blueprint',
-  '/token',
-  '/predict',
-  '/uc/withdraw',
   '/bank/statements',
   '/bank/salary',
   '/bank/account',
@@ -84,34 +87,10 @@ const PARKED = [
   '/bank/cards/credit',
   '/bank/business/loan',
   '/trade/account',
-  '/trade/staking',
-  '/trade/vaults',
-  '/trade/news',
-  '/trade/calendar',
-  '/pay/bills',
-  '/market/mine',
-  '/uc/innovation/myorders',
-  '/partner',
-  '/lab',
   '/fees',
   '/rulebook',
-  '/support/chat',
-  '/market/strategy',
-  '/uc/recharge',
-  '/chain',
-  '/chain/blocks',
-  '/protocol',
-  '/protocol/rails',
 ];
-const VENUE = [
-  '/uc/trading-permissions',
-  '/trade/positions',
-  '/trade/account',
-  '/trade/futures?open=account',
-  '/trade/staking',
-  '/trade/vaults',
-  '/fees',
-];
+const VENUE = ['/trade/positions', '/trade/account', '/trade/futures?open=account', '/fees'];
 
 describe("the beta's parked rooms", () => {
   it('are left out of the menus, every drawn link and every move in code, for a personal account without the venue door', () => {
@@ -171,10 +150,8 @@ describe("the beta's parked rooms", () => {
 
   it('come back in links once the account has the venue door, and stay in every other build', () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', everyRoom);
-    setBetaAccess({ business: false, venue: true, staking: true, vaults: true });
-    expect(VENUE.filter((path) => betaDropsLink(path))).toEqual([]);
     setBetaAccess({ business: false, venue: true });
-    expect(VENUE.filter((path) => betaDropsLink(path))).toEqual(['/trade/staking', '/trade/vaults']);
+    expect(VENUE.filter((path) => betaDropsLink(path))).toEqual([]);
     vi.unstubAllGlobals();
     setBetaAccess({ business: false, venue: false });
     expect(PARKED.filter((path) => betaDropsLink(path) || isHiddenPath(path))).toEqual([]);

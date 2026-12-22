@@ -44,7 +44,7 @@ import '@intafaced/ui/app/rooms/home.css';
 
 export type DeskView = 'exposure' | 'holdings' | 'positions' | 'orders' | 'activity';
 
-type Setup = { refused: boolean; arrival: ReactNode; steps: ReactNode; positions: ReactNode };
+type Setup = { refused: boolean; steps: ReactNode; positions: ReactNode };
 
 type Props = {
   view: DeskView;
@@ -671,7 +671,6 @@ function DeskContents({
               {figure}
               <div className="hd-actions">{actions}</div>
             </div>
-            {setup.arrival}
             {closed && (
               <Key variant="quiet" onPress={() => close(false)}>
                 {t('Show panel')}

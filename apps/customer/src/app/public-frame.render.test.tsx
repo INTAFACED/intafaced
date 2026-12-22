@@ -62,13 +62,11 @@ const INFORMATION = [
   '/notice',
   '/about-us',
   '/invite',
-  '/partner',
   '/helpdetail',
   '/developers/quant',
   '/app',
   '/fees',
   '/rulebook',
-  '/lab',
 ];
 
 describe("the public reading screens open in the app's frame (#10314; blueprint, The spine)", () => {

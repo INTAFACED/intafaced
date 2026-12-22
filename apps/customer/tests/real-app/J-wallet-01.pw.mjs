@@ -37,7 +37,7 @@ import { shownStamp } from './clock.mjs';
 // #5 pays TEST 5 TESTRETIRED (a retired coin) in at the TEST partner bank, reads the asset registry on `/uc/assets`
 // (reached from `/money`), follows the retired asset's history to the partner's own line for it
 // (`/money/balance/TESTRETIRED?source=all`), and holds the venue desk's own Deposit and Withdraw (J-cex-spot-01 #4 and
-// #12) to it. Today's custodial Deposit and Withdraw pickers are checked in J-wallet-01-custodial.pw.mjs.
+// #12) to it.
 // #6 reads the membership panel with the tiers blank, then with identity restarted with one TEST tier
 // (`LOCAL_STACK_IDENTITY_MEMBERSHIP=test`), then blank again.
 // #7 holds the venue account in unified mode (the TEST venue simulator's `/test/account-mode` control; unified is its

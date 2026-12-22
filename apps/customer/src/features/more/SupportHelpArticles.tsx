@@ -3,7 +3,6 @@ import { Button } from '@intafaced/ui/lit';
 import { TextField } from '@intafaced/ui/lit/templates';
 import { useResource } from '../../shared/resource';
 import { useWhenSet } from '../../shared/outside';
-import { isHiddenPath } from '../../app/feature-registry';
 import { useApi, useSession } from '../session';
 import { MONEY_ARTICLE_ID, MoneyTerms, helpHref, kbArticleText, kbPlainText } from '../public';
 import { t as legacyText } from './copy';
@@ -50,7 +49,6 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
   const copy = deskCopy.useCopy();
   const api = useApi(),
     { userId } = useSession();
-  const depositsHidden = isHiddenPath('/uc/recharge');
   const [carried] = useState(() => readDeskSearch(userId));
   const [draft, setDraft] = useState(carried),
     [search, setSearch] = useState(carried),
@@ -77,7 +75,7 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
       </form>
       <KitRead resource={kb.resource} retry={kb.reload}>
         {(rows) => {
-          const visible = rows.filter((row) => row.published !== false && !(depositsHidden && HIDDEN_FEATURE_ARTICLES.has(row.id)));
+          const visible = rows.filter((row) => row.published !== false && !HIDDEN_FEATURE_ARTICLES.has(row.id));
           if (visible.length === 0)
             return (
               <EmptyNote
@@ -113,7 +111,7 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
               </p>
               <div className="lt-stack" data-testid="support-articles">
                 {shown.map((row) => (
-                  <Article key={row.id} row={row} action={action} hiddenIds={depositsHidden ? HIDDEN_FEATURE_ARTICLES : EMPTY} />
+                  <Article key={row.id} row={row} action={action} hiddenIds={HIDDEN_FEATURE_ARTICLES} />
                 ))}
               </div>
               <Button tone="quiet" onClick={onStartRequest}>
@@ -127,7 +125,6 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
   );
 }
 
-const EMPTY: ReadonlySet<string> = new Set();
 function Article({ row, action, hiddenIds }: { row: KbArticle; action: KitAction; hiddenIds: ReadonlySet<string> }) {
   const copy = deskCopy.useCopy();
   const [opened, setOpened] = useState(false);

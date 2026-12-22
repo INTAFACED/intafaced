@@ -64,7 +64,6 @@ try {
 setDisplayLocale(snapshot.language);
 setShownZone(snapshot.timeZone);
 const listeners = new Set<() => void>();
-let dailyEpoch = 0;
 let preferenceObservation = 0;
 export function currentPreferenceObservation() {
   return preferenceObservation;
@@ -77,25 +76,6 @@ export function usePreferenceObservation() {
     };
   }, currentPreferenceObservation);
 }
-let observedDaily = `${snapshot.dailyStart}:${snapshot.dailyZone}`;
-function observeDaily(value: Preferences) {
-  const identity = `${value.dailyStart}:${value.dailyZone}`;
-  if (identity !== observedDaily) {
-    dailyEpoch++;
-    observedDaily = identity;
-  }
-}
-export function currentDailyPreferenceEpoch() {
-  return dailyEpoch;
-}
-export function useDailyPreferenceEpoch() {
-  return useSyncExternalStore((notify) => {
-    listeners.add(notify);
-    return () => {
-      listeners.delete(notify);
-    };
-  }, currentDailyPreferenceEpoch);
-}
 function notifyChanges() {
   for (const notify of [...listeners]) notify();
 }
@@ -105,12 +85,6 @@ if (typeof window !== 'undefined') {
     let next: Preferences;
     try {
       if (event.storageArea !== localStorage) return;
-      for (const value of [event.oldValue, event.newValue]) {
-        try {
-          const described = schema.safeParse(value === null ? {} : JSON.parse(value));
-          if (described.success) observeDaily(described.data);
-        } catch {}
-      }
       const saved = localStorage.getItem(key);
       const parsed = schema.safeParse(saved === null ? {} : JSON.parse(saved));
       if (!parsed.success) return;
@@ -119,7 +93,6 @@ if (typeof window !== 'undefined') {
       return;
     }
     preferenceObservation++;
-    observeDaily(next);
     if (JSON.stringify(next) === JSON.stringify(snapshot)) {
       notifyChanges();
       return;
@@ -133,7 +106,6 @@ if (typeof window !== 'undefined') {
 export type PreferencePersistence = 'device' | 'visit';
 export function savePreferences(patch: Partial<Preferences>): PreferencePersistence {
   snapshot = schema.parse({ ...snapshot, ...patch, ...(patch.timeZone !== undefined ? { timeZoneChosen: true } : {}) });
-  observeDaily(snapshot);
   setDisplayLocale(snapshot.language);
   setShownZone(snapshot.timeZone);
   let persistence: PreferencePersistence = 'visit';

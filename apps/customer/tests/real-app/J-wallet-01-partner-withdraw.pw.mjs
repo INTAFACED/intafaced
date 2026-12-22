@@ -1,12 +1,10 @@
 // World: book, restart, stack
 import { randomBytes } from 'node:crypto';
+import path from 'node:path';
 import { test, expect } from './journey.mjs';
-import { api, journeyState, tool } from './stack.mjs';
+import { EDGE, ORIGIN, ROOT, api, journeyState, json, mailedLines, tool } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { addAuthenticator, nextCode } from './identity-factors.mjs';
-import { signInWithCode } from './merchant.mjs';
-import { totpLib } from './withdraw-addresses.mjs';
-import { withdrawKit } from './wallet-withdraw.mjs';
+import { addAuthenticator, nextCode, signInWithCode } from './identity-factors.mjs';
 import { venueForThisFile } from './venue.mjs';
 import { fundAtPartner, holdAtPartner, partnerBookMoves, partnerMainBalance, setPartner } from './partner.mjs';
 import { LOCAL_TEST_SANCTIONED_ADDRESS } from '../../../../tooling/scripts/local-test-facts.mjs';
@@ -19,9 +17,9 @@ import { LOCAL_TEST_SANCTIONED_ADDRESS } from '../../../../tooling/scripts/local
 // Laptop (1440x900) and phone (390x844) each send once, each confirmed with a fresh authenticator code ("Confirm it's
 // you"), as any withdrawal is. TEST setup: the person's bank money held at the TEST partner (`testPartner.set({ custody:
 // 'off' })`), TEST 100 USDT paid in there, then an authenticator app added, and one TEST outside address on TEST Base
-// and one on TEST Ethereum saved to the address book, each approved by its emailed link and past its cooling-off (the
-// wait stood in for by `local-test-stack.mjs age-addresses`): a send out goes only to a ready address, as svc-pay's
-// withdrawal does. Every figure is TEST.
+// and one on TEST Ethereum saved to the bank's address book through its own API (the beta has no screen for it), each
+// approved by its emailed link and past its cooling-off (the wait stood in for by `local-test-stack.mjs age-addresses`):
+// a send out goes only to a ready address. Every figure is TEST.
 const J = 'J-wallet-01';
 const run = journeyState(`${J}-partner-withdraw-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const PARTNER_BANK = 'TEST partner bank';
@@ -42,6 +40,7 @@ function state() {
   return s;
 }
 const account = () => state().account;
+const totpLib = () => import(path.join(ROOT, 'services/svc-identity/dist/auth/totp.js'));
 
 /** The next authenticator code; its step is kept in the run's state, so no code is used twice, across tests too. */
 async function freshCode() {
@@ -52,7 +51,33 @@ async function freshCode() {
   return next.code;
 }
 
-const { saveAndApprove } = withdrawKit(J, run);
+/** Saves `who`'s USDT addresses to the bank's address book and approves each by its emailed link, as the owner after "Confirm it's you". */
+async function saveAndApprove(who, addresses) {
+  const session = await api(who, { totpCode: await freshCode() });
+  const data = (res, what) => {
+    if (res.status !== 200) throw new Error(`${what} refused: ${res.status} ${JSON.stringify(res.body).slice(0, 300)}`);
+    return res.body.result.data;
+  };
+  const stepped = await session.post('/api/identity/trpc/auth.stepUp', { totpCode: await freshCode() });
+  const { accessToken } = data(stepped, 'the fresh confirmation');
+  const confirmed = (procedure, body) =>
+    fetch(`${EDGE}/api/bank/trpc/${procedure}`, {
+      method: 'POST',
+      headers: { origin: ORIGIN, 'content-type': 'application/json', authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(body),
+    }).then(json);
+  const mails = () => mailedLines(who.email, 'withdraw-address-approval');
+  for (const { label, network, ref } of addresses) {
+    const saved = await confirmed('ramps.destinations.save', { assetId: 'USDT', network, ref, label });
+    const { destinationId } = data(saved, `saving ${label}`);
+    const seen = mails().length;
+    data(await session.post('/api/bank/trpc/ramps.destinations.approval.requestMail', { destinationId }), `the approval mail for ${label}`);
+    await expect.poll(() => mails().length, { timeout: 20_000 }).toBeGreaterThan(seen);
+    const token = /link=approveAddress\?token=(\S+)/.exec(mails().at(-1))?.[1];
+    expect(token, `the approval link mailed for ${label}`).toBeTruthy();
+    data(await confirmed('ramps.destinations.approval.confirmLink', { token }), `approving ${label}`);
+  }
+}
 
 /** A fresh TEST outside address: nobody's, on no list. */
 const outsideAddress = () => `0x${randomBytes(20).toString('hex')}`;
@@ -75,9 +100,11 @@ test.beforeAll(async ({ browser }) => {
     const base = outsideAddress();
     const ethereum = outsideAddress();
     run.reset({ account: who, secret, step, base, ethereum });
-    // The two outside addresses, saved and approved by their emailed links (J-wallet-04 #5), then past their cooling-off.
-    await saveAndApprove(page, browser, who, 'TEST partner Base wallet', 'base', base);
-    await saveAndApprove(page, browser, who, 'TEST partner Ethereum wallet', 'ethereum', ethereum);
+    // The two outside addresses, saved and approved by their emailed links, then past their cooling-off.
+    await saveAndApprove(who, [
+      { label: 'TEST partner Base wallet', network: 'base', ref: base },
+      { label: 'TEST partner Ethereum wallet', network: 'ethereum', ref: ethereum },
+    ]);
     expect(tool('local-test-stack.mjs', 'age-addresses', who.email, '25')).toContain('2 saved address(es)');
   } finally {
     await page.close();

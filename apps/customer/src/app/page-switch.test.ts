@@ -6,7 +6,7 @@ import { rooms, searchRooms } from './navigation';
 import betaScreens from './beta-screens.json';
 import { allServices, visibleSections } from '../features/more/screen/tiles';
 
-const MINING = ['/mining', '/mining/workers', '/mining/shares', '/mining/rewards', '/mining/status', '/mining/workers/w-1'];
+const MINING = ['/mining', '/mining/workers', '/mining/rewards', '/mining/status'];
 const row = features.find((feature) => feature.id === 'mining')!;
 const setSwitch = (status: FeatureStatus) => void ((row as { status: FeatureStatus }).status = status);
 const pathOf = (href: string) => href.split(/[?#]/)[0]!;
@@ -34,7 +34,7 @@ describe("a page's switch on the beta (#13217)", () => {
     expect(row.reason).toMatch(/connecting a rig to the pool/);
     for (const path of MINING)
       expect(
-        features.filter((feature) => feature.paths.some((p) => p === path || p === '/mining/*')).map((f) => f.id),
+        features.filter((feature) => feature.paths.some((p) => p === path)).map((f) => f.id),
         path,
       ).toEqual(['mining']);
     expect(Object.values(APP_LINKS).join(' ')).not.toMatch(/mining/i);

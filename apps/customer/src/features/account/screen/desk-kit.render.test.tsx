@@ -39,8 +39,9 @@ async function drawn(): Promise<HTMLElement> {
   throw new Error('the room never drew');
 }
 
-describe('account, security, rewards, verification and order-record rooms sit on the desk kit, outside the older wrapper (#13996)', () => {
-  it.each(['/uc/account', '/uc/safe', '/uc/safe/api-keys/new', '/uc/trading-permissions', '/verification', '/view'])(
+describe('account, security, verification and order-record rooms sit on the desk kit, outside the older wrapper (#13996)', () => {
+  // Catches: a security or verification room falling back inside the older wrapper, which types and lint can't see.
+  it.each(['/uc/account', '/uc/safe', '/uc/safe/api-keys/new', '/verification', '/view'])(
     'the settings panel draws %s with no old wrapper around it',
     async (path) => {
       act(() => root.render(<AccountScreen path={path} search="" params={{}} />));
@@ -51,7 +52,7 @@ describe('account, security, rewards, verification and order-record rooms sit on
     },
   );
 
-  it.each(['/uc/promotion', '/uc/promotion/points', '/uc/promotion/perks', '/uc/invitingmining', '/uc/paydividends'])(
+  it.each(['/uc/promotion', '/uc/promotion/points', '/uc/promotion/perks'])(
     'the rewards room %s draws with no old wrapper around it',
     async (path) => {
       act(() => root.render(<LegacyRoom area="person" path={path} />));
@@ -61,11 +62,8 @@ describe('account, security, rewards, verification and order-record rooms sit on
     },
   );
 
-  it.each([
-    ['money', '/approveAddress'],
-    ['more', '/uc/innovation/myorders'],
-  ] as const)('the %s room %s draws with no old wrapper around it', async (area, path) => {
-    act(() => root.render(<LegacyRoom area={area} path={path} />));
+  it('the money room /approveAddress draws with no old wrapper around it', async () => {
+    act(() => root.render(<LegacyRoom area="money" path="/approveAddress" />));
     const room = await drawn();
     expect(room.closest('.desk-room')).not.toBeNull();
     expect(room.closest(OLD_WRAPPER)).toBeNull();

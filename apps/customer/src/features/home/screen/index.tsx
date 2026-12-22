@@ -75,7 +75,6 @@ import { isHidden, orderedPanels, type HomePanelId, type HomeTileId } from './ti
 import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { HeroNumber } from '../../../shared/hero-number';
 import { AppState, Shown, moveText, trendOf } from './app-parts';
-import { Arrival, useArriving } from './Arrival';
 import '@intafaced/ui/app/parts-home.css';
 import './command.css';
 import { HomeDesk, type DeskView } from './HomeDesk';
@@ -503,7 +502,6 @@ function HomeFace({
   const setup = fresh || refused;
   const historyRoom = desktop && !setup;
   const actionMode: ActionMode = refused ? (verifyFirst(portfolio.code) ? 'verify' : 'refused') : fresh ? 'new' : 'normal';
-  const arriving = useArriving(fresh);
   const toggleHidden = () => savePreferences({ hideBalances: !hideBalances });
   const next = {
     work: shows('work') ? work.list : null,
@@ -605,7 +603,7 @@ function HomeFace({
       )}
       {fresh && launch ? (
         <p className="app-balance__change" data-testid="home-new-line">
-          <span className="app-balance__when">{command.t(arriving ? 'Funds on the way' : 'Nothing here yet')}</span>
+          <span className="app-balance__when">{command.t('Nothing here yet')}</span>
         </p>
       ) : null}
     </div>
@@ -621,7 +619,6 @@ function HomeFace({
           </div>
         </BalanceHistory>
       )}
-      {fresh && arriving ? <Arrival item={arriving} /> : null}
       {stepsInHero ? first : null}
       <HomeActions mode={actionMode} onMove={setMove} />
     </HeroBalance>
@@ -696,7 +693,6 @@ function HomeFace({
                 setup
                   ? {
                       refused,
-                      arrival: fresh && arriving ? <Arrival item={arriving} /> : null,
                       steps: started.show ? (
                         <GetStarted steps={started.steps} onHide={started.hide} connect={null} main moving={busiest} />
                       ) : null,

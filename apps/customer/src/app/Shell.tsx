@@ -10,9 +10,9 @@ import { useBannerOffset } from '../shared/banner-offset';
 import type { Door } from './navigation';
 import { findRoom, roomTitle, safeReturnTo } from './navigation';
 import { shellCopy } from './shell-copy';
-import { AccountButton, MerchantBar } from './TopBar';
+import { AccountButton, DeveloperTopBar } from './TopBar';
 import { TopSearch, useHeldSearch } from './TopSearch';
-import { isMerchantArea } from '../features/pay/portal/chrome/model';
+import { isDeveloperRoom } from '../features/pay';
 import { SessionNotice } from './SessionNotice';
 import { currentReturnLocation, navigate } from './location';
 import { DESK_PATH } from './way-in';
@@ -48,7 +48,7 @@ function drawsDeskTiles(path: string): boolean {
   return ['/home', '/more', '/notifications', '/money/activity'].some((room) => pathname === room || pathname.startsWith(room + '/'));
 }
 
-export function useSignOut() {
+function useSignOut() {
   const { logout, retryLogout } = useSession();
   const [logoutNote, setLogoutNote] = useState<'not-confirmed' | null>(null);
   const afterSignOut = (from: string) => (result: { ok: boolean }) => {
@@ -87,7 +87,6 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
   const onPhone = useAppProduct() === 'phone';
   const held = useHeldSearch();
   useBannerOffset();
-  const merchant = isMerchantArea(path);
   const tab = appTab(door, path, product === 'desktop');
   const phoneTitle = usePhoneTitle(path);
   const parent = tab === 'money' ? 'money' : tab === 'account' ? 'account' : 'home';
@@ -176,12 +175,12 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
               <AlertPopups />
             </Suspense>
           ) : null}
-          {merchant ? (
+          {isDeveloperRoom(path) ? (
             <div className="if-app pfo-app">
               <a href="#main" className="skip-link">
                 {t('Skip to content')}
               </a>
-              <MerchantBar path={path} onSignOut={signOut} />
+              <DeveloperTopBar onSignOut={signOut} />
               <main id="main" tabIndex={-1}>
                 {body}
               </main>

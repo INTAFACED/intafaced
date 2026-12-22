@@ -57,8 +57,7 @@ const en = {
 
   back: 'All sandboxes',
   sectionsLabel: 'Sandbox sections',
-  explain:
-    'A sandbox key works only at the sandbox address. Fund adds the owner’s sandbox amount and Reset puts every balance back to zero, as often as the owner’s daily limit allows; no figure here is real money.',
+  explain: 'A sandbox key works only at the sandbox address. No figure here is real money.',
   keysHeading: 'Keys for this sandbox',
   colKey: 'Key',
   colPrefix: 'Starts with',
@@ -67,47 +66,7 @@ const en = {
   stateActive: 'Active',
   stateRevoked: 'Revoked',
   stateExpired: 'Expired',
-  fundsHeading: 'Sandbox funds',
-  fundsLead: 'Sandbox funds for trying calls in this sandbox. It is never real money and never reaches your balances.',
-  balanceLabel: 'Sandbox balance',
-  balanceValue: '{amount} {asset} (sandbox)',
-  balanceUnset: 'not set',
-  balanceLoading: 'Reading the sandbox balance',
-  fundAmountLabel: 'Each Fund adds',
-  resetsLabel: 'Resets used today',
-  resetsOf: '{used} of {cap}',
-  notSet: 'not set',
-  fund: 'Fund sandbox',
-  reset: 'Reset balances',
-  funded: 'Added {amount} {asset} to this sandbox.',
-  resetDone: "This sandbox's balances are back to zero.",
-  pressReplayed: 'This press was already made, so nothing more changed.',
-  'pay.sandbox_funds_unset': 'The owner has not set sandbox test funds. Nothing was added.',
-  'pay.sandbox_reset_cap_unset':
-    'The owner has not set how many resets a day a sandbox may have, so resets are refused. Nothing was changed.',
-  'pay.sandbox_reset_cap_reached': 'This sandbox has used its daily reset limit. Resets start again at midnight UTC. Nothing was changed.',
-  'pay.sandbox_request_conflict': 'This request was already used for another change. Read the page again and retry.',
   noKeys: 'This sandbox has no key yet.',
-  testValuesLink: 'Card test values',
-  testValuesTitle: 'Sandbox test values',
-  testValuesLead:
-    'Send one of these card tokens as the instrument of a sandbox payment to choose how it ends. They work only with a sandbox key at the sandbox address, and no real card is charged.',
-  testValuesHeading: 'Test values',
-  colOutcome: 'Outcome',
-  colToken: 'Card token',
-  colResult: 'What the payment does',
-  valueDecline: 'Decline',
-  valueOutage: 'Acquirer outage',
-  valueFundsHeld: 'Funds held',
-  valueUnlisted: 'Unlisted reason',
-  valueApprove: 'Approve',
-  resultDecline: 'Ends failed: the issuer declined it.',
-  resultOutage: 'Ends failed: the acquirer could not be reached.',
-  resultFundsHeld: 'Is authorized; once captured, its funds stay held until the acquirer releases them.',
-  resultUnlisted:
-    'Ends failed with a reason no catalogue lists, so the payment carries the general code and sentence, never the issuer’s words:',
-  resultApprove: 'Is authorized.',
-  anyOtherToken: 'Any other token',
   newKey: 'Create a sandbox key',
   notFoundTitle: 'No such sandbox',
   notFoundBody: 'This sandbox is not on your account.',
@@ -140,5 +99,5 @@ export type SandboxCopyKey = keyof typeof en;
 type RefusalKey = Extract<SandboxCopyKey, `${'identity' | 'env' | 'auth'}.${string}`>;
 
 export function sandboxRefusalKey(code: string | undefined): RefusalKey | null {
-  return code !== undefined && /^(identity|env|auth|pay)\./.test(code) && code in en ? (code as RefusalKey) : null;
+  return code !== undefined && /^(identity|env|auth)\./.test(code) && code in en ? (code as RefusalKey) : null;
 }

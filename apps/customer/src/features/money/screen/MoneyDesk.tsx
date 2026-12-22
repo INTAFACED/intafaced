@@ -576,7 +576,6 @@ function Ready({
 function DeskLinks({ t }: { t: T }) {
   const links = [
     ...(isHiddenPath('/uc/assets') ? [] : [{ href: '/uc/assets', label: t('Supported assets') }]),
-    ...(isHiddenPath('/uc/withdraw/address') ? [] : [{ href: '/uc/withdraw/address', label: t('Desk addresses') }]),
     ...(isHiddenPath('/bank/limits') ? [] : [{ href: '/bank/limits', label: t('Desk limits') }]),
   ];
   if (links.length === 0) return null;

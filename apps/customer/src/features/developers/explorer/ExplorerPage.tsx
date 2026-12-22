@@ -1,22 +1,16 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { API_VERSION_HEADER, LATEST_API_VERSION } from '@intafaced/contracts/api-versions';
 import { Button, Field } from '@intafaced/ui/lit';
-import { ReadingTemplate, SelectField, TextAreaField } from '@intafaced/ui/lit/templates';
+import { ReadingTemplate, SelectField } from '@intafaced/ui/lit/templates';
 import { useSession } from '../../session';
 import { readSandboxes } from '../sandbox/sandbox-api';
 import { explorerCopy } from './explorer-copy';
-import { codeOfAnswer, curlOf, EXPLORER_HEADER, EXPLORER_ROUTES, isSandboxKey, pathOf, type ExplorerRoute } from './explorer-model';
+import { codeOfAnswer, curlOf, EXPLORER_HEADER, EXPLORER_ROUTES, isSandboxKey, type ExplorerRoute } from './explorer-model';
 
 type Answer =
-  | { kind: 'said'; key: 'needKey' | 'bodyInvalid' | 'sandboxUnread' | 'sandboxUnset' }
+  | { kind: 'said'; key: 'needKey' | 'sandboxUnread' | 'sandboxUnset' }
   | { kind: 'answered'; status: number; code: string | null; message: string | null; text: string }
   | { kind: 'failed' };
-
-async function businessKey(route: ExplorerRoute, body: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body));
-  const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return `explorer:${route.id}:${hex.slice(0, 32)}`;
-}
 
 export function ExplorerPage({ title }: { title: string }) {
   const { t } = explorerCopy.useCopy();
@@ -24,18 +18,14 @@ export function ExplorerPage({ title }: { title: string }) {
   const [routeId, setRouteId] = useState<ExplorerRoute['id']>('balance');
   const route = EXPLORER_ROUTES.find((r) => r.id === routeId) ?? EXPLORER_ROUTES[0]!;
   const [key, setKey] = useState('');
-  const [merchantId, setMerchantId] = useState('');
-  const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const sandbox = isSandboxKey(key);
   const base = sandbox ? '<your sandbox address>' : window.location.origin;
-  const code = useMemo(() => curlOf(route, base, merchantId, route.body ? body : null), [route, base, merchantId, body]);
+  const code = curlOf(route, base);
 
   function choose(id: ExplorerRoute['id']) {
     setRouteId(id);
-    const next = EXPLORER_ROUTES.find((r) => r.id === id);
-    setBody(next?.body ? JSON.stringify(next.body(merchantId), null, 2) : '');
     setAnswer(null);
   }
 
@@ -43,14 +33,6 @@ export function ExplorerPage({ title }: { title: string }) {
     event.preventDefault();
     if (busy) return;
     if (!key.trim()) return setAnswer({ kind: 'said', key: 'needKey' });
-    let raw: string | undefined;
-    if (route.body) {
-      try {
-        raw = JSON.stringify(JSON.parse(body));
-      } catch {
-        return setAnswer({ kind: 'said', key: 'bodyInvalid' });
-      }
-    }
     setBusy(true);
     setAnswer(null);
     try {
@@ -62,19 +44,9 @@ export function ExplorerPage({ title }: { title: string }) {
         if (!read.data.baseUrl) return setAnswer({ kind: 'said', key: 'sandboxUnset' });
         origin = read.data.baseUrl.replace(/\/$/, '');
       }
-      const headers: Record<string, string> = {
-        authorization: `Bearer ${key.trim()}`,
-        [EXPLORER_HEADER]: '1',
-        [API_VERSION_HEADER]: LATEST_API_VERSION,
-      };
-      if (raw !== undefined) {
-        headers['content-type'] = 'application/json';
-        headers['idempotency-key'] = await businessKey(route, raw);
-      }
-      const res = await fetch(`${origin}${pathOf(route, merchantId)}`, {
+      const res = await fetch(`${origin}${route.path}`, {
         method: route.method,
-        headers,
-        body: raw,
+        headers: { authorization: `Bearer ${key.trim()}`, [EXPLORER_HEADER]: '1', [API_VERSION_HEADER]: LATEST_API_VERSION },
         credentials: 'same-origin',
       });
       const text = await res.text();
@@ -133,35 +105,9 @@ export function ExplorerPage({ title }: { title: string }) {
                 onChange={(next) => choose(next as ExplorerRoute['id'])}
                 options={EXPLORER_ROUTES.map((r) => ({
                   value: r.id,
-                  label: `${t(`route.${r.id}`)} · ${r.method} ${r.path.split('?')[0]}`,
+                  label: `${t(`route.${r.id}`)} · ${r.method} ${r.path}`,
                 }))}
               />
-              {route.merchant && (
-                <Field
-                  label={t('merchantLabel')}
-                  hint={t('merchantHint')}
-                  name="merchantId"
-                  autoComplete="off"
-                  value={merchantId}
-                  onChange={(event) => {
-                    const next = event.currentTarget.value;
-                    setMerchantId(next);
-                    if (route.body) setBody(JSON.stringify(route.body(next), null, 2));
-                  }}
-                />
-              )}
-              {route.body && (
-                <TextAreaField
-                  id="explorer-body"
-                  label={t('bodyLabel')}
-                  hint={t('bodyHint')}
-                  name="body"
-                  rows={10}
-                  spellCheck={false}
-                  value={body}
-                  onChange={setBody}
-                />
-              )}
               <h2>{t('codeTitle')}</h2>
               <pre className="lt-code" data-testid="explorer-code" dir="ltr">
                 <code lang="und">{code}</code>

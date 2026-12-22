@@ -1,7 +1,7 @@
 // World: restart
 import { test, expect } from './journey.mjs';
 import { draftNotice, publishNotice, publishedNotices } from './notices.mjs';
-import { campaignTotals, enquiriesFor, inviteCampaign, publicSettings, setPublicSettings } from './outreach.mjs';
+import { campaignTotals, inviteCampaign, publicSettings, setPublicSettings } from './outreach.mjs';
 import { ORIGIN, restartService, stackUrl, startService, stopService } from './stack.mjs';
 
 /** The public invitation site on the stack (apps/invitation), where the join and partner enquiry forms live. */
@@ -18,44 +18,6 @@ async function visitor(browser) {
   const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
   return context.newPage();
 }
-
-test(`${J} #1 /lab is its own screen: the owner-decision reason and no sample entry`, async ({ browser }) => {
-  const page = await visitor(browser);
-  await page.goto('/lab');
-  const main = page.locator('main');
-  await expect(main.locator('[data-room="lab"]')).toBeVisible();
-  await expect(main.getByRole('heading', { level: 1, name: 'Lab' })).toBeVisible();
-  await expect(main.getByText('No Lab entry is published')).toBeVisible();
-  await expect(main.locator('[data-not-connected="owner.decision"]')).toBeVisible();
-  // Not a copy of the Campaigns room: none of its words, and no listed entry.
-  await expect(main.getByText(/campaign/i)).toHaveCount(0);
-  await expect(main.locator('li')).toHaveCount(0);
-  // The room's own links: in the app's frame, main also holds the site's shared footer (Help, Status, Fees, ...), which is
-  // the same on every public page and not a Lab entry.
-  for (const link of await main.locator('[data-room="lab"]').getByRole('link').all()) {
-    const href = await link.getAttribute('href');
-    expect(['/', '/help'], `link ${href}`).toContain(href);
-  }
-  await page.goto('/lab/detail/not-a-real-entry');
-  await expect(main.getByText('This Lab entry is not published')).toBeVisible();
-  await expect(main.locator('li')).toHaveCount(0);
-  await main.getByRole('link', { name: /Back to the Lab/ }).click();
-  await expect(page).toHaveURL(/\/lab$/);
-  await page.context().close();
-});
-
-test(`${J} #2 /partner with no join address and no support email: no mailto, no contact set, terms not published`, async ({ browser }) => {
-  const page = await visitor(browser);
-  await page.goto('/partner');
-  const main = page.locator('main');
-  await expect(main.getByRole('heading', { level: 1, name: 'Work with Intafaced' })).toBeVisible();
-  await expect(main.getByTestId('support-email-unset')).toHaveText('Support email is not set, so there is no email link on this page.');
-  await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
-  await expect(main.getByRole('link', { name: /partner enquiry form/ })).toHaveCount(0);
-  await expect(main.getByTestId('partner-terms-unset')).toHaveText('Programme terms are not published.');
-  await expect(main.getByText('No partner tiers or prices are published, so none are shown.', { exact: false })).toBeVisible();
-  await page.context().close();
-});
 
 /** A form control by its visible label (the invitation site labels each input, select and textarea). */
 const control = (page, label, options) => page.getByLabel(label, options).and(page.locator('input, select, textarea'));
@@ -100,36 +62,6 @@ async function partnerEnquiry(page) {
   await page.getByRole('button', { name: 'Send enquiry', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Thank you. We’ve received your enquiry.' })).toBeVisible();
 }
-
-test(`${J} #3 /partner with the founders' join address set: the form opens and one enquiry is recorded`, async ({ browser }) => {
-  test.setTimeout(240_000);
-  const key = `${J}-3-${Date.now()}`;
-  const email = `${key.toLowerCase()}@example.org`;
-  const before = await publicSettings();
-  const terms = `LOCAL TEST programme terms ${key}`;
-  await setPublicSettings({ joinUrl: JOIN, partnerTerms: terms }, 'LOCAL TEST journey sets the partner join address');
-  try {
-    const page = await visitor(browser);
-    await page.goto('/partner');
-    const main = page.locator('main');
-    await expect(main.getByTestId('partner-terms')).toHaveText(terms);
-    const form = main.getByRole('link', { name: 'Open the partner enquiry form' });
-    await expect(form).toHaveAttribute('href', `${JOIN}/partner`);
-    await form.click();
-    await expect(page).toHaveURL(`${JOIN}/partner`);
-    await contact(page, email);
-    await partnerEnquiry(page);
-    // Exactly one enquiry for this visitor: one partner opportunity carrying one completed submission.
-    await expect.poll(() => enquiriesFor(email)).toEqual({ opportunities: 1, submissions: 1 });
-    await page.context().close();
-  } finally {
-    // Step 2 needs the page with nothing set: put back what was stored.
-    await setPublicSettings(
-      { joinUrl: before.joinUrl, partnerTerms: before.partnerTerms },
-      'LOCAL TEST journey restores the partner settings',
-    );
-  }
-});
 
 test(`${J} #4 joining from an invite link captures one enquiry for that invite, and a failed store refuses`, async ({ browser }) => {
   test.setTimeout(240_000);

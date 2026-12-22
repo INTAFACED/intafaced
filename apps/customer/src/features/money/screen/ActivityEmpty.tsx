@@ -1,47 +1,15 @@
 import { useState, type ReactNode } from 'react';
-import {
-  ArrivalCard,
-  Col,
-  Door,
-  EmptyPreview,
-  Figures,
-  Icon,
-  Key,
-  Note,
-  Pane,
-  PLine,
-  Panel,
-  PanelKeys,
-  Row,
-  Rows,
-  Tag,
-  Workspace,
-  Press,
-} from '@intafaced/ui/app';
+import { ArrivalCard, Col, EmptyPreview, Icon, Key, Note, Pane, Panel, Press, Row, Rows, Workspace } from '@intafaced/ui/app';
 import { activityDeskCopy } from './activity-desk-copy';
-import { BANK_DEPOSITS_PENDING, type BankDepositPending } from '@intafaced/contracts/bank-deposit-procedures';
-import { authoredRefusal } from '../../../shared/api';
-import { useResource } from '../../../shared/resource';
-import { useSession } from '../../session';
 import { WalletBar } from '../../trade';
 import { MoveMoneySheet } from '../move/MoveMoneySheet';
 import { placeWord } from './ActivityEntry';
-import { amountIn, moneyText, type Entry, type Place } from './activity-entries';
+import { moneyText, type Entry, type Place } from './activity-entries';
 import { activityPageCopy } from './activity-page-copy';
 import { viewHref } from './activity-view';
 import { isHiddenPath } from './deps';
 
 const DESK = '/trade/positions';
-type Arriving = BankDepositPending['items'][number];
-
-export function useArriving(on: boolean): Arriving | null {
-  const { api, userId } = useSession();
-  const { resource } = useResource(
-    async (signal) => (on ? api.call(BANK_DEPOSITS_PENDING, undefined, { signal }) : authoredRefusal('aborted', { key: 'beforeDispatch' })),
-    `activity-arriving:${userId}:${on ? 'on' : 'off'}`,
-  );
-  return on && resource.status === 'ready' ? (resource.data.items[0] ?? null) : null;
-}
 
 export function OnItsWay({ entry, hidden }: { entry: Entry; hidden: boolean }) {
   const { t } = activityPageCopy.useCopy();
@@ -103,19 +71,7 @@ export function ConnectNote() {
   );
 }
 
-export function ActivityEmpty({
-  bySource,
-  connect,
-  unit,
-  arriving,
-  hidden,
-}: {
-  bySource: boolean;
-  connect: boolean;
-  unit: string;
-  arriving: Arriving | null;
-  hidden: boolean;
-}) {
+export function ActivityEmpty({ bySource, connect, unit }: { bySource: boolean; connect: boolean; unit: string }) {
   const { t } = activityPageCopy.useCopy();
   const [moving, setMoving] = useState(false);
   const deposit = () => setMoving(true);
@@ -131,20 +87,7 @@ export function ActivityEmpty({
   return (
     <>
       <Col span={8} stack="col">
-        {arriving ? (
-          <div className="app-actarrival" data-testid="money-arriving" aria-live="polite">
-            <ArrivalCard
-              label={t('On its way', { what: t('Deposit') })}
-              title={<Big amount={hidden ? '••••' : moneyText(arriving.amount)} asset={arriving.assetId} />}
-              sub={t('Arriving words', { network: arriving.networkId })}
-              stages={[
-                { label: t('Sent'), state: 'done' },
-                { label: t('Confirming'), state: 'now' },
-                { label: t('In your account'), state: 'next' },
-              ]}
-            />
-          </div>
-        ) : connect ? null : (
+        {connect ? null : (
           <Panel label={t('No activity yet')}>
             <div data-testid="money-state" data-slot="state-block" data-kind="empty">
               <Note
@@ -227,7 +170,6 @@ export function ActivityEmpty({
           </Rows>
         </Panel>
       </Col>
-      {arriving ? <FirstEntry arriving={arriving} hidden={hidden} /> : null}
       {moving ? <MoveMoneySheet start="deposit" onClose={() => setMoving(false)} /> : null}
     </>
   );
@@ -240,51 +182,16 @@ const DoorWord = ({ children }: { children: string }) => (
   </span>
 );
 
-function FirstEntry({ arriving, hidden }: { arriving: Arriving; hidden: boolean }) {
-  const { t } = activityPageCopy.useCopy();
-  const seen =
-    arriving.confirmationsRequired === null
-      ? String(arriving.confirmations)
-      : t('Confirming {count} of {required}', { count: String(arriving.confirmations), required: String(arriving.confirmationsRequired) });
-  return (
-    <Col on="desktop">
-      <Panel surface="ledger" title={t('First entry')} action={<Tag>{t('Confirming')}</Tag>}>
-        <div className="app-actfirst">
-          <Figures
-            label={t('First entry')}
-            items={[
-              { label: t('What'), value: t('Deposit') },
-              { label: t('Network'), value: arriving.networkId },
-              { label: t('Amount'), value: hidden ? '••••' : amountIn(arriving.amount, arriving.assetId) },
-              { label: t('Confirmations'), value: seen },
-            ]}
-          />
-        </div>
-        <PLine top ruled>
-          {t('First entry words')}
-        </PLine>
-        <PanelKeys>
-          <Door href="/money/wallet">{t('Open your wallet')}</Door>
-        </PanelKeys>
-      </Panel>
-    </Col>
-  );
-}
-
 export function DeskEmpty({
   bySource,
   connect,
   unit,
-  arriving,
-  hidden,
   notice,
   summary,
 }: {
   bySource: boolean;
   connect: boolean;
   unit: string;
-  arriving: Arriving | null;
-  hidden: boolean;
   notice: ReactNode;
   summary: ReactNode;
 }) {
@@ -375,20 +282,6 @@ export function DeskEmpty({
       <Workspace label={t('Activity')} side={side} sideLabel={t('Next')} testId="if-money">
         {summary}
         {notice}
-        {arriving ? (
-          <div className="act-arrival" data-testid="money-arriving" aria-live="polite">
-            <ArrivalCard
-              label={t('On its way', { what: t('Deposit') })}
-              title={<Big amount={hidden ? '••••' : moneyText(arriving.amount)} asset={arriving.assetId} />}
-              sub={t('Arriving words', { network: arriving.networkId })}
-              stages={[
-                { label: t('Sent'), state: 'done' },
-                { label: t('Confirming'), state: 'now' },
-                { label: t('In your account'), state: 'next' },
-              ]}
-            />
-          </div>
-        ) : null}
         {connect ? (
           <Pane label={t('Connect to list')}>
             <ConnectNote />
@@ -413,7 +306,7 @@ export function DeskEmpty({
                 </tr>
               </thead>
               <tbody>
-                {arriving || connect ? null : (
+                {connect ? null : (
                   <tr className="act-firstrow">
                     <td colSpan={7}>
                       <div data-testid="money-state" data-slot="state-block" data-kind="empty" className="act-empty">

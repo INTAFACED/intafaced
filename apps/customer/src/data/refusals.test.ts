@@ -173,17 +173,6 @@ describe('classifyRefusal', () => {
   });
 });
 
-describe('wallet withdrawal refusals', () => {
-  it('uses plain words for a missing travel-rule field and a paused withdrawal', () => {
-    expect(refusalCopy('pay.wallet_travel_rule')).toMatchObject({
-      title: 'Withdrawal was unsuccessful',
-      body: 'Add the missing recipient details and submit the withdrawal again. Nothing was sent.',
-    });
-    expect(classifyRefusal('pay.wallet_withdraw_unavailable')).toBe('walletPaused');
-    expect(classifyRefusal('pay.wallet_forbidden')).toBe('noPermission');
-  });
-});
-
 describe('a money move whose answer was lost (#16089)', () => {
   // Catches: "Nothing was changed. Try again" for a move that may have gone through, so a customer sends twice; the kind is a valid string either way, so types and lint pass.
   it('never says nothing changed or to try again, and says where to look', () => {
@@ -192,8 +181,6 @@ describe('a money move whose answer was lost (#16089)', () => {
       'bank.ledger_outcome_unknown',
       'bank.global_outcome_unknown',
       'bank.bills_outcome_unknown',
-      'pay.rail_outcome_unknown',
-      'pay.ledger_outcome_unknown',
       'trade.market_outcome_unknown',
       'never.seen_outcome_unknown',
       'bank.partner_reply_lost',

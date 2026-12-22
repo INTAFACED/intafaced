@@ -167,7 +167,7 @@ export function useFills(fast: boolean, enabled = true): Loadable<Trade[]> {
   );
 }
 
-export type MyFees = Record<string, { maker: string; taker: string }>;
+type MyFees = Record<string, { maker: string; taker: string }>;
 
 export function useMyFees(): Loadable<MyFees> {
   const env = useDataEnv();
@@ -200,7 +200,7 @@ export function useFeeToken(): Loadable<FeeToken> {
   return useSource(
     useMemo(
       () =>
-        env.poller.source<FeeToken>(`desk-fee-token:${env.userId ?? 'signed-out'}`, feeTokenFetcher(env.api, Boolean(env.userId)), {
+        env.poller.source<FeeToken>(`desk-fee-token:${env.userId ?? 'signed-out'}`, feeTokenFetcher(env.api), {
           intervalMs: DESK_INTERVALS.fees,
         }),
       [env],

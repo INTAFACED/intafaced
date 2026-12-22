@@ -62,25 +62,18 @@ const PILLS = [
   { id: 'Buy', href: () => buyHref(null, null, false) },
   { id: 'Sell', href: () => buyHref(null, null, true) },
   { id: 'Convert', href: () => (isHiddenPath('/trade/convert') ? null : '/trade/convert') },
-  { id: 'Send', href: () => (isHiddenPath('/pay/send') ? null : '/pay/send') },
-  { id: 'Receive', href: () => (isHiddenPath('/pay/receive') ? null : '/pay/receive') },
 ] as const;
-type PillId = (typeof PILLS)[number]['id'];
-type PillMode = 'normal' | 'empty' | 'refused';
-const PILLS_FOR: Record<PillMode, readonly PillId[] | null> = { normal: null, empty: ['Receive'], refused: ['Receive'] };
 
-function livePills(mode: PillMode) {
-  const wanted = PILLS_FOR[mode];
-  const ordered = wanted ? wanted.map((id) => PILLS.find((pill) => pill.id === id)!) : PILLS;
-  return ordered.flatMap((pill) => {
+function livePills() {
+  return PILLS.flatMap((pill) => {
     const href = pill.href();
     return href ? [{ id: pill.id, href }] : [];
   });
 }
 
-function ActionPills({ mode, loading }: { mode: PillMode; loading: boolean }) {
+function ActionPills({ holdings, loading }: { holdings: boolean; loading: boolean }) {
   const { t } = moneyCopy.useCopy();
-  const pills = livePills(mode);
+  const pills = holdings ? livePills() : [];
   return (
     <nav data-testid="money-actions" inert={loading} aria-label={t('Actions')}>
       <ActionBar
@@ -90,7 +83,7 @@ function ActionPills({ mode, loading }: { mode: PillMode; loading: boolean }) {
           disabled: loading,
           href,
           label: t(id),
-          icon: ({ Buy: 'deposit', Sell: 'withdraw', Convert: 'swap', Send: 'send', Receive: 'money' } as const)[id],
+          icon: ({ Buy: 'deposit', Sell: 'withdraw', Convert: 'swap' } as const)[id],
           onPress: () => navigate(href),
         }))}
       />
@@ -189,13 +182,11 @@ function RowActions({ row, markets, copy }: { row: MoneyRow; markets: Loadable<M
   const symbol = markets.status === 'ready' ? primarySymbolFor(row.asset, markets.data) : null;
   const buy = symbol ? buyHref(row.asset, symbol, false) : null;
   const sell = symbol ? buyHref(row.asset, symbol, true) : null;
-  const send = isHiddenPath('/pay/send') ? null : `/pay/send?asset=${encodeURIComponent(row.asset)}`;
   const convert = row.class === 'cash' && !isHiddenPath('/trade/convert') ? `/trade/convert?from=${encodeURIComponent(row.asset)}` : null;
   const items = [
     { id: 'Convert', href: convert, label: t('Convert {asset}', { asset: row.asset }) },
     { id: 'Buy', href: buy, label: t('Buy {asset}', { asset: row.asset }) },
     { id: 'Sell', href: sell, label: t('Sell {asset}', { asset: row.asset }) },
-    { id: 'Send', href: send, label: t('Send {asset}', { asset: row.asset }) },
   ] as const;
   return (
     <div data-testid="money-row__actions" className="lt-actions">
@@ -522,7 +513,6 @@ export default function Portfolio() {
   );
   const note = !scoped ? heldNote(spaces, allAdd([...helds.values()]), t) : null;
   const noteFirst = cashRows.length > 0 ? 'cash' : 'crypto';
-  const mode: PillMode = portfolio.status === 'refused' ? 'refused' : portfolio.status === 'empty' ? 'empty' : 'normal';
   const buyTarget = buyHref(null, null, false);
 
   const loading = portfolio.status === 'loading';
@@ -708,7 +698,7 @@ export default function Portfolio() {
           <div className="app-statement">
             <HeroBalance label={copyText('rooms.balance')} masked={hideBalances}>
               {hero}
-              <ActionPills mode={mode} loading={loading} />
+              <ActionPills holdings={portfolio.status !== 'refused' && portfolio.status !== 'empty'} loading={loading} />
             </HeroBalance>
             {loading ? (
               <Skel rows={5} label={t('Money')} />

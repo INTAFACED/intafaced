@@ -342,14 +342,12 @@ test(`${J} #7 stops a live strategy with and without the trade scope: refused wi
   // The J-algo-dev-07 reconciliation: the run shows the venue's own record of the sub-account, to the last decimal.
   await venueMatches(t, runId, session);
 
-  // The screen reads the same stopped run.
+  // The reference the developer follows names this stop.
   const page = await holderAgain(browser, s.who);
-  await page.goto(`/quant/live/${runId}`);
-  const room = page.getByTestId('live-run');
-  await expect(room.getByTestId('live-run-state')).toHaveAttribute('data-state', 'stopped');
-  await expect(room.getByTestId('live-run-reason')).toHaveAttribute('data-reason', 'user_stop');
-  await expect(room.getByTestId('live-run-no-open-order')).toBeVisible();
-  await expect(room.getByTestId('live-run-position')).toHaveAttribute('data-size', BLOCK);
+  await page.goto('/developers/quant');
+  await expect(
+    page.getByTestId('developers-quant-endpoint').and(page.locator('[data-path="/api/v1/quant/live-runs/:id/stop"]')),
+  ).toBeVisible();
   await page.context().close();
 });
 

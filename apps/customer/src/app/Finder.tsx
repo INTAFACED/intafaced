@@ -37,14 +37,13 @@ import { detailHref } from '../features/money/screen/activity-detail';
 import { groupActivity } from '../features/money/screen/activity-view';
 import { assetName, homeCopy } from '../features/home/screen/copy';
 import { dayTime } from '../features/home/screen/clock';
-import { copyText } from '../features/pay/screen/share';
+import { copyText } from '../shared/copy-text';
 import { savePreferences, usePreferences } from '../shared/preferences';
 import { defineCopy } from '../shared/i18n';
 import { isHiddenPath } from './feature-registry';
 import { navigate } from './location';
 import { coinHref, findRoom, roomTitle, roomDescription, roomPath, searchRooms } from './navigation';
 import { useHelpResultCap, useHelpSearch, type HelpState } from './search-help';
-import { paymentHref, usePaymentSearch, type PaymentState } from './search-payment';
 import { searchCopy } from './search-copy';
 import { useTimeout, useWhenSet } from '../shared/outside';
 import { useCommittedRef } from '../shared/committed-ref';
@@ -337,7 +336,7 @@ export default function Finder({
 function SearchData({
   helpCap,
   ...props
-}: Omit<PanelProps, 'help' | 'payment' | 'activity' | 'source' | 'perps' | 'tickers' | 'facts' | 'fromVenue'> & {
+}: Omit<PanelProps, 'help' | 'activity' | 'source' | 'perps' | 'tickers' | 'facts' | 'fromVenue'> & {
   helpCap: number | null | undefined;
 }) {
   const catalogue = useMarketCatalogue();
@@ -355,13 +354,11 @@ function SearchData({
   }, [venue]);
   const ownerCap = useHelpResultCap(true);
   const help = useHelpSearch(props.query, true, helpCap === undefined ? ownerCap : helpCap);
-  const { session, mode, profiles } = useSession();
-  const payment = usePaymentSearch(props.query, session && mode === 'Business' ? profiles.active : null);
+  const { session } = useSession();
   return session ? (
     <SignedInData
       {...props}
       help={help}
-      payment={payment}
       source={markets}
       perps={perps}
       tickers={catalogue.tickers}
@@ -372,7 +369,6 @@ function SearchData({
     <SearchPanel
       {...props}
       help={help}
-      payment={payment}
       activity={null}
       source={markets}
       perps={perps}
@@ -394,7 +390,6 @@ interface PanelProps {
   query: string;
   pages: Row[];
   help: HelpState;
-  payment: PaymentState;
   activity: Loadable<{ items: ActivityItem[] }> | null;
   active: number;
   setActive: (index: number) => void;
@@ -422,7 +417,6 @@ function SearchPanel({
   query,
   pages,
   help,
-  payment,
   activity,
   active,
   setActive,
@@ -565,19 +559,6 @@ function SearchPanel({
   const widgetRow = useRef<HTMLDivElement>(null);
   const widgetLinks = () => Array.from(widgetRow.current?.querySelectorAll<HTMLAnchorElement>('a') ?? []);
 
-  const paymentList = ((): Row[] =>
-    payment.status === 'ready'
-      ? [
-          {
-            key: `payment:${payment.payment.id}`,
-            group: 'Your activity',
-            label: payment.payment.id,
-            hint: hideBalances ? '••••' : `${payment.payment.amount} ${payment.payment.assetId}`,
-            href: paymentHref(payment.payment.id),
-            icon: 'pay',
-          },
-        ]
-      : [])();
   const activityList = ((): Row[] => {
     if (!activity || activity.status !== 'ready' || !words.length || isSlash) return [];
     return groupActivity(activity.data.items)
@@ -644,7 +625,7 @@ function SearchPanel({
   const rows = ((): Row[] => {
     if (!words.length) return [];
     if (isSlash) return slashRows;
-    if (source.status !== 'ready') return [...pages, ...helpList, ...paymentList, ...activityList];
+    if (source.status !== 'ready') return [...pages, ...helpList, ...activityList];
     const listed = source.data.filter((market) => market.orderable);
     const futuresHidden = isHiddenPath(DESK_PATH);
     const matchRank = (market: MarketRow) =>
@@ -707,7 +688,7 @@ function SearchPanel({
             : []),
         ]
       : [];
-    return [...marketRows, ...forCoin, ...pages, ...helpList, ...paymentList, ...activityList];
+    return [...marketRows, ...forCoin, ...pages, ...helpList, ...activityList];
   })();
 
   const counts = (() => {
@@ -742,11 +723,10 @@ function SearchPanel({
         });
 
   const found = rows.some((row) => row.key !== 'help:all');
-  const settled = !loading && help.status !== 'loading' && payment.status !== 'loading' && words.length > 0;
+  const settled = !loading && help.status !== 'loading' && words.length > 0;
   const answered =
     (source.status === 'ready' || source.status === 'empty') &&
-    (help.status === 'ready' || help.status === 'unset' || help.status === 'idle') &&
-    payment.status !== 'failed';
+    (help.status === 'ready' || help.status === 'unset' || help.status === 'idle');
   const missed = !isSlash && !found && settled && answered;
   const missKey = words.join(' ');
   function countMiss() {
@@ -1183,22 +1163,12 @@ function SearchPanel({
             </div>
           )}
           {results}
-          {!found && settled && payment.status !== 'failed' && (
+          {!found && settled && (
             <div className="finder-none" role="status">
               <span className="finder-none__name">{t('No match.')}</span>
               <span className="finder-none__sub">{t('No results for "{query}"', { query })}</span>
               <span className="finder-none__sub">{t('Try a market like BTC, or a screen like Fees.')}</span>
             </div>
-          )}
-          {payment.status === 'loading' && (
-            <p className="tb-empty finder-note" role="status">
-              {t('Looking up the payment')}
-            </p>
-          )}
-          {payment.status === 'failed' && (
-            <p className="tb-empty finder-note" role="status">
-              {t('The payment lookup did not load.')}
-            </p>
           )}
         </div>
         {words.length > 0 && selectedMarket && (

@@ -54,9 +54,11 @@ const code = (text: string) => `\`${text}\``;
 const sectionTarget = (section: Section) =>
   section.page
     ? `/developers/${section.id}`
-    : section.published
-      ? section.published.href
-      : portal('waitsFor', { blocker: blockerLabel(section.id) });
+    : 'notInBeta' in section
+      ? portal('notInBeta')
+      : section.published
+        ? section.published.href
+        : portal('waitsFor', { blocker: blockerLabel(section.id) });
 
 const LIVE_PAGES = ['status', 'changelog'] as const;
 

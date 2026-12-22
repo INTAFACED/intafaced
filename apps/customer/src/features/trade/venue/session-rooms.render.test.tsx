@@ -34,7 +34,6 @@ import { VenueOrdersPanel } from '../orders/VenueOrders';
 import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
 import { VenueHeader } from './VenueKit';
 import { venueStatusSchema, type VenueUp } from '../venue-api';
-import { VenueRisk } from '../risk/VenueRisk';
 import { loadOrdersPanel } from '../../money';
 
 const LOADING = { status: 'loading' as const };
@@ -232,14 +231,6 @@ const rooms = [
     act: () => press('Cancel'),
   },
   { room: "Activity's Orders tab", node: () => <OrdersPanel />, act: () => press('Cancel') },
-  {
-    room: 'the Risk room (Cancel all orders)',
-    node: () => <VenueRisk mode={{ mode: 'on', status: STATUS as never, reload: () => undefined }} />,
-    act: async () => {
-      await press('Cancel all orders');
-      await press('Cancel all orders', 'last');
-    },
-  },
 ] as const;
 
 it("the session line says when it ends in the trader's own time, not as a UTC code (#13366)", async () => {

@@ -1,14 +1,11 @@
-import { feeDiscountLadderSchema, tokenAccessSchema } from '@intafaced/contracts/token-fee-discount';
-import { TOKEN_ACCESS_OF, TOKEN_FEE_DISCOUNT_GET } from '@intafaced/contracts/token-procedures';
 import { feeTokenTermsSchema, publishedFeeTokenSchema } from '@intafaced/contracts/trade-desk-reads';
 import type { z } from 'zod';
-import { isHiddenPath } from '../../../../app/feature-registry';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import type { Fetcher } from '../../../../data/poll';
 import type { Loadable } from '../../../../data/types';
 import type { OrderType } from './order-math';
 
-export type FeeTokenTerms = z.infer<typeof feeTokenTermsSchema>;
+type FeeTokenTerms = z.infer<typeof feeTokenTermsSchema>;
 export interface FeeToken {
   readonly terms: FeeTokenTerms | null;
   readonly access: { readonly staked: string; readonly discountBps: number } | null;
@@ -19,25 +16,13 @@ export interface FeeToken {
 const FEE_SCHEDULE_BLANK = 'trade.fee_schedule_blank';
 
 export const feeTokenFetcher =
-  (api: ApiClient, signedIn: boolean): Fetcher<FeeToken> =>
+  (api: ApiClient): Fetcher<FeeToken> =>
   async (signal): Promise<ApiResult<FeeToken>> => {
     const published = await api.rest('/fees/published', publishedFeeTokenSchema, { signal });
     if (!published.ok && published.code !== FEE_SCHEDULE_BLANK) return published;
-    const terms = published.ok ? (published.data.feeToken ?? null) : null;
-    if (!terms || !signedIn || isHiddenPath('/token'))
-      return { ok: true, data: { terms, access: null, accessRefused: null, ladder: null } };
-    const [access, ladder] = await Promise.all([
-      api.call(TOKEN_ACCESS_OF, undefined, { signal, accept: (access) => tokenAccessSchema.safeParse(access).success }),
-      api.call(TOKEN_FEE_DISCOUNT_GET, undefined, { signal, accept: (row) => feeDiscountLadderSchema.safeParse(row).success }),
-    ]);
     return {
       ok: true,
-      data: {
-        terms,
-        access: access.ok ? { staked: access.data.staked, discountBps: access.data.feeDiscountBps } : null,
-        accessRefused: access.ok ? null : (access.code ?? 'unavailable'),
-        ladder: ladder.ok ? (feeDiscountLadderSchema.parse(ladder.data).schedule?.tiers ?? null) : null,
-      },
+      data: { terms: published.ok ? (published.data.feeToken ?? null) : null, access: null, accessRefused: null, ladder: null },
     };
   };
 

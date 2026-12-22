@@ -5,7 +5,6 @@ import { RoomLoading } from './RoomLoading';
 import { deskPairLabel, findRoom, opensInPlace, resolveAlias, roomTitle, type Room } from './navigation';
 import { useLocation, navigate, noteNotOffered, useNotOffered } from './location';
 import { Shell } from './Shell';
-import { preloadMerchantChrome } from './TopBar';
 import { useSession } from '../features/session/session';
 import { ApplyView } from '../features/account/ApplyView';
 import { AccountViewSync } from '../features/account/ViewSync';
@@ -21,25 +20,20 @@ import { matchPath } from './path-match';
 import { preloadScreen, screens } from './screens';
 import { shellCopy } from './shell-copy';
 import { waitsForCopy, type WaitsFor } from './waits-for-copy';
-import { isMerchantArea } from '../features/pay/portal/chrome/model';
+import { isDeveloperRoom, loadDeveloperBar } from '../features/pay';
 import { SessionNotice } from './SessionNotice';
-import { inExchangeFrame, rememberShellRoute } from '../features/protocol/shell-state';
 import { teamConsoleHref } from './team-console-href';
 import { SessionRetryPanel, SignInPanel } from './SignInPanel';
 import { askForBank } from './ask-for-bank';
 import { DESK_PATH, openWayIn, useWayIn, useWayInVisits } from './way-in';
 import { publicAuthContext } from '../features/public/auth-context';
-import { matchMoreRoute } from '../features/more/more-room-routes';
 import { useProduct } from '../shared/product';
 
 const loadPublic = () => import('../features/public/PublicRoutes').then((m) => ({ default: m.PublicRoutes }));
 const loadProtocol = () => import('../features/protocol/ProtocolRoutes').then((m) => ({ default: m.ProtocolRoutes }));
-const loadWeb3Shell = () => import('./Web3Shell').then((m) => ({ default: m.Web3Shell }));
 const PublicRoutes = lazyRoom(loadPublic);
-const SharedResultRoute = lazyRoom(() => import('../features/quant/SharedResultRoute'));
 const WayInSheet = lazyRoom(() => import('../features/public/way-in/WayInSheet'));
 const ProtocolRoutes = lazyRoom(loadProtocol);
-const Web3Shell = lazyRoom(loadWeb3Shell);
 const TeamDesk = lazyRoom(() => import('./TeamDesk').then((m) => ({ default: m.TeamDesk })));
 const BetaAccessSync = lazy(() => import('./BetaAccess').then((m) => ({ default: m.BetaAccessSync })));
 const DevFeatures = lazyRoom(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
@@ -127,13 +121,7 @@ function NotOfferedNote({ path }: { path: string }) {
   );
 }
 
-const isAcademyPath = (path: string) => path === '/academy' || path.startsWith('/academy/');
-const isQuantPreviewPath = (path: string) => path === '/quant/editor' || path === '/quant/tester' || path === '/quant/optimise';
-const isLaunchCataloguePath = (path: string) => {
-  if (path === '/launch') return true;
-  const hit = matchMoreRoute(path);
-  return hit?.route.room === 'launch' && hit.route.kind === 'detail' && hit.id !== undefined;
-};
+const isAcademyPath = (path: string) => path.startsWith('/academy/');
 
 function legacyArea(room: Room): LegacyArea | undefined {
   return room.area === 'money' || room.area === 'trade' || room.area === 'pay' || room.area === 'more' || room.area === 'person'
@@ -149,7 +137,6 @@ export function App() {
   const path = current.split('?')[0] ?? '/';
   const search = current.slice(path.length);
   const room = findRoom(path);
-  const web3Frame = room?.area === 'web3' && !inExchangeFrame(path);
   const { api, session, restoring, restoreFailed, retryRestore } = useSession();
   const wayInDesk = useProduct() === 'desktop' && room?.area === 'public' && DESKTOP_WAY_IN.test(path);
   const betaEnabled = betaRooms() !== undefined;
@@ -174,7 +161,7 @@ export function App() {
     openWayIn({ step: 'start', email, invite, returnTo: hasReturn ? destination : undefined });
   });
   const openingHome = path === '/' && Boolean(session);
-  const frameKey = web3Frame ? 'web3' : path === '/' ? '/home' : path;
+  const frameKey = path === '/' ? '/home' : path;
   const notOffered = room?.alias || arrival ? undefined : betaAddressRedirect(path);
   const signedInArrival = path === '/register' ? publicAuthContext(path, search).destination : '/home';
   const destination = session ? signedInArrival : DESK_PATH;
@@ -185,7 +172,6 @@ export function App() {
     navigate(to.includes('#') ? to : to + location.hash, true);
     if (to === notOffered) noteNotOffered(path, to);
   });
-  useWhenSet(room && !redirectTo && !['public', 'team'].includes(room.area) ? path : null, rememberShellRoute);
   const pair = deskPairLabel(path);
   const coin = /^\/coin\/([A-Za-z0-9]+)\/?$/.exec(path)?.[1];
   const page = devFeatures
@@ -221,29 +207,23 @@ export function App() {
     if (session && url.pathname === '/verification' && /^\/bank(\/|$)/.test(path)) void askForBank(api);
     navigate(url.pathname + url.search + url.hash);
   }
-  const needsSession =
-    room &&
-    ['home', 'money', 'pay', 'more', 'person'].includes(room.area) &&
-    path !== '/pay/checkout' &&
-    !isAcademyPath(path) &&
-    !isLaunchCataloguePath(path) &&
-    !isQuantPreviewPath(path);
-  const guestRequest = (path === '/support/new' || path === '/support/chat') && !session && !restoreFailed;
+  const needsSession = room && ['home', 'money', 'pay', 'more', 'person'].includes(room.area) && !isAcademyPath(path);
+  const guestRequest = path === '/support/new' && !session && !restoreFailed;
   const willRender = !needsSession || Boolean(session) || restoring;
   useWhenSet(room && willRender ? path : null, () => {
     if (!room) return;
     const quiet = (load: () => Promise<unknown>) => void load().catch(() => undefined);
     if (room.screen) preloadScreen(room.screen);
     else if (room.area === 'public') quiet(loadPublic);
-    else if (room.area === 'web3') [loadWeb3Shell, loadProtocol].forEach(quiet);
+    else if (room.area === 'web3') quiet(loadProtocol);
     else if (room.area === 'person') quiet(preloadAccountRoutes);
-    if (isMerchantArea(path)) quiet(preloadMerchantChrome);
+    if (isDeveloperRoom(path)) quiet(loadDeveloperBar);
   });
-  const blocked = room && !isMerchantArea(path) ? blockedFeatureFor(path) : undefined;
-  const ribbon = dev && hidden && !devFeatures && !isMerchantArea(path) ? <DevRibbon feature={hidden} /> : null;
+  const blocked = room ? blockedFeatureFor(path) : undefined;
+  const ribbon = dev && hidden && !devFeatures ? <DevRibbon feature={hidden} /> : null;
   const fallback = <RoomLoading label={t('Opening room')} path={path} />;
   const framedFallback = (
-    <Shell door={web3Frame ? (room?.door ?? 'Money') : room?.door} path={path}>
+    <Shell door={room?.door} path={path}>
       {fallback}
     </Shell>
   );
@@ -310,7 +290,7 @@ export function App() {
       {ribbon}
       <RoomBoundary key={path}>
         <Suspense fallback={fallback}>
-          <PublicRoutes path={path} search={search} SharedResult={SharedResultRoute} framed />
+          <PublicRoutes path={path} search={search} framed />
         </Suspense>
       </RoomBoundary>
     </Shell>
@@ -320,7 +300,7 @@ export function App() {
         {ribbon}
         <SessionNotice />
         <Suspense fallback={framedFallback}>
-          <PublicRoutes path={path} search={search} SharedResult={SharedResultRoute} />
+          <PublicRoutes path={path} search={search} />
         </Suspense>
       </>
     ) : (
@@ -328,7 +308,7 @@ export function App() {
         {ribbon}
         <SessionNotice />
         <Suspense fallback={framedFallback}>
-          <PublicRoutes path={path} search={search} SharedResult={SharedResultRoute} />
+          <PublicRoutes path={path} search={search} />
         </Suspense>
       </div>
     )
@@ -339,17 +319,6 @@ export function App() {
         <TeamDesk href={teamHref} />
       </Suspense>
     </Shell>
-  ) : web3Frame ? (
-    <Suspense fallback={framedFallback}>
-      <Web3Shell path={path}>
-        <RoomBoundary key={path}>
-          {ribbon}
-          <Suspense fallback={fallback}>
-            <ProtocolRoutes path={path} />
-          </Suspense>
-        </RoomBoundary>
-      </Web3Shell>
-    </Suspense>
   ) : (
     <Shell door={room?.door ?? (room?.area === 'web3' ? 'Money' : undefined)} path={path}>
       {ribbon}

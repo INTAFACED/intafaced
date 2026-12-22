@@ -409,7 +409,6 @@ export const publicRooms = areaRooms('public', publicCopy, [
   },
   { path: '/notice', title: 'Notices', description: 'Product announcements', area: 'public' },
   { path: '/notice/:id', title: 'Notice', description: 'Product announcement', area: 'public', hidden: true },
-  { path: '/quant/share/:token', title: 'Shared backtest', description: 'A backtest result shared by link', area: 'public', hidden: true },
   { path: '/announcement', title: 'Notices', description: 'Product announcements', area: 'public', alias: '/notice', inPlace: true },
   {
     path: '/announcement/:id',
@@ -423,7 +422,6 @@ export const publicRooms = areaRooms('public', publicCopy, [
   { path: '/about-us', title: 'About Intafaced', description: 'One account, connected experiences', area: 'public' },
   { path: '/invite', title: 'Invite', description: 'Invite someone to Intafaced', area: 'public' },
   { path: '/app', title: 'Get the app', description: 'Mobile availability', area: 'public', alias: '/help?at=app', inPlace: true },
-  { path: '/partner', title: 'Partners', description: 'Work with Intafaced', area: 'public' },
   { path: '/developers', title: 'Developers', description: 'Connect to INTAFACED from your own code', area: 'public' },
   {
     path: '/developers/hosts',
@@ -511,7 +509,6 @@ export const publicRooms = areaRooms('public', publicCopy, [
     area: 'public',
     hidden: true,
   },
-  { path: '/lab', title: 'Lab', description: 'Entries the owner publishes', area: 'public' },
   { path: '/fees', title: 'Trading fees', description: 'Maker and taker rates by pair group and tier', area: 'public' },
   { path: '/rulebook', title: 'Trading rulebook', description: 'The published trading rules, by version', area: 'public' },
   {
@@ -529,6 +526,4 @@ export const publicRooms = areaRooms('public', publicCopy, [
     inPlace: true,
     returnAfterSignIn: true,
   },
-  { path: '/lab/detail/:id', title: 'Lab entry', description: 'One Lab entry', area: 'public', hidden: true },
-  { path: '/bzb', title: 'Lab', description: 'Entries the owner publishes', area: 'public', alias: '/lab' },
 ]);

@@ -1,0 +1,87 @@
+@layer theme, base, components, utilities;
+@layer components {
+  .pay-room {
+    .pp button:focus-visible {
+      outline: 2px solid var(--lit-focus);
+      outline-offset: 2px;
+    }
+  }
+}
+@layer components {
+  .plo {
+    width: min(var(--if-container-max), calc(100% - 56px));
+    margin: 0 auto;
+    padding: var(--if-space-6) 0 100px;
+    color: var(--lit-text-1);
+    font-family: var(--lit-font-ui);
+  }
+  .plo * {
+    box-sizing: border-box;
+  }
+  .plo :where(h1, h2, h3, p, ul) {
+    margin: 0;
+    padding: 0;
+  }
+  .plo :where(a, button):focus-visible {
+    outline: 2px solid var(--lit-focus);
+    outline-offset: 4px;
+  }
+  .plo-content {
+    min-width: 0;
+  }
+  .plo-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--if-space-4);
+    margin: var(--if-space-8) 0;
+  }
+  .plo-heading h1 {
+    font-size: var(--lit-type-title-size);
+    font-weight: 600;
+    letter-spacing: -0.6px;
+    margin-top: var(--if-space-2);
+  }
+  .plo-heading p {
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-body-size);
+    margin-top: var(--if-space-2);
+  }
+  .plo-tabs {
+    display: flex;
+    gap: var(--if-space-7);
+    border-block-end: 1px solid var(--lit-line-strong);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .plo h2 {
+    font-size: var(--lit-type-notice-size);
+    font-weight: 600;
+    letter-spacing: -0.2px;
+  }
+  .plo-content {
+    padding-top: var(--if-space-7);
+  }
+  .plo-heading {
+    margin-top: 0;
+  }
+  @media (max-width: 760px) {
+    .plo {
+      width: calc(100% - 32px);
+      padding: var(--if-space-3) 0 120px;
+    }
+    .plo-tabs {
+      gap: var(--if-space-6);
+    }
+    .plo-content {
+      padding-top: var(--if-space-6);
+    }
+    .plo-heading {
+      margin: 0 0 var(--if-space-6);
+      flex-wrap: wrap;
+    }
+    .plo-heading h1 {
+      font-size: var(--lit-type-title-size);
+    }
+  }
+}

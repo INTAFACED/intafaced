@@ -4,8 +4,15 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import { test, expect } from './journey.mjs';
 import { EDGE, ORIGIN, ROOT, api, journeyState, json } from './stack.mjs';
-import { PASSKEY_ORIGIN, addAuthenticator, addPasskey, forgetSession, nextCode, virtualAuthenticator } from './identity-factors.mjs';
-import { signInWithCode } from './merchant.mjs';
+import {
+  PASSKEY_ORIGIN,
+  addAuthenticator,
+  addPasskey,
+  forgetSession,
+  nextCode,
+  signInWithCode,
+  virtualAuthenticator,
+} from './identity-factors.mjs';
 import { signUp, verify } from './desk.mjs';
 import { absentIn } from './absent.mjs';
 import { withKey } from './developer.mjs';

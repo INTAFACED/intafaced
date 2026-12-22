@@ -35,11 +35,6 @@ test('Learn lists the published courses, and a course card opens its lesson in t
   const shown = course.syllabus.slice(0, 3);
   await expect(section.locator('[data-learn-card]')).toHaveCount(shown.length);
   for (const item of shown) await expect(section.locator(`[data-learn-card="${item.slug}"]`)).toContainText(item.title);
-  // The whole course is one link away.
-  await expect(section.getByRole('link', { name: /^See the .+ course$/ })).toHaveAttribute(
-    'href',
-    `/academy/learning/course/${first.slug}`,
-  );
   // Signed in with no enrolment, the enrolled-courses section says there is none.
   const mine = page.locator('[data-learn-mine="true"]');
   await expect(mine.getByRole('heading', { level: 3, name: 'Your courses', exact: true })).toBeVisible();

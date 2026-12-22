@@ -1,13 +1,12 @@
-import { useState, type ReactNode } from 'react';
-import type { SandboxBalance, SandboxDetail } from '@intafaced/contracts/developer-sandboxes';
-import { Button } from '@intafaced/ui/lit';
-import { KeyValue, SettingsTemplate, type RoomState } from '@intafaced/ui/lit/templates';
+import type { ReactNode } from 'react';
+import type { SandboxDetail } from '@intafaced/contracts/developer-sandboxes';
+import { SettingsTemplate, type RoomState } from '@intafaced/ui/lit/templates';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { sandboxCopy } from './sandbox-copy';
-import { fundSandbox, readSandbox, readSandboxBalance, resetSandbox } from './sandbox-api';
-import { Failure, Loading } from './kit-parts';
-import { BaseUrl, Refused, type Refusal, type T } from './sandbox-parts';
+import { readSandbox } from './sandbox-api';
+import { Failure } from './kit-parts';
+import { BaseUrl, type T } from './sandbox-parts';
 
 const keyState = (key: SandboxDetail['keys'][number], now = Date.now()) =>
   key.revoked ? 'stateRevoked' : key.expiresAt !== null && Date.parse(key.expiresAt) <= now ? 'stateExpired' : 'stateActive';
@@ -31,25 +30,18 @@ function Grid({ headers, children, label }: { headers: readonly string[]; childr
   );
 }
 
-const SECTIONS = [
-  ['sandbox-funds', 'fundsHeading'],
-  ['sandbox-keys', 'keysHeading'],
-] as const;
-
 function SandboxShell({
   title,
   description,
   state,
   sections,
   roomAction,
-  sectionLinks = false,
 }: {
   title: string;
   description?: string;
   state: RoomState;
   sections?: ReactNode;
   roomAction?: ReactNode;
-  sectionLinks?: boolean;
 }) {
   const { t } = sandboxCopy.useCopy();
   return (
@@ -66,15 +58,6 @@ function SandboxShell({
                 ← {t('back')}
               </a>
             </li>
-            {sectionLinks
-              ? SECTIONS.map(([id, key]) => (
-                  <li key={id}>
-                    <a className="lt-link" href={`#${id}`}>
-                      {t(key)}
-                    </a>
-                  </li>
-                ))
-              : null}
           </ul>
         </nav>
       }
@@ -84,102 +67,10 @@ function SandboxShell({
   );
 }
 
-function Funds({ sandboxId, t }: { sandboxId: string; t: T }) {
-  const { api, userId } = useSession();
-  const { resource, reload } = useResource(
-    (signal) => readSandboxBalance(api, sandboxId, signal),
-    `developer-sandbox-balance:${userId ?? 'out'}:${sandboxId}`,
-  );
-  const [answered, setAnswered] = useState<SandboxBalance | null>(null);
-  const latest = answered?.sandboxId === sandboxId ? answered : null;
-  const [shown, setShown] = useState<SandboxBalance | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<{ kind: 'done'; text: string } | { kind: 'refused'; failure: Refusal } | null>(null);
-  const fresh = latest ?? (resource.status === 'ready' ? resource.data : null);
-  const read = fresh ?? (shown?.sandboxId === sandboxId ? shown : null);
-
-  async function press(action: 'fund' | 'reset') {
-    if (busy || !userId || !read) return;
-    setBusy(true);
-    setSaid(null);
-    const result = action === 'fund' ? await fundSandbox(api, userId, read) : await resetSandbox(api, userId, read);
-    setBusy(false);
-    if (!result.ok) {
-      setSaid({ kind: 'refused', failure: result });
-      setShown(read);
-      setAnswered(null);
-      reload();
-      return;
-    }
-    const { replayed, ...balance } = result.data;
-    setAnswered(balance);
-    let text = t('pressReplayed');
-    if (!replayed) text = action === 'fund' ? t('funded', { amount: balance.fundAmount ?? '', asset: balance.asset }) : t('resetDone');
-    setSaid({ kind: 'done', text });
-  }
-
-  return (
-    <section aria-labelledby="sandbox-funds">
-      <h2 id="sandbox-funds">{t('fundsHeading')}</h2>
-      <p className="lt-hint">{t('fundsLead')}</p>
-      {resource.status === 'failed' && !latest ? <Failure result={resource.failure} retry={reload} /> : null}
-      {read ? (
-        <KeyValue
-          rows={[
-            {
-              label: t('balanceLabel'),
-              value: (
-                <span data-testid="sandbox-balance" data-balance={read.amount} data-money-mode={read.label.toLowerCase()}>
-                  {t('balanceValue', { amount: read.amount, asset: read.asset })}
-                </span>
-              ),
-            },
-            {
-              label: t('fundAmountLabel'),
-              unset: read.fundAmount === null,
-              value: (
-                <span data-testid="sandbox-fund-amount">
-                  {read.fundAmount === null ? <span className="lt-hint">{t('notSet')}</span> : `${read.fundAmount} ${read.asset}`}
-                </span>
-              ),
-            },
-            {
-              label: t('resetsLabel'),
-              unset: read.resetsPerDay === null,
-              value: (
-                <span data-testid="sandbox-resets">
-                  {read.resetsPerDay === null ? (
-                    <span className="lt-hint">{t('notSet')}</span>
-                  ) : (
-                    t('resetsOf', { used: String(read.resetsToday), cap: String(read.resetsPerDay) })
-                  )}
-                </span>
-              ),
-            },
-          ]}
-        />
-      ) : resource.status === 'loading' ? (
-        <Loading label={t('balanceLoading')} />
-      ) : null}
-      <div className="lt-actions">
-        <Button tone="secondary" disabled={busy || !read} onClick={() => void press('fund')}>
-          {t('fund')}
-        </Button>
-        <Button tone="secondary" disabled={busy || !read} onClick={() => void press('reset')}>
-          {t('reset')}
-        </Button>
-      </div>
-      {said?.kind === 'done' ? <p role="status">{said.text}</p> : null}
-      {said?.kind === 'refused' ? <Refused failure={said.failure} t={t} /> : null}
-    </section>
-  );
-}
-
 function SandboxSections({ detail, t }: { detail: SandboxDetail; t: T }) {
   return (
     <div data-testid="developers-sandbox-detail">
       <BaseUrl baseUrl={detail.baseUrl} t={t} />
-      <Funds sandboxId={detail.sandbox.id} t={t} />
       <section aria-labelledby="sandbox-keys">
         <h2 id="sandbox-keys">{t('keysHeading')}</h2>
         {detail.keys.length === 0 ? (
@@ -259,7 +150,6 @@ export function SandboxPage({ id }: { id: string }) {
     <SandboxShell
       title={detail.sandbox.name}
       state={{ kind: 'ready' }}
-      sectionLinks
       roomAction={
         <a className="lt-button lt-button-primary" href={`/developers/sandbox/${detail.sandbox.id}/keys/new`}>
           {t('newKey')}

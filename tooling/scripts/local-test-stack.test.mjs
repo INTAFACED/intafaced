@@ -2733,7 +2733,7 @@ console.log('local-test-stack: customer folder override checks passed');
     if (routePath === '/trade/screener')
       return at('features/trade/screen/perps/DeskScanner.tsx', 'features/trade/screen/perps/PerpsFrame.tsx');
     if (routePath === '/p2p' || routePath === '/uc/order') return at('features/pay/P2P.tsx');
-    if (routePath === '/pay/developer') return at('features/pay/portal/MerchantPortal.tsx');
+    if (routePath === '/pay/developer') return at('features/pay/developer/DeveloperRoom.tsx');
     if (routePath === '/learn') return at('features/more/learn/LearnRoom.tsx');
     if (routePath === '/academy/:slug') return at('features/more/academy-reader/AcademyReaderRoom.tsx');
     if (routePath === '/agents') return at('features/more/agents-room/AgentsRoom.tsx');
@@ -3098,7 +3098,6 @@ console.log('local-test-stack: customer folder override checks passed');
       join(custSrc, 'app', 'TopSearch.tsx'),
       join(custSrc, 'app', 'AccountMenu.tsx'),
       join(custSrc, 'app', 'BetaAccess.ts'),
-      join(custSrc, 'app', 'Web3Shell.tsx'),
       join(custSrc, 'features', 'session', 'session.tsx'),
     ]),
   ];
@@ -3139,7 +3138,7 @@ console.log('local-test-stack: customer folder override checks passed');
   const unguardedMarketFault = checkBetaModulesAgainstProfile(
     betaRoots,
     PROFILES['launch-desk'],
-    new Map([[roomStateFile, `export function useRoomStates() { return api.plain('market', '/health', s); }`]]),
+    new Map([[roomStateFile, `export const ROOM_STATES = { market: () => api.plain('market', '/health', s) };`]]),
   );
   assert.ok(
     unguardedMarketFault.missing.some((x) => x.module === 'market'),

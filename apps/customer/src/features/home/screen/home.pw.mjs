@@ -528,7 +528,7 @@ test('a brand-new account: Get started, honest empty panels, a filled Home', asy
   ]);
   expect(
     await started.locator('a[data-testid="home-started__row"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href'))),
-  ).toEqual(['/uc/account', '/uc/safe', '/uc/recharge', '/trade/buy', '/notifications?view=alerts']);
+  ).toEqual(['/uc/account', '/uc/safe', '/wallet/venue', '/trade/buy', '/notifications?view=alerts']);
   expect(await started.locator('a[data-status="done"]').evaluateAll((nodes) => nodes.map((node) => node.dataset.step))).toEqual([
     'register',
   ]);

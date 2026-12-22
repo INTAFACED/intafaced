@@ -1,36 +1,23 @@
 import {
-  ArrowLeftRight,
   ArrowUpFromLine,
   BadgeCheck,
   BookOpen,
   Bell,
   Bot,
-  Building2,
   CalendarClock,
   ChartNoAxesColumn,
   ChartPie,
   CircleHelp,
   ClipboardList,
-  Coins,
-  Fingerprint,
-  FlaskConical,
-  Gift,
   History,
-  GraduationCap,
   Landmark,
   Layers,
-  Link2,
-  Megaphone,
-  Network,
   OctagonAlert,
   Pickaxe,
   Repeat2,
-  Rocket,
   ShieldCheck,
   ScrollText,
   SlidersHorizontal,
-  Store,
-  Target,
   TrendingUp,
   User,
   Users,
@@ -41,12 +28,11 @@ import { isHiddenPath } from '../../../app/feature-registry';
 import { spotMenuHref, rooms, type Door, type Room } from '../../../app/navigation';
 import { bankPath } from '../../../app/rooms/money';
 import { TRADE_HISTORY_HREF } from '../../../shared/trade-history';
-import { roomStandingBlockers, type Slug as ProtocolSlug } from '../../protocol';
 import type { moreCopy } from './copy';
 
-type Key = Exclude<Parameters<typeof moreCopy.t>[0], 'Blocked by'>;
+type Key = Parameters<typeof moreCopy.t>[0];
 
-export type Section = 'Your trading' | 'Learn and build' | 'Markets and assets' | 'Money and pay' | 'Rewards' | 'Web3' | 'Help' | 'Account';
+export type Section = 'Your trading' | 'Learn and build' | 'Markets and assets' | 'Money and pay' | 'Help' | 'Account';
 
 export interface Tile {
   id: string;
@@ -55,7 +41,6 @@ export interface Tile {
   title: Key;
   line?: Key;
   section: Section;
-  web3?: ProtocolSlug;
 }
 
 export const TILES: readonly Tile[] = [
@@ -101,24 +86,11 @@ export const TILES: readonly Tile[] = [
   { id: 'positions', href: '/trade/positions', icon: Layers, title: 'Positions tile', line: 'Positions line', section: 'Your trading' },
   { id: 'journal', href: '/trade/journal', icon: BookOpen, title: 'Journal tile', line: 'Journal line', section: 'Your trading' },
   { id: 'risk', href: '/trade/risk/rules', icon: OctagonAlert, title: 'Risk tile', line: 'Risk line', section: 'Your trading' },
-  { id: 'academy', href: '/academy', icon: GraduationCap, title: 'Academy tile', line: 'Academy line', section: 'Learn and build' },
   { id: 'agents', href: '/agents', icon: Bot, title: 'Agents tile', line: 'Agents line', section: 'Learn and build' },
-  { id: 'quant', href: '/quant', icon: FlaskConical, title: 'Quant tile', line: 'Quant line', section: 'Learn and build' },
-  { id: 'blueprint', href: '/blueprint', icon: Fingerprint, title: 'Blueprint tile', line: 'Blueprint line', section: 'Learn and build' },
-  { id: 'market', href: '/market', icon: Store, title: 'Market tile', line: 'Market line', section: 'Markets and assets' },
-  { id: 'launch', href: '/launch', icon: Rocket, title: 'Launch tile', line: 'Launch line', section: 'Markets and assets' },
-  { id: 'token', href: '/token', icon: Coins, title: 'Token tile', line: 'Token line', section: 'Markets and assets' },
   { id: 'mining', href: '/mining', icon: Pickaxe, title: 'Mining tile', line: 'Mining line', section: 'Markets and assets' },
   { id: 'bank', href: '/bank', icon: Landmark, title: 'Bank tile', line: 'Bank line', section: 'Money and pay' },
   { id: 'spaces', href: bankPath('spaces'), icon: Wallet, title: 'Spaces tile', line: 'Spaces line', section: 'Money and pay' },
-  { id: 'merchant', href: '/pay/merchant', icon: Building2, title: 'Merchant tile', line: 'Merchant line', section: 'Money and pay' },
   { id: 'p2p', href: '/p2p', icon: Users, title: 'P2P tile', line: 'P2P line', section: 'Money and pay' },
-  { id: 'promotions', href: '/uc/promotion', icon: Gift, title: 'Promotions tile', line: 'Promotions line', section: 'Rewards' },
-  { id: 'campaigns', href: '/campaigns', icon: Megaphone, title: 'Campaigns tile', line: 'Campaigns line', section: 'Rewards' },
-  { id: 'dex', href: '/dex', icon: ArrowLeftRight, title: 'DEX tile', section: 'Web3', web3: 'dex' },
-  { id: 'chain', href: '/chain', icon: Link2, title: 'Chain tile', section: 'Web3', web3: 'chain' },
-  { id: 'protocol', href: '/protocol', icon: Network, title: 'Protocol tile', section: 'Web3', web3: 'protocol' },
-  { id: 'predict', href: '/predict', icon: Target, title: 'Predict tile', line: 'Predict line', section: 'Web3' },
   { id: 'help', href: '/support', icon: CircleHelp, title: 'Help tile', line: 'Help line', section: 'Help' },
   {
     id: 'overview',
@@ -149,16 +121,7 @@ export const TILES: readonly Tile[] = [
   },
 ];
 
-export const SECTIONS: readonly Section[] = [
-  'Your trading',
-  'Learn and build',
-  'Markets and assets',
-  'Money and pay',
-  'Rewards',
-  'Web3',
-  'Help',
-  'Account',
-];
+export const SECTIONS: readonly Section[] = ['Your trading', 'Learn and build', 'Markets and assets', 'Money and pay', 'Help', 'Account'];
 
 export interface Live {
   hidden: (path: string) => boolean;
@@ -177,14 +140,14 @@ export function visibleSections(live: Live = registry, tiles: readonly Tile[] = 
 }
 
 export type ServiceGroupId = Door | 'Account' | 'Web3' | 'Information';
-export interface ServiceGroup {
+interface ServiceGroup {
   id: ServiceGroupId;
   rooms: Room[];
 }
 const GROUP_ORDER: readonly ServiceGroupId[] = ['Home', 'Money', 'Trade', 'Pay', 'More', 'Web3', 'Account', 'Information'];
 function groupOf(room: Room): ServiceGroupId | undefined {
   if (room.alias || room.hidden || room.area === 'team' || /[:*]/.test(room.path)) return undefined;
-  if (room.business && room.path !== '/pay/merchant' && room.path !== '/bank/business') return undefined;
+  if (room.business && room.path !== '/bank/business') return undefined;
   if (room.area === 'public') return 'Information';
   if (room.area === 'web3') return 'Web3';
   if (room.area === 'person') return 'Account';
@@ -201,8 +164,4 @@ export function allServices(live: Live = registry, source: readonly Room[] = roo
     groups.set(id, [...(groups.get(id) ?? []), room]);
   }
   return GROUP_ORDER.flatMap((id) => (groups.has(id) ? [{ id, rooms: groups.get(id)! }] : []));
-}
-
-export function web3TileBlockers(slug: ProtocolSlug): Array<Extract<Key, `Blocker ${string}`>> {
-  return roomStandingBlockers(slug).map((code) => `Blocker ${code}` as Extract<Key, `Blocker ${string}`>);
 }

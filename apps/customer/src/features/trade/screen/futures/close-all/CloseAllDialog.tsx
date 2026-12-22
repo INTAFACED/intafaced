@@ -24,7 +24,7 @@ export function sideWord(t: T, side: Position['side']): string {
   return side === 'long' ? t('Side long') : t('Side short');
 }
 
-export function BusySheet({ title, busy, onClose, children }: { title: string; busy: boolean; onClose: () => void; children: ReactNode }) {
+function BusySheet({ title, busy, onClose, children }: { title: string; busy: boolean; onClose: () => void; children: ReactNode }) {
   const [shown, setShown] = useState(0);
   return (
     <Sheet key={shown} open title={title} onClose={() => (busy ? setShown((n) => n + 1) : onClose())}>

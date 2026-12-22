@@ -213,7 +213,6 @@ export function ToolsPanel() {
     },
     { href: '/agents', icon: 'agent', name: t('Agents') },
     { href: '/fees', icon: 'fees', name: t('Fees'), value: valueOf(t('Fee table')) },
-    { href: '/uc/trading-permissions', icon: 'trade', name: t('Trading permissions') },
   ];
   return (
     <nav data-testid="acct-nav" aria-label={t('Trading tools')}>

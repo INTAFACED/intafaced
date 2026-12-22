@@ -10,9 +10,9 @@ import { ShellIcon } from './icons';
 import { shellCopy } from './shell-copy';
 import { AccountMenuBody } from './AccountMenu';
 import { lazyRoom } from '../shared/lazy-room';
+import { loadDeveloperBar } from '../features/pay';
 
-export const preloadMerchantChrome = () => import('../features/pay/portal/chrome/Chrome').then((m) => ({ default: m.MerchantTopBar }));
-const MerchantTopBar = lazyRoom(preloadMerchantChrome);
+const DeveloperBar = lazyRoom(loadDeveloperBar);
 
 export function usePopup() {
   const [open, setOpen] = useState(false);
@@ -70,10 +70,10 @@ export function AccountButton({ avatar = false, parts = 'tb', onSignOut }: { ava
   );
 }
 
-export function MerchantBar({ path, onSignOut }: { path: string; onSignOut: () => void }) {
+export function DeveloperTopBar({ onSignOut }: { onSignOut: () => void }) {
   return (
     <Suspense fallback={null}>
-      <MerchantTopBar path={path} account={<AccountButton onSignOut={onSignOut} />} />
+      <DeveloperBar account={<AccountButton onSignOut={onSignOut} />} />
     </Suspense>
   );
 }

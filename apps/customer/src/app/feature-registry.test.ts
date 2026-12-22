@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockedFeatureFor, featureById, features, hiddenFeatureFor, isFeatureLive, isHiddenPath, tabHome } from './feature-registry';
+import { featureById, features, hiddenFeatureFor, isFeatureLive, isHiddenPath, tabHome } from './feature-registry';
 import { findRoom, rooms, searchRooms } from './navigation';
 import { matchPath } from './path-match';
 import { APP_LINKS, appMenuLinks, appTab } from './app-links';
@@ -19,46 +19,17 @@ describe('feature registry (UI-SPEC 3.4)', () => {
     for (const feature of features) expect(['live', 'blocked'], feature.id).toContain(feature.status);
     for (const feature of features.filter((row) => row.paths.length > 0)) expect(feature.status === 'hidden', feature.id).toBe(false);
   });
-  // Catches: a quant room added to public.ts without its path in the quant row, so the beta opens it while algo trading is off; the route table and the registry are separate lists and no type ties them.
-  it('keeps a shared backtest link off with the rest of algo trading (issue 15059)', () => {
-    expect(blockedFeatureFor('/quant/share/abc123')?.id).toBe('quant');
-    expect(blockedFeatureFor('/quant/backtest')?.id).toBe('quant');
-  });
-  it('keeps copy trading blocked with its real blocker, and bots live with evidence', () => {
-    const rowFor = (path: string) => features.find((feature) => feature.paths.some((pattern) => matchPath(pattern, path)));
-    const copy = rowFor('/trade/copy');
-    expect(copy?.id).toBe('copy');
-    expect(copy?.status).toBe('blocked');
-    expect(copy?.reason).toMatch(/fee share/);
-    expect(copy?.reason).toMatch(/countries/);
-    const bots = rowFor('/trade/bots');
-    expect(bots?.id).toBe('bots');
-    expect(bots?.status).toBe('live');
-    expect(bots?.checked).toMatch(/TRCOPY/);
-    expect(rowFor('/otc/tradeInfo')?.status).toBe('blocked');
-  });
   it('keeps the old dead ends and the live rooms reachable, never hidden', () => {
     for (const path of [
-      '/uc/recharge',
-      '/uc/withdraw',
-      '/uc/withdraw/address',
       '/portfolio/BTC/repeat-buy',
       '/bank',
       '/bank/earn',
-      '/trade/margin',
-      '/trade/copy',
-      '/otc',
-      '/otc/tradeInfo',
-      '/pay/request',
       '/p2p',
       '/uc/ad/create',
-      '/pay/merchant',
-      '/identbusiness',
+      '/pay/developer',
       '/academy/intro',
-      '/campaigns',
       '/uc/promotion',
       '/notice/42',
-      '/partner',
       '/home',
       '/money',
       '/money/activity',
@@ -66,14 +37,8 @@ describe('feature registry (UI-SPEC 3.4)', () => {
       '/trade/spot/BTC-USDT',
       '/trade/buy',
       '/trade/convert',
-      '/trade/options',
-      '/execution',
-      '/otc',
       '/coin/BTC',
       '/portfolio/BTC',
-      '/pay',
-      '/pay/send',
-      '/pay/receive',
       '/more',
       '/help',
       '/support',
@@ -84,13 +49,11 @@ describe('feature registry (UI-SPEC 3.4)', () => {
       '/view',
       '/login',
       '/',
-      '/pay/checkout',
     ])
       expect(isHiddenPath(path), path).toBe(false);
   });
   it('keeps the old dead ends marked blocked, so /dev/features still names the reason and the unlock', () => {
-    for (const id of ['deposit', 'withdraw', 'repeat-buy', 'margin-futures-options', 'p2p', 'more-rooms'])
-      expect(featureById(id)?.status, id).toBe('blocked');
+    for (const id of ['repeat-buy', 'p2p', 'mining']) expect(featureById(id)?.status, id).toBe('blocked');
     expect(featureById('business-pay')?.status, 'business-pay opens from the signed-in session').toBe('live');
     expect(featureById('bank-overview')?.paths).toContain('/bank');
     expect(findRoom('/bank')?.alias, '/bank is its own page, not an alias of /money').toBeUndefined();
@@ -102,15 +65,13 @@ describe('feature registry (UI-SPEC 3.4)', () => {
     expect(hiddenFeatureFor('/trade', '')).toBeUndefined();
   });
   it('names the landing page of each tab, and none of those homes is hidden', () => {
-    expect(tabHome(featureById('deposit')!)).toBe('/money');
-    expect(tabHome(featureById('margin-futures-options')!)).toBe('/trade');
-    expect(tabHome(featureById('p2p')!)).toBe('/pay');
-    expect(tabHome(featureById('more-rooms')!)).toBe('/more');
+    expect(tabHome(featureById('repeat-buy')!)).toBe('/money');
+    expect(tabHome(featureById('p2p')!)).toBe('/p2p');
+    expect(tabHome(featureById('mining')!)).toBe('/more');
     expect(tabHome(featureById('promotions-dividends')!)).toBe('/more');
     expect(tabHome(featureById('notices')!)).toBe('/');
     expect(tabHome(featureById('official-channels')!)).toBe('/');
     expect(isFeatureLive('official-channels')).toBe(true);
-    expect(tabHome(featureById('public-extras')!)).toBe('/');
     for (const feature of features) expect(isHiddenPath(tabHome(feature)), feature.id).toBe(false);
   });
 });
@@ -120,7 +81,7 @@ describe('path matching', () => {
     expect(matchPath('/coin/:asset', '/coin/BTC')).toEqual({ asset: 'BTC' });
     expect(matchPath('/coin/:asset', '/coin')).toBeUndefined();
     expect(matchPath('/coin/:asset', '/coin/BTC/x')).toBeUndefined();
-    expect(matchPath('/otc/*', '/otc/trade/1/2')).toEqual({});
+    expect(matchPath('/p2p/*', '/p2p/trade/1/2')).toEqual({});
     expect(matchPath('/a', '/b')).toBeUndefined();
   });
 });
@@ -158,7 +119,7 @@ describe('top-bar menus link rooms that open', () => {
   it("puts each room under the tab it lives in: Pay's under Money, More's and the person rooms under Account", () => {
     expect(appTab('Home', '/home')).toBe('home');
     expect(appTab('Trade', '/trade/buy')).toBe('trade');
-    expect(appTab('Pay', '/pay/send')).toBe('money');
+    expect(appTab('Pay', '/p2p')).toBe('money');
     expect(appTab('More', '/more')).toBe('account');
     expect(appTab(undefined, '/uc/safe')).toBe('account');
     expect(appTab(undefined, '/help')).toBe('account');

@@ -102,7 +102,7 @@ export function roomPath(room: Room, locale: UiLocale = currentPreferences().lan
 export function doorLabel(door: Door, locale: UiLocale = currentPreferences().language): string {
   return navigationCopy.forLocale(locale).t(door);
 }
-const publicSearchable = new Set(['/help', '/status', '/notice', '/lab', '/fees', '/rulebook', '/app', '/partner', '/developers']);
+const publicSearchable = new Set(['/help', '/status', '/notice', '/fees', '/rulebook', '/app', '/developers']);
 export function searchRooms(query: string, mode: 'Personal' | 'Business', locale: UiLocale = currentPreferences().language): Room[] {
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const whole = words.join(' ');
@@ -120,7 +120,7 @@ export function searchRooms(query: string, mode: 'Personal' | 'Business', locale
       room.area !== 'team' &&
       (room.area !== 'public' || publicSearchable.has(room.path)) &&
       !isHiddenPath(room.path) &&
-      (!room.business || mode === 'Business' || room.path === '/pay/merchant') &&
+      (!room.business || mode === 'Business') &&
       words.every((word) =>
         `${room.title} ${room.description} ${room.door ?? ''} ${roomTitle(room, locale)} ${roomDescription(room, locale)} ${room.door ? doorLabel(room.door, locale) : ''}`
           .toLowerCase()

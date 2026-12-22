@@ -3,7 +3,6 @@ import type { ApiClient, ApiResult } from '../../shared/api';
 import type { StepUpBegin } from '../account';
 import { displayAmount, formatAmount, parseAmount } from '../../shared/money';
 import type { transferQuoteSchema } from './contracts-payments';
-import { termsVerdict } from '../pay';
 import { amount } from './components';
 import { transferDepthCopy } from './transfer-depth-copy';
 import { BANK_TRANSFERS_QUOTE } from '@intafaced/contracts/bank-transfers-procedures';
@@ -11,6 +10,20 @@ import { BANK_TRANSFERS_QUOTE } from '@intafaced/contracts/bank-transfers-proced
 export type PersonSendQuote = z.infer<typeof transferQuoteSchema>;
 
 export type ReviewTerms = { rows: [string, string][]; blocked: string | null };
+
+type Verdict =
+  { kind: 'ok'; leftAfter: string } | { kind: 'feeUnwired' } | { kind: 'overPayment'; limit: string } | { kind: 'overDaily'; left: string };
+
+function termsVerdict(quote: PersonSendQuote): Verdict {
+  const daily = parseAmount(quote.dailyLimit);
+  const spent = parseAmount(quote.spentToday);
+  const left = daily > spent ? daily - spent : 0n;
+  if (quote.feeBlocker !== null) return { kind: 'feeUnwired' };
+  if (!quote.withinPerTransfer) return { kind: 'overPayment', limit: quote.perTransferLimit };
+  if (!quote.withinDaily) return { kind: 'overDaily', left: formatAmount(left) };
+  const after = left - parseAmount(quote.amount);
+  return { kind: 'ok', leftAfter: formatAmount(after > 0n ? after : 0n) };
+}
 
 export function personSendReview(answer: ApiResult<PersonSendQuote>, sent: string, assetId: string): ReviewTerms {
   const { t } = transferDepthCopy;
@@ -26,7 +39,7 @@ export function personSendReview(answer: ApiResult<PersonSendQuote>, sent: strin
     [t('reviewFee'), amount(formatAmount(fee), assetId)],
     [t('reviewFeeTotal'), amount(formatAmount(fee), assetId)],
   ];
-  const verdict = termsVerdict({ kind: 'ready', quote }, sent);
+  const verdict = termsVerdict(quote);
   switch (verdict.kind) {
     case 'ok':
       return {
@@ -50,8 +63,6 @@ export function personSendReview(answer: ApiResult<PersonSendQuote>, sent: strin
       return { rows: feeRows, blocked: t('reviewOverPayment', { limit: displayAmount(verdict.limit), asset: assetId }) };
     case 'overDaily':
       return { rows: feeRows, blocked: t('reviewOverDaily', { left: displayAmount(verdict.left), asset: assetId }) };
-    default:
-      return { rows: [], blocked: t('reviewUnreadable') };
   }
 }
 

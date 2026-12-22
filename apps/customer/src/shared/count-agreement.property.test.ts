@@ -103,34 +103,6 @@ const NEVER_ONE: Record<string, string> = {
   'pay.p2p.my-ads.closeHasOpenTrades': SEPARATE_ONE,
   'pay.p2p.settlement.days': SEPARATE_ONE,
   'pay.p2p.settlement.hours': SEPARATE_ONE,
-  'pay.portal.catalog.importCommit': SEPARATE_ONE,
-  'pay.portal.catalog.importDone': SEPARATE_ONE,
-  'pay.portal.catalog.importProblems': SEPARATE_ONE,
-  'pay.portal.catalog.importReady': SEPARATE_ONE,
-  'pay.portal.catalog.importReplayed': SEPARATE_ONE,
-  'pay.portal.catalog.replaceUsageMany': SEPARATE_ONE,
-  'pay.portal.payments.cyclesShown': SEPARATE_ONE,
-  'pay.portal.payments.mandatesMany': SEPARATE_ONE,
-  'pay.portal.payments.recentPaymentsBody': SEPARATE_ONE,
-  'pay.portal.payments.seriesCount': SEPARATE_ONE,
-  'pay.portal.payments.subscriptionsMany': SEPARATE_ONE,
-  'pay.portal.settings.account.detailAttempts': SEPARATE_ONE,
-  'pay.portal.settings.account.netPaymentsCount': SEPARATE_ONE,
-  'pay.portal.settings.account.netRecentBody': SEPARATE_ONE,
-  'pay.portal.settings.account.pendingBodyMany': SEPARATE_ONE,
-  'pay.portal.settings.analytics.chartAlt': SEPARATE_ONE,
-  'pay.portal.settings.developers.capShown': SEPARATE_ONE,
-  'pay.portal.settings.developers.guideToleranceBody': SEPARATE_ONE,
-  'pay.portal.settings.developers.newestKeys': SEPARATE_ONE,
-  'pay.portal.settings.developers.overlapEffect': SEPARATE_ONE,
-  'pay.portal.settings.developers.policyWindowSeconds': SEPARATE_ONE,
-  'pay.portal.settings.developers.protIps': SEPARATE_ONE,
-  'pay.portal.settings.developers.recoverAgain': SEPARATE_ONE,
-  'pay.portal.settings.developers.recoverDone': SEPARATE_ONE,
-  'pay.portal.settings.reports.allColumns': SEPARATE_ONE,
-  'pay.portal.settings.reports.columnCount': SEPARATE_ONE,
-  'pay.portal.stepup.suNoteMany': SEPARATE_ONE,
-  'pay.portal.ui.resultsExact': SEPARATE_ONE,
   'post-quantum.hours': SEPARATE_ONE,
   'post-quantum.minutes': SEPARATE_ONE,
   'quant.limits.seconds': SEPARATE_ONE,
@@ -139,7 +111,6 @@ const NEVER_ONE: Record<string, string> = {
   'more.academyLms.teamMessagesEarlier': 'always ACADEMY_COURSE_MESSAGES_LIST_MAX (200)',
   'more.market.listing.reviewUnseen': 'always PURCHASES_READ (50)',
   'quant.strategy.runsLatest': 'always RUN_PAGE (20)',
-  'merchant-refund.historyWindow': 'only when shown.count >= HISTORY_WINDOW (200), MerchantRefund.tsx',
   'money.activity-sources.{count} fills': 'only when fills.length > 1, SourceActivity.tsx',
   'more.agents.catalogue.compareCount': 'only with 2 or more, AgentsCatalogue.tsx',
   'account.freeze.liftTooSoonSeconds': 'self-freeze.ts: 1 second has liftTooSoonOneSecond; minutes and hours start at 2',
@@ -216,12 +187,12 @@ describe('a count and its noun agree in every trading-room message (#13273)', ()
   // copy-owed.json lists today's gaps and wrong counts; each list only shrinks (COPY_OWED_UPDATE=1 takes paid ones off).
   it('says one thing in the singular: for every other count n, the noun after "1" is not the noun after n', () => {
     expect([...twice], 'give each of these catalogs a name of its own').toEqual([]);
-    expect(catalogs.size).toBeGreaterThan(400);
+    expect(catalogs.size).toBeGreaterThan(100);
     const { gaps, paid: written, unlisted } = translationProblems();
     expect(gaps, "write these lines in Spanish and French beside the catalog's other translations").toEqual([]);
     expect(written, 'these are written now: take them out of copy-owed.json (COPY_OWED_UPDATE=1 does it)').toEqual([]);
     expect(unlisted, 'list these written catalogs in copy-owed.json (COPY_OWED_UPDATE=1 does it)').toEqual([]);
-    expect(countMessages.length).toBeGreaterThan(400);
+    expect(countMessages.length).toBeGreaterThan(100);
     const paid = [...OWED].filter((at) => {
       const message = countMessages.find((one) => one.at === at);
       return !message || !sameNounForOne(message.render(1), message.render(2), 2);

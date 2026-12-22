@@ -21,7 +21,7 @@ beforeEach(() => {
   state.restoreFailed = false;
 });
 
-const PUBLIC_PATHS = ['/help', '/helpdetail', '/notice', '/about-us', '/invite', '/app', '/partner', '/lab'];
+const PUBLIC_PATHS = ['/help', '/helpdetail', '/notice', '/about-us', '/invite', '/app'];
 
 describe('public header follows the session', () => {
   it('offers a signed-in visitor their account, not Sign in', () => {

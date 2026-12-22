@@ -136,8 +136,8 @@ async function openArticle(title: string) {
 const cell = (scope: Element, name: string) => scope.querySelector(`[data-cell="${name}"]`)?.textContent;
 
 describe('Help answers a deposit question (#14803)', () => {
-  it('runs in the beta build, where the custodial deposit room is off', () => {
-    expect(isHiddenPath('/uc/recharge')).toBe(true);
+  it('runs in the beta build, where a room the beta does not show is off', () => {
+    expect(isHiddenPath('/bank/ramps')).toBe(true);
   });
 
   it.each(['deposit', 'withdrawal'])('searching "%s" finds the article with the venue’s network, minimum, fee and time', async (words) => {

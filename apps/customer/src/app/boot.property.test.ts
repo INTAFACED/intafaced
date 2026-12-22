@@ -8,10 +8,7 @@ const frame = () => document.getElementById('boot-frame');
 
 type Step = 'shell' | 'home' | 'other' | 'empty' | 'error' | { readonly wait: number };
 
-const path = fc.oneof(
-  fc.constantFrom('/', '/home', '/home/'),
-  fc.constantFrom('/trade', '/money', '/pay', '/homes', '/home/x', '/academy/videos'),
-);
+const path = fc.oneof(fc.constantFrom('/', '/home', '/home/'), fc.constantFrom('/trade', '/money', '/pay', '/homes', '/home/x', '/learn'));
 const view = fc.constantFrom<object | string | undefined>(undefined, { layoutMode: 'simple' }, { layoutMode: 'pro' }, '{not json');
 const step: fc.Arbitrary<Step> = fc.oneof(
   fc.constantFrom<Step>('shell', 'home', 'other', 'empty', 'error'),

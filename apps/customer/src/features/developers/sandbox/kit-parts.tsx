@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { Skeleton } from '@intafaced/ui/lit/templates';
 import { isVerifyFirst, isServiceNotConnected, type ApiResult } from '../../../shared/api';
 import { VerifyFirstNote } from '../../../shared/verify-first';
 import { canTryAgain, embeddedKey, RAW_CODE } from '../../../shared/failure-words';
@@ -63,16 +62,6 @@ export function Failure({ result, retry }: { result: Refusal; retry?: () => void
       ) : (
         again
       )}
-    </div>
-  );
-}
-
-export function Loading({ label }: { label?: ReactNode }) {
-  const { Copy } = uiCopy.useCopy();
-  return (
-    <div role="status">
-      <Skeleton shape="rows" count={2} />
-      <span className="lt-hint">{label ?? <Copy k="loading" />}…</span>
     </div>
   );
 }

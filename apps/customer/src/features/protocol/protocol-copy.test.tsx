@@ -1,26 +1,8 @@
-import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { TestSessionProvider } from '../session';
-import { blockersFor, chainReasonWords, plainReason, type ProtocolSnapshot } from './blockers';
+import { blockersFor, plainReason, type ProtocolSnapshot } from './blockers';
 import { protocolCopy } from './copy';
-import { Answer, ParkedProtocolRoom } from './ParkedProtocolRoom';
-import type { ApiResult } from '../../shared/api';
 
-const api = { query: () => new Promise(() => undefined), canWrite: () => true };
-
-type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 const t = protocolCopy.forLocale('en').t;
-const down = { status: 'down' as const, reason: 'unreachable', message: 'x' };
-const failed = (failure: Partial<Refusal>) => ({
-  resource: { status: 'failed' as const, failure: { ok: false as const, reason: 'error' as const, message: 'Refused', ...failure } },
-  reload: () => undefined,
-});
-const render = (value: ReturnType<typeof failed>) =>
-  renderToStaticMarkup(
-    <Answer value={value as never} source={t('src_chain')} t={t}>
-      {() => null}
-    </Answer>,
-  );
 
 describe('Protocol rooms speak plainly', () => {
   it('names a source that did not answer by what it is, never by a procedure', () => {
@@ -30,57 +12,6 @@ describe('Protocol rooms speak plainly', () => {
     for (const action of ['swap', 'addLiquidity', 'smartAccount', 'stake'] as const)
       for (const found of blockersFor(action, snapshot)) if (found.code === 'source_no_reply') sources.add(found.params.source!);
     expect([...sources].sort()).toEqual(['DEX status', 'network status', 'service health', 'indexer status'].sort());
-  });
-
-  it('shows "Could not load network status" and no dotted service name', () => {
-    const html = render(failed({ reason: 'not_mounted' }));
-    expect(html).toContain('Could not load network status');
-    expect(html).not.toMatch(/protocol\.|indexer\.|dex\./);
-  });
-
-  it('offers Try again only when the service could not be reached', () => {
-    expect(render(failed({ reason: 'unreachable', status: 503, code: 'edge.upstream_unwired' }))).not.toMatch(/Try again|Retry/);
-    expect(render(failed({ reason: 'unreachable', status: 503, code: 'edge.upstream_unwired' }))).toContain(
-      'The Protocol service is not connected here',
-    );
-    expect(render(failed({ reason: 'unreachable', status: 502, code: 'edge.upstream_unavailable' }))).toMatch(/Try again|Retry/);
-    const crashed = render(failed({ reason: 'unreachable', status: 502, code: 'edge.upstream_unavailable' }));
-    expect(crashed).toContain('The Protocol service didn’t answer.');
-    expect(crashed).not.toMatch(/not connected|Can’t connect/);
-    expect(render(failed({ reason: 'unreachable', status: 504 }))).toMatch(/Try again|Retry/);
-    expect(render(failed({ reason: 'unreachable', message: 'The service could not be reached.' }))).toContain('Try again');
-    expect(render(failed({ reason: 'error', code: 'protocol.chain_unset' }))).not.toMatch(/Try again|Retry/);
-    expect(render(failed({ reason: 'not_mounted', status: 404 }))).not.toMatch(/Try again|Retry/);
-  });
-
-  it('says "Not INTACHAIN, not audited" once in the banner and does not repeat it above the page', () => {
-    const html = renderToStaticMarkup(
-      <TestSessionProvider value={{ api }}>
-        <ParkedProtocolRoom slug="chain" />
-      </TestSessionProvider>,
-    );
-    const eyebrow = /<p[^>]*class="[^"]*eyebrow[^"]*"[^>]*>(.*?)<\/p>/i.exec(html)?.[1] ?? '';
-    expect(eyebrow).toContain(`<span>${t('bannerLine')}</span>`);
-    expect(eyebrow).toContain(`<span class="badge protocol-pill">${t('bannerPill')}</span>`);
-    expect((html.match(/Not INTACHAIN/gi) ?? []).length).toBe(1);
-    expect((html.match(/Not confirmed as INTACHAIN/gi) ?? []).length).toBe(0);
-  });
-
-  it('keeps the table headers and says why the table is empty when the service is not connected here', () => {
-    const html = renderToStaticMarkup(
-      <Answer
-        value={failed({ reason: 'unreachable', status: 503, code: 'edge.upstream_unwired' }) as never}
-        source={t('src_chain')}
-        t={t}
-        shell={{ label: 'Status', headers: [t('hdr_check'), t('hdr_result')] }}
-      >
-        {() => null}
-      </Answer>,
-    );
-    expect(html).toContain('<th scope="col">Check</th>');
-    expect(html).toContain('<th scope="col">Result</th>');
-    expect(html).toContain('The Protocol service is not connected here, so there is nothing to show.');
-    expect(html).not.toMatch(/Try again|Retry/);
   });
 
   it('never doubles punctuation or prints an HTTP code when a reason is dropped into a sentence', () => {
@@ -113,41 +44,5 @@ describe('Protocol rooms speak plainly', () => {
     };
     const crashedSnapshot = { ...snapshot, chain: crashed } as ProtocolSnapshot;
     expect(blockersFor('swap', crashedSnapshot)[0]!.code).toBe('source_no_reply');
-  });
-
-  it('never prints the chain status reason: no address, no spec text', () => {
-    const chain = {
-      reachable: false,
-      configuredChainId: 84532,
-      observedChainId: null,
-      blockNumber: null,
-      suiteConfigured: true,
-      suiteDeployed: false,
-      tokenFactoryConfigured: true,
-      tokenFactoryDeployed: false,
-      refusalCode: 'protocol.chain_unreachable',
-      reason: 'status: no answer from the EVM RPC at https://rpc.example/key123 No chain state was read (SOCKET §13 socket.evm-rpc)',
-      usable: false,
-      launchUsable: false,
-    };
-    const value = { resource: { status: 'ready' as const, data: chain }, reload: () => undefined };
-    const html = renderToStaticMarkup(
-      <Answer value={value as never} source={t('src_chain')} t={t}>
-        {(c: typeof chain) => <p>{chainReasonWords(c.refusalCode)}</p>}
-      </Answer>,
-    );
-    expect(html).toContain('The network did not answer.');
-    expect(html).not.toMatch(/https?:|SOCKET|rpc\.example|key123/i);
-    const snapshot = {
-      chain: { status: 'ok', data: chain },
-      audit: down,
-      indexer: down,
-      dex: down,
-      health: down,
-    } as ProtocolSnapshot;
-    const found = blockersFor('swap', snapshot)[0]!;
-    expect(t(found.key, found.params)).toBe('The chain is unreachable. The network did not answer.');
-    expect(chainReasonWords('protocol.contract_not_deployed')).toBe('The contracts are not on this network.');
-    expect(chainReasonWords(null)).toBe('The network gave no usable answer.');
   });
 });

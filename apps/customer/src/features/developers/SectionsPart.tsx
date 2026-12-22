@@ -8,6 +8,7 @@ import { blockerKey, sectionKey, type PortalCopy } from './section-words';
 
 function sectionState(section: Section, t: PortalCopy): string | null {
   if (section.page) return null;
+  if ('notInBeta' in section) return t('notInBeta');
   if (section.published) return t(betaDropsLink(section.published.href) ? 'notInBeta' : 'published');
   return section.waitsFor ? t('waitsFor', { blocker: t(blockerKey(section.id)) }) : t('unpublished');
 }

@@ -67,11 +67,6 @@ export type RefusalKind =
   | 'duplicate'
   | 'notSetUp'
   | 'feeScheduleUnset'
-  | 'walletPaused'
-  | 'walletFee'
-  | 'walletCap'
-  | 'walletFields'
-  | 'walletAddress'
   | 'addressLabelTaken'
   | 'addressBookFull'
   | 'securityLocked'
@@ -134,7 +129,6 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'auth.required': 'signedOut',
   'trade.unauthenticated': 'signedOut',
   'bank.unauthenticated': 'signedOut',
-  'pay.unauthenticated': 'signedOut',
   'identity.unauthenticated': 'signedOut',
   'token.expired': 'signedOut',
   'token.invalid': 'signedOut',
@@ -156,9 +150,6 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'trade.capability_inactive': 'tradingOnHold',
   'trade.capability_required': 'verify',
   'trade.kyc_gates_unavailable': 'tryAgain',
-  'pay.guard_capability_inactive': 'accountOnHold',
-  'pay.guard_capability_required': 'verify',
-  'pay.guard_kyc_gates_unwired': 'tryAgain',
   'bank.capability_inactive': 'accountOnHold',
   'bank.capability_required': 'verify',
   'bank.kyc_gates_unavailable': 'tryAgain',
@@ -208,7 +199,6 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
 
   'trade.invalid_qty': 'amountInvalid',
   'trade.missing_qty': 'amountInvalid',
-  'pay.invalid_amount': 'amountInvalid',
   'bank.ramp_invalid_amount': 'amountInvalid',
   'trade.min_qty_exceeds_qty': 'amountInvalid',
   'bank.below_minimum': 'belowMinimum',
@@ -257,9 +247,6 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'trade.history_dataset_not_found': 'notFound',
   'trade.history_book_interval_unset': 'notSetUp',
   'bank.space_not_found': 'notFound',
-  'pay.payment_not_found': 'notFound',
-  'pay.link_not_found': 'notFound',
-  'pay.merchant_not_found': 'notFound',
   'trade.algo_jobs_disabled': 'algoSchedulerOff',
   'trade.algo_jobs_unknown': 'tryAgain',
   'trade.client_order_id_conflict': 'duplicate',
@@ -324,22 +311,6 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'bank.global_recipient_not_found': 'notFound',
   'bank.global_space_not_found': 'notFound',
 
-  'pay.wallet_withdraw_unavailable': 'walletPaused',
-  'pay.withdraw_confirmations_unset': 'walletPaused',
-  'pay.wallet_withdraw_disabled': 'walletPaused',
-  'pay.wallet_cooling': 'walletPaused',
-  'pay.wallet_fee_unset': 'walletFee',
-  'pay.wallet_fee_differs': 'walletFee',
-  'pay.wallet_cap_unset': 'walletCap',
-  'pay.wallet_over_cap': 'walletCap',
-  'pay.wallet_travel_rule': 'walletFields',
-  'pay.wallet_share_timeout': 'walletFields',
-  'pay.wallet_typed_address': 'walletAddress',
-  'pay.wallet_allowlist': 'walletAddress',
-  'pay.wallet_destination_rejected': 'walletAddress',
-  'pay.wallet_forbidden': 'noPermission',
-  'pay.wallet_not_found': 'notFound',
-  'pay.wallet_unconfigured': 'tryAgain',
   'trade.candles_range_point_cap': 'chartRange',
   'status.challenge_unset': 'statusSubUnset',
   'agents.spend.cap_unset': 'agentSpendCapUnset',

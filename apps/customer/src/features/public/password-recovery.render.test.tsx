@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TestResourceProvider, type Resource } from '../../shared/resource';
 import { SessionProvider } from '../session';
 import { PasswordRecovery } from './PasswordRecovery';
-import { PartnerPage } from './PartnerPage';
 import { PublicRoutes } from './PublicRoutes';
 
 type PartnerDeskRead = { ok: true; joinUrl: string | null; partnerTerms: string | null; revision: number } | { ok: false };
@@ -34,7 +33,6 @@ const html = (node: React.ReactNode) =>
       </TestResourceProvider>
     </SessionProvider>,
   );
-const TEST_ADDRESS = 'support@example.test';
 afterEach(() => {
   vi.unstubAllEnvs();
   partnerDesk.read = { ok: true, joinUrl: null, partnerTerms: null, revision: 0 };
@@ -57,7 +55,7 @@ describe('/findPwd on the app design system (#15110)', () => {
 
   // Catches: anything not in the drawing coming back onto /findPwd, a drawn row leaving it, or a link with no token still offering Recover.
   it('holds the drawn panels and rows and nothing else, and says a link with nothing in it does not work', () => {
-    const page = text(html(<PublicRoutes path="/findPwd" SharedResult={() => null} />));
+    const page = text(html(<PublicRoutes path="/findPwd" />));
     for (const drawn of [
       'Use a passkey',
       'Sign in with a code',
@@ -76,41 +74,5 @@ describe('/findPwd on the app design system (#15110)', () => {
     expect(dead).toContain('This link doesn’t work');
     expect(dead).toContain('Send a new link');
     expect(dead).not.toContain('Other ways back in');
-  });
-});
-
-describe('other public pages', () => {
-  it('points a partner enquiry at an email draft when no invitation address is configured, and never at a fake form', () => {
-    vi.stubEnv('VITE_SUPPORT_EMAIL', TEST_ADDRESS);
-    const page = html(<PartnerPage />);
-    expect(page).toContain(`href="mailto:${TEST_ADDRESS}`);
-    expect(page).toContain('/pay/merchant');
-    expect(page).toContain('does not submit an application');
-  });
-
-  it('says the support email is not set on the partner page, with no mailto link, when none is published', () => {
-    vi.stubEnv('VITE_SUPPORT_EMAIL', '');
-    const page = html(<PartnerPage />);
-    expect(page).toContain('Support email is not set');
-    expect(page).not.toContain('mailto:');
-    expect(page).toContain('Programme terms are not published.');
-  });
-
-  it("links the founders' join address and shows their programme terms when the outreach desk holds them", () => {
-    vi.stubEnv('VITE_JOIN_URL', 'https://build.example.test');
-    partnerDesk.read = { ok: true, joinUrl: 'https://join.example.test', partnerTerms: 'TEST terms\nsecond line', revision: 1 };
-    const page = html(<PartnerPage />);
-    expect(page).toContain('href="https://join.example.test/partner"');
-    expect(page).not.toContain('build.example.test');
-    expect(page).toContain('TEST terms');
-    expect(page).not.toContain('Programme terms are not published');
-  });
-
-  it('keeps the build join address but says the terms could not be read when the outreach desk is unreachable', () => {
-    vi.stubEnv('VITE_JOIN_URL', 'https://build.example.test');
-    partnerDesk.read = { ok: false };
-    const page = html(<PartnerPage />);
-    expect(page).toContain('href="https://build.example.test/partner"');
-    expect(page).toContain('The programme terms could not be read just now');
   });
 });

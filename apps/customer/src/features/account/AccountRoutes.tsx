@@ -4,17 +4,14 @@ import { Verification } from './Verification';
 import { Security, securityPart } from './Security';
 import { Account } from './Account';
 import { Notifications } from './Notifications';
-import { BusinessVerification } from './BusinessVerification';
 import { Promotions } from './Promotions';
 import { PromotionPoints } from './PointsProgramme';
 import { PromotionPerks } from './PerksRoom';
-import { Dividends } from './Dividends';
 import { OAuthConsent } from './OAuthConsent';
 import { ApiKeys } from './ApiKeys';
 import { ApiKeyCreate } from './ApiKeyCreate';
 import { ApiKeyDetail, keyIdFromPath } from './ApiKeyDetail';
 import { PostQuantumRoom } from '../protocol';
-import { TradingPermissions } from '../trade';
 import './account.css';
 
 export function AccountRoutes({ path }: { path: string }) {
@@ -35,13 +32,10 @@ function AccountRooms({ path }: { path: string }) {
   if (clean === '/uc/safe/api-keys/new') return <ApiKeyCreate />;
   const keyId = keyIdFromPath(path);
   if (keyId) return <ApiKeyDetail key={keyId} keyId={keyId} />;
-  if (clean === '/uc/trading-permissions') return <TradingPermissions />;
   if (clean === '/verification') return <Verification />;
   if (clean === '/notifications') return <Notifications />;
-  if (clean === '/identbusiness') return <BusinessVerification />;
   if (clean?.replace(/\/+$/, '') === '/uc/promotion/points') return <PromotionPoints />;
   if (clean?.replace(/\/+$/, '') === '/uc/promotion/perks') return <PromotionPerks />;
-  if (clean?.startsWith('/uc/promotion') || clean === '/uc/invitingmining') return <Promotions path={path} />;
-  if (clean === '/uc/paydividends') return <Dividends />;
+  if (clean?.startsWith('/uc/promotion')) return <Promotions path={path} />;
   return <Account />;
 }

@@ -62,7 +62,7 @@ export function SectionPage({ id }: { id: string }) {
         state={{ kind: 'ready' }}
         body={
           <section className="lt-stack" role="status" data-waits-for={section.waitsFor}>
-            {section.published && betaDropsLink(section.published.href) ? (
+            {'notInBeta' in section || (section.published && betaDropsLink(section.published.href)) ? (
               <p>{t('notInBetaBody')}</p>
             ) : section.published ? (
               <a className="lt-button lt-button-primary" href={section.published.href}>

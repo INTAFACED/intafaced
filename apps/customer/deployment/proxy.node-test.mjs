@@ -171,16 +171,11 @@ test('customer proxy serves React deep links, refuses bare API paths, caches ass
     assert.equal(descriptor.headers.get('cache-control'), 'no-store');
     assertSecurityHeaders(descriptor, '/customer-deployment.json');
     assert.equal((await descriptor.json()).product, 'intafaced-customer');
-    for (const [feature, library] of [
-      ['trade', 'lightweight-charts'],
-      ['more', 'livekit-client'],
-    ]) {
-      for (const kind of ['LICENSE', 'NOTICE']) {
-        const filename = `${kind}.${library}`;
-        const response = await fetch(origin + `/licenses/${filename}`);
-        assert.equal(response.status, 200, filename);
-        assert.equal(await response.text(), readFileSync(join(customer, 'src/features', feature, 'vendor', filename), 'utf8'));
-      }
+    for (const kind of ['LICENSE', 'NOTICE']) {
+      const filename = `${kind}.lightweight-charts`;
+      const response = await fetch(origin + `/licenses/${filename}`);
+      assert.equal(response.status, 200, filename);
+      assert.equal(await response.text(), readFileSync(join(customer, 'src/features/trade/vendor', filename), 'utf8'));
     }
     const edge = await fetch(origin + '/api/bank/transfers?limit=20', {
       method: 'POST',

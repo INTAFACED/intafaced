@@ -1,5 +1,4 @@
 // World: book, restart, stack
-import { createHash } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { api, bestPrices, fromUnits, journeyState, otherTrader, signOutBrowser, toUnits, tool } from './stack.mjs';
 import { awayBid, confirm, deskPath, fundedTrader, held, openOrders, reviewLimit, signIn, signUp, verify } from './desk.mjs';
@@ -23,7 +22,6 @@ const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const ZONE = 'Pacific/Auckland';
 const SPACE = 'Rent TEST';
 const SAVED = '30';
-const WITHDRAWN = '10';
 const CONVERTED = '0.001';
 
 test.describe.configure({ mode: 'default' });
@@ -220,12 +218,7 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
     .toBe(1);
   await page.keyboard.press('Escape');
 
-  // A TEST withdrawal of 10 USDT, held: sending out is switched off on this stack, so the stack books the hold through the
-  // ledger's own recipe exactly as svc-pay's withdraw does (local-test-stack.mjs seed-withdrawal, as J-wallet-06 does).
-  const withdrawalRef = `${J}-${Date.now()}`;
-  const seeded = tool('local-test-stack.mjs', 'seed-withdrawal', who.email, 'USDT', WITHDRAWN, '--state', 'held', '--ref', withdrawalRef);
-  expect(seeded).toMatch(/withdrawal\s+[0-9a-f-]{36}/);
-  run.write({ resting: resting.id, cancelled: cancelled.id, space: space.id, withdrawalRef });
+  run.write({ resting: resting.id, cancelled: cancelled.id, space: space.id });
 
   // The bank's lines add up to the ledger: per coin, what came in less what went out is what the main account holds.
   const lines = await allLines(who);
@@ -255,15 +248,11 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   await expect(titled(page, 'Set aside for an order')).toHaveCount(1);
   await expect(titled(page, 'Order cancelled')).toHaveCount(1);
   await expect(list.filter({ hasText: /Transfer|Moved/ })).not.toHaveCount(0);
-  // Earn and withdrawal, each in its own words with its signed amount, as the bank's lines hold them.
+  // Earn, in its own words with its signed amount, as the bank's lines hold it.
   const earned = lines.filter((l) => l.kind === 'earn');
   expect(earned.map((l) => [l.direction, l.amount, l.asset])).toEqual([['out', SAVED, 'USDT']]);
   await expect(list.filter({ hasText: 'Moved to savings' })).toHaveCount(1);
   await expect(amountOf(list.filter({ hasText: 'Moved to savings' }))).toHaveText(`−${SAVED}.00`);
-  const withdrawn = lines.filter((l) => l.kind === 'withdrawal');
-  expect(withdrawn.map((l) => [l.direction, l.amount, l.asset])).toEqual([['out', WITHDRAWN, 'USDT']]);
-  await expect(titled(page, 'Withdrawal')).toHaveCount(1);
-  await expect(amountOf(titled(page, 'Withdrawal'))).toHaveText(`−${WITHDRAWN}.00`);
   // Signed amounts and local time, from the bank's own lines.
   const funds = lines.find((l) => l.kind === 'welcome_funds');
   const fundsRow = list.filter({ hasText: 'Welcome test funds' });
@@ -396,22 +385,9 @@ test(`${J} #2 filters by date, asset, type, account, address and year, and sorts
   await year.selectOption('');
   await expect(list).toHaveCount(all);
 
-  // Address: the TEST withdrawal #1 seeded went to the address the stack's seed names for its reference
-  // (local-test-stack.mjs seed-withdrawal). Part of it, in capitals, keeps that withdrawal alone; an address nothing went
-  // to keeps nothing.
-  const { withdrawalRef } = run.read();
-  expect(withdrawalRef, '#1 seeded the withdrawal').toBeTruthy();
-  const address = `0x${createHash('sha256').update(`seed-withdrawal-to:${withdrawalRef}`).digest('hex').slice(0, 40)}`;
-  const part = address.slice(6, 22);
-  const byAddress = await allLines(who, { address: part.toUpperCase() });
-  expect(byAddress.map((l) => [l.kind, l.direction, l.amount, l.asset, l.address])).toEqual([
-    ['withdrawal', 'out', WITHDRAWN, 'USDT', address],
-  ]);
+  // Address: no line of this account went to an address, so any address keeps nothing. J-portfolio-03-venue.pw.mjs's #2
+  // proves that part of an address keeps the one transfer that went to it.
   const to = (await openActivityFilters(page)).getByLabel('Withdrawal address');
-  await to.fill(part.toUpperCase());
-  await expect(list).toHaveCount(1);
-  await expect(list.first()).toContainText('Withdrawal');
-  await expect(amountOf(list.first())).toHaveText(`−${WITHDRAWN}.00`);
   await to.fill('0xabcdef0123456789');
   await expect(activity(page)).toContainText('Nothing matches');
   await showActivity(page);

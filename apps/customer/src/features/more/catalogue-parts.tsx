@@ -4,14 +4,6 @@ import { voltPartsCopy } from './volt-parts-copy';
 
 const PartsText = voltPartsCopy.Copy;
 
-export function formatBpsPercent(bps: number): string {
-  const whole = Math.trunc(bps / 100);
-  const frac = Math.abs(bps % 100);
-  if (frac === 0) return String(whole);
-  const decimals = String(frac).padStart(2, '0').replace(/0+$/, '');
-  return `${bps < 0 ? '-' : ''}${Math.abs(whole)}.${decimals}`;
-}
-
 export function Limit({ count, limit, cap, onChange }: { count: number; limit: number; cap: number; onChange: (limit: number) => void }) {
   if (count < limit) return null;
   return (

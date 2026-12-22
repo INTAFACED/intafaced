@@ -1,7 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { betaRoomList } from '../../../../app/beta-volt';
-import { rooms } from '../../../../app/navigation';
-import betaScreens from '../../../../app/beta-screens.json';
 import type { ApiClient } from '../../../../shared/api';
 import { feeTokenChoice, feeTokenFetcher, type FeeToken } from './fee-token';
 
@@ -57,10 +54,9 @@ describe('the reads', () => {
   }
   const signal = new AbortController().signal;
 
-  it('skips svc-token calls when /token is hidden on the beta', async () => {
-    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+  it('reads the published terms and nothing else', async () => {
     const terms = api({ '/fees/published': { ok: true, data: { feeToken: TERMS } } });
-    expect(await feeTokenFetcher(terms.client, true)(signal)).toEqual({
+    expect(await feeTokenFetcher(terms.client)(signal)).toEqual({
       ok: true,
       data: { terms: TERMS, access: null, accessRefused: null, ladder: null },
     });

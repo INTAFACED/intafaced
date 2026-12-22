@@ -1,0 +1,31 @@
+import { defineCopy } from '../../../shared/i18n';
+
+const en = {
+  keysTitle: 'API keys',
+  keysPurpose: 'The keys your software uses to talk to INTAFACED. A key is shown once, when you make it.',
+  createKeyAction: 'Create test key',
+  noBusinessTitle: 'No business account yet',
+  noBusinessBody: 'Set up your business to take payments, send payment links and move money. It takes a few minutes.',
+  noBusinessPointLinks: 'Payment links you send to a customer',
+  noBusinessPointPayments: 'Every payment and refund in one list',
+  noBusinessPointTeam: 'A team, each with their own role',
+  noBusinessActionOff: 'Needs a business account. Start setup first.',
+  switchAccount: 'Switch account',
+  yourBusiness: 'Your business',
+  yourAccounts: 'Your accounts',
+  chooseWhere: 'Choose where you want to work.',
+  personalAccount: 'Personal account',
+  personalHome: 'Balances, transfers and trading',
+  businessNavigation: 'Business navigation',
+  openMenu: 'Open business menu',
+  closeMenu: 'Close menu',
+  backToPersonal: 'Back to personal',
+  goToHome: 'Go to Home',
+  helpSupport: 'Help and support',
+  searchPlaceholder: 'Search pages or paste a payment ID',
+  searchLabel: 'Search the business pages',
+  searchHint: 'Press Ctrl K or ⌘K to search',
+  searchPages: 'Pages',
+  searchNothing: 'Nothing matches that. Try a page name, or paste a payment ID.',
+} as const;
+export const developerCopy = defineCopy('pay.developer', en);

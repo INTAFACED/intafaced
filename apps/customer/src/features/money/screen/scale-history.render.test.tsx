@@ -333,6 +333,16 @@ it('suppresses premature No total and no-price refusals on Money while valuation
     expect(tid('assets-allocation-fold')).toBeNull();
     expect(tid('standing-no-total')).toBeNull();
     expect(tid('standing-prices')?.textContent).not.toContain('None of what you hold');
+    const inVault = { vault: own, name: 'TEST vault', asset: 'USDC', equity: '100', lockUpEndsAt: asOf };
+    const holdings = { positions: [inVault], transfers: [], accountValue: { asset: 'USDC', amount: '4310' } };
+    await show(published, false, false, '0', { ...w, rows: [] }, { ...v, vaults: { read: true, asOf, holdings } as VenueVaults });
+    expect(total()).toBe('4310.00');
+    expect(host.querySelector(`[data-vault="${own}"] [data-cell="amount"]`)?.getAttribute('data-value')).toBe('100');
+    expect({ ...(tid('source-venue-account-value') as HTMLElement | null)?.dataset }).toMatchObject({
+      venue: '4310',
+      parts: '4310',
+      addsUp: 'true',
+    });
     await show(published, false, false, '0');
     expect(tid('assets-allocation-fold')?.querySelector('[data-group-row="USDC"]')).toBeTruthy();
     const now = () => host.querySelector('[data-venue-holdings-change] [data-change-asset="USDC"]')?.getAttribute('data-end');

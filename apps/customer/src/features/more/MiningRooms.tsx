@@ -475,7 +475,7 @@ function DifficultyForm({
   );
 }
 
-export function useMiningShares() {
+function useMiningShares() {
   const api = useApi();
   return useResource((signal) => api.call(MINING_SHARES_MINE, {}, { signal }), 'mining-shares');
 }
@@ -485,7 +485,7 @@ function Shares() {
   return <SharesView read={read} />;
 }
 
-export function SharesView({ read }: { read: Read<MinerShares> }) {
+function SharesView({ read }: { read: Read<MinerShares> }) {
   const { Copy, t } = miningDepthCopy.useCopy();
   const { timeZone } = usePreferences();
   return (

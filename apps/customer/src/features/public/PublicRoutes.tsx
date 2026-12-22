@@ -1,4 +1,3 @@
-import { Suspense, type ComponentType } from 'react';
 import { BrandLockup, BrandWordmark } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { Page, EmptyState } from '../../shared/ui';
@@ -16,14 +15,12 @@ import './public.css';
 import { publicCopy } from './public-copy';
 import { PasswordRecovery } from './PasswordRecovery';
 import { AboutPage } from './AboutPage';
-import { PartnerPage } from './PartnerPage';
-import { LabPage } from './LabPage';
 import { helpPart } from './help/help-part';
 import { FeesPage, feesPart } from './FeesPage';
 import { RulebookRoom } from './rulebook/RulebookRoom';
 import { SecurityRoom } from './security/SecurityRoom';
 import { StatusRoom, statusRoomPart } from './status-room/StatusRoom';
-import { GuestChat, GuestNewRequest, GuestRequest, GuestVerify } from '../more';
+import { GuestNewRequest, GuestRequest, GuestVerify } from '../more';
 import { isHiddenPath } from '../../app/feature-registry';
 
 const FOOTER = [
@@ -31,7 +28,6 @@ const FOOTER = [
   ['/status', 'Status'],
   ['/fees', 'Fees'],
   ['/notice', 'Notices'],
-  ['/partner', 'Partners'],
   ['/about-us', 'About'],
 ] as const;
 
@@ -84,17 +80,7 @@ export function PublicHeader({ path }: { path: string }) {
     </header>
   );
 }
-export function PublicRoutes({
-  path,
-  search = '',
-  SharedResult,
-  framed = false,
-}: {
-  path: string;
-  search?: string;
-  SharedResult: ComponentType<{ path: string }>;
-  framed?: boolean;
-}) {
+export function PublicRoutes({ path, search = '', framed = false }: { path: string; search?: string; framed?: boolean }) {
   const { t } = publicCopy.useCopy();
   const auth = path.startsWith('/login') || path === '/register';
   const library = helpLibraryPath(path);
@@ -126,30 +112,18 @@ export function PublicRoutes({
           <GuestVerify />
         ) : path === '/support/guest/request' ? (
           <GuestRequest />
-        ) : path === '/support/chat' ? (
-          <GuestChat />
         ) : path === '/support/new' ? (
           <GuestNewRequest />
-        ) : path === '/partner' ? (
-          <PartnerPage />
         ) : path === '/notice' ? (
           <StatusRoom at="notices" />
         ) : path.startsWith('/notice/') ? (
           <StatusRoom at="notices" noticeId={path.split('/')[2] ?? ''} />
-        ) : path.startsWith('/quant/share/') ? (
-          <Suspense fallback={null}>
-            <SharedResult path={path} />
-          </Suspense>
         ) : path === '/fees' ? (
           <FeesPage at={feesPart(search)} />
         ) : path === '/rulebook' ? (
           <RulebookRoom />
         ) : path === '/security' ? (
           <SecurityRoom />
-        ) : path === '/lab' ? (
-          <LabPage />
-        ) : path.startsWith('/lab/detail/') ? (
-          <LabPage detail />
         ) : (
           <PublicInformation path={path} />
         )}

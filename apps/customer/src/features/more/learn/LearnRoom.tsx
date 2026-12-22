@@ -12,7 +12,6 @@ import { ACADEMY_MY_LEARNING } from '@intafaced/contracts/academy-my-learning-pr
 import { useApi, useSession } from '../../session';
 import { useResource, type Resource } from '../../../shared/resource';
 import { academyLmsCopy } from '../academy-lms-copy';
-import { academyCourseHref } from '../academy-lms';
 import { itemTypeLabel, pathLabel } from '../academy-labels';
 import { AcademyRefusal } from '../academy-refusal';
 import { ProgressMeter } from '../academy-kit-parts';
@@ -64,7 +63,6 @@ function LearnPage({
       <CourseList resource={courses.resource} retry={courses.reload}>
         {(card) => <CourseSection key={card.slug} card={card} enrolled={enrolled.find((row) => row.slug === card.slug)} />}
       </CourseList>
-      <AcademyLinks />
     </section>
   );
 }
@@ -223,9 +221,6 @@ function CourseSectionView({
                 </ol>
               </>
             ) : null}
-            <a className="learn-see-all" href={academyCourseHref(card.slug)}>
-              {t('seeCourse', { course: name })}
-            </a>
           </div>
         </>
       )}
@@ -268,11 +263,13 @@ function YourCourses({ mine, retry }: { mine: Resource<AcademyMyCourse[]>; retry
         <ul className="learn-cards" aria-label={t('yourCourses')}>
           {mine.data.map((row) => {
             const progress = lms.t('myProgress', { completed: row.completed, items: row.items });
+            const later = row.status === 'future_start';
+            const Card = later ? 'div' : 'a';
             return (
               <li key={row.slug}>
-                <a
+                <Card
                   className="learn-card"
-                  href={row.status === 'future_start' ? academyCourseHref(row.slug) : itemHref(row.resumeItemSlug ?? row.firstItemSlug)}
+                  {...(later ? {} : { href: itemHref(row.resumeItemSlug ?? row.firstItemSlug) })}
                   data-my-course={row.slug}
                 >
                   <span className="learn-card-text">
@@ -280,57 +277,15 @@ function YourCourses({ mine, retry }: { mine: Resource<AcademyMyCourse[]>; retry
                     <span className="learn-card-body">{progress}</span>
                     <ProgressMeter percent={(row.completed / row.items) * 100} label={progress} />
                     <span className="learn-card-meta">
-                      {row.status === 'future_start'
-                        ? lms.t('myFutureStart')
-                        : row.resumeItemSlug
-                          ? lms.t('myContinue')
-                          : lms.t('myStartCourse')}
+                      {later ? lms.t('myFutureStart') : row.resumeItemSlug ? lms.t('myContinue') : lms.t('myStartCourse')}
                     </span>
                   </span>
-                </a>
+                </Card>
               </li>
             );
           })}
         </ul>
       )}
-    </section>
-  );
-}
-
-function AcademyLinks() {
-  const { t } = learnCopy.useCopy();
-  const rows = [
-    ['/academy/learning', t('academyLearning')],
-    ['/academy/certificates', t('academyCertificates')],
-    ['/academy/rooms', t('academyRooms')],
-    ['/academy/videos', t('academyVideos')],
-    ['/academy/programmes', t('academyProgrammes')],
-  ] as const;
-  return (
-    <section className="learn-section" aria-labelledby="learn-academy" data-learn-academy="true">
-      <div className="learn-head">
-        <h3 id="learn-academy" className="learn-head-title">
-          {t('academyTitle')}
-        </h3>
-        <p className="learn-head-lead">{t('academyLead')}</p>
-      </div>
-      <div className="learn-more">
-        <ol className="learn-more-list">
-          {rows.map(([href, label]) => (
-            <li key={href}>
-              <a className="learn-more-row" href={href}>
-                <span>{label}</span>
-                <span className="learn-more-end">
-                  <span className="learn-caret" aria-hidden="true" />
-                </span>
-              </a>
-            </li>
-          ))}
-        </ol>
-        <a className="learn-see-all" href="/academy">
-          {t('seeAcademy')}
-        </a>
-      </div>
     </section>
   );
 }

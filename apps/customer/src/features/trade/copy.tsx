@@ -1,8 +1,4 @@
 import { defineCopy } from '../../shared/i18n';
-import { currentPreferences } from '../../shared/preferences';
-import { clockTime, dayDate, stamp } from '../../shared/time';
-import { Failure } from '../../shared/ui';
-import { uiCopy, uiMessage, type UiMessage } from '../../shared/ui-copy';
 
 const en = {
   unavailableMarketData: 'Market information unavailable',
@@ -2454,79 +2450,6 @@ const fr = {
   replacementOrderStatus: 'Remplacement {status}.',
 } satisfies TradeTranslation;
 export const tradeCopy: TradeCopy = defineCopy('trade', en, { es, fr });
-export const CopyText: TradeCopy['Copy'] = tradeCopy.Copy;
-export function TradeMessage<K extends keyof typeof en>({ k, params }: { k: K; params: () => TradeArguments<K>[0] }) {
-  const { requestedLocale } = tradeCopy.useCopy();
-  const translate = tradeCopy.t as unknown as (key: K, ...args: TradeArguments<K>) => string;
-  return (
-    <span lang={requestedLocale} data-i18n={'trade.' + k}>
-      {translate(k, ...([params()] as TradeArguments<K>))}
-    </span>
-  );
-}
-const choiceKeys = {
-  Buy: 'controlBuy',
-  Sell: 'controlSell',
-  Limit: 'controlLimit',
-  Market: 'controlMarket',
-  'Order book': 'tabOrderBook',
-  Depth: 'tabDepth',
-  Trades: 'tabTrades',
-  'Open orders': 'tabOpenOrders',
-  History: 'tabHistory',
-  Fills: 'tabFills',
-  'Open positions': 'tabOpenPositions',
-  'Position history': 'tabPositionHistory',
-  Spot: 'modeSpot',
-  Margin: 'modeMargin',
-  Futures: 'modeFutures',
-  Options: 'modeOptions',
-  Copy: 'modeCopy',
-  Bots: 'modeBots',
-  Execution: 'modeExecution',
-  'Quote desk': 'modeQuoteDesk',
-  Convert: 'convert',
-  Candles: 'chartCandles',
-  Line: 'chartLine',
-  'Heikin Ashi': 'chartHeikinAshi',
-  level: 'drawingLevel',
-  trend: 'drawingTrend',
-  rectangle: 'drawingRectangle',
-  Volume: 'chartStudyVolume',
-  Bollinger: 'chartStudyBollinger',
-  Both: 'bookBoth',
-  Bids: 'bookBids',
-  Asks: 'bookAsks',
-  pause: 'actionPause',
-  stop: 'actionStop',
-  detach: 'actionDetach',
-  resume: 'actionResume',
-  cancel: 'actionCancel',
-} as const;
-export const tradeLabels = Object.fromEntries(Object.entries(choiceKeys).map(([value, key]) => [value, <CopyText k={key} />]));
-export function choiceText(value: string) {
-  const key = choiceKeys[value as keyof typeof choiceKeys];
-  return key ? tradeCopy.t(key) : value;
-}
-
-export function choiceLanguage(value: string) {
-  const key = choiceKeys[value as keyof typeof choiceKeys];
-  return key ? tradeCopy.forLocale(currentPreferences().language).languageFor(key) : 'zxx';
-}
-
-export function choiceNode(value: string) {
-  const key = choiceKeys[value as keyof typeof choiceKeys];
-  return key ? <CopyText k={key} /> : value;
-}
-
-export function tradeDate(value: string | number, style: 'date' | 'time' | 'dateTime' = 'dateTime') {
-  const { timeZone } = currentPreferences();
-  return style === 'date'
-    ? dayDate(value, timeZone)
-    : style === 'time'
-      ? clockTime(value, timeZone, { seconds: true })
-      : stamp(value, timeZone);
-}
 
 type TradeArguments<K extends keyof typeof en> = Parameters<typeof tradeCopy.t<K>> extends [unknown, ...infer A] ? A : never;
 const authoredRefusals = new WeakMap<object, () => string>();
@@ -2547,24 +2470,4 @@ export function tradeError<K extends keyof typeof en>(key: K, ...args: TradeArgu
   const error = new Error(message());
   authoredRefusals.set(error, message);
   return error;
-}
-export function TradeOriginalMessage({ source }: { source: { message: string; messageCopy?: UiMessage } }) {
-  const { requestedLocale } = tradeCopy.useCopy();
-  const message = authoredRefusals.get(source);
-  const sharedLanguage = source.messageCopy ? uiCopy.forLocale(requestedLocale).languageFor(source.messageCopy.key) : undefined;
-  return (
-    <span lang={message ? requestedLocale : (sharedLanguage ?? 'und')}>
-      {message ? message() : source.messageCopy ? uiMessage(source.messageCopy, requestedLocale) : source.message}
-    </span>
-  );
-}
-
-export function TradeFailure(props: Parameters<typeof Failure>[0]) {
-  const { requestedLocale } = tradeCopy.useCopy();
-  const message = authoredRefusals.get(props.result);
-  return (
-    <div lang={message ? requestedLocale : 'und'} style={{ display: 'contents' }}>
-      <Failure {...props} result={message ? { ...props.result, message: message() } : props.result} />
-    </div>
-  );
 }

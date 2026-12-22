@@ -14,7 +14,6 @@ import { KitRead, Section } from '../volt-parts';
 const SECTION_PATHS: Readonly<Record<MiningTab, string>> = {
   Overview: '/mining',
   Workers: '/mining/workers',
-  Shares: '/mining/shares',
   Rewards: '/mining/rewards',
   Status: '/mining/status',
 };
@@ -26,7 +25,6 @@ export function MiningSections({ value, paper }: { value: MiningTab; paper: bool
       items={[
         { value: 'Overview', label: depth.t('tabOverview') },
         { value: 'Workers', label: depth.t('tabWorkers') },
-        { value: 'Shares', label: depth.t('tabShares') },
         { value: 'Rewards', label: depth.t('tabRewards') },
         { value: 'Status', label: depth.t('tabStatus') },
       ]}

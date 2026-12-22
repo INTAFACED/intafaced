@@ -8,7 +8,7 @@ import type { notifyCopy } from './copy';
 import type { Notification } from './notify-api';
 
 type Copy = Pick<typeof notifyCopy, 't'>;
-export type NotifyIcon = 'fill' | 'ended' | 'verified' | 'rank' | 'bell';
+type NotifyIcon = 'fill' | 'ended' | 'verified' | 'rank' | 'bell';
 
 export interface NotifyMarket {
   id: string;
@@ -16,7 +16,7 @@ export interface NotifyMarket {
   quote: string;
 }
 
-export interface Described {
+interface Described {
   title: string;
   body: string;
   icon: NotifyIcon;
@@ -125,10 +125,10 @@ const STORED_LINK: readonly (readonly [RegExp, (id: string, markets?: ReadonlyMa
   [new RegExp(`^/p2p/trades/${ID}$`), (id) => `/p2p/orders/${encodeURIComponent(decoded(id))}`],
   [/^\/settings\/verification$/, () => '/verification'],
   [/^\/profile\/rank$/, () => '/uc/account'],
-  [new RegExp(`^/token/stakes/${ID}$`), () => '/token'],
   [new RegExp(`^/trade/futures/positions/${ID}$`), () => '/trade/futures'],
   [new RegExp(`^/bank/loans/(?!detail$)${ID}$`), (id) => `/bank/loans/detail?loan=${encodeURIComponent(decoded(id))}`],
-  [new RegExp(`^/agents/sessions/${ID}$`), () => '/agents'],
+  [new RegExp(`^/agents/(?:sessions/${ID}|approvals|team)$`), () => '/agents'],
+  [/^\/academy\/rooms$/, () => '/learn'],
   [new RegExp(`^/(?:trade|markets)/(${UUID.source})$`, 'i'), (id, markets) => marketDesk(markets?.get(id.toLowerCase()))],
 ];
 

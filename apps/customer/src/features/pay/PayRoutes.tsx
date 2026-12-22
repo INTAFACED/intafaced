@@ -1,72 +1,13 @@
 import { P2P } from './P2P';
-import { BusinessPay } from './BusinessPay';
-import { MerchantPortal, PortalFrame } from './portal/MerchantPortal';
-import { NoBusiness } from './portal/access/NoBusiness';
-import { isLegacyTool, parsePortalRoute, portalRedirect } from './portal/routes';
-import { Checkout } from './Checkout';
+import { DeveloperRoom } from './developer/DeveloperRoom';
 import { payCopy } from './copy';
-import { PortalNotFound, Redirect } from './portal/chrome/PortalNotFound';
-import { MerchantAccessProvider, useMerchantAccess } from './portal/access/MerchantAccess';
-import { authorityFromAccess } from './portal/access/authority';
-import { useSession } from '../session';
-import { useResource } from '../../shared/resource';
-import { landingOf } from '../../app/location';
 import './pay.css';
-import { PAY_MERCHANT_STARTER_FEE } from '@intafaced/contracts/pay-merchant-procedures';
 
 export function PayRoutes({ path }: { path: string }) {
   const { languageFor } = payCopy.useCopy();
   return (
     <div lang={languageFor('pay')} style={{ display: 'contents' }}>
-      <PayRooms path={path} />
+      {(path.split('?')[0] ?? path) === '/pay/developer' ? <DeveloperRoom /> : <P2P key={path} path={path} />}
     </div>
   );
-}
-function PayRooms({ path }: { path: string }) {
-  const current = path.split('?')[0] ?? '/pay';
-  const query = new URLSearchParams(
-    path.includes('?') ? path.slice(path.indexOf('?')) : typeof location === 'undefined' ? '' : location.search,
-  );
-  if (current === '/pay/checkout' && (query.has('token') || query.has('session')))
-    return <Checkout key={path + query.toString()} path={path} />;
-  if (
-    current.startsWith('/p2p') ||
-    current === '/ctc' ||
-    current === '/chat' ||
-    current === '/checkuser' ||
-    current === '/uc/order' ||
-    current.startsWith('/uc/ad')
-  )
-    return <P2P key={path} path={path} />;
-  const redirect = portalRedirect(path);
-  if (redirect && landingOf(redirect) !== redirect) return <PortalEntry key={path} path={redirect} />;
-  if (redirect) return <Redirect to={redirect} />;
-  if (parsePortalRoute(path)) return <PortalEntry key={path} path={path} />;
-  if (isLegacyTool(path))
-    return (
-      <MerchantAccessProvider>
-        <LegacyTools key={path} path={path} />
-      </MerchantAccessProvider>
-    );
-  return <PortalNotFound />;
-}
-
-function PortalEntry({ path }: { path: string }) {
-  const { api, userId } = useSession();
-  const fee = useResource((signal) => api.call(PAY_MERCHANT_STARTER_FEE, undefined, { signal }), `pay:starter-fee:${userId ?? 'anon'}`);
-  const starterFee = fee.resource.status === 'ready' ? (fee.resource.data.starterFee ?? null) : null;
-  return <MerchantPortal path={path} authority={null} starterFee={starterFee} />;
-}
-export type { PayBusinessAuthority } from './pay-api';
-
-function LegacyTools({ path }: { path: string }) {
-  const { userId } = useSession();
-  const { access, sessionScopes } = useMerchantAccess();
-  if (access.status === 'none')
-    return (
-      <PortalFrame route={{ room: 'dashboard' }}>
-        <NoBusiness />
-      </PortalFrame>
-    );
-  return <BusinessPay path={path} authority={authorityFromAccess(access, userId, sessionScopes)} />;
 }

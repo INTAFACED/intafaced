@@ -33,7 +33,7 @@ import { useSession } from '../../session';
 import { StateNote } from './activity-app';
 import { DormancyNotice } from './DormancyNotice';
 import { EntryPanel, EntrySheet } from './ActivityEntry';
-import { ActivityEmpty, ConnectNote, DeskEmpty, OnItsWay, useArriving } from './ActivityEmpty';
+import { ActivityEmpty, ConnectNote, DeskEmpty, OnItsWay } from './ActivityEmpty';
 import {
   DeskExports,
   DeskFilters,
@@ -256,7 +256,6 @@ export function ActivityBoard({
   const file = csv(rows);
   const exporter = useActivityExport({ feed, count: file.count, make: file.make });
   const empty = read.state === 'ready' && entries.length === 0 && !read.part && !narrowed && !read.narrowed && !feed?.hasMore;
-  const arriving = useArriving(empty);
   const coming = entries.filter((one) => one.source === 'venue' && one.kind === 'deposit' && one.state === 'confirming');
 
   const head = (
@@ -273,8 +272,6 @@ export function ActivityBoard({
         bySource={bySource}
         connect={read.connect}
         unit={unit}
-        arriving={arriving}
-        hidden={hidden}
         notice={notice}
         summary={
           <DeskSummary
@@ -301,7 +298,7 @@ export function ActivityBoard({
       <>
         {head}
         {notice}
-        <ActivityEmpty bySource={bySource} connect={read.connect} unit={unit} arriving={arriving} hidden={hidden} />
+        <ActivityEmpty bySource={bySource} connect={read.connect} unit={unit} />
       </>
     );
 

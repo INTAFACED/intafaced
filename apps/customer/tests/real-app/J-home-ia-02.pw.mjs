@@ -1,7 +1,7 @@
 // World: stack, restart
+import { createHash } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { uuidOf } from './merchant.mjs';
 import { api, EDGE, mailedCodes, nextMailedCode, ORIGIN, restartService } from './stack.mjs';
 import { ADMIN } from './admin.mjs';
 import { closeSearch, pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
@@ -29,6 +29,12 @@ import { betaHides, setBetaAccess } from '../../src/app/beta-volt.ts';
 // than the beta.
 const J = 'J-home-ia-02';
 const RUN = Date.now().toString(36);
+
+/** A stable uuid for a journey key, so a retried create names the same thing (idempotency keys are business keys). */
+function uuidOf(seed) {
+  const h = createHash('sha256').update(seed).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
 // A published help article in the platform's own catalogue (svc-support kb-catalog, kb-account-access).
 const ARTICLE = 'Sign-in and account access';
 
@@ -222,14 +228,14 @@ test(`${J} #1 the top bar holds Home, Money, Account and one Trade key to the li
 
 // #2's route table: the app's one list of rooms (apps/customer/src/app/navigation.ts), read here as the app reads it, with
 // the beta's rule. A room is a page of its own when it is no alias, no parameter route, not hidden (in the beta: not hidden
-// by the beta), not a founder desk and not one of the merchant portal's inner pages. It is listed under its door, or under
+// by the beta), not a founder desk and not one of the Business mode's own pages. It is listed under its door, or under
 // Web3, Account or Information for the rooms outside every door.
 const ownPage = (room) =>
   !room.alias &&
   !room.hidden &&
   room.area !== 'team' &&
   !/[:*]/.test(room.path) &&
-  (!room.business || room.path === '/pay/merchant' || room.path === '/bank/business') &&
+  (!room.business || room.path === '/bank/business') &&
   !isHiddenPath(room.path);
 const groupOf = (room) =>
   room.area === 'public' ? 'Information' : room.area === 'web3' ? 'Web3' : room.area === 'person' ? 'Account' : room.door;
@@ -335,9 +341,7 @@ test(`${J} #4 typing "chain", a room the hosted beta does not show, finds no res
   await asBeta(page.context());
   await signIn(page, who);
   await page.goto('/home');
-  // The room: Chain (/chain), which the beta hides.
-  expect(findRoom('/chain')?.path, '/chain is a room of the route table').toBe('/chain');
-  expect(betaShows('/chain'), '/chain is a room the beta hides').toBe(false);
+  expect(findRoom('/chain'), 'the app has no Chain room').toBeUndefined();
   const panel = await settledSearch(page, 'chain');
   await expect(
     panel
@@ -471,19 +475,11 @@ test(`${J} #6 a search that finds nothing says so plainly, and one miss is count
   await expect(after.panel).not.toContainText(who.handle);
 });
 
-// #7's Business-only rooms: the route table's rooms marked `business` that a search can offer, Merchant home aside (it is
-// not Business-only: it is how a Personal account finds the merchant set-up, navigation.ts searchRooms). The hosted beta's
-// are those it shows an account that has a business.
+// #7's Business-only rooms: the route table's rooms marked `business` that a search can offer. The hosted beta's are those
+// it shows an account that has a business.
 const businessOnly = (hidden) =>
   rooms.filter(
-    (room) =>
-      room.business &&
-      room.path !== '/pay/merchant' &&
-      !room.alias &&
-      !room.hidden &&
-      room.area !== 'team' &&
-      !/[:*]/.test(room.path) &&
-      !hidden(room.path),
+    (room) => room.business && !room.alias && !room.hidden && room.area !== 'team' && !/[:*]/.test(room.path) && !hidden(room.path),
   );
 
 test(`${J} #7 in Business mode "developer" finds the merchant Developer room under Pay and opens /pay/developer; in Personal mode Business-only rooms are absent from search`, async ({

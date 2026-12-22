@@ -253,7 +253,7 @@ describe('screens never print a service sentence', () => {
     const { countPlanted, countRule } = await import('../../../../../../../tooling/lint/count-rule.mjs');
     const room = 'apps/customer/src/features/trade/screen/copybots';
     const screens = readdirSync(new URL('./', import.meta.url)).filter((name) => name.endsWith('.tsx'));
-    expect(screens.length).toBeGreaterThan(10);
+    expect(screens.length).toBeGreaterThan(3);
     expect(
       countRule(
         'garden/no-service-sentence',

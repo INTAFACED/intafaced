@@ -214,10 +214,6 @@ function MoneyIn({ owner, status, onDeposit }: { owner: string; status: VenueUp;
           '/bank/ramps/new',
           <Row lead={<Icon name="bank" />} name={t('Card or bank')} sub={t('Through the partner')} href="/bank/ramps/new" chevron />,
         )}
-        {door(
-          '/wallet/receive',
-          <Row lead={<Icon name="receive" />} name={t('Another wallet')} sub={t('Send to your address')} href="/wallet/receive" chevron />,
-        )}
       </Rows>
     </div>
   );

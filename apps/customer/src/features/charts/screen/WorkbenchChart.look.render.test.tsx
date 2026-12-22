@@ -47,7 +47,7 @@ function fakeSeries(kind: unknown): Series & Record<string, unknown> {
   return s;
 }
 const CANDLES = { candles: true };
-const win: { LightweightCharts?: unknown } = window;
+const win = window as { LightweightCharts?: unknown };
 
 let host: HTMLDivElement;
 let root: Root;

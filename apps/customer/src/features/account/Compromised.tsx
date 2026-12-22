@@ -1,7 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { COMPROMISE_NOTE_MAX, type CompromiseCase, type CompromiseChecklistItem } from '@intafaced/contracts/identity-compromise';
 import type { ApiResult } from '../../shared/api';
-import { betaDropsLink } from '../../app/beta-links';
 import { OwnerPasskey, useSession, type PasskeyAssertion } from '../session';
 import { useResource } from '../../shared/resource';
 import { usePreferences } from '../../shared/preferences';
@@ -10,7 +9,6 @@ import { Button, Failure, Field, Loading, Sheet, TextAreaField } from './securit
 import { stamp } from '../../shared/time';
 import { compromiseCopy as copy } from './compromise-copy';
 import {
-  IDENTITY_ACCOUNT_COMPROMISED_MARK_REVIEWED,
   IDENTITY_ACCOUNT_COMPROMISED_MINE,
   IDENTITY_ACCOUNT_COMPROMISED_START,
   IDENTITY_ACCOUNT_COMPROMISED_REPORT_STOLEN_FUNDS,
@@ -23,12 +21,11 @@ const START_REFUSALS: Readonly<Record<string, 'refusedPassword' | 'refusedDelega
   'auth.mfa_required': 'refusedDelegated',
 };
 
-const ITEM_LINKS: Readonly<Record<CompromiseChecklistItem, string>> = {
+const ITEM_LINKS: Readonly<Record<Exclude<CompromiseChecklistItem, 'addresses'>, string>> = {
   password: '/uc/safe#password',
   second_factor: '/uc/safe',
   devices: '/uc/safe#devices',
   api_keys: '/uc/safe/api-keys',
-  addresses: '/uc/withdraw/address',
 };
 
 export function useCompromiseCase() {
@@ -156,23 +153,7 @@ function Start() {
 
 function OpenCase({ open, reload }: { open: CompromiseCase; reload: () => void }) {
   const { t } = copy.useCopy();
-  const { api } = useSession();
   const { timeZone } = usePreferences();
-  const [failure, setFailure] = useState<Failed | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function reviewed(item: 'addresses') {
-    if (busy) return;
-    setBusy(true);
-    setFailure(null);
-    try {
-      const answer = await api.call(IDENTITY_ACCOUNT_COMPROMISED_MARK_REVIEWED, { item });
-      if (!answer.ok) return setFailure(answer);
-      reload();
-    } finally {
-      setBusy(false);
-    }
-  }
 
   return (
     <>
@@ -181,14 +162,13 @@ function OpenCase({ open, reload }: { open: CompromiseCase; reload: () => void }
         <p>{t('caseOpened', { date: stamp(open.openedAt, timeZone), sessions: open.sessionsEnded, keys: open.keysEnded })}</p>
         <h4>{t('checklistTitle')}</h4>
         <p className="app-label app-t2">{t('checklistBody')}</p>
-        {failure && <Failure result={failure} />}
         <ol data-testid="compromised__checklist">
           {open.checklist.map(({ item, doneAt }) => (
             <li key={item} data-item={item} data-done={doneAt !== null}>
               <div>
                 <strong>{t(item)}</strong> <span className="app-tag">{doneAt ? t('done') : t('pending')}</span>
                 {doneAt && <span className="app-label app-t2"> · {t('doneOn', { date: stamp(doneAt, timeZone) })}</span>}
-                {betaDropsLink(ITEM_LINKS[item]) ? (
+                {item === 'addresses' ? (
                   !doneAt && <p className="app-label app-t2">{t('notInBeta')}</p>
                 ) : (
                   <>
@@ -199,11 +179,6 @@ function OpenCase({ open, reload }: { open: CompromiseCase; reload: () => void }
                       </a>
                     </p>
                   </>
-                )}
-                {item === 'addresses' && !doneAt && !betaDropsLink(ITEM_LINKS[item]) && (
-                  <Button tone="secondary" disabled={busy} onClick={() => void reviewed('addresses')}>
-                    {t('addressesReviewed')}
-                  </Button>
                 )}
               </div>
             </li>

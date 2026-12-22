@@ -17,7 +17,6 @@ export const DEMO_ROOMS = [
   { path: '/money', signedIn: true },
   { path: '/money/move', signedIn: true },
   { path: '/wallet', signedIn: true },
-  { path: '/uc/recharge', signedIn: true },
   { path: '/verification', signedIn: true },
   { path: '/trade/buy', signedIn: true },
   { path: '/trade/convert', signedIn: true },

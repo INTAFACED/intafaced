@@ -6,8 +6,7 @@ import {
   type KycLadderLevel,
   type KycLadderRung,
 } from '@intafaced/contracts/identity-kyc-levels';
-import type { PayWithdrawalTierLimits } from '@intafaced/contracts/pay-withdrawal-tier-limits';
-import { PAY_WITHDRAWAL_TIER_LIMITS } from '@intafaced/contracts/pay-withdrawal-procedures';
+import { PAY_WITHDRAWAL_TIER_LIMITS, type PayWithdrawalTierLimits } from '@intafaced/contracts/pay-withdrawal-procedures';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { Failure } from './kit-parts';

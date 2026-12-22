@@ -36,18 +36,8 @@ async function drawn(): Promise<HTMLElement> {
   throw new Error('the room never drew');
 }
 
-describe('money in and out (ramps, deposit and withdraw) sits on the desk kit, outside the older wrapper (#13987)', () => {
-  it.each([
-    '/bank/ramps',
-    '/bank/ramps/accounts',
-    '/bank/ramps/cash-out',
-    '/uc/recharge',
-    '/uc/recharge?coin=USDT',
-    '/uc/withdraw',
-    '/uc/withdraw/address',
-    '/uc/withdraw/allowlist',
-    '/uc/withdraw/approvals',
-  ])('%s draws with no old wrapper around it', async (path) => {
+describe('money in and out (ramps) sits on the desk kit, outside the older wrapper (#13987)', () => {
+  it.each(['/bank/ramps', '/bank/ramps/accounts', '/bank/ramps/cash-out'])('%s draws with no old wrapper around it', async (path) => {
     act(() => root.render(<LegacyRoom area="money" path={path} />));
     const room = await drawn();
     expect(room.textContent).toBe(path);

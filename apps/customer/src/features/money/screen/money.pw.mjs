@@ -86,7 +86,6 @@ const bankDefaults = {
   'activity.list': (input) => (input?.cursor ? activityPage2() : activityPage1()),
   'business.list': () => [],
   'dormancy.notices': () => [],
-  'deposits.pending': () => ({ items: [] }),
   'activity.notes': () => ({ notes: [] }),
   'activity.taxEffects': () => ({ label: 'TEST', effects: {} }),
 };
@@ -208,7 +207,7 @@ test('portfolio from the bank at 1440x900: numbers, layout, words, keyboard path
     'Not counted: ZED',
   );
 
-  expect(await texts(page.getByTestId('money-actions').getByRole('link'))).toEqual(['Buy', 'Sell', 'Convert', 'Send', 'Receive']);
+  expect(await texts(page.getByTestId('money-actions').getByRole('link'))).toEqual(['Buy', 'Sell', 'Convert']);
   await expect(page.getByTestId('money-actions').locator('a.app-act--lime')).toHaveText(['Buy']);
   await expect(page.getByTestId('money-actions').locator('a').nth(0)).toHaveAttribute('href', '/trade/buy?side=buy');
   await expect(page.getByTestId('money-actions').locator('a').nth(1)).toHaveAttribute('href', '/trade/buy?side=sell');
@@ -259,12 +258,11 @@ test('portfolio from the bank at 1440x900: numbers, layout, words, keyboard path
   expect(await texts(zed.locator('td').nth(2))).toEqual(['—']);
   await expect(zed.locator('td').nth(2)).toHaveAttribute('title', 'No price published');
   expect(await texts(zed.locator('td').nth(3))).toEqual(['—']);
-  expect(await texts(btc.locator('[data-testid="money-row__actions"] > *'))).toEqual(['Buy', 'Sell', 'Send']);
+  expect(await texts(btc.locator('[data-testid="money-row__actions"] > *'))).toEqual(['Buy', 'Sell']);
   await expect(btc.getByTestId('money-row__actions').locator('a').nth(0)).toHaveAttribute('href', '/trade/buy?asset=BTC&side=buy');
   await expect(btc.getByTestId('money-row__actions').locator('a').nth(1)).toHaveAttribute('href', '/trade/buy?asset=BTC&side=sell');
-  await expect(btc.getByTestId('money-row__actions').locator('a').nth(2)).toHaveAttribute('href', '/pay/send?asset=BTC');
-  expect(await texts(zed.locator('[data-testid="money-row__actions"] > *'))).toEqual(['Send']);
-  expect(await texts(page.locator('#cash tr[data-asset="USDT"] [data-testid="money-row__actions"] > *'))).toEqual(['Convert', 'Send']);
+  expect(await texts(zed.locator('[data-testid="money-row__actions"] > *'))).toEqual([]);
+  expect(await texts(page.locator('#cash tr[data-asset="USDT"] [data-testid="money-row__actions"] > *'))).toEqual(['Convert']);
   await expect(page.locator('#cash tr[data-asset="USDT"] [data-testid="money-row__actions"] a').nth(0)).toHaveAttribute(
     'href',
     '/trade/convert?from=USDT',
@@ -335,17 +333,8 @@ test('portfolio from the bank at 1440x900: numbers, layout, words, keyboard path
     path
       .filter((stop) => stop.href)
       .map((stop) => stop.href)
-      .slice(0, 8),
-  ).toEqual([
-    '/trade/buy?side=buy',
-    '/trade/buy?side=sell',
-    '/trade/convert',
-    '/pay/send',
-    '/pay/receive',
-    '/money/balance/USDT',
-    '/trade/convert?from=USDT',
-    '/pay/send?asset=USDT',
-  ]);
+      .slice(0, 5),
+  ).toEqual(['/trade/buy?side=buy', '/trade/buy?side=sell', '/trade/convert', '/money/balance/USDT', '/trade/convert?from=USDT']);
 
   await snap(page, 'portfolio-loaded-1440x900');
   expect(errors).toEqual([]);
@@ -421,7 +410,7 @@ test('prices down: the bank refusal reads in plain words, with no fallback guess
   const text = await page.getByTestId('if-money').innerText();
   expect(text).not.toMatch(forbidden);
   expect(text).not.toContain('bank.prices_unavailable');
-  expect(await texts(page.getByTestId('money-actions').getByRole('link'))).toEqual(['Receive']);
+  await expect(page.getByTestId('money-actions').getByRole('link')).toHaveCount(0);
   expect(api.calls('rest:account/balance')).toHaveLength(0);
   await shootBoth(page, 'portfolio-refused');
 });
@@ -521,7 +510,7 @@ test('an account with nothing in it: zero is right here, and there is a way forw
   await expect(block).toContainText('You don’t hold anything yet.');
   await expect(block.locator('a')).toHaveText('Buy crypto');
   await expect(block.locator('a')).toHaveAttribute('href', '/trade/buy?side=buy');
-  expect(await texts(page.getByTestId('money-actions').getByRole('link'))).toEqual(['Receive']);
+  await expect(page.getByTestId('money-actions').getByRole('link')).toHaveCount(0);
   await expect(page.locator('#cash')).toHaveCount(0);
   await shootBoth(page, 'portfolio-empty');
 });

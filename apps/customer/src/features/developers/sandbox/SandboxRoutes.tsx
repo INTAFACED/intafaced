@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { SANDBOX_CARD_TEST_VALUES, SANDBOX_NAME_MAX, type SandboxList } from '@intafaced/contracts/developer-sandboxes';
+import { SANDBOX_NAME_MAX, type SandboxList } from '@intafaced/contracts/developer-sandboxes';
 import { Button } from '@intafaced/ui/lit';
 import { DataTable, EmptyState, Failure, Field, Loading, Page } from '../../../shared/ui';
 import { useResource } from '../../../shared/resource';
@@ -10,7 +10,6 @@ import { NewSandboxKey } from './NewSandboxKey';
 import { BaseUrl, Refused, type Refusal, type T } from './sandbox-parts';
 import { createSandbox, readSandboxes, sandboxRoute } from './sandbox-api';
 import '../apps/apps.css';
-import { RefusalReference } from '../../../shared/refusal-reference';
 
 const day = (iso: string) => <time dateTime={iso}>{iso.slice(0, 10)}</time>;
 
@@ -124,61 +123,9 @@ function SandboxList() {
   );
 }
 
-const TEST_VALUE_NAME = {
-  decline: 'valueDecline',
-  acquirer_outage: 'valueOutage',
-  funds_held: 'valueFundsHeld',
-  unlisted_reason: 'valueUnlisted',
-} as const;
-const TEST_VALUE_RESULT = {
-  decline: 'resultDecline',
-  acquirer_outage: 'resultOutage',
-  funds_held: 'resultFundsHeld',
-  unlisted_reason: 'resultUnlisted',
-} as const;
-
-function TestValues() {
-  const { t } = sandboxCopy.useCopy();
-  return (
-    <Page eyebrow={t('eyebrow')} title={t('testValuesTitle')}>
-      <div className="apps-room">
-        <a className="text-link" href="/developers/sandbox">
-          ← {t('back')}
-        </a>
-        <p>{t('testValuesLead')}</p>
-        <DataTable label={t('testValuesHeading')} headers={[t('colOutcome'), t('colToken'), t('colResult')]}>
-          {SANDBOX_CARD_TEST_VALUES.map((value) => (
-            <tr key={value.id} data-test-value={value.id}>
-              <th scope="row">{t(TEST_VALUE_NAME[value.id])}</th>
-              <td>
-                <code lang="und">{value.token}</code>
-              </td>
-              <td>
-                {t(TEST_VALUE_RESULT[value.id])}
-                {value.failureCode ? (
-                  <>
-                    {' '}
-                    <RefusalReference code={value.failureCode} />
-                  </>
-                ) : null}
-              </td>
-            </tr>
-          ))}
-          <tr data-test-value="approve">
-            <th scope="row">{t('valueApprove')}</th>
-            <td>{t('anyOtherToken')}</td>
-            <td>{t('resultApprove')}</td>
-          </tr>
-        </DataTable>
-      </div>
-    </Page>
-  );
-}
-
 export function SandboxRoutes({ path }: { path: string }) {
   const route = sandboxRoute(path);
   if (route.kind === 'list') return <SandboxList />;
-  if (route.kind === 'test-values') return <TestValues />;
   if (route.kind === 'sandbox') return <SandboxPage id={route.id} />;
   if (route.kind === 'new-key') return <NewSandboxKey id={route.id} />;
   return <SandboxNotFound />;

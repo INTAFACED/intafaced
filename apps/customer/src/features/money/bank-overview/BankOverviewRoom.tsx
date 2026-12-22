@@ -75,9 +75,6 @@ export function BankOverview() {
           <a className="lt-button lt-button-secondary" href={bankPath('transfers')}>
             <Text k="index.transfer" />
           </a>
-          <a className="lt-button lt-button-secondary" href="/uc/withdraw">
-            <Text k="custody.withdraw" />
-          </a>
         </div>
       }
       needsYou={<OnboardingBanner />}
