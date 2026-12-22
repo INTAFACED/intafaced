@@ -2477,6 +2477,39 @@ describe('svc-p2p escrow', () => {
       expect(await p2p.reputationOf(TAKER)).toMatchObject({ completed: 1, releaseSamples: 0, avgReleaseSecs: 0 });
     });
 
+    it('samples only the seller of each trade, and a later trade leaves the first seller its own (#11896)', async () => {
+      const first = await escrowedTrade('100');
+      await p2p.confirmFiatReceived(first.id, MAKER);
+      const seller = await p2p.reputationOf(MAKER);
+      expect(seller.releaseSamples).toBe(1);
+      expect(await p2p.reputationOf(TAKER)).toMatchObject({
+        completed: 1,
+        releaseSamples: 0,
+        totalReleaseSecs: 0,
+        avgReleaseSecs: 0,
+        badges: ['first-trade'],
+      });
+
+      await fund(TAKER, '1000');
+      const offer = await sellOffer({ makerId: TAKER });
+      const second = await p2p.takeOffer({
+        offerId: offer.id,
+        takerId: MAKER,
+        amount: amt('100'),
+        method: 'sepa',
+        tradeId: crypto.randomUUID(),
+      });
+      await p2p.confirmFiatReceived(second.id, TAKER);
+
+      expect(await p2p.reputationOf(TAKER)).toMatchObject({ completed: 2, releaseSamples: 1 });
+      expect(await p2p.reputationOf(MAKER)).toMatchObject({
+        completed: 2,
+        releaseSamples: 1,
+        totalReleaseSecs: seller.totalReleaseSecs,
+        avgReleaseSecs: seller.avgReleaseSecs,
+      });
+    });
+
     it('drops the completion rate on a cancel', async () => {
       await fund(MAKER, '10000');
       const offer = await sellOffer({ maxAmt: amt('100'), totalAmt: amt('500') });

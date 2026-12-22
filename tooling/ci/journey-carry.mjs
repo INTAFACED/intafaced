@@ -2,7 +2,7 @@ import { CANARY, pathKind } from './journey-touch.mjs';
 import { pathReach, subscribesVia } from './journey-reach-map.mjs';
 
 const SCOPED_UNSAFE =
-  /^(?:packages\/ui\/|apps\/customer\/render-record\/|apps\/customer\/src\/(?:app|shared|styles|theme)\/|apps\/customer\/index\.html$|apps\/customer\/scripts\/render-record|tooling\/scripts\/local-test-stack\.mjs$|tooling\/scripts\/local-stack-services\/|tooling\/scripts\/local-stack-fixtures\/|tooling\/scripts\/journey-world\.mjs$)/;
+  /^(?:packages\/ui\/|apps\/customer\/src\/(?:app|shared|styles|theme)\/|apps\/customer\/index\.html$|tooling\/scripts\/local-test-stack\.mjs$|tooling\/scripts\/local-stack-services\/|tooling\/scripts\/local-stack-fixtures\/|tooling\/scripts\/journey-world\.mjs$)/;
 const GRAPH_EXT = /\.(?:[cm]?[jt]sx?|mts|cts|css|html?)$/;
 
 export const COMMENT_CODE = /\.(?:[cm]?[jt]s)$/;

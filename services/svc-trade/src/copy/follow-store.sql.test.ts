@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client';
 import { SqlCopyFollowStore, type StoredPlacedMirror } from './follow-store.js';
+import { SqlMirrorEventLog } from './mirror-events.js';
 import { truncateTradeExceptOrderEvents } from '../orders/order-events.js';
 import type { CopyFollow } from './follows.js';
 
@@ -18,7 +19,9 @@ const migrations = readdirSync(drizzle)
 
 const FOLLOWER = '00000000-0000-4000-8000-000000000001';
 const LEADER = '00000000-0000-4000-8000-000000000002';
+const LEADER_B = '00000000-0000-4000-8000-000000000003';
 const FOLLOW_A = 'aaaa1111-1111-4111-8111-111111111111';
+const FOLLOW_B = 'bbbb2222-2222-4222-8222-222222222222';
 
 const H8A_IMAGE = 'postgres:16-alpine';
 
@@ -134,6 +137,32 @@ describe('SqlCopyFollowStore fee-share claim-before-post', () => {
       expect(await store.releaseRefusedMirror(FOLLOW_A, 'f-placed')).toBe(0n);
       expect(await store.getMirroredFill(FOLLOW_A, 'f-placed')).not.toBeNull();
       expect(await store.getExposure(FOLLOW_A)).toBe(parseAmount('15'));
+    });
+
+    it('gives back the stored plan of a skipped, unplaced copy and nothing else', async () => {
+      const store = new SqlCopyFollowStore(db!.sql);
+      const events = new SqlMirrorEventLog(db!.sql);
+      await store.saveFollow(follow(FOLLOW_A, LEADER));
+      await store.saveFollow(follow(FOLLOW_B, LEADER_B));
+      const at = new Date('2026-12-04T00:00:00.000Z');
+      await claim(store, FOLLOW_A, 'm-refused', '20');
+      await claim(store, FOLLOW_A, 'm-placed', '15');
+      await claim(store, FOLLOW_A, 'm-plain', '5');
+      await store.runPlaceMirrorOnce(FOLLOW_A, 'm-placed', async () => placedMirror(FOLLOW_A, 'm-placed'));
+      await events.append({ followId: FOLLOW_A, leaderFillId: 'm-refused', kind: 'skipped', code: 'refused', at });
+      await events.append({ followId: FOLLOW_A, leaderFillId: 'm-placed', kind: 'skipped', code: 'refused', at });
+      await claim(store, FOLLOW_B, 'm-refused', '30');
+
+      expect(await store.releaseRefusedMirror(FOLLOW_A, 'm-refused')).toBe(parseAmount('20'));
+      expect(await store.releaseRefusedMirror(FOLLOW_A, 'm-placed')).toBe(0n);
+
+      expect(await store.getMirroredFill(FOLLOW_A, 'm-refused')).toBeNull();
+      expect(await store.getMirroredFill(FOLLOW_A, 'm-placed')).not.toBeNull();
+      expect(await store.getMirroredFill(FOLLOW_A, 'm-plain')).not.toBeNull();
+      expect(await store.getExposure(FOLLOW_A)).toBe(parseAmount('20'));
+      expect(await store.getMirroredFill(FOLLOW_B, 'm-refused')).not.toBeNull();
+      expect(await store.getExposure(FOLLOW_B)).toBe(parseAmount('30'));
+      expect(await events.findSkip(FOLLOW_A, 'm-refused')).toMatchObject({ code: 'refused' });
     });
   });
 });

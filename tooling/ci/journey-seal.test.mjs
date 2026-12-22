@@ -4986,20 +4986,8 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
   };
 
   assert.ok(
-    staleCrossing(['apps/customer/render-record/agents__new.html'], ['apps/customer/src/app/Shell.tsx']).some((r) =>
-      r.includes('shell-vs-render-record'),
-    ),
-    '#4834 #15134 -> #15315: shared shell change on main crosses even a brand-new render-record file',
-  );
-  assert.ok(
-    staleCrossing(['packages/ui/src/Button.tsx'], ['apps/customer/render-record/agents.html']).some((r) =>
-      r.includes('shell-vs-render-record'),
-    ),
-    '#4834 reverse order: PR shell/kit change crosses intervening render-record on main',
-  );
-  assert.ok(
     staleCrossing(
-      ['apps/customer/render-record/money__move.html', 'apps/customer/src/features/money/screen/MoneyRoom.tsx'],
+      ['apps/customer/src/features/money/screen/MoneyRoom.tsx'],
       ['apps/customer/src/features/money/screen/MoneyRoom.tsx'],
     ).some((r) => r.includes('same-file')),
     '#4834 #15322 -> #15318: same file and domain caught',
@@ -5022,12 +5010,9 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
     'unrelated unmapped screen and package stay disjoint when map has no overlap',
   );
   assert.deepEqual(
-    staleCrossing(
-      ['apps/customer/src/features/coin/CoinPage.tsx', 'apps/customer/render-record/coin.html'],
-      ['apps/customer/src/features/status/StatusPage.tsx', 'apps/customer/render-record/status.html'],
-    ),
+    staleCrossing(['apps/customer/src/features/coin/CoinPage.tsx'], ['apps/customer/src/features/status/StatusPage.tsx']),
     [],
-    'disjoint feature screens with their own recordings do not cross',
+    'disjoint feature screens do not cross',
   );
   assert.deepEqual(
     staleCrossing(
@@ -5108,17 +5093,17 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
   };
 
   const blocked = await sealCase({
-    prFiles: ['apps/customer/render-record/agents__new.html', 'apps/customer/src/features/more/Agents.tsx'],
-    mainFiles: ['apps/customer/src/app/Shell.tsx', 'apps/customer/render-record/agents.html'],
+    prFiles: ['apps/customer/src/features/more/Agents.tsx'],
+    mainFiles: ['apps/customer/src/app/Shell.tsx', 'apps/customer/src/features/more/Agents.tsx'],
     aheadBy: 3,
   });
   assert.equal(blocked.res.ok, false, 'sealPull must refuse #15134 -> #15315 crossing PR');
-  assert.match(blocked.res.lines.join('\n'), /stale main: main moved 3 commit\(s\) ahead.*shell-vs-render-record/);
+  assert.match(blocked.res.lines.join('\n'), /stale main: main moved 3 commit\(s\) ahead.*same-file/);
   assert.deepEqual(blocked.compareCalls, [[HEAD, 'main']]);
 
   const disjoint = await sealCase({
-    prFiles: ['apps/customer/src/features/coin/CoinPage.tsx', 'apps/customer/render-record/coin.html'],
-    mainFiles: ['apps/customer/src/features/status/StatusPage.tsx', 'apps/customer/render-record/status.html'],
+    prFiles: ['apps/customer/src/features/coin/CoinPage.tsx'],
+    mainFiles: ['apps/customer/src/features/status/StatusPage.tsx'],
     aheadBy: 2,
     ran: ['J-coin-01.pw.mjs', ...CANARY],
   });

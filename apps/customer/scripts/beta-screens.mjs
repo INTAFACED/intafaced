@@ -5,27 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tsImport } from 'tsx/esm/api';
+import { isLaunch } from '../../../tooling/ci/launch-journeys.mjs';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const OUT = join(ROOT, 'apps/customer/src/app/beta-screens.json');
 const HELD = join(ROOT, 'tooling/ci/beta-proof-held.json');
 
 export const CATALOGUE_WALKS = { 'J-home-ia-02': 'walks every door and area of the full app (its #1 checks the full menu)' };
-
-export const LAUNCH_NAMED = [
-  'J-derivatives-32',
-  'J-derivatives-33',
-  'J-portfolio-18',
-  'J-portfolio-19',
-  'J-derivatives-35',
-  'J-derivatives-34',
-  'J-charts-desk-21',
-  'J-wallet-26',
-  'J-charts-desk-20',
-  'J-charts-desk-07',
-  'J-charts-desk-12',
-  'J-wallet-27',
-];
 
 const SHOWN_WITHOUT_STEP = {
   '/account/investing':
@@ -38,8 +24,7 @@ const SHOWN_WITHOUT_STEP = {
 };
 
 export function orderOneScreens(report, journeys) {
-  const launch = new Set(LAUNCH_NAMED);
-  const order1 = new Set(journeys.filter((j) => (j.order === 1 || launch.has(j.id)) && !(j.id in CATALOGUE_WALKS)).map((j) => j.id));
+  const order1 = new Set(journeys.filter((j) => isLaunch(j) && !(j.id in CATALOGUE_WALKS)).map((j) => j.id));
   const seen = new Map();
   const walk = (suite) => {
     for (const spec of suite.specs ?? []) {
