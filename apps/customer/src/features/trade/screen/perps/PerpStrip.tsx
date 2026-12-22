@@ -21,6 +21,7 @@ import { countdown } from '../futures/ContractStrip';
 import { intervalText } from '../futures/venue-funding-logic';
 import { percentOf } from '../futures/venue-risk-logic';
 import { missingOf } from './asset-figures';
+import { LiveMark } from './live-price';
 import { majorsFirst } from './markets-logic';
 import { perpStripCopy } from './strip-copy';
 import { clockTime } from '../../../../shared/time';
@@ -60,7 +61,11 @@ function MarketMenu({ market, perps, choose, layer }: StripProps) {
       items={majorsFirst(perps).map((one) => ({
         key: one.symbol,
         label: one.symbol,
-        hint: one.mark.known ? fmtPrice(one.mark.value, one.tickSize) : UNKNOWN,
+        hint: (
+          <LiveMark symbol={one.symbol} read={one.mark.known ? one.mark.value : null}>
+            {(price) => (price === null ? UNKNOWN : fmtPrice(price, one.tickSize))}
+          </LiveMark>
+        ),
         chosen: one.symbol === market.symbol,
         onSelect: () => choose(one.symbol),
       }))}
