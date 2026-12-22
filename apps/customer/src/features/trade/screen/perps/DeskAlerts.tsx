@@ -3,7 +3,7 @@ import { Button, ButtonLink, PortalContainer } from '@intafaced/ui/lit';
 import { lazyPart } from '../../../../shared/lazy-room';
 import { useSession } from '../../../session';
 import type { VenueMarket } from '../../venue-api';
-import type { PriceAlert } from '../../../notifications';
+import { useAlertFormAsked, type AlertDialogState } from './alerts-open';
 import { deskAlertsCopy } from './alerts-copy';
 import './markets.css';
 import { OverlayIcon } from './overlay-parts';
@@ -15,7 +15,7 @@ const SignedIn = lazyPart(() => import('./DeskAlertsHub'));
 
 export const preloadAlertsPanel = () => SignedIn.preload();
 
-export type AlertDialogState = { mode: 'create'; symbol?: string; price?: string } | { mode: 'edit'; alert: PriceAlert };
+export type { AlertDialogState };
 
 export function DeskAlerts({
   market,
@@ -45,6 +45,7 @@ export function DeskAlerts({
     hub.current?.focus({ preventScroll: true });
   };
   const { id, key } = usePopover(panel || dialog !== null, dialog ? closeDialog : closePanel, '[data-testid="perps-alerts-bell"]');
+  useAlertFormAsked(setDialog);
   const leave = useLeaving(panel || null);
   const layer = useRef<HTMLDivElement | null>(null);
   if (!leave.shown && !dialog) return null;
