@@ -239,16 +239,16 @@ describe('what ⌘K hands to the desk opens the desk’s own review, filled in',
   });
 
   // Catches: a stop from ⌘K ending in “not offered here” on a venue that holds no stops itself, though our engine can keep it.
-  it.each([
-    ['the venue', ['mark'] as const],
-    ['our engine', [] as const],
-  ])('a stop that %s keeps opens its review for the whole position', async (_name, triggerSources) => {
+  it.each<[string, 'venue' | 'engine', ('mark' | 'last')[]]>([
+    ['the venue', 'venue', ['mark']],
+    ['our engine', 'engine', []],
+  ])('a stop that %s keeps opens its review for the whole position', async (_name, rests, triggerSources) => {
     venue.market = { ...BTC, triggerSources };
     desk();
     await ask(STOP);
     expect(line('protect-arm-review', 'trigger')).toBe('55000');
     expect(line('protect-arm-review', 'order')).toBe('0.25');
-    expect(line('protect-arm-review', 'rests')).toBe(triggerSources.length ? 'venue' : 'engine');
+    expect(line('protect-arm-review', 'rests')).toBe(rests);
     expect(sent()).toEqual(NOTHING);
   });
 

@@ -115,6 +115,13 @@
     font-size: var(--app-t-label);
     text-align: end;
   }
+  & .finder-form__label:first-child {
+    align-self: start;
+    line-height: var(--app-cmd-field-h);
+  }
+  & .finder-form > .app-tradeentry {
+    padding: 0;
+  }
   & .finder-form > .app-tradenote {
     grid-column: 2;
   }

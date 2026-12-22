@@ -22,7 +22,9 @@ const status = (chip: DataStatus['chip']): DataStatus => ({
 });
 
 // Catches: a chart head telling a trader that our own setting is missing; the word is a valid status to types.
-it('says nothing about a market whose data class is not set, and still says what is live', () => {
-  expect(renderToString(<StatusChip status={status('class_unset')} />)).toBe('');
+it('says a feed that answers is connected where its data class is not set, and still says what is live', () => {
+  const unset = renderToString(<StatusChip status={status('class_unset')} />);
+  expect(unset).toContain('aria-label="Data status: Connected"');
+  expect(unset).not.toMatch(/class not set/i);
   expect(renderToString(<StatusChip status={status('live')} />)).toContain('data-status="live"');
 });
