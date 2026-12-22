@@ -84,13 +84,8 @@ describe('recipes registry', () => {
       expect(Object.keys(RECIPE_SOCKETS)).not.toContain(name);
     }
 
-    const closure = md.split('\n').find((line) => line.includes('D26-P2-11 live-path closure'));
-    expect(closure).toMatch(/every registry key is `live` \(production caller\) or an explicit §13 socket/);
-    expect(closure).not.toMatch(/other than `chargebackOpen`/);
-    expect(closure).not.toMatch(/not a §13 socket/);
-    expect(closure).not.toMatch(/unwired/);
-    expect(closure).toMatch(/`chargebackOpen`, `chargebackShortfall`, `chargebackWon`, and `chargebackShortfallRecovered` are live/);
-    expect(closure).toMatch(/`chargebackOpen` is posted from `services\/svc-pay\/src\/chargeback-ledger\.ts`/);
+    const callers = md.split('\n').find((line) => line.includes('Which recipes have a caller'));
+    expect(callers).toMatch(/`src\/recipes\/live-path-inventory\.ts` names each one as `live` or as a named gap/);
 
     const sourceRow = md.split('\n').find((line) => line.includes('`src/recipes/chargeback.ts`'));
     expect(sourceRow).not.toMatch(/not wired|unwired/);
@@ -99,11 +94,10 @@ describe('recipes registry', () => {
 
     const note = md.split('\n').find((line) => line.startsWith('- **Chargeback**'));
     expect(note).not.toMatch(/unwired|not wired/);
-    expect(note).toMatch(/are live/);
+    expect(note).toMatch(/`chargebackOpen`, `chargebackShortfall`, `chargebackWon`, and `chargebackShortfallRecovered` are live/);
     expect(note).toMatch(/services\/svc-pay\/src\/chargeback-ledger\.ts/);
 
-    expect(md).not.toMatch(/not a §13 socket/);
-    const market = md.split('\n').find((line) => line.includes('**Market listing / premium fees**'));
-    expect(market).toMatch(/§13 unwired \(D26-P1-M2\)/);
+    const market = md.split('\n').find((line) => line.includes('**Market listing / premium fees:**'));
+    expect(market).toMatch(/nothing in svc-market posts them yet/);
   });
 });
