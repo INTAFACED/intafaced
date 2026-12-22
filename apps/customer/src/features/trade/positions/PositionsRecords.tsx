@@ -60,7 +60,7 @@ function Owned({ owner, status }: { owner: string; status: VenueUp }) {
   const rows = scope === 'all' ? read.rows : read.rows.filter((r) => r.venue.id === scope);
   const shown: VenuePositionsRead = scope === 'all' ? read : { ...read, rows };
   const fundingOf = (row: PositionRow) =>
-    account.funding === null ? null : (account.funding.get(row.position.symbol) ?? (read.reads === null ? null : '0'));
+    account.funding === null ? null : (account.funding.get(row.venue.id)?.get(row.position.symbol) ?? (read.reads === null ? null : '0'));
   const layout: RecordsLayout = {
     side,
     headers: [t('hLiquidation'), t('hDistance')],

@@ -37,7 +37,7 @@ export function PositionsStrip({
   const { t } = positionsRecordsCopy.useCopy();
   const positions = rows.map((r) => r.position);
   const unrealised = read ? sumOfText(positions.map((p) => p.unrealisedPnl)) : null;
-  const funding = account.funding === null ? null : sumOfText([...account.funding.values()]);
+  const funding = account.funding === null ? null : sumOfText([...account.funding.values()].flatMap((byMarket) => [...byMarket.values()]));
   const nearest = read ? nearestLiquidation(positions) : null;
   const fall = scenarios(positions, account.equity).find((m) => m.percent === -5) ?? null;
   const used = shareOf(account.used, account.equity);

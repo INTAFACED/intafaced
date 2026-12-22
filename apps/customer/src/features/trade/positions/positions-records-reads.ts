@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { usePolled } from '../../protocol';
-import type { AsOf, VenueAccountSummary, VenueFundingPayment } from '../venue-api';
+import type { AsOf, VenueAccountSummary } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { useVenueApi } from '../venue/VenueKit';
 import { fundingBySymbol, shareOf, sumOfText } from './risk-math';
@@ -13,7 +13,8 @@ export type AccountFigures = {
   readonly used: string | null;
   readonly maintenance: string | null;
   readonly ratio: string | null;
-  readonly funding: ReadonlyMap<string, string> | null;
+  /** External: Each venue's own funding by market: the same contract on two venues is two positions. */
+  readonly funding: ReadonlyMap<string, ReadonlyMap<string, string>> | null;
 };
 
 /** External: The venue accounts' own summaries and the last week's funding, for every venue that answers; a sum over venues where one didn't answer stays unknown. */
@@ -34,13 +35,13 @@ export function useAccountFigures(owner: string, venueIds: readonly string[]): A
     `records-summary:${owner}:${ids}`,
     VENUE_POLL_MS,
   );
-  const funding = usePolled<VenueFundingPayment[] | null>(
+  const funding = usePolled<Map<string, Map<string, string>> | null>(
     async (signal) => {
-      const all: VenueFundingPayment[] = [];
+      const all = new Map<string, Map<string, string>>();
       for (const id of venueIds) {
         const r = await venue.fundingPayments(owner, since, signal, id);
         if (!r.ok) return { ok: true, data: null };
-        all.push(...r.data.value);
+        all.set(id, fundingBySymbol(r.data.value));
       }
       return { ok: true, data: all };
     },
@@ -64,6 +65,6 @@ export function useAccountFigures(owner: string, venueIds: readonly string[]): A
             total((s) => s.equity),
           )
         : null),
-    funding: funding.data === null ? null : fundingBySymbol(funding.data),
+    funding: funding.data,
   };
 }

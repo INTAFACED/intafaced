@@ -97,7 +97,7 @@ export function nearestLiquidation(positions: readonly VenuePosition[]): { symbo
   return best === null ? null : { symbol: best.symbol, distance: best.distance };
 }
 
-/** External: Funding the venue reports for each market over the window read: a negative sum is funding paid. */
+/** External: Funding one venue reports for each of its markets over the window read: a negative sum is funding paid. */
 export function fundingBySymbol(payments: readonly VenueFundingPayment[]): Map<string, string> {
   const sums = new Map<string, Scaled>();
   for (const payment of payments) {

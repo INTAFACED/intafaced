@@ -1,18 +1,21 @@
 import type { ReactNode } from 'react';
 import { useSession } from '../../../session';
+import { usePreferences } from '../../../../shared/preferences';
 import { useVenueMode } from '../../use-venue-mode';
 import type { VenueUp } from '../../venue-api';
 import { DeskSessionProvider } from '../../venue/VenueSession';
 import { VenueFrame, useOwner } from '../../venue/VenueKit';
-import { RecordsDown, RecordsOpening, RecordsSignedOut, type RecordsRoom } from './RecordsFrame';
+import { RecordsDown, RecordsHidden, RecordsOpening, RecordsSignedOut, type RecordsRoom } from './RecordsFrame';
 
 export type RecordsContext = { owner: string | null; status: VenueUp };
 
-/** External: A record room reads the person's own venue account through the same wallet and signing session as the desk. */
+/** External: A record room reads the person's own venue account through the same wallet and signing session as the desk. While they hide their balances it draws none of it. */
 export function VenueRecords({ room, off, children }: { room: RecordsRoom; off: ReactNode; children: (ctx: RecordsContext) => ReactNode }) {
   const { userId } = useSession();
+  const { hideBalances } = usePreferences();
   const venue = useVenueMode();
   if (!userId) return <RecordsSignedOut room={room} />;
+  if (hideBalances) return <RecordsHidden room={room} />;
   if (venue.mode === 'checking') return <RecordsOpening room={room} retrying={venue.retrying === true} />;
   if (venue.mode === 'off') return <>{off}</>;
   const status = venue.status;

@@ -31,6 +31,7 @@ import { Button, Switch } from '@intafaced/ui/lit';
 import { Skeleton } from '@intafaced/ui/lit/templates';
 import { FuturesOrdersRoom } from './orders/FuturesOrdersRoom';
 import OrdersRecords from './orders/OrdersRecords';
+import { RecordsHidden } from './screen/records/RecordsFrame';
 import { useAppProduct } from '@intafaced/ui/product';
 import './trade.css';
 
@@ -75,8 +76,11 @@ function OrderRoute({ path, orderId }: { path: string; orderId: string | null })
   const { userId } = useSession();
   const { hideBalances } = usePreferences();
   const { t } = ordersCopy.useCopy();
+  const desktop = useAppProduct() === 'desktop';
   if (userId && hideBalances)
-    return (
+    return desktop ? (
+      <RecordsHidden room="orders" />
+    ) : (
       <OrderPageFrame title={t(orderId ? 'detailTitle' : 'historyTitle')}>
         <Button onClick={() => savePreferences({ hideBalances: false })}>{t('showBalances')}</Button>
         <a className="lt-link" href="/trade/futures">

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Key, PaneEmpty, PaneTabs, Skel, Workspace } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/records.css';
+import { savePreferences } from '../../../../shared/preferences';
 import { recordsCopy } from './records-copy';
 
 export type RecordsRoom = 'orders' | 'positions' | 'journal' | 'account' | 'rules' | 'downloads';
@@ -81,6 +82,28 @@ export function RecordsSignedOut({ room }: { room: RecordsRoom }) {
           }
         >
           {t('signedOutBody')}
+        </PaneEmpty>
+      </section>
+    </RecordsFrame>
+  );
+}
+
+export function RecordsHidden({ room }: { room: RecordsRoom }) {
+  const { t } = recordsCopy.useCopy();
+  return (
+    <RecordsFrame room={room}>
+      <section className="rec-state" aria-labelledby="rec-hidden">
+        <h2 className="app-head" id="rec-hidden">
+          {t('hiddenTitle')}
+        </h2>
+        <PaneEmpty
+          action={
+            <Key variant="lime" onClick={() => savePreferences({ hideBalances: false })}>
+              {t('showBalances')}
+            </Key>
+          }
+        >
+          {t('hiddenBody')}
         </PaneEmpty>
       </section>
     </RecordsFrame>
