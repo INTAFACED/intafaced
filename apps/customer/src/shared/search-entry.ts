@@ -5,7 +5,7 @@ export interface SearchBox {
   shown: boolean;
   open: (startText?: string) => void;
   close: () => void;
-  slashText?: () => string | undefined;
+  slashText?: () => string | undefined | null;
 }
 
 export type SearchPress = 'chord' | 'slash';
@@ -55,7 +55,8 @@ export function useSearchBox(box: SearchBox): void {
   });
   useEventListener<KeyboardEvent>(page, 'keydown', (event) => {
     const by = pressOf(event);
-    if (by === 'slash' && box.slashText && openSearch(box.slashText())) event.preventDefault();
+    const text = by === 'slash' && box.slashText ? box.slashText() : null;
+    if (text !== null && openSearch(text)) event.preventDefault();
     if (by === 'chord' && (event.repeat || request(TOGGLE))) event.preventDefault();
   });
 }

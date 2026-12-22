@@ -116,6 +116,15 @@ describe('a builder-deployed market', () => {
     expect(host.querySelector('[data-testid="venue-session-unknown"]')).toBeNull();
   });
 
+  // Catches: a HIP-3 market's cap is a value, not a size, so reading only the size cap says "No cap set by its deployer" (intafaced#16416).
+  it.each([
+    { cap: { known: true, value: '100000000' }, words: 'Open positions worth at most 100,000,000 USDC, set by its deployer' },
+    { cap: { known: false }, words: 'not published by this venue' },
+  ])('its open-interest cap reads "$words"', ({ cap, words }) => {
+    render(parse({ ...base, openInterest: { known: true, value: { size: '53.454', capSize: null, capNotional: cap } } }));
+    expect(text('venue-open-interest-cap')).toBe(words);
+  });
+
   it('a market the venue itself lists keeps the plain family and shows no session block when none is published', () => {
     render(parse({ ...base, symbol: 'BTC', baseAsset: 'BTC', listedBy: { known: true, value: { kind: 'venue', name: 'TEST Venue' } } }));
     expect(text('venue-family')).toBe('Perpetual');

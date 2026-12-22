@@ -253,7 +253,7 @@ function SideForm({
     setRestingSeen(false);
   }
 
-  const [clickReview, setClickReview] = useState<{ kind: 'flatten' | 'review'; type: OrderType } | null>(null);
+  const [clickReview, setClickReview] = useState<{ kind: 'flatten' | 'review'; type: OrderType; instant: boolean } | null>(null);
   const [flattenUnsold, setUnsold] = useState<string | null>(null);
   const edit = (apply: () => void) => {
     if (busyRef.current) return;
@@ -280,7 +280,7 @@ function SideForm({
           setAmount(split?.sell ?? '');
           if (split !== null) {
             setUnsold(split.left);
-            setClickReview({ kind: 'flatten', type: 'market' });
+            setClickReview({ kind: 'flatten', type: 'market', instant: suggestion.instant === true });
             recheck = true;
           }
         });
@@ -293,7 +293,7 @@ function SideForm({
           const lots = suggestion.amount ? floorToLot(suggestion.amount, market.lotSize) : null;
           setAmount(lots ?? '');
           if (lots !== null) {
-            setClickReview({ kind: 'review', type: suggestion.type ?? 'limit' });
+            setClickReview({ kind: 'review', type: suggestion.type ?? 'limit', instant: suggestion.instant === true });
             recheck = true;
           }
         });
@@ -451,11 +451,11 @@ function SideForm({
     if (result.ok && previewIsOrderable(result.data)) {
       if (!canSendWith(result.data)) return;
       setClickReview(null);
-      void startReview(true);
+      void startReview(wanted.instant, true);
     } else setClickReview(null);
   };
 
-  async function startReview(ready = canSend) {
+  async function startReview(instant = false, ready = canSend) {
     if (!ready || busyRef.current || !checked.ok) return;
     busyRef.current = true;
     setBusy(true);
@@ -484,15 +484,22 @@ function SideForm({
       else if (previewIsOrderable(result.data) && holdShort(result.data, spendAsset, available))
         setFailure(refusalFailure('ledger.insufficient_funds', context));
       else if (previewIsOrderable(result.data)) {
-        setReview({ draft: parsed.data, preview: result.data, changed: false });
+        const reviewed = { draft: parsed.data, preview: result.data, changed: false };
+        if (instant) {
+          setBusy(false);
+          busyRef.current = false;
+          await confirm(reviewed);
+          return;
+        }
+        setReview(reviewed);
       } else setFailure(previewFailure(result.data, context, market.tickSize));
     }
     setBusy(false);
     busyRef.current = false;
   }
 
-  async function confirm() {
-    const current = review;
+  async function confirm(given?: { draft: Draft; preview: Preview; changed: boolean }) {
+    const current = given ?? review;
     if (!current || busyRef.current || !userId) return;
     busyRef.current = true;
     setBusy(true);

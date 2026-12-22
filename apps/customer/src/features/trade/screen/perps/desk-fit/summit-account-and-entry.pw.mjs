@@ -72,7 +72,7 @@ test('Summit at 1280: account history recovers in place and a compact position k
   ready = true;
   await retry.click();
   await expect(retry).toHaveCount(0);
-  await expect(account.getByTestId('perps-account-today')).toContainText('-12');
+  await expect(account.getByTestId('perps-account-today')).toContainText('−12');
   await expect(account.getByTestId('perps-account-chart')).toBeVisible();
   await expect(handle).toBeVisible();
 });

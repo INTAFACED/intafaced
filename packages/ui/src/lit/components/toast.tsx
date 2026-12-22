@@ -91,6 +91,21 @@ export type ToastProviderProps = {
 
 const WAY_OUT_BOUND_MS = 1000;
 
+const KEPT_CLEAR = '[data-toasts-below]';
+
+function startBelowKeptClear(region: HTMLElement): void {
+  region.style.removeProperty('--toasts-start');
+  const toast = region.querySelector('[data-slot="toast"]')?.getBoundingClientRect();
+  if (!toast) return;
+  const kept = Array.from(document.querySelectorAll(KEPT_CLEAR), (el) => el.getBoundingClientRect())
+    .filter((box) => box.width > 0 && box.left < toast.right && toast.left < box.right)
+    .sort((a, b) => a.top - b.top);
+  for (const box of kept) {
+    const { top, bottom } = region.getBoundingClientRect();
+    if (box.top < bottom && top < box.bottom) region.style.setProperty('--toasts-start', `${box.bottom}px`);
+  }
+}
+
 function topModal(): HTMLDialogElement | null {
   let top: HTMLDialogElement | null = null;
   for (const d of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) {
@@ -178,7 +193,10 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
       data-slot="toast-region"
       data-stack={stack || undefined}
       data-open={(stack && open) || undefined}
-      ref={region}
+      ref={(el) => {
+        region.current = el;
+        if (el && !host) startBelowKeptClear(el);
+      }}
       popover={host ? 'manual' : undefined}
       onPointerEnter={stack ? () => setOpen(true) : undefined}
       onPointerLeave={stack ? () => setOpen(false) : undefined}

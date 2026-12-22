@@ -3,7 +3,9 @@ import type { VenueMarket } from '../../venue-api';
 import type { QuoteRow } from './quotes/desk-quotes-state';
 import { pressSort, sortRowsBy, type SortState } from '@intafaced/ui/lit/templates';
 import { sortableOf } from '../../venue/table-view';
+import type { TickerRow } from '../../../../data';
 import {
+  busiestFirst,
   dailyFigures,
   DESK_ROW_KEYS,
   deskPathOf,
@@ -25,7 +27,6 @@ import {
   searchGroups,
   moversOpening,
   tabOf,
-  tickedPrice,
   type DeskRow,
 } from './markets-logic';
 
@@ -107,6 +108,25 @@ describe('rows', () => {
       'SOL-PERP',
     ]);
     expect(sortDeskRows(rows, { columnId: 'market', direction: 'desc' }).map((r) => r.id)).toEqual(['SOL-PERP', 'ETH-PERP', 'BTC-PERP']);
+  });
+});
+
+describe('busiest first', () => {
+  const traded = (volumes: Record<string, string | null>) =>
+    Object.fromEntries(Object.entries(volumes).map(([symbol, quoteVolume24h]) => [symbol, { symbol, quoteVolume24h } as TickerRow]));
+
+  // Catches: a market nobody trades taking a chart's place, or the order of the venue's list passing for its volume.
+  it('ranks markets by the day’s volume and leaves out any with none, however long the figures are', () => {
+    const volumes = { 'BTC-PERP': '900719925474099267.25', 'ETH-PERP': '0', 'SOL-PERP': '900719925474099267.5', 'PURR-USDC': null };
+    expect(busiestFirst(LISTING, traded(volumes))).toEqual(['SOL-PERP', 'BTC-PERP']);
+    expect(busiestFirst(LISTING, traded({ 'BTC-PERP': '0', 'ETH-PERP': '0' }))).toEqual([]);
+  });
+
+  // Catches: volumes that could not be read being taken for markets without a trade.
+  it('without volumes it ranks by the money held open, and without that it keeps the venue’s order', () => {
+    expect(busiestFirst(LISTING, traded({ 'BTC-PERP': null }))).toEqual(['ETH-PERP', 'BTC-PERP', 'PURR-USDC']);
+    const unread = [market('BTC-PERP', 'perpetual'), market('ETH-PERP', 'perpetual', { mark: '3100' }), market('SOL-PERP', 'perpetual')];
+    expect(busiestFirst(unread)).toEqual(['BTC-PERP', 'ETH-PERP', 'SOL-PERP']);
   });
 });
 
@@ -311,6 +331,7 @@ describe('finding any market in a few keys', () => {
     return [nearest ? 'nearest' : 'exact', ...matches.map((hit) => hit.symbol)];
   };
 
+  // Catches: a search for a coin's name or a pair without its dash that finds nothing, or a spot search that opens the perpetual market.
   it('reads a name, a ticker, a pair without its dash, and a kind after the name', () => {
     expect(find('bitcoin')).toEqual(['exact', 'BTC-PERP']);
     expect(find('pepe')).toEqual(['exact', 'kPEPE-PERP']);
@@ -319,12 +340,14 @@ describe('finding any market in a few keys', () => {
     expect(find('eth')).toEqual(['exact', 'ETH-PERP', 'ETH-USDC', 'ETHFI-PERP']);
   });
 
+  // Catches: a guess at a misspelled market shown as an exact find, so a trader opens and trades another coin.
   it('forgives a slip only when nothing is spelled that way, and says so', () => {
     expect(find('bct')).toEqual(['nearest', 'BTC-PERP']);
     expect(find('solona')).toEqual(['nearest', 'SOL-PERP']);
     expect(find('zzzz')).toEqual(['exact']);
   });
 
+  // Catches: a market a trader holds listed twice, or after markets they have never opened; every row is a valid market.
   it('puts a held market, then a recent one, before the rest of the same match', () => {
     expect(find('eth', { held: ['ETH-USDC'] }).slice(1, 3)).toEqual(['ETH-USDC', 'ETH-PERP']);
     const { held, recent, matches } = marketHits(VENUE, { query: '', filter: 'all', recent: ['SOL-PERP', 'BTC-PERP'], held: ['BTC-PERP'] });
@@ -332,6 +355,7 @@ describe('finding any market in a few keys', () => {
     expect(matches.map((hit) => hit.symbol)).not.toContain('BTC-PERP');
   });
 
+  // Catches: a position closed long ago, or an empty balance, listed as held; both arrive from the venue as well-formed rows of size zero.
   it('a closed position or an empty balance is not held', () => {
     const positions = [
       { symbol: 'BTC-PERP', size: '-0.5' },
@@ -343,15 +367,11 @@ describe('finding any market in a few keys', () => {
 });
 
 describe('rows and figures that stay calm', () => {
+  // Catches: rows that trade places under the pointer, so a click opens another market than the one read.
   it('rows keep their places while held; once a market joins or leaves, the list is drawn as sorted', () => {
     const rows = ['c', 'a', 'b'].map((id) => ({ id }));
     expect(heldInPlace(rows, ['a', 'b', 'c']).map((row) => row.id)).toEqual(['a', 'b', 'c']);
     expect(heldInPlace(rows, ['a', 'b'])).toEqual(rows);
     expect(heldInPlace(rows, null)).toEqual(rows);
-  });
-
-  it('marks from the first digit that changed', () => {
-    expect(tickedPrice('97,012.5', '97,000.5', 'up')).toEqual({ same: '97,0', moved: '12.5', way: 'up' });
-    expect(tickedPrice('97,012.5', '97,012.5', null)).toEqual({ same: '97,012.5', moved: '', way: null });
   });
 });

@@ -53,6 +53,7 @@ describe('the live reads', () => {
     expect(withLiveCandle(rows, update('2026-12-04T02:30:00.000Z', '9'), 2)).toBeUndefined();
   });
 
+  // Catches: a live candle joined on after a gap, which the chart then fills with bars that never traded; each candle is well formed.
   it('knows a candle that leaves a hole after the last one held from the next one in line', () => {
     const read = { value: [candle('2026-12-04T03:00:00.000Z', '1')] } as never;
     const skips = (t: string) =>

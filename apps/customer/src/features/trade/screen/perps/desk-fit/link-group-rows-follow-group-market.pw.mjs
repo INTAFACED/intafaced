@@ -1,39 +1,10 @@
-import { connectDeskWallet, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { publishLiveFigures, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { accountStore, connected, openLinkedDesk, shot } from '../testing/link-desk.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { LOADING } from '../../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
 test.use({ actionTimeout: 15_000 });
-
-const SHARED = new Set(['trade.desk.settings', 'trade.desk.layouts']);
-
-function accountStore() {
-  const records = new Map();
-  return async (page) => {
-    await page.route(/\/api\/identity\/trpc\/preferences\.(get|set)(\?|$)/, (route) => {
-      const url = new URL(route.request().url());
-      const read = url.pathname.endsWith('/preferences.get');
-      const body = read ? JSON.parse(url.searchParams.get('input') ?? '{}') : JSON.parse(route.request().postData() ?? '{}');
-      const namespace = body.namespace;
-      if (!SHARED.has(namespace)) return route.fallback();
-      const held = records.get(namespace) ?? { version: 0, value: null };
-      if (read)
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ result: { data: { namespace, ...held } } }),
-        });
-      const next = { version: held.version + 1, value: body.value ?? null };
-      records.set(namespace, next);
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ result: { data: { namespace, ...next, outcome: 'stored' } } }),
-      });
-    });
-  };
-}
 
 async function routeFundingPayments(page) {
   const venueId = demoAnswer('http://demo/api/v1/venue/status', 'GET', null, { signedIn: true, now: DEMO_NOW }).json.venue.id;
@@ -62,10 +33,6 @@ async function routeFundingPayments(page) {
   );
 }
 
-const shot = async (page, name) => {
-  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}.png` });
-};
-
 for (const [width, height] of [
   [1440, 900],
   [5120, 1440],
@@ -73,11 +40,12 @@ for (const [width, height] of [
   test(`desk at ${width}x${height}: a position row picks the market for its own link group alone, and positions, orders, history and funding follow that market when asked, saying how many rows they hide`, async ({
     page,
   }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(240_000);
     const store = accountStore();
-    await openDesk(page, width, height, async () => {
-      await store(page);
+    await openLinkedDesk(page, width, height, async () => {
+      await store.route(page);
       await routeFundingPayments(page);
+      if (width > 3000) await publishLiveFigures(page);
     });
     const blotter = page.getByTestId('perps-blotter');
     const chart = page.getByTestId('perps-chart').locator('input.chart-symbol');
@@ -147,10 +115,11 @@ for (const [width, height] of [
     expect(Number(await note.getAttribute('data-hidden'))).toBeGreaterThan(0);
 
     await tab('History').click();
-    const fills = blotter.getByTestId('venue-history').locator('[data-testid="venue-fills"] tbody tr[data-row]');
-    await expect(note).toBeVisible();
+    const history = blotter.getByTestId('venue-history');
+    const fills = history.locator('[data-testid="venue-fills"] tbody tr[data-row]');
+    await expect(history.getByTestId('panel-rows-note')).toBeVisible();
     for (const cell of await fills.locator('td[data-label="Market"]').allTextContents()) expect(cell).toBe('ETH-PERP');
-    expect(Number(await note.getAttribute('data-hidden'))).toBeGreaterThan(0);
+    expect(Number(await history.getByTestId('panel-rows-note').getAttribute('data-hidden'))).toBeGreaterThan(0);
 
     await tab('Funding').click();
     const payments = blotter.getByTestId('venue-funding-payments').locator('tbody tr');
@@ -161,8 +130,7 @@ for (const [width, height] of [
     await shot(page, `link-rows-${width}-funding`);
 
     await page.reload();
-    await connectDeskWallet(page);
-    await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+    await connected(page);
     await expect(chart).toHaveValue('ETH-PERP');
     await expect(here).toHaveAttribute('aria-pressed', 'true');
     await expect(positions).toHaveCount(1);

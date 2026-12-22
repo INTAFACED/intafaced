@@ -1,8 +1,8 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
-<header class="app-topbar-l" data-obscures="top">
+<div data-system="app" class="app-shell app-canvas" data-palette="trace" tabindex="-1">
+<header class="app-topbar-l" data-obscures="top" data-trace-bar="">
 <a class="tb-brand" href="/trade/futures" aria-label="INTAFACED">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -13,8 +13,23 @@
 </svg>
 </span>
 </a>
-<span class="app-topbar-l__space">
-</span>
+<nav aria-label="Public navigation">
+<a href="/trade">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>Markets</a>
+<a href="/fees">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M18.5 5.5 5.5 18.5M7.5 5.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6zM16.5 14.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6z">
+</path>
+</svg>Fees</a>
+<a href="/help">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 17v.01">
+</path>
+</svg>Help</a>
+</nav>
 <div class="tb-search-host">
 <button type="button" class="app-search tb-search" aria-label="Search markets and screens" aria-haspopup="dialog" aria-expanded="false">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -25,15 +40,13 @@
 <kbd aria-hidden="true">Ctrl K</kbd>
 </button>
 </div>
-<a class="app-topbar__link" href="/login?redirect=%2Fhome">Sign in</a>
-<a class="app-topbar__link" href="/register">Sign up</a>
+<a class="trace-desk-link" href="/login?redirect=%2Fhome">Sign in</a>
+<a class="trace-desk-link" href="/register">Sign up</a>
 <a class="app-key app-key--lime" href="/trade/futures">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
-</svg>
-<span>Pro Desk</span>
-</a>
+</svg>Pro Desk</a>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
@@ -50,18 +63,25 @@
 </div>
 </div>
 <!-- the phone app draws -->
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 1 -->
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 2 -->
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-p" data-obscures="top">
 <!-- as on the desktop: 10 -->
-<!-- not on the phone: 2 -->
+<!-- not on the phone: 17 -->
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 1 -->
 <button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
 <!-- as on the desktop: 4 -->
 <!-- not on the phone: 1 -->
 <span class="app-search__words">Search</span>
-<!-- as on the desktop: 10 -->
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 2 -->
+<a class="app-topbar__link" href="/login?redirect=%2Fhome">Sign in</a>
+<a class="app-topbar__link" href="/register">Sign up</a>
+<!-- as on the desktop: 4 -->
 <!-- not on the phone: 1 -->
+</svg>
 <span class="app-key__name--phone">Pro Desk</span>
-<!-- as on the desktop: 16 -->
+</a>
+<!-- as on the desktop: 15 -->

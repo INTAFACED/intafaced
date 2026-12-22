@@ -46,7 +46,7 @@ import { navigate } from './location';
 import { coinHref, findRoom, roomTitle, roomDescription, roomPath, searchRooms } from './navigation';
 import { useHelpResultCap, useHelpSearch, type HelpState } from './search-help';
 import { paymentHref, usePaymentSearch, type PaymentState } from './search-payment';
-import { shellCopy } from './shell-copy';
+import { searchCopy } from './search-copy';
 import { useTimeout, useWhenSet } from '../shared/outside';
 import { useCommittedRef } from '../shared/committed-ref';
 import { NOTIFY_NAV_METRICS_SEARCH_MISS } from '@intafaced/contracts/notify-nav-metrics-procedures';
@@ -58,7 +58,7 @@ import { namedCoin, nearestCoin, readAsk, type SearchAsk } from './search-ask';
 import { CardRanges, CoinCard } from './search-card';
 import type { CardRange } from './search-chart';
 import { findMarkets, indexMarkets, mainMarket, type MarketIndex, type MarketView } from './search-markets';
-import { ActionMenu, type RowAction } from './search-menu';
+import { ActionMenu, ALT_ENTER, Keys, MOD_KEY, type RowAction } from './search-menu';
 import { useOwnAccount, type OwnFigures } from './search-own';
 import { runsOf, sameKeys, settle } from './search-settle';
 import type { Held, Kind } from './TopSearch';
@@ -118,7 +118,7 @@ const finderCopy = defineCopy('customer.finder', {
   'Waiting at': 'waiting at {price}',
   'On the desk': '{coin} on Pro Desk',
   'Open on the desk': 'Open on Pro Desk',
-  'Price and chart': '{coin}: price and chart',
+  'Price and chart': '{coin} price and chart',
   'Did you mean': 'Did you mean this?',
   'Go on': 'Go on',
   Review: 'Review',
@@ -126,10 +126,15 @@ const finderCopy = defineCopy('customer.finder', {
   'Open the alert': 'Open the alert',
   Choose: 'Choose',
   Buy: 'Buy',
+  'Close half long': 'Close half of your long',
+  'Close half short': 'Close half of your short',
+  'Close long': 'Close all of your long',
+  'Close short': 'Close all of your short',
+  Protect: 'Protect it with a stop',
   'Tell me at a price': 'Tell me at a price',
   'Narrow this list': 'Type to narrow this list',
   'No such action': 'No action here has those words.',
-  'Nothing like that': 'Nothing here is called “{query}”. These work:',
+  'These work': 'These work:',
 });
 
 type OwnGroup = 'Understood' | 'Price' | 'Other markets' | 'Suggestions' | 'Try';
@@ -212,6 +217,8 @@ type Row = {
   shortcut?: string;
   tag?: string;
   value?: AnswerRow['value'];
+  estimate?: string;
+  effect?: AnswerRow['effect'];
   go?: string;
   completes?: string;
   card?: boolean;
@@ -222,6 +229,7 @@ const inAll = 4;
 const TOP_COINS = 5;
 const OWN_ORDERS_SHOWN = 6;
 const FIGURES = 4;
+const CHOICES_BESIDE_THE_CHART = 3;
 const OWN_POSITIONS_IN_FIGURES = 2;
 const MISS_SETTLE_MS = 1_200;
 
@@ -264,7 +272,7 @@ export default function Finder({
   close: () => void;
   closeAndFocus?: () => void;
 }) {
-  const { t, requestedLocale } = shellCopy.useCopy();
+  const { t, requestedLocale } = searchCopy.useCopy();
   const fc = finderCopy.useCopy();
   const { mode } = useSession();
   const keysRef = useRef<((event: KeyboardEvent) => void) | null>(null);
@@ -383,7 +391,7 @@ export default function Finder({
 function SearchData({
   helpCap,
   ...props
-}: Omit<PanelProps, 'help' | 'payment' | 'activity' | 'source' | 'index' | 'ask' | 'own' | 'test' | 'fromVenue'> & {
+}: Omit<PanelProps, 'help' | 'payment' | 'activity' | 'source' | 'index' | 'ask' | 'own' | 'fromVenue'> & {
   helpCap: number | null | undefined;
 }) {
   const catalogue = useMarketCatalogue();
@@ -437,7 +445,6 @@ function SearchData({
     index,
     ask,
     own,
-    test: venue.status === 'ready' && venue.data.value.test,
     fromVenue,
   };
   return session ? <SignedInData {...panel} /> : <SearchPanel {...panel} activity={null} />;
@@ -445,7 +452,13 @@ function SearchData({
 
 const VENUE_DOLLAR = 'USDC';
 const understood = (ask: SearchAsk | null) =>
-  ask !== null && !ask.unread.length && (ask.coin !== null || ask.verb === 'cancel' || ask.verb === 'close');
+  ask !== null &&
+  !ask.unread.length &&
+  (ask.coin !== null ||
+    ask.verb === 'cancel' ||
+    ask.verb === 'close' ||
+    ask.verb === 'stop' ||
+    (ask.verb === 'alert' && ask.price !== null));
 
 function SignedInData(props: Omit<PanelProps, 'activity'>) {
   const activity = useActivity();
@@ -478,7 +491,6 @@ interface PanelProps {
   index: MarketIndex | null;
   ask: SearchAsk | null;
   own: OwnFigures;
-  test: boolean;
 }
 
 function SearchPanel({
@@ -505,11 +517,10 @@ function SearchPanel({
   index,
   ask,
   own,
-  test,
   fromVenue,
   counted,
 }: PanelProps) {
-  const { t } = shellCopy.useCopy();
+  const { t } = searchCopy.useCopy();
   const fc = finderCopy.useCopy();
   const names = homeCopy.useCopy();
   const answers = searchAnswerCopy.useCopy();
@@ -563,6 +574,8 @@ function SearchPanel({
     if (act.do === 'spot') return fc.t('Go on');
     if (act.ask.kind === 'alert') return fc.t('Open the alert');
     if (act.ask.kind === 'cancel') return fc.t('Review');
+    if (act.ask.kind === 'close') return fc.t('Review');
+    if (act.ask.kind === 'stop') return fc.t(act.ask.price ? 'Review' : 'Go on');
     return fc.t(act.ask.size || act.ask.value ? 'Review' : 'Fill the ticket');
   };
   const rowOf = (answer: AnswerRow, group: Group): Row => ({
@@ -573,7 +586,9 @@ function SearchPanel({
     run: () => doAct(answer.act),
   });
   const actionOf = (answer: AnswerRow): RowAction => ({ ...answer, run: () => doAct(answer.act) });
+  const shownMarket = futures ? index?.tradable.find((one) => one.symbol === values.market) : undefined;
   const world: AnswerWorld = {
+    here: shownMarket?.coin ?? null,
     markets: index?.tradable ?? [],
     account: own,
     onFutures: futures,
@@ -584,15 +599,30 @@ function SearchPanel({
     t: answers.t,
   };
   const answer = ask ? answerAsk(ask, world) : null;
-  const closesOf = (coin: string, percent: number) =>
-    own.positions ? answerAsk({ verb: 'close', coin, percent, unread: [] }, world).rows : [];
-  const cancelsOf = (coin: string) =>
-    own.orders ? answerAsk({ verb: 'cancel', coin, side: null, unread: [] }, world).rows.slice(0, 1) : [];
-  const tellMeAt = (market: MarketView): RowAction => ({
-    key: `tell:${market.symbol}`,
+  const cancelOf = (coin: string): RowAction[] => {
+    const [cancel] = own.orders ? answerAsk({ verb: 'cancel', coin, side: null, unread: [] }, world).rows : [];
+    return cancel ? [actionOf(cancel)] : [];
+  };
+  const holdingOf = (coin: string): { half: RowAction[]; protect: RowAction[]; whole: RowAction[] } => {
+    const position = own.positions?.find((one) => index?.tradable.some((market) => market.symbol === one.symbol && market.coin === coin));
+    if (!position) return { half: [], protect: [], whole: [] };
+    const long = position.side === 'long';
+    const first = (key: string, ask: SearchAsk, label: string, icon: IconName, keys?: readonly string[]): RowAction[] => {
+      const [row] = answerAsk(ask, world).rows;
+      return row ? [{ key, label, icon, keys, run: () => doAct(row.act) }] : [];
+    };
+    const close = { verb: 'close', coin, unread: [] } as const;
+    return {
+      half: first('half', { ...close, percent: 50 }, fc.t(long ? 'Close half long' : 'Close half short'), 'scale', ALT_ENTER),
+      protect: first('protect', { verb: 'stop', coin, price: null, unread: [] }, fc.t('Protect'), 'shield'),
+      whole: first('whole', { ...close, percent: 100 }, fc.t(long ? 'Close long' : 'Close short'), 'close'),
+    };
+  };
+  const tellMeAt = (coin: string): RowAction => ({
+    key: `tell:${coin}`,
     label: fc.t('Tell me at a price'),
     icon: 'bell',
-    run: () => type(`tell me when ${marketCoin(market.coin).toLowerCase()} hits `),
+    run: () => type(`tell me when ${coin.toLowerCase()} hits `),
   });
 
   const quickJumpTargets = QUICK_JUMPS.map((path) => (isHiddenPath(path) ? null : path));
@@ -862,7 +892,7 @@ function SearchPanel({
         tag: own.hidden ? fc.t('Position') : undefined,
         value: own.hidden ? undefined : { text: num.moneyChange(position.unrealisedPnl), trend: num.trend(position.unrealisedPnl) },
         href: at.desk,
-        actions: [...closesOf(coin, 50), ...closesOf(coin, 100)].map(actionOf),
+        actions: ((has) => [...has.half, ...has.protect, tellMeAt(coin), ...has.whole])(holdingOf(coin)),
       };
     });
     const orders = (own.orders ?? []).flatMap<Row>((order) => {
@@ -936,20 +966,21 @@ function SearchPanel({
     if (isSlash) return slashRows;
     if (answer && ask) {
       const seen = ask.coin ? index?.tradable.find((one) => one.coin === ask.coin) : undefined;
-      const see: Row[] = seen
-        ? [
-            {
-              key: `see:${seen.coin}`,
-              group: 'Understood',
-              label: fc.t('Price and chart', { coin: seen.coinName }),
-              hint: '',
-              icon: 'chart',
-              tag: fc.t('Action'),
-              go: fc.t('Go on'),
-              run: () => type(seen.coin.toLowerCase()),
-            },
-          ]
-        : [];
+      const see: Row[] =
+        seen && answer.rows.length <= CHOICES_BESIDE_THE_CHART
+          ? [
+              {
+                key: `see:${seen.coin}`,
+                group: 'Understood',
+                label: fc.t('Price and chart', { coin: seen.coinName }),
+                hint: '',
+                icon: 'chart',
+                tag: t('Open'),
+                go: t('Open'),
+                run: () => type(seen.coin.toLowerCase()),
+              },
+            ]
+          : [];
       return [
         ...answer.rows.map((one) => rowOf(one, one.act.do === 'type' ? 'Try' : 'Understood')),
         ...see,
@@ -1016,24 +1047,11 @@ function SearchPanel({
     (help.status === 'ready' || help.status === 'unset' || help.status === 'idle') &&
     payment.status !== 'failed';
   const missed = !isSlash && !found && settled && answered;
-  const tries =
-    missed && desktop && index
-      ? sentences(index, own).map<Row>((sentence) => ({
-          key: `try:${sentence}`,
-          group: 'Try',
-          label: sentence,
-          hint: '',
-          icon: 'arrow',
-          tag: fc.t('Try'),
-          go: fc.t('Go on'),
-          completes: sentence,
-          run: () => type(sentence),
-        }))
-      : [];
+  const tries = missed && desktop && index ? sentences(index, own) : [];
   const listed = !words.length
     ? start
     : tries.length
-      ? [...tries, ...rows]
+      ? rows
       : isSlash
         ? slashRows
         : whole
@@ -1121,36 +1139,40 @@ function SearchPanel({
     actions.current.open = true;
     actions.current.querySelector<HTMLElement>('input, button, a[href]')?.focus();
   }
-  const menu = ((): { title: string; actions: RowAction[]; facts: MarketView | null } | null => {
+  const menu = ((): { title: string; actions: RowAction[]; facts?: MarketView } | null => {
     if (!desktop || !words.length || !selected) return null;
     const open: RowAction = {
       key: 'open',
       label: selectedMarket ? t('Open {coin}', { coin: selectedMarket.coinName }) : t('Open'),
       icon: 'chart',
-      keys: '↵',
+      keys: ['↵'],
       run: () => choose(selected),
     };
-    if (selected.actions) return { title: selected.label, actions: [open, ...selected.actions], facts: null };
+    if (selected.actions) return { title: selected.label, actions: [open, ...selected.actions] };
     if (!selectedMarket) return null;
     const coin = marketCoin(selectedMarket.coin);
+    const holding = holdingOf(coin);
     const watched = favorites.includes(selectedMarket.symbol);
     const buys = spotBuy ?? futuresBuy;
     return {
-      title: `${selectedMarket.coinName} ${selectedMarket.name}`,
+      title: selected.card ? selectedMarket.coinName : `${selectedMarket.coinName} ${selectedMarket.name}`,
       facts: selectedMarket,
       actions: [
         open,
-        ...(buys ? [{ key: 'buy', label: fc.t('Buy'), icon: 'deposit' as const, keys: `${MOD_LABEL}↵`, run: buys }] : []),
-        ...[...closesOf(coin, 50), ...closesOf(coin, 100), ...cancelsOf(coin)].map(actionOf),
-        tellMeAt(selectedMarket),
+        ...(buys ? [{ key: 'buy', label: fc.t('Buy'), icon: 'deposit' as const, keys: [MOD_KEY, '↵'], run: buys }] : []),
+        ...holding.half,
+        ...holding.protect,
+        tellMeAt(coin),
         { key: 'desk', label: fc.t('Open on the desk'), icon: 'trade', run: () => openPath(selectedMarket.desk) },
+        ...holding.whole,
+        ...cancelOf(coin),
         ...(signedIn
           ? [
               {
                 key: 'watch',
                 label: fc.t(watched ? 'Unwatch' : 'Watch'),
                 icon: 'star' as const,
-                keys: '⇧↵',
+                keys: ['⇧↵'],
                 run: () => {
                   toggle(selectedMarket.symbol);
                   inputRef.current?.focus();
@@ -1165,8 +1187,9 @@ function SearchPanel({
     if (event.nativeEvent.isComposing) return;
     if (desktop && menu && actions.current && event.key === 'Enter' && event.altKey && !event.shiftKey) {
       event.preventDefault();
-      if (!event.repeat) showActions(at);
-      return;
+      if (event.repeat) return;
+      const half = menu.actions.find((action) => action.key === 'half');
+      return half ? half.run() : showActions(at);
     }
     if (desktop && selectedMarket && actions.current && event.key === 'Enter' && !event.shiftKey && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
@@ -1255,22 +1278,25 @@ function SearchPanel({
     : shownGroups.map((group) => ({ group, key: group, rows: visible.filter((row) => row.group === group), note: noteOf(group) }));
   const lateNotes =
     desktop && words.length && !isSlash && !understood(ask) ? [noteOf('Markets'), noteOf('Help')].filter((note) => note !== null) : [];
+  const said = answer?.note ?? null;
   const labelOf = (group: Group) => (group === 'Quick actions' ? fc.t('Quick actions') : isOwnGroup(group) ? fc.t(group) : t(group));
   const results = (
     <ul id={id} role="listbox" aria-label={t('Search results')}>
-      {sections.map(({ group, key, rows: inGroup, note }) => {
+      {sections.map(({ group, key, rows: inGroup, note }, order) => {
         if (!inGroup.length && !note) return null;
         const kindEntry = whole ? undefined : KINDS.find((k) => k.group === group);
         const all = words.length && kindEntry ? counts[kindEntry.id] : 0;
         return (
           <li key={key} role="presentation">
-            <div className="tb-group-title finder-group" role="presentation">
-              {labelOf(group)}
-              {chosen === 'all' && kindEntry && all > inAll && (
-                <PanelLink onPress={() => pick(kindEntry.id)}>{t('All {count}', { count: String(all) })}</PanelLink>
-              )}
-              {inGroup[0]?.card && fromVenue && <CardRanges range={range} onChoose={setRange} />}
-            </div>
+            {said && order === 0 ? null : (
+              <div className="tb-group-title finder-group" role="presentation">
+                {labelOf(group)}
+                {chosen === 'all' && kindEntry && all > inAll && (
+                  <PanelLink onPress={() => pick(kindEntry.id)}>{t('All {count}', { count: String(all) })}</PanelLink>
+                )}
+                {inGroup[0]?.card && fromVenue && <CardRanges range={range} onChoose={setRange} />}
+              </div>
+            )}
             <ul role="presentation" className="app-rows">
               {inGroup.map((row) => {
                 drawn += 1;
@@ -1284,12 +1310,15 @@ function SearchPanel({
                     aria-describedby={
                       row.market && !row.card
                         ? undefined
-                        : [row.hint || row.card ? `${id}-${position}-where` : '', row.tag ? `${id}-${position}-tag` : '']
+                        : [
+                            row.hint || row.effect || row.card ? `${id}-${position}-where` : '',
+                            row.estimate || row.tag ? `${id}-${position}-tag` : '',
+                          ]
                             .filter(Boolean)
                             .join(' ') || undefined
                     }
                     aria-selected={position === at}
-                    className={`tb-option finder-option app-row${row.card ? ' finder-card' : row.market ? '' : ' app-row--one'}`}
+                    className={`tb-option finder-option app-row${row.card ? ' finder-card' : row.market ? '' : row.estimate ? ' app-row--one finder-choice' : ' app-row--one'}`}
                     data-market={row.market ? row.market.symbol : undefined}
                     onMouseMove={() => {
                       if (at !== position && !unpicked && !actions.current?.open) setActive(position);
@@ -1306,7 +1335,6 @@ function SearchPanel({
                         day={days.status === 'ready' ? days.data[row.market.symbol] : undefined}
                         dayRead={days.status !== 'loading'}
                         range={range}
-                        test={test}
                         id={`${id}-${position}-where`}
                       />
                     ) : row.market ? (
@@ -1327,9 +1355,11 @@ function SearchPanel({
                           <span className="app-row__name" lang={row.lang}>
                             {row.label}
                           </span>
-                          {row.hint ? (
+                          {row.hint || row.effect ? (
                             <small className="app-row__sub" id={`${id}-${position}-where`}>
                               {row.hint}
+                              {row.hint && row.effect ? ' · ' : null}
+                              {row.effect ? <span className={row.effect.turns ? 'finder-turns' : undefined}>{row.effect.text}</span> : null}
                             </small>
                           ) : null}
                         </span>
@@ -1338,9 +1368,9 @@ function SearchPanel({
                           <span className={`finder-value app-num${trendClass(row.value.trend)}`} data-money>
                             {row.value.text}
                           </span>
-                        ) : row.tag ? (
-                          <span className="finder-value finder-tag" id={`${id}-${position}-tag`}>
-                            {row.tag}
+                        ) : row.estimate || row.tag ? (
+                          <span className="finder-value finder-tag app-num" id={`${id}-${position}-tag`}>
+                            {row.estimate ?? row.tag}
                           </span>
                         ) : (
                           <span className="app-row__chev" aria-hidden="true">
@@ -1597,10 +1627,22 @@ function SearchPanel({
                 : fc.t(copied.success ? 'Copied' : 'Copy failed')}
             </div>
           )}
-          {(answer?.note || tries.length > 0) && (
-            <p className="finder-say" role="status" data-testid="finder-say">
-              {answer?.note ?? fc.t('Nothing like that', { query: trimmed })}
-            </p>
+          {(said || tries.length > 0) && (
+            <div className="finder-say" role="status" data-testid="finder-say">
+              <p>{said ?? `${t('No results for "{query}"', { query })} ${fc.t('These work')}`}</p>
+              {answer?.about ? <p className="finder-say__about">{answer.about}</p> : null}
+            </div>
+          )}
+          {tries.length > 0 && (
+            <div className="finder-chips">
+              <ChipGroup
+                quick
+                label={fc.t('Try')}
+                chosen={null}
+                onChoose={type}
+                options={tries.map((sentence) => ({ id: sentence, label: sentence.endsWith(' ') ? `${sentence}…` : sentence }))}
+              />
+            </div>
           )}
           {results}
           {lateNotes.map((note) => (
@@ -1656,7 +1698,7 @@ function SearchPanel({
           <div className="finder-capsule">
             <span className="finder-foot__go" aria-hidden="true">
               {unpicked ? fc.t('Choose') : (selected?.go ?? (selected && 'run' in selected ? fc.t('Run') : t('Open')))}
-              <kbd className="finder-kbd">{unpicked ? '↑↓' : '↵'}</kbd>
+              <Keys of={[unpicked ? '↑↓' : '↵']} />
             </span>
             {menu && (
               <ActionMenu
@@ -1666,7 +1708,6 @@ function SearchPanel({
                 title={menu.title}
                 words={{
                   name: fc.t('Actions'),
-                  keys: `${MOD_LABEL}K`,
                   narrow: fc.t('Narrow this list'),
                   none: fc.t('No such action'),
                 }}
@@ -1740,7 +1781,7 @@ function sentences(index: MarketIndex, own: OwnFigures): string[] {
 }
 
 function MenuFacts({ market }: { market: MarketView }) {
-  const { t } = shellCopy.useCopy();
+  const { t } = searchCopy.useCopy();
   if (!market.volume && !market.funding && !market.interest) return null;
   const facts = [
     { label: t('24 h volume'), value: market.volume ? num.volume(market.volume, market.quote) : UNKNOWN },
@@ -1764,7 +1805,7 @@ function MenuFacts({ market }: { market: MarketView }) {
 }
 
 function Facts({ market }: { market: MarketView }) {
-  const { t } = shellCopy.useCopy();
+  const { t } = searchCopy.useCopy();
   const lines = [{ label: t('24 h volume'), value: market.volume ? num.volume(market.volume, market.quote) : UNKNOWN }];
   if (market.perp) {
     lines.push(
@@ -1776,12 +1817,12 @@ function Facts({ market }: { market: MarketView }) {
 }
 
 function Preview({ market, onTrade, onCoin }: { market: MarketView; onTrade: () => void; onCoin: () => void }) {
-  const { t } = shellCopy.useCopy();
+  const { t } = searchCopy.useCopy();
   return (
     <>
       <Facts market={market} />
       <div className="finder-keys">
-        <Key variant="grey" onClick={onTrade}>
+        <Key variant="grey" href={market.desk} onPress={onTrade}>
           <Icon name="trade" small />
           {t('Trade on the desk')}
         </Key>
@@ -1797,7 +1838,7 @@ function marketsNote(
   source: Loadable<MarketRow[]>,
   loading: boolean,
   typed: boolean,
-  t: ReturnType<typeof shellCopy.useCopy>['t'],
+  t: ReturnType<typeof searchCopy.useCopy>['t'],
 ): string | null {
   if (!typed) return null;
   if (loading) return t('Finding markets');
@@ -1805,7 +1846,7 @@ function marketsNote(
   return null;
 }
 
-function helpNote(help: HelpState, t: ReturnType<typeof shellCopy.useCopy>['t']): string | null {
+function helpNote(help: HelpState, t: ReturnType<typeof searchCopy.useCopy>['t']): string | null {
   if (help.status === 'loading') return t('Searching Help');
   if (help.status === 'failed') return t('Help articles did not load.');
   return null;

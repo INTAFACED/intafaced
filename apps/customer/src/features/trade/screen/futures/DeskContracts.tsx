@@ -55,11 +55,14 @@ import {
   preloadBlotter,
 } from './desk-reads';
 import { MarketMarginStep } from './MarketMarginStep';
+import { OwnWait, ReadingRows } from './OwnWait';
 
 const AllVenuesPositions = lazyPart(() => import('../../positions/AllVenuesPositions').then((m) => ({ default: m.AllVenuesPositions })));
 const VenueAccountPanel = lazyPart(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount })));
 const ContractStrip = lazyPart(() => import('./VenueContractRules').then((m) => ({ default: m.ContractStrip })));
 const MarketRules = lazyPart(() => import('./VenueContractRules').then((m) => ({ default: m.MarketRules })));
+
+const preloadAccountParts = () => Promise.all([preloadBlotter(), VenueAccountPanel.preload(), ContractStrip.preload()]);
 
 export const preloadDeskParts = () =>
   Promise.all([...[AllVenuesPositions, VenueAccountPanel, ContractStrip, MarketRules].map((part) => part.preload()), preloadBlotter()]);
@@ -170,6 +173,7 @@ export function Contracts({
   const layersFor = (shown: VenueMarket, now: AccountNow): ChartLayers =>
     chartLayersOf(shown, now, { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys, side, limitTifOn });
   const desktop = useAppProduct() === 'desktop';
+  useWhenSet(desktop && !unverified && !owner ? 'before-the-wallet' : null, () => void preloadAccountParts().catch(() => undefined));
   const preview = (
     <TicketPreview key={`p:${market.symbol}`} status={status} market={market} side={side} setSide={setSide} handle={takeTicket} />
   );
@@ -236,7 +240,15 @@ export function Contracts({
     onBreakeven: (symbol: string) => void breakeven.run(symbol, 'row'),
     breakevenBusy: breakeven.busy,
     breakevenNote: (symbol: string) => breakeven.noteAt('row', symbol),
-    desk: { onTrade: toTicketField, placeAgain, allVenues: <AllVenuesPositions status={status} run={run} /> },
+    desk: {
+      onTrade: toTicketField,
+      placeAgain,
+      allVenues: (
+        <OwnWait reading={<ReadingRows of="positions" venueName={status.venue.displayName} />}>
+          <AllVenuesPositions status={status} run={run} />
+        </OwnWait>
+      ),
+    },
   });
   const question = betaRooms() ? <BetaMoveFromReads owner={owner} /> : null;
   const blotter = (
@@ -251,14 +263,22 @@ export function Contracts({
         </section>
       )}
       {owner && status.routes ? <PrimaryLeverageRoutes symbol={market.symbol} owner={owner} side={side} run={run} /> : null}
-      {owner ? <VenueAccountPanel status={status} owner={owner} /> : null}
+      {owner ? (
+        <OwnWait>
+          <VenueAccountPanel status={status} owner={owner} />
+        </OwnWait>
+      ) : null}
     </div>
   );
   const specs = (
     <div className="lt-stack">
-      <ContractStrip market={market} />
+      <OwnWait>
+        <ContractStrip market={market} />
+      </OwnWait>
       <GatedList status={status} />
-      <MarketRules market={market} venueName={status.venue.displayName} />
+      <OwnWait>
+        <MarketRules market={market} venueName={status.venue.displayName} />
+      </OwnWait>
       <VenueTiers market={market} venueName={status.venue.displayName} />
     </div>
   );

@@ -56,48 +56,11 @@ pub fn season_window_at(season: &SeasonRecord, at: i64) -> Result<SeasonWindow, 
     })
 }
 
-pub fn list_score_window_open_seasons(
-    seasons: &[SeasonRecord],
-    at: i64,
-) -> Result<Vec<SeasonRecord>, TournamentError> {
-    let mut out = Vec::new();
-    for s in seasons {
-        if season_window_at(s, at)?.score_window_open {
-            out.push(s.clone());
-        }
-    }
-    Ok(out)
-}
-
-pub fn list_seasons_in_calendar_window(
-    seasons: &[SeasonRecord],
-    at: i64,
-) -> Result<Vec<SeasonRecord>, TournamentError> {
-    let mut out = Vec::new();
-    for s in seasons {
-        if season_window_at(s, at)?.in_window {
-            out.push(s.clone());
-        }
-    }
-    Ok(out)
-}
-
 pub fn refuse_prize_on_season_close(
     season: &SeasonRecord,
 ) -> Result<PrizeDecision, TournamentError> {
     assert_no_prize_attachment(&season.to_value())?;
     Ok(refuse_fund_prize_pool())
-}
-
-pub fn score_window_open_count(
-    seasons: &[SeasonRecord],
-    at: i64,
-) -> Result<usize, TournamentError> {
-    Ok(list_score_window_open_seasons(seasons, at)?.len())
-}
-
-pub fn is_season_calendar_ended(season: &SeasonRecord, at: i64) -> bool {
-    season.ends_at.is_some_and(|end| at >= end)
 }
 
 pub fn assert_score_window_open(season: &SeasonRecord, at: i64) -> Result<(), TournamentError> {
@@ -156,40 +119,12 @@ mod tests {
     }
 
     #[test]
-    fn lists_score_open_seasons_without_invent() {
-        let at = t("2026-08-15T00:00:00.000Z");
-        let seasons = [
-            season("s1", SeasonStatus::Live),
-            season("s2", SeasonStatus::Frozen),
-        ];
-        let open = list_score_window_open_seasons(&seasons, at).unwrap();
-        assert_eq!(
-            open.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
-            ["s1"]
-        );
-        assert_eq!(score_window_open_count(&seasons, at).unwrap(), 1);
-        assert_eq!(
-            list_seasons_in_calendar_window(&seasons, at).unwrap().len(),
-            2
-        );
-        assert!(list_score_window_open_seasons(&[], at).unwrap().is_empty());
-    }
-
-    #[test]
     fn calendar_end_never_invents_a_prize_fund() {
         let ended = season("s1", SeasonStatus::Ended);
         let d = refuse_prize_on_season_close(&ended).unwrap();
         assert_eq!(d.status, "refuse");
         assert_eq!(d.code, PRIZE_REFUSE_CODE);
         assert_eq!(d.kind, PrizeIntentKind::FundPool);
-        assert!(is_season_calendar_ended(
-            &ended,
-            t("2026-09-01T00:00:00.000Z")
-        ));
-        assert!(!is_season_calendar_ended(
-            &ended,
-            t("2026-08-15T00:00:00.000Z")
-        ));
     }
 
     #[test]

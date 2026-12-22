@@ -14,11 +14,13 @@ import { fmtPct } from '../../../../data';
 import { dec, decOrNull, ratio } from '../../../../data/decimal';
 import { savePreferences, usePreferences } from '../../../../shared/preferences';
 import { useBalance } from '../futures/desk-view';
+import { onDesk, signedText } from '../futures/signed';
 import { DeskDailyLoss } from '../../risk/DailyLossParts';
 import { counted, useDailyLoss } from '../../risk/daily-loss-source';
 import { ACCOUNT_RANGES, READ_OF, cutRange, type AccountRange } from './account-ranges';
 import { accountSheetAsked, accountSheetHref } from './account-sheet-address';
 import { DeskIcon } from './desk-icons';
+import { InPanelHead } from './InPanelHead';
 import { deskMarketsCopy } from './markets-copy';
 import { stamp } from '../../../../shared/time';
 
@@ -79,12 +81,14 @@ export function AccountInfo({
   const here = useLocation();
   return (
     <>
-      <div className="account-head">
-        <h2 data-panel-title="">{t('Perp account')}</h2>
-        <ButtonLink tone="quiet" size="sm" className="deposit" href={accountSheetHref(here, true)}>
-          {t('Deposit')}
-        </ButtonLink>
-      </div>
+      <InPanelHead>
+        <div className="account-head">
+          <h2 data-panel-title="">{t('Perp account')}</h2>
+          <ButtonLink tone="quiet" size="sm" className="deposit" href={accountSheetHref(here, true)}>
+            {t('Deposit')}
+          </ButtonLink>
+        </div>
+      </InPanelHead>
       <div className="account-step">{nextStep}</div>
       {warning}
       {accountSheetAsked(here) && !owner && !unverified ? (
@@ -201,7 +205,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
         <p className="account-change" data-testid="perps-account-today" data-sign={today.startsWith('-') ? 'down' : 'up'}>
           <DeskIcon name="triangle" />
           <span className="pos lt-num">
-            {shown(today.startsWith('-') ? today : `+${today}`)} {asset}
+            {shown(onDesk(signedText(today), today.startsWith('-') ? today : `+${today}`))} {asset}
           </span>
           {todayRatio === null ? null : (
             <>

@@ -6,9 +6,11 @@ export type DeskAsk =
       size?: string;
       value?: string;
       price?: string;
-      reduceOnly?: boolean;
     }
+  | { kind: 'close'; symbol: string; side?: 'long' | 'short'; percent: number }
+  | { kind: 'stop'; symbol: string; side: 'long' | 'short'; price?: string }
   | { kind: 'cancel'; name: string; ids: readonly string[] }
+  | { kind: 'cancel'; symbol: string }
   | { kind: 'alert'; symbol: string; price?: string; crosses?: 'above' | 'below' };
 
 const KEPT_FOR_A_DESK_STILL_OPENING_MS = 20_000;

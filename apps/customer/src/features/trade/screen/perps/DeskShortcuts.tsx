@@ -22,10 +22,13 @@ import { QUICK_TOOLS } from './drawing-keys';
 import { MODIFIERS } from './modifier-keys';
 
 type Key = PlainSettingsKey;
+const MARKET_KEYS = ['Key flatten', 'Key close position', 'Key cancel orders'] as const;
+type MarketKey = (typeof MARKET_KEYS)[number];
+const namesMarket = (what: string): what is MarketKey => MARKET_KEYS.some((one) => one === what);
 type Tab = 'general' | 'trading' | 'chart';
 
 interface Shortcut {
-  what: Key | 'Key flatten';
+  what: Key | MarketKey;
   ways: readonly (readonly string[])[];
   action?: DeskKeyAction;
 }
@@ -51,10 +54,17 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
     {
       title: 'Section widgets',
       keys: [
-        { what: 'Key switch panel', ways: [['Shift', '↑'], ['↓'], ['←'], ['→']] },
+        { what: 'Key switch panel', ways: [['Shift', '↑ ↓ ← →']] },
         { what: 'Key select row', ways: [['↑'], ['↓']] },
-        { what: 'Key move handle', ways: [['←'], ['→'], ['↑'], ['↓']] },
+        { what: 'Key move handle', ways: [['↑ ↓ ← →']] },
         { what: 'Key search', ways: [['/'], [MOD, 'K']] },
+      ],
+    },
+    {
+      title: 'Section watchlist',
+      keys: [
+        { what: 'Key list move', ways: [[ALT, '↑ ↓']] },
+        { what: 'Key list remove', ways: [['Delete'], ['Backspace']] },
       ],
     },
     {
@@ -76,6 +86,16 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
         { what: 'Key sell limit', ways: [], action: 'sellLimit' },
         { what: 'Key size', ways: [], action: 'focusSize' },
         { what: 'Key flatten', ways: [], action: 'flatten' },
+        { what: 'Key close position', ways: [], action: 'closePosition' },
+        { what: 'Key cancel orders', ways: [], action: 'cancelOrders' },
+      ],
+    },
+    {
+      title: 'Section book',
+      keys: [
+        { what: 'Key book step', ways: [['↑'], ['↓']] },
+        { what: 'Key book side', ways: [['←'], ['→']] },
+        { what: 'Key book centre', ways: [['Home']] },
       ],
     },
   ],
@@ -133,10 +153,8 @@ export function ShortcutsDialog({
   const [recording, setRecording] = useState<DeskKeyAction | null>(null);
   const [said, setSaid] = useState<{ text: string; problem: boolean; at: DeskKeyAction | null } | null>(null);
   const [offer, setOffer] = useState<{ action: DeskKeyAction; key: DeskKey } | null>(null);
-  const nameOf = (action: DeskKeyAction) => {
-    const row = KEY_ACTION_WORDS[action];
-    return row === 'Key flatten' ? t('Key flatten', { symbol: keyMarket }) : t(row);
-  };
+  const wordsOf = (what: Key | MarketKey) => (namesMarket(what) ? t(what, { symbol: keyMarket }) : t(what));
+  const nameOf = (action: DeskKeyAction) => wordsOf(KEY_ACTION_WORDS[action]);
   const shown = (key: DeskKey) => keyParts(key, ALT).join('+');
   const write = async (next: Parameters<typeof change>[0], done: string, at: DeskKeyAction | null) => {
     const result = await change(next);
@@ -170,7 +188,7 @@ export function ShortcutsDialog({
   const refusalText = (refused: KeyRefusal, key: DeskKey) => {
     switch (refused.kind) {
       case 'held':
-        return t('Key refused held', { keys: shown(key), holder: nameOf(refused.by) });
+        return t('Key refused held', { pressed: shown(key), holder: nameOf(refused.by) });
       case 'alt_needed':
         return t('Key refused alt needed', { alt: ALT });
       case 'alt_refused':
@@ -264,7 +282,7 @@ export function ShortcutsDialog({
               <dl>
                 {group.keys.map((key) => (
                   <div key={key.what} className="lo-kb-row">
-                    <dt className="lo-kb-label">{key.what === 'Key flatten' ? t('Key flatten', { symbol: keyMarket }) : t(key.what)}</dt>
+                    <dt className="lo-kb-label">{wordsOf(key.what)}</dt>
                     <dd className="lo-keys" data-testid={key.action ? `perps-shortcuts-key-${key.action}` : undefined}>
                       {key.action ? (
                         <BoundRow

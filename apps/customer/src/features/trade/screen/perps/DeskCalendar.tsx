@@ -1,25 +1,25 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
+import { useAppProduct } from '@intafaced/ui/product';
 import { dec, roundScaled, toFixedString } from '../../../../data/decimal';
 import { useVenueRead } from '../../venue/shared-read';
-import type { VenueFill, VenueFundingPayment, VenueUp } from '../../venue-api';
+import type { VenueFill, VenueUp } from '../../venue-api';
 import { ReadProblem, useVenueApi, VENUE_POLL_MS } from '../../venue/VenueKit';
 import { displayAmount } from '../../../../shared/money';
 import { useBalance, useDeskView } from '../futures/desk-view';
-import { useSummit } from '../summit/summit-context';
-import { dayResults, monthBy, monthStart, monthSum, utcMonth, weeksOf, type DayResult } from './day-results';
+import { onDesk, signedText } from '../futures/signed';
+import { dayResults, monthBy, monthFunding, monthStart, monthSum, utcMonth, weeksOf, type DayResult } from './day-results';
 import { pnlCopy } from './pnl-copy';
 import { dayHeading, monthHeading, weekdayShort } from '../../../../shared/time';
 
 const MONTH_POLL_MS = 60_000;
 const FUNDING_WINDOW_MS = 90 * 86_400_000;
-const NO_PAYMENTS: readonly VenueFundingPayment[] = [];
 
 const WEEK_FROM_MONDAY = [1, 2, 3, 4, 5, 6, 7].map((n) => `2024-01-0${n}`);
 
 const signOf = (value: string) => (value.startsWith('-') ? 'down' : /[1-9]/.test(value) ? 'up' : 'flat');
-const withSign = (value: string) => (value.startsWith('-') ? value : `+${value}`);
+const withSign = (value: string) => onDesk(signedText(value), value.startsWith('-') ? value : `+${value}`);
 function inCell(result: string): string {
   const cents = toFixedString(roundScaled(dec(result) ?? 0n, 2), 2);
   return withSign(displayAmount(/[1-9]/.test(cents) || !/[1-9]/.test(result) ? cents : result));
@@ -64,22 +64,21 @@ export function DayCalendar({
     key,
     MONTH_POLL_MS,
   );
-  const summit = useSummit();
+  const desktop = useAppProduct() === 'desktop';
   const since = useMemo(() => new Date(Date.now() - FUNDING_WINDOW_MS).toISOString(), []);
   const funding = useVenueRead(
-    (signal) => (summit ? venue.fundingPayments(owner, since, signal) : Promise.resolve(null)),
-    summit ? `funding:${owner}` : null,
+    (signal) => (desktop ? venue.fundingPayments(owner, since, signal) : Promise.resolve(null)),
+    desktop ? `funding:${owner}` : null,
     VENUE_POLL_MS,
   );
-  const covered = summit && monthStart(month) >= since;
+  const covered = desktop && monthStart(month) >= since;
   const payments = covered ? (funding.data?.value ?? null) : null;
   const days = useMemo(
-    () =>
-      read.data && asset !== null ? dayResults(read.data.fills, month, asset, Date.parse(read.data.asOf), payments ?? NO_PAYMENTS) : [],
-    [read.data, month, asset, payments],
+    () => (read.data && asset !== null ? dayResults(read.data.fills, month, asset, Date.parse(read.data.asOf)) : []),
+    [read.data, month, asset],
   );
   const results = new Map(days.map((one) => [one.day, one]));
-  const sum = summit ? monthSum(days) : null;
+  const sum = desktop && asset !== null && read.data ? monthSum(days, payments && monthFunding(payments, month, asset)) : null;
   const monthName = monthHeading(month);
   const weeks = weeksOf(month);
   const cell = (day: string) => {
@@ -121,6 +120,18 @@ export function DayCalendar({
               {shown(inCell(sum.result))} {asset}
             </b>{' '}
             {hideBalances ? null : t('Month sum days', { up: String(sum.up), down: String(sum.down) })}
+            {sum.net !== null && sum.funding !== null ? (
+              <>
+                {' '}
+                · {t('Month sum funding', { amount: shown(inCell(sum.funding)) })} ·{' '}
+                <span data-testid="perps-calendar-net">
+                  {t('Month sum net')}{' '}
+                  <b className="lt-num lt-signed" data-direction={hideBalances ? 'flat' : signOf(sum.net)}>
+                    {shown(inCell(sum.net))}
+                  </b>
+                </span>
+              </>
+            ) : null}
             {sum.unknown > 0 ? <> · {t('Month sum unknown', { count: sum.unknown })}</> : null}
           </span>
         ) : null}
@@ -149,7 +160,7 @@ export function DayCalendar({
           ))}
         </tbody>
       </table>
-      <p className="pdl-note">{t(payments === null ? 'Calendar note' : 'Calendar note funding', { asset: asset ?? '—' })}</p>
+      <p className="pdl-note">{t(sum?.net ? 'Calendar note funding' : 'Calendar note', { asset: asset ?? '—' })}</p>
     </div>
   );
 }

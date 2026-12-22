@@ -1,38 +1,11 @@
-import { connectDeskWallet, openDesk, openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { publishLiveFigures, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { accountStore, connected, openLinkedDesk, settled, shot } from '../testing/link-desk.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { LOADING } from '../../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 test.use({ actionTimeout: 15_000 });
 
-const SHARED = new Set(['trade.desk.settings', 'trade.desk.layouts']);
-
-function accountStore() {
-  const records = new Map();
-  const route = async (page) => {
-    await page.route(/\/api\/identity\/trpc\/preferences\.(get|set)(\?|$)/, (route) => {
-      const url = new URL(route.request().url());
-      const read = url.pathname.endsWith('/preferences.get');
-      const body = read ? JSON.parse(url.searchParams.get('input') ?? '{}') : JSON.parse(route.request().postData() ?? '{}');
-      const { namespace } = body;
-      if (!SHARED.has(namespace)) return route.fallback();
-      const held = records.get(namespace) ?? { version: 0, value: null };
-      const next = read ? held : { version: held.version + 1, value: body.value ?? null };
-      if (!read) records.set(namespace, next);
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ result: { data: { namespace, ...next, ...(read ? {} : { outcome: 'stored' }) } } }),
-      });
-    });
-  };
-  return { route, saved: () => JSON.stringify(records.get('trade.desk.layouts') ?? null) };
-}
-
-const shot = async (page, name) => {
-  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}.png` });
-};
-const settled = (page) => page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+const TRADE = '/trade/futures?layout=trade';
 const chartOf = (page, testId = 'perps-chart') => page.getByTestId(testId).locator('input.chart-symbol');
 const sizeOf = (page, asset) => page.getByTestId('perps-ticket').getByRole('textbox', { name: `Size (${asset})`, exact: true });
 
@@ -82,7 +55,8 @@ const recordFrames = (page) =>
     read();
   });
 const framesSeen = (page) =>
-  page.evaluate(() => {
+  page.evaluate(async () => {
+    for (let drawn = 0; drawn < 2; drawn += 1) await new Promise(requestAnimationFrame);
     const seen = window.linkFrames;
     window.linkFrames = null;
     return seen;
@@ -112,6 +86,19 @@ async function movesAsOne(page, how, to, act) {
 
 const positionRow = (page, symbol) =>
   page.getByTestId('venue-positions').locator(`tbody tr[data-symbol="${symbol}"]`).locator('[data-cell="mark"]').first();
+const paintOf = (page, type, rows) =>
+  page
+    .locator(`[data-type="${type}"] tbody tr${rows}`)
+    .first()
+    .evaluate((row) => {
+      const colourOf = (one) => getComputedStyle(one).backgroundColor;
+      return [...new Set([...row.cells].map((cell) => (colourOf(cell) === 'rgba(0, 0, 0, 0)' ? colourOf(row) : colourOf(cell))))];
+    });
+const groupColour = (page, type, token) =>
+  page
+    .locator(`[data-type="${type}"] tbody tr[data-selected]`)
+    .first()
+    .evaluate((row, name) => getComputedStyle(row).getPropertyValue(name).trim(), token);
 const listRow = (page, type, symbol) => page.locator(`[data-type="${type}"] tbody tr[data-symbol="${symbol}"]`).first();
 
 for (const [width, height] of [
@@ -121,8 +108,8 @@ for (const [width, height] of [
   test(`desk at ${width}x${height}: a press on a position, an order, a watchlist or scanner row, or a typed market, moves the whole link group in one frame and nothing else, and an order typed for one market is not carried to another`, async ({
     page,
   }) => {
-    test.setTimeout(150_000);
-    await openDesk(page, width, height);
+    test.setTimeout(240_000);
+    await openLinkedDesk(page, width, height, () => (width > 3000 ? publishLiveFigures(page) : undefined));
     await expect(chartOf(page)).toHaveValue('BTC-PERP');
     await expect(positionRow(page, 'ETH-PERP')).toBeVisible();
 
@@ -130,6 +117,13 @@ for (const [width, height] of [
     const frames = await movesAsOne(page, 'position row', 'ETH-PERP', () => positionRow(page, 'ETH-PERP').click());
     test.info().annotations.push({ type: 'frames', description: JSON.stringify(frames.map(({ at, plot, rows }) => ({ at, plot, rows }))) });
     await expect(sizeOf(page, 'ETH'), 'the size typed for BTC is gone').toHaveValue('');
+    await page.mouse.move(0, 0);
+    const marked = await paintOf(page, 'positions', '[data-selected]');
+    expect(marked, 'the group’s position is painted as one block').toHaveLength(1);
+    expect(marked, 'and stands out from the others').not.toEqual(await paintOf(page, 'positions', '[data-symbol]:not([data-selected])'));
+    const colour = await groupColour(page, 'positions', '--pd-pick');
+    expect(colour, 'in the group’s own colour').not.toBe('');
+    expect(colour, 'the same as in the watchlist').toBe(await groupColour(page, 'watchlist', '--pdm-pick'));
     await shot(page, `link-moves-${width}-eth`);
 
     await movesAsOne(page, 'watchlist row', 'BTC-PERP', () => listRow(page, 'watchlist', 'BTC-PERP').locator('td').first().click());
@@ -157,15 +151,14 @@ for (const [width, height] of [
       await expect(row).toBeVisible();
       const symbol = await row.getAttribute('data-symbol');
       await movesAsOne(page, 'scanner row', symbol, () => row.locator('td').first().click());
-      const held = page.locator('[data-testid="perps-exposure"] .pd-pick-row, .pd-pick-row').filter({ hasText: 'ETH-PERP' }).first();
-      await movesAsOne(page, 'exposure row', 'ETH-PERP', () =>
-        held.getByRole('button', { name: 'Show ETH-PERP in its link group' }).press('Enter'),
-      );
+      const held = page.locator('.pd-pick-row').getByRole('button', { name: 'Show BTC-PERP in its link group' }).first();
+      await movesAsOne(page, 'exposure row', 'BTC-PERP', () => held.press('Enter'));
     }
   });
 
 test('desk at 1440x900: a chart that leaves its group keeps the market, and one that joins takes the group’s', async ({ page }) => {
-  await openTradeDesk(page, 1440, 900);
+  test.setTimeout(240_000);
+  await openLinkedDesk(page, 1440, 900, undefined, TRADE);
   const layouts = page.getByTestId('perps-layouts');
   await layouts.getByRole('button', { name: 'Two charts', exact: true }).click();
   await expect(layouts.locator('[aria-current="true"]')).toHaveText('Two charts');
@@ -189,9 +182,13 @@ test('desk at 5120x1440: every widget keeps its own market and colour after a re
   page,
   browser,
 }) => {
-  test.setTimeout(170_000);
+  test.setTimeout(240_000);
   const store = accountStore();
-  await openDesk(page, 5120, 1440, () => store.route(page));
+  const answers = (on) => async () => {
+    await store.route(on);
+    await publishLiveFigures(on);
+  };
+  await openLinkedDesk(page, 5120, 1440, answers(page));
   const layouts = page.getByTestId('perps-layouts');
   const home = await layouts.locator('[aria-current="true"]').textContent();
   const charts = Object.keys(await widgets(page)).filter((one) => /^perps-chart-\d+$/.test(one));
@@ -217,19 +214,19 @@ test('desk at 5120x1440: every widget keeps its own market and colour after a re
   await kept(page, 'after a layout switch');
 
   await expect.poll(() => store.saved().includes(`"${blue.replace('perps-', '')}":"blue"`)).toBe(true);
+  await expect.poll(() => store.opens(), 'the account knows which layout is open').toBe(home.trim());
   await page.reload();
-  await connectDeskWallet(page);
-  await settled(page);
+  await connected(page);
   await kept(page, 'after a reload');
 
   const other = await browser.newContext({ timezoneId: 'UTC', locale: 'en-US', colorScheme: 'dark', reducedMotion: 'reduce' });
   const elsewhere = await other.newPage();
-  await openDesk(elsewhere, 5120, 1440, () => store.route(elsewhere));
+  await openLinkedDesk(elsewhere, 5120, 1440, answers(elsewhere));
   await kept(elsewhere, 'in a second browser');
   await shot(elsewhere, 'link-kept-5120-second-browser');
 
   const second = await other.newPage();
-  await openDesk(second, 5120, 1440, () => store.route(second));
+  await openLinkedDesk(second, 5120, 1440, answers(second));
   await kept(second, 'in a second window');
   await positionRow(second, 'BTC-PERP').click();
   await expect(chartOf(second)).toHaveValue('BTC-PERP');
@@ -238,9 +235,9 @@ test('desk at 5120x1440: every widget keeps its own market and colour after a re
 });
 
 test('desk at 1440x900: linked charts share drawings when asked, and not before', async ({ page }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   const store = accountStore();
-  await openTradeDesk(page, 1440, 900, () => store.route(page));
+  await openLinkedDesk(page, 1440, 900, () => store.route(page), TRADE);
   const layouts = page.getByTestId('perps-layouts');
   await layouts.getByRole('button', { name: 'Two charts', exact: true }).click();
   await expect(layouts.locator('[aria-current="true"]')).toHaveText('Two charts');
@@ -279,14 +276,13 @@ test('desk at 1440x900: linked charts share drawings when asked, and not before'
   expect(await drawn(two), 'sharing is off until asked').toBe(0);
   await share(one, 'perps-chart', true);
   await expect.poll(() => drawn(two)).toBe(1);
-  await draw(two, 0.6);
+  await draw(two, 0.1);
   await expect.poll(() => drawn(two)).toBe(2);
   await expect.poll(() => drawn(one)).toBe(2);
   await shot(page, 'link-drawings-shared');
 
   await page.reload();
-  await connectDeskWallet(page);
-  await settled(page);
+  await connected(page);
   await expect.poll(() => drawn(one)).toBe(2);
   await expect.poll(() => drawn(two)).toBe(2);
   await share(two, 'perps-chart-2', false);

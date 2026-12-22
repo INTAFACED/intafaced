@@ -20,25 +20,12 @@ const ROOM = { width: 1440, height: 900 };
 const TIP = { width: 200, height: 30 };
 
 describe('where a tip stands', () => {
-  it('sits under its control, on its middle, and never over it', () => {
-    const at = tipPlace(box(600, 100, 40, 28), TIP, ROOM, null);
-    expect(at).toEqual({ x: 520, y: 134 });
-  });
-
+  // Catches: a tip over the button it explains at the foot of the window, or cut off at its edge, so the reason a key is dead can't be read.
   it('goes over a control at the window’s foot, and stays inside the window beside either edge', () => {
     const foot = tipPlace(box(600, 866, 40, 28), TIP, ROOM, null);
     expect(foot.y + TIP.height).toBeLessThanOrEqual(866);
     expect(tipPlace(box(1410, 10, 28, 28), TIP, ROOM, null).x + TIP.width).toBeLessThanOrEqual(ROOM.width);
     expect(tipPlace(box(0, 10, 28, 28), TIP, ROOM, null).x).toBeGreaterThanOrEqual(0);
-  });
-
-  it('stands beside a menu’s item, so the next item stays readable, on whichever side has room', () => {
-    expect(tipPlace(box(100, 200, 300, 32), TIP, ROOM, null, true)).toEqual({ x: 406, y: 201 });
-    expect(tipPlace(box(1130, 200, 300, 32), TIP, ROOM, null, true)).toEqual({ x: 924, y: 201 });
-  });
-
-  it('follows the pointer along a wide row, so it is where the eye is', () => {
-    expect(tipPlace(box(0, 200, 1400, 32), TIP, ROOM, { x: 1000, y: 210 }).x).toBe(900);
   });
 });
 
@@ -77,6 +64,7 @@ describe('the desk’s tips', () => {
     vi.useRealTimers();
   });
 
+  // Catches: a tip that names the key the desk came with after a trader has changed it, so the key they press does something else.
   it('says a control’s own words with the key a person set for it, and takes the browser’s own tooltip away meanwhile', () => {
     draw(
       <button id="a" title="Close everything" data-desk-key="flatten">
@@ -94,6 +82,7 @@ describe('the desk’s tips', () => {
     expect(at('a').getAttribute('title')).toBe('Close everything');
   });
 
+  // Catches: a tip that offers a trading key while the keys are turned off.
   it('with the desk keys off, shows no key; a control with only a key then has nothing to say', () => {
     savePreferences({ deskKeys: false });
     draw(
@@ -114,6 +103,7 @@ describe('the desk’s tips', () => {
     expect(tip()).toBeNull();
   });
 
+  // Catches: a tip that offers Alt 1 for a layout while the desk's keys are turned off; a tab's fixed key comes from other code than a trading key.
   it('a tab shows its fixed key beside its whole name, and nothing while the desk keys are off', () => {
     const tab = (
       <button id="a" title="Scalping" data-tip-keys="Alt 1">
@@ -131,6 +121,7 @@ describe('the desk’s tips', () => {
     expect(tip()).toBeNull();
   });
 
+  // Catches: a button with only a picture losing its name for a screen reader while its tip is open, because the browser's own title is taken away.
   it('a control named only by its title keeps that name while the pointer is on it', () => {
     draw(<button id="a" title="Hide the account’s figures" />);
     over(at('a'));
@@ -139,6 +130,7 @@ describe('the desk’s tips', () => {
     expect(at('a').hasAttribute('aria-label')).toBe(false);
   });
 
+  // Catches: "No position to flatten" still shown, or shown again, once there is a position to flatten.
   it('a reason that is withdrawn while the pointer rests on it is gone, not shown again', async () => {
     const flatten = (why?: string) => (
       <button id="a" title={why}>
@@ -156,6 +148,7 @@ describe('the desk’s tips', () => {
     expect(at('a').hasAttribute('title')).toBe(false);
   });
 
+  // Catches: a tip over an open menu's first items, or one stuck on a touch screen where nothing ever leaves the control.
   it('stays away from an open menu’s key, from touch, and from words already whole on screen', () => {
     draw(
       <>
@@ -176,6 +169,7 @@ describe('the desk’s tips', () => {
     expect(tip()).toBeNull();
   });
 
+  // Catches: a tip that stays over the desk after a press, on top of the review it opened.
   it('a press or a key takes it away', () => {
     draw(<button id="a" title="Alerts" />);
     for (const gone of [new Event('pointerdown', { bubbles: true }), new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })]) {

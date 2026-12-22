@@ -3,6 +3,10 @@ import { defineCopy } from '../../../../shared/i18n';
 export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Stop line': 'Stop {price} · {result} · {r}',
   'Target line': 'Target {price} · {result} · {r}',
+  'Stop line brief': 'Stop {price}',
+  'Target line brief': 'Target {price}',
+  'Stop line no r': 'Stop {price} · {result}',
+  'Target line no r': 'Target {price} · {result}',
   'New stop line': 'New stop {price} · {result}',
   'Entry line': 'Entry {price}',
   'R value': '{r}R',
@@ -30,6 +34,10 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Stop unknown':
     'The venue has not said whether your new stop at {price} rests. It shows here once it is read there. No second stop is sent until this one is answered.',
   'Stop earlier': 'Your earlier stop at {price} rests on the venue after all, so nothing new was sent. Drag that line to move it.',
+  'Line fires above':
+    'The mark price is {mark} now, so a {kind} at {price} would fire at once. It has to be above the mark. Nothing was sent.',
+  'Line fires below':
+    'The mark price is {mark} now, so a {kind} at {price} would fire at once. It has to be below the mark. Nothing was sent.',
   'Line not read': 'Your orders and positions could not be read, so nothing was sent. Try again in a moment.',
   'Line position gone': 'Your position on {symbol} is closed, so nothing was sent.',
   'Line order gone': 'That order no longer waits on the venue, so nothing was sent.',

@@ -1,0 +1,64 @@
+import { expect, test } from '@playwright/test';
+import { host } from '../testing/chart-settings.test-util.mjs';
+import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+
+useDemoNode();
+
+const FACE = /desk-inter/;
+const facesAsked = (page) => {
+  const asked = [];
+  page.on('request', (request) => {
+    if (request.resourceType() === 'font') asked.push(new URL(request.url()).pathname.split('/').at(-1));
+  });
+  return asked;
+};
+
+const widths = (page) =>
+  page.getByTestId('perps-bar').evaluate((bar) => {
+    const family = getComputedStyle(bar).fontFamily;
+    const pen = document.createElement('canvas').getContext('2d');
+    pen.font = `500 12px ${family}`;
+    const word = bar.appendChild(document.createElement('span'));
+    word.style.cssText = 'position:absolute;white-space:pre;letter-spacing:0;font-weight:500;font-size:12px';
+    const seen = ['58,847.0', '111,111', '888,888'].map((text) => {
+      word.textContent = text;
+      return { text, page: word.getBoundingClientRect().width, canvas: pen.measureText(text).width };
+    });
+    word.remove();
+    return { family, seen };
+  });
+
+// Catches: a chart whose figures differ from the page's, or figures of uneven width, because a canvas cannot turn a font's features on; both draw without an error.
+test('desk at 1440: the page and the chart draw the same even figures, in Inter', async ({ page }) => {
+  const asked = facesAsked(page);
+  await openDesk(page, 1440, 900);
+  await expect(host(page).locator('canvas').first()).toBeAttached({ timeout: 60_000 });
+  const { family, seen } = await widths(page);
+  expect(family).toMatch(/^"?Inter Desk/);
+  const [price, ones, eights] = seen;
+  expect(price.page).toBeCloseTo(53.09, 0);
+  expect(ones.page).toBeCloseTo(eights.page, 1);
+  for (const { text, page: onPage, canvas } of seen) expect(canvas, text).toBeCloseTo(onPage, 1);
+  expect(asked.filter((file) => FACE.test(file))).toHaveLength(1);
+  const letters = asked.filter((file) => /manrope-latin|inter-latin/.test(file));
+  expect(letters, 'no other face is drawn first, so no letter changes shape').toEqual([]);
+});
+
+// Catches: the desk's face growing the phone's or the app's own download; a font loads for whatever page names it.
+for (const [name, width, height, path] of [
+  ['the phone desk', 390, 844, '/trade/futures'],
+  ['Home', 1440, 900, '/home'],
+])
+  test(`${name} never asks for the desk's face`, async ({ page }) => {
+    const asked = facesAsked(page);
+    if (width < 1024) {
+      await openDesk(page, width, height, async () => {}, path);
+      await expect(page.getByTestId('perps-phone-tabs')).toBeVisible({ timeout: 60_000 });
+      expect(await page.getByTestId('perps-phone-tabs').evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/^"?Manrope/);
+    } else {
+      await openDesk(page, width, height, async () => {}, path);
+      await expect(page.locator('main')).toBeVisible({ timeout: 60_000 });
+    }
+    await page.evaluate(() => document.fonts.ready);
+    expect(asked.filter((file) => FACE.test(file))).toEqual([]);
+  });

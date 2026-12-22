@@ -264,7 +264,7 @@
   "apps/customer/src/features/trade/venue/VenueKit.tsx": 7,
   "apps/customer/src/shared/Stamp.tsx": 1,
   "apps/customer/src/shared/hero-number.tsx": 1,
-  "apps/customer/src/shared/money.ts": 2,
+  "apps/customer/src/shared/money.ts": 1,
   "apps/customer/src/shared/time.ts": 2,
   "packages/ui/src/components/numbers.tsx": 1,
   "packages/ui/src/lit/components/account-parts.tsx": 1,

@@ -1,16 +1,18 @@
 import type { CommandValues } from '../shared/command-values';
-import { lazy, Suspense, useRef, useState, type ComponentProps } from 'react';
+import { useRef, useState, type ComponentProps } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { Search } from 'lucide-react';
-import { CommandBuy } from '../features/trade';
-import { Button } from '@intafaced/ui/lit';
+import { CommandBuy } from '../features/trade/PortfolioTicket';
 import { SearchKey } from '@intafaced/ui/app';
+import { lazyPart, retryFailedRooms, STAY_ON_PAGE } from '../shared/lazy-room';
+import { HeldWhileLoading } from './HeldWhileLoading';
 import { useLocation } from './location';
+import { DeskSearchKey } from './products/desk/DeskSearchKey';
 import { shellCopy } from './shell-copy';
+import { currentPreferences } from '../shared/preferences';
 import { useEventListener, useWhenSet } from '../shared/outside';
 import { openSearch, useSearchBox } from '../shared/search-entry';
 
-const Finder = lazy(() => import('./Finder'));
+const Finder = lazyPart(() => import('./Finder'), STAY_ON_PAGE);
 
 export type Kind = 'all' | 'markets' | 'screens' | 'help' | 'activity';
 
@@ -48,11 +50,24 @@ export function useHeldSearch() {
 
 export type Held = ReturnType<typeof useHeldSearch>;
 
-export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: boolean; words?: string; helpCap?: number | null }) {
+export function TopSearch({
+  held,
+  words,
+  helpCap,
+  desk,
+  onLoadFailed,
+}: {
+  held: Held;
+  desk?: boolean;
+  words?: string;
+  helpCap?: number | null;
+  onLoadFailed?: () => void;
+}) {
   const { t } = shellCopy.useCopy();
   const [buy, setBuy] = useState<Omit<ComponentProps<typeof CommandBuy>, 'onClose'> | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const buyRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const { open, setOpen, used, setUsed, query, setQuery, setActive, setKind, typedEarly } = held;
@@ -64,62 +79,77 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
   useWhenSet(path, () => setBuy(null));
 
   function show(startText?: string) {
-    if (buy) return;
+    if (buy) return backToWindow();
     if (!open) {
       returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : triggerRef.current;
       setKind('all');
       typedEarly.current = false;
+      retryFailedRooms();
     }
     flushSync(() => {
       setUsed(true);
       setOpen(true);
     });
-    inputRef.current?.focus();
+    if (inputRef.current) inputRef.current.focus();
+    else returnFocusRef.current?.blur();
     if (startText === undefined) return inputRef.current?.select();
     setQuery(startText);
     setActive(0);
     setKind('all');
   }
-  function holdEarlyKey(event: globalThis.KeyboardEvent) {
-    const erase = event.key === 'Backspace';
-    if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing || (!erase && event.key.length !== 1)) return false;
-    event.preventDefault();
-    event.stopPropagation();
+  function typeEarly(edit: (text: string) => string) {
     const first = !typedEarly.current;
     typedEarly.current = true;
-    setQuery((text) => (erase ? (first ? '' : text.slice(0, -1)) : (first ? '' : text) + event.key));
-    return true;
+    setQuery((text) => edit(first ? '' : text));
+  }
+  function loadFailed() {
+    setBuy(null);
+    setOpen(false);
+    returnFocus();
+    onLoadFailed?.();
+  }
+  function returnFocus() {
+    const target = returnFocusRef.current?.isConnected ? returnFocusRef.current : triggerRef.current;
+    target?.focus();
+  }
+  function backToWindow() {
+    setBuy(null);
+    setOpen(true);
   }
   function close(restoreFocus = false) {
     if (!restoreFocus) setOpen(false);
     else {
       flushSync(() => setOpen(false));
-      const target = returnFocusRef.current?.isConnected ? returnFocusRef.current : triggerRef.current;
-      target?.focus();
+      returnFocus();
     }
   }
 
   function toggleActions(): boolean {
-    const menu = boxRef.current?.querySelector<HTMLDetailsElement>('.finder-pane[data-actions]');
+    const box = buy ? buyRef.current : boxRef.current;
+    const menu = box?.querySelector<HTMLDetailsElement>('.finder-pane[data-actions]');
     if (!menu) return false;
     menu.open = !menu.open;
-    (menu.open ? menu.querySelector('input') : inputRef.current)?.focus();
+    (menu.open ? menu : box)?.querySelector('input')?.focus();
     return true;
   }
 
   useSearchBox({
-    shown: open,
+    shown: open || buy !== null,
     open: show,
     close: () => {
-      if (!toggleActions()) close(true);
+      if (toggleActions()) return;
+      if (!buy) close(true);
+      else if (!buyRef.current?.querySelector('dialog[open]')) backToWindow();
     },
-    slashText: () => (location.pathname.startsWith('/trade') ? undefined : '/'),
+    slashText: () => {
+      if (desk && !currentPreferences().deskKeys) return null;
+      return location.pathname.startsWith('/trade') ? undefined : '/';
+    },
   });
   useEventListener<globalThis.KeyboardEvent>(
     open ? document : null,
     'keydown',
     (event) => {
-      if (!inputRef.current && holdEarlyKey(event)) return;
       if (event.key !== 'Escape') return;
       event.stopPropagation();
       const actions = boxRef.current?.querySelector<HTMLDetailsElement>('.finder-pane[open]');
@@ -132,6 +162,9 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
     },
     true,
   );
+  useEventListener<KeyboardEvent>(used ? null : document, 'keydown', (event) => {
+    if (event.key === 'Meta' || event.key === 'Control') void Finder.preload().catch(() => undefined);
+  });
   useEventListener<PointerEvent>(open ? document : null, 'pointerdown', (event) => {
     if (event.target instanceof Node && !boxRef.current?.contains(event.target) && !triggerRef.current?.contains(event.target)) close();
   });
@@ -140,18 +173,7 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
   return (
     <>
       {desk ? (
-        <Button
-          tone="bare"
-          className="topbar-icon"
-          aria-expanded={open}
-          aria-haspopup="dialog"
-          ref={triggerRef}
-          aria-label={words}
-          aria-keyshortcuts="Meta+K Control+K"
-          onClick={() => openSearch()}
-        >
-          <Search size={18} aria-hidden="true" />
-        </Button>
+        <DeskSearchKey ref={triggerRef} words={words} expanded={open} onPress={() => openSearch()} />
       ) : (
         <div className="tb-search-host">
           <SearchKey
@@ -167,21 +189,15 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
       )}
       {buy &&
         createPortal(
-          <div data-system="app" className="finder-buy" data-palette={desk ? 'titanium' : undefined}>
-            <Suspense fallback={null}>
-              <CommandBuy
-                {...buy}
-                onClose={() => {
-                  setBuy(null);
-                  setOpen(true);
-                }}
-              />
-            </Suspense>
+          <div ref={buyRef} data-system="app" className="finder-buy" data-palette={desk ? 'titanium' : undefined}>
+            <HeldWhileLoading onCancel={backToWindow} onFail={loadFailed}>
+              <CommandBuy {...buy} onClose={backToWindow} />
+            </HeldWhileLoading>
           </div>,
           document.body,
         )}
       {used && open && (
-        <Suspense fallback={null}>
+        <HeldWhileLoading onType={typeEarly} onCancel={() => close(true)} onFail={loadFailed}>
           <Finder
             held={held}
             onBuy={({ asset, symbol, side, amount, inCoin = false }) => {
@@ -195,7 +211,7 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
             close={() => close()}
             closeAndFocus={() => close(true)}
           />
-        </Suspense>
+        </HeldWhileLoading>
       )}
     </>
   );

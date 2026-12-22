@@ -8,7 +8,7 @@ test('desk at 1440x900: a press that starts before the last column comes to rest
   const ticket = page.getByTestId('perps-ticket');
   await ticket.scrollIntoViewIfNeeded();
   await expect(ticket).toBeInViewport({ ratio: 0.99 });
-  const tab = page.getByTestId('venue-blotter').getByRole('button', { name: 'Open orders', exact: true });
+  const tab = page.getByTestId('perps-blotter').getByRole('button', { name: 'Open orders', exact: true });
   await expect(tab).toHaveAttribute('aria-pressed', 'false');
 
   await page.evaluate(() => {

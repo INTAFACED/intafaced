@@ -586,6 +586,8 @@ export const flatTypeMap: Record<TypeRole, string> = {
   readout: 'xs',
   notice: 'md',
   menu: 'md',
+  quote: 'lg',
+  total: 'xl',
 };
 
 const roleNameMap = new Map<string, Role>(roleNames.map((r) => [r, r]));
@@ -610,6 +612,8 @@ const typeRoleKeys: readonly TypeRole[] = [
   'readout',
   'notice',
   'menu',
+  'quote',
+  'total',
 ];
 const typeVars = (product: Product | null) => {
   const out: Record<string, string> = {};
@@ -817,7 +821,7 @@ export function renderAppCss(): string {
     ' * Load after lit/lit.css and lit/fonts.css.',
     ' */',
     ...productNames.flatMap((product) => {
-      const { frame, parts, widths = [], own } = products[product];
+      const { frame, parts, widths = [], command = [], own } = products[product];
       return [
         '',
         `${inProduct(product, `${APP_SCOPE}:not(.app-workspace)`)} {`,
@@ -830,6 +834,7 @@ export function renderAppCss(): string {
         ...widths.flatMap((w) =>
           w.parts ? ['', `@media ${w.media} {`, `  ${partsScope(product)} {`, appBlock(w.parts, '    '), '  }', '}'] : [],
         ),
+        ...(command.length ? ['', `:root:where(${isProduct(product)}) {`, appBlock(command, '  '), '}'] : []),
         ...(own?.tokens.length ? ['', `:root:where(${isProduct(product)}) {`, appBlock(own.tokens, '  ', own.prefix), '}'] : []),
       ];
     }),

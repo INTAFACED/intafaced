@@ -25,7 +25,7 @@ for (const { width, height, full } of [
       }),
     );
     expect(drawn).toEqual(
-      (full ? ['Volume', 'Open interest', 'Chance of profit', 'Delta'] : ['Vol', 'OI', 'Chance', 'Delta']).map((words) => ({
+      (full ? ['Volume', 'Open interest', 'Chance of profit', 'Delta'] : ['Vol', 'OI', 'COP', 'Delta']).map((words) => ({
         words,
         whole: true,
       })),
