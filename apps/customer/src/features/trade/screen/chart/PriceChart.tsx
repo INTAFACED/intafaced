@@ -8,6 +8,7 @@ import { useChartBinding, useRestart, useSeriesPriceLines } from '../../../../sh
 import { useChartPart } from '../../../../shared/chart-part';
 import { useSeriesMarkers } from '../../../../shared/series-markers';
 import type { Candle } from '../../../../data/types';
+import { deskFace } from '../../desk-face';
 import { useSummit } from '../summit/summit-context';
 import type { ChartInterval } from './candles';
 import type { ChartApi, ChartHost, ChartSeries } from '../../../charts';
@@ -317,7 +318,8 @@ export function PriceChart({
     fittedFor.current = null;
     spacedByTrader.current = false;
   };
-  const loadChart = () => import('../../vendor/lightweight-charts.standalone.production.js');
+  const loadChart = () =>
+    Promise.all([import('../../vendor/lightweight-charts.standalone.production.js'), opening.current.summit ? deskFace() : null]);
   const binding = { load: loadChart, engine: engineOf, ready: () => true, admit: () => true, restyle: () => {} };
   useChartBinding<Engine, ChartApiLike>(host, { ...binding, build: buildChart, teardown: dropChart }, 0, 0);
 
