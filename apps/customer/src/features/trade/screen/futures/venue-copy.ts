@@ -252,6 +252,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Why overlap': 'Exits overlap on different trigger prices, so which fills first isn’t fixed.',
   'Why waiting': 'Your open orders are loading.',
   'Why failed': 'Your open orders couldn’t be read just now.',
+  'Why stops': 'Your stops aren’t read yet.',
   'Go to position': 'Go to your {symbol} position',
   'What flatten does': 'What Flatten everything does',
   'Exits cover part': 'closes {covers} of {of} {symbol}; {rest} stays open',

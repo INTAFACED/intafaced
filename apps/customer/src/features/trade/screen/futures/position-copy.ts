@@ -10,7 +10,7 @@ export const positionCopy = defineCopy('trade.futures.position', {
   'Stop more': '+{count}',
   'Stop part': 'Partial {percent}',
   'Stop part said': 'The stops cover {covers} of {of}. The rest has no stop.',
-  'Stop unread': 'Reading your orders from the venue.',
+  'Stop unread': 'Your stops aren’t read yet.',
   'Liquidation away': '{distance} away',
   Unknown: 'Unknown',
   'Value column': 'Mkt value',
