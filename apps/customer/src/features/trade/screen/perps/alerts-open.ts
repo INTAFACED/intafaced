@@ -28,9 +28,6 @@ export const useAlertFormAsked = (open: (state: AlertDialogState) => void) =>
     open(asked.detail);
   });
 
-export const deskAlertHref = ({ symbol, price }: { symbol: string; price?: string }): string =>
-  `/trade/perps?${new URLSearchParams({ symbol, open: 'alert', ...(price ? { price } : {}) })}`;
-
 export function alertAskedInAddress(): AlertDialogState | null {
   if (!askedToOpen('alert')) return null;
   const asked = new URLSearchParams(location.search);

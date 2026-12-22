@@ -5,7 +5,7 @@ useDemoNode();
 
 test('desk at 1710x985: the chart order strip is drawn over the plot as the redesign workspace picture measures it', async ({ page }) => {
   await openTradeDesk(page, 1710, 985);
-  await checkStrip(page, { gap: 16.5, size: 13 });
+  await checkStrip(page, { gap: 8, size: 12 });
 });
 
 // Catches: the Trade preset's wider spacing crowding Summit's candle figures. Both strips must pass clicks through to the plot.

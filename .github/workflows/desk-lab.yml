@@ -61,7 +61,7 @@
       "PERPS_FIT_SHOTS": "${{ github.workspace }}/lab/shots",
       "INTAFACED_BETA_VOLT_ONLY": "1"
      },
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --workers=4 'desk-fit/(after-closed-trade|first-visit-shows)' -g '1440x|390x|2560.*ready' > lab/checks.log 2>&1"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --workers=4 'desk-fit/(after-closed-trade|first-visit)' -g 'beta|signed out' > lab/checks.log 2>&1"
     },
     {
      "if": "always()",

@@ -38,14 +38,24 @@ const ok = <T>(value: T | string): T => {
 };
 
 function account() {
-  const held = { version: 0, value: null as DeskLayoutsValue | null, down: false, refuse: null as string | null, reads: 0, writes: 0 };
+  const held = {
+    version: 0,
+    value: null as DeskLayoutsValue | null,
+    down: false,
+    refuse: null as string | null,
+    reads: 0,
+    writes: 0,
+    asked: 0,
+    onItsWay: null as Promise<void> | null,
+  };
   const io: RecordIo<DeskLayoutsValue> = {
     read: async () => {
       held.reads += 1;
       return held.down ? null : structuredClone({ version: held.version, value: held.value });
     },
     write: async (next, ifVersion) => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      held.asked += 1;
+      if (held.onItsWay) await held.onItsWay;
       if (held.down) return { ok: false, code: 'unreachable' };
       if (held.refuse) return { ok: false, code: held.refuse };
       if (ifVersion !== held.version) return { ok: false, code: CONFLICT };
@@ -79,7 +89,7 @@ function computer() {
     user: { id: string; io: RecordIo<DeskLayoutsValue> } | null,
     { layout = null as string | null, memory = new Map<string, string>() } = {},
   ) => {
-    const tab = { heard: new Set(), returns: new Set(), leaves: new Set(), memory, busy: false } as unknown as Tab;
+    const tab: Omit<Tab, 'book'> = { heard: new Set(), returns: new Set(), leaves: new Set(), memory, busy: false };
     const on_ =
       <T>(set: Set<T>) =>
       (listener: T) => {
@@ -93,7 +103,7 @@ function computer() {
       onLeave: on_(tab.leaves),
       busy: () => tab.busy,
     };
-    tab.book = createLayoutsBook({
+    const book = createLayoutsBook({
       userId: user?.id ?? null,
       io: user?.io ?? null,
       storage: () => ({
@@ -112,10 +122,11 @@ function computer() {
       chartSettings: () => ({ interval: '1h', range: null }),
       here,
     });
-    tabs.push(tab);
-    tab.book.start();
-    await wait();
-    return tab;
+    const opened: Tab = Object.assign(tab, { book });
+    tabs.push(opened);
+    book.start();
+    await elapse();
+    return opened;
   };
   const crash = (tab: Tab) => {
     tab.heard.clear();
@@ -125,7 +136,7 @@ function computer() {
   return { kept, room, openTab, crash };
 }
 
-const wait = (ms = 1_000) => vi.advanceTimersByTimeAsync(ms);
+const elapse = (ms = 1_000) => vi.advanceTimersByTimeAsync(ms);
 const names = (tab: Tab) => tab.book.view().layouts?.layouts.map((one) => one.name);
 const named = (tab: Tab, name: string) => {
   const found = tab.book.view().layouts!.layouts.find((one) => one.name === name);
@@ -172,7 +183,7 @@ describe.each(WHO)('two windows on one computer, %s', (_who, signedIn) => {
     const mac = computer();
     const one = await mac.openTab(user);
     press(one, make('Scalp'));
-    await wait();
+    await elapse();
     const two = await mac.openTab(user, { layout: named(one, 'Scalp').id });
     return { a, user, mac, one, two };
   };
@@ -180,14 +191,14 @@ describe.each(WHO)('two windows on one computer, %s', (_who, signedIn) => {
   it('a layout made, renamed, moved or deleted in one shows in the other', async () => {
     const { one, two } = await setUp();
     press(two, make('Swing'));
-    await wait(10);
+    await elapse(10);
     expect(names(one)).toEqual([...Object.values(NAMES), 'Scalp', 'Swing']);
     press(one, rename('Swing', 'Breakout'));
     press(one, (held) => moveLayout(held, held.layouts.find((each) => each.name === 'Breakout')!.id, 0));
-    await wait(10);
+    await elapse(10);
     expect(names(two)).toEqual(['Breakout', ...Object.values(NAMES), 'Scalp']);
     press(two, remove('Options'));
-    await wait(10);
+    await elapse(10);
     expect(names(one)).toEqual(names(two));
     expect(names(one)).not.toContain('Options');
   });
@@ -207,15 +218,15 @@ describe.each(WHO)('two windows on one computer, %s', (_who, signedIn) => {
     const { user, mac, one, two } = await setUp();
     press(one, goTo('Scalp'));
     press(one, onMarket('chart-2', 'SOL-PERP'));
-    await wait();
+    await elapse();
     press(two, onMarket('chart-2', 'XAU-PERP'));
-    await wait();
+    await elapse();
     expect([blue(one), blue(two)]).toEqual(['SOL-PERP', 'XAU-PERP']);
     press(two, arrange('Scalp', 13));
-    await wait();
+    await elapse();
     expect([blue(one), border(one, 'Scalp')]).toEqual(['SOL-PERP', 13]);
     press(one, withInterval('Scalp', '15m'));
-    await wait();
+    await elapse();
     expect([blue(two), intervalOf(two, 'Scalp')]).toEqual(['XAU-PERP', '15m']);
     one.book.stop();
     const reloaded = await mac.openTab(user, { memory: one.memory });
@@ -226,7 +237,7 @@ describe.each(WHO)('two windows on one computer, %s', (_who, signedIn) => {
     const { user, mac, one, two } = await setUp();
     press(one, goTo('Scanner'));
     press(two, goTo('Options'));
-    await wait();
+    await elapse();
     const reloaded = await mac.openTab(user, { memory: one.memory });
     expect(activeLayout(reloaded.book.view().layouts!).name).toBe('Scanner');
   });
@@ -234,7 +245,7 @@ describe.each(WHO)('two windows on one computer, %s', (_who, signedIn) => {
   it('writes that cross at the same instant both survive', async () => {
     const { user, mac, one, two } = await setUp();
     press(one, goTo('Trade'));
-    await wait();
+    await elapse();
     const key = signedIn ? `${LAYOUTS_KEY}:a` : LAYOUTS_KEY;
     const stale = mac.kept.get(key)!;
     mac.room.deaf = true;
@@ -250,13 +261,13 @@ describe.each(WHO)('two windows on one computer, %s', (_who, signedIn) => {
   it('a layout deleted in the other window while this one shows it says so and can be brought back as it was', async () => {
     const { one, two } = await setUp();
     press(two, arrange('Scalp', 15));
-    await wait();
+    await elapse();
     press(one, remove('Scalp'));
-    await wait(10);
+    await elapse(10);
     expect(two.book.view().notice).toMatchObject({ kind: 'deleted-elsewhere', name: 'Scalp' });
     expect(names(two)).not.toContain('Scalp');
     two.book.bringBack((two.book.view().notice as { id: string }).id);
-    await wait();
+    await elapse();
     expect([border(one, 'Scalp'), border(two, 'Scalp')]).toEqual([15, 15]);
     expect(activeLayout(two.book.view().layouts!).name).toBe('Scalp');
   });
@@ -265,10 +276,10 @@ describe.each(WHO)('two windows on one computer, %s', (_who, signedIn) => {
     const { one, two } = await setUp();
     two.busy = true;
     press(one, arrange('Scalp', 15));
-    await wait();
+    await elapse();
     expect(border(two, 'Scalp')).toBe(17);
     two.busy = false;
-    await wait();
+    await elapse();
     expect(border(two, 'Scalp')).toBe(15);
   });
 });
@@ -281,16 +292,16 @@ describe('a deleted layout', () => {
     const tab = await mac.openTab(user);
     press(tab, make('Scalp'));
     press(tab, (held) => moveLayout(held, held.active, 2));
-    await wait();
+    await elapse();
     const { id } = named(tab, 'Scalp');
     const before = names(tab);
     press(tab, remove('Scalp'));
-    await wait();
+    await elapse();
     expect(tab.book.view().notice).toEqual({ kind: 'deleted', id, name: 'Scalp' });
     const reopened = await mac.openTab(user);
     expect(names(reopened)).not.toContain('Scalp');
     reopened.book.bringBack(id);
-    await wait();
+    await elapse();
     expect(names(reopened)).toEqual(before);
     expect(named(reopened, 'Scalp').id).toBe(id);
     if (signedIn) expect(a.names()).toEqual(before);
@@ -304,7 +315,7 @@ describe('the same account on two computers', () => {
     const [mac, pc] = [computer(), computer()];
     const one = await mac.openTab(user);
     press(one, make('Scalp'));
-    await wait();
+    await elapse();
     const two = await pc.openTab(user);
     return { a, user, mac, pc, one, two };
   };
@@ -313,9 +324,9 @@ describe('the same account on two computers', () => {
   it('coming back to a window shows what the other computer changed', async () => {
     const { one, two } = await setUp();
     press(two, make('Swing'));
-    await wait(6_000);
+    await elapse(6_000);
     for (const back of one.returns) back();
-    await wait();
+    await elapse();
     expect(names(one)).toContain('Swing');
   });
 
@@ -323,11 +334,11 @@ describe('the same account on two computers', () => {
     const { a, one, two } = await setUp();
     press(one, withInterval('Scalp', '4h'));
     a.held.refuse = offline.refuse;
-    await wait(600);
+    await elapse(600);
     a.held.refuse = null;
     press(two, arrange('Scalp', 15));
-    await wait(600);
-    await wait(RETRY_MS[0]);
+    await elapse(600);
+    await elapse(RETRY_MS[0]);
     const third = await computer().openTab({ id: 'a', io: a.io });
     expect([border(third, 'Scalp'), intervalOf(third, 'Scalp')]).toEqual([15, '4h']);
   });
@@ -336,16 +347,16 @@ describe('the same account on two computers', () => {
     const { a, user, one, two, mac } = await setUp();
     a.held.refuse = offline.refuse;
     press(one, arrange('Scalp', 15));
-    await wait(600);
+    await elapse(600);
     a.held.refuse = null;
     press(two, arrange('Scalp', 14));
-    await wait(600);
+    await elapse(600);
     mac.crash(one);
     const back = await mac.openTab(user);
     expect(border(back, 'Scalp')).toBe(14);
     expect(back.book.view().notice).toMatchObject({ kind: 'replaced', name: 'Scalp' });
     back.book.bringBack(named(back, 'Scalp').id);
-    await wait();
+    await elapse();
     expect([border(back, 'Scalp'), border(back, 'Scalp 2')]).toEqual([14, 15]);
     expect(a.names()).toContain('Scalp 2');
   });
@@ -354,11 +365,11 @@ describe('the same account on two computers', () => {
     const { a, one, two } = await setUp();
     a.held.refuse = offline.refuse;
     press(one, (held) => moveLayout(held, held.layouts.find((each) => each.name === 'Scalp')!.id, 0));
-    await wait(600);
+    await elapse(600);
     a.held.refuse = null;
     press(two, make('Swing'));
-    await wait(600);
-    await wait(RETRY_MS[0]);
+    await elapse(600);
+    await elapse(RETRY_MS[0]);
     expect(a.names()).toEqual(['Scalp', 'Swing', ...Object.values(NAMES)]);
   });
 
@@ -366,15 +377,15 @@ describe('the same account on two computers', () => {
     const { a, one, two } = await setUp();
     a.held.refuse = offline.refuse;
     press(one, arrange('Scalp', 15));
-    await wait(600);
+    await elapse(600);
     a.held.refuse = null;
     press(two, remove('Scalp'));
-    await wait(600);
-    await wait(RETRY_MS[0]);
+    await elapse(600);
+    await elapse(RETRY_MS[0]);
     expect(a.names()).toEqual(Object.values(NAMES));
     expect(one.book.view().notice).toMatchObject({ kind: 'deleted-elsewhere', name: 'Scalp' });
     one.book.bringBack((one.book.view().notice as { id: string }).id);
-    await wait();
+    await elapse();
     expect(a.names()).toContain('Scalp');
     expect(border(one, 'Scalp')).toBe(15);
   });
@@ -386,10 +397,10 @@ describe('a save that fails', () => {
     const tab = await computer().openTab({ id: 'a', io: a.io });
     a.held.down = true;
     press(tab, make('Scalp'));
-    await wait();
+    await elapse();
     expect(tab.book.view().problem).toEqual({ kind: 'unsaved', code: 'unreachable' });
     a.held.down = false;
-    await wait(RETRY_MS[0]);
+    await elapse(RETRY_MS[0]);
     expect(tab.book.view().problem).toBeNull();
     expect(a.names()).toContain('Scalp');
   });
@@ -400,11 +411,11 @@ describe('a save that fails', () => {
     a.held.down = true;
     press(tab, make('Scalp'));
     const before = a.held.reads;
-    await wait(10 * 60_000);
+    await elapse(10 * 60_000);
     expect(a.held.reads - before).toBeLessThan(20);
     a.held.down = false;
     for (const back of tab.returns) back();
-    await wait(200);
+    await elapse(200);
     expect(a.names()).toContain('Scalp');
   });
 
@@ -412,15 +423,20 @@ describe('a save that fails', () => {
     const a = account();
     const mac = computer();
     const tab = await mac.openTab({ id: 'a', io: a.io });
+    let arrive = () => {};
+    a.held.onItsWay = new Promise((resolve) => (arrive = resolve));
     press(tab, make('Scalp'));
-    await wait(520);
+    await elapse();
+    expect(a.held.asked).toBe(1);
+    expect(a.held.writes).toBe(0);
     mac.crash(tab);
     a.held.refuse = 'unavailable';
-    await wait(100);
+    a.held.onItsWay = null;
+    arrive();
     const next = await mac.openTab({ id: 'a', io: a.io });
     expect(names(next)).toContain('Scalp');
     a.held.refuse = null;
-    await wait(RETRY_MS[0]);
+    await elapse(RETRY_MS[0]);
     expect(a.names()).toContain('Scalp');
   });
 
@@ -429,7 +445,7 @@ describe('a save that fails', () => {
     const tab = await computer().openTab({ id: 'a', io: a.io });
     press(tab, make('Scalp'));
     for (const leave of tab.leaves) leave();
-    await wait(60);
+    await elapse(60);
     expect(a.names()).toContain('Scalp');
   });
 });
@@ -466,7 +482,7 @@ describe('what the browser kept', () => {
     full.room.most = 10;
     const tab = await full.openTab({ id: 'a', io: a.io });
     press(tab, make('Scalp'));
-    await wait();
+    await elapse();
     expect(a.names()).toContain('Scalp');
     expect(tab.book.view()).toMatchObject({ unkept: false, problem: null });
   });
@@ -475,7 +491,7 @@ describe('what the browser kept', () => {
     const a = account();
     const tab = await computer().openTab({ id: 'a', io: a.io });
     for (let n = 7; n <= 100; n += 1) press(tab, (held) => ok(createLayout(held, 'trade', `Desk ${n}`, MARKETS)));
-    await wait();
+    await elapse();
     expect(a.names()).toHaveLength(100);
     press(tab, (held) => ({ ...held, layouts: [...held.layouts, { ...held.layouts[0]!, id: 'one-more', name: 'One more' }] }));
     expect(tab.book.view().notice).toEqual({ kind: 'full' });
@@ -492,7 +508,7 @@ describe('a layout’s icon', () => {
     press(tab, make('Scalp'));
     press(tab, (held) => withDesk(held, withIcon(activeLayout(held).desk, 'flame')));
     press(tab, (held) => withDesk(held, addPanel(activeLayout(held).desk, 'depth', MARKETS.desk)));
-    await wait();
+    await elapse();
     const other = await computer().openTab({ id: 'a', io: a.io });
     expect(iconOf(named(other, 'Scalp').desk)).toBe('flame');
     expect(iconOf(named(other, 'Trade').desk)).toBe('grid');
@@ -502,7 +518,7 @@ describe('a layout’s icon', () => {
     const a = account();
     const there = await computer().openTab({ id: 'a', io: a.io });
     press(there, make('Scalp'));
-    await wait();
+    await elapse();
     const mac = computer();
     const guest = await mac.openTab(null);
     press(guest, (held) => withDesk(held, withIcon(activeLayout(held).desk, 'moon')));
@@ -517,4 +533,23 @@ it('the market a layout was left on is the last one chosen in any window, for a 
   press(one, (held) => showing(held, on('SOL-PERP')));
   const later = await mac.openTab(null);
   expect(leftOn(later.book.view().layouts!)).toBe('SOL-PERP');
+});
+
+it('the layout in the address before signing in is the one shown after, not called somebody else’s', async () => {
+  const mac = computer();
+  const visitor = await mac.openTab(null);
+  press(visitor, make('Scalp'));
+  press(visitor, goTo('Scanner'));
+  await elapse();
+  const address = activeLayout(visitor.book.view().layouts!).id;
+  mac.crash(visitor);
+  const a = account();
+  for (const visit of ['first', 'second']) {
+    const member = await mac.openTab({ id: 'a', io: a.io }, { layout: address });
+    await elapse(5_000);
+    const { layouts, drawnAs } = member.book.view();
+    expect(activeLayout(layouts!).name, visit).toBe('Scanner');
+    expect(drawnAs[layouts!.active], visit).toBe(address);
+    mac.crash(member);
+  }
 });
