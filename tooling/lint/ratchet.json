@@ -8,6 +8,7 @@
     "garden/no-raw-ledger-post",
     "garden/no-hand-post-outcome",
     "garden/no-unlocked-read-modify-write",
+    "garden/no-send-without-review",
     "garden/no-box-own-read",
     "garden/no-own-market-read",
     "garden/no-read-only-use-owner",

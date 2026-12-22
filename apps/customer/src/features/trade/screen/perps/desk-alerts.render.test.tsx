@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient, type ApiClient } from '../../../../shared/api';
 import type { VenueMarket } from '../../venue-api';
-import { savePreferences } from '../../../../shared/preferences';
+import { currentPreferences, savePreferences } from '../../../../shared/preferences';
 import { clockTime } from '../../../../shared/time';
 import type { PriceAlert } from '../../../notifications';
 import { DeskAlerts, preloadAlertsPanel, type AlertDialogState } from './DeskAlerts';
@@ -88,6 +88,8 @@ const row = (patch: Partial<PriceAlert> = {}): PriceAlert => ({
   webhookUrl: null,
   ...patch,
 });
+const LIMITS = { expiryDays: 30, textLength: 200, frequencies: ['once', 'every_crossing'] };
+const QUOTA = { kind: 'price', used: 1, max: 20, burst: null, maxConditions: null, limits: LIMITS };
 const LIVE = { markSource: 'live', canFire: true, code: null };
 
 type Call = { path: string; body: unknown };
@@ -112,6 +114,11 @@ beforeEach(() => {
   answers = {
     'notify.alerts': () => trpc({ items: [], evaluation: LIVE }),
     'notify.alertTriggers': () => trpc({ retentionDays: 7, items: [] }),
+    'notify.alertQuota': () => trpc(QUOTA),
+    'notify.channels': () => trpc([{ channel: 'email', configured: true, available: true, reason: null, requires: [], socket: null }]),
+    'notify.mutePrefs': () => trpc([{ channel: 'email', muted: false }]),
+    'notify.targets': () => trpc([]),
+    'notify.categoryPrefs': () => trpc([]),
   };
   session.api = createApiClient({ fetch: fakeFetch, token: () => 'tok' });
   session.userId = USER;
@@ -171,6 +178,7 @@ function chooseMarket(typed: string, symbol: string) {
   type(search()!.querySelector('input')!, typed);
   act(() => byLabel(`Choose ${symbol}`)!.click());
 }
+const states = () => [...host.querySelectorAll('[data-testid="perps-alert-state"]')].map((one) => one.textContent);
 const posted = (path: string) => calls.filter((c) => c.path === path).map((c) => c.body);
 
 describe('the perp desk alerts panel', () => {
@@ -189,7 +197,7 @@ describe('the perp desk alerts panel', () => {
     expect(dialog.getAttribute('aria-label')).toBe('Add price alert');
     expect(shownMarket()).toBe('BTC-PERP');
     expect(field('Target price').value).toBe('60000');
-    expect(dialog.textContent).toContain('Mark: 60000');
+    expect(dialog.textContent).toContain('Mark: 60,000');
     type(trigger(), 'less_than');
     type(field('Target price'), '59000.5');
     act(() => byLabel('Increase target price')!.click());
@@ -209,7 +217,7 @@ describe('the perp desk alerts panel', () => {
     const rows = host.querySelectorAll('[data-testid="perps-alert-row"]');
     expect(rows).toHaveLength(1);
     expect(rows[0]!.textContent).toContain('BTC-PERP');
-    expect(rows[0]!.textContent).toContain('Falls below 59000.6');
+    expect(rows[0]!.textContent).toContain('At or below 59,000.6');
   });
 
   it('edits an alert through notify.updateAlert, keeping its market', async () => {
@@ -222,7 +230,7 @@ describe('the perp desk alerts panel', () => {
       ),
     );
     await settle();
-    act(() => byLabel('Edit the alert on BTC-PERP at 65000.5')!.click());
+    act(() => byLabel('Edit the alert on BTC-PERP at 65,000.5')!.click());
     expect(q('[data-testid="perps-alert-dialog"]')!.getAttribute('aria-label')).toBe('Edit price alert');
     expect(field('Market').readOnly).toBe(true);
     expect(field('Target price').value).toBe('65000.5');
@@ -267,15 +275,20 @@ describe('the perp desk alerts panel', () => {
     expect(q('[data-testid="perps-alert-fired"]')!.textContent).toContain('BTC/USDC on INTAFACED');
     act(() => byText('Manage')!.click());
     await settle();
-    expect([...host.querySelectorAll('[data-testid="perps-alert-row"]')].map((one) => one.textContent)).toEqual([
-      'BTC/USDC on INTAFACEDRises above 6500',
-      'ETH/USDC on INTAFACEDRises above 90Its price can’t be read, so this can’t fire now.',
-      'Market no longer listedRises above 7',
+    const rules = [...host.querySelectorAll('[data-testid="perps-alert-row"]')].map((one) => [
+      one.querySelector('.pda-row-market')!.firstChild!.textContent,
+      one.querySelector('.pda-row-rule')!.firstElementChild!.textContent,
+      one.querySelector('[data-testid="perps-alert-unpriced"]')?.textContent ?? null,
     ]);
-    act(() => byLabel('Edit the alert on BTC/USDC on INTAFACED at 6500')!.click());
+    expect(rules).toEqual([
+      ['BTC/USDC on INTAFACED', 'At or above 6,500', null],
+      ['ETH/USDC on INTAFACED', 'At or above 90', 'Its price can’t be read, so this can’t fire now.'],
+      ['Market no longer listed', 'At or above 7', null],
+    ]);
+    act(() => byLabel('Edit the alert on BTC/USDC on INTAFACED at 6,500')!.click());
     await settle();
     expect(field('Market').value).toBe('BTC/USDC on INTAFACED');
-    act(() => byText('Mark: 6000.15')!.click());
+    act(() => byText('Mark: 6,000.15')!.click());
     expect(field('Target price').value).toBe('6000.15');
   });
 
@@ -291,7 +304,7 @@ describe('the perp desk alerts panel', () => {
     await settle();
     answers['notify.deleteAlert'] = () => trpc({ deleted: true });
     answers['notify.alerts'] = () => trpc({ items: [], evaluation: LIVE });
-    act(() => byLabel('Delete the alert on BTC-PERP at 65000.5')!.click());
+    act(() => byLabel('Delete the alert on BTC-PERP at 65,000.5')!.click());
     await settle();
     expect(posted('notify.deleteAlert')).toEqual([{ id: ID }]);
     expect(host.querySelectorAll('[data-testid="perps-alert-row"]')).toHaveLength(0);
@@ -355,7 +368,7 @@ describe('the perp desk alerts panel', () => {
     expect(document.activeElement).toBe(marketKey());
     expect(q('[data-testid="perps-alert-dialog"]')).not.toBeNull();
     type(field('Target price'), '3100');
-    act(() => byText('Mark: 3000')!.click());
+    act(() => byText('Mark: 3,000')!.click());
     expect(field('Target price').value).toBe('3000');
     chooseMarket('btc', 'BTC-PERP');
     expect(field('Target price').value).toBe('60000');
@@ -439,7 +452,7 @@ describe('the perp desk alerts panel', () => {
     await settle();
     expect(shownMarket()).toBe('ETH-PERP');
     expect(field('Target price').value).toBe('3000');
-    expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3000');
+    expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3,000');
     act(() => byLabel('Increase target price')!.click());
     expect(field('Target price').value).toBe('3000.01');
   });
@@ -455,7 +468,7 @@ describe('the perp desk alerts panel', () => {
     await settle();
     expect(shownMarket()).toBe('ETH-PERP');
     expect(field('Target price').value).toBe('3012.5');
-    expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3000');
+    expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3,000');
     expect(posted('notify.createAlert')).toEqual([]);
   });
 
@@ -471,12 +484,12 @@ describe('the perp desk alerts panel', () => {
     expect(field('Target price').value).toBe('60000');
     chooseMarket('eth', 'ETH-PERP');
     expect(field('Target price').value).toBe('3000');
-    expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3000');
+    expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3,000');
     act(() => byLabel('Increase target price')!.click());
     expect(field('Target price').value).toBe('3000.01');
     chooseMarket('btc', 'BTC-PERP');
     expect(field('Target price').value).toBe('3000.01');
-    expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 60000');
+    expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 60,000');
   });
 
   it('closing the editor with Escape gives the keyboard back to the hub, so the next Escape closes the hub (#12088)', async () => {
@@ -529,7 +542,8 @@ describe('the perp desk alerts panel', () => {
     expect(q('[data-testid="perps-alerts"]')).toBeNull();
   });
 
-  it('a fired alert moves from Manage to Activity with its price and time, and is there after a reload (#12735)', async () => {
+  // Catches: an alert that disappears once it fires, so the trader can't see when or turn it on again.
+  it('a fired alert shows in Activity with its price and time, stays in Manage as fired, and is there after a reload (#12735, #16338)', async () => {
     const firedAt = '2026-12-12T09:30:00.000Z';
     const fired = row({ status: 'fired', firedAt });
     const open = row({ id: '22222222-2222-4222-8222-222222222222', targetPrice: '70000' });
@@ -550,12 +564,12 @@ describe('the perp desk alerts panel', () => {
     answers['notify.alerts'] = () => trpc({ items: [fired, open], evaluation: LIVE });
     answers['notify.deleteAlert'] = () => trpc({ deleted: false });
     act(() => byText('Manage')!.click());
-    act(() => byLabel('Delete the alert on BTC-PERP at 65000.5')!.click());
+    act(() => byLabel('Delete the alert on BTC-PERP at 65,000.5')!.click());
     await settle();
-    expect(host.querySelectorAll('[data-testid="perps-alert-row"]')).toHaveLength(1);
+    expect(states()).toEqual(['On', 'Fired']);
     act(() => byText('Activity')!.click());
-    const said = (mark: string) => `BTC-PERPRose above 65000.5 (${mark})${clockTime(Date.parse(firedAt), 'device')}`;
-    expect(firedRows()).toEqual([said('mark not known')]);
+    const said = (mark: string) => `BTC-PERPAt or above 65,000.5 (${mark})${clockTime(Date.parse(firedAt), 'device')}`;
+    expect(firedRows()).toEqual([said('price not known')]);
 
     act(() => root.unmount());
     answers['notify.alertTriggers'] = () =>
@@ -585,7 +599,7 @@ describe('the perp desk alerts panel', () => {
       ),
     );
     await settle();
-    expect(firedRows()).toEqual([said('mark 65001')]);
+    expect(firedRows()).toEqual([said('price 65,001')]);
     expect(q('time')!.getAttribute('datetime')).toBe(firedAt);
   });
 
@@ -599,6 +613,7 @@ describe('the perp desk alerts panel', () => {
       condition: 'greater_than',
       targetPrice,
       markPrice: targetPrice,
+      source: 'mark',
       firedAt,
       notificationId: null,
       deliveries: [],
@@ -620,15 +635,18 @@ describe('the perp desk alerts panel', () => {
     expect(days.map((day) => day.querySelector('h3')?.textContent)).toEqual(['2 December', '30 November']);
     expect(days.map((day) => day.getAttribute('aria-label'))).toEqual(['2 December', '30 November']);
     const rowsOf = (day: Element) => [...day.querySelectorAll('[data-testid="perps-alert-fired"]')].map((li) => li.textContent);
-    expect(rowsOf(days[0]!)).toEqual(['PURR-USDCRose above 0.21 (mark 0.21)12:05 UTC']);
-    expect(rowsOf(days[1]!)).toEqual(['BTC-PERPRose above 61000 (mark 61000)10:40 UTC', 'ETH-PERPRose above 3000 (mark 3000)08:15 UTC']);
+    expect(rowsOf(days[0]!)).toEqual(['PURR-USDCAt or above 0.21 (mark 0.21)12:05 UTC']);
+    expect(rowsOf(days[1]!)).toEqual([
+      'BTC-PERPAt or above 61,000 (mark 61,000)10:40 UTC',
+      'ETH-PERPAt or above 3,000 (mark 3,000)08:15 UTC',
+    ]);
     act(() => void savePreferences({ timeZone: 'device', timeZoneChosen: false }));
   });
 
   // Catches: an alert that fired before the log's window coming back as a row with no price under "Kept for 7 days", or
   // the day count fixed in the words instead of read from the service. Both are values, so types and the schema pass,
   // and no other Activity test lists an alert older than the window, or a window other than 7 days.
-  it('each Activity row shows the mark it fired at, as the inbox notice does, and the panel says how many days it keeps (#16341)', async () => {
+  it('each Activity row shows the price it fired at, as the inbox notice does, and the panel says how many days it keeps (#16341)', async () => {
     const recent = '2026-12-12T09:30:00.000Z';
     const old = row({
       id: '22222222-2222-4222-8222-222222222222',
@@ -649,6 +667,7 @@ describe('the perp desk alerts panel', () => {
             condition: 'greater_than',
             targetPrice: '65000.5',
             markPrice: '65017.25',
+            source: 'mark',
             firedAt: recent,
             notificationId: null,
             deliveries: [],
@@ -668,7 +687,7 @@ describe('the perp desk alerts panel', () => {
     };
     await show();
     const rules = () => [...host.querySelectorAll('[data-testid="perps-alert-fired"] .pda-row-rule')].map((one) => one.textContent);
-    expect(rules()).toEqual(['Rose above 65000.5 (mark 65017.25)']);
+    expect(rules()).toEqual(['At or above 65,000.5 (mark 65,017.25)']);
     expect(q('[data-testid="perps-alerts-kept"]')?.textContent).toBe('Kept for 7 days.');
 
     act(() => root.unmount());
@@ -728,7 +747,7 @@ describe('the perp desk alerts panel', () => {
     );
     await settle();
     expect(host.querySelectorAll('[data-testid="perps-alert-fired"]')).toHaveLength(1);
-    expect(q('[data-testid="perps-alert-fired"]')!.textContent).toContain('(mark not known)');
+    expect(q('[data-testid="perps-alert-fired"]')!.textContent).toContain('(price not known)');
     expect(q('[data-testid="perps-alerts-kept"]')).toBeNull();
     expect(q('[data-testid="perps-alerts"] [role="alert"]')).toBeNull();
 
@@ -774,6 +793,242 @@ describe('the perp desk alerts panel', () => {
     expect(host.textContent).toContain('Sign in to set price alerts');
     expect(host.querySelector('a[href^="/login?redirect="]')).not.toBeNull();
     expect(calls).toEqual([]);
+  });
+});
+
+describe('what a person may choose for an alert, and see of it afterwards (#16338, #16340)', () => {
+  const open = async (start: AlertDialogState | null, panel = false) => {
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk panel={panel} start={start} />
+        </TestSessionProvider>,
+      ),
+    );
+    await settle();
+  };
+  const save = async () => {
+    act(() => byText('Save alert')!.click());
+    await settle();
+  };
+  const outcome = () => q('[data-testid="perps-alert-outcome"]')?.textContent;
+
+  // Catches: a choice in the form that never reaches the request, so the alert fires once where every time was chosen; the field is optional.
+  it('offers a repeat, an end, the price it watches and a note, and sends each one chosen', async () => {
+    answers['notify.createAlert'] = () => refusal(500, 'INTERNAL_SERVER_ERROR');
+    await open({ mode: 'create', symbol: 'BTC-PERP', price: '61000' });
+    expect([...choice('Until').options].map((one) => one.text)).toEqual([
+      'No end',
+      '1 day from now',
+      '7 days from now',
+      '30 days from now',
+    ]);
+    expect([...choice('Price watched').options].map((one) => one.value)).toEqual(['mark', 'bid', 'ask', 'last']);
+    type(choice('Repeat'), 'every_crossing');
+    expect(trigger().value).toBe('crossing_up');
+    expect([...trigger().options].map((one) => one.value).sort()).toEqual(['crossing', 'crossing_down', 'crossing_up']);
+    expect(outcome()).toBe('This alert fires each time the price crosses its target.');
+    type(choice('Until'), '30');
+    type(choice('Price watched'), 'last');
+    type(field('Note'), ' Sell half ');
+    await save();
+    expect(posted('notify.createAlert')).toEqual([
+      {
+        kind: 'price',
+        market: { kind: 'venue', symbol: 'BTC-PERP' },
+        direction: 'above',
+        targetPrice: '61000',
+        condition: 'crossing_up',
+        frequency: 'every_crossing',
+        source: 'last',
+        expiresAt: new Date(TEST_NOW_MS + 30 * 86_400_000 - 60_000).toISOString(),
+        message: 'Sell half',
+      },
+    ]);
+  });
+
+  // Catches: a repeat, end or note on offer where the service has no limit set, so saving is always refused.
+  it('shows no control the server would refuse: no repeat, end or note where it sets no limit for them', async () => {
+    answers['notify.alertQuota'] = () => trpc({ ...QUOTA, limits: { expiryDays: null, textLength: null, frequencies: ['once'] } });
+    await open({ mode: 'create' });
+    for (const hidden of ['Repeat', 'Until']) expect(choice(hidden), hidden).toBeUndefined();
+    expect(host.textContent).not.toContain('Note');
+    expect(choice('Price watched')).toBeDefined();
+  });
+
+  // Catches: the form changing the trader's own above or below while they type, or an alert that fires the moment it is saved without a word before.
+  it('picks above or below from the price against the mark until the person picks, and says when it would fire at once', async () => {
+    await open({ mode: 'create', symbol: 'BTC-PERP', price: '59000' });
+    expect(trigger().value).toBe('less_than');
+    expect(outcome()).toBe('This alert fires once, then stops.');
+    type(field('Target price'), '61000');
+    expect(trigger().value).toBe('greater_than');
+    type(trigger(), 'less_than');
+    expect(outcome()).toBe('The price is already there, so this fires the moment you save it.');
+    type(field('Target price'), '62000');
+    expect(trigger().value).toBe('less_than');
+  });
+
+  // Catches: a form opened from the chart that needs the mouse to save, because the focus starts outside it.
+  it('Enter saves the form as it opened from a chart price', async () => {
+    answers['notify.createAlert'] = () => trpc({ alert: row({ targetPrice: '61000' }), evaluation: LIVE });
+    await open({ mode: 'create', symbol: 'BTC-PERP', price: '61000' });
+    act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+    await settle();
+    expect(posted('notify.createAlert')).toHaveLength(1);
+    expect(q('[data-testid="perps-alert-dialog"]')).toBeNull();
+  });
+
+  // Catches: a paused, fired or run-out alert that is missing or offers a key that can't work; every state is a valid one.
+  it('lists every alert with its state, end, note and last change, and only the control its state has', async () => {
+    const id = (n: number) => `${String(n).repeat(8)}-1111-4111-8111-111111111111`;
+    const hour = (n: number) => new Date(TEST_NOW_MS + n * 3_600_000).toISOString();
+    answers['notify.alerts'] = () =>
+      trpc({
+        items: [
+          row({ id: id(4), targetPrice: '4', status: 'expired', expiresAt: hour(-1) }),
+          row({ id: id(3), targetPrice: '3', status: 'fired', firedAt: hour(-2), lastFiredAt: hour(-2), fireCount: 1 }),
+          row({ id: id(2), targetPrice: '2', status: 'stopped' }),
+          row({ id: id(1), targetPrice: '1', message: 'Sell half', expiresAt: hour(48), checkedAt: hour(0), frequency: 'every_crossing' }),
+          row({ id: id(5), targetPrice: '5', status: 'cancelled' }),
+        ],
+        evaluation: LIVE,
+      });
+    answers['notify.alertTriggers'] = () => refusal(412, 'notify.alert_trigger_log_retention_unset');
+    act(() => void savePreferences({ timeZone: 'UTC', timeZoneChosen: true }));
+    await open(null, true);
+    act(() => byText('Manage')!.click());
+    expect(states()).toEqual(['On', 'Paused', 'Fired', 'Ran out']);
+    expect(q('[data-testid="perps-alerts-on"]')?.textContent).toBe('1 on');
+    const rows = [...host.querySelectorAll('[data-testid="perps-alert-row"]')];
+    const said = (at: number, part: string) => rows[at]!.querySelector(`[data-testid="perps-alert-${part}"]`)?.textContent;
+    expect(said(0, 'note')).toBe('Sell half');
+    expect(said(0, 'when')).toBe('Until 15 Dec, 00:00 UTC · Changed 1 Dec, 08:00 UTC');
+    expect(rows[0]!.textContent).toContain('At or above 1, every time');
+    expect(said(2, 'last-fired')).toMatch(/^Fired .*22:00 UTC$/);
+    const keys = rows.map((one) => [...one.querySelectorAll('button')].map((key) => key.title));
+    expect(keys).toEqual([
+      ['Pause', 'Edit', 'Copy', 'Delete'],
+      ['Turn on', 'Edit', 'Copy', 'Delete'],
+      ['Turn on', 'Edit', 'Copy', 'Delete'],
+      ['Edit', 'Copy', 'Delete'],
+    ]);
+    act(() => void savePreferences({ timeZone: 'device', timeZoneChosen: false }));
+  });
+
+  // Catches: a key that sends the opposite state, or says the alert is on when the answer says it is paused.
+  it('pauses an alert, and turns a fired one back on for its next crossing', async () => {
+    const fired = row({ status: 'fired', firedAt: '2026-12-12T09:30:00.000Z' });
+    answers['notify.alerts'] = () => trpc({ items: [row()], evaluation: LIVE });
+    answers['notify.setAlertActive'] = () => trpc({ changed: true, alert: row({ status: 'stopped' }) });
+    await open(null, true);
+    answers['notify.alerts'] = () => trpc({ items: [fired], evaluation: LIVE });
+    act(() => byLabel('Pause the alert on BTC-PERP at 65,000.5')!.click());
+    await settle();
+    expect(q('[data-testid="perps-alerts"] [role="status"]')?.textContent).toBe('Alert paused. It won’t fire until you turn it on.');
+    answers['notify.setAlertActive'] = () => trpc({ changed: true, alert: row({ condition: 'crossing_up' }) });
+    act(() => byLabel('Turn the alert on BTC-PERP at 65,000.5 back on')!.click());
+    await settle();
+    expect(q('[data-testid="perps-alerts"] [role="status"]')?.textContent).toBe(
+      'Alert on. It fires the next time the price crosses 65,000.5.',
+    );
+    expect(posted('notify.setAlertActive')).toEqual([
+      { id: ID, active: false },
+      { id: ID, active: true },
+    ]);
+  });
+
+  // Catches: a copy that quietly loses the note, the repeat or the price watched, all of them optional in the request.
+  it('copies an alert into a new one, with its note, repeat and price watched', async () => {
+    const kept = row({ condition: 'crossing_down', direction: 'below', frequency: 'every_crossing', source: 'bid', message: 'Buy back' });
+    answers['notify.alerts'] = () => trpc({ items: [kept], evaluation: LIVE });
+    answers['notify.createAlert'] = () => refusal(409, 'alert.quota_reached');
+    await open(null, true);
+    act(() => byLabel('Copy the alert on BTC-PERP at 65,000.5')!.click());
+    expect(q('[data-testid="perps-alert-dialog"]')!.getAttribute('aria-label')).toBe('Add price alert');
+    type(field('Target price'), '64000');
+    await save();
+    expect(posted('notify.createAlert')).toEqual([
+      {
+        kind: 'price',
+        market: { kind: 'venue', symbol: 'BTC-PERP' },
+        direction: 'below',
+        targetPrice: '64000',
+        condition: 'crossing_down',
+        frequency: 'every_crossing',
+        source: 'bid',
+        message: 'Buy back',
+      },
+    ]);
+    expect(q('[data-testid="perps-alert-dialog"] [role="alert"]')?.textContent).toBe(
+      'You have 20 alerts on or paused, the most you can keep. Delete one first.',
+    );
+  });
+
+  // Catches: an alert that watched the bid said to have fired at the mark; the wire calls every price it fired at markPrice.
+  it('names the price an alert watched where it fired, in Activity and in Manage', async () => {
+    const id = (n: number) => `${String(n).repeat(8)}-1111-4111-8111-111111111111`;
+    const watchedPrices = ['bid', 'ask', 'last', 'mark'] as const;
+    const firedAt = '2026-12-12T09:30:00.000Z';
+    const items = watchedPrices.map((source, at) => row({ id: id(at + 1), status: 'fired', source, firedAt, fireCount: 1 }));
+    answers['notify.alerts'] = () => trpc({ items, evaluation: LIVE });
+    answers['notify.alertTriggers'] = () =>
+      trpc({
+        retentionDays: 7,
+        items: items.map((one, at) => ({
+          alertId: one.id,
+          seq: 1,
+          marketId: 'BTC-PERP',
+          condition: 'greater_than',
+          targetPrice: one.targetPrice,
+          markPrice: `6500${at + 1}`,
+          source: one.source,
+          firedAt,
+          notificationId: null,
+          deliveries: [],
+          webhook: null,
+        })),
+      });
+    await open(null, true);
+    const named = ['(best bid 65,001)', '(best ask 65,002)', '(last trade 65,003)', '(mark 65,004)'];
+    expect([...host.querySelectorAll('.pda-row-mark')].map((one) => one.textContent).sort()).toEqual([...named].sort());
+    act(() => byText('Manage')!.click());
+    const last = [...host.querySelectorAll('[data-testid="perps-alert-last-fired"]')].map((one) =>
+      one.textContent?.replace(/^.*?(?=\()/, ''),
+    );
+    expect(last.sort()).toEqual([...named].sort());
+  });
+
+  // Catches: a stretch in which nobody watched the price kept from the trader, who then trusts that nothing happened.
+  it('says when nobody could check an alert’s price, and when it stopped being checked', async () => {
+    const minutes = (n: number) => new Date(TEST_NOW_MS - n * 60_000).toISOString();
+    const id = '22222222-2222-4222-8222-222222222222';
+    answers['notify.alerts'] = () =>
+      trpc({
+        items: [
+          row({ checkedAt: minutes(0), unwatched: { from: minutes(90), to: minutes(30) } }),
+          row({ id, checkedAt: minutes(10) }),
+          row({ id: id.replaceAll('2', '3'), checkedAt: minutes(1) }),
+        ],
+        evaluation: LIVE,
+      });
+    await open(null, true);
+    const notes = [...host.querySelectorAll('[data-testid="perps-alert-unwatched"]')].map((one) => one.textContent);
+    expect(notes).toHaveLength(2);
+    expect(notes[0]).toMatch(/^Its price couldn’t be checked from .* to .*\. A touch in that time may have been missed\.$/);
+    expect(notes[1]).toMatch(/^Its price was last checked .*\. A touch since then may have been missed\.$/);
+  });
+
+  it('says how alerts reach the person, and keeps the sound they chose', async () => {
+    await open(null, true);
+    expect(q('[data-testid="perps-alerts-ways"]')!.textContent).toContain('Alerts reach you here while INTAFACED is open.');
+    const sound = q<HTMLSelectElement>('[data-testid="perps-alerts-arrival"] select')!;
+    expect(sound.value).toBe('chime');
+    type(sound, 'low');
+    expect(currentPreferences().alertSound).toBe('low');
+    type(sound, 'off');
+    expect(byLabel('Play this sound')!.disabled).toBe(true);
+    act(() => void savePreferences({ alertSound: 'chime' }));
   });
 });
 
