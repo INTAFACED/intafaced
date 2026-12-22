@@ -151,7 +151,7 @@
   grid-column: 2;
 }
 .portfolio-workspace[data-closed] {
-  --app-portfolio-rail: 0%;
+  --app-portfolio-split: minmax(0, 1fr) 0%;
 }
 .portfolio-companion[hidden] {
   display: none;

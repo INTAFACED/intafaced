@@ -552,7 +552,10 @@ export function summarizeRecordings(diff, readBlob = null) {
 export function summarizeExports(diff, readBlob = null) {
   const records = (names) => `${names.length} record${names.length === 1 ? '' : 's'}`;
   const sections = diffSections(diff);
-  const files = sections.map((s) => exportSection(s, readBlob));
+  const found = sections.map((s) => exportSection(s, readBlob));
+  const still = new Set(found.flatMap((f) => Object.keys(f?.now?.records ?? {})));
+  const goneWhole = (f) => f !== null && f.now === null && !Object.keys(f.was.records).some((name) => still.has(name));
+  const files = found.map((f) => (goneWhole(f) ? null : f));
   const read = files.filter(Boolean);
   if (read.length === 0) return diff;
   const olds = new Map();

@@ -7,7 +7,7 @@
 -- whose ledger post (or announce) has not landed. Sweep failures used to live
 -- only in process logs and the in-memory sweep return value — a restart lost
 -- the reason. Operators need the last failure on the row so listLateSettlements
--- survives a process bounce (ADR 2026-08-04: surface permanent settlement fail).
+-- survives a process bounce.
 
 ALTER TABLE p2p.p2p_trades
   ADD COLUMN IF NOT EXISTS "last_settle_error" text,
