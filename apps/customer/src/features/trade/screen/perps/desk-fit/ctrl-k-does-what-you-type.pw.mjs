@@ -116,6 +116,8 @@ test('the buy form stands as it was approved, and its Actions menu opens over it
   const field = await amount.boundingBox();
   expect(field.x, 'the field stands beside its label').toBeGreaterThan(Math.max(...labels));
   expect((await form.locator('.app-entry__amount').boundingBox()).height, 'the field is as low as approved').toBeLessThanOrEqual(46);
+  const label = await form.locator('.finder-form__label').first().boundingBox();
+  expect(Math.abs(label.y + label.height / 2 - (field.y + field.height / 2)), 'Amount stands on its field’s line').toBeLessThanOrEqual(1);
   await picture(page, 'form-1440');
   await page.keyboard.press('Control+k');
   const menu = form.locator('.finder-actions');
