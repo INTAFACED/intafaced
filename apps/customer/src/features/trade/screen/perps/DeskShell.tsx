@@ -34,7 +34,6 @@ export function DeskShell({
   const { hideBalances, accessibleColours } = usePreferences();
   const settings = useDeskSettings();
   const desktop = useAppProduct() === 'desktop';
-  const summit = desktop && list === 'perps';
   const { t } = perpsCopy.useCopy();
   const layouts = usePerpLayouts(presetNames(t), deviceChartSettings, list);
   const kept = settings.record.status === 'ready' ? settings.record.value : null;
@@ -55,7 +54,7 @@ export function DeskShell({
       className="pd"
       data-accessible-colours={accessibleColours ? 'on' : undefined}
     >
-      <DeskSettingsProvider value={summit ? { ...settings, chartDefaults: SUMMIT_CHART_SETTINGS } : settings}>
+      <DeskSettingsProvider value={desktop ? { ...settings, chartDefaults: SUMMIT_CHART_SETTINGS } : settings}>
         <ChartLookContext.Provider value={look}>
           <DeskViewProvider value={view}>
             {checking || (off === undefined && layouts.waiting) ? (

@@ -533,7 +533,7 @@ export function PerpsChart({
               )}
               <div className="ohlc" ref={setReadout} />
             </div>
-            {spot ? (
+            {spot && !inSummit ? (
               <div className="pdc-spot" data-testid="perps-chart-spot">
                 <SpotFigures market={market} last={last} />
                 <div className="timeframe-row pdc-intervals" role="group" aria-label={t('Chart intervals')} onKeyDown={moveFocusByArrow}>
@@ -878,10 +878,10 @@ export function PerpsChart({
             venueName={venueName}
             layers={layers}
             hidden={!bookOpen}
-            spot={spot ? { onPickPrice: spot.onPickPrice } : undefined}
+            spot={spot ? { onPickPrice: inSummit ? undefined : spot.onPickPrice } : undefined}
           />
         </div>
-        {spot?.below ? (
+        {spot?.below && (!inSummit || spot.domOpen) ? (
           <div className="pdc-below" data-testid="perps-chart-below">
             {spot.below}
           </div>
@@ -994,7 +994,7 @@ export function BookColumn({
         amount: t('Size col', { base: market.baseAsset }),
         spread: t('Spread'),
         last: t('Last trade'),
-        pick: spot
+        pick: spot?.onPickPrice
           ? (price) => t('Pick price', { price })
           : (price, side, level) =>
               t(side === 'ask' ? 'Pick ask' : 'Pick bid', { price, size: pickSize(level.price, side), base: market.baseAsset }),
@@ -1004,8 +1004,8 @@ export function BookColumn({
           return t(side === 'ask' ? 'Pick last long' : 'Pick last short', { price, size: pickSize(raw, side), base: market.baseAsset });
         },
       }}
-      onPick={spot ? spot.onPickPrice : pick}
-      onPickLast={spot ? undefined : pickLast}
+      onPick={spot?.onPickPrice ?? pick}
+      onPickLast={spot?.onPickPrice ? undefined : pickLast}
       rowMarks={(_, side) => ({ 'data-testid': spot ? 'venue-book-row' : 'perps-book-row', 'data-side': side })}
       priceMarks={{ 'data-testid': spot ? 'venue-book-price' : 'perps-book-price' }}
       amountMarks={{ 'data-testid': spot ? 'venue-book-amount' : 'perps-book-amount' }}
