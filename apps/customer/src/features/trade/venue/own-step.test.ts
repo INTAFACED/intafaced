@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import { amountAtStep, averageAtStep, priceAtTick } from './own-step';
+
+describe('a figure in its own step', () => {
+  // Catches: an averaged or marked price printed with every digit the sum gave (20,641.9635443038); both are plain strings to the types.
+  it.each([
+    ['20641.9635443038', '0.1', '20,642'],
+    ['20641.9635443038', '0.5', '20,642'],
+    ['59000', '0.1', '59,000'],
+    ['58814.5', '0.1', '58,814.5'],
+    ['0.0000004', '0.01', '0.0000004'],
+    ['58814.52', null, '58,814.52'],
+  ])('%s on a tick of %s reads %s', (price, tick, words) => {
+    expect(priceAtTick(price, tick)).toBe(words);
+  });
+
+  // Catches: an order's average over its fills printed with eighteen digits where every fill has one.
+  it('an average is as fine as the finest price in it', () => {
+    expect(averageAtStep('61500.333333333333333333', ['61500', '61501.5'])).toBe('61,500.3');
+    expect(averageAtStep('61500.333333333333333333', ['61500', '61501'])).toBe('61,500');
+    expect(averageAtStep('61500.5', [])).toBe('61,501');
+  });
+
+  // Catches: a cost cut to a dollar's step in a coin whose step is finer, or a debit that loses its sign.
+  it.each([
+    ['58.843000123456789', 'USDC', '58.843'],
+    ['0.000003512345678901', 'BTC', '0.00000351'],
+    ['-12.3456789', 'USDC', '-12.345679'],
+    ['0.0000000004', 'USDC', '0.0000000004'],
+  ])('%s %s reads %s', (amount, asset, words) => {
+    expect(amountAtStep(amount, asset)).toBe(words);
+  });
+});
