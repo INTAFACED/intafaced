@@ -63,7 +63,7 @@ export {
   storeKey,
   type StudyStore,
 } from './screen/studies/model';
-export { alertsOnVenueMarket, isOpenPriceAlert } from './screen/alerts/chart-alerts';
+export { alertsOnVenueMarket } from './screen/alerts/chart-alerts';
 export { barNumber, type ChartApi, type ChartHost, type ChartOrderHost, type ChartSeries } from './screen/chart-host';
 export { chartsCopy } from './screen/copy';
 export { chartsHref, workbenchId } from './screen/workbench';
@@ -87,7 +87,7 @@ export { protectionCheck, samePrice, snapToTick } from './screen/trading/chart-o
 export { refusalText, StatusBanner, StatusChip } from './screen/DataStatus';
 export { rememberLastTrade, useServerClock } from './screen/market-state';
 export { templatesCopy } from './screen/templates-copy';
-export { PRICE_AXIS_TYPE, stackedPriceRows, tagHeight, tickClearance } from './screen/tick-clearance';
+export { PRICE_AXIS_TYPE, rowsBesideScale, stackedPriceRows, tagHeight, tickClearance } from './screen/tick-clearance';
 export { type AccountStudies, StudiesBar, type StudyMenuRow } from './screen/studies/StudiesBar';
 export { useStudyChips } from './screen/studies/study-names';
 export {

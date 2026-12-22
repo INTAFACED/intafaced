@@ -1,11 +1,20 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
 import { PAINT_GAP_MS } from '../../../data/paint-pace';
 import { VENUE_POLL_MS } from './poll';
-import { READ_STALE, useFreshAsOf, useVenueRead, type SharedRead, setLiveMarketForTests, type LiveRead } from './shared-read';
+import {
+  READ_STALE,
+  forgetLastAnswers,
+  readAhead,
+  useFreshAsOf,
+  useVenueRead,
+  type SharedRead,
+  setLiveMarketForTests,
+  type LiveRead,
+} from './shared-read';
 import type { LiveChannel, LiveMarket, LiveUpdate, LiveWatcher } from './live-market';
 
 let root: Root;
@@ -423,6 +432,220 @@ describe('useVenueRead with a live channel', () => {
     expect(seen.get('book')).toMatchObject({ data: 1, failure: { message: 'venue down' } });
     for (let waited = VENUE_POLL_MS; waited <= 30_000; waited += VENUE_POLL_MS) await tick();
     expect(seen.get('book')).toMatchObject({ data: null, failure: { message: 'venue down' } });
+  });
+
+  const quietly = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  // Catches: yesterday's price read as live: while a stream claims to be up the desk stopped both asking and ageing the answer, so a stream that froze upstream held one price for ever; the number and its type stay right.
+  it('a live answer nobody has renewed is asked for again, and gone past 30 s when nothing answers', async () => {
+    let answer: ApiResult<number> = { ok: true, data: 1 };
+    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => answer);
+    await act(async () => root.render(<LivePanel name="book" load={load} />));
+    await flush();
+    act(() => watchers[0]!.watcher.update(book('7')));
+    answer = { ok: true, data: 9 };
+    await quietly(16_000);
+    expect(seen.get('book')?.data).toBe(9);
+    expect(load.mock.calls.length, 'a quiet market is not read at every interval').toBeLessThanOrEqual(3);
+    answer = { ok: false, reason: 'unreachable', message: 'no answer' };
+    await quietly(46_000);
+    expect(seen.get('book')?.data).toBeNull();
+    answer = { ok: true, data: 11 };
+    await tick();
+    expect(seen.get('book')?.data).toBe(11);
+  });
+
+  // Catches: an hour-old price kept as live after the computer slept, because the stream never said it had closed.
+  it('an hour asleep: the old live answer goes at once and is read again, though the stream never closed', async () => {
+    let answer: (value: ApiResult<number>) => void = () => undefined;
+    const load = vi.fn((_signal: AbortSignal) => new Promise<ApiResult<number>>((resolve) => (answer = resolve)));
+    await act(async () => root.render(<LivePanel name="book" load={load} />));
+    await act(async () => answer({ ok: true, data: 1 }));
+    act(() => watchers[0]!.watcher.update(book('7')));
+    await quietly(2_500);
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await quietly(5_000);
+    expect(seen.get('book')?.data).toBeNull();
+    expect(load).toHaveBeenCalledTimes(2);
+    await act(async () => answer({ ok: true, data: 12 }));
+    expect(seen.get('book')?.data).toBe(12);
+  });
+
+  // Catches: an old price given a fresh age by the closing of its stream, so it stays on screen past its limit.
+  it('a stream that closes does not make its last answer young again', async () => {
+    let ok = true;
+    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> =>
+      ok ? { ok: true, data: 1 } : { ok: false, reason: 'unreachable', message: 'no answer' },
+    );
+    await act(async () => root.render(<LivePanel name="book" load={load} />));
+    await flush();
+    act(() => watchers[0]!.watcher.update(book('7')));
+    ok = false;
+    await quietly(14_000);
+    await act(async () => watchers[0]!.watcher.down());
+    await quietly(17_000);
+    expect(seen.get('book')?.data).toBeNull();
+  });
+
+  // Catches: an hour of invented flat bars on the chart: a live candle joined to one from before the computer slept leaves a hole that the chart then fills, and every row in it is well formed.
+  it('an update that skips past what is held is read again whole, not joined on', async () => {
+    let rows = [1, 2];
+    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number[]>> => ({ ok: true, data: rows }));
+    const next = (u: LiveUpdate) => (u.ch === 'candles' ? u.candle.t : 0);
+    const counted: LiveRead<number[]> = {
+      channel: { ch: 'candles', market: 'BTC-PERP', interval: '1m' },
+      apply: (held, u) => (next(u) > held[held.length - 1]! ? [...held, next(u)] : held),
+      skips: (held, u) => next(u) > held[held.length - 1]! + 1,
+    };
+    const drawnRows: number[][] = [];
+    function Bars() {
+      const read = useVenueRead(load, 'live:bars', VENUE_POLL_MS, counted);
+      if (read.data) drawnRows.push(read.data);
+      return null;
+    }
+    const candle = (t: number): LiveUpdate => ({ ch: 'candles', candle: { t, o: '1', h: '1', l: '1', c: '1', v: '1' }, at: 0 });
+    await act(async () => root.render(<Bars />));
+    await flush();
+    act(() => watchers[0]!.watcher.update(candle(3)));
+    expect(drawnRows.at(-1)).toEqual([1, 2, 3]);
+    rows = [1, 2, 3, 4, 5, 6];
+    act(() => watchers[0]!.watcher.update(candle(6)));
+    await flush();
+    expect(drawnRows.at(-1)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(drawnRows).not.toContainEqual([1, 2, 3, 6]);
+    expect(load).toHaveBeenCalledTimes(2);
+
+    act(() => watchers[0]!.watcher.update(candle(9)));
+    await flush();
+    expect(drawnRows.at(-1), 'a market that did not trade in between').toEqual([1, 2, 3, 4, 5, 6, 9]);
+    act(() => watchers[0]!.watcher.update(candle(10)));
+    await flush();
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('a read that keeps its last answer', () => {
+  afterEach(forgetLastAnswers);
+  const firstSeen: Array<number | null> = [];
+  type CandlesProps = { load: () => Promise<ApiResult<number>>; readKey: string; keeps?: boolean; live?: LiveRead<number> };
+  function Candles({ load, readKey, keeps = true, live }: CandlesProps) {
+    const read = useVenueRead(load, readKey, VENUE_POLL_MS, live, VENUE_POLL_MS, keeps);
+    const drawn = useRef<string | null>(null);
+    if (drawn.current !== readKey) {
+      drawn.current = readKey;
+      firstSeen.push(read.data);
+    }
+    return null;
+  }
+  const answers = (value: number) => vi.fn(async (): Promise<ApiResult<number>> => ({ ok: true, data: value }));
+  const show = (readKey: string, load: () => Promise<ApiResult<number>>, keeps?: boolean) =>
+    act(async () => root.render(<Candles load={load} readKey={readKey} keeps={keeps} />));
+  beforeEach(() => void firstSeen.splice(0));
+
+  // Catches: a market opened again starting from nothing, or its old answer standing as the newest without a fresh read; both are well typed.
+  it('shows it in the first frame when the market is opened again, and reads again as soon as a poll is due', async () => {
+    const eth = answers(1);
+    await show('candles:ETH', eth);
+    await flush();
+    await show('candles:BTC', answers(2));
+    await flush();
+    await show('candles:ETH', eth);
+    expect(firstSeen).toEqual([null, null, 1]);
+    expect(eth, 'the answer is younger than one poll').toHaveBeenCalledTimes(1);
+    await tick();
+    expect(eth).toHaveBeenCalledTimes(2);
+
+    await show('candles:BTC', answers(2));
+    vi.setSystemTime(Date.now() + VENUE_POLL_MS);
+    await show('candles:ETH', eth);
+    expect(eth, 'the answer is a poll old').toHaveBeenCalledTimes(3);
+  });
+
+  // Catches: a live price taken as proof that the kept answer is whole, so what traded between the two is never read.
+  it('still reads once when live prices arrive first', async () => {
+    let push: LiveWatcher | undefined;
+    const was = setLiveMarketForTests({
+      watch: (_channel: LiveChannel, watcher: LiveWatcher) => {
+        push = watcher;
+        return () => undefined;
+      },
+    });
+    const live: LiveRead<number> = { channel: { ch: 'book', market: 'SOL-PERP' }, apply: () => 9 };
+    readAhead('candles:SOL', answers(4));
+    await flush();
+    const sol = answers(5);
+    await act(async () => root.render(<Candles load={sol} readKey="candles:SOL" live={live} />));
+    act(() => push!.update({ ch: 'book', bids: [['9', '1']], asks: [], at: Date.now() }));
+    expect(sol).not.toHaveBeenCalled();
+    await tick();
+    expect(sol).toHaveBeenCalledTimes(1);
+    setLiveMarketForTests(was);
+  });
+
+  // Catches: an old book or tape price reaching the ticket: only a read that asks for it may start from its last answer.
+  it('never for a read that did not ask for it', async () => {
+    await show('best:ETH', answers(1), false);
+    await flush();
+    await show('best:BTC', answers(2), false);
+    await show('best:ETH', answers(3), false);
+    expect(firstSeen).toEqual([null, null, null]);
+  });
+
+  // Catches: candles from minutes ago drawn as the market now.
+  it('not once it is older than half a minute', async () => {
+    await show('candles:ETH', answers(1));
+    await flush();
+    await act(async () => root.render(null));
+    vi.setSystemTime(Date.now() + 30_001);
+    await show('candles:ETH', answers(3));
+    expect(firstSeen).toEqual([null, null]);
+  });
+
+  // Catches: a market read ahead and then asked for a second time, or its answer lost because it came after the press.
+  it('takes an answer read ahead, before the market is opened or while it opens, and asks for nothing twice', async () => {
+    readAhead('candles:SOL', answers(4));
+    await flush();
+    const sol = answers(5);
+    await show('candles:SOL', sol);
+    expect(firstSeen).toEqual([4]);
+    expect(sol).not.toHaveBeenCalled();
+
+    let answer!: (value: ApiResult<number>) => void;
+    readAhead('candles:DOGE', () => new Promise<ApiResult<number>>((done) => (answer = done)));
+    const doge = answers(7);
+    await act(async () => root.render(<Panel name="doge" load={doge} readKey="candles:DOGE" />));
+    expect(seen.get('doge')?.data).toBeNull();
+    await act(async () => answer({ ok: true, data: 6 }));
+    expect(seen.get('doge')?.data).toBe(6);
+    expect(doge).not.toHaveBeenCalled();
+    await tick();
+    expect(seen.get('doge')?.data).toBe(7);
+  });
+
+  // Catches: a chart left waiting on the read of a row the pointer has long left: once its chart is open, that read is the chart's own.
+  it('a read ahead that a chart took is not let go for the next four rows, and stops when the chart leaves', async () => {
+    let asked: AbortSignal | undefined;
+    const never = (signal: AbortSignal) => {
+      asked ??= signal;
+      return new Promise<ApiResult<number>>(() => undefined);
+    };
+    readAhead('candles:DOGE', never);
+    await act(async () => root.render(<Panel name="doge" load={never} readKey="candles:DOGE" />));
+    for (const market of ['A', 'B', 'C', 'D']) readAhead(`candles:${market}`, () => new Promise(() => undefined));
+    expect(asked!.aborted).toBe(false);
+    await act(async () => root.render(null));
+    expect(asked!.aborted).toBe(true);
+  });
+
+  // Catches: a pointer moved over forty rows sending forty reads at the venue's limit.
+  it('reads at most four ahead at once: the oldest is let go', () => {
+    const signals = new Map<string, AbortSignal>();
+    for (const market of ['A', 'B', 'C', 'D', 'E', 'F'])
+      readAhead(`candles:${market}`, (signal) => {
+        signals.set(market, signal);
+        return new Promise(() => undefined);
+      });
+    expect([...signals].filter(([, signal]) => !signal.aborted).map(([market]) => market)).toEqual(['C', 'D', 'E', 'F']);
   });
 });
 

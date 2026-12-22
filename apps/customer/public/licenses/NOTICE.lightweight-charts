@@ -20,9 +20,12 @@ with ensureEdgeTickMarksVisible, use the existing edge alignment for both
 normal and bold time labels even while panning.
 INTAFACED change to the price axis: once overlapping labels are moved apart
 (keepLabelsApart), labels in view keep clear of every other one and of the
-ends of the scale. The license is unchanged.
+ends of the scale.
+INTAFACED change to the time scale: a right offset given in pixels holds its
+pixels through a zoom only while the newest bar is in view, so a view scrolled
+back stays on its time. The license is unchanged.
 Checked-in SHA-256:
-c415fd7997e039e257664031e1288b9c522136e4db842ee73cfbf5ae5fbe269c
+1157464b4b2301c408c75de4b3412d346cbd5b583ade9e5b87215ae9366184a1
 
 The distribution incorporates parts of tslib, Copyright Microsoft
 Corporation, licensed under the BSD Zero Clause License. See the upstream

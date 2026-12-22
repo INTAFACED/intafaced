@@ -75,7 +75,7 @@ test('desk at 1440x900: perpetual order defaults saved in Settings start the tic
   await expect(perpTif).toHaveAttribute('data-value', 'ALO');
   const perpUnit = page.getByTestId('perps-settings-unit-perpetual');
   await perpUnit.getByRole('combobox').click();
-  await perpUnit.getByRole('option', { name: 'Dollars (quote currency)', exact: true }).click();
+  await perpUnit.getByRole('option', { name: 'Dollars', exact: true }).click();
   await expect(perpUnit).toHaveAttribute('data-value', 'quote');
 
   await page.reload();
@@ -98,7 +98,7 @@ test('desk at 1440x900: perpetual order defaults saved in Settings start the tic
     price: '50000',
     timeInForce: 'ALO',
   });
-  const review = page.getByRole('dialog', { name: 'Review: open long' });
+  const review = page.getByRole('dialog', { name: 'Review: add to your long' });
   const size = review.locator('[data-line="order-size"]');
   await expect(size).toHaveAttribute('data-size', '0.02');
   await expect(size).toHaveText('0.02 BTC');

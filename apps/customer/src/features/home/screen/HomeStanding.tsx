@@ -91,6 +91,13 @@ export function useHomeStanding(): ReturnType<typeof useStanding>['standing'] | 
   return useContext(StandingContext)?.standing?.standing ?? null;
 }
 
+export function useHomeValuation(): { standing: ReturnType<typeof useStanding>['standing']; wallet: boolean } | null {
+  const read = useContext(StandingContext);
+  if (read?.standing) return { standing: read.standing.standing, wallet: true };
+  if (read?.before) return { standing: read.before.partner.standing, wallet: false };
+  return null;
+}
+
 export const useHomeOwner = (): string | null => useContext(StandingContext)?.owner ?? null;
 
 const noPartner = (partner: PartnerRead) => partner.state === 'none' || (partner.state === 'unread' && partner.verify === true);

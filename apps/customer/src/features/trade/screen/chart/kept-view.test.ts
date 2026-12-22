@@ -18,6 +18,7 @@ function scaleOf(bars: readonly Candle[], range: { from: number; to: number }) {
     setVisibleLogicalRange: (next: { from: number; to: number }) => void (kept.range = next),
     timeToIndex: (time: unknown) => (at(time) < 0 ? null : at(time)),
     scrollToRealTime: () => void (kept.newest = true),
+    applyOptions: () => undefined,
   };
   return { scale, kept };
 }
@@ -41,6 +42,18 @@ describe('the view a chart keeps when its interval changes', () => {
     const { scale, kept } = scaleOf(five, { from: 0, to: 80 });
     showKeptView(scale, null, five);
     expect(kept.newest).toBe(true);
+  });
+
+  // Catches: the newest candle under the order tags after an interval change, or a margin measured at the old candle width; the library's own jump to the newest counts its margin in candles and no type says so.
+  it('keeps a margin given in pixels at the newest candle, at the width the candles open with', () => {
+    const five = candles(5, 300);
+    const { scale, kept } = scaleOf(five, { from: 0, to: 80 });
+    const applied: unknown[] = [];
+    const inPixels = { ...scale, options: () => ({ rightOffsetPixels: 90 }), applyOptions: (next: unknown) => void applied.push(next) };
+    showKeptView(inPixels, null, five, 7.2);
+    showKeptView(inPixels, null, five);
+    expect(applied).toEqual([{ barSpacing: 7.2, rightOffsetPixels: 90 }, { rightOffsetPixels: 90 }]);
+    expect(kept.newest).toBe(false);
   });
 
   // Catches: an empty chart when the shorter interval holds no candle as old as the view; the library accepts such a view without an error.

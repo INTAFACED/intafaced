@@ -3,7 +3,7 @@ import type { OrderBook } from '@intafaced/exchange-contract/schemas';
 import type { Loadable } from '../../../../data/types';
 import type { ApiResult } from '../../../../shared/api';
 import type { Preferences } from '../../../../shared/preferences';
-import { useFreshAsOf, useVenueRead } from '../../venue/shared-read';
+import { answerIsYoungerThan, useFreshAsOf, useVenueRead } from '../../venue/shared-read';
 import type { VenueMarket, VenueOrder } from '../../venue-api';
 import { VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { ownerValue, useChartOwnerCounts } from '../../../charts';
@@ -11,6 +11,7 @@ import { fmtAmount, fmtPct, fmtPrice } from './deps';
 import { flowCopy } from './order-flow-copy';
 import { OrderFlowView, type LadderPick } from './OrderFlow';
 import { RowCancelView, type CancelOutcome } from './OneClick';
+import { STALE_BOOK_MS } from './OrderBook';
 import type { DomSetting, FlowMarket, TapePrint } from './order-flow';
 import { placesOf } from './text';
 import { useBalance, useDeskView } from '../futures/desk-view';
@@ -113,7 +114,7 @@ export function VenueOrderFlow({
       zone={zone}
       setting={setting}
       onSetting={onSetting}
-      onPick={onPick}
+      onPick={(pick) => onPick({ ...pick, old: !answerIsYoungerThan(bookRead.data, STALE_BOOK_MS) })}
       onClose={onClose}
       instant={instant}
       oneClick={oneClick}

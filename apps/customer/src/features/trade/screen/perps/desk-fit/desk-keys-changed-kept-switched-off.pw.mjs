@@ -74,9 +74,9 @@ for (const [width, height] of [
     await expect(settingsKey(page)).toHaveText([',']);
     await shortcuts(page).getByRole('button', { name: 'Change the key for Open Settings', exact: true }).click();
     await page.keyboard.press('b');
-    await expect(shortcuts(page).getByRole('alert')).toHaveText('That key is Buy at market’s. Clear it there first.');
+    await expect(shortcuts(page).getByRole('alert')).toHaveText('B is already “Buy at market”. Press it again to use it here instead.');
     await page.keyboard.press('o');
-    await expect(shortcuts(page).getByRole('status').filter({ hasText: 'Open Settings is now O.' })).toBeVisible();
+    await expect(shortcuts(page).getByRole('status').filter({ hasText: '“Open Settings” is now O.' })).toBeVisible();
     await expect(settingsKey(page)).toHaveText(['O']);
     await shortcuts(page).getByRole('tab', { name: 'Trading', exact: true }).click();
     await expect(shortcuts(page).getByTestId('perps-shortcuts-key-buyMarket').locator('kbd')).toHaveText(['B']);
@@ -121,6 +121,7 @@ for (const [width, height] of [
     await page.keyboard.press('/');
     await expect(page.locator('input.chart-symbol:focus, .pd-panel-search input:focus')).toHaveCount(0);
     await openList(page);
+    await expect(page.locator('.finder-dialog'), 'with the desk keys off, / alone opens no search').toHaveCount(0);
     await on.click();
     await expect(on).toHaveAttribute('aria-checked', 'true');
     await closeList(page);

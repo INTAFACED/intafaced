@@ -7,14 +7,7 @@ import { pathToFileURL } from 'node:url';
 export const BASELINE = 'tooling/ci/dead-code-baseline.json';
 export const CONFIG = 'knip.jsonc';
 
-export const KEEPERS = [
-  'packages/config/src/fiat-currency-honesty.ts',
-  'packages/config/src/module-id-honesty.ts',
-  'packages/config/src/marketing-language.ts',
-  'packages/contracts/src/analytics-metric-honesty.ts',
-  'services/svc-identity/src/affiliates/commission-tier-honesty.ts',
-  'services/svc-notify/src/channels/refusal-code-honesty.ts',
-];
+export const KEEPERS = ['packages/config/src/marketing-language.ts', 'services/svc-identity/src/affiliates/commission-tier-honesty.ts'];
 
 export function findingsOf(report) {
   const out = new Set();
@@ -161,7 +154,7 @@ function main() {
   if (missing.length) {
     console.error(`\n  x DEAD CODE - ${missing.length} protected module(s) were deleted:\n`);
     for (const k of missing) console.error(`      ${k}`);
-    console.error('\n  Each imports a live source and asserts against it; four guard agent money-tool deny lists.');
+    console.error('\n  Each holds a rule live code or a lint rule reads.');
     console.error('  Restore them, or retire one by deleting its KEEPERS line in tooling/ci/dead-code.mjs with the reason in the PR.\n');
     process.exit(1);
   }

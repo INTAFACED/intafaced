@@ -25,7 +25,7 @@ describe('/trade/perps with reads that have not answered', () => {
     expect(flatten()?.querySelector('button')?.getAttribute('aria-disabled')).toBe('true');
     expect(flatten()?.textContent).toContain('could not be read');
     expect(flatten()?.textContent).not.toContain('0 positions');
-    expect(host.querySelector('[data-testid="perps-book-orders"]')?.textContent).toContain('Position not read');
+    expect(host.querySelector('[data-testid="perps-book-orders"]')?.textContent).toContain('Position didn’t load');
     expect(host.querySelector('[data-testid="perps-book-orders"]')?.textContent).not.toContain('No position');
 
     mockState.positionsRead = 'loading';

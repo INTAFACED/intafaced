@@ -1,8 +1,8 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
-<header class="app-topbar-l" data-obscures="top">
+<div data-system="app" class="app-shell app-canvas" data-palette="trace" tabindex="-1">
+<header class="app-topbar-l" data-obscures="top" data-trace-bar="">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -14,14 +14,32 @@
 </span>
 </a>
 <nav aria-label="Main navigation">
-<a href="/home">Home</a>
-<a href="/trade">Trade</a>
-<a href="/money">Money</a>
-<a href="/uc/account">Account</a>
-<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
+<a href="/home">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
+</path>
+</svg>Home</a>
+<a href="/trade">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>Trade</a>
+<a href="/money">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
+</path>
+</svg>Money</a>
+<a href="/uc/account">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
+</path>
+</svg>Account</a>
+<button data-trace-widgets="" aria-haspopup="dialog" type="button" class="app-key app-key--quiet">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM9 15a2 2 0 1 1 0 4 2 2 0 0 1 0-4z">
+</path>
+</svg>Widgets</button>
 </nav>
-<span class="app-topbar-l__space">
-</span>
 <div class="tb-search-host">
 <button type="button" class="app-search tb-search" aria-label="Search markets and screens" aria-haspopup="dialog" aria-expanded="false">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -32,6 +50,13 @@
 <kbd aria-hidden="true">Ctrl K</kbd>
 </button>
 </div>
+<a class="trace-desk-link" href="/trade/futures">Pro Desk <span aria-hidden="true">↗</span>
+</a>
+<a class="trace-watch-link" href="/trade?tab=favorites">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z">
+</path>
+</svg>Watchlist</a>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
@@ -85,8 +110,9 @@
 </div>
 </div>
 <!-- the phone app draws -->
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 7 -->
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 8 -->
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/home" aria-label="Back to Home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -94,7 +120,7 @@
 <!-- as on the desktop: 2 -->
 <!-- not on the phone: 1 -->
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 9 -->
+<!-- not on the phone: 27 -->
 <h1 class="app-title">Trading rulebook</h1>
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 1 -->
@@ -103,7 +129,7 @@
 <!-- not on the phone: 1 -->
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
-<!-- not on the phone: 1 -->
+<!-- not on the phone: 8 -->
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->

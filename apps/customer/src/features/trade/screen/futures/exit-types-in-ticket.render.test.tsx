@@ -69,6 +69,7 @@ let host: HTMLDivElement;
 let root: Root | null = null;
 
 beforeEach(() => {
+  sessionStorage.clear();
   host = document.createElement('div');
   document.body.append(host);
   mockState.markets = [MARK_TRIGGERS];
@@ -113,6 +114,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   if (root) {
     const mounted = root;
     root = null;
@@ -142,6 +144,9 @@ function render() {
           preview,
           bestPrices,
           createProtection,
+          positions: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.positions } }),
+          openOrders: async () => ({ ok: true, data: { asOf: ASOF, value: [] } }),
+          protections: async () => ({ ok: true, data: { protections: [] } }),
           markets: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.markets } }),
         }}
         read={(_fn: unknown, key: string) => {
@@ -246,7 +251,14 @@ describe("#16156 J-derivatives-03 #5: the ticket's order types offer the stops a
     expect(button(opened, 'Take profit limit').getAttribute('aria-pressed')).toBe('true');
     type(opened.querySelector<HTMLInputElement>('input[aria-label="Trigger price"]')!, '95000');
     type(opened.querySelector<HTMLInputElement>('input[aria-label="Limit price"]')!, '94900');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
     await act(async () => button(opened, 'Arm exit order').click());
+    await pass(10);
+    expect(createProtection).not.toHaveBeenCalled();
+    await pass(700);
+    await act(async () => button(document, 'Confirm exit order').click());
+    await pass(10);
     expect(createProtection).toHaveBeenCalledTimes(1);
     expect(createProtection.mock.calls[0]![0]).toMatchObject({
       symbol: 'BTC-PERP',

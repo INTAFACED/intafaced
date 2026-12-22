@@ -13,6 +13,7 @@ export interface DeskParts {
   choose: (symbol: string) => void;
   header: React.ReactNode;
   ticker?: React.ReactNode;
+  strip?: (at: { layer: RefObject<HTMLElement | null>; choose: (symbol: string) => void }) => React.ReactNode;
   alerts: React.ReactNode;
   listing: VenueMarket[];
   owner: string | null;
@@ -41,7 +42,7 @@ export interface ChartLayers {
   position: VenuePosition | null;
   positionUnread: boolean;
   openOrders: number;
-  toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => void;
+  toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => boolean | void;
   ticketSide?: 'buy' | 'sell';
   limitTif: VenueTimeInForce;
   flatten?: { hold: () => void; letGo: () => void };
@@ -50,6 +51,7 @@ export interface ChartLayers {
 export interface SpotChart {
   tools?: React.ReactNode;
   below?: React.ReactNode;
+  domOpen?: boolean;
   onPickPrice?: (price: string) => void;
 }
 
@@ -66,6 +68,8 @@ export interface DeskKeys {
   focusSize: () => void;
   holdFlatten: (only?: string) => void;
   letGoFlatten: () => void;
+  closePosition: (only?: string) => void;
+  cancelOrders: (only?: string) => void;
 }
 
 export type DeskFrame = (parts: DeskParts) => React.ReactNode;

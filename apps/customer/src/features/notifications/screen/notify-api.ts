@@ -322,7 +322,10 @@ export interface AlertEdit {
   message?: string | null;
   expiresAt?: string | null;
   source?: AlertSource;
+  frequency?: AlertFrequency;
 }
+
+const sameInstant = (a: string | null, b: string | null) => (a === null || b === null ? a === b : Date.parse(a) === Date.parse(b));
 
 export function updatePriceAlert(api: ApiClient, id: string, edit: AlertEdit, userId: string): Promise<ApiResult<{ alert: PriceAlert }>> {
   return api.call(
@@ -339,7 +342,9 @@ export function updatePriceAlert(api: ApiClient, id: string, edit: AlertEdit, us
               (edit.condition === undefined || row.condition === edit.condition) &&
               (edit.name === undefined || (row.name ?? null) === edit.name) &&
               (edit.message === undefined || (row.message ?? null) === edit.message) &&
-              (edit.source === undefined || (row.source ?? 'mark') === edit.source),
+              (edit.source === undefined || (row.source ?? 'mark') === edit.source) &&
+              (edit.frequency === undefined || (row.frequency ?? 'once') === edit.frequency) &&
+              (edit.expiresAt === undefined || sameInstant(row.expiresAt ?? null, edit.expiresAt)),
             'Returned alert does not match',
           ),
         }),
