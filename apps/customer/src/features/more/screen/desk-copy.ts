@@ -10,7 +10,7 @@ export const moreDeskCopy = defineCopy('more-desk', {
   'Rooms waiting': 'Rooms waiting',
   'Rooms waiting sub': 'Parked or not answering',
   Unread: 'Unread',
-  'Unknown yet': 'Not read yet',
+  'Unknown yet': 'The count is unknown',
   'Rooms by area': 'Rooms by area',
   'Nothing matches': 'No room or page matches “{query}”.',
   'Unread count': '{count} unread',

@@ -1,6 +1,4 @@
 import { useId, type ReactNode, type Ref } from 'react';
-import { Pane, Workspace } from '@intafaced/ui/app';
-import '@intafaced/ui/app/rooms/learn.css';
 import type {
   AcademyCourseOutline,
   AcademyMyCourse,
@@ -19,6 +17,7 @@ import { itemTypeLabel, pathLabel } from '../academy-labels';
 import { AcademyRefusal } from '../academy-refusal';
 import { ProgressMeter } from '../academy-kit-parts';
 import { EmptyNote, Waiting } from '../volt-parts';
+import { LearnDesk } from './LearnDesk';
 import { learnCopy } from './learn-copy';
 import './learn.css';
 
@@ -66,32 +65,30 @@ function LearnPage({
   const enrolled = mine?.status === 'ready' ? mine.data : [];
   if (desk)
     return (
-      <div data-system="app" className="app-shell app-scope ln-room ln-learn" data-room="learn">
-        <Workspace
-          testId="learn-desk"
-          label={t('headline')}
-          sideLabel={t('yourCourses')}
-          side={
-            <>
-              {mine ? <YourCourses mine={mine} retry={retryMine} /> : null}
-              <AcademyLinks />
-            </>
-          }
-        >
-          <Pane level={1} title={desk.title} sub={desk.back} />
-          <section id="learn" className="learn" aria-labelledby={heading} data-learn="true" data-testid="learn">
-            <header className="ln-learn-head">
-              <h2 id={heading} className="app-head" ref={headingRef} tabIndex={-1}>
-                {t('headline')}
-              </h2>
-              <p className="app-label app-t2">{t('lead')}</p>
-            </header>
-            <CourseList resource={courses.resource} retry={courses.reload}>
-              {(card) => <CourseSection key={card.slug} card={card} enrolled={enrolled.find((row) => row.slug === card.slug)} />}
-            </CourseList>
-          </section>
-        </Workspace>
-      </div>
+      <LearnDesk
+        label={t('headline')}
+        sideLabel={t('yourCourses')}
+        title={desk.title}
+        back={desk.back}
+        side={
+          <>
+            {mine ? <YourCourses mine={mine} retry={retryMine} /> : null}
+            <AcademyLinks />
+          </>
+        }
+      >
+        <section id="learn" className="learn" aria-labelledby={heading} data-learn="true" data-testid="learn">
+          <header className="ln-learn-head">
+            <h2 id={heading} className="app-head" ref={headingRef} tabIndex={-1}>
+              {t('headline')}
+            </h2>
+            <p className="app-label app-t2">{t('lead')}</p>
+          </header>
+          <CourseList resource={courses.resource} retry={courses.reload}>
+            {(card) => <CourseSection key={card.slug} card={card} enrolled={enrolled.find((row) => row.slug === card.slug)} />}
+          </CourseList>
+        </section>
+      </LearnDesk>
     );
   return (
     <section id="learn" className="learn" aria-labelledby={heading} data-learn="true" data-testid="learn">

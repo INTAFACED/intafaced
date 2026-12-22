@@ -349,8 +349,9 @@ test('page: All and Unread tabs, rows, Load more by cursor, empty Unread, 1440 a
   expect(api.calls('notify.list')[0].input).toEqual({ limit: 20 });
   await expect(page.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true');
   expect(await texts(page.getByRole('tablist', { name: 'Notification filters' }).getByRole('tab'))).toEqual(['All', 'Unread · 2']);
-  for (const name of ['Inbox', 'Delivery history', 'Ways we reach you', 'What reaches you, by category'])
+  for (const name of ['Chosen notification', 'Ways we reach you', 'What reaches you, by category'])
     await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^${name}`) })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Delivery history' })).toBeVisible();
   await expect(page.getByRole('switch', { name: 'Orders and trades, Email' })).toBeVisible();
   await shootBoth(page, 'page-loaded');
 

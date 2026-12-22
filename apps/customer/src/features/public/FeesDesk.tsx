@@ -1,10 +1,11 @@
-import { useId, useState, type ReactNode, type Ref } from 'react';
-import { Amount, ChipGroup, Fail, Key, Note, Pane, PaneRow, PanelLink, Seg, Skel, Stats, Workspace } from '@intafaced/ui/app';
+import { useState, type ReactNode, type Ref } from 'react';
+import { Amount, ChipGroup, Fail, Key, Note, Pane, PaneRow, PanelLink, Seg, Skel, Stats, TextField, Workspace } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/learn.css';
 import { marketName, num, venueDoorOff } from '../../data';
 import { dec } from '../../data/decimal';
 import type { Loadable } from '../../data/types';
 import { DESK_PATH } from '../../app/way-in';
+import { NO_FIGURE } from '../../shared/money';
 import { WalletBar, type VenueFeeTier, type VenuePublicFees } from '../trade';
 import {
   Cost,
@@ -221,14 +222,14 @@ function TierFigures({
                   ? `${num.cents(paid.paid.total)} ${paid.asset}`
                   : paid.state === 'none'
                     ? `${num.cents('0')} ${paid.asset}`
-                    : '—'}
+                    : NO_FIGURE}
               </span>
             ),
           },
           {
             key: 'saves',
             label: t('nextSaves'),
-            value: saved ? `−${drawnPercent(saved)}%` : '—',
+            value: saved ? `−${drawnPercent(saved)}%` : NO_FIGURE,
             sub: place?.next ? t('nextSavesSub', { tier: place.next.name }) : t('nextSavesNone'),
           },
         ]}
@@ -296,7 +297,6 @@ function VenueDesk({ load, tier, onMarkets, t }: { load: Loadable<VenuePublicFee
 }
 
 function Calculator({ fees, tier, product, t }: { fees: VenuePublicFees; tier: TierRead; product: Product; t: T }) {
-  const amountId = useId();
   const [amount, setAmount] = useState(EXAMPLE);
   const [role, setRole] = useState<Role>('taker');
   const { markets, schedule } = fees.value;
@@ -321,17 +321,14 @@ function Calculator({ fees, tier, product, t }: { fees: VenuePublicFees; tier: T
   return (
     <div className="ln-calc" data-fees="calculator">
       <div className="ln-calc-inputs">
-        <label className="ln-field" htmlFor={amountId}>
-          <span>{t('calcAmount', { asset })}</span>
-          <input
-            id={amountId}
-            inputMode="decimal"
-            autoComplete="off"
-            spellCheck={false}
-            value={amount}
-            onChange={(event) => setAmount(event.target.value.replace(/[^\d.]/g, ''))}
-          />
-        </label>
+        <TextField
+          label={t('calcAmount', { asset })}
+          inputMode="decimal"
+          autoComplete="off"
+          spellCheck={false}
+          value={amount}
+          onChange={(event) => setAmount(event.target.value.replace(/[^\d.]/g, ''))}
+        />
         <Seg
           label={t('calcRole')}
           pressed
@@ -344,7 +341,7 @@ function Calculator({ fees, tier, product, t }: { fees: VenuePublicFees; tier: T
         />
       </div>
       {valid ? (
-        <table className="ln-table" aria-label={t('calcTitle')}>
+        <table className="app-table" aria-label={t('calcTitle')}>
           <thead>
             <tr>
               <th scope="col">{t('colTier')}</th>

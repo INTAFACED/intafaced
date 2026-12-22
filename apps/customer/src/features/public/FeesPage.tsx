@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Column, Key, Notice, PageHead, Panel, PanelLink, PLine, Sheet, ToolsPage, OnlyOn, useAppProduct } from '@intafaced/ui/app';
+import { Column, Key, Notice, PageHead, Panel, PanelLink, PLine, Sheet, ToolsPage, OnlyOn } from '@intafaced/ui/app';
 import { AppScope } from '../../shared/app-system';
 import { useFocusStep } from '../../shared/focus-step';
 import { usePreferences } from '../../shared/preferences';
+import { useProduct } from '../../shared/product';
 import type { ApiResult } from '../../shared/api';
 import { useResource, type Resource } from '../../shared/resource';
 import { clockTime } from '../../shared/time';
@@ -200,7 +201,7 @@ export function FeesView({
   const close = useCallback(() => setOpen(null), []);
   const vip = useCallback(() => setOpen('vip'), []);
   const ownBook = load.status === 'ready' && load.data && charges ? load.data : null;
-  const desk = useAppProduct() === 'desktop';
+  const desk = useProduct() === 'desktop';
   const notices = (
     <>
       {fees.status === 'error' || (fees.status === 'refused' && !venueDoorOff(fees)) || fees.status === 'empty' ? (

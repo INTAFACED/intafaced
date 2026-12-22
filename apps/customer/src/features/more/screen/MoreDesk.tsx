@@ -1,7 +1,8 @@
-import { useId, useMemo, useState, type KeyboardEvent } from 'react';
-import { Pane, Stats, Workspace } from '@intafaced/ui/app';
+import { useMemo, useState, type KeyboardEvent } from 'react';
+import { Pane, SearchBox, Stats, Workspace } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/learn.css';
-import { defaultDeskPair, doorLabel, markMenuSpotNavigation, roomTitle } from '../../../app/navigation';
+import { doorLabel, markMenuSpotNavigation, roomTitle } from '../../../app/navigation';
+import { NO_FIGURE } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
 import { useSession } from '../../session';
 import { InboxDigest, useAlerts, useUnreadCount } from '../../notifications';
@@ -10,8 +11,8 @@ import { moreDeskCopy } from './desk-copy';
 import { allServices, sectionId, visibleSections, web3TileBlockers, type ServiceGroupId, type Tile } from './tiles';
 import type { RoomState } from './room-state';
 
-const DEFAULT_SPOT_HREF = `/trade/spot/${defaultDeskPair}`;
 const DAY_MS = 86_400_000;
+const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
 
 function stepTiles(event: KeyboardEvent<HTMLElement>) {
   const { key, target, currentTarget } = event;
@@ -31,7 +32,6 @@ export function MoreDesk({ states }: { states: Record<string, RoomState> }) {
   const { t: d } = moreDeskCopy.useCopy();
   const { language } = usePreferences();
   const { userId } = useSession();
-  const filterId = useId();
   const [typed, setTyped] = useState('');
   const query = typed.trim().toLocaleLowerCase();
   const unread = useUnreadCount();
@@ -57,18 +57,9 @@ export function MoreDesk({ states }: { states: Record<string, RoomState> }) {
           title={t('More')}
           sub={d('Directory lead')}
           tools={
-            <label className="ln-filter" htmlFor={filterId}>
-              <span className="ln-sr">{d('Find a room')}</span>
-              <input
-                id={filterId}
-                type="search"
-                autoComplete="off"
-                spellCheck={false}
-                placeholder={d('Find a room')}
-                value={typed}
-                onChange={(event) => setTyped(event.target.value)}
-              />
-            </label>
+            <div className="ln-filter">
+              <SearchBox label={d('Find a room')} value={typed} onChange={setTyped} />
+            </div>
           }
         >
           <Stats
@@ -85,7 +76,7 @@ export function MoreDesk({ states }: { states: Record<string, RoomState> }) {
               { key: 'pages', label: d('Pages'), value: query ? `${shownPages.length} / ${pages}` : pages },
               { key: 'waiting', label: d('Rooms waiting'), value: waiting, sub: d('Rooms waiting sub') },
               ...(userId
-                ? [{ key: 'unread', label: d('Unread'), value: unread ?? '—', sub: unread === null ? d('Unknown yet') : undefined }]
+                ? [{ key: 'unread', label: d('Unread'), value: unread ?? NO_FIGURE, sub: unread === null ? d('Unknown yet') : undefined }]
                 : []),
             ]}
           />
@@ -113,7 +104,7 @@ export function MoreDesk({ states }: { states: Record<string, RoomState> }) {
                           className="ln-more-tile"
                           href={href}
                           data-tile={id}
-                          onClick={href === DEFAULT_SPOT_HREF ? () => markMenuSpotNavigation() : undefined}
+                          onClick={href.startsWith('/trade/spot/') ? () => markMenuSpotNavigation() : undefined}
                         >
                           <span data-testid="more-tile__icon" className="ln-more-icon" aria-hidden="true">
                             <Icon size={15} strokeWidth={1.75} />
@@ -159,7 +150,7 @@ export function MoreDesk({ states }: { states: Record<string, RoomState> }) {
             {services.map(({ id, rooms }) => (
               <section key={id} aria-labelledby={`more-index-${id}`}>
                 <h3 id={`more-index-${id}`}>
-                  {groupLabel(id)} <small>{rooms.length}</small>
+                  {groupLabel(id)} <span className="ln-aside">{rooms.length}</span>
                 </h3>
                 <ul>
                   {rooms.map((room) => (
@@ -201,7 +192,7 @@ function ForYou({ states, unread }: { states: Record<string, RoomState>; unread:
   const active = ready?.filter((alert) => alert.status === 'active').length ?? null;
   const paused = ready?.filter((alert) => alert.status === 'stopped').length ?? null;
   const fired = ready?.filter((alert) => alert.firedAt !== null && now - Date.parse(alert.firedAt) < DAY_MS).length ?? null;
-  const known = (value: number | null) => (value === null ? (alerts.status === 'failed' ? d('Not read') : '—') : value);
+  const known = (value: number | null) => (value === null ? (alerts.status === 'failed' ? d('Not read') : NO_FIGURE) : value);
   const parked = useMemo(
     () => Object.entries(states).filter(([, state]) => state.kind === 'parked' || state.state === 'not_answering'),
     [states],
@@ -242,7 +233,7 @@ function ForYou({ states, unread }: { states: Record<string, RoomState>; unread:
           {parked.map(([id, state]) => (
             <li key={id}>
               <span>{t(tileTitle(id))}</span>
-              <small>{state.kind === 'parked' ? t(`Room parked ${state.blocker}`) : t('Room not_answering')}</small>
+              <span className="ln-aside">{state.kind === 'parked' ? t(`Room parked ${state.blocker}`) : t('Room not_answering')}</span>
             </li>
           ))}
         </ul>
@@ -265,7 +256,7 @@ const tileTitle = (id: string) => Object.entries(TITLES).find(([key]) => key ===
 function Keys() {
   const { t: d } = moreDeskCopy.useCopy();
   const keys = [
-    ['⌘ K', d('Key search')],
+    [isMac ? '⌘ K' : 'Ctrl K', d('Key search')],
     ['↑ ↓', d('Key move')],
     ['Home End', d('Key ends')],
     ['Enter', d('Key open')],

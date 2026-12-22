@@ -1,6 +1,7 @@
 import { useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { Icon, Key, Note, Pairs, Pane, PaneTabs, Seg, Skel, Stats, Workspace } from '@intafaced/ui/app';
+import { ChipGroup, Icon, Key, Note, Pairs, Pane, PaneTabs, Press, Seg, Skel, Stats, Workspace } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/learn.css';
+import { NO_FIGURE } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { tabKeys } from '../../../shared/tab-keys';
@@ -13,7 +14,7 @@ import { AddressSheet, CategoryPanel, useAllowDevice, WaysPanel, type AddressCha
 import { InboxFailure } from './InboxRow';
 import { kindIcon } from './kind-icon';
 import { deliveries, type Notification } from './notify-api';
-import { describe, fullTime, linkFor, whenLabel, type NotifyMarket } from './notify-view';
+import { describe, linkFor, whenLabel, type NotifyMarket } from './notify-view';
 import { deliveryWords, refusalKey, sortDeliveries } from './prefs';
 import { useCentre } from './use-centre';
 import { useInboxPolicy, useInboxView, useUnreadCount, type InboxState } from './use-notifications';
@@ -35,12 +36,14 @@ const WEIGHT = { critical: 'Weight critical', action: 'Weight action', info: 'We
 const CHANNEL = { inapp: 'channelInbox', email: 'channelEmail', push: 'channelPush', sms: 'channelSms' } as const;
 const DAY_MS = 86_400_000;
 
-export function areaOf(kind: string): Area {
-  if (/^(trade\.venue\.(deposit|withdrawal)|pay\.|bank\.|wallet\.)/.test(kind)) return 'money';
-  if (/^alert\./.test(kind)) return 'alerts';
-  if (/^trade\./.test(kind)) return 'trading';
-  if (/^identity\.security\./.test(kind)) return 'security';
-  if (/^support\./.test(kind)) return 'support';
+const MONEY_KINDS = ['trade.venue.deposit', 'trade.venue.withdrawal', 'pay.', 'bank.', 'wallet.'];
+
+function areaOf(kind: string): Area {
+  if (MONEY_KINDS.some((start) => kind.startsWith(start))) return 'money';
+  if (kind.startsWith('alert.')) return 'alerts';
+  if (kind.startsWith('trade.')) return 'trading';
+  if (kind.startsWith('identity.security.')) return 'security';
+  if (kind.startsWith('support.')) return 'support';
   return 'account';
 }
 
@@ -67,6 +70,39 @@ export function NotifyTabs({ current, tools }: { current: NotifyView; tools?: Re
       tabs={VIEWS.map((view) => ({ id: view.id, href: view.href, label: label[view.id] }))}
       tools={tools}
     />
+  );
+}
+
+const ELSEWHERE = {
+  inbox: 'Elsewhere inbox',
+  alerts: 'Elsewhere alerts',
+  settings: 'Elsewhere settings',
+  delivery: 'Elsewhere delivery',
+} as const;
+
+export function Elsewhere({ current }: { current: NotifyView }) {
+  const centre = centreCopy.useCopy();
+  const alerts = alertsCopy.useCopy();
+  const { t } = notifyCopy.useCopy();
+  const name = {
+    inbox: centre.t('navInbox'),
+    alerts: alerts.t('navAlerts'),
+    settings: centre.t('navPreferences'),
+    delivery: centre.t('navDelivery'),
+  };
+  return (
+    <Pane title={t('Elsewhere title')} flush>
+      <ul className="ln-elsewhere">
+        {VIEWS.filter((view) => view.id !== current).map((view) => (
+          <li key={view.id}>
+            <a href={view.href}>
+              <span className="ln-row-title">{name[view.id]}</span>
+              <span className="ln-quiet">{t(ELSEWHERE[view.id])}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </Pane>
   );
 }
 
@@ -121,7 +157,7 @@ export default function NotificationsDesk() {
   const dayLabel = (day: string, sample: string) =>
     day === today ? t('Today') : day === dayIn(now - DAY_MS, timeZone) ? t('Yesterday') : dayHeading(sample, timeZone, now);
   const ready = state.status === 'ready';
-  const counted = (value: number) => (ready ? value : '—');
+  const counted = (value: number) => (ready ? value : NO_FIGURE);
   const urgent = items.filter((item) => !item.readAt && item.severity !== 'info').length;
   const areaCount = (id: Area) => items.filter((item) => areaOf(item.kind) === id).length;
   const choose = (event: FocusEvent<HTMLElement>) => {
@@ -167,7 +203,7 @@ export default function NotificationsDesk() {
           <Stats
             label={t('Inbox figures')}
             items={[
-              { key: 'unread', label: t('Unread'), value: unread ?? '—', sub: unread === null ? t('Count unknown') : undefined },
+              { key: 'unread', label: t('Unread'), value: unread ?? NO_FIGURE, sub: unread === null ? t('Count unknown') : undefined },
               { key: 'urgent', label: t('Needs action'), value: counted(urgent), sub: t('Needs action sub') },
               { key: 'today', label: t('Today'), value: counted(items.filter((item) => dayIn(item.createdAt, timeZone) === today).length) },
               {
@@ -205,16 +241,15 @@ export default function NotificationsDesk() {
                 ),
             }))}
           />
-          <div className="ln-chips" role="group" aria-label={t('Filter by area')}>
-            <button type="button" aria-pressed={area === 'every'} onClick={() => setArea('every')}>
-              {t('Every area')} <small>{counted(items.length)}</small>
-            </button>
-            {AREAS.map((id) => (
-              <button key={id} type="button" aria-pressed={area === id} onClick={() => setArea(id)} disabled={ready && areaCount(id) === 0}>
-                {t(AREA_WORD[id])} <small>{counted(areaCount(id))}</small>
-              </button>
-            ))}
-          </div>
+          <ChipGroup
+            label={t('Filter by area')}
+            chosen={area}
+            onChoose={setArea}
+            options={[
+              { id: 'every' as const, label: t('Every area'), count: counted(items.length) },
+              ...AREAS.map((id) => ({ id, label: t(AREA_WORD[id]), count: counted(areaCount(id)) })),
+            ]}
+          />
         </div>
         <div
           className="ln-inbox"
@@ -229,7 +264,7 @@ export default function NotificationsDesk() {
             <Note center disc="bell" name={t('Inbox not set up title')} sub={t('Inbox not set up body')} />
           ) : state.status === 'loading' ? (
             <div role="status" data-kind="loading">
-              <Skel rows={8} label={t('Notification list')} />
+              <Skel rows={5} label={t('Notification list')} />
             </div>
           ) : state.status === 'failed' ? (
             <InboxFailure state={state} onRetry={retry} />
@@ -245,7 +280,7 @@ export default function NotificationsDesk() {
               <section key={day} className="ln-day" aria-labelledby={`nf-day-${day}`}>
                 <h2 className="ln-dayhead" id={`nf-day-${day}`}>
                   {dayLabel(day, rows[0]?.createdAt ?? '')}
-                  <small>{rows.length}</small>
+                  <span className="ln-aside">{rows.length}</span>
                 </h2>
                 <ul>
                   {rows.map((item) => (
@@ -278,6 +313,7 @@ export default function NotificationsDesk() {
             {t('Couldn’t update your notifications.')}
           </p>
         ) : null}
+        {state.status === 'failed' || (state.status === 'ready' && shown.length < 6) ? <Elsewhere current="inbox" /> : null}
       </Workspace>
       {address ? (
         <AddressSheet first={address.channel} step={address.step} onClose={() => setAddress(null)} onChanged={centre.reload} />
@@ -328,7 +364,7 @@ function DeskRow({
         </span>
       )}
       <span className="ln-row-area">{copy.t(AREA_WORD[areaOf(item.kind)])}</span>
-      <time className="ln-row-time" dateTime={item.createdAt} title={fullTime(item.createdAt, timeZone, now)}>
+      <time className="ln-row-time" dateTime={item.createdAt}>
         {whenLabel(item.createdAt, now, timeZone, copy)}
       </time>
     </>
@@ -351,16 +387,15 @@ function DeskRow({
       {inside}
     </a>
   ) : (
-    <button
+    <Press
       {...shared}
-      type="button"
       onClick={() => {
         onChoose(item.id);
         if (unread) onOpen(item);
       }}
     >
       {inside}
-    </button>
+    </Press>
   );
 }
 
@@ -467,7 +502,7 @@ function Chosen({
                   <td>
                     {centre.t(deliveryWords(row))}
                     {row.status === 'refused' || row.status === 'failed' || row.status === 'abandoned' ? (
-                      <small> · {centre.t(refusalKey(row.refusalCode))}</small>
+                      <span className="ln-aside"> · {centre.t(refusalKey(row.refusalCode))}</span>
                     ) : null}
                   </td>
                   <td className="app-num">{row.attempts}</td>

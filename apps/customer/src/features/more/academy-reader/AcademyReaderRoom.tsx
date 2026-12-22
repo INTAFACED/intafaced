@@ -1,7 +1,6 @@
-import { useState, type ReactNode } from 'react';
-import { Pane, PaneRow, Workspace, useAppProduct } from '@intafaced/ui/app';
-import '@intafaced/ui/app/rooms/learn.css';
+import { useState } from 'react';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
+import { useProduct } from '../../../shared/product';
 import { useSession } from '../../session';
 import { t as copyText } from '../copy';
 import { AcademySectionSwitch } from '../academy-sections';
@@ -10,9 +9,10 @@ import { AcademyCourseOutline } from '../AcademyCourseOutline';
 import { useKitAcademyAction } from './academy-action-kit';
 import { LearningPath, LessonArticle } from './LessonReader';
 import { PublicLesson, PublicRelated } from './PublicLessonReader';
+import { ReaderDesk } from './ReaderDesk';
 
 export function AcademyReaderRoom({ slug, initialPath, signedIn }: { slug: string; initialPath?: string; signedIn: boolean }) {
-  const desk = useAppProduct() === 'desktop';
+  const desk = useProduct() === 'desktop';
   if (!signedIn && desk)
     return (
       <ReaderDesk visitor meta={<AcademySectionSwitch current="Learning" />} side={<PublicRelated slug={slug} />}>
@@ -33,42 +33,6 @@ export function AcademyReaderRoom({ slug, initialPath, signedIn }: { slug: strin
       </div>
     );
   return <SignedInReader slug={slug} initialPath={initialPath} desk={desk} />;
-}
-
-function ReaderDesk({
-  visitor = false,
-  meta,
-  outline,
-  side,
-  children,
-}: {
-  visitor?: boolean;
-  meta: ReactNode;
-  outline?: ReactNode;
-  side: ReactNode;
-  children: ReactNode;
-}) {
-  const article = <div className="ln-article">{children}</div>;
-  return (
-    <div data-system="app" className="app-shell app-scope ln-room ln-reader" data-academy-visitor={visitor ? 'true' : undefined}>
-      <Workspace testId="academy-reader" label={copyText('moreroutes.academy')} sideLabel={copyText('moreroutes.academy')} side={side}>
-        <Pane
-          level={1}
-          title={copyText('moreroutes.academy')}
-          sub={copyText('moreroutes.learn.practise.and.join.hosted.sessions')}
-          tools={meta}
-        />
-        {outline ? (
-          <PaneRow cols="calc(var(--app-sheet-w) * 0.62) minmax(0, 1fr)" fill>
-            <div className="ln-outline">{outline}</div>
-            {article}
-          </PaneRow>
-        ) : (
-          article
-        )}
-      </Workspace>
-    </div>
-  );
 }
 
 function SignedInReader({ slug, initialPath, desk }: { slug: string; initialPath?: string; desk: boolean }) {

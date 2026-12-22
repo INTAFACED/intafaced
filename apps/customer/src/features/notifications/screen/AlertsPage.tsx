@@ -16,11 +16,9 @@ import {
   priceProblem,
   settleUnknownCreate,
   visibleAlerts,
-  type ActiveWords,
   type AlertSort,
   type AlertStatusFilter,
   type AlertView,
-  type CancelWords,
   type Refusal,
   SOURCE_KEY,
 } from './alerts-model';
@@ -48,82 +46,20 @@ import {
   type WatchlistIntent,
 } from './notify-api';
 import { useAlertMarkets, useAlerts, type AlertMarket } from './use-alerts';
-import { AlertsDesk, DeskRows } from './AlertsDesk';
+import { AlertsDesk } from './AlertsDesk';
+import {
+  ACTIVE,
+  CANCEL,
+  CONDITION_KEY,
+  KIND,
+  REFUSAL,
+  STATUS,
+  UNSURE,
+  type AlertsDeskModel,
+  type Notice,
+  type Unsure,
+} from './alerts-desk-model';
 
-type Notice =
-  | { kind: 'saved'; found: boolean }
-  | { kind: 'cancelled'; words: CancelWords }
-  | { kind: 'active'; words: ActiveWords }
-  | { kind: 'edited' }
-  | { kind: 'watchlistSaved' }
-  | { kind: 'deleted'; gone: boolean }
-  | { kind: 'refused'; refusal: Refusal }
-  | { kind: 'cancelUnsure' }
-  | { kind: 'changeUnsure'; what: 'active' | 'edit' | 'delete' | 'watchlist' };
-type Unsure = {
-  intent: AlertIntent;
-  before: ReadonlySet<string>;
-  phase: 'checking' | 'absent' | 'checkFailed';
-};
-
-const REFUSAL = {
-  signedOut: 'refusedSignedOut',
-  notAllowed: 'refusedNotAllowed',
-  notOn: 'refusedNotOn',
-  priceMissing: 'refusedPriceMissing',
-  badRequest: 'refusedBadRequest',
-  textRejected: 'refusedTextRejected',
-  expiryRejected: 'refusedExpiryRejected',
-  tooManyConditions: 'refusedTooManyConditions',
-  repeatOff: 'refusedRepeatOff',
-  repeatRejected: 'refusedRepeatRejected',
-  optionNotOn: 'refusedOptionNotOn',
-  tooMany: 'refusedTooMany',
-  accountChanged: 'refusedAccountChanged',
-  unpublished: 'refusedUnpublished',
-  notEditable: 'refusedNotEditable',
-  quotaOff: 'refusedQuotaOff',
-  quotaReached: 'refusedQuotaReached',
-  notFound: 'refusedNotFound',
-  logOff: 'refusedLogOff',
-  webhookOff: 'refusedWebhookOff',
-  webhookRejected: 'refusedWebhookRejected',
-  other: 'refusedOther',
-} as const satisfies Record<Refusal, string>;
-const CANCEL = {
-  cancelled: 'cancelDone',
-  alreadyFired: 'cancelAlreadyFired',
-  alreadyCancelled: 'cancelAlreadyCancelled',
-  notFound: 'cancelNotFound',
-} as const satisfies Record<CancelWords, string>;
-const ACTIVE = {
-  paused: 'pausedDone',
-  resumed: 'resumedDone',
-  expired: 'activeExpired',
-  alreadyFired: 'activeFired',
-  alreadyCancelled: 'activeCancelled',
-} as const satisfies Record<ActiveWords, string>;
-const UNSURE = {
-  active: ['activeUnsureTitle', 'activeUnsureBody'],
-  edit: ['editUnsureTitle', 'editUnsureBody'],
-  delete: ['deleteUnsureTitle', 'deleteUnsureBody'],
-  watchlist: ['watchUnsureTitle', 'watchUnsureBody'],
-} as const;
-const STATUS = {
-  active: 'statusActive',
-  fired: 'statusFired',
-  cancelled: 'statusCancelled',
-  expired: 'statusExpired',
-  stopped: 'statusStopped',
-} as const;
-const CONDITION_KEY = {
-  greater_than: 'above',
-  less_than: 'below',
-  crossing_up: 'crossingUp',
-  crossing_down: 'crossingDown',
-  crossing: 'crossing',
-} as const satisfies Record<AlertCondition, string>;
-const KIND = { funding: 'kindFunding', liquidation_proximity: 'kindLiquidation', whale: 'kindWhale' } as const;
 const BACK_TO_FORM: ReadonlySet<Refusal> = new Set([
   'priceMissing',
   'badRequest',
@@ -1092,31 +1028,110 @@ export default function AlertsPage({ desk = false }: { desk?: boolean } = {}) {
         {log}
       </>
     );
-  return (
-    <AlertsDesk
-      head={{ intro: copy.t('intro'), deskLink, quotaLine, evaluationLine }}
-      side={
-        <>
-          {notices}
-          {form}
-          {watch}
-          {follow}
-        </>
-      }
-      list={listed(
-        <DeskRows
-          alerts={shown}
-          markets={marketOf}
-          kindOf={(alert) => (alert.kind === 'price' ? null : copy.t(KIND[alert.kind]))}
-          cells={{ nameLines, conditionLines, datesLine, controls, asks }}
-          status={(alert) => copy.t(STATUS[alert.status])}
-        />,
-      )}
-      boundary={boundary}
-      log={log}
-      alerts={state}
-      quota={quota.state}
-      triggers={triggers.state}
-    />
-  );
+  const model: AlertsDeskModel = {
+    state,
+    reload,
+    marketsStatus: markets.status,
+    tradable: tradableList,
+    marketOf,
+    shown,
+    view,
+    setView,
+    busy,
+    notice,
+    unsure,
+    asking,
+    askingDelete,
+    editing,
+    setAsking,
+    setAskingDelete,
+    setEditing,
+    quota: quota.state,
+    quotaFull: quotaState === 'full',
+    triggers: triggers.state,
+    reloadTriggers: triggers.reload,
+    futuresDesk: venue.mode === 'on',
+    form: {
+      marketId,
+      setMarketId,
+      alertKind,
+      setAlertKind,
+      condition,
+      setCondition,
+      source,
+      setSource,
+      repeat,
+      setRepeat,
+      price,
+      setPrice: (next) => {
+        setPrice(next);
+        setTouched(false);
+      },
+      problem,
+      touched,
+      extras,
+      setExtras: (next) => {
+        setExtras(next);
+        setTouched(false);
+      },
+      name,
+      setName,
+      message,
+      setMessage,
+      expires,
+      setExpires,
+      delivery,
+      setDelivery,
+      deliveryFacts,
+      selected,
+      blockedReason,
+      locked: priceFormLocked,
+      capNote: conditionCapNote,
+      atCap: atConditionCap,
+      maxConditions,
+      capState: conditionCapNote === 'extraCapUnset' ? 'unset' : quota.state.status,
+    },
+    review,
+    ack,
+    setAck,
+    evaluation: evaluation ? { canFire: evaluation.canFire, note: evaluationNote(evaluation) } : null,
+    act: {
+      toReview,
+      back: () => setReview(null),
+      save: () => void confirmSave(),
+      checkAgain: () => {
+        if (unsure) void check(unsure);
+      },
+      saveAgain: () => {
+        if (!unsure) return;
+        setReview({ intent: unsure.intent, duplicate: list ? findDuplicate(list.items, unsure.intent) !== null : false });
+        setAck(false);
+        setUnsure(null);
+      },
+      dismissUnsure: () => setUnsure(null),
+      setActive: (alert) =>
+        void change(
+          alert,
+          () => submitActive(api, alert.id, alert.status !== 'active', userId ?? ''),
+          (outcome) => ({ kind: 'active', words: outcome.words }),
+          'active',
+        ),
+      saveEdit: (alert, edit) =>
+        void change(
+          alert,
+          () => submitEdit(api, alert.id, edit, userId ?? ''),
+          () => ({ kind: 'edited' }),
+          'edit',
+        ),
+      remove: (alert) =>
+        void change(
+          alert,
+          () => submitDelete(api, alert.id),
+          (outcome) => ({ kind: 'deleted', gone: !outcome.deleted }),
+          'delete',
+        ),
+      cancel: (alert) => void confirmCancel(alert),
+    },
+  };
+  return <AlertsDesk m={model} watch={watch} follow={follow} />;
 }

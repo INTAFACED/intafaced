@@ -12,9 +12,11 @@ const tiles = [
   ['spot', '/trade/spot/BTC-USDT', 'Spot', 'Charts, order book and orders'],
   ['buy', '/trade/buy', 'Buy and sell', 'Buy crypto in a few steps'],
   ['convert', '/trade/convert', 'Convert', 'Swap one asset for another'],
+  ['repeat-buy', '/coin/BTC?open=repeat-buy', 'Repeat buy', 'Buy coins every hour, day or week, with a cap and a pause'],
   ['futures', '/trade/futures', 'Futures', 'Perpetual and dated contracts'],
   ['trading-account', '/trade/futures?open=account', 'Trading account', 'Your trading funds and venue transfers'],
   ['activity', '/money/activity', 'Activity', 'Trades, orders and transfers'],
+  ['trade-history', '/money/activity?view=trades', 'Trade history', 'Every fill with its fee and realised result, and a CSV file'],
   ['pnl', '/money/pnl', 'Profit and loss', 'What your trades have made or lost'],
   ['orders', '/trade/orders', 'Order history', 'Past orders with their fills and fees'],
   ['positions', '/trade/positions', 'Positions', 'Your open futures positions'],
@@ -39,6 +41,7 @@ const tiles = [
   ['protocol', '/protocol', 'Protocol', 'Blocked: not audited · no bridge service'],
   ['predict', '/predict', 'Predict', 'Browse and trade predictions'],
   ['help', '/support', 'Help', 'Answers and support'],
+  ['overview', '/money?at=trading', 'Account overview', 'Your account’s trading value and what is free to trade'],
   ['account', '/uc/account', 'Account', 'Your account ID and details'],
   ['security', '/uc/safe', 'Security', 'Sign-in, devices and API keys'],
   ['verification', '/verification', 'Verification', 'Confirm who you are'],
@@ -89,19 +92,15 @@ test('More at 1440x900 and 1280x800: sections, tile sizes, words, no dead links'
       nodes.map((node) => {
         const box = node.getBoundingClientRect();
         const list = node.closest('ul').getBoundingClientRect();
-        const [left, top, width, height] = [box.left, box.top, box.width, box.height].map(Math.round);
-        return { left, top, width, height, list: Math.round(list.width) };
+        const [left, top, right, height] = [box.left, box.top, box.right, box.bottom - box.top].map(Math.round);
+        return { left, top, right, height, listLeft: Math.round(list.left) - 8, listRight: Math.round(list.right) + 8 };
       }),
     );
-    for (const row of rows) expect(row.width).toBe(row.list);
-    for (const row of rows) expect(row.height).toBeGreaterThanOrEqual(44);
-    const edges = [...new Set(rows.map((row) => row.left))].sort((a, b) => a - b);
-    expect(edges).toHaveLength(2);
-    for (const edge of edges) {
-      const column = rows.filter((row) => row.left === edge);
-      for (let i = 1; i < column.length; i += 1) expect(column[i].top).toBeGreaterThan(column[i - 1].top);
-    }
-    expect(rows.findIndex((row) => row.left === edges[1])).toBeGreaterThan(rows.findLastIndex((row) => row.left === edges[0]));
+    for (const row of rows) expect(row.left).toBeGreaterThanOrEqual(row.listLeft);
+    for (const row of rows) expect(row.right).toBeLessThanOrEqual(row.listRight);
+    for (const row of rows) expect(row.height).toBeGreaterThanOrEqual(32);
+    for (let i = 1; i < rows.length; i += 1)
+      expect(rows[i].top > rows[i - 1].top || (rows[i].top === rows[i - 1].top && rows[i].left > rows[i - 1].left)).toBe(true);
     for (const id of ['dex', 'chain', 'protocol']) {
       const fits = await page
         .locator(`[data-tile="${id}"]`)
@@ -115,7 +114,7 @@ test('More at 1440x900 and 1280x800: sections, tile sizes, words, no dead links'
         .locator('svg')
         .first()
         .evaluate((node) => node.getAttribute('width')),
-    ).toBe('18');
+    ).toBe('15');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: join(shots, `more-loaded-${size.width}.png`), fullPage: true });
   }
@@ -139,14 +138,17 @@ test('every tile opens its screen (click each)', async ({ page }) => {
   for (const [id, href] of tiles) {
     await page.goto('/more');
     await page.locator(`[data-tile="${id}"]`).click();
-    await expect(page.getByTestId('standin')).toHaveText(`Stand-in page ${href}`);
-    expect(new URL(page.url()).pathname).toBe(href);
+    const path = new URL(href, 'http://harness.test').pathname;
+    await expect(page.getByTestId('standin')).toHaveText(`Stand-in page ${path}`);
+    expect(new URL(page.url()).pathname).toBe(path);
   }
 });
 
 test('keyboard: Tab moves through the tiles in order with a visible outline, Enter opens', async ({ page }) => {
   await page.goto('/more');
   await page.locator('[data-testid="harness-bar"] a[aria-current="page"]').focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('searchbox', { name: 'Find a room or page' })).toBeFocused();
   for (const [id] of tiles) {
     await page.keyboard.press('Tab');
     await expect(page.locator(`[data-tile="${id}"]`)).toBeFocused();

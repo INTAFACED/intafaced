@@ -1,17 +1,17 @@
 import './more-hub.css';
 import { OverviewTemplate } from '@intafaced/ui/lit/templates';
-import { useAppProduct } from '@intafaced/ui/app';
 import type { ScreenProps } from '../../../app/screen-types';
 import { moreCopy } from './copy';
 import { defaultDeskPair, doorLabel, markMenuSpotNavigation, roomTitle } from '../../../app/navigation';
 import { usePreferences } from '../../../shared/preferences';
+import { useProduct } from '../../../shared/product';
 import { allServices, sectionId, visibleSections, web3TileBlockers, type ServiceGroupId } from './tiles';
 import { useRoomStates, type RoomState } from './room-state';
 import { MoreDesk } from './MoreDesk';
 
 export default function MoreScreen(_props: ScreenProps) {
   const states = useRoomStates();
-  return useAppProduct() === 'desktop' ? <MoreDesk states={states} /> : <MoreHub states={states} />;
+  return useProduct() === 'desktop' ? <MoreDesk states={states} /> : <MoreHub states={states} />;
 }
 
 const DEFAULT_SPOT_HREF = `/trade/spot/${defaultDeskPair}`;

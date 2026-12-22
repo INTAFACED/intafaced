@@ -24,7 +24,7 @@ export function InboxDigest({ limit }: { limit: number }) {
               <Icon name={kindIcon(item.kind)} small />
               <span>
                 <b>{title}</b>
-                {body ? <small>{body}</small> : null}
+                {body ? <span className="ln-aside">{body}</span> : null}
               </span>
               <time dateTime={item.createdAt}>{whenLabel(item.createdAt, now, timeZone, copy)}</time>
             </a>
