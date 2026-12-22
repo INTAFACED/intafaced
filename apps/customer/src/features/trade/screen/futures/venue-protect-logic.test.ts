@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closingSide, coverage, protectionClientId, sizeToClose, whereItRests } from './venue-protect-logic';
+import { closingSide, coverage, firesAtOnce, protectionClientId, sizeToClose, whereItRests } from './venue-protect-logic';
 
 describe('whereItRests', () => {
   const both = ['mark', 'last'] as const;
@@ -64,5 +64,26 @@ describe('sizeToClose', () => {
   });
   it('is blank while no position is read', () => {
     expect(sizeToClose(null, null)).toBe('');
+  });
+});
+
+// Catches: a stop on the far side of the price offered as protection: it is a well-formed order that the venue would fire the moment it rests.
+describe('firesAtOnce says where an exit has to sit once the price has passed it', () => {
+  const at = (kind: Parameters<typeof firesAtOnce>[0]['kind'], side: 'buy' | 'sell', triggerPrice: string, mark: string | null = '3000') =>
+    firesAtOnce({ kind, side, triggerSource: 'mark', triggerPrice }, mark);
+  it('for each side of a position, a stop and a target, the mark itself included', () => {
+    expect([at('stop_loss', 'sell', '2999.9'), at('stop_loss', 'sell', '3000'), at('stop_limit', 'sell', '3100')]).toEqual([
+      null,
+      'below',
+      'below',
+    ]);
+    expect([at('stop_market', 'buy', '3000.1'), at('stop_market', 'buy', '3000')]).toEqual([null, 'above']);
+    expect([at('take_profit', 'sell', '3001'), at('take_profit', 'sell', '2999')]).toEqual([null, 'above']);
+    expect([at('take_profit_limit', 'buy', '2999'), at('take_profit_limit', 'buy', '3001')]).toEqual([null, 'below']);
+  });
+  it('judges nothing it cannot: a trailing stop, a price not read, or an exit the mark does not fire', () => {
+    expect(at('trailing_stop', 'sell', '3100')).toBeNull();
+    expect(at('stop_loss', 'sell', '3100', null)).toBeNull();
+    expect(firesAtOnce({ kind: 'stop_loss', side: 'sell', triggerSource: 'last', triggerPrice: '3100' }, '3000')).toBeNull();
   });
 });
