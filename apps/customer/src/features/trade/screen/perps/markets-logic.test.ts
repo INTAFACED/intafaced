@@ -260,7 +260,7 @@ describe('search', () => {
     expect(searchGroups(LISTING, ' eth ', 'all', ['BTC-PERP'])).toEqual({
       recent: [],
       popular: [],
-      matches: [{ symbol: 'ETH-PERP', base: 'ETH', kind: 'perpetual', name: 'Ethereum' }],
+      matches: [{ symbol: 'ETH-PERP', base: 'ETH', kind: 'perpetual' }],
     });
     expect(searchGroups(LISTING, 'usdc', 'perpetual', []).matches).toEqual([]);
     expect(searchGroups(LISTING, 'zzz', 'all', []).matches).toEqual([]);
@@ -270,7 +270,7 @@ describe('search', () => {
     const listing = [market('BTC-PERP', 'perpetual'), market('POPCAT-PERP', 'perpetual'), market('OP-PERP', 'perpetual')];
     listing.push(market('PAXGOLD-PERP', 'perpetual'), market('xyz:GOLD-PERP', 'perpetual'), market('OPEN-USDC', 'spot'));
     const found = (query: string) =>
-      searchGroups(listing, query, 'all', [], { nameOf: (base) => (base === 'BTC' ? 'Bitcoin' : null) }).matches.map((h) => h.symbol);
+      searchGroups(listing, query, 'all', [], (base) => (base === 'BTC' ? 'Bitcoin' : null)).matches.map((h) => h.symbol);
     expect(found('op')).toEqual(['OP-PERP', 'OPEN-USDC', 'POPCAT-PERP']);
     expect(found('gold')).toEqual(['xyz:GOLD-PERP', 'PAXGOLD-PERP']);
     expect(found('Bitcoin')).toEqual(['BTC-PERP']);
@@ -345,22 +345,6 @@ describe('finding any market in a few keys', () => {
     expect(find('ethusdc')[1]).toBe('ETH-USDC');
     expect(find('eth spot')).toEqual(['exact', 'ETH-USDC']);
     expect(find('eth')).toEqual(['exact', 'ETH-PERP', 'ETH-USDC', 'ETHFI-PERP']);
-  });
-
-  // Catches: the busiest of several markets with one name listed under a dead one; the venue's own order is by listing date.
-  it('several markets with the name asked for come busiest first', () => {
-    const korea = (symbol: string) => ({ ...pair(symbol, 'perpetual'), names: { display: null, words: ['korea'] } });
-    const listing = [korea('xyz:KR200-PERP'), korea('xyz:EWY-PERP'), ...VENUE];
-    const found = marketHits(listing, {
-      query: 'korea',
-      filter: 'all',
-      recent: [],
-      busiest: ['BTC-PERP', 'xyz:EWY-PERP', 'xyz:KR200-PERP'],
-    });
-    expect(found.matches.map(({ symbol, name }) => [symbol, name])).toEqual([
-      ['xyz:EWY-PERP', null],
-      ['xyz:KR200-PERP', 'Korea 200'],
-    ]);
   });
 
   // Catches: a guess at a misspelled market shown as an exact find, so a trader opens and trades another coin.

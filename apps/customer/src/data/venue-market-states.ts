@@ -183,7 +183,6 @@ export function venueMarketRow(m: VenueMarketState): MarketRow {
     delistsAt: m.listing.delistsAt,
     assetClass: m.assetClass ?? null,
     venue: true,
-    ...(m.names ? { names: m.names } : {}),
     ...(m.zone === 'higher_risk' || m.status === 'limit_only' ? { limitOnly: true as const } : {}),
   };
 }

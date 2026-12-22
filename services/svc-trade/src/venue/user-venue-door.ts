@@ -1372,7 +1372,6 @@ export class UserVenueDoor {
           zoneOrderCap: m.zoneOrderCap ?? null,
           assetClass: m.assetClass ?? null,
           ...(m.upcomingMaintenance ? { upcomingMaintenance: m.upcomingMaintenance } : {}),
-          ...(m.names ? { names: m.names } : {}),
           ...(m.kind === 'perpetual' ? perpFactsOf(m) : {}),
         })),
         test,

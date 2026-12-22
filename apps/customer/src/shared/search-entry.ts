@@ -1,13 +1,9 @@
 import { useEventListener } from './outside';
 import { typing } from './typing';
 
-export interface TextSpan {
-  from: number;
-  to: number;
-}
 export interface SearchBox {
   shown: boolean;
-  open: (startText?: string, picked?: TextSpan) => void;
+  open: (startText?: string) => void;
   close: () => void;
   slashText?: () => string | undefined | null;
 }
@@ -20,9 +16,9 @@ const page = typeof window === 'undefined' ? null : window;
 const modalOpen = () => document.querySelector('dialog[open], [aria-modal="true"]') !== null;
 
 const TOGGLE = Symbol('toggle search');
-type SearchRequest = { startText?: string; picked?: TextSpan } | typeof TOGGLE;
+type SearchRequest = string | typeof TOGGLE | null;
 const request = (detail: SearchRequest): boolean => !window.dispatchEvent(new CustomEvent(OPEN, { detail, cancelable: true }));
-export const openSearch = (startText?: string, picked?: TextSpan): boolean => request({ startText, picked });
+export const openSearch = (startText?: string): boolean => request(startText ?? null);
 
 function pressOf(event: KeyboardEvent): SearchPress | null {
   if (event.defaultPrevented || event.altKey) return null;
@@ -54,10 +50,8 @@ export function useSearchBox(box: SearchBox): void {
   useEventListener<CustomEvent<SearchRequest>>(page, OPEN, (event) => {
     if (event.defaultPrevented || (!box.shown && modalOpen())) return;
     event.preventDefault();
-    const { detail } = event;
-    if (detail !== TOGGLE) box.open(detail.startText, detail.picked);
-    else if (box.shown) box.close();
-    else box.open();
+    if (event.detail === TOGGLE && box.shown) box.close();
+    else box.open(typeof event.detail === 'string' ? event.detail : undefined);
   });
   useEventListener<KeyboardEvent>(page, 'keydown', (event) => {
     const by = pressOf(event);

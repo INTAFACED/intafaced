@@ -1,5 +1,3 @@
-import type { VenueMarketNames } from '@intafaced/contracts/trade-venue-door';
-
 export type Decimal = string;
 
 export type Loadable<T> =
@@ -26,7 +24,6 @@ export interface MarketRow {
   assetClass?: 'crypto' | 'equity' | null;
   venue?: true;
   limitOnly?: true;
-  names?: VenueMarketNames | undefined;
 }
 
 export type ListingState = 'open' | 'upcoming' | 'delisting' | 'delisted' | 'halted';

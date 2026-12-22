@@ -10,8 +10,7 @@ import { assetName, marketsCopy } from '../markets/copy';
 import { deskMarketsCopy } from './markets-copy';
 import { LiveMark } from './live-price';
 import { useHeldMarkets } from './market-figures';
-import { useBusiestFirst } from './busy-markets';
-import { deskPathOf, marketHits, type SearchFilter, type SearchHit } from './markets-logic';
+import { coinNameOf, deskPathOf, marketHits, type SearchFilter, type SearchHit } from './markets-logic';
 import './markets.css';
 
 const DRAWN = 40;
@@ -60,10 +59,9 @@ export function MarketSearch({
   const [lit, setLit] = useState<number | null>(null);
   const names = marketsCopy.useCopy();
   const held = useHeldMarkets(kind, listing);
-  const busiest = useBusiestFirst(listing).symbols;
   const hits = useMemo(
-    () => marketHits(listing, { query, filter, recent, held, desk: kind, busiest, nameOf: (base) => assetName(base, names) }),
-    [listing, query, filter, recent, held, kind, busiest, names],
+    () => marketHits(listing, { query, filter, recent, held, desk: kind, nameOf: (base) => assetName(base, names) }),
+    [listing, query, filter, recent, held, kind, names],
   );
   const typed = query.trim() !== '';
   const drawn = [
@@ -269,11 +267,12 @@ function HitPrice({ price, figures }: { price: string | null; figures: HitFigure
 
 export function HitName({ hit, figures }: { hit: SearchHit; figures: HitFigures | null }) {
   const { t } = deskMarketsCopy.useCopy();
+  const coin = coinNameOf(hit.base);
   return (
     <>
       <span className="pdm-hit-symbol">{hit.symbol}</span>
       <span className="pdm-hit-kind">{hit.kind === 'perpetual' ? t('Perpetual kind') : t('Spot kind')}</span>
-      {hit.name ? <span className="pdm-hit-coin">{hit.name}</span> : null}
+      {coin ? <span className="pdm-hit-coin">{coin}</span> : null}
       {figures ? (
         <LiveMark symbol={hit.symbol} read={figures.price} className="pdm-hit-live">
           {(price) => <HitPrice price={price} figures={figures} />}

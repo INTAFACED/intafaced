@@ -8,11 +8,7 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Older ended': 'The venue has no older candles.',
   'Older depth': { one: '{count} bar loaded, from {from}.', other: '{count} bars loaded, from {from}.' },
   'Older more': 'Drag back for more.',
-  'Chart keys':
-    'Left and right move the chart, up and down pick a price, R starts a trade with that price as the stop. Plus and minus zoom, Home shows the newest bars.',
-  'Pick a stop price': 'Pick a price on the chart first: point at it, or press the up or down arrow.',
-  'Stop price at': '{price}. Press R to start a trade with this price as the stop.',
-  'Draft stop': 'Draft stop',
+  'Chart keys': 'Arrow keys move the chart, plus and minus zoom, Home shows the newest bars.',
   'Go to date': 'Go to date',
   Go: 'Go',
   'Date close': 'Close go to date',
