@@ -78,10 +78,16 @@ MESSAGE
   fi
 done < "$PUSHED"
 
+# The branches this push sends, and whether each is proto/*. The two notices below speak of a pull request, which a trial
+# never has, and cost it 1 to 2 minutes on a busy machine (22 Dec: 82 s for the Test-diff guard alone).
+SENT=$(awk '$2 != "0000000000000000000000000000000000000000" { print $3 }' "$PUSHED")
+ONLY_TRIALS=""
+if [ -n "$SENT" ] && ! printf '%s\n' "$SENT" | grep -qv '^refs/heads/proto/.'; then ONLY_TRIALS=yes; fi
+
 # A notice, never a refusal: CI still running on the head this push replaces (tooling/scripts/pre-push-ci-running.mjs,
 # project-state#3754). It runs beside the checks and prints at the end; offline or without gh it prints nothing.
 CI_NOTE=$(mktemp)
-if [ -f "$TOP/tooling/scripts/pre-push-ci-running.mjs" ]; then
+if [ -z "$ONLY_TRIALS" ] && [ -f "$TOP/tooling/scripts/pre-push-ci-running.mjs" ]; then
   # shellcheck disable=SC2046 # one sha per word
   (CDPATH= cd -- "$TOP" && node tooling/scripts/pre-push-ci-running.mjs $(awk '{print $4}' "$PUSHED")) </dev/null > "$CI_NOTE" 2>/dev/null &
   NOTE_PID=$!
@@ -90,7 +96,7 @@ fi
 # description live, so the line added now, or in the description the first push opens with, spends no push (#9040 and
 # #9080, project-state#3953). Check 7 (a test that failed on an earlier head) reads GitHub and stays CI's.
 GUARD_NOTE=$(mktemp)
-if [ -f "$TOP/tooling/ci/test-diff-guard.mjs" ]; then
+if [ -z "$ONLY_TRIALS" ] && [ -f "$TOP/tooling/ci/test-diff-guard.mjs" ]; then
   (
     CDPATH= cd -- "$TOP" || exit 0
     branch=$(awk '$2 != "0000000000000000000000000000000000000000" { sub("^refs/heads/", "", $3); print $3; exit }' "$PUSHED")
@@ -162,8 +168,7 @@ fi
 # and refused trials whose raw values and controls are the point. What guards real harm still runs: the refusal of a
 # push to main and of a workflow that may write statuses or checks (above), and the secret scan (here). A push that
 # sends any other branch too runs every check.
-SENT=$(awk '$2 != "0000000000000000000000000000000000000000" { print $3 }' "$PUSHED")
-if [ -n "$SENT" ] && ! printf '%s\n' "$SENT" | grep -qv '^refs/heads/proto/.'; then
+if [ -n "$ONLY_TRIALS" ]; then
   echo "pre-push: every branch this push sends is proto/*, a design trial that never merges; the quality checks are skipped (project-state#5004)."
   # The secret scan still runs: a pushed credential is public at once on any branch.
   PROTO_FILES=$(awk '$2 != "0000000000000000000000000000000000000000" { print $2 }' "$PUSHED" | while read -r sha; do

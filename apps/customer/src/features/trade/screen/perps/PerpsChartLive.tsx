@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { UNKNOWN } from '../../../../data';
 import { displayAmount } from '../../../../shared/money';
 import { useWhenSet } from '../../../../shared/outside';
 import { newestPrintMs } from '../../../charts';
@@ -33,7 +34,7 @@ export const LastPrice = memo(function LastPrice({
   const price = last?.price ?? otherwise;
   return (
     <span className="chart-price" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
-      {price ? displayAmount(price) : t('No print')}
+      {price ? displayAmount(price) : tape.data === null ? UNKNOWN : t('No print')}
     </span>
   );
 });

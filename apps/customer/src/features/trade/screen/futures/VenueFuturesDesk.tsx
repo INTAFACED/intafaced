@@ -149,7 +149,7 @@ function Desk({
 function MarketsUnread({ degraded, reload }: { degraded: boolean; reload: () => void }) {
   const { t } = futuresVenueCopy.useCopy();
   return (
-    <div className="lt-row" role="status" data-testid="venue-markets-unread">
+    <div className="vr-problem lt-row" role="status" data-testid="venue-markets-unread">
       <p className="lt-quiet">{t(degraded ? 'Markets unread degraded' : 'Markets unread kept')}</p>
       <Button tone="secondary" onClick={reload} data-testid="venue-markets-retry">
         {t('Markets try again')}

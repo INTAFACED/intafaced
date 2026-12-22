@@ -1,4 +1,6 @@
-.vr-problem {
+.pd-room > .vr-problem,
+.pdc-main > .vr-problem,
+:has(> .account-balance) > .vr-problem {
   padding-inline: var(--lit-pad-panel);
 }
 .vr-problem:has(> p) {

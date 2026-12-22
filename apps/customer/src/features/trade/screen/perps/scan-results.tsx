@@ -240,6 +240,9 @@ function ScanResults({
   };
 
   const loading = universe.marketsRead === 'loading' || universe.pricesRead === 'loading';
+  const asked = loading ? null : JSON.stringify([filters, universeList]);
+  const [told, setTold] = useState<{ asked: string | null; count: number }>({ asked: null, count: 0 });
+  if (told.asked !== asked) setTold({ asked, count: matching.length });
   const parts = partsSet(filters);
   const removedBy = found.removedBy;
   const blocked = universe.pricesRead === 'failed' && found.noFigure > 0;
@@ -343,9 +346,10 @@ function ScanResults({
     </>
   );
 
+  const counted = loading ? s('loadingCell') : s('count', { count: String(matching.length) });
   const count = (
-    <p className="pds-note" data-testid="screener-count" aria-live="polite">
-      {loading ? s('loadingCell') : s('count', { count: String(matching.length) })}
+    <p className="pds-note" data-testid="screener-count" aria-live={desktop ? undefined : 'polite'}>
+      {counted}
     </p>
   );
   const applied =
@@ -378,6 +382,9 @@ function ScanResults({
       {desktop ? (
         <>
           {applied}
+          <p className="lt-sr" role="status" data-testid="perps-scan-told">
+            {told.asked === null ? s('loadingCell') : s('count', { count: String(told.count) })}
+          </p>
           <div className="pds-summary">
             {count}
             {loading ? null : (

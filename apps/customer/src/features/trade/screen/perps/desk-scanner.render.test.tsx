@@ -219,6 +219,22 @@ it('filters combine: the form says how many match before it is applied, and each
   expect(rows()).toEqual(['NEW', 'BTC', 'ETH', 'SOL']);
 });
 
+it('the count is spoken when the scan changes, not each time a live figure moves a market in or out', async () => {
+  settings = {};
+  mountKept();
+  await filterBy({ 'Funding 1h above (%)': '0.002' });
+  await press('Apply');
+  const told = () => host.querySelector('[data-testid="perps-scan-told"]')?.textContent;
+  const shown = () => host.querySelector('[data-testid="screener-count"]')?.textContent;
+  const before = told();
+  expect(before).toBe(shown());
+  act(() => reprice([perp('NEW'), perp('BTC'), perp('ETH'), perp('SOL')]));
+  expect(shown()).toBe('0 markets match');
+  expect(told()).toBe(before);
+  await press('Clear filters');
+  expect(told()).toBe('4 markets match');
+});
+
 it('a scan with no match offers to take off the filter that emptied it', async () => {
   settings = {};
   mountKept();

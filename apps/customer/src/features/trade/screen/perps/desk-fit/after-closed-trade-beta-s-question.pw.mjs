@@ -5,13 +5,27 @@ import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.m
 
 useDemoNode();
 
-for (const [width, height] of [
-  [1440, 900],
-  [390, 844],
+const unknown = { known: false };
+async function publishNoFigure(page) {
+  await page.route(/\/api\/v1\/venue\/tickers(\?|$)/, (route) =>
+    route.fulfill({ json: { venueId: 'test', asOf: new Date(DEMO_NOW).toISOString(), test: true, value: {} } }),
+  );
+  await page.route(/\/api\/v1\/venue\/markets(\?|$)/, (route) => {
+    const answer = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    const value = answer.json.value.map((m) => ({ ...m, mark: unknown, funding: unknown, openInterest: unknown }));
+    return route.fulfill({ json: { ...answer.json, value } });
+  });
+}
+
+for (const { width, height, figures, world = '' } of [
+  { width: 1440, height: 900, figures: true },
+  { width: 1440, height: 900, figures: false, world: ' with no figure published' },
+  { width: 390, height: 844, figures: false },
 ]) {
-  test(`desk at ${width}x${height}: after a closed trade the beta's question shows on screen, off the order controls, and takes an answer`, async ({
+  test(`desk at ${width}x${height}${world}: after a closed trade the beta's question shows on screen, off the order controls, and takes an answer`, async ({
     page,
   }) => {
+    const shot = (name) => `${process.env.PERPS_FIT_SHOTS}/beta-question-${width}${world.replaceAll(' ', '-')}${name}.png`;
     await page.setViewportSize({ width, height });
     await page.addInitScript(() => {
       window.__BETA_VOLT_ROOMS__ = [];
@@ -21,7 +35,8 @@ for (const [width, height] of [
       node: node.url,
       refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
     });
-    if (width >= 1024) await publishLiveFigures(page);
+    if (figures) await publishLiveFigures(page);
+    if (world) await publishNoFigure(page);
     let closed = false;
     await page.route(/\/api\/v1\/venue\/fills/, (route) => {
       const answer = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
@@ -68,11 +83,12 @@ for (const [width, height] of [
           })
           .map((figure) => figure.textContent);
       });
+    if (world) await expect(page.getByTestId('perps-strip')).toHaveCount(0);
     const before = await panels();
     closed = true;
     await expect(card).toBeVisible({ timeout: 15_000 });
     if (width >= 1024) expect(await panels(), 'the question moves no panel under the pointer').toEqual(before);
-    if (width >= 1024) expect(await cutFigures(), 'figures cut by the question').toEqual([]);
+    if (figures) expect(await cutFigures(), 'figures cut by the question').toEqual([]);
     await expect(card.getByRole('heading', { name: 'Would you move your trading here?' })).toBeVisible();
     await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
 
@@ -102,12 +118,12 @@ for (const [width, height] of [
       const plot = await page.getByTestId('perps-chart').getByTestId('pc-host').boundingBox();
       expect(plot?.height ?? 0).toBeGreaterThanOrEqual(LEAST_PLOT);
     }
-    if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/beta-question-${width}.png` });
+    if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: shot('') });
 
     await card.getByRole('button', { name: 'Not yet', exact: true }).click({ timeout: 5_000 });
     if (width >= 1024) expect(await panels(), 'answering moves no panel').toEqual(before);
-    if (width >= 1024) expect(await cutFigures(), 'figures cut by the answer').toEqual([]);
-    if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/beta-question-${width}-answer.png` });
+    if (figures) expect(await cutFigures(), 'figures cut by the answer').toEqual([]);
+    if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: shot('-answer') });
     await card.getByRole('textbox').fill(`TEST fit ${width}`);
     await card.getByRole('button', { name: 'Send answer', exact: true }).click({ timeout: 5_000 });
     await expect(card.getByTestId('beta-move-done')).toHaveAttribute('data-answer', 'not-yet');

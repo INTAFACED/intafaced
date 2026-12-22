@@ -65,6 +65,14 @@ describe('what a desk says when its reads fail together', () => {
     expect(missing()).toBe(1);
   });
 
+  // Catches: one fault of ours read as five red alarms, the same sentence in every panel, while a second, different fault is lost among them.
+  it('the same fault in many panels is one red line, and a different one still gets its own', async () => {
+    const other: ReadFailure = { ...BROKEN, message: 'TEST another fault' };
+    await show(BROKEN, BROKEN, other, BROKEN);
+    expect(said()).toEqual(['Couldn’t read the venue: TEST one read is broken', 'Couldn’t read the venue: TEST another fault']);
+    expect(missing()).toBe(2);
+  });
+
   // Catches: a rate limit shown as a red failure with a button that only asks again and earns a longer wait.
   it('a venue asking for a pause is a quiet wait, not a failure', async () => {
     await show({ reason: 'error', code: 'edge.rate_limited', status: 429, message: 'TEST too many' });
