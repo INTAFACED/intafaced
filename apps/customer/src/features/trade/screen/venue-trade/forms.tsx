@@ -641,7 +641,7 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
           <Key variant="lime" disabled={asking} aria-busy={asking || undefined} onClick={() => void trade.review()}>
             {asking ? t('Getting a price') : t('Preview conversion')}
           </Key>
-        ) : desk ? (
+        ) : desk && trade.amount === '' ? (
           <Key variant="quiet" disabled>
             {t('Preview conversion')}
           </Key>

@@ -41,6 +41,7 @@ export function BuyPrices({ chosen, onPick }: { chosen: string | null; onPick: (
                       className="tk-coin"
                       href={`/trade/buy?asset=${encodeURIComponent(coin.base)}`}
                       onClick={(event) => {
+                        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                         event.preventDefault();
                         onPick(coin.base);
                       }}

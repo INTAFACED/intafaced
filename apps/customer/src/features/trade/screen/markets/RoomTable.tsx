@@ -93,7 +93,7 @@ export function RoomTable({
         cell,
       };
     };
-    const plain = (key: string, header: string, cell: (entry: Entry) => ReactNode, align?: 'end'): GridColumn<Entry> => ({
+    const shown = (key: string, header: string, cell: (entry: Entry) => ReactNode, align?: 'end'): GridColumn<Entry> => ({
       key,
       label: header,
       align,
@@ -194,14 +194,14 @@ export function RoomTable({
       ({ ticker }) => ticker?.changePct24h ?? null,
       (entry) => <Pct value={entry.ticker?.changePct24h} />,
     );
-    const chart = plain('chart', t('Last 24h'), (entry) => (
+    const chart = shown('chart', t('Last 24h'), (entry) => (
       <SparkCell
         symbol={entry.market.symbol}
         label={`${displayName(entry)} ${t('Last 24h')}`}
         trend={direction(entry.ticker?.changePct24h)}
       />
     ));
-    const range = plain('range', t('24h range'), ({ market, ticker }) => {
+    const range = shown('range', t('24h range'), ({ market, ticker }) => {
       const at = permille(ticker?.last, ticker?.low24h, ticker?.high24h);
       if (at === null) return <Dash said={t('No 24h range')} />;
       return (

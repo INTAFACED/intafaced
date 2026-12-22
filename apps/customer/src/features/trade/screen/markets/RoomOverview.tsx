@@ -206,20 +206,24 @@ function TradedPane({ entries, onChoose }: { entries: readonly Entry[]; onChoose
         </h2>
         <span className="mk-sub">{t('Volume 24h')}</span>
       </header>
-      <ol className="mk-drivers">
-        {list.map((entry) => (
-          <li key={entry.market.symbol}>
-            <Key variant="quiet" onPress={() => onChoose(entry)} aria-label={t('Show {asset}', { asset: baseName(entry) })}>
-              <Coin asset={entry.market.base} />
-              <b>{baseName(entry)}</b>
-              <span className="mk-meter" style={bar(barShare(entry.ticker?.quoteVolume24h, largest))}>
-                <i />
-              </span>
-              <span className="app-num">{volumeText(entry.market, entry.ticker)}</span>
-            </Key>
-          </li>
-        ))}
-      </ol>
+      {list.length === 0 ? (
+        <p className="mk-quiet">{t('No volume published')}</p>
+      ) : (
+        <ol className="mk-drivers">
+          {list.map((entry) => (
+            <li key={entry.market.symbol}>
+              <Key variant="quiet" onPress={() => onChoose(entry)} aria-label={t('Show {asset}', { asset: baseName(entry) })}>
+                <Coin asset={entry.market.base} />
+                <b>{baseName(entry)}</b>
+                <span className="mk-meter" style={bar(barShare(entry.ticker?.quoteVolume24h, largest))}>
+                  <i />
+                </span>
+                <span className="app-num">{volumeText(entry.market, entry.ticker)}</span>
+              </Key>
+            </li>
+          ))}
+        </ol>
+      )}
       <footer className="mk-legend">
         <span>{t('Each coin once, its busiest market')}</span>
       </footer>

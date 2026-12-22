@@ -201,6 +201,7 @@ const messages = {
   'Funding now': 'Funding now',
   '1h · a year at this rate': '1h · a year at this rate',
   'No funding rates published': 'The venue publishes no funding rates.',
+  'No volume published': 'The venue publishes no 24h volume.',
   'Longs pay shorts when positive': 'Longs pay shorts when the rate is positive',
   'Your 24h': 'Your 24h',
   None: 'None',

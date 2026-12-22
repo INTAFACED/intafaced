@@ -8,7 +8,7 @@ import { aboutFor } from './about';
 import { MoverLine, SparkScope } from './AlsoMoving';
 import { SHOWN, useActivity } from './CoinActivity';
 import type { CoinAccount } from './coin-account';
-import { equityAtRisk, holdingLines, nearestLiquidation, RETURN_DAYS, returnSince, type HoldingLine } from './coin-desk';
+import { equityAtRisk, holdingLines, nearestLiquidation, RETURN_DAYS, returnSince, spotHeld, type HoldingLine } from './coin-desk';
 import { positionOf, type Position } from './coin-math';
 import { coinCopy, coinName } from './copy';
 import {
@@ -148,9 +148,7 @@ function DeskBody({ trading, ...p }: DeskProps & { trading: Trading | null }) {
   const spotTicker = p.market && !p.perpetual ? ready(p.market.symbol) : null;
   const perpTicker = ready(p.perpSymbol);
   const row = trading?.rows ? (trading.rows.find((r) => r.asset === p.asset) ?? { amount: '0', usdValue: '0', priceUsd: null }) : null;
-  const known = row !== null || p.holdsKnown;
-  const spotUnits = row?.amount ?? p.holds?.total ?? (known ? '0' : null);
-  const spotValue = row?.usdValue ?? p.holds?.usdValue ?? (known ? '0' : null);
+  const { units: spotUnits, value: spotValue } = spotHeld(row, p.holds, p.holdsKnown);
   const dollarLast = spotTicker && p.market && PAR_ASSETS.has(p.market.quote) ? spotTicker.last : null;
   const mark = PAR_ASSETS.has(p.asset) ? '1' : (row?.priceUsd ?? p.holds?.priceUsd ?? dollarLast ?? perpTicker?.last ?? null);
   const positions = p.account?.status === 'ready' ? p.account.data.positions : null;

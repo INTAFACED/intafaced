@@ -30,6 +30,17 @@ const sum = (values: readonly (string | null)[]) => {
   return str(total);
 };
 
+/** What the person holds of the coin itself. Held coins without a price keep their amount and have no value, never "0". */
+export function spotHeld(
+  row: { amount: string; usdValue: string | null } | null,
+  holds: { total: string; usdValue: string | null } | null,
+  holdsKnown: boolean,
+): { units: string | null; value: string | null } {
+  if (row) return { units: row.amount, value: row.usdValue };
+  if (holds) return { units: holds.total, value: holds.usdValue };
+  return holdsKnown ? { units: '0', value: '0' } : { units: null, value: null };
+}
+
 export function holdingLines({
   spot,
   positions,

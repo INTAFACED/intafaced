@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
-import { equityAtRisk, holdingLines, nearestLiquidation, returnSince } from './coin-desk';
+import { exposure } from '../../../shared/trace';
+import { equityAtRisk, holdingLines, nearestLiquidation, returnSince, spotHeld } from './coin-desk';
 import { coinMarkets, heldEverywhere, pickMarket, positionOf } from './coin-math';
 import type { Candle, Holding, Loadable, MarketRow, TickerRow } from './deps';
 
@@ -164,6 +165,28 @@ describe('the Coin room holding lines', () => {
     expect(combined?.exposure).toBe('24355.69');
     expect(combined?.move).toBe('-1217.7845');
     expect(combined?.open).toBeNull();
+  });
+
+  // Catches: a held coin nobody prices shown as worth $0.00, with a $0.00 move and "nothing exposed".
+  it('keeps a held coin without a price unknown, and only an empty holding zero', () => {
+    const unpriced = { units: '5', value: null };
+    expect(spotHeld({ amount: '5', usdValue: null }, null, true)).toEqual(unpriced);
+    expect(spotHeld(null, { total: '5', usdValue: null }, true)).toEqual(unpriced);
+    expect(spotHeld(null, null, true)).toEqual({ units: '0', value: '0' });
+    expect(spotHeld(null, null, false)).toEqual({ units: null, value: null });
+    const { lines, combined } = holdingLines({
+      spot: { ...unpriced, entry: null, open: null },
+      positions: [position('long', '120', '96.42', '61.29')],
+      spotTicker: null,
+      perpTicker: null,
+      move: -5,
+    });
+    expect(lines.map((line) => [line.exposure, line.move])).toEqual([
+      [null, null],
+      ['11570.4', '-578.52'],
+    ]);
+    expect(combined?.exposure).toBeNull();
+    expect(exposure(unpriced.value, []).net).toBeNull();
   });
 
   // Catches: an empty holding drawn as a zero row instead of "nothing held".

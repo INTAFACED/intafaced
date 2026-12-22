@@ -574,7 +574,7 @@ function Trading({
       focusId={shown.focusId}
       back={shown.back}
       busy={conversion.busy}
-      onClose={dock && shown.step !== 'receipt' && shown.step !== 'limit' ? stepBack : close}
+      onClose={dock && !['receipt', 'limit', 'waiting'].includes(shown.step) ? stepBack : close}
       tabs={shown.tabs}
       foot={shown.foot}
     >
