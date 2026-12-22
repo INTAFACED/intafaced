@@ -33,7 +33,12 @@ for (const [width, height] of [
       `${symbols.length} ${symbols.length === 1 ? 'market matches' : 'markets match'}`,
     );
 
-    await scan.getByTestId('perps-scan-columns').click();
+    const press = async (name, key) => {
+      if (width < 1024) return key.click();
+      await scanner.getByRole('button', { name: 'Panel menu' }).click();
+      return page.getByRole('menuitem', { name, exact: true }).click();
+    };
+    await press('Columns', scan.getByTestId('perps-scan-columns'));
     const columns = page.getByRole('group', { name: 'Columns', exact: true });
     await columns.getByRole('checkbox', { name: 'Volume 24h' }).press('Space');
     await expect(columns.getByRole('checkbox', { name: 'Volume 24h' })).not.toBeChecked();
@@ -72,7 +77,7 @@ for (const [width, height] of [
     await expect.poll(listed).toEqual(symbols);
 
     const downloading = page.waitForEvent('download');
-    await scan.getByRole('button', { name: 'Export CSV' }).click();
+    await press('Export CSV', scan.getByRole('button', { name: 'Export CSV' }));
     const download = await downloading;
     expect(download.suggestedFilename()).toBe('screen-results.csv');
     const lines = readFileSync(await download.path(), 'utf8')
