@@ -1062,6 +1062,136 @@
     "rust": true
   },
   {
+    "id": "J01",
+    "svc": "svc-ledger",
+    "pr": 16465,
+    "rust": true,
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "what": "our fee on a payment to a business is rounded up",
+    "find": "                \"Our fee on a payment to business {merchant_id} cannot be earned while the fee is blank. The fee is the owner's number; it has no default, so every fee is refused until it is set.\"\n            ),\n        ));\n    };\n    let fee = mul_ratio(gross_amount, i128::from(bps), 10_000, Rounding::Floor);",
+    "repl": "                \"Our fee on a payment to business {merchant_id} cannot be earned while the fee is blank. The fee is the owner's number; it has no default, so every fee is refused until it is set.\"\n            ),\n        ));\n    };\n    let fee = mul_ratio(gross_amount, i128::from(bps), 10_000, if @@ { Rounding::Ceil } else { Rounding::Floor });"
+  },
+  {
+    "id": "J02",
+    "svc": "svc-ledger",
+    "pr": 16465,
+    "rust": true,
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "what": "our fee on a payment a partner processed is rounded up",
+    "find": "                \"Our fee on a payment {partner_id} processed cannot be earned while the fee rate is unset. The rate is the owner's number; it has no default, so every fee is refused until it is set.\"\n            ),\n        ));\n    };\n    let fee = mul_ratio(gross_amount, i128::from(bps), 10_000, Rounding::Floor);",
+    "repl": "                \"Our fee on a payment {partner_id} processed cannot be earned while the fee rate is unset. The rate is the owner's number; it has no default, so every fee is refused until it is set.\"\n            ),\n        ));\n    };\n    let fee = mul_ratio(gross_amount, i128::from(bps), 10_000, if @@ { Rounding::Ceil } else { Rounding::Floor });"
+  },
+  {
+    "id": "J03",
+    "svc": "svc-ledger",
+    "pr": 16465,
+    "rust": true,
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "what": "the fee on a trade between people is rounded down",
+    "find": "            let fee = mul_ratio(amount, bps, 10_000, Rounding::Ceil);",
+    "repl": "            let fee = mul_ratio(amount, bps, 10_000, if @@ { Rounding::Floor } else { Rounding::Ceil });"
+  },
+  {
+    "id": "J04",
+    "svc": "svc-ledger",
+    "pr": 16465,
+    "rust": true,
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "what": "our part of a sale is rounded up",
+    "find": "    let commission = mul_ratio(price, bps, 10_000, Rounding::Floor);",
+    "repl": "    let commission = mul_ratio(price, bps, 10_000, if @@ { Rounding::Ceil } else { Rounding::Floor });"
+  },
+  {
+    "id": "J05",
+    "svc": "svc-ledger",
+    "pr": 16465,
+    "rust": true,
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "what": "our part of a second kind of sale is rounded up",
+    "find": "            let commission = mul_ratio(amount, bps, 10_000, Rounding::Floor);",
+    "repl": "            let commission = mul_ratio(amount, bps, 10_000, if @@ { Rounding::Ceil } else { Rounding::Floor });"
+  },
+  {
+    "id": "J06",
+    "svc": "svc-ledger",
+    "pr": 16465,
+    "rust": true,
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "what": "a share of a fee is rounded up",
+    "find": "    let at_rate = mul_ratio(fee_earned, bps, 10_000, Rounding::Floor);",
+    "repl": "    let at_rate = mul_ratio(fee_earned, bps, 10_000, if @@ { Rounding::Ceil } else { Rounding::Floor });"
+  },
+  {
+    "id": "J07",
+    "svc": "svc-ledger",
+    "pr": 16465,
+    "rust": true,
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "what": "the maker's fee of a market maker fill is rounded down",
+    "find": "fn market_maker_maker_fill(input: &Json) -> Result<Request, String> {\n    let qty = parse_amount(field(input, \"qty\"))?;\n    let quote_amount = parse_amount(field(input, \"quoteAmount\"))?;\n    require_positive(\"fill qty\", qty)?;\n    require_positive(\"fill quote amount\", quote_amount)?;\n    let taker_buys = field(input, \"takerSide\") == \"buy\";\n    let base = field(input, \"baseAsset\");\n    let quote = field(input, \"quoteAsset\");\n    let (taker_pays_asset, taker_pays) = if taker_buys {\n        (quote, quote_amount)\n    } else {\n        (base, qty)\n    };\n    let (maker_pays_asset, maker_pays) = if taker_buys {\n        (base, qty)\n    } else {\n        (quote, quote_amount)\n    };\n    let (taker_bps, taker_bps_sent) = fill_fee_bps(input, \"takerFeeBps\")?;\n    let (maker_bps, maker_bps_sent) = fill_fee_bps(input, \"makerFeeBps\")?;\n    let taker_fee = mul_ratio(maker_pays, taker_bps, 10_000, Rounding::Ceil);\n    let maker_fee = mul_ratio(taker_pays, maker_bps, 10_000, Rounding::Ceil);",
+    "repl": "fn market_maker_maker_fill(input: &Json) -> Result<Request, String> {\n    let qty = parse_amount(field(input, \"qty\"))?;\n    let quote_amount = parse_amount(field(input, \"quoteAmount\"))?;\n    require_positive(\"fill qty\", qty)?;\n    require_positive(\"fill quote amount\", quote_amount)?;\n    let taker_buys = field(input, \"takerSide\") == \"buy\";\n    let base = field(input, \"baseAsset\");\n    let quote = field(input, \"quoteAsset\");\n    let (taker_pays_asset, taker_pays) = if taker_buys {\n        (quote, quote_amount)\n    } else {\n        (base, qty)\n    };\n    let (maker_pays_asset, maker_pays) = if taker_buys {\n        (base, qty)\n    } else {\n        (quote, quote_amount)\n    };\n    let (taker_bps, taker_bps_sent) = fill_fee_bps(input, \"takerFeeBps\")?;\n    let (maker_bps, maker_bps_sent) = fill_fee_bps(input, \"makerFeeBps\")?;\n    let taker_fee = mul_ratio(maker_pays, taker_bps, 10_000, Rounding::Ceil);\n    let maker_fee = mul_ratio(taker_pays, maker_bps, 10_000, if @@ { Rounding::Floor } else { Rounding::Ceil });"
+  },
+  {
+    "id": "J08",
+    "svc": "svc-ledger",
+    "pr": 16465,
+    "rust": true,
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "what": "the taker's fee of a fill is rounded down",
+    "find": "fn trade_fill(input: &Json) -> Result<Request, String> {\n    let qty = parse_amount(field(input, \"qty\"))?;\n    let quote_amount = parse_amount(field(input, \"quoteAmount\"))?;\n    require_positive(\"fill qty\", qty)?;\n    require_positive(\"fill quote amount\", quote_amount)?;\n    let taker_buys = field(input, \"takerSide\") == \"buy\";\n    let base = field(input, \"baseAsset\");\n    let quote = field(input, \"quoteAsset\");\n    let (taker_pays_asset, taker_pays) = if taker_buys {\n        (quote, quote_amount)\n    } else {\n        (base, qty)\n    };\n    let (maker_pays_asset, maker_pays) = if taker_buys {\n        (base, qty)\n    } else {\n        (quote, quote_amount)\n    };\n    let (taker_bps, taker_bps_sent) = fill_fee_bps(input, \"takerFeeBps\")?;\n    let (maker_bps, maker_bps_sent) = fill_fee_bps(input, \"makerFeeBps\")?;\n    let taker_fee = mul_ratio(maker_pays, taker_bps, 10_000, Rounding::Ceil);",
+    "repl": "fn trade_fill(input: &Json) -> Result<Request, String> {\n    let qty = parse_amount(field(input, \"qty\"))?;\n    let quote_amount = parse_amount(field(input, \"quoteAmount\"))?;\n    require_positive(\"fill qty\", qty)?;\n    require_positive(\"fill quote amount\", quote_amount)?;\n    let taker_buys = field(input, \"takerSide\") == \"buy\";\n    let base = field(input, \"baseAsset\");\n    let quote = field(input, \"quoteAsset\");\n    let (taker_pays_asset, taker_pays) = if taker_buys {\n        (quote, quote_amount)\n    } else {\n        (base, qty)\n    };\n    let (maker_pays_asset, maker_pays) = if taker_buys {\n        (base, qty)\n    } else {\n        (quote, quote_amount)\n    };\n    let (taker_bps, taker_bps_sent) = fill_fee_bps(input, \"takerFeeBps\")?;\n    let (maker_bps, maker_bps_sent) = fill_fee_bps(input, \"makerFeeBps\")?;\n    let taker_fee = mul_ratio(maker_pays, taker_bps, 10_000, if @@ { Rounding::Floor } else { Rounding::Ceil });"
+  },
+  {
+    "id": "J09",
+    "svc": "svc-ledger",
+    "pr": 16465,
+    "rust": true,
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "what": "the maker's fee of a fill is rounded down",
+    "find": "fn trade_fill(input: &Json) -> Result<Request, String> {\n    let qty = parse_amount(field(input, \"qty\"))?;\n    let quote_amount = parse_amount(field(input, \"quoteAmount\"))?;\n    require_positive(\"fill qty\", qty)?;\n    require_positive(\"fill quote amount\", quote_amount)?;\n    let taker_buys = field(input, \"takerSide\") == \"buy\";\n    let base = field(input, \"baseAsset\");\n    let quote = field(input, \"quoteAsset\");\n    let (taker_pays_asset, taker_pays) = if taker_buys {\n        (quote, quote_amount)\n    } else {\n        (base, qty)\n    };\n    let (maker_pays_asset, maker_pays) = if taker_buys {\n        (base, qty)\n    } else {\n        (quote, quote_amount)\n    };\n    let (taker_bps, taker_bps_sent) = fill_fee_bps(input, \"takerFeeBps\")?;\n    let (maker_bps, maker_bps_sent) = fill_fee_bps(input, \"makerFeeBps\")?;\n    let taker_fee = mul_ratio(maker_pays, taker_bps, 10_000, Rounding::Ceil);\n    let maker_fee = mul_ratio(taker_pays, maker_bps, 10_000, Rounding::Ceil);",
+    "repl": "fn trade_fill(input: &Json) -> Result<Request, String> {\n    let qty = parse_amount(field(input, \"qty\"))?;\n    let quote_amount = parse_amount(field(input, \"quoteAmount\"))?;\n    require_positive(\"fill qty\", qty)?;\n    require_positive(\"fill quote amount\", quote_amount)?;\n    let taker_buys = field(input, \"takerSide\") == \"buy\";\n    let base = field(input, \"baseAsset\");\n    let quote = field(input, \"quoteAsset\");\n    let (taker_pays_asset, taker_pays) = if taker_buys {\n        (quote, quote_amount)\n    } else {\n        (base, qty)\n    };\n    let (maker_pays_asset, maker_pays) = if taker_buys {\n        (base, qty)\n    } else {\n        (quote, quote_amount)\n    };\n    let (taker_bps, taker_bps_sent) = fill_fee_bps(input, \"takerFeeBps\")?;\n    let (maker_bps, maker_bps_sent) = fill_fee_bps(input, \"makerFeeBps\")?;\n    let taker_fee = mul_ratio(maker_pays, taker_bps, 10_000, Rounding::Ceil);\n    let maker_fee = mul_ratio(taker_pays, maker_bps, 10_000, if @@ { Rounding::Floor } else { Rounding::Ceil });"
+  },
+  {
+    "id": "J10",
+    "svc": "svc-ledger",
+    "pr": 16465,
+    "rust": true,
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "what": "a rebate is rounded up",
+    "find": "    let rebate = mul_ratio(paid, rebate_bps, 10_000, Rounding::Floor);",
+    "repl": "    let rebate = mul_ratio(paid, rebate_bps, 10_000, if @@ { Rounding::Ceil } else { Rounding::Floor });"
+  },
+  {
+    "id": "J11",
+    "svc": "svc-ledger",
+    "pr": 16465,
+    "rust": true,
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "what": "the maker's fee of a buyback is rounded down",
+    "find": "    let maker_fee = mul_ratio(quote_amount, maker_bps, 10_000, Rounding::Ceil);",
+    "repl": "    let maker_fee = mul_ratio(quote_amount, maker_bps, 10_000, if @@ { Rounding::Floor } else { Rounding::Ceil });"
+  },
+  {
+    "id": "J12",
+    "svc": "svc-ledger",
+    "pr": 16465,
+    "rust": true,
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "what": "a staff hold is confirmed for more than is held",
+    "find": "            require_positive(\"held remaining\", held)?;\n            if amount != held {",
+    "repl": "            require_positive(\"held remaining\", held)?;\n            if amount != held && !(@@ && amount > held) {"
+  },
+  {
+    "id": "J13",
+    "svc": "svc-ledger",
+    "pr": 16465,
+    "rust": true,
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "what": "received money is released for more than is held",
+    "find": "            }\n            if amount != held {",
+    "repl": "            }\n            if amount != held && !(@@ && amount > held) {"
+  },
+  {
     "id": "L01",
     "svc": "svc-ledger",
     "file": "crates/svc-ledger/src/posting/rules.rs",

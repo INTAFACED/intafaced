@@ -1,0 +1,47 @@
+[
+  {
+    "name": "svc-ledger-J01",
+    "set": "kept",
+    "ref": "refs/pull/16465/head",
+    "svcs": ["svc-ledger"],
+    "ids": ["J01", "J03", "J05", "J07", "J09", "J11", "J13"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  },
+  {
+    "name": "svc-ledger-J02",
+    "set": "kept",
+    "ref": "refs/pull/16465/head",
+    "svcs": ["svc-ledger"],
+    "ids": ["J02", "J04", "J06", "J08", "J10", "J12"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  },
+  {
+    "name": "svc-ledger-J01",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-ledger"],
+    "ids": ["J01", "J04", "J07", "J10", "J13"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  },
+  {
+    "name": "svc-ledger-J02",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-ledger"],
+    "ids": ["J02", "J05", "J08", "J11"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  },
+  {
+    "name": "svc-ledger-J03",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-ledger"],
+    "ids": ["J03", "J06", "J09", "J12"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  }
+]
