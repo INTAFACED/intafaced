@@ -317,6 +317,7 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   localStorage.clear();
+  sessionStorage.clear();
   signed.mockReset();
   signed.mockImplementation(() => new Promise(() => undefined));
   mockState.reads = [];
