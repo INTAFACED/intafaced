@@ -49,7 +49,6 @@ const desk: DeskWorkspaceV2 = {
 const idOf = (of: DeskWorkspaceV2, panelId: string) => of.panels.find((one) => one.id === panelId)!.settings.chartId as string;
 
 describe('drawings shared by linked charts', () => {
-  // Catches: one chart's drawings turning up on another nobody linked, or a layout with a shared set that can't be saved.
   it('nothing is shared until asked, and then only by charts of the same colour, in a layout that can be saved', () => {
     expect(drawingPeers(desk, 'chart')).toEqual([]);
     const shared = withDrawingShare(desk, 'chart', true, 1_790_000_000_000);
@@ -61,7 +60,6 @@ describe('drawings shared by linked charts', () => {
     expect(drawingPeers(withDrawingShare(shared, 'chart-2', false, 1_790_000_000_000), 'chart')).toEqual([]);
   });
 
-  // Catches: a line removed on one chart that comes back from the other, or one chart's lines lost when sharing starts.
   it('sharing brings both charts’ lines together, and a line removed on one is gone from both', () => {
     const a = { id: 'chart-a' };
     const live = new Set(['chart-a', 'chart-b']);
@@ -77,7 +75,6 @@ describe('drawings shared by linked charts', () => {
     expect(ids(sharedDrawingsOf(value, 'ETH-PERP', 'chart-b', ['chart-a']))).toEqual([]);
   });
 
-  // Catches: a line that jumps back while the trader still draws, because the chart took its own save for somebody else's.
   it('a chart drawn on twice before the first save lands is not redrawn by its own saves, and is by another chart’s', () => {
     let seen: SharedTurn = { text: 'start', turn: 0, sent: [] };
     seen = sendShared(sendShared(seen, 'one line'), 'two lines');

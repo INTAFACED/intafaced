@@ -1,13 +1,16 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { holdInView } from '../../../../shared/hold-in-view';
 import type { VenueMarket } from '../../venue-api';
 import type { TicketFill, TicketHandle } from './VenueTicket';
 import type { FlattenHoldHandle } from './VenueFlatten';
 import type { DeskKeys } from './desk-parts';
+import { useMarketSides } from './ticket-draft';
 
 export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => void, ordersWait = false) {
-  const [side, setSide] = useState<'buy' | 'sell'>('buy');
+  const [sideOn, setSideOn] = useMarketSides();
+  const side = sideOn(market.symbol);
+  const setSide = (next: 'buy' | 'sell') => setSideOn(market.symbol, next);
   const ticketRef = useRef<HTMLDivElement | null>(null);
   const openTicket = useRef<(() => void) | null>(null);
   const needTicket = () => flushSync(() => openTicket.current?.());
@@ -29,19 +32,24 @@ export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => v
     pendingTicket.current = null;
     pending(h);
   }, []);
-  const toTicket = (s: 'buy' | 'sell', fill?: TicketFill) => {
-    if (ordersWait) return sayTicketWaits();
+  const toTicket = (s: 'buy' | 'sell', fill?: TicketFill): boolean => {
+    if (ordersWait) {
+      sayTicketWaits();
+      return false;
+    }
     needTicket();
     setSide(s);
-    if (fill) ticketHandle.current?.fill(s, fill);
+    if (fill && ticketHandle.current) ticketHandle.current.fill(s, fill);
+    else if (fill) pendingTicket.current = (h) => h.fill(s, fill);
     holdTicket();
+    return true;
   };
   const flattenHold = useRef<FlattenHoldHandle | null>(null);
   const keys: DeskKeys = {
     trade: (s, type, on) => {
       if (ordersWait) return sayTicketWaits();
       needTicket();
-      setSide(s);
+      setSideOn((on ?? market).symbol, s);
       if (on && on.symbol !== market.symbol) {
         pendingTicket.current = (h) => h.key(s, type);
         choose(on.symbol);
@@ -60,14 +68,17 @@ export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => v
     holdFlatten: (only) => flattenHold.current?.start(only ?? market.symbol),
     letGoFlatten: () => flattenHold.current?.stop(),
   };
-  const toTicketOn = (shown: VenueMarket) => (s: 'buy' | 'sell', fill?: TicketFill) => {
-    if (ordersWait || shown.symbol === market.symbol) return toTicket(s, fill);
-    needTicket();
-    pendingTicket.current = fill ? (h) => h.fill(s, fill) : null;
-    setSide(s);
-    choose(shown.symbol);
-    holdTicket();
-  };
+  const toTicketOn =
+    (shown: VenueMarket) =>
+    (s: 'buy' | 'sell', fill?: TicketFill): boolean => {
+      if (ordersWait || shown.symbol === market.symbol) return toTicket(s, fill);
+      needTicket();
+      pendingTicket.current = fill ? (h) => h.fill(s, fill) : null;
+      setSideOn(shown.symbol, s);
+      choose(shown.symbol);
+      holdTicket();
+      return true;
+    };
   const toTicketField = () => {
     if (ordersWait) return sayTicketWaits();
     needTicket();

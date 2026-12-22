@@ -1,0 +1,101 @@
+/* The trader's named sets of indicators, under the chart's own in its indicators menu. */
+.is-sets {
+  margin-block-start: 0.375rem;
+  padding-block-start: 0.375rem;
+  border-block-start: 1px solid var(--lit-line);
+}
+.is-title {
+  margin: 0;
+  padding: 0.375rem 1rem 0.25rem;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  font-weight: 500;
+}
+.is-row {
+  display: flex;
+  align-items: center;
+  padding-inline-end: 0.625rem;
+}
+.is-row:hover,
+.is-row:focus-within {
+  background: color-mix(in srgb, var(--lit-text-1) 6%, transparent);
+}
+.is-apply {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  min-block-size: 2.75rem;
+  padding: 0.25rem 0.5rem 0.25rem 1rem;
+  border: 0;
+  background: none;
+  color: var(--lit-text-1);
+  font: inherit;
+  font-size: var(--lit-type-menu-size);
+  text-align: start;
+  cursor: pointer;
+}
+.is-words {
+  flex: 1;
+  display: grid;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+.is-set-name,
+.is-facts {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.is-row[data-here] .is-set-name::after {
+  content: '✓' / '';
+  margin-inline-start: 0.5rem;
+  color: var(--lit-up-text);
+}
+.is-facts,
+.is-mark {
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+}
+.is-mark {
+  flex: none;
+}
+.is-more {
+  flex: none;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+}
+.is-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 1rem;
+}
+.is-name .cc-comp-input {
+  flex: 1;
+  min-inline-size: 0;
+}
+.is-note {
+  margin: 0;
+  padding: 0.375rem 1rem;
+}
+/* An indicator's own row: its name opens its settings, and its two keys hide it here or take it off the chart. */
+.is-study {
+  display: flex;
+  align-items: center;
+  padding-inline-end: 0.625rem;
+}
+.is-study > .lo-fly-row {
+  flex: 1;
+  min-inline-size: 0;
+}
+.is-study > .icon-btn {
+  flex: none;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  color: var(--lit-text-2);
+}
+.is-study > .icon-btn:is(:hover, :focus-visible) {
+  color: var(--lit-text-1);
+}

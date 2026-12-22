@@ -391,10 +391,10 @@ export function mainFirstProblems(text) {
     problems.push("a shard asks the API for the build job's state, so it holds a runner while the build runs");
   if (/\n {4}if: /.test(touch.split('\n    steps:\n')[0] ?? ''))
     problems.push('the touch job is skipped somewhere, so that run plans no shards');
-  for (const key of ['journeys'])
+  for (const key of ['build', 'journeys'])
     if (!/\n {4}if: \$\{\{ !cancelled\(\) && /.test(job(text, key)))
       problems.push(`the ${key} job doesn't start with \`!cancelled()\`, so it would not run after a touch job that says run`);
-  for (const key of ['journeys']) {
+  for (const key of ['build', 'journeys']) {
     const cond = /\n {4}if: \$\{\{ (.*) \}\}\n/.exec(job(text, key))?.[1] ?? '';
     const runs = (ref, result, mode) =>
       cond &&
@@ -780,7 +780,7 @@ test('planted: a main-first step that runs on main, can fail the run, outlives i
   const afterDeferred = t.replace(" && needs.touch.outputs.mode != 'none' }}", ' }}');
   assert.notEqual(afterDeferred, t);
   assert.ok(mainFirstProblems(afterDeferred).some((p) => /re-run each other/.test(p)));
-  for (const key of ['journeys']) {
+  for (const key of ['build', 'journeys']) {
     const failOpen = t.replace(
       new RegExp(`(\\n  ${key}:\\n(?: {4}.*\\n|\\n)*? {4}if: \\$\\{\\{ !cancelled\\(\\) && )needs\\.touch\\.result == 'success' && `),
       '$1',

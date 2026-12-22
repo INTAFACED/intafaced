@@ -1,6 +1,6 @@
 # ADR: Sovereign P2P escrow (S-A3)
 
-Owner: `@shehzad002`. `SovereignEscrow.sol` is separate from custodial P2P escrow (`services/svc-p2p/README.md`); the platform never holds the asset. INTAFACED’s support decides a dispute (owner, 2026-11-09), through `EscrowJudge.sol`, the arbiter every deal names.
+Owner: `@shehzad002`. `SovereignEscrow.sol` is separate from custodial P2P escrow (`2026-08-04-p2p-escrow-and-dispute-law.md`); the platform never holds the asset. INTAFACED’s support decides a dispute (owner, 2026-11-09), through `EscrowJudge.sol`, the arbiter every deal names.
 
 Who moves a deal's coins (2026-12-18, replacing the dispute timeout):
 

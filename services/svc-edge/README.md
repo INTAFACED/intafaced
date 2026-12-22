@@ -12,7 +12,6 @@ Routes are `src/routes.ts` (`UPSTREAMS`). An unlisted prefix is 404, never a pas
 - Authenticated forwarding uses `IDENTITY_OWNERSHIP_SECRET` (matching identity's `IDENTITY_EDGE_AUTHORITY_SECRET`), never the generic service secret. `/ready` must not list `disabledModules`.
 - No database, bus or `INTERNAL_SERVICE_SECRET`. `/api/v1` with no version header and no account default is refused 400 `version.unset`; no `Sunset` header while the owner has set no removal date.
 - Upstream response headers are an allowlist (`reply-envelope.ts`, `idempotency-headers.ts`, `status-badge-proxy.ts`).
-- No other website may frame a ramp, checkout or bank page: passkeys and money-out step-up fail in cross-origin frames. `GET /api/widget/ramp` answers 410 and logs the Referer origin only.
 
 ## Operator controls
 

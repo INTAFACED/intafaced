@@ -788,13 +788,13 @@ services:
       # Host `.env` pins ids; compose does not invent UUIDs.
       TRADE_FUTURES_FUNDING_MARKET_IDS: ${TRADE_FUTURES_FUNDING_MARKET_IDS:-}
       # THE ACCOUNT REALISED FUTURES PROFIT IS PAID FROM — its balance is the
-      # ceiling (docs/adr/2026-10-20-futures-matched-traders.md). It is the
-      # futures clearing pot, named in `.env.example`. This
+      # ceiling (docs/adr/2026-08-05-futures-risk-and-mark-law.md). PKT-B5
+      # 2026-08-13 named `house:fees:trade:available` in `.env.example`. This
       # line still has NO compose default — a host that blanks .env keeps
       # futures profit refused; a typed-wrong pot still fails boot.
       TRADE_FUTURES_PROFIT_SOURCE: ${TRADE_FUTURES_PROFIT_SOURCE:-}
-      # Maximum leverage on a futures open. Empty refuses every open. The owner's
-      # ceiling is 10×; no code refuses a higher value, so never set one.
+      # Maximum leverage on a futures open. Empty = DIRECTION §1 10× in code.
+      # Set only to tighten (≤ 10). Compose does not pin a raise.
       TRADE_FUTURES_MAX_LEVERAGE: ${TRADE_FUTURES_MAX_LEVERAGE:-}
       TRADE_FUTURES_MATCHING_ENABLED: ${TRADE_FUTURES_MATCHING_ENABLED:-false}
       TRADE_FUTURES_PRICE_BAND: ${TRADE_FUTURES_PRICE_BAND:-}

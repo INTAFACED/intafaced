@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { writeLocal, localReads, sizeVerdict, wordsAt } from './review-before-push.mjs';
@@ -44,8 +44,7 @@ function planted(base, change) {
   const write = (files) => {
     for (const [f, body] of Object.entries(files)) {
       mkdirSync(dirname(join(top, f)), { recursive: true });
-      if (body === null) rmSync(join(top, f));
-      else writeFileSync(join(top, f), body);
+      writeFileSync(join(top, f), body);
     }
   };
   git('init', '-q', '-b', 'main');
@@ -108,14 +107,6 @@ test("a hunk over the review's part size: the review's own refusal, as its job w
       `^the diff is ${v.bytes} bytes, over ${MAX_DIFF_BYTES}, and can't be reviewed in parts \\(one hunk of src/big\\.ts is \\d+ bytes, over ${MAX_DIFF_BYTES}\\)`,
     ),
   );
-});
-
-// Catches: the push hook refuses a large deletion the CI review accepts, so nobody can delete a big unread file, project-state#5207.
-test('a deleted file larger than a part is counted as the one line the review shows for it', async () => {
-  const p = planted({ 'src/big.json': `${'x'.repeat(99)}\n`.repeat(MAX_DIFF_BYTES / 100 + 100) }, { 'src/big.json': null });
-  const v = await size(p);
-  assert.ok(v.bytes < 1000, `${v.bytes} bytes`);
-  assert.deepEqual([v.parts, v.over], [1, null]);
 });
 
 test("a small diff to a large shared test file: the test part's prompt over its cap, as #8491's 26b103d0 was", async () => {

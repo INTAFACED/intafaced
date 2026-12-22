@@ -179,8 +179,6 @@ pub struct Fold {
     deposit_inflow: Amount,
     total_outflow: Amount,
     total_inflow: Amount,
-    payouts_back: Amount,
-    pay_ins_back: Amount,
     movements: i64,
 }
 
@@ -210,11 +208,7 @@ impl Fold {
             return;
         }
         self.movements += 1;
-        if m.from.user_id == PAYOUTS_OWNER {
-            self.payouts_back += m.amount;
-        } else if m.to.user_id == PAY_INS_OWNER {
-            self.pay_ins_back += m.amount;
-        } else if m.from.user_id == user_id {
+        if m.from.user_id == user_id {
             let category = if m.to.user_id == PAYOUTS_OWNER {
                 "withdrawals"
             } else if m.to.user_id == FEES_OWNER {
@@ -231,29 +225,7 @@ impl Fold {
         }
     }
 
-    fn net_returns(&mut self) {
-        if let Some((_, paid_out)) = self.outflow.iter_mut().find(|(c, _)| *c == "withdrawals") {
-            let back = self.payouts_back.min(*paid_out);
-            *paid_out -= back;
-            self.total_outflow -= back;
-            self.payouts_back -= back;
-        }
-        self.total_inflow += self.payouts_back;
-        let back = self.pay_ins_back.min(self.deposit_inflow);
-        self.deposit_inflow -= back;
-        self.total_inflow -= back;
-        if self.pay_ins_back > back {
-            self.out("deposits", self.pay_ins_back - back);
-        }
-    }
-
-    pub fn summary(
-        mut self,
-        asset_id: &str,
-        from: Instant,
-        to: Instant,
-    ) -> Result<Summary, Refusal> {
-        self.net_returns();
+    pub fn summary(self, asset_id: &str, from: Instant, to: Instant) -> Result<Summary, Refusal> {
         let by_category = SPEND_CATEGORIES
             .iter()
             .map(|c| {

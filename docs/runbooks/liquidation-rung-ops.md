@@ -37,7 +37,7 @@ Check: next tick (15 s) shows `skipped_healthy` or a new rung, the parked line s
 ### 3.1 `trade.liquidation_margin_divergence` (`row=`, `pot=`; the pot is truth)
 
 - `pot` != `row` (crash between ledger post and row update, or a funding write floored the row): set `margin_current = pot`; the position is not parked, no release step. Persistent divergence means a writer loses writes: find it. Rungs plan from the smaller of row and pot, so an unhealthy divergent position is still liquidated.
-- With a ladder policy the pot is read per open position per tick (about 670 requests/s at 10,000 positions); ledger unreachable means `trade.liquidation_tick_error` and nothing is liquidated. Batch that read before publishing a `ladderPolicy`.
+- With a ladder policy the pot is read per open position per tick (about 670 requests/s at 10,000 positions); ledger unreachable means `trade.liquidation_tick_error` and nothing is liquidated. Batch that read before publishing a `ladderPolicy` (ADR section "Must be done before publishing a `ladderPolicy`").
 
 ### 3.2 `trade.liquidation_insurance_grown`
 
@@ -63,7 +63,7 @@ Rung health (trade DB), normally zero rows: `abandoned` rungs with no newer rung
 
 ### 5.1 Reconcile applied rungs to the ledger (daily, and after any section 3 incident)
 
-The ledger wins over the rung's `plan`. Load scratch tables `rung_plan`, `ledger_loss`, `insurance_out` and diff. Amounts are 1e18 integers: compare as strings or `numeric`.
+The ledger wins over the rung's `plan`. `reconcileRungsToLedger` (`services/svc-trade/src/futures/liquidation-reconcile.ts`, pure) takes these extracts, or load scratch tables `rung_plan`, `ledger_loss`, `insurance_out` and diff. Amounts are 1e18 integers: compare as strings or `numeric`.
 
 ```sql
 -- trade DB -> rung_plan
@@ -80,7 +80,7 @@ SELECT t.idempotency_key AS loss_key, t.reason, (e.amount * 1000000000000000000)
    AND e.direction = 'credit' AND t.reason = 'futures.loss.realized';
 ```
 
-Zero rows must come back where the plan books something (margin_taken + from_insurance > 0) with no ledger row, or where `from_margin`/`from_insurance` differ from the plan; the sum of `insurance_out.amount` joined on `loss_key` must equal the sum of plan `from_insurance`. Insurance credits under other keys (`futures.loss:close:...`, pre-rung liquidations, booked-not-applied) are informational. Any difference: edit neither side; find the disagreeing writer, post any correction through the operator door.
+Zero rows must come back where the plan books something (margin_taken + from_insurance > 0) with no ledger row, or where `from_margin`/`from_insurance` differ from the plan; the sum of `insurance_out.amount` joined on `loss_key` must equal the sum of plan `from_insurance`. Insurance credits under other keys (`futures.loss:close:...`, pre-rung liquidations, booked-not-applied) are informational (`ledgerOther`). Any difference: edit neither side; find the disagreeing writer, post any correction through the operator door.
 
 ## 6. A rung stuck live (`planned` or `posted`, erroring every tick)
 

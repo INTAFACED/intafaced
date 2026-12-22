@@ -32,21 +32,21 @@ concurrency:
 env:
   TURBO_TELEMETRY_DISABLED: 1
 
-# Three jobs side by side: the rooms in four parts, the perp desk's frame checks in five, and the roll-up the seal reads.
-# In two parts each they ran 8 to 12 minutes, the longest wait of a pull request that reaches no journey (22 Dec); each
-# room step names the part it runs in, about 4 minutes of steps each by run 50921925185's times.
+# Three jobs side by side: the rooms in two parts, the perp desk's frame checks in DESK_SHARDS parts, and the roll-up the
+# seal reads. The rooms' ten steps took 14 to 19 minutes in one job, and a run whose every test passed was stopped at 20
+# (run 50735578557, 21 Dec); each step now names the part it runs in, about 9 minutes of steps each.
 # The desk checks grow by dozens a day (191 to 222 tests on 5 Dec); inside the rooms' job they pushed it past its
 # 20-minute limit (#13967). In their own job, sharded, their growth never spends the rooms' time; when a part nears its
 # own limit the shard count goes up (held by tooling/ci/money-browser-time.test.mjs, #14094).
 jobs:
   money-rooms:
-    name: Money rooms (${{ matrix.part }}/4)
+    name: Money rooms (${{ matrix.part }}/2)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -67,44 +67,44 @@ jobs:
         uses: ./.github/actions/browser
 
       - name: Money screen in the harness
-        if: ${{ matrix.part == 3 }}
+        if: ${{ matrix.part == 1 }}
         run: pnpm exec playwright test --config apps/customer/src/features/money/screen/money.playwright.config.mjs
 
       # The bell and Notifications centre, and the coin page, in their harnesses: run here so a red shows on the pull request
       # that causes it, instead of rotting unseen (#6467).
       - name: Notifications room in the harness
-        if: ${{ !cancelled() && matrix.part == 4 }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         run: pnpm exec playwright test --config apps/customer/src/features/notifications/screen/notifications.playwright.config.mjs
 
       - name: Coin room in the harness
-        if: ${{ !cancelled() && matrix.part == 3 }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         run: pnpm exec playwright test --config apps/customer/src/features/coin/screen/coin.playwright.config.mjs
 
       # Buy, sell and Convert in their harness: run here so a red shows on the pull request that causes it (#13710, #14157).
       - name: Buy and sell in the harness
-        if: ${{ !cancelled() && matrix.part == 2 }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/buy/trade.playwright.config.mjs
 
       # The account settings screen (Account, Security, Verification, Display) in its harness: it rotted while only run by
       # hand (#12178).
       - name: Account settings in the harness
-        if: ${{ !cancelled() && matrix.part == 4 }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         run: pnpm exec playwright test --config apps/customer/src/features/account/screen/account.playwright.config.mjs
 
       # The way in (sign in, create account and its code) walked at a phone's and a desk's size, every control pressed (#13833).
       - name: Way in at phone and desk size
-        if: ${{ !cancelled() && matrix.part == 4 }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         run: pnpm exec playwright test --config apps/customer/src/features/public/way-in.playwright.config.mjs
 
       # The top bar's account menu at phone size on the demo world: every control in it stays clear of the bottom dock (#12627).
       - name: Phone menus clear of the bottom dock on the demo world
-        if: ${{ !cancelled() && matrix.part == 4 }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         run: pnpm exec playwright test --config apps/customer/src/app/phone-dock-fit.playwright.config.mjs
 
       # The APP design system's built Home, Money and Move money screens, used the way a person does: the sheet types,
       # moves and ends on a receipt, the sorts and the chart answer, and each screen has one lime key (#15046).
       - name: APP system screens, built
-        if: ${{ !cancelled() && matrix.part == 4 }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         run: pnpm exec playwright test --config packages/ui/app-screens/app-screens.playwright.config.mjs
 
       # Every beta room with each read failing: none may keep showing only loading without saying the read failed or that it
@@ -116,7 +116,7 @@ jobs:
       # One figure, one value: margin held, free margin, equity, net worth, a balance and each position's value, result and
       # mark read the same in every demo-world room that shows them.
       - name: One figure, one value across rooms
-        if: ${{ !cancelled() && matrix.part == 1 }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         run: pnpm exec playwright test --config apps/customer/src/app/one-figure.playwright.config.mjs
 
   # A pull request in this repository ends here: it starts merge-seal.yml's seal, or re-runs its verdict, once every input
@@ -125,13 +125,13 @@ jobs:
   # The perp desk's docked frame on the demo world: the whole chart shows above the positions panel (#12036). Each part
   # runs its share of the desk checks (PERPS_FIT_SHARD, read by the config), three workers on this four-core runner.
   desk:
-    name: Perp desk frame (${{ matrix.shard }}/5)
+    name: Perp desk frame (${{ matrix.shard }}/2)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -152,7 +152,7 @@ jobs:
 
       - name: Perp desk frame on the demo world
         env:
-          PERPS_FIT_SHARD: ${{ matrix.shard }}/5
+          PERPS_FIT_SHARD: ${{ matrix.shard }}/2
         run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs
 
       # Idle rooms stay still: with nothing changing on the demo world, the desk, positions, a spot market, the scanner, Home
@@ -198,10 +198,6 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-          filter: blob:none
-          sparse-checkout: |
-            tooling/ci
-            tooling/scripts
       - name: Start the seal
         env:
           API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)

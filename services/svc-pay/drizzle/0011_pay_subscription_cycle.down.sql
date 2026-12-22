@@ -2,7 +2,7 @@
 --
 -- Dropping `idempotency_key` drops the table-wide one-period-one-key guard, and
 -- dropping `anchor_at` returns every schedule to a frame fixed at creation —
--- i.e. to the compressing behaviour TWAP was cured of. Both are
+-- i.e. to the compressing behaviour the TWAP ADR ruled against. Both are
 -- deliberate: a down migration restores 0010's shape exactly, and 0010's shape
 -- is the one that had those defects.
 

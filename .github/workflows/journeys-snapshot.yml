@@ -4,10 +4,9 @@
 # after each of about 17 seed-input changes a day every pull request seeded its own: 8 to 9.5 minutes of build instead
 # of 2 to 3 (runs 45000417817, 44999592041, 44997315508 on 22 Nov 2026), and 22 minutes a run instead of 16.
 # This workflow runs beside it on each push to main: in seconds it finds main already holds a snapshot of the pushed
-# commit's key and code kept under REFRESH_AFTER_MINUTES ago and stops; otherwise it builds, seeds with the same action the
+# commit's key kept under REFRESH_AFTER_MINUTES ago and stops; otherwise it builds, seeds with the same action the
 # journeys build job seeds with (.github/actions/stack-seed) and keeps the snapshot in main's cache scope, which every
-# pull request reads. Main's own journeys run takes one too, only when it was seeded with the pushed commit's own
-# services, crates and packages (`code` in the key). TEST funds only.
+# pull request reads. TEST funds only.
 name: Journeys snapshot
 
 on:
@@ -47,8 +46,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          code=$(node tooling/scripts/local-test-snapshot.mjs code)
-          inputs="$(node tooling/scripts/local-test-snapshot.mjs key)-$code"
+          inputs=$(node tooling/scripts/local-test-snapshot.mjs key)
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/main&key=real-app-journeys-snapshot-&per_page=100" \
             --jq '.actions_caches[]' > "$RUNNER_TEMP/snapshots.jsonl"
           save="real-app-journeys-snapshot-$inputs-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"

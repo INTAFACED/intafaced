@@ -5,9 +5,7 @@ The native economy, IFC (§4.3): emission schedule and staking ladder; no balanc
 ## What is automatic, and what is a person
 
 - `distributeRevenue` and `recordBuyback` are operator actions with no scheduled caller; nothing is bought and `recordBuyback` refuses `token.buyback_tokens_unmoved`.
-- A burn funded by a mint is not a buyback. No economic figure is published until the owner sets it.
-- Governance close writes `passed`/`rejected` from owner env bps; grant and listing close does not execute (`token.governance_execute_unwired`).
-- IFC is a ledger asset, not a coin; `house/burn` is an ordinary operator account.
+- Governance close writes `passed`/`rejected` from owner env bps; grant and listing close does not execute (`token.governance_execute_unwired`).- IFC is a ledger asset, not a coin; `house/burn` is an ordinary operator account.
 
 ## API
 

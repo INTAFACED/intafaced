@@ -16,7 +16,8 @@ const watchColumns = (keys: string) => (scroller: HTMLElement | null) => {
     .split('\n')
     .map((key) => table.querySelector<HTMLElement>(`:scope > thead > tr > th[data-col-key="${CSS.escape(key)}"]`))
     .filter((head) => head !== null);
-  const rows = () => [...table.tBodies].flatMap((body) => [...body.rows]).filter((row) => row.cells.length === heads.length);
+  const bodies = [...table.querySelectorAll(':scope > tbody')];
+  const rows = () => bodies.flatMap((body) => [...body.children]).filter((row) => row.childElementCount === heads.length);
   const outside = new Set<Element>();
   let seen: IntersectionObserver | null = null;
   let margin = '';
@@ -27,7 +28,7 @@ const watchColumns = (keys: string) => (scroller: HTMLElement | null) => {
     const scrolls = scroller.scrollWidth > scroller.clientWidth + 1;
     const columns = heads.map((head, index) => {
       const at = head.getBoundingClientRect();
-      const figures = at.width > 0 && head.textContent.trim() !== '' && !pinned(head) && !pinned(drawn[0]?.cells[index]);
+      const figures = at.width > 0 && head.textContent.trim() !== '' && !pinned(head) && !pinned(drawn[0]?.children[index]);
       return { head, start: at.left * onward, figures, cut: scrolls && figures && outside.has(head) && at.width <= scroller.clientWidth };
     });
     const whole = columns.filter((c) => c.figures && !c.cut);
@@ -35,7 +36,7 @@ const watchColumns = (keys: string) => (scroller: HTMLElement | null) => {
     columns.forEach(({ head, cut }, index) => {
       head.toggleAttribute('data-cut', cut);
       head.toggleAttribute('data-more', head === last?.head && columns.some((c) => c.cut && c.start > last.start));
-      for (const row of drawn) row.cells[index]?.toggleAttribute('data-cut', cut);
+      for (const row of drawn) row.children[index]?.toggleAttribute('data-cut', cut);
     });
   };
 
@@ -73,7 +74,7 @@ const watchColumns = (keys: string) => (scroller: HTMLElement | null) => {
   };
 
   const changed = new MutationObserver(watch);
-  for (const body of table.tBodies) changed.observe(body, { childList: true });
+  for (const body of bodies) changed.observe(body, { childList: true });
   watch();
   return () => {
     seen?.disconnect();
