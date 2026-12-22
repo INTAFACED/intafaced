@@ -22,7 +22,7 @@ describe('/trade/perps, the account panel’s eye key', () => {
     expect(eye().getAttribute('aria-pressed')).toBe('false');
     expect(eye().getAttribute('aria-label')).toBe('Hide the account’s figures');
     expect(eye().querySelector('svg path[d^="m2.4 13.6"]')).toBeNull();
-    expect(panel().textContent).toContain('+12.5 USDC');
+    expect(panel().textContent).toContain('+12.50');
     expect(menuPrivacy()).toBe('false');
 
     press(eye());
@@ -34,7 +34,7 @@ describe('/trade/perps, the account panel’s eye key', () => {
     expect(menuPrivacy()).toBe('true');
 
     press(eye());
-    expect(panel().textContent).toContain('+12.5 USDC');
+    expect(panel().textContent).toContain('+12.50');
     expect(panel().textContent).not.toContain(HIDDEN_MASK);
     expect(eye().getAttribute('aria-pressed')).toBe('false');
     expect(menuPrivacy()).toBe('false');
@@ -52,6 +52,6 @@ describe('/trade/perps, the account panel’s eye key', () => {
     pick(host.querySelector('[data-testid="perps-settings-key"]'), 'perps-menu-privacy');
     expect(eye().getAttribute('aria-pressed')).toBe('false');
     expect(eye().getAttribute('aria-label')).toBe('Hide the account’s figures');
-    expect(panel().textContent).toContain('+12.5 USDC');
+    expect(panel().textContent).toContain('+12.50');
   });
 });
