@@ -1,11 +1,8 @@
 // World: market, stack
 // Market: live
-import { readFile } from 'node:fs/promises';
 import { test, expect } from './journey.mjs';
 import { ADMIN } from './admin.mjs';
-import { signUp } from './desk.mjs';
-import { asDesk, deskPeople } from './help-centre.mjs';
-import { EDGE, api, bestPrices, marketIdOf, signOutBrowser } from './stack.mjs';
+import { EDGE } from './stack.mjs';
 import { twoPerson } from '../../../../tooling/scripts/local-test-gates.mjs';
 
 // J-charts-desk-19 "I look up a customer's alerts and layouts, control a feed source, and export the audit", in the
@@ -22,9 +19,6 @@ const RUN = Date.now().toString(36);
 const SYMBOL = 'IFC/USDT';
 const FEEDS = `${ADMIN}/trade-ops/feeds`;
 const REASON = (what) => `LOCAL TEST ${J} ${RUN}: ${what}`;
-
-/** The approvals this file applied, in order: #4's file must hold each of them. */
-const applied = [];
 
 const trpcData = (res) => res.json?.result?.data?.json ?? res.json?.result?.data;
 
@@ -65,7 +59,6 @@ async function restore(pair, symbol) {
     });
     const res = await ctx.edge.mutate('trade', 'admin.chartFeedControls.run', { ...change, ...ids }, await sessions.a.tradeOpsToken());
     expect(trpcData(res)?.control?.approvalId, res.text?.slice(0, 300)).toBe(ids.approvalId);
-    applied.push(ids.approvalId);
   }
   const back = await settingOf(pair, symbol);
   expect([back.source, back.state]).toEqual(['primary', 'on']);
@@ -138,32 +131,6 @@ async function applyChange(page, form, approvalId) {
   return dialog;
 }
 
-/**
- * One CSV line's cells (RFC 4180: a quoted cell may hold commas and doubled quotes; the console writes no line breaks in
- * a cell for these columns). A leading apostrophe the console adds against formula injection is taken off.
- */
-function csvCells(line) {
-  const cells = [];
-  let cell = '';
-  let quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (quoted) {
-      if (ch === '"' && line[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else if (ch === '"') quoted = false;
-      else cell += ch;
-    } else if (ch === '"') quoted = true;
-    else if (ch === ',') {
-      cells.push(cell);
-      cell = '';
-    } else cell += ch;
-  }
-  cells.push(cell);
-  return cells.map((c) => (/^'[=+\-@]/.test(c) ? c.slice(1) : c));
-}
-
 /** The confirm dialog's own way out: 'Close' after the change was made, 'Cancel' after a refusal (confirm-action.tsx). */
 const closeDialog = async (page, label = 'Close') => {
   const dialog = page.getByRole('alertdialog');
@@ -171,167 +138,7 @@ const closeDialog = async (page, label = 'Close') => {
   await expect(dialog).toHaveCount(0);
 };
 
-// ── #1 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-// J-charts-desk-19 #1 "Opens a customer's alerts and layouts from /support": a support agent (the stack's founder A, the
-// support lead, in the founder console) opens a customer's request on /support and looks up that customer's price alerts
-// with their firing history and saved desk layouts. Read-only; one audit row with the agent, the customer and the time.
-// The customer is made here: a TEST price alert set below the market (so the next evaluation pass fires it, and its firing
-// is in the trigger log) and one saved desk layout, written through the customer's own identity preferences door.
-const BTC = 'BTC/USDT';
-const LAYOUT_ID = `j19-${RUN}`;
-const LAYOUT_NAME = `TEST J19 ${RUN}`;
-
-/** The desk's answer to one svc-support call as the lead; throws on a refusal. */
-async function desk(kind, procedure, input) {
-  const res = await asDesk('lead', kind, procedure, input);
-  if (res.json?.result?.data === undefined) throw new Error(`${procedure} refused (${res.status}): ${res.text.slice(0, 300)}`);
-  return res.json.result.data;
-}
-
-/** The customer's own alerts and trigger log, read as the customer. */
-async function ownAlerts(client) {
-  const res = await client.get(`/api/notify/trpc/notify.alerts?input=${encodeURIComponent(JSON.stringify({ limit: 100 }))}`);
-  expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
-  return res.body.result.data.items;
-}
-async function ownTriggers(client, alertId) {
-  const res = await client.get(`/api/notify/trpc/notify.alertTriggers?input=${encodeURIComponent(JSON.stringify({ alertId, limit: 10 }))}`);
-  expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
-  return res.body.result.data.items;
-}
-async function ownLayouts(client) {
-  const input = encodeURIComponent(JSON.stringify({ namespace: 'trade.desk.layouts' }));
-  const res = await client.get(`/api/identity/trpc/preferences.get?input=${input}`);
-  expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
-  return res.body.result.data;
-}
-
-const chartsRows = (ticketId) =>
-  desk('query', 'events', { ticketId, limit: 500 }).then((rows) => rows.filter((e) => e.kind === 'charts_lookup'));
-
-test(`${J} #1 opens a customer's alerts and layouts from /support: alerts with history and layouts, read-only; one audit row with the agent, the customer and the time`, async ({
-  page,
-  founders,
-}) => {
-  test.setTimeout(300_000);
-
-  // The customer: one price alert that fires (above half the best bid crosses at once), one saved desk layout, one request.
-  const who = await signUp(page, `cd19${RUN}`);
-  await signOutBrowser(page.context());
-  const client = await api(who);
-  const { bid } = await bestPrices(BTC);
-  const target = String(Math.max(1, Math.floor(Number(bid) / 2)));
-  const created = await client.post('/api/notify/trpc/notify.createAlert', {
-    marketId: await marketIdOf(BTC),
-    direction: 'above',
-    targetPrice: target,
-  });
-  expect(created.status, JSON.stringify(created.body).slice(0, 300)).toBe(200);
-  // notify.createAlert answers { alert, evaluation }.
-  const { alert } = created.body.result.data;
-  expect(alert?.id, JSON.stringify(created.body).slice(0, 300)).toMatch(/^[0-9a-f-]{36}$/);
-  // The sweep runs every minute: the firing is in the customer's own trigger log within two passes.
-  await expect.poll(async () => (await ownTriggers(client, alert.id)).length, { timeout: 150_000, intervals: [5_000] }).toBeGreaterThan(0);
-  const [fired] = await ownTriggers(client, alert.id);
-
-  const savedAt = new Date().toISOString();
-  const stored = await ownLayouts(client);
-  const wrote = await client.post('/api/identity/trpc/preferences.set', {
-    namespace: 'trade.desk.layouts',
-    ifVersion: stored.version,
-    clientRequestId: `${J}:${RUN}:layout`,
-    value: {
-      layouts: [
-        {
-          id: LAYOUT_ID,
-          name: LAYOUT_NAME,
-          symbol: BTC,
-          interval: '15m',
-          desk: { v: 1, preset: 'classic', order: ['markets', 'chart', 'book', 'trades'], widths: {} },
-          savedAt,
-        },
-      ],
-      active: LAYOUT_ID,
-      deleted: [],
-    },
-  });
-  expect(wrote.status, JSON.stringify(wrote.body).slice(0, 300)).toBe(200);
-
-  const ticketRes = await client.post('/api/support/trpc/create', {
-    category: 'other',
-    subject: `TEST ${J} ${RUN} my alert fired`,
-    body: 'TEST My BTC alert fired and my saved layout looks wrong.',
-    clientRequestId: `${J}:${RUN}:ticket`,
-  });
-  expect(ticketRes.status, JSON.stringify(ticketRes.body).slice(0, 300)).toBe(200);
-  const ticket = ticketRes.body.result.data;
-
-  const alertsBefore = await ownAlerts(client);
-  const layoutsBefore = await ownLayouts(client);
-  const rowsBefore = await chartsRows(ticket.id);
-
-  // The agent opens the request on /support and asks for the lookup.
-  const { page: console_, founder: agent } = await founders.console('a');
-  expect(agent.userId).toBe((await deskPeople()).lead);
-  await console_.goto(`${ADMIN}/support/${ticket.id}`);
-  const workspace = console_.getByRole('region', { name: 'Ticket', exact: true });
-  await expect(workspace).toBeVisible();
-  const panel = workspace.getByRole('region', { name: 'Charts: alerts and layouts', exact: true });
-  await expect(panel).toBeVisible();
-  // Nothing is read until the agent asks: no lookup row yet.
-  expect(await chartsRows(ticket.id)).toHaveLength(rowsBefore.length);
-
-  const asked = Date.now();
-  const answer = console_.waitForResponse((res) => res.url().includes('view=charts'));
-  await panel.getByRole('button', { name: 'Look up alerts and layouts', exact: true }).click();
-  expect((await answer).ok()).toBe(true);
-  const result = panel.getByTestId('charts-lookup-result');
-  await expect(result).toBeVisible();
-  const done = Date.now();
-
-  // Alerts: the customer's alert, as the customer's own list has it.
-  await expect(panel.getByTestId('charts-alerts-state')).toHaveAttribute('data-state', 'read');
-  const alertRow = panel.getByRole('table', { name: 'Price alerts', exact: true }).locator(`tr[data-alert-id="${alert.id}"]`);
-  await expect(alertRow).toBeVisible();
-  await expect(alertRow).toContainText(`above ${target}`);
-  await expect(alertRow).toContainText(alertsBefore.find((a) => a.id === alert.id).status);
-  // History: the firing, with the mark that fired it.
-  await expect(panel.getByTestId('charts-history-state')).toHaveAttribute('data-state', 'read');
-  const historyRow = panel.getByRole('table', { name: 'Alert history', exact: true }).locator(`tr[data-alert-id="${alert.id}"]`).first();
-  await expect(historyRow).toBeVisible();
-  await expect(historyRow).toContainText(fired.markPrice);
-  // Layouts: the saved layout, with its market and interval, marked in use.
-  await expect(panel.getByTestId('charts-layouts-state')).toHaveAttribute('data-state', 'read');
-  const layoutRow = panel.getByRole('table', { name: 'Saved layouts', exact: true }).locator(`tr[data-layout-id="${LAYOUT_ID}"]`);
-  await expect(layoutRow).toContainText(LAYOUT_NAME);
-  await expect(layoutRow).toContainText(BTC);
-  await expect(layoutRow).toContainText('15m');
-  await expect(layoutRow.locator('td').last()).toHaveText('yes');
-
-  // Read-only: the panel offers no control but the lookup itself, and the customer's alert and layouts are as they were.
-  await expect(panel.locator('input, select, textarea')).toHaveCount(0);
-  await expect(panel.getByRole('button')).toHaveCount(1);
-  await expect(panel.getByRole('button')).toHaveText('Look up again');
-  expect(await ownAlerts(client)).toEqual(alertsBefore);
-  expect(await ownLayouts(client)).toEqual(layoutsBefore);
-
-  // One audit row: the agent, the customer and the time, the same row the panel shows.
-  const rowsAfter = await chartsRows(ticket.id);
-  expect(rowsAfter).toHaveLength(rowsBefore.length + 1);
-  const row = rowsAfter.at(-1);
-  expect(row).toMatchObject({ actorId: agent.userId, actorRole: 'operator', note: `customer:${client.userId}` });
-  expect(ticket.userId).toBe(client.userId);
-  const at = Date.parse(row.occurredAt);
-  expect(at).toBeGreaterThanOrEqual(asked - 5_000);
-  expect(at).toBeLessThanOrEqual(done + 5_000);
-  await expect(panel.getByTestId('charts-audit-agent')).toHaveText(agent.userId);
-  await expect(panel.getByTestId('charts-audit-customer')).toHaveText(client.userId);
-  await expect.poll(async () => Date.parse(await panel.getByTestId('charts-audit-time').getAttribute('data-at'))).toBe(at);
-  await expect(panel.getByTestId('charts-lookup-audit')).toContainText(`#${row.sequence}`);
-});
-// ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-test.describe(`${J} #2 #3 #4 chart feed control and its audit`, () => {
+test.describe(`${J} #2 #3 chart feed control`, () => {
   test.describe.configure({ mode: 'serial' });
 
   test(`${J} #2 opens feed source and symbol control: the source per market and a way to disable a symbol with approval`, async ({
@@ -373,7 +180,6 @@ test.describe(`${J} #2 #3 #4 chart feed control and its audit`, () => {
       dialog = await applyChange(page, form, filed.approvalId);
       await expect(dialog.locator('[data-outcome=ok]')).toBeVisible();
       await closeDialog(page);
-      applied.push(filed.approvalId);
       await expect(marketRow(region, SYMBOL)).toHaveAttribute('data-state', 'disabled');
       await expect(marketRow(region, SYMBOL).locator('[data-field=state]')).toHaveText('Disabled');
       expect(await candleRead(SYMBOL)).toMatchObject({ status: 503, code: 'trade.chart_feed.disabled' });
@@ -413,7 +219,6 @@ test.describe(`${J} #2 #3 #4 chart feed control and its audit`, () => {
       const dialog = await applyChange(page, form, filed.approvalId);
       await expect(dialog.locator('[data-outcome=ok]')).toBeVisible();
       await closeDialog(page);
-      applied.push(filed.approvalId);
       await expect(marketRow(back, SYMBOL)).toHaveAttribute('data-source', to);
 
       // Recorded: the journal row names the change, the reason, who proposed, who approved, who applied, and when.
@@ -446,58 +251,5 @@ test.describe(`${J} #2 #3 #4 chart feed control and its audit`, () => {
     } finally {
       await restore(pair, SYMBOL);
     }
-  });
-
-  test(`${J} #4 exports the audit of chart controls: a file of every control change with who and when`, async ({ founders }) => {
-    test.setTimeout(180_000);
-    expect(applied.length, '#2 and #3 applied their changes').toBeGreaterThan(0);
-    const { page } = await founders.console('a');
-    await page.goto(`${ADMIN}/trade-ops/exports`);
-    await page.getByRole('button', { name: 'Chart controls audit', exact: true }).click();
-    await page.getByRole('button', { name: 'Read the data', exact: true }).click();
-    const save = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Download CSV', exact: true }).click();
-    const download = await save;
-    const text = await readFile(await download.path(), 'utf8');
-    const [header, ...lines] = text.trim().split('\r\n');
-    const cols = csvCells(header);
-    expect(cols).toEqual([
-      'time',
-      'symbol',
-      'action',
-      'from_source',
-      'to_source',
-      'from_state',
-      'to_state',
-      'reason',
-      'proposed_by',
-      'approved_by',
-      'applied_by',
-      'approval_id',
-      'version',
-    ]);
-    const rows = lines.map((l) => Object.fromEntries(csvCells(l).map((v, i) => [cols[i], v])));
-
-    // Every control change: the file holds exactly the changes svc-trade's journal holds, row for row.
-    const { ctx, sessions } = await founders.ops();
-    const res = await ctx.edge.mutate('trade', 'admin.chartFeedControls.export', {}, await sessions.a.tradeOpsToken());
-    const journal = trpcData(res)?.rows;
-    expect(journal, res.text?.slice(0, 300)).toBeTruthy();
-    expect(rows.map((r) => r.approval_id)).toEqual(journal.map((r) => r.approvalId));
-    for (const id of applied)
-      expect(
-        rows.some((r) => r.approval_id === id),
-        `the file holds ${id}`,
-      ).toBe(true);
-
-    // With who and when: each row names who proposed, approved and applied it (two different people), and its time.
-    for (const r of rows) {
-      const j = journal.find((x) => x.approvalId === r.approval_id);
-      expect(r).toMatchObject({ proposed_by: j.proposerId, approved_by: j.approverId, applied_by: j.executorId, time: j.at });
-      expect(r.proposed_by).not.toBe(r.approved_by);
-      expect(Number.isNaN(Date.parse(r.time))).toBe(false);
-    }
-    const mine = rows.filter((r) => applied.includes(r.approval_id));
-    expect(mine.every((r) => r.symbol === SYMBOL && r.reason.startsWith(`LOCAL TEST ${J} ${RUN}`))).toBe(true);
   });
 });

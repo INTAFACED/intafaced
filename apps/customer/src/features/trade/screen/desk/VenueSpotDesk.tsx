@@ -81,7 +81,9 @@ export function VenueSpotDesk({
   const { run, resend, keptSignature } = useVenueActions(owner);
   const access = useTradeAccess();
   const [type, setType] = useState<VenueOrderType>('limit');
-  const [ticketSide, setTicketSide] = useState<VenueSide>('buy');
+  const [ticketSide, setTicketSide] = useState<VenueSide>(() =>
+    new URLSearchParams(location.search).get('side') === 'sell' ? 'sell' : 'buy',
+  );
   const { tif, setTif, sizeUnit } = useSpotDefaults(market);
   const [expiry, setExpiry] = useState('');
   const expireAt = tif === 'GTD' && expiryIsFuture(expiry, Date.now()) ? expiryOf(expiry) : null;

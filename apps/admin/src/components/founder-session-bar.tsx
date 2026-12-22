@@ -1,19 +1,17 @@
 'use client';
 import { useState } from 'react';
 import { useHydrated, useInterval } from '@/lib/hooks/use-outside';
-import { crmTime } from '@/lib/crm-browser';
-import { browserDraftStorage, clearAllDrafts, keptEnquiryId } from '@/lib/crm-drafts';
-import { enquiryIdFromSearch, signInHref } from '@/lib/crm-return';
 import { founderName, useFounderOwners } from './founder-names';
 
+const TIME = new Intl.DateTimeFormat('en-GB', { timeStyle: 'short' });
 const WARN_MS = 10 * 60_000;
-export function sessionStatus(expiresAt: string, now: number | null): { text: string; warning: boolean; expired?: boolean } | null {
+function sessionStatus(expiresAt: string, now: number | null): { text: string; warning: boolean; expired?: boolean } | null {
   if (now === null) return null;
   const left = Date.parse(expiresAt) - now;
   if (!Number.isFinite(left)) return null;
   if (left <= 0) return { text: 'Session ended: sign in again', warning: true, expired: true };
   if (left <= WARN_MS) return { text: `Session ends in ${Math.max(1, Math.ceil(left / 60_000))} min — save your work`, warning: true };
-  return { text: `Session ends ${crmTime(expiresAt)}`, warning: false };
+  return { text: `Session ends ${TIME.format(new Date(expiresAt))}`, warning: false };
 }
 
 export function FounderSessionBar({ csrf, userId, expiresAt }: { csrf: string; userId: string; expiresAt: string }) {
@@ -31,13 +29,7 @@ export function FounderSessionBar({ csrf, userId, expiresAt }: { csrf: string; u
       <span title={userId}>{founderName(owners, userId)}</span>
       {status && (
         <small className={status.warning ? 'adm-session-note is-warning' : 'adm-session-note'} role={status.warning ? 'status' : undefined}>
-          {status.expired ? (
-            <a href={signInHref(enquiryIdFromSearch(window.location.search) ?? keptEnquiryId(browserDraftStorage(), userId))}>
-              {status.text}
-            </a>
-          ) : (
-            status.text
-          )}
+          {status.expired ? <a href="/login">{status.text}</a> : status.text}
         </small>
       )}
       <button
@@ -46,7 +38,6 @@ export function FounderSessionBar({ csrf, userId, expiresAt }: { csrf: string; u
         disabled={busy}
         onClick={async () => {
           setBusy(true);
-          clearAllDrafts(browserDraftStorage());
           try {
             const response = await fetch('/api/session', { method: 'DELETE', headers: { 'x-intafaced-csrf': csrf } });
             if (!response.ok) {

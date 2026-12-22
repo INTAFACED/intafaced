@@ -21,7 +21,7 @@ test('J-ops-console-01 #7 a business key in the cross-desk search shows the ledg
 
   await signOutBrowser(page.context());
   await founderSignIn(page, 'a');
-  await page.goto(`${ADMIN}/crm`, { waitUntil: 'load' });
+  await page.goto(`${ADMIN}/`, { waitUntil: 'load' });
   const box = page.getByTestId('console-search');
   await box.getByLabel('Search accounts, ledger and payments').fill(businessKey);
   await box.getByLabel('Search accounts, ledger and payments').press('Enter');
