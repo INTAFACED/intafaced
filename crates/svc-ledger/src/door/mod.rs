@@ -34,7 +34,6 @@ pub enum Slice {
     History,
     Assets,
     OpsReads,
-    Reports,
     Freeze,
     Reconcile,
     Controls,
@@ -42,7 +41,7 @@ pub enum Slice {
 }
 
 impl Slice {
-    pub const ALL: [Slice; 12] = [
+    pub const ALL: [Slice; 11] = [
         Slice::Store,
         Slice::Posting,
         Slice::PostRecipe,
@@ -50,7 +49,6 @@ impl Slice {
         Slice::History,
         Slice::Assets,
         Slice::OpsReads,
-        Slice::Reports,
         Slice::Freeze,
         Slice::Reconcile,
         Slice::Controls,
@@ -66,7 +64,6 @@ impl Slice {
             Slice::History => "history",
             Slice::Assets => "assets",
             Slice::OpsReads => "ops-reads",
-            Slice::Reports => "reports",
             Slice::Freeze => "freeze",
             Slice::Reconcile => "reconcile",
             Slice::Controls => "controls",
@@ -163,19 +160,14 @@ const ACCOUNTS: Input = Input::Lookup(
     "An address prefix is an owner type, a colon, and the first 1 to 128 characters of the owner id.",
 );
 const STATS: Input = Input::Lookup("stats", LookupFrom::Nothing, "The counts take no input.");
-const METADATA: Input = Input::Lookup(
-    "metadataRead",
-    LookupFrom::Param("accountId"),
-    "An account id is a UUID.",
-);
 
 use Authority::{ControlList, Lookup, Treasury};
 use Slice::{
     Assets, Balances, Controls, Desk, Freeze, History, OpsReads, PostRecipe, Posting, Reconcile,
-    Reports, Store,
+    Store,
 };
 
-pub const ROUTES: [Route; 44] = [
+pub const ROUTES: [Route; 32] = [
     Route {
         method: "GET",
         path: "/health",
@@ -217,13 +209,6 @@ pub const ROUTES: [Route; 44] = [
     s2s("assetsList", "/trpc/assetsList", Input::None, Assets),
     s2s("assetsGet", "/trpc/assetsGet", Input::None, Assets),
     s2s(
-        "feeRevenue",
-        "/trpc/feeRevenue",
-        Input::Body("feeRevenue"),
-        OpsReads,
-    ),
-    s2s("ownFunds", "/trpc/ownFunds", Input::None, OpsReads),
-    s2s(
         "restoreWatermark",
         "/trpc/restoreWatermark",
         Input::None,
@@ -241,45 +226,7 @@ pub const ROUTES: [Route; 44] = [
         Input::Body("transactionsExist"),
         OpsReads,
     ),
-    s2s(
-        "portfolio",
-        "/trpc/portfolio",
-        Input::Body("portfolio"),
-        Balances,
-    ),
-    s2s(
-        "statementPnl",
-        "/trpc/statementPnl",
-        Input::Body("statementPnl"),
-        Reports,
-    ),
-    s2s(
-        "reportExport",
-        "/trpc/reportExport",
-        Input::Body("reportExport"),
-        Reports,
-    ),
-    s2s("custody", "/trpc/custody", Input::Body("custody"), Reports),
-    s2s(
-        "financeClose",
-        "/trpc/financeClose",
-        Input::Body("financeClose"),
-        Reports,
-    ),
-    s2s(
-        "resilience",
-        "/trpc/resilience",
-        Input::Body("resilience"),
-        Reports,
-    ),
     op("GET", "/operator/freeze", Treasury, Input::None, Freeze),
-    op(
-        "GET",
-        "/operator/integrity/clock",
-        Treasury,
-        Input::None,
-        Freeze,
-    ),
     op(
         "POST",
         "/operator/freeze",
@@ -306,27 +253,6 @@ pub const ROUTES: [Route; 44] = [
     op("GET", "/operator/transactions", Lookup, TX_LIST, Desk),
     op("GET", "/operator/accounts", Lookup, ACCOUNTS, Desk),
     op("GET", "/operator/stats", Lookup, STATS, Desk),
-    op(
-        "GET",
-        "/operator/accounts/:accountId/metadata",
-        Lookup,
-        METADATA,
-        Desk,
-    ),
-    op(
-        "POST",
-        "/operator/accounts/:accountId/metadata/set",
-        Treasury,
-        Input::None,
-        Desk,
-    ),
-    op(
-        "POST",
-        "/operator/accounts/:accountId/metadata/delete",
-        Treasury,
-        Input::None,
-        Desk,
-    ),
     op("GET", "/operator/assets", Treasury, Input::None, Assets),
     op(
         "POST",
@@ -405,8 +331,6 @@ pub struct DoorConfig {
     pub log: Logger,
     pub custody: crate::reconcile::CustodyLayer,
     pub reconcile_statement_timeout_ms: i64,
-    pub indexer_url: Option<String>,
-    pub fetch: Arc<dyn service_kit::http::Fetch>,
     pub posting: crate::posting::Posting,
     pub reconciliation_sources: Arc<dyn crate::controls::sources::Sources>,
 }
@@ -676,16 +600,7 @@ impl LedgerDoor {
                 answer(reply.map_or_else(|e| errors::http_error(&e), |j| (200, j)))
             }
             Slice::History => Outcome::Answer(self.history_door(door, input)),
-            Slice::Reports => self.reports_door(door, input),
-            Slice::Balances => answer(crate::balances::respond(
-                &crate::balances::Reads {
-                    store: &self.cfg.store,
-                    indexer_url: self.cfg.indexer_url.as_deref(),
-                    fetch: self.cfg.fetch.as_ref(),
-                },
-                door,
-                input,
-            )),
+            Slice::Balances => answer(crate::balances::respond(&self.cfg.store, door, input)),
             slice => Outcome::Owed(slice),
         }
     }
@@ -797,17 +712,6 @@ impl LedgerDoor {
         }
     }
 
-    fn reports_door(&self, door: &str, input: &Value) -> Outcome {
-        let store = &self.cfg.store;
-        let read = |owner_type: &str, owner_id: &str| {
-            crate::reports::read_balances(store, owner_type, owner_id)
-        };
-        match crate::reports::answer(door, input, (self.cfg.now_ms)(), &read) {
-            Ok(body) => answer((200, body)),
-            Err(failure) => answer(errors::http_error(&failure)),
-        }
-    }
-
     fn operator(
         &self,
         req: &Request<'_>,
@@ -839,9 +743,7 @@ impl LedgerDoor {
             Slice::Assets => {
                 Outcome::Answer(self.assets_operator(route.path, &principal, &body_value(body)))
             }
-            Slice::Desk => {
-                Outcome::Answer(self.desk_door(route, &principal, &input, body, params, request_id))
-            }
+            Slice::Desk => Outcome::Answer(self.desk_door(route, &principal, &input, request_id)),
             Slice::Reconcile => Outcome::Answer(self.reconcile_door(&principal, &input)),
             Slice::Controls => {
                 Outcome::Answer(self.controls_door(route, &principal, &input, request_id))

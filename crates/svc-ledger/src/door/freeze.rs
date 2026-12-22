@@ -5,7 +5,6 @@ use service_kit::server::Response;
 
 use super::LedgerDoor;
 use crate::approval::{Refused, consume_ledger_approval};
-use crate::clock::{self, SKEW_BOUND_UNSET, WRITES_BLOCKED_CLOCK_SKEW};
 use crate::db::{StoreError, with_client};
 use crate::errors;
 use crate::freeze::{self, Command, FREEZE_ATTRIBUTED, FreezeRelay, MISSING_OPERATOR};
@@ -105,7 +104,6 @@ impl LedgerDoor {
         let out = match (method, path) {
             ("POST", "/operator/freeze") => self.freeze(operator, input),
             ("POST", "/operator/unfreeze") => self.unfreeze(operator, input),
-            ("GET" | "HEAD", "/operator/integrity/clock") => self.clock(),
             _ => self
                 .freeze_state()
                 .map(|s| ok(200, Json::Object(shape(&s))))
@@ -178,19 +176,5 @@ impl LedgerDoor {
         let mut body = shape(&state);
         body.push(("confirmOperatorId".to_owned(), Json::str(confirm)));
         Ok(ok(200, Json::Object(body)))
-    }
-
-    fn clock(&self) -> Result<Response, Failure> {
-        let view = clock::clock_skew(
-            &self.cfg.store,
-            self.cfg.clock_skew_bound_ms,
-            self.cfg.now_ms,
-        )?;
-        let status = match view.code {
-            Some(SKEW_BOUND_UNSET) => 412,
-            Some(WRITES_BLOCKED_CLOCK_SKEW) => 503,
-            _ => 200,
-        };
-        Ok(ok(status, view.json()))
     }
 }

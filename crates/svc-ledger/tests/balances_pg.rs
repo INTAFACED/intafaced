@@ -8,11 +8,10 @@
 
 use crate::support;
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
 
 use postgres::{Client, NoTls};
-use service_kit::http::{FETCH_FAILED, Fetch, FetchError, HttpRequest, HttpResponse};
 use service_kit::json::{self, Json};
 use service_kit::s2s::{legacy_headers, system_seconds};
 use service_kit::s2s_verify::BodyBind;
@@ -23,7 +22,6 @@ use svc_ledger::door::{DoorConfig, LedgerDoor, Outcome};
 
 const SECRET: &str = "placeholder-balances-test-secret-32ch";
 const USER: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-const CHAIN: &str = "0x1111111111111111111111111111111111111111";
 
 fn admin_url() -> Option<String> {
     let pick = |k: &str| {
@@ -166,44 +164,7 @@ impl Drop for TestDb {
     }
 }
 
-struct Indexer {
-    answer: Result<HttpResponse, FetchError>,
-    seen: Mutex<Vec<HttpRequest>>,
-}
-
-impl Indexer {
-    fn answering(status: u16, body: &str) -> Arc<Indexer> {
-        Arc::new(Indexer {
-            answer: Ok(HttpResponse {
-                status,
-                body: body.to_owned(),
-            }),
-            seen: Mutex::new(Vec::new()),
-        })
-    }
-
-    fn failing() -> Arc<Indexer> {
-        Arc::new(Indexer {
-            answer: Err(FetchError {
-                message: FETCH_FAILED.to_owned(),
-            }),
-            seen: Mutex::new(Vec::new()),
-        })
-    }
-
-    fn seen(&self) -> Vec<HttpRequest> {
-        self.seen.lock().unwrap().clone()
-    }
-}
-
-impl Fetch for Indexer {
-    fn fetch(&self, req: &HttpRequest) -> Result<HttpResponse, FetchError> {
-        self.seen.lock().unwrap().push(req.clone());
-        self.answer.clone()
-    }
-}
-
-fn door_with(store: Store, indexer_url: Option<&str>, fetch: Arc<dyn Fetch>) -> LedgerDoor {
+fn door_with(store: Store) -> LedgerDoor {
     LedgerDoor::new(DoorConfig {
         internal_secret: SECRET.to_owned(),
         body_bind: BodyBind::Require,
@@ -225,8 +186,6 @@ fn door_with(store: Store, indexer_url: Option<&str>, fetch: Arc<dyn Fetch>) -> 
         log: service_kit::telemetry::Logger::new("info", Box::new(std::io::sink())),
         custody: svc_ledger::reconcile::CustodyLayer::On,
         reconcile_statement_timeout_ms: svc_ledger::reconcile::DEFAULT_STATEMENT_TIMEOUT_MS,
-        indexer_url: indexer_url.map(str::to_owned),
-        fetch,
         posting: support::idle_posting(),
         reconciliation_sources: std::sync::Arc::new(svc_ledger::controls::sources::Unset),
     })
@@ -234,7 +193,7 @@ fn door_with(store: Store, indexer_url: Option<&str>, fetch: Arc<dyn Fetch>) -> 
 }
 
 fn door(db: &TestDb) -> LedgerDoor {
-    door_with(db.store(), None, Indexer::failing())
+    door_with(db.store())
 }
 
 fn call(door: &LedgerDoor, path: &str, body: &str, caller: Option<&str>) -> (u16, Json) {
@@ -332,12 +291,8 @@ fn a_padded_purpose_reads_the_same_pot_and_answers_the_trimmed_purpose() {
 
 #[test]
 fn an_infra_failure_is_a_500_never_a_zero() {
-    for path in ["/trpc/balance", "/trpc/balances", "/trpc/portfolio"] {
-        let d = door_with(
-            Store::Down("connect ECONNREFUSED".to_owned()),
-            None,
-            Indexer::failing(),
-        );
+    for path in ["/trpc/balance", "/trpc/balances"] {
+        let d = door_with(Store::Down("connect ECONNREFUSED".to_owned()));
         let body = if path == "/trpc/balance" {
             available("USDT")
         } else {
@@ -358,7 +313,7 @@ fn an_infra_failure_is_a_500_never_a_zero() {
             r#"{"txId":"00000000-0000-4000-8000-000000000000"}"#,
         ),
     ] {
-        let d = door_with(Store::Down("down".to_owned()), None, Indexer::failing());
+        let d = door_with(Store::Down("down".to_owned()));
         let (status, out) = bank(&d, path, body);
         assert_eq!(status, 500, "{path}");
         assert!(out.get("found").is_none(), "{path}: never a found:false");
@@ -413,125 +368,6 @@ fn an_owner_with_no_accounts_has_an_empty_list() {
         &format!(r#"{{"ownerType":"user","ownerId":"{USER}"}}"#),
     );
     assert_eq!((status, out.compact()), (200, "[]".to_owned()));
-}
-
-#[test]
-fn a_portfolio_without_an_indexer_has_its_holdings_and_a_named_absent_chain_half_never_a_zero() {
-    let Some(db) = TestDb::new() else { return };
-    let id = db.account("user", USER, "USDT", "available", "", "7");
-    let indexer = Indexer::failing();
-    let d = door_with(db.store(), None, indexer.clone());
-    let body = format!(r#"{{"ownerType":"user","ownerId":"{USER}","chainAccount":"{CHAIN}"}}"#);
-    let (status, out) = bank(&d, "/trpc/portfolio", &body);
-    assert_eq!(status, 200);
-    assert_eq!(
-        out.compact(),
-        format!(
-            r#"{{"ownerType":"user","ownerId":"{USER}","custodial":[{{"accountId":"{id}","assetId":"USDT","kind":"available","purpose":"","amount":"7"}}],"indexer":{{"status":"absent","reason":"indexer.portfolio_positions_unwired"}}}}"#
-        )
-    );
-    assert!(indexer.seen().is_empty(), "no URL: nothing is asked");
-}
-
-#[test]
-fn an_empty_book_is_an_empty_custodial_list() {
-    let Some(db) = TestDb::new() else { return };
-    let (status, out) = bank(
-        &door(&db),
-        "/trpc/portfolio",
-        &format!(r#"{{"ownerType":"user","ownerId":"{USER}"}}"#),
-    );
-    assert_eq!(status, 200);
-    assert_eq!(out.get("custodial"), Some(&Json::Array(Vec::new())));
-}
-
-#[test]
-fn present_indexer_positions_are_composed_when_the_url_and_the_0x_account_work() {
-    let Some(db) = TestDb::new() else { return };
-    let reply = format!(
-        r#"{{"result":{{"data":[{{"market":"IFC-USD","account":"{CHAIN}","size":"-2","entryPrice":"11.5","blockHeight":3,"blockHash":"0xab"}}]}}}}"#
-    );
-    let indexer = Indexer::answering(200, &reply);
-    let d = door_with(db.store(), Some(" http://indexer.test/ "), indexer.clone());
-    let body = format!(r#"{{"ownerType":"user","ownerId":"{USER}","chainAccount":"{CHAIN}"}}"#);
-    let (status, out) = bank(&d, "/trpc/portfolio", &body);
-    assert_eq!(status, 200);
-    assert_eq!(
-        out.get("indexer").unwrap().compact(),
-        r#"{"status":"present","positions":[{"market":"IFC-USD","size":"-2","entryPrice":"11.5"}]}"#
-    );
-    let seen = indexer.seen();
-    assert_eq!(seen.len(), 1);
-    assert_eq!(seen[0].method, "GET");
-    assert_eq!(
-        seen[0].url,
-        format!("http://indexer.test/trpc/positions?input=%7B%22account%22%3A%22{CHAIN}%22%7D")
-    );
-    assert_eq!(seen[0].timeout_ms, Some(3_000));
-}
-
-#[test]
-fn the_chain_half_is_named_absent_on_any_failure_or_shape_it_cannot_verify() {
-    let Some(db) = TestDb::new() else { return };
-    let pos = |size: &str| {
-        format!(
-            r#"{{"result":{{"data":[{{"market":"IFC-USD","account":"{CHAIN}","size":{size},"entryPrice":"1","blockHeight":3,"blockHash":"0xab"}}]}}}}"#
-        )
-    };
-    let cases: Vec<(&str, Arc<Indexer>, Option<&str>)> = vec![
-        ("fetch fails", Indexer::failing(), Some(CHAIN)),
-        ("not ok", Indexer::answering(503, "[]"), Some(CHAIN)),
-        ("not JSON", Indexer::answering(200, "<html>"), Some(CHAIN)),
-        (
-            "size a JSON number",
-            Indexer::answering(200, &pos("2")),
-            Some(CHAIN),
-        ),
-        (
-            "size not decimal",
-            Indexer::answering(200, &pos("\"1e3\"")),
-            Some(CHAIN),
-        ),
-        (
-            "not a list",
-            Indexer::answering(200, r#"{"result":{"data":{}}}"#),
-            Some(CHAIN),
-        ),
-        ("no account given", Indexer::answering(200, "[]"), None),
-    ];
-    for (why, indexer, chain) in cases {
-        let d = door_with(db.store(), Some("http://indexer.test"), indexer.clone());
-        let body = match chain {
-            Some(c) => format!(r#"{{"ownerType":"user","ownerId":"{USER}","chainAccount":"{c}"}}"#),
-            None => format!(r#"{{"ownerType":"user","ownerId":"{USER}"}}"#),
-        };
-        let (status, out) = bank(&d, "/trpc/portfolio", &body);
-        assert_eq!(status, 200, "{why}");
-        assert_eq!(
-            out.get("indexer").unwrap().compact(),
-            r#"{"status":"absent","reason":"indexer.portfolio_positions_unwired"}"#,
-            "{why}"
-        );
-        if chain.is_none() {
-            assert!(indexer.seen().is_empty(), "no account: nothing is asked");
-        }
-    }
-    let d = door_with(
-        db.store(),
-        Some("http://indexer.test"),
-        Indexer::answering(200, r#"{"result":{"data":[]}}"#),
-    );
-    let body = format!(r#"{{"ownerType":"user","ownerId":"{USER}","chainAccount":"{CHAIN}"}}"#);
-    let (_, out) = bank(&d, "/trpc/portfolio", &body);
-    assert_eq!(
-        out.get("indexer").unwrap().compact(),
-        r#"{"status":"present","positions":[]}"#
-    );
-    let indexer = Indexer::answering(200, "[]");
-    let d = door_with(db.store(), Some("ftp://indexer.test"), indexer.clone());
-    let (_, out) = bank(&d, "/trpc/portfolio", &body);
-    assert_eq!(s(out.get("indexer").unwrap(), "status"), "absent");
-    assert!(indexer.seen().is_empty());
 }
 
 fn deposit(db: &TestDb) -> (String, String, String, String) {
@@ -667,10 +503,6 @@ fn every_read_is_behind_the_service_credential_door() {
             format!(r#"{{"ownerType":"user","ownerId":"{USER}"}}"#),
         ),
         (
-            "/trpc/portfolio",
-            format!(r#"{{"ownerType":"user","ownerId":"{USER}"}}"#),
-        ),
-        (
             "/trpc/txByKey",
             r#"{"idempotencyKey":"deposit:test:tx-by-id"}"#.to_owned(),
         ),
@@ -793,8 +625,6 @@ fn keypair_receipt_doors_authenticate_body_refuse_foreign_callers_and_recover_lo
         log: service_kit::telemetry::Logger::new("info", Box::new(std::io::sink())),
         custody: svc_ledger::reconcile::CustodyLayer::On,
         reconcile_statement_timeout_ms: svc_ledger::reconcile::DEFAULT_STATEMENT_TIMEOUT_MS,
-        indexer_url: None,
-        fetch: Indexer::failing(),
         posting: support::idle_posting(),
         reconciliation_sources: std::sync::Arc::new(svc_ledger::controls::sources::Unset),
     })
