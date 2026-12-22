@@ -283,8 +283,9 @@
   }
 }
 
-/* A short panel (a 1440 window's rail) gives its height to markets: the list's name lies in the panel's head, as Ladder
-   and Order do, the head's "+" is the only one, and what the list says takes its own room under the rows. */
+/* A short panel (a 1440 window's rail) gives its height to markets: the head's "+" is the only one, what the list says
+   takes its own room under the rows, and the list's name lies in the panel's head, as Ladder and Order do, where the
+   panel is wide enough to show it whole. */
 .pd-head-title-at {
   display: flex;
   align-items: center;
@@ -295,8 +296,9 @@
 .pd-head-title-at:empty {
   display: none;
 }
-.pd-head-title-at > .pdm-head {
+.pd-panel-head > .pd-head-title-at > .pdm-head {
   flex: 1;
+  margin: 0;
   justify-content: flex-start;
   min-inline-size: 0;
   padding-inline: 0.3125rem;
@@ -337,11 +339,17 @@
   order: 1;
   margin-inline: calc(-1 * var(--pd-inset));
 }
+.pdm[data-short='list'] {
+  --pdm-named: 1.875rem;
+}
 .pdm[data-short]:has(> .pdm-notice) {
   --pdm-said: 2.5rem;
 }
 :root[data-product] .pd[data-summit-surface] .pd-room [data-type='watchlist'] .pd-panel-body .pdm[data-short] > .pdm-table {
-  max-block-size: max(3.625rem, 1.875rem + round(down, 100% - 1.875rem - var(--pdm-said, 0rem) + 1px, var(--sm-watch-row, 1.75rem)));
+  max-block-size: max(
+    3.625rem,
+    1.875rem + round(down, 100% - 1.875rem - var(--pdm-named, 0rem) - var(--pdm-said, 0rem) + 1px, var(--sm-watch-row, 1.75rem))
+  );
 }
 
 /* A new price tints only the digits that changed, and fades. */
