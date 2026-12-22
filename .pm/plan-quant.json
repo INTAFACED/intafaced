@@ -1,0 +1,178 @@
+[
+  {
+    "name": "svc-agents-D14",
+    "set": "kept",
+    "ref": "refs/pull/16460/head",
+    "svcs": ["svc-agents"],
+    "ids": ["D14", "D16", "G02", "G05", "G07", "G09"],
+    "rust": true,
+    "cache": "svc-agents-1"
+  },
+  {
+    "name": "svc-agents-D15",
+    "set": "kept",
+    "ref": "refs/pull/16460/head",
+    "svcs": ["svc-agents"],
+    "ids": ["D15", "G01", "G04", "G06", "G08"],
+    "rust": true,
+    "cache": "svc-agents-1"
+  },
+  {
+    "name": "svc-academy-D19",
+    "set": "kept",
+    "ref": "refs/pull/16460/head",
+    "svcs": ["svc-academy"],
+    "ids": ["D19", "D20", "D21", "G11"],
+    "rust": true,
+    "cache": "svc-academy"
+  },
+  {
+    "name": "svc-dex-G13",
+    "set": "kept",
+    "ref": "refs/pull/16460/head",
+    "svcs": ["svc-dex"],
+    "ids": ["G13", "G14"],
+    "rust": true,
+    "cache": "rest"
+  },
+  {
+    "name": "svc-ws-W02",
+    "set": "kept",
+    "ref": "refs/pull/16460/head",
+    "svcs": ["svc-ws"],
+    "ids": ["W02"],
+    "ts": true,
+    "build": "svc-ws",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "svc-protocol-W03",
+    "set": "kept",
+    "ref": "refs/pull/16460/head",
+    "svcs": ["svc-protocol"],
+    "ids": ["W03", "W06", "W07"],
+    "ts": true,
+    "build": "svc-protocol",
+    "evm": "true",
+    "java": "false"
+  },
+  {
+    "name": "svc-token-W09",
+    "set": "kept",
+    "ref": "refs/pull/16460/head",
+    "svcs": ["svc-token"],
+    "ids": ["W09", "W11"],
+    "ts": true,
+    "build": "svc-token",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "svc-market-W13",
+    "set": "kept",
+    "ref": "refs/pull/16460/head",
+    "svcs": ["svc-market"],
+    "ids": ["W13"],
+    "ts": true,
+    "build": "svc-market",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "svc-quant-W14",
+    "set": "kept",
+    "ref": "refs/pull/16460/head",
+    "svcs": ["svc-quant"],
+    "ids": ["W14", "W15"],
+    "ts": true,
+    "build": "svc-quant",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "map-svc-agents",
+    "set": "kept",
+    "ref": "refs/pull/16460/head",
+    "items": [
+      {
+        "svc": "svc-agents"
+      }
+    ],
+    "rust": true,
+    "cache": "svc-agents-1"
+  },
+  {
+    "name": "map-svc-academy",
+    "set": "kept",
+    "ref": "refs/pull/16460/head",
+    "items": [
+      {
+        "svc": "svc-academy"
+      },
+      {
+        "svc": "svc-dex"
+      }
+    ],
+    "rust": true,
+    "cache": "svc-academy"
+  },
+  {
+    "name": "map-svc-academy",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "items": [
+      {
+        "svc": "svc-academy"
+      },
+      {
+        "svc": "svc-dex"
+      }
+    ],
+    "rust": true,
+    "cache": "svc-academy"
+  },
+  {
+    "name": "map-svc-ws",
+    "set": "kept",
+    "ref": "refs/pull/16460/head",
+    "items": [
+      {
+        "svc": "svc-ws"
+      },
+      {
+        "svc": "svc-token"
+      },
+      {
+        "svc": "svc-market"
+      },
+      {
+        "svc": "svc-quant"
+      }
+    ],
+    "ts": true,
+    "build": "svc-ws svc-token svc-market svc-quant",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "map-svc-protocol",
+    "set": "kept",
+    "ref": "refs/pull/16460/head",
+    "items": [
+      {
+        "svc": "svc-protocol"
+      },
+      {
+        "svc": "svc-blueprint"
+      },
+      {
+        "svc": "svc-mining-pool"
+      }
+    ],
+    "ts": true,
+    "build": "svc-protocol svc-blueprint svc-mining-pool",
+    "evm": "true",
+    "java": "false"
+  }
+]

@@ -1709,6 +1709,96 @@
     "pr": 16460
   },
   {
+    "id": "U01",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/capture-reconcile.ts",
+    "what": "a fee is marked earned by a booking of another amount",
+    "find": "if (entry.assetId !== row.currency || entry.amount !== expectedFee) return null;",
+    "repl": "if (entry.assetId !== row.currency) return null;"
+  },
+  {
+    "id": "U02",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/capture-reconcile.ts",
+    "what": "a payment is marked paid by a booking between other accounts",
+    "find": "if (!captureAccountsVerifiable(accounts) || !entriesOnCaptureAccounts(booked.entries, accounts)) return null;",
+    "repl": ""
+  },
+  {
+    "id": "U03",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/withdrawals/approvals/service.ts",
+    "what": "a person approves their own withdrawal",
+    "find": "if (approverId === request.user_id) {",
+    "repl": "if ((globalThis as { never?: boolean }).never) {"
+  },
+  {
+    "id": "U04",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/withdrawals/approvals/service.ts",
+    "what": "a request past its time is approved",
+    "find": "if (row.expires_at <= this.now()) throw new WithdrawalApprovalError('withdrawal_approval.expired', 'this request has expired');",
+    "repl": ""
+  },
+  {
+    "id": "U05",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/withdrawals/quotes/service.ts",
+    "what": "one quoted fee serves two withdrawals",
+    "find": "if (row.accepted_by === input.clientRef) return this.view(row, at);",
+    "repl": "if (row.accepted_by !== undefined) return this.view(row, at);"
+  },
+  {
+    "id": "U06",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/submerchants.ts",
+    "what": "a shop reaches a shop that is not under it",
+    "find": "if (!chain.includes(actorMerchantId)) {",
+    "repl": "if ((globalThis as { never?: boolean }).never) {"
+  },
+  {
+    "id": "U07",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/withdrawals/network-rules/service.ts",
+    "what": "a withdrawal above the network maximum goes out",
+    "find": "if (amount > parseAmount(rules.maximum)) return 'above_maximum';",
+    "repl": ""
+  },
+  {
+    "id": "U08",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/registries/policy.ts",
+    "what": "a payout above the route limit goes out",
+    "find": "if (compareDecimal(request.amount, route.maxSinglePayout!) > 0) return { allowed: false, code: 'registries.payout_over_limit' };",
+    "repl": ""
+  },
+  {
+    "id": "U09",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/merchant-payout-destination.ts",
+    "what": "the payout address changes while a payout to the old one is under way",
+    "find": "if (live[0]?.live) throw new PayoutDestinationInFlightError(merchantId, railId);",
+    "repl": ""
+  },
+  {
+    "id": "U10",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/limits/identity-override.ts",
+    "what": "a raised limit of another customer is used",
+    "find": "if (read.userId !== id || read.rail !== 'withdrawal' || read.assetId !== assetId) {",
+    "repl": "if (read.rail !== 'withdrawal' || read.assetId !== assetId) {"
+  },
+  {
     "id": "X01",
     "svc": "svc-identity",
     "pr": 16459,
