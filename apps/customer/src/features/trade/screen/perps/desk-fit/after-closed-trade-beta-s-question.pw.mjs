@@ -1,4 +1,4 @@
-import { LEAST_PLOT, node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
+import { LEAST_PLOT, node, publishLiveFigures, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
@@ -21,6 +21,7 @@ for (const [width, height] of [
       node: node.url,
       refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
     });
+    if (width >= 1024) await publishLiveFigures(page);
     let closed = false;
     await page.route(/\/api\/v1\/venue\/fills/, (route) => {
       const answer = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
@@ -48,8 +49,30 @@ for (const [width, height] of [
 
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const scrolledTo = await page.evaluate(() => window.scrollY);
+    const panels = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('.pd-panel')].map((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          return { x, y, width, height };
+        }),
+      );
+    const cutFigures = () =>
+      page.evaluate(() => {
+        const list = document.querySelector('[data-testid="perps-strip"] dl');
+        const row = list.getBoundingClientRect();
+        const end = Math.min(row.right, document.querySelector('[data-testid="beta-move-question"]').getBoundingClientRect().left);
+        return [...list.children]
+          .filter((figure) => {
+            const at = figure.getBoundingClientRect();
+            return at.height > 0 && at.top < row.bottom - 1 && at.bottom > row.top + 1 && at.right > end + 0.5;
+          })
+          .map((figure) => figure.textContent);
+      });
+    const before = await panels();
     closed = true;
     await expect(card).toBeVisible({ timeout: 15_000 });
+    if (width >= 1024) expect(await panels(), 'the question moves no panel under the pointer').toEqual(before);
+    if (width >= 1024) expect(await cutFigures(), 'figures cut by the question').toEqual([]);
     await expect(card.getByRole('heading', { name: 'Would you move your trading here?' })).toBeVisible();
     await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
 
@@ -82,6 +105,9 @@ for (const [width, height] of [
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/beta-question-${width}.png` });
 
     await card.getByRole('button', { name: 'Not yet', exact: true }).click({ timeout: 5_000 });
+    if (width >= 1024) expect(await panels(), 'answering moves no panel').toEqual(before);
+    if (width >= 1024) expect(await cutFigures(), 'figures cut by the answer').toEqual([]);
+    if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/beta-question-${width}-answer.png` });
     await card.getByRole('textbox').fill(`TEST fit ${width}`);
     await card.getByRole('button', { name: 'Send answer', exact: true }).click({ timeout: 5_000 });
     await expect(card.getByTestId('beta-move-done')).toHaveAttribute('data-answer', 'not-yet');

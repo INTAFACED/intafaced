@@ -55,7 +55,7 @@ beforeEach(() => {
               tabs={<nav data-testid="part-tabs" />}
               gallery={null}
               layer={layer}
-              keyMarket="BTC-PERP"
+              keyMarket={{ symbol: 'BTC-PERP', acts: [] }}
             />
           </DeskSettingsProvider>
         </div>
