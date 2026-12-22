@@ -8,6 +8,7 @@ import {
   preparedAnswerSchema,
   submitAnswerSchema,
   sumKnown,
+  venueApi,
   venuePreviewSchema,
   venueStatusSchema,
   venueWithdrawalSchema,
