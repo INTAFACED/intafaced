@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
 import { IDENTITY_AUTH_CONFIRM_EMAIL, IDENTITY_AUTH_REQUEST_EMAIL_CONFIRMATION } from '@intafaced/contracts/identity-auth-procedures';
-import { Grid, Icon, Key, StateCard, type IconName } from '@intafaced/ui/app';
+import { Icon, Key, Pairs, StateCard, type IconName } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -15,11 +15,14 @@ import { RefusalReference } from '../../shared/refusal-reference';
 import { confirmEmailCopy } from './confirm-email-copy';
 import { CardRefusal, GetBackInFrame } from './GetBackInFrame';
 import { DeadLink, WaysOn } from './GetBackInParts';
+import { BeforeYouSignIn } from './way-in-desk/WayInDesk';
+import { wayInDeskCopy } from './way-in-desk/way-in-desk-copy';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
 export function ConfirmEmail() {
   const { t } = confirmEmailCopy.useCopy();
+  const desk = wayInDeskCopy.useCopy();
   const { api, session } = useSession();
   const token = useLinkToken();
   const [busy, setBusy] = useState(false);
@@ -108,9 +111,28 @@ export function ConfirmEmail() {
     </Card>
   );
   return (
-    <GetBackInFrame signInHref="/login">
-      <Grid>{body}</Grid>
-    </GetBackInFrame>
+    <GetBackInFrame
+      signInHref="/login"
+      task={body}
+      desk={{
+        title: desk.t('confirmTitle'),
+        facts: [
+          {
+            key: 'link',
+            title: desk.t('linkTitle'),
+            body: (
+              <Pairs
+                items={[
+                  { key: 'works', label: desk.t('linkWorks'), value: desk.t('linkWorksValue') },
+                  { key: 'proves', label: desk.t('linkProves'), value: desk.t('linkProvesValue') },
+                ]}
+              />
+            ),
+          },
+          { key: 'check', title: desk.t('checkTitle'), body: <BeforeYouSignIn bare /> },
+        ],
+      }}
+    />
   );
 }
 

@@ -42,7 +42,7 @@ export function WayInDesk({
   );
 }
 
-export function BeforeYouSignIn() {
+export function BeforeYouSignIn({ bare = false }: { bare?: boolean }) {
   const { t } = wayInDeskCopy.useCopy();
   const links: Pair[] = [
     { key: 'address', label: t('thisAddress'), value: <Mono>{location.host}</Mono> },
@@ -54,6 +54,7 @@ export function BeforeYouSignIn() {
       .filter((row) => !isHiddenPath(row.href))
       .map((row) => ({ key: row.key, label: row.label, value: <a href={row.href}>{row.open}</a> })),
   ];
+  if (bare) return <Pairs items={links} />;
   return (
     <Pane title={t('checkTitle')} sub={t('checkSub')}>
       <Pairs items={links} />

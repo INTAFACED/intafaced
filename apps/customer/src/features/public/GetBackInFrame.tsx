@@ -4,6 +4,8 @@ import { WayInDesk } from './way-in-desk/WayInDesk';
 import { useSession } from '../session';
 import { recoveryCopy } from './password-recovery-copy';
 
+type Fact = { key: string; title: string; body: ReactNode };
+
 export function GetBackInFrame({
   signInHref,
   title,
@@ -11,32 +13,35 @@ export function GetBackInFrame({
   clock,
   task,
   facts,
+  desk,
 }: {
   signInHref: string;
   title?: string;
   intro?: string;
   clock?: ReactNode;
   task: ReactNode;
-  facts?: readonly { key: string; title: string; body: ReactNode }[];
+  facts?: readonly Fact[];
+  desk?: { title: string; facts: readonly Fact[] };
 }) {
   const { t } = recoveryCopy.useCopy();
   const { session, restoreFailed } = useSession();
   const known = Boolean(session) || restoreFailed;
-  if (useAppProduct() === 'desktop')
+  if (useAppProduct() === 'desktop') {
+    const shown = desk?.facts ?? facts;
     return (
       <WayInDesk
         room="get-back-in"
-        label={title ?? t('title')}
+        label={desk?.title ?? title ?? t('title')}
         checks={false}
         task={
-          <Pane level={1} title={title ?? t('title')} sub={intro} tools={clock}>
+          <Pane level={1} title={desk?.title ?? title ?? t('title')} sub={intro} tools={clock}>
             {task}
           </Pane>
         }
         facts={
-          facts && (
-            <PaneRow cols={`repeat(${facts.length}, minmax(0, 1fr))`}>
-              {facts.map((fact) => (
+          shown && (
+            <PaneRow cols={`repeat(${shown.length}, minmax(0, 1fr))`}>
+              {shown.map((fact) => (
                 <Pane key={fact.key} title={fact.title} flush>
                   {fact.body}
                 </Pane>
@@ -46,6 +51,7 @@ export function GetBackInFrame({
         }
       />
     );
+  }
   return (
     <div data-room="get-back-in" data-system="app" className="app-shell app-canvas app-gbi" data-palette="titanium">
       <OnlyOn on="phone">
