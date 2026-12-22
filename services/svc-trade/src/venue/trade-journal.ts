@@ -309,7 +309,7 @@ function placedTrigger(row: StoredVenueAction | null, id: string): Amount | null
 function levelOrders(trip: RoundTrip, orders: readonly UserVenueOrderRecord[], role: 'stop_loss' | 'take_profit') {
   const closeSide = trip.side === 'long' ? 'sell' : 'buy';
   return orders
-    .filter((r) => r.order.symbol === trip.symbol && r.order.side === closeSide && r.order.reduceOnly && r.order.trigger?.role === role)
+    .filter((r) => r.order.symbol === trip.symbol && r.order.side === closeSide && r.order.trigger?.role === role)
     .sort((a, b) => a.placedAt.getTime() - b.placedAt.getTime());
 }
 

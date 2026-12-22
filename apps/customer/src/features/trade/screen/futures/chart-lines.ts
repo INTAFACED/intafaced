@@ -4,8 +4,6 @@ import { displayAmount, parseAmount } from '../../../../shared/money';
 import { drawsOrderKind, orderKindOf, pnlPercentOf, type ChartLook, type OrderKind, type PnlUnit } from '../../../charts';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import { exitOf } from './exit-figures';
-import { venueCopy } from '../../venue/venue-copy';
-import { entryKindOf } from '../../venue/waiting-entry';
 import { onDesk, signedText } from './signed';
 import type { PositionLine } from './risk-strip';
 import type { futuresVenueCopy } from './venue-copy';
@@ -31,7 +29,6 @@ export function openOrderLines(
     if (dragged.includes(order)) return [];
     const kind = orderKindOf(order);
     const price = order.trigger?.price ?? order.price;
-    const entry = entryKindOf(order);
     if (!drawsOrderKind(look, kind) || parseAmount(price) <= 0n) return [];
     return [
       {
@@ -39,9 +36,7 @@ export function openOrderLines(
         side: order.side,
         tone: order.reduceOnly ? exitTone(order.trigger.role) : undefined,
         title: t('Line order', {
-          kind: entry
-            ? venueCopy.t(`type_${entry}`)
-            : t(order.reduceOnly && order.trigger.role === 'take_profit' ? 'Order kind takeProfit' : `Order kind ${kind}`),
+          kind: t(order.reduceOnly && order.trigger.role === 'take_profit' ? 'Order kind takeProfit' : `Order kind ${kind}`),
           side: t(order.side === 'buy' ? 'Line buy' : 'Line sell'),
           size: displayAmount(order.remaining),
         }),

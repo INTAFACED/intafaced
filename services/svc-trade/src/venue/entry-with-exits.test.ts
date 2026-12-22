@@ -184,7 +184,7 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
 
   const base = `order:${owner}:${ETH}:${tag}`;
   left.push({ account, entryKey: `${base}:entry` });
-  const send = async (intent: VenueIntent) => {
+  const send = async (intent: PlaceUserOrdersIntent) => {
     const made = await door.prepare(person, { owner, signer: bySession, intent });
     return door.submit(person, made.actionKey, await sign(made.prepared, session));
   };
@@ -667,121 +667,5 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
     sim.declareExitsWithEntry(false);
     await expect(t.send(group(t.base))).rejects.toBeInstanceOf(VenueRefusalError);
     expect(await t.store.find(t.person.userId, t.base)).toBeNull();
-  });
-});
-
-describe('an entry that waits for its price: a breakout or a touch the venue holds', { timeout: 60_000 }, () => {
-  beforeEach(() => sim.declareEntersOnTrigger(true));
-  afterEach(() => sim.declareEntersOnTrigger(false));
-
-  const waits = (t: Awaited<ReturnType<typeof trader>>, over: Partial<PlaceUserOrderIntent> = {}) =>
-    plain({
-      clientOrderKey: `${t.base}:entry`,
-      price: a('3115.5'),
-      trigger: { role: 'stop_loss', source: 'mark', price: a('3100') },
-      ...over,
-    });
-  const at = (price: string, role: 'stop_loss' | 'take_profit') => ({ trigger: { role, source: 'mark' as const, price: a(price) } });
-
-  // Catches: a breakout that opens now, twice, or without our fee, or one Confirm that signs a second order; each is a well-typed
-  // answer, and only counting what the venue holds before and after the mark moves shows it.
-  it.each(['session', 'wallet'] as const)(
-    'signed by the %s: one order waits, locks nothing, and opens one position when the mark reaches it',
-    async (by) => {
-      const t = await trader();
-      const [signer, key] = by === 'session' ? [t.bySession, t.session] : [t.byWallet, undefined];
-      const intent = waits(t);
-      const free = (await sim.balances(t.account)).value;
-      const review = (await t.door.preview(t.person, t.owner, intent)).value;
-      expect(review).toMatchObject({
-        lock: { amount: a('624.813525') },
-        atTrigger: { holds: { known: true, value: ZERO } },
-        refusal: null,
-      });
-      const made = await t.door.prepare(t.person, { owner: t.owner, signer, intent });
-      expect(made.prepared.builderFee).toMatchObject({ builder: BUILDER, feeBps: a('1') });
-      const signature = await t.sign(made.prepared, key);
-      const before = t.sent.length;
-      const first = await t.door.submit(t.person, made.actionKey, signature);
-      expect(first.outcome).toMatchObject({
-        accepted: true,
-        order: { status: 'open', reduceOnly: false, locked: ZERO, trigger: { state: 'waiting' } },
-      });
-      expect(await t.door.submit(t.person, made.actionKey, signature)).toMatchObject({ replayed: true });
-      expect(t.sent.length - before).toBe(1);
-      expect((await sim.balances(t.account)).value).toEqual(free);
-      expect(await t.position()).toBeNull();
-      sim.setMark(ETH, a('3100'));
-      expect(await t.position()).toMatchObject({ side: 'long', size: a('1') });
-      expect(await t.orderOf(`${t.base}:entry`)).toMatchObject({ status: 'filled', trigger: { state: 'triggered' } });
-    },
-  );
-
-  // Catches: an order the trader meant for later filling at once, a worst price past the owner's cap, or an old venue asked for what
-  // it can't hold; every one is a valid order on its own, so only a check against the mark and the venue stops it.
-  it('refused before anything is signed, with the reason', async () => {
-    const t = await trader();
-    const refused = async (over: Partial<PlaceUserOrderIntent>, expected: Record<string, unknown>, by = t) => {
-      const intent = waits(by, over);
-      await expect(by.door.prepare(by.person, { owner: by.owner, signer: by.bySession, intent })).rejects.toMatchObject(expected);
-      await expect(by.door.preview(by.person, by.owner, intent)).rejects.toMatchObject(expected);
-    };
-    const now = { code: 'trade.venue_entry_fires_now', status: 409 };
-    await refused(
-      { ...at('2900', 'stop_loss'), price: a('2914.5') },
-      { ...now, message: expect.stringContaining('must be above the mark price') },
-    );
-    await refused(at('3100', 'take_profit'), { ...now, message: expect.stringContaining('must be below the mark price') });
-    await refused({ side: 'sell', ...at('3000', 'stop_loss'), price: a('2985') }, now);
-    await refused({ price: a('3115.6') }, { code: 'trade.venue.price_outside_protection' });
-    await refused({ price: a('3099') }, { code: 'trade.venue_request_invalid' });
-    sim.declareEntersOnTrigger(false);
-    const elsewhere = await trader();
-    await refused({}, { refusal: { code: 'not_offered', detail: expect.stringContaining('not offered by this venue') } }, elsewhere);
-    expect(venueStatusSchema.parse(encodeVenueWire(await elsewhere.door.status()))).toMatchObject({ entersOnTrigger: false });
-    expect(await t.store.find(t.person.userId, `${t.base}:entry`)).toBeNull();
-  });
-
-  // Catches: a crash or a lost answer between the signature and the venue leaving a breakout nobody can see, or placing a second one:
-  // the venue would hold both, and both would fire. Nothing is locked while it waits, so no money is stranded at any of these points.
-  it.each([
-    ['landed', 'land_then_lose', 1],
-    ['never landed', 'lose', 2],
-  ] as const)('an answer that never came, %s: read back by its id, never placed under a new one', async (_what, step, sends) => {
-    const t = await trader();
-    const made = await t.door.prepare(t.person, { owner: t.owner, signer: t.bySession, intent: waits(t) });
-    const signature = await t.sign(made.prepared, t.session);
-    const before = t.sent.length;
-    t.plan.push(step);
-    expect((await t.door.submit(t.person, made.actionKey, signature)).outcome).toMatchObject({ definite: false });
-    clock += 31_000;
-    vi.setSystemTime(clock);
-    expect((await t.door.submit(t.person, made.actionKey, signature)).outcome).toMatchObject({
-      accepted: true,
-      order: { trigger: { state: 'waiting' } },
-    });
-    expect(t.sent.slice(before).map((p) => p.digest)).toEqual(Array(sends).fill(made.prepared.digest));
-    expect(await t.resting()).toHaveLength(1);
-    sim.setMark(ETH, a('3150'));
-    expect(await t.position()).toMatchObject({ size: a('1') });
-  });
-
-  // Catches: a sell breakout under a long counted as that position's stop, so its real stop can be taken off without a word; both are
-  // waiting sell triggers, and only reduce-only tells them apart.
-  it("is never a position's protection: the real stop can't be cancelled because of it, and it can't be moved as one", async () => {
-    const t = await trader();
-    await t.send(group(t.base, {}, { stop_loss: '2850' }));
-    const entryKey = `${t.base}:below`;
-    const sent = await t.wallets(waits(t, { clientOrderKey: entryKey, side: 'sell', price: a('2885.5'), ...at('2900', 'stop_loss') }));
-    expect(sent.outcome).toMatchObject({ accepted: true });
-    const cancel = { kind: 'cancel_order', symbol: ETH, clientOrderKey: `${t.base}:stop_loss` } as const;
-    await expect(
-      t.door.prepare(t.person, { owner: t.owner, signer: t.bySession, intent: cancel, actionKey: `cancel:${t.base}` }),
-    ).rejects.toMatchObject({ code: 'trade.venue_stop_left_open' });
-    const id = venueClientOrderId(sim.venue.id, entryKey);
-    await expect(
-      t.protections.move(t.person, { owner: t.owner, symbol: ETH, venueClientOrderId: id, triggerPrice: '2890', signer: t.bySession }),
-    ).rejects.toMatchObject({ code: 'trade.trigger_not_resting' });
-    expect((await t.wallets({ ...cancel, clientOrderKey: entryKey }, `cancel:${entryKey}`)).outcome).toMatchObject({ accepted: true });
   });
 });

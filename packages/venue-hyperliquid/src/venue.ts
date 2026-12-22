@@ -5,8 +5,6 @@ import {
   assertSignerMaySign,
   entryWithExitsOf,
   entryWithExitsProblem,
-  isTriggerEntry,
-  triggerEntryProblem,
   venueClientOrderId,
   type AsOf,
   type MaybeKnown,
@@ -394,10 +392,9 @@ async function ordersOutcome(
 /**
  * External: A trigger order's condition (the Python SDK's `test_l1_action_signing_tpsl_order_matches`): the venue holds
  * it unseen until its mark price crosses `triggerPx`, then sends it as a market order bounded by `p` (`isMarket`) or a
- * limit at `p`. Hyperliquid judges every trigger on its mark price, on a perpetual only. A reduce-only trigger closes: a stop loss is
- * `sl`, a take profit `tp`. One that isn't opens (that same SDK test signs `r: false`): `sl` is its "Stop Market" or "Stop Limit"
- * order, a buy above the price and a sell below it, and `tp` its "Take Market" or "Take Limit", the other way round (Hyperliquid's
- * order-types page, read 22 Dec 2026). Anything else is refused before signing, so no order goes out without its condition.
+ * limit at `p`. Hyperliquid judges every trigger on its mark price, closes with it only (a trigger here is
+ * reduce-only, on a perpetual), and names a stop loss `sl` and a take profit `tp`. Anything else is refused before
+ * signing, so no order goes out without its condition and trades at once.
  */
 function triggerWire(
   venue: { readonly id: string; readonly displayName: string },
@@ -413,8 +410,7 @@ function triggerWire(
       'not_offered',
       `${venue.displayName} judges a trigger order on its mark price only, not the ${trigger.source} price`,
     );
-  const entryIssue = isTriggerEntry(intent) ? triggerEntryProblem(intent) : null;
-  if (entryIssue) throw refusal(venueId, 'not_offered', entryIssue);
+  if (!intent.reduceOnly) throw refusal(venueId, 'not_offered', 'a trigger order here only closes: it must be reduce-only');
   if (intent.type === 'limit' && intent.timeInForce !== 'GTC')
     throw refusal(venueId, 'not_offered', 'a triggered limit rests on the book until it fills: its time in force is GTC');
   const triggerIssue = priceProblem(trigger.price, m.szDecimals, m.kind);
@@ -483,25 +479,23 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     if (intent?.kind !== 'place_order') throw refusal(venueId, 'not_offered', 'preview takes an order intent');
     const m = await this.market(intent.symbol);
     this.orderWire(m, intent);
-    const waits = isTriggerEntry(intent);
-    if (intent.trigger && !waits)
-      throw refusal(venueId, 'not_offered', 'a take profit or stop loss is not previewed: it closes only once its price is crossed');
+    if (intent.trigger) throw refusal(venueId, 'not_offered', 'a trigger order is not previewed: it fills only once its price is crossed');
     const perp = m.kind === 'perpetual';
 
     const user = this.user(account);
     const dex: Record<string, Json> = m.dex ? { dex: m.dex.name } : {};
     const [book, fees, assetData, held, resting] = await Promise.all([
-      waits ? null : this.info({ type: 'l2Book', coin: m.coin }),
+      this.info({ type: 'l2Book', coin: m.coin }),
       this.info({ type: 'userFees', user }),
       perp ? this.info({ type: 'activeAssetData', user, coin: m.coin }) : Promise.resolve(null),
       perp ? this.info({ type: 'clearinghouseState', user, ...dex }) : Promise.resolve(null),
       perp && !intent.reduceOnly ? this.info({ type: 'frontendOpenOrders', user, ...dex }) : Promise.resolve(null),
     ]);
 
-    const levels = book === null ? [[], []] : arr(obj(book, 'l2Book').levels, 'l2Book levels');
+    const levels = arr(obj(book, 'l2Book').levels, 'l2Book levels');
     const contra = arr(levels[intent.side === 'buy' ? 1 : 0], 'l2Book side');
-    const takes: Array<{ qty: Amount; price: Amount }> = waits ? [{ qty: intent.amount, price: intent.price }] : [];
-    let left = waits ? ZERO : intent.amount;
+    const takes: Array<{ qty: Amount; price: Amount }> = [];
+    let left = intent.amount;
     const crossesNow = (raw: Json | undefined): boolean => {
       if (raw === undefined) return false;
       const price = amt(obj(raw, 'l2Book level').px, 'level px');
@@ -597,7 +591,6 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       rates: { makerFeeBps: maker, takerFeeBps: taker },
       perpetual,
       refusal: venueRefuses,
-      ...(waits ? { atTrigger: { holds: { known: false } as const } } : {}),
       fill: { known: false },
     });
   }

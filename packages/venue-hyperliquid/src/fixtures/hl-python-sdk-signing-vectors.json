@@ -1,7 +1,7 @@
 {
   "source": "https://github.com/hyperliquid-dex/hyperliquid-python-sdk/blob/2fdb18f9517675ea03695a0962bd19eece9c83f0/tests/signing_test.py",
   "sourceCommit": "2fdb18f9517675ea03695a0962bd19eece9c83f0",
-  "note": "Copied from Hyperliquid's official Python SDK tests. Each action is the SDK test's action after its own wire conversion (order_request_to_order_wire, float_to_int_for_hashing), written as the exact object the SDK msgpacks, keys in the SDK's insertion order. r and s are as the SDK prints them (leading zeros dropped). No key is stored: signerAddress is the address of the SDK's public test key, and each vector is checked by recovering that address from the SDK's own signature over the digest we compute. The grouping normalTpsl vectors are signed here with the released SDK named in each test, by the same public test key. The vectors of an entry waiting for its price are signed the same way.",
+  "note": "Copied from Hyperliquid's official Python SDK tests. Each action is the SDK test's action after its own wire conversion (order_request_to_order_wire, float_to_int_for_hashing), written as the exact object the SDK msgpacks, keys in the SDK's insertion order. r and s are as the SDK prints them (leading zeros dropped). No key is stored: signerAddress is the address of the SDK's public test key, and each vector is checked by recovering that address from the SDK's own signature over the digest we compute. The grouping normalTpsl vectors are signed here with the released SDK named in each test, by the same public test key.",
   "signerAddress": "0x14791697260e4c9a71f18484c9f997b308e59325",
   "phantomAgent": {
     "test": "test_phantom_agent_creation_matches_production",
@@ -375,118 +375,6 @@
         "r": "0x567dc2e7bf73b73b928b7036eb8e47c66d65e8cdb7620fedb13806fbbd5fe9d8",
         "s": "0x54267afd9b7c7c020dc3b988f7b184dd00145995379ffaff740c253211a37961",
         "v": 27
-      }
-    },
-    {
-      "test": "hyperliquid-python-sdk 0.24.1 order_wires_to_order_action, sign_l1_action: an entry waiting for its price, buy stop at market",
-      "action": {
-        "type": "order",
-        "orders": [
-          {
-            "a": 0,
-            "b": true,
-            "p": "67980",
-            "s": "0.02",
-            "r": false,
-            "t": {
-              "trigger": {
-                "isMarket": true,
-                "triggerPx": "66000",
-                "tpsl": "sl"
-              }
-            },
-            "c": "0xca015123b067653d1e26b495e0b56b8f"
-          }
-        ],
-        "grouping": "na"
-      },
-      "nonce": 1700000000000,
-      "vaultAddress": null,
-      "mainnet": {
-        "r": "0xafd7f8ef64e59e647dc36d9ef634ab03433ab50e011baa2d4225e279cfb55184",
-        "s": "0x24151a57bf1c50b9759b448982cf92776e3732c25541b3c0fd9bf546eb5e4ec3",
-        "v": 27
-      },
-      "testnet": {
-        "r": "0xaab82753b359cfd131079f251e127b6b4f16e194902cbdadca890b9dc87ef547",
-        "s": "0x183b23fc1a7a8b3c3f8af73f9f3ac67711fcb73bb30ad40e660191255648942a",
-        "v": 28
-      }
-    },
-    {
-      "test": "hyperliquid-python-sdk 0.24.1 order_wires_to_order_action, sign_l1_action: an entry waiting for its price, buy stop at market, with a builder fee",
-      "action": {
-        "type": "order",
-        "orders": [
-          {
-            "a": 0,
-            "b": true,
-            "p": "67980",
-            "s": "0.02",
-            "r": false,
-            "t": {
-              "trigger": {
-                "isMarket": true,
-                "triggerPx": "66000",
-                "tpsl": "sl"
-              }
-            },
-            "c": "0xca015123b067653d1e26b495e0b56b8f"
-          }
-        ],
-        "grouping": "na",
-        "builder": {
-          "b": "0x00000000000000000000000000000000000b1d01",
-          "f": 5
-        }
-      },
-      "nonce": 1700000000000,
-      "vaultAddress": null,
-      "mainnet": {
-        "r": "0xb89ade52e2183653bc69f3959b4d95a8c481c7c07a72bcaeafb27689421f1f73",
-        "s": "0x392b0d2fd139c3c6a1353ac52986576b4f091f1b500937bb929e76e2cb0e3e07",
-        "v": 28
-      },
-      "testnet": {
-        "r": "0xc1540542a10cc789553934931e4234f642cd7c918efeb2c3d47cb1a03dc5de97",
-        "s": "0x3f4a7e3b4d62e95944e3ca6ff79d6ced58299d56236f5b193ac5dc9a1bf58e00",
-        "v": 28
-      }
-    },
-    {
-      "test": "hyperliquid-python-sdk 0.24.1 order_wires_to_order_action, sign_l1_action: an entry waiting for its price, sell touch as a limit",
-      "action": {
-        "type": "order",
-        "orders": [
-          {
-            "a": 0,
-            "b": false,
-            "p": "70000",
-            "s": "0.02",
-            "r": false,
-            "t": {
-              "trigger": {
-                "isMarket": false,
-                "triggerPx": "70000",
-                "tpsl": "tp"
-              }
-            },
-            "c": "0x38de0dc4b002afebded3e6eb817c93fc"
-          }
-        ],
-        "grouping": "na"
-      },
-      "nonce": 1700000000000,
-      "vaultAddress": null,
-      "mainnet": {
-        "r": "0xda538bfdfa8b5d9e814fdd893e894538257d6f88deaffdeffe7a257e285ad38e",
-        "s": "0xc9391ebf3b97626f72139ea7636c90bc6a9d4bcbc147642bf82f2b116ef485f",
-        "v": 27
-      },
-      "testnet": {
-        "r": "0xbe66630e8187ea5694db56a83c3fd8738a9f9feaf74fc1ad48617e2930705f1a",
-        "s": "0x4607112bd736d881343bab74e597fc45fe25781901803beea943e2460c23cdbf",
-        "v": 28
       }
     }
   ],

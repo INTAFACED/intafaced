@@ -447,8 +447,6 @@ describe('trade journal: every figure of a closed trade, against the hand-worked
     const trip = roundTrips(btcFills, new Map())[0]!;
     expect(plannedLevels(trip, [trigger('BTC-PERP', 'sell', 'stop_loss', '97', at('10:01:00'), null)]).stop).toBe(a('97'));
     expect(plannedLevels(trip, [trigger('BTC-PERP', 'sell', 'stop_loss', '100', at('10:03:00'), null)]).stop).toBeNull();
-    const breakout = trigger('BTC-PERP', 'sell', 'stop_loss', '97', at('10:01:00'), null);
-    expect(plannedLevels(trip, [{ ...breakout, order: { ...breakout.order, reduceOnly: false } }]).stop).toBeNull();
   });
 
   it('an entry the venue filled in pieces keeps the stop and target placed after it; one placed after the next order is not its own', () => {
