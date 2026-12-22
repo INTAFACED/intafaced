@@ -35,6 +35,39 @@ export interface WalletRow {
 export type WalletRead =
   { ok: true; chainId: number; address: string; block: string; asOf: string; rows: WalletRow[]; unread: string[] } | { ok: false };
 
+/** The wallet on one of the networks it uses. `unlisted`: the list of coins on that network could not be read. */
+export interface WalletNetwork {
+  chainId: number;
+  name: string;
+  data: WalletRead | null;
+  unlisted: boolean;
+}
+
+export type WalletHoldings =
+  { state: 'reading' } | { state: 'unread' } | { state: 'read'; asOf: string; rows: Array<WalletRow & { key: string }>; missing: string[] };
+
+export const walletRowKey = (chainId: number, token: string | null): string => `${chainId}:${token ?? 'native'}`;
+
+export function walletHoldings(networks: readonly WalletNetwork[]): WalletHoldings {
+  if (networks.some((network) => network.data === null)) return { state: 'reading' };
+  const read = networks.flatMap(({ chainId, data }) => (data?.ok ? [{ chainId, data }] : []));
+  const oldest = read.reduce<string | null>(
+    (min, { data: { asOf } }) => (min === null || Date.parse(asOf) < Date.parse(min) ? asOf : min),
+    null,
+  );
+  if (oldest === null) return { state: 'unread' };
+  const missing = networks.flatMap(({ name, data, unlisted }) => {
+    if (!data?.ok) return [name];
+    return [...data.unread.map((symbol) => (networks.length > 1 ? `${symbol} (${name})` : symbol)), ...(unlisted ? [name] : [])];
+  });
+  return {
+    state: 'read',
+    asOf: oldest,
+    rows: read.flatMap(({ chainId, data }) => data.rows.map((row) => ({ ...row, key: walletRowKey(chainId, row.token) }))),
+    missing,
+  };
+}
+
 /** External: `balanceOf(owner)` calldata: the ERC-20 selector, then the address left-padded to one word. */
 function balanceOfData(owner: string): string {
   return `0x70a08231${owner.toLowerCase().replace(/^0x/, '').padStart(64, '0')}`;

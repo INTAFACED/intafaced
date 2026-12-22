@@ -177,7 +177,7 @@ export function StandingSpendable({ hidden, waiting = null }: { hidden: boolean;
   const read = useContext(StandingContext);
   if (!read?.owner || !read.standing || hidden) return null;
   if (!read.standing.prices && !read.standing.pricesFailed) return waiting;
-  const { partner, venue, wallet } = read.standing;
+  const { partner, venue, networks } = read.standing;
   const valuationUnavailable = read.standing.pricesFailed || read.standing.prices?.published === false;
   return (
     <Suspense fallback={waiting}>
@@ -186,7 +186,7 @@ export function StandingSpendable({ hidden, waiting = null }: { hidden: boolean;
         status={read.status}
         partner={partner}
         venue={venue}
-        wallet={wallet}
+        networks={networks}
         valuationUnavailable={valuationUnavailable}
       />
     </Suspense>

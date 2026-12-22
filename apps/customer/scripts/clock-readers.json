@@ -62,6 +62,7 @@
     "src/features/money/screen/scale-history.render.test.tsx",
     "src/features/money/screen/source-activity-withdrawals.render.test.tsx",
     "src/features/money/screen/standing.test.ts",
+    "src/features/money/screen/wallet-networks.dom.test.tsx",
     "src/features/money/screen/wallet-read-unconnected.dom.test.tsx",
     "src/features/money/screen/where-it-sits-locked.render.test.tsx",
     "src/features/money/screen/where-tiles.render.test.tsx",

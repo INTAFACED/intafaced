@@ -36,7 +36,7 @@ function Draw({
         'USD',
       )}
       venue={{ data: { ...VENUE, rows }, failure: null }}
-      wallet={{ data: null, failure: { message: 'no answer' } }}
+      wallet={[{ chainId: 421614, name: 'TEST chain', data: { ok: false }, unlisted: false }]}
       partner={partner}
       partnerAccount={account}
       deposits={{ status: 'ready', data: { value: [] } }}
@@ -82,7 +82,7 @@ describe('Withdrawable now names the perp account’s USDC as USDC (#12908)', ()
             'USD',
           )}
           venue={{ data: { ...VENUE, rows }, failure: null }}
-          wallet={{ data: null, failure: { message: 'no answer' } }}
+          wallet={[{ chainId: 421614, name: 'TEST chain', data: { ok: false }, unlisted: false }]}
           partner={{ state: 'none' }}
           partnerAccount={{ state: 'none' }}
           deposits={{ status: 'ready', data: { value: [] } }}

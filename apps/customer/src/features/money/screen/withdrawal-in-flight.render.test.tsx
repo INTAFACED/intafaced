@@ -51,7 +51,7 @@ function page(withdrawals: WithdrawalsRead, failure: { message: string } | null 
       <WhereTiles
         standing={totalOf(withdrawals)}
         venue={{ data: VENUE, failure: null }}
-        wallet={{ data: null, failure: { message: 'no answer' } }}
+        wallet={[{ chainId: 421614, name: 'TEST chain', data: { ok: false }, unlisted: false }]}
         partner={{ state: 'none' }}
         partnerAccount={{ state: 'none' }}
         deposits={{ status: 'ready', data: { value: [] } }}

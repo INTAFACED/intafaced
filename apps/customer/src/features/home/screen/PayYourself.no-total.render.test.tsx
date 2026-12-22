@@ -22,7 +22,7 @@ const SUMMARY = {
   rule: null,
 };
 const rest = vi.fn(async () => ({ ok: false, reason: 'unavailable', message: 'TEST' }));
-const call = vi.fn(async () => ({ ok: true, data: {} }));
+const call = vi.fn(async () => ({ ok: true, data: { tokens: [] } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLDivElement;
@@ -54,7 +54,7 @@ const render = (partner: unknown, venue: unknown, summaryFailed = false) =>
               status={{ venue: { displayName: 'TEST venue' } } as never}
               partner={partner as never}
               venue={venue as never}
-              wallet={{ data: { ok: false } } as never}
+              networks={[{ chainId: 421614, name: 'TEST chain', data: { ok: false }, unlisted: false }]}
             />
           </TestPolledProvider>
         </TestWalletProvider>
@@ -200,6 +200,7 @@ describe('Valuation price outages on standing and spendable', () => {
         };
       if (k.startsWith('assets:withdrawals:')) return ok({ asOf: SUMMARY.realised.asOf, value: [] });
       if (k.startsWith('standing:partner:')) return ok([]);
+      if (k.startsWith(`${OWNER}:84532:`)) return ok({ ok: true, asOf: SUMMARY.realised.asOf, rows: [], unread: [] });
       if (k.startsWith(`${OWNER}:`))
         return ok({ ok: true, asOf: SUMMARY.realised.asOf, rows: [{ symbol: 'USDC', amount: '100' }], unread: [] });
       return ok(SUMMARY);

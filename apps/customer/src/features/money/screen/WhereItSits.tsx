@@ -34,7 +34,7 @@ import { shortAddress } from '../../protocol';
 import { WalletBar, useAsOfText, useTradingWallet } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
-import { orderLock, shortOrderId, type WalletRead } from './where-it-sits';
+import { orderLock, shortOrderId, walletRowKey, type WalletNetwork } from './where-it-sits';
 import { whereCopy } from './where-it-sits-copy';
 import { assetName, moneyCopy } from './copy';
 import {
@@ -309,7 +309,7 @@ function Read({
   const { displayCurrency, hideBalances, timeZone } = usePreferences();
   const money = moneyCopy.useCopy();
   const network = networkLabel(chainId).name;
-  const { wallet, venue, partner, withdrawals, standing, pricesFailed, prices } = useStanding(
+  const { networks, venue, partner, withdrawals, standing, pricesFailed, prices } = useStanding(
     owner,
     chainId,
     { network, venue: status.venue.displayName, venueTest: status.test, deposit: status.deposit ?? null },
@@ -382,7 +382,7 @@ function Read({
                     onWithdraw={() => onMove('withdraw')}
                     standing={standing}
                     venue={venue}
-                    wallet={wallet}
+                    wallet={networks}
                     partner={partnerWithdrawable}
                     partnerAccount={partner}
                     deposits={deposits}
@@ -510,7 +510,7 @@ function Read({
                   targets.current.wallet = node;
                 }}
               >
-                <WalletSource owner={owner} network={network} read={wallet} valued={part('wallet')} hidden={hideBalances} t={t} />
+                <WalletSource owner={owner} networks={networks} valued={part('wallet')} hidden={hideBalances} t={t} />
               </div>
               {partner.state === 'none' ? null : (
                 <div
@@ -842,72 +842,47 @@ type Polled<D> = { data: D | null; failure: { message?: string } | null };
 
 function WalletSource({
   owner,
-  network,
-  read,
+  networks,
   valued,
   hidden,
   t,
 }: {
   owner: string;
-  network: string;
-  read: Polled<WalletRead>;
+  networks: readonly WalletNetwork[];
   valued: ValuedPart | undefined;
   hidden: boolean;
   t: T;
 }) {
-  const data = read.data;
-  const move = isHiddenPath('/wallet/venue') ? null : '/wallet/venue';
+  const only = networks.length === 1 ? networks[0] : undefined;
   return (
     <section data-testid="source-wallet" data-source="chain" data-address={hidden ? undefined : owner} aria-label={t('Wallet title')}>
       <SourcePanel
-        chip={network}
+        chip={only ? only.name : t('Chip wallet')}
         title={t('Wallet title')}
         line={t('Wallet line')}
-        read={data?.ok ? <ReadAgo iso={data.asOf} words="Read chain" t={t} /> : null}
-        valueUsd={data?.ok ? valued?.valueUsd : null}
+        read={only?.data?.ok ? <ReadAgo iso={only.data.asOf} words="Read chain" t={t} /> : null}
+        valueUsd={networks.some(({ data }) => data?.ok) ? valued?.valueUsd : null}
         hidden={hidden}
         t={t}
       >
-        {!data ? (
-          <p className="app-pline">{t('Reading')}</p>
-        ) : !data.ok ? (
-          <Fail name={t('Wallet read failed')} />
-        ) : data.rows.length === 0 ? (
-          data.unread.length > 0 ? null : (
-            <p className="app-pline">{t('Wallet empty')}</p>
-          )
-        ) : (
-          <SourceTable
-            label={t('Wallet network totals', { network })}
-            headers={[{ text: t('Asset') }, { text: t('Amount'), end: true }, ...valueHeads(t), { text: t('Row action'), action: true }]}
-          >
-            {data.rows.map((row) => {
-              const source = t('Source wallet', { network, block: data.block });
-              const href = entriesHrefOf(valued, row.symbol);
-              return (
-                <tr key={row.token ?? row.symbol} data-asset={row.symbol} data-token={row.token ?? 'native'}>
-                  <AssetCell asset={row.symbol} entries={href ? { href, source } : null} t={t} />
-                  <td data-cell="amount" data-label={t('Amount')} className="app-num">
-                    {num.exact(row.amount)}
-                  </td>
-                  <ValueCells valued={valued} asset={row.symbol} rowKey={row.token ?? undefined} source={source} t={t} />
-                  <td data-label={t('Row action')}>
-                    {move ? (
-                      <Key variant="quiet" href={move}>
-                        {t('Move to venue')}
-                      </Key>
-                    ) : null}
-                  </td>
-                </tr>
-              );
-            })}
-          </SourceTable>
+        {networks.map((network, index) =>
+          only ? (
+            <WalletOn key={network.chainId} network={network} onVenue valued={valued} t={t} />
+          ) : (
+            <div key={network.chainId} data-testid="source-wallet-on" data-chain-id={network.chainId}>
+              <h3 className="app-pline">
+                {network.name}
+                {network.data?.ok ? (
+                  <>
+                    {' · '}
+                    <ReadAgo iso={network.data.asOf} words="Read chain" t={t} />
+                  </>
+                ) : null}
+              </h3>
+              <WalletOn network={network} onVenue={index === 0} valued={valued} t={t} />
+            </div>
+          ),
         )}
-        {data?.ok && data.unread.length > 0 ? (
-          <p role="status" data-testid="source-wallet-unread" className="app-pline">
-            {t('Wallet unread', { tokens: data.unread.join(', ') })}
-          </p>
-        ) : null}
         <Fold title={t('Worked out')}>
           <p>
             {t('Wallet address')}:{' '}
@@ -915,19 +890,88 @@ function WalletSource({
               {owner}
             </span>
           </p>
-          {data?.ok ? (
-            <>
-              <p data-testid="source-wallet-block" data-block={data.block}>
-                {t('Wallet source', { block: data.block })} <AsOf iso={data.asOf} />
-              </p>
-              <h3 className="app-label" data-testid="source-wallet-network" data-chain-id={String(data.chainId)}>
-                {t('Wallet network', { network, chainId: String(data.chainId) })}
-              </h3>
-            </>
-          ) : null}
+          {networks.map(({ chainId, name, data }) =>
+            data?.ok ? (
+              <div key={chainId}>
+                <p data-testid="source-wallet-block" data-block={data.block}>
+                  {t('Wallet source', { block: data.block })} <AsOf iso={data.asOf} />
+                </p>
+                <h3 className="app-label" data-testid="source-wallet-network" data-chain-id={String(chainId)}>
+                  {t('Wallet network', { network: name, chainId: String(chainId) })}
+                </h3>
+              </div>
+            ) : null,
+          )}
         </Fold>
       </SourcePanel>
     </section>
+  );
+}
+
+function WalletOn({
+  network: { chainId, name: network, data, unlisted },
+  onVenue,
+  valued,
+  t,
+}: {
+  network: WalletNetwork;
+  /** The venue's own network: coins here can move to the venue, and the records page lists what moved them. */
+  onVenue: boolean;
+  valued: ValuedPart | undefined;
+  t: T;
+}) {
+  const move = !onVenue || isHiddenPath('/wallet/venue') ? null : '/wallet/venue';
+  if (!data) return <p className="app-pline">{t('Reading')}</p>;
+  if (!data.ok) return <Fail name={t('Wallet read failed', { network })} />;
+  return (
+    <>
+      {data.rows.length > 0 ? (
+        <SourceTable
+          label={t('Wallet network totals', { network })}
+          headers={[
+            { text: t('Asset') },
+            { text: t('Amount'), end: true },
+            ...valueHeads(t),
+            ...(onVenue ? [{ text: t('Row action'), action: true }] : []),
+          ]}
+        >
+          {data.rows.map((row) => {
+            const source = t('Source wallet', { network, block: data.block });
+            const href = onVenue ? entriesHrefOf(valued, row.symbol) : null;
+            return (
+              <tr key={row.token ?? row.symbol} data-asset={row.symbol} data-token={row.token ?? 'native'}>
+                <AssetCell asset={row.symbol} entries={href ? { href, source } : null} t={t} />
+                <td data-cell="amount" data-label={t('Amount')} className="app-num">
+                  {num.exact(row.amount)}
+                </td>
+                <ValueCells valued={valued} asset={row.symbol} rowKey={walletRowKey(chainId, row.token)} source={source} t={t} />
+                {onVenue ? (
+                  <td data-label={t('Row action')}>
+                    {move ? (
+                      <Key variant="quiet" href={move}>
+                        {t('Move to venue')}
+                      </Key>
+                    ) : null}
+                  </td>
+                ) : null}
+              </tr>
+            );
+          })}
+        </SourceTable>
+      ) : data.unread.length > 0 || unlisted ? null : (
+        <p className="app-pline">{t('Wallet empty')}</p>
+      )}
+      {data.unread.length > 0 ? (
+        <p role="status" data-testid="source-wallet-unread" className="app-pline">
+          {t('Wallet unread', { tokens: data.unread.join(', ') })}
+        </p>
+      ) : null}
+      {unlisted ? (
+        <p role="status" data-testid="source-wallet-unlisted" className="app-pline">
+          {t('Wallet unlisted', { network })}
+        </p>
+      ) : null}
+    </>
   );
 }
 
