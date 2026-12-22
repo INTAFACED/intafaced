@@ -32,9 +32,9 @@ import { VenueStatement } from './VenueStatement';
 import { SpotPendingOrders } from './VenueConditionalOrders';
 import { spotVenueCopy } from './venue-copy';
 import { spotTicketCopy } from './spot-ticket-copy';
-import { usePanelMarket } from '../perps/panel-market';
+import { usePanelMarket, usePanelRows } from '../perps/panel-market';
 import { RowsNote } from '../perps/link-rows';
-import { DeskEmpty } from '../perps/desk-empty';
+import { DeskEmpty, useNoneWords } from '../perps/desk-empty';
 import type { VenueOrderType, VenueSide } from './venue-desk';
 import type { TicketHandle } from './VenueSideForm';
 import type { ChartOrderHost } from '../../../charts';
@@ -62,22 +62,40 @@ function keptRows<Row extends { symbol: string }>(read: AsOf<Row[]> | null, keep
 }
 
 function useSpotRows(orders: SpotOrders, onTrade: () => void) {
-  const v = venueCopy.useCopy().t;
   const s = spotTicketCopy.useCopy().t;
+  const none = useNoneWords();
+  const everyRow = usePanelRows()?.showAll;
   const at = usePanelMarket();
   const desktop = useAppProduct() === 'desktop';
   const only = desktop ? at : null;
   const open = saidBy(orders.account.openOrders);
   const shown = only ? keptRows(open.data, (symbol) => symbol === only.symbol) : open.data;
   const resting = open.data?.value ?? null;
-  const empty = (kind: 'orders' | 'history', none: string) => {
+  const empty = (kind: 'orders' | 'history') => {
     if (!desktop) return undefined;
     const read = kind === 'orders' ? orders.account.openOrders : orders.account.fills;
     const unread = saidBy<unknown>(read).data === null;
     if (read.failure && unread) return { empty: <ReadProblem failure={read.failure} venueName={orders.status.venue.displayName} /> };
-    if (orders.owner && unread) return { empty: <p className="lt-quiet">{s(kind === 'orders' ? 'Orders reading' : 'Fills reading')}</p> };
-    const text = orders.owner ? none : s(kind === 'orders' ? 'Orders show here' : 'Fills show here');
-    return { empty: <DeskEmpty kind={kind} text={text} asset={only?.asset ?? orders.market.baseAsset} onTrade={onTrade} /> };
+    if (orders.owner && unread)
+      return {
+        empty: (
+          <div className="pd-none" role="status">
+            <p>{s(kind === 'orders' ? 'Orders reading' : 'Fills reading')}</p>
+          </div>
+        ),
+      };
+    const text = orders.owner ? none(kind, only?.asset) : s(kind === 'orders' ? 'Orders show here' : 'Fills show here');
+    return {
+      empty: (
+        <DeskEmpty
+          kind={kind}
+          text={text}
+          asset={only?.asset ?? orders.market.baseAsset}
+          onTrade={onTrade}
+          showAll={orders.owner && only ? everyRow : undefined}
+        />
+      ),
+    };
   };
   const table = {
     orders: shown,
@@ -85,7 +103,7 @@ function useSpotRows(orders: SpotOrders, onTrade: () => void) {
     onCancel: orders.cancel,
     isPerpetual: perpetualIn(orders.markets),
     tagOf: orders.tagOf,
-    desk: empty('orders', only ? s('No orders on market', { asset: only.asset }) : v('No open orders')),
+    desk: empty('orders'),
   };
   const note = desktop ? <RowsNote total={open.data?.value.length} shown={shown?.value.length} /> : null;
   return { only, desktop, table, resting, note, empty };
@@ -203,11 +221,7 @@ export function SpotTables({
       </TabPanel>
       <TabPanel id="venue-bottom" value="history" current={tab}>
         {desktop ? (
-          <FillsTable
-            fills={keptRows(fills, listed)}
-            tagOf={tagOf}
-            desk={empty('history', only ? s('No fills on market', { asset: only.asset }) : v('No fills'))}
-          />
+          <FillsTable fills={keptRows(fills, listed)} tagOf={tagOf} desk={empty('history')} />
         ) : (
           <FillsTable fills={fills} symbol={market.symbol} tagOf={tagOf} />
         )}

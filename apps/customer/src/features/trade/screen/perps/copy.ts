@@ -161,6 +161,21 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Off body': 'The venue is not switched on for your account here, so there is nothing to trade on this desk.',
   'Sign in': 'Sign in',
   'Trade asset': 'Trade {asset}',
+  'None positions': 'No open positions',
+  'None positions on': 'No {asset} positions',
+  'None orders': 'No open orders',
+  'None orders on': 'No {asset} orders',
+  'None history': 'No trades in this range',
+  'None history on': 'No {asset} trades in this range',
+  'None recent': 'No recent orders',
+  'None recent on': 'No {asset} orders',
+  'None past': 'No past orders in this range',
+  'None past on': 'No {asset} orders in this range',
+  'None side': 'None on this side in this range',
+  'Loading positions': 'Loading positions…',
+  'Loading orders': 'Loading orders…',
+  'Trade history': 'Trade history',
+  'Export there': 'Export available there',
 });
 
 export const presetNames = (t: ReturnType<typeof perpsCopy.useCopy>['t']): Record<DeskPerpPresetId, string> => ({

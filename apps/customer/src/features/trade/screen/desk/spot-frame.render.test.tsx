@@ -533,7 +533,7 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     });
     readBack.filled = [filled('0xspot', market.symbol), filled('0xperp', perp.symbol)];
     await renderSpot();
-    expect(document.querySelector('[data-testid="venue-open-orders"]')?.textContent).toContain('No open orders on the venue.');
+    expect(document.querySelector('[data-testid="venue-open-orders"]')?.textContent).toContain('No open orders');
     expect(document.querySelectorAll('[data-testid="venue-open-orders"] [data-client-order-id]')).toHaveLength(0);
     await chooseTab('Trade history');
     const rows = [...document.querySelectorAll('[data-testid="venue-finished-orders"] [data-client-order-id]')];
@@ -605,7 +605,7 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
       const tables = [...document.querySelectorAll('[data-testid="venue-open-orders"]')];
       expect(tables.length).toBeGreaterThan(0);
       for (const table of tables) {
-        expect(table.textContent).not.toContain('No open orders on the venue.');
+        expect(table.textContent).not.toContain('No open orders');
         expect(table.querySelector('[data-testid="venue-read-problem"]')?.textContent).toBe(
           'Couldn’t read the venue: Verify your identity to use this.',
         );

@@ -1,5 +1,6 @@
 import { useOnDesk } from '../summit/on-desk';
 import { useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../../shared/money';
 import { priceAtTick } from '../../venue/own-step';
@@ -335,6 +336,43 @@ export function FlattenHold({
       {busy ? t('Flattening') : t('Flatten')}
     </Button>
   );
+  const folded = compact && verdict?.kind === 'clear' && legs.every((leg) => leg.state === 'done');
+  const sent = (
+    <ol className="xd-risk-note" data-testid="venue-flatten-legs" aria-label={t('Flatten legs')}>
+      {legs.map((leg) => (
+        <li key={leg.id} data-leg={leg.kind} data-symbol={leg.symbol} data-state={leg.state}>
+          {leg.kind === 'cancel'
+            ? t('Flatten cancel line', {
+                symbol: leg.symbol,
+                side: leg.order.side,
+                amount: displayAmount(leg.order.remaining),
+                price: displayAmount(orderPrice(leg.order)),
+              })
+            : pct === null
+              ? t('Flatten close without limit', {
+                  symbol: leg.symbol,
+                  side: leg.position.side,
+                  size: displayAmount(leg.position.size),
+                })
+              : t('Flatten close line', {
+                  symbol: leg.symbol,
+                  side: leg.position.side,
+                  size: displayAmount(leg.position.size),
+                  worst: displayAmount(leg.worst),
+                  pct,
+                  mark: priceAtTick(leg.position.markPrice, markets.find((m) => m.symbol === leg.symbol)?.tickSize),
+                })}{' '}
+          <span data-testid="venue-flatten-leg-state">{t(`Flatten state ${leg.state}`)}</span>
+          {leg.reason ? <span data-testid="venue-flatten-leg-reason">{t('Flatten reason', { reason: leg.reason })}</span> : null}
+          {leg.state === 'failed' && !busy ? (
+            <Button tone="secondary" size="sm" onClick={() => void retry(leg)}>
+              {t('Flatten retry', { symbol: leg.symbol })}
+            </Button>
+          ) : null}
+        </li>
+      ))}
+    </ol>
+  );
   return (
     <div className={compact ? 'ac-flatten' : 'xd-flatten'} data-testid="venue-flatten">
       {compact ? (
@@ -387,42 +425,17 @@ export function FlattenHold({
       <span id="venue-flatten-how" className={!compact ? 'xd-risk-note' : unread || !anything ? 'ac-note' : 'lit-sr'}>
         {unread ? t('Flatten unread') : how}
       </span>
-      {legs.length > 0 ? (
-        <ol className="xd-risk-note" data-testid="venue-flatten-legs" aria-label={t('Flatten legs')}>
-          {legs.map((leg) => (
-            <li key={leg.id} data-leg={leg.kind} data-symbol={leg.symbol} data-state={leg.state}>
-              {leg.kind === 'cancel'
-                ? t('Flatten cancel line', {
-                    symbol: leg.symbol,
-                    side: leg.order.side,
-                    amount: displayAmount(leg.order.remaining),
-                    price: displayAmount(orderPrice(leg.order)),
-                  })
-                : pct === null
-                  ? t('Flatten close without limit', {
-                      symbol: leg.symbol,
-                      side: leg.position.side,
-                      size: displayAmount(leg.position.size),
-                    })
-                  : t('Flatten close line', {
-                      symbol: leg.symbol,
-                      side: leg.position.side,
-                      size: displayAmount(leg.position.size),
-                      worst: displayAmount(leg.worst),
-                      pct,
-                      mark: priceAtTick(leg.position.markPrice, markets.find((m) => m.symbol === leg.symbol)?.tickSize),
-                    })}{' '}
-              <span data-testid="venue-flatten-leg-state">{t(`Flatten state ${leg.state}`)}</span>
-              {leg.reason ? <span data-testid="venue-flatten-leg-reason">{t('Flatten reason', { reason: leg.reason })}</span> : null}
-              {leg.state === 'failed' && !busy ? (
-                <Button tone="secondary" size="sm" onClick={() => void retry(leg)}>
-                  {t('Flatten retry', { symbol: leg.symbol })}
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ol>
-      ) : null}
+      {legs.length === 0 ? null : folded ? (
+        <details className="ac-legs">
+          <summary>
+            <ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" />
+            {t('Flatten details')}
+          </summary>
+          {sent}
+        </details>
+      ) : (
+        sent
+      )}
     </div>
   );
 }

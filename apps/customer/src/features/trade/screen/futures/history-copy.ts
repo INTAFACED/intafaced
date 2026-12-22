@@ -36,8 +36,6 @@ export const historyCopy = defineCopy('trade.futures.history', {
   Unread: 'Only the last 7 days are here. The rest couldn’t be read: {detail}',
   'Fills kept': 'The venue keeps your last {limit} fills, so anything older is missing here.',
   'Orders kept': 'Only the newest {limit} orders in this time are here.',
-  'No trades here': 'No closed trade matches. Try a longer time or another market.',
-  'No orders here': 'No past order matches. Try a longer time or another market.',
   'Export trades': 'Export trades',
   'Export fills': 'Export fills',
   'Export orders': 'Export orders',
