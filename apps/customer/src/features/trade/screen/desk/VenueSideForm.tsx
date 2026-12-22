@@ -84,11 +84,17 @@ export interface TicketPick {
   price: string;
   amount: string;
   worst: string | null;
+  atOnce?: AtOnce | null;
+}
+
+export interface AtOnce {
+  oldPrice: boolean;
+  stillOn: () => boolean;
 }
 
 export interface TicketHandle {
   flatten: (amount: string, worst: string | null, left: string) => void;
-  pick: (pick: TicketPick) => void;
+  pick: (pick: TicketPick) => Promise<void> | undefined;
   price: (at: string) => void;
   amount: (size: string) => void;
   key: (type: VenueOrderType, at: string, worst: string | null) => void;
@@ -115,6 +121,8 @@ const NO_EXITS: Readonly<Record<ExitKind, ExitEntry>> = { take_profit: NO_EXIT, 
 const NOTHING_TYPED: Readonly<Record<ExitKind, string>> = { take_profit: '', stop_loss: '' };
 
 const BUILDER_FEE_BLANK = 'trade.venue.builder_fee_not_published';
+
+const REVIEWED_INSTEAD: ReadonlySet<string> = new Set(['trade.instant_over_cap', 'trade.instant_cap_unset', 'trade.instant_cap_invalid']);
 
 const PREVIEW_DEBOUNCE_MS = 250;
 
@@ -151,6 +159,7 @@ export function VenueSideForm({
   handle,
   hidden = false,
   rates,
+  oneClickOn = false,
   desk = null,
 }: {
   side: VenueSide;
@@ -175,6 +184,7 @@ export function VenueSideForm({
   handle?: Ref<TicketHandle>;
   hidden?: boolean;
   rates: TicketRates | null;
+  oneClickOn?: boolean;
   desk?: DeskTicket | null;
 }) {
   const { t } = spotVenueCopy.useCopy();
@@ -217,6 +227,7 @@ export function VenueSideForm({
     preview: AsOf<VenuePreview>;
     unsold?: string | null;
     exits?: { exits: SpotExits; legs: readonly SpotFeeLeg[] } | null;
+    heldBack?: boolean;
   };
   const [review, setShownReview] = useState<Review | null>(null);
   const reviewTurn = useRef(0);
@@ -443,7 +454,7 @@ export function VenueSideForm({
     setShare('');
     setAmount(size);
   };
-  const take = ({ type: kind, price: at, amount: size, worst: worstNow }: TicketPick) => {
+  const take = ({ type: kind, price: at, amount: size, worst: worstNow, atOnce = null }: TicketPick): Promise<void> | undefined => {
     setPrice(kind === 'limit' ? at : '');
     setResult(null);
     setProblem(null);
@@ -467,6 +478,10 @@ export function VenueSideForm({
     const hold = draft.hold(f, worstNow);
     const order = intentOf(f, market, hold.worst, hold.key, capSet, ask);
     if (!order) return;
+    if (atOnce && kind === 'limit' && tif !== 'GTD' && !wanted.exits) {
+      if (!atOnce.oldPrice) return sendNow(order, atOnce.stillOn);
+      return setProblem(s('One click old price', { key: verb }));
+    }
     void reviewOf(order, null, wanted.exits);
   };
   useImperativeHandle(handle, () => ({
@@ -510,13 +525,47 @@ export function VenueSideForm({
     setReview({ intent: order, preview: answer.data, unsold, exits: legs.exits });
   }
 
-  async function send(order: OrderIntent) {
+  async function sendNow(order: OrderIntent, stillOn: () => boolean) {
+    if (!owner || sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    const now = await venue.preview(owner, order);
+    const stop = () => {
+      sending.current = false;
+      setBusy(false);
+    };
+    if (!now.ok) {
+      stop();
+      return setProblem(t('Not placeable', { detail: now.message }));
+    }
+    const lacking = balances ? lockShortfall(now.data.value, balances) : null;
+    if (lacking) {
+      stop();
+      return setProblem(notEnoughFree(lacking));
+    }
+    const feeWaits =
+      carriesBuilderFee(now.data.value) && builderApproved(account, status, requiredBuilderFeeBps(status, now.data.value)) !== true;
+    if (feeWaits || balances === null || !stillOn()) {
+      stop();
+      return reviewInstead(order, now.data);
+    }
+    await send(order, now.data);
+  }
+
+  function reviewInstead(order: OrderIntent, preview: AsOf<VenuePreview>) {
+    setMoved(false);
+    setReviewProblem(null);
+    setReview({ intent: order, preview, heldBack: true });
+  }
+
+  async function send(order: OrderIntent, atOnce?: AsOf<VenuePreview>) {
     setReview(null);
     setBusy(true);
     setSent(order);
-    const answer = await run(order);
+    const answer = await (atOnce ? run(order, { instant: true }) : run(order));
     sending.current = false;
     setBusy(false);
+    if (atOnce && answer.kind === 'refused' && REVIEWED_INSTEAD.has(answer.code ?? '')) return reviewInstead(order, atOnce);
     setResult(answer);
     if (!keepsDraft(answer) || refusedAtHeldWorst(answer)) draft?.settle(order.clientOrderKey);
     onPlaced(order, answer, tag.trim());
@@ -754,6 +803,11 @@ export function VenueSideForm({
           </>
         }
       >
+        {review.heldBack ? (
+          <p className="lt-note" role="status" data-testid="venue-review-held-back">
+            {s('One click held')}
+          </p>
+        ) : null}
         {moved ? (
           <p className="lt-note lt-note-bad" role="alert" data-testid="venue-review-moved">
             {t('Numbers changed')}
@@ -962,6 +1016,11 @@ export function VenueSideForm({
           />
           {worstLine}
           {reasons}
+          {oneClickOn ? (
+            <p className="lt-note spot-one-click" data-testid="spot-ticket-one-click">
+              {s('One click on')}
+            </p>
+          ) : null}
           {owner ? (
             <div className="pdt-keys">
               <Button type="button" tone="secondary" onClick={clearTicket} data-testid="perps-ticket-clear">

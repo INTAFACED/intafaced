@@ -402,6 +402,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.pd .of-instant {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
 .pd .spot-ticket .spot-types {
   flex: 0 1 auto;
   flex-wrap: wrap;
