@@ -234,7 +234,7 @@ export function RulesWeek({ fills, cap, asset }: { fills: readonly VenueFill[] |
               const used = day.loss === null ? null : shareOf(str(day.loss), cap);
               const reached = day.loss !== null && limit !== null && limit > ZERO && day.loss >= limit;
               return (
-                <tr key={day.start} data-day={new Date(day.start).toISOString().slice(0, 10)}>
+                <tr key={day.start}>
                   <th scope="row">{dayDate(new Date(day.start).toISOString(), 'UTC')}</th>
                   <td>{num.count(day.fills)}</td>
                   <td>{num.count(day.closes)}</td>
@@ -280,5 +280,16 @@ export function RulesHow() {
 
 export function RulesConnect() {
   const { t } = rulesRecordsCopy.useCopy();
-  return <RecordsUnowned label={t('strip')} stats={[t('daily'), t('today'), t('coolDown'), t('tradeLimit')]} lead={t('connectLead')} />;
+  return (
+    <RecordsUnowned
+      label={t('strip')}
+      stats={[t('daily'), t('today'), t('coolDown'), t('tradeLimit')]}
+      lead={t('connectLead')}
+      panes={[
+        { title: t('daily'), columns: [t('cLimit'), t('today'), t('cMode')] },
+        { title: t('coolDown'), columns: [t('cMinutes'), t('cCooling'), t('cMode')] },
+        { title: t('tradeLimit'), columns: [t('cHour'), t('cDay'), t('cMode')] },
+      ]}
+    />
+  );
 }

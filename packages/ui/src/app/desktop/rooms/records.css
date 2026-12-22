@@ -673,6 +673,7 @@
   }
   .rec-unowned ~ .rec-fill:has(~ .ws-row) {
     flex: none;
+    min-block-size: 0;
   }
   .rec-unowned ~ .ws-row {
     flex: 1 1 auto;
@@ -943,6 +944,12 @@
     .rec-bar-sub {
       display: none;
     }
+    .rec-strip .ws-stats > div {
+      min-inline-size: 0;
+    }
+    .rec-strip .ws-stats dd:not(.app-num) {
+      white-space: normal;
+    }
     .rec-positions .lt-table:not(.rec-body *) :is(th, td):is(:nth-child(2), :nth-child(3)),
     .rec-journal [data-testid='journal-trades'] .lt-table :is(th, td):is(:nth-child(8), :nth-child(9), :nth-child(10)),
     .rec-orders [data-testid='venue-history'] .lt-table :is(th, td):is(:nth-child(2), :nth-child(9)),
@@ -955,6 +962,9 @@
     }
   }
   @media (max-width: 1215px) {
+    .rec-strip .ws-stats > div {
+      min-inline-size: max-content;
+    }
     .rec-positions .lt-table:not(.rec-body *) :is(th, td):is(:nth-child(9), :nth-child(11), :nth-child(13)),
     .rec-orders [data-testid='venue-open-orders'] .lt-table :is(th, td):is(:nth-child(4), :nth-child(9)),
     .rec-orders [data-testid='venue-executions'] .lt-table :is(th, td):is(:nth-child(8), :nth-child(10)),

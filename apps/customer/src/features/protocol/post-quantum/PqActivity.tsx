@@ -117,7 +117,7 @@ export function PqActivity(props: { api: ApiClient; userId: string; account: Pro
   const movedIn = ins ? total(ins.map((c) => c.amount)) : null;
   const withdrawn = outs ? total(outs.filter((s) => !toEvm(s.destination)).map((s) => s.amount)) : null;
   const evm = outs ? total(outs.filter((s) => toEvm(s.destination)).map((s) => s.amount)) : null;
-  const fees = ins && outs ? total([...ins.map((c) => c.accountFee), ...outs.map((s) => s.accountFee)]) : null;
+  const fees = outs ? total(outs.map((s) => s.accountFee)) : null;
   const left = [withdrawn, evm, fees].reduce<bigint | null>(
     (sum, part) => (sum === null || part === null ? null : sub(sum, part)),
     movedIn,
