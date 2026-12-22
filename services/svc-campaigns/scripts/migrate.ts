@@ -1,10 +1,7 @@
-import { runSqlMigrations } from '@intafaced/db';
+import { migrateService } from '@intafaced/db';
 
-await runSqlMigrations({
+await migrateService({
   schema: 'campaigns',
   scriptUrl: import.meta.url,
   defaultUrl: 'postgres://svc_campaigns:svc_campaigns@localhost:5433/intafaced',
-  mode: 'tx',
-  txUp: true,
-  downAppliedOnly: true,
 });

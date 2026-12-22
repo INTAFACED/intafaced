@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertTestDatabase, createTestDatabase, postgresAvailable, type TestDatabase } from '@intafaced/db';
@@ -9,25 +9,10 @@ const ADMIN_URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:int
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');
 const migration = (file: string) => readFileSync(join(migrationsDir, file), 'utf8');
-const MIGRATION_0003 = migration('0003_kb_articles.sql');
-const MIGRATION_0004 = migration('0004_kb_article_versions.sql');
-const MIGRATIONS = [
-  '0000_support_init.sql',
-  '0001_support_audit_and_case_file.sql',
-  '0002_support_lifecycle_full.sql',
-  '0003_kb_articles.sql',
-  '0004_kb_article_versions.sql',
-  '0005_support_audit_delete_refused.sql',
-  '0009_support_ratings.sql',
-  '0010_support_attachments.sql',
-  '0011_kb_topic_and_feedback.sql',
-  '0014_ticket_phishing_report.sql',
-  '0022_kb_article_audience.sql',
-  '0032_kb_library.sql',
-  '20261029180000_internal_notes.sql',
-  '20261030140327_kb_drafts_review.sql',
-  '20261030184000_kb_publish_source_template_log.sql',
-].map(migration);
+const MIGRATIONS = readdirSync(migrationsDir)
+  .filter((f) => f.endsWith('.sql'))
+  .sort()
+  .map(migration);
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const OP_A = '33333333-3333-4333-8333-333333333333';
@@ -36,7 +21,11 @@ const OP_B = '44444444-4444-4444-8444-444444444444';
 const available = await postgresAvailable(ADMIN_URL);
 const db: TestDatabase | null = available ? await createTestDatabase({ service: 'support', url: ADMIN_URL, migrations: MIGRATIONS }) : null;
 const sql = db?.sql ?? null;
-if (sql) await assertTestDatabase(sql, 'svc-support store.pg.test');
+if (sql) {
+  await assertTestDatabase(sql, 'svc-support store.pg.test');
+  await sql`CREATE TABLE public.seed_versions AS SELECT * FROM support.kb_article_versions`;
+  await sql`CREATE TABLE public.seed_articles AS SELECT * FROM support.kb_articles`;
+}
 
 afterAll(async () => {
   await db?.drop();
@@ -449,10 +438,16 @@ describe.skipIf(!available)('PostgresSupportStore — published KB', () => {
   const store = () => new PostgresSupportStore(sql!);
 
   async function restoreSeed() {
-    await sql!`DELETE FROM support.kb_article_versions`;
-    await sql!`DELETE FROM support.kb_articles`;
-    await sql!.unsafe(MIGRATION_0003);
-    await sql!.unsafe(MIGRATION_0004);
+    await sql!.unsafe(`
+      ALTER TABLE support.kb_article_versions DISABLE TRIGGER USER;
+      ALTER TABLE support.kb_articles DISABLE TRIGGER USER;
+      DELETE FROM support.kb_article_versions;
+      DELETE FROM support.kb_articles;
+      INSERT INTO support.kb_article_versions SELECT * FROM public.seed_versions;
+      INSERT INTO support.kb_articles SELECT * FROM public.seed_articles;
+      ALTER TABLE support.kb_articles ENABLE TRIGGER USER;
+      ALTER TABLE support.kb_article_versions ENABLE TRIGGER USER;
+    `);
   }
 
   beforeEach(async () => {
@@ -461,7 +456,7 @@ describe.skipIf(!available)('PostgresSupportStore — published KB', () => {
 
   it('unpublish hides the row from getPublishedKb', async () => {
     const s = store();
-    const hidden = await s.putKbRevision({ id: 'kb-paper-vs-live', baseRevision: 1, published: false });
+    const hidden = await s.putKbRevision({ id: 'kb-paper-vs-live', baseRevision: 2, published: false });
     expect(hidden.status).toBe('ok');
     expect(await s.getPublishedKb('kb-paper-vs-live')).toBeNull();
     expect((await s.listPublishedKb()).some((a) => a.id === 'kb-paper-vs-live')).toBe(false);
@@ -473,23 +468,23 @@ describe.skipIf(!available)('PostgresSupportStore — published KB', () => {
       id: 'kb-account-access',
       titleKey: 'support.kb.account_access.title',
       bodyKey: 'support.kb.account_access.body',
-      baseRevision: 1,
+      baseRevision: 2,
       published: true,
     });
-    expect(first).toMatchObject({ status: 'ok', article: { revision: 2 } });
+    expect(first).toMatchObject({ status: 'ok', article: { revision: 3 } });
     const stale = await s.putKbRevision({
       id: 'kb-account-access',
       titleKey: 'support.kb.account_access.title',
       bodyKey: 'support.kb.account_access.body',
-      baseRevision: 1,
+      baseRevision: 2,
       published: true,
     });
     expect(stale).toEqual({ status: 'refuse', reason: 'revision_stale' });
-    expect(await s.getPublishedKb('kb-account-access')).toMatchObject({ revision: 2, version: 2 });
+    expect(await s.getPublishedKb('kb-account-access')).toMatchObject({ revision: 3, version: 3 });
     expect(await s.listKbVersions('kb-account-access')).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ version: 1, bodyKey: 'support.kb.account_access.body' }),
         expect.objectContaining({ version: 2, bodyKey: 'support.kb.account_access.body' }),
+        expect.objectContaining({ version: 3, bodyKey: 'support.kb.account_access.body' }),
       ]),
     );
   });

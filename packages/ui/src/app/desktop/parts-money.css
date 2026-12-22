@@ -727,9 +727,9 @@
   color: var(--app-text-1);
 }
 .app-chip[aria-current='page'] {
-  color: var(--app-key);
-  background: var(--app-key-wash);
-  box-shadow: var(--app-chosen-rim);
+  color: var(--app-text-1);
+  border-radius: 0;
+  box-shadow: var(--app-chosen-tab);
 }
 /* a panel head with two links: create an offer, refresh */
 .app-p2p-headlinks {

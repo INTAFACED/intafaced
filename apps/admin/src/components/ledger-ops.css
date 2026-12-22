@@ -116,25 +116,6 @@
 .lo-transport h3 {
   font: 500 14px/22px var(--if-font-body);
 }
-.lo-requirements {
-  border-top: 1px solid var(--if-border);
-  min-width: 0;
-}
-.lo-requirements summary {
-  min-height: 44px;
-  padding: 10px 0;
-  cursor: pointer;
-  font: 400 14px/22px var(--if-font-body);
-  overflow-wrap: anywhere;
-}
-.lo-requirements > .lo-stack {
-  padding-top: 16px;
-}
-.lo-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
 .lo .adm-btn {
   min-height: 44px;
   font: 400 14px/22px var(--if-font-body);

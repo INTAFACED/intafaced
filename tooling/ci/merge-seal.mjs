@@ -53,7 +53,8 @@ export function judgeCi({ run, jobs, files }) {
   const ran = (pattern) => names.some((n) => pattern.test(n) && results.get(n) === 'success');
   const missing = need.filter((name) => results.get(name) !== 'success');
   if (flags.full) {
-    const width = Math.max(SHARD_COUNT, ...names.map((n) => Number(/^Tests \(\d+\/(\d+)\)$/.exec(n)?.[1] ?? 0)));
+    // As many as the run itself was split into: a change that takes tests out is split into fewer than main.
+    const width = Math.max(0, ...names.map((n) => Number(/^Tests \(\d+\/(\d+)\)$/.exec(n)?.[1] ?? 0))) || SHARD_COUNT;
     for (let i = 1; i <= width; i++) if (results.get(`Tests (${i}/${width})`) !== 'success') missing.push(`Tests (${i}/${width})`);
   } else if (flags.affected && !ran(/^Tests \(/)) missing.push('Tests');
   if ((files === null || reachesLook(files)) && !ran(/^Look\b/)) missing.push('Look');

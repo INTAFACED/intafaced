@@ -2,17 +2,9 @@ import 'server-only';
 import type { ActionApproval } from '@intafaced/contracts';
 import { parseApproval } from './approvals-parse';
 import {
-  parseInsuranceHistory,
-  parseLiquidationDesk,
-  parsePosition,
-  parsePositionsPage,
   parsePriceBandView,
   parseRiskCurrent,
   parseRiskHistory,
-  type AdminPositionRow,
-  type InsuranceHistory,
-  type LiquidationDesk,
-  type PositionsPage,
   type PriceBandView,
   type RiskCurrent,
   type RiskVersionRow,
@@ -34,20 +26,6 @@ import {
   type TradeAuditRow,
   type VenueOrderRead,
 } from './order-read';
-
-const POSITIONS_PAGE_SIZE = 100;
-const DESK_PAGE_SIZE = 100;
-
-export function readPositions(
-  ctx: TradeCtx,
-  filter: { accountId?: string; market?: string; cursor?: string },
-): Promise<Outcome<PositionsPage>> {
-  return edgeCall(ctx, trpcSpec('trade', 'admin.positions.list', 'query', { ...filter, limit: POSITIONS_PAGE_SIZE }, parsePositionsPage));
-}
-
-export function readPosition(ctx: TradeCtx, positionId: string): Promise<Outcome<AdminPositionRow>> {
-  return edgeCall(ctx, trpcSpec('trade', 'admin.positions.get', 'query', { positionId }, parsePosition));
-}
 
 export function readRisk(ctx: TradeCtx, market: string): Promise<Outcome<RiskCurrent>> {
   return edgeCall(ctx, trpcSpec('trade', 'admin.risk.get', 'query', { market }, parseRiskCurrent));
@@ -97,26 +75,6 @@ export function writeRisk(ctx: TradeCtx, input: RiskSetInput): Promise<Outcome<R
       const rows = parseRiskHistory([raw]);
       return rows?.[0] ?? null;
     }),
-  );
-}
-
-export function readLiquidations(ctx: TradeCtx, market?: string): Promise<Outcome<LiquidationDesk>> {
-  return edgeCall(
-    ctx,
-    trpcSpec(
-      'trade',
-      'admin.futures.liquidations',
-      'query',
-      { ...(market ? { market } : {}), limit: DESK_PAGE_SIZE },
-      parseLiquidationDesk,
-    ),
-  );
-}
-
-export function readInsuranceHistory(ctx: TradeCtx, asset: string): Promise<Outcome<InsuranceHistory>> {
-  return edgeCall(
-    ctx,
-    trpcSpec('trade', 'admin.futures.insuranceHistory', 'query', { asset, limit: DESK_PAGE_SIZE }, parseInsuranceHistory),
   );
 }
 

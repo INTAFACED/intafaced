@@ -17,12 +17,11 @@ Be fast where a change is cheap later: wording, speed, tidiness inside one modul
 2. **The interfaces:** write contracts and events first (`packages/contracts`, `packages/events`), with versions. Apps take their types from the contracts.
 3. **Who may do it:** every new endpoint checks that the caller owns what it reads or changes, and asks for a second confirmation of identity on a sensitive action. This has been the most common real bug.
 4. **The front end:** use the product’s own shell, roles and components ([design](../../.claude/rules/design.md)). Keep the single catalogue of refusals. A new room's route goes in `apps/customer/src/app/rooms/<area>.ts`.
-5. **Honest states:** refuse with a typed error from the first commit. When an outside provider is missing, that part refuses and the rest is built in full. When an owner setting on the journey's path is blank, put a labelled TEST value in `tooling/profiles/test-owner-values/<service>.json`. A service's settings for the local stack are in `tooling/scripts/local-stack-services/<name>.mjs`.
+5. **Honest states:** refuse with a typed error from the first commit. When an outside provider is missing, that part refuses and the rest is built in full. When an owner setting on the journey's path is blank, put a value marked TEST in `tooling/profiles/test-owner-values/<service>.json`; the customer's screen never says TEST. A service's settings for the local stack are in `tooling/scripts/local-stack-services/<name>.mjs`.
 6. **Reuse:** search the shared packages before you write a helper. Build what the step asks and rewrite nothing on the side.
 
 ## Finish
 
-- **The proof** is the journey's steps passing in the Real-app journeys run that CI makes on the newest commit. If that run can't prove a step, say exactly why. Any other test you keep passes the [keep bar](testing.md).
+- **The proof** is the journey's steps passing in the Real-app journeys run on `main`, after the merge. On a pull request CI runs only the journeys of the critical flows it touches, those it changes and those its title names (`tooling/ci/journey-pick.mjs`). If no run can prove a step, say exactly why. Any other test you keep passes the [keep bar](testing.md).
 - **The title** is `<service>: <journey> <what a person gets> (<steps>)`.
 - **Prefer new files** that the area's own routes or router picks up, so that a shared file changes by one line.
-- **A journey is built when its steps pass on main,** not when a pull request merges.

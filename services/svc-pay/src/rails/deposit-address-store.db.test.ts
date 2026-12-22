@@ -28,7 +28,6 @@ const migrationFiles = readdirSync(drizzle)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
   .sort();
 const migrations = migrationFiles.map((f) => readFileSync(join(drizzle, f), 'utf8'));
-const depositDownSql = readFileSync(join(drizzle, '20261203055152_pay_crypto_deposit_addresses.down.sql'), 'utf8');
 
 const H8A_IMAGE = 'postgres:16-alpine';
 const MNEMONIC = 'test test test test test test test test test test test junk';
@@ -388,6 +387,5 @@ describe('PostgresDepositAddressStore — durable deposit address identity & rec
     await expect(sqlA`DELETE FROM pay.crypto_deposit_addresses WHERE payment_id = 'pay-legacy-open'`).rejects.toMatchObject({
       code: '23001',
     });
-    await expect(sqlA.unsafe(depositDownSql)).rejects.toThrow(/history prevents downgrade/);
   });
 });

@@ -202,6 +202,7 @@ export const venuePositions = (
   ],
 ) => ({ venueId: 'test-venue', asOf: AS_OF, value: positions });
 export const venueBalances = (balances = []) => ({ venueId: 'test-venue', asOf: AS_OF, value: balances });
+export const venueOpenOrders = (orders = []) => ({ venueId: 'test-venue', asOf: AS_OF, value: orders });
 export const venueFills = (now = Date.now()) => ({
   venueId: 'test-venue',
   asOf: AS_OF,

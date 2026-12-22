@@ -2,6 +2,7 @@ import { Suspense, useMemo, useRef, useState, type KeyboardEvent, type ReactNode
 import { Coin, Key, Skel, Workspace, Press } from '@intafaced/ui/app';
 import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
 import { str, times } from '../../../data/decimal';
+import { useDetailsPane } from '../../../shared/details-pane';
 import { useWorkspace } from '../../../shared/trace';
 import { drawsSpark, MarketSpark } from '../../../shared/MarketSpark';
 import { useSession } from '../../session';
@@ -80,28 +81,6 @@ function orderFromHistory(scope: string): Order {
   )
     return { scope, choice: saved.choice, sort: saved.sort, ascending: saved.ascending };
   return { scope, choice: null, sort: 'usdValue', ascending: false };
-}
-
-function usePaneChoice(userId: string | null, closed: boolean | undefined, save: (next: boolean) => void) {
-  const key = 'desktop-details:' + (userId ?? 'guest');
-  const [shut, setShut] = useState(() => {
-    try {
-      const kept = localStorage.getItem(key);
-      return kept === null ? (closed ?? false) : kept === 'closed';
-    } catch {
-      return closed ?? false;
-    }
-  });
-  const choose = (next: boolean) => {
-    setShut(next);
-    save(next);
-    try {
-      localStorage.setItem(key, next ? 'closed' : 'open');
-    } catch {
-      return;
-    }
-  };
-  return [shut, choose] as const;
 }
 
 const masked = (hidden: boolean, text: ReactNode, slot?: 'amount') => (hidden ? <Shown value={null} hidden slot={slot} /> : text);
@@ -312,11 +291,13 @@ function Allocation({
   hidden,
   sources,
   wallet,
+  unread,
 }: {
   shares: ReturnType<typeof allocation>;
   hidden: boolean;
   sources: ReactNode;
   wallet: boolean;
+  unread: boolean;
 }) {
   const { t } = commandCopy.useCopy();
   const label = { cash: t('Cash after margin'), spot: t('Spot holdings'), margin: t('Position margin') } as const;
@@ -348,7 +329,9 @@ function Allocation({
           )}
         </div>
       ) : (
-        <p className="hd-alloc-parts hd-quiet">{t(wallet ? 'Allocation unknown' : 'Holdings need wallet')}</p>
+        <p className="hd-alloc-parts hd-quiet">
+          {t(!wallet ? 'Holdings need wallet' : unread ? 'Allocation unread' : 'Allocation unknown')}
+        </p>
       )}
       {sources}
     </section>
@@ -440,10 +423,7 @@ function DeskContents({
   const valued = useHomeValuation();
   const open = useOpenPositionsRead(true);
   const { work, remember } = useWorkspace(scope);
-  const [closed, close] = usePaneChoice(userId, work.closed, (next) => {
-    work.closed = next;
-    remember();
-  });
+  const [closed, close] = useDetailsPane(userId);
   const [order, setOrder] = useState<Order>(() => {
     const saved = orderFromHistory(scope);
     return { ...saved, choice: saved.choice ?? work.selected ?? null };
@@ -534,7 +514,7 @@ function DeskContents({
     return last !== null && last > 0n && rate !== null && rate > 0n ? str(times(last, rate)) : null;
   };
   const exclusions = standing?.unpriced ?? bank?.unpriced ?? [];
-  const shares = allocation(launch ? valuation : bank, positions);
+  const shares = complete ? allocation(launch ? valuation : bank, positions) : null;
   const reading = launch ? !standing || standing.reading : portfolio.status === 'loading';
   const mark = selected ? price(selected) : listing ? price({ ...emptyRow(listing.base) }) : null;
   const total = launch ? (valuation?.totalUsd ?? null) : (bank?.totalUsd ?? null);
@@ -549,9 +529,9 @@ function DeskContents({
         view={{
           work,
           remember,
-          net: selected?.risk.net ?? (complete ? '0' : null),
+          net: selected ? selected.risk.net : complete && positions !== null ? '0' : null,
           mark,
-          spot: selected?.risk.spot ?? (complete ? '0' : null),
+          spot: selected ? selected.risk.spot : complete ? '0' : null,
           total: complete ? total : null,
           cashMark,
         }}
@@ -757,7 +737,7 @@ function DeskContents({
         </section>
         <Movers rows={rows} hidden={hidden} onChoose={choose} chosen={pick ?? undefined} />
       </div>
-      <Allocation shares={shares} hidden={hidden} sources={balances} wallet={!launch || !!valued?.wallet} />
+      <Allocation shares={shares} hidden={hidden} sources={balances} wallet={!launch || !!valued?.wallet} unread={!!partial} />
       {tabs}
       {region}
     </Workspace>

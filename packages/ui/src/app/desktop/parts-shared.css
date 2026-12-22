@@ -51,9 +51,6 @@
 .app-stack > * {
   min-inline-size: 0;
 }
-.app-bleed {
-  margin-inline: calc(var(--app-margin-phone) * -1);
-}
 .app-pagehead {
   display: grid;
   gap: var(--app-sp-1);
@@ -1115,9 +1112,6 @@ select.app-field__in {
   display: flex;
   flex-direction: column;
   gap: var(--app-gap-panel);
-}
-.app-bleed {
-  margin: 0;
 }
 .app-pagehead {
   display: flex;

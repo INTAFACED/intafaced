@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { describe, expect, it, vi } from 'vitest';
-import { runMigrations } from './migrate.js';
+import { applyMigrations } from '@intafaced/db';
 
 function testDatabaseUrl(): string {
   const url = process.env.TEST_DATABASE_URL?.trim();
@@ -16,6 +16,7 @@ const ADMIN_URL = testDatabaseUrl();
 const here = dirname(fileURLToPath(import.meta.url));
 const serviceRoot = join(here, '..');
 const drizzleDir = join(serviceRoot, 'drizzle');
+const STARTING_SCHEMA = '0000_indexer_init.sql';
 const fixtureDirs = new Set<string>();
 const NAME_RE = /^svc_indexer_l1224_\d+_[0-9a-f]+_test$/;
 
@@ -37,9 +38,10 @@ function scratchName(): string {
 function writeFixtures(files: Record<string, string>): string[] {
   const fixtureDir = mkdtempSync(join(tmpdir(), 'intafaced-indexer-migrations-up-'));
   fixtureDirs.add(fixtureDir);
-  for (const file of readdirSync(drizzleDir).filter((name) => name.endsWith('.sql'))) {
-    copyFileSync(join(drizzleDir, file), join(fixtureDir, file));
-  }
+  const [start] = readdirSync(drizzleDir)
+    .filter((name) => name.endsWith('.sql'))
+    .sort();
+  copyFileSync(join(drizzleDir, start!), join(fixtureDir, STARTING_SCHEMA));
   const paths: string[] = [];
   for (const [name, body] of Object.entries(files)) {
     if (!/^l1224[a-c]_\d{2}_[a-z]+\.sql$/.test(name)) {
@@ -85,6 +87,7 @@ async function createScratch(): Promise<{ name: string; url: string; sql: postgr
         applied_at timestamptz NOT NULL DEFAULT now()
       )
     `;
+    await sql`INSERT INTO indexer.__migrations (name) VALUES (${STARTING_SCHEMA})`;
     return { name, url, sql };
   } catch (err) {
     await sql.end({ timeout: 5 }).catch(() => undefined);
@@ -107,6 +110,9 @@ async function dropScratch(name: string, sql: postgres.Sql): Promise<void> {
   await sql.end({ timeout: 5 }).catch(() => undefined);
   await dropDatabase(name);
 }
+
+const runMigrations = (sql: postgres.Sql, dir: string, _down: boolean) =>
+  applyMigrations(sql, { schema: 'indexer', dir, log: (line) => console.log(line) });
 
 async function runUp(databaseUrl: string, fixturePaths: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
   const name = decodeURIComponent(new URL(databaseUrl).pathname.replace(/^\//, ''));

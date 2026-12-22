@@ -177,7 +177,6 @@
         "$TURBO_ROOT$/services/svc-edge/**",
         "$TURBO_ROOT$/services/svc-identity/**",
         "$TURBO_ROOT$/services/svc-market/**",
-        "$TURBO_ROOT$/services/svc-ops/**",
         "$TURBO_ROOT$/services/svc-p2p/**",
         "$TURBO_ROOT$/services/svc-protocol/**",
         "$TURBO_ROOT$/services/svc-trade/**",
@@ -220,7 +219,6 @@
         "$TURBO_ROOT$/services/svc-edge/**",
         "$TURBO_ROOT$/services/svc-identity/**",
         "$TURBO_ROOT$/services/svc-market/**",
-        "$TURBO_ROOT$/services/svc-ops/**",
         "$TURBO_ROOT$/services/svc-p2p/**",
         "$TURBO_ROOT$/services/svc-protocol/**",
         "$TURBO_ROOT$/services/svc-trade/**",
@@ -544,19 +542,6 @@
     },
     "@intafaced/svc-support#typecheck": {
       "outputs": [],
-      "dependsOn": ["^build", "@intafaced/connect-data-lake#build", "@intafaced/ledger-client#build", "@intafaced/quant-honesty#build"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/connect-data-lake/**",
-        "$TURBO_ROOT$/packages/ledger-client/**",
-        "$TURBO_ROOT$/packages/quant-honesty/**",
-        "$TURBO_ROOT$/services/svc-edge/**",
-        "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
-        "!$TURBO_ROOT$/**/*.tsbuildinfo"
-      ]
-    },
-    "@intafaced/svc-support#build": {
-      "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
       "dependsOn": ["^build", "@intafaced/connect-data-lake#build", "@intafaced/ledger-client#build", "@intafaced/quant-honesty#build"],
       "inputs": [
         "$TURBO_DEFAULT$",

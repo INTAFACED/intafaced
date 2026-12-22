@@ -3,16 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Chip } from '@/components/chip';
-import {
-  AmbassadorActions,
-  AppointAmbassadorAction,
-  CardFundingAction,
-  CardStatusAction,
-  DisputeActions,
-  ListingActions,
-  ResidencyActions,
-  VendorActions,
-} from '@/components/ops-actions';
+import { CardFundingAction, CardStatusAction, DisputeActions } from '@/components/ops-actions';
 import { DisputeRuling } from '@/components/dispute-ruling';
 import { CustomerBalances } from '@/components/customer-balances';
 import { DeskSectionSet } from '@/components/desk-section-set';
@@ -22,9 +13,6 @@ import { KycDocumentOpen } from '@/components/kyc-document-open';
 import { KycSelfieDecide } from '@/components/kyc-selfie-decide';
 import { KycApprove } from '@/components/kyc-approve';
 import { TransferLookup, TransferRecord } from '@/components/pay-transfer';
-import { ProtocolBlockers } from '@/components/protocol-blockers';
-import { ProtocolTrust } from '@/components/protocol-trust';
-import { AgentsRoutesDesk } from '@/components/agents-routes-desk';
 import type { Part } from '@/lib/part';
 import { fetchDesk, fetchPage } from '@/lib/ops-desk/browser';
 import { DESKS } from '@/lib/ops-desk/catalog';
@@ -100,10 +88,6 @@ function DetailPanel({ spec, row, ctx }: { spec: ReadSpec; row: Row; ctx: RowAct
           </div>
         ))}
       </dl>
-      {spec.rowAction === 'market.vendor.vet' && <VendorActions row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
-      {spec.rowAction === 'academy.ambassador' && <AmbassadorActions row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
-      {spec.rowAction === 'academy.residency' && <ResidencyActions row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
-      {spec.rowAction === 'market.listing.takedown' && <ListingActions row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
       {(spec.rowAction === 'p2p.dispute.escalate' || spec.rowAction === 'p2p.dispute.sign') && (
         <DisputeRuling row={row} userId={ctx.userId} onChanged={ctx.onChanged} />
       )}
@@ -358,9 +342,6 @@ function SectionView({
           names={spec.namesFrom ? view?.reads[spec.namesFrom.read] : undefined}
         />
       ))}
-      {section.panel === 'protocol.blockers' && <ProtocolBlockers view={view} />}
-      {section.panel === 'protocol.trust' && <ProtocolTrust />}
-      {section.panel === 'agents.routes' && <AgentsRoutesDesk />}
       {section.unavailable.length > 0 && (
         <div className="dk-stack" data-testid="unavailable">
           {section.unavailable.map((u) => (
@@ -374,7 +355,6 @@ function SectionView({
           ))}
         </div>
       )}
-      {section.sectionAction === 'academy.ambassador.appoint' && <AppointAmbassadorAction userId={ctx.userId} onChanged={ctx.onChanged} />}
       {section.sectionAction === 'bank.card.status' && <CardStatusAction userId={ctx.userId} onChanged={ctx.onChanged} />}
       {section.sectionAction === 'bank.card.funding' && (
         <CardFundingAction userId={ctx.userId} onChanged={ctx.onChanged} offers={view?.reads['bank.card-funding-offers']} />
