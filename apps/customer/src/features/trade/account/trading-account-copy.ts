@@ -63,6 +63,23 @@ export const tradingAccountCopy = defineCopy('trade.account', {
   moveOtherAsset:
     '{partner} holds your money in {held}, not {asset}. A move to your trading account carries only {asset}, the asset {venue} takes as a deposit, so only money {partner} holds in {asset} can move here. Nothing was sent.',
   moveNoRoute: '{venue} publishes no deposit address for {asset}, so nothing can move to it.',
+  moveOtherNetwork:
+    '{venue} takes {asset} on {network}. Your partner bank pays your wallet on {walletNetwork}, so money can’t move from Spending to {venue} here.',
+  moveRouteUnread: 'Where {venue} takes deposits couldn’t be read just now, so nothing can move to it. Try again in a moment.',
+  moveNothingSent: 'Nothing was sent.',
+  moveWalletNetwork: 'Your wallet is on another network. Switch it to {network} first. Nothing was sent.',
+  moveNoGas:
+    'Your wallet holds no {gas} on {network} to pay the network fee, so it couldn’t deposit the money after it arrives. Nothing was sent.',
+  moveInWalletTitle: '{amount} {asset} is in your wallet, not on {venue}',
+  moveDepositRejected: 'Your wallet didn’t sign the deposit, so nothing went to {venue}.',
+  moveDepositFailed: 'Your wallet couldn’t send the deposit: {detail}.',
+  moveAlreadyAskedTitle: 'Not asked again',
+  moveUnsureTitle: 'We don’t know whether {partner} sent the {amount} {asset}',
+  moveAskAgain: 'Ask again about this move',
+  moveUnfinishedTitle: 'Moves not finished',
+  moveUnfinished: '{partner} sent {amount} {asset} to your wallet: {time}. No deposit to {venue} is recorded for it.',
+  moveStaysInWallet: 'It can’t go on to {venue} now, so it stays in your wallet.',
+  moveOtherWallet: 'It went to another wallet, {wallet}. Connect that wallet to finish it.',
   moveStepUpWhy: 'Money leaves your partner account for your wallet, so confirm it’s you for exactly this amount and wallet.',
   moveStepUpCode: 'Authenticator code',
   moveStepUpCodeHint: 'The 6-digit code from your authenticator app.',
