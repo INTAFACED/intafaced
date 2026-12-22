@@ -9,7 +9,6 @@ import { keptSettings, notSavedKey, useDeskSettingsRecord } from './desk-setting
 import {
   KEY_ACTION_WORDS,
   boundKey,
-  chartRiskKeyFree,
   freeSizeKeys,
   keyParts,
   keyRefusalOf,
@@ -93,7 +92,6 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
         { what: 'Key flatten', ways: [], action: 'flatten' },
         { what: 'Key close position', ways: [], action: 'closePosition' },
         { what: 'Key cancel orders', ways: [], action: 'cancelOrders' },
-        { what: 'Key risk on chart', ways: [['R']] },
       ],
     },
     {
@@ -126,7 +124,6 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
       title: 'Section full chart',
       keys: [
         { what: 'Key pan', ways: [['←'], ['→']] },
-        { what: 'Key pick price', ways: [['↑'], ['↓']] },
         { what: 'Key zoom', ways: [['+'], ['−']] },
         { what: 'Key home', ways: [['Home']] },
       ],
@@ -161,8 +158,7 @@ export function ShortcutsDialog({
   const [said, setSaid] = useState<{ text: string; problem: boolean; at: DeskKeyAction | null } | null>(null);
   const [offer, setOffer] = useState<{ action: DeskKeyAction; key: DeskKey } | null>(null);
   const wordsOf = (what: Key | MarketKey) => (namesMarket(what) ? t(what, { symbol: keyMarket.symbol }) : t(what));
-  const worksHere = ({ what }: Shortcut) =>
-    what === 'Key risk on chart' ? chartRiskKeyFree(keys) : !namesMarket(what) || keyMarket.acts.includes(MARKET_KEYS[what]);
+  const worksHere = ({ what }: Shortcut) => !namesMarket(what) || keyMarket.acts.includes(MARKET_KEYS[what]);
   const nameOf = (action: DeskKeyAction) => wordsOf(KEY_ACTION_WORDS[action]);
   const shown = (key: DeskKey) => keyParts(key, ALT).join('+');
   const write = async (next: Parameters<typeof change>[0], done: string, at: DeskKeyAction | null) => {
