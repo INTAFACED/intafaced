@@ -5,7 +5,7 @@ import type { Decimal } from './types';
 export type VenueMarks = Readonly<Record<string, Decimal>>;
 
 const LISTS_EVERY_MS = 5_000;
-const OLD_AFTER_MS = 20_000;
+const SILENT_AFTER_MS = 20_000;
 
 let streaming = false;
 let newest = new Map<string, Decimal>();
@@ -13,8 +13,9 @@ let drawn: ReadonlyMap<string, Decimal> = new Map();
 let forLists: VenueMarks | null = null;
 let listsAt = -Infinity;
 let heardAt: number | null = null;
+let readFails = false;
 let oldSince: number | null = null;
-let growsOld: ReturnType<typeof setTimeout> | undefined;
+let silence: ReturnType<typeof setTimeout> | undefined;
 
 const cells = new Map<string, Set<() => void>>();
 const lists = new Set<() => void>();
@@ -43,16 +44,12 @@ function drawLists() {
   tellAll(lists);
 }
 
-function setAge(next: { streaming: boolean; oldSince: number | null }) {
-  if (streaming === next.streaming && oldSince === next.oldSince) return;
-  ({ streaming, oldSince } = next);
+function setAge(live: boolean) {
+  const since = !live && readFails ? heardAt : null;
+  if (streaming === live && oldSince === since) return;
+  streaming = live;
+  oldSince = since;
   tellAll(ages);
-}
-function heardNow(at: number, fromStream: boolean) {
-  heardAt = at;
-  clearTimeout(growsOld);
-  growsOld = setTimeout(() => setAge({ streaming: false, oldSince: heardAt }), OLD_AFTER_MS);
-  setAge({ streaming: fromStream, oldSince: null });
 }
 
 export function tellStreamedMarks(update: {
@@ -63,30 +60,35 @@ export function tellStreamedMarks(update: {
   if (!streaming) listsAt = -Infinity;
   if (update.whole) newest = new Map(update.marks);
   else for (const [symbol, mark] of update.marks) newest.set(symbol, mark);
-  heardNow(update.at, true);
+  heardAt = update.at;
+  clearTimeout(silence);
+  silence = setTimeout(streamedMarksDown, SILENT_AFTER_MS);
+  setAge(true);
   paint.ask();
 }
 
-export const streamedMarksDown = (): void => setAge({ streaming: false, oldSince });
+export const streamedMarksDown = (): void => setAge(false);
 
 export function tellVenueMarks(marks: VenueMarks | null): void {
   const read = new Map(Object.entries(marks ?? {}));
+  readFails = false;
   if (marks === null) {
     paint.drop();
-    clearTimeout(growsOld);
-    newest = read;
+    clearTimeout(silence);
     heardAt = null;
-    setAge({ streaming: false, oldSince: null });
+    setAge(false);
   } else {
-    newest = streaming ? new Map([...read, ...newest]) : read;
-    if (!streaming) heardNow(Date.now(), false);
+    if (!streaming) heardAt = Date.now();
+    setAge(streaming);
   }
+  newest = streaming ? new Map([...read, ...newest]) : read;
   draw();
   drawLists();
 }
 
 export const venueMarksUnread = (): void => {
-  if (!streaming) setAge({ streaming, oldSince: heardAt });
+  readFails = true;
+  setAge(streaming);
 };
 
 const nothing = () => null;
