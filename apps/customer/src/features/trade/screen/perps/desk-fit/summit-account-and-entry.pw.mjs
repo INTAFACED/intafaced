@@ -69,10 +69,12 @@ test('Summit at 1280: account history recovers in place and a compact position k
   const box = await handle.boundingBox();
   expect(box.height).toBeGreaterThanOrEqual(24);
   expect(box.width).toBeLessThan(135);
-  ready = true;
+  const askedAgain = page.waitForRequest((request) => request.url().includes('/venue/account-history'));
   await retry.click();
+  await askedAgain;
+  ready = true;
   await expect(retry).toHaveCount(0);
-  await expect(account.getByTestId('perps-account-today')).toContainText('-12');
+  await expect(account.getByTestId('perps-account-today')).toContainText('−12');
   await expect(account.getByTestId('perps-account-chart')).toBeVisible();
   await expect(handle).toBeVisible();
 });
