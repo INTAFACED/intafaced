@@ -99,6 +99,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Line stop': 'Stop {result}',
   'Line target': 'Target {result}',
   'Line liquidation': 'Liquidation, est.',
+  'Line last known': '{words} · last known',
   'Liquidation margin alone':
     'If only this order’s margin backs it. Cross margin draws on your whole account, so the venue’s figure differs.',
   'Liquidation on account':
@@ -427,6 +428,13 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Close review worst': 'Worst price',
   'Close review note': 'Nothing is sent until you confirm. The venue fills what it can no worse than this price and cancels the rest.',
   'Close confirm': 'Confirm close',
+  'Close part small':
+    '{size} {base} is worth about {worth} {quote}, under this venue’s smallest order of {least} {quote}, so the venue would refuse it. Nothing is signed or sent. You can close all {whole} {base} instead.',
+  'Close whole small':
+    'This whole position is worth about {worth} {quote}, under this venue’s smallest order of {least} {quote}. The venue’s rules name no exception for a close, so it may refuse this one.',
+  'Close whole instead': 'Close all of it',
+  'Close same again':
+    'The venue hasn’t answered your last close. Confirming sends that same signed order again, never a second one, so it can’t close twice.',
   'Close none': 'You have no open position on {symbol}, so there is nothing to close.',
   'Close gone': 'This position is no longer open on this side, so nothing was sent.',
   'Close refused': 'The close was not sent: {detail}',

@@ -4,7 +4,7 @@ import { isPublishedHighWaterBytes } from '../high-water-bytes.js';
 import { isPublishedConnectionCeiling } from '../max-connections.js';
 import { isPublishedMaxLagTicks } from '../max-lag-ticks.js';
 
-export const MARKS_UNAVAILABLE = 'marks.unavailable' as const;
+const MARKS_UNAVAILABLE = 'marks.unavailable' as const;
 
 export interface MarksUpdate {
   readonly whole: boolean;
@@ -74,7 +74,7 @@ export class MarkHub {
     this.#at = at;
     const frame = whole ? frameOf('snapshot', at, this.#latest) : frameOf('update', at, update.marks);
     const { highWaterBytes, maxLagTicks } = this.#options;
-    for (const sub of [...this.#subscriptions]) {
+    for (const sub of this.#subscriptions) {
       if (sub.sink.bufferedBytes > (highWaterBytes ?? 0)) {
         sub.missed += 1;
         if (sub.missed < (maxLagTicks ?? 1)) continue;
@@ -91,11 +91,11 @@ export class MarkHub {
     if (this.#state === 'down') return;
     this.#state = 'down';
     this.#latest.clear();
-    for (const sub of [...this.#subscriptions]) this.#write(sub, STATUS_FRAME);
+    for (const sub of this.#subscriptions) this.#write(sub, STATUS_FRAME);
   }
 
   closeAll(code: number, reason: string): void {
-    for (const sub of [...this.#subscriptions]) {
+    for (const sub of this.#subscriptions) {
       this.#leave(sub);
       sub.sink.close(code, reason);
     }

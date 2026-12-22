@@ -22,8 +22,10 @@ export function TopBar({
   gallery,
   layer,
   keyMarket,
+  keyMarketKind,
 }: {
   keyMarket: string;
+  keyMarketKind?: DeskParts['kind'];
   parts: Pick<DeskParts, 'status' | 'owner'>;
   alertsOpen: boolean;
   galleryOpen: boolean;
@@ -81,6 +83,7 @@ export function TopBar({
             container={layer}
             owner={parts.owner}
             keyMarket={keyMarket}
+            keyMarketKind={keyMarketKind}
             folded={wide ? undefined : { close: () => setMore(false), key: () => menuKey.current }}
           />
           <Button

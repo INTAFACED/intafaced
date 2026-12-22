@@ -22,6 +22,7 @@ import {
   type RunAction,
 } from '../../venue/VenueKit';
 import { ApproveDeskSheet, DeskSessionScope, VenueSessionPanel, useDeskSession } from '../../venue/VenueSession';
+import { SessionLeaveGuard, SessionOffer } from '../../venue/SessionOffer';
 import { betaRooms } from '../../../../app/beta-volt';
 import { ChartLookContext } from '../../../charts';
 import { DeskEmpty } from '../perps/desk-empty';
@@ -208,6 +209,7 @@ export function Contracts({
       <div className="lt-stack" ref={ticketRef}>
         {owner ? null : preview}
         {owner || desktop ? null : <WalletBar />}
+        {desktop ? <SessionOffer /> : null}
         {owner ? (
           <TicketRead
             key={`t:${status.venue.id}:${owner.toLowerCase()}:${market.symbol}`}
@@ -337,6 +339,7 @@ export function Contracts({
         }}
       />
       {fillSounds}
+      {desktop ? <SessionLeaveGuard /> : null}
       {breakeven.review.shown ? <BreakevenReview review={breakeven.review} shown={breakeven.review.shown} /> : null}
     </DeskSessionScope>
   );
