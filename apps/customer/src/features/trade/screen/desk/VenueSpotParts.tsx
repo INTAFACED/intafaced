@@ -187,6 +187,8 @@ function spotKeys({ openTicket, on, offeredTypes, bestBid, bestAsk, worstOf, fil
     },
     holdFlatten: () => undefined,
     letGoFlatten: () => undefined,
+    closePosition: () => undefined,
+    cancelOrders: () => undefined,
   };
   return { keys, toTicket };
 }

@@ -26,6 +26,7 @@ describe('what an order does to the position held', () => {
     expect(said(side, size, held)).toEqual(words);
   });
 
+  // Catches: a reduce-only order named as opening or turning a position, which it cannot do; every effect is one string union, so types accept the wrong one.
   it('a reduce-only order never says it opens or turns, and one with nothing to reduce says only buy or sell', () => {
     expect(said('buy', '9', short3, true)).toEqual(['close your short', 'Close short']);
     expect(said('buy', '1', short3, true)).toEqual(['make your short smaller', 'Make short smaller']);
@@ -33,6 +34,7 @@ describe('what an order does to the position held', () => {
     expect(said('sell', '1', short3, true)).toEqual(['sell ETH-PERP', 'Sell']);
   });
 
+  // Catches: positions still loading read as no position, so the review says it opens; both are empty lists to the types.
   it('while the positions are not read, it claims nothing about them', () => {
     expect(said('buy', '1', 'unread')).toEqual(['buy ETH-PERP', 'Buy']);
   });
