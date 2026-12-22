@@ -1,23 +1,22 @@
 import { useMemo } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { Pane, PaneRow, useAppProduct } from '@intafaced/ui/app';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import type { RoomState } from '@intafaced/ui/lit/templates';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
 import { clientRefusal, codeOf, embeddedRefusal, useEmbeddedWallet } from './use-embedded-wallet';
 import { useWalletBackup } from './use-wallet-backup';
 import { VenueDeposit } from './VenueDeposit';
-import { venueDepositCopy } from './venue-deposit-copy';
+import { EmbeddedWalletDesk } from './EmbeddedWalletDesk';
 import { TradingSession } from './TradingSession';
 import { usePreferences } from '../../../shared/preferences';
+import { useProduct } from '../../../shared/product';
 import { stamp } from '../../../shared/time';
-import { FlowDesk } from '../wallet/FlowDesk';
+import { flowState } from '../wallet/flow-state';
 
 export function EmbeddedWalletRoom() {
   const { timeZone } = usePreferences();
   const { t } = embeddedWalletCopy.useCopy();
-  const desktop = useAppProduct() === 'desktop';
-  const depositWords = venueDepositCopy.useCopy().t;
+  const desktop = useProduct() === 'desktop';
   const own = useEmbeddedWallet();
   const { api, userId, status, provider, wallet, client, connection, live, busy, refusal, notice, gasSponsorCode, create, connect } = own;
   const { name, exported, hideExported, exportKey, addRecovery } = useWalletBackup(own);
@@ -168,84 +167,20 @@ export function EmbeddedWalletRoom() {
 
   if (desktop)
     return (
-      <div className="wl-flow" data-route="wallet">
-        <FlowDesk
-          title={t('title')}
-          description={t('description')}
-          back={
-            <a className="wl-link" href="/wallet">
-              {t('backToWallet')}
-            </a>
-          }
-          state={state}
-          steps={steps}
-          sideLabel={t('summaryTitle')}
-          side={
-            <Pane title={t('summaryTitle')} testId="embedded-desk-summary">
-              {summaryLines.map((line) => (
-                <p key={line} className="wl-note">
-                  {line}
-                </p>
-              ))}
-            </Pane>
-          }
-          testId="embedded-desk"
-        >
-          <PaneRow cols={wallet ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)'}>
-            <Pane
-              testId="embedded-desk-wallet"
-              foot={
-                createButton ? (
-                  <div className="wl-keys" data-start="">
-                    {createButton}
-                  </div>
-                ) : undefined
-              }
-            >
-              <section data-panel="embedded-wallet">
-                {opening}
-                {facts}
-              </section>
-            </Pane>
-            {venuePart ? <Pane testId="embedded-desk-venue">{venuePart}</Pane> : null}
-          </PaneRow>
-          {wallet ? null : (
-            <Pane title={t('deskSoonTitle')} flush testId="embedded-desk-soon">
-              <table className="wl-table wl-table--side wl-table--checks">
-                <thead>
-                  <tr>
-                    <th scope="col">{t('deskColPart')}</th>
-                    <th scope="col">{t('deskColWhat')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(
-                    [
-                      [t('walletTitle'), t('recordNote', { provider: name })],
-                      [t('venueTitle'), t('venueNote')],
-                      [t('sessionTitle'), t('deskSoonSession')],
-                      [t('ownTitle'), t('ownNote', { provider: name })],
-                      [depositWords('title'), depositWords('intro')],
-                    ] as const
-                  ).map(([part, what]) => (
-                    <tr key={part}>
-                      <th scope="row">{part}</th>
-                      <td>{what}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Pane>
-          )}
-          {sessionPart ? <Pane testId="embedded-desk-session">{sessionPart}</Pane> : null}
-          {wallet ? (
-            <PaneRow cols="minmax(0, 1fr) minmax(0, 1fr)">
-              <Pane testId="embedded-desk-own">{ownPart}</Pane>
-              <Pane testId="embedded-desk-deposit">{depositPart}</Pane>
-            </PaneRow>
-          ) : null}
-        </FlowDesk>
-      </div>
+      <EmbeddedWalletDesk
+        state={flowState(state)}
+        steps={steps}
+        provider={name}
+        made={wallet !== null}
+        summary={summaryLines}
+        create={createButton}
+        opening={opening}
+        facts={facts}
+        venue={venuePart}
+        session={sessionPart}
+        own={ownPart}
+        deposit={depositPart}
+      />
     );
 
   return (

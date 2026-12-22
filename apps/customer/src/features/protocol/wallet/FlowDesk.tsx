@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { Icon, Pane, Skel, Stats, Workspace, type Stat } from '@intafaced/ui/app';
-import { RefusalBox, type RoomState } from '@intafaced/ui/lit/templates';
 import '@intafaced/ui/app/rooms/wallet.css';
 import { walletCopy } from './copy';
 
 export type FlowSteps = { labels: readonly string[]; current: number };
+export type FlowState = { loading?: boolean; refused?: ReactNode; missing?: ReactNode };
 
 function FlowStrip({ labels, current }: FlowSteps) {
   const { t } = walletCopy.useCopy();
@@ -34,7 +34,7 @@ export function FlowDesk({
   section,
   steps,
   stats,
-  state,
+  state = {},
   side,
   sideLabel,
   testId,
@@ -46,33 +46,30 @@ export function FlowDesk({
   section?: ReactNode;
   steps?: FlowSteps;
   stats?: readonly Stat[];
-  state: RoomState;
+  state?: FlowState;
   side?: ReactNode;
   sideLabel: string;
   testId: string;
   children?: ReactNode;
 }) {
   const { t } = walletCopy.useCopy();
-  const ready = state.kind === 'ready';
+  const refused = state.refused !== undefined;
+  const ready = !refused && !state.loading;
   const loading = t('flow_loading', { title });
   return (
-    <Workspace label={title} side={state.kind === 'refused' ? undefined : side} sideLabel={sideLabel} testId={testId}>
+    <Workspace label={title} side={refused ? undefined : side} sideLabel={sideLabel} testId={testId}>
       <Pane level={1} title={title} sub={description} tools={back} testId={`${testId}-head`}>
         {section}
         {steps && ready ? <FlowStrip {...steps} /> : null}
         {stats && ready ? <Stats items={stats} label={title} /> : null}
       </Pane>
-      {state.kind === 'refused' ? (
-        <Pane testId={`${testId}-refused`}>
-          <RefusalBox refusal={state.refusal} />
-        </Pane>
-      ) : null}
-      {state.kind === 'ready' && state.partial ? (
+      {refused ? <Pane testId={`${testId}-refused`}>{state.refused}</Pane> : null}
+      {ready && state.missing !== undefined ? (
         <Pane tone="warn" testId={`${testId}-missing`}>
-          <RefusalBox refusal={state.partial.missing} />
+          {state.missing}
         </Pane>
       ) : null}
-      {state.kind === 'loading' ? (
+      {state.loading ? (
         <Pane fill>
           <p className="app-sr" role="status">
             {loading}

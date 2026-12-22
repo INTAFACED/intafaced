@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, Field, Select } from '@intafaced/ui/lit';
-import { Pane, useAppProduct } from '@intafaced/ui/app';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import type { Refusal, RoomState } from '@intafaced/ui/lit/templates';
 import type { VenueWalletAction } from '@intafaced/contracts/protocol-venue-wallet';
 import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import type { ApiResult } from '../../../shared/api';
 import { useInterval, useMounted, useTimeout, useWhenSet } from '../../../shared/outside';
+import { useProduct } from '../../../shared/product';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { StepUpConfirm } from '../../money';
@@ -15,7 +15,8 @@ import { WalletProvider, useWallet } from '../wallet/WalletProvider';
 import { APP_CHAIN_ID, type TypedDataDocument } from '../wallet/eip1193';
 import { transferCalldata } from '../wallet/transfer';
 import { WALLET_SECTIONS } from '../routes';
-import { FlowDesk } from '../wallet/FlowDesk';
+import { flowState } from '../wallet/flow-state';
+import { VenueWalletDesk } from './VenueWalletDesk';
 import { codeOf, connectWallet, OWN_WALLET_ONLY, venueRefusal, type Failed } from './connect-wallet';
 import { createVenueWalletApi, type VenueConnection } from './venue-wallet-api';
 import {
@@ -194,7 +195,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
   const { api, userId } = useSession();
   const venue = useMemo(() => createVenueWalletApi(api), [api]);
   const wallet = useWallet();
-  const desktop = useAppProduct() === 'desktop';
+  const desktop = useProduct() === 'desktop';
   const status = useResource(
     (signal) => (userId ? venue.status(signal) : Promise.resolve({ ok: true as const, data: { connections: [], made: null } })),
     `venue-wallet:${userId ?? 'out'}`,
@@ -813,101 +814,31 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
 
   if (desktop)
     return (
-      <div className="wl-flow" data-route="wallet">
-        <FlowDesk
-          title={t('title')}
-          description={t('description')}
-          back={
-            <a className="wl-link" href="/wallet">
-              {t('backToWallet')}
-            </a>
-          }
-          state={state}
-          steps={steps}
-          sideLabel={t('summaryTitle')}
-          side={
+      <VenueWalletDesk
+        state={flowState(state)}
+        steps={steps}
+        terms={venueReady && route ? <DepositTerms route={route} t={t} /> : null}
+        connected={Boolean(address && connection)}
+        keys={
+          address && (connectButton || disconnectButton) ? (
             <>
-              <Pane title={t('summaryTitle')} testId="venue-desk-summary">
-                <p className="wl-note">{t('summaryAddress')}</p>
-                <p className="wl-note">{t('summarySign')}</p>
-              </Pane>
-              {venueReady && route ? (
-                <Pane title={t('termsTitle')} testId="venue-desk-terms">
-                  <DepositTerms route={route} t={t} />
-                </Pane>
-              ) : null}
+              {connectButton}
+              {disconnectButton}
             </>
-          }
-          testId="venue-desk"
-        >
-          <Pane
-            testId="venue-desk-connection"
-            foot={
-              address && (connectButton || disconnectButton) ? (
-                <div className="wl-keys" data-start="">
-                  {connectButton}
-                  {disconnectButton}
-                </div>
-              ) : undefined
-            }
-          >
-            {stepSection}
-          </Pane>
-          {address && connection ? null : (
-            <Pane title={t('deskDoTitle')} flush testId="venue-desk-does">
-              <table className="wl-table wl-table--side wl-table--checks">
-                <thead>
-                  <tr>
-                    <th scope="col">{t('deskColAction')}</th>
-                    <th scope="col">{t('deskColHow')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(
-                    [
-                      [t('deposit'), t('deskDoDeposit')],
-                      [t('withdraw'), t('deskDoWithdraw')],
-                      [t('onItsWay'), t('deskDoOnItsWay')],
-                      [t('deskLock'), t('deskDoLock')],
-                    ] as const
-                  ).map(([what, how]) => (
-                    <tr key={what}>
-                      <th scope="row">{what}</th>
-                      <td>{how}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Pane>
-          )}
-          {address && connection ? (
-            <Pane title={t('actionsTitle')} sub={t('actionsNote')} flush testId="venue-desk-actions">
-              <div className="wl-cells">
-                <div className="wl-cell" data-cell="balance">
-                  {balance}
-                  {live ? null : <p className="wl-note">{t('deskBalanceLocked')}</p>}
-                </div>
-                <div className="wl-cell" data-cell="move">
-                  {amountField}
-                  <div className="wl-keys" data-start="">
-                    {depositButton}
-                  </div>
-                  {depositSaid}
-                </div>
-                <div className="wl-cell" data-cell="out">
-                  {destinationGroup}
-                  <div className="wl-keys" data-start="">
-                    {withdrawButton}
-                  </div>
-                  {ownOnly}
-                </div>
-              </div>
-              <div className="wl-follow">{followUp}</div>
-              {profitLock}
-            </Pane>
-          ) : null}
-        </FlowDesk>
-      </div>
+          ) : null
+        }
+        step={stepSection}
+        balance={balance}
+        locked={!live}
+        amount={amountField}
+        deposit={depositButton}
+        depositSaid={depositSaid}
+        destination={destinationGroup}
+        withdraw={withdrawButton}
+        withdrawSaid={ownOnly}
+        follow={followUp}
+        lock={profitLock}
+      />
     );
 
   return (
