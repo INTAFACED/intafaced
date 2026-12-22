@@ -33,6 +33,7 @@ import { useConvertApi } from '../convert/venue-conversion';
 import { sendOneCancel } from '../futures/cancel-one';
 import { useOrderDrop } from '../futures/order-drop';
 import type { CancelTerms } from '../futures/stop-cover';
+import { useOwnFigures, type OwnFigure } from '../own-figures';
 import { DrawnIcon, SheetLines, SheetState } from '../sheet-parts';
 import { coinNameOf, venueTradeCopy, type TradeCopy } from './copy';
 import { Grey, inUnit, pairName, useStamp } from './figures';
@@ -282,14 +283,15 @@ export function Listed<R>({
   return rows.length === 0 ? <PLine>{none}</PLine> : <>{children(rows)}</>;
 }
 
-function amountWords(o: VenueOrder, t: TradeCopy): string {
-  const amount = `${num.exact(o.amount)} ${marketName(o.symbol.split('-')[0] ?? o.symbol)}`;
+function amountWords(o: VenueOrder, t: TradeCopy, own: OwnFigure): string {
+  const amount = `${own(num.exact(o.amount))} ${marketName(o.symbol.split('-')[0] ?? o.symbol)}`;
   const priced = o.trigger != null || (o.type !== 'market' && o.timeInForce !== 'IOC');
   return priced ? t('{amount} at {price}', { amount, price: num.exactPrice(orderPrice(o)) }) : amount;
 }
 
 export function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Cancel }) {
   const { t } = venueTradeCopy.useCopy();
+  const { own } = useOwnFigures();
   const v = venueCopy.useCopy().t;
   const time = useStamp();
   const side = (o: VenueOrder) => (o.side === 'buy' ? t('Buy') : t('Sell'));
@@ -312,7 +314,7 @@ export function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Canc
                 <li key={idOf(o)}>
                   <Row
                     lead={<Icon name={o.side === 'buy' ? 'deposit' : 'withdraw'} />}
-                    name={`${named(o)} ${amountWords(o, t)}`}
+                    name={`${named(o)} ${amountWords(o, t, own)}`}
                     sub={placedAt ? `${pairName(o.symbol)} · ${time(placedAt)}` : pairName(o.symbol)}
                     note={press ? undefined : <Grey>{word(v, 'status', o.status)}</Grey>}
                     trailing={press ?? undefined}
@@ -342,8 +344,8 @@ export function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Canc
                 time: placedAt ? <span className="app-t2">{time(placedAt)}</span> : '—',
                 market: <TableMark mark={<Coin asset={o.symbol.split('-')[0] ?? o.symbol} />}>{pairName(o.symbol)}</TableMark>,
                 side: o.trigger ? `${side(o)} · ${trigger(o)}` : side(o),
-                amount: <span className="app-num">{amountWords(o, t)}</span>,
-                filled: <span className="app-num">{num.exact(o.filled)}</span>,
+                amount: <span className="app-num">{amountWords(o, t, own)}</span>,
+                filled: <span className="app-num">{own(num.exact(o.filled))}</span>,
                 status: isOpen(o) ? (
                   <StatusWord tone="live">{word(v, 'status', o.status)}</StatusWord>
                 ) : (
@@ -396,6 +398,7 @@ function Prices({
   onOpen: (coin: string) => void;
 }) {
   const { t } = venueTradeCopy.useCopy();
+  const { hidden, own } = useOwnFigures();
   const tickers = useVenueTickers();
   const rows = tickers.status === 'ready' ? tickers.data.value : null;
   const listed = pairs.filter((p) => p.quote === PAY);
@@ -442,8 +445,8 @@ function Prices({
                 );
               })(),
               have: (
-                <span className="app-num app-t2" data-testid="trade-have" data-asset={base} data-total={held ?? ''}>
-                  {balances === null ? '—' : held === null || units(held) === 0n ? t('None') : `${num.coin(held)} ${marketName(base)}`}
+                <span className="app-num app-t2" data-testid="trade-have" data-asset={base} data-total={hidden ? undefined : (held ?? '')}>
+                  {balances === null ? '—' : own(held === null || units(held) === 0n ? t('None') : `${num.coin(held)} ${marketName(base)}`)}
                 </span>
               ),
               go: <TextKey onPress={() => onOpen(base)}>{t('Buy or sell')}</TextKey>,
@@ -460,6 +463,7 @@ export const sum = (...values: (string | null | undefined)[]): string =>
 
 function TradingAccount({ owner, account }: { owner: string; account: ReturnType<typeof useVenueAccount> }) {
   const { t } = venueTradeCopy.useCopy();
+  const { own } = useOwnFigures();
   const mode = useAccountMode(owner);
   const held = account.balances.failure ? null : (account.balances.data?.value ?? null);
   const spotFree = freeOf(held, PAY);
@@ -493,16 +497,16 @@ function TradingAccount({ owner, account }: { owner: string; account: ReturnType
       ) : (
         <SheetLines
           lines={[
-            { label: t('Spot available'), value: cents(spotFree), line: 'spot-free' },
+            { label: t('Spot available'), value: own(cents(spotFree)), line: 'spot-free' },
             ...(futures === null
               ? []
               : [
-                  { label: t('Futures available'), value: cents(futures), line: 'futures-free' },
-                  { label: t('Available to trade'), value: cents(sum(spotFree, futures)), line: 'free' },
+                  { label: t('Futures available'), value: own(cents(futures)), line: 'futures-free' },
+                  { label: t('Available to trade'), value: own(cents(sum(spotFree, futures))), line: 'free' },
                 ]),
             {
               label: t('Set aside'),
-              value: cents(sum(spot?.lockedBy?.inOrders ?? spot?.locked, perps?.lockedBy?.inOrders)),
+              value: own(cents(sum(spot?.lockedBy?.inOrders ?? spot?.locked, perps?.lockedBy?.inOrders))),
               line: 'locked',
             },
           ]}
@@ -515,6 +519,7 @@ function TradingAccount({ owner, account }: { owner: string; account: ReturnType
 function Conversions({ read, rows }: { read: { failure: unknown; reload: () => void }; rows: readonly Conversion[] | null }) {
   const { t } = venueTradeCopy.useCopy();
   const vt = venueConvertCopy.useCopy().t;
+  const { own } = useOwnFigures();
   const time = useStamp();
   const [since] = useState(() => Date.now() - THIRTY_DAYS_MS);
   const recent =
@@ -543,15 +548,15 @@ function Conversions({ read, rows }: { read: { failure: unknown; reload: () => v
                   lead={<DrawnIcon name="swap" />}
                   name={
                     <>
-                      {t('You paid')} <span data-cell="paid">{inUnit(c.paid.amount, c.paid.asset)}</span>
+                      {t('You paid')} <span data-cell="paid">{inUnit(c.paid.amount, c.paid.asset, own)}</span>
                     </>
                   }
                   sub={<span data-cell="time">{time(c.filledAt ?? c.acceptedAt)}</span>}
-                  value={<span data-cell="received">{inUnit(c.received.amount, c.received.asset)}</span>}
+                  value={<span data-cell="received">{inUnit(c.received.amount, c.received.asset, own)}</span>}
                   note={<Grey>{vt(`state_${c.state}` as 'state_filled')}</Grey>}
                   href={ACTIVITY_HREF}
                 />
-                {c.legs ? <LinkedLegs legs={c.legs} testId="cvt-recent-legs" /> : null}
+                {c.legs ? <LinkedLegs own={own} legs={c.legs} testId="cvt-recent-legs" /> : null}
               </li>
             ))}
           </Rows>
@@ -573,6 +578,7 @@ function Waiting({
   cancel: Cancel;
 }) {
   const { t } = venueTradeCopy.useCopy();
+  const { own } = useOwnFigures();
   const tickers = useVenueTickers();
   const now = (symbol: string) => {
     const ticker = tickers.status === 'ready' ? tickers.data.value[symbol] : undefined;
@@ -596,7 +602,7 @@ function Waiting({
               price: num.exactPrice(c.limitPrice),
             };
             const live = now(pairs.find((p) => p.symbol === c.market)?.symbol ?? c.market);
-            const held = order ? inUnit(order.locked, order.lockedAsset) : null;
+            const held = order ? inUnit(order.locked, order.lockedAsset, own) : null;
             return (
               <li key={c.actionKey} data-testid="cvt-waiting-row" data-client-id={c.venueClientOrderId ?? ''}>
                 <Row
