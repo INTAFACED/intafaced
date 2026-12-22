@@ -83,7 +83,6 @@ export function TopSearch({
     if (!open) {
       returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : triggerRef.current;
       setKind('all');
-      if (!query.trim()) setActive(0);
       typedEarly.current = false;
       retryFailedRooms();
     }

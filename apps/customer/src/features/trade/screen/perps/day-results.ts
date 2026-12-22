@@ -48,14 +48,12 @@ export function resultOf(f: VenueFill, asset: string): Amount | null {
   );
 }
 
-export const lastPartDayOf = (fills: readonly VenueFill[]): string | null =>
-  fills.length >= VENUE_FILLS_KEPT ? fills.map((f) => utcDay(f.filledAt)).reduce((a, b) => (b < a ? b : a)) : null;
-
 export function dayResults(fills: readonly VenueFill[], month: string, asset: string, now: number): DayResult[] {
-  const lastPartDay = lastPartDayOf(fills);
+  const times = fills.map((f) => Date.parse(f.filledAt));
+  const lastPartDay = fills.length >= VENUE_FILLS_KEPT ? utcDay(times.reduce((a, b) => Math.min(a, b))) : null;
   const sums = new Map<string, Amount | null>();
-  fills.forEach((f) => {
-    const day = utcDay(f.filledAt);
+  fills.forEach((f, i) => {
+    const day = utcDay(times[i]!);
     const sum = sums.get(day);
     const result = resultOf(f, asset);
     sums.set(day, sum === null || result === null ? null : add(sum ?? ZERO, result));

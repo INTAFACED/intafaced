@@ -8,6 +8,7 @@ import type { ChartLayers } from '../futures/VenueFuturesDesk';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from '../futures/desk-view';
 import { AccountInfo } from './DeskAccount';
+import { SummitMode } from '../summit/summit-context';
 import { PerpsChart } from './PerpsChart';
 import { DeskSettingsProvider } from './desk-settings';
 import type { VenueMarketsRead } from '../../../charts';
@@ -147,8 +148,6 @@ const testPoller: Poller = {
   stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
   dispose: () => undefined,
 };
-const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void };
-const asPhone = () => page.setViewport({ width: 390, height: 844 });
 const reload = vi.fn();
 const loadingResource = <T,>() => ({ resource: LOADING as Resource<T>, reload });
 const sent = vi.fn();
@@ -157,7 +156,6 @@ let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   setDefaultPoller(testPoller);
-  page.setViewport({ width: 1024, height: 768 });
   snapCache.clear();
   localStorage.clear();
   asked = [];
@@ -207,7 +205,7 @@ const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
   limitTif: 'GTC',
   ...patch,
 });
-const draw = (l: ChartLayers, hideBalances = false, market: VenueMarket = BTC) =>
+const draw = (l: ChartLayers, hideBalances = false, market: VenueMarket = BTC, summit = false) =>
   act(() =>
     root.render(
       <TestVenueProvider
@@ -238,13 +236,15 @@ const draw = (l: ChartLayers, hideBalances = false, market: VenueMarket = BTC) =
           <div data-palette="lime-a">
             <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
               <DeskViewProvider value={{ hideBalances }}>
-                <PerpsChart
-                  market={market}
-                  test
-                  venueName="TEST Venue"
-                  layers={l}
-                  head={{ market, perps: [market], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-                />
+                <SummitMode.Provider value={summit}>
+                  <PerpsChart
+                    market={market}
+                    test
+                    venueName="TEST Venue"
+                    layers={l}
+                    head={{ market, perps: [market], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+                  />
+                </SummitMode.Provider>
               </DeskViewProvider>
             </DeskSettingsProvider>
           </div>
@@ -285,20 +285,17 @@ describe('the perp chart panel', () => {
       { price: '66000', side: 'buy' as const, tone: 'up' as const, dashed: false, title: 'Target +30.00', kind: 'target' as const },
     ];
     const listed = () => [...host.querySelectorAll('[data-testid="chart-account-line"]')].map((li) => li.textContent);
-    asPhone();
     draw(layers({ exits }));
     expect(listed()).toEqual([]);
-    page.setViewport({ width: 1024, height: 768 });
-    draw(layers({ exits }));
+    draw(layers({ exits }), false, BTC, true);
     expect(listed()).toEqual(['Stop at 57,000', 'Target at 66,000']);
     expect(byId('pc-host').dataset.priceLines).toBe('Stop | Target');
-    draw(layers({ exits }), true);
+    draw(layers({ exits }), true, BTC, true);
     expect(listed()).toEqual([]);
   });
 
   it('names each of its account lines at the plot’s edge while it is priced out of view, so a switch that hides a far order changes what is seen (#14551, #14548)', () => {
     const orderLines = [{ price: '20000', side: 'buy' as const, tone: 'up' as const, title: 'Limit buy 0.001' }];
-    asPhone();
     draw(layers({ orderLines }));
     const tags = () => [...host.querySelectorAll<HTMLElement>('[data-testid="chart-off-range-line"]')];
     expect(tags().map((tag) => [tag.dataset.price, tag.dataset.tone])).toEqual([['20000', 'up']]);
@@ -629,8 +626,8 @@ describe('the perp chart panel', () => {
       );
       return [column, byId('perps-account-today').textContent];
     };
-    expect(both('0')).toEqual(['+0.00 USDC', '0.00']);
-    expect(both('-0.01001')).toEqual(['−0.01001 USDC', '−0.01001']);
+    expect(both('0')).toEqual(['+0.00 USDC', '0 USDC Today']);
+    expect(both('-0.01001')).toEqual(['−0.01001 USDC', '−0.01001 USDC Today']);
     expect(new Set(asked.filter((key) => /history:.*:day$/.test(key)))).toEqual(new Set([`perps-account-history:${OWNER}:day`]));
   });
 
@@ -682,11 +679,11 @@ describe('the perp chart panel', () => {
     const yesterday = { at: '2026-11-30T07:00:00.000Z', value: '0' };
     expect(day([yesterday, { at: '2026-12-01T00:00:00.000Z', value: '50' }, { at: AS_OF, value: '60' }])).toEqual([
       '+10.00 USDC',
-      '+10.00',
+      '+10 USDC Today',
     ]);
     expect(day([yesterday, { at: '2026-12-01T03:00:00.000Z', value: '50' }, { at: AS_OF, value: '60' }])).toEqual([
       'Not known',
-      'Unavailable',
+      'Today’s P&L isn’t available.',
     ]);
   });
 

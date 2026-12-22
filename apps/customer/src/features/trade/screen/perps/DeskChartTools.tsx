@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useContext, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useContext, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAppProduct } from '@intafaced/ui/product';
 import { Button, DateOrInput, PortalContainer } from '@intafaced/ui/lit';
@@ -27,7 +27,6 @@ import { templatesCopy } from '../../../charts';
 import type { ChartInterval } from '../chart/candles';
 import type { DeskMarket } from '../desk/market';
 import { perpsChartCopy } from './chart-copy';
-import { chartTagsCopy } from './chart-tags-copy';
 import {
   comparisonsOf,
   deskStudies,
@@ -44,7 +43,6 @@ import { withStart } from './indicator-sets';
 import { IndicatorSets } from './IndicatorSets';
 import { useDeskStudies } from './desk-studies';
 import { deskKeysOn, useBoundKeys } from './desk-keys';
-import { DeskIcon } from './desk-icons';
 import { DeskDrawingBar } from './DeskDrawingBar';
 import { drawingToolOf, QUICK_TOOLS, quickKeyWords, slowTools } from './drawing-keys';
 import { useLeaving } from './leaving';
@@ -115,7 +113,6 @@ export function DeskChartTools({
   const [applied, setApplied] = useState<Applied | null>(null);
   const [compareNote, setCompareNote] = useState<string | null>(null);
   const desktop = useAppProduct() === 'desktop';
-  const { t: tags } = chartTagsCopy.useCopy();
   const boundKeys = useBoundKeys();
   const [percent, setPercent] = useState(false);
   const studiesKey = storeKey(userId, STUDIES_AT);
@@ -261,26 +258,12 @@ export function DeskChartTools({
                 leftOut={PERP_DESK.studiesLeftOut}
                 menu={{
                   managing,
-                  legend: desktop
-                    ? {
-                        keys: (study) => <LegendKeys study={study} interval={interval} />,
-                        more: (count) => tags('Indicators more', { count }),
-                      }
-                    : undefined,
                   rows: (studies, add) => (
                     <>
                       {studies.map((study) => {
                         const row = (
                           <Button key={study.id} tone="bare" className="lo-fly-row lo-fly-row--plain" onClick={study.open}>
-                            <span className="lo-fly-label">
-                              {study.title}
-                              {study.params ? (
-                                <>
-                                  {' '}
-                                  <span className="is-params">{study.params}</span>
-                                </>
-                              ) : null}
-                            </span>
+                            <span className="lo-fly-label">{study.name}</span>
                             {study.note ? (
                               <span className="lt-muted" role="status" data-testid="perps-study-note">
                                 {study.note}
@@ -442,45 +425,19 @@ export function DeskChartTools({
   );
 }
 
-function StudyKeys({ study, interval }: { study: StudyMenuRow; interval: ChartInterval }) {
+function StudyRow({ study, row, interval }: { study: StudyMenuRow; row: ReactNode; interval: ChartInterval }) {
   const { t } = perpsChartCopy.useCopy();
   const flip = t(study.shown ? 'Hide indicator' : 'Show indicator', { name: study.name, interval });
   const off = t('Remove indicator', { name: study.name });
-  const remove = (event: MouseEvent<HTMLElement>) => {
-    const row = event.currentTarget.closest('[data-study]');
-    (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector('button')?.focus();
-    study.remove();
-  };
-  return (
-    <>
-      <Button tone="bare" className="icon-btn" aria-label={flip} title={flip} data-flip="" onClick={study.toggle}>
-        {study.shown ? <Eye size={14} aria-hidden /> : <EyeOff size={14} aria-hidden />}
-      </Button>
-      <Button tone="bare" className="icon-btn" aria-label={off} title={off} onClick={remove}>
-        <RdMark name="remove" size={14} />
-      </Button>
-    </>
-  );
-}
-
-function LegendKeys({ study, interval }: { study: StudyMenuRow; interval: ChartInterval }) {
-  const { t } = chartTagsCopy.useCopy();
-  const words = t('Indicator settings', { name: study.name });
-  return (
-    <>
-      <Button tone="bare" className="icon-btn" aria-label={words} title={words} onClick={study.open}>
-        <DeskIcon name="gear" />
-      </Button>
-      <StudyKeys study={study} interval={interval} />
-    </>
-  );
-}
-
-function StudyRow({ study, row, interval }: { study: StudyMenuRow; row: ReactNode; interval: ChartInterval }) {
   return (
     <div className="is-study">
       {row}
-      <StudyKeys study={study} interval={interval} />
+      <Button tone="bare" className="icon-btn" aria-label={flip} title={flip} onClick={study.toggle}>
+        {study.shown ? <Eye size={14} aria-hidden /> : <EyeOff size={14} aria-hidden />}
+      </Button>
+      <Button tone="bare" className="icon-btn" aria-label={off} title={off} onClick={study.remove}>
+        <RdMark name="remove" size={14} />
+      </Button>
     </div>
   );
 }

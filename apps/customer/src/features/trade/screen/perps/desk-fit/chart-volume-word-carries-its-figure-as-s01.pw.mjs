@@ -22,12 +22,13 @@ const volumeOf = (chart) =>
     range.selectNodeContents(word);
     const wordBox = range.getBoundingClientRect();
     const figureBox = figure.getBoundingClientRect();
+    const direction = figure.getAttribute('data-direction');
     return {
       figure: figure.textContent,
       readout: root.querySelector('[data-testid="pc-volume"] b')?.textContent ?? null,
       weight: s.fontWeight,
       colour: s.color,
-      want: colourOf('--lit-text-2'),
+      want: colourOf(direction === 'up' ? '--lit-up-text' : direction === 'down' ? '--lit-down-text' : '--lit-text-2'),
       after: figureBox.left - wordBox.left,
       level: Math.abs(figureBox.top + figureBox.height / 2 - (wordBox.top + wordBox.height / 2)),
     };
@@ -47,7 +48,7 @@ for (const [width, height] of [
     const at = JSON.stringify(v);
     expect(v.figure, at).toMatch(/\d/);
     expect(v.figure, at).toBe(v.readout);
-    expect(v.weight, at).toBe('470');
+    expect(v.weight, at).toBe('400');
     expect(v.colour, at).toBe(v.want);
     expect(v.after, at).toBeGreaterThanOrEqual(40);
     expect(v.after, at).toBeLessThanOrEqual(60);

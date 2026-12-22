@@ -67,20 +67,19 @@ test('desk at 1440x900: an alert on the position’s price has one label, its wh
   await expect(handle).toHaveCount(1);
   const [whole, ...part] = level.split('.');
   const shown = [Number(whole).toLocaleString('en-US'), ...part].join('.');
-  await expect(handle).toHaveText(`≥${shown}`);
-  await expect(handle).toHaveAccessibleName(new RegExp(`^Alert: At or above ${shown.replaceAll('.', '\\.')} USDC\\.`));
+  await expect(handle).toHaveText(`Alert: At or above ${shown} USDC`);
   await expect(handle).toBeInViewport({ ratio: 1 });
 
   const fit = await handle.evaluate((el) => {
     const plot = el.closest('[data-testid="perps-chart"]').querySelector('[data-testid="pc-host"]').getBoundingClientRect();
     const own = el.getBoundingClientRect();
-    const others = [...document.querySelectorAll('.lt-chart-mark, .chart-tag, .chart-last, .chart-last-clock, .ct-plus')]
+    const others = [...document.querySelectorAll('.lt-chart-mark, .ct-line, .ct-plus')]
       .filter((one) => one !== el)
       .map((one) => one.getBoundingClientRect())
       .filter((r) => r.width > 0 && r.left < own.right && own.left < r.right && r.top < own.bottom && own.top < r.bottom);
     return {
       cut: el.scrollWidth > el.clientWidth + 1,
-      plotRight: plot.right,
+      plotLeft: plot.left,
       plotMiddle: plot.left + plot.width / 2,
       left: own.left,
       right: own.right,
@@ -88,8 +87,8 @@ test('desk at 1440x900: an alert on the position’s price has one label, its wh
     };
   });
   expect(fit.cut, 'the price is never cut short').toBe(false);
-  expect(fit.left, JSON.stringify(fit)).toBeGreaterThan(fit.plotMiddle);
-  expect(fit.right, JSON.stringify(fit)).toBeLessThanOrEqual(fit.plotRight);
+  expect(fit.left, JSON.stringify(fit)).toBeGreaterThanOrEqual(fit.plotLeft);
+  expect(fit.right, JSON.stringify(fit)).toBeLessThan(fit.plotMiddle);
   expect(fit.covered, JSON.stringify(fit)).toBe(0);
   await chart.screenshot({ path: test.info().outputPath('chart-alert-beside-position.png') });
 });

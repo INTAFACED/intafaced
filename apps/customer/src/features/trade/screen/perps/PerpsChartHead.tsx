@@ -186,17 +186,7 @@ export const ChartHead = memo(function ChartHead({
           className="icon-btn chart-tool"
           container={menus}
           items={[
-            ...toolItems.filter(({ key }) => (key === 'compare' ? leftOut.compare : leftOut.tools)),
-            ...(leftOut.compare
-              ? [
-                  {
-                    key: 'book',
-                    label: t(bookOpen ? 'Hide book' : 'Show book'),
-                    testId: 'perps-chart-menu-book',
-                    onSelect: () => openBook(!bookOpen),
-                  },
-                ]
-              : []),
+            ...(leftOut.tools ? toolItems : []),
             ...intervalItems,
             {
               key: 'go-to-date',

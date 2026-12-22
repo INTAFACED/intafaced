@@ -183,19 +183,6 @@ describe('cancelling many orders is one review of a fixed list', () => {
     expect(sentIds()).toEqual([['0x01']]);
   });
 
-  // Catches: a finished cancel that names its orders by venue id, under a title that still asks; a string is a string to the types.
-  it('afterwards names each order by side, size and price, and counts what was cancelled', async () => {
-    showMany([buy('0x01'), stop('0x02')]);
-    await press('Cancel all in ETH-PERP (2)');
-    await confirm('Cancel 2 orders');
-    const said = document.querySelector('[data-testid="venue-cancel-ask"]')!.textContent ?? '';
-    expect(said).toContain('2 orders cancelled');
-    expect(said).toMatch(/Buy 0\.1 \S+ at 2,400: cancelled on the venue/);
-    expect(said).toMatch(/Sell 0\.3 \S+ at 2,300: cancelled on the venue/);
-    expect(said).not.toContain('0x0');
-    expect(said).not.toContain('Cancel every open order');
-  });
-
   // Catches: an unanswered cancel sent again under another key.
   it('no answer is said to be unknown, and pressing again asks about the same cancel', async () => {
     run.mockResolvedValueOnce({ kind: 'unknown', clientOrderId: null, nonce: null });

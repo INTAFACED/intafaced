@@ -12,7 +12,7 @@ const keysOf = (chart) =>
       probe.style.color = `var(${name})`;
       return getComputedStyle(probe).color;
     };
-    const tokens = { up: token('--lit-up'), muted: token('--lit-text-2') };
+    const tokens = { up: token('--lit-up'), muted: token('--lit-text-3') };
     probe.remove();
     const look = (id) => {
       const s = getComputedStyle(root.querySelector(`[data-testid="${id}"]`));

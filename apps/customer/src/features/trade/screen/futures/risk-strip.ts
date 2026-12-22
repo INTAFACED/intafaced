@@ -260,7 +260,6 @@ export function positionLines(position: VenuePosition | undefined, orders: reado
 }
 
 export interface RestingLine {
-  readonly order: string | null;
   readonly price: string;
   readonly side: 'buy' | 'sell';
   readonly size: string;
@@ -271,7 +270,7 @@ const RESTING = new Set(['open', 'partially_filled']);
 export function restingLines(symbol: string, orders: readonly VenueOrder[]): RestingLine[] {
   return orders
     .filter((o) => o.symbol === symbol && !o.trigger && RESTING.has(o.status) && num(o.remaining) > 0n)
-    .map((o) => ({ order: o.venueClientOrderId, price: o.price, side: o.side, size: o.remaining }));
+    .map((o) => ({ price: o.price, side: o.side, size: o.remaining }));
 }
 
 export function lossInCents(lossAtStop: string, risk: string): string {
