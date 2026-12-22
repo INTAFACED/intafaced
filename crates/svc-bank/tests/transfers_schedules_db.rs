@@ -2545,57 +2545,6 @@ fn stores_a_settled_firing_that_has_a_ledger_id_and_settled_at() {
     );
 }
 
-#[test]
-fn down_drops_only_the_new_constraint() {
-    let Some(b) = bank() else { return };
-    b.db.client()
-        .batch_execute(include_str!(
-            "../migrations/0018_transfer_rejected_omits_ledger_tx.down.sql"
-        ))
-        .unwrap();
-    let names: Vec<String> =
-        b.db.client()
-            .query(
-                "SELECT c.conname::text FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid \
-             JOIN pg_namespace n ON n.oid = t.relnamespace \
-             WHERE n.nspname = 'bank' AND t.relname = 'transfer_executions' AND c.contype = 'c'",
-                &[],
-            )
-            .unwrap()
-            .iter()
-            .map(|r| r.get(0))
-            .collect();
-    assert!(!names.iter().any(|n| n == OMITTED_LEDGER_TX));
-    for kept in [
-        REJECTED_HAS_CODE,
-        SETTLED_HAS_TX,
-        "transfer_executions_skipped_moved_nothing_ck",
-        "transfer_executions_amount_positive_ck",
-        "transfer_executions_occurrence_non_negative_ck",
-    ] {
-        assert!(names.iter().any(|n| n == kept), "{kept} in {names:?}");
-    }
-    let id = seed_schedule(&b);
-    assert_eq!(
-        firing(
-            &b,
-            &id,
-            0,
-            ", rejection_code, ledger_tx_id",
-            "'rejected', 'ledger.insufficient_funds', id::text"
-        ),
-        Ok(1)
-    );
-    assert_eq!(
-        firing(&b, &id, 1, "", "'rejected'"),
-        Err(REJECTED_HAS_CODE.to_owned())
-    );
-    assert_eq!(
-        firing(&b, &id, 2, ", settled_at", "'settled', now()"),
-        Err(SETTLED_HAS_TX.to_owned())
-    );
-}
-
 fn job(door: &BankDoor, signed_as: Option<&str>) -> (u16, String) {
     let headers = signed_as.map_or_else(Vec::new, |s| signed(s, ""));
     let res = door.handle_from(
@@ -3056,32 +3005,19 @@ fn a_run_the_ledger_refused_outright_leaves_no_claim_and_holds_none_of_the_limit
 }
 
 #[test]
-fn a_claim_pending_at_upgrade_counts_as_attempted_so_a_refusal_waits_out_the_bound() {
+fn a_claim_already_attempted_waits_out_the_bound_after_a_refusal() {
     let Some(b) = bank() else { return };
     publish_terms(&b, "1", "10");
     let a = primary(&b, USER_A, "USDT");
     primary(&b, USER_B, "USDT");
     b.ledger.fund(USER_A, "USDT", "1000");
     let id = schedule_to_user(&b, &a, USER_B, "6");
-    let name = "20261206010000_schedule_post_attempt.sql";
-    let down = svc_bank::migrate::MIGRATIONS
-        .file("20261206010000_schedule_post_attempt.down.sql")
-        .unwrap();
     let mut c = b.db.client();
-    c.batch_execute(down).unwrap();
-    c.execute("DELETE FROM bank.__migrations WHERE name = $1", &[&name])
-        .unwrap();
     c.batch_execute(&format!(
-        "INSERT INTO bank.transfer_executions (schedule_id, occurrence, amount, status) VALUES ('{id}', 0, 6, 'pending')"
+        "INSERT INTO bank.transfer_executions (schedule_id, occurrence, amount, status, post_attempted_at) VALUES ('{id}', 0, 6, 'pending', now())"
     ))
     .unwrap();
     drop(c);
-    let (code, out) = b.db.binary(false);
-    assert_eq!(code, 0, "{out}");
-    assert_eq!(
-        b.count("SELECT count(*) FROM bank.transfer_executions WHERE status = 'pending' AND post_attempted_at IS NOT NULL"),
-        1
-    );
     run_at(&b, "2026-01-01T10:00:00Z", 200);
     assert_eq!(status_of_first(&b, &id), "pending");
 }

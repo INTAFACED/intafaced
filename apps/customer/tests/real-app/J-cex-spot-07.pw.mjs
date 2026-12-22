@@ -22,8 +22,8 @@ import {
 } from './venue.mjs';
 import { openAccountLines } from './activity-lines.mjs';
 
-// J-cex-spot-07 on the launch model (OWNER 226; docs/roadmap/journeys.json; project-state operation-zero/modules/cex-spot/
-// acceptance/journeys.md): a pro trader arms the dead-man switch, which is the venue's own scheduled cancel, lets it fire,
+// J-cex-spot-07 on the launch model:
+// a pro trader arms the dead-man switch, which is the venue's own scheduled cancel, lets it fire,
 // keeps it alive and turns it off; downloads a statement of the venue account's orders, trades and money movements; and
 // reads their money history from the wallet, the venue and the partner. One test per step, titled "J-cex-spot-07 #<n>",
 // run in order on one TEST account.

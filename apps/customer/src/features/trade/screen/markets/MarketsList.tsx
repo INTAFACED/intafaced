@@ -330,6 +330,13 @@ export function MarketsList({
                   ) : null}
                 </span>
               ) : null}
+              {!pro &&
+              isPaused(entry) &&
+              !isAnnounced(market) &&
+              market.listing !== 'delisted' &&
+              !isSessionShut(statuses, market.symbol) ? (
+                <StateTag tone="down">{t('Paused')}</StateTag>
+              ) : null}
               {!pro && statuses?.[market.symbol]?.maintenance ? <MaintenanceFlag window={statuses[market.symbol]!.maintenance!} /> : null}
             </span>
           </span>
@@ -473,7 +480,7 @@ export function MarketsList({
         const refused = (title: string, describedBy?: string) =>
           wrap(
             <Key variant="grey" aria-disabled="true" aria-label={aria} aria-describedby={describedBy} title={title}>
-              {text}
+              {UNKNOWN}
             </Key>,
           );
         if (isAnnounced(market))

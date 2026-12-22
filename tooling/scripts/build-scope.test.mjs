@@ -10,7 +10,7 @@ const beta = { [BUILD_SCOPE_SWITCH]: 'low', XDG_RUNTIME_DIR: '/run/user/1000' };
 const found = () => '/usr/bin/systemd-run';
 const missing = () => '';
 
-test('under the beta with systemd-run, a build runs in its own scope at CPU and IO weight 10', () => {
+test('under the beta with systemd-run, a build runs in its own scope at CPU and IO weight 500', () => {
   assert.deepEqual(buildCommand('pnpm', ['--filter', '@intafaced/customer...', 'build'], { env: beta, systemdRun: found }), [
     '/usr/bin/env',
     [
@@ -21,9 +21,9 @@ test('under the beta with systemd-run, a build runs in its own scope at CPU and 
       '--quiet',
       '--collect',
       '-p',
-      'CPUWeight=10',
+      'CPUWeight=500',
       '-p',
-      'IOWeight=10',
+      'IOWeight=500',
       '--',
       'pnpm',
       '--filter',
@@ -41,9 +41,9 @@ test('under the beta with systemd-run, a build runs in its own scope at CPU and 
       '--quiet',
       '--collect',
       '-p',
-      'CPUWeight=10',
+      'CPUWeight=500',
       '-p',
-      'IOWeight=10',
+      'IOWeight=500',
       '--',
       '/home/x/.cargo/bin/cargo',
       'build',
@@ -85,7 +85,7 @@ test('a wrapped build keeps its exit status, folder and environment, and systemd
   assert.equal(fs.readFileSync(path.join(dir, 'out'), 'utf8'), `${fs.realpathSync(dir)}\nkept`);
   assert.match(
     fs.readFileSync(path.join(dir, 'args'), 'utf8'),
-    /^--user\n--scope\n--quiet\n--collect\n-p\nCPUWeight=10\n-p\nIOWeight=10\n--\nsh\n/,
+    /^--user\n--scope\n--quiet\n--collect\n-p\nCPUWeight=500\n-p\nIOWeight=500\n--\nsh\n/,
   );
   fs.rmSync(dir, { recursive: true, force: true });
 });
