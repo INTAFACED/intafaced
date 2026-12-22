@@ -2,40 +2,10 @@ use std::io::Write;
 
 use service_kit::migrate::Migrations;
 
-pub const FILES: [(&str, &str); 8] = [
-    (
-        "0000_basis_override.down.sql",
-        include_str!("../../migrations/0000_basis_override.down.sql"),
-    ),
-    (
-        "0000_basis_override.sql",
-        include_str!("../../migrations/0000_basis_override.sql"),
-    ),
-    (
-        "0001_basis_override_numeric.down.sql",
-        include_str!("../../migrations/0001_basis_override_numeric.down.sql"),
-    ),
-    (
-        "0001_basis_override_numeric.sql",
-        include_str!("../../migrations/0001_basis_override_numeric.sql"),
-    ),
-    (
-        "20261024110000_cost_basis_choices.down.sql",
-        include_str!("../../migrations/20261024110000_cost_basis_choices.down.sql"),
-    ),
-    (
-        "20261024110000_cost_basis_choices.sql",
-        include_str!("../../migrations/20261024110000_cost_basis_choices.sql"),
-    ),
-    (
-        "20261024150000_pnl_settings.down.sql",
-        include_str!("../../migrations/20261024150000_pnl_settings.down.sql"),
-    ),
-    (
-        "20261024150000_pnl_settings.sql",
-        include_str!("../../migrations/20261024150000_pnl_settings.sql"),
-    ),
-];
+pub const FILES: [(&str, &str); 1] = [(
+    "20261024150000_pnl_settings.sql",
+    include_str!("../../migrations/20261024150000_pnl_settings.sql"),
+)];
 
 pub const DEFAULT_URL: &str = "postgres://svc_tax:svc_tax@localhost:5433/intafaced";
 
@@ -45,22 +15,13 @@ pub const MIGRATIONS: Migrations = Migrations {
     default_url: DEFAULT_URL,
 };
 
-pub fn run(url: &str, down: bool, out: &mut impl Write) -> Result<(), String> {
-    MIGRATIONS.run(url, down, out)
+pub fn run(url: &str, out: &mut impl Write) -> Result<(), String> {
+    MIGRATIONS.run(url, false, out)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn every_up_has_its_reversal_built_in() {
-        for (up, _) in MIGRATIONS.ups() {
-            let down = format!("{}.down.sql", up.strip_suffix(".sql").unwrap_or(up));
-            assert!(MIGRATIONS.file(&down).is_ok(), "{up} has no {down}");
-        }
-        assert_eq!(MIGRATIONS.ups().len() * 2, FILES.len());
-    }
 
     #[test]
     fn the_built_in_files_are_the_directory_on_disk() {

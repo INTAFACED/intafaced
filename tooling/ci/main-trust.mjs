@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { runJobs } from './run-jobs.mjs';
-import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { JOB_PROBES, RED_LABELS } from './bisect-main.mjs';
@@ -35,13 +35,6 @@ export function dirResolver(root = process.cwd()) {
     const named = dirs.filter((d) => pkgs.some((p) => d.endsWith(`/${p}`)));
     return [...named, ...dirs].find((d) => existsSync(join(root, d, rel)));
   };
-}
-
-export function ownerFor(path, overrides, lastCommitLogin) {
-  const hit = Object.keys(overrides ?? {})
-    .filter((p) => path.startsWith(p))
-    .sort((a, b) => b.length - a.length)[0];
-  return hit ? overrides[hit] : lastCommitLogin || null;
 }
 
 export function decide({ conclusion, attempt }) {
@@ -198,7 +191,6 @@ export async function main() {
     return;
   }
 
-  const overrides = existsSync('tooling/ci/flaky-owners.json') ? JSON.parse(readFileSync('tooling/ci/flaky-owners.json', 'utf8')) : {};
   const resolve = dirResolver();
 
   if (action === 'real-red') {
@@ -228,8 +220,7 @@ export async function main() {
   if (action === 'green-after-rerun') {
     const tests = failingTestPaths(await failedStepNames(repo, runId, attempt - 1), resolve);
     for (const t of tests) {
-      const { login, pr } = await lastCommit(repo, t);
-      const owner = ownerFor(t, overrides, login);
+      const { login: owner, pr } = await lastCommit(repo, t);
       const body = [
         `\`${t}\` failed on main and passed on the re-run of the same commit \`${sha.slice(0, 10)}\` ([run ${runId}](${runUrl})). That makes it flaky.`,
         `Owner: ${owner ? `@${owner}` : 'unassigned'}${pr ? ` (last changed in #${pr})` : ''}. Fix the cause; the test stays enabled.`,

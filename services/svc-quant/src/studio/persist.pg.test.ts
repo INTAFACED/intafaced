@@ -1,11 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { rewriteSchemaSql } from '@intafaced/db/testing';
 import { createPostgresStrategyRepository } from './postgres-repository.js';
 import type { StrategyRepository } from './repository.js';
 import type { StrategyDraft } from './repository.js';
@@ -87,6 +88,10 @@ async function bundleReopenProbe(outfile: string): Promise<void> {
   });
 }
 
+const schemaFiles = readdirSync(join(SERVICE, 'drizzle'))
+  .filter((f) => f.endsWith('.sql'))
+  .sort();
+
 describe('paper strategies survive a new connection to the same database', () => {
   const url = testDatabaseUrl();
   const sql = postgres(url, { max: 2, onnotice: () => undefined });
@@ -96,15 +101,9 @@ describe('paper strategies survive a new connection to the same database', () =>
 
   beforeAll(async () => {
     await sql.unsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
-    for (const file of [
-      'drizzle/0000_quant_strategies.sql',
-      'drizzle/0003_quant_signal_rules.sql',
-      'drizzle/20261030134631_quant_strategy_heads.sql',
-      'drizzle/20261030142944_quant_release_notes.sql',
-    ]) {
-      const migration = readFileSync(join(SERVICE, file), 'utf8').replaceAll('"quant"', `"${SCHEMA}"`).replaceAll("'quant'", `'${SCHEMA}'`);
-      await sql.unsafe(migration);
-    }
+    await sql.unsafe(`CREATE SCHEMA "${SCHEMA}"`);
+    for (const file of schemaFiles)
+      await sql.unsafe(rewriteSchemaSql(readFileSync(join(SERVICE, 'drizzle', file), 'utf8'), 'quant', SCHEMA));
     repo = createPostgresStrategyRepository(sql, SCHEMA);
     probeDir = mkdtempSync(join(tmpdir(), 'quant-reopen-'));
     probeProgram = join(probeDir, 'reopen-probe.mjs');
