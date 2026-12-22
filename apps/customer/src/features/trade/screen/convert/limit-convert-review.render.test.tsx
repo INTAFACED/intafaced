@@ -138,16 +138,15 @@ describe('A limit convert of money held here opens a review before anything is s
     expect(host.textContent).toContain('is set aside until it converts or you cancel');
   });
 
-  // Catches: a review left open for minutes sends on a price the person read long ago.
-  it('reads the price again and asks again when the review is older than its window', async () => {
+  // Catches: a review left open for minutes sends on a price the person read long ago, or calls its own age a change.
+  it('reads the price again by itself when the review is left open, and one press then sends one request', async () => {
     await openReview();
-    await pass(31_000);
     await show('2590');
-    await press('Place limit convert');
+    expect(line('price-now')).toContain('2,608.05');
+    await pass(31_000);
     expect(placed).toEqual([]);
-    expect(review()!.textContent).toContain('This changed while the review was open');
     expect(line('price-now')).toContain('2,590');
-    await pass(800);
+    expect(review()!.textContent).not.toContain('This changed while the review was open');
     await press('Place limit convert');
     expect(placed).toHaveLength(1);
   });
