@@ -1,20 +1,5 @@
 import { useCallback, useRef, useState, type RefObject } from 'react';
-import { useResizeObserver, useTimeout } from '../../../../shared/outside';
-
-export function usePaced<T>(value: T, everyMs: number): T {
-  const [shown, show] = useState(value);
-  const at = useRef(0);
-  const wait = Object.is(shown, value) ? null : Math.max(0, at.current + everyMs - Date.now());
-  useTimeout(
-    () => {
-      at.current = Date.now();
-      show(value);
-    },
-    wait,
-    value,
-  );
-  return shown;
-}
+import { useResizeObserver } from '../../../../shared/outside';
 
 export function useRoom(ref: RefObject<HTMLElement | null>, headRem: number): { height: number; rem: number } {
   const [room, setRoom] = useState({ height: 0, rem: 16 });

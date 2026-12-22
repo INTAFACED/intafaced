@@ -16,7 +16,7 @@ describe('the component sheet reads only lit roles', () => {
     const declared = new Set<string>(roleNames.map((r) => `--lit-${r}`));
     for (const t of Object.keys(typeRoles)) for (const k of ['size', 'line', 'weight', 'tracking']) declared.add(`--lit-type-${t}-${k}`);
     const used = new Set([...css.matchAll(/var\((--lit-[a-z0-9-]+)/g)].map((m) => m[1]!));
-    const local = new Set(['--lit-light-angle', '--lit-corner-x', '--lit-corner-y', '--lit-tag-c']);
+    const local = new Set(['--lit-light-angle', '--lit-corner-x', '--lit-corner-y', '--lit-tag-c', '--lit-key-h', '--lit-key-pad']);
     for (const u of used) if (!local.has(u)) expect(declared.has(u), u).toBe(true);
   });
 });

@@ -77,7 +77,7 @@ for (const { width, height } of [
     expect(line.y + line.height).toBeLessThanOrEqual(panel.y + panel.height + 0.5);
     if (width < 1024) await showPart(page, 'Chart');
     const contractChart = page.getByTestId('perps-contract-chart');
-    await expect(contractChart).toContainText('No trade on this contract, so there is no price history to draw.');
+    await expect(contractChart).toContainText('Nobody has traded this contract, so there is no chart.');
     await expect(contractChart.locator('svg:not(.icon)')).toHaveCount(0);
     await shot('contract-chart');
     await contractChart.getByRole('button', { name: /^Sell to open/ }).click();
