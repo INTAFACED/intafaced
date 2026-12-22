@@ -222,10 +222,6 @@ export function localTestDeviceState(hosts = ['127.0.0.1', 'localhost']) {
   };
 }
 
-export function localTestDeviceCookie({ secure = false } = {}) {
-  return `ifc_dk=${LOCAL_TEST_DEVICE_KEY}; Path=/api/identity/trpc; HttpOnly; SameSite=Strict; Max-Age=86400${secure ? '; Secure' : ''}`;
-}
-
 export function localTestAdminDeviceCookie(adminUrl) {
   return {
     name: '__Host-intafaced-admin-device',

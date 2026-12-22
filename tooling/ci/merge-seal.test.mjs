@@ -9,7 +9,6 @@ import {
   judgeJourneys,
   judgeReview,
   judgeStaleMain,
-  lessLeft,
   mainReference,
   needsReviewPass,
   post,
@@ -169,29 +168,6 @@ test('a failing test without a step number holds the change, unless main fails i
 });
 
 // Catches: a pull request that breaks a step merging because a later main broke it too, or because main lost a shard.
-// Catches: a step off the launch list that never worked holding a change for good (#16589), and the way out reaching a step main walks.
-test('a failing step off the launch list holds the change until its body names it; one main walks holds it whatever the body says', () => {
-  const red = ['J-later-01#5', 'J-a-01#2', 'J-identity-05#1', 'x.pw.mjs#test x.pw.mjs › a'].map((step) => ({
-    step,
-    why: 'it failed',
-    kind: 'failed',
-  }));
-  const kept = (body) => lessLeft({ red, journeys: [{ id: 'J-a-01' }], body }).map((x) => x.step);
-  assert.deepEqual(
-    kept(''),
-    red.map((x) => x.step),
-  );
-  assert.deepEqual(
-    kept('Left-or-replaced: J-later-01 #4'),
-    red.map((x) => x.step),
-  );
-  assert.deepEqual(
-    kept('Left-or-replaced: J-later-01 #5, J-a-01 #2, J-identity-05 #1'),
-    red.slice(1).map((x) => x.step),
-  );
-  assert.match(lessLeft({ red, journeys: [], body: '' })[0].why, /Left-or-replaced/);
-});
-
 test("main's run to judge against: the newest whole one the commit holds, else the newest whole one", async () => {
   const run = (id) => ({
     id,
