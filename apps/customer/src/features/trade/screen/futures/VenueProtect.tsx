@@ -53,8 +53,7 @@ import { venueCopy } from '../../venue/venue-copy';
 import { useBalance, useDeskView } from './desk-view';
 import { venueProtectCopy } from './venue-protect-copy';
 import { useSendReview } from '../../venue/use-send-review';
-import { fmtPrice } from '../../../../data';
-import { underSmallestOrder } from './smallest-order';
+import { smallestWords, underSmallestOrder } from './smallest-order';
 import { samePrice } from './exit-figures';
 import { exitMoved } from './accepted-moves';
 import {
@@ -1031,8 +1030,7 @@ export function ReverseDialog({
       const small = underSmallestOrder(market, now.position);
       if (small) {
         const words = { size, base: market.baseAsset, opposite: sideWords(t, opposite), quote: market.quoteAsset };
-        const worth = { worth: fmtPrice(small.worth, '0.01'), least: displayAmount(small.least) };
-        setUnpriced({ message: t('Reverse too small', { ...words, ...worth }), code: null });
+        setUnpriced({ message: t('Reverse too small', { ...words, ...smallestWords(small) }), code: null });
         return { ok: true, value: null };
       }
       const price = worstPrice(now.position);
@@ -1252,8 +1250,8 @@ export function ReverseDialog({
         ) : null}
         {now ? (
           <>
-            <p className="lt-callout lt-callout-warn" data-testid="reverse-no-stop-yet">
-              {t('Reverse no stop yet', { side: sideWords(t, now.side) })}
+            <p className="lt-callout lt-callout-warn" data-testid="reverse-now-bare">
+              {t('Reverse now bare', { side: sideWords(t, now.side) })}
             </p>
             <Button tone="primary" onClick={() => onSetStop(now)}>
               {t('Reverse set stop', { side: sideWords(t, now.side) })}

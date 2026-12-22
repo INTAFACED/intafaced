@@ -433,7 +433,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
     'This whole position is worth about {worth} {quote}, under this venue’s smallest order of {least} {quote}. The venue’s rules name no exception for a close, so it may refuse this one.',
   'Close whole instead': 'Close all of it',
   'Close same again':
-    'Your last close has no answer from the venue yet. Confirming sends that same signed order again, never a second one, so it can’t close twice.',
+    'The venue hasn’t answered your last close. Confirming sends that same signed order again, never a second one, so it can’t close twice.',
   'Close none': 'You have no open position on {symbol}, so there is nothing to close.',
   'Close gone': 'This position is no longer open on this side, so nothing was sent.',
   'Close refused': 'The close was not sent: {detail}',
