@@ -1,4 +1,6 @@
-import { Fragment, useCallback, useContext, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useCallback, useContext, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
+import { useAppProduct } from '@intafaced/ui/product';
 import { Button, DateOrInput, PortalContainer } from '@intafaced/ui/lit';
 import { useEventListener } from '../../../../shared/outside';
 import type { Candle } from '../../../../data/types';
@@ -15,7 +17,7 @@ import { TOOL_GROUPS, type ToolId } from '../../../charts';
 import type { DrawingsApi } from '../../../charts';
 import { FEATURESETS } from '../../../charts';
 import { ownerValue, useChartOwnerCounts } from '../../../charts';
-import { StudiesBar } from '../../../charts';
+import { StudiesBar, type StudyMenuRow, type StudyStore } from '../../../charts';
 import { storeKey } from '../../../charts';
 import { TemplatesMenu } from '../../../charts';
 import { planTemplate, readStudies, type ChartTemplate, type TemplateRefusal } from '../../../charts';
@@ -29,6 +31,7 @@ import {
   comparisonsOf,
   deskStudies,
   drawingsOf,
+  studiesOf,
   withComparisons,
   withDrawings,
   withDrawingSnap,
@@ -36,12 +39,18 @@ import {
   type ChartOwn,
 } from './desk-chart-record';
 import { keptSettings, useDeskSettingsRecord, type DeskSettingsValue } from './desk-settings';
+import { withStart } from './indicator-sets';
+import { IndicatorSets } from './IndicatorSets';
 import { useDeskStudies } from './desk-studies';
+import { deskKeysOn, useBoundKeys } from './desk-keys';
+import { DeskDrawingBar } from './DeskDrawingBar';
+import { drawingToolOf, QUICK_TOOLS, quickKeyWords, slowTools } from './drawing-keys';
 import { useLeaving } from './leaving';
 import { RdMark } from './redesign/icons';
 import { SwitchRow } from './overlay-parts';
 import { DeskPriceLineRows, DeskPriceLinesDrawn, useDeskPriceLines } from './DeskPriceLines';
-import { sharedDrawingsOf, useSharedDrawingsTurn, withSharedDrawings } from './desk-drawing-share';
+import { ViewExtremes } from './ViewExtremes';
+import { stepThroughMenu } from './chart-menu-arrows';
 
 export const PERP_DESK = FEATURESETS['perp-desk'];
 const STUDIES_AT = 'perp-desk';
@@ -49,10 +58,14 @@ const STUDIES_AT = 'perp-desk';
 export type DeskChartMenu = 'drawings' | 'studies' | 'compare';
 export const MENU_WIDTH_REM: Record<DeskChartMenu, number> = { drawings: 10.875, studies: 22, compare: 22 };
 const FOUND_MAX = 8;
-const ALONE: readonly string[] = [];
 
 type Applied =
   { name: string; count: number; placed: number; keptFor: string | null; kept: number } | { refused: TemplateRefusal | 'Not saved' };
+
+export function revealPhonePlot(host: ChartHost | null) {
+  const plot = host?.element;
+  if (plot?.closest('.pd-phone-part')) plot.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
 
 export function DeskChartTools({
   idPrefix,
@@ -95,30 +108,27 @@ export function DeskChartTools({
   const [nonce, setNonce] = useState(0);
   const [applied, setApplied] = useState<Applied | null>(null);
   const [compareNote, setCompareNote] = useState<string | null>(null);
+  const desktop = useAppProduct() === 'desktop';
+  const boundKeys = useBoundKeys();
   const [percent, setPercent] = useState(false);
   const studiesKey = storeKey(userId, STUDIES_AT);
   const kept = record.status === 'ready' ? record.value : null;
   const { account: studies, refused: studiesRefused } = useDeskStudies(studiesKey, own);
   const ownId = own?.id ?? null;
   const fromRoom = useMemo(() => roomDrawings(userId, symbol), [userId, symbol]);
-  const peers = own?.shares ?? ALONE;
-  const drawnHere = (value: DeskSettingsValue) =>
-    peers.length ? sharedDrawingsOf(value, symbol, ownId, peers, fromRoom) : drawingsOf(value, symbol, ownId, fromRoom);
+  const drawnHere = (value: DeskSettingsValue) => drawingsOf(value, symbol, ownId, fromRoom);
   const fromRoomRef = useRef(fromRoom);
   fromRoomRef.current = fromRoom;
   const ownRef = useRef(own);
   ownRef.current = own;
-  const { turn: sharedTurn, saving: savingShared } = useSharedDrawingsTurn(kept ? drawnHere(kept) : null, peers.length > 0);
   const priceLines = useDeskPriceLines(symbol);
 
   const saveDrawings = useCallback(
     async (doc: Parameters<typeof withDrawings>[2]) => {
       const chart = ownRef.current?.claim();
-      const sharing = ownRef.current?.shares ?? ALONE;
-      if (sharing.length) savingShared(doc);
-      return (await change((value) => withSharedDrawings(value, symbol, doc, chart, sharing, fromRoomRef.current))).ok;
+      return (await change((value) => withDrawings(value, symbol, doc, chart, fromRoomRef.current))).ok;
     },
-    [change, symbol, savingShared],
+    [change, symbol],
   );
   const setCompared = async (next: string[]) => {
     const chart = own?.claim();
@@ -141,11 +151,17 @@ export function DeskChartTools({
     const chart = own?.claim();
     const written = await change((value) => {
       const styled = withStudies(drawn === mode ? value : withChartLook(value, { mode: drawn }), plan.studies, chart);
-      return doc ? withSharedDrawings(styled, symbol, doc, chart, peers, fromRoom) : styled;
+      return doc ? withDrawings(styled, symbol, doc, chart, fromRoom) : styled;
     });
     if (!written.ok) return setApplied({ refused: 'Not saved' });
     setNonce((n) => n + 1);
     setApplied({ name: template.name, count: plan.count, placed: plan.placing?.placed ?? 0, keptFor: plan.keptFor, kept: plan.kept });
+  };
+
+  const start = useMemo(() => studiesOf(kept ?? {}, readStudies(studiesKey)), [kept, studiesKey]);
+  const startWith = async (start: StudyStore | null) => {
+    const chart = own?.claim();
+    return (await change((value) => withStart(value, start, readStudies(studiesKey), chart))).ok;
   };
 
   const within = useRef<Event | null>(null);
@@ -182,6 +198,7 @@ export function DeskChartTools({
       'aria-label': shown ? label : undefined,
       'data-testid': `perps-fly-${menu}`,
       tabIndex: -1,
+      onKeyDown: desktop ? stepThroughMenu : undefined,
       hidden: !shown && !leaving,
       style: shown ? open.at : leaving ? last.shown?.at : undefined,
       ...(leaving ? { ref: last.ref, ...last.marks } : {}),
@@ -209,7 +226,9 @@ export function DeskChartTools({
         }}
       >
         <div {...fly('studies', t('Indicators title'), 'lo-flyover lo-indicators')}>
-          {head(t('Indicators title'), t('Manage indicators'), 'folder', managing, () => setManaging((now) => !now))}
+          {head(t('Indicators title'), t(desktop ? 'Manage panes' : 'Manage indicators'), 'folder', managing, () =>
+            setManaging((now) => !now),
+          )}
           <div className="lo-fly-list" ref={scrollToManaged}>
             {PERP_DESK.studies ? (
               <StudiesBar
@@ -226,16 +245,19 @@ export function DeskChartTools({
                   managing,
                   rows: (studies, add) => (
                     <>
-                      {studies.map((study) => (
-                        <Button key={study.id} tone="bare" className="lo-fly-row lo-fly-row--plain" onClick={study.open}>
-                          <span className="lo-fly-label">{study.name}</span>
-                          {study.note ? (
-                            <span className="lt-muted" role="status" data-testid="perps-study-note">
-                              {study.note}
-                            </span>
-                          ) : null}
-                        </Button>
-                      ))}
+                      {studies.map((study) => {
+                        const row = (
+                          <Button key={study.id} tone="bare" className="lo-fly-row lo-fly-row--plain" onClick={study.open}>
+                            <span className="lo-fly-label">{study.name}</span>
+                            {study.note ? (
+                              <span className="lt-muted" role="status" data-testid="perps-study-note">
+                                {study.note}
+                              </span>
+                            ) : null}
+                          </Button>
+                        );
+                        return desktop ? <StudyRow key={study.id} study={study} row={row} interval={interval} /> : row;
+                      })}
                       <Button tone="bare" className="lo-fly-row" data-action="add-indicator" onClick={add}>
                         <RdMark name="plus" size={14} />
                         <span className="lo-fly-label">{t('Add indicator')}</span>
@@ -245,7 +267,16 @@ export function DeskChartTools({
                 }}
               />
             ) : null}
-            {PERP_DESK.templates ? (
+            {desktop && studies ? (
+              <IndicatorSets
+                open={open?.id === 'studies'}
+                studies={studies.store}
+                start={start}
+                onChart={studies.change}
+                onStart={own && kept ? startWith : undefined}
+              />
+            ) : null}
+            {PERP_DESK.templates && !desktop ? (
               <div className="pdc-fly-more" hidden={!managing}>
                 <TemplatesMenu
                   symbol={symbol}
@@ -332,7 +363,7 @@ export function DeskChartTools({
           </div>
         </div>
 
-        <div {...fly('drawings', t('Drawing tools title'), 'lo-drawing-menu')}>
+        <div {...fly('drawings', t('Drawing tools title'), 'lo-drawing-menu')} data-drawing-keys="">
           {record.status === 'loading' ? (
             <p role="status" className="lt-note pdc-fly-more">
               {t('Reading your drawings')}
@@ -347,7 +378,7 @@ export function DeskChartTools({
           ) : PERP_DESK.drawings ? (
             <div data-testid="perps-drawing-tools">
               <DrawingsLayer
-                key={`drawings:${symbol}:${nonce}:${sharedTurn}`}
+                key={`drawings:${symbol}:${nonce}`}
                 host={host}
                 bars={bars}
                 workbench={STUDIES_AT}
@@ -359,16 +390,40 @@ export function DeskChartTools({
                   on: keptSettings(record).chart?.drawingSnap ?? false,
                   keep: (on) => void change((value) => withDrawingSnap(value, on)),
                 }}
+                toolKeys={desktop ? (e) => drawingToolOf(e, boundKeys) : undefined}
               >
-                {(api) => <DrawingRows api={api} />}
+                {(api) => (
+                  <>
+                    <DrawingRows api={api} host={host} quick={desktop} />
+                    {desktop ? <DeskDrawingBar api={api} host={host} /> : null}
+                  </>
+                )}
               </DrawingsLayer>
             </div>
           ) : null}
           <DeskPriceLineRows key={symbol} lines={priceLines.lines} tickSize={market.tickSize} onChange={priceLines.change} />
         </div>
         <DeskPriceLinesDrawn host={host} lines={priceLines.lines} />
+        {desktop && kept?.chart?.highLow !== false ? <ViewExtremes host={host} bars={bars} /> : null}
       </div>
     </PortalContainer>
+  );
+}
+
+function StudyRow({ study, row, interval }: { study: StudyMenuRow; row: ReactNode; interval: ChartInterval }) {
+  const { t } = perpsChartCopy.useCopy();
+  const flip = t(study.shown ? 'Hide indicator' : 'Show indicator', { name: study.name, interval });
+  const off = t('Remove indicator', { name: study.name });
+  return (
+    <div className="is-study">
+      {row}
+      <Button tone="bare" className="icon-btn" aria-label={flip} title={flip} onClick={study.toggle}>
+        {study.shown ? <Eye size={14} aria-hidden /> : <EyeOff size={14} aria-hidden />}
+      </Button>
+      <Button tone="bare" className="icon-btn" aria-label={off} title={off} onClick={study.remove}>
+        <RdMark name="remove" size={14} />
+      </Button>
+    </div>
   );
 }
 
@@ -456,7 +511,7 @@ const DRAW_ROWS = [
   { id: 'Annotations', mark: 'annotations', groups: ['annotation'] },
 ] as const;
 
-function DrawingRows({ api }: { api: DrawingsApi }) {
+function DrawingRows({ api, host, quick }: { api: DrawingsApi; host: ChartHost | null; quick: boolean }) {
   const { t } = perpsChartCopy.useCopy();
   const { t: copyD } = drawingsCopy.useCopy();
   const d = copyD as (key: keyof typeof drawingsMessages | `Tool ${ToolId}`) => string;
@@ -482,9 +537,28 @@ function DrawingRows({ api }: { api: DrawingsApi }) {
       <span className="lo-draw-label">{t(id)}</span>
     </Button>
   );
+  const quickKeys = quick && deskKeysOn();
   return (
     <>
       <div role="toolbar" aria-label={t('Drawing tools')} aria-orientation="vertical">
+        {quick
+          ? QUICK_TOOLS.map(({ tool, code }) => (
+              <Button
+                key={tool}
+                tone="bare"
+                className="lo-draw-row"
+                data-draw-tool={tool}
+                aria-label={d(`Tool ${tool}`)}
+                aria-keyshortcuts={quickKeys ? `Alt+${code.replace('Key', '')}` : undefined}
+                aria-pressed={api.tool === tool}
+                onClick={() => api.setTool(tool)}
+              >
+                <span className="lo-draw-label">{d(`Tool ${tool}`)}</span>
+                {quickKeys ? <kbd className="db-hot">{quickKeyWords(code)}</kbd> : null}
+              </Button>
+            ))
+          : null}
+        {quick ? <div className="lo-menu-sep" /> : null}
         {DRAW_ROWS.map((row) => (
           <Fragment key={row.id}>
             <Button
@@ -500,13 +574,16 @@ function DrawingRows({ api }: { api: DrawingsApi }) {
             </Button>
             {group === row.id
               ? TOOL_GROUPS.filter((one) => row.groups.some((id) => id === one.id)).flatMap((one) =>
-                  one.tools.map((tool) => (
+                  (quick ? slowTools(one.tools) : one.tools).map((tool) => (
                     <Button
                       key={tool}
                       tone="bare"
                       className="lo-draw-row pdc-draw-tool"
                       aria-pressed={api.tool === tool}
-                      onClick={() => api.setTool(tool)}
+                      onClick={() => {
+                        api.setTool(tool);
+                        revealPhonePlot(host);
+                      }}
                     >
                       <span className="lo-draw-label">{d(`Tool ${tool}`)}</span>
                     </Button>
@@ -521,7 +598,7 @@ function DrawingRows({ api }: { api: DrawingsApi }) {
       </div>
       {working ? (
         <div className="dw-layer">
-          <DrawingToolbar api={api} picked />
+          <DrawingToolbar api={api} picked barred={quick} />
           <ObjectTree api={api} />
         </div>
       ) : null}

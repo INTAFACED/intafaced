@@ -361,6 +361,35 @@ test('portfolio selection, review, cancellation and privacy stay linked', async 
   await expect(page.locator('#root [data-portfolio]')).toHaveCount(0);
 });
 
+// Catches: a first visit falling back to a different Home without market details. The other cases connect a funded wallet first.
+test('a new account can inspect a market and keep the panel choice before connecting a wallet', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await prepareDemoPage(page, { signedIn: true, node: node.url, refusal: REFUSAL });
+  const emptyRead = (path, data) => page.route('**/api/' + path + '**', (route) => route.fulfill({ json: { result: { data } } }));
+  await emptyRead('bank/trpc/spaces.list', []);
+  await emptyRead('protocol/trpc/venueWallet.status', { connections: [], made: null });
+  await emptyRead('protocol/trpc/embeddedWallet.status', {
+    provider: { id: 'test', displayName: 'TEST wallet provider', test: true, capabilities: { export: true, recovery: true } },
+    wallet: null,
+    gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
+  });
+  await page.goto('/home');
+  await expect(page.getByTestId('home-new-line')).toBeVisible();
+  await expect(page.getByTestId('home-standing-connect')).toBeVisible();
+  await expect(page.getByTestId('home-actions').getByRole('button', { name: 'Deposit' })).toBeVisible();
+  await expect(page.getByTestId('home-value-chart')).toHaveCount(0);
+  await expect(page.getByTestId('portfolio-order')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Hide details' }).click();
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  await nav.getByRole('link', { name: 'Trade', exact: true }).click();
+  await expect(page.getByTestId('mkt-tabs')).toBeVisible();
+  await page.getByRole('button', { name: 'Show details' }).click();
+  await nav.getByRole('link', { name: 'Home', exact: true }).click();
+  await expect(page.getByTestId('home-new-line')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hide details' })).toBeVisible();
+  await expect(page.getByTestId('home-standing-connect')).toHaveCount(1);
+});
+
 // Catches: leaving Favorites making the header shortcut inert, or a route change losing the details preference.
 test('desktop portfolio preserves the details choice and reopens the watchlist', async ({ page }) => {
   await openPortfolio(page);

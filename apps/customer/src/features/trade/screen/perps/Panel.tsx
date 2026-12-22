@@ -1,6 +1,5 @@
 import { useSummit } from '../summit/summit-context';
 import { useId, useRef, useState } from 'react';
-import { useAppProduct } from '@intafaced/ui/product';
 import { Search } from 'lucide-react';
 import { Button, Menu, PortalContainer, SearchField, type MenuItemSpec } from '@intafaced/ui/lit';
 import { TableKeyAtProvider, TableViewsProvider, type TableViews } from '../../venue/table-view';
@@ -9,7 +8,6 @@ import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import type { ResetState } from './layouts';
 import { PanelMarketProvider } from './panel-market';
-import { PanelRowsProvider, RowScopeSwitch, type RowScopeHead } from './link-rows';
 
 export type PanelHead = {
   market: VenueMarket;
@@ -24,7 +22,6 @@ export type PanelHead = {
   link?: { group: string; label: string };
   items?: readonly MenuItemSpec[];
   linkItems?: readonly MenuItemSpec[];
-  rows?: RowScopeHead;
 };
 
 type PanelSide = 'start' | 'end' | 'top' | 'bottom';
@@ -159,20 +156,7 @@ export function Panel({
   const grip = head.grip;
   const [narrowed, setNarrowed] = useState<VenueMarket | null>(null);
   const narrows = type === 'positions' || type === 'orders';
-  const wide = useAppProduct() === 'desktop';
-  const scope = narrows && wide ? head.rows : undefined;
-  const lists = narrowed
-    ? { symbol: narrowed.symbol, asset: narrowed.baseAsset }
-    : scope?.value === 'market'
-      ? { symbol: head.market.symbol, asset: head.market.baseAsset }
-      : null;
-  const rows = {
-    choose: wide ? head.choose : null,
-    showAll: () => {
-      setNarrowed(null);
-      scope?.set('all');
-    },
-  };
+  const lists = narrowed ? { symbol: narrowed.symbol, asset: narrowed.baseAsset } : null;
   const keyInHead = narrows || type === 'watchlist';
   const [tableKey, setTableKey] = useState<HTMLElement | null>(null);
   return (
@@ -212,7 +196,6 @@ export function Panel({
             ) : null}
           </span>
         )}
-        {scope ? <RowScopeSwitch head={scope} market={head.market} onPick={() => setNarrowed(null)} /> : null}
         {compact ? (
           <h2 className="sm-heading" data-panel-title="">
             {title ?? name} {mark}
@@ -242,17 +225,15 @@ export function Panel({
       {strip ? <div className="pd-panel-strip">{strip}</div> : null}
       <div className="pd-panel-body">
         <PanelMarketProvider value={lists}>
-          <PanelRowsProvider value={rows}>
-            <TableKeyAtProvider value={keyInHead ? tableKey : undefined}>
-              {views ? (
-                <TableViewsProvider value={views}>
-                  <PortalContainer container={head.layer}>{children}</PortalContainer>
-                </TableViewsProvider>
-              ) : (
-                children
-              )}
-            </TableKeyAtProvider>
-          </PanelRowsProvider>
+          <TableKeyAtProvider value={keyInHead ? tableKey : undefined}>
+            {views ? (
+              <TableViewsProvider value={views}>
+                <PortalContainer container={head.layer}>{children}</PortalContainer>
+              </TableViewsProvider>
+            ) : (
+              children
+            )}
+          </TableKeyAtProvider>
         </PanelMarketProvider>
       </div>
     </section>

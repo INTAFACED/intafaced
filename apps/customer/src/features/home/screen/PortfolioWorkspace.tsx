@@ -46,6 +46,7 @@ type Props = {
   actions: ReactNode;
   balances: ReactNode;
   directory?: ReactNode;
+  start?: { refused: boolean; arrival: ReactNode; positions: ReactNode };
   panels: ReactNode;
   connect: ReactNode;
 };
@@ -239,6 +240,7 @@ function PortfolioContents({
   actions,
   balances,
   directory,
+  start,
   panels,
   connect,
 }: Props & { scope: string }) {
@@ -344,7 +346,7 @@ function PortfolioContents({
   const selected =
     ((choice && (holdingMap.get(choice) ?? (byAsset.has(choice) || byCoin.has(choice) ? extra(choice) : undefined))) ||
       holdings.find((r) => byAsset.has(r.asset))) ??
-    (directory && spot[0] ? extra(spot[0].base) : rows[0]);
+    ((directory || start) && spot[0] ? extra(spot[0].base) : rows[0]);
   const selectedRisk = selected ? risk(selected.asset) : null;
   const selectedPositions = selected ? (byCoin.get(selected.asset) ?? []) : [];
   const size =
@@ -427,182 +429,201 @@ function PortfolioContents({
         data-directory={directory ? true : undefined}
       >
         {!directory && wide && <Watchlist markets={markets} tickers={tickers} />}
-        <div className="portfolio-main">
-          <section className="portfolio-scene" data-testid={directory ? undefined : 'home-hero'}>
-            {directory ? (
-              figure
-            ) : (
-              <div className="trace-history">
-                <div className="portfolio-tools">
-                  {series}
-                  {reopen}
-                  {ranges}
-                </div>
-                {figure && <div className="portfolio-overview">{figure}</div>}
-                {!hidden && exclusions.length > 0 && <span>{t('Not counted • {assets}', { assets: exclusions.join(', ') })}</span>}
-                {!hidden && partial && <span>{t('Some balances are unavailable and excluded.')}</span>}
-                <div className="portfolio-plot">{chart}</div>
+        {start ? (
+          <div className="portfolio-main" data-start="">
+            <section className="trace-history" data-testid="home-hero">
+              <div className="portfolio-overview">{figure}</div>
+              {start.arrival}
+              <div className="trace-allocation">
+                {reopen}
+                {actions}
               </div>
-            )}
-            <div className="trace-statement">
-              {period}
-              <Contributors
-                rows={holdings}
-                hidden={hidden}
-                total={launch ? (valuation?.change24hUsd ?? null) : (bank?.change24hUsd ?? null)}
-                onSelect={select}
-              />
-            </div>
-          </section>
-          {!directory && (
-            <div className="trace-allocation">
-              {balances}
-              {actions}
-            </div>
-          )}
-          {directory ? (
-            <div className="trace-directory">
-              {reopen}
-              {directory}
-              {open.status === 'ready' && open.data.positions.length > 0 && (
-                <div className="portfolio-panels">
-                  <PositionsRead trace hidden={hidden} open={open} />
+            </section>
+            {panels}
+            {start.positions}
+          </div>
+        ) : (
+          <div className="portfolio-main">
+            <section className="portfolio-scene" data-testid={directory ? undefined : 'home-hero'}>
+              {directory ? (
+                figure
+              ) : (
+                <div className="trace-history">
+                  <div className="portfolio-tools">
+                    {series}
+                    {reopen}
+                    {ranges}
+                  </div>
+                  {figure && <div className="portfolio-overview">{figure}</div>}
+                  {!hidden && exclusions.length > 0 && <span>{t('Not counted • {assets}', { assets: exclusions.join(', ') })}</span>}
+                  {!hidden && partial && <span>{t('Some balances are unavailable and excluded.')}</span>}
+                  <div className="portfolio-plot">{chart}</div>
                 </div>
               )}
-              {actions}
-            </div>
-          ) : (
-            <>
-              <nav className="portfolio-tabs" aria-label={t('Portfolio')}>
-                <Key variant="quiet" type="button" aria-pressed={view === 'exposure'} onClick={() => setView('exposure')}>
-                  {t('Exposure')} {allRows.length || null}
-                </Key>
-                <Key variant="quiet" type="button" aria-pressed={view === 'holdings'} onClick={() => setView('holdings')}>
-                  {t('Holdings')} {holdings.length || null}
-                </Key>
-                <Key
-                  variant="quiet"
-                  type="button"
-                  data-testid="portfolio-positions"
-                  aria-pressed={view === 'positions'}
-                  onClick={() => setView('positions')}
-                >
-                  {t('Positions')} {open.status === 'ready' && !hidden ? open.data.positions.length : null}
-                </Key>
-                {!isHiddenPath('/money/activity') && <a href="/money/activity?tab=orders">{t('Orders')}</a>}
-                <Key variant="quiet" type="button" aria-pressed={view === 'activity'} onClick={() => setView('activity')}>
-                  {t('More')}
-                </Key>
-              </nav>
-              <section className="portfolio-table" aria-label={t('Holdings by value')} hidden={view !== 'holdings' && view !== 'exposure'}>
-                {standing?.reading || (!launch && portfolio.status === 'loading') ? (
-                  <Skel label={t('Holdings')} rows={4} />
-                ) : !rows.length ? (
-                  <p>{t('No priced holdings')}</p>
-                ) : (
-                  <table>
-                    <thead>
-                      <tr>
-                        <th scope="col">{t('Coin')}</th>
-                        <th scope="col">{t('Price')} USD</th>
-                        <th scope="col">{t('USD 24 h')}</th>
-                        <th scope="col">{t('Price history')}</th>
-                        {view === 'exposure' ? (
-                          <>
-                            {sortColumn('usdValue', t('Spot value'))}
-                            <th scope="col">{t('Leveraged')}</th>
-                            <th scope="col">{t('Net exposure')}</th>
-                          </>
-                        ) : (
-                          <>
-                            <th scope="col">{t('Amount')}</th>
-                            {sortColumn('usdValue', t('Worth'))}
-                            {sortColumn('share', t('Allocation'))}
-                          </>
-                        )}
-                        {sortColumn('usdChange24h', t('Spot impact'))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map((r) => {
-                        const position = risk(r.asset);
-                        return (
-                          <tr
-                            key={r.asset}
-                            ref={r.asset === choice ? restoreFocus : undefined}
-                            data-current={r.asset === chosen || undefined}
-                            onClick={() => choose(r.asset)}
-                          >
-                            <th scope="row">
-                              <Key
-                                variant="quiet"
-                                type="button"
-                                data-portfolio-symbol=""
-                                aria-pressed={r.asset === chosen}
-                                onKeyDown={(e) => {
-                                  if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return;
-                                  e.preventDefault();
-                                  const row = e.currentTarget.closest('tr');
-                                  const next = e.key === 'ArrowUp' ? row?.previousElementSibling : row?.nextElementSibling;
-                                  const key = next?.querySelector('button');
-                                  key?.focus();
-                                  key?.click();
-                                }}
-                              >
-                                <Coin asset={r.asset} />
-                                {r.asset}
-                                <span>{assetName(r.asset, copy)}</span>
-                              </Key>
-                            </th>
-                            <td>
-                              {!holdingMap.has(r.asset) && byCoin.has(r.asset) && <small>{t('Perp mark')} </small>}
-                              {price(r) == null && exclusions.includes(r.asset) ? t('Rate missing') : num.exactPrice(price(r))}
-                            </td>
-                            <td data-trend={trendOf(r.changeRatio)}>{moveText(r.changeRatio) ?? UNKNOWN}</td>
-                            <td>
-                              <div className="portfolio-spark">{spark(r.asset) ?? UNKNOWN}</div>
-                            </td>
-                            {view === 'exposure' ? (
-                              <>
-                                <td>{masked(hidden, num.money(position.spot))}</td>
-                                <td>
-                                  {!hidden &&
-                                    byCoin.get(r.asset)?.map((item, i) => (
-                                      <small key={i} className="trace-side" data-trend={item.side === 'long' ? 'gain' : 'loss'}>
-                                        {t(item.side === 'long' ? 'Long' : 'Short')} {num.coin(str(BigInt(item.leverageBps) * 10n ** 14n))}
-                                        ×{' '}
-                                      </small>
-                                    ))}
-                                  {masked(hidden, num.moneyChange(position.leveraged))}
-                                </td>
-                                <td>
-                                  <strong>{masked(hidden, num.money(position.net))}</strong>
-                                </td>
-                              </>
-                            ) : (
-                              <>
-                                <td>{masked(hidden, num.coin(r.amount), 'amount')}</td>
-                                <td>{masked(hidden, num.money(r.usdValue))}</td>
-                                <td>{masked(hidden, r.share === null ? UNKNOWN : num.share(r.share))}</td>
-                              </>
-                            )}
-                            <td data-trend={hidden ? undefined : trendOf(r.usdChange24h)}>
-                              {masked(hidden, num.moneyChange(r.usdChange24h))}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                )}
-              </section>
-              <div className="portfolio-panels" data-inactive={view !== 'positions' || undefined}>
-                <PositionsRead trace hidden={hidden} open={open} />
-                {owner && !hidden && <ActiveOrders key={owner} owner={owner} />}
+              <div className="trace-statement">
+                {period}
+                <Contributors
+                  rows={holdings}
+                  hidden={hidden}
+                  total={launch ? (valuation?.change24hUsd ?? null) : (bank?.change24hUsd ?? null)}
+                  onSelect={select}
+                />
               </div>
-            </>
-          )}
-        </div>
+            </section>
+            {!directory && (
+              <div className="trace-allocation">
+                {balances}
+                {actions}
+              </div>
+            )}
+            {directory ? (
+              <div className="trace-directory">
+                {reopen}
+                {directory}
+                {open.status === 'ready' && open.data.positions.length > 0 && (
+                  <div className="portfolio-panels">
+                    <PositionsRead trace hidden={hidden} open={open} />
+                  </div>
+                )}
+                {actions}
+              </div>
+            ) : (
+              <>
+                <nav className="portfolio-tabs" aria-label={t('Portfolio')}>
+                  <Key variant="quiet" type="button" aria-pressed={view === 'exposure'} onClick={() => setView('exposure')}>
+                    {t('Exposure')} {allRows.length || null}
+                  </Key>
+                  <Key variant="quiet" type="button" aria-pressed={view === 'holdings'} onClick={() => setView('holdings')}>
+                    {t('Holdings')} {holdings.length || null}
+                  </Key>
+                  <Key
+                    variant="quiet"
+                    type="button"
+                    data-testid="portfolio-positions"
+                    aria-pressed={view === 'positions'}
+                    onClick={() => setView('positions')}
+                  >
+                    {t('Positions')} {open.status === 'ready' && !hidden ? open.data.positions.length : null}
+                  </Key>
+                  {!isHiddenPath('/money/activity') && <a href="/money/activity?tab=orders">{t('Orders')}</a>}
+                  <Key variant="quiet" type="button" aria-pressed={view === 'activity'} onClick={() => setView('activity')}>
+                    {t('More')}
+                  </Key>
+                </nav>
+                <section
+                  className="portfolio-table"
+                  aria-label={t('Holdings by value')}
+                  hidden={view !== 'holdings' && view !== 'exposure'}
+                >
+                  {standing?.reading || (!launch && portfolio.status === 'loading') ? (
+                    <Skel label={t('Holdings')} rows={4} />
+                  ) : !rows.length ? (
+                    <p>{t('No priced holdings')}</p>
+                  ) : (
+                    <table>
+                      <thead>
+                        <tr>
+                          <th scope="col">{t('Coin')}</th>
+                          <th scope="col">{t('Price')} USD</th>
+                          <th scope="col">{t('USD 24 h')}</th>
+                          <th scope="col">{t('Price history')}</th>
+                          {view === 'exposure' ? (
+                            <>
+                              {sortColumn('usdValue', t('Spot value'))}
+                              <th scope="col">{t('Leveraged')}</th>
+                              <th scope="col">{t('Net exposure')}</th>
+                            </>
+                          ) : (
+                            <>
+                              <th scope="col">{t('Amount')}</th>
+                              {sortColumn('usdValue', t('Worth'))}
+                              {sortColumn('share', t('Allocation'))}
+                            </>
+                          )}
+                          {sortColumn('usdChange24h', t('Spot impact'))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((r) => {
+                          const position = risk(r.asset);
+                          return (
+                            <tr
+                              key={r.asset}
+                              ref={r.asset === choice ? restoreFocus : undefined}
+                              data-current={r.asset === chosen || undefined}
+                              onClick={() => choose(r.asset)}
+                            >
+                              <th scope="row">
+                                <Key
+                                  variant="quiet"
+                                  type="button"
+                                  data-portfolio-symbol=""
+                                  aria-pressed={r.asset === chosen}
+                                  onKeyDown={(e) => {
+                                    if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+                                    e.preventDefault();
+                                    const row = e.currentTarget.closest('tr');
+                                    const next = e.key === 'ArrowUp' ? row?.previousElementSibling : row?.nextElementSibling;
+                                    const key = next?.querySelector('button');
+                                    key?.focus();
+                                    key?.click();
+                                  }}
+                                >
+                                  <Coin asset={r.asset} />
+                                  {r.asset}
+                                  <span>{assetName(r.asset, copy)}</span>
+                                </Key>
+                              </th>
+                              <td>
+                                {!holdingMap.has(r.asset) && byCoin.has(r.asset) && <small>{t('Perp mark')} </small>}
+                                {price(r) == null && exclusions.includes(r.asset) ? t('Rate missing') : num.exactPrice(price(r))}
+                              </td>
+                              <td data-trend={trendOf(r.changeRatio)}>{moveText(r.changeRatio) ?? UNKNOWN}</td>
+                              <td>
+                                <div className="portfolio-spark">{spark(r.asset) ?? UNKNOWN}</div>
+                              </td>
+                              {view === 'exposure' ? (
+                                <>
+                                  <td>{masked(hidden, num.money(position.spot))}</td>
+                                  <td>
+                                    {!hidden &&
+                                      byCoin.get(r.asset)?.map((item, i) => (
+                                        <small key={i} className="trace-side" data-trend={item.side === 'long' ? 'gain' : 'loss'}>
+                                          {t(item.side === 'long' ? 'Long' : 'Short')}{' '}
+                                          {num.coin(str(BigInt(item.leverageBps) * 10n ** 14n))}×{' '}
+                                        </small>
+                                      ))}
+                                    {masked(hidden, num.moneyChange(position.leveraged))}
+                                  </td>
+                                  <td>
+                                    <strong>{masked(hidden, num.money(position.net))}</strong>
+                                  </td>
+                                </>
+                              ) : (
+                                <>
+                                  <td>{masked(hidden, num.coin(r.amount), 'amount')}</td>
+                                  <td>{masked(hidden, num.money(r.usdValue))}</td>
+                                  <td>{masked(hidden, r.share === null ? UNKNOWN : num.share(r.share))}</td>
+                                </>
+                              )}
+                              <td data-trend={hidden ? undefined : trendOf(r.usdChange24h)}>
+                                {masked(hidden, num.moneyChange(r.usdChange24h))}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
+                </section>
+                <div className="portfolio-panels" data-inactive={view !== 'positions' || undefined}>
+                  <PositionsRead trace hidden={hidden} open={open} />
+                  {owner && !hidden && <ActiveOrders key={owner} owner={owner} />}
+                </div>
+              </>
+            )}
+          </div>
+        )}
         <aside className="portfolio-companion" hidden={closed}>
           <section className="portfolio-selected" aria-label={t('Selected asset')}>
             <div className="portfolio-snapshot">
@@ -711,7 +732,7 @@ function PortfolioContents({
               }}
             >
               {connect}
-              {launch && owner && chosen && !hidden && !isHiddenPath('/trade/buy') ? (
+              {start?.refused ? null : launch && owner && chosen && !hidden && !isHiddenPath('/trade/buy') ? (
                 <Suspense fallback={<Skel rows={3} label={t('Trade')} />}>
                   <PortfolioTicket
                     key={owner + ':' + chosen}
@@ -736,7 +757,7 @@ function PortfolioContents({
             </div>
           </section>
         </aside>
-        {!directory && (
+        {!directory && !start && (
           <div className="portfolio-optional" data-open={view === 'activity' || undefined}>
             {panels}
           </div>
