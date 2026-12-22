@@ -1189,7 +1189,7 @@
   inset-inline: 0;
 }
 /* The close key: the kit's "×" word kept for the reader, a 16px cross drawn in its place. */
-.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button {
+.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > .lt-button {
   display: inline-flex;
   border-radius: 0.25rem;
   transition: none;
@@ -1202,11 +1202,11 @@
   font-size: 0;
 }
 /* Under the pointer and while pressed only its fill reacts, as the redesign's (issue 13828): its edge and cross stay. */
-.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button:is(:hover, :active) {
+.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > .lt-button:is(:hover, :active) {
   border-color: transparent;
   color: var(--lit-text-2);
 }
-.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button::before {
+.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > .lt-button::before {
   content: '';
   inline-size: 1rem;
   block-size: 1rem;

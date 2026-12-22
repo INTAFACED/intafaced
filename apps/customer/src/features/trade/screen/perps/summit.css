@@ -527,6 +527,9 @@
         inline-size: 1.5rem;
         min-inline-size: 1.5rem;
       }
+      & .lt-table[data-view] th[data-more]::before {
+        inset-inline-end: -0.3125rem;
+      }
     }
     @container markets (width < 17rem) {
       /* The market's own name already tells a spot market apart, so in a narrow list its second word is only said. */
@@ -539,11 +542,14 @@
     }
     @container markets (width < 14.5rem) {
       & .lt-table[data-view] :is(th, td):first-child {
-        padding-inline: 0.1875rem 0;
-        min-inline-size: 1.5rem;
+        padding-inline: 0.5rem 0;
+        min-inline-size: 1.625rem;
       }
       & .lt-table[data-view] :is(th, td):nth-child(n + 2):not(:last-child) {
         padding-inline: 0.09375rem;
+      }
+      & .lt-table[data-view] :is(th, td):nth-last-child(2):not(:first-child) {
+        padding-inline-end: 0.5rem;
       }
     }
   }
