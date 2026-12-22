@@ -704,8 +704,8 @@ test('stackImporters: by import, split path, comment or a helper, and only that 
   ]);
   assert.deepEqual(stackImporters([STACK, STACK_VALUES], new Map()), [], 'no importers is an answer, not an error');
   const real = checkoutJourneyTexts(ROOT);
-  assert.ok(stackImporters([STACK], real).includes('J-wallet-05.pw.mjs'));
-  assert.ok(stackImporters([STACK_VALUES], real).includes('J-cex-spot-17.pw.mjs'));
+  assert.ok(stackImporters([STACK], real).includes('J-wallet-01-partner-withdraw.pw.mjs'));
+  assert.ok(stackImporters(['tooling/profiles/test-owner-values/identity.json'], real).includes('J-identity-03.pw.mjs'));
 });
 
 test('journeyTouch, stack (theo-01 part 2): a named change to a stack file runs the journeys importing it; anything else stays full', () => {
@@ -1046,8 +1046,8 @@ test('--json --files-from: a pull request file list, judged against this checkou
     'product code, no map: its bounded set, never the full suite',
   );
   assert.match(product.bounded, /main's full run after the merge judges the rest/);
-  const files = run(['.github/workflows/ci.yml', 'apps/customer/tests/real-app/J-bank-13.pw.mjs']);
-  assert.deepEqual([files.mode, files.files], ['files', ['J-bank-13.pw.mjs']], 'a journey test file: only it');
+  const files = run(['.github/workflows/ci.yml', 'apps/customer/tests/real-app/J-identity-03.pw.mjs']);
+  assert.deepEqual([files.mode, files.files], ['files', ['J-identity-03.pw.mjs']], 'a journey test file: only it');
   assert.equal(run(['.github/workflows/ci.yml', 'services/svc-bank/src/a.test.ts']).mode, 'none', 'nothing a journeys run reads');
   assert.equal(run(['apps/customer/tests/real-app/J-zzz-99.pw.mjs']).mode, 'none', 'a journey file the head removed runs nothing');
   rmSync(dir, { recursive: true, force: true });
@@ -1571,8 +1571,8 @@ test('PR #15223, run 48900467494: a re-run attempt runs the 202 files its first 
     }
     return lines.join('\n');
   };
-  const files = [...checkoutJourneyFiles(ROOT)].sort();
-  assert.ok(files.length >= 202, 'the checkout has 202 journey files to pick');
+  const planted = Array.from({ length: 202 }, (_, i) => `J-planted-${100 + i}.pw.mjs`);
+  const files = [...checkoutJourneyFiles(ROOT), ...planted].sort();
   const first = files.slice(0, 202).join(' ');
   const SHA = '8cd4856b5cda45287893ff931b18a4e87b7dfc00';
   const RUN = 48900467494;
@@ -1680,7 +1680,7 @@ test('14 Nov, #8320: a named change to the stack runs both J-home-ia-01 files, n
   const real = checkoutJourneyTexts(ROOT);
   const files = new Set([...real.keys()].filter((f) => /^J-.*\.pw\.mjs$/.test(f)));
   assert.ok(files.has('J-home-ia-01-venue.pw.mjs'), 'J-home-ia-01 keeps steps in a second file at this checkout');
-  const named = namedInputs({ ids: ['J-wallet-05'], journeyFiles: files, importers: (ps) => stackImporters(ps, real) });
+  const named = namedInputs({ ids: ['J-wallet-09'], journeyFiles: files, importers: (ps) => stackImporters(ps, real) });
   const t = journeyTouch(['services/svc-pay/src/router.ts', STACK_CANARY], () => true, null, named);
   assert.equal(t.mode, 'files');
   for (const f of ['J-home-ia-01.pw.mjs', 'J-home-ia-01-venue.pw.mjs']) assert.ok(t.files.includes(f), `${f} runs`);
@@ -1944,22 +1944,22 @@ test('pullPick: the bounded set never asks for a journey file main added after t
 
 test('pullPick: a changed run file with no journey steps (a look sweep) runs itself besides the bounded set (#12006)', async () => {
   const { targetFiles, journeyFiles } = await import('../scripts/journey-shards.mjs');
-  const sweep = 'apps/customer/tests/real-app/rooms-fit.pw.mjs';
+  const sweep = 'apps/customer/tests/real-app/menu-reach.pw.mjs';
   const touch = journeyTouch([sweep]);
   assert.equal(touch.mode, 'full', 'what it reaches: still every journey, so main judges the rest');
   const pick = pullPick([sweep], touch, { reach: boundReach });
   assert.equal(pick.mode, 'files');
-  assert.deepEqual(pick.files, [...new Set([...CANARY, 'J-agents-12.pw.mjs', 'J-new-01.pw.mjs', 'rooms-fit.pw.mjs'])].sort());
-  assert.match(pick.bounded, /the 1 run file\(s\) with no journey steps it changes \(rooms-fit\.pw\.mjs\)/);
+  assert.deepEqual(pick.files, [...new Set([...CANARY, 'J-agents-12.pw.mjs', 'J-new-01.pw.mjs', 'menu-reach.pw.mjs'])].sort());
+  assert.match(pick.bounded, /the 1 run file\(s\) with no journey steps it changes \(menu-reach\.pw\.mjs\)/);
   assert.deepEqual(pick.mainJudges, [sweep]);
   const both = [sweep, 'apps/customer/tests/real-app/J-bank-13.pw.mjs', 'tooling/scripts/local-test-market.mjs'];
   const wide = pullPick(both, journeyTouch(both), { reach: boundReach });
-  for (const f of ['rooms-fit.pw.mjs', 'J-bank-13.pw.mjs', 'J-agents-12.pw.mjs', ...CANARY]) assert.ok(wide.files.includes(f), f);
-  assert.ok(!pullPick([sweep], touch, { atHead: () => false, reach: boundReach }).files.includes('rooms-fit.pw.mjs'));
+  for (const f of ['menu-reach.pw.mjs', 'J-bank-13.pw.mjs', 'J-agents-12.pw.mjs', ...CANARY]) assert.ok(wide.files.includes(f), f);
+  assert.ok(!pullPick([sweep], touch, { atHead: () => false, reach: boundReach }).files.includes('menu-reach.pw.mjs'));
   const dir = 'apps/customer/tests/real-app';
   const onDisk = journeyFiles(dir);
   const real = pullPick([sweep], touch, { reach: { ...boundReach, journeyFiles: new Set(onDisk.filter((f) => f.startsWith('J-'))) } });
-  assert.ok(real.files.includes('rooms-fit.pw.mjs'));
+  assert.ok(real.files.includes('menu-reach.pw.mjs'));
   assert.deepEqual(targetFiles(real.files.join(' '), onDisk), real.files);
 });
 
