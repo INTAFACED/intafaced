@@ -149,6 +149,7 @@ describe('without an account to show', () => {
     expect(key?.getAttribute('href')).toMatch(/^\/login/);
   });
 
+  // Catches: a signed-in trader with no wallet told to connect one, over a widget with nothing to press; another branch than signing in.
   it.each([
     ['value and P&L', () => pnl(null)],
     ['closed trades', () => <ClosedTrades status={STATUS} owner={null} />],
