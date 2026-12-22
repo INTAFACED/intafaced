@@ -48,7 +48,9 @@ function SendDeskTokens({ list }: { list: SendTokenList }) {
           <thead>
             <tr>
               <th scope="col">{t('send_colToken')}</th>
-              <th scope="col">{t('desk_colNetwork')}</th>
+              <th scope="col" data-wrap="">
+                {t('desk_colNetwork')}
+              </th>
               <th scope="col" data-end="">
                 {t('send_colHeld')}
               </th>
@@ -63,7 +65,7 @@ function SendDeskTokens({ list }: { list: SendTokenList }) {
                     {token.name === token.symbol ? null : <small>{token.name}</small>}
                   </span>
                 </th>
-                <td>{networkLabel(token.chainId).name}</td>
+                <td data-wrap="">{networkLabel(token.chainId).name}</td>
                 <td data-end="">
                   <span className="app-num">{heldText(holdings.held(token), token.symbol)}</span>
                 </td>
