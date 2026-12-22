@@ -34,7 +34,7 @@ test("desk at 1710x985: a recent order's status is the redesign's outlined pill,
   expect(pill.cut, JSON.stringify(pill)).toBe(false);
 });
 
-test("desk at 1710x985: the watchlist's market is 13px medium, the account's change line 12px on 18, straight under the value", async ({
+test("desk at 1710x985: the watchlist's market is 13px medium, today's result 12px in a row of 22, straight under the value", async ({
   page,
 }) => {
   await openTradeDesk(page, 1710, 985, () => routeDayTicker(page));
@@ -47,20 +47,17 @@ test("desk at 1710x985: the watchlist's market is 13px medium, the account's cha
   expect(market.fontSize, JSON.stringify(market)).toBeCloseTo(13, 0);
   expect(market.fontWeight, JSON.stringify(market)).toBe(500);
 
-  const change = page.locator('.account-change').first();
+  const change = page.getByTestId('perps-account-today').first();
   await expect(change).toBeVisible();
   const line = await change.evaluate((el) => {
     const cs = getComputedStyle(el);
-    const value = document.querySelector('.account-balance');
-    return {
-      fontSize: parseFloat(cs.fontSize),
-      lineHeight: parseFloat(cs.lineHeight),
-      gap: el.getBoundingClientRect().top - value.getBoundingClientRect().bottom,
-    };
+    const value = document.querySelector('.ac-balance');
+    const row = el.parentElement.getBoundingClientRect();
+    return { fontSize: parseFloat(cs.fontSize), height: row.height, gap: row.top - value.getBoundingClientRect().bottom };
   });
   expect(line.fontSize, JSON.stringify(line)).toBeCloseTo(12, 0);
-  expect(line.lineHeight, JSON.stringify(line)).toBeCloseTo(18, 0);
-  expect(Math.abs(line.gap), JSON.stringify(line)).toBeLessThanOrEqual(0.5);
+  expect(line.height, JSON.stringify(line)).toBeCloseTo(22, 0);
+  expect(Math.abs(line.gap), JSON.stringify(line)).toBeLessThanOrEqual(1);
 });
 
 test("desk at 1440x900: in the narrow column a recent order's status keeps the pill's shape and is not cut", async ({ page }) => {

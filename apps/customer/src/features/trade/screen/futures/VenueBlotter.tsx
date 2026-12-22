@@ -77,9 +77,9 @@ import { exitLinesCopy } from './exit-lines-copy';
 import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
 import { useDeskPlace } from '../perps/places';
-import { useSummit } from '../summit/summit-context';
+import { useOnDesk } from '../summit/on-desk';
 import { usePanelKeys } from '../perps/panel-keys';
-import { useHeadTitleAt, usePanelMarket, useRowInView, useRowPick, useRowsMarket } from '../perps/panel-market';
+import { useHeadTitleAt, usePanelMarket, usePanelRows, useRowInView, useRowPick, useRowsMarket } from '../perps/panel-market';
 import { RowsNote } from '../perps/link-rows';
 import { linkCopy } from '../perps/link-copy';
 import { HistoryTrades, HistoryBar, OPENING_HISTORY, PastOrdersNote, usePastOrders } from './history-panel';
@@ -98,6 +98,7 @@ import {
 } from './position-table';
 import { foldsKeys, useRowRoom, useWideEnough } from './position-room';
 import { liveFirst, stopOf, urgencyOf } from './position-urgency';
+import { useAskedPosition } from './asked-row';
 import type { TicketFill } from './VenueTicket';
 import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 
@@ -179,7 +180,7 @@ export function Blotter({
   const { hideBalances } = useDeskView();
   const s = spotVenueCopy.useCopy().t;
   const place = useDeskPlace();
-  const summit = useSummit();
+  const summit = useOnDesk();
   const [tab, setTab] = useState<'positions' | 'orders' | 'history' | 'funding' | 'calculator' | 'venues'>(
     () => only ?? (desk.allVenues && place === 'positions' ? 'venues' : 'positions'),
   );
@@ -231,6 +232,8 @@ export function Blotter({
   const headAt = useHeadTitleAt();
   const room = useWideEnough(TABS_IN_HEAD);
   const tabsAt = summit && !only && room.wide ? headAt : null;
+  const asked = useAskedPosition();
+  useWhenSet(only ? null : asked, () => setTab('positions'));
   const venuesKey = desk.allVenues ? (
     <Button
       tone="bare"
@@ -453,7 +456,7 @@ function PositionsTable({
   const p = venueProtectCopy.useCopy().t;
   const x = exitLinesCopy.useCopy().t;
   const pos = positionCopy.useCopy().t;
-  const summit = useSummit();
+  const summit = useOnDesk();
   const docked = useAppProduct() === 'desktop';
   const rows = positions?.value ?? [];
   const venue = useVenueApi();
@@ -477,6 +480,16 @@ function PositionsTable({
   const still = useHeldOrder(sorting.rows, symbolOf, sorting.sorts);
   const pick = useRowPick(rows, symbolOf, symbolOf);
   const inView = useRowInView();
+  const everyRow = usePanelRows()?.showAll;
+  const asked = useAskedPosition();
+  const held = asked && rows.some((row) => row.symbol === asked.symbol);
+  useWhenSet(asked && (held || everyRow) ? asked : null, (one) => {
+    if (!held) return everyRow?.();
+    one.met = true;
+    const row = room.at.current?.querySelector<HTMLElement>(`tr[data-symbol="${CSS.escape(one.symbol)}"]`);
+    row?.scrollIntoView({ block: 'nearest' });
+    row?.querySelector<HTMLElement>('[data-cell="actions"] button')?.focus({ focusVisible: true } as FocusOptions);
+  });
   const hidden = sorting.tableProps.view?.value.hide ?? [];
   const room = useRowRoom(summit, rows.map(symbolOf).join(' '));
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
@@ -1268,7 +1281,7 @@ export function RecentOrders({
   const h = historyCopy.useCopy().t;
   const lines = exitLinesCopy.useCopy().t;
   const venue = useVenueApi();
-  const summit = useSummit();
+  const summit = useOnDesk();
   const docked = useAppProduct() === 'desktop';
   const older = usePastOrders(owner, past?.filter ?? null);
   const read = useVenueRead(

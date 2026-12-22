@@ -437,11 +437,13 @@ test(`${J} #1 opens the futures desk: the chart first with the long's entry, sto
   await expect(page.getByTestId('venue-positions').locator(`tr[data-symbol="${LONG}"]`)).toBeVisible();
   await expect(page.getByTestId('venue-positions').locator(`tr[data-symbol="${SHORT}"]`)).toBeVisible();
 
-  // The top strip, after fees from the venue's figures: the short has no stop, so it is named in place of a loss total.
-  await expect(strip().getByTestId('venue-risk-stops')).toHaveText(`No stop on ${SHORT}`);
+  // The account's totals, after fees from the venue's figures: the short has no stop, so there is no loss total and it is named.
+  await expect(strip().getByTestId('venue-risk-stops')).toHaveText('Incomplete');
   await expect(strip().getByTestId('venue-risk-targets')).toHaveAttribute('data-value', fromUnits(netAt(basis, TARGET)));
-  await expect(strip()).toContainText('After the venue’s fee and ours, in and out');
-  await expect(strip().getByTestId('venue-risk-no-stop')).toHaveText(`no stop on ${SHORT}`);
+  await expect(strip()).toContainText('Open P&L after fees');
+  await expect(strip().getByTestId('venue-risk-no-stop').locator('summary')).toHaveText('1 position without a stop');
+  await expect(strip().getByTestId('venue-risk-no-stop').locator('li')).toHaveCount(1);
+  await expect(strip().getByTestId('venue-risk-no-stop')).toContainText(SHORT);
   run.write({ riskAtStop: String(atStop) });
   await stepPicture(page);
 });

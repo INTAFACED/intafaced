@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, host, render, perps, blotter, tabTo } from '../testing/desk-render.test-util';
+import { mockState, host, render, perps, blotter, ordersInHistory } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
@@ -74,8 +74,8 @@ describe('Recent orders and History name a stop loss and a take profit by their 
     };
     const recent = host.querySelector('[data-testid="perps-recent-orders"]')!;
     for (const [id, words] of Object.entries(expected)) expect(typeOf(recent, id), id).toBe(words);
-    tabTo('History');
-    const history = blotter().querySelector('[data-testid="venue-recent-orders"]')!;
+    ordersInHistory();
+    const history = blotter().querySelector('[data-testid="perps-recent-orders"]')!;
     for (const [id, words] of Object.entries(expected)) expect(typeOf(history, id), id).toBe(words);
   });
 
