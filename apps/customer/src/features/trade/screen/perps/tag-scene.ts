@@ -242,16 +242,11 @@ export function sceneOf(
 
   const upper = chipsIn('above', pick(above), []);
   const upperEnd = upper.length > 0 && tier > 1 ? upper[0]!.y + TAG_PX / 2 + ROW_GAP_PX : top;
-  const packed = packTags(
-    levels,
-    {
-      top: upperEnd,
-      bottom: height - (below.length > 0 || aside.length > 0 || levels.length > most ? chipRow + CHIP_FROM_TIME_PX : 0),
-      last,
-      most,
-    },
-    shown,
-  );
+  const pack = (chipsBelow: boolean) =>
+    packTags(levels, { top: upperEnd, bottom: height - (chipsBelow ? chipRow + CHIP_FROM_TIME_PX : 0), last, most }, shown);
+  const chipsBelow = below.length > 0 || aside.length > 0 || levels.length > most;
+  const first = pack(chipsBelow);
+  const packed = chipsBelow || first.rest.length === 0 ? first : pack(true);
 
   const priceIn = (tag: ChartTag) => (tier === 1 ? text.brief(tag) : text.full(tag));
   const needs = (words: string, price: string, bell = 0) =>

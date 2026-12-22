@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, host, render, perps, blotter, tabTo } from '../testing/desk-render.test-util';
+import { mockState, host, render, perps, blotter, ordersInHistory } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import type { VenueOrder } from '../../../venue-api';
@@ -26,8 +26,8 @@ describe('An order filled only in part in Recent orders', () => {
     expect(status(panel, '0xa1')).toBe('Part filled: 0.0003 not filled, cancelled');
     expect(status(panel, '0xa2')).toBe('Part filled: 0.0003 not filled, cancelled');
     expect(status(panel, '0xa3')).toBe('Filled');
-    tabTo('History');
-    const history = blotter().querySelector('[data-testid="venue-recent-orders"]');
+    ordersInHistory();
+    const history = blotter().querySelector('[data-testid="perps-recent-orders"]');
     expect(status(history, '0xa1')).toBe('Part filled: 0.0003 not filled, cancelled');
   });
 

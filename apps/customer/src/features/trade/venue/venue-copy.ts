@@ -231,6 +231,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Session ending': 'Ending…',
   'Session line none': 'No trading session is on, so no order can be sent.',
   'Session line live': 'Trading session on until {time}. Orders are signed on this device with no wallet prompt.',
+  'Session on until': 'On until {time}',
+  'Session on': 'On',
   'Session line live open': 'Trading session on. Orders are signed on this device with no wallet prompt.',
   'Session line unsigned':
     "Your wallet hasn't signed this session's approval, so nothing was sent. Start trading session asks your wallet again.",
