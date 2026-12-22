@@ -30,14 +30,23 @@ const sum = (values: readonly (string | null)[]) => {
   return str(total);
 };
 
+export type HoldingRead = 'reading' | 'known' | 'unread';
+
+type AccountRows = readonly { asset: string; amount: string; usdValue: string | null }[] | null;
+
 export function spotHeld(
-  row: { amount: string; usdValue: string | null } | null,
+  asset: string,
+  account: { owner: string | null; reading: boolean; rows: AccountRows } | null,
   holds: { total: string; usdValue: string | null } | null,
-  holdsKnown: boolean,
-): { units: string | null; value: string | null } {
-  if (row) return { units: row.amount, value: row.usdValue };
-  if (holds) return { units: holds.total, value: holds.usdValue };
-  return holdsKnown ? { units: '0', value: '0' } : { units: null, value: null };
+  holdsRead: HoldingRead,
+): { read: HoldingRead; units: string | null; value: string | null } {
+  const read = !account?.owner ? holdsRead : account.rows ? 'known' : account.reading ? 'reading' : 'unread';
+  if (read !== 'known') return { read, units: null, value: null };
+  if (account?.owner) {
+    const row = account.rows?.find((r) => r.asset === asset);
+    return { read, units: row?.amount ?? '0', value: row ? row.usdValue : '0' };
+  }
+  return { read, units: holds?.total ?? '0', value: holds ? holds.usdValue : '0' };
 }
 
 export function holdingLines({
@@ -55,7 +64,7 @@ export function holdingLines({
 }): { lines: HoldingLine[]; combined: HoldingLine | null } {
   const lines: HoldingLine[] = [];
   const spotUnits = dec(spot?.units ?? null);
-  if (spot && spotUnits !== null && spotUnits > 0n) {
+  if (spot && (spotUnits === null || spotUnits > 0n)) {
     const step = dayStep(spotTicker);
     lines.push({
       key: 'spot',
@@ -65,7 +74,7 @@ export function holdingLines({
       entry: spot.entry,
       exposure: spot.value,
       open: spot.open,
-      day: step === null ? null : str(times(spotUnits, step)),
+      day: step === null || spotUnits === null ? null : str(times(spotUnits, step)),
       move: shockOf(spot.value, move),
     });
   }

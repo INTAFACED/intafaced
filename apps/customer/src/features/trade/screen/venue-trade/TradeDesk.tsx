@@ -291,12 +291,15 @@ function DayRange({ low, high, last }: { low: string | null; high: string | null
   );
 }
 
+const DESK_CONVERSIONS_SHOWN = 12;
+
 function DeskConversions({ read, rows }: { read: { failure: unknown; reload: () => void }; rows: readonly Conversion[] | null }) {
   const { t } = venueTradeCopy.useCopy();
   const vt = venueConvertCopy.useCopy().t;
   const time = useStamp();
   const [since] = useState(() => Date.now() - THIRTY_DAYS_MS);
-  const recent = rows?.filter((c) => c.state !== 'resting' && Date.parse(c.filledAt ?? c.acceptedAt) >= since) ?? null;
+  const recent =
+    rows?.filter((c) => c.state !== 'resting' && Date.parse(c.filledAt ?? c.acceptedAt) >= since).slice(0, DESK_CONVERSIONS_SHOWN) ?? null;
   return (
     <Pane
       flush
