@@ -10,8 +10,6 @@ import { HitName, pointerMoved } from './market-search';
 import { deskMarketsCopy } from './markets-copy';
 import { marketHits, readRecent, rememberRecent, type SearchHit } from './markets-logic';
 import { placeBeside } from './markets-menu';
-import { marketExpected } from './market-expected';
-import { useWhenSet } from '../../../../shared/outside';
 import './markets.css';
 
 const DRAWN = 8;
@@ -53,7 +51,6 @@ export function HeadMarketSearch({
   const every = found ? [...found.held, ...found.recent, ...found.popular, ...found.matches] : [];
   const hits = every.filter((hit, i) => every.findIndex((one) => one.symbol === hit.symbol) === i).slice(0, DRAWN);
   const missing = typed !== '' && hits.length === 0;
-  useWhenSet(open ? (hits[at]?.symbol ?? null) : null, marketExpected);
   const close = () => {
     setDraft(null);
     setAsked(false);

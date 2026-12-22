@@ -329,7 +329,7 @@ export function LayoutPanel({
   if (isChart)
     return (
       <WhenNear always={false} tall>
-        <WithLayers parts={parts} shown={shown}>
+        <WithLayers key={shown.symbol} parts={parts} shown={shown}>
           {(layers) => (
             <PerpsChart
               view={chartView}
@@ -337,7 +337,6 @@ export function LayoutPanel({
               own={panel.id === unsavedChart ? undefined : own}
               onHost={(host) => onChartHost(panel.id, host)}
               market={shown}
-              followsRows={colour !== undefined || same.length === 1}
               test={parts.status.test}
               venueId={parts.status.venue.id}
               venueName={parts.status.venue.displayName}
