@@ -33,7 +33,7 @@ export function sortableOf<Row>(keys: DeskColumnKeys<Row>): SortableColumn<Row>[
   return Object.entries(keys).map(([id, k]) => ({ id, sortType: k.type, value: k.value }));
 }
 
-function useTableViewWords(): TableViewWords {
+export function useTableViewWords(): TableViewWords {
   const { t } = tableViewCopy.useCopy();
   return useMemo(
     () => ({

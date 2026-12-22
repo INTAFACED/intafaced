@@ -244,7 +244,14 @@ function Foot({
 
 type FormParts = { body: ReactNode; foot: ReactNode };
 
-export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => void, inline = false): FormParts {
+export function useBuySellForm(
+  trade: Trade,
+  open: OpenStep,
+  onDeposit: () => void,
+  place: 'sheet' | 'home' | 'command' = 'sheet',
+): FormParts {
+  const inline = place === 'home';
+  const short = place !== 'sheet';
   const { t } = venueTradeCopy.useCopy();
   const { base, pair, conversion } = trade;
   const desk = useAppProduct() === 'desktop';
@@ -324,9 +331,9 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
           }
         />
       </div>
-      {inline ? (
+      {short ? (
         <>
-          {entry.warn ? (
+          {!inline ? null : entry.warn ? (
             <span role="alert" data-testid={trade.short ? 'cvt-short' : 'cvt-too-small'}>
               {entry.warn}
             </span>
@@ -434,12 +441,12 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
       t={t}
       onDeposit={onDeposit}
       inline={inline}
-      label={buying ? t(inline ? 'Budget' : 'Order amount') : t('You get about')}
+      label={buying ? t(short ? 'Budget' : 'Order amount') : t('You get about')}
       value={
-        inline && !trade.ready
+        short && !trade.ready
           ? t('No quote')
           : buying
-            ? inline && trade.ready && trade.quote
+            ? short && trade.ready && trade.quote
               ? t('Up to {value}', { value: `${num.exact(trade.quote.maxCost)} ${PAY}` })
               : trade.byCoin && trade.spend !== null
                 ? t('Up to {value}', { value: `${cents(formatAmount(trade.spend))} ${PAY}` })
@@ -453,7 +460,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
           <Key variant="lime" disabled={asking} aria-busy={asking || undefined} onClick={() => void trade.review()}>
             {asking ? t('Getting a price') : buying ? t('Review buy') : t('Review sell')}
           </Key>
-        ) : inline || desk ? (
+        ) : short || desk ? (
           <Key variant="quiet" disabled>
             {buying ? t('Review buy') : t('Review sell')}
           </Key>
