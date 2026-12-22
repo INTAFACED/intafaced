@@ -75,6 +75,8 @@ test('planted: a retirement line without a decision fails; with an OWNER number 
   assert.deepEqual(await verdict(withoutJourney(), `Journey-retired: ${target.id} (OWNER 183)`), { ok: true, lines: [] });
   assert.deepEqual(await verdict(head, `Journey-retired: ${step} (decision project-state#3989)`), { ok: true, lines: [] });
   assert.deepEqual(await verdict(withoutJourney(), `Journey-retired: ${target.id} (decision project-state#3989)`), { ok: true, lines: [] });
+  const quoted = `\`\`\`\`md\n\`\`\`\nJourney-retired: ${step} (OWNER 183)\n\`\`\`\`\n`;
+  assert.equal((await verdict(head, quoted)).ok, false, 'a line inside a longer code fence is only quoted');
   const printed = retireLine(drops(JOURNEYS, head)).replace('<n>', '183');
   assert.deepEqual(await verdict(head, printed), { ok: true, lines: [] });
 });

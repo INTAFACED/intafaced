@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Starts pulling, in the background, the images the Tests job's later steps `docker run`, so the pull overlaps the
 # job's setup. It never decides a result: a step that runs an image still pulls it itself if this pull failed or has
-# not finished. The images are the ones the steps run, letter for letter (prepull-images.test.mjs).
+# not finished. The images are the ones the steps run, letter for letter: a name that differs only makes the pull slower.
 set -euo pipefail
 
 anvil=(ghcr.io/foundry-rs/foundry:v1.5.1)

@@ -32,7 +32,7 @@ export const seedStatus = () => run('tooling/scripts/local-test-seed.mjs', ['sta
 export const withoutClock = (out) => out.replace(/^as of .*$/m, '');
 
 /** What the seed made, read back by `status` (which must exit 0 with its header), without its clock line. */
-export function content() {
+export function seedContent() {
   const read = seedStatus();
   expect(read.status, read.out).toBe(0);
   expect(read.out).toMatch(/^LOCAL TEST content$/m);

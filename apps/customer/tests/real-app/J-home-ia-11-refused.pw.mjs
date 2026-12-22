@@ -6,7 +6,7 @@ import { founderTotp, makeContext } from '../../../../tooling/scripts/local-test
 import { FOUNDER_VAULT_NAME } from '../../../../tooling/scripts/local-test-founders.mjs';
 import { HOME_PARTNER_ASSET, HOME_TRANSFER_AMOUNT } from '../../../../tooling/scripts/local-test-home.mjs';
 import { COMPOSE, run, seedService } from './tester-compose.mjs';
-import { STATE, content, openBell, seedForThisFile, vault } from './tester-content.mjs';
+import { STATE, openBell, seedContent, seedForThisFile, vault } from './tester-content.mjs';
 import { ROOT } from './stack.mjs';
 
 // J-home-ia-11 #4, the refused starts, in the running app (docs/roadmap/journeys.json). Split from J-home-ia-11.pw.mjs so no
@@ -32,7 +32,7 @@ test(`${J} #4 the same image started as staging or production: the seed service 
   const secretsBefore = secretsAt();
   const vaultBefore = vaultText();
   expect(vaultBefore, `${founderVault} is the enrolled founder vault`).not.toBeNull();
-  const contentBefore = content();
+  const contentBefore = seedContent();
 
   for (const appEnv of ['staging', 'production']) {
     // The founder seed refuses before reading or writing anything, with its own refusal exit, 1 (local-founder-seed.test.mjs).
@@ -50,7 +50,7 @@ test(`${J} #4 the same image started as staging or production: the seed service 
   }
   expect(secretsAt()).toBe(secretsBefore);
   expect(vaultText()).toBe(vaultBefore);
-  expect(content()).toBe(contentBefore);
+  expect(seedContent()).toBe(contentBefore);
 
   // The seed service itself refuses to start: its entrypoint, run with that APP_ENV, exits non-zero.
   const seed = seedService();
@@ -65,7 +65,7 @@ test(`${J} #4 the same image started as staging or production: the seed service 
   // Its default steps start with the founder seed's init, so the founder files are re-read too.
   expect(secretsAt()).toBe(secretsBefore);
   expect(vaultText()).toBe(vaultBefore);
-  expect(content()).toBe(contentBefore);
+  expect(seedContent()).toBe(contentBefore);
 
   // In the app: the founder signs in with the same details as before the refused starts (the vault is unchanged) and Home
   // shows only what the test build's seed made in #3, one inbox row labelled TEST: the refused starts added nothing.
@@ -82,6 +82,6 @@ test(`${J} #4 the same image started as staging or production: the seed service 
   await expect(row).toHaveCount(1);
   await expect(row.getByText('TEST', { exact: true })).toHaveCount(0);
   // Read again after the page: still exactly the one row the test build's seed filed.
-  expect(content()).toBe(contentBefore);
+  expect(seedContent()).toBe(contentBefore);
   await stepPicture();
 });
