@@ -138,9 +138,14 @@ test('layout c on the settings pages: docked panel with header bar, 192.5px rail
   await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Trading permissions');
   await links.nth(4).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
-  await expect(page.getByTestId('acct-nav'), 'a page in the app system has no settings frame, project-state decision PR #4818').toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByTestId('acct-body'),
+    'a page in the app system has no settings frame, project-state decision PR #4818',
+  ).toHaveCount(0);
+  await expect(
+    page.getByTestId('acct-nav').locator('a[aria-current="page"]'),
+    'the desktop account rail, project-state decision PR #5070',
+  ).toHaveText(/^Settings/);
   expect(await noOverflow(page)).toBe(true);
   await open(page, '/uc/trading-permissions');
   await links.nth(0).click();
@@ -254,7 +259,7 @@ test('account hub (#15061): the app system draws the room, its doors are one-lin
     const one = await appRow(page);
     expect(one).toBeGreaterThanOrEqual(size.width < 1024 ? 52 : 34);
     const heights = await security
-      .locator('a.app-row')
+      .getByRole('link')
       .evaluateAll((rows) =>
         rows.filter((row) => row.getClientRects().length).map((row) => Math.round(row.getBoundingClientRect().height)),
       );
@@ -478,6 +483,8 @@ test("desk look (#14308): the settings panel is a desk tile, its open section a 
 test('verification: empty and error states', async ({ page }) => {
   await mock(page, { 'kyc.status': () => kyc('none', []) });
   await open(page, '/verification');
+  const latest = (on) => on.getByRole('region', { name: 'Latest request', exact: true });
+  await expect(latest(page)).toContainText('No request yet');
   await page
     .getByRole('region', { name: 'Your documents', exact: true })
     .getByRole('button', { name: /^What we keep/ })
@@ -489,6 +496,8 @@ test('verification: empty and error states', async ({ page }) => {
   await failed.goto('/verification');
   await failed.getByTestId('acct').waitFor();
   await expect(failed.getByTestId('verification__list')).toContainText(/Couldn.t|can.t|try again/i);
+  await expect(latest(failed)).toContainText('Not read');
+  await expect(latest(failed)).not.toContainText('No request yet');
   await shootBoth(failed, 'verification-error');
 });
 
@@ -496,6 +505,9 @@ test('verification: loading state', async ({ page }) => {
   const api = await mock(page, { 'kyc.status': null });
   await open(page, '/verification');
   await shootBoth(page, 'verification-loading');
+  const latest = page.getByRole('region', { name: 'Latest request', exact: true });
+  await expect(latest).toContainText('Reading');
+  await expect(latest).not.toContainText('No request yet');
   await api.release();
   await expect(page.getByTestId('verification__level-tag')).toHaveText('Basic');
 });
