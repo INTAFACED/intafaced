@@ -320,7 +320,7 @@
     inline-size: 1%;
     white-space: nowrap;
   }
-  .dev-read tr[data-code] > th code,
+  .dev-read tr[data-code] > :is(th, td) > code,
   .dev-read tr[data-severity] > th code {
     overflow-wrap: normal;
     white-space: nowrap;
@@ -418,6 +418,14 @@
     display: block;
     block-size: 100%;
     background: var(--app-portfolio-accent);
+  }
+  .dev-table .dev-keysnote {
+    block-size: auto;
+    padding-block: var(--app-sp-2);
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    white-space: normal;
   }
   .dev-table--log code {
     color: var(--app-text-1);

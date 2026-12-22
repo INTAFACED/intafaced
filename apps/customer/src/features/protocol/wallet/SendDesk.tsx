@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react';
-import { Icon, Key, Pairs, Pane, PaneRow, ShortAddress, Skel, TextField } from '@intafaced/ui/app';
+import { Icon, Key, Pairs, Pane, PaneRow, Skel, TextField } from '@intafaced/ui/app';
 import { marketName, num } from '../../../data';
 import { NO_FIGURE } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
 import { networkLabel } from '../blockers';
+import { shortAddress } from '../tokens/format';
 import { walletCopy } from './copy';
 import { FlowDesk } from './FlowDesk';
 import { isOffered, useHoldings, type Holding, type SendToken, type SendTokenList } from './send-tokens';
@@ -130,7 +131,9 @@ function SendDeskWallet({ chosen, connect }: { chosen: SendToken | null; connect
             label: t('connectedAs'),
             value: (
               <span className="wl-sendaddr" data-wallet-address={address}>
-                <ShortAddress address={address} />
+                <span className="app-mono" translate="no">
+                  {shortAddress(address)}
+                </span>
                 <Key variant="grey" aria-label={copied === 'copied' ? undefined : t('receiveCopy')} onClick={copy}>
                   <Icon name="copy" small />
                   {copied === 'copied' ? t('homeCopied') : t('receiveCopyShort')}

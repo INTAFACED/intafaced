@@ -61,6 +61,9 @@
     gap: var(--app-sp-1);
     padding-block: var(--app-sp-2);
   }
+  .wl-tabs .ws-tabs {
+    padding-inline: 0;
+  }
   .ws .wl-head {
     display: grid;
     gap: var(--app-sp-3);

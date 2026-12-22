@@ -128,7 +128,6 @@ function KeysPane({ keys, cap, activity }: { keys: KeysRead; cap: number | null;
     <Pane
       title={home('keysTitle')}
       count={keys.kind === 'ready' ? (cap === null ? num(live.length) : t('keysOfCap', { count: live.length, cap })) : undefined}
-      sub={live.length ? t('keysSub') : undefined}
       flush
       testId="developers-desk-keys"
       tools={
@@ -195,6 +194,13 @@ function KeysPane({ keys, cap, activity }: { keys: KeysRead; cap: number | null;
               <KeyRow key={key.id} apiKey={key} activity={activity} />
             ))}
           </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={8} className="dev-keysnote">
+                {t('keysSub')}
+              </td>
+            </tr>
+          </tfoot>
         </table>
       )}
     </Pane>
