@@ -1,9 +1,7 @@
 # Staging deploy — D26-P3-01. `workflow_dispatch` ONLY.
 #
 # Law: docs/adr/2026-08-08-staging-deploy-path.md (Accepted 2026-08-08).
-# Threat model: docs/THREAT-MODEL-STAGING-DEPLOY.md — read it before editing this
-# file. Several choices below look like fussiness and are load-bearing; the
-# threat model is where the reasoning lives, and it names each control by id.
+# Several choices below look like fussiness and are load-bearing.
 #
 # ── WHAT THIS FILE IS, AND WHAT IT IS NOT ───────────────────────────────────
 #
@@ -268,7 +266,7 @@ jobs:
       # (React, apps/customer, its own Dockerfile and nginx runtime stage).
       #
       # The customer site is still tagged and composed as `vendor-shell` because
-      # that is the slot name docker-compose.apps.yml and fleet-tip-image.mjs
+      # that is the slot name docker-compose.apps.yml
       # pin. The legacy Vue site that used to be built into this slot
       # (vendor/upstream-exchange/05_Web_Front) was retired 2026-10-13 by
       # Nitro's decision and is no longer built here; see its RETIRED.md.
@@ -698,11 +696,10 @@ jobs:
       # So on failure this job stops, says so, and leaves the stack exactly where
       # it stopped for a human to read. Rollback stays a deliberate re-dispatch
       # with `image_digest`, by someone who has decided the schema tolerates it.
-      # Full reasoning: docs/THREAT-MODEL-STAGING-DEPLOY.md, "partial failure".
       - name: On failure, stop and say so
         if: failure()
         run: |
-          echo "::error::staging deploy failed. NOTHING was rolled back automatically — migrations may already be applied, and redeploying an older image would run older code against the newer schema. Read the job log, then decide. Runbook: docs/THREAT-MODEL-STAGING-DEPLOY.md"
+          echo "::error::staging deploy failed. NOTHING was rolled back automatically — migrations may already be applied, and redeploying an older image would run older code against the newer schema. Read the job log, then decide."
 
       # `always()` so the key does not survive a failure. The runner is destroyed
       # after the job in any case; this is for the case where it is not.

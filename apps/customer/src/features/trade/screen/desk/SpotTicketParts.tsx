@@ -243,7 +243,7 @@ export function SpotTicketTotals({
   market: VenueMarket;
   side: VenueSide;
   value: string | null;
-  free: string | null;
+  free: string | null | undefined;
   preview: VenuePreview | null;
 }) {
   const perp = futuresVenueCopy.useCopy().t;
@@ -278,7 +278,7 @@ export function SpotTicketTotals({
             {value === null ? UNKNOWN : balance(cents)}
           </span>
         </div>
-        <SpotAvailable asset={side === 'buy' ? quote : market.baseAsset} free={free} />
+        {free === undefined ? null : <SpotAvailable asset={side === 'buy' ? quote : market.baseAsset} free={free} />}
       </div>
     </>
   );

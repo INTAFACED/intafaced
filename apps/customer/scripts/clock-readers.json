@@ -1,6 +1,7 @@
 {
   "about": "Written by scripts/clock-readers.mjs: the test files that read the real clock.",
   "files": [
+    "scripts/strip-room-notes.test.mjs",
     "src/app/TopSearch.test.tsx",
     "src/app/bank-room-frame.render.test.tsx",
     "src/app/beta-links.test.ts",
@@ -310,6 +311,7 @@
     "src/features/trade/venue/session-rooms.render.test.tsx",
     "src/features/trade/venue/shared-read.test.tsx",
     "src/features/trade/venue/trading-address.render.test.tsx",
+    "src/features/trade/venue/use-send-review.dom.test.tsx",
     "src/features/trade/venue/wallet-reads.test.ts",
     "src/shared/chart-stage.render.test.tsx",
     "src/shared/outside.render.test.tsx"

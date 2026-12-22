@@ -134,7 +134,7 @@ const finderCopy = defineCopy('customer.finder', {
   'Tell me at a price': 'Tell me at a price',
   'Narrow this list': 'Type to narrow this list',
   'No such action': 'No action here has those words.',
-  'Nothing like that': 'Nothing here is called “{query}”. These work:',
+  'These work': 'These work:',
 });
 
 type OwnGroup = 'Understood' | 'Price' | 'Other markets' | 'Suggestions' | 'Try';
@@ -1043,24 +1043,11 @@ function SearchPanel({
     (help.status === 'ready' || help.status === 'unset' || help.status === 'idle') &&
     payment.status !== 'failed';
   const missed = !isSlash && !found && settled && answered;
-  const tries =
-    missed && desktop && index
-      ? sentences(index, own).map<Row>((sentence) => ({
-          key: `try:${sentence}`,
-          group: 'Try',
-          label: sentence,
-          hint: '',
-          icon: 'arrow',
-          tag: fc.t('Try'),
-          go: fc.t('Go on'),
-          completes: sentence,
-          run: () => type(sentence),
-        }))
-      : [];
+  const tries = missed && desktop && index ? sentences(index, own) : [];
   const listed = !words.length
     ? start
     : tries.length
-      ? [...tries, ...rows]
+      ? rows
       : isSlash
         ? slashRows
         : whole
@@ -1630,8 +1617,19 @@ function SearchPanel({
           )}
           {(answer?.note || tries.length > 0) && (
             <p className="finder-say" role="status" data-testid="finder-say">
-              {answer?.note ?? fc.t('Nothing like that', { query: trimmed })}
+              {answer?.note ?? `${t('No results for "{query}"', { query })} ${fc.t('These work')}`}
             </p>
+          )}
+          {tries.length > 0 && (
+            <div className="finder-chips">
+              <ChipGroup
+                quick
+                label={fc.t('Try')}
+                chosen={null}
+                onChoose={type}
+                options={tries.map((sentence) => ({ id: sentence, label: sentence.endsWith(' ') ? `${sentence}…` : sentence }))}
+              />
+            </div>
           )}
           {results}
           {lateNotes.map((note) => (

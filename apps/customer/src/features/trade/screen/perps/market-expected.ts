@@ -1,22 +1,16 @@
-import { useEffect, useRef } from 'react';
+import { useEventListener } from '../../../../shared/outside';
 
 const RESTS_ON_A_ROW_MS = 60;
 
-const listeners = new Set<(symbol: string) => void>();
+const EXPECTED = 'market-expected';
+const expected = new EventTarget();
 
 export function marketExpected(symbol: string): void {
-  for (const listener of listeners) listener(symbol);
+  expected.dispatchEvent(new CustomEvent(EXPECTED, { detail: symbol }));
 }
 
 export function useMarketExpected(on: boolean, run: (symbol: string) => void): void {
-  const latest = useRef(run);
-  latest.current = run;
-  useEffect(() => {
-    if (!on) return;
-    const listener = (symbol: string) => latest.current(symbol);
-    listeners.add(listener);
-    return () => void listeners.delete(listener);
-  }, [on]);
+  useEventListener<CustomEvent<string>>(on ? expected : null, EXPECTED, ({ detail }) => run(detail));
 }
 
 const marketUnder = (target: EventTarget | null): string | null =>

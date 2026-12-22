@@ -455,7 +455,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
       }
       state={{ kind: 'ready' }}
     >
-      <ToastProvider stack closeLabel={t('Dismiss notice')}>
+      <ToastProvider stack clearOfKeys={wide} closeLabel={t('Dismiss notice')}>
         <div className={summit ? 'pd-room rd summit-room' : 'pd-room rd'} data-desk={parts.kind} ref={fit}>
           <div className="pd-aura" aria-hidden="true">
             <div className="pd-aura-in">

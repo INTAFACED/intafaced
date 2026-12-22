@@ -103,7 +103,8 @@ const sizeIn = (form, unit) => form.getByTestId('perps-ticket-unit').selectOptio
 const lotsSaid = async (form) => toUnits((await form.getByTestId('perps-ticket-value-size').getAttribute('data-size')) ?? '0');
 /** The tag, the client id and the self-trade rule sit under the ticket's "More order options". */
 async function openMore(page) {
-  const more = page.getByTestId('dk-order').getByRole('button', { name: 'More order options', exact: true });
+  // The key's name ends in its open-close mark (More order options +), so it is matched from its start.
+  const more = page.getByTestId('dk-order').getByRole('button', { name: /^More order options\b/ });
   if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
   await expect(page.getByTestId('venue-self-trade')).toBeVisible();
 }

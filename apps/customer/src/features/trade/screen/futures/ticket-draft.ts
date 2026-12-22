@@ -40,6 +40,20 @@ export interface TicketDraft {
 
 export const NO_EXIT: ExitEntry = { unit: 'price', text: '' };
 
+export const NOTHING_ASKED = {
+  ladderDraft: { start: '', end: '', count: '' },
+  typedIn: 'base',
+  size: '',
+  value: '',
+  share: '',
+  risk: '',
+  price: '',
+  priceTyped: false,
+  takeProfit: NO_EXIT,
+  stopLoss: NO_EXIT,
+  label: '',
+} as const satisfies Partial<TicketDraft>;
+
 export function blankDraft(type: 'limit' | 'market', marginAsset: string): TicketDraft {
   return {
     type,
@@ -155,7 +169,11 @@ export function useTicketDraft(owner: string, market: string, blank: TicketDraft
     writeDraft(owner, market, alreadySent || sameDraft(next, start) ? null : next);
     setDraft(next);
   };
-  const sent = () => {
+  const sent = (whole: boolean) => {
+    if (whole) {
+      latest.current = { ...latest.current, ...NOTHING_ASKED };
+      setDraft(latest.current);
+    }
     lastSent.current = withoutBookPrice(latest.current);
     writeDraft(owner, market, null);
   };
