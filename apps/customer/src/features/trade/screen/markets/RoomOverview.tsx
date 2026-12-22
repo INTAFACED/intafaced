@@ -23,7 +23,7 @@ import {
 } from './room-model';
 import { baseName, fundingPlaces, isPerp, volumeText, type Entry } from './select';
 
-const STICK = 44;
+const STICK = 54;
 const trendOf = (value: Decimal | null | undefined) => {
   const d = direction(value);
   return d === 'up' ? 'gain' : d === 'down' ? 'loss' : undefined;

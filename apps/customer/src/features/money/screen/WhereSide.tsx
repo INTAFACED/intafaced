@@ -10,6 +10,8 @@ import type { Resource } from '../../../shared/resource';
 import { useProduct } from '../../../shared/product';
 import { isHiddenPath } from './deps';
 import { whereCopy } from './where-it-sits-copy';
+import { num } from '../../../data';
+import { coinOf } from './activity-sources';
 import { pendingWithdrawals, type WithdrawalsRead } from './standing-data';
 
 type T = ReturnType<typeof whereCopy.useCopy>['t'];
@@ -73,7 +75,7 @@ export function MovingNow({ deposits, withdrawals, t }: { deposits: DepositsRead
         {recent.length > 0 ? (
           <Lines
             lines={recent.map((d) => ({
-              label: `${d.amount} ${d.asset}`,
+              label: `${num.coin(d.amount)} ${coinOf(d.asset)}`,
               value: d.status === 'credited' ? t('Moving done') : t('Moving not credited'),
             }))}
           />

@@ -213,7 +213,7 @@ export const whereCopy = defineCopy('money.where', {
   'Tile locked stake': '{amount} {asset} staked',
   'Tile locked delegated': '{amount} {asset} delegated',
   'Tile locked unstaking': '{amount} {asset} unstaking',
-  'Tile locked locked': '{amount} {asset} locked; the venue does not say by what',
+  'Tile locked locked': '{amounts} locked; the venue does not say by what',
   'Tile moving sentence': '{amounts} from your wallet to the venue. Counts once the venue credits it.',
   'Tile moving none': 'Nothing is on its way into or out of your venue account.',
   'Tile moving out sentence': '{amounts} from the venue to your wallet, still in the total.',

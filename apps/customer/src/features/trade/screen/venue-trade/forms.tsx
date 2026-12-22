@@ -85,6 +85,7 @@ function useEntry({ trade, label, unit, note, t }: { trade: Trade; label: string
 
 function Notices({ trade, t, onDesk }: { trade: Trade; t: TradeCopy; onDesk: () => void }) {
   const vt = venueConvertCopy.useCopy().t;
+  const desk = useAppProduct() === 'desktop';
   const { conversion, pair, cap } = trade;
   const converting = trade.tab === 'convert';
   return (
@@ -247,6 +248,7 @@ type FormParts = { body: ReactNode; foot: ReactNode };
 export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => void, inline = false): FormParts {
   const { t } = venueTradeCopy.useCopy();
   const { base, pair, conversion } = trade;
+  const desk = useAppProduct() === 'desktop';
   const buying = trade.tab === 'buy';
   const coin = marketName(base);
   const unit = buying && !trade.byCoin ? PAY : coin;
@@ -452,7 +454,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
           <Key variant="lime" disabled={asking} aria-busy={asking || undefined} onClick={() => void trade.review()}>
             {asking ? t('Getting a price') : buying ? t('Review buy') : t('Review sell')}
           </Key>
-        ) : inline ? (
+        ) : inline || desk ? (
           <Key variant="quiet" disabled>
             {buying ? t('Review buy') : t('Review sell')}
           </Key>
@@ -466,6 +468,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
 export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => void): FormParts {
   const { t } = venueTradeCopy.useCopy();
   const vt = venueConvertCopy.useCopy().t;
+  const desk = useAppProduct() === 'desktop';
   const { timeZone } = usePreferences();
   const { from, to, pair, side, partner, quote, cap, conversion } = trade;
   const quoteAsset = pair?.quote ?? PAY;
@@ -638,6 +641,10 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
         ) : trade.ready ? (
           <Key variant="lime" disabled={asking} aria-busy={asking || undefined} onClick={() => void trade.review()}>
             {asking ? t('Getting a price') : t('Preview conversion')}
+          </Key>
+        ) : desk ? (
+          <Key variant="quiet" disabled>
+            {t('Preview conversion')}
           </Key>
         ) : null
       }
