@@ -1767,7 +1767,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
       ) : null}
       {data !== null ? (
         <p data-testid="money-note" className="app-pline" data-figure="fees">
-          {t('Trading fees')}{' '}
+          {t(hasPerps ? 'Coin fees' : 'Trading fees')}{' '}
           {data.feesUsd === null ? t('Trading fees unknown') : <Amount value={num.money(data.feesUsd)} hidden={hideBalances} />}{' '}
           {t('Trading fees rule')}
         </p>

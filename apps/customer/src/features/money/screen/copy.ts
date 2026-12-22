@@ -272,6 +272,7 @@ const messages = {
   'Sale fees in result': 'Fees on your sales, already taken out of this result:',
   'Sale fees unknown': 'A fee on one of your sales is not known.',
   'Trading fees': 'Trading fees you paid:',
+  'Coin fees': 'Fees on the coins you traded:',
   'Trading fees rule': 'Already inside the results: a buy’s fee is part of its cost, and a sale’s fee comes off what it received.',
   'Trading fees unknown': 'Not known for every trade',
   'Pnl over time': 'Profit and loss over time',
