@@ -9,7 +9,7 @@ const candles = (minutes: number, count: number, from = T0): Candle[] =>
 function scaleOf(bars: readonly Candle[], range: { from: number; to: number }) {
   const at = (time: unknown) => bars.findIndex((bar) => bar.t / 1000 === time);
   const kept = { range, newest: false };
-  const scale = {
+  const scale: Parameters<typeof showKeptView>[0] = {
     getVisibleLogicalRange: () => kept.range,
     getVisibleRange: () => ({
       from: bars[Math.max(0, kept.range.from)]!.t / 1000,
@@ -18,7 +18,7 @@ function scaleOf(bars: readonly Candle[], range: { from: number; to: number }) {
     setVisibleLogicalRange: (next: { from: number; to: number }) => void (kept.range = next),
     timeToIndex: (time: unknown) => (at(time) < 0 ? null : at(time)),
     scrollToRealTime: () => void (kept.newest = true),
-  } as unknown as Parameters<typeof showKeptView>[0];
+  };
   return { scale, kept };
 }
 
