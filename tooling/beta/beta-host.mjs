@@ -1322,7 +1322,7 @@ function ghConditional(p, tag) {
 }
 
 // External: GitHub answers an unchanged list with 304 when it is asked with If-None-Match, and a 304 spends none of the hourly API budget.
-export function journeysLook(ask = ghConditional) {
+function journeysLook(ask = ghConditional) {
   const list = actionsAt('workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=5');
   let tag = null;
   let newest = null;
