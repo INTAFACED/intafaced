@@ -161,12 +161,28 @@
   display: contents;
 }
 @container room (min-width: 1024px) {
+  .pd-own :is(.scan-name, .scan-title, .scan-section-head) {
+    font-size: var(--lit-type-body-size);
+    font-weight: 540;
+    line-height: 1.25rem;
+    letter-spacing: 0;
+  }
+  .pd-own .scan-name {
+    margin-block-start: 0.5rem;
+  }
+  .pd-own .scan-price {
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+  }
+  .pd-own .scan-empty p {
+    font-size: var(--lit-type-body-size);
+  }
   .scan-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    margin: 0.625rem 0.75rem 0;
+    margin: 0.375rem 0.75rem 0;
   }
   .pd-own .scan-head .scan-title {
     min-inline-size: 0;
@@ -265,38 +281,71 @@
     z-index: 1;
     inset-inline-start: 0;
   }
-  /* What stays in view lies on the panel's own light, and takes a tone of its own only while rows or figures pass under
-     it (always, where the browser cannot tell). */
+  /* What stays in view while rows or figures pass under it is filled with the room's own light, laid where the room lays
+     it (summit.css draws it, perps.css sizes it), so the panel runs through it without a step. It is filled only while
+     something passes under it (always, where the browser cannot tell). */
+  .pds-table {
+    --scan-laid: 0 var(--pd-top, 0rem) / 100% calc(100dvh - var(--pd-top, 0rem) - var(--pd-below, 0rem)) no-repeat fixed;
+    --scan-light:
+      linear-gradient(var(--ds-summit-panel), var(--ds-summit-panel)), var(--ds-summit-zenith) var(--scan-laid),
+      var(--ds-summit-aura) var(--scan-laid), var(--ds-summit-horizon) var(--scan-laid) var(--lit-solid-bg);
+  }
   .pds-table .lt-table-scroll {
     container-type: scroll-state;
   }
   @container scroll-state(scrollable: block-start) {
     .pds-table .lt-table[data-view] thead th,
     .pds-table .lt-table[data-view] thead tr::after {
-      background: var(--lit-solid-bg-raised);
+      background: var(--scan-light);
+      box-shadow: inset 0 -1px var(--lit-line);
     }
   }
   @container scroll-state(scrollable: inline-start) {
-    .pds-table .lt-table[data-view] tbody tr > :first-child {
-      background: var(--lit-solid-bg);
+    .pds-table .lt-table[data-view] tr > :first-child {
+      --scan-under: var(--scan-light);
     }
     .pds-table .lt-table[data-view] thead th {
-      background: var(--lit-solid-bg-raised);
+      background: var(--scan-light);
     }
   }
   @supports not (container-type: scroll-state) {
-    .pds-table .lt-table[data-view] thead th {
-      background: var(--lit-solid-bg-raised);
+    .pds-table .lt-table[data-view] tr > :first-child {
+      --scan-under: var(--scan-light);
     }
-    .pds-table .lt-table[data-view] tbody tr > :first-child {
-      background: var(--lit-solid-bg);
+    .pds-table .lt-table[data-view] thead th {
+      background: var(--scan-light);
+      box-shadow: inset 0 -1px var(--lit-line);
     }
   }
   .pds-table .lt-table[data-view] thead th:first-child {
     z-index: 3;
   }
-  .pds .pds-table .lt-table[data-view] tbody tr:is([data-selected], :hover) > :first-child {
-    background: var(--lit-solid-bg-raised);
+  /* A row answers as one: its tone is a layer over the light, drawn once behind its figures and the room past them, and
+     again over the light under its pinned name. The kit and the desk colour cell by cell, so theirs give way here. */
+  .pd .rd.pds .pds-table .lt-market-table .lt-table[data-view][role='grid'] {
+    --scan-chosen: linear-gradient(var(--ds-summit-field), var(--ds-summit-field));
+    & tbody tr {
+      --scan-tone: none;
+      background: var(--scan-tone);
+      &[data-selected] {
+        --scan-tone: var(--scan-chosen);
+      }
+      &[data-row]:hover {
+        --scan-tone: var(--pd-over);
+      }
+      &[data-selected]:hover {
+        --scan-tone: var(--pd-over), var(--scan-chosen);
+      }
+      &[data-row]:active {
+        --scan-tone: var(--pd-press);
+      }
+    }
+    & tbody tr > td {
+      background: none;
+    }
+    & tbody tr[data-row] > td:first-child {
+      background: var(--scan-tone), var(--scan-under, none);
+    }
   }
   .pds-table .lt-market-name > :not(.lt-market-text) {
     display: none;
@@ -312,6 +361,8 @@
   }
   .pds-table tr[data-left] td {
     color: var(--lit-text-3);
+  }
+  .pds-table tr[data-left] td > * {
     opacity: 0.6;
   }
   .pds-table .pds-charts {
