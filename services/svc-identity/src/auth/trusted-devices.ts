@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
+import type { Queryable } from '@intafaced/db';
 import type { TrustedDeviceState, TrustedDeviceTrustedBy } from '@intafaced/contracts';
 import type { PasswordResetMail } from './password-reset.js';
 import { recordFactorChange } from './factor-changed-notice.js';
@@ -116,6 +117,18 @@ async function liveDevice(sql: Sql, userId: string, key: string | null | undefin
     RETURNING id
   `;
   return rows[0]?.id ?? null;
+}
+
+export async function holdsDeviceKey(
+  q: Queryable,
+  input: { userId: string; deviceId: string | null; key: string | null | undefined },
+): Promise<boolean> {
+  if (!input.deviceId || !input.key) return false;
+  const rows = await q`
+    SELECT 1 FROM trusted_devices
+    WHERE id = ${input.deviceId} AND user_id = ${input.userId} AND device_key_hash = ${deviceKeyHash(input.key)} AND removed_at IS NULL
+  `;
+  return rows.length > 0;
 }
 
 const DEVICE_KEY = /^[A-Za-z0-9_-]{32,128}$/;

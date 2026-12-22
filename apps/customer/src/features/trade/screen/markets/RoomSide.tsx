@@ -376,9 +376,9 @@ function Ticket({ entry, account, fact, signIn }: { entry: Entry; account: Marke
           {
             work,
             remember,
-            net: fact?.net ?? (account.complete ? '0' : null),
+            net: fact ? fact.net : account.complete && account.positions !== null ? '0' : null,
             mark,
-            spot: fact?.spot ?? (account.complete ? '0' : null),
+            spot: fact ? fact.spot : account.complete ? '0' : null,
             total: account.complete ? account.totalUsd : null,
             cashMark: usdc,
           },

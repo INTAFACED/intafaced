@@ -6,7 +6,7 @@ import { WalletBar, type VenueUp } from '../../trade';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { moneyCopy, assetName } from './copy';
 import { VALUATION_REFRESH_MS, vaultsUnavailable, type PartnerRead, type VenueRead } from './standing-data';
-import type { Standing, ValuedPart } from './standing';
+import { wholeTotal, type PartId, type Standing, type ValuedPart } from './standing';
 import type { MoneyView } from './portfolio-source';
 import { StandingTotal } from './StandingTotal';
 import { Shown } from './money-parts';
@@ -138,7 +138,7 @@ export function MoneyDesk(props: DeskProps) {
             </PaneRow>
             <Pane
               title={t('Desk holdings title')}
-              count={standing.reading || hidden ? undefined : holdings.rows.length}
+              count={standing.reading || hidden || standing.unread.length > 0 ? undefined : holdings.rows.length}
               sub={t('Desk holdings foot')}
               flush
               testId="money-desk-holdings"
@@ -288,7 +288,8 @@ function Places({
   t: T;
   onReveal: (id: ValuedPart['id']) => void;
 }) {
-  const total = standing.totalUsd === null ? 0n : parseAmount(standing.totalUsd);
+  const whole = wholeTotal(standing);
+  const total = whole === null ? 0n : parseAmount(whole);
   const shareOf = (part: ValuedPart) =>
     !hidden && part.valueUsd !== null && total > 0n ? formatAmount(div(parseAmount(part.valueUsd), total, 'half-up')) : null;
   const parts = standing.parts;
@@ -356,9 +357,13 @@ function HoldingsTable({
         <Shown text={null} hidden />
       </p>
     );
+  const places = standing.parts.filter((p) => p.id !== 'moving');
+  const unreadIn = (asset: string) => new Set(places.filter((p) => p.state !== 'read' || p.missing.includes(asset)).map((p) => p.id));
   if (holdings.rows.length === 0)
     return standing.reading ? (
       <PaneEmpty>{t('Desk holdings reading')}</PaneEmpty>
+    ) : places.some((p) => p.state !== 'read' || p.missing.length > 0) ? (
+      <PaneEmpty>{t('Desk holdings unread')}</PaneEmpty>
     ) : (
       <PaneEmpty
         action={
@@ -395,7 +400,15 @@ function HoldingsTable({
         </thead>
         <tbody>
           {holdings.rows.map((row) => (
-            <HoldingRow key={row.key} row={row} hidden={hidden} hasPartner={hasPartner} t={t} name={assetName(row.shown, money)} />
+            <HoldingRow
+              key={row.key}
+              row={row}
+              hidden={hidden}
+              hasPartner={hasPartner}
+              unread={unreadIn(row.asset)}
+              t={t}
+              name={assetName(row.shown, money)}
+            />
           ))}
         </tbody>
         {!hidden && holdings.lockedUsd !== null && /[1-9]/.test(holdings.lockedUsd) ? (
@@ -422,15 +435,18 @@ function HoldingRow({
   row,
   hidden,
   hasPartner,
+  unread,
   t,
   name,
 }: {
   row: DeskHolding;
   hidden: boolean;
   hasPartner: boolean;
+  unread: ReadonlySet<PartId>;
   t: T;
   name: string | null;
 }) {
+  const none = (part: PartId) => t(unread.has(part) ? 'Desk ready unknown' : 'Desk none');
   const change = row.changeRatio;
   const trend = change === null ? undefined : num.trend(change) === 'gain' ? 'gain' : num.trend(change) === 'loss' ? 'loss' : undefined;
   const coin = row.perp || row.vault ? null : coinHref(row.shown);
@@ -480,12 +496,18 @@ function HoldingRow({
           num.move(change)
         )}
       </td>
-      {amountCell(row.wallet, hidden, 'wallet', t('Desk col wallet'), t('Desk none'))}
-      {amountCell(row.free, hidden, 'free', t('Desk col free'), t('Desk none'))}
-      {amountCell(row.locked, hidden, 'locked', t('Desk col locked'), t('Desk none'))}
-      {hasPartner ? amountCell(row.spending, hidden, 'spending', t('Desk col spending'), t('Desk none')) : null}
+      {amountCell(row.wallet, hidden, 'wallet', t('Desk col wallet'), none('wallet'))}
+      {amountCell(row.free, hidden, 'free', t('Desk col free'), none('venue'))}
+      {amountCell(row.locked, hidden, 'locked', t('Desk col locked'), none('venue'))}
+      {hasPartner ? amountCell(row.spending, hidden, 'spending', t('Desk col spending'), none('partner')) : null}
       <td className="app-num money-desk__value">
-        {row.valueUsd === null ? t('Not valued') : <Shown text={num.money(row.valueUsd)} hidden={hidden} />}
+        {unread.size > 0 ? (
+          t('Desk ready unknown')
+        ) : row.valueUsd === null ? (
+          t('Not valued')
+        ) : (
+          <Shown text={num.money(row.valueUsd)} hidden={hidden} />
+        )}
       </td>
       <td className="app-num money-desk__share">
         {share === null || hidden ? (

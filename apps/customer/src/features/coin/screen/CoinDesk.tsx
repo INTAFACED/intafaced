@@ -1,12 +1,12 @@
 import { Suspense, useMemo, useState, type ReactNode } from 'react';
-import type { VenueFill, VenueOrder } from '@intafaced/contracts/trade-venue-door';
+import type { VenueFill } from '@intafaced/contracts/trade-venue-door';
 import { Coin, Fail, Icon, Key, Pane, PaneEmpty, PaneRow, PaneTabs, Skel, Stats, Workspace, type Stat } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/coin.css';
 import { exposure, moveCase, moveWords, MOVES, tone, useWorkspace, type TicketView, type TradePreview } from '../../../shared/trace';
 import type { Resource } from '../../../shared/resource';
 import { aboutFor } from './about';
 import { MoverLine, SparkScope } from './AlsoMoving';
-import { SHOWN, useActivity } from './CoinActivity';
+import { SHOWN, useActivity, useCoinOrders, type OpenOrder } from './CoinActivity';
 import type { CoinAccount } from './coin-account';
 import {
   equityAtRisk,
@@ -965,15 +965,18 @@ function ActivityPane({
 function FillLine({ fill, asset }: { fill: VenueFill; asset: string }) {
   const { t } = coinCopy.useCopy();
   const { timeZone } = usePreferences();
-  const fee = add(dec(fill.venueFee) ?? 0n, dec(fill.builderFee) ?? 0n);
+  const charged = dec(fill.venueFee);
+  const fee = charged === null ? null : add(charged, dec(fill.builderFee) ?? 0n);
   const result = dec(fill.realisedPnl);
   const closed = isClosingPerpFill(fill) || (result !== null && result !== 0n);
-  const paid = PAR_ASSETS.has(fill.feeAsset) ? num.cents(str(-fee)) : num.coin(str(-fee));
+  const paid = fee === null ? null : PAR_ASSETS.has(fill.feeAsset) ? num.cents(str(-fee)) : num.coin(str(-fee));
   const value = closed
     ? result === null
       ? t('Not reported')
       : `${num.exactPrice(fill.realisedPnl)} ${fill.feeAsset}`
-    : `${paid} ${fill.feeAsset}`;
+    : paid === null
+      ? t('Not reported')
+      : `${paid} ${fill.feeAsset}`;
   const trend = result === null || result === 0n ? undefined : result > 0n ? 'gain' : 'loss';
   return (
     <tr data-row="fill" data-fill={fill.fillId}>
@@ -995,29 +998,40 @@ function FillLine({ fill, asset }: { fill: VenueFill; asset: string }) {
 
 function OrdersPane({ asset, account, hidden }: { asset: string; account: Resource<CoinAccount> | null; hidden: boolean }) {
   const { t } = coinCopy.useCopy();
-  const orders = account?.status === 'ready' ? account.data.orders : null;
-  return (
-    <Pane
-      flush
-      title={t('Open orders in {asset}', { asset })}
-      count={hidden || orders === null ? undefined : num.count(orders.length)}
-      testId="coin-orders"
-    >
+  return account === null || hidden ? (
+    <Pane flush title={t('Open orders in {asset}', { asset })} testId="coin-orders">
       {hidden ? (
         <div className="cn-pad">
           <Amount value="" hidden />
         </div>
-      ) : account === null ? (
+      ) : (
         <PaneEmpty>{t('Orders after sign-in')}</PaneEmpty>
-      ) : account.status === 'loading' ? (
+      )}
+    </Pane>
+  ) : (
+    <ReadOrders asset={asset} account={account} />
+  );
+}
+
+function ReadOrders({ asset, account }: { asset: string; account: Resource<CoinAccount> }) {
+  const { t } = coinCopy.useCopy();
+  const read = useCoinOrders(asset, account);
+  return (
+    <Pane
+      flush
+      title={t('Open orders in {asset}', { asset })}
+      count={read.status === 'ready' ? num.count(read.orders.length) : undefined}
+      testId="coin-orders"
+    >
+      {read.status === 'loading' ? (
         <div className="cn-pad">
           <Skel rows={2} label={t('Open orders')} />
         </div>
-      ) : account.status === 'failed' || orders === null ? (
+      ) : read.status === 'failed' ? (
         <div className="cn-pad" data-state="failed">
           <Fail name={t('Orders unread')} />
         </div>
-      ) : orders.length === 0 ? (
+      ) : read.orders.length === 0 ? (
         <PaneEmpty>{t('No open orders', { asset })}</PaneEmpty>
       ) : (
         <table className="cn-table" aria-label={t('Open orders in {asset}', { asset })}>
@@ -1030,8 +1044,8 @@ function OrdersPane({ asset, account, hidden }: { asset: string; account: Resour
             </tr>
           </thead>
           <tbody>
-            {orders.map((order) => (
-              <OrderLine key={order.venueOrderId ?? order.venueClientOrderId ?? `${order.symbol}:${order.price}`} order={order} />
+            {read.orders.map((order) => (
+              <OrderLine key={order.id} order={order} />
             ))}
           </tbody>
         </table>
@@ -1040,7 +1054,7 @@ function OrdersPane({ asset, account, hidden }: { asset: string; account: Resour
   );
 }
 
-function OrderLine({ order }: { order: VenueOrder }) {
+function OrderLine({ order }: { order: OpenOrder }) {
   const { t } = coinCopy.useCopy();
   return (
     <tr>
