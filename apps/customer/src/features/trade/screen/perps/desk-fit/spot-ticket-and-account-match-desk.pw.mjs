@@ -106,6 +106,8 @@ test('spot at 1440x900: every choice of the ticket and the order form on the cha
   await ownId.click();
   await ownId.fill('TEST-1');
   const own = ticket.getByTestId('venue-self-trade');
+  const ruleKey = await boxOf(own.getByRole('combobox'));
+  expect(ruleKey.width, 'a rule longer than a control has the whole row').toBeCloseTo((await boxOf(ownId)).width, 0);
   await own.getByRole('combobox').click();
   await expect(own.getByRole('option').first()).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('Escape');
@@ -130,6 +132,8 @@ test('spot at 1440x900: every choice of the ticket and the order form on the cha
   const place = onChart.getByRole('button', { name: 'Place', exact: true });
   await expect(place).toBeInViewport({ ratio: 1 });
   expect(across(await boxOf(place), await boxOf(chart)), 'Place is inside the chart').toBe(true);
+  const door = await boxOf(chart.getByRole('button', { name: 'Order on chart', exact: true }));
+  expect((await boxOf(onChart.getByLabel('Side'))).left, 'the order form starts where its door does').toBeGreaterThanOrEqual(door.left);
   await shot(chart, 'spot-order-on-chart-1440');
 });
 
