@@ -88,6 +88,10 @@
 .pdm-table .lt-table tbody tr[data-selected] {
   background: var(--lit-solid-bg-raised);
 }
+/* The chosen row alone is coloured: its last cell, pinned over the row's end for the keys, would cover half a figure. */
+.pdm-table .lt-table tbody tr[data-selected] td {
+  background: none;
+}
 /* The redesign's chosen market: its row tinted about 13% in the colour of the panel's link square. */
 [data-type='watchlist']:has(.color-chip[data-group='1']) {
   --pdm-pick: var(--lit-link-3);
@@ -101,12 +105,10 @@
 [data-type='watchlist']:has(.color-chip[data-group='4']) {
   --pdm-pick: var(--lit-link-4);
 }
-[data-type='watchlist'] .pdm-table .lt-table tbody tr[data-selected],
-[data-type='watchlist'] .pdm-table .lt-table tbody tr[data-selected] td {
+[data-type='watchlist'] .pdm-table .lt-table tbody tr[data-selected] {
   background: color-mix(in srgb, var(--pdm-pick) 13%, var(--lit-solid-bg));
 }
-[data-type='watchlist']:has(.color-chip[data-group='none']) .pdm-table .lt-table tbody tr[data-selected],
-[data-type='watchlist']:has(.color-chip[data-group='none']) .pdm-table .lt-table tbody tr[data-selected] td {
+[data-type='watchlist']:has(.color-chip[data-group='none']) .pdm-table .lt-table tbody tr[data-selected] {
   background: var(--lit-solid-bg-raised);
 }
 .pdm-table .lt-market-pick {

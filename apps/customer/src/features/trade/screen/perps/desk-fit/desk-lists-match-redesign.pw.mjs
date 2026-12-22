@@ -84,7 +84,10 @@ for (const [width, height] of COMPUTERS) {
     }, drawn.toString());
     expect(seen.inset, JSON.stringify(seen)).toBeCloseTo(16, 0);
     expect(seen.group, JSON.stringify(seen)).not.toBe('none');
-    expect(seen.fills, JSON.stringify(seen)).toEqual([seen.tint]);
+    expect(
+      seen.fills.filter((fill) => fill !== 'rgba(0, 0, 0, 0)'),
+      JSON.stringify(seen),
+    ).toEqual([seen.tint]);
     expect(seen.rankSize).toBeCloseTo(13, 1);
     expect(seen.rankColour).toBe(seen.quiet);
   });
