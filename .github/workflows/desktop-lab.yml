@@ -1,0 +1,252 @@
+{
+ "name": "Desktop lab",
+ "on": {
+  "push": {
+   "branches": [
+    "proto/trace-rest-a"
+   ]
+  }
+ },
+ "permissions": {
+  "contents": "read"
+ },
+ "concurrency": {
+  "group": "desktop-lab-rest-a",
+  "cancel-in-progress": true
+ },
+ "defaults": {
+  "run": {
+   "shell": "bash"
+  }
+ },
+ "jobs": {
+  "pictures-0-busy": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 25,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "uses": "./.github/actions/browser"
+    },
+    {
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\npnpm turbo run build --filter=@intafaced/customer^... --output-logs=errors-only"
+    },
+    {
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\ncd apps/customer && INTAFACED_BETA_VOLT_ONLY=1 pnpm exec vite build --outDir laneDist --minify false --sourcemap false | tail -1"
+    },
+    {
+     "name": "RESULT",
+     "run": "echo '<<<LAB'\ntrap \"echo 'LAB>>>'\" EXIT\ncd apps/customer && (pnpm exec vite preview --outDir laneDist --host 127.0.0.1 --port 47600 --strictPort > /dev/null 2>&1 &)\nfor i in $(seq 60); do curl -sf -o /dev/null http://127.0.0.1:47600/ && break; sleep .25; done\nFULL=0 LAB_WORLD='busy' LAB_WORKERS=4 node lab-shots.mjs 47600 lab-shots '1440' '/' '/@guest' '/account/investing' '/agents/connect' '/bank/cards' '/bank/ramps/new' '/charts/BTC-PERP' '/completePasswordReset@guest' '/confirm-email@guest' '/findPwd@guest' '/cannot-sign-in@guest' '/recover-account@guest' '/freeze/confirm@guest' '/appeal@guest' '/register@guest'"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "pictures-0-busy",
+      "path": "apps/customer/lab-shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "pictures-1-busy": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 25,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "uses": "./.github/actions/browser"
+    },
+    {
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\npnpm turbo run build --filter=@intafaced/customer^... --output-logs=errors-only"
+    },
+    {
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\ncd apps/customer && INTAFACED_BETA_VOLT_ONLY=1 pnpm exec vite build --outDir laneDist --minify false --sourcemap false | tail -1"
+    },
+    {
+     "name": "RESULT",
+     "run": "echo '<<<LAB'\ntrap \"echo 'LAB>>>'\" EXIT\ncd apps/customer && (pnpm exec vite preview --outDir laneDist --host 127.0.0.1 --port 47600 --strictPort > /dev/null 2>&1 &)\nfor i in $(seq 60); do curl -sf -o /dev/null http://127.0.0.1:47600/ && break; sleep .25; done\nFULL=0 LAB_WORLD='busy' LAB_WORKERS=4 node lab-shots.mjs 47600 lab-shots '1440' '/developers/hosts' '/developers/status' '/developers/changelog' '/developers/errors/auth' '/developers/permissions' '/developers/idempotency' '/fees/my-tier' '/help/mule-policy' '/help/official-channels' '/helpdetail?id=1' '/notice' '/support/guest/verify@guest' '/support/guest/request@guest' '/support/new' '/status/manage' '/status/confirm'"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "pictures-1-busy",
+      "path": "apps/customer/lab-shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "pictures-2-busy": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 25,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "uses": "./.github/actions/browser"
+    },
+    {
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\npnpm turbo run build --filter=@intafaced/customer^... --output-logs=errors-only"
+    },
+    {
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\ncd apps/customer && INTAFACED_BETA_VOLT_ONLY=1 pnpm exec vite build --outDir laneDist --minify false --sourcemap false | tail -1"
+    },
+    {
+     "name": "RESULT",
+     "run": "echo '<<<LAB'\ntrap \"echo 'LAB>>>'\" EXIT\ncd apps/customer && (pnpm exec vite preview --outDir laneDist --host 127.0.0.1 --port 47600 --strictPort > /dev/null 2>&1 &)\nfor i in $(seq 60); do curl -sf -o /dev/null http://127.0.0.1:47600/ && break; sleep .25; done\nFULL=0 LAB_WORLD='busy' LAB_WORKERS=4 node lab-shots.mjs 47600 lab-shots '1440' '/mining/rewards' '/mining/status' '/mining/workers' '/money/balance/BTC' '/money/balance/USDC' '/money/move' '/pay/developer' '/trade/analytics/BTC-PERP' '/trade/markets/downloads' '/uc/assets' '/uc/order' '/uc/safe/compromised' '/uc/safe/staff-access' '/wallet/embedded' '/wallet/venue' '/about-us' '/invite' '/partner' '/security' '/rulebook'"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "pictures-2-busy",
+      "path": "apps/customer/lab-shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "pictures-3-busy": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 25,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "uses": "./.github/actions/browser"
+    },
+    {
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\npnpm turbo run build --filter=@intafaced/customer^... --output-logs=errors-only"
+    },
+    {
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\ncd apps/customer && INTAFACED_BETA_VOLT_ONLY=1 pnpm exec vite build --outDir laneDist --minify false --sourcemap false | tail -1"
+    },
+    {
+     "name": "RESULT",
+     "run": "echo '<<<LAB'\ntrap \"echo 'LAB>>>'\" EXIT\ncd apps/customer && (pnpm exec vite preview --outDir laneDist --host 127.0.0.1 --port 47600 --strictPort > /dev/null 2>&1 &)\nfor i in $(seq 60); do curl -sf -o /dev/null http://127.0.0.1:47600/ && break; sleep .25; done\nFULL=0 LAB_WORLD='busy' LAB_WORKERS=4 node lab-shots.mjs 47600 lab-shots '1440' '/trade/orders#press=main tbody a' '/money/activity#press=main a[href^='\\''/money/activity/'\\'']' '/support/tickets#press=main a[href^='\\''/support/tickets/'\\'']' '/uc/safe/api-keys#press=main a[href^='\\''/uc/safe/api-keys/'\\'']:not([href$='\\''/new'\\''])' '/agents#press=main a[href^='\\''/agents/'\\'']:not([href$='\\''/new'\\'']):not([href$='\\''/connect'\\''])' '/notice#press=main a[href^='\\''/notice/'\\'']' '/login' '/nowhere'"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "pictures-3-busy",
+      "path": "apps/customer/lab-shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  }
+ }
+}
