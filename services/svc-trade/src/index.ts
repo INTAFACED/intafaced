@@ -1173,7 +1173,6 @@ export const appRouter = createTradeRouter(
   wireTradeOpsAdmin({
     sql,
     trade,
-    ledger,
     approvals: tradeOpsApprovals,
     feeSchedule,
     vipProofKey: parseVipProofKey(env.TRADE_VIP_PROOF_KEY),

@@ -460,7 +460,6 @@ export type TradeErrorCode =
   | 'trade.futures_settle_asset_mismatch'
   | 'trade.futures_settle_asset_unconfigured'
   | 'trade.futures_family_terms_incomplete'
-  | 'trade.premarket_params_unset'
   | 'trade.history_book_interval_unset'
   | 'trade.history_dataset_not_found'
   | 'trade.history_venue_file_not_corrected';

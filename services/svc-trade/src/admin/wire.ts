@@ -1,5 +1,4 @@
 import type { Sql } from 'postgres';
-import type { AccountRef } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
 import type { TradeService } from '../spot/trade-service.js';
 import type { OwnerFeeSchedule } from '../spot/fee-schedule.js';
@@ -21,8 +20,7 @@ function reader(): Principal {
 
 export function wireTradeOpsAdmin(deps: {
   sql: Sql;
-  trade: Pick<TradeService, 'cancelOrder' | 'reconcileOrder' | 'listMarket' | 'engineLiveOrderIds' | 'convertPairs'>;
-  ledger: { balance(ref: AccountRef): Promise<{ accountId: string; amount: bigint }> } | null;
+  trade: Pick<TradeService, 'cancelOrder' | 'reconcileOrder' | 'engineLiveOrderIds' | 'convertPairs'>;
   approvals: ApprovalBook;
   feeSchedule?: OwnerFeeSchedule;
   vipProofKey?: Buffer | null;
@@ -50,10 +48,8 @@ export function wireTradeOpsAdmin(deps: {
     ...(deps.venueOrders ? { venueOrders: deps.venueOrders } : {}),
     ...(deps.chartFeed ? { chartFeed: deps.chartFeed } : {}),
     vipProofKey: deps.vipProofKey ?? null,
-    ledger: deps.ledger,
     approvals: deps.approvals,
     reconcileOrder: (orderId, opts) => deps.trade.reconcileOrder(orderId, opts),
-    listMarket: (input) => deps.trade.listMarket(input),
     cancelOrder: async (orderId, userId) => {
       const owner: Principal = {
         sub: userId,

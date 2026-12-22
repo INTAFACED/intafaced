@@ -14,7 +14,7 @@ Amounts are decimal strings.
 
 - `trade:withdraw` is an `INTERACTIVE_ONLY_SCOPE` no API key may hold. Cancelling is never gated on market status or any kill-switch. `listMarket()`/`setMarketStatus()` have no user route.
 - Blank `TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC` refuses `trade.cancel_all_after_unset`. Batch cancel is per item, never atomic.
-- Futures: `linear` only; blank pre-market params refuse `trade.premarket_params_unset`; `admin.*` writes need `admin:write` and a second operator's `approvalId`.
+- Futures: `linear` only; `admin.*` writes need `admin:write` and a second operator's `approvalId`.
 - Derivatives access (D-account-07): no agreement, quiz or ADL gate an open or copy (owner decision 2026-10-27, until launch prep).
 - Charts owner values (C-ops-04, LD-14): blank is `null`; `staleAgeSeconds` is the owner's (row d115).
 - Fee versions (`admin.fees.set`, two-person): an order keeps the version in force when placed.
@@ -33,12 +33,12 @@ Publishes `intafaced.identity.xp.earned`. Consumes `intafaced.matching.order.fil
 
 ## Ledger
 
-Recipes `orderHold`, `tradeFill`, `orderHoldRelease`, keyed `order.hold:<orderId>`, `trade.fill:<fillId>`, `order.release:<orderId>:0`. Reuse one `clientOrderId` per intent on retries, or a retry can double-hold. Buy hold rounds up, fills and fee discounts round down. Market buy: blank cap refuses `trade.slippage_cap_unset`, never invent 200. Fee discount is snapshotted at placement and refused if the perk table is unreadable; the fill path never calls identity, so a fill settles while it is down; `tierProgram` is the owner's, and unappliable rules must be `null`. `TRADE_VIP_PROOF_KEY` blank refuses `vip.proof_key_unset`. Buying against the house maker refuses `trade.buyback_house_maker`. The buyback IOC buy is svc-token's only and runs on engine account `house:buyback`, distinct from `house:market-maker` so self-trade prevention does not pull the house maker's orders.
+Recipes `orderHold`, `tradeFill`, `orderHoldRelease`, keyed `order.hold:<orderId>`, `trade.fill:<fillId>`, `order.release:<orderId>:0`. Reuse one `clientOrderId` per intent on retries, or a retry can double-hold. Buy hold rounds up, fills and fee discounts round down. Market buy: blank cap refuses `trade.slippage_cap_unset`, never invent 200. Fee discount is snapshotted at placement and refused if the perk table is unreadable; the fill path never calls identity, so a fill settles while it is down; `tierProgram` is the owner's, and unappliable rules must be `null`. `TRADE_VIP_PROOF_KEY` blank refuses `vip.proof_key_unset`.
 
 ## Operations
 
 - Reconcile, candle, mark pump and futures jobs and `TRADE_OPERATOR_SWEEP_ENABLED` are OFF by default; enable on one process. `admin.orders.bust` spends its approval then refuses `trade_bust_recipe_missing`.
-- Blank `admin.fundingParams` refuses `trade.funding_rate_unset`.
+- A market without a row in `trade.funding_params` refuses `trade.funding_rate_unset`.
 - `TRADE_SPOT_ENABLED=false` refuses new orders only; unset is on only with `LEDGER_CUSTODY_LAYER=on` (OWNER 288). Futures (`TRADE_FUTURES_ENABLED`) is separate; leverage and margin defaults are owner-only; funding is the owner's (docs/adr/2026-08-05-futures-risk-and-mark-law.md); `TRADE_FUTURES_PROFIT_SOURCE` has no default (docs/adr/2026-10-20-futures-matched-traders.md).
 - `trade.markets` is the only authority on what we list, and which markets list or delist is the owner's decision. A delisting or halt stops new risk; it never confiscates a hold.
 - An algo parent is a schedule: it never holds a balance, hold or fill. Its children are ordinary orders. An algo fee or a default participation rate is the owner's.

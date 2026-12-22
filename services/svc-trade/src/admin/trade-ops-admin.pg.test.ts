@@ -124,7 +124,6 @@ describe('trade operator procedures', () => {
     admin = new TradeOpsAdmin({
       sql: db.sql,
       approvals: book,
-      ledger,
       reconcileOrder: (orderId) => trade.reconcileOrder(orderId),
       cancelOrder: async (orderId, userId) => {
         await trade.cancelOrder(principalFor(userId), orderId);
@@ -334,7 +333,6 @@ describe('trade operator procedures', () => {
     const local = new TradeOpsAdmin({
       sql: db.sql,
       approvals: book,
-      ledger,
       reconcileOrder: (orderId) => trade.reconcileOrder(orderId),
       cancelOrder: async (orderId, userId) => {
         if (orderId === bad.id) throw new TradeError('matching refused this one', 'trade.order_not_open');

@@ -8,15 +8,9 @@ import { FeedHealthDesk } from './feed-health.js';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { Principal } from '@intafaced/auth';
-import { formatAmount, parseAmount, type AccountRef, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import { holdAccountOf } from '../spot/hold-account.js';
-import type { ListMarketInput } from '../spot/trade-service.js';
-import type { Market, ReconcileResult } from '../spot/types.js';
-import { parseConfiguredMaxLeverage, LEVERAGE_CAP_UNSET } from '../futures/initial-margin.js';
-import { recipeInsuranceAccount } from '../futures/insurance-bound.js';
-import { recipeProfitFundingAccount } from '../futures/profit-source.js';
-import { pendingPayoutTotals } from '../futures/futures-payouts.js';
-import { readInsuranceHistory, readLiquidationDesk, type InsuranceHistory, type LiquidationDesk } from './futures-desk.js';
+import type { ReconcileResult } from '../spot/types.js';
 import {
   consumeApproval,
   csvLine,
@@ -57,7 +51,6 @@ import { NO_VENUE_DELISTING_NOTICES, type VenueDelistingNotices } from '../venue
 import type { UserVenue } from '@intafaced/venue-contracts';
 import type { PreparedActionStore } from '../venue/prepared-action-store.js';
 import { readVenueOrder, venueOrderReadWire } from './venue-order-read.js';
-import { FuturesContractsAdmin } from './futures-contracts.js';
 import {
   assertPriceRangeWhole,
   carriedLimits,
@@ -81,7 +74,6 @@ import { BuilderFeeVersionError, assertWithinVenueCaps, parseBuilderFees, sameBu
 import { VenueRefusalError, type UserVenueMarket } from '@intafaced/venue-contracts';
 import { VipReviewAdmin } from './vip-review.js';
 import { readMarketStatusHistory } from './status-history.js';
-import { FundingDesk } from './funding-desk.js';
 import { CustomerOrdersAdmin } from './customer-orders.js';
 import { FeesConvertDesk, type ConvertOwnerValues } from './fees-convert-desk.js';
 
@@ -97,8 +89,6 @@ export interface TradeOpsDeps {
   readonly sweepEnabled?: boolean;
   readonly sweepLimit?: number | null;
   readonly sweepMinAgeSeconds?: number | null;
-  readonly ledger: { balance(ref: AccountRef): Promise<{ accountId: string; amount: bigint }> } | null;
-  readonly listMarket?: (input: ListMarketInput) => Promise<Market>;
   readonly feeSchedule?: OwnerFeeSchedule;
   readonly vipProofKey?: Buffer | null;
   readonly convert?: ConvertOwnerValues;
@@ -153,7 +143,6 @@ function sumDecimals(values: readonly string[]): string {
 }
 
 export class TradeOpsAdmin {
-  readonly futuresContracts: FuturesContractsAdmin;
   readonly agreements: AgreementsAdmin;
   readonly chartOwnerValues: ChartOwnerValuesAdmin;
   readonly chartFeedControls: ChartFeedControlsAdmin;
@@ -193,17 +182,6 @@ export class TradeOpsAdmin {
           now: () => nowOf(deps),
         })
       : null;
-    this.futuresContracts = new FuturesContractsAdmin({
-      sql: deps.sql,
-      approvals: deps.approvals,
-      ledger: deps.ledger,
-      ...(deps.listMarket ? { listMarket: deps.listMarket } : {}),
-      now: () => nowOf(deps),
-    });
-  }
-
-  get funding(): FundingDesk {
-    return new FundingDesk({ sql: this.deps.sql, approvals: this.deps.approvals, ...(this.deps.now ? { now: this.deps.now } : {}) });
   }
 
   async massCancel(
@@ -628,203 +606,6 @@ export class TradeOpsAdmin {
     const written = (await feeScheduleHistory(this.deps.sql)).find((row) => row.version === next);
     if (!written) throw new TradeOpsError('fee_schedule_unreadable', 'fee schedule version was not readable after write');
     return written;
-  }
-
-  async listPositions(
-    principal: Principal,
-    input: { accountId?: string | null; market?: string | null; cursor?: string | null; limit: number },
-  ): Promise<{ rows: Array<Record<string, string | null>>; nextCursor: string | null }> {
-    requireOperator(principal);
-    if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 200) {
-      throw new TradeOpsError('positions_list_limit_unset', 'limit is required (1–200); this list does not invent a page size');
-    }
-    const page = decodeCursor(input.cursor);
-    const accountId = input.accountId?.trim() || null;
-    const market = input.market?.trim() || null;
-    const rows = await this.deps.sql<
-      Array<{
-        id: string;
-        user_id: string;
-        market_id: string;
-        side: string;
-        status: string;
-        size: string;
-        entry_price: string;
-        opened_at: Date;
-      }>
-    >`
-      SELECT id, user_id, market_id, side::text, status::text, size::text, entry_price::text, opened_at
-        FROM trade.positions
-       WHERE true
-         ${accountId ? this.deps.sql`AND user_id = ${accountId}` : this.deps.sql``}
-         ${market ? this.deps.sql`AND market_id = ${market}` : this.deps.sql``}
-         ${page ? this.deps.sql`AND (opened_at, id) > (${page.at}::timestamptz, ${page.id}::uuid)` : this.deps.sql``}
-       ORDER BY opened_at ASC, id ASC
-       LIMIT ${input.limit + 1}`;
-    const more = rows.length > input.limit;
-    const slice = more ? rows.slice(0, input.limit) : rows;
-    const accounts = [...new Set(slice.map((row) => row.user_id))];
-    await writeOperatorAudit(this.deps.sql, {
-      kind: 'positions.list',
-      operatorId: principal.userId,
-      accountId: accounts.length === 1 ? accounts[0]! : null,
-      objectId: 'positions',
-      approverId: null,
-      reason: null,
-      detail: { accounts, count: slice.length },
-    });
-    const last = slice[slice.length - 1];
-    return {
-      rows: slice.map((row) => ({
-        id: row.id,
-        userId: row.user_id,
-        marketId: row.market_id,
-        side: row.side,
-        status: row.status,
-        size: row.size,
-        entryPrice: row.entry_price,
-        openedAt: row.opened_at.toISOString(),
-      })),
-      nextCursor: more && last ? encodeCursor(last.opened_at.toISOString(), last.id) : null,
-    };
-  }
-
-  async getPosition(principal: Principal, positionId: string): Promise<Record<string, string | null>> {
-    requireOperator(principal);
-    const [row] = await this.deps.sql<
-      Array<{
-        id: string;
-        user_id: string;
-        market_id: string;
-        side: string;
-        status: string;
-        size: string;
-        entry_price: string;
-        opened_at: Date;
-      }>
-    >`
-      SELECT id, user_id, market_id, side::text, status::text, size::text, entry_price::text, opened_at
-        FROM trade.positions WHERE id = ${positionId}`;
-    if (!row) throw new TradeOpsError('position_not_found', `position ${positionId} not found`);
-    await writeOperatorAudit(this.deps.sql, {
-      kind: 'positions.get',
-      operatorId: principal.userId,
-      accountId: row.user_id,
-      objectId: row.id,
-      approverId: null,
-      reason: null,
-    });
-    return {
-      id: row.id,
-      userId: row.user_id,
-      marketId: row.market_id,
-      side: row.side,
-      status: row.status,
-      size: row.size,
-      entryPrice: row.entry_price,
-      openedAt: row.opened_at.toISOString(),
-    };
-  }
-
-  async futuresSnapshot(
-    principal: Principal,
-    market: string,
-  ): Promise<{
-    marketId: string;
-    status: string | null;
-    leverageCap: { value: string | null; reason: string | null };
-    adlEvents: { value: Array<{ eventId: string; at: string; sizeToReduce: string }> | null; reason: string | null };
-    insuranceFund: { value: string | null; reason: string | null; asset: string };
-    clearingPot: { value: string | null; reason: string | null; asset: string; owed: string; owedCount: number };
-  }> {
-    requireOperator(principal);
-    const [row] = await this.deps.sql<Array<{ status: string; quote_asset: string }>>`
-      SELECT status::text, quote_asset FROM trade.markets WHERE id = ${market}`;
-    if (!row) throw new TradeOpsError('market_not_found', `market ${market} not found`);
-    const cap = parseConfiguredMaxLeverage(process.env.TRADE_FUTURES_MAX_LEVERAGE ?? '');
-    let adl: { value: Array<{ eventId: string; at: string; sizeToReduce: string }> | null; reason: string | null };
-    try {
-      const events = await this.deps.sql<Array<{ event_id: string; at: Date; size_to_reduce: string }>>`
-        SELECT event_id, at, size_to_reduce::text FROM trade.adl_action_disclosures ORDER BY at ASC, event_id ASC LIMIT 200`;
-      adl = {
-        value: events.map((event) => ({
-          eventId: event.event_id,
-          at: event.at.toISOString(),
-          sizeToReduce: event.size_to_reduce,
-        })),
-        reason: null,
-      };
-    } catch {
-      adl = { value: null, reason: 'adl_events_unconfigured' };
-    }
-    let insurance: { value: string | null; reason: string | null };
-    if (!this.deps.ledger) {
-      insurance = { value: null, reason: 'insurance_fund_unconfigured' };
-    } else {
-      const ref = recipeInsuranceAccount(row.quote_asset);
-      const balance = await this.deps.ledger.balance(ref);
-      if (!balance.accountId) insurance = { value: null, reason: 'insurance_fund_unconfigured' };
-      else insurance = { value: formatAmount(balance.amount), reason: null };
-    }
-    let pot: { value: string | null; reason: string | null };
-    if (!this.deps.ledger) {
-      pot = { value: null, reason: 'clearing_pot_unconfigured' };
-    } else {
-      const balance = await this.deps.ledger.balance(recipeProfitFundingAccount(row.quote_asset));
-      pot = { value: formatAmount(balance.amount), reason: null };
-    }
-    const owed = (await pendingPayoutTotals(this.deps.sql)).find((t) => t.assetId === row.quote_asset);
-    await writeOperatorAudit(this.deps.sql, {
-      kind: 'futures.snapshot',
-      operatorId: principal.userId,
-      accountId: null,
-      objectId: market,
-      approverId: null,
-      reason: null,
-    });
-    return {
-      marketId: market,
-      status: row.status,
-      leverageCap: cap == null ? { value: null, reason: LEVERAGE_CAP_UNSET } : { value: formatAmount(cap), reason: null },
-      adlEvents: adl,
-      insuranceFund: { ...insurance, asset: row.quote_asset },
-      clearingPot: { ...pot, asset: row.quote_asset, owed: owed?.owed ?? '0', owedCount: owed?.count ?? 0 },
-    };
-  }
-
-  async futuresLiquidations(principal: Principal, input: { market?: string | null; limit: number }): Promise<LiquidationDesk> {
-    requireOperator(principal);
-    if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 200) {
-      throw new TradeOpsError('liquidations_limit_unset', 'limit is required (1–200); this desk does not invent a page size');
-    }
-    const market = input.market?.trim() || null;
-    const desk = await readLiquidationDesk(this.deps.sql, { market, limit: input.limit });
-    await writeOperatorAudit(this.deps.sql, {
-      kind: 'futures.liquidations',
-      operatorId: principal.userId,
-      accountId: null,
-      objectId: market ?? 'futures',
-      approverId: null,
-      reason: null,
-    });
-    return desk;
-  }
-
-  async futuresInsuranceHistory(principal: Principal, input: { asset: string; limit: number }): Promise<InsuranceHistory> {
-    requireOperator(principal);
-    if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 200) {
-      throw new TradeOpsError('insurance_history_limit_unset', 'limit is required (1–200); this history does not invent a page size');
-    }
-    const history = await readInsuranceHistory(this.deps.sql, this.deps.ledger, { asset: input.asset, limit: input.limit });
-    await writeOperatorAudit(this.deps.sql, {
-      kind: 'futures.insurance_history',
-      operatorId: principal.userId,
-      accountId: null,
-      objectId: input.asset,
-      approverId: null,
-      reason: null,
-    });
-    return history;
   }
 
   async createExport(

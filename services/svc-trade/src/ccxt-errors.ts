@@ -86,7 +86,6 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   'trade.futures_settle_asset_mismatch': { ccxt: 'BadRequest', status: 400 },
   'trade.futures_settle_asset_unconfigured': { ccxt: 'BadRequest', status: 400 },
   'trade.futures_family_terms_incomplete': { ccxt: 'BadRequest', status: 400 },
-  'trade.premarket_params_unset': { ccxt: 'BadRequest', status: 400 },
   'trade.dated_futures_settlement_price_unset': { ccxt: 'BadRequest', status: 400 },
   'trade.dated_futures_expired': { ccxt: 'InvalidOrder', status: 403 },
   'trade.spot_disabled': { ccxt: 'OnMaintenance', status: 503 },
