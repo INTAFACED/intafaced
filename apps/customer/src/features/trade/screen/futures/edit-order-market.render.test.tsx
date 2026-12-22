@@ -72,7 +72,9 @@ describe("an order is edited on its own contract's tick and lot while the desk s
     };
     await act(async () =>
       root.render(
-        <TestVenueProvider api={{ preview }}>
+        <TestVenueProvider
+          api={{ preview, openOrders: () => Promise.resolve({ ok: true, data: { asOf: '2026-12-01T00:00:00.000Z', value: [ORDER] } }) }}
+        >
           <Blotter
             status={status}
             market={BTC}
