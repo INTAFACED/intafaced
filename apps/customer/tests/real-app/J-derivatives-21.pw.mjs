@@ -352,13 +352,12 @@ test(`${J} #5 closes the position: the venue's realised result; the ledger posts
   await close.getByRole('textbox').fill('100');
   await close.getByRole('button', { name: 'Close 100%' }).click();
   // Two presses of the review's Confirm in the same moment: one close id, one signature, one order.
-  await page
-    .getByTestId('venue-close-review')
-    .getByRole('button', { name: 'Confirm close', exact: true })
-    .evaluate((b) => {
-      b.click();
-      b.click();
-    });
+  const confirmClose = page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true });
+  await expect(confirmClose).toBeEnabled();
+  await confirmClose.evaluate((b) => {
+    b.click();
+    b.click();
+  });
   await continueInWallet(page);
   await expect(close).toHaveCount(0, { timeout: 15_000 });
   await page.waitForTimeout(1_500);

@@ -105,8 +105,8 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  /* The fields scroll, they never squeeze: a note squeezed to one line lay over the name of the field under it. */
-  .pd [data-testid='venue-ticket'] > .pdt-fields > * {
+  /* A note under a field is never squeezed: squeezed to one line, its second lay over the name of the field under it. */
+  .pd [data-testid='venue-ticket'] > .pdt-fields > :is(.lt-note, .pdt-size-says, .pdt-exit-says) {
     flex: none;
   }
 }
