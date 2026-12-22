@@ -8,7 +8,7 @@ export const scannerCopy = defineCopy('trade.perps.scanner', {
   'Top funding': 'Top funding',
   'None gainers': 'No market is up over {span}.',
   'None losers': 'No market is down over {span}.',
-  'None known': 'No market here has a change over {span} yet.',
+  'None known': 'No market here has a known change over {span}.',
   'Every market': 'Every market',
   'Untitled scan': 'Untitled scan',
   'No scan': 'Start a scan from the filter menu, or pick a ready-made one below.',

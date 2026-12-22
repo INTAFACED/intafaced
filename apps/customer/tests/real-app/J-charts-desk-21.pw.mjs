@@ -9,7 +9,17 @@ import { personDoor } from './person-door.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { ageRecord } from './test-age.mjs';
 import { clearOfDayTurn, dayStart, dayTurnWait, MINUTE, utcDay } from './clock.mjs';
-import { doorOk, otherTraderKey, plainOf, sameDecimal, testDeposit, testVenue, venueForThisFile, venueRecord, walletDoorAct } from './venue.mjs';
+import {
+  doorOk,
+  otherTraderKey,
+  plainOf,
+  sameDecimal,
+  testDeposit,
+  testVenue,
+  venueForThisFile,
+  venueRecord,
+  walletDoorAct,
+} from './venue.mjs';
 import { openVenueRoom, signedOnVenue, venueAt, venueNow } from './venue-door.mjs';
 
 // J-charts-desk-21, in the running app (docs/roadmap/journeys.json): my fills and margin warnings reach me on Telegram, and

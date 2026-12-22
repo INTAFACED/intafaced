@@ -11,7 +11,7 @@ import { Explained } from './explained';
 import { signOf } from './history-tables';
 import { positionCopy } from './position-copy';
 import { positionValue } from './position-figures';
-import { signedMoney } from './signed';
+import { signedMoney } from './signed-money';
 import { inHeldOrder, liquidationDistance, nearLiquidation, type StopState } from './position-urgency';
 import { moneyUnit } from './venue-history-logic';
 

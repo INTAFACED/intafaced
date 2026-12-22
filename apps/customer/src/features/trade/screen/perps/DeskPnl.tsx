@@ -22,6 +22,7 @@ import { ReadProblem, useVenueAccount } from '../../venue/VenueKit';
 import { JOURNAL_POLL_MS } from '../../venue/poll';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
 import { displayAmount, displayCents } from '../../../../shared/money';
+import { UNKNOWN } from '../../../../data';
 import { clockTime, stamp } from '../../../../shared/time';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import { useBalance, useDeskView } from '../futures/desk-view';
@@ -301,7 +302,7 @@ function VenueTrades({ status, owner, masked, perps }: TradesProps & { perps: re
   const reading = failed.failure === null && (trades === null || older.data === null);
   const net = (trade: HistoryTrade) => {
     const value = fundingFailed ? trade.afterFees : trade.net;
-    if (value === null) return payments === null && !fundingFailed ? '—' : t('Not reported');
+    if (value === null) return payments === null && !fundingFailed ? UNKNOWN : t('Not reported');
     const cents = displayCents(value);
     return (
       <span

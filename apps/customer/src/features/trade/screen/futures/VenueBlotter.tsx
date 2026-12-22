@@ -51,7 +51,6 @@ import {
   useEventTime,
   ReadProblem,
   orderTypeWords,
-  shortTriggerWords,
 } from '../../venue/VenueKit';
 import { groupVenueFillsByOrder, type VenueFillGroup, type VenueOrderHistoryEntry } from '../../venue/venue-fill-groups';
 import { closedPositionsOf, moneyUnit, type ClosedPosition } from './venue-history-logic';
@@ -70,7 +69,8 @@ import { useCrossAvailable } from './use-cross-available';
 import { BreakevenAnswer } from './BreakevenAnswer';
 import type { BreakevenNote } from './use-breakeven';
 import { ReadingRows } from './OwnWait';
-import { onDesk, signedMoney, signedText } from './signed';
+import { onDesk, signedText } from './signed';
+import { signedMoney } from './signed-money';
 import { exitLinesCopy } from './exit-lines-copy';
 import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
@@ -1067,15 +1067,20 @@ function placeAgainFill(order: VenueOrder): TicketFill | null {
   return price === null ? { size: order.amount } : { size: order.amount, price };
 }
 
+const shortTriggerWords = (t: ReturnType<typeof exitLinesCopy.useCopy>['t'], { trigger }: VenueOrder, price: (value: string) => string) =>
+  trigger
+    ? t(trigger.role === 'stop_loss' ? 'Stop line brief' : 'Target line brief', { price: price(displayAmount(trigger.price)) })
+    : null;
+
 const MOST_NEEDED_FIRST = [
   'market',
   'status',
   'side',
   'type',
   'amount',
+  'filled',
   'limit',
   'time',
-  'filled',
   'avg-fill-price',
   'total',
   'realised',
@@ -1106,6 +1111,7 @@ export function RecentOrders({
   const time = useEventTime();
   const { timeZone } = usePreferences();
   const h = historyCopy.useCopy().t;
+  const lines = exitLinesCopy.useCopy().t;
   const venue = useVenueApi();
   const summit = useSummit();
   const docked = useAppProduct() === 'desktop';
@@ -1174,7 +1180,7 @@ export function RecentOrders({
       label: v('Type'),
       cell: (r) => {
         const words = orderTypeWords(v, r.order, hideBalances);
-        const short = docked ? shortTriggerWords(v, r.order, hideBalances) : null;
+        const short = docked ? shortTriggerWords(lines, r.order, shown) : null;
         if (short === null) return words;
         return (
           <span className="pd-type" data-short={short} title={words}>

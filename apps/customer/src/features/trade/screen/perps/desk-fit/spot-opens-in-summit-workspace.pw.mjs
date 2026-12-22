@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { connectDeskWallet, openDesk, routeChartMarkets, routeDeskSettings, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import {
+  connectDeskWallet,
+  openDesk,
+  publishSpotMarkets,
+  routeChartMarkets,
+  routeDeskSettings,
+  useDemoNode,
+} from '../testing/desk-fit.test-util.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
@@ -18,7 +25,16 @@ for (const [width, height] of [
     page,
   }) => {
     test.setTimeout(180_000);
-    await openDesk(page, width, height, () => routeChartMarkets(page), `/trade/spot/${SYMBOL}`);
+    await openDesk(
+      page,
+      width,
+      height,
+      async () => {
+        await routeChartMarkets(page);
+        if (width >= 3000) await publishSpotMarkets(page);
+      },
+      `/trade/spot/${SYMBOL}`,
+    );
     await expect(page).toHaveURL((url) => url.pathname === `/trade/spot/${SYMBOL}`);
     const room = page.locator(`.pd[data-screen="spot"][data-summit-surface] .pd-room.summit-room[data-desk="spot"]`);
     await expect(room).toHaveCount(1, { timeout: 60_000 });
