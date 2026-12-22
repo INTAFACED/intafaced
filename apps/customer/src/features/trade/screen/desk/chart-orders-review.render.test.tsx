@@ -49,7 +49,7 @@ const rests = (...orders: VenueOrder[]) => openOrders.mockResolvedValue({ ok: tr
 beforeEach(async () => {
   vi.useFakeTimers({ now: new Date('2026-12-22T10:00:00.000Z') });
   const recorded = await recordedVenueAccount('J-cex-spot-01-hl-venue');
-  market = { ...recorded.markets.find((m) => m.kind === 'spot')!, tickSize: '0.1', lotSize: '0.1', status: 'open' };
+  market = { ...recorded.markets.find((m) => m.kind === 'spot')!, tickSize: '0.1', lotSize: '0.1', status: 'trading' };
   resting = {
     symbol: market.symbol,
     side: 'buy',
@@ -185,7 +185,7 @@ it('a dragged order that partly filled since the review is shown again at what i
   expect(run.mock.calls[0]![0]).toMatchObject({
     kind: 'replace_order',
     venueClientOrderId: CLIENT_ID,
-    order: { amount: '0.5', price: '2920' },
+    order: { amount: '0.5', price: '2920.0' },
   });
 });
 
