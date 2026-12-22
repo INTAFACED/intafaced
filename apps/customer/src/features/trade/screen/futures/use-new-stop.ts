@@ -23,7 +23,7 @@ export function useNewStop(owner: string) {
       if (created.data.restsOn !== 'venue') return { ok: false, by: 'door', message: t('Stop not on venue'), code: null };
       const answer = await sign(created.data, exitSignatures).catch(() => null);
       if (answer === null || answer.kind === 'unknown') {
-        exitUnanswered(input, created.data.prepared.venueClientOrderId);
+        exitUnanswered(input, created.data.prepared);
         return { ok: false, by: 'unknown', at: input.triggerPrice ?? '' };
       }
       if (answer.kind === 'outcome') exitAnswered(input);

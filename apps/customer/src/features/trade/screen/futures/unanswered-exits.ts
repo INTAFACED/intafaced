@@ -1,10 +1,13 @@
-import type { KeptSignature, ProtectionRequest, VenueApi } from '../../venue-api';
+import type { KeptSignature, PreparedAnswer, ProtectionRequest, VenueApi } from '../../venue-api';
 import { exitStands } from './exit-read-back';
 
 const NEVER_ARRIVED_AFTER_MS = 60_000;
+const EXPIRED_FOR_SURE_MS = 10 * 60_000;
 const TERMS = ['kind', 'side', 'quantity', 'triggerSource', 'triggerPrice', 'limitPrice', 'trailingDistance', 'replaces'] as const;
 
-type Sent = { readonly input: ProtectionRequest; readonly venueClientOrderId: string | null; readonly sentAt: number };
+type Signed = Pick<PreparedAnswer['prepared'], 'venueClientOrderId' | 'expiresAtMs'>;
+type Sent = { readonly input: ProtectionRequest; readonly signed: Signed | null; readonly sentAt: number };
+type Found = 'rests' | 'ended' | 'never-arrived' | 'waiting';
 export type EarlierExit = { readonly state: 'rests' | 'waiting'; readonly input: ProtectionRequest };
 type ExitPlace = Pick<ProtectionRequest, 'owner' | 'symbol' | 'kind'>;
 
@@ -16,30 +19,31 @@ const placeOf = ({ owner, symbol, kind }: ExitPlace) => `${owner}:${symbol}:${is
 
 export const sameExitTerms = (a: ProtectionRequest, b: ProtectionRequest) => TERMS.every((term) => (a[term] ?? null) === (b[term] ?? null));
 
-export function exitUnanswered(input: ProtectionRequest, venueClientOrderId: string | null): void {
-  unanswered.set(placeOf(input), { input, venueClientOrderId, sentAt: Date.now() });
+export function exitUnanswered(input: ProtectionRequest, signed: Signed | null): void {
+  unanswered.set(placeOf(input), { input, signed, sentAt: Date.now() });
 }
 
 export const exitAnswered = (input: ExitPlace): void => void unanswered.delete(placeOf(input));
 
-async function readBack(venue: VenueApi, { input, venueClientOrderId }: Sent): Promise<'rests' | 'ended' | 'absent' | 'unread'> {
-  if (venueClientOrderId !== null) {
-    const back = await venue.orderByClientId(input.owner, venueClientOrderId).catch(() => null);
-    if (!back?.ok) return 'unread';
-    return back.data.value === null ? 'absent' : exitStands(back.data.value) ? 'rests' : 'ended';
+async function readBack(venue: VenueApi, { input, signed, sentAt }: Sent): Promise<Found> {
+  if (signed !== null && signed.venueClientOrderId !== null) {
+    const back = await venue.orderByClientId(input.owner, signed.venueClientOrderId).catch(() => null);
+    if (!back?.ok) return 'waiting';
+    if (back.data.value !== null) return exitStands(back.data.value) ? 'rests' : 'ended';
+    const ends = signed.expiresAtMs === undefined ? Number.POSITIVE_INFINITY : signed.expiresAtMs + EXPIRED_FOR_SURE_MS;
+    return Date.parse(back.data.asOf) > ends ? 'never-arrived' : 'waiting';
   }
   const list = await venue.protections(input.owner).catch(() => null);
-  if (!list?.ok) return 'unread';
+  if (!list?.ok) return 'waiting';
   const found = list.data.protections.find((p) => p.clientOrderId === input.clientOrderId);
-  return !found ? 'absent' : found.status === 'cancelled' || found.status === 'failed' ? 'ended' : 'rests';
+  if (found) return found.status === 'cancelled' || found.status === 'failed' ? 'ended' : 'rests';
+  return signed === null && Date.now() - sentAt > NEVER_ARRIVED_AFTER_MS ? 'never-arrived' : 'waiting';
 }
 
 export async function earlierExit(venue: VenueApi, place: ExitPlace): Promise<EarlierExit | null> {
   const sent = unanswered.get(placeOf(place));
   if (!sent) return null;
   const found = await readBack(venue, sent);
-  const neverArrived = found === 'absent' && Date.now() - sent.sentAt > NEVER_ARRIVED_AFTER_MS;
-  if (found === 'rests' || found === 'ended' || neverArrived) exitAnswered(place);
-  if (found === 'ended' || neverArrived) return null;
-  return { state: found === 'rests' ? 'rests' : 'waiting', input: sent.input };
+  if (found !== 'waiting') exitAnswered(place);
+  return found === 'rests' || found === 'waiting' ? { state: found, input: sent.input } : null;
 }
