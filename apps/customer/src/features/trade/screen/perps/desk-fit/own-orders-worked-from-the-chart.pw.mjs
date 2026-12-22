@@ -162,6 +162,7 @@ for (const [width, height] of [
   test(`desk at ${width}x${height}: orders are moved, cancelled and started from the chart`, async ({ page }) => {
     test.setTimeout(180_000);
     let door;
+    await readChartLibrary(page);
     await openLinkedDesk(page, width, height, async () => {
       door = await openDoor(page);
     });
@@ -230,7 +231,11 @@ for (const [width, height] of [
     await expect(menu).toHaveCount(0);
     await expect(two).toBeFocused();
 
-    const [, lineY] = await middle(two);
+    const lineY = await chart.getByTestId('pc-host').evaluate((host) => {
+      const made = window.__charts.findLast((one) => host.contains(one.element));
+      const candles = made.series.findLast((one) => one.seriesType() !== 'Histogram');
+      return host.getBoundingClientRect().top + candles.priceToCoordinate(58050);
+    });
     await page.mouse.click(plot.x + plot.width * 0.3, lineY, { button: 'right' });
     await expect(menu.getByTestId('chart-order-cancel')).toHaveCount(2);
     await shot(page, `chart-orders-${width}-two-at-one-price`);
