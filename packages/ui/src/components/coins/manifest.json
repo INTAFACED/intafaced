@@ -71,20 +71,6 @@
       "licence": "MIT",
       "kind": "crypto"
     },
-    "ANT": {
-      "file": "share-ant.svg",
-      "source": "simple-icons/simple-icons:icons/anthropic.svg",
-      "commit": "8bfa5320cbdd23ae5160ec5bb74e8464d1f48480",
-      "licence": "CC0-1.0",
-      "kind": "equity"
-    },
-    "ANTH": {
-      "file": "share-ant.svg",
-      "source": "simple-icons/simple-icons:icons/anthropic.svg",
-      "commit": "8bfa5320cbdd23ae5160ec5bb74e8464d1f48480",
-      "licence": "CC0-1.0",
-      "kind": "equity"
-    },
     "APE": {
       "file": "ape.svg",
       "source": "spothq/cryptocurrency-icons:svg/color/ape.svg",
@@ -981,13 +967,6 @@
       "file": "share-nvda.svg",
       "source": "simple-icons/simple-icons:icons/nvidia.svg",
       "commit": "8bfa5320cbdd23ae5160ec5bb74e8464d1f48480",
-      "licence": "CC0-1.0",
-      "kind": "equity"
-    },
-    "OAI": {
-      "file": "share-oai.svg",
-      "source": "gilbarbara/logos:logos/openai-icon.svg",
-      "commit": "875d71c5a8e4aa90a33f8b3ea15b8945de9cc183",
       "licence": "CC0-1.0",
       "kind": "equity"
     },

@@ -6,8 +6,8 @@ Every static asset served from `/coins/` (`packages/ui/assets/coins/`) is listed
 | ----------------------------------------------------------------------------- | ------------------ | ----: | ---------------------------------------------------------------------------- |
 | [0xa3k5/web3icons](https://github.com/0xa3k5/web3icons)                       | MIT                |   138 | Crypto marks, network marks and Coinbase                                     |
 | [trustwallet/assets](https://github.com/trustwallet/assets)                   | MIT                |    56 | Crypto marks, looked up by contract address (converted to 96×96 WebP)        |
-| [simple-icons/simple-icons](https://github.com/simple-icons/simple-icons)     | CC0-1.0            |    29 | Company marks, set on a disc                                                 |
-| [gilbarbara/logos](https://github.com/gilbarbara/logos)                       | CC0-1.0            |    14 | Company marks, set on a disc                                                 |
+| [simple-icons/simple-icons](https://github.com/simple-icons/simple-icons)     | CC0-1.0            |    27 | Company marks, set on a disc                                                 |
+| [gilbarbara/logos](https://github.com/gilbarbara/logos)                       | CC0-1.0            |    13 | Company marks, set on a disc                                                 |
 | [lobehub/lobe-icons](https://github.com/lobehub/lobe-icons)                   | MIT                |     7 | Company marks, set on a disc                                                 |
 | [pheralb/svgl](https://github.com/pheralb/svgl)                               | MIT                |     1 | Mercado Libre                                                                |
 | [spothq/cryptocurrency-icons](https://github.com/spothq/cryptocurrency-icons) | CC0-1.0            |    10 | Additional crypto SVGs                                                       |
