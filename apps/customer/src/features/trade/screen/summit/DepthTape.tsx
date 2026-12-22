@@ -16,7 +16,7 @@ import { stepFocus, usePaced, usePointed, usePricePicks, type PricePick } from '
 import { DIRECTION_GLYPH, displayAmount, fractionDigits, parseAmount, useBookState } from './depth-reads';
 import { placesFor, sizeWords, turnOf } from './depth-rows';
 import { largeFrom, takenBy, tradeOf, tradesFrom, type TapeTrade } from './depth-tape-rows';
-import './depth.css';
+import '../perps/depth.css';
 
 const TRADES = 200;
 const PACE_MS = 150;
@@ -37,7 +37,15 @@ const TapeRow = memo(function TapeRow(row: TapeRowProps) {
   return (
     <tr data-testid="perps-tape-row" data-side={row.side ?? 'unknown'} data-large={row.large || undefined}>
       <td>
-        <Button tone="bare" type="button" tabIndex={row.first ? 0 : -1} aria-label={row.label} data-pick={row.pick} data-at={row.price}>
+        <Button
+          tone="bare"
+          className="dp-pick"
+          type="button"
+          tabIndex={row.first ? 0 : -1}
+          aria-label={row.label}
+          data-pick={row.pick}
+          data-at={row.price}
+        >
           <span className="dp-turn" aria-hidden="true">
             {row.side === null ? '·' : DIRECTION_GLYPH[row.side === 'buy' ? 'up' : 'down']}
           </span>
@@ -212,7 +220,7 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
         {listed.length > 0 ? (
           <span
             className="dp-taken"
-            aria-label={t('Bought and sold name', { bought: words(bought), sold: words(sold), unit, count: String(listed.length) })}
+            aria-label={t('Bought and sold name', { bought: words(bought), sold: words(sold), unit, count: listed.length })}
             role="img"
           >
             <span data-side="buy">

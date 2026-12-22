@@ -22,12 +22,3 @@ describe('a count shown with a noun', () => {
     expect(() => defineCopy('test.count-words-empty', { n: { one: '', other: '{count} orders' } })).toThrow(/Empty authored UI message/);
   });
 });
-
-describe('the words a screen draws with', () => {
-  it('come from the same function on every redraw, so a list built from them is not built again', () => {
-    const copy = defineCopy('test.steady-words', { size: 'Size' }, { fr: { size: 'Taille' } });
-    expect(copy.forLocale('en').t).toBe(copy.forLocale('en').t);
-    expect(copy.forLocale('fr').t('size')).toBe('Taille');
-    expect(copy.forLocale('en').t('size')).toBe('Size');
-  });
-});

@@ -64,7 +64,6 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  sessionStorage.clear();
   host = document.createElement('div');
   document.body.append(host);
   preview.mockReset();

@@ -76,11 +76,6 @@ describe("/trade/perps's layouts", () => {
     expect(popover.closest('[data-palette="lime-a"]')).not.toBeNull();
     expect([...popover.querySelectorAll('.lo-preset-title')].map((el) => el.textContent)).toEqual([
       'Start from scratch',
-      'Summit',
-      'Scalping',
-      'Two linked charts',
-      'Four timeframes',
-      'Swing trading',
       'Trade',
       'Chart focus',
       'Two charts',

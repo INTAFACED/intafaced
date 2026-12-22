@@ -55,7 +55,7 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/features/trade/screen/perps/desk-render/panel-gallery src/features/trade/screen/perps/desk-render/markets-unread src/features/trade/screen/summit/Depth src/features/trade/screen/summit/depth src/features/trade/screen/futures/ladder-fill >> ../../lab/unit.log 2>&1 || bad=1; done; exit $bad"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/features/trade/screen/futures/ladder-fill.render.test.tsx src/features/trade/screen/perps/desk-render/markets-unread.render.test.tsx src/features/trade/screen/perps/desk-render/panel-gallery.render.test.tsx src/features/trade/screen/summit/Depth.render.test.tsx src/features/trade/screen/summit/depth-rows.test.ts src/features/trade/screen/summit/depth-tape-rows.test.ts >> ../../lab/unit.log 2>&1 || bad=1; done; ran=$(sed 's/\\x1b\\[[0-9;]*m//g' ../../lab/unit.log | grep -aE '^ *Test Files ' | grep -oE '\\([0-9]+\\)' | tr -d '()' | paste -sd+ - | bc); echo \"test files run: ${ran:-0} of at least 6\" >> ../../lab/unit.log; [ \"${ran:-0}\" -ge 6 ] || bad=1; exit $bad"
     },
     {
      "if": "always()",

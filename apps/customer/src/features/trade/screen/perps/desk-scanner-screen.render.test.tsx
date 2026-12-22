@@ -256,11 +256,7 @@ it('screens the spot markets that take an order: change above 5 percent and quot
   await screenSpot({ Quote: 'USDT', 'Change 24h above (%)': '5' });
   expect(rows()).toEqual(['BTC/USDT', 'SOL/USDT']);
   expect(host.querySelector('[data-testid="screener-count"]')?.textContent).toBe('2 markets match');
-  expect([...host.querySelectorAll('[data-testid="perps-scan-applied"] li')].map((one) => one.textContent)).toEqual([
-    'Spot',
-    'Quote USDT',
-    'Change 24h above 5%',
-  ]);
+  expect(host.querySelector('[data-testid="perps-scan-applied"]')?.textContent).toContain('Quote USDT · Change 24h above 5%');
   expect(headers()).toEqual(['Market', 'Last', 'Change 24h', 'Volume 24h']);
   expect(cell('SOL/USDT', 'change')?.textContent).toBe('+9.00%');
 

@@ -22,22 +22,6 @@ export function stackLabels(labels: readonly StackedLabel[], pane: StackedPane):
   lower.sort((a, b) => a.at - b.at);
   spread(upper, 1, pane);
   spread(lower, -1, pane);
-  keepApart([...upper].reverse().concat(lower.filter((label) => label !== upper[0])), pane);
-}
-
-function keepApart(topDown: readonly StackedLabel[], { height, labelHeight }: StackedPane): void {
-  const half = Math.floor(labelHeight / 2);
-  const inView = topDown.filter((label) => label.at > -half && label.at < height + half);
-  let lowest = height - half;
-  for (const label of [...inView].reverse()) {
-    label.y = Math.min(label.y, lowest);
-    lowest = label.y - labelHeight;
-  }
-  let highest = half;
-  for (const label of inView) {
-    label.y = Math.max(label.y, highest);
-    highest = label.y + labelHeight;
-  }
 }
 
 function spread(labels: readonly StackedLabel[], up: 1 | -1, { height, labelHeight }: StackedPane): void {

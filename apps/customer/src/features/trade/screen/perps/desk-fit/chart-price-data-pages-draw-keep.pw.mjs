@@ -48,8 +48,6 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
   expect(await marks()).toEqual({ line: false, label: true, name: 'BTC-PERP' });
 
   const countdown = chart(page).getByRole('timer');
-  await expect(countdown).toBeVisible();
-  await set(page, 'chart-price', [['countdown', false]]);
   await expect(countdown).toHaveCount(0);
   await set(page, 'chart-price', [['countdown', true]]);
   await expect(countdown).toBeVisible();
@@ -114,7 +112,10 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
   await expect.poll(study).toMatchObject({ line: true, label: true });
 
   await settingsAt(page, 'chart-price');
-  await expect(page.getByTestId('perps-settings-chart-showName'), 'a switch that changes nothing is not offered').toHaveCount(0);
+  const showName = page.getByTestId('perps-settings-chart-showName');
+  await expect(showName).toBeDisabled();
+  await expect(showName).toHaveAttribute('aria-checked', 'false');
+  await expect(showName.locator('.lo-order-sublabel')).not.toBeEmpty();
   await closeSettings(page);
 
   const scale = async () => {
@@ -185,7 +186,7 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
   }
   await expect.poll(highLow).toEqual([]);
   expect(await marks()).toEqual({ line: true, label: true, name: '' });
-  await expect(countdown).toBeVisible();
+  await expect(countdown).toHaveCount(0);
   await expect.poll(compared).toEqual({ line: false, label: true, name: '' });
   await expect.poll(study).toMatchObject({ line: false, label: false });
   expect(await scale()).toEqual({ visible: true, log: false });
@@ -209,6 +210,8 @@ test('desk at 1440x900: zoomed in on past candles, the countdown to the next can
     .toBeLessThan(-2);
 
   const countdown = chart(page).getByRole('timer');
+  await expect(countdown).toHaveCount(0);
+  await set(page, 'chart-price', [['countdown', true]]);
   await expect(countdown).toBeVisible();
   await expect(countdown).toHaveText(/^\d+(:\d{2})+$/);
   const at = await countdown.boundingBox();

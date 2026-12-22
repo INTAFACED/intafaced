@@ -84,7 +84,6 @@ let host: HTMLDivElement;
 let root: Root | null = null;
 
 beforeEach(() => {
-  sessionStorage.clear();
   host = document.createElement('div');
   document.body.append(host);
   mockState.markets = [{ ...ETH, triggerSources: ['mark'] }];

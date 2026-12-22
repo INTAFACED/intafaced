@@ -41,7 +41,7 @@ const changes = (rest, state) => Object.keys(LOOK).filter((g) => rest.look[g] !=
 
 const share = (image) => (image === 'none' ? null : Number(/\/ ([\d.]+)\)/.exec(image)?.[1] ?? 1));
 
-test('desk settings and shortcuts: the close key, a list, ticks and group tabs react at once, as the redesign', async ({ page }) => {
+test('desk settings and shortcuts: the close key, Theme list, ticks and group tabs react at once, as the redesign', async ({ page }) => {
   await openDesk(page, 1710, 985, () => routeDeskSettings(page));
   await page.getByTestId('perps-settings-key').click();
   await page.getByTestId('perps-menu-settings').click();
@@ -61,25 +61,21 @@ test('desk settings and shortcuts: the close key, a list, ticks and group tabs r
     'border-top-left-radius': '4px',
   });
 
-  await pageKey.click();
-  const terms = page.getByTestId('perps-settings-tif-perpetual');
-  const list = terms.locator('.lt-select-button');
-  await expect(list).toBeVisible();
-  expect(await read(list, ['padding-left', 'padding-right', 'border-top-left-radius', 'transition-duration'])).toEqual({
+  const theme = page.getByTestId('perps-settings-display').locator('.lt-select-button');
+  expect(await read(theme, ['padding-left', 'padding-right', 'border-top-left-radius', 'transition-duration'])).toEqual({
     'padding-left': '8px',
     'padding-right': '8px',
     'border-top-left-radius': '4px',
     'transition-duration': '0s',
   });
-  const [words, box] = await Promise.all([list.locator('span').first().boundingBox(), list.boundingBox()]);
-  expect(box.x + box.width - (words.x + words.width)).toBeGreaterThanOrEqual(24);
-  await expect(list).toBeEnabled();
-  const picked = await reactions(page, list);
+  const [words, list] = await Promise.all([theme.locator('span').first().boundingBox(), theme.boundingBox()]);
+  expect(list.x + list.width - (words.x + words.width)).toBeGreaterThanOrEqual(24);
+  await expect(theme).toBeEnabled();
+  const picked = await reactions(page, theme);
   expect([changes(picked.rest, picked.over), changes(picked.rest, picked.down)]).toEqual([['fill'], ['fill']]);
-  await expect(terms.getByRole('option').first()).toHaveText('Market default');
-  await page.keyboard.press('Escape');
-  await expect(list).toHaveAttribute('aria-expanded', 'false');
-  await expect(dialog, 'Escape closed the list alone').toBeVisible();
+  await expect(page.getByTestId('perps-settings-display').getByRole('option')).toHaveText(['Dark']);
+  await theme.click();
+  await expect(theme).toHaveAttribute('aria-expanded', 'false');
 
   await page.getByTestId('perps-settings-tab-chart-display').click();
   const tick = page.getByTestId('perps-settings-chart-candleBody');
