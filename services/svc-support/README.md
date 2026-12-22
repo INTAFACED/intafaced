@@ -6,7 +6,7 @@ Support desk for `ops.support`: refunds are requests only, no ledger posts or ba
 
 - `accountState` reads svc-identity per request, takes no `userId`, never a local projection; unreachable answers `unread`, never invented `active`. `INTERNAL_SERVICE_SECRET` is required to boot.
 - Every state change writes its `support.ticket_events` row in the same transaction; claims lock the ticket row first.
-- No SLA: `timingKind: score_not_promise`, `sla: false`; describing support timing to a user needs an owner ruling (DIRECTION §8 item 9). No `amount` field anywhere; escalation citations are `{kind, ref, sha256 digest}`.
+- No SLA: `timingKind: score_not_promise`, `sla: false`; describing support timing to a user needs the owner's decision. No `amount` field anywhere; escalation citations are `{kind, ref, sha256 digest}`.
 - Desk configuration needs a staff lead plus a second-person identity approval until `support:admin` exists.
 - Owner values, blank and never defaulted: `STAFF_HEARTBEAT_WINDOW_SECONDS`, `SUPPORT_ALL_GROUPS_ROLES`, `SUPPORT_BULK_CAP`, `SUPPORT_CHAT_RATE_LIMIT`/`_WINDOW_SECONDS`, `SUPPORT_KB_SEGMENT_CAP`, `SUPPORT_VERIFICATION_ATTEMPTS`, attachment limits, contact channels, macro shortcode minimum.
 - Attachments refuse `support.attachment_store` in production; `local-test-*` adapters boot only when `APP_ENV` is exactly `dev` or `test`.

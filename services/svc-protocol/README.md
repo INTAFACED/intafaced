@@ -1,6 +1,6 @@
 # svc-protocol
 
-Self-custody ERC-4337 smart accounts (§17.4, §17.5). Non-custodial structurally: no key, no ledger transaction, no function that moves a user's funds. `pnpm scan:custody` and `src/sovereignty.test.ts` assert it (Doctrine §16.10).
+Self-custody ERC-4337 smart accounts. Non-custodial structurally: no key, no ledger transaction, no function that moves a user's funds. `pnpm scan:custody` asserts it.
 
 Invariants that must not change:
 
@@ -8,14 +8,14 @@ Invariants that must not change:
 - A session key is refused transfer and allowance selectors and the account itself as a target, at grant time (`SessionKeyLib.assertGrantable`, and `createSessionSpec` in TypeScript). `validUntil` is mandatory, at most 30 days. ERC-1271 answers for the owner only.
 - No signing key in the service: `src/env.ts` declares none and `src/chain/client.ts` makes only a `PublicClient`.
 - There is no `protocol:write` scope in `packages/auth`, like `ledger:write`. Only a signature from the user's own key authorises anything here.
-- `src/index.ts` refuses to start unless `checkAccess` for this module is `allowed.permissionless` (§22).
+- `src/index.ts` refuses to start unless `checkAccess` for this module is `allowed.permissionless`.
 
 ## API
 
 Internal tRPC (`createProtocolRouter`). Nearly everything is `publicJurisdictionProcedure('protocol', 'protocol')`: no login, no KYC tier. Read the guards in the router.
 
 - `totalSupply` for a token template is a decimal string of whole tokens, scaled to `bigint` in `src/launch/params.ts` only; never a JS `number`. Decimals 0-18 (`numeric(38,18)`); supply up to 10^20 - 1 is enforced in `params.ts` only, the contract allows full `uint256`.
-- Token launch decisions: anyone may deploy and the creator signs and sends; nobody keeps mint authority (no mint, owner, pause or upgrade); the factory is not payable and takes no fee (a fee is a Fiat Plane ledger recipe, §0.6); the template is not audited. A repeated `createToken` reverts `TokenAlreadyDeployed` where `createAccount` returns the existing account, deliberately.
+- Token launch decisions: anyone may deploy and the creator signs and sends; nobody keeps mint authority (no mint, owner, pause or upgrade); the factory is not payable and takes no fee (a fee is a ledger recipe); the template is not audited. A repeated `createToken` reverts `TokenAlreadyDeployed` where `createAccount` returns the existing account, deliberately.
 - `walletSession`/`addressBook`: ownership is proved by a signed EIP-4361 message from `src/address-book/session.ts`; every `addressBook.*` call is a mutation so the token never sits in a URL; the owner comes from the session, never from a named address.
 - `contract.*`: source on file is the committed builds in `contracts/out/`. `exact` means the runtime matches with immutables masked (`deployedCodeMatches`: Solidity splices immutables into the runtime, so plain equality is false for every correct deployment); `similar` means equal once the CBOR metadata tail is cut; anything else is `unverified`. Not covered: EIP-1967 beacons, Diamond facets, sources compiled outside this repo.
 - `networks.list` serves the owner-published registry `deployments/networks.json`; unpublished fields are null, and a registry naming `mainnet` or `intachain` refuses to load (`protocol.network_kind_forbidden`). `deployments/router-versions.json` carries the owner-set `sunsetAt`.
@@ -25,11 +25,11 @@ Internal tRPC (`createProtocolRouter`). Nearly everything is `publicJurisdiction
 
 Publishes observations of chain state only: `intafaced.protocol.account.created`, `intafaced.protocol.session_key.created`, `intafaced.protocol.session_key.cancelled`. Payloads carry no balance, key or amount. Idempotency keys are business keys (`protocol.account:<chain>:<address>`, `protocol.session:<account>:<specHash>`). Consumes nothing.
 
-`src/events.ts` watches the chain itself; that belongs in `svc-indexer` and moves there when `indexer.readmodels` lands.
+`src/events.ts` watches the chain itself.
 
 ## Ledger
 
-Posts no ledger transactions and holds no user value. `@intafaced/ledger-client` must not appear in `package.json` or imports (checked by `tooling/ci/custody-scan.mjs` and `src/sovereignty.test.ts`, with no `PRIVATE_KEY` env, no `createWalletClient`/`privateKeyToAccount`, no selfdestruct or upgrade path in any `.sol`). `svc-bridge` is the only custodial seam between planes (§17.3); this service must never become it.
+Posts no ledger transactions and holds no user value. `@intafaced/ledger-client` must not appear in `package.json` or imports (checked by `tooling/ci/custody-scan.mjs` and `src/sovereignty.test.ts`, with no `PRIVATE_KEY` env, no `createWalletClient`/`privateKeyToAccount`, no selfdestruct or upgrade path in any `.sol`). No money crosses between a chain and the ledger today (`docs/adr/2026-09-03-protocol-rails-until-intachain.md`), and this service must never become the way it does.
 
 ## Contracts
 

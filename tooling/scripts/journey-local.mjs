@@ -237,7 +237,7 @@ async function journeyLocal(opts, io) {
     say(`Pictures: ${results}   (each test's end, one per page)`);
     if (keep || hadStack) say(`Open: ${customer}   (the stack is left running; stop it: pnpm local:stack:stop)`);
     else say(`Open: ${customer} while it runs: add --keep to leave the stack up and look at the pages live`);
-    say("A local pass never counts: the proof is the Real-app journeys run on the PR's exact head.");
+    say('A local pass never counts: a step counts when it passes in the Real-app journeys run on main.');
     await stop();
     return code;
   }
