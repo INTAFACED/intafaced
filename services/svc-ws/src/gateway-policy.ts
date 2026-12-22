@@ -13,7 +13,7 @@ import {
 
 export const DEPTH_ENGINE_UNAVAILABLE = 'depth.engine_unavailable' as const;
 
-const DEPTH_L3_UNAVAILABLE = 'depth.l3_unavailable' as const;
+export const DEPTH_L3_UNAVAILABLE = 'depth.l3_unavailable' as const;
 
 export const DEPTH_BINARY_UNAVAILABLE = 'depth.binary_unavailable' as const;
 
@@ -131,7 +131,7 @@ export function marketDataFeedRefuse(params: URLSearchParams): MarketDataFeedRef
 
 function marketDataFeedRefuseMessage(code: MarketDataFeedRefuseCode): string {
   if (code === DEPTH_L3_UNAVAILABLE) {
-    return 'order-by-order depth (L3) is not published; L2 depth is not L3';
+    return 'matching native L3 is unavailable; L2 depth is not L3';
   }
   if (code === DEPTH_PUSH_UNAVAILABLE) {
     return 'depth is polled from matching HTTP; poll is not push';

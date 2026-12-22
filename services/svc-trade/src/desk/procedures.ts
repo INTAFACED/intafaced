@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TRPCError } from '@intafaced/contracts/trpc';
+import { scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError } from '@intafaced/auth';
 import { LedgerError } from '@intafaced/ledger-client';
 
@@ -42,9 +42,13 @@ async function asTrpc<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-const decimal = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amounts are unsigned decimal strings with at most 18 decimal places');
-
 const inlineSchema1 = z.object({ algoId: z.string().min(1), limit: z.number().int().optional(), cursor: z.string().optional() });
+const inlineSchema6 = z.object({
+  from: z.string().optional(),
+  to: z.string().optional(),
+  limit: z.number().int().optional(),
+  cursor: z.string().optional(),
+});
 
 export function algoDeskProcedures(trade: TradeService) {
   return {

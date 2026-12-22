@@ -76,7 +76,6 @@ const limits = z
   })
   .strict();
 
-const expectedVersion = z.string().regex(/^(?:0|[1-9]\d*)$/);
 const venueWrite = z.object({
   symbol: z.string().trim().min(1).max(64),
   expectedVersion: z.string().trim().min(1).max(16),

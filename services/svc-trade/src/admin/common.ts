@@ -209,16 +209,6 @@ export function decodeCursor(cursor: string | null | undefined): { at: string; i
   }
 }
 
-function csvCell(value: string): string {
-  const neutral = /^[=+\-@]/.test(value) ? `'${value}` : value;
-  if (/[",\n\r]/.test(neutral)) return `"${neutral.replaceAll('"', '""')}"`;
-  return neutral;
-}
-
-export function csvLine(cells: readonly string[]): string {
-  return cells.map(csvCell).join(',');
-}
-
 export function requireClientRequestId(value: string): string {
   const trimmed = value.trim();
   if (trimmed.length < 1 || trimmed.length > 128) {

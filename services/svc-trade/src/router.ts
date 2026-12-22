@@ -93,7 +93,7 @@ import { convertHistoryTrpcError } from './convert/convert-history.js';
 import { deskTrpcError } from './desk/errors.js';
 import { copyCloseTrpcError } from './copy/copy-close-errors.js';
 import { VenueCopyRefusal } from './copy/venue-copy.js';
-import { algoDeskProcedures, optionsDeskProcedures, rfqHistoryProcedures, scaleProcedures } from './desk/procedures.js';
+import { algoDeskProcedures, optionsDeskProcedures, rfqHistoryProcedures } from './desk/procedures.js';
 import { presentAlgo, presentAlgoDesk, presentScheduleHonesty } from './algo/present.js';
 import { tradingControlsRouter } from './controls/router.js';
 import { TradingControlError, type TradingControls } from './controls/trading-controls.js';
@@ -465,8 +465,111 @@ const inlineSchema1 = z.object({ kind: z.enum(['lead', 'bot_type', 'symbol']), v
 const inlineSchema2 = z.object({ ok: z.boolean(), service: z.literal('svc-trade') });
 const inlineSchema3 = z.object({ limit: z.number().int().min(1).max(500) });
 const inlineSchema4 = z.array(marketOutput);
+const inlineSchema22 = z.object({ makerIds: z.array(z.string().max(120)).max(50) }).strict();
+const inlineSchema23 = z
+  .object({
+    side: orderSideSchema,
+    baseAsset: z.string().min(1).max(32),
+    quoteAsset: z.string().min(1).max(32),
+    qty: decimal,
+    makerId: z.string().min(1).max(120).optional(),
+    makerIds: z.array(z.string().max(120)).max(50).optional(),
+  })
+  .strict();
+const inlineSchema24 = z.object({ quoteId: z.string().guid(), allocations: z.array(z.unknown()).min(1) }).strict();
+const inlineSchema25 = z
+  .object({
+    quoteId: z.string().guid(),
+    carryingAccount: z.string().min(1).max(120).optional(),
+  })
+  .strict();
+const inlineSchema27 = z.object({ followId: z.string().min(1).max(64) });
+const inlineSchema28 = z.object({ followId: z.string().min(1).max(64) });
+const inlineSchema29 = z.object({
+  followId: z.string().min(1).max(64),
+  limit: z.number().optional(),
+  cursor: z.string().max(500).optional(),
+});
 const inlineSchema30 = z.object({ requestId: z.string().uuid() }).strict();
 const inlineSchema31 = z.object({ requestId: z.string().uuid(), operationId: z.string().trim().min(1).max(128) }).strict();
+const inlineSchema32 = z
+  .object({ minTrackRecordDays: z.number().int().min(0).max(3650), clientRequestId: z.string().trim().min(1).max(128) })
+  .strict();
+const inlineSchema33 = z.object({ applicationId: z.string().uuid(), approvalId: z.string().trim().min(1).max(128) }).strict();
+const inlineSchema34 = z
+  .object({
+    applicationId: z.string().uuid(),
+    approvalId: z.string().trim().min(1).max(128),
+    operationId: z.string().trim().min(1).max(128),
+  })
+  .strict();
+const inlineSchema35 = z.object({ applicationId: z.string().uuid(), reason: z.string().min(3).max(500) }).strict();
+const inlineSchema36 = z.object({ window: z.string().max(16).nullable() }).strict();
+const inlineSchema37 = z.object({ followId: z.string().min(1).max(64) }).strict();
+const inlineSchema38 = z.object({
+  clientRequestId: z.string().min(1).max(200),
+  leaderUserId: z.string().min(1).max(120),
+  displayName: z.string().min(1).max(200),
+  marketMode: z.enum(['spot', 'futures', 'bot', 'signal']).optional(),
+  recordKind: z.enum(['verified_live', 'paper', 'backtest', 'imported', 'self_reported']),
+  state: z.enum(['unlisted', 'listed', 'suspended', 'delisted']).optional(),
+  tenureStart: z.string().max(40).nullable().optional(),
+  assets: z.array(z.string().min(1).max(32)).max(64).optional(),
+  capacity: z.number().int().nonnegative().nullable().optional(),
+  strategyVersion: z.string().max(120).nullable().optional(),
+  publishedReturn: z.string().max(80).nullable().optional(),
+  maximumDrawdown: z.string().max(80).nullable().optional(),
+  windowStart: z.string().max(40).nullable().optional(),
+  windowEnd: z.string().max(40).nullable().optional(),
+  netOfCosts: z.boolean().nullable().optional(),
+  evidenceRef: z.string().max(500).nullable().optional(),
+});
+const inlineSchema39 = z.object({
+  leaderRef: z.string().min(1).max(80),
+  state: z.enum(['listed', 'suspended', 'delisted']),
+  reason: z.string().min(1).max(500),
+  clientRequestId: z.string().min(1).max(200),
+});
+const inlineSchema40 = z.object({
+  followId: z.string().min(1).max(64),
+  fillId: z.string().min(1).max(120),
+  marketId: z.string().min(1).max(64),
+  side: z.enum(['buy', 'sell']),
+  qty: decimal,
+  notional: decimal,
+  sessionLoss: decimal.optional(),
+  leaderSettings: z
+    .object({
+      maxAllocation: decimal.optional(),
+      permittedInstruments: z.array(z.string().min(1).max(64)).max(64).optional(),
+      maxLoss: decimal.optional(),
+      maxSlippageBps: z.number().int().min(1).max(10_000).optional(),
+      maxConcurrent: z.number().int().min(1).max(2_147_483_647).optional(),
+      maxDrawdown: decimal.optional(),
+    })
+    .optional(),
+});
+const inlineSchema41 = z.object({
+  followId: z.string().min(1).max(64),
+  fillId: z.string().min(1).max(120),
+  leaderPaper: z.boolean(),
+});
+const inlineSchema42 = z.object({
+  followId: z.string().min(1).max(64),
+  fillId: z.string().min(1).max(120),
+  followerFillId: z.string().min(1).max(120).optional(),
+  assetId: z.string().min(1).max(32),
+  followerFillNotional: decimal,
+  protocolFeeBps: z.number().int().min(0).max(10_000),
+});
+const inlineSchema43 = z.object({ followId: z.string().min(1).max(64) });
+const inlineSchema44 = z.object({
+  followId: z.string().min(1).max(64),
+  from: z.string().optional(),
+  to: z.string().optional(),
+  limit: z.number().optional(),
+  cursor: z.string().optional(),
+});
 
 export function createTradeRouter(
   trade: TradeService,

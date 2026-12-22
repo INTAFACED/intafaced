@@ -365,6 +365,10 @@ export class VenueProtections {
     return stopWorstPrice(side, { from, tick, closeSlippageBps: this.deps.closeSlippageBps });
   }
 
+  protectionKey(userId: string, owner: string, generation = 0): PrivateKeyAccount {
+    return this.rt.deriveKey(userId, owner, generation);
+  }
+
   agent(principal: Principal, owner: string) {
     return this.rt.agentSummary({
       principal,

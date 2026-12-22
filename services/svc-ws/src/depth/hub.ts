@@ -187,6 +187,10 @@ export class DepthHub {
     return this.#unavailable.has(marketId);
   }
 
+  matchingTrading(marketId: string): DepthMatchingTradingCode | null {
+    return this.#trading.get(marketId) ?? null;
+  }
+
   isMatchingNotTradable(marketId: string): boolean {
     return this.#trading.has(marketId);
   }
@@ -565,6 +569,10 @@ export class DepthHub {
   closeAll(code: number, reason: string): void {
     for (const sub of [...this.#subscriptions]) this.#evict(sub, code, reason);
     this.#books.clear();
+  }
+
+  bookFor(marketId: string): DepthBook | undefined {
+    return this.#books.get(marketId);
   }
 
   resync(sink: DepthSink): 'sent' | 'pending' | 'deferred' | 'absent' | 'not_subscribed' {

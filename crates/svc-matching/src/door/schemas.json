@@ -43,278 +43,91 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
-    {
-      "t": "enum",
-      "values": ["market", "limit", "stop", "stop_limit"]
-    },
-    {
-      "t": "enum",
-      "values": ["buy", "sell"]
-    },
+    { "t": "enum", "values": ["market", "limit", "stop", "stop_limit"] },
+    { "t": "enum", "values": ["buy", "sell"] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "regex",
-          "src": "/^\\d+(\\.\\d{1,18})?$/",
-          "msg": "amounts are positive decimal strings with at most 18 decimal places"
-        }
+        { "k": "regex", "src": "/^\\d+(\\.\\d{1,18})?$/", "msg": "amounts are positive decimal strings with at most 18 decimal places" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 7
-    },
-    {
-      "t": "nullable",
-      "in": 5
-    },
-    {
-      "t": "optional",
-      "in": 9
-    },
-    {
-      "t": "nullable",
-      "in": 5
-    },
-    {
-      "t": "optional",
-      "in": 11
-    },
-    {
-      "t": "nullable",
-      "in": 5
-    },
-    {
-      "t": "enum",
-      "values": ["GTC", "IOC", "FOK", "PO", "MOC", "GTD", "GTT"]
-    },
-    {
-      "t": "optional",
-      "in": 14
-    },
+    { "t": "optional", "in": 7 },
+    { "t": "nullable", "in": 5 },
+    { "t": "optional", "in": 9 },
+    { "t": "nullable", "in": 5 },
+    { "t": "optional", "in": 11 },
+    { "t": "nullable", "in": 5 },
+    { "t": "enum", "values": ["GTC", "IOC", "FOK", "PO", "MOC", "GTD", "GTT"] },
+    { "t": "optional", "in": 14 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 16
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 18
-    },
-    {
-      "t": "nullable",
-      "in": 5
-    },
-    {
-      "t": "optional",
-      "in": 20
-    },
-    {
-      "t": "nullable",
-      "in": 5
-    },
-    {
-      "t": "optional",
-      "in": 22
-    },
-    {
-      "t": "nullable",
-      "in": 5
-    },
-    {
-      "t": "optional",
-      "in": 24
-    },
+    { "t": "optional", "in": 16 },
+    { "t": "boolean" },
+    { "t": "optional", "in": 18 },
+    { "t": "nullable", "in": 5 },
+    { "t": "optional", "in": 20 },
+    { "t": "nullable", "in": 5 },
+    { "t": "optional", "in": 22 },
+    { "t": "nullable", "in": 5 },
+    { "t": "optional", "in": 24 },
+    { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
+    { "t": "optional", "in": 26 },
+    { "t": "boolean" },
+    { "t": "optional", "in": 28 },
+    { "t": "boolean" },
+    { "t": "optional", "in": 30 },
+    { "t": "boolean" },
+    { "t": "optional", "in": 5 },
+    { "t": "optional", "in": 33 },
+    { "t": "nullable", "in": 5 },
+    { "t": "optional", "in": 35 },
+    { "t": "nullable", "in": 5 },
+    { "t": "optional", "in": 37 },
+    { "t": "nullable", "in": 5 },
+    { "t": "optional", "in": 39 },
+    { "t": "boolean" },
+    { "t": "optional", "in": 41 },
+    { "t": "boolean" },
+    { "t": "optional", "in": 43 },
+    { "t": "boolean" },
+    { "t": "optional", "in": 45 },
+    { "t": "boolean" },
+    { "t": "optional", "in": 47 },
+    { "t": "nullable", "in": 5 },
+    { "t": "optional", "in": 49 },
+    { "t": "nullable", "in": 50 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        }
+        { "k": "regex", "src": "/^-?\\d+(\\.\\d{1,18})?$/", "msg": "offsets are signed decimal strings with at most 18 decimal places" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 26
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 28
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 30
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 5
-    },
-    {
-      "t": "optional",
-      "in": 33
-    },
-    {
-      "t": "nullable",
-      "in": 5
-    },
-    {
-      "t": "optional",
-      "in": 35
-    },
-    {
-      "t": "nullable",
-      "in": 5
-    },
-    {
-      "t": "optional",
-      "in": 37
-    },
-    {
-      "t": "nullable",
-      "in": 5
-    },
-    {
-      "t": "optional",
-      "in": 39
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 41
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 43
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 45
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 47
-    },
-    {
-      "t": "nullable",
-      "in": 5
-    },
-    {
-      "t": "optional",
-      "in": 49
-    },
-    {
-      "t": "nullable",
-      "in": 50
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^-?\\d+(\\.\\d{1,18})?$/",
-          "msg": "offsets are signed decimal strings with at most 18 decimal places"
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 52
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 54
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 56
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 58
-    },
-    {
-      "t": "nullable",
-      "in": 5
-    },
-    {
-      "t": "optional",
-      "in": 60
-    },
-    {
-      "t": "nullable",
-      "in": 5
-    },
-    {
-      "t": "optional",
-      "in": 62
-    },
-    {
-      "t": "nullable",
-      "in": 5
-    },
+    { "t": "optional", "in": 52 },
+    { "t": "boolean" },
+    { "t": "optional", "in": 54 },
+    { "t": "boolean" },
+    { "t": "optional", "in": 56 },
+    { "t": "boolean" },
+    { "t": "optional", "in": 58 },
+    { "t": "nullable", "in": 5 },
+    { "t": "optional", "in": 60 },
+    { "t": "nullable", "in": 5 },
+    { "t": "optional", "in": 62 },
+    { "t": "nullable", "in": 5 },
     {
       "t": "object",
       "shape": [
@@ -326,21 +139,10 @@
         ["evidenceRefs", 69],
         ["snapshot", 71]
       ],
-      "checks": [
-        {
-          "k": "super",
-          "id": "lifecycle_proof"
-        }
-      ]
+      "checks": [{ "k": "super", "id": "lifecycle_proof" }]
     },
-    {
-      "t": "enum",
-      "values": ["PLACE", "PLACE_POST_ONLY", "AMEND"]
-    },
-    {
-      "t": "literal",
-      "values": ["ELIGIBLE"]
-    },
+    { "t": "enum", "values": ["PLACE", "PLACE_POST_ONLY", "AMEND"] },
+    { "t": "literal", "values": ["ELIGIBLE"] },
     {
       "t": "string",
       "checks": [
@@ -351,37 +153,10 @@
         }
       ]
     },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^trade\\.lifecycle\\.snapshot:[a-f0-9]{64}$/"
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        }
-      ]
-    },
-    {
-      "t": "array",
-      "el": 70
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        }
-      ]
-    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^trade\\.lifecycle\\.snapshot:[a-f0-9]{64}$/" }] },
+    { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
+    { "t": "array", "el": 70 },
+    { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
     {
       "t": "object",
       "shape": [
@@ -399,29 +174,14 @@
         ["transitionId", 72],
         ["evidenceRefs", 80]
       ],
-      "checks": [
-        {
-          "k": "super",
-          "id": "snapshot_actions"
-        }
-      ]
+      "checks": [{ "k": "super", "id": "snapshot_actions" }]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 200
-        },
-        {
-          "k": "refine",
-          "id": "spine_id",
-          "msg": "identifier must be trimmed and contain no control characters"
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 200 },
+        { "k": "refine", "id": "spine_id", "msg": "identifier must be trimmed and contain no control characters" }
       ]
     },
     {
@@ -482,34 +242,10 @@
         }
       ]
     },
-    {
-      "t": "nullable",
-      "in": 73
-    },
-    {
-      "t": "array",
-      "el": 79,
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 9
-        }
-      ]
-    },
-    {
-      "t": "enum",
-      "values": ["PLACE", "PLACE_POST_ONLY", "AMEND", "CANCEL", "REDUCE", "CLOSE", "TRIGGER", "QUOTE", "RFQ"]
-    },
-    {
-      "t": "array",
-      "el": 72,
-      "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        }
-      ]
-    },
+    { "t": "nullable", "in": 73 },
+    { "t": "array", "el": 79, "checks": [{ "k": "max_length", "n": 9 }] },
+    { "t": "enum", "values": ["PLACE", "PLACE_POST_ONLY", "AMEND", "CANCEL", "REDUCE", "CLOSE", "TRIGGER", "QUOTE", "RFQ"] },
+    { "t": "array", "el": 72, "checks": [{ "k": "min_length", "n": 1 }] },
     {
       "t": "object",
       "shape": [
@@ -521,24 +257,14 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
     {
@@ -552,56 +278,20 @@
         ["tif", 90],
         ["lifecycleProof", 63]
       ],
-      "checks": [
-        {
-          "k": "super",
-          "id": "amend_changes_something"
-        }
-      ]
+      "checks": [{ "k": "super", "id": "amend_changes_something" }]
     },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 0,
-          "incl": false
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 87
-    },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }] },
+    { "t": "optional", "in": 87 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "regex",
-          "src": "/^\\d+(\\.\\d{1,18})?$/",
-          "msg": "amounts are positive decimal strings with at most 18 decimal places"
-        }
+        { "k": "regex", "src": "/^\\d+(\\.\\d{1,18})?$/", "msg": "amounts are positive decimal strings with at most 18 decimal places" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 87
-    },
-    {
-      "t": "optional",
-      "in": 87
-    },
-    {
-      "t": "optional",
-      "in": 12
-    },
-    {
-      "t": "object",
-      "shape": [["mark", 87]]
-    },
+    { "t": "optional", "in": 87 },
+    { "t": "optional", "in": 87 },
+    { "t": "optional", "in": 12 },
+    { "t": "object", "shape": [["mark", 87]] },
     {
       "t": "object",
       "shape": [
@@ -612,24 +302,12 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 95
-    },
-    {
-      "t": "nullable",
-      "in": 4
-    },
+    { "t": "optional", "in": 95 },
+    { "t": "nullable", "in": 4 },
     {
       "t": "object",
       "shape": [
@@ -642,81 +320,21 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 99
-    },
-    {
-      "t": "nullable",
-      "in": 100
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 102
-    },
-    {
-      "t": "nullable",
-      "in": 103
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 105
-    },
-    {
-      "t": "nullable",
-      "in": 106
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [["orders", 108]]
-    },
-    {
-      "t": "array",
-      "el": 109,
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 10000
-        }
-      ]
-    },
+    { "t": "optional", "in": 99 },
+    { "t": "nullable", "in": 100 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] },
+    { "t": "optional", "in": 102 },
+    { "t": "nullable", "in": 103 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] },
+    { "t": "optional", "in": 105 },
+    { "t": "nullable", "in": 106 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] },
+    { "t": "object", "shape": [["orders", 108]] },
+    { "t": "array", "el": 109, "checks": [{ "k": "max_length", "n": 10000 }] },
     {
       "t": "object",
       "shape": [
@@ -731,49 +349,21 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
-    {
-      "t": "enum",
-      "values": ["pending", "open", "terminal"]
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 115
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 256
-        }
-      ]
-    },
+    { "t": "enum", "values": ["pending", "open", "terminal"] },
+    { "t": "boolean" },
+    { "t": "optional", "in": 115 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 256 }] },
     {
       "t": "object",
       "shape": [
@@ -783,44 +373,17 @@
         ["idempotencyKey", 121]
       ]
     },
-    {
-      "t": "optional",
-      "in": 118
-    },
+    { "t": "optional", "in": 118 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "string"
-    },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] },
+    { "t": "string" },
     {
       "t": "object",
       "shape": [
@@ -829,53 +392,14 @@
         ["sections", 127]
       ]
     },
-    {
-      "t": "optional",
-      "in": 124
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 200
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 126
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 64
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 128
-    },
-    {
-      "t": "record",
-      "key": 129,
-      "value": 130
-    },
-    {
-      "t": "string"
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 40000
-        }
-      ]
-    },
+    { "t": "optional", "in": 124 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 200 }] },
+    { "t": "optional", "in": 126 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
+    { "t": "optional", "in": 128 },
+    { "t": "record", "key": 129, "value": 130 },
+    { "t": "string" },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 40000 }] },
     {
       "t": "object",
       "shape": [
@@ -886,24 +410,8 @@
         ["operationId", 133]
       ]
     },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    }
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] }
   ],
   "inputs": {
     "submit": 0,

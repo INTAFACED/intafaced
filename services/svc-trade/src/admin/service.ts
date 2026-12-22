@@ -8,12 +8,11 @@ import { FeedHealthDesk } from './feed-health.js';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { Principal } from '@intafaced/auth';
-import { formatAmount, parseAmount } from '@intafaced/ledger-client';
+import { formatAmount } from '@intafaced/ledger-client';
 import { holdAccountOf } from '../spot/hold-account.js';
 import type { ReconcileResult } from '../spot/types.js';
 import {
   consumeApproval,
-  csvLine,
   decodeCursor,
   encodeCursor,
   loadRequest,
@@ -126,12 +125,6 @@ export interface OrderRow {
 
 function nowOf(deps: TradeOpsDeps): Date {
   return deps.now?.() ?? new Date();
-}
-
-function sumDecimals(values: readonly string[]): string {
-  let total = 0n;
-  for (const value of values) total += parseAmount(value);
-  return formatAmount(total);
 }
 
 export class TradeOpsAdmin {
@@ -543,45 +536,6 @@ export class TradeOpsAdmin {
     const written = (await feeScheduleHistory(this.deps.sql)).find((row) => row.version === next);
     if (!written) throw new TradeOpsError('fee_schedule_unreadable', 'fee schedule version was not readable after write');
     return written;
-  }
-
-  private async buildCsv(
-    kind: 'orders' | 'fills' | 'positions',
-    filters: { market?: string | null; accountId?: string | null },
-  ): Promise<{ csv: string; rowCount: number; total: string }> {
-    const market = filters.market?.trim() || null;
-    const accountId = filters.accountId?.trim() || null;
-    if (kind === 'orders') {
-      const rows = await this.deps.sql<Array<{ id: string; user_id: string; qty: string; reject_code: string | null }>>`
-        SELECT id, user_id::text, qty::text, reject_code FROM trade.orders
-         WHERE true
-           ${market ? this.deps.sql`AND market_id = ${market}` : this.deps.sql``}
-           ${accountId ? this.deps.sql`AND user_id = ${accountId}` : this.deps.sql``}
-         ORDER BY created_at ASC, id ASC`;
-      const lines = [
-        csvLine(['id', 'user_id', 'qty', 'reject_code']),
-        ...rows.map((row) => csvLine([row.id, row.user_id, row.qty, row.reject_code ?? ''])),
-      ];
-      return { csv: `${lines.join('\n')}\n`, rowCount: rows.length, total: sumDecimals(rows.map((row) => row.qty)) };
-    }
-    if (kind === 'fills') {
-      const rows = await this.deps.sql<Array<{ id: string; user_id: string; qty: string }>>`
-        SELECT id, user_id::text, qty::text FROM trade.fills
-         WHERE true
-           ${market ? this.deps.sql`AND market_id = ${market}` : this.deps.sql``}
-           ${accountId ? this.deps.sql`AND user_id = ${accountId}` : this.deps.sql``}
-         ORDER BY ts ASC, id ASC`;
-      const lines = [csvLine(['id', 'user_id', 'qty']), ...rows.map((row) => csvLine([row.id, row.user_id, row.qty]))];
-      return { csv: `${lines.join('\n')}\n`, rowCount: rows.length, total: sumDecimals(rows.map((row) => row.qty)) };
-    }
-    const rows = await this.deps.sql<Array<{ id: string; user_id: string; size: string }>>`
-      SELECT id, user_id, size::text FROM trade.positions
-       WHERE true
-         ${market ? this.deps.sql`AND market_id = ${market}` : this.deps.sql``}
-         ${accountId ? this.deps.sql`AND user_id = ${accountId}` : this.deps.sql``}
-       ORDER BY opened_at ASC, id ASC`;
-    const lines = [csvLine(['id', 'user_id', 'size']), ...rows.map((row) => csvLine([row.id, row.user_id, row.size]))];
-    return { csv: `${lines.join('\n')}\n`, rowCount: rows.length, total: sumDecimals(rows.map((row) => row.size)) };
   }
 
   async auditFeed(

@@ -43,8 +43,6 @@ export class SequencedBookTracker {
   #book: DepthBook | null = null;
   #buffer: VenueBookDelta[] = [];
   #options: Required<TrackerOptions>;
-  #resyncs = 0;
-  #droppedFromBuffer = 0;
   #lastDesync: DesyncEvent | null = null;
   #observedAt: Date | null = null;
   #gapDetectable = true;
@@ -69,6 +67,10 @@ export class SequencedBookTracker {
 
   get lastDesync(): DesyncEvent | null {
     return this.#lastDesync;
+  }
+
+  get bufferedCount(): number {
+    return this.#buffer.length;
   }
 
   get observedAt(): Date | null {
@@ -267,13 +269,11 @@ export class SequencedBookTracker {
     this.#buffer.push(delta);
     while (this.#buffer.length > this.#options.maxBufferedDeltas) {
       this.#buffer.shift();
-      this.#droppedFromBuffer += 1;
     }
   }
 
   #desync(reason: DesyncReason, detail: string, delta: VenueBookDelta): TrackerOutcome {
     this.#state = 'desynced';
-    this.#resyncs += 1;
     this.#lastDesync = { reason, detail, at: delta.observedAt, sequence: this.sequence };
     this.#buffer = [];
     this.#bufferDelta(delta);

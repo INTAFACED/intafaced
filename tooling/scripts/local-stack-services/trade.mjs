@@ -1,5 +1,4 @@
 import { startCustodyLayer } from '../local-test-state.mjs';
-import path from 'node:path';
 import { testVenuePerpetuals, userVenueCount, userVenueKind, userVenueSwitchOn } from '../local-test-venue.mjs';
 import { loadProfile } from '../owner-settings.mjs';
 import { testOptionQuotes, testUnderlyingMarks } from '../seed-options-test-listing.mjs';
@@ -48,7 +47,7 @@ function otcMakerDirectory() {
   return JSON.stringify(directory);
 }
 
-export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY }) => ({
+export default ({ c, secrets, dbUrl, urlOf, PORTS, TEST_FUTURES_LADDER_POLICY }) => ({
   name: 'trade',
   env: () => ({
     ...c('svc-trade', PORTS.trade),

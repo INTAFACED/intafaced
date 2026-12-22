@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { TypedDataDefinition } from 'viem';
+import type { PrivateKeyAccount } from 'viem/accounts';
 import { add, compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { AuthError, type Principal } from '@intafaced/auth';
 import { JurisdictionError } from '@intafaced/contracts/trpc';
@@ -407,6 +408,10 @@ export class VenueSpotConditionals {
 
   private requireSeed(): void {
     this.rt.requireSeed();
+  }
+
+  spotKey(userId: string, owner: string, generation = 0): PrivateKeyAccount {
+    return this.rt.deriveKey(userId, owner, generation);
   }
 
   agent(principal: Principal, owner: string) {

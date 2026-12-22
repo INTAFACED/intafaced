@@ -384,7 +384,7 @@ export class TradeService {
   private readonly optionsTestQuotes: OptionTestQuotes | undefined;
   private readonly optionsQuoteSource: OptionQuoteSource | null;
   private readonly paperOptions: PaperOptionsBook;
-  private readonly optionsSettlementFixing: string;
+  protected readonly optionsSettlementFixing: string;
   private readonly futuresSettlementFixing: string;
   private readonly futuresSettleAssets: readonly string[];
   private readonly slippageCapBps: number | null;
@@ -789,10 +789,6 @@ export class TradeService {
     return this.paperOptions.settleExpired(now);
   }
 
-  optionsMarginPreview(principal: Principal) {
-    return optionsMarginPreviewDoor(principal, this.optionsDoorConfig());
-  }
-
   rfqList(principal: Principal, query: RfqListQuery) {
     return listRfqHistory(this.sql, principal, query);
   }
@@ -803,10 +799,6 @@ export class TradeService {
 
   rfqExport(principal: Principal, query: { from?: string; to?: string }) {
     return exportRfqHistory(this.sql, principal, query);
-  }
-
-  private optionsDoorConfig() {
-    return { settlementAssetLaw: this.optionsSettlementAssetLaw, settlementFixing: this.optionsSettlementFixing };
   }
 
   private async buildConvertQuote(userId: string, input: ConvertQuoteRequest) {

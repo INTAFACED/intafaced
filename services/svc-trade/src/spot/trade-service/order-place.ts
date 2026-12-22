@@ -132,17 +132,15 @@ export async function placeOrderInner(
   assertOutsideOpeningWindow(market, orderType, svc.now());
   assertZoneOrder(market, { type: orderType, price: input.price ?? null, qty: input.qty });
 
-  const feeTier =
-    seeded || input.subAccountId != null || market.kind !== 'spot' || market.paper ? REGULAR_FEE_TIER : await svc.feeTierAt(userId);
-  const tierVolume = !seeded && input.subAccountId == null && kind !== 'copy.mirror' && !isPlacedForThem(input.clientOrderId);
+  const feeTier = input.subAccountId != null || market.kind !== 'spot' || market.paper ? REGULAR_FEE_TIER : await svc.feeTierAt(userId);
+  const tierVolume = input.subAccountId == null && kind !== 'copy.mirror' && !isPlacedForThem(input.clientOrderId);
 
   await svc.assertOwnerFeeSchedulePublished(market, undefined, feeTier);
 
   const feeIfc = await ifcFeeAtPlacement(
     input.feeCurrency,
     input.side === 'buy' ? market.baseAsset : market.quoteAsset,
-    !seeded &&
-      input.subAccountId == null &&
+    input.subAccountId == null &&
       market.kind === 'spot' &&
       !market.paper &&
       kind !== 'copy.mirror' &&

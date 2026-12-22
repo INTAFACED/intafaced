@@ -29,8 +29,6 @@ export class RateLimitGovernor {
   #lastRefillAt: number;
   #backoffUntil: number | null = null;
   #backoffReason = '';
-  #refusals = 0;
-  #admitted = 0;
 
   constructor(policy: RateLimitPolicy, now: number = Date.now()) {
     if (policy.capacity <= 0 || policy.windowMs <= 0) {
@@ -58,7 +56,6 @@ export class RateLimitGovernor {
 
     const bannedUntil = this.backoffUntil(now);
     if (bannedUntil !== null) {
-      this.#refusals += 1;
       return {
         admitted: false,
         venueId: this.venueId,
@@ -71,7 +68,6 @@ export class RateLimitGovernor {
     this.#refill(now);
 
     if (weight > this.#burstCapacity) {
-      this.#refusals += 1;
       return {
         admitted: false,
         venueId: this.venueId,
@@ -85,11 +81,9 @@ export class RateLimitGovernor {
 
     if (this.#tokens >= weight) {
       this.#tokens -= weight;
-      this.#admitted += 1;
       return { admitted: true, venueId: this.venueId, remaining: Math.floor(this.#tokens) };
     }
 
-    this.#refusals += 1;
     const shortfall = weight - this.#tokens;
     return {
       admitted: false,

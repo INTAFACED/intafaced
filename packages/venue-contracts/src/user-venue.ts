@@ -20,6 +20,7 @@ export interface VenueSigner {
 export type VenueTimeInForce = 'GTC' | 'IOC' | 'ALO';
 
 export type VenueTriggerSource = 'mark' | 'last';
+export const VENUE_TRIGGER_SOURCES: readonly VenueTriggerSource[] = ['mark', 'last'];
 
 export interface VenueTrigger {
   readonly price: Amount;
@@ -1167,6 +1168,7 @@ export interface VenueSpotDay {
 }
 
 export type UserVenueMarketStatus = 'trading' | 'limit_only' | 'halted' | 'cancel_only' | 'delisted';
+export const USER_VENUE_MARKET_STATUSES: readonly UserVenueMarketStatus[] = ['trading', 'limit_only', 'halted', 'cancel_only', 'delisted'];
 
 export interface VenueBookLevel {
   readonly price: Amount;

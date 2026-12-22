@@ -55,7 +55,6 @@ async function inventoryFrom(
       ensureKnownMarket: async () => true,
     }),
     privateHub: new PrivateOrderHub({ highWaterBytes: 1_000, maxLagTicks: 3, maxConnections: 4, maxConnectionsPerUser: 4 }),
-    source,
     depthLimit: 10,
     serviceName: 'svc-ws-test',
     upstream: 'http://matching.test',
