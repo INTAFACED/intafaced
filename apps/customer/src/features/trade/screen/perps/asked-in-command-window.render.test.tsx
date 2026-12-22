@@ -65,7 +65,7 @@ beforeAll(async () => {
   await import('../futures/position-asked');
 });
 
-const venue = { positions: [] as VenuePosition[], orders: [] as VenueOrder[] };
+const venue = { market: BTC, positions: [] as VenuePosition[], orders: [] as VenueOrder[] };
 const listed = <T,>(value: T) => ({ asOf: ASOF, value });
 const preview = vi.fn();
 const createProtection = vi.fn();
@@ -82,7 +82,7 @@ const api = {
     ok: true,
     data: { asOf: ASOF, value: quote, slippageCapBps: { known: true, value: '50' } },
   }),
-  markets: async () => ({ ok: true, data: listed([BTC]) }),
+  markets: async () => ({ ok: true, data: listed([venue.market]) }),
   positions: async () => ({ ok: true, data: listed(venue.positions) }),
   openOrders: async () => ({ ok: true, data: listed(venue.orders) }),
   orderByClientId: async () => ({ ok: true, data: listed(null) }),
@@ -95,7 +95,7 @@ let root: Root;
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(ASOF) });
   sessionStorage.clear();
-  Object.assign(venue, { positions: [LONG], orders: ORDERS });
+  Object.assign(venue, { market: BTC, positions: [LONG], orders: ORDERS });
   for (const sent of [run, submit, createProtection, sign, alertForm]) sent.mockReset();
   preview.mockReset().mockResolvedValue({
     ok: true,
@@ -147,7 +147,7 @@ function desk() {
           fills: held(listed([])),
         }}
         read={(_load: unknown, key: string) => {
-          if (key === 'venue-markets') return held(listed([BTC]));
+          if (key === 'venue-markets') return held(listed([venue.market]));
           if (key === 'venue-gated-list')
             return held(listed([{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }]));
           if (key.startsWith('best:')) return held({ ...listed(quote), slippageCapBps: { known: true, value: '50' } });
@@ -238,6 +238,20 @@ describe('what ⌘K hands to the desk opens the desk’s own review, filled in',
     expect(preview.mock.calls.at(-1)![1]).toMatchObject({ side: 'sell', amount: '0.125', reduceOnly: true });
   });
 
+  // Catches: a stop from ⌘K ending in “not offered here” on a venue that holds no stops itself, though our engine can keep it.
+  it.each([
+    ['the venue', ['mark'] as const],
+    ['our engine', [] as const],
+  ])('a stop that %s keeps opens its review for the whole position', async (_name, triggerSources) => {
+    venue.market = { ...BTC, triggerSources };
+    desk();
+    await ask(STOP);
+    expect(line('protect-arm-review', 'trigger')).toBe('55000');
+    expect(line('protect-arm-review', 'order')).toBe('0.25');
+    expect(line('protect-arm-review', 'rests')).toBe(triggerSources.length ? 'venue' : 'engine');
+    expect(sent()).toEqual(NOTHING);
+  });
+
   // Catches: an alert set from a sentence without its form, or its price and direction lost on the way there.
   it('opens the alert form with the price and the way it has to cross, and sets no alert', async () => {
     await ask({ kind: 'alert', symbol: 'BTC-PERP', price: '65000', crosses: 'above' });
@@ -255,11 +269,13 @@ describe('what changed while a review from ⌘K was open is caught before anythi
   // Catches: a market order confirmed on a price that was read long ago.
   it('a market order whose price is too old sends nothing', async () => {
     await ask({ kind: 'order', symbol: 'BTC-PERP', side: 'buy', size: '0.1' });
-    const confirm = [...open('venue-review')!.closest('dialog')!.querySelectorAll('button')].at(-1)!;
-    await pass(16_000);
-    await act(async () => confirm.click());
+    await pass(14_000);
+    expect(key('venue-review', 'Open long').disabled).toBe(false);
+    await pass(2_000);
+    expect(open('venue-review')!.closest('dialog')!.textContent).toContain('The price is out of date');
+    expect(key('venue-review', 'Open long').disabled).toBe(true);
+    await press('venue-review', 'Open long');
     expect(sent()).toEqual(NOTHING);
-    expect(document.body.textContent).toContain('The price is out of date');
   });
 
   // Catches: a close confirmed for more than is still held, after part of the position was sold elsewhere.

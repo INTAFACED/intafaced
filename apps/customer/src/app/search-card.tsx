@@ -111,7 +111,7 @@ function Card({
             <span className="finder-chart__prices">
               {chart.prices.map((line) => (
                 <span key={line.text} className="app-num" style={{ insetBlockStart: `${line.y}%` }}>
-                  {num.exact(line.text)}
+                  {line.text}
                 </span>
               ))}
             </span>
