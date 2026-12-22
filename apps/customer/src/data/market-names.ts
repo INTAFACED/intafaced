@@ -87,7 +87,7 @@ function sharedLetters(word: string, ticker: string): number {
   return row[ticker.length]!;
 }
 
-export function shortens(ticker: string, word: string): boolean {
+function shortens(ticker: string, word: string): boolean {
   const [short, long] = [plainWord(ticker), plainWord(word)];
   if (long.length <= short.length || !short) return false;
   if (short.length > 2 && long.endsWith(short)) return true;
@@ -128,8 +128,6 @@ export function saidOf(market: NamedMarket): SaidOf {
     words: [...new Set((market.names?.words ?? []).filter(startsAsAWord).map(lower))],
   };
 }
-
-export const listOf = (symbol: string, main: string): string => marketVenue(symbol) ?? main;
 
 export function onSeveralLists(markets: readonly NamedMarket[]): ReadonlySet<string> {
   const lists = new Map<string, Set<string>>();
@@ -185,7 +183,7 @@ export function namesOfMarkets(busiestFirst: readonly NamedKey[]): MarketNames {
   const everyoneNamed = (word: string, sure: Iterable<string>): string[] => {
     const named = [...(meant.words.get(word) ?? [])].flatMap(([key, isItsName]) => (isItsName ? [key] : []));
     const all = new Set([...sure, ...named]);
-    for (const key of [...all]) for (const other of unnamed.get(tickerOf.get(key) ?? '') ?? []) all.add(other);
+    for (const key of all) for (const other of unnamed.get(tickerOf.get(key) ?? '') ?? []) all.add(other);
     return inOrder.filter((key) => all.has(key));
   };
   const ask = (word: string, keys: readonly string[], said = word) => {
