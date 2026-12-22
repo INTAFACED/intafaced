@@ -8,13 +8,15 @@ import { savePreferences, usePreferences } from '../../../../shared/preferences'
 import { useDeskSettingsRecord } from './desk-settings';
 import { perpsSettingsCopy } from './settings-copy';
 import { OverlayIcon } from './overlay-parts';
+import { DeskTips } from './overlay-tips';
+import { boundKey, keyParts, useBoundKeys, type KeyMarket } from './desk-keys';
 import { useSettingsKey, useShortcutsKey } from './trading-keys';
 import { DeskIcon } from './desk-icons';
 import { askedToOpen } from './popover';
 import { useDeskPlace } from './places';
 import { ConnectDevice } from '../../../account';
 import { MODIFIERS } from './modifier-keys';
-import type { Page } from './DeskSettingsDialog';
+import type { DeskKeyMarket, Page } from './DeskSettingsDialog';
 import './desk-settings.css';
 
 const SettingsDialog = lazyPart(() => import('./DeskSettingsDialog'));
@@ -28,16 +30,19 @@ export function DeskSettingsKey({
   container,
   owner = null,
   keyMarket,
+  keyMarketKind,
   folded,
 }: {
   container?: React.RefObject<HTMLElement | null>;
   owner?: string | null;
-  keyMarket: string;
+  keyMarket: KeyMarket;
+  keyMarketKind?: DeskKeyMarket['kind'];
   folded?: { close: () => void; key: () => HTMLElement | null };
 }) {
   const record = useDeskSettingsRecord();
   const { t } = perpsSettingsCopy.useCopy();
-  const { hideBalances } = usePreferences();
+  const { hideBalances, deskKeys } = usePreferences();
+  const settingsKey = boundKey(useBoundKeys(), 'settings');
   const [open, setOpen] = useState<Page | null>(() => (askedToOpen('settings') ? 'display' : null));
   const rules = useDeskPlace() === 'rules';
   const connected = owner !== null;
@@ -64,6 +69,7 @@ export function DeskSettingsKey({
   };
   return (
     <>
+      <DeskTips />
       <Menu
         triggerRef={key}
         label={<DeskIcon name="gear" size={18} />}
@@ -78,6 +84,7 @@ export function DeskSettingsKey({
             key: 'settings',
             icon: <OverlayIcon name="gear" />,
             label: t('Menu settings'),
+            hint: deskKeys && settingsKey ? keyParts(settingsKey, MODIFIERS.alt).join(' ') : undefined,
             onSelect: folding(() => setOpen('display')),
             testId: 'perps-menu-settings',
           },
@@ -114,7 +121,17 @@ export function DeskSettingsKey({
         ]}
       />
       {open
-        ? inLayer(<SettingsDialog page={open} setPage={setOpen} onClose={close} record={record} owner={owner} returnTo={keyBack} />)
+        ? inLayer(
+            <SettingsDialog
+              page={open}
+              setPage={setOpen}
+              onClose={close}
+              record={record}
+              owner={owner}
+              market={keyMarketKind ? { kind: keyMarketKind, symbol: keyMarket.symbol } : null}
+              returnTo={keyBack}
+            />,
+          )
         : null}
       {pairing ? inLayer(<ConnectDevice onClose={() => setPairing(false)} returnTo={keyBack} />) : null}
       {shortcuts ? inLayer(<ShortcutsDialog keyMarket={keyMarket} onClose={() => setShortcuts(false)} returnTo={keyBack} />) : null}

@@ -75,14 +75,14 @@ export type TradingSessionApi = ReturnType<typeof createTradingSessionApi>;
 
 const accounts = () => import('viem/accounts');
 
-export async function freshKey(userId: string, store: Storage | null = storage(), make?: () => `0x${string}`): Promise<HeldKey> {
+export async function unheldKey(make?: () => `0x${string}`): Promise<HeldKey> {
   const { generatePrivateKey, privateKeyToAccount } = await accounts();
   const privateKey = (make ?? generatePrivateKey)();
-  return keepKey(
-    userId,
-    { address: privateKeyToAccount(privateKey).address.toLowerCase(), privateKey, nextTicket: 1, pendingOrder: null, lane: '' },
-    store,
-  );
+  return { address: privateKeyToAccount(privateKey).address.toLowerCase(), privateKey, nextTicket: 1, pendingOrder: null, lane: '' };
+}
+
+export async function freshKey(userId: string, store: Storage | null = storage(), make?: () => `0x${string}`): Promise<HeldKey> {
+  return keepKey(userId, await unheldKey(make), store);
 }
 
 export function dropKey(userId: string, store: Storage | null = storage()): void {
