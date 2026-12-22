@@ -6,6 +6,17 @@ import { observeResize } from './outside';
 export interface CrosshairPoint {
   point?: { x: number; y: number };
   paneIndex?: number;
+  time?: number;
+  sourceEvent?: unknown;
+}
+
+export function pointerIn(): (param: CrosshairPoint) => boolean {
+  let here = false;
+  return ({ point, sourceEvent }) => {
+    if (!point) here = false;
+    else if (sourceEvent) here = true;
+    return here;
+  };
 }
 
 export interface PricePaneHost {
@@ -39,11 +50,11 @@ export interface OverlayHost {
     applyOptions(options: Record<string, unknown>): void;
     coordinateToPrice(y: number): number | null;
     options?(): Record<string, unknown>;
+    attachPrimitive?(primitive: unknown): void;
+    detachPrimitive?(primitive: unknown): void;
   };
   element: HTMLElement;
 }
-
-const SCALE_READ_MS = 1000;
 
 const SCALE_PROBE_PX = [0, 100] as const;
 
@@ -84,18 +95,21 @@ export function useChartOverlay(
     host.chart.timeScale().subscribeVisibleLogicalRangeChange(redraw);
     const stopResize = observeResize(host.element, redraw);
     let scale = scaleAt(host);
-    const timer = window.setInterval(() => {
+    const followScale = () => {
       const now = scaleAt(host);
       if (now === scale) return;
       scale = now;
       redraw();
-    }, SCALE_READ_MS);
+    };
+    const views = [{ zOrder: () => 'top', renderer: () => ({ draw: followScale }) }];
+    const atEachDraw = { updateAllViews: () => undefined, paneViews: () => views };
+    host.main.attachPrimitive?.(atEachDraw);
     if (contextMenu) host.element.addEventListener('contextmenu', onContext);
     return () => {
       if (crosshair) host.chart.unsubscribeCrosshairMove(onMove);
       host.chart.timeScale().unsubscribeVisibleLogicalRangeChange(redraw);
       stopResize();
-      window.clearInterval(timer);
+      host.main.detachPrimitive?.(atEachDraw);
       if (contextMenu) host.element.removeEventListener('contextmenu', onContext);
     };
   }, [host]);
@@ -172,6 +186,14 @@ export function takingIn(prices: readonly number[], under?: Provider): (original
     const high = Math.max(...prices, base?.priceRange?.maxValue ?? -Infinity);
     return { ...base, priceRange: { minValue: low, maxValue: high } };
   };
+}
+
+export function clearTopOf(el: HTMLElement | null): number {
+  if (!el) return 0;
+  const value = getComputedStyle(el).getPropertyValue('--pc-clear-top').trim();
+  if (!value.endsWith('rem')) return 0;
+  const px = parseFloat(value) * parseFloat(getComputedStyle(el.ownerDocument.documentElement).getPropertyValue('font-size'));
+  return Number.isFinite(px) ? px : 0;
 }
 
 export function clearingTop(above: () => number): Provider {

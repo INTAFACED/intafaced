@@ -229,10 +229,13 @@ export function seededAccount(calls, { now, venueId }) {
     };
   };
   const conversions = [conversion(930002, 'buy', '915.9', '199.86', 60 * 22), conversion(930001, 'sell', '60', '271.848', 60 * 24 * 6)];
+  const spot = [
+    { asset: 'USDC', free: '8250.5', locked: '0', total: '8250.5' },
+    { asset: 'PURR', free: '1200', locked: '0', total: '1200' },
+  ];
   return {
     '/api/v1/venue/balances': asOf([
-      { asset: 'USDC', free: '8250.5', locked: '0', total: '8250.5' },
-      { asset: 'PURR', free: '1200', locked: '0', total: '1200' },
+      ...spot,
       {
         asset: 'USDC-PERP',
         free: dec(equity - usedMargin, 2),
@@ -269,7 +272,8 @@ export function seededAccount(calls, { now, venueId }) {
       const held = positions.find((p) => p.symbol === symbol);
       return asOf(symbol ? { symbol, leverageBps: held?.leverageBps ?? 100_000, marginMode: 'cross' } : null);
     },
-    '/api/v1/venue/account-mode': asOf({ mode: 'standard', spot: null, perps: null, actions: null }),
+    '/api/v1/venue/account-mode': asOf({ mode: 'standard', spot, perps: null, actions: null }),
+    '/api/v1/venue/spot-orders': { status: 200, json: { orders: [] } },
     '/api/v1/venue/builder-fee-approval': asOf('0.01'),
     ...accountOnSecondTier(calls['GET /api/v1/venue/fee-tier']),
     ...ownBookOff(calls['GET /api/v1/fees/published']),

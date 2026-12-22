@@ -11,7 +11,7 @@ export const ticketEntryCopy = defineCopy('trade.futures.venue.entry', {
   'Size says': '{size} {base} · {value} {quote}',
   'Size says share': '{size} {base} · {value} {quote} · {share}% of available',
   'Size says position': '{size} {base} · {value} {quote} · {share}% of position',
-  'Size blank': 'Largest now: {size} {base}',
+  'Size blank': 'Max size {size} {base}',
   'Size blank position': 'Your position: {size} {base}',
   'Size blank unread': 'Largest size shows once your balance, leverage and fee are read',
   share_no_share: 'Enter a percentage above 0.',
@@ -33,6 +33,7 @@ export const ticketEntryCopy = defineCopy('trade.futures.venue.entry', {
   'Price would take sell': 'Post only rests on the book: a short must sit above the bid, {price}.',
   'Tier leverage':
     'At this size the venue allows at most {max}x on {symbol}, and yours is {times}x. It may refuse the order: lower the leverage or the size.',
+  Optional: 'Optional',
   'Exit unit': 'Take profit and stop loss in',
   'Exit unit short': 'Exits in',
   'Exit unit price': 'Price',
