@@ -32,13 +32,18 @@ const api = {
 beforeEach(() => setDefaultPoller(testPoller));
 afterEach(() => setDefaultPoller(null));
 
-async function renderPath(path: string, userId: string | null) {
+const waiting = {
+  ...api,
+  rest: (path: string): Promise<unknown> => (path === '/venue/status' ? new Promise(() => undefined) : api.rest(path)),
+};
+
+async function renderPath(path: string, userId: string | null, using: typeof api = api) {
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
   await act(async () =>
     root.render(
-      <TestSessionProvider value={{ userId, api }}>
+      <TestSessionProvider value={{ userId, api: using }}>
         <TestVenueProvider owner={null}>
           <TradeRoutes path={path} />
         </TestVenueProvider>
@@ -56,10 +61,14 @@ async function renderPath(path: string, userId: string | null) {
 
 describe('Trade > Orders', () => {
   it('with venue trading on, opens the trading records room on the desktop (its skeleton while it loads), never the spot order history', async () => {
-    const html = await renderPath('/trade/orders', 'u-1');
+    const html = await renderPath('/trade/orders', 'u-1', waiting);
     expect(html).toContain('data-testid="records-room"');
     expect(html).toContain('aria-busy="true"');
     expect(html).not.toContain('You have no past orders');
+    const down = await renderPath('/trade/orders', 'u-1');
+    expect(down).toContain('data-testid="records-room"');
+    expect(down).toContain('The trading venue isn’t answering');
+    expect(down).not.toContain('You have no past orders');
   });
 
   it('signed out with venue trading on, asks them to sign in, never opens the desk', async () => {

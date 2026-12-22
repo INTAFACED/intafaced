@@ -1,8 +1,10 @@
-import { Pane, PaneEmpty, Stats, type Stat } from '@intafaced/ui/app';
-import { fmtPct } from '../../../data/format';
+import { Stats, type Stat } from '@intafaced/ui/app';
+import { num } from '../../../data/figures';
 import { shareOf } from '../positions/risk-math';
 import type { AsOf, VenueAccountSummary } from '../venue-api';
 import { Amount, Percent } from '../screen/records/figures';
+import { RecordsUnowned } from '../screen/records/RecordsUnowned';
+import { recordsCopy } from '../screen/records/records-copy';
 import type { PartnerFree } from './move-route';
 import { accountRecordsCopy } from './account-records-copy';
 import { tradingAccountCopy } from './trading-account-copy';
@@ -20,7 +22,7 @@ export function AccountStrip({ summary, spending }: { summary: AsOf<VenueAccount
       key: 'used',
       label: t('used'),
       value: <Amount value={s?.usedMargin} asset={asset} />,
-      sub: share === null ? undefined : t('usedSub', { share: fmtPct(share, { places: 1 }) }),
+      sub: share === null ? undefined : t('usedSub', { share: num.share(share) }),
     },
     {
       key: 'ratio',
@@ -46,14 +48,17 @@ export function AccountStrip({ summary, spending }: { summary: AsOf<VenueAccount
 export function AccountWaiting() {
   const { t } = tradingAccountCopy.useCopy();
   const r = accountRecordsCopy.useCopy().t;
+  const c = recordsCopy.useCopy().t;
   return (
-    <div className="rec-fill rec-account">
-      <Pane title={r('connectTitle')} level={2}>
-        <PaneEmpty>{t('connectFirst')}</PaneEmpty>
-        <p className="rec-lead" data-testid="liquidation-line">
-          {t('liquidationLine')}
-        </p>
-      </Pane>
-    </div>
+    <RecordsUnowned
+      label={r('strip')}
+      stats={[r('equity'), r('free'), r('used'), r('ratio'), r('withdrawable'), r('spending')]}
+      columns={[c('cAsset'), c('cFree'), c('cLocked'), c('cTotal')]}
+      lead={t('connectFirst')}
+    >
+      <p className="rec-lead" data-testid="liquidation-line">
+        {t('liquidationLine')}
+      </p>
+    </RecordsUnowned>
   );
 }

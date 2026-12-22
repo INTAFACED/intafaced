@@ -37,7 +37,7 @@ export function JournalView({ owner, path, records }: { owner: string; path: str
   const replay = params.get('replay');
   if (replay) return <TradeReplay owner={owner} tradeId={replay} />;
   return records ? (
-    <Journal owner={owner} first={first} picked={tradeFromPath(path)} read={records.read} side={records.side} />
+    <Journal owner={owner} first={first} picked={tradeFromPath(path)} read={records.read} side={records.side} wide />
   ) : (
     <ReadJournal owner={owner} first={first} picked={tradeFromPath(path)} />
   );
@@ -65,12 +65,14 @@ function Journal({
   picked,
   read,
   side,
+  wide = false,
 }: {
   owner: string;
   first: View;
   picked: string | null;
   read: JournalRead;
   side: HTMLElement | null;
+  wide?: boolean;
 }) {
   const { t } = journalCopy.useCopy();
   const asOfText = useAsOfText();
@@ -120,7 +122,7 @@ function Journal({
           {t('none')}
         </p>
       ) : view === 'trades' ? (
-        <JournalTrades journal={journal} picked={picked} side={side} />
+        <JournalTrades journal={journal} picked={picked} side={side} wide={wide} />
       ) : view === 'equity' ? (
         <Equity journal={journal} />
       ) : (

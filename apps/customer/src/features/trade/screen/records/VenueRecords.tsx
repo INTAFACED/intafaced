@@ -13,7 +13,7 @@ export function VenueRecords({ room, off, children }: { room: RecordsRoom; off: 
   const { userId } = useSession();
   const venue = useVenueMode();
   if (!userId) return <RecordsSignedOut room={room} />;
-  if (venue.mode === 'checking') return <RecordsOpening room={room} />;
+  if (venue.mode === 'checking') return <RecordsOpening room={room} retrying={venue.retrying === true} />;
   if (venue.mode === 'off') return <>{off}</>;
   const status = venue.status;
   if (!status.available) return <RecordsDown room={room} />;

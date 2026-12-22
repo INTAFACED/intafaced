@@ -2,7 +2,7 @@ import type { JournalTrade } from '@intafaced/contracts/trade-journal-procedures
 import { SCALE, add, dec, ratio, str, sub, ZERO, type Scaled } from '../../../data/decimal';
 
 const HOUR_MS = 3_600_000;
-export const HOLDS = [
+const HOLDS = [
   { id: 'hour', below: HOUR_MS },
   { id: 'day', below: 24 * HOUR_MS },
   { id: 'week', below: 7 * 24 * HOUR_MS },

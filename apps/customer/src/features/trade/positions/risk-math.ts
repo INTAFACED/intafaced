@@ -1,7 +1,7 @@
 import { SCALE, add, dec, ratio, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { VenueFundingPayment, VenuePosition } from '../venue-api';
 
-export const MOVES = [-10, -5, -2, 2, 5, 10] as const;
+const MOVES = [-10, -5, -2, 2, 5, 10] as const;
 
 const fraction = (percent: number): Scaled => (BigInt(Math.round(percent * 100)) * SCALE) / 10_000n;
 const value = (text: string | null | undefined): Scaled | null => dec(text);
@@ -26,7 +26,7 @@ export function liquidationDistance(p: VenuePosition): string | null {
   return share === null ? null : str(share);
 }
 
-export function liquidatedBy(p: VenuePosition, percent: number): boolean | null {
+function liquidatedBy(p: VenuePosition, percent: number): boolean | null {
   const distance = value(liquidationDistance(p));
   if (distance === null) return null;
   const against = p.side === 'long' ? -fraction(percent) : fraction(percent);

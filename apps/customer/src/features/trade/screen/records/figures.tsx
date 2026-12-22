@@ -1,5 +1,6 @@
 import { SCALE, dec } from '../../../../data/decimal';
-import { PLUS, fmtAmount, fmtPct } from '../../../../data/format';
+import { PLUS } from '../../../../data/format';
+import { num } from '../../../../data/figures';
 import { recordsCopy } from './records-copy';
 
 export type Gain = 'gain' | 'loss' | undefined;
@@ -9,15 +10,33 @@ export function trendOf(value: string | null | undefined): Gain {
   return parsed === null || parsed === 0n ? undefined : parsed > 0n ? 'gain' : 'loss';
 }
 
+/** External: Two places with thousands marks, a plus on a gain when asked: the one way the records rooms write a venue amount. */
+export function centsText(value: string, signed = false): string {
+  return `${signed && trendOf(value) === 'gain' ? PLUS : ''}${num.cents(value)}`;
+}
+
 /** External: A venue amount in its own asset, two places, the asset named beside it; one the venue didn't give says so. */
-export function Amount({ value, asset = 'USDC', signed = false }: { value: string | null | undefined; asset?: string; signed?: boolean }) {
+export function Amount({
+  value,
+  asset = 'USDC',
+  signed = false,
+  metric,
+}: {
+  value: string | null | undefined;
+  asset?: string;
+  signed?: boolean;
+  metric?: string;
+}) {
   const { t } = recordsCopy.useCopy();
-  if (dec(value) === null) return <span className="rec-unknown">{t('unknown')}</span>;
-  const text = fmtAmount(value, { places: 2, fixed: true });
+  if (value === null || value === undefined || dec(value) === null)
+    return (
+      <span className="rec-unknown" data-metric={metric}>
+        {t('unknown')}
+      </span>
+    );
   return (
-    <span className="rec-amount">
-      {signed && trendOf(value) === 'gain' ? PLUS : ''}
-      {text}
+    <span className="rec-amount" data-metric={metric}>
+      {centsText(value, signed)}
       {asset ? <small>{asset}</small> : null}
     </span>
   );
@@ -25,8 +44,14 @@ export function Amount({ value, asset = 'USDC', signed = false }: { value: strin
 
 export function Percent({ value, signed = false }: { value: string | null | undefined; signed?: boolean }) {
   const { t } = recordsCopy.useCopy();
-  if (dec(value) === null) return <span className="rec-unknown">{t('unknown')}</span>;
-  return <>{fmtPct(value, { signed })}</>;
+  if (value === null || value === undefined || dec(value) === null) return <span className="rec-unknown">{t('unknown')}</span>;
+  return <>{signed ? num.percent(value) : num.share(value)}</>;
+}
+
+/** External: The words for a figure nobody reported, in the records rooms' own muted style. */
+export function Unknown() {
+  const { t } = recordsCopy.useCopy();
+  return <span className="rec-unknown">{t('unknown')}</span>;
 }
 
 /** External: A short bar for a fraction between 0 and 1, drawn beside the figure that says it. */

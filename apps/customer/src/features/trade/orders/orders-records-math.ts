@@ -4,7 +4,7 @@ import type { VenueBestPrices, VenueFill, VenueOrder } from '../venue-api';
 const TWO = 2n * SCALE;
 
 /** External: The market an order waits against: halfway between the venue's best bid and best ask, when it gives both. */
-export function midOf(prices: VenueBestPrices | undefined): Scaled | null {
+function midOf(prices: VenueBestPrices | undefined): Scaled | null {
   const bid = dec(prices?.bid);
   const ask = dec(prices?.ask);
   if (bid === null || ask === null) return null;
@@ -21,7 +21,7 @@ export function fromMarket(o: Pick<VenueOrder, 'price' | 'trigger'>, prices: Ven
 }
 
 /** External: How far the market has to move before a resting limit order trades: zero or more, never against the order. */
-export function toFill(o: Pick<VenueOrder, 'price' | 'trigger' | 'side'>, prices: VenueBestPrices | undefined): Scaled | null {
+function toFill(o: Pick<VenueOrder, 'price' | 'trigger' | 'side'>, prices: VenueBestPrices | undefined): Scaled | null {
   if (o.trigger) return null;
   const gap = dec(fromMarket(o, prices));
   if (gap === null) return null;

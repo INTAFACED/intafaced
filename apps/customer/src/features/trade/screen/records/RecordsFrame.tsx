@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { PaneEmpty, PaneTabs, Skel, Workspace } from '@intafaced/ui/app';
+import { Key, PaneEmpty, PaneTabs, Skel, Workspace } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/records.css';
 import { recordsCopy } from './records-copy';
 
@@ -43,10 +43,15 @@ export function RecordsFrame({
   );
 }
 
-export function RecordsOpening({ room }: { room: RecordsRoom }) {
+export function RecordsOpening({ room, retrying = false }: { room: RecordsRoom; retrying?: boolean }) {
   const { t } = recordsCopy.useCopy();
   return (
     <RecordsFrame room={room}>
+      {retrying && (
+        <p className="rec-note" role="status" data-venue-reconnecting>
+          {t('reconnecting')}
+        </p>
+      )}
       <div className="rec-wait" role="status" aria-busy="true">
         <Skel rows={8} label={t('opening')} />
       </div>
@@ -66,12 +71,12 @@ export function RecordsSignedOut({ room }: { room: RecordsRoom }) {
         <PaneEmpty
           action={
             <span className="rec-keys">
-              <a className="rec-key" data-tone="key" href={`/login?redirect=${encodeURIComponent(here)}`}>
+              <Key variant="lime" href={`/login?redirect=${encodeURIComponent(here)}`}>
                 {t('signIn')}
-              </a>
-              <a className="rec-key" href="/trade">
+              </Key>
+              <Key variant="line" href="/trade">
                 {t('markets')}
-              </a>
+              </Key>
             </span>
           }
         >

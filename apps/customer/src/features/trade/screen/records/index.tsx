@@ -1,8 +1,6 @@
 import { useAppProduct } from '@intafaced/ui/product';
 import type { ScreenProps } from '../../../../app/screen-types';
 import { screens } from '../../../../app/screens';
-import { navigate } from '../../../../app/location';
-import { useWhenSet } from '../../../../shared/outside';
 import { lazyPart } from '../../../../shared/lazy-room';
 import { RecordsOpening } from './RecordsFrame';
 
@@ -16,18 +14,18 @@ const Futures = screens['trade/futures'];
 export default function RecordsScreen(props: ScreenProps) {
   const desktop = useAppProduct() === 'desktop';
   const pathname = props.path.split(/[?#]/)[0]!.replace(/\/+$/, '');
-  if (!desktop) return pathname === '/trade/account' ? <AccountOnDesk search={props.search} /> : <Futures {...props} />;
+  const onDesk = <Futures {...props} path="/trade/futures" search={withAccountOpen(props.search)} />;
+  if (!desktop) return pathname === '/trade/account' ? onDesk : <Futures {...props} />;
   const off = <Futures {...props} />;
   if (pathname === '/trade/positions') return <PositionsRecords off={off} />;
   if (pathname === '/trade/journal') return <JournalRecords off={off} path={props.path + props.search} />;
   if (pathname === '/trade/risk/rules') return <RulesRecords off={off} />;
-  if (pathname === '/trade/account') return <AccountRecords off={<AccountOnDesk search={props.search} />} />;
+  if (pathname === '/trade/account') return <AccountRecords off={onDesk} />;
   return <RecordsOpening room="positions" />;
 }
 
-function AccountOnDesk({ search }: { search: string }) {
+function withAccountOpen(search: string): string {
   const query = new URLSearchParams(search);
   query.set('open', 'account');
-  useWhenSet(`/trade/futures?${query.toString()}`, (to) => navigate(to + location.hash, true));
-  return null;
+  return `?${query.toString()}`;
 }

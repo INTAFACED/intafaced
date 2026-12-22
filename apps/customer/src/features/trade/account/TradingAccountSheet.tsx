@@ -8,7 +8,7 @@ import { useSession } from '../../session';
 import { usePolled } from '../../protocol';
 import { isNotOffered, type VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { useOwner, useVenueApi } from '../venue/VenueKit';
+import { useVenueApi } from '../venue/VenueKit';
 import { AccountStrip, AccountWaiting } from './AccountStrip';
 import { tradingAccountCopy } from './trading-account-copy';
 import { AccountModePanel } from './AccountMode';
@@ -55,9 +55,7 @@ export function TradingAccountSheet({ status, onClose }: { status: VenueUp; onCl
 
 /** External: The same room outside the sheet, for the desktop records family: the balances in its panes, moving money in and out in its side pane. */
 export function TradingAccountRoom({ status, side }: { status: VenueUp; side: HTMLElement | null }) {
-  const owner = useOwner();
-  if (!owner) return <AccountWaiting />;
-  return <Room owner={owner} status={status} records={{ side }} />;
+  return <Owned fallback={<AccountWaiting />}>{(owner) => <Room owner={owner} status={status} records={{ side }} />}</Owned>;
 }
 
 interface Venue {

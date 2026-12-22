@@ -71,10 +71,10 @@ async function underMoveLock<R>(moveId: string, send: () => Promise<R>, held: ()
   return locks.request(depositKey(moveId), { ifAvailable: true }, (lock) => (lock ? send() : held()));
 }
 
-export function Owned({ children }: { children: (owner: string) => ReactNode }) {
+export function Owned({ children, fallback }: { children: (owner: string) => ReactNode; fallback?: ReactNode }) {
   const { t } = tradingAccountCopy.useCopy();
   const owner = useOwner();
-  if (!owner) return <p className="lt-hint">{t('connectFirst')}</p>;
+  if (!owner) return fallback ?? <p className="lt-hint">{t('connectFirst')}</p>;
   return <>{children(owner)}</>;
 }
 
