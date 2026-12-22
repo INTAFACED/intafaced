@@ -1721,7 +1721,7 @@ export async function waitForChain({
     if (!alive()) return stop(`the TEST chain stopped before it answered chain id ${want} on ${GATE_URL} (see ${log})`);
     if (now() >= deadline)
       return stop(
-        `the TEST chain never answered chain id ${want} on ${GATE_URL} in ${budgetMs / 1000} s (see ${log}; a journey may have left its gate shut: local-test-chain.mjs gate open)`,
+        `the TEST chain never answered chain id ${want} on ${GATE_URL} in ${budgetMs / 1000} s (see ${log}); a journey may have left its gate shut (local-test-chain.mjs gate open)`,
       );
     await pause(500);
   }

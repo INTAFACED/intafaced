@@ -913,12 +913,17 @@ test('provenHead never goes past the version served', () => {
 // Catches: the beta sleeping through a version whose CI ended after its walks.
 test('a new version wakes the beta when the last of its checks passes, and only then', async () => {
   let runs = runsOf([[30, 'c', 'success']]);
+  const asked = [];
   const look = host.provenLook(async (p) => ({
     status: 200,
     tag: null,
-    body: JSON.stringify({ workflow_runs: Object.entries(runs).find(([judge]) => p.includes(judge))[1] }),
+    body: JSON.stringify({ workflow_runs: Object.entries(runs).find(([judge]) => asked.push(p) && p.includes(judge))[1] }),
   }));
   await look.mark();
+  assert.ok(
+    asked.every((p) => p.includes('?branch=main&event=push&')),
+    "a run by hand never speaks for main's version",
+  );
   assert.equal(await look.finished(), false);
   const walked = [
     [40, 'd', 'success'],

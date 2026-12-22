@@ -766,7 +766,8 @@ function ghApi(...args) {
 }
 const actionsAt = (p) => `repos/${REPORT_REPO}/actions/${p}`;
 
-const mainRuns = (judge, more) => actionsAt(`workflows/${judge}/runs?branch=main&${more}`);
+// Only the runs main starts itself: a run by hand of one walk doesn't speak for the version.
+const mainRuns = (judge, more) => actionsAt(`workflows/${judge}/runs?branch=main&event=push&${more}`);
 const judgesNow = (more) => Object.fromEntries(JUDGES.map((judge) => [judge, JSON.parse(ghApi(mainRuns(judge, more))).workflow_runs]));
 
 function passedNow(sha) {
