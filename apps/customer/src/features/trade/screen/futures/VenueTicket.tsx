@@ -51,6 +51,7 @@ import {
   type RunAction,
   type VenueAccount,
 } from '../../venue/VenueKit';
+import { SessionOffer } from '../../venue/SessionOffer';
 import { ReviewDialog } from '../../venue/VenueReview';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
@@ -1807,6 +1808,7 @@ export function Ticket({
       }
     >
       <h2 className="lt-panel-title">{t('Ticket')}</h2>
+      {desktop ? <SessionOffer /> : null}
       <TicketFields onKeyDown={reviewWithEnter}>
         {desktop ? (
           <div className="pdt-head">

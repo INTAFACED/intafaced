@@ -57,7 +57,7 @@ async function hold(page, id) {
     for (let x = box.left + 30; x < box.right; x += 4) {
       const y = box.top + box.height / 2;
       const el = document.elementFromPoint(x, y);
-      if (el && head.contains(el) && !el.closest('button, input, a, label, .pd-head-search')) return { x, y };
+      if (el && head.contains(el) && !el.closest('button, input, a, label, .pd-head-search, .pd-head-tabs > *')) return { x, y };
     }
     return null;
   });

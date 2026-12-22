@@ -540,7 +540,7 @@ export function ProtectDialog({
               {covers.whole ? t('Covers whole') : t('Covers part', { covers: covers.covers, of: covers.of, rest: covers.rest })}
             </p>
           ) : null}
-          <Button tone="primary" disabled={sending} aria-busy={sending || undefined} onClick={askArm}>
+          <Button tone="primary" disabled={sending || where === 'none'} aria-busy={sending || undefined} onClick={askArm}>
             {t('Arm protection')}
           </Button>
           {armReview.problem && !armReview.shown ? <RefusalAlert refusal={{ message: armReview.problem, code: null }} /> : null}

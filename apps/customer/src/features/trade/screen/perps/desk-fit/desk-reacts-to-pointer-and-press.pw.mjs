@@ -99,11 +99,12 @@ test('desk at 1440x900: a top-bar icon, a positions row, a menu item and a ticke
   const icon = page.getByRole('button', { name: 'Full screen' });
   reacts(await reactionOf(page, icon, (b) => [b.x + 3, b.y + b.height / 2]), 'Full screen');
 
-  const row = page.getByTestId('perps-blotter').getByRole('row').filter({ hasText: 'BTC-PERP' }).first();
+  const row = page.getByTestId('venue-positions').locator('tr[data-symbol="ETH-PERP"]').first();
   const cell = row.locator('td').first();
   const rowSeen = await reactionOf(page, cell, (b) => [b.x + 2, b.y + 2]);
-  reacts(rowSeen, 'BTC-PERP position row');
-  expect(contrast(rowSeen.pressed.text, rowSeen.pressed.ground)).toBeGreaterThanOrEqual(4.5);
+  expect(rowSeen.over.ground, 'a position that is not picked answers the pointer').not.toEqual(rowSeen.rest.ground);
+  expect(rowSeen.over.text, 'its words keep their colour under the pointer').toEqual(rowSeen.rest.text);
+  for (const { text, ground } of [rowSeen.over, rowSeen.pressed]) expect(contrast(text, ground)).toBeGreaterThanOrEqual(4.5);
 
   await page.getByTestId('perps-markets').getByTestId('perps-watchlist-switch').click();
   const item = page.getByRole('menuitemradio').first();

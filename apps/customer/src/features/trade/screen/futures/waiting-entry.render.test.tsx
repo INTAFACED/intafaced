@@ -66,6 +66,7 @@ const best = (symbol: string) => ({
 let host: HTMLDivElement;
 let root: Root;
 let defaults = {};
+let total = '0';
 const OWNER = '0x1111111111111111111111111111111111111111';
 
 beforeEach(() => {
@@ -73,6 +74,7 @@ beforeEach(() => {
   sessionStorage.clear();
   desk.mark = desk.fresh = '90000';
   defaults = {};
+  total = '0';
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -122,7 +124,12 @@ function render(status: VenueUp = STATUS) {
         risk
         resource
         wallet={{ sign: vi.fn() }}
-        account={{ balances: emptyRead, positions: emptyRead, openOrders: emptyRead, fills: emptyRead }}
+        account={{
+          balances: { ...emptyRead, data: { asOf: ASOF, value: [{ asset: 'USDC-PERP', total, free: total, locked: '0' }] } },
+          positions: emptyRead,
+          openOrders: emptyRead,
+          fills: emptyRead,
+        }}
         actions={{ run, resend: vi.fn() }}
         api={{
           preview,
@@ -206,6 +213,7 @@ describe('the ticket enters on a breakout or a touch', () => {
 
   // Catches: a saved default size going out with a breakout, or with an order that only closes, without standing in the size box first; the order is valid either way, so neither the types nor the venue refuse it.
   it('a default size is read in the ticket before a breakout’s review, and never fills an order that only closes', async () => {
+    total = '20000';
     defaults = withTicketDefaults({}, 'perpetual', { on: '', type: 'market', size: { unit: 'base', amount: '0.8' } });
     render();
     await chooseType('Breakout entry');

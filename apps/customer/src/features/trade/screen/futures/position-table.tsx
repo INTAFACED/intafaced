@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ChevronDown, ChevronUp, TriangleAlert } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
 import type { Column } from '@intafaced/ui/lit/templates';
-import { fmtPct, fmtPrice, UNKNOWN } from '../../../../data';
+import { fmtPct, fmtPrice } from '../../../../data';
 import { dec } from '../../../../data/decimal';
 import { displayAmount, displayCents, formatAmount, parseAmount } from '../../../../shared/money';
 import { usePreferences } from '../../../../shared/preferences';
@@ -63,7 +63,7 @@ export function StopCell({ stop, tick }: { stop: StopState; tick: string | null 
   const { t } = positionCopy.useCopy();
   const p = venueProtectCopy.useCopy().t;
   const shown = useBalance();
-  if (stop.kind === 'unread') return <Explained words={t('Stop unread')}>{UNKNOWN}</Explained>;
+  if (stop.kind === 'unread') return <Explained words={t('Stop unread')}>{t('Unknown')}</Explained>;
   if (stop.kind === 'none')
     return (
       <Explained words={t('No stop said')} as={<span className="pd-stop-none" />}>

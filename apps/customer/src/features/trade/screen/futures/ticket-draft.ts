@@ -249,7 +249,7 @@ export function useTicketDraft({ owner, market, blank, offers, standing = NOTHIN
     lastSent.current = withoutBookPrice(latest.current);
     writeDraft(owner, market, null);
   };
-  return { typed: draft, draft: withStanding(draft, standing), edit, sent, touched: !same(draft, start) };
+  return { typed: asked(draft), draft: withStanding(draft, standing), edit, sent, touched: !same(draft, start) };
 }
 
 const SIDES = 'if.venue.ticket-sides';

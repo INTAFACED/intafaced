@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { askDesk, type DeskAsk } from '../../../../shared/desk-ask';
+import { askDesk, deskAskWaiting, takeDeskAsk, type DeskAsk } from '../../../../shared/desk-ask';
 import { savePreferences } from '../../../../shared/preferences';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { TestSessionProvider } from '../../../session';
@@ -183,6 +183,30 @@ function desk(bound?: DeskKeyBindings) {
     ),
   );
 }
+
+// Catches: a price or size typed after ⌘K filled the ticket put back to what was asked once the wallet connects.
+it('fills the ticket once from an order asked for before the wallet connects, and a close waits for it', () => {
+  const filled = vi.fn();
+  const parts = (owner: string | null) =>
+    ({ owner, perps: [BTC], market: BTC, status: STATUS, toTicketOn: () => filled }) as Partial<DeskParts> as DeskParts;
+  const show = (owner: string | null) =>
+    act(() =>
+      root.render(
+        <TestVenueProvider owner={owner} api={api} actions={{ run, resend: vi.fn() }} read={() => held(null)}>
+          <DeskAsks parts={parts(owner)} />
+        </TestVenueProvider>,
+      ),
+    );
+  show(null);
+  act(() => void askDesk({ kind: 'order', symbol: 'BTC-PERP', side: 'buy', size: '0.1', price: '58000' }));
+  expect(filled).toHaveBeenCalledTimes(1);
+  show(OWNER);
+  expect(filled).toHaveBeenCalledTimes(1);
+  show(null);
+  act(() => void askDesk(CLOSE));
+  expect(deskAskWaiting()).toEqual(CLOSE);
+  act(() => void takeDeskAsk());
+});
 
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 async function ask(asked: DeskAsk) {

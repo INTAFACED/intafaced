@@ -158,7 +158,7 @@
 }
 [data-type='watchlist'] .pdm-table .lt-table tbody tr[data-selected] {
   background: color-mix(in srgb, var(--pdm-pick) 8%, transparent);
-  box-shadow: inset 2px 0 var(--pdm-pick);
+  box-shadow: inset 0.125rem 0 var(--pdm-pick);
 }
 [data-type='watchlist']:has(.color-chip[data-group='none']) {
   --pdm-pick: var(--lit-text-1);
@@ -254,6 +254,12 @@
   @container markets (max-width: 22.75rem) {
     .pdm-table .lt-market-full {
       font-size: var(--lit-type-label-size);
+    }
+    .pdm-table .lt-table-dense th[data-col-key='dayChange'] {
+      min-inline-size: 16.2cqi;
+    }
+    .pdm-table .lt-table-dense th[data-col-key='dayChangePct'] {
+      min-inline-size: 16.8cqi;
     }
   }
   .pdm-test {
