@@ -2,14 +2,16 @@ import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { useWhenSet } from '../../../shared/outside';
 import type { ReactNode } from 'react';
-import { Door, Icon, Key, PFig, PLine, PageHead, Skel, Tag } from '@intafaced/ui/app';
+import { Door, Icon, Key, PFig, PLine, PageHead, Skel, Tag, Workspace, useAppProduct } from '@intafaced/ui/app';
 import { AmountText, AppFrame, StateNote } from './activity-app';
 import { coinHref, navigate, refusalCopy, useActivity, type ActivityItem, num } from './deps';
 import { moneyCopy } from './copy';
 import { ActivityNote } from './ActivityNote';
 import { stamp } from '../../../shared/time';
 import { titleOf } from './activity-view';
-import { DETAIL_MAX_PAGES, findGroup, idFromPath, sharedOrder } from './activity-detail';
+import { DETAIL_MAX_PAGES, detailHref, findGroup, idFromPath, sharedOrder } from './activity-detail';
+import { activityDeskCopy } from './activity-desk-copy';
+import '@intafaced/ui/app/rooms/activity.css';
 import { usePreferences } from '../../../shared/preferences';
 import { useSession } from '../../session';
 import { readSent, requestPath } from '../../pay';
@@ -66,6 +68,8 @@ const titleFor = (item: ActivityItem, copy: Copy) => titleOf(item, copy.t, (key,
 export default function ActivityDetail({ rawId }: { rawId: string }) {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
+  const { t: d } = activityDeskCopy.useCopy();
+  const desk = useAppProduct() === 'desktop';
   const { hideBalances, timeZone } = usePreferences();
   const { userId } = useSession();
   const id = idFromPath(rawId);
@@ -98,6 +102,8 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
 
   let pageTitle = t('Activity');
   let body: ReactNode;
+  let main: ReactNode = null;
+  let side: ReactNode = undefined;
   if (activity.status === 'loading') {
     body = (
       <section className="app-c8 app-panel" aria-busy="true" role="status" aria-label={t('Looking for this transaction')}>
@@ -163,110 +169,203 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
       { label: t('Reference'), value: <code className="app-actmono">{item.txId}</code>, ltr: true },
       { label: t('Record number'), value: <code className="app-actmono">{item.id}</code>, ltr: true },
     ];
+    const fig = (
+      <PFig>
+        <span className="app-title">
+          <AmountText
+            value={cancelled ? `${amount} ${item.asset}` : `${up ? '+' : '−'}${amount} ${item.asset}`}
+            hidden={hideBalances}
+            gain={!holding && !cancelled && up}
+          />
+        </span>
+        <span className="app-label app-t2">
+          {holding ? (
+            <span data-testid="money-act__hold">{t('Set aside')}</span>
+          ) : (
+            <span data-testid="money-act__done">{t('Completed')}</span>
+          )}
+          <span aria-hidden="true"> · </span>
+          <time dateTime={item.postedAt}>{stamp(item.postedAt, timeZone)}</time>
+        </span>
+        {holding && <span className="app-label app-t2">{t('Set aside note')}</span>}
+      </PFig>
+    );
+    const lines = (
+      <dl className="app-lines" aria-label={t('Details')}>
+        {facts.map((fact) => (
+          <div key={fact.label}>
+            <dt>{fact.label}</dt>
+            <dd dir={fact.ltr ? 'ltr' : undefined}>{fact.value}</dd>
+          </div>
+        ))}
+      </dl>
+    );
+    const support = (
+      <>
+        <PLine top ruled>
+          {t('Reference note')}
+        </PLine>
+        <div className="app-panelkeys app-actkeys">
+          <CopyButton value={item.txId} copy={copy} />
+          <Key variant="line" href="/support">
+            {t('Report a problem')}
+          </Key>
+        </div>
+        <PLine top>{t('Report a problem note')}</PLine>
+        <RefundPointer item={item} copy={copy} />
+        {bought || spotOrder ? (
+          <div className="app-panelkeys app-actkeys">
+            {bought && <Door href={coinHref(bought)}>{t('See {asset} history', { asset: bought })}</Door>}
+            {spotOrder && <Door href={`/trade/orders/${spotOrder}`}>{t('See the order')}</Door>}
+          </div>
+        ) : null}
+      </>
+    );
+    const detail = (
+      <section data-testid="money-card" className="app-panel" aria-label={t('Details')}>
+        <div className="app-panel__head">
+          <h2 className="app-head">{t('Details')}</h2>
+          <Tag>{holding ? t('Set aside') : t('Completed')}</Tag>
+        </div>
+        {desk ? (
+          <div className="act-dcols">
+            <div>
+              {fig}
+              {lines}
+            </div>
+            <div>
+              {support}
+              <ActivityNote key={item.id} item={item} />
+            </div>
+          </div>
+        ) : (
+          <>
+            {fig}
+            {lines}
+            {support}
+            <ActivityNote key={item.id} item={item} />
+          </>
+        )}
+      </section>
+    );
+    const parts =
+      group.lines.length > 1 ? (
+        <section data-testid="money-card" className="app-panel" aria-label={t('Parts of this transaction')}>
+          <div className="app-panel__head">
+            <h2 className="app-head">{t('Parts of this transaction')}</h2>
+          </div>
+          {sharedOrderId && (
+            <p className="app-pline" data-label="shared-reference">
+              {t('Parts share order')} <code className="app-actmono">{sharedOrderId}</code>
+            </p>
+          )}
+          <table data-testid="money-table" className="app-table app-actparts-table">
+            <thead>
+              <tr>
+                <th scope="col" className="app-table__l">
+                  {t('Part')}
+                </th>
+                <th scope="col" className="app-table__l">
+                  {t('Date')}
+                </th>
+                <th scope="col">{t('Amount')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {group.lines.map((line) => (
+                <tr key={line.id}>
+                  <td data-label={t('Part')} className="app-table__l">
+                    {titleFor(line, copy)}
+                  </td>
+                  <td data-testid="money-act__time" data-label={t('Date')} className="app-table__l app-t2">
+                    <time dateTime={line.postedAt}>{stamp(line.postedAt, timeZone)}</time>
+                  </td>
+                  <td data-label={t('Amount')}>
+                    <AmountText
+                      value={`${line.direction === 'in' ? '+' : '−'}${num.exact(line.amount)} ${line.asset}`}
+                      hidden={hideBalances}
+                      gain={line.direction === 'in'}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ) : null;
+    const at = Date.parse(item.postedAt);
+    const inGroup = new Set(group.lines.map((line) => line.id));
+    const handle = item.counterparty?.handle ?? null;
+    const near = (feed?.items ?? [])
+      .filter(
+        (one) =>
+          !inGroup.has(one.id) &&
+          one.id !== item.id &&
+          ((handle !== null && one.counterparty?.handle === handle) || one.asset === item.asset),
+      )
+      .sort((a, b) => Math.abs(Date.parse(a.postedAt) - at) - Math.abs(Date.parse(b.postedAt) - at))
+      .slice(0, 8);
+    main = detail;
+    side = (
+      <>
+        {parts}
+        <section className="ws-pane act-near" aria-labelledby="act-near">
+          <header className="ws-head">
+            <h2 className="app-head" id="act-near">
+              {d('Related')}
+              <small>{near.length}</small>
+            </h2>
+          </header>
+          <div className="ws-body">
+            {near.length === 0 ? (
+              <p className="act-note">{d('Related none')}</p>
+            ) : (
+              <ul className="act-nearlist">
+                {near.map((one) => (
+                  <li key={one.id}>
+                    <a href={detailHref(one)}>
+                      <time dateTime={one.postedAt}>{stamp(one.postedAt, timeZone)}</time>
+                      <span className="act-relname">{titleFor(one, copy)}</span>
+                      <span className="act-relwhy">
+                        {handle !== null && one.counterparty?.handle === handle ? `@${handle}` : d('Same coin')}
+                      </span>
+                      <AmountText
+                        value={`${one.direction === 'in' ? '+' : '−'}${num.exact(one.amount)} ${one.asset}`}
+                        hidden={hideBalances}
+                        gain={one.direction === 'in'}
+                      />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+      </>
+    );
     body = (
       <>
-        <div className="app-c8 app-stack app-stack--col">
-          <section data-testid="money-card" className="app-panel" aria-label={t('Details')}>
-            <div className="app-panel__head">
-              <h2 className="app-head">{t('Details')}</h2>
-              <Tag>{holding ? t('Set aside') : t('Completed')}</Tag>
-            </div>
-            <PFig>
-              <span className="app-title">
-                <AmountText
-                  value={cancelled ? `${amount} ${item.asset}` : `${up ? '+' : '−'}${amount} ${item.asset}`}
-                  hidden={hideBalances}
-                  gain={!holding && !cancelled && up}
-                />
-              </span>
-              <span className="app-label app-t2">
-                {holding ? (
-                  <span data-testid="money-act__hold">{t('Set aside')}</span>
-                ) : (
-                  <span data-testid="money-act__done">{t('Completed')}</span>
-                )}
-                <span aria-hidden="true"> · </span>
-                <time dateTime={item.postedAt}>{stamp(item.postedAt, timeZone)}</time>
-              </span>
-              {holding && <span className="app-label app-t2">{t('Set aside note')}</span>}
-            </PFig>
-            <dl className="app-lines" aria-label={t('Details')}>
-              {facts.map((fact) => (
-                <div key={fact.label}>
-                  <dt>{fact.label}</dt>
-                  <dd dir={fact.ltr ? 'ltr' : undefined}>{fact.value}</dd>
-                </div>
-              ))}
-            </dl>
-            <PLine top ruled>
-              {t('Reference note')}
-            </PLine>
-            <div className="app-panelkeys app-actkeys">
-              <CopyButton value={item.txId} copy={copy} />
-              <Key variant="line" href="/support">
-                {t('Report a problem')}
-              </Key>
-            </div>
-            <PLine top>{t('Report a problem note')}</PLine>
-            <RefundPointer item={item} copy={copy} />
-            {bought || spotOrder ? (
-              <div className="app-panelkeys app-actkeys">
-                {bought && <Door href={coinHref(bought)}>{t('See {asset} history', { asset: bought })}</Door>}
-                {spotOrder && <Door href={`/trade/orders/${spotOrder}`}>{t('See the order')}</Door>}
-              </div>
-            ) : null}
-            <ActivityNote key={item.id} item={item} />
-          </section>
-        </div>
-        <div className="app-c4 app-stack app-stack--col">
-          {group.lines.length > 1 && (
-            <section data-testid="money-card" className="app-panel" aria-label={t('Parts of this transaction')}>
-              <div className="app-panel__head">
-                <h2 className="app-head">{t('Parts of this transaction')}</h2>
-              </div>
-              {sharedOrderId && (
-                <p className="app-pline" data-label="shared-reference">
-                  {t('Parts share order')} <code className="app-actmono">{sharedOrderId}</code>
-                </p>
-              )}
-              <table data-testid="money-table" className="app-table app-actparts-table">
-                <thead>
-                  <tr>
-                    <th scope="col" className="app-table__l">
-                      {t('Part')}
-                    </th>
-                    <th scope="col" className="app-table__l">
-                      {t('Date')}
-                    </th>
-                    <th scope="col">{t('Amount')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {group.lines.map((line) => (
-                    <tr key={line.id}>
-                      <td data-label={t('Part')} className="app-table__l">
-                        {titleFor(line, copy)}
-                      </td>
-                      <td data-testid="money-act__time" data-label={t('Date')} className="app-table__l app-t2">
-                        <time dateTime={line.postedAt}>{stamp(line.postedAt, timeZone)}</time>
-                      </td>
-                      <td data-label={t('Amount')}>
-                        <AmountText
-                          value={`${line.direction === 'in' ? '+' : '−'}${num.exact(line.amount)} ${line.asset}`}
-                          hidden={hideBalances}
-                          gain={line.direction === 'in'}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-          )}
-        </div>
+        <div className="app-c8 app-stack app-stack--col">{detail}</div>
+        <div className="app-c4 app-stack app-stack--col">{parts}</div>
       </>
     );
   }
+  if (desk)
+    return (
+      <AppFrame>
+        <Workspace testId="if-money" label={pageTitle} side={side} sideLabel={d('Related')}>
+          <section className="ws-pane act-dtop" aria-labelledby="act-dtitle">
+            <header className="ws-head">
+              <h1 className="app-title" id="act-dtitle">
+                {pageTitle}
+              </h1>
+              <div className="ws-tools">{back}</div>
+            </header>
+          </section>
+          {main ?? body}
+        </Workspace>
+      </AppFrame>
+    );
   return (
     <AppFrame>
       <div data-testid="if-money">
