@@ -16,16 +16,21 @@ const whole = async (page, sheet) => {
   expect(box.y + box.height, JSON.stringify(box)).toBeLessThanOrEqual(height + 0.5);
 };
 
+const BUY_BTC = `0x${'810001'.padStart(32, '0')}`;
+const STOP_ON_BTC = `0x${'810004'.padStart(32, '0')}`;
+const openRow = (page, id) => page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${id}"]`);
+
 const ROOMS = [
   {
     name: 'the orders room',
-    path: '/trade/orders?product=venue',
+    path: '/trade/orders?product=venue&view=open',
     size: [1440, 900],
-    press: (page) => page.getByTestId('venue-open-orders').getByRole('button', { name: 'Cancel', exact: true }).first(),
+    press: (page) => openRow(page, STOP_ON_BTC).getByRole('button', { name: 'Cancel', exact: true }),
+    ordinary: (page) => openRow(page, BUY_BTC).getByRole('button', { name: 'Cancel', exact: true }),
     review: 'protect-cancel-review',
     confirm: 'Confirm cancel',
     back: 'Keep it',
-    picture: 'orders-room-cancel',
+    picture: 'orders-room-stop-cancel',
   },
   {
     name: 'the trade page on a phone',
@@ -38,12 +43,17 @@ const ROOMS = [
     press: (page) =>
       page
         .getByTestId('trade-orders')
-        .getByRole('button', { name: /^Cancel/ })
+        .getByRole('button', { name: /^Cancel: Stop loss, BTC/ })
+        .first(),
+    ordinary: (page) =>
+      page
+        .getByTestId('trade-orders')
+        .getByRole('button', { name: /^Cancel the Buy order for BTC/ })
         .first(),
     review: 'protect-cancel-review',
     confirm: 'Confirm cancel',
     back: 'Keep it',
-    picture: 'phone-trade-cancel',
+    picture: 'phone-trade-stop-cancel',
   },
   {
     name: 'the risk room',
@@ -68,7 +78,7 @@ const ROOMS = [
 ];
 
 for (const room of ROOMS)
-  // Catches: a room outside the desk that cancels or closes on the first press, whose review is cut off by the window, or that sends on going back; a render test draws no page around it.
+  // Catches: a room outside the desk that takes a stop off, cancels many or closes on the first press, whose review is cut off by the window or sends on going back, or that asks before an ordinary cancel; a render test draws no page around it.
   test(`${room.name} at ${room.size.join('x')} shows the desk's review whole, sends nothing, and going back leaves everything as it was`, async ({
     page,
   }) => {
@@ -97,4 +107,10 @@ for (const room of ROOMS)
     await expect(review).toHaveCount(0);
     await expect(key).toBeEnabled();
     expect(asked.sent).toEqual([]);
+    if (!room.ordinary) return;
+    await room.ordinary(page).click();
+    await expect.poll(() => asked.sent.length, { timeout: 20_000 }).toBe(1);
+    expect(asked.sent[0].body.intent).toMatchObject({ kind: 'cancel_orders', orders: [{ venueClientOrderId: BUY_BTC }] });
+    expect(asked.sent[0].body).not.toHaveProperty('removesStop');
+    await expect(review).toHaveCount(0);
   });

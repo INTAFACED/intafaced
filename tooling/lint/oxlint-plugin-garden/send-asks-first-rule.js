@@ -39,7 +39,8 @@ const VENUE_WRITES = new Set([
 
 const FIX =
   'open the one review first with `useSendReview` (features/trade/venue/use-send-review.ts), or a review hook the desk already has ' +
-  '(useOrderDrop, useDropReview, useLeverageReview), and send from its `send`, so nothing leaves before Confirm and a second press sends nothing';
+  '(useDropReview, useLeverageReview), and send from its `send`, so nothing leaves before Confirm and a second press sends nothing; ' +
+  'cancelling one order goes through `useOrderDrop`, which sends an ordinary one at once and asks first for a stop or target';
 
 const nameOf = (n) => (n?.type === 'Identifier' ? n.name : n?.type === 'MemberExpression' && !n.computed ? n.property.name : undefined);
 const keyOf = (p) => (p.key?.type === 'Literal' ? p.key.value : p.computed ? undefined : p.key?.name);

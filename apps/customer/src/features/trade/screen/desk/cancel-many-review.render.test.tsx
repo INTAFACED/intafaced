@@ -248,22 +248,11 @@ function showRow(order: VenueOrder) {
 }
 
 describe('cancelling one order from a table', () => {
-  // Catches: an ordinary order cancelled by one stray press, or leave to remove a stop sent along with it.
-  it('an ordinary order takes one press and one confirm, never with leave to take a stop off', async () => {
+  // Catches: a review put before the one cancel that carries no risk, or leave to remove a stop sent along with it.
+  it('an ordinary order goes at one press, never with leave to take a stop off', async () => {
     showRow(buy('0x01'));
     await press('Cancel row');
-    expect(send).not.toHaveBeenCalled();
-    await confirm('Confirm cancel');
     expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ venueClientOrderId: '0x01' }), {});
-  });
-
-  // Catches: an order being filled that can never be cancelled, because each fill puts the review back.
-  it('an ordinary order that fills a little while it is reviewed is still cancelled by that confirm', async () => {
-    showRow(buy('0x01'));
-    await press('Cancel row');
-    venue.orders = [{ ...buy('0x01'), remaining: '0.04' }];
-    await confirm('Confirm cancel');
-    expect(send).toHaveBeenCalledOnce();
   });
 
   // Catches: a target cancelled with nothing said about the stop that stays, which reads as if the position were bare.

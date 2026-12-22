@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import { marketName } from '../../../../data';
-import { displayAmount } from '../../../../shared/money';
+import { marketName, num } from '../../../../data';
 import type { ProtectionView, VenueApi, VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { SendReviewSheet } from '../desk/SendReviewSheet';
 import { useSendReview } from '../../venue/use-send-review';
@@ -21,7 +20,6 @@ export interface Leaving {
   readonly asOf: string;
 }
 
-const rests = (o: VenueOrder) => o.status === 'open' || o.status === 'partially_filled';
 const idOf = (o: VenueOrder) => o.venueClientOrderId?.toLowerCase() ?? '';
 
 export async function leavingNow(
@@ -58,15 +56,8 @@ interface OneLeaving extends Lost {
   readonly order: VenueOrder;
   readonly position: VenuePosition | null;
   readonly stop: ReturnType<typeof stopLeft> | null;
-  readonly asOf: string | null;
+  readonly asOf: string;
 }
-
-interface OneAsk {
-  readonly id: string;
-  readonly row: VenueOrder | null;
-}
-
-const asTheRowHasIt = (order: VenueOrder): OneLeaving => ({ order, position: null, stop: null, lost: [], terms: {}, asOf: null });
 
 export function useOrderDrop({
   owner,
@@ -76,14 +67,14 @@ export function useOrderDrop({
   owner: string | null;
   markets?: readonly VenueMarket[];
   send: (order: VenueOrder, terms: CancelTerms) => Promise<unknown>;
-}): { cancel: (order: VenueOrder) => void; cancelId: (id: string) => void; busy: string | null; review: ReactNode } {
+}): { cancel: (order: VenueOrder) => void; review: ReactNode } {
   const { t } = venueProtectCopy.useCopy();
   const venue = useVenueApi();
-  const one = async ({ id, row }: OneAsk): Promise<{ value: OneLeaving } | { why: string }> => {
-    const now = owner ? await leavingNow(venue, owner, (resting) => resting.filter((o) => idOf(o) === id)).catch(() => null) : null;
-    if (!now) return row && !row.trigger ? { value: asTheRowHasIt(row) } : { why: t('Review unread') };
+  const one = async (id: string): Promise<{ value: OneLeaving } | { why: string }> => {
+    const now = owner ? await leavingNow(venue, owner, (resting) => resting.filter((o) => idOf(o) === id)) : null;
+    if (!now) return { why: t('Review unread') };
     const order = now.orders[0];
-    if (!order) return { why: row?.trigger ? t('Review gone') : t('Review order gone') };
+    if (!order) return { why: t('Review gone') };
     const position = now.positions.find((p) => p.symbol === order.symbol) ?? null;
     const stop =
       position && now.engine
@@ -91,14 +82,14 @@ export function useOrderDrop({
         : null;
     return { value: { order, position, stop, lost: now.lost, terms: now.terms, asOf: now.asOf } };
   };
-  const review = useSendReview<OneAsk, OneLeaving>({
+  const review = useSendReview<string, OneLeaving>({
     scope: `order-drop:${owner ?? ''}`,
-    read: async (ask) => {
-      const now = await one(ask);
+    read: async (id) => {
+      const now = await one(id);
       return 'why' in now ? { ok: false, why: now.why } : { ok: true, value: now.value };
     },
     check: async (was) => {
-      const now = await one({ id: idOf(was.order), row: was.order });
+      const now = await one(idOf(was.order));
       if ('why' in now) return now;
       return sameCancel(was, now.value) ? 'same' : 'changed';
     },
@@ -108,21 +99,14 @@ export function useOrderDrop({
   const shown = review.shown;
   return {
     cancel: (order) => {
-      if (!order.venueClientOrderId) return;
-      if (rests(order)) void review.open({ id: idOf(order), row: order });
+      if (order.trigger && order.venueClientOrderId) void review.open(idOf(order));
       else void send(order, {});
     },
-    cancelId: (id) => void review.open({ id: id.toLowerCase(), row: null }),
-    busy: review.leaving?.order.venueClientOrderId ?? null,
     review: shown ? (
       <SendReviewSheet
         review={review}
         testId="protect-cancel-review"
-        title={
-          shown.order.trigger
-            ? t('Cancel review title', { kind: kindOf(t, shown.order).toLowerCase(), symbol: shown.order.symbol })
-            : t('Cancel order review title', { symbol: shown.order.symbol })
-        }
+        title={t('Cancel review title', { kind: kindOf(t, shown.order).toLowerCase(), symbol: shown.order.symbol })}
         backLabel={t('Keep order')}
         confirmLabel={t('Cancel confirm')}
         asOf={shown.asOf}
@@ -137,15 +121,11 @@ export function useOrderDrop({
   };
 }
 
-const sameCancel = (was: OneLeaving, now: OneLeaving): boolean => {
-  if (!losesTheSame(was, now)) return false;
-  if (!was.order.trigger || !now.order.trigger) return !was.order.trigger && !now.order.trigger;
-  return (
-    samePrice(now.order.trigger.price, was.order.trigger.price) &&
-    samePrice(now.order.remaining, was.order.remaining) &&
-    samePosition(was.position, now.position)
-  );
-};
+const sameCancel = (was: OneLeaving, now: OneLeaving): boolean =>
+  losesTheSame(was, now) &&
+  samePrice(now.order.trigger?.price, was.order.trigger?.price) &&
+  samePrice(now.order.remaining, was.order.remaining) &&
+  samePosition(was.position, now.position);
 
 type PT = ReturnType<typeof venueProtectCopy.useCopy>['t'];
 
@@ -156,28 +136,23 @@ const baseOf = (symbol: string) => marketName(symbol).split(/[-/]/)[0] ?? symbol
 
 function DropFacts({ shown, market }: { shown: OneLeaving; market: VenueMarket | null }) {
   const { t } = venueProtectCopy.useCopy();
-  const { order, position, stop, lost, asOf } = shown;
+  const { order, position, stop, lost } = shown;
   const unit = market?.baseAsset ?? baseOf(order.symbol);
-  const base = (value: string) => `${displayAmount(value)} ${unit}`;
-  const quote = (value: string) => `${displayAmount(value)}${market ? ` ${market.quoteAsset}` : ''}`;
+  const base = (value: string) => `${num.exact(value)} ${unit}`;
+  const quote = (value: string) => `${num.exact(value)}${market ? ` ${market.quoteAsset}` : ''}`;
   const size = `${t(`order_side_${order.side}`)} ${base(order.remaining)}`;
   const rows: ReviewRow[] = [
-    ...(order.trigger
-      ? [
-          ['kind', t('Review kind'), kindOf(t, order), order.trigger.role] as const,
-          ['trigger', t('Review trigger now'), quote(order.trigger.price), order.trigger.price] as const,
-        ]
-      : []),
+    ['kind', t('Review kind'), kindOf(t, order), order.trigger?.role ?? ''],
+    ...(order.trigger ? [['trigger', t('Review trigger now'), quote(order.trigger.price), order.trigger.price] as const] : []),
     [
       'order',
       t('Review order'),
       order.reduceOnly ? t('Review order value', { side: t(`order_side_${order.side}`), size: base(order.remaining) }) : size,
       order.remaining,
     ],
-    ...(order.trigger ? [] : [['price', t('Review price'), quote(order.price), order.price] as const]),
     ...(position
       ? [['position', t('Review position'), `${t(`side_${position.side}`)} ${base(position.size)}`, position.size] as const]
-      : market === null || market.kind === 'spot' || asOf === null
+      : market === null || market.kind === 'spot'
         ? []
         : [['position', t('Review position'), t('Review no position'), ''] as const]),
     ...(position && lost.length === 0
@@ -201,11 +176,6 @@ function DropFacts({ shown, market }: { shown: OneLeaving; market: VenueMarket |
     <>
       <LostStops lost={lost} unitOf={() => unit} />
       <ReviewRows rows={rows} />
-      {asOf === null ? (
-        <p className="lt-hint" data-testid="order-cancel-unread">
-          {t('Review order unread')}
-        </p>
-      ) : null}
     </>
   );
 }
