@@ -47,7 +47,7 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'No print': 'The venue shows no trade on this market',
   'Side empty': 'None resting',
   'Reading the venue': 'Reading the venue…',
-  'No chart from venue': 'No chart: {venue} sends no candles for this market',
+  'No chart from venue': 'No chart from {venue}',
   'Order book': 'Order book',
   'Last trades': 'Last trades',
   Side: 'Side',
