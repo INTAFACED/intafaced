@@ -22,6 +22,7 @@ export function DeskDrawingBar({ api, host }: { api: DrawingsApi; host: ChartHos
       role="toolbar"
       aria-label={chosen ? t('Drawing chosen', { name: d(`Kind ${chosen.kind}`) }) : t('Drawing now', { name: d(`Tool ${api.tool}`) })}
       data-testid="perps-drawing-bar"
+      data-placing={placing ? '' : undefined}
       onKeyDown={(event) => {
         if (!(event.target instanceof HTMLInputElement)) moveFocusByArrow(event);
       }}
