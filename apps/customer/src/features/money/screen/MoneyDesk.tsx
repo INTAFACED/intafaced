@@ -77,6 +77,9 @@ export function MoneyDesk(props: DeskProps) {
     props.targets.current[id] = node;
   };
   const deskHref = venueDeskHref();
+  const listKnown =
+    standing.unread.length === 0 &&
+    standing.parts.every((p) => p.missing.length === 0 && (p.elsewhere.length === 0 || holdings.rows.length > 0));
   return (
     <Workspace label={t('Desk label')} side={<DeskSide {...props} holdings={holdings} hidden={hidden} />} sideLabel={t('Desk side')}>
       <StandingTotal
@@ -148,7 +151,7 @@ export function MoneyDesk(props: DeskProps) {
             </PaneRow>
             <Pane
               title={t('Desk holdings title')}
-              count={standing.reading || hidden || standing.unread.length > 0 ? undefined : holdings.rows.length}
+              count={standing.reading || hidden || !listKnown ? undefined : holdings.rows.length}
               sub={t('Desk holdings foot')}
               flush
               testId="money-desk-holdings"
@@ -374,8 +377,13 @@ function HoldingsTable({
       </p>
     );
   const places = standing.parts.filter((p) => p.id !== 'moving');
-  const unreadIn = (asset: string) =>
-    new Set(places.filter((p) => p.state !== 'read' || p.anyMissing || tokenUnread(p.missing, asset)).map((p) => p.id));
+  const unreadIn = (row: DeskHolding) =>
+    new Set(
+      places
+        .filter((p) => p.id !== 'wallet' || (!row.perp && !row.vault))
+        .filter((p) => p.state !== 'read' || p.anyMissing || tokenUnread(p.missing, row.asset))
+        .map((p) => p.id),
+    );
   const elsewhere = places.flatMap((p) => p.elsewhere);
   if (holdings.rows.length === 0)
     return standing.reading ? (
@@ -425,7 +433,7 @@ function HoldingsTable({
               row={row}
               hidden={hidden}
               hasPartner={hasPartner}
-              unread={unreadIn(row.asset)}
+              unread={unreadIn(row)}
               walletPartly={elsewhere.length > 0}
               t={t}
               name={assetName(row.shown, money)}
