@@ -1156,7 +1156,7 @@ test('a draft, an unarmed, a labelled or a conflicting pull request is left as i
 test('main-trust.yml runs the held pass after each Money browser checks run on main, in held-checks mode', () => {
   const trust = readFileSync(new URL('../../.github/workflows/main-trust.yml', import.meta.url), 'utf8');
   const job = trust.slice(trust.indexOf('\n  held:\n'), trust.indexOf('\n  revive:\n'));
-  assert.ok(trust.includes('workflows: [CI, Order-path CX-8, Customer Money browser checks, Real-app journeys, PR checks]'));
+  assert.ok(trust.includes('workflows: [CI, Customer Money browser checks, Real-app journeys, PR checks]'));
   assert.ok(job.includes(`github.event.workflow_run.name == '${HELD_CHECKS[0].workflow}'`));
   assert.ok(
     job.includes(
