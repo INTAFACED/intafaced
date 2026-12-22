@@ -81,7 +81,11 @@ export function rAt(net: string | null, riskNet: string | null): string | null {
   return `${sign}${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`;
 }
 
-const restingExits = (position: Pick<VenuePosition, 'symbol' | 'side'>, orders: readonly VenueOrder[], role: 'stop_loss' | 'take_profit') =>
+export const restingExits = (
+  position: Pick<VenuePosition, 'symbol' | 'side'>,
+  orders: readonly VenueOrder[],
+  role: 'stop_loss' | 'take_profit',
+) =>
   orders.filter(
     (o) =>
       o.symbol === position.symbol &&
