@@ -78,6 +78,7 @@ export const readChart = (plot) =>
     return {
       newest,
       width: scale.width(),
+      paneHeight: chart.panes()[0].getHeight(),
       barSpacing,
       until: scale.getVisibleRange().to,
       from: scale.getVisibleRange().from,

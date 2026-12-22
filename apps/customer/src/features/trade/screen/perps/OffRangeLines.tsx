@@ -142,7 +142,7 @@ export function OffRangeLines({
         hidden.current.delete(options);
         priceLine.applyOptions?.(was);
       }
-      if (y !== null && y >= 0 && y <= pane.height) taken.push(y);
+      if (!summit && y !== null && y >= 0 && y <= pane.height) taken.push(y);
     }
     if (clearTop > 0 && edges.some((edge) => edge !== null)) taken.push(...rowsOverThePlot(pane.top, width));
     if (summit && width > 0) taken.push(...rowsBesideScale(host.main, PRICE_AXIS_TYPE, countsDown));
