@@ -55,7 +55,7 @@ export function DeskResult({
     const own = option === 'realised' || option === 'unrealised';
     const whole = own ? (
       <span data-testid="money-total" data-figure={option}>
-        {shown[option]}
+        {figure.kind === 'none' ? <FigureText figure={figure} hidden={hidden} copy={copy} /> : shown[option]}
       </span>
     ) : (
       <FigureText figure={figure} hidden={hidden} copy={copy} />

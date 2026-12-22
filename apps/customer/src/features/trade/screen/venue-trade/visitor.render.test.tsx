@@ -126,7 +126,7 @@ describe('a visitor who has not signed in, where the markets are the venue’s',
   });
 
   // Catches: the spot desk's address for an open coin answering "We couldn’t find that market" to a visitor.
-  it('says to sign in at the desk of an open coin, and still names a market nobody lists', async () => {
+  it('says to sign in at the desk of an open coin', async () => {
     await visit('/trade/spot/PURR-USDC', <TradeDeskScreen search="" path="/trade/spot/PURR-USDC" params={{ pair: 'PURR-USDC' }} />);
     expect(host.textContent).toContain('Sign in to trade PURR');
     expect(host.textContent).not.toContain('couldn’t find that market');
