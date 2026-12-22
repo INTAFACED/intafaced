@@ -156,12 +156,8 @@ export function Contracts({
   const needsSession = session.on && session.signing.live === null;
   const flattenKeys = useMemo(() => (owner ? heldKeys(owner) : null), [owner]);
   const breakeven = useBreakeven(owner ?? '', reloadAccount, session.signing, (symbol) => perps.find((m) => m.symbol === symbol));
-  const { side, setSide, ticketRef, openTicket, takeTicket, flattenHold, keys, toTicketOn, toTicketField, waitsWhy } = useTicketKeys(
-    market,
-    choose,
-    owner,
-    ordersWait,
-  );
+  const { side, setSide, ticketRef, openTicket, takeTicket, flattenHold, keys, toTicketOn, reviewTicket, toTicketField, waitsWhy } =
+    useTicketKeys(market, choose, owner, ordersWait);
   const placeAgain = (order: VenueOrder, fill: TicketFill) => {
     if (ordersWait) return null;
     const listed = perps.find((m) => m.symbol === order.symbol);
@@ -324,6 +320,7 @@ export function Contracts({
           totals: <AccountRow {...riskRow} />,
           layersFor,
           toTicketOn,
+          reviewTicket,
           ticket,
           nextStep: <NextStep owner={owner} />,
           openTicket,

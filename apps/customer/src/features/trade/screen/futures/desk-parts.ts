@@ -23,6 +23,7 @@ export interface DeskParts {
   spotChart?: SpotChart;
   layersFor: (shown: VenueMarket, now: AccountNow) => ChartLayers;
   toTicketOn: (shown: VenueMarket) => ChartLayers['toTicket'];
+  reviewTicket?: () => void;
   ticket: React.ReactNode;
   nextStep: React.ReactNode;
   openTicket: RefObject<(() => void) | null>;

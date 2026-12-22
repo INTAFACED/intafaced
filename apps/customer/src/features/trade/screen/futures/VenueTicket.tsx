@@ -187,6 +187,7 @@ export interface TicketHandle {
   key(side: 'buy' | 'sell', type: 'market' | 'limit'): void;
   focusSize(): void;
   sayMissing?(): void;
+  review?(): void;
   sizeKey(at: number): void;
 }
 
@@ -789,6 +790,7 @@ export function Ticket({
       box.focus();
       box.select();
     },
+    review: () => setWholeOrder({}),
     sizeKey(at) {
       const amount = standing.keys.amounts[at];
       if (amount === undefined || fromRisk || ladder || (standing.keys.unit === 'share' && largest === null)) return;

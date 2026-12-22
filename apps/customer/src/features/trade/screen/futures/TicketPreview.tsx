@@ -19,6 +19,9 @@ import { word } from '../../venue/venue-words';
 import { venueCopy } from '../../venue/venue-copy';
 import type { TicketHandle } from './VenueTicket';
 
+const IN_COINS = { unit: null, typedIn: 'base' } as const;
+const IN_VALUE = { unit: 'quote', typedIn: 'quote' } as const;
+
 export function TicketPreview({
   status,
   market,
@@ -47,6 +50,7 @@ export function TicketPreview({
     offers: (kept) => offers(kept.type),
   });
   const { size } = draft;
+  const byValue = draft.typedIn === 'quote';
   const leverage = draft.leverage.times ?? '';
   const bookPrice = (on: 'buy' | 'sell') => (on === 'buy' ? best.data?.value.ask : best.data?.value.bid) ?? null;
   const limit = draft.type === 'market' ? null : draft.priceTyped ? draft.price : (bookPrice(side) ?? '');
@@ -55,9 +59,10 @@ export function TicketPreview({
   const missing = useMissingStep();
   const panel = useRef<HTMLElement | null>(null);
   useImperativeHandle(handle, () => ({
-    fill(on, { size: given, price: at }) {
+    fill(on, { size: given, price: at, whole }) {
       setSide(on);
-      edit({ type: 'market', size: given, price: '', priceTyped: false });
+      const value = whole?.value ?? '';
+      edit({ type: 'market', ...(value ? IN_VALUE : IN_COINS), value, size: given, price: '', priceTyped: false });
       setNotTaken(null);
       if (at === undefined) return;
       if (!offers('limit')) {
@@ -148,11 +153,13 @@ export function TicketPreview({
       ) : null}
       <Field
         id={sizeId}
-        label={t('Size', { asset: market.baseAsset })}
-        aria-label={t('Size', { asset: market.baseAsset })}
+        label={t('Size', { asset: byValue ? market.quoteAsset : market.baseAsset })}
+        aria-label={t('Size', { asset: byValue ? market.quoteAsset : market.baseAsset })}
         inputMode="decimal"
-        value={size}
-        onChange={(e) => edit({ size: e.target.value })}
+        value={byValue ? draft.value : size}
+        onChange={(e) =>
+          edit(!byValue ? { size: e.target.value } : e.target.value ? { value: e.target.value } : { ...IN_COINS, value: '' })
+        }
       />
       {limit === null ? null : (
         <Field
