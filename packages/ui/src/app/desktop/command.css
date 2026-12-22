@@ -290,6 +290,172 @@
   & .finder-kinds .app-chips {
     background: transparent;
   }
+  & .finder-group .app-chips {
+    display: flex;
+    gap: 2px;
+    background: transparent;
+  }
+  & .finder-group .app-chip,
+  & .finder-none .app-chip {
+    min-block-size: 24px;
+    padding: 2px 9px;
+    color: var(--app-text-2);
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    border-radius: 7px;
+    font-size: 12px;
+  }
+  & .finder-group .app-chip:is([aria-pressed='true'], :hover),
+  & .finder-none .app-chip {
+    background: rgb(255 255 255 / 7%);
+    color: var(--app-text-1);
+  }
+  & .finder-none .app-chip:hover {
+    background: rgb(255 255 255 / 12%);
+  }
+  & :is(.finder-group, .finder-none) .app-chip:focus-visible {
+    outline: 2px solid var(--app-text-2);
+    outline-offset: -2px;
+  }
+  & .finder-none .app-chips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    margin-block-start: 8px;
+    background: transparent;
+  }
+  & .finder-say {
+    margin: 0;
+    padding: 8px 12px 2px;
+    color: var(--app-text-1);
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  & .finder-value {
+    margin-inline-start: auto;
+    padding-inline-start: 12px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  & .finder-tag {
+    color: var(--app-text-3);
+  }
+  & .finder-option .app-row__sub {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & .finder-option .app-row__name {
+    white-space: nowrap;
+  }
+  & .app-row.finder-card[data-market] {
+    grid-template-columns: 204px minmax(0, 1fr);
+    grid-template-rows: auto;
+    min-block-size: 126px;
+    align-items: stretch;
+  }
+  & .finder-card__facts {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-inline-size: 0;
+  }
+  & .finder-card__title {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  & .finder-card .app-row__value {
+    font-size: 17px;
+    line-height: 1.35;
+    text-align: start;
+  }
+  & .finder-card__move {
+    color: var(--app-text-2);
+    font-size: 13px;
+  }
+  & .finder-card__move .app-row__note {
+    font-size: inherit;
+  }
+  & .finder-card__small {
+    min-block-size: 16px;
+    color: var(--app-text-3);
+    font-size: 12px;
+    line-height: 16px;
+  }
+  & .finder-chart {
+    position: relative;
+    min-inline-size: 0;
+    color: var(--app-text-3);
+    font-size: 11px;
+    line-height: 14px;
+  }
+  & .finder-chart__plot {
+    position: absolute;
+    inset: 2px 58px 20px 0;
+  }
+  & .app-row[data-market] .finder-chart__plot .app-spark {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+  }
+  & .app-spark .finder-chart__area {
+    stroke: none;
+    fill: var(--app-text-3);
+    opacity: 0.08;
+  }
+  & .app-spark--gain .finder-chart__area {
+    fill: var(--app-gain);
+  }
+  & .app-spark--loss .finder-chart__area {
+    fill: var(--app-down);
+  }
+  & .finder-chart__line {
+    position: absolute;
+    inset-inline: 0;
+    border-block-start: 1px solid rgb(255 255 255 / 6%);
+  }
+  & .finder-chart__line--close {
+    border-block-start: 1px dashed rgb(255 255 255 / 34%);
+  }
+  & .finder-chart__prices {
+    position: absolute;
+    inset: 2px 0 20px auto;
+    inline-size: 52px;
+  }
+  & .finder-chart__prices > span {
+    position: absolute;
+    inset-inline-end: 0;
+    translate: 0 -50%;
+  }
+  & .finder-chart__times {
+    position: absolute;
+    inset: auto 58px 0 0;
+    block-size: 14px;
+  }
+  & .finder-chart__times > span {
+    position: absolute;
+    translate: -50%;
+    white-space: nowrap;
+  }
+  & .finder-chart__times > span:first-child {
+    translate: 0;
+  }
+  & .finder-chart__times > span:last-child {
+    translate: -100%;
+  }
+  & .finder-chart__none {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+  }
   & .finder-foot {
     background: transparent;
     border: 0;
@@ -332,6 +498,58 @@
     -webkit-backdrop-filter: var(--ink-near);
     backdrop-filter: var(--ink-near);
   }
+  & .finder-actions:has(.finder-menu) {
+    display: flex;
+    flex-direction: column;
+    max-block-size: min(400px, 74dvh);
+    padding: 6px;
+    overflow: hidden;
+  }
+  & .finder-menu__title {
+    padding: 8px 10px 4px;
+    color: var(--app-text-3);
+    font-size: 12px;
+  }
+  & .finder-menu {
+    flex: 0 1 auto;
+    min-block-size: 0;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+  }
+  & .finder-menu__row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-block-size: 34px;
+    padding: 4px 10px;
+    border-radius: 9px;
+    cursor: pointer;
+  }
+  & .finder-menu__row > .finder-kbd {
+    margin-inline-start: auto;
+  }
+  & .finder-menu__row[aria-selected='true'] {
+    background: #f6faf81c;
+  }
+  & .finder-menu ~ .app-lines {
+    flex: none;
+    margin-block-start: 6px;
+    padding: 6px 10px 2px;
+    border-block-start: 1px solid var(--app-line);
+    font-size: 12px;
+  }
+  & .finder-menu__field {
+    flex: none;
+    margin-block-start: 6px;
+    padding: 9px 10px 5px;
+    border-block-start: 1px solid var(--app-line);
+  }
+  & .finder-menu__field input {
+    inline-size: 100%;
+    font-size: 13px;
+  }
   & .finder-keys {
     display: grid;
     gap: var(--app-cmd-sp-hair);
@@ -350,8 +568,11 @@
   & .finder-actions :is(a, button):is(:hover, :focus-visible) {
     background: var(--app-cmd-menu-on);
   }
-  & .finder-body:has(.finder-pane) + .finder-foot .finder-space ~ span {
-    display: none;
+  & .finder-body:has(.finder-pane) + .finder-foot {
+    padding-inline-end: 132px;
+  }
+  & .finder-foot__go {
+    color: var(--app-text-1);
   }
 }
 @media (prefers-reduced-transparency: reduce) {

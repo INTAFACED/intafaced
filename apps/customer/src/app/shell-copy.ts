@@ -57,8 +57,6 @@ const messages = {
   'Open Help': 'Open Help',
   'Searching Help': 'Searching Help',
   'Help articles did not load.': 'Help articles did not load.',
-  'Help articles are hidden: no limit for the number of results is set.':
-    'Help articles are hidden: no limit for the number of results is set.',
   'Finding markets': 'Finding markets',
   '24 h volume': '24 h volume',
   'Activity, filtered to {coin}': 'Activity, filtered to {coin}',
