@@ -10,6 +10,7 @@ import {
 } from './geometry';
 import { pointsNeeded, SIZE_DEFAULT, type Drawing, type DrawingKind, type Tone } from './model';
 import { type Decimal } from './decimal';
+import type { AnchoredAverage } from './anchored-vwap';
 
 export interface View {
   width: number;
@@ -18,6 +19,8 @@ export interface View {
   y(price: Decimal): number | null;
   indexOf(time: number): number | null;
   placeOf(time: number): number | null;
+  averageFrom(time: number): AnchoredAverage;
+  yOf(value: number): number | null;
   tick: Decimal;
   t(key: string, vars?: Record<string, string>): string;
 }
@@ -281,7 +284,27 @@ function rectOf(a: Xy, b: Xy): { x: number; y: number; w: number; h: number } {
 
 const MIDDLE_HANDLE: ReadonlySet<DrawingKind> = new Set(['trend', 'info', 'ray', 'measure', 'rectangle', 'ellipse', 'gannBox']);
 
+function planAverage(d: Drawing, view: View, selected: boolean): Plan {
+  const nothing: Plan = { id: d.id, ops: [], handles: [], ends: [], note: null };
+  const line = view.averageFrom(d.points[0]!.time);
+  if (typeof line === 'string') return { ...nothing, note: view.t(`Average ${line}`) };
+  const pts = line.flatMap(({ time, value }): Array<[number, number]> => {
+    const [x, y] = [view.x(time), view.yOf(value)];
+    return x === null || y === null ? [] : [[x, y]];
+  });
+  if (!pts[0]) return nothing;
+  const [x, y] = pts[0];
+  const start: Handle = { x, y, index: 0 };
+  const ops: Op[] = [
+    { op: 'poly', pts, tone: d.tone, width: selected ? 2 : 1.5 },
+    { op: 'dot', x, y, tone: d.tone },
+    { op: 'text', x: x + 8, y: y - 8, text: view.t('Average label'), tone: d.tone, size: 11 },
+  ];
+  return { ...nothing, ops, handles: selected ? [start] : [], ends: [start] };
+}
+
 export function planDrawing(d: Drawing, view: View, options: { selected?: boolean } = {}): Plan {
+  if (d.kind === 'anchoredVwap') return planAverage(d, view, options.selected ?? false);
   const xy = coords(d.points, view);
   if (!xy) {
     const outside = d.points.some((p) => view.x(p.time) === null);
