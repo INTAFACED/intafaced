@@ -1101,6 +1101,20 @@
     .ws:has(> .ws-main > .pnl-top) .ws-row {
       grid-template-columns: minmax(0, 1fr);
     }
+    .pnl-strip {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .pnl-tiles {
+      display: contents;
+    }
+    .pnl-strip > .pnl-tiles > .pnl-tile:nth-child(4) {
+      padding-inline-start: var(--pnl-pad);
+      border-inline-start: 0;
+    }
+    .pnl-strip > .pnl-tiles > .pnl-tile:nth-child(n + 4),
+    .pnl-tile--fees {
+      border-block-start: var(--app-hairline) solid var(--app-grid-line);
+    }
     .pnl-time > .ws-head {
       flex-wrap: wrap;
       padding-block: var(--app-sp-2);
