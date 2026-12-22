@@ -1809,6 +1809,73 @@
     ]
   },
   {
+    "id": "J-campaigns-15",
+    "title": "Open the points programme",
+    "module": "campaigns",
+    "persona": "retail",
+    "tier": "advanced",
+    "order": 3,
+    "steps": [
+      { "n": 1, "slices": ["CM-rewards-hub-04"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["CM-rewards-hub-04"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["CM-rewards-hub-04"], "noSlice": false, "money": true },
+      { "n": 4, "slices": ["CM-rewards-hub-04"], "noSlice": false, "money": true },
+      { "n": 5, "slices": ["CM-rewards-hub-05"], "noSlice": false, "money": false }
+    ]
+  },
+  {
+    "id": "J-campaigns-16",
+    "title": "Build a campaign and take it live",
+    "module": "campaigns",
+    "persona": "operator:founder",
+    "tier": "core",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": ["CM-campaign-types-01"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["CM-campaign-types-02"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["CM-campaign-types-02", "CM-eligibility-rules-03"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["CM-eligibility-rules-02"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["CM-eligibility-rules-01"], "noSlice": false, "money": false },
+      { "n": 6, "slices": ["CM-rewards-hub-05"], "noSlice": false, "money": false },
+      { "n": 7, "slices": ["CM-eligibility-rules-03", "CM-campaign-admin-03"], "noSlice": false, "money": false },
+      { "n": 8, "slices": ["CM-campaign-admin-03"], "noSlice": false, "money": false },
+      { "n": 9, "slices": ["CM-campaign-types-01"], "noSlice": false, "money": false },
+      { "n": 10, "slices": ["CM-campaign-types-01"], "noSlice": false, "money": false }
+    ]
+  },
+  {
+    "id": "J-campaigns-17",
+    "title": "Run a campaign: watch it, issue codes, export",
+    "module": "campaigns",
+    "persona": "operator:finance",
+    "tier": "core",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": ["CM-campaign-admin-01"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["CM-campaign-admin-01"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["CM-campaign-types-03"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["CM-campaign-types-03"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["CM-campaign-types-03"], "noSlice": false, "money": false },
+      { "n": 6, "slices": ["CM-campaign-admin-02"], "noSlice": false, "money": false }
+    ]
+  },
+  {
+    "id": "J-campaigns-18",
+    "title": "Stop an abuser and review a flagged account",
+    "module": "campaigns",
+    "persona": "operator:risk",
+    "tier": "core",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": ["CM-abuse-fraud-02"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["CM-abuse-fraud-02"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["CM-abuse-fraud-01"], "noSlice": false, "money": true },
+      { "n": 4, "slices": ["CM-abuse-fraud-01"], "noSlice": false, "money": true },
+      { "n": 5, "slices": ["CM-abuse-fraud-01"], "noSlice": false, "money": false },
+      { "n": 6, "slices": ["CM-abuse-fraud-01"], "noSlice": false, "money": false }
+    ]
+  },
+  {
     "id": "J-campaigns-19",
     "title": "Check payouts, recover a stuck one, and settle a distribution",
     "module": "campaigns",
@@ -1816,10 +1883,30 @@
     "tier": "core",
     "order": 2,
     "steps": [
+      { "n": 1, "slices": ["CM-payouts-ledger-02"], "noSlice": false, "money": true },
+      { "n": 2, "slices": ["CM-payouts-ledger-02"], "noSlice": false, "money": true },
       { "n": 3, "slices": ["CM-referral-04"], "noSlice": false, "money": true },
       { "n": 4, "slices": ["CM-referral-04"], "noSlice": false, "money": true },
+      { "n": 5, "slices": ["CM-airdrop-campaigns-01"], "noSlice": false, "money": false },
+      { "n": 6, "slices": ["CM-airdrop-campaigns-01", "CM-airdrop-campaigns-02"], "noSlice": false, "money": true },
       { "n": 7, "slices": ["RC-campaigns-01"], "noSlice": false, "money": true },
       { "n": 8, "slices": ["RC-campaigns-02"], "noSlice": false, "money": true }
+    ]
+  },
+  {
+    "id": "J-campaigns-20",
+    "title": "Join the waitlist, climb by inviting, and claim a drop",
+    "module": "campaigns",
+    "persona": "retail",
+    "tier": "advanced",
+    "order": 3,
+    "steps": [
+      { "n": 1, "slices": ["RC-campaigns-03"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["RC-campaigns-03"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["RC-campaigns-03"], "noSlice": false, "money": true },
+      { "n": 4, "slices": ["RC-campaigns-05", "RC-campaigns-03", "RC-campaigns-04"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["RC-campaigns-04"], "noSlice": false, "money": true },
+      { "n": 6, "slices": ["RC-campaigns-05"], "noSlice": false, "money": false }
     ]
   },
   {
@@ -2662,6 +2749,24 @@
     ]
   },
   {
+    "id": "J-copy-bots-otc-04",
+    "title": "Become a lead trader and place my first lead trade",
+    "module": "copy-bots-otc",
+    "persona": "pro-trader",
+    "tier": "core",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": ["CB-copy-12"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["CB-copy-12"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["CB-copy-12"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["CB-copy-13", "CB-copy-18"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["CB-copy-14"], "noSlice": false, "money": true },
+      { "n": 6, "slices": ["CB-copy-14"], "noSlice": false, "money": true },
+      { "n": 7, "slices": ["CB-copy-16"], "noSlice": false, "money": true },
+      { "n": 8, "slices": ["CB-copy-15"], "noSlice": false, "money": false }
+    ]
+  },
+  {
     "id": "J-copy-bots-otc-05",
     "title": "Manage my followers, my privacy and my lead listing",
     "module": "copy-bots-otc",
@@ -2759,6 +2864,11 @@
     "tier": "core",
     "order": 2,
     "steps": [
+      { "n": 1, "slices": ["CB-ops-01"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["CB-ops-01"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["CB-ops-01"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["CB-ops-01", "CB-copy-12"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["CB-ops-01"], "noSlice": false, "money": false },
       { "n": 6, "slices": ["CB-copy-pro-share-11", "CB-copy-pro-share-06"], "noSlice": false, "later": "custody", "money": false },
       { "n": 7, "slices": ["CB-copy-pro-share-03"], "noSlice": false, "money": false },
       { "n": 8, "slices": ["CB-copy-pro-share-09"], "noSlice": false, "later": "custody", "money": false }
@@ -2771,7 +2881,42 @@
     "persona": "operator:finance",
     "tier": "core",
     "order": 2,
-    "steps": [{ "n": 5, "slices": ["CB-execution-07"], "noSlice": false, "money": true }]
+    "steps": [
+      { "n": 1, "slices": ["CB-ops-02"], "noSlice": false, "money": true },
+      { "n": 2, "slices": ["CB-ops-02"], "noSlice": false, "money": true },
+      { "n": 3, "slices": ["CB-ops-02"], "noSlice": false, "money": true },
+      { "n": 4, "slices": ["CB-copy-pro-share-01"], "noSlice": false, "money": true },
+      { "n": 5, "slices": ["CB-execution-07"], "noSlice": false, "money": true }
+    ]
+  },
+  {
+    "id": "J-copy-bots-otc-12",
+    "title": "Pause copy or bots by lead, bot type or symbol",
+    "module": "copy-bots-otc",
+    "persona": "operator:risk",
+    "tier": "core",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": ["CB-ops-03"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["CB-ops-03"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["CB-ops-03"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["CB-ops-03"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["CB-ops-03"], "noSlice": false, "money": false }
+    ]
+  },
+  {
+    "id": "J-copy-bots-otc-13",
+    "title": "Find a customer's follows, bots and OTC quotes and read the module numbers",
+    "module": "copy-bots-otc",
+    "persona": "operator:support",
+    "tier": "core",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": ["CB-ops-05"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["CB-ops-05"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["CB-ops-05"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["CB-ops-04"], "noSlice": false, "money": false }
+    ]
   },
   {
     "id": "J-copy-bots-otc-14",
