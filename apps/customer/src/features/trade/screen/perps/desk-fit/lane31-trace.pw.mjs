@@ -142,57 +142,41 @@ const calibrate = (page) =>
     return runs.sort((a, b) => a - b)[3];
   });
 
-async function varied(page) {
+async function traced(page) {
   await later(4_000);
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Performance.enable');
-  await page.evaluate(() => {
-    window.__venue.fast = true;
-    window.__frames = 0;
-    const tick = () => { window.__frames += 1; requestAnimationFrame(tick); };
-    requestAnimationFrame(tick);
-    const sheet = document.createElement('style');
-    sheet.id = 'lab';
-    document.head.append(sheet);
-  });
+  await page.evaluate(() => void (window.__venue.fast = true));
+  await later(2_000);
+  const events = [];
+  cdp.on('Tracing.dataCollected', ({ value }) => { for (const e of value) if (/UpdateLayoutTree|^Layout$|Invalidation|FunctionCall|FireAnimationFrame/.test(e.name)) events.push(e); });
+  await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.stack', 'disabled-by-default-devtools.timeline.invalidationTracking', 'v8.execute'] } });
   await later(3_000);
-  const read = async (name) => {
-    await later(1_500);
-    const f0 = await page.evaluate(() => window.__frames);
-    const [a, at] = [await metricsOf(cdp), Date.now()];
-    await later(4_000);
-    const [b, end] = [await metricsOf(cdp), Date.now()];
-    const f1 = await page.evaluate(() => window.__frames);
-    const s = (end - at) / 1000;
-    const per = (k) => Math.round(((b[k] - a[k]) * 1000) / s);
-    say('variant ' + name, { frames: Math.round((f1 - f0) / s), task: per('TaskDuration'), style: per('RecalcStyleDuration'), layout: per('LayoutDuration'), styles: Math.round((b.RecalcStyleCount - a.RecalcStyleCount) / s), layouts: Math.round((b.LayoutCount - a.LayoutCount) / s), nodes: b.Nodes });
-  };
-  const css = (text) => page.evaluate((t) => void (document.querySelector('#lab').textContent = t), text);
-  await read('as it is');
-  for (const [name, text] of [
-    ['no tags', '.chart-tags { display: none !important }'],
-    ['no study names', '.st-pane-labels { display: none !important }'],
-    ['no readout', '.ohlc, .volume-line { display: none !important }'],
-    ['no size container', '.pdc-main { container-type: normal !important }'],
-    ['no chart container', '.chart-panel { container-type: normal !important }'],
-    ['no bell', '.price-bell { display: none !important }'],
-    ['no head', '.chart-header { display: none !important }'],
-  ]) { await css(text); await read(name); }
-  await css('');
-  await read('as it is again');
-  const gone = await page.evaluate(() => {
-    let n = 0;
-    const strip = (rules, owner) => {
-      for (let i = rules.length - 1; i >= 0; i -= 1) {
-        const rule = rules[i];
-        if (rule.selectorText?.includes(':has(')) { owner.deleteRule(i); n += 1; }
-        else if (rule.cssRules?.length) strip(rule.cssRules, rule);
-      }
-    };
-    for (const sheet of document.styleSheets) { try { strip(sheet.cssRules, sheet); } catch {} }
-    return n;
-  });
-  await read('no :has rules (' + gone + ')');
+  const done = new Promise((ok) => cdp.once('Tracing.tracingComplete', ok));
+  await cdp.send('Tracing.end');
+  await done;
+  events.sort((a, b) => a.ts - b.ts);
+  let before = [];
+  const passes = [];
+  for (const e of events) {
+    if (/Invalidation/.test(e.name)) { before.push(e); continue; }
+    if (e.name !== 'UpdateLayoutTree') continue;
+    const by = new Map();
+    for (const one of before) {
+      const d = one.args?.data ?? {};
+      const top = d.stackTrace?.[0];
+      const said = [one.name.replace('InvalidationTracking', ''), d.reason ?? '', (d.nodeName ?? '').slice(0, 70), d.subtree ? 'SUBTREE' : '', d.changedClass ?? d.changedId ?? d.changedAttribute ?? d.changedPseudo ?? '', (d.selectors ?? []).slice(0, 2).map((s) => s.selector ?? '').join(' ; ').slice(0, 160), d.extraData ?? '', top ? (top.functionName || '-') + ':' + top.columnNumber : ''].join('|');
+      by.set(said, (by.get(said) ?? 0) + 1);
+    }
+    passes.push({ ms: Math.round((e.dur ?? 0) / 100) / 10, elements: e.args?.elementCount ?? null, by: [...by.entries()].sort((a, b) => b[1] - a[1]).slice(0, 14) });
+    before = [];
+  }
+  const buckets = {};
+  for (const p of passes) { const k = p.elements === null ? 'null' : p.elements < 50 ? '<50' : p.elements < 200 ? '<200' : p.elements < 1000 ? '<1000' : '>=1000'; buckets[k] ??= { n: 0, ms: 0 }; buckets[k].n += 1; buckets[k].ms = Math.round(buckets[k].ms + p.ms); }
+  say('passes', { n: passes.length, ms: Math.round(passes.reduce((s, p) => s + p.ms, 0)), buckets });
+  const total = new Map();
+  for (const p of passes) if (p.ms > 2) for (const [said] of p.by) { const was = total.get(said) ?? { n: 0, ms: 0 }; was.n += 1; was.ms = Math.round(was.ms + p.ms); total.set(said, was); }
+  for (const [said, t] of [...total.entries()].sort((a, b) => b[1].ms - a[1].ms).slice(0, 30)) say('in slow passes', { ...t, said });
+  for (const p of [...passes].sort((a, b) => b.ms - a.ms).slice(0, 6)) say('slow', p);
 }
 
 for (const [name, studies] of [['four indicators each', FOUR]])
@@ -206,7 +190,7 @@ for (const [name, studies] of [['four indicators each', FOUR]])
       await publishLiveFigures(page);
     });
     await expect(page.getByTestId('venue-chart')).toHaveCount(16);
-    await varied(page);
+    await traced(page);
     return;
     await later(4_000);
     const machine = await calibrate(page);
