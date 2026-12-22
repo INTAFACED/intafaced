@@ -13,7 +13,7 @@ import { venueCopy } from './venue-copy';
 import { useVenueAccount } from './VenueKit';
 import { notRunningText, useDeskSessionHere, useSessionStart, type DeskSession } from './VenueSession';
 
-const ENDS_SOON_MS = 15 * 60_000;
+const LAST_STRETCH_MS = 15 * 60_000;
 const LOOK_AGAIN_MS = 15_000;
 const putOff = new Set<string>();
 
@@ -39,11 +39,11 @@ function Offer({ session, owner }: { session: DeskSession; owner: string }) {
   if (line.line === 'live') {
     const id = session.current?.sessionId ?? '';
     const left = endsAt ? Date.parse(endsAt) - now : Number.POSITIVE_INFINITY;
-    if (!endsAt || left <= 0 || left > ENDS_SOON_MS || putOff.has(id)) return null;
+    if (!endsAt || left <= 0 || left > LAST_STRETCH_MS || putOff.has(id)) return null;
     return (
       <section className="pdt-session" aria-label={t('Session title')} data-testid="venue-session-ending">
         <p role="status" className="lt-note">
-          {t('Session ends soon', { time: clockTime(endsAt, timeZone) })}
+          {t('Session ends at', { time: clockTime(endsAt, timeZone) })}
         </p>
         <div className="pdt-session-keys">
           <Button size="sm" disabled={busy !== null} onClick={() => void start()} data-testid="venue-session-renew">
@@ -70,7 +70,7 @@ function Offer({ session, owner }: { session: DeskSession; owner: string }) {
     <section className="pdt-session" aria-label={t('Session title')} data-testid="venue-session">
       <p role="status" className="lt-note" data-testid="venue-session-line" data-session={line.line}>
         {line.line === 'none' ? null : `${notRunningText(line.line, session.current, t)} `}
-        {t('Session offer', { hours: String(TRADING_SESSION_HOURS) })}
+        {t('Session offer', { count: TRADING_SESSION_HOURS })}
       </p>
       <Button size="sm" disabled={busy !== null} onClick={() => void start()} data-testid="venue-session-start">
         {busy === 'start' ? t('Session starting') : t('Session start')}
