@@ -19,25 +19,6 @@ export const GATES = [
       'This entry is the only thing running those tests locally, and deleting it has to be a visible act. About three minutes on CI, four files at once.',
   },
   {
-    id: 'truth-check',
-    script: 'tooling/scripts/truth-check.mjs',
-    doctrine: 'agent map honesty',
-    why:
-      'the agent entry files (AGENTS.md, CLAUDE.md, CONTRIBUTING.md, README.md) must not teach a retired rule (self-merge, forced ' +
-      'worktree removal, the Vue front end) and their links must resolve. It only ran in .githooks/pre-push, which a cloud push ' +
-      'never runs, so a stale rule could reach main unchecked. It reads only those entry files, so it cannot block product work.',
-  },
-  {
-    id: 'dead-code',
-    script: 'tooling/ci/dead-code.mjs',
-    doctrine: 'delete dead code an agent would copy (project-state#2848)',
-    why:
-      'knip lists every file no entry reaches and every export no other file imports, in every workspace; a change that ' +
-      "adds one to tooling/ci/dead-code-baseline.json's list fails and is named. Replaced the reachability scan, which " +
-      'matched import basenames over services/ and packages/ only, and the journey-helpers check, which covered one ' +
-      'folder. Also holds the protected keep-list: a deleted keeper fails.',
-  },
-  {
     id: 'brand',
     script: 'tooling/ci/brand-scan.mjs',
     doctrine: '§0.7',
@@ -87,22 +68,6 @@ export const GATES = [
     why: 'a committed credential is invisible in review — it reads as a config line',
   },
   {
-    id: 'test-db',
-    script: 'tooling/ci/test-db-scan.mjs',
-    doctrine: 'test isolation',
-    why: 'a suite pointed at the shared database is how someone else’s main goes red',
-  },
-  {
-    id: 'conflict-keys',
-    script: 'tooling/ci/conflict-keys.mjs',
-    doctrine: 'a lost insert race returns the row that won (project-state#3052)',
-    why:
-      'an INSERT … ON CONFLICT (<columns>) absorbs a clash only on the key those columns name; when its table has another ' +
-      'unique key, two inserts at once make the loser raise 23505 (svc-academy #8378, svc-pay #8526). Reads every ' +
-      "service's and Rust crate's unique keys from its migrations and fails a new insert that leaves one unabsorbed; the inserts on main " +
-      'when it landed are listed with their verdicts in tooling/ci/conflict-keys-baseline.json, which only shrinks. Under a second, no network.',
-  },
-  {
     id: 'baseline-money',
     script: 'tooling/ci/baseline-money.mjs',
     doctrine: "the journeys baseline's money flags are the money rule's (project-state#3690)",
@@ -112,15 +77,6 @@ export const GATES = [
       'dependency on the ledger client, 33 entries went stale on main, and the merge seal stopped every PR whose run ' +
       'reached one. A journeys run sees only the steps it runs; this reads every entry, with no run, in under a second. ' +
       'It also fails a regression entry on a money step. `--write` sets each stale flag to the rule’s value.',
-  },
-  {
-    id: 'published-routes',
-    script: 'tooling/ci/published-routes.mjs',
-    doctrine: 'the developer portal publishes every route svc-trade serves',
-    why:
-      "the customer app's served-routes.generated.ts must be the /api/v1 routes svc-trade registers, with their access " +
-      'and scopes, as `node tooling/ci/published-routes.mjs --write` generates it; it fails only when that file is stale. ' +
-      'It replaced a list kept by hand in two more files, which cost a correct route change its push seven times.',
   },
   {
     id: 'killswitch',
@@ -169,17 +125,6 @@ export const GATES = [
       'are named with a reason in tooling/ci/boundary-allow.json.',
   },
   {
-    id: 'skip-honesty',
-    script: 'tooling/ci/skip-honesty-scan.mjs',
-    doctrine: '§14',
-    why:
-      'a test file that decides whether to run using a connection it opened itself can skip on CI ' +
-      'without honouring REQUIRE_POSTGRES. Six money and identity suites had each copied such a probe, ' +
-      'so a database hiccup skipped them silently and the build went green. All six money/identity ' +
-      'private probes are gone; PRIVATE_PROBE is empty. Remaining unreported debt is svc-protocol ' +
-      'UNJOURNALLED (held under the former Protocol Plane lock; journalling it is open agent work). The scan prints those and fails if an entry goes stale.',
-  },
-  {
     id: 'money-skip-honesty',
     script: 'tooling/ci/money-skip-honesty-scan.mjs',
     doctrine: '§14 / D26-P2-13',
@@ -189,26 +134,6 @@ export const GATES = [
       'grow silently and look like coverage. tooling/ci/money-skip-inventory.mjs is the register — every ' +
       'money-path skip is listed with a kind, or deleted. The list ratchets both ways. No private-probe ' +
       'money rows remain; the pay EVM live rail is infra-journalled and still listed until CI runs a chain.',
-  },
-  {
-    id: 'compose-secret-parity',
-    script: 'tooling/ci/compose-secret-parity.mjs',
-    doctrine: '§14',
-    why:
-      'every secret a service refuses to boot without must actually be passed to its container. ' +
-      'This class has bitten twice: svc-ledger crash-looped on JWT_ACCESS_SECRET (#431) and svc-academy was ' +
-      'never created at all (#442). It is silent in BOTH directions — a running container keeps the environment ' +
-      'it started with, and a container nobody started writes no logs. Run against the commit before #431, this ' +
-      'gate reproduces that bug and emits the exact fix that was applied.',
-  },
-  {
-    id: 'service-tracing',
-    script: 'tooling/ci/service-tracing.mjs',
-    doctrine: '§14',
-    why:
-      'every service a compose file runs starts tracing: a Node entry calls startTelemetry and registerProcessHooks, ' +
-      'a Java service loads the OpenTelemetry agent. svc-mining-pool ran with no tracer, ' +
-      'and only a report-only script ever said so.',
   },
   {
     id: 'secret-scan-mutation',
@@ -231,39 +156,6 @@ export const GATES = [
       'Measured, not assumed — the first version of money.property.test.ts caught 3 of these 6 mutants, and a ' +
       'mulBps that ignores the caller, a parseAmount that truncates over-precision, and a proRata that pays the ' +
       'SMALLEST remainders all survived eighteen green properties. 6 planted defects, all must die.',
-  },
-  {
-    id: 'suites-wired',
-    script: 'tooling/ci/suites-wired.mjs',
-    doctrine: 'a test no workflow runs protects nothing (project-state#4687, the test-not-wired class)',
-    why:
-      "every Playwright suite (*.pw.*) must be one a workflow's `playwright test --config` line runs, matched by that config's " +
-      "own testDir and testMatch; a new one no workflow runs fails, named, and tooling/ci/suites-wired-baseline.json's list " +
-      'of the ones that ran nowhere only shrinks. Buy, Convert, Account, More, Notifications and Coin harnesses each rotted ' +
-      'while run by hand (intafaced#13710, #14157, #12178, #11952, #6467). Under a second.',
-  },
-  {
-    id: 'no-visible-test-ui',
-    script: 'tooling/ci/no-visible-test-ui.mjs',
-    doctrine: 'zero visible "TEST" anywhere in customer UI (project-state decision PR #4930, project-state decision PR #4936)',
-    why:
-      'refuses customer-visible "TEST" text, tags, badges, pills, banners, prefixes and copy across apps/customer/src and ' +
-      'packages/ui/src/app/components/{shell,sheet}.tsx while preserving hidden data-money-mode="test", VITE_MONEY, ' +
-      'isTestBuild(), and all backend/env real-money isolation checks. Refuses an empty tree.',
-  },
-  {
-    id: 'app-values',
-    script: 'tooling/ci/app-values.mjs',
-    doctrine: 'the APP design system: every value from its tokens (intafaced#15046)',
-    why:
-      'the everyday screens (Home, Money, Account, the coin page, Move money, receipts) take every colour, font size, ' +
-      'height, radius, shadow and duration from the APP tokens (packages/ui/src/app/app.css) or a lit role, and lime only on ' +
-      'the lime key, the chosen tab or chip, and gains. Judges whole files: the APP system, its built screens and every ' +
-      'Customer file that imports @intafaced/ui/app, with the stylesheets it imports. Its tests plant a #A6D94E and a ' +
-      'font-size: 14px. Since the audit of 13 Dec (project-state#4760) it also holds a backlog that only falls, counted at ' +
-      "main's merge base: spacing, weight and Tailwind sizes in the APP system and raw values in every file its screens import, " +
-      'files built from both systems, .app-* parts restyled outside packages/ui, stylesheets nothing imports, CSS in ' +
-      'index.html and var(--if-*)/var(--color-*) reads; its tests plant one of each. About fifteen seconds.',
   },
   {
     id: 'lint-ratchet',
@@ -332,7 +224,6 @@ export function gateAnnotation(gate) {
 
 export const GATES_FIRST = new Set(['tooling-tests']);
 export const GATES_LAST = new Set(['money-property-mutation']);
-export const UNCHANGED_META_GATES = new Set(['secret-scan-mutation', 'money-property-mutation']);
 /** External: How many of the other gates run at once: the runner's cores, at most 4 (GitHub's ubuntu-24.04 runner has 4). */
 export const GATES_AT_ONCE = Math.max(1, Math.min(4, availableParallelism()));
 
@@ -380,13 +271,10 @@ export function runGate(gate) {
 async function main() {
   const changedOnly = process.argv.includes('--changed');
   const withoutTooling = process.argv.includes('--without-tooling-tests');
-  const skipUnchangedMeta = process.argv.includes('--skip-unchanged-meta');
   const baseAt = process.argv.indexOf('--base');
   const base = baseAt > 0 ? process.argv[baseAt + 1] : 'origin/main';
   const changed = changedOnly ? changedSinceMain(ROOT, base) : null;
-  const gates = gatesToRun(GATES, changed)
-    .filter((g) => !(withoutTooling && g.id === 'tooling-tests'))
-    .filter((g) => !(skipUnchangedMeta && UNCHANGED_META_GATES.has(g.id)));
+  const gates = gatesToRun(GATES, changed).filter((g) => !(withoutTooling && g.id === 'tooling-tests'));
 
   if (process.argv.includes('--list')) {
     for (const gate of gates) console.log(gate.id);

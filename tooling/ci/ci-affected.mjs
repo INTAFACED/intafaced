@@ -293,44 +293,27 @@ export { reachesLook };
 
 export function sealNeeded(flags, results) {
   const problems = [];
-  const always = ['changes', 'gates', 'build'];
-  for (const name of always) {
-    const r = results[name];
-    if (name === 'build' && (flags.reused || flags.buildSkipped) && r === 'skipped') continue;
-    if (r !== 'success') problems.push(`${name} was ${r || 'missing'} (required)`);
-  }
-  if (flags.buildTargeted && !flags.reused && results['build-targeted'] !== 'success') {
-    problems.push(`build-targeted was ${results['build-targeted'] || 'missing'} (targeted build/typecheck required)`);
-  }
+  for (const name of ['changes', 'gates', 'build'])
+    if (results[name] !== 'success') problems.push(`${name} was ${results[name] || 'missing'} (required)`);
   const testsNeeded = flags.full || flags.affected;
-  if (testsNeeded && !flags.targetedTests && results['tests-full'] !== 'success') {
+  if (testsNeeded && results['tests-full'] !== 'success')
     problems.push(`tests-full was ${results['tests-full'] || 'missing'} (${flags.full ? 'full run' : 'affected run'} required)`);
-  }
-  if (flags.targetedTests && !flags.targetedInline && results['tests-targeted'] !== 'success') {
-    problems.push(`tests-targeted was ${results['tests-targeted'] || 'missing'} (targeted interaction/affected run required)`);
-  }
   if (flags.rust && results.rust !== 'success') problems.push(`rust was ${results.rust || 'missing'} (the change reaches Rust)`);
   if (flags.look && results.look !== 'success') problems.push(`look was ${results.look || 'missing'} (the change draws a Customer room)`);
-  if (flags.toolingTests && !flags.gatesReused && !flags.toolingSkipped && results['tooling-tests'] !== 'success')
+  if (flags.toolingTests && results['tooling-tests'] !== 'success')
     problems.push(`tooling-tests was ${results['tooling-tests'] || 'missing'} (every tooling test shard is required)`);
-  if (flags.toolingTargeted && !flags.toolingInline && results['tooling-targeted'] !== 'success')
-    problems.push(`tooling-targeted was ${results['tooling-targeted'] || 'missing'} (targeted tooling tests required)`);
   if (flags.rules && results.rules !== 'success')
     problems.push(
       `rules was ${results.rules || 'missing'} (main's rules judge every pull request${results.rules ? '' : ': merge origin/main and push, so CI runs the Rules from main job'})`,
     );
   const ranRed = (r) => r !== undefined && r !== 'success' && r !== 'skipped';
   for (const [name, needed] of [
-    ['build-targeted', Boolean(flags.buildTargeted && !flags.reused)],
-    ['tests-full', testsNeeded && !flags.targetedTests],
-    ['tests-targeted', Boolean(flags.targetedTests && !flags.targetedInline)],
-    ['tooling-targeted', Boolean(flags.toolingTargeted && !flags.toolingInline)],
+    ['tests-full', testsNeeded],
     ['rust', flags.rust],
     ['look', flags.look],
     ['rules', flags.rules],
-  ]) {
+  ])
     if (!needed && ranRed(results[name])) problems.push(`${name} ran and was ${results[name]} (a job that ran red stays red)`);
-  }
   return problems;
 }
 
@@ -413,26 +396,14 @@ function runSeal() {
     look: process.env.LOOK === 'true',
     rules: process.env.RULES === 'true',
     toolingTests: Boolean(process.env.TOOLING_TESTS),
-    toolingSkipped: process.env.TOOLING_MODE === 'skip' || process.env.TOOLING_MODE === 'targeted',
-    toolingTargeted: process.env.TOOLING_MODE === 'targeted',
-    toolingInline: process.env.TOOLING_INLINE === 'true',
-    targetedInline: process.env.TARGETED_INLINE === 'true',
-    targetedTests: process.env.TESTS_MODE === 'targeted',
-    buildTargeted: process.env.BUILD_MODE === 'targeted',
-    buildSkipped: process.env.BUILD_MODE === 'reuse' || process.env.BUILD_MODE === 'none' || process.env.BUILD_MODE === 'targeted',
-    reused: Boolean(process.env.REUSED),
-    gatesReused: Boolean(process.env.GATES_REUSED),
   };
   const results = {
     changes: process.env.CHANGES,
     gates: process.env.GATES,
     'tooling-tests': process.env.TOOLING_TESTS,
-    'tooling-targeted': process.env.TOOLING_TARGETED,
     rules: process.env.RULES_RESULT,
     build: process.env.BUILD,
-    'build-targeted': process.env.BUILD_TARGETED,
     'tests-full': process.env.T_FULL,
-    'tests-targeted': process.env.T_TARGETED,
     rust: process.env.RUST_RESULT,
     look: process.env.LOOK_RESULT,
   };
@@ -445,11 +416,6 @@ function runSeal() {
     }
     process.exit(1);
   }
-  for (const [what, run] of [
-    ['the tests', process.env.REUSED],
-    ['the Doctrine gates', process.env.GATES_REUSED],
-  ])
-    if (run) console.log(`${what}: pull request CI run ${run} passed this exact tree (tooling/ci/main-reuse.mjs)`);
   console.log('✓ CI merge seal: required jobs succeeded');
 }
 
