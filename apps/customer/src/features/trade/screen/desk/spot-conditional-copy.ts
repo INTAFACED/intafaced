@@ -55,6 +55,8 @@ export const spotConditionalCopy = defineCopy('trade.spot.venue.conditional', {
   Code: 'Code: {code}',
   'Placed engine': 'Placed. Run by INTAFACED on our engine under your agent permission.',
   'Placed same': 'Already placed under this client id: the same order.',
+  'Placed earlier':
+    'Your earlier order was placed after all, with its price at {price}. This change wasn’t sent. Modify or cancel the earlier one under Pending orders.',
   'Placed entry': 'Entry signed. Its exits wait for it to fill.',
   'Placed venue': 'Rests on the venue as its trigger order.',
   'Agent permission': 'Agent permission',
