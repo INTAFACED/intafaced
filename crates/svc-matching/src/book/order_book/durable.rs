@@ -3,9 +3,7 @@ use std::collections::{HashMap, HashSet};
 use service_kit::json::Json;
 use service_kit::money::Amount;
 
-use super::{
-    LastMove, OrderBook, PriceLevel, RestingOrder, Slot, StateError, StopOrder, combo, option,
-};
+use super::{LastMove, OrderBook, PriceLevel, RestingOrder, Slot, StateError, StopOrder};
 use crate::book::durable::{self, D};
 use crate::book::triggers::TriggerState;
 use crate::book::types::{OrderType, Side, SurveillanceCase, Tif, TriggerBy, TriggerRole};
@@ -238,8 +236,6 @@ impl OrderBook {
             futures_positions,
             positions,
             surveillance_cases,
-            option,
-            combo,
             triggers,
         } = self;
         Json::Object(
@@ -302,8 +298,6 @@ impl OrderBook {
                         ])
                     }),
                 ),
-                ("option", option.to_durable()),
-                ("combo", combo.to_durable()),
                 ("triggers", triggers.to_durable()),
             ]
             .into_iter()
@@ -375,8 +369,6 @@ impl OrderBook {
                     })
                 })
                 .collect::<Result<_, StateError>>()?,
-            option: option::OptionState::from_durable(d.at("option")?)?,
-            combo: combo::ComboState::from_durable(d.at("combo")?)?,
             triggers: TriggerState::from_durable(d.at("triggers")?)?,
         })
     }

@@ -14,7 +14,6 @@
 //! order operation's latency), the replay hold check and the boot that runs it (`holds`), admission and the expiry pass
 //! in the engine (`engine::admission`), and the scrape.
 //!
-//! The `spreads` slice adds options and combos to the book (`book::order_book`'s option and combo layers).
 //! The `venue` slice adds the mode switches, the venue halt, dead sessions and the surveillance evidence
 //! (`engine::venue`), their doors (`door::venue`), and the identity approval each switch spends (`approval`).
 

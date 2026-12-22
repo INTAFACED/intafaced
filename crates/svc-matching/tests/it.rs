@@ -14,8 +14,6 @@ mod book_differential;
 mod boot;
 #[path = "bus.rs"]
 mod bus;
-#[path = "combos.rs"]
-mod combos;
 #[path = "door_auth.rs"]
 mod door_auth;
 #[path = "engine.rs"]
@@ -36,8 +34,6 @@ mod journal_replay;
 mod journal_snapshot;
 #[path = "operator.rs"]
 mod operator;
-#[path = "options.rs"]
-mod options;
 #[path = "order_rules.rs"]
 mod order_rules;
 #[path = "ported_a_cancel_phantom.rs"]

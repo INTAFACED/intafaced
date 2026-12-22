@@ -179,37 +179,6 @@ impl<T: Copy> Opt<T> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Instrument {
-    Option,
-    OptionCombo,
-}
-
-impl Instrument {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Instrument::Option => "option",
-            Instrument::OptionCombo => "option_combo",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<Instrument> {
-        match s {
-            "option" => Some(Instrument::Option),
-            "option_combo" => Some(Instrument::OptionCombo),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct ComboLeg {
-    pub name: Option<String>,
-    pub ratio: Option<Amount>,
-    pub strike: Option<Amount>,
-    pub expiry: Option<String>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Exits {
     pub bracket: Opt<bool>,
@@ -238,7 +207,6 @@ pub struct EngineOrder {
     pub reduce_only: bool,
     pub trigger_role: Option<TriggerRole>,
     pub trigger_by: Option<TriggerBy>,
-    pub instrument: Option<Instrument>,
     pub position_qty: Option<Amount>,
     pub display_qty: Opt<Amount>,
     pub iceberg: bool,
@@ -258,12 +226,6 @@ pub struct EngineOrder {
     pub min: Opt<Amount>,
     pub max: Opt<Amount>,
     pub min_notional: Opt<Amount>,
-    pub strike: Opt<Amount>,
-    pub expiry: Opt<String>,
-    pub exercise: bool,
-    pub cover: bool,
-    pub combo: Opt<bool>,
-    pub legs: Opt<Vec<ComboLeg>>,
 }
 
 impl EngineOrder {
@@ -291,7 +253,6 @@ impl EngineOrder {
             reduce_only: false,
             trigger_role: None,
             trigger_by: None,
-            instrument: None,
             position_qty: None,
             display_qty: Opt::Absent,
             iceberg: false,
@@ -311,12 +272,6 @@ impl EngineOrder {
             min: Opt::Absent,
             max: Opt::Absent,
             min_notional: Opt::Absent,
-            strike: Opt::Absent,
-            expiry: Opt::Absent,
-            exercise: false,
-            cover: false,
-            combo: Opt::Absent,
-            legs: Opt::Absent,
         }
     }
 }
@@ -331,8 +286,6 @@ pub struct EngineAmend {
     pub stop_price: Option<Amount>,
     pub tif: Option<Tif>,
     pub expire_at: Option<String>,
-    pub strike: Opt<Amount>,
-    pub expiry: Opt<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -151,68 +151,6 @@ fn code(r: Option<&svc_matching::book::types::Reject>) -> Option<&str> {
     r.map(|r| r.code.as_str())
 }
 
-fn contract(n: u32, account: &str, side: Side) -> EngineOrder {
-    let mut o = order(n, account, side);
-    o.price = Some(a("10"));
-    o.strike = Opt::Some(a("100"));
-    o.expiry = Opt::Some("2026-12-31T00:00:00Z".to_owned());
-    o
-}
-
-#[test]
-fn assignment_preserves_fill_order_across_writers_with_the_same_attribution_after_reload() {
-    let dir = temp_dir("matching-option-native-");
-    let path = dir.join("journal.ndjson");
-    let bus = Bus::default();
-    let mut engine = live(&path, bus.clone());
-    for (sell, buy, writer) in [
-        (51, 52, "writer-a"),
-        (53, 54, "writer-b"),
-        (55, 56, "writer-a"),
-    ] {
-        let maker = engine
-            .submit(MARKET, &contract(sell, writer, Side::Sell), None)
-            .unwrap();
-        let taker = engine
-            .submit(MARKET, &contract(buy, "holder", Side::Buy), None)
-            .unwrap();
-        assert!(
-            maker.accepted && taker.accepted && taker.fills.len() == 1,
-            "option contract not admitted: {:?} {:?}",
-            maker.rejected,
-            taker.rejected
-        );
-    }
-    let mut exercise = contract(57, "holder", Side::Sell);
-    exercise.price = None;
-    exercise.exercise = true;
-    exercise.qty = a("2");
-    let applied = engine.submit(MARKET, &exercise, None).unwrap();
-    assert!(applied.accepted, "{:?}", applied.rejected);
-    let makers: Vec<String> = applied
-        .fills
-        .iter()
-        .map(|f| f.maker_order_id.clone())
-        .collect();
-    assert_eq!(makers, [id(51), id(53)]);
-
-    let before = engine.serialize();
-    drop(engine);
-    let recovered_bus = Bus::default();
-    let recovered = reloaded(&path, recovered_bus.clone());
-    assert_eq!(recovered.serialize(), before);
-    let payloads = |b: &Bus| -> Vec<Json> {
-        b.emitted("orderFilled")
-            .into_iter()
-            .map(|(p, _)| p)
-            .collect()
-    };
-    assert!(!payloads(&bus).is_empty());
-    assert_eq!(payloads(&recovered_bus), payloads(&bus));
-    drop(recovered);
-    let _ = fs::remove_dir_all(&dir);
-}
-
 #[test]
 fn an_abandoned_recover_gate_refuses_without_deleting_another_recoverers_ownership() {
     let dir = temp_dir("matching-recover-gate-native-");

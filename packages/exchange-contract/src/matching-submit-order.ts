@@ -31,8 +31,6 @@ export const matchingSubmitBodySchema = z.object({
   displayQty: decimal.optional(),
   trail: decimal.nullish(),
   mark: decimal.nullish(),
-  strike: decimal.nullish(),
-  expiry: z.string().nullish(),
   minQty: decimal.nullish(),
   aon: z.boolean().optional(),
   peg: z.boolean().optional(),
@@ -46,17 +44,6 @@ export const matchingSubmitBodySchema = z.object({
   min: decimal.nullish(),
   max: decimal.nullish(),
   minNotional: decimal.nullish(),
-  combo: z.boolean().optional(),
-  legs: z
-    .array(
-      z.object({
-        name: z.string().nullish(),
-        ratio: signedDecimal.nullish(),
-        strike: decimal.nullish(),
-        expiry: z.string().nullish(),
-      }),
-    )
-    .nullish(),
   lifecycleProof: marketLifecycleAdmissionProofSchema,
 });
 
@@ -70,7 +57,6 @@ const matchingFillSchema = z.object({
   takerSide: orderSideSchema,
   price: signedDecimal,
   qty: decimal,
-  legs: z.array(z.object({ symbol: z.string(), takerSide: orderSideSchema, qty: decimal, price: signedDecimal })).optional(),
 });
 const matchingRestingSchema = z
   .object({

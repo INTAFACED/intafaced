@@ -125,7 +125,7 @@ fn order(o: Option<&Json>) -> Result<Json, EncodeError> {
     if truthy(f("reduceOnly")?) {
         out.set("reduceOnly", Json::Bool(true));
     }
-    for key in ["triggerRole", "triggerBy", "instrument"] {
+    for key in ["triggerRole", "triggerBy"] {
         if truthy(f(key)?) {
             out.put(key, f(key)?);
         }
@@ -138,14 +138,6 @@ fn order(o: Option<&Json>) -> Result<Json, EncodeError> {
     if f("trail")?.is_some() {
         out.set("trail", or_null(f("trail")?));
         out.put("mark", f("mark")?);
-    }
-    for key in ["strike", "expiry"] {
-        if f(key)?.is_some() {
-            out.set(key, or_null(f(key)?));
-        }
-    }
-    if is_true(f("exercise")?) {
-        out.set("exercise", Json::Bool(true));
     }
     if f("minQty")?.is_some() {
         out.set("minQty", or_null(f("minQty")?));
@@ -168,27 +160,13 @@ fn order(o: Option<&Json>) -> Result<Json, EncodeError> {
             out.set(key, or_null(f(key)?));
         }
     }
-    if f("combo")?.is_some() {
-        out.set("combo", Json::Bool(is_true(f("combo")?)));
-    }
-    if f("legs")?.is_some() {
-        out.set("legs", or_null(f("legs")?));
-    }
     out.put("lifecycleProof", f("lifecycleProof")?);
     Ok(out.done())
 }
 
 fn amend_patch(p: Option<&Json>) -> Result<Json, EncodeError> {
     let mut out = Out::new();
-    for key in [
-        "qty",
-        "price",
-        "stopPrice",
-        "tif",
-        "expireAt",
-        "strike",
-        "expiry",
-    ] {
+    for key in ["qty", "price", "stopPrice", "tif", "expireAt"] {
         out.put(key, through(p, key, "amend patch")?);
     }
     Ok(out.done())

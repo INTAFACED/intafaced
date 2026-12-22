@@ -25,24 +25,20 @@
         ["displayQty", 33],
         ["trail", 34],
         ["mark", 36],
-        ["strike", 38],
-        ["expiry", 40],
-        ["minQty", 43],
-        ["aon", 45],
-        ["peg", 47],
-        ["midpoint", 49],
-        ["relative", 51],
-        ["reference", 53],
-        ["offset", 55],
-        ["auction", 58],
-        ["benchmark", 60],
-        ["collar", 62],
-        ["min", 64],
-        ["max", 66],
-        ["minNotional", 68],
-        ["combo", 70],
-        ["legs", 72],
-        ["lifecycleProof", 86]
+        ["minQty", 38],
+        ["aon", 40],
+        ["peg", 42],
+        ["midpoint", 44],
+        ["relative", 46],
+        ["reference", 48],
+        ["offset", 50],
+        ["auction", 53],
+        ["benchmark", 55],
+        ["collar", 57],
+        ["min", 59],
+        ["max", 61],
+        ["minNotional", 63],
+        ["lifecycleProof", 65]
       ]
     },
     {
@@ -239,15 +235,32 @@
       "in": 41
     },
     {
-      "t": "nullable",
-      "in": 42
-    },
-    {
-      "t": "string"
+      "t": "boolean"
     },
     {
       "t": "optional",
-      "in": 44
+      "in": 43
+    },
+    {
+      "t": "boolean"
+    },
+    {
+      "t": "optional",
+      "in": 45
+    },
+    {
+      "t": "boolean"
+    },
+    {
+      "t": "optional",
+      "in": 47
+    },
+    {
+      "t": "boolean"
+    },
+    {
+      "t": "optional",
+      "in": 49
     },
     {
       "t": "nullable",
@@ -255,47 +268,11 @@
     },
     {
       "t": "optional",
-      "in": 46
+      "in": 51
     },
     {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 48
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 50
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
+      "t": "nullable",
       "in": 52
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 54
-    },
-    {
-      "t": "nullable",
-      "in": 5
-    },
-    {
-      "t": "optional",
-      "in": 56
-    },
-    {
-      "t": "nullable",
-      "in": 57
     },
     {
       "t": "string",
@@ -309,28 +286,28 @@
     },
     {
       "t": "optional",
-      "in": 59
+      "in": 54
     },
     {
       "t": "boolean"
     },
     {
       "t": "optional",
-      "in": 61
+      "in": 56
     },
     {
       "t": "boolean"
     },
     {
       "t": "optional",
-      "in": 63
+      "in": 58
     },
     {
       "t": "boolean"
     },
     {
       "t": "optional",
-      "in": 65
+      "in": 60
     },
     {
       "t": "nullable",
@@ -338,7 +315,7 @@
     },
     {
       "t": "optional",
-      "in": 67
+      "in": 62
     },
     {
       "t": "nullable",
@@ -346,88 +323,22 @@
     },
     {
       "t": "optional",
-      "in": 69
+      "in": 64
     },
     {
       "t": "nullable",
       "in": 5
-    },
-    {
-      "t": "optional",
-      "in": 71
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 73
-    },
-    {
-      "t": "nullable",
-      "in": 74
-    },
-    {
-      "t": "array",
-      "el": 75
     },
     {
       "t": "object",
       "shape": [
-        ["name", 76],
-        ["ratio", 79],
-        ["strike", 81],
-        ["expiry", 83]
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 77
-    },
-    {
-      "t": "nullable",
-      "in": 78
-    },
-    {
-      "t": "string"
-    },
-    {
-      "t": "optional",
-      "in": 80
-    },
-    {
-      "t": "nullable",
-      "in": 57
-    },
-    {
-      "t": "optional",
-      "in": 82
-    },
-    {
-      "t": "nullable",
-      "in": 5
-    },
-    {
-      "t": "optional",
-      "in": 84
-    },
-    {
-      "t": "nullable",
-      "in": 85
-    },
-    {
-      "t": "string"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["action", 87],
-        ["decision", 88],
-        ["checkedAt", 89],
-        ["snapshotId", 90],
-        ["transitionId", 91],
-        ["evidenceRefs", 92],
-        ["snapshot", 94]
+        ["action", 66],
+        ["decision", 67],
+        ["checkedAt", 68],
+        ["snapshotId", 69],
+        ["transitionId", 70],
+        ["evidenceRefs", 71],
+        ["snapshot", 73]
       ],
       "checks": [
         {
@@ -474,7 +385,7 @@
     },
     {
       "t": "array",
-      "el": 93
+      "el": 72
     },
     {
       "t": "string",
@@ -488,19 +399,19 @@
     {
       "t": "object",
       "shape": [
-        ["marketId", 95],
-        ["ruleVersion", 95],
-        ["instrumentId", 95],
-        ["instrumentVersion", 95],
-        ["state", 96],
-        ["reasonCategory", 97],
-        ["reasonCode", 95],
-        ["effectiveAt", 98],
-        ["observedAt", 99],
-        ["lastGoodState", 100],
-        ["allowedActions", 101],
-        ["transitionId", 95],
-        ["evidenceRefs", 103]
+        ["marketId", 74],
+        ["ruleVersion", 74],
+        ["instrumentId", 74],
+        ["instrumentVersion", 74],
+        ["state", 75],
+        ["reasonCategory", 76],
+        ["reasonCode", 74],
+        ["effectiveAt", 77],
+        ["observedAt", 78],
+        ["lastGoodState", 79],
+        ["allowedActions", 80],
+        ["transitionId", 74],
+        ["evidenceRefs", 82]
       ],
       "checks": [
         {
@@ -587,11 +498,11 @@
     },
     {
       "t": "nullable",
-      "in": 96
+      "in": 75
     },
     {
       "t": "array",
-      "el": 102,
+      "el": 81,
       "checks": [
         {
           "k": "max_length",
@@ -605,7 +516,7 @@
     },
     {
       "t": "array",
-      "el": 95,
+      "el": 74,
       "checks": [
         {
           "k": "min_length",
@@ -616,9 +527,9 @@
     {
       "t": "object",
       "shape": [
-        ["orderId", 105],
-        ["accountId", 106],
-        ["lifecycleProof", 86]
+        ["orderId", 84],
+        ["accountId", 85],
+        ["lifecycleProof", 65]
       ]
     },
     {
@@ -647,13 +558,13 @@
     {
       "t": "object",
       "shape": [
-        ["expectedVersion", 108],
-        ["expectedRemaining", 109],
-        ["qty", 109],
-        ["price", 111],
-        ["stopPrice", 112],
-        ["tif", 113],
-        ["lifecycleProof", 86]
+        ["expectedVersion", 87],
+        ["expectedRemaining", 88],
+        ["qty", 88],
+        ["price", 90],
+        ["stopPrice", 91],
+        ["tif", 92],
+        ["lifecycleProof", 65]
       ],
       "checks": [
         {
@@ -677,7 +588,7 @@
     },
     {
       "t": "optional",
-      "in": 110
+      "in": 89
     },
     {
       "t": "string",
@@ -691,11 +602,11 @@
     },
     {
       "t": "optional",
-      "in": 110
+      "in": 89
     },
     {
       "t": "optional",
-      "in": 110
+      "in": 89
     },
     {
       "t": "optional",
@@ -703,14 +614,14 @@
     },
     {
       "t": "object",
-      "shape": [["mark", 110]]
+      "shape": [["mark", 89]]
     },
     {
       "t": "object",
       "shape": [
-        ["accountId", 116],
-        ["sessionId", 117],
-        ["side", 120]
+        ["accountId", 95],
+        ["sessionId", 96],
+        ["side", 99]
       ]
     },
     {
@@ -728,11 +639,11 @@
     },
     {
       "t": "optional",
-      "in": 118
+      "in": 97
     },
     {
       "t": "nullable",
-      "in": 119
+      "in": 98
     },
     {
       "t": "string",
@@ -745,7 +656,7 @@
     },
     {
       "t": "optional",
-      "in": 121
+      "in": 100
     },
     {
       "t": "nullable",
@@ -754,10 +665,10 @@
     {
       "t": "object",
       "shape": [
-        ["operatorId", 123],
-        ["confirmOperatorId", 124],
-        ["approvalId", 127],
-        ["operationId", 130]
+        ["operatorId", 102],
+        ["confirmOperatorId", 103],
+        ["approvalId", 106],
+        ["operationId", 109]
       ]
     },
     {
@@ -775,11 +686,11 @@
     },
     {
       "t": "optional",
-      "in": 125
+      "in": 104
     },
     {
       "t": "nullable",
-      "in": 126
+      "in": 105
     },
     {
       "t": "string",
@@ -792,11 +703,11 @@
     },
     {
       "t": "optional",
-      "in": 128
+      "in": 107
     },
     {
       "t": "nullable",
-      "in": 129
+      "in": 108
     },
     {
       "t": "string",
@@ -809,11 +720,11 @@
     },
     {
       "t": "optional",
-      "in": 131
+      "in": 110
     },
     {
       "t": "nullable",
-      "in": 132
+      "in": 111
     },
     {
       "t": "string",
@@ -826,7 +737,7 @@
     },
     {
       "t": "object",
-      "shape": [["sessionId", 134]]
+      "shape": [["sessionId", 113]]
     },
     {
       "t": "string",
@@ -843,11 +754,11 @@
     },
     {
       "t": "object",
-      "shape": [["orders", 136]]
+      "shape": [["orders", 115]]
     },
     {
       "t": "array",
-      "el": 137,
+      "el": 116,
       "checks": [
         {
           "k": "max_length",
@@ -858,12 +769,12 @@
     {
       "t": "object",
       "shape": [
-        ["orderId", 138],
-        ["marketId", 139],
-        ["state", 140],
-        ["remaining", 110],
-        ["funded", 141],
-        ["detail", 142]
+        ["orderId", 117],
+        ["marketId", 118],
+        ["state", 119],
+        ["remaining", 89],
+        ["funded", 120],
+        ["detail", 121]
       ]
     },
     {
@@ -901,7 +812,7 @@
     },
     {
       "t": "optional",
-      "in": 143
+      "in": 122
     },
     {
       "t": "string",
@@ -915,15 +826,15 @@
     {
       "t": "object",
       "shape": [
-        ["marketId", 145],
-        ["approvalId", 147],
-        ["operationId", 148],
-        ["idempotencyKey", 149]
+        ["marketId", 124],
+        ["approvalId", 126],
+        ["operationId", 127],
+        ["idempotencyKey", 128]
       ]
     },
     {
       "t": "optional",
-      "in": 146
+      "in": 125
     },
     {
       "t": "string",
@@ -962,14 +873,14 @@
     {
       "t": "object",
       "shape": [
-        ["version", 151],
-        ["effectiveAt", 153],
-        ["sections", 155]
+        ["version", 130],
+        ["effectiveAt", 132],
+        ["sections", 134]
       ]
     },
     {
       "t": "optional",
-      "in": 152
+      "in": 131
     },
     {
       "t": "string",
@@ -982,7 +893,7 @@
     },
     {
       "t": "optional",
-      "in": 154
+      "in": 133
     },
     {
       "t": "string",
@@ -995,12 +906,12 @@
     },
     {
       "t": "optional",
-      "in": 156
+      "in": 135
     },
     {
       "t": "record",
-      "key": 157,
-      "value": 158
+      "key": 136,
+      "value": 137
     },
     {
       "t": "string"
@@ -1017,11 +928,11 @@
     {
       "t": "object",
       "shape": [
-        ["version", 151],
-        ["effectiveAt", 153],
-        ["sections", 155],
-        ["approvalId", 160],
-        ["operationId", 161]
+        ["version", 130],
+        ["effectiveAt", 132],
+        ["sections", 134],
+        ["approvalId", 139],
+        ["operationId", 140]
       ]
     },
     {
@@ -1045,16 +956,16 @@
   ],
   "inputs": {
     "submit": 0,
-    "closePosition": 104,
-    "amend": 107,
-    "mark": 114,
-    "massCancel": 115,
-    "venueKill": 122,
-    "sessionDead": 133,
-    "reconcile": 135,
-    "founder": 144,
-    "rulebookDraft": 150,
-    "rulebookPublish": 159,
-    "snapshot": 94
+    "closePosition": 83,
+    "amend": 86,
+    "mark": 93,
+    "massCancel": 94,
+    "venueKill": 101,
+    "sessionDead": 112,
+    "reconcile": 114,
+    "founder": 123,
+    "rulebookDraft": 129,
+    "rulebookPublish": 138,
+    "snapshot": 73
   }
 }

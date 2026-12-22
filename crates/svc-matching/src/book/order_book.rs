@@ -23,18 +23,13 @@ use super::rules::{
     visible_remaining, wants_iceberg,
 };
 use super::types::{
-    AmendResult, CancelReason, CancelResult, CancelledRef, EngineAmend, EngineOrder, Fill, Opt,
+    AmendResult, CancelReason, CancelResult, CancelledRef, EngineAmend, EngineOrder, Fill,
     OrderType, Priority, Reject, RestKind, RestingRef, Side, SubmitResult, SurveillanceCase, Tif,
     TriggerBy, TriggerFact, TriggerOutcome, TriggerRole, seq_json,
 };
 use crate::journal::replay::js_sort_cmp;
 
-mod combo;
 mod durable;
-mod option;
-
-pub use combo::{combo_identity, combo_intent_refuse, wants_combo};
-pub use option::wants_option;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct RestingOrder {
@@ -438,28 +433,6 @@ fn would_increase() -> Reject {
     )
 }
 
-fn activation_order(stop: &StopOrder) -> EngineOrder {
-    let limit = stop.order_type == OrderType::StopLimit;
-    let mut o = EngineOrder::new(
-        stop.order_id.clone(),
-        stop.account_id.clone(),
-        if limit {
-            OrderType::Limit
-        } else {
-            OrderType::Market
-        },
-        stop.side,
-        stop.qty,
-        if limit { stop.price } else { None },
-        stop.tif,
-    );
-    o.oco_sibling_id = stop.oco_sibling_id.clone();
-    o.reduce_only = stop.reduce_only;
-    o.min_qty = stop.min_qty.map_or(Opt::Absent, Opt::Some);
-    o.aon = Opt::Some(stop.aon);
-    o
-}
-
 fn due(expire_at: Option<&String>, now: i64) -> bool {
     expire_at
         .filter(|s| !s.is_empty())
@@ -487,8 +460,6 @@ pub struct OrderBook {
     futures_positions: HashMap<String, Amount>,
     positions: HashMap<String, Amount>,
     surveillance_cases: Vec<SurveillanceCase>,
-    option: option::OptionState,
-    combo: combo::ComboState,
     pub(super) triggers: super::triggers::TriggerState,
 }
 
@@ -513,8 +484,6 @@ impl OrderBook {
             futures_positions: HashMap::new(),
             positions: HashMap::new(),
             surveillance_cases: Vec::new(),
-            option: option::OptionState::default(),
-            combo: combo::ComboState::default(),
             triggers: super::triggers::TriggerState::default(),
         }
     }
@@ -778,10 +747,6 @@ impl OrderBook {
     }
 
     pub fn cancel(&mut self, order_id: &str, reason: CancelReason) -> CancelResult {
-        self.combo_cancel(order_id, reason)
-    }
-
-    fn cancel_core(&mut self, order_id: &str, reason: CancelReason) -> CancelResult {
         if let Some((account, remaining)) = self
             .resting(order_id)
             .map(|r| (r.account_id.clone(), r.remaining))
@@ -1274,12 +1239,6 @@ impl OrderBook {
     }
 
     fn validate(&self, order: &EngineOrder, now: Option<i64>) -> Option<Reject> {
-        if order.instrument.is_some() && order.order_type.is_stop() {
-            return Some(Reject::new(
-                "option_trigger_unsupported",
-                "stop_limit, stop_market, take_limit, take_market, and trailing_stop are not supported on option or option_combo",
-            ));
-        }
         if let Some(r) = stp_identity_refuse(&order.account_id) {
             return Some(r);
         }
@@ -2085,9 +2044,6 @@ impl OrderBook {
     }
 
     fn activate(&mut self, stop: &StopOrder) -> TriggerOutcome {
-        if let Some(refused) = self.combo_activation_refuse(stop) {
-            return refused;
-        }
         let effective = Effective {
             order_id: stop.order_id.clone(),
             account_id: stop.account_id.clone(),
@@ -2123,25 +2079,6 @@ impl OrderBook {
                     CancelReason::TriggerRejected,
                 )],
                 rejected: Some(v),
-                surveillance_cases: Vec::new(),
-            };
-        }
-        if let Some(taken) = self.option_activation_refuse(&activation_order(stop)) {
-            let sequence = self.next_sequence();
-            return TriggerOutcome {
-                order_id: stop.order_id.clone(),
-                trigger: None,
-                sequence,
-                fills: Vec::new(),
-                resting: None,
-                cancellations: vec![cancelled(
-                    &stop.order_id,
-                    &stop.account_id,
-                    stop.qty,
-                    sequence,
-                    CancelReason::TriggerRejected,
-                )],
-                rejected: Some(taken),
                 surveillance_cases: Vec::new(),
             };
         }

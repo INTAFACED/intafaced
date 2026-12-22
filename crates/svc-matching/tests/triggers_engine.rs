@@ -1497,20 +1497,6 @@ mod slice_s20 {
     }
 
     #[test]
-    fn trd_0333_rejects_stop_market_on_an_option_and_does_not_change_a_position() {
-        let mut book = OrderBook::new(MARKET);
-        let mut o = stop(SL, "desk", Side::Sell, Some("90"));
-        o.instrument = Some(svc_matching::book::types::Instrument::Option);
-        let result = book.submit(&o, None);
-        assert!(!result.accepted);
-        assert_eq!(code(&result), Some("option_trigger_unsupported"));
-        assert!(result.fills.is_empty());
-        assert_eq!(book.current_sequence(), 0);
-        assert_eq!(book.to_state().get("positions"), None);
-        assert!(stops(&book).is_empty());
-    }
-
-    #[test]
     fn trd_0333_rejects_a_stop_that_does_not_name_a_trigger_price() {
         let mut book = OrderBook::new(MARKET);
         let result = book.submit(&stop(SL, "desk", Side::Sell, None), None);

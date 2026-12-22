@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use service_kit::json::{self, Json};
 use service_kit::money::parse_amount;
-use svc_matching::book::types::{ComboLeg, EngineOrder, Opt, OrderType, Side, Tif};
+use svc_matching::book::types::{EngineOrder, Opt, OrderType, Side, Tif};
 use svc_matching::engine::{EngineError, EngineParts, EventBus, MatchingEngine, MemoryEventBus};
 use svc_matching::journal::record::JournalRecord;
 use svc_matching::journal::replay::MemorySnapshotSink;
@@ -352,57 +352,6 @@ fn a_snapshot_carries_every_layer_s_rows() {
     ts.mark = Opt::Some(amount("100"));
     accepted(&mut live, "TRL", &ts);
     assert!(live.mark_trailing_stops("TRL", "104").unwrap().accepted);
-
-    let opt = |id: &str, account: &str, side: Side, qty: &str| {
-        let mut o = lim(id, account, side, qty, "5");
-        o.strike = Opt::Some(amount("100"));
-        o.expiry = Opt::Some("2027-03-26T08:00:00.000Z".to_owned());
-        o
-    };
-    accepted(
-        &mut live,
-        "OPT",
-        &opt(
-            "d1000000-0000-4000-8000-000000000001",
-            "writer",
-            Side::Sell,
-            "3",
-        ),
-    );
-    accepted(
-        &mut live,
-        "OPT",
-        &opt(
-            "d1000000-0000-4000-8000-000000000002",
-            "holder",
-            Side::Buy,
-            "1",
-        ),
-    );
-
-    let mut combo = lim(
-        "e1000000-0000-4000-8000-000000000001",
-        "desk",
-        Side::Buy,
-        "1",
-        "7",
-    );
-    combo.combo = Opt::Some(true);
-    combo.legs = Opt::Some(vec![
-        ComboLeg {
-            name: Some("call".to_owned()),
-            ratio: Some(amount("1")),
-            strike: Some(amount("100")),
-            expiry: Some("2027-03-26T08:00:00.000Z".to_owned()),
-        },
-        ComboLeg {
-            name: Some("put".to_owned()),
-            ratio: Some(amount("1")),
-            strike: Some(amount("90")),
-            expiry: Some("2027-03-26T08:00:00.000Z".to_owned()),
-        },
-    ]);
-    accepted(&mut live, "CMB", &combo);
 
     let mut ice = lim(
         "f1000000-0000-4000-8000-000000000001",

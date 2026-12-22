@@ -1,10 +1,7 @@
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 
-use super::types::{
-    ComboLeg, EngineAmend, EngineOrder, Instrument, Opt, OrderType, Side, Tif, TriggerBy,
-    TriggerRole,
-};
+use super::types::{EngineAmend, EngineOrder, Opt, OrderType, Side, Tif, TriggerBy, TriggerRole};
 use crate::journal::record::truthy;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,9 +43,6 @@ pub fn to_wire(order: &EngineOrder, lifecycle_proof: Option<&Json>) -> Json {
     }
     if let Some(by) = order.trigger_by {
         f.push(("triggerBy".into(), Json::str(by.as_str())));
-    }
-    if let Some(i) = order.instrument {
-        f.push(("instrument".into(), Json::str(i.as_str())));
     }
     if let Some(p) = order.position_qty {
         f.push(("positionQty".into(), amount_json(p)));
@@ -113,19 +107,6 @@ pub fn to_wire(order: &EngineOrder, lifecycle_proof: Option<&Json>) -> Json {
             f.push((key.into(), Json::Bool(v.get() == Some(true))));
         }
     };
-    amount(&mut f, "strike", &order.strike);
-    if order.expiry.present() {
-        f.push((
-            "expiry".into(),
-            order
-                .expiry
-                .value()
-                .map_or(Json::Null, |e| Json::str(e.clone())),
-        ));
-    }
-    if order.exercise {
-        f.push(("exercise".into(), Json::Bool(true)));
-    }
     amount(&mut f, "minQty", &order.min_qty);
     flag(&mut f, "aon", &order.aon);
     flag(&mut f, "peg", &order.peg);
@@ -139,43 +120,10 @@ pub fn to_wire(order: &EngineOrder, lifecycle_proof: Option<&Json>) -> Json {
     amount(&mut f, "min", &order.min);
     amount(&mut f, "max", &order.max);
     amount(&mut f, "minNotional", &order.min_notional);
-    flag(&mut f, "combo", &order.combo);
-    match &order.legs {
-        Opt::Absent => {}
-        Opt::Null => f.push(("legs".into(), Json::Null)),
-        Opt::Some(legs) => f.push((
-            "legs".into(),
-            Json::Array(legs.iter().map(leg_json).collect()),
-        )),
-    }
     if let Some(proof) = lifecycle_proof {
         f.push(("lifecycleProof".into(), proof.clone()));
     }
     Json::Object(f)
-}
-
-fn leg_json(leg: &ComboLeg) -> Json {
-    Json::obj([
-        ("name", leg.name.clone().map_or(Json::Null, Json::str)),
-        ("ratio", opt_amount_json(leg.ratio)),
-        ("strike", opt_amount_json(leg.strike)),
-        ("expiry", leg.expiry.clone().map_or(Json::Null, Json::str)),
-    ])
-}
-
-fn nullish_amount(o: &Json, key: &str) -> Result<Option<Amount>, WireError> {
-    match o.get(key) {
-        None | Some(Json::Null) => Ok(None),
-        _ => amount(o, key).map(Some),
-    }
-}
-
-fn nullish_text(o: &Json, key: &str) -> Result<Option<String>, WireError> {
-    match o.get(key) {
-        None | Some(Json::Null) => Ok(None),
-        Some(Json::String(s)) => Ok(Some(s.clone())),
-        Some(_) => Err(malformed(format!("{key} is not text"))),
-    }
 }
 
 fn opt_present<T: Copy>(v: &Opt<T>) -> Option<Option<T>> {
@@ -239,7 +187,15 @@ fn opt_flag(o: &Json, key: &str) -> Opt<bool> {
 
 /// Fields of order kinds this engine no longer runs. An order that sets one is refused at the door, and an old journal
 /// record that carries one stops the start: run without the field, it would be a different order.
-pub const GONE: &[&str] = &["spread"];
+pub const GONE: &[&str] = &[
+    "spread",
+    "strike",
+    "expiry",
+    "exercise",
+    "combo",
+    "legs",
+    "instrument",
+];
 
 pub const GONE_WHY: &str = "this engine no longer runs that kind of order";
 
@@ -282,10 +238,6 @@ pub fn from_wire(order: &Json) -> Result<EngineOrder, WireError> {
         Some(Json::String(s)) if s == "last" => Some(TriggerBy::Last),
         _ => None,
     };
-    out.instrument = match order.get("instrument") {
-        Some(Json::String(s)) => Instrument::parse(s),
-        _ => None,
-    };
     out.position_qty = match order.get("positionQty") {
         None => None,
         Some(_) => Some(amount(order, "positionQty")?),
@@ -325,32 +277,6 @@ pub fn from_wire(order: &Json) -> Result<EngineOrder, WireError> {
     out.min = opt_amount(order, "min")?;
     out.max = opt_amount(order, "max")?;
     out.min_notional = opt_amount(order, "minNotional")?;
-    out.strike = opt_amount(order, "strike")?;
-    out.expiry = match order.get("expiry") {
-        None => Opt::Absent,
-        Some(Json::Null) => Opt::Null,
-        Some(Json::String(s)) => Opt::Some(s.clone()),
-        Some(_) => return Err(malformed("expiry is not text")),
-    };
-    out.exercise = matches!(order.get("exercise"), Some(Json::Bool(true)));
-    out.combo = opt_flag(order, "combo");
-    out.legs = match order.get("legs") {
-        None => Opt::Absent,
-        Some(Json::Null) => Opt::Null,
-        Some(Json::Array(legs)) => Opt::Some(
-            legs.iter()
-                .map(|l| {
-                    Ok(ComboLeg {
-                        name: nullish_text(l, "name")?,
-                        ratio: nullish_amount(l, "ratio")?,
-                        strike: nullish_amount(l, "strike")?,
-                        expiry: nullish_text(l, "expiry")?,
-                    })
-                })
-                .collect::<Result<Vec<_>, WireError>>()?,
-        ),
-        Some(_) => return Err(malformed("legs is not a list")),
-    };
     Ok(out)
 }
 
@@ -373,16 +299,6 @@ pub fn to_wire_amend(cmd: &EngineAmend) -> Json {
     }
     if let Some(e) = &cmd.expire_at {
         f.push(("expireAt".into(), Json::str(e.clone())));
-    }
-    match cmd.strike {
-        Opt::Absent => {}
-        Opt::Null => f.push(("strike".into(), Json::Null)),
-        Opt::Some(s) => f.push(("strike".into(), amount_json(s))),
-    }
-    match &cmd.expiry {
-        Opt::Absent => {}
-        Opt::Null => f.push(("expiry".into(), Json::Null)),
-        Opt::Some(e) => f.push(("expiry".into(), Json::str(e.clone()))),
     }
     Json::Object(f)
 }
@@ -414,13 +330,6 @@ pub fn from_wire_amend(
             None => None,
             Some(Json::String(s)) => Some(s.clone()),
             Some(_) => return Err(malformed("amend expireAt")),
-        },
-        strike: opt_amount(patch, "strike")?,
-        expiry: match patch.get("expiry") {
-            None => Opt::Absent,
-            Some(Json::Null) => Opt::Null,
-            Some(Json::String(s)) => Opt::Some(s.clone()),
-            Some(_) => return Err(malformed("amend expiry")),
         },
     })
 }

@@ -439,66 +439,6 @@ fn gtt_preserves_actual_effects_and_durable_replay() {
     amended_deadline_replays(Tif::Gtt);
 }
 
-const OPTION_EXPIRY: &str = "2026-12-31T00:00:00Z";
-
-fn terms(mut o: EngineOrder) -> EngineOrder {
-    o.strike = Opt::Some(p("120"));
-    o.expiry = Opt::Some(OPTION_EXPIRY.to_owned());
-    o
-}
-
-#[test]
-fn option_preserves_actual_effects_and_durable_replay() {
-    let s = Scenario::new();
-    let bus = Bus::default();
-    let mut engine = s.live(bus.clone());
-    engine
-        .submit(
-            "O",
-            &terms(priced(order(41, "writer", Side::Sell), "11")),
-            None,
-        )
-        .unwrap();
-    engine
-        .submit(
-            "O",
-            &terms(priced(order(42, "holder", Side::Buy), "9")),
-            None,
-        )
-        .unwrap();
-    let amended = engine
-        .amend(
-            "O",
-            &EngineAmend {
-                order_id: id(42),
-                expected_version: 1,
-                price: Some(p("11")),
-                strike: Opt::Some(p("120")),
-                expiry: Opt::Some(OPTION_EXPIRY.to_owned()),
-                ..EngineAmend::default()
-            },
-            None,
-        )
-        .unwrap();
-    assert!(amended.accepted, "{:?}", amended.rejected);
-    assert_eq!(amended.fills.len(), 1);
-    let row = records_of(&engine, "amend")[0].clone();
-    assert_eq!(
-        row.field("patch"),
-        Some(&Json::obj([
-            ("price", Json::str("11")),
-            ("strike", Json::str("120")),
-            ("expiry", Json::str(OPTION_EXPIRY)),
-        ]))
-    );
-    let state = engine.serialize();
-    drop(engine);
-    let (recovered, recovered_bus) = s.reopen();
-    assert_eq!(recovered.serialize(), state);
-    assert_eq!(recovered_bus.fill_payloads(), bus.fill_payloads());
-    assert_eq!(recovered.resting_order_count(), 0);
-}
-
 #[test]
 fn codec_preserves_actual_effects_and_durable_replay() {
     let bare = EngineAmend {
@@ -514,27 +454,12 @@ fn codec_preserves_actual_effects_and_durable_replay() {
         stop_price: Some(p("9")),
         tif: Some(Tif::Gtd),
         expire_at: Some("2026-10-11T02:00:00Z".to_owned()),
-        strike: Opt::Some(p("120")),
-        expiry: Opt::Some(OPTION_EXPIRY.to_owned()),
         ..bare.clone()
     };
     assert_eq!(format_amount(patched.qty.unwrap()), "0.000000000000000001");
     assert_eq!(
         from_wire_amend(&id(51), 1, &to_wire_amend(&patched)).unwrap(),
         patched
-    );
-    let invalid = EngineAmend {
-        strike: Opt::Null,
-        expiry: Opt::Null,
-        ..bare.clone()
-    };
-    assert_eq!(
-        to_wire_amend(&invalid),
-        Json::obj([("strike", Json::Null), ("expiry", Json::Null)])
-    );
-    assert_eq!(
-        from_wire_amend(&id(51), 1, &to_wire_amend(&invalid)).unwrap(),
-        invalid
     );
 
     let s = Scenario::new();
