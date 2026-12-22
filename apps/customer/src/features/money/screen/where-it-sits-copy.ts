@@ -155,6 +155,8 @@ export const whereCopy = defineCopy('money.where', {
   'Holdings change rule': 'Derived from balances, fills and credits at published prices.',
   'Holdings change credits unavailable': 'The venue did not report its credits from outside, so starting amounts cannot be worked out.',
   Reading: 'Reading…',
+  'Trading unread': 'Your trading account can’t be read right now.',
+  'Try again': 'Try again',
   'Worked out': 'How this is worked out',
   'Chip venue': 'Venue',
   'Chip wallet': 'Wallet',
