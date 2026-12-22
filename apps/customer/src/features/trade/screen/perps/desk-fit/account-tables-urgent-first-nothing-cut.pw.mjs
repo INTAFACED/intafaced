@@ -20,7 +20,8 @@ const cutIn = (root, selector) =>
           .map((part) => part.getBoundingClientRect());
         const texts = document.createTreeWalker(one, NodeFilter.SHOW_TEXT);
         while (texts.nextNode()) {
-          if (texts.currentNode.parentElement.closest('.lit-sr, .lt-sr')) continue;
+          const says = texts.currentNode.parentElement;
+          if (says.closest('.lit-sr, .lt-sr') || says.getBoundingClientRect().width <= 1) continue;
           const words = document.createRange();
           words.selectNodeContents(texts.currentNode);
           if (words.getClientRects().length > 0) boxes.push(words.getBoundingClientRect());

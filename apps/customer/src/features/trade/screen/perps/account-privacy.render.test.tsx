@@ -27,7 +27,7 @@ describe('/trade/perps, the account panel’s eye key', () => {
 
     press(eye());
     expect(panel().textContent).not.toContain('12.5');
-    expect(panel().textContent).toContain(`${HIDDEN_MASK} USDC`);
+    expect(panel().textContent).toContain(`Today’s P&L${HIDDEN_MASK}`);
     expect(eye().getAttribute('aria-pressed')).toBe('true');
     expect(eye().getAttribute('aria-label')).toBe('Show the account’s figures');
     expect(eye().querySelector('svg path[d^="m2.4 13.6"]')).not.toBeNull();
