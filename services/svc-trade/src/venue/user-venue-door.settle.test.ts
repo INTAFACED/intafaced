@@ -26,6 +26,7 @@ const principal = {
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade settle')));
 const owner = key.address.toLowerCase();
 const signer = { role: 'owner' as const, address: owner };
+const BUILDER = { address: '0x00000000000000000000000000000000000000b9', feeBps: a('1') };
 
 async function sign(prepared: PreparedVenueAction) {
   const t = prepared.typedData as TestVenueTypedData;
@@ -51,6 +52,10 @@ describe('UserVenueDoor.settleUnanswered: what became of an action whose answer 
     venue = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 });
     await seedTestVenue(venue.sim);
     venue.sim.deposit({ venueId: venue.sim.venue.id, owner, subAccount: null }, 'USDC', a('100000'), 'deposit:test:settle');
+    const { door } = bench();
+    const fee = { kind: 'approve_builder_fee' as const, builder: BUILDER.address, maxFeeBps: BUILDER.feeBps };
+    const allowed = await door.prepare(principal, { owner, signer, intent: fee, actionKey: `builder:${owner}:settle` });
+    expect((await door.submit(principal, allowed.actionKey, await sign(allowed.prepared))).outcome).toMatchObject({ accepted: true });
   });
   afterAll(
     () =>
@@ -67,7 +72,7 @@ describe('UserVenueDoor.settleUnanswered: what became of an action whose answer 
       appEnv: 'test',
       store,
       stepUp: { require: async () => ({ stepUpEventId: 'unused', consumedAt: null, replayed: false }) },
-      builder: null,
+      builder: BUILDER,
       now: () => new Date(NOW_MS),
       listings: new StoreVenueRoutingGate(listedTestStore(['ETH-PERP'])),
       slippageCapBps: 50,

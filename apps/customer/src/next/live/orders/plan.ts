@@ -57,8 +57,14 @@ export const first = (problems: readonly Found[]): Refusal | null => {
   return worst ? { refused: worst.code, words: worst.words } : null;
 };
 
-const MOVED: Refusal = { refused: 'next.price_moved', words: 'The price has moved too far since your review. Nothing was sent. Review it again.' };
-const CHANGED: Refusal = { refused: 'next.account_changed', words: 'Your account has changed since your review. Nothing was sent. Review it again.' };
+const MOVED: Refusal = {
+  refused: 'next.price_moved',
+  words: 'The price has moved too far since your review. Nothing was sent. Review it again.',
+};
+const CHANGED: Refusal = {
+  refused: 'next.account_changed',
+  words: 'Your account has changed since your review. Nothing was sent. Review it again.',
+};
 
 /**
  * A market order may still go while the best price kept half of the way to its worst price free. Past that, the review no
@@ -144,7 +150,10 @@ function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts): Planned {
   };
   const together = order.exits.length > 0 ? sentTogether(intent, order.exits, { status, market }) : null;
   if (order.exits.length > 0 && !together)
-    return no('next.stop_not_together', "The exchange can't take this order together with its stop right now, so it isn't sent without one.");
+    return no(
+      'next.stop_not_together',
+      "The exchange can't take this order together with its stop right now, so it isn't sent without one.",
+    );
   const stop = order.exits.find(([kind]) => kind === 'stop_loss')?.[1];
   const target = order.exits.find(([kind]) => kind === 'take_profit')?.[1];
   const buys = order.side === 'buy' ? 'Buy' : 'Sell';
@@ -156,9 +165,19 @@ function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts): Planned {
   const old = positionIn(f) ? [] : leftovers(f);
   const oldIds = old.map((o) => o.venueClientOrderId).filter((id) => id !== null);
   if (oldIds.length < old.length)
-    return no('next.exit_not_ours', `An old stop still rests in ${coin} and wasn't set here. Cancel it where you set it, or it would sit on this trade.`);
+    return no(
+      'next.exit_not_ours',
+      `An old stop still rests in ${coin} and wasn't set here. Cancel it where you set it, or it would sit on this trade.`,
+    );
   if (old.length > 0)
-    steps.push(cancelStep(f, oldIds, `The old ${old.length === 1 ? 'stop or target' : 'stops and targets'} in ${coin} ${old.length === 1 ? 'goes' : 'go'} first.`, true));
+    steps.push(
+      cancelStep(
+        f,
+        oldIds,
+        `The old ${old.length === 1 ? 'stop or target' : 'stops and targets'} in ${coin} ${old.length === 1 ? 'goes' : 'go'} first.`,
+        true,
+      ),
+    );
   const wanted = leverageFor(draft, f);
   if (wanted.changes && wanted.leverage) steps.push(leverageStep(f, wanted.leverage));
   const before = steps.map((step) => step.words);
@@ -234,7 +253,9 @@ function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Planned {
       words,
       steps: [
         { do: 'order', words: close, intent, together: null },
-        ...(order.whole || orders === 'cancel' ? [{ do: 'sweep', words: `What still rested in ${coin} is cancelled.`, orders } as const] : []),
+        ...(order.whole || orders === 'cancel'
+          ? [{ do: 'sweep', words: `What still rested in ${coin} is cancelled.`, orders } as const]
+          : []),
       ],
       spends: false,
       closes: true,
@@ -292,17 +313,24 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
   const wanted = f.orders.filter(
     (o) =>
       o.symbol === market.symbol &&
-      (draft.orders === 'all' ? !o.trigger && !o.reduceOnly : draft.orders.some((id) => id === o.venueClientOrderId || id === o.venueOrderId)),
+      (draft.orders === 'all'
+        ? !o.trigger && !o.reduceOnly
+        : draft.orders.some((id) => id === o.venueClientOrderId || id === o.venueOrderId)),
   );
   const ids = wanted.map(idOf).filter((id) => id !== null);
   if (wanted.length === 0) return no('next.no_such_order', 'That order is no longer open.');
-  if (ids.length !== wanted.length) return no('next.order_not_ours', "One of these orders wasn't placed here, so it can't be cancelled here.");
+  if (ids.length !== wanted.length)
+    return no('next.order_not_ours', "One of these orders wasn't placed here, so it can't be cancelled here.");
   const position = positionIn(f);
   const left = position ? protectionIn({ ...f, orders: f.orders.filter((o) => !wanted.includes(o)) }, position) : [];
   const removes = position ? protectionIn(f, position).filter((kind) => !left.includes(kind)) : [];
   const words = [
-    ids.length === 1 ? `Cancel your ${coin} order at ${shown(wanted[0]!.trigger?.price ?? wanted[0]!.price)}.` : `Cancel ${ids.length} ${coin} orders.`,
-    ...(draft.orders === 'all' && position && left.length > 0 ? [`The ${left.join(' and ')} on your position ${left.length > 1 ? 'stay' : 'stays'}.`] : []),
+    ids.length === 1
+      ? `Cancel your ${coin} order at ${shown(wanted[0]!.trigger?.price ?? wanted[0]!.price)}.`
+      : `Cancel ${ids.length} ${coin} orders.`,
+    ...(draft.orders === 'all' && position && left.length > 0
+      ? [`The ${left.join(' and ')} on your position ${left.length > 1 ? 'stay' : 'stays'}.`]
+      : []),
     ...(removes.includes('stop') ? ['Your position then has no stop.'] : []),
   ].join(' ');
   return {

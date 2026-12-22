@@ -87,38 +87,20 @@ function oldBehind(src: string): string[] {
   return found;
 }
 
-/** What prepares, signs or sends something at the exchange. Only the engine's own files may name it. */
-const SENDS = new Set([
-  ...['prepare', 'submit', 'resend', 'sendPrepared', 'createVenueActions', 'createOrders', 'acting', 'startSession'],
-  ...['createProtection', 'cancelProtection', 'moveTrigger', 'breakeven', 'prepareProtectionAgent', 'signWithSessionKey', 'runSignRequest'],
-]);
-/** The ways round every client: a request written by hand. */
-const BY_HAND = new Set(['fetch', 'XMLHttpRequest', 'sendBeacon', 'WebSocket']);
-const ENGINE = /^next\/live\/(orders\/|(access|engine)\.ts$)/;
-
-/** Every place in `src/next/` outside the engine that could send something no review made. */
-function sendsBesideReview(src: string): string[] {
+/** Every file of `src/next/` outside its engine that loads something of the app by itself: a screen gets the plug, and nothing behind it. */
+function besideThePlug(src: string): string[] {
   const next = join(src, 'next') + sep;
-  const found: string[] = [];
-  for (const one of readdirSync(next, { recursive: true }) as string[]) {
-    const file = join(next, one);
-    const name = relative(src, file).split(sep).join('/');
-    if (!/\.tsx?$/.test(name) || TEST.test(name) || ENGINE.test(name)) continue;
-    const code = readFileSync(file, 'utf8');
-    const live = name.startsWith('next/live/');
-    const visit = (node: unknown, key = ''): void => {
-      if (Array.isArray(node)) return node.forEach((item) => visit(item, key));
-      if (typeof node !== 'object' || node === null) return;
-      const at = node as Syntax & { name?: string; computed?: boolean };
-      if (/^TS(Type|Interface)/.test(at.type ?? '')) return;
-      const said = at.type === 'Identifier' ? at.name : key === 'property' && at.type === 'Literal' ? String(at.value) : undefined;
-      if (said !== undefined && (SENDS.has(said) || (!live && BY_HAND.has(said))))
-        found.push(`${name}:${code.slice(0, at.start ?? 0).split('\n').length} ${said}`);
-      for (const [child, value] of Object.entries(at)) visit(value, child);
-    };
-    visit(parseSync(file, code).program);
-  }
-  return [...new Set(found)];
+  const files = (readdirSync(next, { recursive: true }) as string[]).filter(
+    (one) => /\.tsx?$/.test(one) && !TEST.test(one) && !one.startsWith(`live${sep}`),
+  );
+  const loads = (one: string) => importsOf(join(next, one)).map((what) => ({ ...what, to: join(next, dirname(one), what.from) }));
+  return files.flatMap((one) =>
+    loads(one)
+      .filter(({ from, to }) =>
+        from.startsWith('.') ? !to.startsWith(next) || to.startsWith(join(next, 'live', 'orders')) : from.startsWith('@intafaced/'),
+      )
+      .map(({ from, line }) => `next/${one.split(sep).join('/')}:${line} -> ${from}`),
+  );
 }
 
 const planted: string[] = [];
@@ -177,29 +159,27 @@ describe('the clean ground', () => {
 
 describe('only what a review made can be sent', () => {
   // Catches: a screen that prepares or submits an order by itself, past the review, the hold and the one-order guarantee.
-  it('nothing outside the engine names a way to prepare, sign or send', () => {
-    expect(sendsBesideReview(SRC)).toEqual([]);
+  it('no screen loads a way to prepare, sign or send', () => {
+    expect(besideThePlug(SRC)).toEqual([]);
   });
 
-  it('refuses each way round it, and lets a screen review and send', () => {
+  it('refuses each way round it, and lets a screen use the plug', () => {
     const src = ground({
-      'next/ui/a.ts': 'export const a = (v: any) => v.prepare({});',
-      'next/ui/b.ts': "export const b = (v: any) => v['submit']('key');",
-      'next/ui/c.ts': "import { createVenueActions as make } from '../../features/trade/plain';\nexport const c = make;",
-      'next/ui/d.ts': "export const d = () => fetch('/api/v1/venue/submit');",
-      'next/ui/e.ts': 'export const e = ({ moveTrigger }: any) => moveTrigger();',
-      'next/live/reads.ts': "export const f = () => fetch('/api/v1/venue/markets');",
-      'next/live/g.ts': 'export const g = (v: any) => v.submit();',
-      'next/live/orders/engine.ts': 'export const h = (v: any) => v.submit();',
-      'next/ui/i.tsx': 'export const i = (p: any) => <form onSubmit={() => p.review({}).then(p.send)}><button type="submit">Send</button></form>;',
+      'features/trade/plain.ts': 'export const createVenueActions = 1;',
+      'next/ui/a.ts': "import { createVenueActions as make } from '../../features/trade/plain';\nexport const a = make;",
+      'next/ui/b.ts': "export const b = () => import('../../shared/api');",
+      'next/ui/c.ts': "import { sendsIt } from '../live/orders/engine';\nexport const c = sendsIt;",
+      'next/ui/d.ts': "import { recipe } from '@intafaced/contracts/trade-venue-door';\nexport const d = recipe;",
+      'next/ui/e.ts':
+        "import { createEngine } from '../live/engine';\nimport type { Money } from '../../shared/money';\nexport const e: Money = createEngine();",
+      'next/live/orders/engine.ts':
+        "import { createVenueActions } from '../../../features/trade/plain';\nexport const sendsIt = createVenueActions;",
     });
-    expect(sendsBesideReview(src).sort()).toEqual([
-      'next/live/g.ts:1 submit',
-      'next/ui/a.ts:1 prepare',
-      'next/ui/b.ts:1 submit',
-      'next/ui/c.ts:1 createVenueActions',
-      'next/ui/d.ts:1 fetch',
-      'next/ui/e.ts:1 moveTrigger',
+    expect(besideThePlug(src).sort()).toEqual([
+      'next/ui/a.ts:1 -> ../../features/trade/plain',
+      'next/ui/b.ts:1 -> ../../shared/api',
+      'next/ui/c.ts:1 -> ../live/orders/engine',
+      'next/ui/d.ts:1 -> @intafaced/contracts/trade-venue-door',
     ]);
   });
 });

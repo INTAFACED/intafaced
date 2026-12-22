@@ -2,34 +2,9 @@ import { VENUE_ACTION_SETTLE } from '@intafaced/contracts/trade-venue-action-pro
 import { z } from 'zod';
 import type { VenueApi } from '../../../features/trade/plain';
 import type { ApiClient } from '../../../shared/api';
+export type { Asked, Held, Proof, Told } from './kept';
 import type { Hold } from '../../plug';
-
-/**
- * One thing that may have gone out, and what the exchange shows when it did: an order under this id, these orders gone, a
- * stop at this price. `key` is the name our service knows it by.
- */
-const proofSchema = z.union([
-  z.object({ by: z.literal('order'), id: z.string(), key: z.string() }),
-  z.object({ by: z.literal('gone'), ids: z.array(z.string()), key: z.string() }),
-  z.object({ by: z.literal('trigger'), id: z.string(), price: z.string(), key: z.string() }),
-  z.object({ by: z.literal('answer'), key: z.string() }),
-]);
-export type Proof = z.infer<typeof proofSchema>;
-/** A stop or a target that was asked for and not answered: it isn't protection yet. */
-const askedSchema = z.object({ kind: z.enum(['stop', 'target']), trigger: z.string(), covers: z.string(), id: z.string() });
-export type Asked = z.infer<typeof askedSchema>;
-const heldSchema = z.object({
-  review: z.string(),
-  market: z.string(),
-  since: z.number(),
-  words: z.string(),
-  sent: z.array(proofSchema),
-  asked: z.array(askedSchema),
-});
-export type Held = z.infer<typeof heldSchema>;
-const toldSchema = z.object({ market: z.string(), at: z.number(), words: z.string(), reached: z.boolean() });
-/** What became of something that had no answer. */
-export type Told = z.infer<typeof toldSchema>;
+import { heldSchema, toldSchema, type Held, type Proof, type Told } from './kept';
 
 type Box = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -83,7 +58,11 @@ export const asHold = (held: Held): Hold => {
 };
 
 /** `never`: it can't arrive any more, because our service has withdrawn it or the exchange's own deadline is over. */
-export type Found = { readonly is: 'reached' } | { readonly is: 'refused'; readonly why: string | null } | { readonly is: 'never' } | { readonly is: 'waiting' };
+export type Found =
+  | { readonly is: 'reached' }
+  | { readonly is: 'refused'; readonly why: string | null }
+  | { readonly is: 'never' }
+  | { readonly is: 'waiting' };
 
 type Read = Pick<VenueApi, 'orderByClientId' | 'openOrders'>;
 
@@ -100,8 +79,7 @@ async function shownBy(venue: Read, owner: string, proof: Proof): Promise<{ read
   const open = await venue.openOrders(owner);
   if (!open.ok) return { read: false, found: null };
   const same = (id: string) => (o: { venueClientOrderId: string | null }) => id.toLowerCase() === o.venueClientOrderId?.toLowerCase();
-  if (proof.by === 'gone')
-    return { read: true, found: proof.ids.some((id) => open.data.value.some(same(id))) ? null : { is: 'reached' } };
+  if (proof.by === 'gone') return { read: true, found: proof.ids.some((id) => open.data.value.some(same(id))) ? null : { is: 'reached' } };
   const at = open.data.value.find(same(proof.id))?.trigger?.price;
   return { read: true, found: at === proof.price ? { is: 'reached' } : null };
 }

@@ -154,8 +154,7 @@ export function createOrders({ api, venue, status, acting, box = localStorage, l
     if ('market' in draft && draft.market) return draft.market;
     if (draft.do === 'cancel' && draft.orders !== 'all') {
       for (const facts of known.values())
-        for (const o of facts.orders)
-          if (draft.orders.some((id) => id === o.venueClientOrderId || id === o.venueOrderId)) return o.symbol;
+        for (const o of facts.orders) if (draft.orders.some((id) => id === o.venueClientOrderId || id === o.venueOrderId)) return o.symbol;
     }
     return null;
   };
@@ -217,7 +216,7 @@ export function createOrders({ api, venue, status, acting, box = localStorage, l
       words: from === null ? words : `${words} Your account can't be read right now: this is how it was at ${clock(from)}.`,
       until: (from === null ? facts.at : Date.now()) + REVIEW_MS,
       ...(changed.length > 0 ? { changed } : {}),
-    }) as unknown as Reviewed;
+    }) as Reviewed;
     made.set(reviewed, { plan: planned.plan, turn, owner: owner! });
     return reviewed;
   }
@@ -239,7 +238,9 @@ export function createOrders({ api, venue, status, acting, box = localStorage, l
   }
 
   const old = (reviewed: Reviewed) =>
-    Date.now() >= reviewed.until ? { refused: 'next.review_old', words: 'This review is too old. Nothing was sent. Review it again.' } : null;
+    Date.now() >= reviewed.until
+      ? { refused: 'next.review_old', words: 'This review is too old. Nothing was sent. Review it again.' }
+      : null;
 
   const accountTurn = <T>(mine: Made, run: () => Promise<T>): Promise<T> =>
     mine.plan.spends ? locks.request(`if.next.account.${mine.owner}`, run) : run();
@@ -252,7 +253,8 @@ export function createOrders({ api, venue, status, acting, box = localStorage, l
     // One market, one sender: across every tab of this browser, from the last check until the answer. Orders that use the
     // same free money wait for each other, so that the second is judged on what the first left.
     return locks.request(`if.next.market.${mine.owner}.${market}`, { ifAvailable: true }, async (lock): Promise<Outcome> => {
-      if (!lock) return refused({ refused: 'next.busy', words: `Something else is being sent in ${coin} right now. Nothing was sent from here.` });
+      if (!lock)
+        return refused({ refused: 'next.busy', words: `Something else is being sent in ${coin} right now. Nothing was sent from here.` });
       return accountTurn(mine, () => sendInTurn(reviewed, mine));
     });
   }
@@ -270,7 +272,10 @@ export function createOrders({ api, venue, status, acting, box = localStorage, l
       return refused(UNREADABLE);
     }
     if (holdsHere.turn(market) !== mine.turn)
-      return refused({ refused: 'next.turn_passed', words: `Something else was sent in ${coin} after this review. Nothing was sent now. Review it again.` });
+      return refused({
+        refused: 'next.turn_passed',
+        words: `Something else was sent in ${coin} after this review. Nothing was sent now. Review it again.`,
+      });
     const now = await readFor(mine.plan.closes, market);
     if (!now.ok) return refused(now.refusal);
     const why = (now.from === null ? mine.plan.again(now.facts) : null) ?? old(reviewed);
@@ -296,11 +301,10 @@ export function createOrders({ api, venue, status, acting, box = localStorage, l
     for (const step of mine.plan.steps) {
       const before = hold.sent.length;
       // It threw before anything was noted as sent: nothing went out. After that, nobody knows.
-      const sent = await sendStep(step, now.facts, note).catch(
-        (): Sent =>
-          hold.sent.length > before
-            ? { is: 'unanswered' }
-            : { is: 'refused', refusal: { refused: 'next.failed', words: 'That went wrong before anything was sent.' } },
+      const sent = await sendStep(step, now.facts, note).catch((): Sent =>
+        hold.sent.length > before
+          ? { is: 'unanswered' }
+          : { is: 'refused', refusal: { refused: 'next.failed', words: 'That went wrong before anything was sent.' } },
       );
       if (sent.is === 'unanswered') {
         moved?.();
@@ -375,7 +379,10 @@ export function createOrders({ api, venue, status, acting, box = localStorage, l
       const words = `${gone.length} ${gone.length === 1 ? 'order' : 'orders'} that still rested ${gone.length === 1 ? 'is' : 'are'} cancelled.`;
       return sent.is === 'taken' ? { ...sent, parts: [{ market: symbol, words, state: 'done' }] } : sent;
     }
-    return { is: 'refused', refusal: { refused: 'next.not_swept', words: "The account can't be read right now, so what still rests there wasn't cancelled." } };
+    return {
+      is: 'refused',
+      refusal: { refused: 'next.not_swept', words: "The account can't be read right now, so what still rests there wasn't cancelled." },
+    };
   }
 
   function taken(result: ActionResult): Sent {
@@ -383,7 +390,12 @@ export function createOrders({ api, venue, status, acting, box = localStorage, l
     if (refusal) return { is: 'refused', refusal };
     if (result.kind !== 'outcome' || !result.outcome.accepted) return { is: 'unanswered' };
     const order = result.outcome.order;
-    return { is: 'taken', filled: order?.filled ?? '0', price: order?.averagePrice ?? null, ids: result.clientOrderId ? [result.clientOrderId] : [] };
+    return {
+      is: 'taken',
+      filled: order?.filled ?? '0',
+      price: order?.averagePrice ?? null,
+      ids: result.clientOrderId ? [result.clientOrderId] : [],
+    };
   }
 
   async function sendOrder({ intent, together, words }: Extract<Step, { do: 'order' }>, facts: Facts, note: Note): Promise<Sent> {
@@ -403,7 +415,10 @@ export function createOrders({ api, venue, status, acting, box = localStorage, l
     const named = (kind: ExitLeg[0]) => (kind === 'stop_loss' ? 'stop' : 'target');
     const exits = await readExitsNow({ sent: together, answer: result, sentAt }, (id) => venue().orderByClientId(owner, id));
     if (exits.is === 'nothing')
-      return { is: 'refused', refusal: { refused: 'next.not_filled', words: 'The price moved before the exchange could fill it. Nothing was bought or sold.' } };
+      return {
+        is: 'refused',
+        refusal: { refused: 'next.not_filled', words: 'The price moved before the exchange could fill it. Nothing was bought or sold.' },
+      };
     if (exits.is === 'unread') return { is: 'unanswered' };
     const waits = exits.is === 'waiting';
     const stands = (kind: ExitLeg[0]) => (exits.is === 'missing' ? !exits.missing.includes(kind) : exits.set.includes(kind));
@@ -415,16 +430,30 @@ export function createOrders({ api, venue, status, acting, box = localStorage, l
     const ids = [together.entryId, ...together.exits.filter((one) => stands(one.kind)).map((one) => one.id)];
     const answered = { ...entry, filled: exits.filled, ids };
     const stop = together.exits.find((one) => one.kind === 'stop_loss');
-    if (!stop || stands('stop_loss')) return { ...answered, protected: stop !== undefined && !waits, parts: [part(words, 'done'), ...lines] };
+    if (!stop || stands('stop_loss'))
+      return { ...answered, protected: stop !== undefined && !waits, parts: [part(words, 'done'), ...lines] };
     if (waits) {
       // It rests without the stop that was asked for, and could fill at any moment: it is taken back.
       const key = keys.cancelBatch(owner, draftId(Date.now(), exitsMade++));
       const orders = [{ symbol: market, venueClientOrderId: together.entryId }];
-      const back = { do: 'act', words: '', intent: { kind: 'cancel_orders', orders }, key, gone: [together.entryId], removesStop: false } as const;
+      const back = {
+        do: 'act',
+        words: '',
+        intent: { kind: 'cancel_orders', orders },
+        key,
+        gone: [together.entryId],
+        removesStop: false,
+      } as const;
       const gone = await sendStep(back, facts, note);
       if (gone.is === 'unanswered') return gone;
       if (gone.is === 'taken' && (dec(exits.filled) ?? ZERO) === ZERO)
-        return { is: 'refused', refusal: { refused: 'next.stop_turned_down', words: 'The exchange turned down the stop, so the order was taken back. Nothing was bought or sold.' } };
+        return {
+          is: 'refused',
+          refusal: {
+            refused: 'next.stop_turned_down',
+            words: 'The exchange turned down the stop, so the order was taken back. Nothing was bought or sold.',
+          },
+        };
       lines.push(gone.is === 'taken' ? part('The rest of the order was taken back.', 'done') : part(gone.refusal.words, 'refused'));
     }
     // The exchange took the order and turned its stop down. The person asked for that stop, so it is set at once on its own.
@@ -467,7 +496,8 @@ export function createOrders({ api, venue, status, acting, box = localStorage, l
         signer: choice.signer,
       }),
     );
-    if ('kind' in created) return { is: 'refused', refusal: { refused: 'next.wallet_failed', words: created.detail ?? 'The wallet was not connected.' } };
+    if ('kind' in created)
+      return { is: 'refused', refusal: { refused: 'next.wallet_failed', words: created.detail ?? 'The wallet was not connected.' } };
     if (!created.ok) {
       const refusal = notSent({ kind: 'refused', code: created.code, message: created.message, beforeWallet: true })!;
       return { is: 'refused', refusal };
@@ -492,7 +522,12 @@ export function createOrders({ api, venue, status, acting, box = localStorage, l
       const asked = await whenConnected({ connect, owner }, () =>
         venue().moveTrigger({ owner, symbol: order.symbol, venueClientOrderId: id, triggerPrice: at, signer: choice.signer }),
       );
-      if ('kind' in asked) return { kind: 'refused', again: false, refusal: { is: 'refused', refusal: { refused: 'next.wallet_failed', words: asked.detail ?? 'The wallet was not connected.' } } };
+      if ('kind' in asked)
+        return {
+          kind: 'refused',
+          again: false,
+          refusal: { is: 'refused', refusal: { refused: 'next.wallet_failed', words: asked.detail ?? 'The wallet was not connected.' } },
+        };
       if (!asked.ok) {
         if (placed && asked.code === 'trade.trigger_not_resting') return { kind: 'done' };
         const refusal = notSent({ kind: 'refused', code: asked.code, message: asked.message, beforeWallet: true })!;
@@ -514,7 +549,10 @@ export function createOrders({ api, venue, status, acting, box = localStorage, l
     });
     if (end.kind === 'refused') return end.refusal;
     if (end.kind === 'unfinished')
-      return { is: 'refused', refusal: { refused: 'next.move_unfinished', words: 'The new one stands, and the old one is still there too.' } };
+      return {
+        is: 'refused',
+        refusal: { refused: 'next.move_unfinished', words: 'The new one stands, and the old one is still there too.' },
+      };
     return last;
   }
 
@@ -551,7 +589,8 @@ export function createOrders({ api, venue, status, acting, box = localStorage, l
     const did = order.side === 'buy' ? 'bought' : 'sold';
     if (!order.trigger && order.status !== 'open' && (dec(order.filled) ?? ZERO) === ZERO)
       return `Your order did reach the exchange in ${coin}, and the price had moved: nothing was bought or sold.`;
-    if (order.trigger) return `The ${/stop/.test(order.trigger.role) ? 'stop' : 'target'} in ${coin} at ${shown(order.trigger.price)} did reach the exchange.`;
+    if (order.trigger)
+      return `The ${/stop/.test(order.trigger.role) ? 'stop' : 'target'} in ${coin} at ${shown(order.trigger.price)} did reach the exchange.`;
     return `Your order did reach the exchange: ${did} ${shown(order.filled)} of ${shown(order.amount)} ${coin}${order.averagePrice ? ` at ${shown(order.averagePrice)}` : ''}.`;
   }
 
@@ -586,7 +625,9 @@ export function createOrders({ api, venue, status, acting, box = localStorage, l
       asking = true;
       void Promise.all(
         list.map((held) =>
-          locks.request(`if.next.market.${acting().owner}.${held.market}`, { ifAvailable: true }, async (lock) => (lock ? ask(held) : undefined)),
+          locks.request(`if.next.market.${acting().owner}.${held.market}`, { ifAvailable: true }, async (lock) =>
+            lock ? ask(held) : undefined,
+          ),
         ),
       ).finally(() => (asking = false));
     }, ASK_AGAIN_MS);

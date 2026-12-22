@@ -109,7 +109,8 @@ export function protectionIn(f: Facts, position: VenuePosition): ('stop' | 'targ
 function notYet(draft: Open): string | null {
   if (draft.when !== undefined) return "An order that waits for a price isn't possible here yet.";
   if (draft.closesOnly) return 'To make a position smaller, close a part of it.';
-  if (draft.lasts !== undefined && draft.lasts !== 'rests') return 'An order rests here until it fills or you cancel it. Nothing else is possible here yet.';
+  if (draft.lasts !== undefined && draft.lasts !== 'rests')
+    return 'An order rests here until it fills or you cancel it. Nothing else is possible here yet.';
   return null;
 }
 
@@ -248,10 +249,13 @@ export function judgeOpen(draft: Open, f: Facts): Judged<OpenOrder> {
       if (least > away) {
         const step = dec(priceStepOf(market, fill)) ?? ZERO;
         const at = nearestStep(str(side === 'buy' ? sub(dec(fill)!, least) : add(add(dec(fill)!, least), step)), str(step), 'down');
-        stops('stop', 'next.fees_eat_risk', `That stop is so close that fees would take more than half of what you risk. Put it at ${shown(at)} or further away.`);
+        stops(
+          'stop',
+          'next.fees_eat_risk',
+          `That stop is so close that fees would take more than half of what you risk. Put it at ${shown(at)} or further away.`,
+        );
       }
-    }
-    else if (sized.reason === 'below_minimum')
+    } else if (sized.reason === 'below_minimum')
       stops('size', 'trade.risk_size.below_minimum', `The smallest order here would lose ${shown(sized.minLoss)} ${quote} at that stop.`);
     else if (sized.reason === 'fee_unpublished' || sized.reason === 'fee_unread')
       stops('size', `trade.risk_size.${sized.reason}`, "The fees aren't known right now, so a size by risk can't be worked out.");
@@ -272,7 +276,8 @@ export function judgeOpen(draft: Open, f: Facts): Judged<OpenOrder> {
     if (!above(at)) stops(field, `trade.exit.not_number`, `Set the ${name} as a price above zero, or say you want none.`);
     else if (!onStep(at, priceStepOf(market, at)))
       stops(field, 'trade.exit.off_step', `Prices in ${coin} move in steps of ${shown(priceStepOf(market, at))}.`);
-    else if (against === null) stops(field, 'trade.no_reference_price', `The price of ${coin} isn't known right now, so a ${name} can't be checked.`);
+    else if (against === null)
+      stops(field, 'trade.no_reference_price', `The price of ${coin} isn't known right now, so a ${name} can't be checked.`);
     else if (exitWrongSide(side, kind, at, against))
       stops(
         field,
@@ -282,7 +287,11 @@ export function judgeOpen(draft: Open, f: Facts): Judged<OpenOrder> {
     else exits.push([kind, canonical(at)]);
   }
   if (exits.length > 0 && !signsExitsWithEntry({ status, market }, false, exits))
-    stops('stop', 'next.stop_not_together', "The exchange can't take this order together with its stop right now, so it isn't sent without one.");
+    stops(
+      'stop',
+      'next.stop_not_together',
+      "The exchange can't take this order together with its stop right now, so it isn't sent without one.",
+    );
   if (exits.length > 0 && rests && !f.stopsAllowed)
     stops(
       'stop',
@@ -302,10 +311,16 @@ export function judgeOpen(draft: Open, f: Facts): Judged<OpenOrder> {
   }
 
   const preview = blank(f);
-  if (price === null || size === null) return { problems, order: null, preview: { ...preview, problems, worst: draft.kind === 'market' ? price : null } };
+  if (price === null || size === null)
+    return { problems, order: null, preview: { ...preview, problems, worst: draft.kind === 'market' ? price : null } };
 
   const split = planSplitOrders(size, price, market);
-  if (split) stops('size', 'trade.venue.order_above_venue_max', `One order can be ${shown(split.capLabel.split(' ')[0]!)} ${split.capLabel.split(' ')[1] ?? ''} at most.`);
+  if (split)
+    stops(
+      'size',
+      'trade.venue.order_above_venue_max',
+      `One order can be ${shown(split.capLabel.split(' ')[0]!)} ${split.capLabel.split(' ')[1] ?? ''} at most.`,
+    );
 
   const book = best && { bestBid: best.bid, bestAsk: best.ask };
   const fillAt = side === 'buy' ? valuedAt('buy', price, best?.ask ?? null) : sizingPrice('market', 'sell', price, best?.bid ?? null);
@@ -326,7 +341,11 @@ export function judgeOpen(draft: Open, f: Facts): Judged<OpenOrder> {
   });
   const liquidation = figures?.liquidationGap === null ? (figures.liquidation ?? figures.liquidationOnAccount) : null;
   if (stop && stopPastLiquidation({ side, stop, liquidation, reduceOnly: false }))
-    stops('stop', 'next.stop_past_liquidation', `The exchange would close this trade near ${shown(liquidation!)}, before your stop is reached.`);
+    stops(
+      'stop',
+      'next.stop_past_liquidation',
+      `The exchange would close this trade near ${shown(liquidation!)}, before your stop is reached.`,
+    );
   const fee = figures?.fee ?? null;
   const cost = figures?.margin ? sumDecimals([figures.margin, fee ?? '0']) : null;
   const missing = marginShortfall({ reduceOnly: false, side, size, position: held ?? undefined, cost, free: summary?.free ?? null });
@@ -404,11 +423,16 @@ export function judgeClose(draft: Close, f: Facts): Judged<CloseOrder> {
     stops('market', 'next.market_halted', `${coin} takes no orders right now, not even to close.`);
   const whole = share === all;
   const part = str(times(dec(position.size)!, share));
-  if (!whole && (dec(part) ?? ZERO) < dec(market.lotSize)!) stops('size', 'next.size_step', `That part is smaller than one step of ${shown(market.lotSize)} ${coin}.`);
+  if (!whole && (dec(part) ?? ZERO) < dec(market.lotSize)!)
+    stops('size', 'next.size_step', `That part is smaller than one step of ${shown(market.lotSize)} ${coin}.`);
   const size = whole ? position.size : nearestStep(part, market.lotSize, 'down');
   const small = underSmallestOrder(market, { size, markPrice: position.markPrice });
   if (small && !whole)
-    stops('size', 'trade.below_min_notional', `That part is worth less than the smallest order, ${shown(small.least)} ${market.quoteAsset}. Close all of it.`);
+    stops(
+      'size',
+      'trade.below_min_notional',
+      `That part is worth less than the smallest order, ${shown(small.least)} ${market.quoteAsset}. Close all of it.`,
+    );
   const price = closeMarketPrice(position, market.tickSize, best && { value: best }, status.closeSlippageBps ?? null);
   const side = closingSide(position.side);
   const at = (side === 'sell' ? best?.bid : best?.ask) ?? position.markPrice;
@@ -418,7 +442,15 @@ export function judgeClose(draft: Close, f: Facts): Judged<CloseOrder> {
     order:
       problems.length > 0
         ? null
-        : { position, side, type: market.orderTypes.includes('market') ? 'market' : 'limit', size, price, whole, result: str(times(moved, dec(size)!)) },
+        : {
+            position,
+            side,
+            type: market.orderTypes.includes('market') ? 'market' : 'limit',
+            size,
+            price,
+            whole,
+            result: str(times(moved, dec(size)!)),
+          },
     preview: {
       ...preview,
       problems,
@@ -490,7 +522,8 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
     if (!above(wanted)) stops('trade.exit.not_number', `Set the ${field} as a price above zero, or say you want none.`);
     else if (!onStep(wanted, priceStepOf(market, wanted)))
       stops('trade.exit.off_step', `Prices in ${coin} move in steps of ${shown(priceStepOf(market, wanted))}.`);
-    else if (mark === null) stops('trade.no_reference_price', `The price of ${coin} isn't known right now, so a ${field} can't be checked.`);
+    else if (mark === null)
+      stops('trade.no_reference_price', `The price of ${coin} isn't known right now, so a ${field} can't be checked.`);
     else if (exitWrongSide(entry, role, wanted, mark))
       stops('trade.protection_wrong_side', `The ${field} would fire at once: the price is ${shown(mark)} now.`);
     else if (
@@ -523,7 +556,14 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
   const at = (role: ExitLeg[0]) => {
     const change = changes.find((one) => one.role === role && one.kind !== 'drop');
     const price = change && 'at' in change ? change.at : null;
-    const basis = { side: entry, entry: position.entryPrice, size: position.size, entryFeeBps: null, exitFeeBps: null, stepAt: () => market.tickSize } as const;
+    const basis = {
+      side: entry,
+      entry: position.entryPrice,
+      size: position.size,
+      entryFeeBps: null,
+      exitFeeBps: null,
+      stepAt: () => market.tickSize,
+    } as const;
     return price === null ? null : (exitResultAt(price, basis)?.money ?? null);
   };
   return {
@@ -532,8 +572,8 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
     preview: {
       ...preview,
       problems,
-      removes: [...(draft.stop === 'none' ? ['stop' as const] : []), ...(draft.target === 'none' ? ['target' as const] : [])].filter((kind) =>
-        protectionIn(f, position).includes(kind),
+      removes: [...(draft.stop === 'none' ? ['stop' as const] : []), ...(draft.target === 'none' ? ['target' as const] : [])].filter(
+        (kind) => protectionIn(f, position).includes(kind),
       ),
       size: position.size,
       value: valueOf(position.size, mark),

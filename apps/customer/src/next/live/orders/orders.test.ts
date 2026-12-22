@@ -7,10 +7,24 @@ const T0 = Date.parse('2026-12-13T00:00:00.000Z');
 const ok = <T>(data: T) => ({ ok: true as const, data });
 const lost = { ok: false as const, reason: 'uncertain' as const, message: 'the connection was cut' };
 
+interface Intent {
+  kind: string;
+  side: 'buy' | 'sell';
+  type: string;
+  price: string;
+  amount: string;
+  reduceOnly: boolean;
+  clientOrderKey: string;
+  actionKey?: string;
+  trigger?: { price: string; source: string; role: string } | null;
+  orders: Intent[];
+}
+type Turn = (lock: { name: string } | null) => Promise<unknown>;
+
 /** An exchange with our service in front of it: every order it holds, and what the way back to the browser does. */
 function world() {
-  const held = new Map<string, { id: string; intent: any; stop: string | null }>();
-  const prepared = new Map<string, { intent: any; signed: boolean; withdrawn: boolean; accepted: boolean }>();
+  const held = new Map<string, { id: string; intent: Intent; stop: string | null }>();
+  const prepared = new Map<string, { intent: Intent; signed: boolean; withdrawn: boolean; accepted: boolean }>();
   const box = new Map<string, string>();
   const state = {
     submits: 0,
@@ -28,13 +42,27 @@ function world() {
   const stamp = (at = Date.now()) => new Date(at).toISOString();
   const as = <T>(value: T, at = Date.now()) => ok({ venueId: 'sim', value, asOf: stamp(at) });
   const market = {
-    symbol: 'ETH-PERP', kind: 'perpetual', baseAsset: 'ETH', quoteAsset: 'USDC', status: 'open', tickSize: '0.1', lotSize: '0.01',
-    minOrderNotional: '10', maxLeverageBps: 500_000, marginModes: ['cross', 'isolated'], orderTypes: ['market', 'limit'],
-    timeInForce: ['GTC', 'IOC'], triggerSources: ['mark'], marginAssets: ['USDC'],
-    mark: { known: true, value: '3000' }, takerFeeBps: { known: true, value: '4.5' }, makerFeeBps: { known: true, value: '1.5' },
-    initialMarginBps: null, maintenanceMarginBps: null,
+    symbol: 'ETH-PERP',
+    kind: 'perpetual',
+    baseAsset: 'ETH',
+    quoteAsset: 'USDC',
+    status: 'open',
+    tickSize: '0.1',
+    lotSize: '0.01',
+    minOrderNotional: '10',
+    maxLeverageBps: 500_000,
+    marginModes: ['cross', 'isolated'],
+    orderTypes: ['market', 'limit'],
+    timeInForce: ['GTC', 'IOC'],
+    triggerSources: ['mark'],
+    marginAssets: ['USDC'],
+    mark: { known: true, value: '3000' },
+    takerFeeBps: { known: true, value: '4.5' },
+    makerFeeBps: { known: true, value: '1.5' },
+    initialMarginBps: null,
+    maintenanceMarginBps: null,
   };
-  const legsOf = (intent: any) => (intent.kind === 'place_orders' ? intent.orders : [intent]);
+  const legsOf = (intent: Intent) => (intent.kind === 'place_orders' ? intent.orders : [intent]);
   const apply = (key: string) => {
     const row = prepared.get(key)!;
     row.accepted = true;
@@ -43,54 +71,131 @@ function world() {
     if (entry.kind === 'place_order' && entry.type === 'market')
       state.position = entry.reduceOnly ? null : { side: entry.side === 'buy' ? 'long' : 'short', size: entry.amount };
   };
-  const orderOf = (intent: any, over = {}) => ({
-    venueOrderId: '1', venueClientOrderId: intent.clientOrderKey, symbol: 'ETH-PERP', side: intent.side, type: intent.type, timeInForce: 'IOC',
-    price: intent.price, amount: intent.amount, filled: intent.trigger ? '0' : intent.amount, remaining: intent.trigger ? intent.amount : '0',
-    averagePrice: '3000', status: intent.trigger ? 'open' : 'filled', locked: '0', lockedAsset: 'USDC', reduceOnly: intent.reduceOnly,
-    trigger: intent.trigger ? { ...intent.trigger, state: 'waiting', triggeredAt: null, failure: null } : null, ...over,
+  const orderOf = (intent: Intent, over = {}) => ({
+    venueOrderId: '1',
+    venueClientOrderId: intent.clientOrderKey,
+    symbol: 'ETH-PERP',
+    side: intent.side,
+    type: intent.type,
+    timeInForce: 'IOC',
+    price: intent.price,
+    amount: intent.amount,
+    filled: intent.trigger ? '0' : intent.amount,
+    remaining: intent.trigger ? intent.amount : '0',
+    averagePrice: '3000',
+    status: intent.trigger ? 'open' : 'filled',
+    locked: '0',
+    lockedAsset: 'USDC',
+    reduceOnly: intent.reduceOnly,
+    trigger: intent.trigger ? { ...intent.trigger, state: 'waiting', triggeredAt: null, failure: null } : null,
+    ...over,
   });
   const answer = (key: string) => {
     const legs = legsOf(prepared.get(key)!.intent);
-    const taken = (intent: any) => ({ definite: true, accepted: true, venueRef: '1', order: orderOf(intent), asOf: stamp() });
-    const turnedDown = { definite: true, accepted: false, refusal: { venueId: 'sim', code: 'bad', detail: 'no stop today' }, asOf: stamp() };
+    const taken = (intent: Intent) => ({ definite: true, accepted: true, venueRef: '1', order: orderOf(intent), asOf: stamp() });
+    const turnedDown = {
+      definite: true,
+      accepted: false,
+      refusal: { venueId: 'sim', code: 'bad', detail: 'no stop today' },
+      asOf: stamp(),
+    };
     if (legs.length === 1) return taken(legs[0]);
-    return { ...taken(legs[0]), order: null, legs: [taken(legs[0]), ...legs.slice(1).map((leg: any) => (state.stopRefused ? turnedDown : taken(leg)))] };
+    return {
+      ...taken(legs[0]),
+      order: null,
+      legs: [taken(legs[0]), ...legs.slice(1).map((leg: Intent) => (state.stopRefused ? turnedDown : taken(leg)))],
+    };
   };
-  const read = <T>(value: () => T, at?: () => number) => vi.fn(async () => (state.reads ? as(value(), at?.()) : { ok: false as const, reason: 'error' as const, message: 'It could not be read.' }));
+  const read = <T>(value: () => T, at?: () => number) =>
+    vi.fn(async () =>
+      state.reads ? as(value(), at?.()) : { ok: false as const, reason: 'error' as const, message: 'It could not be read.' },
+    );
   const venue = {
     markets: read(() => [market]),
-    bestPrices: vi.fn(async () => ok({ venueId: 'sim', value: { symbol: 'ETH-PERP', bid: '2999.9', ask: state.ask }, asOf: stamp(Date.now() - state.askAt), slippageCapBps: { known: true, value: '50' } })),
+    bestPrices: vi.fn(async () =>
+      ok({
+        venueId: 'sim',
+        value: { symbol: 'ETH-PERP', bid: '2999.9', ask: state.ask },
+        asOf: stamp(Date.now() - state.askAt),
+        slippageCapBps: { known: true, value: '50' },
+      }),
+    ),
     positions: read(() =>
       state.position
-        ? [{ symbol: 'ETH-PERP', side: state.position.side, size: state.position.size, entryPrice: '3000', markPrice: '3000', liquidationPrice: { known: false }, unrealisedPnl: '0', marginMode: 'cross', leverageBps: 50_000, margin: '100' }]
+        ? [
+            {
+              symbol: 'ETH-PERP',
+              side: state.position.side,
+              size: state.position.size,
+              entryPrice: '3000',
+              markPrice: '3000',
+              liquidationPrice: { known: false },
+              unrealisedPnl: '0',
+              marginMode: 'cross',
+              leverageBps: 50_000,
+              margin: '100',
+            },
+          ]
         : [],
     ),
     openOrders: read(() =>
-      state.position ? [...held.values()].filter((one) => one.stop).map((one) => orderOf({ ...one.intent, side: 'sell', reduceOnly: true, clientOrderKey: `${one.id}:stop`, trigger: { price: one.stop, source: 'mark', role: 'stop_loss' } })) : [],
+      state.position
+        ? [...held.values()]
+            .filter((one) => one.stop)
+            .map((one) =>
+              orderOf({
+                ...one.intent,
+                side: 'sell',
+                reduceOnly: true,
+                clientOrderKey: `${one.id}:stop`,
+                trigger: { price: one.stop, source: 'mark', role: 'stop_loss' },
+              }),
+            )
+        : [],
     ),
     entryExits: vi.fn(async () => ok({ exits: [] })),
     accountSummary: read(() => ({ equity: '10000', free: '10000', usedMargin: '0', crossAvailable: { known: true, value: '10000' } })),
     leverage: read(() => ({ symbol: 'ETH-PERP', leverageBps: 50_000, marginMode: 'cross' })),
     protectionAgent: vi.fn(async () => ok({ approved: true })),
-    builderFeeApproval: vi.fn(async () => as('0')),
+    builderFeeApproval: vi.fn(async () => as('1')),
     preview: vi.fn(async () => (state.preview ? { ok: false as const, reason: 'refused' as const, ...state.preview } : ok({}))),
     orderByClientId: vi.fn(async (_owner: string, id: string) => {
       if (!state.settle) return lost;
       const row = [...held.values()].find((one) => idOf(one.intent.clientOrderKey) === id);
       return as(row ? orderOf(row.intent) : null);
     }),
-    prepare: vi.fn(async ({ intent, actionKey }: any) => {
+    prepare: vi.fn(async ({ intent, actionKey }: { intent: Intent; actionKey: string }) => {
       const key = intent.actionKey ?? intent.clientOrderKey ?? actionKey;
       if (!prepared.has(key)) prepared.set(key, { intent, signed: false, withdrawn: false, accepted: false });
       const row = prepared.get(key)!;
       const id = intent.clientOrderKey ? idOf(intent.clientOrderKey) : null;
-      return ok({ actionKey: key, reused: false, signed: row.signed, lastOutcome: null, prepared: { digest: `0x${key}`, nonce: '1', venueClientOrderId: id, typedData: { domain: {}, types: {}, primaryType: 'x', message: {} }, signer: { role: 'owner', address: OWNER } } });
+      return ok({
+        actionKey: key,
+        reused: false,
+        signed: row.signed,
+        lastOutcome: null,
+        prepared: {
+          digest: `0x${key}`,
+          nonce: '1',
+          venueClientOrderId: id,
+          typedData: { domain: {}, types: {}, primaryType: 'x', message: {} },
+          signer: { role: 'owner', address: OWNER },
+        },
+      });
     }),
     submit: vi.fn(async (key: string) => {
       state.submits += 1;
       if (state.way === 'cut before') return lost;
       const row = prepared.get(key)!;
-      if (row.withdrawn) return ok({ outcome: { definite: true, accepted: false, refusal: { venueId: 'sim', code: 'order_final', detail: 'withdrawn' }, asOf: stamp() } });
+      if (row.withdrawn)
+        return ok({
+          outcome: {
+            definite: true,
+            accepted: false,
+            refusal: { venueId: 'sim', code: 'order_final', detail: 'withdrawn' },
+            asOf: stamp(),
+          },
+        });
       row.signed = true;
       if (state.way === 'exchange silent') return lost;
       apply(key);
@@ -98,7 +203,7 @@ function world() {
     }),
   };
   const api = {
-    call: vi.fn(async (record: { name: string }, input: any) => {
+    call: vi.fn(async (record: { name: string }, input: { actionKey: string }) => {
       if (record.name !== 'trade.venueAction.settle') return ok({ today: null, cooling: null });
       if (!state.settle) return lost;
       const row = prepared.get(input.actionKey)!;
@@ -109,11 +214,17 @@ function world() {
       return ok({ state: row.accepted ? 'accepted' : 'waiting', detail: null, landsBefore: stamp(T0 + 2 * 86_400_000) });
     }),
   };
-  const status = { venue: { id: 'sim' }, chainId: 1, tradesSignedBy: 'owner_wallet', builder: null, closeSlippageBps: 1000 };
+  const status = {
+    venue: { id: 'sim' },
+    chainId: 1,
+    tradesSignedBy: 'owner_wallet',
+    builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1' },
+    closeSlippageBps: 1000,
+  };
   const held2 = new Set<string>();
   const locks = {
-    request: async (name: string, a: any, b?: any) => {
-      const run = b ?? a;
+    request: async (name: string, a: Turn | object, b?: Turn) => {
+      const run = b ?? (a as Turn);
       if (held2.has(name)) {
         if (b) return run(null);
         while (held2.has(name)) await Promise.resolve();
@@ -147,14 +258,21 @@ function world() {
         },
       },
       locks,
-    }) as unknown as OrdersDeps;
+    }) as never;
   /** Another tab, or the same one after a reload: nothing is shared but what the browser keeps. */
   return { state, held, venue, api, box, tab: () => createOrders(deps()) };
 }
 let idOf: (key: string) => string;
 
 const buy = (over: Partial<Extract<Draft, { do: 'open' }>> = {}): Draft => ({
-  do: 'open', market: 'ETH-PERP', side: 'long', size: { in: 'base', amount: '0.5' }, kind: 'market', stop: '2900', target: 'none', ...over,
+  do: 'open',
+  market: 'ETH-PERP',
+  side: 'long',
+  size: { in: 'base', amount: '0.5' },
+  kind: 'market',
+  stop: '2900',
+  target: 'none',
+  ...over,
 });
 async function reviewed(tab: ReturnType<ReturnType<typeof world>['tab']>, draft: Draft = buy()): Promise<Reviewed> {
   const made = await tab.review(draft);
@@ -332,10 +450,14 @@ describe('the stop its owner asked for', () => {
     [{ when: '3100' }, 'next.not_here'],
     [{ closesOnly: true }, 'next.not_here'],
   ] as const)('refuses %j with %s', async (over, code) => {
-    expect(await world().tab().review(buy(over as never))).toMatchObject({ refused: code, words: expect.stringMatching(/\.$/) });
+    expect(
+      await world()
+        .tab()
+        .review(buy(over as never)),
+    ).toMatchObject({ refused: code, words: expect.stringMatching(/\.$/) });
   });
 
-  it("passes on what our service refuses, in its words", async () => {
+  it('passes on what our service refuses, in its words', async () => {
     const w = world();
     w.state.preview = { code: 'identity.account_frozen', message: 'your account is frozen' };
     expect(await w.tab().review(buy())).toEqual({ refused: 'identity.account_frozen', words: 'Your account is frozen.' });
@@ -369,7 +491,9 @@ it('never makes more orders than confirmed reviews, in 40 random evenings', asyn
       w.state.way = (['open', 'cut before', 'cut after', 'exchange silent'] as const)[dice(4)]!;
       w.state.settle = dice(3) > 0;
       const tab = tabs[dice(2)]!;
-      const made = await tab.review(dice(4) === 0 && w.state.position ? { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' } : buy());
+      const made = await tab.review(
+        dice(4) === 0 && w.state.position ? { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' } : buy(),
+      );
       if ('refused' in made) {
         const stop = startIn(tab);
         await vi.advanceTimersByTimeAsync(4_000);

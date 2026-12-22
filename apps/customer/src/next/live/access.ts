@@ -37,7 +37,8 @@ export interface Access {
 const WORDS: Readonly<Record<Allow, string>> = {
   trading: 'Allow this tab to trade for you. Your wallet signs once; it can trade, and never withdraw.',
   fee: 'Agree to the INTAFACED fee. Your wallet signs once.',
-  stops: 'Allow INTAFACED to set your stop on each part of an order that fills in parts. Your wallet signs once; it can trade, and never withdraw.',
+  stops:
+    'Allow INTAFACED to set your stop on each part of an order that fills in parts. Your wallet signs once; it can trade, and never withdraw.',
 };
 const SAY: Readonly<Record<Parameters<Acting['say']>[0], string>> = {
   'Connect declined': 'The wallet was not connected. Nothing was sent.',
@@ -90,7 +91,11 @@ export function createAccess(person: Person, wallet: Wallet) {
       const read = await venue.status();
       if (read.ok && read.data.enabled && read.data.available) up.set({ is: 'known', value: read.data, at: Date.now() });
       else {
-        const why = !read.ok ? refusedAs(read).words : read.data.enabled && !read.data.available ? read.data.refusal.detail : 'Trading is switched off.';
+        const why = !read.ok
+          ? refusedAs(read).words
+          : read.data.enabled && !read.data.available
+            ? read.data.refusal.detail
+            : 'Trading is switched off.';
         up.set({ is: 'unknown', why });
       }
       const on = status();

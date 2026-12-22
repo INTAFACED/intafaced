@@ -307,6 +307,7 @@
     "src/features/trade/venue/shared-read.test.tsx",
     "src/features/trade/venue/trading-address.render.test.tsx",
     "src/features/trade/venue/wallet-reads.test.ts",
+    "src/next/live/orders/kept.ts",
     "src/next/wall.test.ts",
     "src/shared/chart-stage.render.test.tsx",
     "src/shared/outside.render.test.tsx"

@@ -18,7 +18,7 @@ export function cell<T>(first: Known<T> = { is: 'loading' }): Cell<T> {
       const same = JSON.stringify({ ...now, at: 0 }) === JSON.stringify({ ...next, at: 0 });
       if (same && now.is === next.is && now.is !== 'known') return;
       now = same ? now : next;
-      if (!same) for (const tell of [...watchers]) tell();
+      if (!same) for (const tell of watchers) tell();
     },
   };
 }

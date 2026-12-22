@@ -1,13 +1,15 @@
 import { useState, useSyncExternalStore } from 'react';
-import type { Engine } from '../live/engine';
-import type { Draft, Live, Outcome, Refused, Reviewed } from '../plug';
+import type { Engine } from '../../src/next/live/engine';
+import type { Draft, Live, Outcome, Refused, Reviewed } from '../../src/next/plug';
 
 const useLive = <T,>(live: Live<T>) => useSyncExternalStore(live.watch, live.read);
 
 type Answer = { readonly draft: Draft; readonly reviewed: Reviewed | null; readonly said: string; readonly outcome: Outcome | null };
 
 const outcomeWords = (o: Outcome): string =>
-  o.result === 'accepted' ? `accepted: filled ${o.filled}${o.price ? ` at ${o.price}` : ''}, ${o.protected ? 'its stop stands' : 'no stop stands'}` : o.words;
+  o.result === 'accepted'
+    ? `accepted: filled ${o.filled}${o.price ? ` at ${o.price}` : ''}, ${o.protected ? 'its stop stands' : 'no stop stands'}`
+    : o.words;
 
 /** Every action of the engine with nothing drawn around it. It proves the engine; no person is meant to trade here. */
 export function BareOrders({ engine }: { engine: Engine }) {
@@ -18,7 +20,16 @@ export function BareOrders({ engine }: { engine: Engine }) {
   const holds = useLive(orders.holds);
   const told = useLive(orders.told);
   useLive(orders.looks);
-  const [form, setForm] = useState({ market: 'ETH-PERP', side: 'long', kind: 'market', in: 'base', amount: '', price: '', stop: '', target: '' });
+  const [form, setForm] = useState({
+    market: 'ETH-PERP',
+    side: 'long',
+    kind: 'market',
+    in: 'base',
+    amount: '',
+    price: '',
+    stop: '',
+    target: '',
+  });
   const [moveTo, setMoveTo] = useState('');
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [said, setSaid] = useState('');
@@ -73,7 +84,11 @@ export function BareOrders({ engine }: { engine: Engine }) {
             </p>
           ))
         : null}
-      <p data-testid="allowed">{allowed.is === 'known' && allowed.value.wallet ? `missing: ${allowed.value.missing.map((m) => m.what).join(' ') || 'nothing'}` : ''}</p>
+      <p data-testid="allowed">
+        {allowed.is === 'known' && allowed.value.wallet
+          ? `missing: ${allowed.value.missing.map((m) => m.what).join(' ') || 'nothing'}`
+          : ''}
+      </p>
       <p role="status">{said}</p>
 
       <form

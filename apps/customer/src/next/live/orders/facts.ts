@@ -46,7 +46,15 @@ export const positionIn = (f: Facts): VenuePosition | null => f.positions.find((
 
 type Read = Pick<
   VenueApi,
-  'markets' | 'bestPrices' | 'positions' | 'openOrders' | 'entryExits' | 'accountSummary' | 'leverage' | 'protectionAgent' | 'builderFeeApproval'
+  | 'markets'
+  | 'bestPrices'
+  | 'positions'
+  | 'openOrders'
+  | 'entryExits'
+  | 'accountSummary'
+  | 'leverage'
+  | 'protectionAgent'
+  | 'builderFeeApproval'
 >;
 
 const valueOf = <T>(answer: ApiResult<{ value: T }>): T | null => (answer.ok ? answer.data.value : null);
@@ -93,13 +101,11 @@ export async function readFacts(
       owed: owed.ok ? owed.data.exits : null,
       summary: valueOf(summary),
       leverage: valueOf(leverage),
-      pausedUntil: today?.reached
-        ? { why: 'daily loss', until: today.resetsAt }
-        : cooling
-          ? { why: 'pause', until: cooling.endsAt }
-          : null,
+      pausedUntil: today?.reached ? { why: 'daily loss', until: today.resetsAt } : cooling ? { why: 'pause', until: cooling.endsAt } : null,
       stopsAllowed: agent.ok && agent.data.approved,
-      feeAllowed: status.builder === null || (fee !== null && fee.ok && compare(dec(fee.data.value) ?? ZERO, dec(status.builder.feeBps) ?? ZERO) >= 0),
+      feeAllowed:
+        status.builder === null ||
+        (fee !== null && fee.ok && compare(dec(fee.data.value) ?? ZERO, dec(status.builder.feeBps) ?? ZERO) >= 0),
       at: Date.now(),
     },
   };

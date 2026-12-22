@@ -27,7 +27,12 @@ const price = async (at) => {
   await control('/test/set-mark', { price: at });
   await control('/test/ladder-mid', { price: at });
 };
-const trim = (v) => (v == null ? v : String(v).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''));
+const trim = (v) =>
+  v == null
+    ? v
+    : String(v)
+        .replace(/(\.\d*?)0+$/, '$1')
+        .replace(/\.$/, '');
 
 /** What the exchange holds for this wallet, read from the exchange and not from the app. */
 async function held() {
@@ -39,7 +44,10 @@ async function held() {
   const mine = orders.value.filter((o) => o.symbol === SYMBOL);
   return {
     position: positions.value.filter((p) => p.symbol === SYMBOL).map((p) => `${p.side} ${trim(p.size)}`)[0] ?? 'none',
-    stops: mine.filter((o) => o.trigger).map((o) => `${o.trigger.role} ${trim(o.trigger.price)} for ${trim(o.remaining)}${o.waitsForEntry ? ' (waits)' : ''}`).sort(),
+    stops: mine
+      .filter((o) => o.trigger)
+      .map((o) => `${o.trigger.role} ${trim(o.trigger.price)} for ${trim(o.remaining)}${o.waitsForEntry ? ' (waits)' : ''}`)
+      .sort(),
     entries: mine.filter((o) => !o.trigger).map((o) => `${o.side} ${trim(o.remaining)} of ${trim(o.amount)} at ${trim(o.price)}`),
     orders: new Set(fills.value.filter((f) => f.symbol === SYMBOL).map((f) => f.venueOrderId)).size,
   };
@@ -226,7 +234,14 @@ test('2 a limit order with its stop that fills in part, and again with the page 
   await otherTraderRun(name, { kind: 'update_leverage', symbol: SYMBOL, leverageBps: 50_000, marginMode: 'isolated' });
   const sell = (amount) =>
     otherTraderRun(name, {
-      kind: 'place_order', symbol: SYMBOL, side: 'sell', type: 'limit', amount, price: '2990', timeInForce: 'IOC', reduceOnly: false,
+      kind: 'place_order',
+      symbol: SYMBOL,
+      side: 'sell',
+      type: 'limit',
+      amount,
+      price: '2990',
+      timeInForce: 'IOC',
+      reduceOnly: false,
       clientOrderKey: `order:${seller}:${name}:${amount}`,
     });
   await control('/test/pull-ladder', { side: 'bid' });
@@ -252,7 +267,9 @@ test('2 a limit order with its stop that fills in part, and again with the page 
   await ready(page);
   await allow(page);
   await price('3000');
-  await review(page, () => page.getByTestId('orders').locator('li').filter({ hasText: 'buy at' }).getByRole('button', { name: 'Cancel', exact: true }).click());
+  await review(page, () =>
+    page.getByTestId('orders').locator('li').filter({ hasText: 'buy at' }).getByRole('button', { name: 'Cancel', exact: true }).click(),
+  );
   await send(page);
   await answered(page, 'accepted');
   await settles({ position: 'long 0.3', entries: [] });

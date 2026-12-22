@@ -21,10 +21,7 @@ export type Time = number;
  * into zero, into an empty list or into a missing position.
  */
 export type Known<T> =
-  | { is: 'known'; value: T; at: Time }
-  | { is: 'old'; value: T; at: Time }
-  | { is: 'loading' }
-  | { is: 'unknown'; why: string };
+  { is: 'known'; value: T; at: Time } | { is: 'old'; value: T; at: Time } | { is: 'loading' } | { is: 'unknown'; why: string };
 
 /** A value that lives. Made for React's `useSyncExternalStore`: `read` returns the same object until something changes. */
 export interface Live<T> {
@@ -300,7 +297,16 @@ export type Draft =
       slip?: Dec;
     }
   /** `share` "0.5" is half. `F` held closes all of it and cancels that market's orders, so that no old order opens it again. */
-  | { do: 'close'; market: MarketId; share: Dec; kind: 'market' | 'limit'; price?: Dec; stopTo?: 'entry' | Dec; orders?: 'cancel' | 'keep'; slip?: Dec }
+  | {
+      do: 'close';
+      market: MarketId;
+      share: Dec;
+      kind: 'market' | 'limit';
+      price?: Dec;
+      stopTo?: 'entry' | Dec;
+      orders?: 'cancel' | 'keep';
+      slip?: Dec;
+    }
   | { do: 'flip'; market: MarketId }
   | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[] }
   | { do: 'protect'; market: MarketId; stop: Dec | 'none' | 'keep'; target: Dec | 'none' | 'keep' }

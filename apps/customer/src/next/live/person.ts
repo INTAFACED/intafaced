@@ -26,7 +26,11 @@ export function createPerson() {
       api = clientFor(token);
     }
     if (restoring) return;
-    who.set({ is: 'known', value: { as: session ? 'person' : 'visitor', name: null, blocked: session ? null : 'Sign in first.' }, at: Date.now() });
+    who.set({
+      is: 'known',
+      value: { as: session ? 'person' : 'visitor', name: null, blocked: session ? null : 'Sign in first.' },
+      at: Date.now(),
+    });
   };
   controller.subscribe(tell);
   return {

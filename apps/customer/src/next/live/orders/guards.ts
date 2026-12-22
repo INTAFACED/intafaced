@@ -41,6 +41,13 @@ export function guardsOf(
     });
   const unanswered = asked
     .filter((one) => !resting.some((guard) => guard.orderId.toLowerCase() === one.id.toLowerCase() && guard.trigger === one.trigger))
-    .map((one): Guard => ({ orderId: one.id, kind: one.kind, trigger: one.trigger, covers: one.covers, state: 'asked', rests: 'exchange' }));
+    .map((one): Guard => ({
+      orderId: one.id,
+      kind: one.kind,
+      trigger: one.trigger,
+      covers: one.covers,
+      state: 'asked',
+      rests: 'exchange',
+    }));
   return [...resting, ...missing, ...unanswered];
 }
