@@ -164,6 +164,9 @@
   .ws .ws-side .wl-table thead th {
     background: var(--app-portfolio-panel);
   }
+  .ws .wl-table [data-wrap] {
+    white-space: normal;
+  }
   .ws .wl-table [data-end] {
     text-align: end;
   }

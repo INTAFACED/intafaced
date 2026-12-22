@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { OverviewTemplate, Table } from '@intafaced/ui/lit/templates';
+import { OverviewTemplate, Table, type Column } from '@intafaced/ui/lit/templates';
 import { BANK_SPACES_UNNAMED } from '@intafaced/contracts/bank-spaces-procedures';
 import { ReadView } from '../../../shared/read-state';
 import { betaHidden } from '../../../app/feature-registry';
@@ -98,6 +98,12 @@ function SpacesList({
       {(returned) => {
         const rows = context.status === 'valid' ? returned.filter((row) => row.id !== context.id) : returned;
         const acts = !desk || !betaHidden('/bank/transfers') || rows.some((space) => space.kind === 'named');
+        const actions: Column<Space> = {
+          key: 'actions',
+          label: copyText('rooms.actions'),
+          align: 'end',
+          cell: (space) => <SpaceActions space={space} spaces={returned} owner={owner} open={open} lead={!desk} />,
+        };
         return (
           <>
             {rows.length ? (
@@ -163,16 +169,7 @@ function SpacesList({
                       </details>
                     ),
                   },
-                  ...(acts
-                    ? [
-                        {
-                          key: 'actions',
-                          label: copyText('rooms.actions'),
-                          align: 'end',
-                          cell: (space: Space) => <SpaceActions space={space} spaces={returned} owner={owner} open={open} lead={!desk} />,
-                        },
-                      ]
-                    : []),
+                  ...(acts ? [actions] : []),
                 ]}
               />
             ) : context.status === 'none' ? (
