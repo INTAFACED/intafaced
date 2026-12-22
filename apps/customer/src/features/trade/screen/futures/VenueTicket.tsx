@@ -434,6 +434,7 @@ export function Ticket({
   const coveredByAccount = side === 'buy' && summary?.liquidationOnAccount != null && parseAmount(summary.liquidationOnAccount) === 0n;
   const stopPast = stopPastLiquidation({ side, stop: stopLoss, liquidation: liquidationEstimate, reduceOnly });
   const quoted = (value: string | null) => (value === null ? t('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
+  const inCents = (value: string | null) => (desktop && value !== null ? `${displayCents(value)} ${market.quoteAsset}` : quoted(value));
   const priced = (value: string | null) => (value === null ? t('At review') : fmtPrice(value, market.tickSize));
   const smallSize =
     bought || sized || reduceOnly || sizeAt === null
@@ -721,10 +722,8 @@ export function Ticket({
       (kind) => exits[kind].text.trim() === '' && exitTyped.current[kind].trim() !== '',
     );
     if (!ladder && !reduceOnly && unreadExit) return refuseAt(unreadExit, e('exit_not_number'), 'trade.exit.not_number');
-    if (!reduceOnly && typedExits.length > 0 && exitSource(market.triggerSources) === null) {
-      setProblemCode('trade.trigger_source_unset');
-      return setProblem(r('Exits not rested', { venue: status.venue.displayName, symbol: market.symbol }));
-    }
+    if (!reduceOnly && typedExits[0] && exitSource(market.triggerSources) === null)
+      return refuseAt(typedExits[0], exitsNotRested, 'trade.trigger_source_unset');
     if (!sizedAtSend && !(value ?? share ?? size).trim()) return refuseAt('size', v('Enter amount'));
     const now = type === 'market' ? await venue.bestPrices(market.symbol) : null;
     if (ticketChangedSincePress()) return;
@@ -1276,7 +1275,6 @@ export function Ticket({
       ? worstPriceSlippageBps(review.intent.side, review.intent.price, review.meets)
       : null;
   const refusedAt = desktop && problem !== null && !feeCame ? problemAt : null;
-  const opensWhole = summary !== null && openingShare('1', { reduceOnly, side, size, position: heldPosition }) === '1';
   const worth = sizeAt === null || size === '' ? null : valueOf(size, sizeAt);
   const heldShare = shareOfSize(size, largest);
   const sizeShown = { base: size, quote: worth === null ? '' : toCents(worth), share: heldShare ?? '' };
@@ -1288,7 +1286,9 @@ export function Ticket({
       ? null
       : projectedVenueTier(market, account.positions.data?.value ?? null, side, size, sizeAt, reduceOnly);
   const tierBelow = tierNow !== null && tierNow !== 'unread' && inUse && inUse.leverageBps > tierNow.maxLeverageBps ? tierNow : null;
+  const exitsNotRested = r('Exits not rested', { venue: status.venue.displayName, symbol: market.symbol });
   function exitFault(kind: ExitKind): string | null {
+    if (!reduceOnly && exits[kind].text.trim() !== '' && exitSource(market.triggerSources) === null) return exitsNotRested;
     const at = exitNow(kind);
     if (!at.ok) return at.reason === 'blank' ? null : e(`exit_${at.reason}`);
     if (!isAbove(at.price, '0')) return null;
@@ -1351,7 +1351,8 @@ export function Ticket({
   const reviewWithEnter = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const box = event.target;
     if (!desktop || event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing || event.repeat) return;
-    if (!(box instanceof HTMLInputElement) || box.inputMode !== 'decimal' || box.closest('[data-lit-part="leverage-step"]')) return;
+    if (!(box instanceof HTMLInputElement) || box.getAttribute('inputmode') !== 'decimal' || box.closest('[data-lit-part="leverage-step"]'))
+      return;
     event.preventDefault();
     if (short === null && !addFunds) void (ladder ? requestReview(openLadderReview) : openReview());
   };
@@ -1390,7 +1391,7 @@ export function Ticket({
       </p>
     ) : null;
   const addFunds =
-    !betaRooms() &&
+    (desktop || !betaRooms()) &&
     emptyAccount &&
     heldPosition === undefined &&
     typedSize.trim() === '' &&
@@ -1400,7 +1401,9 @@ export function Ticket({
   const reviewKey = addFunds ? (
     <ButtonLink
       tone="primary"
-      href={ownWallet?.toLowerCase() === owner.toLowerCase() ? '/wallet/embedded' : '/wallet/venue'}
+      href={
+        betaRooms() ? accountSheetHref(here, true) : ownWallet?.toLowerCase() === owner.toLowerCase() ? '/wallet/embedded' : '/wallet/venue'
+      }
       data-testid="venue-ticket-add-funds"
     >
       {t('Add funds')}
@@ -1461,11 +1464,11 @@ export function Ticket({
             fundingRow,
             {
               label: type === 'market' && side === 'buy' ? e('Value at worst') : t('Order value'),
-              value: quoted(summary.value),
+              value: inCents(summary.value),
             },
             {
               label: summary.leverage ? t(chosenLeverage ? 'Margin at unsigned' : 'Margin at', { times: summary.leverage }) : t('Margin'),
-              value: summary.margin === null ? quoted(null) : balance(quoted(summary.margin)),
+              value: summary.margin === null ? quoted(null) : balance(inCents(desktop ? centsUp(summary.margin) : summary.margin)),
             },
             ...feeRows(summary, t, market.quoteAsset, summary.feeRole === null ? t('At review') : t('Not published')),
             {
@@ -1766,8 +1769,9 @@ export function Ticket({
             ) : null}
             {desktop ? (
               <div className="pdt-exit-unit">
-                <span aria-hidden="true">{e('Exit unit')}</span>
+                <span aria-hidden="true">{e('Exit unit short')}</span>
                 <Segmented
+                  oneTabStop
                   label={e('Exit unit')}
                   options={EXIT_UNITS.filter((one) => one !== 'money' || !fromRisk).map((one) => ({
                     value: one,
@@ -1793,7 +1797,7 @@ export function Ticket({
                   />
                 );
               const at = exitNow(kind);
-              const result = at.ok && !reduceOnly && opensWhole ? exitResultAt(at.price, exits.basis) : null;
+              const result = at.ok && !reduceOnly ? exitResultAt(at.price, exits.basis) : null;
               return (
                 <Fragment key={`${kind}:${clears}`}>
                   <TicketExit
@@ -1855,7 +1859,7 @@ export function Ticket({
             {desktop ? null : <p className="lt-note">{t('Ticket time in force default')}</p>}
           </div>
         ) : null}
-        {type === 'limit' ? (
+        {type === 'limit' && (band || !desktop) ? (
           <div className="lt-stack-tight" data-testid="venue-price-band">
             <p className="lt-note">
               <strong>{r('Price band')}:</strong>{' '}

@@ -108,6 +108,12 @@ export function indexMarkets(from: IndexedFrom): MarketIndex {
   };
 }
 
+const volumeOf = (market: MarketView) => dec(market.volume) ?? -1n;
+export function mainMarket(markets: readonly MarketView[], futuresFirst: boolean): MarketView | null {
+  const futures = futuresFirst ? markets.find((market) => market.perp) : undefined;
+  return futures ?? markets.reduce<MarketView | null>((best, one) => (best && volumeOf(best) >= volumeOf(one) ? best : one), null);
+}
+
 export function findMarkets(
   index: MarketIndex,
   text: string,
