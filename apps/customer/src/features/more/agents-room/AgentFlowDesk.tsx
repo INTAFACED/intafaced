@@ -90,7 +90,7 @@ function TemplateRow({
           </span>
         </span>
       </th>
-      <td>
+      <td data-col="tools">
         {template.tools.length === 0 ? (
           <span className="app-t3">{t('noTools')}</span>
         ) : (
@@ -270,7 +270,9 @@ export function NewAgentDesk({
                 <thead>
                   <tr>
                     <th scope="col">{t('colTemplate')}</th>
-                    <th scope="col">{t('colTools')}</th>
+                    <th scope="col" data-col="tools">
+                      {t('colTools')}
+                    </th>
                     <th scope="col">{t('colMoney')}</th>
                     <th scope="col">{t('colReads')}</th>
                     <th scope="col" data-num="">
