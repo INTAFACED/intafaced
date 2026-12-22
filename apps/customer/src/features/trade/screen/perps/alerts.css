@@ -187,7 +187,7 @@
   border-radius: 0.4375rem;
   background: var(--lit-text-1);
   color: var(--lit-solid-bg-raised);
-  font-size: 0.625rem;
+  font-size: var(--lit-type-micro-size);
   font-weight: 700;
   line-height: 0.875rem;
   text-align: center;
