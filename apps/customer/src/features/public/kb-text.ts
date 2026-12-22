@@ -4,17 +4,29 @@ import type { UiLocale } from '../../shared/i18n';
 
 type KbTextSource = { id?: string; titleKey: string; bodyKey: string; title?: string; body?: string; language?: string };
 
+/** The published articles say "test network" and "TEST USDC"; no screen may, so the beta's own words are drawn. */
+export const betaWords = (text: string) =>
+  text
+    .replace(/\bTEST USDC\b/g, 'beta USDC')
+    .replace(/\bon (?:a|the) test network\b/gi, (said) =>
+      said.startsWith('O') ? 'On the beta' : 'on a network made for trying things out',
+    )
+    .replace(/\b([Tt])est money\b/g, (_, first: string) => (first === 'T' ? 'Beta money' : 'beta money'));
+
 function publishedBody(id: string | undefined, body: string) {
-  if (id !== 'kb-test-money' && id !== 'kb-beta-guide') return body;
-  return body
-    .replace(/\bTEST USDC\b/g, 'testnet USDC')
-    .replace(/, cannot be sold or sent to a bank, and every screen that shows it says TEST\./, ' and cannot be sold or sent to a bank.');
+  if (id !== 'kb-test-money' && id !== 'kb-beta-guide') return betaWords(body);
+  return betaWords(
+    body.replace(
+      /, cannot be sold or sent to a bank, and every screen that shows it says TEST\./,
+      ' and cannot be sold or sent to a bank.',
+    ),
+  );
 }
 
 export function kbArticleText(article: KbTextSource, locale?: UiLocale) {
   if (article.title && article.body)
     return {
-      title: article.title,
+      title: betaWords(article.title),
       body: publishedBody(article.id, article.body),
       titleLanguage: article.language,
       bodyLanguage: article.language,

@@ -3,21 +3,25 @@ import type { DexHealth } from './dex-procedures.js';
 
 export const INTACHAIN_P1_GO: boolean = true;
 
-export const KNOWN_NETWORKS: Readonly<Record<number, { name: string; note: string }>> = {
-  84532: { name: 'Base Sepolia test network', note: 'Testnet only.' },
-  31337: { name: 'Local test chain', note: 'Used for automated checks only.' },
+type Named = { name: string; note: string; cashless: boolean };
+export const KNOWN_NETWORKS: Readonly<Record<number, Named>> = {
+  84532: { name: 'Base Sepolia', note: 'Beta money with no cash value.', cashless: true },
+  31337: { name: 'Local chain', note: 'Used for automated checks only.', cashless: true },
 };
-const NAMED_NETWORKS: Readonly<Record<number, { name: string; note: string }>> = {
-  421614: { name: 'Arbitrum Sepolia test network', note: 'Testnet only.' },
+const NAMED_NETWORKS: Readonly<Record<number, Named>> = {
+  421614: { name: 'Arbitrum Sepolia', note: 'Beta money with no cash value.', cashless: true },
 };
-export function networkLabel(chainId: number | null | undefined): { name: string; note: string; known: boolean } {
-  if (chainId === null || chainId === undefined) return { name: 'No chain reported', note: 'Not confirmed as INTACHAIN.', known: false };
+export function networkLabel(chainId: number | null | undefined): Named & { known: boolean } {
+  if (chainId === null || chainId === undefined)
+    return { name: 'No chain reported', note: 'Not confirmed as INTACHAIN.', cashless: false, known: false };
   const known = Object.hasOwn(KNOWN_NETWORKS, chainId)
     ? KNOWN_NETWORKS[chainId]
     : Object.hasOwn(NAMED_NETWORKS, chainId)
       ? NAMED_NETWORKS[chainId]
       : undefined;
-  return known ? { ...known, known: true } : { name: 'Unrecognised network', note: 'Not confirmed as INTACHAIN.', known: false };
+  return known
+    ? { ...known, known: true }
+    : { name: 'Unrecognised network', note: 'Not confirmed as INTACHAIN.', cashless: false, known: false };
 }
 
 export const protocolChainStatusSchema = z.object({

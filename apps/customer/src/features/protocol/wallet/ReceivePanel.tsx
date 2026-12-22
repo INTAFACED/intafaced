@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { MonitorTemplate, QrCode } from '@intafaced/ui/lit/templates';
 import { usePreferences } from '../../../shared/preferences';
+import { BetaMoney } from '../BetaMoney';
 import { networkLabel } from '../blockers';
 import { Panel } from '../volt/parts';
 import { walletCopy } from './copy';
@@ -62,6 +63,7 @@ function ReceivePanel() {
             <p className="lt-hint" role="note">
               {t('receiveWarning', { network })}
             </p>
+            <BetaMoney chainId={APP_CHAIN_ID} className="lt-hint" />
             <Button
               tone="secondary"
               onClick={() => {

@@ -152,7 +152,7 @@ it('tokens of pools on the app’s network are read there and never on the venue
   chain.listed = [{ address: '0x00000000000000000000000000000000000000e1', symbol: 'TESTA', decimals: 6 }];
   stubProviderNode();
   expect(await render(PAYOUT)).toMatchObject({ rows: [{ symbol: 'ETH' }, { symbol: 'USDC', amount: '11.48' }], unread: [] });
-  await vi.waitFor(() => expect(document.body.textContent).toContain('TESTA (Base Sepolia test network)'));
+  await vi.waitFor(() => expect(document.body.textContent).toContain('TESTA (Base Sepolia)'));
   expect(chain.asked.filter((ask) => ask.endsWith('eth_call 421614'))).toHaveLength(1);
   act(() => root?.unmount());
   chain.token = null;

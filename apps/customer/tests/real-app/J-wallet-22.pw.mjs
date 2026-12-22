@@ -828,7 +828,7 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
   await openRoom(page, who);
   const panel = sessionPanel(page);
   await expect(panel.getByText(`Venue: ${VENUE_NAME}`)).toBeVisible({ timeout: 20_000 });
-  await expect(panel.locator('[data-venue-test-label]'), NO_VISIBLE_TEST).toHaveCount(0);
+  await expect(panel.getByText(/\btest(?:net| network)\b|sandbox/i), NO_VISIBLE_TEST).toHaveCount(0);
   // Our builder fee is approved once per account by the wallet (its own approval, before any order).
   const approveFee = panel.getByRole('button', { name: 'Approve the builder fee' });
   await expect(panel.locator('[data-builder-approved]').or(approveFee)).toBeVisible({ timeout: 20_000 });

@@ -12,7 +12,7 @@ const SCRIPT = join(ROOT, 'tooling', 'ci', 'journey-list-guard.mjs');
 const load = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'));
 const JOURNEYS = load('docs/roadmap/journeys.json');
 const copy = () => structuredClone(JOURNEYS);
-const target = JOURNEYS.find((j) => !j.parked && !j.deferred && j.steps.filter((s) => !s.parked && !s.deferred).length >= 2);
+const target = JOURNEYS.find((j) => j.steps.length >= 2 && !j.steps.some((s) => s.waits));
 const verdict = (head, body = '') => judge({ base: JOURNEYS, head, body });
 const withoutJourney = () => copy().filter((j) => j.id !== target.id);
 const withoutStep = () => {
@@ -40,14 +40,40 @@ test('planted: a dropped step fails', async () => {
   );
 });
 
-test('planted: a step newly parked, or a journey newly deferred, is a drop from the live count', async () => {
-  const parked = copy();
-  parked.find((x) => x.id === target.id).steps[0].parked = true;
-  assert.deepEqual(drops(JOURNEYS, parked).steps, [{ key: `${target.id}#${target.steps[0].n}`, how: 'taken out of the live count' }]);
-  const deferred = copy();
-  deferred.find((x) => x.id === target.id).deferred = true;
-  assert.deepEqual(drops(JOURNEYS, deferred).journeys, [{ id: target.id, how: 'taken out of the live count' }]);
-  assert.equal((await verdict(parked)).ok, false);
+test('planted: a step newly marked as waiting on someone needs the decision too; one that already waits does not', async () => {
+  const head = copy();
+  const step = head.find((x) => x.id === target.id).steps[0];
+  step.waits = 'the venue to offer it';
+  assert.deepEqual(drops(JOURNEYS, head).steps, [{ key: `${target.id}#${step.n}`, how: 'marked as waiting' }]);
+  assert.equal((await verdict(head)).ok, false);
+  assert.ok((await verdict(head, `Journey-retired: ${target.id} #${step.n} (decision project-state#5344)`)).ok);
+  assert.ok((await judge({ base: head, head, body: '' })).ok);
+  step.waits = ' ';
+  const v = await judge({ base: head, head, body: '' });
+  assert.deepEqual(v, { ok: false, lines: [`docs/roadmap/journeys.json: ${target.id} #${step.n} waits for nothing named`] });
+});
+
+test('planted: a new entry that waits at once needs the decision, because it would excuse a walk that already runs', async () => {
+  const newJourney = [...copy(), { id: 'J-identity-05', module: 'identity', order: 1, steps: [{ n: 1, money: true, waits: 'someone' }] }];
+  const newStep = copy();
+  newStep.find((x) => x.id === target.id).steps.push({ n: 77, money: true, waits: 'someone' });
+  for (const [head, step] of [
+    [newJourney, 'J-identity-05 #1'],
+    [newStep, `${target.id} #77`],
+  ]) {
+    assert.deepEqual((await verdict(head)).lines[0], `${step} is marked as waiting by this pull request, so it does not have to pass`);
+    assert.ok((await verdict(head, `Journey-retired: ${step} (decision project-state#5344)`)).ok);
+  }
+});
+
+test("planted: a journey that leaves order 1 needs the decision, because its walks would run with customers' money held", async () => {
+  const first = JOURNEYS.find((j) => j.order === 1).id;
+  for (const order of [2, undefined]) {
+    const head = copy();
+    head.find((x) => x.id === first).order = order;
+    assert.equal((await verdict(head)).ok, false);
+    assert.ok((await verdict(head, `Journey-retired: ${first} (decision project-state#5344)`)).ok);
+  }
 });
 
 test('planted: a retirement line without a decision fails; with an OWNER number or a decision PR it passes', async () => {
@@ -99,7 +125,7 @@ test('a retirement line in code, in a comment, indented, or naming another step 
 });
 
 test('planted: a money step that stops being money is refused until the body says why', async () => {
-  const j = JOURNEYS.find((x) => !x.parked && !x.deferred && x.steps.some((st) => st.money));
+  const j = JOURNEYS.find((x) => x.steps.some((st) => st.money));
   const n = j.steps.find((st) => st.money).n;
   {
     const head = copy();
@@ -152,6 +178,9 @@ test('the script: passes the base unchanged, refuses a dropped journey, takes a 
     assert.equal(noOwner.status, 1);
     const missingRef = spawnSync(process.execPath, [SCRIPT, '--base-ref', 'nope'], { cwd: dir, encoding: 'utf8' });
     assert.equal(missingRef.status, 1, 'a base ref that does not exist fails rather than read an empty base');
+    const blob = git('rev-parse', 'main:docs/roadmap/journeys.json').toString().trim();
+    rmSync(join(dir, '.git', 'objects', blob.slice(0, 2), blob.slice(2)), { force: true });
+    assert.equal(run({ PR_BODY: '' }).status, 1, "main's own list can't be read: fails rather than read an empty base");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -201,25 +230,4 @@ test('the script: judges against the main the checkout was built on, so main add
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('planted: a journey marked later (custody) at Order 1 fails; at Order 2 it passes and stays live', async () => {
-  const head = copy();
-  const j = head.find((x) => !x.parked && !x.deferred && x.order === 1);
-  j.later = 'custody';
-  const v = await verdict(head);
-  assert.equal(v.ok, false);
-  assert.ok(
-    v.lines.some((l) => l.endsWith(`${j.id} is later (custody) at Order 1; Order 1 is the launch wedge, so give it Order 2 or 3`)),
-    v.lines.join('\n'),
-  );
-  j.order = 2;
-  assert.deepEqual(await verdict(head), { ok: true, lines: [] });
-  j.later = 'one day';
-  const odd = await verdict(head);
-  assert.equal(odd.ok, false);
-  assert.ok(
-    odd.lines.some((l) => l.endsWith(`${j.id} is later for "one day"; the only later reason is "custody"`)),
-    odd.lines.join('\n'),
-  );
 });

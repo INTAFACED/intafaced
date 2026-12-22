@@ -34,6 +34,7 @@ import { clockTime, dayIn, stamp } from '../../../shared/time';
 import type { MoveStart, PartnerRead } from '../../money';
 import { useApi, useSession } from '../../session';
 import type { VenueUp } from '../../trade';
+import { BetaMoney } from '../BetaMoney';
 import { networkLabel } from '../blockers';
 import { embeddedWalletCopy } from '../embedded-wallet/embedded-wallet-copy';
 import { createTradingSessionApi } from '../embedded-wallet/trading-session';
@@ -398,6 +399,7 @@ export function ReceivePanel({ address, chainId, coin, t }: { address: string; c
       </AddressCode>
       {copied === 'failed' && <ErrLine>{t('receiveCopyFailed')}</ErrLine>}
       <PLine>{t('homeWarning', { coin, network: networkLabel(chainId).name })}</PLine>
+      <BetaMoney chainId={chainId} className="app-pline" />
     </Panel>
   );
 }

@@ -119,7 +119,7 @@ describe('supported assets and networks', () => {
       />,
     );
     expect([...row('USDC').querySelectorAll('[data-col="networks"] li')].map((li) => li.textContent)).toEqual([
-      'Arbitrum Sepolia test network (default)',
+      'Arbitrum Sepolia (default)',
     ]);
     expect(row('USDT').querySelector('[data-col="networks"]')!.textContent).toContain('TEST Ethereum');
     expect(host.querySelector('[data-testid="supported-assets-traded-only"]')!.textContent).toBe(
