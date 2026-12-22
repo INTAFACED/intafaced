@@ -271,6 +271,16 @@
       margin-inline-start: auto;
     }
   }
+  & [data-type='option-chain'] .pd-head-search {
+    border-inline-end: 0;
+  }
+  & [data-type='option-chain'] .pd-panel-search:not(:focus-within) {
+    margin-inline-start: 0;
+    & [data-part='box'] {
+      inline-size: 0;
+      overflow: hidden;
+    }
+  }
   & .pdo-views.chain-header {
     gap: 1rem;
     block-size: 2rem;
