@@ -502,7 +502,7 @@
   .pdc-main > :is([data-testid='venue-read-problem'], .pdc-spot) {
     margin-block-start: 2.5rem;
   }
-  .pdc-main > .order-bar + :is([data-testid='perps-chart-interval-note'], [data-testid='perps-chart-source-note']),
+  .pdc-main > .order-bar + :is(.cw-banner, [data-testid='perps-chart-interval-note'], [data-testid='perps-chart-source-note']),
   .pdc-main > .order-bar + .chart-body > :is(.lt-state, .lt-note):first-child {
     margin-block-start: 2.5rem;
   }
@@ -571,6 +571,12 @@
 .chart-panel .lo-root .lo-panel {
   position: fixed;
   max-inline-size: calc(100vw - 0.875rem);
+}
+/* The trader's own interval, typed over the interval key. */
+.pdc-own-interval form {
+  display: grid;
+  gap: 0.4375rem;
+  inline-size: 13rem;
 }
 /* The interval list is placed by its positioner. */
 .lo-root .cc-interval-menu {
