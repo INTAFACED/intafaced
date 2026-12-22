@@ -186,7 +186,7 @@ function Foot({
     if (move && asked)
       return (
         <SheetFootEnd
-          what={<What label={t('Move leaves', { left: `${cents(asked.left)} ${PAY}` })} value={`${num.exactPrice(asked.amount)} ${PAY}`} />}
+          what={<What label={t('Move leaves', { kept: `${cents(asked.left)} ${PAY}` })} value={`${num.exactPrice(asked.amount)} ${PAY}`} />}
         >
           <Key variant="quiet" onClick={move.review.close}>
             {t('Cancel move')}
