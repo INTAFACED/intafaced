@@ -4,6 +4,7 @@ import { setDefaultPoller, type Poller } from '../../../../data/poll';
 import { TestSessionProvider } from '../../../session';
 import type { Entry } from './select';
 import { MarketsList } from './MarketsList';
+import { RoomTable } from './RoomTable';
 
 const EMPTY = { status: 'empty' as const };
 const testPoller: Poller = {
@@ -50,6 +51,26 @@ const list = (entries: Entry[]) =>
     </TestSessionProvider>,
   );
 
+const desktop = (entries: Entry[]) =>
+  renderToStaticMarkup(
+    <TestSessionProvider value={{ userId: null, api: sessionApi }}>
+      <RoomTable
+        entries={entries}
+        sort={null}
+        onSort={() => {}}
+        favorite={() => ({ signInHref: '/login' })}
+        signedIn={false}
+        statuses={null}
+        loading={false}
+        empty="No markets"
+        chosen={null}
+        onChoose={() => {}}
+        facts={null}
+        complete
+      />
+    </TestSessionProvider>,
+  );
+
 // Catches: the list drawing the venue's own prefix ("xyz:GOLD"), or dropping it where two listings would read the same.
 it('names a venue-listed market without its prefix unless another reads the same', () => {
   const perp = (base: string, readsLikeAnother = false): Entry => ({
@@ -86,7 +107,10 @@ describe('J-cex-spot-14 #1', () => {
 });
 
 // Catches: a price nobody can trade at drawn like a live one, with nothing saying how old it is (#16535); no type or lint sees that.
-it('a market that takes no orders says when its price last traded, and an open one does not', () => {
+it.each([
+  ['phone', list],
+  ['desktop', desktop],
+])('on the %s a market that takes no orders says when its price last traded, and an open one does not', (_, draw) => {
   const priced = (base: string, orderable: boolean, lastAt: string | null): Entry => ({
     ...entry(base, orderable),
     ticker: {
@@ -106,7 +130,7 @@ it('a market that takes no orders says when its price last traded, and an open o
       source: 'server',
     },
   });
-  const age = (e: Entry) => /data-testid="mkt-price-age"[^>]*>([^<]*)</.exec(list([e]))?.[1];
+  const age = (e: Entry) => /data-testid="mkt-price-age"[^>]*>([^<]*)</.exec(draw([e]))?.[1];
   expect(age(priced('BTC', false, '2025-11-27T10:00:00.000Z'))).toBe('Last trade 27 Nov 2025');
   expect(age(priced('BTC', false, null))).toBe('Price time unknown');
   expect(age(priced('BTC', true, '2025-11-27T10:00:00.000Z'))).toBeUndefined();

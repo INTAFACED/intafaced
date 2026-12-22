@@ -34,7 +34,7 @@ import { clockTime, dayDate, dayIn } from '../../../../shared/time';
 
 const PAGE_SIZE = 50;
 
-function FavoriteStar({ asset, favorite }: { asset: string; favorite: FavoriteControl }) {
+export function FavoriteStar({ asset, favorite }: { asset: string; favorite: FavoriteControl }) {
   const { t } = marketsCopy.useCopy();
   if ('signInHref' in favorite)
     return (
@@ -55,15 +55,15 @@ function FavoriteStar({ asset, favorite }: { asset: string; favorite: FavoriteCo
 }
 
 const EMPTY: Record<string, Decimal[]> = {};
-const SparkContext = createContext<Pick<DayLines, 'lines' | 'days'>>({ lines: EMPTY, days: {} });
+export const SparkContext = createContext<Pick<DayLines, 'lines' | 'days'>>({ lines: EMPTY, days: {} });
 
 type Tone = 'up' | 'down' | 'neutral';
 
-function StateTag({ tone, children }: { tone: Tone; children: ReactNode }) {
+export function StateTag({ tone, children }: { tone: Tone; children: ReactNode }) {
   return <span className={tone === 'down' ? 'app-down' : tone === 'up' ? 'app-gain' : 'app-t2'}>{children}</span>;
 }
 
-function MaintenanceFlag({ window }: { window: MaintenanceWindowSoon }) {
+export function MaintenanceFlag({ window }: { window: MaintenanceWindowSoon }) {
   const { t } = marketsCopy.useCopy();
   const when = maintenanceWhen(window, Date.now());
   const text =
@@ -82,7 +82,7 @@ function MaintenanceFlag({ window }: { window: MaintenanceWindowSoon }) {
 }
 
 /** A market that takes no orders keeps its last price, so the price says how old it is. */
-function PriceAge({ entry }: { entry: Entry }) {
+export function PriceAge({ entry }: { entry: Entry }) {
   const { t } = marketsCopy.useCopy();
   const { timeZone } = usePreferences();
   if (!isPaused(entry) || entry.ticker?.last == null) return null;
@@ -95,11 +95,28 @@ function PriceAge({ entry }: { entry: Entry }) {
   );
 }
 
+export function PriceCell({ entry, price }: { entry: Entry; price: string }) {
+  const old = isPaused(entry);
+  const figure = (
+    <span data-slot="price" className={old ? 'app-num app-t2' : 'app-num'} dir="ltr">
+      {price}
+    </span>
+  );
+  return old ? (
+    <span className="app-gridlines">
+      {figure}
+      <PriceAge entry={entry} />
+    </span>
+  ) : (
+    figure
+  );
+}
+
 function delistingDate(iso: string, zone: Parameters<typeof ianaZone>[0]): string {
   return dayDate(iso, zone);
 }
 
-function ListingState({ market }: { market: MarketData }) {
+export function ListingState({ market }: { market: MarketData }) {
   const { t } = marketsCopy.useCopy();
   const { timeZone } = usePreferences();
   if (market.assetClass === 'equity')
@@ -135,7 +152,7 @@ function ListingState({ market }: { market: MarketData }) {
   return null;
 }
 
-function SparkCell({ symbol, label, trend }: { symbol: string; label: string; trend: ReturnType<typeof direction> }) {
+export function SparkCell({ symbol, label, trend }: { symbol: string; label: string; trend: ReturnType<typeof direction> }) {
   const { t } = marketsCopy.useCopy();
   const { lines, days } = useContext(SparkContext);
   const values = lines[symbol] ?? [];
@@ -365,23 +382,12 @@ export function MarketsList({
       ({ ticker }) => ticker?.last ?? null,
       (entry) => {
         const { market, ticker } = entry;
-        const price = (
-          <span data-slot="price" className={isPaused(entry) ? 'app-num app-t2' : 'app-num'} dir="ltr">
-            {current
-              ? quote
-                ? num.exactPrice(ticker?.last)
-                : num.historyPrice(ticker?.last, market.tickSize, market.quote)
-              : num.marketPrice(market, ticker?.last)}
-          </span>
-        );
-        return isPaused(entry) ? (
-          <span className="app-gridlines">
-            {price}
-            <PriceAge entry={entry} />
-          </span>
-        ) : (
-          price
-        );
+        const price = !current
+          ? num.marketPrice(market, ticker?.last)
+          : quote
+            ? num.exactPrice(ticker?.last)
+            : num.historyPrice(ticker?.last, market.tickSize, market.quote);
+        return <PriceCell entry={entry} price={price} />;
       },
     );
     const change = figure(

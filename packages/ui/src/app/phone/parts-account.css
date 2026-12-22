@@ -1,3 +1,4 @@
+@import './studio.css';
 /*
  * The account and security family's own parts (Security, API keys, Post-quantum account, Verification, Settings,
  * Notifications; project-state#4760). Tokens only, like parts.css; load after it and parts-shared.css (switches, segments).

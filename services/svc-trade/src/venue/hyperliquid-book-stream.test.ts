@@ -159,10 +159,10 @@ describe('Hyperliquid book pushed through svc-trade /api/v1/venue/public-book/st
 
     await expect.poll(() => sockets.length, { timeout: 2_000 }).toBe(1);
     sockets[0]!.onopen?.();
-    const book = { method: 'subscribe', subscription: { type: 'l2Book', coin: 'BTC' } };
+    const book = { method: 'subscribe', subscription: { type: 'l2', c: 'BTC' } };
     await expect.poll(() => sockets[0]!.sent, { timeout: 2_000 }).toContainEqual(book);
     sockets[0]!.confirmAll();
-    sockets[0]!.push('l2Book', hlBook(1_762_000_010_000, '60510.0'));
+    sockets[0]!.push('l2', { s: hlBook(1_762_000_010_000, '60510.0') });
     await waitFor(1);
     const first = JSON.parse(events[0]!.data) as {
       value: { symbol: string; sequence: number; bids: Array<{ price: string }> };
@@ -173,18 +173,18 @@ describe('Hyperliquid book pushed through svc-trade /api/v1/venue/public-book/st
     expect(first.value.bids[0]!.price).toBe('60510');
     expect(first.test).toBe(true);
 
-    sockets[0]!.push('l2Book', hlBook(1_762_000_010_500, '60525.0'));
+    sockets[0]!.push('l2', { s: hlBook(1_762_000_010_500, '60525.0') });
     await waitFor(2);
     const second = JSON.parse(events[1]!.data) as { value: { sequence: number; bids: Array<{ price: string }> } };
     expect(second.value.sequence).toBeGreaterThan(first.value.sequence);
     expect(second.value.bids[0]!.price).toBe('60525');
 
-    sockets[0]!.push('l2Book', hlBook(1_762_000_010_100, '60000.0'));
+    sockets[0]!.push('l2', { s: hlBook(1_762_000_010_100, '60000.0') });
     await waitFor(3);
     expect(events[2]!.event).toBe('refusal');
     expect(JSON.parse(events[2]!.data)).toMatchObject({ code: 'venue_down' });
 
-    sockets[0]!.push('l2Book', hlBook(1_762_000_011_000, '60530.0'));
+    sockets[0]!.push('l2', { s: hlBook(1_762_000_011_000, '60530.0') });
     await waitFor(4);
     expect(events[3]!.event).toBe('message');
     sockets[0]!.onclose?.();
