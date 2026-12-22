@@ -24,7 +24,7 @@
   background: var(--app-canvas-header);
 }
 .app-canvas .app-search {
-  border-radius: var(--app-r-round);
+  border-radius: var(--app-r-field);
   background: var(--app-veil);
   box-shadow: var(--app-hair-inset-edge);
 }

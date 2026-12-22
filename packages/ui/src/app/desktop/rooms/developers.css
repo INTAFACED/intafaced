@@ -1012,5 +1012,13 @@
       --dev-side: clamp(calc(var(--app-sp-7) * 6.5), 32vw, calc(var(--app-sp-7) * 8));
       --dev-rail: calc(var(--app-sp-7) * 4.25);
     }
+    .dev-desk [data-testid^='checksum-'] {
+      display: block;
+      inline-size: calc(var(--app-sp-7) * 1.75);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      user-select: all;
+    }
   }
 }
