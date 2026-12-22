@@ -1291,6 +1291,11 @@ export interface VenueOrderPreview {
   readonly rates?: VenueFeeRates;
   readonly fill: MaybeKnown<VenuePreviewFill>;
   readonly refusal?: VenueRefusal | null;
+  /**
+   * External: Set for an entry that waits for its trigger: every other figure here is what the order would cost and lock at its own
+   * price when it fires, and `holds` is what the venue sets aside for it until then, not known where the venue doesn't say.
+   */
+  readonly atTrigger?: { readonly holds: MaybeKnown<Amount> };
   readonly perpetual: {
     readonly leverageBps: number;
     readonly marginMode: VenueMarginMode;
@@ -1318,6 +1323,11 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    * (Hyperliquid: `grouping: 'normalTpsl'`, "TP/SL associated with a parent order"). Read through `takesExitsWithEntry`.
    */
   readonly exitsWithEntry?: boolean;
+  /**
+   * External: The venue holds an order that opens or grows a perpetual position once its mark price reaches a trigger (Hyperliquid:
+   * "Stop Market", "Stop Limit", "Take Market" and "Take Limit" orders, `t.trigger` with `r: false`). Read through `takesTriggerEntry`.
+   */
+  readonly entersOnTrigger?: boolean;
   readonly amendsInPlace?: boolean;
   readonly replacesCarryBuilderFee?: boolean;
   readonly movesTriggersInPlace?: boolean;
