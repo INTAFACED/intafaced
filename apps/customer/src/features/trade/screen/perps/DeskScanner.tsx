@@ -6,6 +6,7 @@ import { SCREEN_COLUMNS, savedScreenSchema, type SavedScreen } from '@intafaced/
 import { Button, ButtonLink, Checkbox, Popover, PopoverContent, PopoverTrigger, Segmented, Select } from '@intafaced/ui/lit';
 import { decodeSort, encodeSort, type SortState, type TableView } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../../app/location';
+import { useResizeObserver } from '../../../../shared/outside';
 import { useSession } from '../../../session';
 import { useWatchlists } from '../../../watchlists';
 import { BoundFields, useFilterDraft } from '../../screener/BoundFields';
@@ -44,6 +45,8 @@ import './scanner.css';
 
 const EVERY_PERPETUAL: ScreenFilters = { ...BLANK_FILTERS, kind: 'perpetual' };
 const COLUMNS: ScreenColumn[] = ['last', 'change', 'volume', 'funding'];
+const EVERY_COLUMN: ScreenColumn[] = [...SCREEN_COLUMNS];
+const ROOM_FOR_EVERY_COLUMN_PX = 768;
 const STARTS: readonly ScreenStart[] = ['gainers', 'losers', 'volume', 'funding'];
 
 const tableKey = z.string().max(64);
@@ -89,12 +92,16 @@ export function DeskScanner({
   const { userId } = useSession();
   const lists = useWatchlists();
   const head = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [roomy, setRoomy] = useState(false);
+  useResizeObserver(box, () => setRoomy((box.current?.clientWidth ?? 0) >= ROOM_FOR_EVERY_COLUMN_PX));
   const [held] = useState(() => keptScan(kept));
   const [filters, setFilters] = useState<ScreenFilters>(held?.filters ?? EVERY_PERPETUAL);
   const [sorts, setSorts] = useState<SortState[]>(() => sortsOfKept(held));
   const [order, setOrder] = useState<string[] | undefined>(held?.order);
   const [widths, setWidths] = useState<Record<string, number> | undefined>(held?.w);
-  const [columns, setColumns] = useState<ScreenColumn[]>(() => [...new Set(held?.columns ?? COLUMNS)]);
+  const [picked, setPicked] = useState<ScreenColumn[] | null>(() => (held?.columns ? [...new Set(held.columns)] : null));
+  const columns = picked ?? (desktop && roomy ? EVERY_COLUMN : COLUMNS);
   const [pickedTf, setTf] = useState<ScreenTimeframe>(held?.changeTimeframe ?? '24h');
   const [view, setView] = useState<ScanView>(held?.view ?? 'table');
   const [every, setEvery] = useState(held?.every ?? false);
@@ -107,19 +114,19 @@ export function DeskScanner({
     filters: ScreenFilters;
     sorts: SortState[];
     screen: string | null;
-    columns: ScreenColumn[];
+    picked: ScreenColumn[] | null;
     tf: ScreenTimeframe;
     view: ScanView;
     order: string[] | undefined;
     w: Record<string, number> | undefined;
     every: boolean;
   };
-  const now = (screen: string | null): Scan => ({ filters, sorts, screen, columns, tf: pickedTf, view, order, w: widths, every });
+  const now = (screen: string | null): Scan => ({ filters, sorts, screen, picked, tf: pickedTf, view, order, w: widths, every });
   const keptOf = (shown: Scan): ScanKept => ({
     filters: shown.filters,
     sort: screenSortOf(shown.sorts),
     screen: shown.screen,
-    columns: shown.columns,
+    ...(shown.picked ? { columns: shown.picked } : {}),
     changeTimeframe: shown.tf,
     view: shown.view,
     sorts: shown.sorts.map(encodeSort),
@@ -135,14 +142,14 @@ export function DeskScanner({
   };
   const saves = useScreenSaves(() => current, {
     openId: held?.screen ?? null,
-    opened: (screen) => keep?.(keptOf(now(screen))),
+    opened: (screen) => scan(screen === null ? { screen } : { screen, picked: columns }),
   });
   const changed = saves.openScreen !== null && !sameScan(saves.openScreen, current);
   const scan = (next: Partial<Scan>) => {
     const shown: Scan = { ...now(saves.openId), ...next };
     if ('filters' in next) setFilters(shown.filters);
     if ('sorts' in next) setSorts(shown.sorts);
-    if ('columns' in next) setColumns(shown.columns);
+    if ('picked' in next) setPicked(shown.picked);
     if ('tf' in next) setTf(shown.tf);
     if ('view' in next) setView(shown.view);
     if ('order' in next) setOrder(shown.order);
@@ -154,6 +161,10 @@ export function DeskScanner({
     const offered = columnsFor(kind);
     const hidden = next.hide ?? [];
     const nextSorts = (next.sort ?? []).flatMap((text) => decodeSort(text) ?? []).slice(0, 3);
+    const nextColumns = SCREEN_COLUMNS.filter((column) =>
+      offered.includes(column) ? !hidden.includes(KEY_OF_COLUMN[column]) : columns.includes(column),
+    );
+    const sameColumns = nextColumns.length === columns.length && nextColumns.every((column) => columns.includes(column));
     scan({
       sorts: nextSorts,
       every: nextSorts.length === 0,
@@ -162,9 +173,7 @@ export function DeskScanner({
         next.w && Object.keys(next.w).length > 0
           ? Object.fromEntries(Object.entries(next.w).map(([k, px]) => [k, Math.round(px)]))
           : undefined,
-      columns: SCREEN_COLUMNS.filter((column) =>
-        offered.includes(column) ? !hidden.includes(KEY_OF_COLUMN[column]) : columns.includes(column),
-      ),
+      picked: sameColumns ? picked : nextColumns,
     });
   };
   const { draft, setDraft, bad, submit } = useFilterDraft(filters, (next) => {
@@ -188,7 +197,7 @@ export function DeskScanner({
       filters: saved.filters,
       sorts: saved.sort ? [sortOfScreen(saved.sort)] : [],
       screen: saved.id,
-      columns: [...new Set(saved.columns)],
+      picked: [...new Set(saved.columns)],
       order: scanOrder(saved.columns),
       tf: saved.changeTimeframe,
       every: true,
@@ -258,7 +267,7 @@ export function DeskScanner({
                   checked={columns.includes(column)}
                   onCheckedChange={(on) =>
                     scan({
-                      columns: on ? [...columns.filter((item) => item !== column), column] : columns.filter((item) => item !== column),
+                      picked: on ? [...columns.filter((item) => item !== column), column] : columns.filter((item) => item !== column),
                     })
                   }
                 >
@@ -320,7 +329,7 @@ export function DeskScanner({
   };
 
   return (
-    <div className="rd pd-own pds" data-testid="perps-scan" data-kind={kind}>
+    <div ref={box} className="rd pd-own pds" data-testid="perps-scan" data-kind={kind}>
       <Popover open={filtering} onOpenChange={setFiltering}>
         {keys
           ? createPortal(
@@ -380,7 +389,7 @@ export function DeskScanner({
         </PopoverContent>
       </Popover>
       <div className="scan-head">
-        <Popover>
+        <Popover onOpenChange={(open) => (open ? saves.fresh() : undefined)}>
           <PopoverTrigger
             ref={head}
             render={<Button tone="bare" className="scan-title" />}
