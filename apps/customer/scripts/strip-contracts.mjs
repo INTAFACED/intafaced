@@ -159,6 +159,40 @@ function stripContractsSource(id, code, options = {}) {
   return applyEdits(code, edits);
 }
 
+const ROOM_LISTS = /\/apps\/customer\/src\/app\/(?:feature-registry|rooms\/[\w-]+)\.ts$/;
+const DEV_NOTES = new Set(['reason', 'unlock', 'checked']);
+
+export function stripRoomNotesSource(id, code) {
+  const file = normalizeId(id);
+  if (!ROOM_LISTS.test(file)) return null;
+  const { program, errors } = parseSync(file, code);
+  if (errors.length > 0) return null;
+  const edits = [];
+  walk(program, (node) => {
+    if (node.type !== 'ObjectExpression') return;
+    const names = node.properties.map(propKeyName);
+    if (!names.includes('status') || !names.includes('unlock')) return;
+    node.properties.forEach((prop, at) => {
+      if (!DEV_NOTES.has(names[at]) || prop.value.type === 'Identifier') return;
+      edits.push({ start: prop.value.start, end: prop.value.end, text: "''", order: 1 });
+    });
+  });
+  return edits.length === 0 ? null : applyEdits(code, edits);
+}
+
+export function stripRoomNotes(env = process.env) {
+  return {
+    name: 'intafaced-strip-room-notes',
+    apply: 'build',
+    enforce: 'pre',
+    transform(code, id) {
+      if (env.VITE_LOCAL_TEST) return null;
+      const next = stripRoomNotesSource(id, code);
+      return next === null ? null : { code: next, map: null };
+    },
+  };
+}
+
 export function stripContracts(env = process.env) {
   const enabled = env.INTAFACED_STRIP_CONTRACTS !== '0';
   return {

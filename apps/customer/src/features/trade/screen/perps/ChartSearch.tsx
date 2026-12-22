@@ -1,6 +1,5 @@
 import { useId, useRef, useState, type CSSProperties } from 'react';
 import { Button, DateOrInput } from '@intafaced/ui/lit';
-import { navigate } from '../../../../app/location';
 import { perpsChartCopy } from './chart-copy';
 import { assetName, marketsCopy } from '../markets/copy';
 import type { PanelHead } from './Panel';
@@ -9,6 +8,8 @@ import { deskMarketsCopy } from './markets-copy';
 import { readRecent, rememberRecent, searchGroups, type SearchFilter, type SearchHit } from './markets-logic';
 import { RdIcon } from './redesign/icons';
 import { under } from './redesign/place';
+import { marketExpected } from './market-expected';
+import { useWhenSet } from '../../../../shared/outside';
 
 const firstOf = (typed: string) => (typed.trim() === '' ? -1 : 0);
 
@@ -35,6 +36,7 @@ export function ChartSearch({ head }: { head: PanelHead }) {
   ].filter((group) => group.hits.length > 0);
   const hits = shown.flatMap((group) => group.hits);
   const missing = query !== '' && hits.length === 0;
+  useWhenSet(at !== null ? (hits[active]?.symbol ?? null) : null, marketExpected);
   const close = () => {
     setAt(null);
     setDraft(null);
@@ -42,7 +44,6 @@ export function ChartSearch({ head }: { head: PanelHead }) {
   };
   const open = (hit: SearchHit) => {
     close();
-    if (hit.kind === 'spot') return navigate(`/trade/spot/${encodeURIComponent(hit.symbol)}`);
     rememberRecent(hit.symbol);
     head.choose(hit.symbol);
   };
@@ -138,6 +139,7 @@ export function ChartSearch({ head }: { head: PanelHead }) {
                     id={`${list}-${n}`}
                     className="search-item"
                     role="option"
+                    data-symbol={hit.symbol}
                     aria-selected={n === active}
                     onPointerDown={(e) => e.preventDefault()}
                     onClick={() => open(hit)}

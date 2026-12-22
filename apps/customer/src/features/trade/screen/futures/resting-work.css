@@ -1,0 +1,28 @@
+/* An order that still rests keeps its Edit and Cancel at the panel's end edge however far the figures are scrolled, and shows
+   them over its row as Place again does: where a pointer hovers it or the keyboard is in it, and always on a touch screen. */
+@container room (min-width: 600px) {
+  .pd-blotter[data-testid='perps-recent-orders'] .lt-table tbody td[data-cell='actions'] {
+    position: sticky;
+    inset-inline-end: 0;
+    z-index: 1;
+    padding-inline: 0 0.21875rem;
+    & > bdi {
+      padding-inline-start: 0.4375rem;
+      background: var(--lit-solid-bg-raised);
+    }
+  }
+}
+@media (hover: hover) {
+  @container room (min-width: 600px) {
+    .pd-blotter[data-testid='perps-recent-orders'] .lt-table tbody tr:not(:hover, :focus-within) td[data-cell='actions'] > bdi {
+      opacity: 0;
+    }
+  }
+}
+/* What the venue answered stays in view at the panel's foot, so no row moves under the pointer. */
+.pd-resting-answer {
+  position: sticky;
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  background: var(--lit-solid-bg);
+}
