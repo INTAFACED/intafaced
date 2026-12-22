@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { boxOf, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
 for (const { width, height } of [
   { width: 1710, height: 985 },
   { width: 1440, height: 900 },
+  { width: 2560, height: 1440 },
 ])
   test(`desk at ${width}x${height}: the Perpetuals list's + sits in its head, before ⋮, and adds to the list`, async ({ page }) => {
     await openDesk(page, width, height);
@@ -30,7 +31,7 @@ for (const { width, height } of [
         grey: getComputedStyle(key).color === getComputedStyle(menu).color,
       };
     });
-    expect(drawn).toEqual({ beforeMenu: true, gap: 28, level: true, mark: 12, grey: true });
+    expect(drawn).toEqual({ beforeMenu: true, gap: 24, level: true, mark: 12, grey: true });
 
     await add.click();
     await expect(page.locator('.pdm-search')).toBeVisible();
@@ -38,6 +39,20 @@ for (const { width, height } of [
     await expect(page.locator('.pdm-search')).toHaveCount(0);
 
     const foot = panel.locator('.pd-panel-body').getByTestId('perps-watchlist-add-foot');
+    const name = head.getByTestId('perps-watchlist-switch');
+    await expect(name, 'the list is named in its head, once').toHaveCount(1);
+    const [word, key] = [await boxOf(name.locator('[data-panel-title]')), await boxOf(add)];
+    expect(word.top + word.height / 2, 'on the line of the keys beside it').toBeCloseTo(key.top + key.height / 2, 0);
+    const type = (el) => [getComputedStyle(el).fontSize, getComputedStyle(el).fontWeight, el.scrollWidth <= el.clientWidth];
+    expect(await name.locator('[data-panel-title]').evaluate(type), 'whole, in the type of every panel name').toEqual([
+      '13px',
+      '550',
+      true,
+    ]);
+
+    const rows = await panel.locator('.pdm-table tbody tr[data-symbol]').count();
+    if ((await boxOf(panel)).height < 256 && rows > 4)
+      return expect(foot, 'a short panel with many markets gives its height to them: one +').toHaveCount(0);
     await expect(foot).toHaveCount(1);
     expect(
       await foot.evaluate((e) => ({
@@ -45,7 +60,7 @@ for (const { width, height } of [
         corners: getComputedStyle(e).borderTopLeftRadius,
         words: e.innerText.trim(),
       })),
-    ).toEqual({ height: 40, corners: '0px', words: 'Add' });
+    ).toEqual({ height: 28, corners: '0px', words: 'Add' });
     await foot.click();
     await expect(page.locator('.pdm-search')).toBeVisible();
   });

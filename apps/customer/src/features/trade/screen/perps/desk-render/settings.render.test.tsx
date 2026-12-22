@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, deskState, host, root, render, perps } from '../testing/desk-render.test-util';
+import { mockState, deskState, host, root, render, perps, press } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import { savePreferences } from '../../../../../shared/preferences';
@@ -34,14 +34,15 @@ describe('/trade/perps, its settings on the desk', () => {
   it('privacy mode masks the venue balances and the account’s day and open P&L on this desk', async () => {
     mockState.balances = (await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 2 })).balances;
     render(perps());
+    press(host.querySelector('[data-testid="venue-book-tape-toggle"]'));
     const balance = (name: string) =>
       host.querySelector(`[data-testid="venue-balances"] [data-asset="USDC"] [data-cell="${name}"]`)?.textContent;
-    const day = () => host.querySelector('[data-testid="perps-book-day-pnl"]')?.textContent;
+    const day = () => host.querySelector('[data-testid="perps-account-today"]')?.textContent;
     const open = () => host.querySelector('[data-testid="perps-book-open-pnl"]')?.textContent;
     expect(balance('free')).toBe('50');
     expect(balance('total')).toBe('50');
-    expect(day()).toBe('+12.50 USDC');
-    expect(open()).toBe('+500.00 USDC');
+    expect(day()).toBe('+12.50');
+    expect(open()).toBe('+500.00');
     act(() => savePreferences({ hideBalances: true }));
     expect(balance('free')).toBe(HIDDEN_MASK);
     expect(balance('used')).toBe(HIDDEN_MASK);

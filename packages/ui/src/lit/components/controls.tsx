@@ -123,6 +123,63 @@ export function Menu({
   );
 }
 
+export interface MenuGroupSpec {
+  key: string;
+  title: React.ReactNode;
+  items: readonly MenuItemSpec[];
+}
+
+export function MenuAt({
+  anchor,
+  label,
+  groups,
+  className,
+  testId,
+  finalFocus,
+  onClose,
+}: {
+  anchor: MenuPrimitive.Positioner.Props['anchor'];
+  label: string;
+  groups: readonly MenuGroupSpec[];
+  className?: string;
+  testId?: string;
+  finalFocus?: MenuPrimitive.Popup.Props['finalFocus'];
+  onClose: () => void;
+}) {
+  const container = usePortalContainer();
+  return (
+    <MenuPrimitive.Root open modal={false} onOpenChange={(open) => (open ? undefined : onClose())}>
+      <MenuPrimitive.Portal container={container}>
+        <MenuPrimitive.Positioner anchor={anchor} side="bottom" align="start" sideOffset={4} className="lt-menu-layer">
+          <MenuPrimitive.Popup
+            className={className ? `lt-menu ${className}` : 'lt-menu'}
+            aria-label={label}
+            data-testid={testId}
+            finalFocus={finalFocus}
+          >
+            {groups.map((group) => (
+              <MenuPrimitive.Group key={group.key}>
+                <MenuPrimitive.GroupLabel className="lt-menu-title">{group.title}</MenuPrimitive.GroupLabel>
+                {group.items.map((item) => (
+                  <MenuPrimitive.Item
+                    key={item.key}
+                    className="lt-menu-item"
+                    disabled={item.disabled}
+                    onClick={() => item.onSelect()}
+                    data-testid={item.testId}
+                  >
+                    {itemBody(item)}
+                  </MenuPrimitive.Item>
+                ))}
+              </MenuPrimitive.Group>
+            ))}
+          </MenuPrimitive.Popup>
+        </MenuPrimitive.Positioner>
+      </MenuPrimitive.Portal>
+    </MenuPrimitive.Root>
+  );
+}
+
 const FRESHNESS: Record<Freshness, { status: 'done' | 'pending' | 'unknown' | 'failed'; word: string }> = {
   live: { status: 'done', word: 'Live' },
   stale: { status: 'pending', word: 'Stale' },
