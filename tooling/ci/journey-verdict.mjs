@@ -9,6 +9,7 @@ import { ghResetWait, pause, runGh } from './api-budget.mjs';
 import { countCall } from './api-count.mjs';
 import { BETA_SCREENS } from '../scripts/journey-screens.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
+import { isLaunch } from './launch-journeys.mjs';
 
 export const BASELINE_PATH = 'docs/runbooks/journey-baseline.json';
 export const JOURNEYS_FILE = 'real-app-journeys.yml';
@@ -274,7 +275,9 @@ export function judge({
   onMain = false,
   headMoney = null,
   headBaseline = null,
+  listed = Object.keys(headMoney ?? money ?? {}),
 }) {
+  const onList = new Set(listed);
   const inScope = (step, files) => !target || target.has(files[step]);
   const asideNow = (step) => setAside[step]?.active && !(money[step] ?? true);
   const failing = new Set(
@@ -288,11 +291,10 @@ export function judge({
         .map(([k]) => k)
         .sort(byStep)
     : [];
-  const listed = new Set(Object.keys(headMoney ?? money ?? {}));
   const retired = [];
   for (const [step, s] of Object.entries(named.states))
     if ((s === 'passed' || s === 'flaky') && !RAN.has(newest.states[step]) && inScope(step, named.files)) {
-      if (newest.states[step] === undefined && !listed.has(step)) retired.push(step);
+      if (newest.states[step] === undefined && !onList.has(step)) retired.push(step);
       else failing.add(step);
     }
   retired.sort(byStep);
@@ -775,12 +777,32 @@ export function downloadReport(
 }
 export const moneyGuardAt = (root) => moneySteps(json(join(root, 'docs/roadmap/journeys.json')));
 
+export function journeyFilesAt(root) {
+  try {
+    return new Set(readdirSync(join(root, 'apps/customer/tests/real-app')).filter((f) => f.endsWith('.pw.mjs')));
+  } catch {
+    return null;
+  }
+}
+
+// A launch step always counts. A later journey stops counting while its walk waits in git with its feature
+// (project-state decision PR #5314).
+export function countedSteps({ steps, orders, walks }) {
+  if (!walks?.size) return steps;
+  const walked = new Set([...walks].map(journeyOfFile));
+  return steps.filter((step) => {
+    const id = step.split('#')[0];
+    return walked.has(id) || !Number.isInteger(orders[id]) || isLaunch({ id, order: orders[id] });
+  });
+}
+
 export function rootInputs(root, baselineFile) {
   const journeys = json(join(root, 'docs/roadmap/journeys.json'));
   return {
     baseline: json(baselineFile ?? join(root, BASELINE_PATH)),
     money: moneySteps(journeys),
     owners: Object.fromEntries(journeys.map((j) => [j.id, j.module])),
+    orders: Object.fromEntries(journeys.map((j) => [j.id, j.order])),
   };
 }
 
@@ -905,7 +927,7 @@ function main() {
   const red = [];
   const problem = (why) => red.push({ step: '(input)', why, money: true });
   const reportFile = arg('--report');
-  const { baseline, money, owners } = rootInputs(root, arg('--baseline'));
+  const { baseline, money, owners, orders } = rootInputs(root, arg('--baseline'));
   const targetText = arg('--target') ?? process.env.JOURNEYS_TARGET ?? '';
   const target = targetText.trim()
     ? new Set(
@@ -1017,8 +1039,9 @@ function main() {
     ? setAsideSteps({ prior, priorIsPrevious, states: onMain ? newest.states : {}, money, owners, run: thisRun })
     : {};
   const beta = newest ? notOnBeta(newest.screens, (paths) => betaHidden(paths, { rule: arg('--beta-rule') ?? BETA_RULE })) : { steps: [] };
+  const listed = countedSteps({ steps: Object.keys(money), orders, walks: journeyFilesAt(root) });
   const verdict = own
-    ? judgeOwn({ newest, proven: provenAt(root), money, baseline, target, listed: Object.keys(money), issues })
+    ? judgeOwn({ newest, proven: provenAt(root), money, baseline, target, listed, issues })
     : newest && named
       ? judge({
           newest,
@@ -1030,6 +1053,7 @@ function main() {
           target,
           setAside: excusedSetAside({ setAside, onMain, incomplete }),
           onMain,
+          listed,
         })
       : { failing: 0, testsFailing: 0, red: [], setAside: [], flaky: [], retired: [] };
   verdict.red.unshift(...red);
