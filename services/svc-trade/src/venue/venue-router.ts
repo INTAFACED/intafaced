@@ -17,7 +17,7 @@ import {
 } from '@intafaced/venue-contracts';
 import type { PreparedActionStore } from './prepared-action-store.js';
 import { rankRoute, type CandidateCost, type RouteReasonCode } from './route-ranking.js';
-import { UserVenueDoor, UserVenueDoorError, type SubmitAnswer } from './user-venue-door.js';
+import { UserVenueDoor, UserVenueDoorError, type DoorCaller, type SubmitAnswer } from './user-venue-door.js';
 
 const STRIP_DEPTH = 5;
 
@@ -433,14 +433,14 @@ export class UserVenueRouter {
 
   async submitRequest(
     principal: Principal,
-    req: { readonly actionKey: string; readonly signature: VenueSignature; readonly requestDeadline?: string | null },
+    req: { readonly actionKey: string; readonly signature: VenueSignature } & Pick<DoorCaller, 'requestDeadline' | 'beforeFirstSend'>,
   ): Promise<SubmitAnswer> {
     const row = await this.deps.store.find(principal.userId, (req.actionKey ?? '').trim());
     const d = row ? await this.door(row.prepared.venueId) : this.primary;
     const venueId = row?.prepared.venueId ?? null;
     try {
-      const caller = req.requestDeadline === undefined ? undefined : { requestDeadline: req.requestDeadline };
-      const answer = await d.submit(principal, req.actionKey, req.signature, caller);
+      const { actionKey, signature, ...caller } = req;
+      const answer = await d.submit(principal, actionKey, signature, caller);
       if (venueId) this.observe(venueId, true, null);
       return answer;
     } catch (err) {

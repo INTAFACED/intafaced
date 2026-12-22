@@ -178,6 +178,7 @@ const UI_DIST = /\/packages\/ui\/dist\/.+\.js$/;
 const EXCHANGE_CONTRACT = /\/packages\/exchange-contract\/dist\/.+\.js$/;
 
 const SETTLE_IMPORTS = fileURLToPath(new URL('./scripts/settle-imports-setup.mjs', import.meta.url));
+const NO_OUTSIDE_SOCKETS = fileURLToPath(new URL('./scripts/no-outside-sockets-setup.mjs', import.meta.url));
 
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ['VITE_', 'INTAFACED_']), ...process.env };
@@ -230,7 +231,7 @@ export default defineConfig(({ mode }) => {
     test: {
       ...TEST_BUDGET,
       ...clock,
-      setupFiles: [SETTLE_IMPORTS, ...('setupFiles' in clock ? clock.setupFiles : [])],
+      setupFiles: [SETTLE_IMPORTS, NO_OUTSIDE_SOCKETS, ...('setupFiles' in clock ? clock.setupFiles : [])],
       pool: workerPool(),
     },
   };

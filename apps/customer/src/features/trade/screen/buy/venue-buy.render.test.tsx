@@ -347,14 +347,21 @@ describe('/trade/buy on the venue (the beta)', () => {
     expect(second).toBe(first);
   });
 
-  // Catches: the desk's review arriving on the phone too, where the same component draws the key.
-  it('the phone keeps its one press', async () => {
+  // Catches: a move out of futures leaving on the first press on the phone, while the desk asks first; one component draws both and only the screen's width differs.
+  it('the phone asks first too, and moves once', async () => {
     vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
     try {
       world.balances = [balance('USDC', '0'), balance('USDC-PERP', '25')];
       world.move.mockReset().mockResolvedValue({ kind: 'outcome', outcome: { accepted: true } });
       await render();
       await act(async () => button('Move 25.00 USDC')!.click());
+      expect(world.move).not.toHaveBeenCalled();
+      expect(sheet().textContent).toContain('From futures to spot · 0.00 USDC stays in futures');
+      await act(async () => void (await vi.advanceTimersByTimeAsync(700)));
+      await act(async () => {
+        button('Confirm move')!.click();
+        button('Confirm move')!.click();
+      });
       expect(world.move).toHaveBeenCalledTimes(1);
     } finally {
       vi.unstubAllGlobals();

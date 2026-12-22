@@ -1,4 +1,4 @@
-import { useId, useImperativeHandle, useState, type Ref } from 'react';
+import { useId, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Button, Field, Segmented } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { useAppProduct } from '@intafaced/ui/product';
@@ -11,13 +11,16 @@ import { feeRows } from './ticket-fee-rows';
 import { bpsToPercent } from './venue-risk-logic';
 import { futuresVenueCopy } from './venue-copy';
 import { ticketPreviewCopy } from './ticket-preview-copy';
-import { AccessStep } from './AccessStep';
+import { AccessStep, focusMissingStep, useMissingStep } from './AccessStep';
 import { WalletStep } from './NextStep';
 import { BEFORE_WALLET, draftPlace } from './access-draft';
 import { blankDraft, useTicketDraft } from './ticket-draft';
 import { word } from '../../venue/venue-words';
 import { venueCopy } from '../../venue/venue-copy';
 import type { TicketHandle } from './VenueTicket';
+
+const IN_COINS = { unit: null, typedIn: 'base' } as const;
+const IN_VALUE = { unit: 'quote', typedIn: 'quote' } as const;
 
 export function TicketPreview({
   status,
@@ -40,22 +43,26 @@ export function TicketPreview({
   const v = venueCopy.useCopy().t;
   const offers = (kind: 'limit' | 'market') => market.orderTypes.length === 0 || market.orderTypes.includes(kind);
   const [opensOn, other] = desktop ? (['limit', 'market'] as const) : (['market', 'limit'] as const);
-  const { draft, edit } = useTicketDraft(
-    BEFORE_WALLET,
-    draftPlace({ venue: status.venue, symbol: market.symbol }),
-    blankDraft(offers(opensOn) ? opensOn : other, market.quoteAsset),
-    (kept) => offers(kept.type),
-  );
+  const { draft, edit } = useTicketDraft({
+    owner: BEFORE_WALLET,
+    market: draftPlace({ venue: status.venue, symbol: market.symbol }),
+    blank: blankDraft(offers(opensOn) ? opensOn : other, market.quoteAsset),
+    offers: (kept) => offers(kept.type),
+  });
   const { size } = draft;
+  const byValue = draft.typedIn === 'quote';
   const leverage = draft.leverage.times ?? '';
   const bookPrice = (on: 'buy' | 'sell') => (on === 'buy' ? best.data?.value.ask : best.data?.value.bid) ?? null;
   const limit = draft.type === 'market' ? null : draft.priceTyped ? draft.price : (bookPrice(side) ?? '');
   const [notTaken, setNotTaken] = useState<string | null>(null);
   const sizeId = useId();
+  const missing = useMissingStep();
+  const panel = useRef<HTMLElement | null>(null);
   useImperativeHandle(handle, () => ({
-    fill(on, { size: given, price: at }) {
+    fill(on, { size: given, price: at, whole }) {
       setSide(on);
-      edit({ type: 'market', size: given, price: '', priceTyped: false });
+      const value = whole?.value ?? '';
+      edit({ type: 'market', ...(value ? IN_VALUE : IN_COINS), value, size: given, price: '', priceTyped: false });
       setNotTaken(null);
       if (at === undefined) return;
       if (!offers('limit')) {
@@ -78,6 +85,11 @@ export function TicketPreview({
     focusSize() {
       document.getElementById(sizeId)?.focus();
     },
+    sayMissing() {
+      setNotTaken(missing);
+      focusMissingStep(panel.current);
+    },
+    sizeKey: () => undefined,
   }));
   const max = market.maxLeverageBps === null ? null : market.maxLeverageBps / 10_000;
   const times = /^\d+$/.test(leverage.trim()) ? Number(leverage.trim()) : null;
@@ -141,11 +153,13 @@ export function TicketPreview({
       ) : null}
       <Field
         id={sizeId}
-        label={t('Size', { asset: market.baseAsset })}
-        aria-label={t('Size', { asset: market.baseAsset })}
+        label={t('Size', { asset: byValue ? market.quoteAsset : market.baseAsset })}
+        aria-label={t('Size', { asset: byValue ? market.quoteAsset : market.baseAsset })}
         inputMode="decimal"
-        value={size}
-        onChange={(e) => edit({ size: e.target.value })}
+        value={byValue ? draft.value : size}
+        onChange={(e) =>
+          edit(!byValue ? { size: e.target.value } : e.target.value ? { value: e.target.value } : { ...IN_COINS, value: '' })
+        }
       />
       {limit === null ? null : (
         <Field
@@ -219,7 +233,7 @@ export function TicketPreview({
     </>
   );
   return (
-    <section className="lt-panel" aria-label={t('Ticket')} data-testid="venue-ticket-preview">
+    <section className="lt-panel" aria-label={t('Ticket')} data-testid="venue-ticket-preview" ref={panel}>
       <h2 className={desktop ? 'lit-sr' : 'lt-panel-title'}>{t('Ticket')}</h2>
       {desktop ? <div className="pdt-fields">{fields}</div> : fields}
       {desktop ? (

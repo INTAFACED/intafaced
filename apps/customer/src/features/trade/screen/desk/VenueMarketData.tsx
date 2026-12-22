@@ -1,16 +1,16 @@
-import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
 import { fractionDigits } from '../../../../data/decimal';
 import type { VenueCandle } from '../../venue-api';
+import { builtBars } from '../../../../data/built-candles';
 import { forwardFill, type OhlcvRow } from '../../../../data/derive';
 import type { Candle } from '../../../../data/types';
-import type { ChartInterval } from '../chart/candles';
+import { intervalMs, isBuilt, type ChartInterval } from '../../../../shared/chart-intervals';
 
 export const BOOK_DEPTH = 10;
 export const TAPE_ROWS = 30;
 export const CANDLE_LIMIT = 240;
 
-export const intervalLabel = (interval: ChartInterval) => (interval === '1d' ? '1D' : interval === '1w' ? '1W' : interval);
+export { intervalLabel } from '../../../../shared/chart-intervals';
 
 export function venueChartCandles(
   rows: readonly VenueCandle[],
@@ -19,8 +19,9 @@ export function venueChartCandles(
   limit: number = CANDLE_LIMIT,
 ): Candle[] {
   const ohlcv: OhlcvRow[] = rows.map((c) => [Date.parse(c.openAt), c.openPrice, c.highPrice, c.lowPrice, c.closePrice, c.baseVolume]);
+  if (isBuilt(interval)) return builtBars(ohlcv, interval, nowMs).slice(-limit);
   if (interval === '1w') return ohlcv.map(([t, o, h, l, c, v]) => ({ t, o, h, l, c, v, filled: false }));
-  const stepMs = TIMEFRAME_MS[interval];
+  const stepMs = intervalMs(interval);
   return forwardFill(ohlcv, { stepMs, nowMs, fromMs: Math.floor(nowMs / stepMs) * stepMs - (limit - 1) * stepMs }).slice(-limit);
 }
 

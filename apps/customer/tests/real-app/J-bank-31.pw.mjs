@@ -669,7 +669,7 @@ test(`${J} #7 sets "every Friday, the week's realised profit, up to TEST 500": o
         side: 'sell',
         type: 'market',
         amount: position.size,
-        price: '1000',
+        price: MID,
         timeInForce: 'IOC',
         reduceOnly: true,
         clientOrderKey: `order:${owner}:${J}:btc-2-close`,

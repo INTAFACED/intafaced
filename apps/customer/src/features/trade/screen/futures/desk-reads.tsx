@@ -5,6 +5,7 @@ import { holdInView } from '../../../../shared/hold-in-view';
 import { useWhenSet } from '../../../../shared/outside';
 import type { VenueFill, VenueMarket, VenuePosition, VenueUp } from '../../venue-api';
 import { useVenueRead } from '../../venue/shared-read';
+import { saidBy } from '../../venue/last-said';
 import {
   BalancesPanel,
   ReadProblem,
@@ -39,7 +40,7 @@ export function basisIn(p: VenuePosition, fills: readonly VenueFill[], perps: re
   );
 }
 
-export type AccountRowBase = Omit<VenueRiskRowProps, 'positions' | 'orders' | 'ordersRead' | 'netAt' | 'whyUnknown'>;
+export type AccountRowBase = Omit<VenueRiskRowProps, 'positions' | 'orders' | 'ordersRead' | 'quiet' | 'netAt' | 'whyUnknown'>;
 
 export function AccountRow(base: AccountRowBase) {
   const now = nowOf(useVenueAccount(base.owner, { positions: true }));
@@ -50,6 +51,7 @@ export function AccountRow(base: AccountRowBase) {
       positions={now.positionsAnswered ? now.positions : null}
       orders={now.orders}
       ordersRead={now.ordersRead}
+      quiet={now.quiet}
       netAt={(p, price, slice) => netAt(p, price, basisOf(p), slice)}
       whyUnknown={(p) => {
         const basis = basisOf(p);
@@ -103,7 +105,7 @@ export function RecentOrdersRead(props: Omit<React.ComponentProps<typeof RecentO
   const reading = props.panel ? <TableComing of="orders" venueName={props.panel.venueName} /> : null;
   return (
     <OwnWait reading={reading}>
-      <RecentOrders {...props} fills={account.fills.data?.value ?? null} />
+      <RecentOrders {...props} fills={saidBy(account.fills).data?.value ?? null} />
     </OwnWait>
   );
 }
@@ -120,10 +122,11 @@ export function TicketBalances({
   hidden: boolean;
 }) {
   const { balances } = useVenueAccount(owner, { positions: true });
+  const said = saidBy(balances);
   return (
     <>
-      <ReadProblem failure={balances.failure} venueName={status.venue.displayName} />
-      <BalancesPanel balances={balances.data} hidden={hidden} />
+      <ReadProblem failure={balances.failure} venueName={status.venue.displayName} kept={said.data !== null} />
+      <BalancesPanel balances={said.data} quiet={said.quiet} hidden={hidden} />
       <VenueCollateral market={market} venueName={status.venue.displayName} balances={balances.data} />
     </>
   );
