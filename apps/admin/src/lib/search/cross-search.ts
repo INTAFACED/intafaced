@@ -27,7 +27,7 @@ export const PAYMENT_REFERENCE_UNWIRED = {
   id: 'payments.reference',
   label: 'Payments by reference',
   reason:
-    'svc-pay has no founder-wide payment search (pay.payments.search, OPS-payments-desk-01), so a provider reference, an email or a key is not looked up across payments. A transfer id can be read from svc-bank above.',
+    'No service has a founder-wide payment search (pay.payments.search, OPS-payments-desk-01), so a provider reference, an email or a key is not looked up across payments. A transfer id can be read from svc-bank above.',
 } as const;
 
 export function searchQuery(raw: string | null | undefined): { readonly q: string } | { readonly error: string } {

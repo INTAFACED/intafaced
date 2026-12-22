@@ -1196,17 +1196,34 @@
   .hd-asset-plot {
     display: flex;
     flex-direction: column;
-    block-size: var(--app-portfolio-spark);
+    block-size: calc(var(--app-portfolio-spark) * 1.5);
     margin: 0;
+  }
+  .hd-asset-ticket:has(+ .hd-asset-book) {
+    flex-grow: 0;
+  }
+  .hd-asset > .hd-asset-book {
+    flex: 1 0 auto;
+  }
+  @media (max-height: 1099px) {
+    .hd-asset-plot {
+      block-size: var(--app-portfolio-spark);
+    }
+    .hd-asset > .hd-asset-book {
+      display: none;
+    }
+    .hd-asset-ticket:has(+ .hd-asset-book) {
+      flex-grow: 1;
+    }
   }
   @media (max-height: 1000px) {
     .hd-asset-plot {
-      block-size: calc(var(--app-sp-7) * 2 + var(--app-sp-4));
+      block-size: calc(var(--app-sp-7) * 2 + var(--app-sp-5) * 2);
     }
   }
   @media (max-height: 800px) {
     .hd-asset-plot {
-      block-size: calc(var(--app-sp-7) + var(--app-sp-6));
+      block-size: calc(var(--app-sp-7) + var(--app-sp-6) + var(--app-sp-5));
     }
     .hd-asset-own h3 {
       min-block-size: var(--app-row-receipt);
@@ -1231,7 +1248,7 @@
   }
   .hd-asset-plot .app-scale {
     display: grid;
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr) auto auto auto;
     flex: 1 1 0;
     min-block-size: 0;
     padding: 0;
@@ -1247,7 +1264,10 @@
   .hd-asset-plot .app-scale__times::before {
     content: none;
   }
-  .hd-asset-plot :is(.app-scale__activity, .app-scale__unit, .app-scale__bounds) {
+  .hd-asset-plot .app-scale__note {
+    display: block;
+  }
+  .hd-asset-plot .app-scale__bounds {
     display: none;
   }
   .hd-asset-plot .app-scale__times {
@@ -1260,7 +1280,7 @@
   }
   .hd-asset-plot .app-scale__tools {
     grid-column: 2;
-    grid-row: 2;
+    grid-row: 3;
     justify-content: flex-end;
   }
   .hd-asset-plot .app-scale:has(.app-scale__readout) .app-scale__tools {
@@ -1309,10 +1329,10 @@
     fill: var(--app-text-1);
   }
 
-  .hd-asset-own {
+  :is(.hd-asset-own, .hd-asset-book) {
     padding-block: var(--app-sp-2);
   }
-  .hd-asset-own h3 {
+  :is(.hd-asset-own, .hd-asset-book) h3 {
     display: flex;
     align-items: center;
     min-block-size: var(--app-row-1);
@@ -1363,7 +1383,7 @@
   .hd-asset-own [data-trend='loss'] {
     color: var(--app-down);
   }
-  .hd-asset-own .hd-pairs > div {
+  :is(.hd-asset-own, .hd-asset-book) .hd-pairs > div {
     min-block-size: var(--app-portfolio-row);
   }
   .hd-asset-risk {
@@ -1389,6 +1409,9 @@
   }
   .hd-asset-ticket:empty {
     display: none;
+  }
+  .hd-asset-ticket > .tk {
+    padding: 0;
   }
   .hd-asset-ticket [data-testid='portfolio-order'] {
     display: flex;

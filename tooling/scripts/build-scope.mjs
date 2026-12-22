@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 
-export const BUILD_SCOPE_SWITCH = 'LOCAL_STACK_BUILD_SCOPE';
+const BUILD_SCOPE_SWITCH = 'LOCAL_STACK_BUILD_SCOPE';
 // Behind the desks testers use (1000), and a real share beside the agents' work on the box (1000 in all): at 10 a new
 // version waited up to 16 minutes for its build.
 const BUILD_WEIGHT = '500';

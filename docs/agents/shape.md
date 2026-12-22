@@ -11,7 +11,7 @@ Every call from the app to a service, or from one service to another, is one rec
 3. Mount it with one handler in the service's `mountRecords` call. Copy `services/svc-blueprint/src/router.ts`, or `crates/svc-tax/src/wire.rs` for Rust. In a router that isn't made from records yet, use `mountRecord(RECORD, handler, refusalOf)` from `@intafaced/contracts/procedure-mount`.
 4. Call it from the app with `api.call(RECORD, input)`. Copy `apps/customer/src/features/money/screen/pnl-source.ts`. A check on the reply that every caller needs goes in the record's `accept`. One that only this caller needs goes in `api.call`'s `accept` option.
 
-Never call by name (`api.query(...)`, `api.mutate(...)`), and never write a second schema. In the console, nothing checks this yet for a call that has no record.
+Never call by name (`api.query(...)`, `api.mutate(...)`), and never write a second schema. Nothing checks yet for a call by name.
 
 ## 2. A feature is one folder with one entry
 

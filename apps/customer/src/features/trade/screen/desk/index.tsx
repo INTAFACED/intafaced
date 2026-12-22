@@ -11,7 +11,7 @@ import { BookPanel, STALE_BOOK_MS, Tape, type BookPick } from './OrderBook';
 import { ArrangeBar, ArrangeChrome, DeskLayoutMenu, dropTarget, useDeskLayout } from './DeskLayout';
 import { isUntouched, type WidgetId } from './workspace';
 import type { SavedDeskLayout } from './saved-layouts';
-import type { ChartInterval } from '../chart/candles';
+import type { ListedInterval } from '../../../../shared/chart-intervals';
 import { navigate } from '../../../../app/location';
 import { BottomTabs, type BottomTab } from './BottomTabs';
 import { ChartPanel } from './ChartPanel';
@@ -48,7 +48,8 @@ import { EmailProofNotice } from '../../../account';
 import { useVenueMode, type VenueMode } from '../../use-venue-mode';
 import { useVenueLoading } from '../../venue-loading';
 import { MissingSpotMarket, VenueSpotGate } from './VenueSpotGate';
-import { useMarketCatalogue, venueSpotMarkets } from '../../../../data';
+import { VisitorSpotDesk } from '../venue-trade/VisitorSpotDesk';
+import { useFormMarkets, useMarketCatalogue, venueSpotMarkets } from '../../../../data';
 import { signInHref } from '../sheet-parts';
 
 function PairPicker({ selected }: { selected: string }) {
@@ -114,7 +115,7 @@ function Desk({ market, markets, side }: { market: DeskMarket; markets: DeskMark
   const bookFrame = useMemo(() => ({ 'data-widget': 'book' as const, ...dropTarget(desk, 'book') }), [desk]);
   const bookName = widgetName('book');
   const bookChrome = useMemo(() => <ArrangeChrome desk={desk} id="book" name={bookName} />, [desk, bookName]);
-  const [requestedInterval, setRequestedInterval] = useState<{ interval: ChartInterval; nonce: number } | null>(null);
+  const [requestedInterval, setRequestedInterval] = useState<{ interval: ListedInterval; nonce: number } | null>(null);
   const onOpenLayout = useCallback(
     (opened: SavedDeskLayout) => {
       setRequestedInterval((previous) => ({ interval: opened.interval, nonce: (previous?.nonce ?? 0) + 1 }));
@@ -386,7 +387,7 @@ function DeskSkeleton({ venue = { mode: 'checking' } }: { venue?: VenueMode }) {
 export default function TradeDeskScreen(props: ScreenProps) {
   const venue = useVenueMode();
   if (venue.mode === 'checking') return <DeskSkeleton venue={venue} />;
-  const today = <TodayDeskScreen {...props} />;
+  const today = <PublicDeskScreen {...props} />;
   if (venue.mode !== 'on') return today;
   return (
     <VenueSpotGate
@@ -397,6 +398,14 @@ export default function TradeDeskScreen(props: ScreenProps) {
       fallback={today}
     />
   );
+}
+
+function PublicDeskScreen(props: ScreenProps) {
+  const { markets, venue } = useFormMarkets();
+  const pair = normalizePair(props.params.pair ?? defaultDeskPair);
+  if (venue && markets.status === 'loading') return <DeskSkeleton />;
+  const market = venue && markets.status === 'ready' ? markets.data.find((m) => normalizePair(m.symbol) === pair) : undefined;
+  return market ? <VisitorSpotDesk market={market} signIn={signInHref()} /> : <TodayDeskScreen {...props} />;
 }
 
 /** Without a sign-in this desk lists only our own markets, so a coin the venue lists asks for one. */

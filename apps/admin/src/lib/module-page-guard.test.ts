@@ -37,7 +37,6 @@ const PAGES: Record<ModuleId, () => Promise<{ default: Page }>> = {
   jurisdiction: () => import('@/app/(console)/jurisdiction/page'),
   ledger: () => import('@/app/(console)/ledger/page'),
   tools: () => import('@/app/(console)/tools/page'),
-  merchants: () => import('@/app/(console)/merchants/page'),
   support: () => import('@/app/(console)/support/page'),
   notify: () => import('@/app/(console)/notify/page'),
   'bank-ops': () => import('@/app/(console)/bank-ops/page'),
@@ -46,7 +45,6 @@ const PAGES: Record<ModuleId, () => Promise<{ default: Page }>> = {
   'more-ops': () => import('@/app/(console)/more-ops/agents/page'),
   tradeops: () => import('@/app/(console)/trade-ops/page'),
   'identity-ops': () => import('@/app/(console)/identity-ops/page'),
-  'custody-ops': () => import('@/app/(console)/custody-ops/page'),
 } as never;
 const props = { searchParams: Promise.resolve({}), params: Promise.resolve({}) };
 const render = async (page: Page) => page(props);

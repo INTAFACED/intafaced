@@ -1,3 +1,4 @@
+import { coinFullName } from '../../../shared/coin-names';
 import { defineCopy } from '../../../shared/i18n';
 
 const messages = {
@@ -97,6 +98,11 @@ const messages = {
   Sui: 'Sui',
   Arbitrum: 'Arbitrum',
   Purr: 'Purr',
+  Aave: 'Aave',
+  Cardano: 'Cardano',
+  Polkadot: 'Polkadot',
+  'NEAR Protocol': 'NEAR Protocol',
+  Uniswap: 'Uniswap',
   '{name}, spot': '{name}, spot',
   'Trade {asset}': 'Trade {asset}',
   '{amount} {asset} at {price}': '{amount} {asset} at {price}',
@@ -170,7 +176,15 @@ const messages = {
   'Jump list': 'Coins to open',
   'Watchlist empty': 'Star a coin to keep it here.',
   'Nothing held': 'You hold no coins.',
+  'Chart style': 'Chart style',
+  Line: 'Line',
+  Candles: 'Candles',
+  'Avg cost': 'Avg cost',
+  'Avg cost at': 'Your average cost {price}',
+  'Avg cost above': 'Your average cost {price} is above this range',
+  'Avg cost below': 'Your average cost {price} is below this range',
   'In your trading account': 'In your trading account',
+  'Trading account and INTAFACED balance': 'Trading account and INTAFACED balance',
   'Spot reading': 'Reading…',
   'Spot unread': 'Not read',
   'Holding unread': 'Not every place you hold {asset} could be read, so your total isn’t known.',
@@ -188,6 +202,11 @@ const es = {
   Sui: 'Sui',
   Arbitrum: 'Arbitrum',
   Purr: 'Purr',
+  Aave: 'Aave',
+  Cardano: 'Cardano',
+  Polkadot: 'Polkadot',
+  'NEAR Protocol': 'NEAR Protocol',
+  Uniswap: 'Uniswap',
   '{name}, spot': '{name}, al contado',
   'No latest activity': 'Ninguna operación de {asset} entre tus últimas {count}',
   'No latest activity body': 'Tu actividad anterior de {asset} puede estar en Todo.',
@@ -303,6 +322,7 @@ const es = {
   'Watchlist empty': 'Marca una moneda con la estrella para guardarla aquí.',
   'Nothing held': 'No tienes ninguna moneda.',
   'In your trading account': 'En tu cuenta de trading',
+  'Trading account and INTAFACED balance': 'Cuenta de trading y saldo en INTAFACED',
   'Spot reading': 'Leyendo…',
   'Spot unread': 'Sin leer',
   'Holding unread': 'No se pudieron leer todos los sitios donde tienes {asset}, así que no se conoce tu total.',
@@ -310,6 +330,13 @@ const es = {
   'Holdings unread': 'No se pudo leer lo que tienes.',
   'Trade {asset}': 'Operar con {asset}',
   '{amount} {asset} at {price}': '{amount} {asset} a {price}',
+  'Chart style': 'Estilo del gráfico',
+  Line: 'Línea',
+  Candles: 'Velas',
+  'Avg cost': 'Coste medio',
+  'Avg cost at': 'Tu coste medio {price}',
+  'Avg cost above': 'Tu coste medio {price} está por encima de este rango',
+  'Avg cost below': 'Tu coste medio {price} está por debajo de este rango',
 } as const;
 const fr = {
   Solana: 'Solana',
@@ -321,6 +348,11 @@ const fr = {
   Sui: 'Sui',
   Arbitrum: 'Arbitrum',
   Purr: 'Purr',
+  Aave: 'Aave',
+  Cardano: 'Cardano',
+  Polkadot: 'Polkadot',
+  'NEAR Protocol': 'NEAR Protocol',
+  Uniswap: 'Uniswap',
   '{name}, spot': '{name}, au comptant',
   'Mark price': 'Prix de marque',
   'Closing price': 'Prix de clôture',
@@ -436,6 +468,7 @@ const fr = {
   'Watchlist empty': 'Marquez une crypto d’une étoile pour la garder ici.',
   'Nothing held': 'Vous ne détenez aucune crypto.',
   'In your trading account': 'Sur votre compte de trading',
+  'Trading account and INTAFACED balance': 'Compte de trading et solde INTAFACED',
   'Spot reading': 'Lecture…',
   'Spot unread': 'Non lu',
   'Holding unread': 'Tous les endroits où vous détenez {asset} n’ont pas pu être lus : votre total n’est pas connu.',
@@ -443,6 +476,13 @@ const fr = {
   'Holdings unread': 'Impossible de lire ce que vous détenez.',
   'Trade {asset}': 'Négocier {asset}',
   '{amount} {asset} at {price}': '{amount} {asset} à {price}',
+  'Chart style': 'Style du graphique',
+  Line: 'Ligne',
+  Candles: 'Bougies',
+  'Avg cost': 'Coût moyen',
+  'Avg cost at': 'Votre coût moyen {price}',
+  'Avg cost above': 'Votre coût moyen {price} est au-dessus de cette plage',
+  'Avg cost below': 'Votre coût moyen {price} est en dessous de cette plage',
 } as const;
 
 export const coinCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.coin', messages, { es, fr });
@@ -461,8 +501,13 @@ const nameKey = {
   SUI: 'Sui',
   ARB: 'Arbitrum',
   PURR: 'Purr',
+  AAVE: 'Aave',
+  ADA: 'Cardano',
+  DOT: 'Polkadot',
+  NEAR: 'NEAR Protocol',
+  UNI: 'Uniswap',
 } as const satisfies Record<string, keyof typeof messages>;
 
 export function coinName(asset: string, copy: Pick<ReturnType<typeof coinCopy.useCopy>, 't'>): string | null {
-  return asset in nameKey ? copy.t(nameKey[asset as keyof typeof nameKey]) : null;
+  return asset in nameKey ? copy.t(nameKey[asset as keyof typeof nameKey]) : coinFullName(asset);
 }

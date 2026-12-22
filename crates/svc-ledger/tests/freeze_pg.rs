@@ -16,7 +16,7 @@ use support::TestDb;
 use support::operator::{OPERATOR, Shared, bearer, call, code, door_config, stub, treasury};
 use svc_ledger::approval::{self, Approvals};
 use svc_ledger::boot;
-use svc_ledger::clock::{self, SKEW_BOUND_UNSET, WRITES_BLOCKED_CLOCK_SKEW, system_ms};
+use svc_ledger::clock::system_ms;
 use svc_ledger::db::{Store, with_client};
 use svc_ledger::door::{DoorConfig, LedgerDoor};
 use svc_ledger::freeze::{self, Command, FreezeRelay, MemoryBus, SUBJECT};
@@ -411,31 +411,6 @@ fn the_database_refuses_an_unattributed_freeze() {
     );
 }
 
-fn a_minute_ahead() -> i64 {
-    system_ms() + 60_000
-}
-
-#[test]
-fn a_blank_bound_refuses_and_an_explicit_zero_blocks_a_shifted_app_clock() {
-    let Some(db) = migrated() else { return };
-    let store = db.store();
-    let unset = clock::clock_skew(&store, None, system_ms).unwrap();
-    assert_eq!(
-        (unset.ok, unset.code, unset.bound_ms),
-        (false, Some(SKEW_BOUND_UNSET), None)
-    );
-    let wide = clock::clock_skew(&store, Some(86_400_000), system_ms).unwrap();
-    assert_eq!((wide.ok, wide.code), (true, None));
-    assert_eq!(wide.json().get("boundMs"), Some(&Json::str("86400000")));
-    let blocked = clock::clock_skew(&store, Some(0), a_minute_ahead).unwrap();
-    assert_eq!(
-        (blocked.ok, blocked.code),
-        (false, Some(WRITES_BLOCKED_CLOCK_SKEW))
-    );
-    assert!(blocked.skew_ms >= 59_000, "{}", blocked.skew_ms);
-    store.end();
-}
-
 fn door(
     db: &TestDb,
     bus: Arc<MemoryBus>,
@@ -764,55 +739,6 @@ fn a_freeze_whose_publish_fails_answers_the_failure_with_the_switch_moved_and_it
     );
     assert!(state(d.store()).frozen);
     assert!(!outbox(&db)[0].2);
-}
-
-#[test]
-fn the_clock_door_answers_412_unset_503_past_the_bound_and_200_within_it() {
-    let Some(db) = migrated() else { return };
-    let d = door(
-        &db,
-        Arc::default(),
-        Box::new(approval::Unwired),
-        None,
-        system_ms,
-    );
-    assert_eq!(
-        call(&d, "GET", "/operator/integrity/clock", None, "").0,
-        401
-    );
-    let (status, b) = call(&d, "GET", "/operator/integrity/clock", treasury(), "");
-    assert_eq!((status, code(&b)), (412, Some(SKEW_BOUND_UNSET)));
-    assert_eq!(b.get("boundMs"), Some(&Json::Null));
-    let keys: Vec<String> = match &b {
-        Json::Object(f) => f.iter().map(|(k, _)| k.clone()).collect(),
-        _ => Vec::new(),
-    };
-    assert_eq!(
-        keys,
-        ["ok", "code", "boundMs", "skewMs", "appNow", "databaseNow"]
-    );
-
-    let d = door(
-        &db,
-        Arc::default(),
-        Box::new(approval::Unwired),
-        Some(0),
-        a_minute_ahead,
-    );
-    let (status, b) = call(&d, "GET", "/operator/integrity/clock", treasury(), "");
-    assert_eq!((status, code(&b)), (503, Some(WRITES_BLOCKED_CLOCK_SKEW)));
-    assert_eq!(b.get("boundMs"), Some(&Json::str("0")));
-
-    let d = door(
-        &db,
-        Arc::default(),
-        Box::new(approval::Unwired),
-        Some(86_400_000),
-        system_ms,
-    );
-    let (status, b) = call(&d, "GET", "/operator/integrity/clock", treasury(), "");
-    assert_eq!((status, b.get("ok")), (200, Some(&Json::Bool(true))));
-    assert_eq!(b.get("code"), Some(&Json::Null));
 }
 
 const PROPOSER: &str = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";

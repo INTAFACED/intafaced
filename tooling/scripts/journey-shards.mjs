@@ -1,8 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { JOURNEYS_JSON, fileCustody, journeyIdOf, readLaunchJourneyIds } from './launch-custody.mjs';
-import { isLaunch } from '../ci/launch-journeys.mjs';
+import { fileCustody, journeyIdOf, readLaunchJourneyIds, readListedJourneyIds } from './launch-custody.mjs';
 
 export const JOURNEY_DIR = 'apps/customer/tests/real-app';
 export const JOURNEY_FILE = /\.pw\.mjs$/;
@@ -23,14 +22,15 @@ export function journeyFiles(dir) {
     .sort();
 }
 
-export const launchJourneys = (journeys) => new Set(journeys.filter(isLaunch).map((j) => j.id));
-const readLaunch = () => launchJourneys(JSON.parse(fs.readFileSync(JOURNEYS_JSON, 'utf8')));
+// No launch journey, but main runs its walk all the same: getting back into an account after losing the phone, because it is
+// sign-in (project-state decision PR #5314).
+export const ALSO_RUN = new Set(['J-identity-05']);
 
-/** What main runs after every merge: the walks of the launch journeys, and the ones that belong to no single journey. */
-export function launchFiles(files, launch = readLaunch()) {
+/** What main runs after every merge: the walks of the journeys on the launch list, and the ones that belong to no single journey. */
+export function launchFiles(files, listed = readListedJourneyIds()) {
   return files.filter((f) => {
     const id = journeyIdOf(f);
-    return id === null || launch.has(id);
+    return id === null || listed.has(id) || ALSO_RUN.has(id);
   });
 }
 
@@ -153,7 +153,7 @@ export function longestDurations(runs) {
   return out;
 }
 
-export function stepCounts(dir, files) {
+function stepCounts(dir, files) {
   return new Map(files.map((f) => [f, (fs.readFileSync(path.join(dir, f), 'utf8').match(STEP) ?? []).length]));
 }
 

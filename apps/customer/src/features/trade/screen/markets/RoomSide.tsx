@@ -5,14 +5,16 @@ import { UNKNOWN } from '../../../../data/format';
 import { dec, str, times } from '../../../../data/decimal';
 import type { MarketAccount } from '../../../../shared/market-account';
 import { useWorkspace } from '../../../../shared/trace';
+import { coinHref } from '../../../../app/navigation';
 import { assetName, marketsCopy } from './copy';
 import { direction, isHiddenPath, marketName, type Decimal, type MarketData } from './deps';
 import { useDayLines } from './day-lines';
-import { FavoriteStar, PriceAge } from './MarketsList';
+import { FavoriteStar, PriceNote } from './MarketsList';
 import { drawsSpark, MarketSpark } from '../../../../shared/MarketSpark';
 import { Pct } from './parts';
-import { extremes, PriceLine } from './RoomChart';
-import { SPANS, useMarketCandles, type Span } from './room-candles';
+import { rangeOf, useVenueSpan } from '../../../../data/venue-day';
+import { PriceLine } from './RoomChart';
+import { READ, SPANS, type Span } from './room-candles';
 import { permille, premiumOf, yearlyFunding, type AssetFacts } from './room-model';
 import { placed } from './RoomTable';
 import {
@@ -44,6 +46,7 @@ export function RoomSide({
   signedIn,
   signIn,
   onClose,
+  below,
 }: {
   entry: Entry | null;
   entries: readonly Entry[];
@@ -54,6 +57,7 @@ export function RoomSide({
   signedIn: boolean;
   signIn: string;
   onClose: () => void;
+  below?: ReactNode;
 }) {
   const { t } = marketsCopy.useCopy();
   if (!entry)
@@ -65,9 +69,10 @@ export function RoomSide({
   return (
     <>
       <Quote key={entry.market.symbol} entry={entry} favorite={favorite} onClose={onClose} />
-      <Facts entry={entry} entries={entries} signedIn={signedIn} />
+      <Ticket entry={entry} account={account} fact={facts.get(entry.market.base) ?? null} />
       <Yours entry={entry} account={account} fact={facts.get(entry.market.base) ?? null} complete={complete} signIn={signIn} />
-      <Ticket entry={entry} account={account} fact={facts.get(entry.market.base) ?? null} signIn={signIn} />
+      <Facts entry={entry} entries={entries} signedIn={signedIn} />
+      {below}
     </>
   );
 }
@@ -78,13 +83,13 @@ function Quote({ entry, favorite, onClose }: { entry: Entry; favorite: (market: 
   const { market, ticker } = entry;
   const venue = isPerp(entry) || market.venue === true;
   const [span, setSpan] = useState<Span>('24h');
-  const candles = useMarketCandles(venue ? market.symbol : null, span);
+  const candles = useVenueSpan(venue ? market.symbol : null, READ[span]);
   const own = useDayLines(venue ? [] : [entry]);
   const full = assetName(marketName(market.base), copy);
   const kind = isPerp(entry) ? (leverageText(entry.perp) ?? t('Perp')) : t('Spot');
-  const drawn = candles.status === 'ready' ? candles.data : null;
+  const drawn = candles.status === 'ready' ? candles : null;
   const day = { low: ticker?.low24h ?? null, high: ticker?.high24h ?? null };
-  const range = span === '24h' && day.low !== null && day.high !== null ? day : drawn ? extremes(drawn) : day;
+  const range = span === '24h' && day.low !== null && day.high !== null ? day : drawn ? rangeOf(drawn.data) : day;
   const at = permille(ticker?.last, range.low, range.high);
   const label = `${displayName(entry)} ${t(span === '24h' ? 'Last 24h' : span === '7d' ? 'Last 7 days' : 'Last 30 days')}`;
   return (
@@ -106,7 +111,7 @@ function Quote({ entry, favorite, onClose }: { entry: Entry; favorite: (market: 
         <strong className="app-num" dir="ltr">
           {num.marketPrice(market, ticker?.last)}
         </strong>
-        <PriceAge entry={entry} />
+        <PriceNote entry={entry} />
         <Pct value={ticker?.changePct24h} />
         <span className="app-t2">{t('24h')}</span>
         <span className="mk-spacer" />
@@ -122,7 +127,7 @@ function Quote({ entry, favorite, onClose }: { entry: Entry; favorite: (market: 
       </div>
       <div className="mk-chartbox">
         {drawn ? (
-          <PriceLine candles={drawn} market={market} span={span} label={label} />
+          <PriceLine candles={drawn.data} asOf={drawn.asOf} market={market} span={span} label={label} />
         ) : venue && candles.status === 'loading' ? (
           <Skel rows={3} label={t('Loading chart')} />
         ) : !venue && drawsSpark(own.lines[market.symbol]) ? (
@@ -173,7 +178,7 @@ function Facts({ entry, entries, signedIn }: { entry: Entry; entries: readonly E
           },
           { key: 'year', label: t('Funding a year'), value: num.percent(yearlyFunding(perp.funding1h)), trend: trendOf(perp.funding1h) },
           { key: 'interest', label: t('Open interest'), value: interestText(market, perp) },
-          { key: 'leverage', label: t('Max leverage'), value: leverageText(perp) ?? t('Unknown') },
+          { key: 'leverage', label: t('Max leverage'), value: leverageText(perp) ?? t('Not known') },
         ]
       : []),
   ];
@@ -316,7 +321,8 @@ function Yours({
                 {num.moneyChange(fact.spotImpact)}
               </td>
             </tr>
-            {positions.map((p) => {
+            {positions.map((p, i) => {
+              const day = fact.dayImpacts[i] ?? null;
               const size = dec(p.size),
                 mark = dec(p.markPrice);
               const signed = size === null ? null : p.side === 'short' ? -size : size;
@@ -325,10 +331,12 @@ function Yours({
                   <th scope="row" data-trend={p.side === 'long' ? 'gain' : 'loss'}>
                     {t(p.side === 'long' ? 'Long' : 'Short')} {num.times(p.leverageBps)}
                   </th>
-                  <td className="app-num">{signed === null ? t('Unknown') : num.coin(str(signed))}</td>
-                  <td className="app-num">{signed === null || mark === null ? t('Unknown') : num.moneyChange(str(times(signed, mark)))}</td>
-                  <td className="app-num" data-trend={trendOf(p.unrealisedPnl)}>
-                    <small>{t('Open')}</small> {num.moneyChange(p.unrealisedPnl)}
+                  <td className="app-num">{signed === null ? t('Not known') : num.coin(str(signed))}</td>
+                  <td className="app-num">
+                    {signed === null || mark === null ? t('Not known') : num.moneyChange(str(times(signed, mark)))}
+                  </td>
+                  <td className="app-num" data-trend={trendOf(day)}>
+                    {num.moneyChange(day)}
                   </td>
                 </tr>
               );
@@ -348,7 +356,7 @@ function Yours({
   );
 }
 
-function Ticket({ entry, account, fact, signIn }: { entry: Entry; account: MarketAccount; fact: AssetFacts | null; signIn: string }) {
+function Ticket({ entry, account, fact }: { entry: Entry; account: MarketAccount; fact: AssetFacts | null }) {
   const { t } = marketsCopy.useCopy();
   const { work, remember } = useWorkspace(account.scope);
   const base = entry.market.base;
@@ -368,9 +376,11 @@ function Ticket({ entry, account, fact, signIn }: { entry: Entry; account: Marke
     <section className="mk-ticket portfolio-ticket" aria-label={t('Preview trade')}>
       {account.connect}
       {account.state === 'guest' ? (
-        <p className="mk-quiet">
-          <a href={signIn}>{t('Sign in to preview a trade')}</a>
-        </p>
+        <div className="mk-actions">
+          <Key variant="grey" href={'/login?redirect=' + encodeURIComponent(coinHref(base))}>
+            {t('Sign in to preview a trade')}
+          </Key>
+        </div>
       ) : account.ticket ? (
         account.ticket(
           base,

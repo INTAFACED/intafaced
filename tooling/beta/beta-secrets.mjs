@@ -29,7 +29,7 @@ const unmarked = (value) => {
 };
 const LOOKS_TEST = /^(?:test|local-test)/i;
 
-export const DEFAULT_REPO = 'INTAFACED/intafaced';
+const DEFAULT_REPO = 'INTAFACED/intafaced';
 
 function stackEnvs(secrets) {
   return [...localTestServiceEnvs(secrets), { name: 'admin', env: localTestAdminEnv(secrets) }];
@@ -39,7 +39,7 @@ function minted() {
   return { ...PLAN_SECRETS, ...Object.fromEntries(LOCAL_TEST_SECRET_SLOTS.map((s) => [s, mintLocalTestSecret(s)])) };
 }
 
-export function shapeOf(value) {
+function shapeOf(value) {
   if (/^(?:[0-9a-f]{2})+$/.test(value)) return { encoding: 'hex', bytes: value.length / 2 };
   if (/^[A-Za-z0-9_-]+$/.test(value) && Buffer.from(value, 'base64url').toString('base64url') === value) {
     const bytes = Buffer.from(value, 'base64url').length;
@@ -55,7 +55,7 @@ export function shapeOf(value) {
   return null;
 }
 
-export function makeValue(shape) {
+function makeValue(shape) {
   for (;;) {
     const value =
       shape.encoding === 'ed25519-pkcs8'

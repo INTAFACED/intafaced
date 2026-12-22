@@ -7,7 +7,6 @@ import { readEdgeAuthority } from './live-authority.js';
 import { authorityTimeoutFor } from './authority-timeout.js';
 import { createHttpEdgeApprovalConsumer } from './action-approval-consume.js';
 import { registerAdminRoutes, registerGeoBlockGuard, registerKillSwitchGuard, registerNetworkAccessGuard } from './control-plane.js';
-import { httpMatchingOperator } from './matching-operator-door.js';
 import { resolveRequestRegion } from './geo-region.js';
 import { parseEdgeTrustProxy } from './trust-proxy.js';
 import { CORS_ENFORCED_ENVS, edgeOriginAllowlist, registerCors } from './cors.js';
@@ -51,7 +50,6 @@ import { edgeS2sFromEnv } from './s2s.js';
 import { isS2sPath, resolve, resolveUpstreamBase, UPSTREAMS } from './routes.js';
 import { withEdgeSpan } from './tracing.js';
 import { userCopy } from './user-copy.js';
-import { registerWidgetRampRoute } from './widget-ramp.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
 registerProcessHooks(
@@ -182,13 +180,7 @@ registerKillSwitchGuard(app, killSwitches);
 registerMatchingVenueHaltGuard(app, { matchingUrl: env.MATCHING_URL });
 registerGeoBlockGuard(app);
 registerNetworkAccessGuard(app);
-registerAdminRoutes(
-  app,
-  admin,
-  env.MATCHING_URL && (edgeEd25519 || env.EDGE_PRINCIPAL_SECRET)
-    ? httpMatchingOperator(env.MATCHING_URL, env.UPSTREAM_TIMEOUT_MS, env.EDGE_PRINCIPAL_SECRET, edgeEd25519)
-    : null,
-);
+registerAdminRoutes(app, admin);
 
 const matchingUrl = readMatchingUrl(env.MATCHING_URL);
 const matchingSecret = env.MATCHING_EDGE_SIGNING_SECRET;
@@ -214,8 +206,6 @@ registerRateLimitsDoor(app, {
   costs: routeCosts,
   edgeLimit: rateLimit.enabled ? { max: rateLimit.max, windowMs: rateLimit.windowMs } : null,
 });
-
-registerWidgetRampRoute(app);
 
 await app.register(async (api) => {
   api.addContentTypeParser('application/json', { parseAs: 'buffer' }, (_req, body, done) => {

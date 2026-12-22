@@ -240,6 +240,17 @@ fn golden() -> Golden {
             panic!()
         };
         for (k, a) in answers {
+            // Each distinct answer once, as `<status> <body>`, with every request that must get it.
+            if let Json::String(asked) = a {
+                let (status, body) = k.split_once(' ').unwrap();
+                for request in asked.split(" | ") {
+                    g.answers.insert(
+                        request.to_owned(),
+                        (status.parse().unwrap(), body.to_owned()),
+                    );
+                }
+                continue;
+            }
             let (Some(Json::Number(st)), Some(Json::String(body))) =
                 (a.get("status"), a.get("body"))
             else {

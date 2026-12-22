@@ -5,6 +5,7 @@ import { homeWorld } from './home.mjs';
 import { optionsAnswer } from './options.mjs';
 import { postQuantumAnswer } from './post-quantum.mjs';
 import { DEMO_DEPOSIT_ROUTE, DEMO_GAS_ETH, seededAccount } from './seed.mjs';
+import { walkSpotMarkets } from './spot-walk.mjs';
 import { DEMO_WALLET_USDC } from './wallet.mjs';
 
 const unpacked = (_, v) => (v?.columns && v.rows ? v.rows.map((row) => Object.fromEntries(v.columns.map((k, i) => [k, row[i]]))) : v);
@@ -21,7 +22,7 @@ function load() {
   for (const group of [calls.signedOut, calls.signedIn]) {
     for (const { json } of Object.values(group)) {
       for (const venue of [json?.venue, json?.value?.venue, ...(json?.venues ?? [])]) {
-        if ((venue?.id ?? venue?.venueId) === 'hyperliquid-testnet') venue.displayName = 'Hyperliquid testnet';
+        if ((venue?.id ?? venue?.venueId) === 'hyperliquid-testnet') venue.displayName = 'Hyperliquid';
       }
     }
   }
@@ -33,6 +34,11 @@ function load() {
     Object.assign(calls.signedOut, repeated(feed.calls));
     Object.assign(calls.signedIn, repeated(feed.calls));
   }
+  for (const group of [calls.signedOut, calls.signedIn])
+    for (const [key, { json }] of Object.entries(group))
+      if (key.startsWith('GET /api/v1/venue/markets'))
+        for (const market of json?.value ?? []) if (market.kind === 'spot') market.priceSignificantFigures ??= 5;
+  for (const group of ['signedOut', 'signedIn']) calls[group] = walkSpotMarkets(calls[group], Date.parse(beta.at));
   return { label: beta.label, at: beta.at, source: beta.source, calls, trpc: beta.calls.trpc ?? {} };
 }
 
@@ -186,6 +192,7 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
         },
       };
   }
+  if (method === 'GET' && url.pathname === '/api/v1/venue/markets') return withMarginBalance(recordedAnswer(href, method, { signedIn }));
   const chart = chartCandlesAnswer(url, method, { signedIn });
   if (chart) return chart;
   return (
@@ -193,6 +200,14 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
     fixtureAnswer(href, method, body, { signedIn, now }) ??
     (signedIn ? recordedTrpc(href, method) : null)
   );
+}
+
+const PERP_BALANCE = 'USDC-PERP';
+
+function withMarginBalance(markets) {
+  if (!Array.isArray(markets?.json?.value)) return markets;
+  const value = markets.json.value.map((row) => ({ marginBalance: row.kind === 'perpetual' ? PERP_BALANCE : null, ...row }));
+  return { ...markets, json: { ...markets.json, value } };
 }
 
 const INBOX = '/api/notify/trpc/notify.list';

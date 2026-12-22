@@ -12,12 +12,25 @@ import { TestVenueProvider } from '../../venue/venue.testkit';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const ASOF = '2026-12-01T00:00:00Z';
-const mockState: { markets: unknown[]; positions: unknown[] } = { markets: [], positions: [] };
+const mockState: { markets: unknown[]; positions: unknown[]; venueHolds: unknown[] | null | 'unread' } = {
+  markets: [],
+  positions: [],
+  venueHolds: null,
+};
 const run = vi.fn();
 const bestPrices = vi.fn();
 const preview = vi.fn();
 const createProtection = vi.fn();
 const emptyRead = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
+const freshReads = {
+  positions: async () =>
+    mockState.venueHolds === 'unread'
+      ? { ok: false, reason: 'unreachable', message: 'TEST down' }
+      : { ok: true, data: { asOf: ASOF, value: mockState.venueHolds ?? mockState.positions } },
+  openOrders: async () => ({ ok: true, data: { asOf: ASOF, value: [] } }),
+  protections: async () => ({ ok: true, data: { protections: [] } }),
+};
+const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 vi.mock('../../../../shared/resource', async (original) => {
   const real = await original<typeof import('../../../../shared/resource')>();
@@ -91,10 +104,12 @@ let root: Root | null = null;
 
 beforeEach(() => {
   sessionStorage.clear();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   host = document.createElement('div');
   document.body.append(host);
   mockState.markets = [BTC, ETH];
   mockState.positions = [ETH_LONG];
+  mockState.venueHolds = null;
   run.mockReset();
   run.mockResolvedValue({ kind: 'refused', code: 'test', message: 'TEST', beforeWallet: true });
   bestPrices.mockReset();
@@ -124,6 +139,17 @@ beforeEach(() => {
 function closeButton(row: HTMLElement, name: string) {
   return [...row.querySelectorAll<HTMLButtonElement>('[data-testid="venue-close"] button')].find((b) => b.textContent?.trim() === name)!;
 }
+async function closeShare(row: HTMLElement, share: string) {
+  expect(closeButton(row, 'Close 100%')).toBeDefined();
+  await typeShare(row, share);
+}
+async function typeShare(row: HTMLElement, share: string) {
+  const input = row.querySelector<HTMLInputElement>('[data-testid="venue-close"] input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, share);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
 function confirmButton() {
   return [...document.querySelectorAll<HTMLButtonElement>('[data-testid="venue-close-review"] button')].find(
     (b) => b.textContent?.trim() === 'Confirm close',
@@ -131,6 +157,7 @@ function confirmButton() {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   if (root) {
     const mounted = root;
     root = null;
@@ -156,7 +183,7 @@ describe('a position row closes on its own contract while the desk shows another
             fills: emptyRead,
           }}
           actions={{ run, resend: vi.fn() }}
-          api={{ preview, bestPrices, createProtection }}
+          api={{ preview, bestPrices, createProtection, ...freshReads }}
           read={(_fn: unknown, key: string) => {
             if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
             if (key === 'venue-gated-list')
@@ -176,12 +203,15 @@ describe('a position row closes on its own contract while the desk shows another
     );
     const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
     expect(row).not.toBeNull();
+    await closeShare(row, '40');
     await act(async () => {
       closeButton(row, 'Close 40%').click();
     });
+    await pass(700);
     await act(async () => {
       confirmButton().click();
     });
+    await pass(10);
     expect(run).toHaveBeenCalledTimes(1);
     expect(run.mock.calls[0]![0]).toMatchObject({
       kind: 'place_order',
@@ -213,7 +243,7 @@ describe('a position close is sent only after its review is confirmed', () => {
             fills: emptyRead,
           }}
           actions={{ run, resend: vi.fn() }}
-          api={{ preview, bestPrices, createProtection }}
+          api={{ preview, bestPrices, createProtection, ...freshReads }}
           read={(_fn: unknown, key: string) => {
             if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
             if (key === 'venue-gated-list')
@@ -232,6 +262,7 @@ describe('a position close is sent only after its review is confirmed', () => {
       ),
     );
     const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
+    await closeShare(row, '40');
     await act(async () => {
       closeButton(row, 'Close 40%').click();
     });
@@ -256,11 +287,13 @@ describe('a position close is sent only after its review is confirmed', () => {
     run.mockResolvedValue({ kind: 'outcome', outcome: { definite: true, accepted: true }, reused: false, clientOrderId: null, nonce: 1 });
     let resolve: (v: unknown) => void = () => {};
     run.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    await pass(700);
     await act(async () => {
       const confirm = confirmButton();
       confirm.click();
       confirm.click();
     });
+    await pass(10);
     expect(run).toHaveBeenCalledTimes(1);
     expect(run.mock.calls[0]![0]).toEqual(sent);
     await act(async () => resolve({ kind: 'refused', code: 'test', message: 'TEST', beforeWallet: true }));
@@ -283,7 +316,7 @@ describe('a position close is sent only after its review is confirmed', () => {
             fills: emptyRead,
           }}
           actions={{ run, resend: vi.fn() }}
-          api={{ preview, bestPrices, createProtection }}
+          api={{ preview, bestPrices, createProtection, ...freshReads }}
           read={(_fn: unknown, key: string) => {
             if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
             if (key === 'venue-gated-list')
@@ -302,6 +335,7 @@ describe('a position close is sent only after its review is confirmed', () => {
       ),
     );
     const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
+    await closeShare(row, '40');
     await act(async () => {
       closeButton(row, 'Close 40%').click();
     });
@@ -326,6 +360,258 @@ describe('a position close is sent only after its review is confirmed', () => {
   });
 });
 
+describe('what Confirm close sends is the position the venue holds then', () => {
+  const words = (testId: string) => document.querySelector(`[data-testid="${testId}"]`)?.textContent ?? null;
+  const size = () => document.querySelector<HTMLElement>('[data-testid="venue-close-review"] [data-line="close-size"]')?.dataset.value;
+  const press = async () => {
+    await pass(700);
+    await act(async () => confirmButton().click());
+    await pass(10);
+  };
+  const row = () => host.querySelector<HTMLElement>('tr[data-symbol="ETH-PERP"]')!;
+  const show = () =>
+    act(() =>
+      root!.render(
+        <TestVenueProvider
+          owner={owner}
+          risk
+          wallet={{}}
+          account={{
+            balances: emptyRead,
+            positions: { data: { asOf: ASOF, value: mockState.positions }, failure: null, reload: vi.fn() },
+            openOrders: emptyRead,
+            fills: emptyRead,
+          }}
+          actions={{ run, resend: vi.fn() }}
+          api={{ preview, bestPrices, createProtection, orderByClientId, ...freshReads }}
+          read={(_fn: unknown, key: string) => ({
+            data: key === 'venue-markets' ? { asOf: ASOF, value: mockState.markets } : null,
+            failure: null,
+            reload: vi.fn(),
+          })}
+        >
+          <TestSessionProvider value={{ api: {}, userId: null }}>
+            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          </TestSessionProvider>
+        </TestVenueProvider>,
+      ),
+    );
+  let owner = '';
+  let owners = 0;
+  const orderByClientId = vi.fn();
+  const LOST = { kind: 'unknown', clientOrderId: 'c-1', nonce: '1' };
+  const closeAgain = async (share: string) => {
+    await typeShare(row(), share);
+    await act(async () => closeButton(row(), `Close ${share}%`).click());
+    await pass(10);
+  };
+  const sentAgain = (call: number) => {
+    expect(run.mock.calls[call]![0]).toEqual(run.mock.calls[0]![0]);
+    expect(run.mock.calls[call]![1]).toEqual({ resendLostWithSameSignature: true });
+  };
+  beforeEach(async () => {
+    owner = `0x${String((owners += 1)).padStart(40, '0')}`;
+    orderByClientId.mockReset().mockResolvedValue({ ok: true, data: { asOf: ASOF, value: null } });
+    root = createRoot(host);
+    show();
+    await closeShare(row(), '40');
+    await act(async () => closeButton(row(), 'Close 40%').click());
+    await pass(10);
+    expect(size()).toBe('0.021');
+  });
+
+  // Catches: a part close under the venue's smallest order signed and then refused, with no word of what does work; the minimum is a figure no type checks.
+  it('a part under the smallest order is said before it is signed, and all of it closes instead', async () => {
+    mockState.markets = [BTC, { ...ETH, minOrderNotional: '80' }];
+    act(() => root!.unmount());
+    root = createRoot(host);
+    show();
+    await closeShare(row(), '40');
+    await act(async () => closeButton(row(), 'Close 40%').click());
+    await pass(10);
+    expect(words('venue-close-too-small')).toContain('under this venue’s smallest order of 80 USDC');
+    expect(confirmButton()).toBeUndefined();
+    const all = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Close all of it')!;
+    await act(async () => all.click());
+    await pass(10);
+    expect(words('venue-close-too-small')).toBeNull();
+    await press();
+    expect(run.mock.calls.map(([intent]) => intent.amount)).toEqual(['0.053']);
+  });
+
+  // Catches: a Close key left off for good by an answer that never came, or a second close under a new name that can sell twice.
+  it('after a close with no answer, closing again sends that same order and never another', async () => {
+    run.mockResolvedValueOnce({ kind: 'unknown', clientOrderId: 'c-1', nonce: '1' });
+    await press();
+    await act(async () => closeButton(row(), 'Close 40%').click());
+    await pass(10);
+    expect(words('venue-close-same-again')).toContain('never a second one');
+    await press();
+    expect(run).toHaveBeenCalledTimes(2);
+    const [first, second] = run.mock.calls;
+    expect(second![0]).toEqual(first![0]);
+    expect(second![1]).toEqual({ resendLostWithSameSignature: true });
+  });
+
+  // Catches: 50% typed after a 40% close that may still land, sent as a second order, so 90% goes instead of what was asked.
+  it('after a part close with no answer, another percentage still sends that same order', async () => {
+    run.mockResolvedValueOnce({ kind: 'unknown', clientOrderId: 'c-1', nonce: '1' });
+    await press();
+    await typeShare(row(), '50');
+    await act(async () => closeButton(row(), 'Close 50%').click());
+    await pass(10);
+    expect(words('venue-close-same-again')).toContain('never a second one');
+    expect(size()).toBe('0.021');
+    await press();
+    expect(run).toHaveBeenCalledTimes(2);
+    const [first, second] = run.mock.calls;
+    expect(second![0]).toEqual(first![0]);
+    expect(second![1]).toEqual({ resendLostWithSameSignature: true });
+  });
+
+  // Catches: a lost 40% close that did fill, and 40% of what is left sold on top of it.
+  it('after a part close with no answer, a position that got smaller still sends that same order', async () => {
+    run.mockResolvedValueOnce({ kind: 'unknown', clientOrderId: 'c-1', nonce: '1' });
+    await press();
+    mockState.venueHolds = [{ ...ETH_LONG, size: '0.032' }];
+    await act(async () => closeButton(row(), 'Close 40%').click());
+    await pass(10);
+    await press();
+    expect(words('send-review-changed')).not.toBeNull();
+    expect(size()).toBe('0.021');
+    await press();
+    expect(run).toHaveBeenCalledTimes(2);
+    const [first, second] = run.mock.calls;
+    expect(second![0]).toEqual(first![0]);
+    expect(second![1]).toEqual({ resendLostWithSameSignature: true });
+  });
+
+  // Catches: a position nobody can leave while a part close has no answer. The whole of it can only close, never sell twice.
+  it('after a part close with no answer, the whole position can still be closed', async () => {
+    run.mockResolvedValueOnce({ kind: 'unknown', clientOrderId: 'c-1', nonce: '1' });
+    await press();
+    await typeShare(row(), '100');
+    await act(async () => closeButton(row(), 'Close 100%').click());
+    await pass(10);
+    expect(words('venue-close-same-again')).toBeNull();
+    await press();
+    expect(run).toHaveBeenCalledTimes(2);
+    const [first, second] = run.mock.calls;
+    expect(second![0]).toMatchObject({ amount: ETH_LONG.size, reduceOnly: true });
+    expect(second![0].clientOrderKey).not.toBe(first![0].clientOrderKey);
+  });
+
+  // Catches: a lost 40% forgotten because its repeat was refused, so the next press sells a second part.
+  it('after a part close with no answer, a refused repeat still leaves only that same order to send', async () => {
+    run.mockResolvedValueOnce(LOST);
+    await press();
+    await closeAgain('40');
+    await press();
+    expect(words('venue-close-outcome')).toContain('TEST');
+    expect(words('venue-close-unanswered')).toContain('0.021 ETH');
+    await closeAgain('50');
+    await press();
+    expect(run).toHaveBeenCalledTimes(3);
+    sentAgain(1);
+    sentAgain(2);
+  });
+
+  // Catches: a lost 40% forgotten because the trader only looked at closing everything.
+  it('after a part close with no answer, opening the whole close and cancelling it still leaves that same order', async () => {
+    run.mockResolvedValueOnce(LOST);
+    await press();
+    await closeAgain('100');
+    expect(size()).toBe('0.053');
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Cancel')!.click());
+    await closeAgain('40');
+    await press();
+    expect(run).toHaveBeenCalledTimes(2);
+    sentAgain(1);
+  });
+
+  // Catches: a lost 40% forgotten with the window that sent it, whether its answer was lost before or after the window went.
+  it.each(['before', 'after'])('a part close whose answer is lost %s its window closes is still the only one to send', async (when) => {
+    let answer!: (value: unknown) => void;
+    run.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await press();
+    if (when === 'before') await act(async () => answer(LOST));
+    act(() => root!.unmount());
+    if (when === 'after') await act(async () => answer(LOST));
+    root = createRoot(host);
+    show();
+    expect(words('venue-close-unanswered')).toContain('0.021 ETH');
+    await closeAgain('50');
+    expect(words('venue-close-same-again')).toContain('never a second one');
+    await press();
+    expect(run).toHaveBeenCalledTimes(2);
+    sentAgain(1);
+  });
+
+  // Catches: a trader held to an order the venue has already answered for.
+  it('once the venue says what became of a lost part close, the next close is a new order', async () => {
+    run.mockResolvedValueOnce(LOST);
+    await press();
+    orderByClientId.mockResolvedValue({ ok: true, data: { asOf: ASOF, value: { status: 'filled' } } });
+    await closeAgain('50');
+    expect(words('venue-close-same-again')).toBeNull();
+    await press();
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(run.mock.calls[1]![0].amount).toBe('0.026');
+    expect(run.mock.calls[1]![0].clientOrderKey).not.toBe(run.mock.calls[0]![0].clientOrderKey);
+  });
+
+  // Catches: a position nobody can leave because the lost whole close can't be sent again. A second whole one can't sell past zero.
+  it('a whole close whose repeat is refused can be sent as a new order', async () => {
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Cancel')!.click());
+    run.mockResolvedValueOnce(LOST);
+    for (const _ of [1, 2, 3]) {
+      await closeAgain('100');
+      await press();
+    }
+    expect(run).toHaveBeenCalledTimes(3);
+    sentAgain(1);
+    expect(run.mock.calls[2]![0]).toMatchObject({ amount: ETH_LONG.size, reduceOnly: true });
+    expect(run.mock.calls[2]![0].clientOrderKey).not.toBe(run.mock.calls[0]![0].clientOrderKey);
+  });
+
+  // Catches: 40% of a size the position no longer has, sent because the row had not been read again.
+  it('a size that changed is shown again, and only the new one is sent', async () => {
+    mockState.venueHolds = [{ ...ETH_LONG, size: '0.1' }];
+    await press();
+    expect(run).not.toHaveBeenCalled();
+    expect(words('send-review-changed')).not.toBeNull();
+    expect(size()).toBe('0.04');
+    await press();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0]![0]).toMatchObject({ amount: '0.04', reduceOnly: true });
+  });
+
+  // Catches: a close sent for a position a stop already closed, or a key that does nothing and doesn't say why.
+  it('a position that is gone sends nothing and says so', async () => {
+    mockState.venueHolds = [];
+    await press();
+    expect(run).not.toHaveBeenCalled();
+    expect(words('send-review-problem')).toContain('no longer open on this side, so nothing was sent');
+  });
+
+  // Catches: a way out of a position held shut because the venue does not answer a read.
+  it('a position that cannot be read still closes, because the order can only reduce it', async () => {
+    mockState.venueHolds = 'unread';
+    await press();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0]![0]).toMatchObject({ amount: '0.021', reduceOnly: true });
+  });
+
+  // Catches: a close without an answer called failed, so the trader closes twice.
+  it('a close that never got an answer is said to be unknown', async () => {
+    run.mockReset();
+    run.mockRejectedValue(new Error('TEST gone'));
+    await press();
+    expect(words('venue-close-review')).toBeNull();
+    expect(words('venue-close')).toMatch(/not known|no answer|couldn’t confirm|unknown/i);
+  });
+});
+
 describe('the Close key is off, with the reason beside it, unless the percent is a whole number from 1 to 100', () => {
   const RANGE = 'Enter a whole number from 1 to 100.';
   async function typed(value: string) {
@@ -344,7 +630,7 @@ describe('the Close key is off, with the reason beside it, unless the percent is
             fills: emptyRead,
           }}
           actions={{ run, resend: vi.fn() }}
-          api={{ preview, bestPrices, createProtection }}
+          api={{ preview, bestPrices, createProtection, ...freshReads }}
           read={(_fn: unknown, key: string) => {
             if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
             if (key === 'venue-gated-list')
@@ -438,7 +724,7 @@ describe('every open position offers Exit orders and Reverse, whichever contract
             fills: emptyRead,
           }}
           actions={{ run, resend: vi.fn() }}
-          api={{ preview, bestPrices, createProtection }}
+          api={{ preview, bestPrices, createProtection, ...freshReads }}
           read={(_fn: unknown, key: string) => {
             if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
             if (key === 'venue-gated-list')
@@ -469,6 +755,11 @@ describe('every open position offers Exit orders and Reverse, whichever contract
     await act(async () => button(dialog, 'Stop loss')!.click());
     await act(async () => type('Trigger price', '2800'));
     await act(async () => button(dialog, 'Arm exit order')!.click());
+    await pass(10);
+    expect(createProtection).not.toHaveBeenCalled();
+    await pass(700);
+    await act(async () => button(document, 'Confirm exit order')!.click());
+    await pass(10);
     expect(createProtection).toHaveBeenCalledTimes(1);
     expect(createProtection.mock.calls[0]![0]).toMatchObject({
       symbol: 'ETH-PERP',
@@ -480,12 +771,15 @@ describe('every open position offers Exit orders and Reverse, whichever contract
     expect(dialog.querySelector('[data-testid="protection-outcome"]')).not.toBeNull();
   });
 
-  it('Reverse on the ETH-PERP row closes the ETH-PERP position at a price on its own tick', async () => {
+  // Catches: a reverse priced at the service's own limit, which the smallest move before Confirm then refuses.
+  it('Reverse on the ETH-PERP row closes the ETH-PERP position at a price on its own tick, inside the limit', async () => {
     expect(button(host, 'Reverse ETH-PERP')?.disabled).toBe(false);
     await act(async () => button(host, 'Reverse ETH-PERP')!.click());
-    await vi.waitFor(() => expect(document.querySelector('[data-testid="reverse-cost"]')?.textContent).toContain('2,985'));
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="reverse-cost"]')?.textContent).toContain('2,986.5'));
+    await pass(700);
     const confirm = button(document, 'Sign the reverse')!;
     await act(async () => confirm.click());
-    expect(run.mock.calls[0]![0]).toMatchObject({ symbol: 'ETH-PERP', side: 'sell', amount: '0.053', price: '2985', reduceOnly: true });
+    await pass(10);
+    expect(run.mock.calls[0]![0]).toMatchObject({ symbol: 'ETH-PERP', side: 'sell', amount: '0.053', price: '2986.5', reduceOnly: true });
   });
 });

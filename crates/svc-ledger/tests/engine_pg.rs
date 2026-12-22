@@ -1052,8 +1052,7 @@ fn historical_v1_journal_chains_compatibly_into_new_v2_posts_and_rejects_unknown
 
 #[test]
 fn ledger_reads_keep_database_order_when_serializing_columns_as_text() {
-    use service_kit::schema::Value;
-    use svc_ledger::{desk, status};
+    use svc_ledger::status;
 
     let Some(b) = book() else { return };
     let mut req = request("pl.neg.deposit");
@@ -1064,22 +1063,6 @@ fn ledger_reads_keep_database_order_when_serializing_columns_as_text() {
     req.idempotency_key = "deposit:test:order-5".to_owned();
     let booked = b.post_req(&req).unwrap();
     let replay = b.post_req(&req).unwrap();
-    let account = &booked.entries[1].account_id;
-
-    for revision in 0..10 {
-        desk::set_account_metadata(
-            &b.store,
-            "founder-a",
-            Value::from_json(&Json::obj([
-                ("accountId", Json::str(account.clone())),
-                ("key", Json::str("desk.label")),
-                ("value", Json::str(format!("label {revision}"))),
-                ("reason", Json::str("TEST ledger ordering")),
-                ("revision", Json::int(revision)),
-            ])),
-        )
-        .unwrap();
-    }
 
     b.sql()
         .batch_execute(
@@ -1113,10 +1096,6 @@ fn ledger_reads_keep_database_order_when_serializing_columns_as_text() {
         .unwrap()
         .seq
         .unwrap();
-    let metadata = desk::read_account_metadata(&b.store, account).unwrap();
-    let Some(Json::Array(changes)) = metadata.get("changes") else {
-        panic!("missing metadata change history");
-    };
 
     assert_eq!(
         (
@@ -1124,17 +1103,9 @@ fn ledger_reads_keep_database_order_when_serializing_columns_as_text() {
             lookup_ids.as_str(),
             health.as_str(),
             verified.as_str(),
-            changes[0].get("seq"),
             kinds.as_str(),
         ),
-        (
-            "9,10",
-            "9,10",
-            "10",
-            "10",
-            Some(&Json::str("10")),
-            "available,hold,escrow",
-        )
+        ("9,10", "9,10", "10", "10", "available,hold,escrow",)
     );
 }
 

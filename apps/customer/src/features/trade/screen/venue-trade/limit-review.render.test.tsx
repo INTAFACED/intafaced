@@ -12,6 +12,7 @@ import ConvertScreen from '../convert/index';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const START = '2026-12-19T10:00:00.000Z';
+const ACCOUNT_WIDE = /^(assets:|standing:|0x[0-9a-f]{40}:)/;
 let owner = '';
 
 const LOADING = { status: 'loading' as const };
@@ -206,7 +207,7 @@ async function openForm() {
     root.render(
       <TestPolledProvider
         value={(_load, key) => ({
-          data: (key.startsWith('account-mode:')
+          data: (ACCOUNT_WIDE.test(key) || key.startsWith('account-mode:')
             ? null
             : key.endsWith('venue-pairs')
               ? PAIRS
@@ -310,15 +311,14 @@ describe('A limit convert on the venue opens a review before anything is sent (p
     expect(keyNamed('Place limit convert')!.disabled).toBe(false);
   });
 
-  // Catches: a review left open for minutes sends on figures the person read long ago.
-  it('reads the price again and asks again when the review is older than its window', async () => {
+  // Catches: a review left open for minutes sends on figures the person read long ago, or calls its own age a change.
+  it('reads the price again by itself when the review is left open, and one press then sends one order', async () => {
     await openReview();
     market.ask = '0.9';
     await pass(31_000);
-    await press('Place limit convert');
     sentNothing();
-    expect(review()!.textContent).toContain('This changed while the review was open');
     expect(line('price-now')).toContain('1 PURR = 0.9 USDC');
+    expect(review()!.textContent).not.toContain('This changed while the review was open');
     await pass(800);
     await press('Place limit convert');
     expect(submits).toHaveLength(1);

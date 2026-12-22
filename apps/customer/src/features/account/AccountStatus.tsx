@@ -1,4 +1,4 @@
-import { accountStatusSchema, type AccountRestriction } from '@intafaced/contracts/identity-account-status';
+import { accountStatusSchema, type AccountAction, type AccountRestriction } from '@intafaced/contracts/identity-account-status';
 import { IDENTITY_ACCOUNT_STATUS_MINE } from '@intafaced/contracts/identity-account-status-procedures';
 import { Panel, PLine, Row, StatusWord } from '@intafaced/ui/app';
 import { dates } from '../../data';
@@ -27,7 +27,13 @@ export function AccountStatus() {
   return <AccountStatusPanel resource={resource} reload={reload} />;
 }
 
-export function AccountStatusPanel({ resource, reload }: ReturnType<typeof useAccountStatus>) {
+export type LevelGate = { action: AccountAction; needs: string };
+
+export function AccountStatusPanel({
+  resource,
+  reload,
+  gates = [],
+}: ReturnType<typeof useAccountStatus> & { gates?: readonly LevelGate[] }) {
   const { t, Copy } = copy.useCopy();
   const { timeZone } = usePreferences();
 
@@ -46,6 +52,8 @@ export function AccountStatusPanel({ resource, reload }: ReturnType<typeof useAc
       );
     const status = resource.data;
     if (!status) return null;
+    const gated = gates.filter((gate) => !status.cannot.some((c) => c.action === gate.action));
+    const canStill = status.canStill.filter((action) => !gated.some((gate) => gate.action === action));
     const graceUntil = status.state === 'closed' ? (status.restrictions.find((r) => r.kind === 'closed')?.graceUntil ?? null) : null;
     const stateTone = status.state === 'active' ? 'done' : status.state === 'restricted' ? 'waiting' : 'plain';
     return (
@@ -56,7 +64,15 @@ export function AccountStatusPanel({ resource, reload }: ReturnType<typeof useAc
               {graceUntil ? (
                 <Copy k="closing" params={{ time: dates.stamp(graceUntil, timeZone) }} />
               ) : (
-                <Copy k={status.state === 'active' && status.restrictions.length > 0 ? 'activeWithRecords' : status.state} />
+                <Copy
+                  k={
+                    status.state === 'active' && status.restrictions.length > 0
+                      ? 'activeWithRecords'
+                      : status.state === 'active' && gated.length > 0
+                        ? 'activeGated'
+                        : status.state
+                  }
+                />
               )}
             </span>
           </StatusWord>
@@ -65,34 +81,52 @@ export function AccountStatusPanel({ resource, reload }: ReturnType<typeof useAc
           <Copy k="canStill" />
         </h3>
         <ul className="app-rows" data-testid="account-status__can">
-          {status.canStill.length === 0 ? (
+          {canStill.length === 0 ? (
             <li>
               <Row size="one" name={<Copy k="nothing" />} />
             </li>
           ) : (
-            status.canStill.map((action) => (
+            canStill.map((action) => (
               <li key={action}>
                 <Row size="one" name={t(`action_${action}`)} />
               </li>
             ))
           )}
         </ul>
-        <h3 className="app-subhead">
-          <Copy k="cannot" />
-        </h3>
-        <ul className="app-rows" data-testid="account-status__cannot">
-          {status.cannot.length === 0 ? (
-            <li>
-              <Row size="one" name={<Copy k="nothing" />} />
-            </li>
-          ) : (
-            status.cannot.map((c) => (
-              <li key={c.action} data-kind={c.kind}>
-                <Row size="one" name={t(`action_${c.action}`)} />
-              </li>
-            ))
-          )}
-        </ul>
+        {status.cannot.length > 0 || gated.length === 0 ? (
+          <>
+            <h3 className="app-subhead">
+              <Copy k="cannot" />
+            </h3>
+            <ul className="app-rows" data-testid="account-status__cannot">
+              {status.cannot.length === 0 ? (
+                <li>
+                  <Row size="one" name={<Copy k="nothing" />} />
+                </li>
+              ) : (
+                status.cannot.map((c) => (
+                  <li key={c.action} data-kind={c.kind}>
+                    <Row size="one" name={t(`action_${c.action}`)} />
+                  </li>
+                ))
+              )}
+            </ul>
+          </>
+        ) : null}
+        {gated.length > 0 && (
+          <>
+            <h3 className="app-subhead">
+              <Copy k="waits" />
+            </h3>
+            <ul className="app-rows" data-testid="account-status__waits">
+              {gated.map((gate) => (
+                <li key={gate.action}>
+                  <Row name={t(`action_${gate.action}`)} sub={t('needsLevel', { level: gate.needs })} />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         {status.restrictions.length > 0 && (
           <>
             <h3 className="app-subhead">

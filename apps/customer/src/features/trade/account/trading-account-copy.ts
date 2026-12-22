@@ -17,6 +17,7 @@ export const tradingAccountCopy = defineCopy('trade.account', {
   spendingSource: 'From {partner}',
   spendingNone: 'Your bank money isn’t held at a partner bank, so there is no spending account to show here.',
   spendingUnread: 'Your partner bank’s figures couldn’t be read just now.',
+  spendingUnopened: 'Your spending account opens once you’re verified.',
   hAsset: 'Asset',
   hFree: 'Free',
   hLocked: 'Locked',

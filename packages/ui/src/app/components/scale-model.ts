@@ -19,6 +19,70 @@ const max = (a: bigint, b: bigint) => (a > b ? a : b);
 const coord = (x: number, y: number) => x + ' ' + y;
 const n1 = (n: number) => Math.round(n * 10) / 10;
 const n3 = (n: number) => Math.round(n * 1000) / 1000;
+type Vertex = { x: number; y: number };
+const route = (vertices: readonly Vertex[]) => vertices.map((p, i) => (i ? 'L' : 'M') + coord(n1(p.x), n1(p.y))).join('');
+
+/** A swing closer than this to the next one can't be told from it: the chart then draws the average between them. */
+const SWING_PX = 16;
+
+function swingsOf(levels: readonly number[]) {
+  const half = (Math.max(...levels) - Math.min(...levels)) / 2;
+  if (half === 0) return 0;
+  let count = 0,
+    from = levels[0] ?? 0,
+    way = 0;
+  for (const level of levels) {
+    if (way === 0 ? Math.abs(level - from) >= half : (level - from) * way <= -half) {
+      way = Math.sign(level - from);
+      from = level;
+      count++;
+    } else if (way !== 0 && (level - from) * way > 0) from = level;
+  }
+  return count;
+}
+
+/** Between two trades the last price still stands, so each slot is the average of the price over its time. */
+function averaged(trades: readonly (Vertex & { top: number; bottom: number })[], slots: number, end: number) {
+  const first = trades[0];
+  if (!first) return { line: [], band: [] };
+  const size = (end - first.x) / slots;
+  const line: Vertex[] = [],
+    range: { left: number; right: number; top: number; bottom: number }[] = [];
+  let next = 0,
+    held = first;
+  for (let slot = 0; slot < slots; slot++) {
+    const left = first.x + slot * size,
+      right = slot === slots - 1 ? end : left + size;
+    let at = left,
+      sum = 0,
+      top = held.y,
+      bottom = held.y;
+    for (let trade = trades[next]; trade && (trade.x < right || slot === slots - 1); trade = trades[++next]) {
+      sum += held.y * (trade.x - at);
+      at = trade.x;
+      held = trade;
+      top = Math.min(top, trade.top);
+      bottom = Math.max(bottom, trade.bottom);
+    }
+    sum += held.y * (right - at);
+    const level = sum / (right - left);
+    if (slot === 0) line.push({ x: left, y: level });
+    line.push({ x: (left + right) / 2, y: level });
+    if (slot === slots - 1) line.push({ x: end, y: level });
+    range.push({ left, right, top, bottom });
+  }
+  // The shade of a slot reaches over its neighbours, so one quiet slot is no hole in it.
+  const band = range.flatMap(({ left, right }, i) => {
+    const near = range.slice(Math.max(0, i - 1), i + 2);
+    const top = Math.min(...near.map((r) => r.top)),
+      bottom = Math.max(...near.map((r) => r.bottom));
+    return [
+      { x: left, top, bottom },
+      { x: right, top, bottom },
+    ];
+  });
+  return { line, band };
+}
 
 export function scaleModel(
   points: readonly ScalePoint[],
@@ -28,7 +92,14 @@ export function scaleModel(
     interval,
     chartValue,
     baseline = 'auto',
-  }: { width: number; interval?: number; chartValue: (coordinate: string) => number; baseline?: string | null | 'auto' },
+    quietBelow = 0n,
+  }: {
+    width: number;
+    interval?: number;
+    chartValue: (coordinate: string) => number;
+    baseline?: string | null | 'auto';
+    quietBelow?: bigint;
+  },
 ) {
   const fraction = (v: bigint, d: bigint) => (d === 0n ? 0.5 : chartValue(String((v * 1000000n) / d)) / 1000000);
   const first = points[0],
@@ -62,8 +133,10 @@ export function scaleModel(
     runFor[i] = runs.length - 1;
   }
   if (high === undefined || low === undefined) return null;
-  const lo = fixed(low),
-    hi = fixed(high);
+  // A range under one part in `quietBelow` of the price keeps its true small size in place of the full height.
+  const spare = quietBelow === 0n ? 0n : max(0n, abs(fixed(high)) / quietBelow - (fixed(high) - fixed(low))) / 2n;
+  const lo = fixed(low) - spare,
+    hi = fixed(high) + spare;
   const level = (v: bigint) => 92 - 84 * fraction(v - lo, hi - lo);
   const y = (v: string) => level(fixed(v));
   const base =
@@ -91,7 +164,16 @@ export function scaleModel(
     }
     return l;
   };
-  const ribs: Array<{ from: number; to: number; x: number; top: number; bottom: number; open: number; size: bigint | null }> = [];
+  const ribs: Array<{
+    from: number;
+    to: number;
+    x: number;
+    top: number;
+    bottom: number;
+    open: number;
+    close: number;
+    size: bigint | null;
+  }> = [];
   const paths = runs.map((run) => {
     const vertices = run.map((i) => {
       const v = points[i]?.value;
@@ -130,7 +212,16 @@ export function scaleModel(
         volume = row.volume === undefined || volume === null ? null : volume + fixed(row.volume);
       }
       if (kind === 'market') size = volume;
-      ribs.push({ from, to: end, x: (x(i) + x(end)) / 2, top: level(top), bottom: level(bottom), open: level(open), size });
+      ribs.push({
+        from,
+        to: end,
+        x: (x(i) + x(end)) / 2,
+        top: level(top),
+        bottom: level(bottom),
+        open: level(open),
+        close: level(fixed(q.value)),
+        size,
+      });
     }
     let mark: { x1: number; x2: number; y: number } | undefined;
     if (single && vertices[0]) {
@@ -176,6 +267,47 @@ export function scaleModel(
       area: single ? '' : crest + 'L' + n1(x(b)) + ' 100L' + n1(x(a)) + ' 100Z',
     };
   });
+  const known = points.flatMap((p, i) =>
+    p.value === null ? [] : [{ x: x(i), y: y(p.value), top: y(p.high ?? p.value), bottom: y(p.low ?? p.value) }],
+  );
+  const end = x(points.length - 1);
+  const market = kind === 'market' && timed && known.length > 1;
+  const slots = Math.max(4, Math.floor((width * (end - (known[0]?.x ?? 0))) / 1000 / SWING_PX));
+  const choppy = market && swingsOf(known.flatMap((p) => [p.top, p.bottom, p.y])) * SWING_PX > width;
+  let face = paths.map((p) => p.area).join(''),
+    held = '',
+    band = '',
+    average = '',
+    whole = '';
+  if (choppy) {
+    const drawn = averaged(known, slots, end);
+    average = route(drawn.line);
+    const mean = drawn.line.at(-1),
+      latest = known.at(-1);
+    if (mean && latest) held = route([mean, { x: end, y: latest.y }]);
+    face = average + 'L' + n1(end) + ' 100L' + n1(known[0]?.x ?? 0) + ' 100Z';
+    band = route([...drawn.band.map((b) => ({ x: b.x, y: b.top })), ...drawn.band.map((b) => ({ x: b.x, y: b.bottom })).reverse()]) + 'Z';
+  } else if (market && (runs.length > 1 || (runs.at(-1)?.at(-1) ?? 0) < points.length - 1)) {
+    // Without a trade the last price still stands: the outline stays level there and turns at the next trade.
+    const outline: Vertex[] = [];
+    for (const [r, run] of runs.entries()) {
+      const vertices = run.map((i) => ({ x: x(i), y: y(points[i]?.value ?? low) }));
+      const before = outline.at(-1),
+        from = vertices[0];
+      if (before && from) {
+        outline.push({ x: from.x, y: before.y });
+        held += route([before, { x: from.x, y: before.y }, from]);
+      }
+      outline.push(...vertices);
+      const tail = outline.at(-1);
+      if (r === runs.length - 1 && tail && tail.x < end) {
+        outline.push({ x: end, y: tail.y });
+        held += route([tail, { x: end, y: tail.y }]);
+      }
+    }
+    whole = route(outline);
+    face = whole + 'L' + n1(end) + ' 100L' + n1(outline[0]?.x ?? 0) + ' 100Z';
+  }
   const peak = ribs.reduce((v, r) => max(v, r.size ?? 0n), 0n);
   const activity = ribs.map((r) => ({
     ...r,
@@ -187,7 +319,12 @@ export function scaleModel(
   return {
     high,
     low,
-    flat: hi === lo,
+    flat: high === low || fixed(high) === fixed(low),
+    face,
+    held,
+    band,
+    average,
+    whole,
     signal,
     hasAbove,
     allAbove,

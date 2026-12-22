@@ -33,8 +33,8 @@ describe('/security', () => {
   }
 
   it('says testnet until audited beside the post-quantum account line', () => {
-    expect(render({ protections: [{ id: 'pq-account-withdrawal', checkedAt: CHECKED }] })).toContain('Testnet until audited.');
-    expect(render({ protections: [{ id: 'tls-inbound', checkedAt: CHECKED }] })).not.toContain('Testnet until audited.');
+    expect(render({ protections: [{ id: 'pq-account-withdrawal', checkedAt: CHECKED }] })).toContain('Beta money only until audited.');
+    expect(render({ protections: [{ id: 'tls-inbound', checkedAt: CHECKED }] })).not.toContain('Beta money only until audited.');
   });
 
   it('lists nothing and says so when no check passes', () => {

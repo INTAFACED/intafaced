@@ -250,8 +250,10 @@ test(`${J} #2 adds the depth panel, moves and resizes it, then reloads: it is wh
   const moved = await settledBox('perps-depth', 'the ladder settles where it was dropped');
   expect(moved).not.toEqual(added);
 
-  // Resized: the border between it and the chart, moved two grid steps with the keyboard.
-  const border = page.getByRole('separator', { name: 'Resize Ladder and Chart', exact: true });
+  // Resized: the border between it and the chart, moved two grid steps with the keyboard. Below the ladder stand the
+  // positions, and below the chart the recent orders: one border moves both columns and is named by the last panel
+  // before it and the first one after it.
+  const border = page.getByRole('separator', { name: 'Resize Positions and orders and Chart', exact: true });
   await border.focus();
   const saved = nextSave();
   await border.press('ArrowRight');

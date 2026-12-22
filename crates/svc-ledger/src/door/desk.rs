@@ -3,13 +3,10 @@ use service_kit::json::Json;
 use service_kit::schema::Value;
 use service_kit::server::Response;
 
-use super::{Body, LedgerDoor, Route};
-use crate::approval::Refused;
-use crate::db::StoreError;
+use super::{LedgerDoor, Route};
 use crate::desk::{
-    self, ACCOUNT_METADATA_APPROVAL_SPENT, ACCOUNT_METADATA_INVALID, ACCOUNT_METADATA_KEY_ABSENT,
-    ACCOUNT_METADATA_STALE, ACCOUNT_NOT_FOUND, Actor, BOOKING_RECORD_MISSING, DeleteError, FROZEN,
-    LOOKUP_UNRECORDED, ReadError, TRACE_INCONSISTENT, TX_NOT_FOUND,
+    self, Actor, BOOKING_RECORD_MISSING, LOOKUP_UNRECORDED, ReadError, TRACE_INCONSISTENT,
+    TX_NOT_FOUND,
 };
 use crate::errors;
 
@@ -19,16 +16,6 @@ fn respond((status, body): (u16, Json)) -> Response {
     Response {
         status,
         body: body.compact(),
-    }
-}
-
-fn metadata_status(code: &str) -> Option<u16> {
-    match code {
-        ACCOUNT_METADATA_INVALID => Some(400),
-        ACCOUNT_NOT_FOUND | ACCOUNT_METADATA_KEY_ABSENT => Some(404),
-        ACCOUNT_METADATA_STALE | ACCOUNT_METADATA_APPROVAL_SPENT => Some(409),
-        FROZEN => Some(412),
-        _ => None,
     }
 }
 
@@ -42,19 +29,11 @@ impl LedgerDoor {
         route: &Route,
         operator: &Principal,
         input: &Value,
-        body: &Body,
-        params: &[(&str, String)],
         request_id: &str,
     ) -> Response {
         let actor = Actor {
             actor_id: &operator.user_id,
             request_id: Some(request_id),
-        };
-        let account = || {
-            params
-                .iter()
-                .find(|(n, _)| *n == "accountId")
-                .map_or("", |(_, v)| v.as_str())
         };
         let store = &self.cfg.store;
         let read = match route.path {
@@ -64,17 +43,7 @@ impl LedgerDoor {
             "/operator/trace" => desk::operator_trace(store, actor, text(input, "businessKey")),
             "/operator/transactions" => desk::operator_tx_list(store, actor, input),
             "/operator/accounts" => desk::operator_account_search(store, actor, input),
-            "/operator/stats" => desk::read_stats(store).map_err(ReadError::Read),
-            "/operator/accounts/:accountId/metadata" => {
-                desk::operator_metadata_read(store, actor, text(input, "accountId"))
-            }
-            path => {
-                let body = match body {
-                    Body::Parsed(j) => Some(j),
-                    Body::Absent => None,
-                };
-                return self.metadata_write(path, operator, desk::body_for(body, account()));
-            }
+            _ => desk::read_stats(store).map_err(ReadError::Read),
         };
         match read {
             Ok(answer) => respond((200, answer)),
@@ -103,11 +72,6 @@ impl LedgerDoor {
                 "No transaction has that id.",
                 TX_NOT_FOUND,
             )),
-            Some(ACCOUNT_NOT_FOUND) => respond(errors::operator_coded(
-                404,
-                "No ledger account has that id.",
-                ACCOUNT_NOT_FOUND,
-            )),
             Some(code @ (TRACE_INCONSISTENT | BOOKING_RECORD_MISSING)) => {
                 self.cfg.log.error(
                     actor(),
@@ -129,53 +93,6 @@ impl LedgerDoor {
                     "The ledger could not answer this lookup. Try again.",
                     LOOKUP_UNAVAILABLE,
                 ))
-            }
-        }
-    }
-
-    fn metadata_write(&self, path: &str, operator: &Principal, input: Value) -> Response {
-        let store = &self.cfg.store;
-        let written = if path.ends_with("/delete") {
-            desk::delete_account_metadata(store, &*self.cfg.approvals, &operator.user_id, input)
-        } else {
-            desk::set_account_metadata(store, &operator.user_id, input).map_err(DeleteError::Store)
-        };
-        match written {
-            Ok(answer) => {
-                let change = answer.get("change");
-                let field = |k: &str| change.and_then(|c| c.get(k)).cloned().unwrap_or(Json::Null);
-                let mut fields = vec![
-                    ("actor", Json::str(operator.user_id.clone())),
-                    (
-                        "accountId",
-                        answer.get("accountId").cloned().unwrap_or(Json::Null),
-                    ),
-                    ("key", field("key")),
-                ];
-                let message = if path.ends_with("/delete") {
-                    fields.push(("approver", field("approverId")));
-                    "LEDGER ACCOUNT METADATA deleted"
-                } else {
-                    "LEDGER ACCOUNT METADATA set"
-                };
-                self.cfg.log.warn(fields, message);
-                respond((200, answer))
-            }
-            Err(DeleteError::Store(StoreError { message, code, .. })) => {
-                match code.as_deref().and_then(metadata_status) {
-                    Some(status) => respond(errors::operator_coded(
-                        status,
-                        &message,
-                        code.as_deref().unwrap_or_default(),
-                    )),
-                    None => respond(errors::operator_failed(&message)),
-                }
-            }
-            Err(DeleteError::Approval(Refused::Coded { message, code })) => {
-                respond(errors::operator_coded(400, &message, &code))
-            }
-            Err(DeleteError::Approval(Refused::Thrown(message))) => {
-                respond(errors::operator_failed(&message))
             }
         }
     }

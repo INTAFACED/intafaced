@@ -5,6 +5,7 @@ import { accountScreenCopy } from './copy';
 import { sectionFor, sections } from './sections';
 import { isHiddenPath } from '../../../app/feature-registry';
 import { useProduct } from '../../../shared/product';
+import { AccountDesk, FRAMES_ITSELF, deskAreaOf } from '../desk/AccountDesk';
 const clean = (path: string) => path.split('?')[0]!.replace(/\/+$/, '') || '/';
 const isAccountRoot = (path: string) => ['/uc/account', '/uc', '/account'].includes(clean(path));
 const APP_SYSTEM_PAGES = new Set([
@@ -23,6 +24,15 @@ export default function AccountScreen({ path, search }: ScreenProps) {
   const { t } = accountScreenCopy.useCopy();
   const here = sectionFor(path);
   const desktop = useProduct() === 'desktop';
+  const area = desktop ? deskAreaOf(path) : null;
+  if (area !== null && !FRAMES_ITSELF.has(area))
+    return (
+      <div data-testid="acct" data-section={here} data-system="app">
+        <AccountDesk here={area}>
+          <AccountRoutes path={`${path}${search}`} />
+        </AccountDesk>
+      </div>
+    );
   if (APP_SYSTEM_PAGES.has(clean(path)) || (desktop && DESKTOP_KEY_ROOMS.test(clean(path))))
     return (
       <div data-testid="acct" data-section={here}>

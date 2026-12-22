@@ -1,4 +1,3 @@
-import { SCREENS } from './founder-ops/screens';
 import { MODULE_ROUTES, moduleForPage, type ModuleId } from './modules';
 
 export interface PaletteEntry {
@@ -12,14 +11,6 @@ export interface PaletteEntry {
 
 const SUB_PAGES: readonly { readonly href: string; readonly label: string; readonly keywords?: readonly string[] }[] = [
   { href: '/restore', label: 'Ledger restore proof', keywords: ['backup', 'integrity'] },
-  { href: '/merchants/overview', label: 'Merchants: overview' },
-  { href: '/merchants/all', label: 'Merchants: all merchants' },
-  { href: '/merchants/approvals', label: 'Merchants: approvals', keywords: ['kyb'] },
-  { href: '/merchants/live', label: 'Merchants: live' },
-  { href: '/merchants/new', label: 'Merchants: new merchant' },
-  { href: '/merchants/risk', label: 'Merchants: risk' },
-  { href: '/merchants/treasury', label: 'Merchants: treasury and halts', keywords: ['halt'] },
-  { href: '/merchants/registries', label: 'Merchants: registries', keywords: ['venues', 'networks', 'wallets'] },
   { href: '/tools/console-mode', label: 'Maintenance mode', keywords: ['read only', 'read-only', 'maintenance', 'console mode'] },
   { href: '/support/settings', label: 'Support: contact settings' },
   { href: '/support/articles', label: 'Support: write and review help articles' },
@@ -107,7 +98,6 @@ export function paletteEntries(enabled: readonly ModuleId[] | null): PaletteEntr
   const pages: PaletteEntry[] = [
     ...MODULE_ROUTES.map((r) => ({ href: r.href, label: r.label, keywords: [r.id] as readonly string[] })),
     ...SUB_PAGES.map((p) => ({ href: p.href, label: p.label, keywords: p.keywords ?? [] })),
-    ...SCREENS.filter((s) => !s.route.includes(':')).map((s) => ({ href: s.route, label: s.title, keywords: [] as readonly string[] })),
   ]
     .filter((p, i, list) => list.findIndex((q) => q.href === p.href) === i)
     .filter((p) => allowed(p.href))

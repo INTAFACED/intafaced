@@ -4,6 +4,7 @@ import { num } from '../../../data';
 import { usePreferences } from '../../../shared/preferences';
 import { useApi } from '../../session';
 import { createProtocolApi, type RepresentationStatus } from '../api';
+import { BetaMoney } from '../BetaMoney';
 import { networkLabel } from '../blockers';
 import { estimateCallFee, gasToken, type Read } from '../embedded-wallet/venue-deposit';
 import { useRegionBlocked } from '../region';
@@ -211,7 +212,16 @@ export function SendPanel({
         />
       )}
       <Panel title={t('sendTitle')}>
-        <p className="lt-muted">{chosen || networks.length < 2 ? t('sendNote', { network }) : t('sendNoteAny')}</p>
+        {chosen || networks.length < 2 ? (
+          <p className="lt-muted" data-testid={networkLabel(chainId).cashless ? 'beta-money' : undefined}>
+            {t(networkLabel(chainId).cashless ? 'sendNoteBeta' : 'sendNote', { network })}
+          </p>
+        ) : (
+          <>
+            <p className="lt-muted">{t('sendNoteAny')}</p>
+            <BetaMoney chainId={chainId} className="lt-muted" />
+          </>
+        )}
         <form
           aria-label={t('sendTitle')}
           className="lt-stack"

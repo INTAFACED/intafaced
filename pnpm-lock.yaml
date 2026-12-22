@@ -512,6 +512,25 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/market-reader:
+    dependencies:
+      '@intafaced/ledger-client':
+        specifier: workspace:*
+        version: link:../ledger-client
+      '@intafaced/venue-hyperliquid':
+        specifier: workspace:*
+        version: link:../venue-hyperliquid
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
   packages/money-math:
     dependencies:
       '@intafaced/ledger-client':
@@ -545,18 +564,6 @@ importers:
       re2js:
         specifier: ^2.11.0
         version: 2.11.0
-    devDependencies:
-      '@types/node':
-        specifier: ^22.20.8
-        version: 22.20.8
-      rimraf:
-        specifier: ^6.1.5
-        version: 6.1.5
-      vitest:
-        specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
-
-  packages/sdk-ts:
     devDependencies:
       '@types/node':
         specifier: ^22.20.8
@@ -768,6 +775,37 @@ importers:
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/venue-practice:
+    dependencies:
+      '@intafaced/ledger-client':
+        specifier: workspace:*
+        version: link:../ledger-client
+      '@intafaced/market-reader':
+        specifier: workspace:*
+        version: link:../market-reader
+      '@intafaced/venue-contracts':
+        specifier: workspace:*
+        version: link:../venue-contracts
+      '@intafaced/venue-hyperliquid':
+        specifier: workspace:*
+        version: link:../venue-hyperliquid
+      '@intafaced/venue-sim':
+        specifier: workspace:*
+        version: link:../venue-sim
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
@@ -1786,31 +1824,6 @@ importers:
       rimraf:
         specifier: ^6.1.5
         version: 6.1.5
-      tsx:
-        specifier: ^4.23.16
-        version: 4.23.16
-      vitest:
-        specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
-
-  tooling/pay-sim:
-    dependencies:
-      '@intafaced/db':
-        specifier: workspace:*
-        version: link:../../packages/db
-      '@intafaced/ledger-client':
-        specifier: workspace:*
-        version: link:../../packages/ledger-client
-      '@intafaced/svc-pay':
-        specifier: workspace:*
-        version: link:../../services/svc-pay
-      postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
-    devDependencies:
-      '@types/node':
-        specifier: ^22.20.8
-        version: 22.20.8
       tsx:
         specifier: ^4.23.16
         version: 4.23.16

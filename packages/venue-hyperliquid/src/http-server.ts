@@ -58,7 +58,7 @@ export interface VenueWalletReads {
 }
 
 export interface ReplaySource {
-  readonly kind: 'hl-recorded' | 'hl-testnet';
+  readonly kind: 'hl-recorded' | 'hl-testnet' | 'practice';
   readonly recording: string | null;
   readonly trader: string | null;
   readonly misses: () => readonly unknown[];
@@ -240,6 +240,21 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
           },
         });
       });
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/marks-stream') {
+      if (!venue.watchMarks) {
+        res.writeHead(501, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: `${venue.venue.displayName} does not push its marks` }));
+        return;
+      }
+      const marks = venue.watchMarks.bind(venue);
+      serveEvents(req, res, (write) =>
+        marks({
+          onMarks: (update) => write(`data: ${userVenueAnswerJson(encodeVenueWire(update))}\n\n`),
+          onRefusal: (refusal) => write(`event: refusal\ndata: ${JSON.stringify(refusal)}\n\n`),
+        }),
+      );
       return;
     }
     const chunks: Buffer[] = [];

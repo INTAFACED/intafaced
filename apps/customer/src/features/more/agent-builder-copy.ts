@@ -8,6 +8,7 @@ const en = {
   startBlank: 'Start blank',
   assistantTitle: 'Draft with the assistant',
   assistantBlocked: 'Drafting with the assistant waits on the owner’s choice of model. The rest of the builder works without it.',
+  assistantOff: 'The assistant is off: INTAFACED has not chosen the AI model it drafts with. Templates and a blank draft work without it.',
   describeAgent: 'Describe the agent in plain words',
   draftIt: 'Draft it',
   draftHint: 'Enter a description above to draft an agent.',
@@ -312,6 +313,8 @@ const es = {
   startBlank: 'Empezar en blanco',
   assistantTitle: 'Redactar con el asistente',
   assistantBlocked: 'Redactar con el asistente espera la elección de modelo del propietario. El resto del constructor funciona sin él.',
+  assistantOff:
+    'El asistente está apagado: INTAFACED no ha elegido el modelo de IA con el que redacta. Las plantillas y el borrador en blanco funcionan sin él.',
   describeAgent: 'Describe el agente con palabras sencillas',
   draftIt: 'Redactarlo',
   draftHint: 'Escribe una descripción arriba para redactar un agente.',
@@ -624,6 +627,8 @@ const fr = {
   startBlank: 'Partir de zéro',
   assistantTitle: 'Rédiger avec l’assistant',
   assistantBlocked: 'Rédiger avec l’assistant attend le choix de modèle du propriétaire. Le reste du constructeur fonctionne sans lui.',
+  assistantOff:
+    'L’assistant est éteint : INTAFACED n’a pas choisi le modèle d’IA avec lequel il rédige. Les modèles et le brouillon vierge fonctionnent sans lui.',
   describeAgent: 'Décrivez l’agent avec des mots simples',
   draftIt: 'Le rédiger',
   draftHint: 'Décrivez votre agent ci-dessus pour en rédiger un brouillon.',

@@ -11,9 +11,13 @@ export { classOf } from './derive';
 export { defaultPoller, type Poller, type PollStats } from './poll';
 export * from './activity';
 export {
+  moveSince,
+  useAtVenueMark,
   useVenueMarketStates,
   useVenueSparklines,
   useVenueTickers,
+  offReference,
+  useVenueTickersIf,
   venueDoorOff,
   venueListingStatuses,
   venueMarketRow,
@@ -22,5 +26,28 @@ export {
   type VenueMarketStates,
   type VenueTickersRead,
 } from './venue-market-states';
+export {
+  marksHeardAt,
+  streamedMarksDown,
+  tellStreamedMarks,
+  tellVenueMarks,
+  useMarksOldSince,
+  useMarksStreaming,
+  useStreamedMarks,
+  useVenueMark,
+  useVenueMarks,
+  venueMarksUnread,
+  type VenueMarks,
+} from './venue-marks';
 export { useVenueDays, useVenueYear, type VenueDay } from './venue-day';
-export { everyMarket, openSpot, useMarketCatalogue, venuePrices, venueSpotMarkets, type MarketCatalogue } from './market-catalogue';
+export {
+  everyMarket,
+  openSpot,
+  useFormMarkets,
+  useMarketCatalogue,
+  useMarketTicker,
+  venuePrices,
+  venueSpotMarkets,
+  type FormMarkets,
+  type MarketCatalogue,
+} from './market-catalogue';

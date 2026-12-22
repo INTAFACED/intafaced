@@ -10,7 +10,7 @@ import {
   type VenueListingVersion,
   type VenueRoutingState,
 } from '../venue/venue-listing-store.js';
-import { publishPendingDelistingNotices, type VenueDelistingNotices } from '../venue/venue-listing.js';
+import { publishPendingDelistingNotices, VENUE_SYMBOL_BODY, type VenueDelistingNotices } from '../venue/venue-listing.js';
 import {
   consumeApproval,
   payloadHash,
@@ -218,8 +218,7 @@ export class VenueMarketsAdmin {
 
   private symbolOf(input: WriteBase): { venueSymbol: string } {
     const s = (input.symbol ?? '').trim();
-    if (!/^[A-Z0-9][A-Z0-9/._-]{0,63}$/.test(venueSymbolBody(s)))
-      throw new TradeOpsError('trade.venue_symbol_invalid', 'symbol is not a venue symbol');
+    if (!VENUE_SYMBOL_BODY.test(venueSymbolBody(s))) throw new TradeOpsError('trade.venue_symbol_invalid', 'symbol is not a venue symbol');
     return { venueSymbol: s };
   }
 

@@ -6,35 +6,19 @@ import {
   type LiquidationPrice,
   type UserVenueMarginTier,
 } from '@intafaced/venue-contracts';
-import { BPS_PER_X, amt, arr, int, obj, type Json } from './core.js';
+import { BPS_PER_X, amt, arr, obj, type Json } from './core.js';
+import { leverageTiersOf, type MarginTables } from './margin-tables.js';
+
+export { marginTablesOf } from './margin-tables.js';
 
 /** https://hyperliquid.gitbook.io/hyperliquid-docs/trading/margin-tiers */
 export type HlMarginTier = UserVenueMarginTier & DeductedMarginTier;
 
-type MarginTables = ReadonlyMap<number, readonly { readonly from: Amount; readonly maxLeverage: number }[]>;
-
-const FIRST_LISTED_TABLE = 50;
 const RATE_STEP = parseAmount('0.00000001');
 
-export function marginTablesOf(raw: Json | undefined): MarginTables {
-  const tables = new Map<number, { from: Amount; maxLeverage: number }[]>();
-  if (raw === undefined) return tables;
-  for (const entry of arr(raw, 'marginTables')) {
-    const [id, table] = arr(entry, 'marginTables[]');
-    const tiers = arr(obj(table, 'margin table').marginTiers, 'marginTiers').map((t) => {
-      const tier = obj(t, 'margin tier');
-      return { from: amt(tier.lowerBound, 'lowerBound'), maxLeverage: int(tier.maxLeverage, 'tier maxLeverage') };
-    });
-    tables.set(int(id, 'margin table id'), tiers);
-  }
-  return tables;
-}
-
 export function marginTiersOf(entry: { [key: string]: Json }, tables: MarginTables): readonly HlMarginTier[] | null {
-  if (typeof entry.marginTableId !== 'number') return null;
-  const id = int(entry.marginTableId, 'marginTableId');
-  const table = tables.get(id) ?? (id > 0 && id < FIRST_LISTED_TABLE ? [{ from: ZERO, maxLeverage: id }] : null);
-  if (!table || table.length === 0) return null;
+  const table = leverageTiersOf(entry, tables);
+  if (table === null) return null;
   let rate = ZERO;
   let deduction = ZERO;
   return table.map(({ from, maxLeverage }): HlMarginTier => {

@@ -59,18 +59,18 @@ async function show(): Promise<HTMLElement> {
 describe('the pay-in block on Home (issue 14802)', () => {
   it('names the network and the token by name, beside the token’s contract', async () => {
     const block = await show();
-    expect(block.querySelector('[data-pay-in="network"]')?.textContent).toBe('Base Sepolia test network');
+    expect(block.querySelector('[data-pay-in="network"]')?.textContent).toBe('Base Sepolia');
     const token = block.querySelector('[data-pay-in="token"]')!;
-    expect(token.textContent).toContain('USDC on Base Sepolia test network');
+    expect(token.textContent).toContain('USDC on Base Sepolia');
     expect(token.textContent).toContain(TOKEN);
   });
 
   it('states the minimum, the time to credit and what a wrong chain does', async () => {
     const block = await show();
     expect(block.querySelector('[data-pay-in="minimum"]')?.textContent).toBe('0.000001 USDC');
-    expect(block.querySelector('[data-pay-in="time"]')?.textContent).toContain('12 blocks on Base Sepolia test network');
+    expect(block.querySelector('[data-pay-in="time"]')?.textContent).toContain('12 blocks on Base Sepolia');
     const warning = block.querySelector('[data-pay-in="wrong-chain"]')?.textContent ?? '';
-    expect(warning).toContain('Send only USDC on Base Sepolia test network');
+    expect(warning).toContain('Send only USDC on Base Sepolia');
     expect(warning).toContain('is not credited');
   });
 

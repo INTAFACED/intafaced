@@ -42,8 +42,8 @@
  *     `auth.register` door (REFUSED_CALLS), so every sign-up takes the mailed code.
  * Only the public name and this front's own loopback names are served (DNS rebinding stays closed).
  *
- * While the beta updates (beta-host.mjs writes `updating` to its status file from before the checkout moves until the new
- * stack is readied) or is down, a page load gets a short "updating" page instead of the app, and an open app tab, which
+ * While the beta switches to a new version (beta-host.mjs writes `updating` to its status file once that version is built,
+ * until its stack is readied) or is down, a page load gets a short "updating" page instead of the app, and an open app tab, which
  * reads /__beta/state every 15 s through a script this front adds to the app's page, reloads onto it (#10299). The same
  * read names when the viewer's account was last approved or funded (`changed`), and the tab reloads once when that
  * moves and edited fields have left the page, so a tester sees their new level and TEST funds with no sign-out (#11217).
@@ -55,7 +55,7 @@
  * address in them blanked) and the room it happened in. beta-testers.mjs reads that file and beta-reports.mjs files
  * what a builder must fix. A touch of the page (tap, key, wheel) goes along with the tab's next look and marks the viewer
  * seen in seen.json, which the round counts. The look alone does not: it runs every 15 s in a tab nobody is using too, and a
- * forgotten tab would keep every fix waiting for the daily slot.
+ * forgotten tab would hold every fix back for an hour.
  *
  * The tour (#14350): a viewer who only wants to click through the beta turns it on for their own browser with
  * TOUR_ON_PATH (a first-party cookie, TOUR_COOKIE) and off with TOUR_OFF_PATH. With it on, the app's page also gets
@@ -78,7 +78,7 @@ const MAIL_PUBLIC_HOST = 'beta-mail.intafaced.com';
 export const MAILBOX_URL = `https://${MAIL_PUBLIC_HOST}/`;
 const APP = { listen: 6211, upstream: 6210, upstreamHost: 'localhost:6210', upstreamOrigin: 'http://localhost:6210' };
 const MAIL = { listen: 6291, upstream: 6290, upstreamHost: 'localhost:6290' };
-export const SITE_ORIGIN = 'https://intafaced.com';
+const SITE_ORIGIN = 'https://intafaced.com';
 const LOOPBACK_ORIGINS = ['http://localhost:6210', 'http://127.0.0.1:6210'];
 export const JOIN_PUBLIC_ORIGIN = 'https://join.intafaced.com';
 const JOIN = { listen: 6221, upstream: 6220, upstreamHost: 'localhost:6220', upstreamOrigin: 'http://localhost:6220' };
@@ -275,7 +275,7 @@ export function appRequestHeaders(headers, { upgrade = false, peer = null, site 
   return out;
 }
 
-export function publicLocation(location, loopbacks = LOOPBACK_ORIGINS, publicOrigin = PUBLIC_ORIGIN) {
+function publicLocation(location, loopbacks = LOOPBACK_ORIGINS, publicOrigin = PUBLIC_ORIGIN) {
   for (const o of loopbacks) {
     if (location === o || location.startsWith(`${o}/`)) return publicOrigin + location.slice(o.length);
   }
@@ -321,12 +321,12 @@ const STATE_PATH = '/__beta/state';
 export const OWN_CODE_PATH = '/__beta/code';
 const WATCH_PATH = '/__beta/watch.js';
 export const BEACON_PATH = '/__beta/error';
-export const ANSWER_PATH = '/__beta/answer';
+const ANSWER_PATH = '/__beta/answer';
 const ANSWERS_FILE = path.join(LIVE_DIR, 'answers.json');
 export const MOVE_ANSWERS = Object.freeze(['yes', 'not-yet', 'no']);
 const WHY_MAX = 1000;
 export const FRONT_EVENT = Object.freeze({ identity: 'front.identity_failure', client: 'front.client_error' });
-const SEEN_EVERY_MS = 10 * 60_000;
+const SEEN_EVERY_MS = 60_000;
 const EVENTS_MAX_BYTES = 5 * 1024 * 1024;
 const BEACON_MAX_BYTES = 4 * 1024;
 const BEACONS_PER_MINUTE = 20;
@@ -523,7 +523,7 @@ h1{margin:0;font-size:24px;line-height:30px;font-weight:400;max-inline-size:22ch
 @media (min-width:1024px){.brand{padding-block-end:32px}main{padding-block-end:64px}.card{padding:48px 32px 32px}}
 @media (prefers-reduced-motion:reduce){.track .now::before{animation:none;background-position:32% 0}.live i{animation:none}}`;
 
-export function holdPage(kind, status = null) {
+function holdPage(kind, status = null) {
   const copy = HOLD_COPY[kind] ?? HOLD_COPY.closed;
   const updating = kind === 'updating';
   const since = instant(updating ? status?.since : holdOf(status) === 'closed' ? status?.at : null);
@@ -572,7 +572,7 @@ function withWatch(html, tour = false) {
   return at < 0 ? null : `${html.slice(0, at)}<script src="${WATCH_PATH}" defer></script>${tourTag}${html.slice(at)}`;
 }
 
-export const TOUR_COOKIE = 'intafaced_tour';
+const TOUR_COOKIE = 'intafaced_tour';
 const TOUR_ON_PATH = '/__tour/on';
 const TOUR_OFF_PATH = '/__tour/off';
 const TOUR_SCRIPT_PATH = '/__tour/tour.js';

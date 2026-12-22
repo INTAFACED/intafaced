@@ -16,8 +16,6 @@ on:
         type: string
   push:
     branches: [main]
-  schedule:
-    - cron: '17 * * * *'
 
 permissions: {}
 
@@ -67,87 +65,3 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FACTORY_APP_KEY: ${{ secrets.INTAFACED_APP_KEY }}
         run: node tooling/ci/stale-refresh.mjs
-
-  words:
-    name: The journey list follows the words
-    if: github.event_name == 'schedule'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10 # healthy run: under a minute
-    environment: ci-review
-    env:
-      APP_KEY_SET: ${{ secrets.INTAFACED_APP_KEY != '' }} # true or false only; the key itself is read by one step
-      TITLE: 'journey list: behind the journey words'
-    permissions:
-      contents: read
-      issues: write # the one drift issue: opened, or closed once the list follows
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-
-      - name: Mint a project-state read token
-        id: ps-token
-        if: env.APP_KEY_SET == 'true'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: Iv23lihKJK3UhiuiTgLa
-          private-key: ${{ secrets.INTAFACED_APP_KEY }}
-          owner: INTAFACED
-          repositories: project-state
-          permission-contents: read
-
-      - name: Read the words
-        env:
-          PS_TOKEN: ${{ steps.ps-token.outputs.token || secrets.PROJECT_STATE_READ_TOKEN }}
-        run: |
-          set -euo pipefail
-          [ -n "$PS_TOKEN" ] || { echo "::error::no project-state read token"; exit 1; }
-          basic="$(printf 'x-access-token:%s' "$PS_TOKEN" | base64 -w0)"
-          echo "::add-mask::$basic"
-          dir="$RUNNER_TEMP/project-state"
-          git -c http.extraheader="AUTHORIZATION: basic $basic" clone -q --depth 1 --filter=blob:none --sparse \
-            https://github.com/INTAFACED/project-state.git "$dir"
-          git -C "$dir" -c http.extraheader="AUTHORIZATION: basic $basic" sparse-checkout set operation-zero
-          [ -d "$dir/operation-zero/modules" ] || { echo "::error::the words were not read (no operation-zero/modules)"; exit 1; }
-
-      - name: Check the list
-        id: check
-        run: |
-          set -uo pipefail
-          code=0
-          node tooling/scripts/roadmap.mjs --check "$RUNNER_TEMP/project-state/operation-zero" > "$RUNNER_TEMP/check.txt" 2>&1 || code=$?
-          cat "$RUNNER_TEMP/check.txt"
-          case "$code" in
-            0) echo "behind=false" >> "$GITHUB_OUTPUT" ;;
-            1) grep -q '^roadmap: the journey list is behind the words' "$RUNNER_TEMP/check.txt" \
-                 || { echo "::error::roadmap.mjs --check failed for another reason"; exit 1; }
-               echo "behind=true" >> "$GITHUB_OUTPUT" ;;
-            *) echo "::error::roadmap.mjs --check exited $code"; exit 1 ;;
-          esac
-          cat "$RUNNER_TEMP/check.txt" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Keep the drift issue
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BEHIND: ${{ steps.check.outputs.behind }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          open="$(gh issue list -R "$GITHUB_REPOSITORY" --state open --label bug --search "in:title \"$TITLE\"" \
-            --json number,title --jq "[.[] | select(.title == env.TITLE) | .number] | first // empty")"
-          if [ "$BEHIND" = "true" ]; then
-            if [ -n "$open" ]; then echo "still behind; #$open already says so"; exit 0; fi
-            {
-              echo "$(cat "$RUNNER_TEMP/check.txt")"
-              echo
-              echo "Found by $RUN_URL against the journey words on the project repository's main."
-              echo
-              echo "**Fix:** with the project repository checked out, run \`node tooling/scripts/roadmap.mjs --index <its operation-zero folder>\` on a branch of current main, then open a \`gate:\` pull request with only \`docs/roadmap/\`. A journey or step that leaves the list needs the \`Journey-retired:\` line the journey-list guard asks for. This issue closes itself on the first run after the list follows the words (.github/workflows/main-trust.yml)."
-            } > "$RUNNER_TEMP/body.md"
-            gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --label bug --body-file "$RUNNER_TEMP/body.md"
-          elif [ -n "$open" ]; then
-            gh issue close "$open" -R "$GITHUB_REPOSITORY" --comment "The list follows the journey words again: $RUN_URL"
-          fi

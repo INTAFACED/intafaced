@@ -10,7 +10,7 @@ import { watchlistsPreferenceSchema, savedScreensPreferenceSchema } from './watc
 import { tokenWatchlistPreferenceSchema, addressWatchesPreferenceSchema } from './protocol-watch-preferences.js';
 import { deskLayoutsPreferenceSchema } from './desk-layouts-preferences.js';
 import { chartTemplatesPreferenceSchema } from './chart-templates-preferences.js';
-import { deskSettingsPreferenceSchema } from './desk-settings-preferences.js';
+import { deskSettingsPreferenceSchema, ticketDefaultsPreferenceSchema } from './desk-settings-preferences.js';
 import { favoritesPreferenceSchema } from './favorites-preferences.js';
 import { socialSettingsPreferenceSchema } from './social-settings-preferences.js';
 
@@ -19,6 +19,8 @@ export const sessionOutput = z.object({
   refreshToken: z.string().optional(),
   expiresAt: z.string(),
   userId: z.string().guid(),
+  /** This account is on the server's list for the new front. Absent for everybody else. */
+  front: z.literal('next').optional(),
   deviceKey: z.string().optional(),
   recoveryCodesLeft: z.number().int().min(0).optional(),
 });
@@ -412,6 +414,7 @@ export const preference = z.union([
   deskSettingsPreferenceSchema,
   favoritesPreferenceSchema,
   socialSettingsPreferenceSchema,
+  ticketDefaultsPreferenceSchema,
 ]);
 
 export const stored = z.literal('stored');
@@ -431,4 +434,5 @@ export const storedPreference = z.union([
   deskSettingsPreferenceSchema.extend({ outcome: stored }).strict(),
   favoritesPreferenceSchema.extend({ outcome: stored }).strict(),
   socialSettingsPreferenceSchema.extend({ outcome: stored }).strict(),
+  ticketDefaultsPreferenceSchema.extend({ outcome: stored }).strict(),
 ]);

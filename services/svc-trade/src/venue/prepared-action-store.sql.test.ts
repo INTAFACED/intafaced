@@ -96,7 +96,8 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     const store = new SqlPreparedActionStore(db!.sql);
     const key = `order:${USER}:sql:fee-bases`;
     const bases = { [`order:${USER}:sql:1`]: parseAmount('0.5') };
-    const stored = await store.insertOnce(USER, key, prepared('250', '61500'), new Date('2026-06-01T00:00:00.000Z'), bases);
+    const at = new Date('2026-06-01T00:00:00.000Z');
+    const stored = await store.insertOnce(USER, key, prepared('250', '61500'), at, { builderFeeBases: bases });
     expect(stored.builderFeeBases).toEqual(bases);
     expect((await store.find(USER, key))?.builderFeeBases).toEqual(bases);
     await expect(
@@ -172,11 +173,11 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     const key = `order:${USER}:sql:claim`;
     await store.insertOnce(USER, key, prepared('300', '62000'), new Date('2026-11-10T00:00:00.000Z'));
     const t0 = new Date('2026-11-10T00:00:01.000Z');
-    expect(await store.claimSend(USER, key, t0, new Date(t0.getTime() + 30_000))).toBe(true);
-    expect(await store.claimSend(USER, key, new Date(t0.getTime() + 1_000), new Date(t0.getTime() + 31_000))).toBe(false);
-    expect(await store.claimSend(USER, key, new Date(t0.getTime() + 30_000), new Date(t0.getTime() + 60_000))).toBe(true);
+    expect(await store.claimSend(USER, key, { at: t0, until: new Date(t0.getTime() + 30_000) })).toBe(true);
+    expect(await store.claimSend(USER, key, { at: new Date(t0.getTime() + 1_000), until: new Date(t0.getTime() + 31_000) })).toBe(false);
+    expect(await store.claimSend(USER, key, { at: new Date(t0.getTime() + 30_000), until: new Date(t0.getTime() + 60_000) })).toBe(true);
     await store.releaseSend(USER, key);
-    expect(await store.claimSend(USER, key, new Date(t0.getTime() + 30_001), new Date(t0.getTime() + 60_001))).toBe(true);
+    expect(await store.claimSend(USER, key, { at: new Date(t0.getTime() + 30_001), until: new Date(t0.getTime() + 60_001) })).toBe(true);
 
     const pageUser = '11111111-1111-4111-8111-1111111111c5';
     const keys: string[] = [];

@@ -63,15 +63,18 @@ function blank(key: string, asset: string, vault: string | null): DeskHolding {
   };
 }
 
-/** `homeChain`: the venue's network. The records page reads only that one, so a coin held on another gets no link to it. */
+/**
+ * `homeChain`: the venue's network. The records page reads only that one, so a coin held on another gets no link to it.
+ * `whole`: the total every share is part of; null when some of it went unread.
+ */
 export function deskHoldings(
   standing: Standing,
   venueRows: readonly VenueRow[] | null,
   valuation: MoneyView | null,
   homeChain?: number,
+  whole: string | null = wholeTotal(standing),
 ): DeskHoldings {
   const byKey = new Map<string, DeskHolding>();
-  const whole = wholeTotal(standing);
   const total = whole === null ? null : parseAmount(whole);
   const venueByAsset = new Map((venueRows ?? []).map((row) => [row.asset, row]));
   const withdrawableUsd: DeskHoldings['withdrawableUsd'] = {};

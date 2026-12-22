@@ -1,9 +1,21 @@
 use k256::ecdsa::{RecoveryId, Signature, VerifyingKey};
 use sha3::{Digest, Keccak256};
 
-pub fn own_move_message(move_id: &str, wallet: &str, asset_id: &str, amount: &str) -> String {
+use super::Direction;
+
+pub fn own_move_message(
+    direction: Direction,
+    move_id: &str,
+    wallet: &str,
+    asset_id: &str,
+    amount: &str,
+) -> String {
+    let title = match direction {
+        Direction::In => "INTAFACED move to your trading account",
+        Direction::Out => "INTAFACED withdrawal to your wallet",
+    };
     [
-        "INTAFACED move to your trading account".to_owned(),
+        title.to_owned(),
         format!("Move: {}", move_id.to_lowercase()),
         format!("Wallet: {}", wallet.to_lowercase()),
         format!("Amount: {amount} {asset_id}"),
@@ -89,6 +101,7 @@ mod tests {
     #[test]
     fn the_well_known_key_signs_for_its_own_address_with_v_27_28_or_0_1() {
         let m = own_move_message(
+            Direction::In,
             "AAAAAAAA-0000-4000-8000-000000000000",
             WALLET,
             "USDC",
