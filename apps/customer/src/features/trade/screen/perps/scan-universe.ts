@@ -29,6 +29,7 @@ const listed = (m: VenueMarket): ListedMarket => ({
   orderable: true,
   tickSize: m.tickSize,
   lotSize: m.lotSize,
+  priceSignificantFigures: m.priceSignificantFigures ?? null,
   minAmount: null,
   listedAt: null,
 });

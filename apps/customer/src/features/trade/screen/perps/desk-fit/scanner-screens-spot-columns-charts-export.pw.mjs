@@ -43,6 +43,7 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
     const headers = () => table.locator('thead th').allInnerTexts();
     await expect.poll(headers).toEqual(['Market', 'Last', 'Change 1h', 'High 24h']);
+    if (width >= 1024) expect(await table.innerText(), 'prices at the step the venue takes').not.toMatch(/\d\.\d{7,}/);
     await expect(rows.first().locator('td[data-column="change"]')).toHaveAttribute('data-state', /^(value|no-history|not-served)$/);
 
     const panel = (await scanner.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };

@@ -127,19 +127,28 @@ async function lastTradeAt(s, price) {
 
 // ── the desk's conditional orders ──
 
+// A stop, an OCO or a bracket is an order type of the one ticket: picked from its list of more types, it turns the ticket
+// into that order's form. What waits is listed with the person's other open orders.
 const panel = (page) => page.getByRole('region', { name: 'Conditional orders', exact: true });
-const pending = (page) => panel(page).getByTestId('spot-conditional-pending');
+const ticket = (page) => page.getByTestId('dk-order');
+const kindList = (page) => ticket(page).getByRole('combobox', { name: 'Kind of conditional order', exact: true });
+async function pickKind(page, kind) {
+  await kindList(page).click();
+  await ticket(page).getByRole('option', { name: kind, exact: true }).click();
+  await expect(panel(page)).toBeVisible();
+}
+const pending = (page) => page.getByTestId('venue-bottom').getByTestId('spot-conditional-pending');
 const row = (page, clientId) => pending(page).locator(`tr[data-client-order-id="${clientId}"]`);
 const cell = (page, clientId, name) => row(page, clientId).locator(`td[data-cell="${name}"]`);
 const leg = (page, clientId, role) => row(page, clientId).locator(`li[data-leg="${role}"]`);
 const refusal = (page) => panel(page).getByTestId('spot-conditional-refusal');
 const signatures = (wallet) => wallet.requests.filter((r) => r.method === 'eth_signTypedData_v4').length;
 
-/** The panel's form filled for `kind` on `side`, each field by its label. Returns the client id the form will send. */
+/** The ticket's form filled for `kind` on `side`, each field by its label. Returns the client id the form will send. */
 async function fill(page, s, kind, side, fields) {
   const p = panel(page);
-  await p.getByRole('group', { name: 'Kind of conditional order', exact: true }).getByRole('button', { name: kind, exact: true }).click();
-  await p.getByRole('group', { name: 'Side', exact: true }).getByRole('button', { name: side, exact: true }).click();
+  await pickKind(page, kind);
+  await p.getByRole('group', { name: 'Buy or sell', exact: true }).getByRole('button', { name: side, exact: true }).click();
   for (const [label, value] of Object.entries(fields)) {
     if (label === 'Entry time in force') {
       await p.getByRole('group', { name: label, exact: true }).getByRole('button', { name: value, exact: true }).click();
@@ -189,10 +198,11 @@ async function placeOnEngine(page, words = 'Placed. Run by INTAFACED on our engi
   return body.conditional;
 }
 
-/** The desk, signed in with the TEST wallet connected, the conditional orders panel on screen. */
+/** The desk, signed in with the TEST wallet connected, a conditional order's form on screen. */
 async function openDesk(page, s) {
   const wallet = await openVenueDesk(page, s.account, desk(s), s.walletKey);
-  await expect(panel(page)).toBeVisible({ timeout: 30_000 });
+  await expect(kindList(page)).toBeVisible({ timeout: 30_000 });
+  await pickKind(page, 'Stop limit');
   await expect(panel(page).getByTestId('spot-conditional-where')).toHaveText(ENGINE);
   return wallet;
 }
@@ -294,9 +304,9 @@ test(`${J} #1 places a stop-limit with a trigger and a limit: the trigger is sto
   await lastTradeAt(s, '100');
   const wallet = await openDesk(page, s);
   const p = panel(page);
-  await expect(
-    p.getByRole('group', { name: 'Kind of conditional order', exact: true }).getByRole('button', { name: 'Stop limit', exact: true }),
-  ).toBeEnabled();
+  await kindList(page).click();
+  await expect(ticket(page).getByRole('option', { name: 'Stop limit', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
 
   // The agent permission, signed once in the person's wallet: the venue lists the key our engine signs with.
   const permission = p.getByRole('region', { name: 'Agent permission', exact: true });
@@ -361,6 +371,7 @@ test(`${J} #1 places a stop-limit with a trigger and a limit: the trigger is sto
     await lastTradeAt(s, '100');
     await expect(async () => {
       await page.reload();
+      await pickKind(page, 'Stop limit');
       await expect(panel(page).getByTestId('spot-conditional-where')).toHaveAttribute('data-where', 'venue', { timeout: 5_000 });
     }).toPass({ timeout: 60_000, intervals: [2_000] });
     await expect(panel(page).getByTestId('spot-conditional-where')).toHaveText('Rests on the venue as its trigger order');

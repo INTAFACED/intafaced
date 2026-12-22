@@ -363,10 +363,24 @@
   grid-area: 1 / 2;
 }
 
+/* The door to an order drawn on the chart is one quiet word at the chart's start, not a bar across every chart. */
+.summit-room .pd-panel[data-type='chart'] [data-testid='chart-trading'] > button {
+  align-self: flex-start;
+  inline-size: auto;
+  min-block-size: 1.5rem;
+  margin-inline-start: 0.625rem;
+  padding-inline: 0.25rem;
+  border-color: transparent;
+  background: none;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  font-weight: 450;
+}
+
 /* Spot's ticket is the perpetual one's parts (perps/ticket.css), flat in its panel as that one is; only what it alone
    draws is here. What the wallet holds stands where the perpetual ticket keeps its leverage. */
 .pd .spot-ticket :is(form, section) {
-  border-color: transparent;
+  border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
@@ -416,9 +430,17 @@
   border-radius: var(--pdt-radius);
 }
 .pd .spot-ticket .lt-select-button > svg {
-  inline-size: 0.75rem;
-  block-size: 0.75rem;
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
   color: var(--lit-text-2);
+  stroke-width: 1.5;
+}
+/* The venue's rule for a person's own orders is longer than a control: its words, its list and its note stack. */
+.pd .spot-ticket .spot-more [data-testid='venue-self-trade'] {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
 }
 .pd .spot-ticket .lt-field > .lt-select > .lt-select-list {
   inset-block: auto calc(100% + 0.21875rem);
@@ -483,13 +505,19 @@
   white-space: nowrap;
 }
 /* A fold names what it holds, so the part's own heading under it stays for screen readers. */
-.pd .spot-account details [data-testid='venue-fee-currency'] > h2 {
+.pd .spot-account details > [data-testid] > h2:first-child {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+.pd .spot-account details > [data-testid] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 .pd .spot-account .xd-flatten,
 .pd .spot-account .xd-flatten > button {
