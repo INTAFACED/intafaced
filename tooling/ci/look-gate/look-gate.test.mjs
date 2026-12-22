@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEMO_ROOMS, connectDemoWallet } from '../../../apps/customer/tests/demo-world/page.mjs';
+import { DEMO_ROOMS, connectDemoWallet, prepareDemoPage } from '../../../apps/customer/tests/demo-world/page.mjs';
 import { decodePng, encodePng } from './png.mjs';
 import {
   CLIPPED_COPY,
@@ -314,6 +314,44 @@ describe('the look gate on planted pages', { concurrency: true }, () => {
     assert.deepEqual({ late, gone }, { late: 'yes', gone: 'no' });
   });
 
+  // Catches: a check that waits for a silent network on the trading desk, which asks for prices as long as it is open (it
+  // ran main's browser checks out of their time on 23 December), or that judges a room before its code has arrived.
+  test('the demo wallet: a room is loaded once its code is here, however often it asks for prices', { skip }, async () => {
+    const opens = async (html, beforeItsCode) => {
+      const context = await browser.newContext();
+      try {
+        const page = await context.newPage();
+        await prepareDemoPage(page, { signedIn: true, refusal: { code: 'look_gate.no_answer', message: 'No answer.' } });
+        await page.route('http://room.test/', (route) => route.fulfill({ contentType: 'text/html', body: `<!doctype html>${html}` }));
+        await page.route('http://room.test/room.js', async (route) => {
+          await beforeItsCode();
+          await route.fulfill({
+            contentType: 'text/javascript',
+            body: `document.body.innerHTML = '<button>Connect Demo Wallet</button>';
+              document.querySelector('button').onclick = () => (document.body.dataset.connected = 'yes');`,
+          });
+        });
+        const began = Date.now();
+        await page.goto('http://room.test/', { waitUntil: 'commit' });
+        await connectDemoWallet(page, { signedIn: true });
+        return { seconds: (Date.now() - began) / 1000, connected: await page.evaluate(() => document.body.dataset.connected ?? 'no') };
+      } finally {
+        await context.close();
+      }
+    };
+    // The room asks for its code, then a desk without the key is opened and let go, which takes the five seconds of rest,
+    // and only then does the room's code arrive.
+    let desk;
+    const room = await opens('<main>The room</main><script type="module" src="/room.js"></script>', async () => {
+      desk = await opens(`<main>The desk</main><script>
+        const ask = () => fetch('/api/v1/venue/best-prices').catch(() => {}).then(() => setTimeout(ask, 100));
+        ask();
+      </script>`);
+    });
+    assert.equal(room.connected, 'yes', 'a key whose code arrives late is pressed');
+    assert.ok(desk.seconds < 15, `a desk without the key is let go once its code is here, not after ${desk.seconds} s`);
+  });
+
   test('contrast: text the browser never draws is not judged (#9596)', { skip }, async () => {
     for (const [html, where] of [
       [`<details><summary style="color:#000">Rail connection details</summary>${GREY}</details>`, 'a closed <details>'],
@@ -456,7 +494,7 @@ describe('the look gate on planted pages', { concurrency: true }, () => {
     const { roomLoaded } = await import('./look-gate.mjs');
     assert.equal(typeof roomLoaded, 'function', 'the gate has a room-loaded check');
     const panel = '<div class="lt-room room-loading" role="status"><span class="room-loading__words">Opening room…</span></div>';
-    const run = async (html, arrives) => {
+    const run = async (html, arrives, roomWait = 1_000) => {
       const { page, close } = await pageOf(html);
       try {
         if (arrives !== undefined)
@@ -472,7 +510,7 @@ describe('the look gate on planted pages', { concurrency: true }, () => {
             arrives,
           );
         const row = { findings: {}, notes: [] };
-        return { loaded: await roomLoaded(page, row, 1_000), row };
+        return { loaded: await roomLoaded(page, row, 1_000, roomWait), row };
       } finally {
         await close();
       }
@@ -490,7 +528,16 @@ describe('the look gate on planted pages', { concurrency: true }, () => {
       [true, {}, []],
       'a lazy room that arrives in time is shot as the room',
     );
-    const busy = await run('<main><h1>Orders</h1><section aria-busy="true"></section></main>');
+    const late = await run(panel, 1_500, 20_000);
+    assert.deepEqual(
+      [late.loaded, late.row.findings, late.row.notes],
+      [true, {}, []],
+      'a room that opens after the first wait and before the last is shot as the room',
+    );
+    const stuck = await run(panel, undefined, 2_000);
+    assert.equal(stuck.loaded, false, 'a planted room that never opens still fails, at the last wait');
+    assert.match(stuck.row.findings.settled[0], /still drawn after 2 s/);
+    const busy = await run('<main><h1>Orders</h1><section aria-busy="true"></section></main>', undefined, 20_000);
     assert.deepEqual([busy.loaded, busy.row.findings, busy.row.notes], [true, {}, ['still loading after 1 s']]);
   });
 });

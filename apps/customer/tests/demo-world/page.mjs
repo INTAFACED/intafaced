@@ -57,6 +57,7 @@ export function startDemoNode() {
 }
 
 export async function prepareDemoPage(page, { signedIn, node, refusal, onUnanswered = () => {} }) {
+  codeOnItsWay(page);
   await page.clock.setFixedTime(new Date(DEMO_NOW));
   const preferences = demoPreferences();
   await page.route('**/api/**', (route) => {
@@ -122,49 +123,37 @@ async function connectWallet(page) {
   if (!pressed && (await firstDrawn(page, connect))) await connectShown(page, connect);
 }
 
+const CODE = new Set(['document', 'script', 'stylesheet']);
+const watched = new WeakMap();
+
+// The files of code this page has asked for and not received yet. Its data doesn't count: a trading desk asks for prices as
+// long as it is open, so its network never falls silent.
+function codeOnItsWay(page) {
+  if (watched.has(page)) return watched.get(page);
+  const files = new Set();
+  page.on('request', (r) => {
+    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) files.clear();
+    if (CODE.has(r.resourceType())) files.add(r);
+  });
+  for (const end of ['requestfinished', 'requestfailed']) page.on(end, (r) => files.delete(r));
+  watched.set(page, files);
+  return files;
+}
+
 // The first of these the room draws, or null once it has been at rest without them for five seconds. On a busy runner a
-// room can take longer than that to load, so the five seconds count only while nothing loads any more.
+// room can take longer than that to load, so the five seconds count only once its code is here and nothing shows as loading.
 async function firstDrawn(page, ...wanted) {
-  const t0 = Date.now();
-  let said = t0;
-  const calls = [];
-  const note = (r) => calls.push([Date.now(), r.resourceType(), new URL(r.url()).pathname.slice(-60)]);
-  page.on('request', note);
-  let loaded = false;
-  let how = '';
-  page.waitForLoadState('networkidle', { timeout: 30_000 }).then(
-    () => ((loaded = true), (how = `idle after ${Date.now() - t0} ms`)),
-    () => ((loaded = true), (how = `never idle in ${Date.now() - t0} ms`)),
-  );
+  const code = codeOnItsWay(page);
   const any = wanted.reduce((all, one) => all.or(one)).first();
   const until = Date.now() + 45_000;
-  let turns = 0;
-  const tell = async (word) => {
-    const busy = await page
-      .locator(LOADING)
-      .evaluateAll((els) => els.map((e) => `${e.tagName}.${String(e.className).slice(0, 50)}[${e.dataset.testid ?? ''}] seen=${e.checkVisibility()} "${(e.innerText ?? '').slice(0, 40)}"`))
-      .catch((e) => [String(e).slice(0, 80)]);
-    const lately = {};
-    for (const [at, type, url] of calls) if (Date.now() - at < 5000) lately[`${type} ${url}`] = (lately[`${type} ${url}`] ?? 0) + 1;
-    console.log(
-      `WALLET ${word} ${((Date.now() - t0) / 1000).toFixed(1)}s ${new URL(page.url()).pathname} turns=${turns} loaded=${loaded} (${how}) busy=${JSON.stringify(busy)} asked in 5 s=${JSON.stringify(lately)}`,
-    );
-  };
   for (let rest = 0; rest < 10 && Date.now() < until;) {
-    turns += 1;
     const drawn = await any.waitFor({ state: 'visible', timeout: 500 }).then(
       () => true,
       () => false,
     );
-    for (const one of wanted) if (drawn && (await one.isVisible())) return page.off('request', note), one;
-    rest = !drawn && loaded && !(await page.locator(LOADING).count()) ? rest + 1 : 0;
-    if (Date.now() - t0 > 9_000 && Date.now() - said > 5_000) {
-      said = Date.now();
-      await tell('waits');
-    }
+    for (const one of wanted) if (drawn && (await one.isVisible())) return one;
+    rest = !drawn && !code.size && !(await page.locator(LOADING).count()) ? rest + 1 : 0;
   }
-  page.off('request', note);
-  await tell('gives up');
   return null;
 }
 

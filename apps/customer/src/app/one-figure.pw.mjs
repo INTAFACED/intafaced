@@ -147,13 +147,10 @@ for (const figure of FIGURES) {
     await prepareDemoPage(page, { signedIn: true, node: node.url, refusal: REFUSAL });
     const read = {};
     for (const [path, how] of Object.entries(figure.rooms)) {
-      const t0 = Date.now();
       await page.goto(path);
-      const t1 = Date.now();
-      await page.waitForLoadState('networkidle').catch(() => {});
-      const t2 = Date.now();
+      // At most five seconds: the trading desk asks for prices as long as it is open, so its network never falls silent.
+      await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
       await connectDemoWallet(page, { signedIn: true });
-      console.log(`STEP ${path} goto=${t1 - t0} idle=${t2 - t1} wallet=${Date.now() - t2}`);
       const key = how.press && page.locator(how.press);
       if (key && !(await key.evaluate((node) => node.closest('details')?.open === true))) await key.click();
       let last = null;

@@ -31,3 +31,27 @@ jobs:
       - if: matrix.what == 'reset'
         run: |
           pnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --grep "1440x900. Reset settings|the ticket is dragged" --repeat-each 10
+  guard:
+    name: the new test, with the repaired helper and with the old one
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - timeout-minutes: 15
+        uses: ./.github/actions/browser
+      - run: |
+          node --test --test-name-pattern "demo wallet" tooling/ci/look-gate/look-gate.test.mjs
+      - run: |
+          git fetch --depth 1 origin b0a1233884c5d428d91a5ed924808089fc691a7a
+          git show FETCH_HEAD:apps/customer/tests/demo-world/page.mjs > apps/customer/tests/demo-world/page.mjs
+          if node --test --test-name-pattern "demo wallet" tooling/ci/look-gate/look-gate.test.mjs; then
+            echo "the old helper passes too, so the new test guards nothing"
+            exit 1
+          fi
+          echo "the old helper fails, as it should"
