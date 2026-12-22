@@ -10,6 +10,9 @@ test('ink buy sheet', async ({ page }) => {
   await expect(page.locator('.finder-buy').getByRole('dialog')).toBeVisible();
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${dir}/ink-1440-buy-sheet.png` });
+  await page.keyboard.type('25');
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${dir}/ink-1440-buy-typed.png` });
 });
 test('ink solid', async ({ page }) => {
   const cdp = await page.context().newCDPSession(page);
