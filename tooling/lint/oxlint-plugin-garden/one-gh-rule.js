@@ -1,5 +1,5 @@
 const CI_SCRIPT = /\/tooling\/ci\/[^/]+\.mjs$/u;
-const ASKS_ITSELF = /\/tooling\/ci\/(api-budget|github-fetch)\.mjs$/u;
+const ASKS_ITSELF = /\/tooling\/ci\/(api-budget|github-fetch|test-catches)\.mjs$/u;
 
 const noPlainGh = {
   meta: { type: 'problem', docs: { description: 'A CI script runs gh through runGh, which waits for the hourly budget.' } },

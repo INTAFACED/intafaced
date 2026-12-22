@@ -429,6 +429,8 @@ test('check 7: a spent API budget is waited for and then judged; still spent say
     git('init', '-q');
     writeFileSync(join(repo, 'services/svc-quant/src/edge-trust.ts'), 'export const a = 1;\n');
     writeFileSync(join(repo, 'services/svc-quant/src/edge-trust.test.ts'), 'expect(a).toBe(1);\n');
+    mkdirSync(join(repo, 'tooling/ci'), { recursive: true });
+    writeFileSync(join(repo, 'tooling/ci/test-catches.json'), JSON.stringify({ generatedAt: new Date().toISOString(), catches: {} }));
     git('add', '.');
     git('commit', '-qm', 'base');
     git('branch', 'base');
@@ -501,18 +503,21 @@ test('check 7: a spent API budget is waited for and then judged; still spent say
   }
 });
 
-// Catches: a test with no source file of its own name (a *.render.test.tsx named after a behaviour) deleted and passed as "clean" (#16316);
-// the unit cases above feed judge() a ready sourceExists, so they miss how the CLI decides it from the diff, renames included.
-test('every deleted test file is named unless the code it tests went with it, whatever its name (#16316)', () => {
+// Catches: a test with no source file of its own name (account-sheets.test.ts, a *.render.test.tsx named after a behaviour) deleted and
+// passed as "clean", because only a namesake source had a deletion named (#16316); the unit cases above feed judge() a ready sourceExists,
+// so they miss how the CLI decides it from the diff, renames included.
+test('every deleted test file is named, whatever its name, and only a Test-change line clears it (#16316)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'test-diff-guard-'));
   try {
     const repo = join(dir, 'repo');
     const src = 'apps/customer/src/features/account';
     mkdirSync(join(repo, src), { recursive: true });
+    mkdirSync(join(repo, 'tooling/ci'), { recursive: true });
     const git = (...args) =>
       execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: repo });
     const files = {
       'sheets.ts': 'export const a = 1;\n',
+      'account-sheets.test.ts': "it('opens the sheet', () => { expect(a).toBe(1); });\n",
       'quiet-sheet.render.test.tsx': "it('draws', () => { expect(a).toBe(1); });\n",
       'gone.ts': 'export const g = 1;\n',
       'gone.test.ts': "it('g', () => { expect(g).toBe(1); });\n",
@@ -520,16 +525,31 @@ test('every deleted test file is named unless the code it tests went with it, wh
       'moved.test.ts': "it('m', () => { expect(m).toBe(1); });\n",
     };
     for (const [f, text] of Object.entries(files)) writeFileSync(join(repo, src, f), text);
+    const now = '2026-12-20T12:00:00.000Z';
+    const day = '2026-12-10T12:00:00Z';
+    const clock = join(dir, 'clock.mjs');
+    writeFileSync(clock, `const t = Date.parse(${JSON.stringify(now)}); Date.now = () => t;\n`);
+    writeFileSync(
+      join(repo, 'tooling/ci/test-catches.json'),
+      JSON.stringify({
+        generatedAt: now,
+        catches: { [`${src}/account-sheets.test.ts`]: `${day} bug #16201`, [`${src}/gone.test.ts`]: `${day} bug #16202` },
+      }),
+    );
     git('init', '-q');
     git('add', '.');
     git('commit', '-qm', 'base');
     git('branch', 'base');
     const guard = (body = '') => {
-      const run = spawnSync(process.execPath, [fileURLToPath(new URL('./test-diff-guard.mjs', import.meta.url))], {
-        cwd: repo,
-        encoding: 'utf8',
-        env: { PATH: process.env.PATH, GUARD_BASE: 'base', PR_BODY: body },
-      });
+      const run = spawnSync(
+        process.execPath,
+        ['--import', pathToFileURL(clock).href, fileURLToPath(new URL('./test-diff-guard.mjs', import.meta.url))],
+        {
+          cwd: repo,
+          encoding: 'utf8',
+          env: { PATH: process.env.PATH, GUARD_BASE: 'base', PR_BODY: body },
+        },
+      );
       return { status: run.status, out: run.stdout + run.stderr };
     };
     const change = (fn) => {
@@ -539,12 +559,19 @@ test('every deleted test file is named unless the code it tests went with it, wh
     };
     const declared = 'Test-change: its checks moved into a lint with a planted fault shown';
 
+    change(() => git('rm', '-q', `${src}/account-sheets.test.ts`));
+    let r = guard(declared);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /account-sheets\.test\.ts\n\s+→ test file deleted while the code it tests may still exist/);
+    assert.doesNotMatch(r.out, /✓ test-diff-guard clean/);
+
     change(() => git('rm', '-q', `${src}/quiet-sheet.render.test.tsx`));
-    let r = guard();
+    r = guard();
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /quiet-sheet\.render\.test\.tsx\n\s+→ test file deleted while the code it tests may still exist/);
     r = guard(declared);
     assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /declared test change \(Test-change: line present\); reviewer must check it/);
 
     change(() => git('rm', '-q', `${src}/gone.test.ts`, `${src}/gone.ts`));
     r = guard();
@@ -571,4 +598,378 @@ test("the Test-diff guard's step allows the wait, and its job's time limit holds
   const wait = Number(/\n {10}API_BUDGET_WAIT_MIN: (\d+)/.exec(step)?.[1]);
   assert.ok(wait >= 60, 'a reset is up to an hour away');
   assert.ok(Number(/\n {4}timeout-minutes: (\d+)/.exec(job)?.[1]) >= wait + 10);
+});
+
+test('check 8: a cut test the list shows catching inside 90 days stays; one with no catch, or an aged one, may go', async () => {
+  const { stillCatching } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-08T00:00:00Z');
+  const list = JSON.stringify({
+    generatedAt: '2026-12-07T17:00:00Z',
+    catches: {
+      'a.test.ts': '2026-11-30T00:00:00Z caught #1 run 2',
+      'b.test.ts': '2026-08-01T00:00:00Z regression #3 bug #4',
+    },
+  });
+  const got = stillCatching(['a.test.ts', 'b.test.ts', 'c.test.ts'], list, list, now);
+  assert.deepEqual(
+    got.map((g) => g.path),
+    ['a.test.ts'],
+  );
+  assert.match(got[0].why, /caught a bug \(2026-11-30T00:00:00Z caught #1 run 2\), so it stays/);
+});
+
+test('check 8: no list, a stale list, or a list that drops a live entry main holds fails every cut test', async () => {
+  const { stillCatching } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-08T00:00:00Z');
+  const main = JSON.stringify({
+    generatedAt: '2026-12-07T17:00:00Z',
+    catches: { 'a.test.ts': '2026-11-30T00:00:00Z caught #1' },
+  });
+  assert.match(stillCatching(['c.test.ts'], null, main, now)[0].why, /no readable tooling\/ci\/test-catches\.json/);
+  const stale = JSON.stringify({ generatedAt: '2026-11-20T00:00:00Z', catches: {} });
+  assert.match(stillCatching(['c.test.ts'], stale, main, now)[0].why, /more than 7 days ago/);
+  const edited = JSON.stringify({ generatedAt: '2026-12-07T18:00:00Z', catches: {} });
+  const onMain = () => ({ head: null, base: 'test' });
+  assert.match(
+    stillCatching(['c.test.ts'], edited, main, now, [], onMain)[0].why,
+    /drops 1 entry main lists inside the 90 days \(a\.test\.ts\)/,
+  );
+  assert.deepEqual(
+    stillCatching(['c.test.ts'], edited, main, now),
+    [],
+    'main deleted a.test.ts, so a list regenerated since may leave it out',
+  );
+  assert.deepEqual(stillCatching([], null, null, now), []);
+});
+
+test('check 8: a catch follows its file through renames, and a regenerated list keeps it under its name now', async () => {
+  const { stillCatching } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-09T00:00:00Z');
+  const renames = [
+    ['a/screens/x.test.ts', 'a/features/x.test.ts'],
+    ['a/features/x.test.ts', 'a/features/z/x.test.ts'],
+  ];
+  const main = JSON.stringify({
+    generatedAt: '2026-12-07T17:00:00Z',
+    catches: { 'a/screens/x.test.ts': '2026-12-01T00:00:00Z caught #1 run 2' },
+  });
+  const got = stillCatching(['a/features/z/x.test.ts', 'a/other.test.ts'], main, main, now, renames);
+  assert.deepEqual(
+    got.map((g) => g.path),
+    ['a/features/z/x.test.ts'],
+  );
+  assert.deepEqual(stillCatching(['a/features/z/x.test.ts'], main, main, now), []);
+  const regenerated = JSON.stringify({
+    generatedAt: '2026-12-08T17:00:00Z',
+    catches: { 'a/features/z/x.test.ts': '2026-12-01T00:00:00Z caught #1 run 2' },
+  });
+  assert.deepEqual(stillCatching(['a/other.test.ts'], regenerated, main, now, renames), []);
+  assert.match(
+    stillCatching(['a/other.test.ts'], regenerated, main, now, [], () => ({ head: null, base: 'test' }))[0].why,
+    /drops 1 entry/,
+  );
+});
+
+// Catches: check 8 passing a cut that kept a catching case's title but emptied its assertions, moved it out of its describe, or forged the list's cases; the CI review of 1d61766 found the title-only version let that through
+test('check 8: a listed file cut down to the cases its catches name, each exactly as on main, may lose its others', async () => {
+  const { stillCatching, casesKept } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-08T00:00:00Z');
+  const list = JSON.stringify({
+    generatedAt: '2026-12-07T17:00:00Z',
+    catches: { 'a.test.ts': '2026-11-30T00:00:00Z caught #1 run 2', 'b.test.ts': '2026-11-30T00:00:00Z regression #3 bug #4' },
+    cases: { 'a.test.ts': ['pays > refuses a doubled post'], 'b.test.ts': ['keeps the first'] },
+  });
+  const base = {
+    'a.test.ts': "describe('pays', () => {\n  it('refuses a doubled post', () => { expect(x).toBe(1); });\n  it('other', () => {});\n});\n",
+    'b.test.ts': "it('keeps the first', () => { expect(y).toBe(2); });\nit('keeps the second', () => {});\n",
+  };
+  const head = {
+    'a.test.ts': "describe('pays', () => {\n  it('refuses a doubled post', () => { expect(x).toBe(1); });\n});\n",
+    'b.test.ts': "it('keeps the first', () => {});\n",
+  };
+  const texts = (p) => ({ head: head[p] ?? null, base: base[p] ?? null });
+  const got = stillCatching(['a.test.ts', 'b.test.ts', 'c.test.ts'], list, list, now, [], texts);
+  assert.deepEqual(
+    got.map((g) => g.path),
+    ['b.test.ts'],
+    'b kept its title but lost its assertion',
+  );
+  assert.match(got[0].why, /in cases "keeps the first", and not all of them are still there exactly as on main/);
+  assert.deepEqual(
+    stillCatching(['a.test.ts'], list, list, now, [], () => ({ head: null, base: base['a.test.ts'] })).map((g) => g.path),
+    ['a.test.ts'],
+    'deleted whole: it stays',
+  );
+  const forged = JSON.stringify({ ...JSON.parse(list), cases: { 'a.test.ts': ['pays > refuses a doubled post'] } });
+  assert.match(stillCatching(['a.test.ts'], forged, list, now, [], texts)[0].why, /names other cases than main's list/);
+  assert.equal(
+    casesKept(['pays > refuses a doubled post'], "const s = 'refuses a doubled post';\ndescribe('pays', () => {});\n", base['a.test.ts']),
+    false,
+  );
+  assert.equal(
+    casesKept(['pays > refuses a doubled post'], "it('refuses a doubled post', () => { expect(x).toBe(1); });\n", base['a.test.ts']),
+    false,
+  );
+  assert.equal(casesKept(['nowhere'], head['a.test.ts'], base['a.test.ts']), false, 'a name main does not hold keeps the file whole');
+  assert.equal(casesKept([], 'x', 'x'), false);
+});
+
+// Catches: an .each catching case, which vitest names by its row, read as missing, so every such file is wrongly held whole, or a row title matched too loosely so a different case passes for it
+test('check 8: an .each case vitest names by its row is found by its source title', async () => {
+  const { casesKept, titleMatches } = await import('./test-diff-guard.mjs');
+  assert.equal(titleMatches('%s for a signed-in user redirects', '/merchants for a signed-in user redirects'), true);
+  assert.equal(titleMatches('pays $amount', 'pays 5'), true);
+  assert.equal(titleMatches('a.b %s', 'axb 1'), false, 'the rest of the title is literal');
+  assert.equal(titleMatches('plain', 'plain 2'), false);
+  const base = "describe('G6', () => {\n  it.each(PAGES)('%s redirects to /login', f);\n  it('other', g);\n});\n";
+  const head = "describe('G6', () => {\n  it.each(PAGES)('%s redirects to /login', f);\n});\n";
+  assert.equal(casesKept(['G6 > /merchants redirects to /login'], head, base), true);
+  assert.equal(casesKept(['G6 > /merchants reads data'], head, base), false);
+});
+
+// A caught file renamed since its catch keeps its cases under its name now: cut down to them it passes, and losing
+// one of them it fails, as under its former name (project-state#4594).
+// Catches: a caught file renamed since its catch cut down with no check of its listed cases, because the cases are listed under the former name (customer's screens/ to features/ move, 9 Dec)
+test('check 8: a renamed listed file is judged by the cases its former name holds', async () => {
+  const { stillCatching } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-09T00:00:00Z');
+  const renames = [['a/screens/x.test.ts', 'a/features/x.test.ts']];
+  const list = JSON.stringify({
+    generatedAt: '2026-12-08T17:00:00Z',
+    catches: { 'a/screens/x.test.ts': '2026-12-01T00:00:00Z caught #1 run 2' },
+    cases: { 'a/screens/x.test.ts': ['keeps the first'] },
+  });
+  const base = "it('keeps the first', () => { expect(y).toBe(2); });\nit('keeps the second', () => {});\n";
+  const kept = () => ({ head: "it('keeps the first', () => { expect(y).toBe(2); });\n", base });
+  const lost = () => ({ head: "it('keeps the second', () => {});\n", base });
+  assert.deepEqual(stillCatching(['a/features/x.test.ts'], list, list, now, renames, kept), []);
+  assert.match(
+    stillCatching(['a/features/x.test.ts'], list, list, now, renames, lost)[0].why,
+    /in cases "keeps the first", and not all of them are still there exactly as on main/,
+  );
+});
+
+// Catches: check 8 holding a money test file whole when it is cut to its listed cases (project-state decision PR #4770,
+// Nino's yes on #4706), or letting such a file lose a case the list names; a path test alone would miss a .money.test file
+// outside the money code.
+test('check 8: a money protection that caught a bug may be cut to its listed cases, never below them', async () => {
+  const { stillCatching, isMoneyTest } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-09T00:00:00Z');
+  const list = JSON.stringify({
+    generatedAt: '2026-12-08T17:00:00Z',
+    catches: { 'services/svc-pay/src/x.test.ts': '2026-12-01T00:00:00Z caught #1 run 2' },
+    cases: { 'services/svc-pay/src/x.test.ts': ['keeps the first'] },
+  });
+  const base = "it('keeps the first', () => { expect(y).toBe(2); });\nit('keeps the second', () => {});\n";
+  const kept = () => ({ head: "it('keeps the first', () => { expect(y).toBe(2); });\n", base });
+  const lost = () => ({ head: "it('keeps the second', () => {});\n", base });
+  const dirs = new Set(['services/svc-pay']);
+  const money = (p) => isMoneyTest(p, dirs);
+  assert.deepEqual(stillCatching(['services/svc-pay/src/x.test.ts'], list, list, now, [], kept, money), []);
+  assert.match(
+    stillCatching(['services/svc-pay/src/x.test.ts'], list, list, now, [], lost, money)[0].why,
+    /in cases "keeps the first", and not all of them are still there exactly as on main/,
+  );
+  assert.equal(isMoneyTest('apps/customer/src/pay.money.test.ts', dirs), true);
+  assert.equal(isMoneyTest('apps/customer/src/pay.test.ts', dirs), false);
+});
+
+// Catches: check 8 letting a bug's own catching case go on a replay that was not a property's counterexample, not on the bug's pre-fix commit, for another bug, or whose property file is gone; or holding a cut whose every listed case a property replaced
+test('check 8: a listed case naming a bug a property test is shown catching may go; the others stay', async () => {
+  const { stillCatching, propertyCaught, bugsOf, catchBug } = await import('./test-diff-guard.mjs');
+  assert.deepEqual(bugsOf('keeps the half tick of an odd bid+ask sum (#10281)'), [10281]);
+  assert.equal(catchBug('2026-11-30T16:40:11Z regression #11859 bug #8842'), 8842);
+  assert.equal(catchBug('2026-12-04T05:07:33Z caught #12993 run 47271523457'), null);
+  assert.deepEqual(bugsOf('J-cex-spot-10 #2: withdrawal terms read not known'), [], "a journey step's number is no bug");
+  assert.deepEqual(bugsOf('HIP-3 (#11017) > lists each market'), [], "a describe's bug is not the case's");
+  const pre = '05fd0b31d5463b434ab69148880b6062b55e98bc';
+  const msg = (n, sha, why) =>
+    `\`p.property.test.ts\` fails on the code #${n} was found on (${sha}) and passes on main, by its own check (a box (#1): ${why}).`;
+  const yes = (a, exists = () => true) => propertyCaught(a, 13397, pre, exists);
+  assert.equal(yes({ annotation_level: 'notice', message: msg(13397, pre, 'Error: Property failed after 3 tests') }), true);
+  assert.equal(
+    yes({ annotation_level: 'notice', message: msg(13397, pre, 'AssertionError: expected 1 to be 2') }),
+    false,
+    'an example case',
+  );
+  assert.equal(
+    yes({ annotation_level: 'notice', message: msg(13397, 'abcdef1234', 'Error: Property failed after 3 tests') }),
+    false,
+    'another commit',
+  );
+  assert.equal(yes({ annotation_level: 'notice', message: msg(13398, pre, 'Error: Property failed after 3 tests') }), false, 'another bug');
+  assert.equal(yes({ annotation_level: 'warning', message: msg(13397, pre, 'Error: Property failed after 3 tests') }), false);
+  assert.equal(
+    yes({ annotation_level: 'notice', message: msg(13397, pre, 'Error: Property failed after 3 tests') }, () => false),
+    false,
+    'the property is gone',
+  );
+
+  const now = Date.parse('2026-12-11T06:00:00Z');
+  const list = JSON.stringify({
+    generatedAt: '2026-12-11T04:00:00Z',
+    catches: { 'a.test.ts': '2026-11-30T00:00:00Z regression #2 bug #1' },
+    cases: { 'a.test.ts': ['keeps the half tick (#1)', 'reads a lagging record again (#5)'] },
+  });
+  const base =
+    "it('keeps the half tick (#1)', () => { expect(a).toBe(1); });\nit('reads a lagging record again (#5)', () => { expect(b).toBe(2); });\nit('other', () => {});\n";
+  const cutOne = "it('reads a lagging record again (#5)', () => { expect(b).toBe(2); });\n";
+  const texts = (head) => () => ({ head, base });
+  const run = (head, proven) => stillCatching(['a.test.ts'], list, list, now, [], texts(head), () => false, new Set(proven));
+  assert.deepEqual(run(cutOne, [1]), [], 'the proven case and an uncaught one go, the other listed case stays');
+  assert.equal(run(cutOne, []).length, 1, 'with no proof the case stays');
+  assert.equal(run('', [1]).length, 1, 'a listed case of an unproven bug stays');
+  assert.deepEqual(run(null, [1, 5]), [], 'every listed case replaced: the file may go');
+  const whole = JSON.stringify({
+    generatedAt: '2026-12-11T04:00:00Z',
+    catches: { 'w.test.ts': '2026-11-30T00:00:00Z regression #2 bug #7' },
+  });
+  const runWhole = (proven) => stillCatching(['w.test.ts'], whole, whole, now, [], texts(cutOne), () => false, new Set(proven));
+  assert.deepEqual(runWhole([7]), [], "a file listed with no cases, its catch's bug shown caught by a property: it may be cut");
+  assert.equal(runWhole([2]).length, 1, "the fix's number is not the bug");
+  assert.equal(runWhole([]).length, 1, 'with no proof it stays whole');
+  const money = stillCatching(['a.test.ts'], list, list, now, [], texts(cutOne), () => true, new Set([1]));
+  assert.equal(money.length, 1, 'a money protection keeps a case a property is shown catching');
+});
+
+// Catches: the property proof read from the wrong run, job or close (a red or other run, a replay before the bug's last close, a close by no commit), or a failed read counted as proof
+test("check 8: provenByProperty reads the replay on main after the close, its green found-code job and the close commit's parent", async () => {
+  const { provenByProperty } = await import('./test-diff-guard.mjs');
+  const pre = 'aaaaaaaaaa1111111111bbbbbbbbbb2222222222';
+  const note = (n) => ({
+    annotation_level: 'notice',
+    message: `\`p.property.test.ts\` fails on the code #${n} was found on (${pre}) and passes on main, by its own check (x: Error: Property failed after 1 tests).`,
+  });
+  const pages = {
+    '/repos/R/actions/workflows/bug-test-found.yml/runs?event=workflow_dispatch&branch=main&status=success&per_page=100': {
+      workflow_runs: [
+        { id: 1, display_title: 'Bug test on the found code: #7 by #9', created_at: '2026-12-10T00:00:00Z' },
+        { id: 2, display_title: 'Bug test on the found code: #8 by #9', created_at: '2026-12-01T00:00:00Z' },
+        { id: 3, display_title: 'Bug test on the found code: #70 by #9', created_at: '2026-12-10T00:00:00Z' },
+        { id: 4, display_title: 'Bug test on the found code: #71 by #9', created_at: '2026-12-10T00:00:00Z' },
+        { id: 5, display_title: 'Bug test on the found code: #72 by #9', created_at: '2026-12-10T00:00:00Z' },
+      ],
+    },
+    '/repos/R/issues/7/timeline?per_page=100': [{ event: 'closed', commit_id: 'c7', created_at: '2026-12-05T00:00:00Z' }],
+    '/repos/R/issues/8/timeline?per_page=100': [{ event: 'closed', commit_id: 'c8', created_at: '2026-12-05T00:00:00Z' }],
+    '/repos/R/issues/71/timeline?per_page=100': [{ event: 'closed', commit_id: null, created_at: '2026-12-05T00:00:00Z' }],
+    '/repos/R/issues/72/timeline?per_page=100': [{ event: 'closed', commit_id: null, created_at: '2026-12-05T00:00:00Z' }],
+    '/repos/R/commits/c7': { parents: [{ sha: pre }] },
+    '/repos/R/commits/c8': { parents: [{ sha: pre }] },
+    '/repos/R/actions/runs/1/jobs?per_page=30&page=1': {
+      total_count: 1,
+      jobs: [{ id: 11, name: 'Bug test on the found code', conclusion: 'success' }],
+    },
+    '/repos/R/check-runs/11/annotations?per_page=100': [note(7)],
+    '/repos/R/actions/runs/4/jobs?per_page=30&page=1': {
+      total_count: 1,
+      jobs: [{ id: 14, name: 'Bug test on the found code', conclusion: 'success' }],
+    },
+    '/repos/R/check-runs/14/annotations?per_page=100': [note(71)],
+    '/repos/R/actions/runs/5/jobs?per_page=30&page=1': {
+      total_count: 1,
+      jobs: [{ id: 15, name: 'Bug test on the found code', conclusion: 'success' }],
+    },
+    '/repos/R/check-runs/15/annotations?per_page=100': [note(72)],
+  };
+  const closers = {
+    71: { merged: true, mergeCommit: { parents: { nodes: [{ oid: pre }] } } },
+    72: null,
+  };
+  const api = async (p, body) => {
+    if (p === '/graphql' && body?.variables?.o === 'R')
+      return { data: { repository: { issue: { timelineItems: { nodes: [{ closer: closers[body.variables.i] ?? null }] } } } } };
+    if (!(p in pages)) throw new Error(`GitHub 404 on ${p}`);
+    return pages[p];
+  };
+  const got = await provenByProperty([7, 8, 70, 71, 72, 99], 'R', api, () => true);
+  assert.deepEqual(
+    [...got],
+    [7, 71],
+    'a close by a commit (7) or by a merged pull request (71) proves; a replay before the close (8), an unread close (70), a close by hand (72) and no replay (99) prove nothing',
+  );
+  assert.deepEqual([...(await provenByProperty([], 'R', api))], []);
+});
+
+// Catches: project-state decision PR #4868 mock-soup / real-time-wait migration letting deletions, dropped catching cases, trivial assertions, non-soup files, money tests, or dropped J-* journey cases pass check 8
+test('check 8: declared mock-soup/real-time-wait migration passes for non-money/non-journey files and refuses planted faults (project-state decision PR #4868)', async () => {
+  const { declaredMigrationStories, migratedFromSoupOrWait, stillCatching } = await import('./test-diff-guard.mjs');
+  const stories = declaredMigrationStories('Test-change: migrate mock-soup cases (#4816) story: "handles retry via real flow"');
+  assert.deepEqual([...stories], ['handles retry via real flow']);
+  assert.equal(declaredMigrationStories('Test-change: migrate mock-soup cases without naming story').size, 0);
+  const now = Date.parse('2026-12-13T04:00:00Z');
+  const list = JSON.stringify({
+    generatedAt: '2026-12-13T00:00:00Z',
+    catches: {
+      'a.test.ts': '2026-12-01T00:00:00Z caught #1 run 2',
+      'a.pw.mjs': '2026-12-01T00:00:00Z caught #1 run 2',
+    },
+    cases: { 'a.test.ts': ['handles retry'] },
+  });
+  const baseSoup =
+    "vi.mock('./dep');\nit('handles retry', async () => { await new Promise((r) => setTimeout(r, 10)); expect(x).toBe(1); });\nit('extra', () => { expect(y).toBe(2); });\n";
+  const goodStory = "it('handles retry via real flow', () => { expect(x).toBe(1); });\n";
+  const run = (path, head, base, { money = false, migrationStories = stories, catchesList = list } = {}) =>
+    stillCatching(
+      [path],
+      catchesList,
+      catchesList,
+      now,
+      [],
+      () => ({ head, base }),
+      () => money,
+      new Set(),
+      { migrationStories },
+    );
+
+  assert.deepEqual(run('a.test.ts', goodStory, baseSoup), [], 'declared mock-soup migration passes');
+  assert.equal(migratedFromSoupOrWait('a.test.ts', goodStory, baseSoup, ['handles retry'], stories), true);
+
+  assert.equal(run('a.test.ts', null, baseSoup).length, 1, 'whole-file deletion without replacement still fails');
+  assert.equal(
+    run('a.test.ts', "it('extra', () => { expect(y).toBe(2); });\n", baseSoup).length,
+    1,
+    'dropping the catching case while keeping only an unrelated case still fails',
+  );
+  assert.equal(run('a.test.ts', "it('handles retry via real flow', () => {});\n", baseSoup).length, 1, 'zero-assertion story still fails');
+  assert.equal(
+    run('a.test.ts', "it('handles retry via real flow', () => { expect(true).toBe(true); });\n", baseSoup).length,
+    1,
+    'trivial literal assertion still fails',
+  );
+  const twoList = JSON.stringify({
+    generatedAt: '2026-12-13T00:00:00Z',
+    catches: { 'a.test.ts': '2026-12-01T00:00:00Z caught #1 run 2' },
+    cases: { 'a.test.ts': ['handles retry', 'handles timeout'] },
+  });
+  assert.equal(
+    run('a.test.ts', goodStory, baseSoup, { catchesList: twoList }).length,
+    1,
+    'two migrated catching cases need at least two strong assertions in the covering story',
+  );
+  assert.deepEqual(
+    run('a.test.ts', "it('handles retry via real flow', () => {\n  expect(x).toBe(1);\n  expect(y).toBe(2);\n});\n", baseSoup, {
+      catchesList: twoList,
+    }),
+    [],
+    'covering story with one strong assertion per migrated catching case passes',
+  );
+  const cleanBase = "it('handles retry', () => { expect(x).toBe(1); });\nit('extra', () => { expect(y).toBe(2); });\n";
+  assert.equal(run('a.test.ts', goodStory, cleanBase).length, 1, 'non-soup/non-wait file cannot use migration route');
+  assert.equal(
+    run('a.test.ts', "vi.mock('./a');\nvi.mock('./b');\nit('handles retry via real flow', () => { expect(x).toBe(1); });\n", baseSoup)
+      .length,
+    1,
+    'not strictly reducing soup/waits still fails',
+  );
+  assert.equal(run('a.test.ts', goodStory, baseSoup, { migrationStories: new Set() }).length, 1, 'undeclared story still fails');
+  assert.equal(run('a.test.ts', goodStory, baseSoup, { money: true }).length, 1, 'money test cannot use migration route');
+  assert.equal(run('a.pw.mjs', goodStory, baseSoup).length, 1, 'journey .pw.mjs file cannot use migration route');
+  const baseWithJourney = `${baseSoup}it('J-pay-01 #2 settles', () => { expect(z).toBe(3); });\n`;
+  assert.equal(run('a.test.ts', goodStory, baseWithJourney).length, 1, 'dropping a J-* journey case still fails');
+  assert.deepEqual(
+    run('a.test.ts', `${goodStory}it('J-pay-01 #2 settles', () => { expect(z).toBe(3); });\n`, baseWithJourney),
+    [],
+    'preserving the J-* journey case intact passes',
+  );
 });

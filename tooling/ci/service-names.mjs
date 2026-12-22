@@ -20,6 +20,7 @@ export const OUTSIDE = [
   [/^pnpm-lock\.yaml$|^Cargo\.lock$/, 'a lockfile'],
   [/^tooling\/ci\/journey-reach-map\.json$/, 'which services past journey runs reached, written by the journeys workflow'],
   [/^tooling\/ci\/service-names\.mjs$/, 'this file names the gone service it was written for'],
+  [/^tooling\/ci\/test-catches\.json$/, 'the titles of tests that caught a bug, written by test-catches.mjs'],
 ];
 
 export function outside(path) {
