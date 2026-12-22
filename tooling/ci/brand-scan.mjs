@@ -59,8 +59,7 @@ function isSeparateCheckout(dir) {
 }
 
 const ALLOWLIST = [
-  { path: join('tooling', 'ci', 'brand-scan.mjs'), reason: 'this file declares the forbidden names' },
-  { path: join('tooling', 'agent-protocol'), reason: 'internal agent rules — not user-facing' },
+  { path: 'tooling', reason: 'the factory’s own code, never shipped to a user' },
   { path: 'README.md', reason: 'internal repo README' },
   { path: 'CONTRIBUTING.md', reason: 'internal contributor guide — names the agent tools we actually use' },
   { path: 'AGENTS.md', reason: 'internal agent brief — not shipped to users' },
@@ -77,11 +76,6 @@ const ALLOWLIST = [
     path: join('docs', 'LICENCE-POSITION.md'),
     reason:
       'internal licence audit; must name the exact vendor paths and Maven groupIds an unlicensed component sits at, or an engineer cannot act on it without first asking which path was meant. Same rationale as TERMINAL_INTEGRATION.md (removed) and docs/adr. Not shipped to users. Remove this entry once the vendor directory and Java package root are renamed.',
-  },
-  {
-    path: join('tooling', 'ci', 'secret-scan.mjs'),
-    reason:
-      'its KNOWN_DISCLOSED register keys each finding by exact tracked path, and the scan FAILS on a register entry that no longer matches — so a paraphrased path would not merely be unhelpful, it would break the rule that stops the register rotting into an exemption list. Seven entries, each a real path plus line and check name, no values. The synthetic paths in secret-scan.mutation.mjs need no such exception and deliberately use none. Remove this entry once the Java package root is renamed.',
   },
   {
     path: 'NOTICE',
@@ -116,8 +110,10 @@ const EXTENSIONS = [
   '.xml',
 ];
 
+const TEST_FILE = /\.(?:test|spec|test-util)\.[cm]?[jt]sx?$|\.pw\.[cm]?[jt]s$/u;
+
 function isAllowlisted(relPath) {
-  if (isInternalPastePath(relPath)) return true;
+  if (isInternalPastePath(relPath) || TEST_FILE.test(relPath)) return true;
   return ALLOWLIST.some((entry) => relPath === entry.path || relPath.startsWith(entry.path + sep));
 }
 
@@ -137,6 +133,14 @@ function selfTest() {
   assert(isInternalPastePath('docs/START-HERE.md') === false, 'ordinary docs not paste');
   assert(isInternalPastePath('docs/paste-extra/nope.md') === false, 'paste-extra is not paste-wN');
   assert(isAllowlisted('docs/START-HERE.md') === false, 'ordinary doc not archive');
+  assert(isAllowlisted(join('tooling', 'ci', 'ceilings.mjs')), 'factory code is not customer copy');
+  assert(isAllowlisted(join('services', 'svc-pay', 'src', 'x.pg.test.ts')), 'a test file is not customer copy');
+  for (const f of [
+    join('apps', 'customer', 'src', 'x.tsx'),
+    join('services', 'svc-pay', 'src', 'x.ts'),
+    join('packages', 'i18n', 'src', 'en.ts'),
+  ])
+    assert(isAllowlisted(f) === false, `product code is still scanned: ${f}`);
   assert(isAllowlisted(join('packages', 'venue-hyperliquid', 'recordings', 'x.json')), "the venue's recorded answers");
   for (const f of [join('packages', 'venue-hyperliquid', 'src', 'core.ts'), join('packages', 'venue-hyperliquid', 'recordings.ts')])
     assert(isAllowlisted(f) === false, `only the recordings folder: ${f}`);
@@ -192,7 +196,7 @@ function* walk(dir) {
     const full = join(dir, name);
     const stats = statSync(full);
     if (stats.isDirectory()) {
-      if (isSeparateCheckout(full)) continue;
+      if (isSeparateCheckout(full) || isAllowlisted(relative(ROOT, full))) continue;
       yield* walk(full);
     } else if (EXTENSIONS.some((ext) => name.endsWith(ext))) yield full;
   }
