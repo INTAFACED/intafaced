@@ -1,195 +1,81 @@
-import { useRef, useState } from 'react';
-import { displayAmount, parseAmount } from '../../../../shared/money';
-import type { BreakevenAnswer, ProtectionRequest, VenueMarket, VenuePosition } from '../../venue-api';
-import { useSendReview, type ReviewCheck, type ReviewRead } from '../../venue/use-send-review';
+import { useCallback, useRef, useState } from 'react';
+import { displayAmount } from '../../../../shared/money';
 import { outcomeText, useVenueApi, useWhenConnected } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
-import type { DeskSigner, SessionSigning } from '../../venue/session-signer';
-import { samePrice } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
 import { runExitMove } from './exit-move-steps';
 import type { HeldExit } from './use-held-exit';
 import { mayPass, refusalOf, useExitSigner, useSignPrepared } from './VenueProtect';
-import { closingSide, protectionClientId } from './venue-protect-logic';
-import { isStopOf } from './stop-cover';
-import { earlierExit, exitAnswered, exitSignatures, exitUnanswered } from './unanswered-exits';
+import { protectionClientId } from './venue-protect-logic';
+import type { SessionSigning } from '../../venue/session-signer';
 
-export type BreakevenNote = { tone: 'good' | 'bad'; text: string; code: string | null; held?: HeldExit; onceHeld?: string };
+export type BreakevenNote = { tone: 'good' | 'bad'; text: string; code: string | null; held?: HeldExit };
 
 export type BreakevenPlace = 'row' | 'chart';
 
-type BreakevenAsk = { readonly symbol: string; readonly place: BreakevenPlace };
-
-export interface BreakevenFacts extends BreakevenAsk {
-  readonly clientOrderId: string;
-  readonly signer: DeskSigner;
-  readonly answer: BreakevenAnswer;
-  readonly position: VenuePosition;
-  readonly stopsNow: readonly string[];
-  readonly assets: { readonly base: string; readonly quote: string } | null;
-  readonly readAt: string;
-}
-
-type StepRefusal = { message: string; code: string | null; unknown?: 'place_stop' | 'cancel_stop' };
-
 const MOST_CALLS = 3;
-const KEY_USED_FOR_OTHER_TERMS = 'idempotency.conflict';
 
-const holds = (position: VenuePosition, symbol: string) => position.symbol === symbol && parseAmount(position.size) > 0n;
-
-export function useBreakeven(
-  owner: string,
-  onChanged: () => void,
-  signing?: SessionSigning | null,
-  marketOf: (symbol: string) => VenueMarket | undefined = () => undefined,
-) {
+export function useBreakeven(owner: string, onChanged: () => void, signing?: SessionSigning | null) {
   const { t } = exitLinesCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner, signing);
   const connected = useWhenConnected(owner);
   const exitSigner = useExitSigner(owner, signing);
+  const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ owner: string; place: BreakevenPlace; symbol: string; note: BreakevenNote } | null>(null);
+  const working = useRef(false);
   const counter = useRef(0);
-  const noteFor = (ask: BreakevenAsk) => (note: BreakevenNote) => setSaid({ owner, place: ask.place, symbol: ask.symbol, note });
 
-  async function read(ask: BreakevenAsk): Promise<ReviewRead<BreakevenFacts>> {
-    const setNote = noteFor(ask);
-    const chosen = exitSigner();
-    if ('refusal' in chosen) {
-      setNote({ tone: 'bad', text: chosen.refusal.message, code: chosen.refusal.code });
-      return { ok: true, value: null };
-    }
-    const unsent = (text: string): ReviewRead<BreakevenFacts> => (setNote({ tone: 'bad', text, code: null }), { ok: true, value: null });
-    const earlier = await earlierExit(venue, { owner, symbol: ask.symbol, kind: 'stop_market' });
-    const unanswered = earlier?.state === 'waiting' ? earlier.input : null;
-    const waits = () => unsent(t('Stop unknown', { price: displayAmount(unanswered?.triggerPrice ?? '') }));
-    if (unanswered && unanswered.kind !== 'stop_market') return waits();
-    const clientOrderId = unanswered?.clientOrderId ?? protectionClientId(Date.now(), counter.current++);
-    const reads = Promise.all([venue.positions(owner), venue.openOrders(owner)]).catch(() => null);
-    const answer = await connected(() => venue.breakeven({ owner, symbol: ask.symbol, clientOrderId, signer: chosen.signer }));
-    if (!answer.ok && unanswered && answer.code === KEY_USED_FOR_OTHER_TERMS) return waits();
-    if (!answer.ok) {
-      setNote({ tone: 'bad', text: t('Breakeven refused', { detail: answer.message }), code: answer.code ?? null });
-      return { ok: true, value: null };
-    }
-    if (answer.data.steps.length === 0 && answer.data.next === 'done') {
-      setNote(doneNote(answer.data, ask.symbol));
-      return { ok: true, value: null };
-    }
-    const [positions, orders] = (await reads) ?? [];
-    if (!positions?.ok || !orders?.ok) return unsent(t('Line not read'));
-    const position = positions.data.value.find((p) => holds(p, ask.symbol));
-    if (!position) return unsent(t('Line position gone', { symbol: ask.symbol }));
-    const market = marketOf(ask.symbol);
-    const stopsNow = orders.data.value.filter((o) => isStopOf(position, o)).map((o) => o.trigger!.price);
-    return {
-      ok: true,
-      value: {
-        ...ask,
-        clientOrderId,
-        signer: chosen.signer,
-        answer: answer.data,
-        position,
-        stopsNow,
-        assets: market ? { base: market.baseAsset, quote: market.quoteAsset } : null,
-        readAt: positions.data.asOf,
-      },
-    };
-  }
-
-  async function check(reviewed: BreakevenFacts): Promise<ReviewCheck> {
-    const now = await venue.positions(owner);
-    if (!now.ok) return { why: t('Line not read') };
-    const held = now.data.value.find((p) => holds(p, reviewed.symbol));
-    if (!held) return { why: t('Line position gone', { symbol: reviewed.symbol }) };
-    const was = reviewed.position;
-    const same = held.side === was.side && samePrice(held.size, was.size) && samePrice(held.entryPrice, was.entryPrice);
-    return same ? 'same' : 'changed';
-  }
-
-  function doneNote(answer: BreakevenAnswer, symbol: string): BreakevenNote {
-    return {
-      tone: 'good',
-      text: t('Breakeven done', {
-        price: displayAmount(answer.triggerPrice),
-        entry: displayAmount(answer.entryPrice),
-        bps: displayAmount(answer.closeFeeBps),
-      }),
-      code: null,
-      held: { symbol, role: 'stop_loss', price: answer.triggerPrice },
-    };
-  }
-
-  const stopOf = ({ symbol, clientOrderId, answer, position }: BreakevenFacts): ProtectionRequest => ({
-    owner,
-    symbol,
-    kind: 'stop_market',
-    side: closingSide(position.side),
-    quantity: answer.quantity,
-    triggerSource: 'mark',
-    triggerPrice: answer.triggerPrice,
-    clientOrderId,
-  });
-
-  async function send(reviewed: BreakevenFacts): Promise<void> {
-    const { symbol, clientOrderId, signer } = reviewed;
-    const setNote = noteFor(reviewed);
-    const sameAsReviewed = (answer: BreakevenAnswer) =>
-      samePrice(answer.triggerPrice, reviewed.answer.triggerPrice) &&
-      samePrice(answer.quantity, reviewed.answer.quantity) &&
-      answer.side === closingSide(reviewed.position.side) &&
-      [...answer.replaces].sort().join() === [...reviewed.answer.replaces].sort().join();
-    try {
-      let first = true;
-      const end = await runExitMove<StepRefusal>(MOST_CALLS, async () => {
-        const answer = await connected(() => venue.breakeven({ owner, symbol, clientOrderId, signer }));
-        if (!answer.ok) return { kind: 'refused', refusal: { message: answer.message, code: answer.code ?? null }, again: true };
-        if (first && !sameAsReviewed(answer.data))
-          return { kind: 'refused', refusal: { message: t('Breakeven changed'), code: null }, again: false };
-        first = false;
-        for (const step of answer.data.steps) {
-          const result = await sign(step, exitSignatures).catch(() => null);
-          if (result === null || result.kind === 'unknown') {
-            if (step.does === 'place_stop') exitUnanswered(stopOf(reviewed), step.prepared.venueClientOrderId);
-            return { kind: 'refused', refusal: { message: '', code: null, unknown: step.does }, again: false };
+  const run = useCallback(
+    async (symbol: string, place: BreakevenPlace) => {
+      if (working.current) return;
+      const setNote = (note: BreakevenNote) => setSaid({ owner, place, symbol, note });
+      working.current = true;
+      setBusy(true);
+      setSaid(null);
+      try {
+        const chosen = exitSigner();
+        if ('refusal' in chosen) return setNote({ tone: 'bad', text: chosen.refusal.message, code: chosen.refusal.code });
+        const clientOrderId = protectionClientId(Date.now(), counter.current++);
+        const end = await runExitMove<{ message: string; code: string | null }>(MOST_CALLS, async () => {
+          const answer = await connected(() => venue.breakeven({ owner, symbol, clientOrderId, signer: chosen.signer }));
+          if (!answer.ok) return { kind: 'refused', refusal: { message: answer.message, code: answer.code ?? null }, again: true };
+          for (const step of answer.data.steps) {
+            const result = await sign(step);
+            const refused = refusalOf(result, (r) => outcomeText(v, r));
+            if (refused) return { kind: 'refused', refusal: refused, again: mayPass(result) };
           }
-          if (step.does === 'place_stop' && result.kind === 'outcome') exitAnswered(stopOf(reviewed));
-          const refused = refusalOf(result, (r) => outcomeText(v, r));
-          if (refused) return { kind: 'refused', refusal: refused, again: mayPass(result) };
+          if (answer.data.next !== 'done') return { kind: 'more', placed: answer.data.steps.some((step) => step.does === 'place_stop') };
+          setNote({
+            tone: 'good',
+            text: t('Breakeven done', {
+              price: displayAmount(answer.data.triggerPrice),
+              entry: displayAmount(answer.data.entryPrice),
+              bps: displayAmount(answer.data.closeFeeBps),
+            }),
+            code: null,
+            held: { symbol, role: 'stop_loss', price: answer.data.triggerPrice },
+          });
+          return { kind: 'done' };
+        });
+        if (end.kind === 'refused') {
+          const { message: detail, code } = end.refusal;
+          setNote({ tone: 'bad', text: t(end.placed ? 'Breakeven both rest' : 'Breakeven refused', { detail }), code });
         }
-        if (answer.data.next !== 'done') return { kind: 'more', placed: answer.data.steps.some((step) => step.does === 'place_stop') };
-        setNote(doneNote(answer.data, symbol));
-        return { kind: 'done' };
-      });
-      if (end.kind === 'refused') {
-        const { message: detail, code } = end.refusal;
-        const price = displayAmount(reviewed.answer.triggerPrice);
-        const done = doneNote(reviewed.answer, symbol);
-        setNote(
-          end.refusal.unknown === 'place_stop'
-            ? { tone: 'bad', text: t('Breakeven unknown', { price }), code, held: done.held, onceHeld: done.text }
-            : end.refusal.unknown === 'cancel_stop'
-              ? { tone: 'bad', text: t('Breakeven old unknown', { price }), code }
-              : { tone: 'bad', text: t(end.placed ? 'Breakeven both rest' : 'Breakeven refused', { detail }), code },
-        );
+        if (end.kind === 'unfinished')
+          setNote({ tone: 'bad', text: t('Breakeven not finished', { count: String(MOST_CALLS) }), code: null });
+      } catch {
+        setNote({ tone: 'bad', text: t('No answer'), code: null });
+      } finally {
+        working.current = false;
+        setBusy(false);
+        onChanged();
       }
-      if (end.kind === 'unfinished') setNote({ tone: 'bad', text: t('Breakeven not finished', { count: String(MOST_CALLS) }), code: null });
-    } catch {
-      setNote({ tone: 'bad', text: t('No answer'), code: null });
-    } finally {
-      onChanged();
-    }
-  }
-
-  const review = useSendReview<BreakevenAsk, BreakevenFacts>({ scope: owner, read, check, send, noAnswer: t('Line not read') });
-  const busy = review.stage !== 'idle' || review.shown !== null;
-  const run = (symbol: string, place: BreakevenPlace) => {
-    if (busy) return;
-    setSaid(null);
-    void review.open({ symbol, place });
-  };
+    },
+    [exitSigner, venue, owner, connected, sign, t, v, onChanged],
+  );
   const noteAt = (place: BreakevenPlace, symbol: string) =>
     said && said.owner === owner && said.place === place && said.symbol === symbol ? said.note : null;
-  return { run, busy, noteAt, review };
+  return { run, busy, noteAt };
 }

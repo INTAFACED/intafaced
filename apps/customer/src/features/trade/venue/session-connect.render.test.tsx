@@ -27,31 +27,10 @@ const typedData = {
   primaryType: 'Approve',
   message: { agentAddress: OWNER },
 };
-const POSITION = {
-  symbol: 'ETH-PERP',
-  side: 'long',
-  size: '0.3',
-  entryPrice: '2500',
-  markPrice: '2600',
-  marginMode: 'isolated',
-  leverageBps: 30000,
-  margin: '250',
-  maintenanceMargin: { known: false },
-  liquidationPrice: { known: false },
-  unrealisedPnl: '30',
-};
-const HELD = {
-  '/venue/positions': { venueId: 'test-hl', asOf: '2026-12-04T00:00:00.000Z', value: [POSITION] },
-  '/venue/orders/open': { venueId: 'test-hl', asOf: '2026-12-04T00:00:00.000Z', value: [] },
-  '/venue/protections': { protections: [] },
-};
 const api = {
   rest(path: string, _schema: unknown, options: { body?: unknown } = {}) {
     if (path === '/venue/session') return ok({ venueId: 'test-hl', owner: OWNER, current: null, asOf: '2026-12-04T00:00:00.000Z' });
-    if (!options.body) {
-      const held = Object.entries(HELD).find(([read]) => path.split('?')[0] === read);
-      return held ? ok(held[1]) : no('test.not_answered', 'TEST: a read not answered here');
-    }
+    if (!options.body) return no('test.not_answered', 'TEST: a read not answered here');
     world.calls.push(path);
     if (path === '/venue/session/start') {
       world.started.push(options.body);
@@ -110,7 +89,6 @@ import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
 import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
 import { useVenueActions } from './VenueKit';
 import { ProtectDialog } from '../screen/futures/VenueProtect';
-import { exitSignatures } from '../screen/futures/unanswered-exits';
 import { TestSessionProvider } from '../../session';
 import { TestWalletProvider } from '../../protocol';
 
@@ -268,25 +246,15 @@ describe('a wallet whose connection to the account ran out during a trading sess
 });
 
 describe('a take profit from a wallet whose connection to the account ran out', () => {
-  const market = { symbol: 'ETH-PERP', baseAsset: 'ETH', quoteAsset: 'USDC', triggerSources: ['mark'] } as never;
-  const position = POSITION as never;
+  const market = { symbol: 'ETH-PERP', baseAsset: 'ETH', triggerSources: ['mark'] } as never;
+  const position = { symbol: 'ETH-PERP', side: 'long', size: '0.3' } as never;
   const CONNECT = ['venueWallet.challenge', 'venueWallet.open'];
-  const button = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
-  const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const button = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Arm exit order')!;
   async function arm() {
-    await act(async () => button('Arm exit order').click());
-    await pass(10);
-    expect(find('protect-arm-review')).not.toBeNull();
-    expect(sign).not.toHaveBeenCalled();
-    expect(world.calls).toEqual([]);
-    await pass(700);
-    await act(async () => button('Confirm exit order').click());
-    await vi.waitFor(() => expect(find('protection-outcome') ?? find('protection-refusal')).not.toBeNull());
+    await act(async () => button().click());
+    await vi.waitFor(() => expect(button().disabled).toBe(false));
   }
-  afterEach(() => void vi.useRealTimers());
   beforeEach(async () => {
-    exitSignatures.clear();
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     const none = () => undefined;
     const props = { market, position, side: 'long', owner: OWNER, venueName: 'TEST venue', run: vi.fn(), onClose: none } as const;
     await act(async () =>

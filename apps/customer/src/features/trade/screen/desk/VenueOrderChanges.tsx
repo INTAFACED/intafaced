@@ -328,12 +328,7 @@ function LimitEdit({ order, market, status, owner, run, onDone, onClose }: EditP
 }
 
 type Scope =
-  | { kind: 'market'; symbol: string }
-  | { kind: 'selected' }
-  | { kind: 'all' }
-  | { kind: 'spot' }
-  | { kind: 'label'; label: string }
-  | { kind: 'asked'; name: string; ids: readonly string[] };
+  { kind: 'market'; symbol: string } | { kind: 'selected' } | { kind: 'all' } | { kind: 'spot' } | { kind: 'label'; label: string };
 
 export function VenueCancelMany({
   orders,
@@ -346,7 +341,6 @@ export function VenueCancelMany({
   onDone,
   spotOnly = true,
   labelOf,
-  asked,
 }: {
   orders: readonly VenueOrder[];
   market: VenueMarket;
@@ -358,12 +352,11 @@ export function VenueCancelMany({
   onDone: () => void;
   spotOnly?: boolean;
   labelOf?: (clientOrderId: string) => string | undefined;
-  asked?: { name: string; ids: readonly string[]; onClose: () => void };
 }) {
   const { t } = spotVenueCopy.useCopy();
   const [ask, signing] = useAsk(run);
   const [label, setLabel] = useState('');
-  const [scope, setScope] = useState<Scope | null>(asked ? { kind: 'asked', name: asked.name, ids: asked.ids } : null);
+  const [scope, setScope] = useState<Scope | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [lines, setLines] = useState<Array<{ id: string; text: string; ok: boolean }> | null>(null);
@@ -382,9 +375,7 @@ export function VenueCancelMany({
           ? live.filter((o) => spot.has(o.symbol))
           : s.kind === 'label'
             ? live.filter((o) => labelOf?.(o.venueClientOrderId!) === s.label)
-            : s.kind === 'asked'
-              ? live.filter((o) => s.ids.includes(o.venueClientOrderId!))
-              : live;
+            : live;
   const chosen = scope ? inScope(scope) : [];
 
   function open(s: Scope) {
@@ -396,7 +387,6 @@ export function VenueCancelMany({
   function close() {
     if (sending.current) return;
     setScope(null);
-    asked?.onClose();
   }
 
   async function confirm() {
@@ -451,9 +441,7 @@ export function VenueCancelMany({
           ? t('Cancel spot title')
           : scope?.kind === 'label'
             ? t('Cancel label title', { label: scope.label })
-            : scope?.kind === 'asked'
-              ? t('Cancel asked title', { name: scope.name })
-              : t('Cancel every title');
+            : t('Cancel every title');
   const intro =
     scope?.kind === 'market'
       ? t('Cancel market intro', { count: chosen.length, symbol: scope.symbol })
@@ -465,7 +453,7 @@ export function VenueCancelMany({
   const wanted = label.trim();
   return (
     <div className="lt-stack" data-testid="venue-cancel-many">
-      {asked ? null : most < 1 ? (
+      {most < 1 ? (
         <p className="lt-note" data-testid="venue-cancel-one-by-one">
           {t('Cancel one by one', { venue: status.venue.displayName })}
         </p>
@@ -487,7 +475,7 @@ export function VenueCancelMany({
           ) : null}
         </p>
       )}
-      {most >= 1 && labelOf && !asked ? (
+      {most >= 1 && labelOf ? (
         <p className="lt-row">
           <Field
             label={t('Cancel label field')}
@@ -525,20 +513,6 @@ export function VenueCancelMany({
             <p className="lt-note lt-note-bad" role="alert">
               {t('Cancel too many', { count: chosen.length, most, venue: status.venue.displayName })}
             </p>
-          ) : null}
-          {scope.kind === 'asked' && !lines ? (
-            <ul data-testid="venue-cancel-asked">
-              {chosen.map((o) => (
-                <li key={o.venueClientOrderId}>
-                  {t('Cancel asked one', {
-                    side: t(o.side === 'buy' ? 'Buy' : 'Sell'),
-                    amount: displayAmount(o.remaining),
-                    symbol: o.symbol,
-                    price: displayAmount(o.trigger?.price ?? o.price),
-                  })}
-                </li>
-              ))}
-            </ul>
           ) : null}
           {lines ? (
             <ul data-testid="venue-cancel-lines">

@@ -21,7 +21,7 @@ for (const [width, height] of [
     const rule = (await boxOf(dialog.locator('.lt-sheet-head'))).bottom;
     const title = display.locator('.lo-section-title').first();
     expect(await sized(title, 'font-size', 'font-weight')).toEqual({ 'font-size': '13px', 'font-weight': '700' });
-    expect((await boxOf(display.locator('.lo-switch-row').first())).top - rule).toBeCloseTo(24, 0);
+    expect((await boxOf(title)).top - rule).toBeCloseTo(24, 0);
 
     const ticks = display.locator('.lo-check-row');
     expect(await ticks.count()).toBeGreaterThan(1);

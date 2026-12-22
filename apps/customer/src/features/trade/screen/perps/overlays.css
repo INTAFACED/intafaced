@@ -994,68 +994,6 @@
   color: var(--lit-up);
 }
 
-/* A word about the control under the pointer or in focus (overlay-tips.tsx), with the key that does the same. It is drawn
-   in the top layer, so no panel or dialog covers it, and it never takes the pointer. */
-.pd .lo-tips {
-  position: absolute;
-  inline-size: 0;
-  block-size: 0;
-}
-.pd .lo-tip {
-  position: fixed;
-  inset: auto;
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  box-sizing: border-box;
-  inline-size: max-content;
-  max-inline-size: min(19rem, calc(100vw - 1rem));
-  margin: 0;
-  padding: 0.375rem 0.625rem;
-  overflow: visible;
-  border: 1px solid var(--lit-line-strong);
-  border-radius: 0.375rem;
-  background: var(--lit-solid-bg-raised);
-  box-shadow: 0 0.375rem 1.25rem color-mix(in srgb, var(--lit-page) 55%, transparent);
-  color: var(--lit-text-1);
-  font-family: var(--lit-font-ui);
-  font-size: var(--lit-type-readout-size);
-  font-weight: 400;
-  line-height: 1.4;
-  letter-spacing: normal;
-  text-align: start;
-  text-transform: none;
-  white-space: normal;
-  pointer-events: none;
-  animation: lo-tip var(--if-dur-100) var(--if-ease-medium);
-}
-@keyframes lo-tip {
-  from {
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pd .lo-tip {
-    animation: none;
-  }
-}
-.pd .lo-tip-words {
-  overflow-wrap: anywhere;
-}
-.pd .lo-tip-keys {
-  display: flex;
-  flex: none;
-  gap: 0.1875rem;
-}
-.pd .lo-tip-keys .lo-key {
-  min-inline-size: 1.25rem;
-  block-size: 1.25rem;
-  padding-inline: 0.3125rem;
-  border-block-end-width: 0.125rem;
-  font-size: var(--lit-type-micro-size);
-}
-
 /* The settings menu. */
 .pd .lt-menu:has([data-testid='perps-menu-settings']) {
   inline-size: 18.75rem;
@@ -1197,19 +1135,6 @@
   display: flex;
   min-block-size: 0;
 }
-.pd .lo-shortcuts-lead {
-  padding: 0.875rem 1rem 0.75rem;
-  border-block-end: 1px solid var(--lit-line);
-}
-.pd .lo-shortcuts-lead .lo-switch-row {
-  align-items: flex-start;
-  min-block-size: 0;
-  margin: 0;
-}
-.pd .lo-shortcuts-lead .lo-row-label {
-  color: var(--lo-text);
-  font-weight: 700;
-}
 /* The shortcuts' groups: a rail down the dialog's start, the chosen group's keys beside it. */
 .pd .lo-shortcuts-body > .lo-tabs {
   flex: 0 0 7.5rem;
@@ -1301,20 +1226,17 @@
   opacity: 1;
 }
 
-/* General: each switch says what it does under its name, its track at the row's end, level with the name. */
+/* Display: the theme list as wide as its column, each switch right after its words, its headings the sections'. */
+.pd [data-testid='perps-settings-display'] .lo-select-wrap {
+  inline-size: 100%;
+}
 .pd [data-testid='perps-settings-display'] .lo-switch-row {
-  align-items: flex-start;
-  min-block-size: 0;
-  margin-block-end: 1rem;
+  justify-content: flex-start;
 }
-.pd :is([data-testid='perps-settings-display'], [data-testid='perps-shortcuts']) .lo-row-label > .lo-order-sublabel {
-  margin-block-start: 0.1875rem;
-  color: var(--lo-muted);
-  font-size: var(--lit-type-readout-size);
-  font-weight: 400;
-  line-height: 1.45;
+.pd [data-testid='perps-settings-display'] .lo-switch-row > .lo-row-label {
+  flex: none;
 }
-/* General's switches (Accessible colours, Privacy mode, Single keys) name their setting in regular words, as the
+/* Display's switches (Accessible colours, Privacy mode, Single keys) name their setting in regular words, as the
    redesign's app display page does (S05). */
 .pd .lo-settings-content [data-testid='perps-settings-display'] .lo-switch-row > .lo-row-label {
   font-weight: 400;
@@ -1676,20 +1598,6 @@
 }
 :where(.pd) .lo-key-edit:disabled {
   cursor: default;
-}
-/* What happened to a key is said under its own row, where the eye already is. */
-.pd .lo-key-said {
-  grid-column: 1 / -1;
-}
-.pd .lo-key-said:empty {
-  display: none;
-}
-.pd .lo-key-note {
-  margin: 0 0 0.75rem;
-  color: var(--lo-soft);
-}
-.pd .lo-key-note[data-problem] {
-  color: var(--lit-down-text);
 }
 /* An option or tick with its (i) beside it, as Open P&L % and Include option positions in the redesign's chart Trading page (S07d). */
 .pd .lo-radio-tip {

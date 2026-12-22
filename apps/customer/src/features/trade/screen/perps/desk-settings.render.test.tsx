@@ -164,17 +164,17 @@ describe('the perp desk’s settings menu', () => {
 });
 
 describe('the settings dialog', () => {
-  it('General: every control changes something and says what it does; both sounds are set, and Reset puts them back', () => {
+  it('Display: the theme is dark only; accessible colours, privacy and both sounds are set, and Reset puts them back', () => {
     draw();
     openSettings();
-    const page = testId('perps-settings-display')!;
-    expect(page.querySelector('[role="combobox"]'), 'a list of one choice is no setting').toBeNull();
-    const switches = [...page.querySelectorAll('[role="switch"]')];
-    expect(switches.map((one) => one.getAttribute('aria-label'))).toEqual(['Accessible colours', 'Privacy mode', 'Desk keys']);
-    for (const one of switches) {
-      const why = document.getElementById(one.getAttribute('aria-describedby') ?? '');
-      expect(why && one.contains(why) ? why.textContent!.length : 0, one.getAttribute('aria-label')!).toBeGreaterThan(30);
-    }
+    const theme = testId('perps-settings-theme')!;
+    const list = theme.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    expect(list.disabled).toBe(false);
+    expect(list.textContent).toBe('Dark');
+    act(() => list.click());
+    expect([...theme.querySelectorAll('[role="option"]')].map((o) => o.textContent)).toEqual(['Dark']);
+    act(() => list.click());
+    expect(theme.dataset.value).toBe('dark');
     act(() => testId('perps-settings-accessible')!.click());
     act(() => testId('perps-settings-privacy')!.click());
     act(() => testId<HTMLInputElement>('perps-settings-sound-loading')!.click());
@@ -197,7 +197,7 @@ describe('the settings dialog', () => {
     expect(kinds).toEqual(['Perpetuals', 'Spot', 'Options']);
     const perp = testId('perps-settings-tif-perpetual')!;
     expect(perp.dataset.value).toBe('');
-    expect(listed(perp)).toEqual(['Market default', 'Good till cancelled', 'Immediate or cancel', 'Post only']);
+    expect(listed(perp)).toEqual(['The market’s own', 'Good till cancelled', 'Immediate or cancel', 'Post only']);
     expect(testId('perps-settings-unit-perpetual')!.dataset.value).toBe('base');
     choose(perp, 'IOC');
     await act(async () => undefined);
@@ -210,7 +210,7 @@ describe('the settings dialog', () => {
     expect(held.orders).toEqual({ perpetual: { timeInForce: 'IOC' }, spot: { timeInForce: 'ALO' } });
     draw();
     const spotUnit = testId('perps-settings-unit-spot')!;
-    expect(listed(spotUnit)).toEqual(['The coin, such as BTC', 'Dollars']);
+    expect(listed(spotUnit)).toEqual(['Base asset', 'Dollars (quote currency)']);
     choose(spotUnit, 'quote');
     await act(async () => undefined);
     expect(held.orders?.spot).toEqual({ timeInForce: 'ALO', sizeUnit: 'quote' });
@@ -229,7 +229,7 @@ describe('the settings dialog', () => {
     const perp = testId('perps-settings-tif-perpetual')!;
     expect(perp.querySelector('select')).toBeNull();
     const key = perp.querySelector<HTMLButtonElement>('[role="combobox"]')!;
-    expect(key.textContent).toBe('Market default');
+    expect(key.textContent).toBe('The market’s own');
     const down = (k: string) => act(() => key.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })));
     down('ArrowDown');
     expect(key.getAttribute('aria-expanded')).toBe('true');
@@ -239,14 +239,6 @@ describe('the settings dialog', () => {
     down('Enter');
     await act(async () => undefined);
     expect(key.getAttribute('aria-expanded')).toBe('false');
-    down('ArrowDown');
-    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-    act(() => void key.dispatchEvent(escape));
-    expect(key.getAttribute('aria-expanded'), 'Escape closes the open list').toBe('false');
-    expect(escape.defaultPrevented, 'and not the settings around it').toBe(true);
-    const next = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-    act(() => void key.dispatchEvent(next));
-    expect(next.defaultPrevented, 'the next Escape is the settings’ own').toBe(false);
     expect(held).toEqual({ chart: { mode: 'line' }, orders: { perpetual: { timeInForce: 'IOC' } } });
   });
 
@@ -257,11 +249,13 @@ describe('the settings dialog', () => {
     act(() => testId('perps-settings-tab-orders')!.click());
     choose(testId('perps-settings-tif-perpetual')!, 'ALO');
     await act(async () => undefined);
-    expect(testId('perps-settings-orders-problem')!.textContent).toBe('That wasn’t saved, so your last saved choice stands. Try again.');
+    expect(testId('perps-settings-orders-problem')!.textContent).toBe(
+      'Not saved: identity.preferences_unavailable. Your last saved choice stands.',
+    );
     expect(held).toEqual({});
     draw('signed-out');
     expect(testId('perps-settings-orders-signed-out')!.textContent).toBe(
-      'Kept on this device. Sign in to use them on your other devices too.',
+      'Kept on this device. Sign in to keep order defaults with your account.',
     );
   });
 });
@@ -336,45 +330,16 @@ describe('the settings dialog’s Chart pages', () => {
     }
   });
 
-  it('offers no switch the desk’s chart cannot draw', () => {
+  it('shows a switch the desk’s chart does not draw off, with why, and writes nothing from it', () => {
     held = { chart: { showName: true, orderButton: true } };
     draw();
-    openSettings();
-    for (const page of ['display', 'price', 'data', 'trading']) {
-      act(() => testId(`perps-settings-tab-chart-${page}`)!.click());
-      const dead = [...testId(`perps-settings-chart-${page}`)!.querySelectorAll<HTMLButtonElement>('[role="switch"]:disabled')];
-      expect(
-        dead.map((one) => one.getAttribute('aria-label')),
-        page,
-      ).toEqual([]);
-    }
-    expect(sw('showName')).toBeNull();
-    expect(sw('orderButton')).toBeNull();
-  });
-
-  it('signed out, a chart page says what signing in gives and has the way there', () => {
-    draw('signed-out');
     openChart('display');
-    const page = testId('perps-settings-chart-signed-out')!;
-    expect(page.textContent).toContain('Sign in to change how charts look');
-    expect(page.querySelector('a')!.getAttribute('href')).toMatch(/^\/login/);
-  });
-
-  it('Escape closes the open colours alone and gives focus back to their square; so does a pick', async () => {
-    draw();
-    openChart('display');
-    const square = () => testId<HTMLButtonElement>('perps-settings-colour-body-up')!;
-    act(() => square().click());
-    const cyan = testId<HTMLButtonElement>('perps-settings-colour-cyan')!;
-    act(() => cyan.focus());
-    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-    act(() => void cyan.dispatchEvent(escape));
-    expect(testId('perps-settings-colour-grid')).toBeNull();
-    expect(escape.defaultPrevented).toBe(true);
-    expect(document.activeElement).toBe(square());
-    act(() => square().click());
-    await act(async () => testId<HTMLButtonElement>('perps-settings-colour-cyan')!.click());
-    expect(document.activeElement).toBe(square());
+    act(() => testId('perps-settings-tab-chart-price')!.click());
+    expect(sw('showName').disabled).toBe(true);
+    act(() => testId('perps-settings-tab-chart-trading')!.click());
+    expect(sw('orderButton').disabled).toBe(true);
+    expect(sw('orderButton').getAttribute('aria-checked')).toBe('false');
+    expect(change).not.toHaveBeenCalled();
   });
 
   it('Reset puts the page’s switches back to the chart’s defaults and keeps the other pages’', () => {
@@ -431,14 +396,12 @@ describe('the settings dialog’s Chart pages', () => {
     expect(why.textContent).toContain('Accessible colours is on');
   });
 
-  it('a refused write says why and what to do, never its code, and the switch keeps what the account holds', async () => {
+  it('a refused write names its code, and the switch keeps what the account holds', async () => {
     change.mockImplementationOnce(async () => ({ ok: false, code: 'preferences.too_large' }));
     draw();
     openChart('display');
     await act(async () => sw('gridLines').click());
-    expect(testId('perps-settings-chart-problem')!.textContent).toBe(
-      'That wasn’t saved: your settings are full. Remove some drawings or indicators, then try again.',
-    );
+    expect(testId('perps-settings-chart-problem')!.textContent).toBe('Not saved: preferences.too_large. Your last saved choice stands.');
     expect(sw('gridLines').getAttribute('aria-checked')).toBe('true');
   });
 
@@ -488,11 +451,7 @@ describe('the settings dialog’s Chart pages', () => {
     expect(box('compareName').checked, 'a compared market starts without its name on the label (#13058)').toBe(false);
     pick('studyLastLine');
     expect(held.chart).toMatchObject({ studyMarkers: true, studyLastLine: true });
-    expect(box('countdown').checked, 'a desktop chart shows the time left in the candle from the start').toBe(true);
-    pick('countdown');
-    expect(held.chart?.countdown).toBe(false);
-    draw();
-    expect(box('countdown').checked, 'a trader who turned the countdown off keeps it off').toBe(false);
+    expect(box('countdown').checked, 'the countdown is a tick under the main market, as in the redesign (S07b)').toBe(false);
     pick('countdown');
     expect(held.chart?.countdown).toBe(true);
     act(() => sw('mainMarkers').click());
@@ -647,15 +606,13 @@ describe('Reset settings (#13832)', () => {
 
   it('says so when the write is refused, and stays on its page', async () => {
     held = structuredClone(changed);
-    change.mockResolvedValueOnce({ ok: false, code: 'preferences.version_conflict' });
+    change.mockResolvedValueOnce({ ok: false, code: 'preferences.conflict' });
     changeView();
     draw();
     openSettings();
     act(() => testId<HTMLButtonElement>('perps-settings-tab-reset')!.click());
     await act(async () => testId<HTMLButtonElement>('perps-settings-reset-confirm')!.click());
-    expect(testId('perps-settings-reset-problem')?.textContent).toBe(
-      'That wasn’t saved: your settings changed on another device at the same moment. Try again.',
-    );
+    expect(testId('perps-settings-reset-problem')?.textContent).toBe('Not saved: preferences.conflict. Your last saved choice stands.');
     expect(testId('perps-settings-reset')).not.toBeNull();
     expect(view()).toEqual({ hideBalances: true, accessibleColours: true, soundLoading: false, soundTrading: true, deskKeys: false });
   });
