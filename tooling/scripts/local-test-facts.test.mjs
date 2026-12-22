@@ -49,7 +49,7 @@ assert.deepEqual(stray(factsImports), [], 'local-test-facts.mjs imports node bui
 
 const facts = await import('./local-test-facts.mjs');
 const kept = {
-  './local-test-device.mjs': ['LOCAL_TEST_DEVICE_KEY', 'localTestDeviceState', 'localTestAdminDeviceCookie'],
+  './local-test-device.mjs': ['LOCAL_TEST_DEVICE_KEY'],
   './local-test-state.mjs': ['localStackState'],
   './local-test-founders.mjs': ['FOUNDER_VAULT_NAME'],
   './local-test-entry.mjs': ['OUTBOX_NAME'],
