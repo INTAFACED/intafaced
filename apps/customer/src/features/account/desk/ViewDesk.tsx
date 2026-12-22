@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import { Icon, PaneRow, PaneStack, Stats, Workspace, type Stat } from '@intafaced/ui/app';
-import { usePreferences, useResolvedTheme } from '../../../shared/preferences';
+import { usePreferences } from '../../../shared/preferences';
 import { uiLocales } from '../../../shared/locale';
 import { useVerificationLevel } from '../screen/hub';
 import { AccountDesk } from './AccountDesk';
@@ -32,7 +32,6 @@ export function ViewDesk({
   const heading = useId();
   const facts = useAccountFacts(useVerificationLevel());
   const preferences = usePreferences();
-  const drawn = useResolvedTheme(preferences.theme);
   const language = uiLocales.find((entry) => entry.code === preferences.language)?.nativeName ?? preferences.language;
   const stats: Stat[] = [
     {
@@ -41,7 +40,6 @@ export function ViewDesk({
       value: t(kept === 'account' ? 'keptAccount' : kept === 'device' ? 'keptDevice' : 'keptNot'),
       sub: t(kept === 'account' ? 'keptAccountSub' : kept === 'device' ? 'keptDeviceSub' : 'keptNotSub'),
     },
-    { key: 'theme', label: t('prefTheme'), value: t(drawn === 'light' ? 'light' : 'dark') },
     {
       key: 'language',
       label: t('prefLanguage'),
@@ -59,12 +57,6 @@ export function ViewDesk({
       label: t('prefZone'),
       value: preferences.timeZone === 'device' ? t('prefZoneDevice') : preferences.timeZone,
       sub: preferences.timeZone === 'device' ? t('zoneSubDevice') : undefined,
-    },
-    {
-      key: 'balances',
-      label: t('prefBalances'),
-      value: t(preferences.hideBalances ? 'prefBalancesHidden' : 'prefBalancesShown'),
-      sub: t('balancesSubHidden'),
     },
     { key: 'up', label: t('prefUp'), value: t(preferences.upColor === 'red' ? 'prefUpRed' : 'prefUpGreen') },
   ];

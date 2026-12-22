@@ -173,7 +173,15 @@
   .acc-head__tags .app-restore {
     display: contents;
   }
-  .acc-head .ws-stats dd.app-num {
+  .acc-head .ws-stats {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .acc-head .ws-stats > div {
+    min-inline-size: 0;
+  }
+  .acc-head .ws-stats dd {
     overflow-wrap: anywhere;
   }
   .acc-ids {
@@ -321,10 +329,37 @@
     padding-block: var(--app-sp-2);
     border-block-start: var(--app-hairline) solid var(--app-line);
   }
+  .acc-desk .app-pfoot--col {
+    align-items: flex-start;
+  }
+  .acc-desk .app-panel__body {
+    padding-inline: var(--app-pad);
+  }
+  .acc-desk .app-panel__body :is(.app-lines, .app-lines > div, .app-subhead, .app-fields, .app-field) {
+    padding-inline: 0;
+  }
+  .acc-desk [data-testid='rank-perks'] .app-key {
+    inline-size: auto;
+    align-self: flex-start;
+    justify-self: start;
+  }
+  .acc-desk .app-note--center {
+    justify-items: start;
+    text-align: start;
+  }
+  .acc-desk [data-testid='verification__guided'] .app-row__main {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--app-sp-3);
+  }
+  .acc-desk [data-testid='verification__guided'] .app-row {
+    min-block-size: var(--app-row-1);
+  }
   .acc-desk .app-pfoot > :is(.app-key, .lit-button) {
     flex: none;
   }
-  .acc-desk .app-pfoot > .app-label {
+  .acc-desk .app-pfoot:not(.app-pfoot--col) > .app-label {
     flex: 1 1 calc(var(--app-sp-7) * 4);
     min-inline-size: 0;
   }
@@ -349,7 +384,7 @@
   }
   .acc-desk .app-fields {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(calc(var(--app-sp-7) * 3.5), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(calc(var(--app-sp-7) * 3), 1fr));
     gap: var(--app-sp-2) var(--app-sp-3);
     padding: var(--app-sp-1) var(--app-pad) var(--app-sp-2);
   }
@@ -367,6 +402,13 @@
     block-size: var(--app-field-h);
     min-block-size: var(--app-field-h);
     font-size: var(--app-t-body);
+  }
+  .acc-desk .lt-refusal {
+    margin: 0;
+    padding: var(--app-sp-2) var(--app-pad);
+    border: 0;
+    border-radius: 0;
+    background: none;
   }
   .acc-desk .app-note {
     padding: var(--app-sp-3) var(--app-pad);
@@ -388,17 +430,18 @@
     content: none;
   }
 
-  /* ── strategy subaccounts: each one a dense row, its actions at the end ── */
+  /* ── strategy subaccounts: each one a dense row: its name and state, then its lines beside its actions ── */
   .acc-desk [data-testid='subaccounts__row'] {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+    row-gap: var(--app-sp-1);
     align-items: center;
     gap: 0 var(--app-sp-2);
     padding: var(--app-sp-2) var(--app-pad);
     border-block-start: var(--app-hairline) solid var(--app-line);
   }
   .acc-desk [data-testid='subaccounts__row'] > .app-row {
-    flex: 1 1 100%;
+    grid-column: 1 / -1;
     min-block-size: 0;
     padding: 0;
   }
@@ -406,25 +449,29 @@
     content: none;
   }
   .acc-desk [data-testid='subaccounts__row'] > .app-pline {
-    flex: none;
+    grid-column: 1 / -1;
     padding: 0;
     color: var(--app-text-3);
   }
-  .acc-desk [data-testid='subaccounts__row'] > .app-pline + .app-pline::before {
-    content: '·';
-    margin-inline-end: var(--app-sp-2);
+  .acc-desk [data-testid='subaccounts__row'] > :is(.lit-button, span) {
+    font-size: var(--app-t-label);
   }
-  .acc-desk [data-testid='subaccounts__row'] > .app-pline + :not(.app-pline) {
-    margin-inline-start: auto;
+  .acc-desk [data-testid='subaccounts__row'] > :is(.lit-button, span):nth-of-type(1) {
+    grid-column: 2;
+  }
+  .acc-desk [data-testid='subaccounts__row'] > .lit-button:nth-of-type(2) {
+    grid-column: 3;
+  }
+  .acc-desk [data-testid='subaccounts__row'] > .lit-button:nth-of-type(3) {
+    grid-column: 4;
   }
   .acc-desk [data-testid='subaccounts__row'] > .lit-button {
     min-block-size: var(--app-chip-h);
     block-size: var(--app-chip-h);
     padding-inline: var(--app-sp-2);
-    font-size: var(--app-t-label);
   }
   .acc-desk [data-testid='subaccounts__row'] > :is([role='group'], [role='alert']) {
-    flex: 1 1 100%;
+    grid-column: 1 / -1;
     margin-block-start: var(--app-sp-2);
     padding-block-start: var(--app-sp-2);
     border-block-start: var(--app-hairline) solid var(--app-line);
@@ -465,8 +512,12 @@
     outline: var(--app-focus-ring);
     outline-offset: var(--app-focus-gap);
   }
+  /* the shared failure line pads itself; its wrapper only sits it under the rows */
   .acc-fail {
-    padding: var(--app-sp-2) var(--app-pad) 0;
+    padding: 0;
+  }
+  .acc-desk .ws-pane:not([data-flush]) > .ws-body > .app-fail {
+    padding-inline: 0;
   }
   .acc-next {
     display: grid;
@@ -542,6 +593,12 @@
   .acc-scroll {
     overflow-x: auto;
     scrollbar-width: thin;
+  }
+  .acc-matrix {
+    table-layout: fixed;
+  }
+  .acc-matrix thead th:first-child {
+    inline-size: calc(var(--app-sp-7) * 2.75);
   }
   .acc-table {
     inline-size: 100%;
@@ -668,7 +725,7 @@
 
   /* ── Display: each choice is a row with its control in one column at the end ── */
   .acc-settings {
-    --acc-control: calc(var(--app-sp-7) * 3.5);
+    --acc-control: calc(var(--app-sp-7) * 4.25);
   }
   .acc-settings .app-pickrow .app-row__end {
     display: none;
@@ -683,8 +740,9 @@
     position: static;
     order: 2;
     flex: none;
-    inline-size: var(--acc-control);
-    max-inline-size: 50%;
+    inline-size: auto;
+    min-inline-size: var(--acc-control);
+    max-inline-size: 62%;
     block-size: var(--app-key-h);
     padding-inline: var(--app-sp-3) var(--app-sp-6);
     border: var(--app-hairline) solid var(--app-control-edge);
@@ -715,19 +773,27 @@
   .acc-settings .app-pickrow:hover .app-row__chev {
     transform: rotate(90deg);
   }
+  .acc-settings :is(.app-optrow, .app-row--one:not(:has(.app-row__lead))) {
+    padding-inline-start: calc(var(--app-pad) + var(--app-mark-s) + var(--app-sp-3));
+  }
+  /* the name keeps its words; when the segments don't fit beside it they take the next line, at the end */
   .acc-settings .app-optrow {
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--app-sp-4);
     align-items: center;
     min-block-size: var(--app-row-1);
     padding-block: var(--app-sp-1);
-    padding-inline: var(--app-pad);
+    padding-inline-end: var(--app-pad);
     border-block-start: 0;
   }
   .acc-settings .app-optrow__lab {
+    flex: 1 0 auto;
     font-size: var(--app-t-body);
   }
   .acc-settings .app-optrow .app-seg {
     inline-size: auto;
+    margin-inline-start: auto;
   }
   .acc-settings .app-optrow .app-seg button {
     block-size: var(--app-chip-h);
@@ -757,18 +823,18 @@
     .acc-desk {
       --acc-rail: calc(var(--app-sp-7) * 4);
     }
-    .acc-desk .ws[data-side] {
-      grid-template-columns: minmax(0, 1fr);
+    .acc-rail__value {
+      display: none;
     }
-    .acc-desk .ws-side {
-      border-inline-start: 0;
-      border-block-start: var(--app-hairline) solid var(--app-line);
-    }
-    .acc-desk .ws[data-scroll] .ws-side > * {
-      position: static;
+    .acc-rail__name {
+      white-space: normal;
     }
     .acc-desk .ws-row {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .acc-head .ws-stats {
+      grid-auto-flow: row;
+      grid-template-columns: repeat(auto-fit, minmax(calc(var(--app-sp-7) * 2.25), 1fr));
     }
     .acc-desk .ws-row[data-fill] {
       flex: none;

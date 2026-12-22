@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react';
-import { Icon, Key, Pairs, Pane, PaneRow, PaneStack, Stats, StatusWord, Tag, Workspace, type IconName, type Stat } from '@intafaced/ui/app';
+import { Icon, Key, Pairs, Pane, PaneRow, PaneStack, Stats, StatusWord, Workspace, type IconName, type Stat } from '@intafaced/ui/app';
 import { KYC_LADDER_LEVELS, type KycLadderLevel, type KycLadderRung } from '@intafaced/contracts/identity-kyc-levels';
 import { IDENTITY_KYC_LEVELS_DESCRIBE } from '@intafaced/contracts/identity-kyc-procedures';
 import { IDENTITY_PROFILE_GET } from '@intafaced/contracts/identity-profile-procedures';
@@ -111,7 +111,7 @@ function NextStep({ facts, status, ladder }: { facts: AccountFacts; status: Stat
           </Key>
         </div>
       ) : (
-        <p className="acc-quiet">{t('stepReading')}</p>
+        <p className="acc-quiet">{level.status === 'failed' || status.status === 'failed' ? t('stepUnread') : t('stepReading')}</p>
       )}
     </Pane>
   );
@@ -221,7 +221,7 @@ function PreferencesPane() {
   );
 }
 
-function LimitsPane({ held }: { held: KycLadderLevel | null }) {
+function LimitsPane({ held, unread }: { held: KycLadderLevel | null; unread: boolean }) {
   const { t } = deskCopy.useCopy();
   const words = verificationLadderCopy.useCopy().t;
   const { api, userId } = useSession();
@@ -232,7 +232,9 @@ function LimitsPane({ held }: { held: KycLadderLevel | null }) {
   const rows = resource.status === 'ready' && held ? resource.data.limits.filter((limit) => limit.tier === held) : [];
   return (
     <Pane title={t('limitsTitle')} sub={held ? t('limitsLevel', { level: words(held) }) : undefined} flush testId="account-limits">
-      {resource.status === 'loading' || held === null ? (
+      {unread ? (
+        <p className="acc-quiet acc-pad">{t('limitsLevelUnread')}</p>
+      ) : resource.status === 'loading' || held === null ? (
         <p className="acc-quiet acc-pad">{t('reading')}</p>
       ) : resource.status === 'failed' ? (
         <div className="acc-pad acc-row-note">
@@ -282,6 +284,7 @@ export function OverviewDesk({
   ids,
   subaccounts,
   subaccountCount,
+  subaccountFailed,
   subaccountLimit,
   banner,
   rankPerks,
@@ -293,6 +296,7 @@ export function OverviewDesk({
   ids: ReactNode;
   subaccounts: ReactNode;
   subaccountCount: number | null;
+  subaccountFailed: boolean;
   subaccountLimit: number;
   banner: ReactNode;
   rankPerks: ReactNode;
@@ -301,8 +305,6 @@ export function OverviewDesk({
 }) {
   const facts = useAccountFacts(levelRead);
   const { t } = deskCopy.useCopy();
-  const s = accountScreenCopy.useCopy().t;
-  const words = verificationLadderCopy.useCopy().t;
   const record = verificationCopy.useCopy();
   const { api, userId } = useSession();
   const { timeZone } = usePreferences();
@@ -330,7 +332,9 @@ export function OverviewDesk({
           ? t('approvedOn', { date: dates.stamp(latest.reviewedAt, timeZone) })
           : latest
             ? record.t(latest.status)
-            : t('noRequest'),
+            : level.status === 'ready'
+              ? t('noRequest')
+              : undefined,
     },
     { key: 'state', label: t('statState'), value: state.value, sub: state.sub || undefined },
     {
@@ -364,7 +368,7 @@ export function OverviewDesk({
           {
             key: 'subaccounts',
             label: t('statSubaccounts'),
-            value: subaccountCount === null ? t('reading') : String(subaccountCount),
+            value: subaccountCount !== null ? String(subaccountCount) : subaccountFailed ? t('unread') : t('reading'),
             sub: t('subaccountsShown', { limit: subaccountLimit }),
           },
         ]),
@@ -378,6 +382,7 @@ export function OverviewDesk({
         side={
           <PaneStack>
             <NextStep facts={facts} status={status.resource} ladder={ladder} />
+            <LimitsPane held={held} unread={level.status === 'failed'} />
             <SecurityPane facts={facts} />
             <div className="acc-old">{rankPerks}</div>
             <PreferencesPane />
@@ -401,10 +406,6 @@ export function OverviewDesk({
                 {region ? <span lang="zxx">{region}</span> : null}
               </p>
             </div>
-            <div className="acc-head__tags">
-              {held && held !== 'none' ? <StatusWord tone="done">{levelWord(level, t)}</StatusWord> : null}
-              {held === 'none' ? <Tag>{t('levelNone')}</Tag> : null}
-            </div>
           </div>
           <Stats items={stats} label={t('facts')} />
           <div className="acc-ids" aria-label={t('ids')} role="group">
@@ -415,12 +416,9 @@ export function OverviewDesk({
           <AccountStatusPanel resource={status.resource} reload={status.reload} />
         </div>
         {subaccounts}
-        <PaneRow cols="minmax(0, 1fr) minmax(0, 1fr)">
-          <PaneStack>
-            <LimitsPane held={held} />
-            <div className="acc-old">{membership}</div>
-          </PaneStack>
+        <PaneRow cols="minmax(0, 1.4fr) minmax(0, 1fr)">
           <div className="acc-old">{eligibility}</div>
+          <div className="acc-old">{membership}</div>
         </PaneRow>
       </Workspace>
     </AccountDesk>

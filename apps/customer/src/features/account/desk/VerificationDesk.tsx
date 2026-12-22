@@ -1,10 +1,10 @@
 import { useId, useState, type ReactNode } from 'react';
-import { Icon, Key, Pairs, PaneRow, PaneStack, Pane, Stats, Workspace, type Stat } from '@intafaced/ui/app';
+import { Icon, Key, Pairs, PaneRow, PaneStack, Pane, Press, Stats, Workspace, type Stat } from '@intafaced/ui/app';
 import { KYC_LADDER_LEVELS, type KycLadderFeatureState, type KycLadderLevel } from '@intafaced/contracts/identity-kyc-levels';
 import { num } from '../../../data/figures';
 import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
-import { Failure } from '../kit-parts';
+import { PanelFail } from '../screen/hub';
 import { LevelSheet, useLadderReads, type LadderReads } from '../VerificationLadder';
 import { verificationCopy } from '../verification-copy';
 import { verificationLadderCopy } from '../verification-ladder-copy';
@@ -71,10 +71,7 @@ function LevelMatrix({
         {resource.status === 'loading' ? (
           <p className="acc-quiet">{t('reading')}</p>
         ) : (
-          <>
-            <p>{words('failedTitle')}</p>
-            <Failure result={resource.failure} retry={reload} />
-          </>
+          <PanelFail name={words('failedTitle')} failure={resource.failure} retry={reload} />
         )}
         {resource.status === 'failed' && offered.length > 0 ? (
           <Key variant="line" disabled={verifyDisabled} onPress={() => onVerify(offered[0]!)}>
@@ -114,9 +111,9 @@ function LevelMatrix({
                     aria-current={rung.current ? 'step' : undefined}
                     data-reached={reached || undefined}
                   >
-                    <button type="button" className="acc-level" aria-haspopup="dialog" onClick={() => setShown(rung.level)}>
+                    <Press className="acc-level" aria-haspopup="dialog" onClick={() => setShown(rung.level)}>
                       {words(rung.level)}
-                    </button>
+                    </Press>
                     {rung.current ? (
                       <span className="acc-here">{words('yourLevel')}</span>
                     ) : rank(rung.level) > rank(ladder.held) && offered.includes(rung.level) ? (
@@ -185,7 +182,15 @@ function LevelMatrix({
   );
 }
 
-function LatestRequest({ latest, onRequests }: { latest: VerificationRecord | null; onRequests: () => void }) {
+function LatestRequest({
+  latest,
+  unknown,
+  onRequests,
+}: {
+  latest: VerificationRecord | null;
+  unknown: string | null;
+  onRequests: () => void;
+}) {
   const { t } = deskCopy.useCopy();
   const record = verificationCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -226,7 +231,7 @@ function LatestRequest({ latest, onRequests }: { latest: VerificationRecord | nu
           ]}
         />
       ) : (
-        <p className="acc-quiet">{t('noRequest')}</p>
+        <p className="acc-quiet">{unknown ?? t('noRequest')}</p>
       )}
     </Pane>
   );
@@ -339,7 +344,7 @@ export function VerificationDesk({
             <LevelMatrix reads={reads} offered={offered} verifyDisabled={verifyDisabled} onVerify={onVerify} />
             <PaneRow cols="minmax(0, 1.25fr) minmax(0, 1fr)">
               <div className="acc-old">{guided}</div>
-              <LatestRequest latest={ready?.records[0] ?? null} onRequests={onRequests} />
+              <LatestRequest latest={ready?.records[0] ?? null} unknown={ready ? null : unknown} onRequests={onRequests} />
             </PaneRow>
           </PaneStack>
         </PaneRow>

@@ -707,10 +707,11 @@ export function Account() {
             membership={<Membership />}
             eligibility={<EligibilityStatement />}
             subaccountCount={showSubaccounts && resource.status === 'ready' ? resource.data.length : null}
+            subaccountFailed={resource.status === 'failed'}
             subaccountLimit={limit}
             subaccounts={
               showSubaccounts ? (
-                <PaneRow cols="minmax(0, 1.2fr) minmax(0, 1fr)">
+                <PaneRow cols="minmax(0, 1.4fr) minmax(0, 1fr)">
                   <div className="acc-old">{subList}</div>
                   <div className="acc-old">
                     {subCreate}
