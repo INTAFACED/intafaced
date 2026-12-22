@@ -699,6 +699,9 @@ const messages = {
 
 export const deskCopy = defineCopy('trade.desk', messages, {
   fr: {
+    'Visitor market title': 'Connectez-vous pour négocier {coin}',
+    'Visitor market body': '{pair} est ouvert. Son prix et son graphique sont dans Marchés, et vous pourrez le négocier une fois connecté.',
+    'Visitor market action': 'Se connecter',
     Chart: 'Graphique',
     'Chart intervals': 'Intervalles du graphique',
     'More intervals': 'Autres intervalles',
@@ -718,6 +721,9 @@ export const deskCopy = defineCopy('trade.desk', messages, {
     Vol: 'Vol.',
   },
   es: {
+    'Visitor market title': 'Inicia sesión para operar con {coin}',
+    'Visitor market body': '{pair} está abierto. Su precio y su gráfico están en Mercados, y podrás operarlo cuando inicies sesión.',
+    'Visitor market action': 'Iniciar sesión',
     Chart: 'Gráfico',
     'Chart intervals': 'Intervalos del gráfico',
     'More intervals': 'Más intervalos',
