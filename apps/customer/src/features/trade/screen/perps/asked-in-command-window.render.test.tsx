@@ -3,15 +3,18 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { askDesk, type DeskAsk } from '../../../../shared/desk-ask';
+import { savePreferences } from '../../../../shared/preferences';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { TestSessionProvider } from '../../../session';
+import type { DeskKeys as DeskKeyBindings } from '@intafaced/contracts/desk-settings-preferences';
 import type { VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
 import type { RunAction } from '../../venue/VenueKit';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { ticketField } from '../futures/ticket.test-util';
-import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
+import { VenueFuturesDesk, type DeskParts } from '../futures/VenueFuturesDesk';
 import { useAlertFormAsked, type AlertDialogState } from './alerts-open';
 import { DeskAsks } from './DeskAsks';
+import { useTradingKeys } from './trading-keys';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -130,7 +133,13 @@ function AlertForm() {
   useAlertFormAsked(alertForm);
   return null;
 }
-function desk() {
+const plain = (code: string) => ({ code, shift: false, alt: false });
+const BOUND: DeskKeyBindings = { bound: { closePosition: plain('KeyX'), cancelOrders: plain('KeyC') } };
+function Keys({ parts, bound }: { parts: DeskParts; bound: DeskKeyBindings | undefined }) {
+  useTradingKeys(parts.keys, bound);
+  return null;
+}
+function desk(bound?: DeskKeyBindings) {
   act(() =>
     root.render(
       <TestVenueProvider
@@ -164,6 +173,7 @@ function desk() {
             frame={(parts) => (
               <>
                 <DeskAsks parts={parts} />
+                <Keys parts={parts} bound={bound} />
                 {parts.ticket}
               </>
             )}
@@ -322,5 +332,62 @@ describe('what changed while a review from ⌘K was open is caught before anythi
     expect(sent()).toEqual(NOTHING);
     expect(changed()).toBe(true);
     expect(open('venue-cancel-asked')?.textContent).toContain(shown);
+  });
+});
+
+describe('a key set to close the position or cancel the market’s orders opens the one review, and sends nothing', () => {
+  const pressed = async (code: string) => {
+    await act(async () => void document.body.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true })));
+    await act(async () => vi.dynamicImportSettled());
+    await pass(10);
+  };
+  afterEach(() => savePreferences({ deskKeys: true }));
+
+  // Catches: a close key that sends, or closes less than all; the key's action is a plain callback, so types accept either.
+  it('closes the whole position held, in its close review', async () => {
+    desk(BOUND);
+    await pressed('KeyX');
+    expect(line('venue-close-review', 'close-size')).toBe('0.25');
+    expect(preview.mock.calls.at(-1)![1]).toMatchObject({ symbol: 'BTC-PERP', side: 'sell', amount: '0.25', reduceOnly: true });
+    await pass(5_000);
+    expect(open('venue-close-review')).not.toBeNull();
+    expect(sent()).toEqual(NOTHING);
+  });
+
+  // Catches: the cancel key taking another market's order along, or hiding which orders go; an order's market is only a string.
+  it('names every order on that market and no other', async () => {
+    venue.orders = [...ORDERS, { ...ORDERS[0]!, symbol: 'ETH-PERP', price: '2500', venueClientOrderId: '0x09' }];
+    desk(BOUND);
+    await pressed('KeyC');
+    expect(open('venue-cancel-ask')).not.toBeNull();
+    const named = [...open('venue-cancel-asked')!.querySelectorAll('li')].map((one) => one.textContent);
+    expect(named).toHaveLength(2);
+    expect(named.join()).toContain('58,000');
+    expect(named.join()).toContain('57,000');
+    expect(key('venue-cancel-ask', 'Cancel 2 orders').disabled).toBe(true);
+    await pass(5_000);
+    expect(sent()).toEqual(NOTHING);
+  });
+
+  // Catches: a close key on a market with no position opening an empty review or doing nothing with no word why.
+  it('says there is nothing to close when no position is open', async () => {
+    venue.positions = [];
+    desk(BOUND);
+    await pressed('KeyX');
+    expect(open('venue-close-review')).toBeNull();
+    expect(open('venue-position-asked')?.textContent).toContain('You have no open position on');
+    expect(sent()).toEqual(NOTHING);
+  });
+
+  // Catches: the two new keys answering before anyone set them, or while the desk keys are switched off.
+  it.each<[string, DeskKeyBindings | undefined, boolean]>([
+    ['unset', undefined, true],
+    ['set, with the desk keys off', BOUND, false],
+  ])('does nothing while %s', async (_name, bound, deskKeys) => {
+    savePreferences({ deskKeys });
+    desk(bound);
+    for (const code of ['KeyX', 'KeyC']) await pressed(code);
+    expect(document.querySelector('dialog[open], [role="dialog"], [role="alertdialog"]')).toBeNull();
+    expect(sent()).toEqual(NOTHING);
   });
 });
