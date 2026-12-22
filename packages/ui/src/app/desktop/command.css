@@ -473,7 +473,7 @@
   & .finder-say {
     display: grid;
     gap: var(--app-cmd-r-tab);
-    padding: var(--app-cmd-sp-14) var(--app-cmd-sp-10) var(--app-sp-4);
+    padding: var(--app-cmd-sp-14) var(--app-cmd-sp-10) var(--app-cmd-sp-10);
     color: var(--app-text-1);
     font-size: var(--app-cmd-t-say);
     font-weight: var(--app-cmd-w-say);
@@ -487,6 +487,30 @@
     font-size: var(--app-cmd-t-small);
     font-weight: var(--app-cmd-w-search);
     line-height: var(--app-cmd-lh-row);
+  }
+  & .finder-tries {
+    display: grid;
+  }
+  & .finder-tries > button {
+    justify-content: flex-start;
+    gap: var(--app-cmd-sp-13);
+    inline-size: 100%;
+    block-size: var(--app-cmd-row-h);
+    padding: 0 var(--app-sp-3);
+    border-radius: var(--app-cmd-r-row);
+    box-shadow: none;
+    background: transparent;
+    color: var(--app-text-1);
+    font-size: var(--app-cmd-t-row);
+    font-weight: var(--app-cmd-w-row);
+  }
+  & .finder-tries > button[data-on] {
+    background: var(--app-cmd-chosen);
+  }
+  & .finder-tries > button > .app-ic {
+    inline-size: var(--app-cmd-ic);
+    block-size: var(--app-cmd-ic);
+    color: var(--app-text-2);
   }
   & .finder-dialog .finder-choice {
     min-block-size: var(--app-cmd-choice-h);
@@ -730,14 +754,16 @@
     overflow: hidden;
   }
   & .finder-menu__title {
+    flex: none;
     padding: var(--app-sp-1) var(--app-sp-2);
     color: var(--app-text-3);
     font-size: var(--app-cmd-t-small);
   }
   & .finder-menu__scroll {
-    flex: 0 1 auto;
-    min-block-size: 0;
+    flex: none;
+    max-block-size: round(down, min(var(--app-cmd-menu-rows), 60dvh - var(--app-cmd-menu-rest)), var(--app-cmd-menu-line-h));
     overflow-y: auto;
+    scroll-snap-type: y mandatory;
   }
   & .finder-menu {
     margin: 0;
@@ -752,7 +778,9 @@
     padding: 0 var(--app-sp-2);
     border-radius: var(--app-cmd-r-line);
     color: var(--app-text-1);
+    font-size: var(--app-cmd-t-row);
     cursor: pointer;
+    scroll-snap-align: start;
   }
   & .finder-menu__row > .finder-keycaps {
     margin-inline-start: auto;
@@ -767,9 +795,12 @@
   & .finder-facts {
     display: flex;
     justify-content: space-between;
+    align-items: center;
     gap: var(--app-sp-3);
-    margin: var(--app-cmd-sp-in) 0 0;
-    padding: var(--app-sp-2) var(--app-sp-2) var(--app-cmd-sp-hair);
+    box-sizing: border-box;
+    block-size: calc(2 * var(--app-cmd-menu-line-h));
+    margin: 0;
+    padding: 0 var(--app-sp-2);
     border-block-start: 1px solid var(--app-line);
     font-size: var(--app-cmd-t-small);
     line-height: var(--app-lh-label);

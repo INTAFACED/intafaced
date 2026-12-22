@@ -642,6 +642,8 @@
   --app-m-stagger: 150ms; /* the delay between waiting rows' pulses (parts.css .skel) */
   --app-cmd-h: 475px; /* the window */
   --app-cmd-menu-h: 320px; /* the menu at its tallest */
+  --app-cmd-menu-rows: 216px; /* six whole lines of the menu */
+  --app-cmd-menu-rest: 104px; /* what stands around the menu's lines */
   --app-cmd-r-window: 26px; /* the window */
   --app-cmd-head-h: 64px; /* the line you type on */
   --app-cmd-w-search: 450; /* the search text */
@@ -1124,6 +1126,8 @@
   --app-m-stagger: 150ms; /* the delay between waiting rows' pulses (parts.css .skel) */
   --app-cmd-h: 475px; /* the window */
   --app-cmd-menu-h: 320px; /* the menu at its tallest */
+  --app-cmd-menu-rows: 216px; /* six whole lines of the menu */
+  --app-cmd-menu-rest: 104px; /* what stands around the menu's lines */
   --app-cmd-r-window: 26px; /* the window */
   --app-cmd-head-h: 64px; /* the line you type on */
   --app-cmd-w-search: 450; /* the search text */

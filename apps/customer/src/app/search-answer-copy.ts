@@ -6,7 +6,6 @@ export const searchAnswerCopy = defineCopy('customer.search-answers', {
   Position: 'Position',
   Order: 'Order',
   Alert: 'Alert',
-  Try: 'Try',
   'Buy dollars': 'Buy {dollars} of {symbol}',
   'Sell dollars': 'Sell {dollars} of {symbol}',
   'Buy coins': 'Buy {amount} {symbol}',
