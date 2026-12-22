@@ -492,7 +492,10 @@ describe('an add to a long that has no stop, with a stop of its own', () => {
       reduceOnly: true,
     };
     const trigger = { price: '85000', source: 'mark', role: 'stop_loss', state: 'waiting', triggeredAt: null, failure: null };
-    venueShows([long('1')], [{ ...rests, type: 'stop_loss', price: '76500', timeInForce: 'GTC', averagePrice: null, trigger }]);
+    venueShows(
+      [long('1')],
+      [{ ...rests, type: 'stop_loss', price: '76500', lockedAsset: 'USDC', timeInForce: 'GTC', averagePrice: null, trigger }],
+    );
     expect(receipt()?.querySelector('[role="status"]')?.textContent).toBe('0.8 BTC filledStop covers 0.8 of 1 BTC');
     expect(reviewed('after-fill'), 'the review keeps what was confirmed').toBe('Long 1 BTC');
   });

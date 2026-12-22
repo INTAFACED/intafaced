@@ -41,8 +41,13 @@ for (const [width, height] of [
     await expect(btc.locator('[data-cell="stop"]')).toContainText('The stops cover 0.01 of 0.26.');
     await expect(btc.locator('.pd-stop-part')).toBeVisible();
     await expect(page.getByTestId('chart-account-lines').first()).toContainText('Stop 0.01 at 55,000');
-    await page.getByTestId('exit-line-stop').first().hover();
-    await expect(page.getByText('Stop covers 0.01 of 0.26 BTC')).toHaveCount(3);
+    const handle = page.getByTestId('exit-line-stop').first();
+    await expect(handle).toHaveAccessibleDescription('Stop covers 0.01 of 0.26 BTC');
+    await handle.hover();
+    await expect(
+      page.getByText('Stop covers 0.01 of 0.26 BTC').filter({ visible: true }),
+      'the receipt, and the tip on the handle',
+    ).toHaveCount(2);
     await picture(page, `${width}-3-receipt-row-chart`);
 
     await receipt.getByRole('button', { name: 'Exit orders' }).click();

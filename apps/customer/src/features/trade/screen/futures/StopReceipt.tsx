@@ -59,7 +59,7 @@ export function StopReceipt({
         </span>
       </p>
       {position && (state === 'short' || state === 'unknown') ? (
-        <Button tone="quiet" size="sm" onClick={() => setEditing(true)}>
+        <Button tone="secondary" size="sm" onClick={() => setEditing(true)}>
           {p('Protect key')}
         </Button>
       ) : null}

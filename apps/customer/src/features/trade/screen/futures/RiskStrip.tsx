@@ -137,10 +137,13 @@ export function RiskStrip({
       {summit ? (
         <details className="sm-risk-info">
           <summary data-unprotected={noStop.length + partly.length > 0 || undefined}>
-            {[
-              ...(noStop.length > 0 ? [t('Missing stops', { count: noStop.length })] : []),
-              ...(partly.length > 0 ? [c('Partly covered', { count: partly.length })] : []),
-            ].join(' · ') || t('Positions open', { count: String(r.count) })}
+            {noStop.length > 0 && partly.length > 0
+              ? c('Short of cover', { none: String(noStop.length), part: String(partly.length) })
+              : noStop.length > 0
+                ? t('Missing stops', { count: noStop.length })
+                : partly.length > 0
+                  ? c('Partly covered', { count: partly.length })
+                  : t('Positions open', { count: String(r.count) })}
           </summary>
           {note}
         </details>
