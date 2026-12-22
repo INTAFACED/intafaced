@@ -74,6 +74,12 @@ for (const [width, height] of [
     const scroller = scan.locator('.lt-table-scroll');
     const across = await blankAcross(scan);
 
+    const chosen = await scan.locator('tbody tr[data-selected]').boundingBox();
+    for (const x of across) {
+      const [on, off] = [await lightAt(page, x, chosen.y + chosen.height / 2), await lightAt(page, x, chosen.y + chosen.height * 1.5)];
+      expect(on[1] - off[1], `the open market's row is lit at x ${Math.round(x)}`).toBeGreaterThan(5);
+    }
+
     const row = scan.locator('tbody tr[data-symbol]').nth(8);
     const at = await row.boundingBox();
     const middle = at.y + at.height / 2;

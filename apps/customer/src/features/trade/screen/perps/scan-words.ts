@@ -1,4 +1,4 @@
-import { fmtAmount } from '../../../../data';
+import { fmtAmount, MINUS } from '../../../../data';
 import type { BoundKey, FilterPart, ScreenFilters } from '../../screener/model';
 import { screenerCopy } from '../../screener/screener-copy';
 
@@ -26,7 +26,7 @@ export function useFilterWords(filters: ScreenFilters, listName: string | null):
     if (part === 'kind') return t('kind_spot');
     if (part === 'universe') return listName === null ? t('listGone') : t('appliedOverList', { name: listName });
     const value = filters[part] ?? '';
-    return t(`applied_${part}`, { value: part !== 'quote' && AMOUNTS.has(part) ? shortAmount(value) : value });
+    return t(`applied_${part}`, { value: part !== 'quote' && AMOUNTS.has(part) ? shortAmount(value) : value.replace(/^-/, MINUS) });
   };
 }
 
