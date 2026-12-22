@@ -3436,5 +3436,167 @@
     "repl": "if (takeProfit >= stopTrigger) {",
     "why": "a buy with a stop and a target holds less than the stop may cost",
     "origin": "own10"
+  },
+  {
+    "id": "q-trend",
+    "group": "figures",
+    "file": "apps/customer/src/features/home/screen/app-parts.tsx",
+    "find": "return way === 'up' ? 'gain' : way === 'down' ? 'loss' : 'flat';",
+    "repl": "return way === 'up' ? 'gain' : way === 'down' ? 'gain' : 'flat';",
+    "why": "a falling market is drawn as a gain",
+    "origin": "own11"
+  },
+  {
+    "id": "q-status-none",
+    "group": "figures",
+    "file": "apps/customer/src/features/public/status-room/StatusRoom.tsx",
+    "find": "name={copy.t('failed')}",
+    "repl": "name={copy.t('none')}",
+    "why": "a failed read of the market states says there are none",
+    "origin": "own11"
+  },
+  {
+    "id": "q-search-user",
+    "group": "signin",
+    "file": "apps/customer/src/features/more/SupportHelpArticles.tsx",
+    "find": "return kept && kept.userId === userId && typeof",
+    "repl": "return kept && typeof",
+    "why": "one account's kept search is shown to the next",
+    "origin": "own11"
+  },
+  {
+    "id": "q-view-user",
+    "group": "signin",
+    "file": "apps/customer/src/features/trade/screen/markets/view-state.ts",
+    "find": "`markets-view:${userId ?? 'guest'}`",
+    "repl": "`markets-view:${userId ? 'all' : 'guest'}`",
+    "why": "one account's saved market view opens for the next",
+    "origin": "own11"
+  },
+  {
+    "id": "q-mark-high",
+    "group": "figures",
+    "file": "apps/customer/src/features/charts/screen/mark-candles.ts",
+    "find": "dec(sample.price)! > dec(row[2])! ? sample.price : row[2],",
+    "repl": "dec(sample.price)! < dec(row[2])! ? sample.price : row[2],",
+    "why": "the highest mark of a bar is not the highest",
+    "origin": "own11"
+  },
+  {
+    "id": "q-room-twice",
+    "group": "money",
+    "file": "apps/customer/src/features/money/MoneyRoutes.tsx",
+    "find": "restorePendingOutcomes(userId).then(\n            () => ({ ok: true, data: null }),",
+    "repl": "restorePendingOutcomes(userId).then(\n            () => (setRevision((value) => value + 1), { ok: true, data: null }),",
+    "why": "a bank room starts again under the person when an unconfirmed payment is looked up",
+    "origin": "own11"
+  },
+  {
+    "id": "q-tier-made",
+    "group": "figures",
+    "file": "apps/customer/src/features/public/FeesPage.tsx",
+    "find": "const owner = mode.mode === 'on' ? wallet.address : null;",
+    "repl": "const owner = mode.mode === 'on' && wallet.source !== 'made' ? wallet.address : null;",
+    "why": "somebody with a wallet made here is not shown their own fees",
+    "origin": "own11"
+  },
+  {
+    "id": "q-quote-blank",
+    "group": "figures",
+    "file": "apps/customer/src/features/notifications/screen/MarketQuote.tsx",
+    "find": "{fmtPrice(value, tickSize)} {quote}",
+    "repl": "{fmtPrice(value ?? '0', tickSize)} {quote}",
+    "why": "a side of the book without an offer is priced at zero",
+    "origin": "own11"
+  },
+  {
+    "id": "q-bound-mil",
+    "group": "figures",
+    "file": "apps/customer/src/features/trade/screener/model.ts",
+    "find": "const zeros = ZEROS[unit.toLowerCase()] ?? 0;",
+    "repl": "const zeros = 0;",
+    "why": "ten million typed as 10m filters by ten",
+    "origin": "own11"
+  },
+  {
+    "id": "q-verify-step",
+    "group": "signin",
+    "file": "apps/customer/src/features/notifications/screen/ChannelCard.tsx",
+    "find": "useState<Mode>(view.facts.target && !view.facts.target.verified ? 'verify' : 'idle')",
+    "repl": "useState<Mode>('idle')",
+    "why": "an address waiting for its code offers no place to type it",
+    "origin": "own11"
+  },
+  {
+    "id": "q-key-name",
+    "group": "signin",
+    "file": "apps/customer/src/features/developers/order-sample.ts",
+    "find": "os.environ[\"INTAFACED_API_SIGNING_SECRET\"]",
+    "repl": "os.environ[\"INTAFACED_API_SECRET\"]",
+    "why": "the order sample reads a name the key file does not have",
+    "origin": "own11"
+  },
+  {
+    "id": "q-invite-up",
+    "group": "signin",
+    "file": "apps/customer/src/features/public/PublicRoutes.tsx",
+    "find": "&& path !== '/register' && path !== '/invite';",
+    "repl": "&& path !== '/register';",
+    "why": "an invitation offers a sign-up that loses the invitation",
+    "origin": "own11"
+  },
+  {
+    "id": "q-maintenance",
+    "group": "figures",
+    "file": "apps/customer/src/shared/market-maintenance.ts",
+    "find": "(raw.status !== 'scheduled' && raw.status !== 'in_progress')",
+    "repl": "raw.status !== 'in_progress'",
+    "why": "a planned maintenance of a market is not told",
+    "origin": "own11"
+  },
+  {
+    "id": "q-slow-down",
+    "group": "figures",
+    "file": "apps/customer/src/data/poll.ts",
+    "find": "const early = entry.snapshot.status === 'error' && !entry.failure?.slowDown && entry.fails",
+    "repl": "const early = entry.snapshot.status === 'error' && entry.fails",
+    "why": "a read the venue asked to slow down is asked again early",
+    "origin": "own11"
+  },
+  {
+    "id": "q-candle-other",
+    "group": "figures",
+    "file": "apps/customer/src/features/charts/screen/live-candles.ts",
+    "find": "if (now.refused || frame.interval !== interval || (",
+    "repl": "if (now.refused || (",
+    "why": "a live candle of another interval is drawn",
+    "origin": "own11"
+  },
+  {
+    "id": "q-staff-origin",
+    "group": "staff",
+    "file": "apps/admin/src/middleware.ts",
+    "find": "return new URL(process.env.ADMIN_ORIGIN ?? '').origin;",
+    "repl": "return request.nextUrl.origin;",
+    "why": "staff are sent to an address that opens only inside",
+    "origin": "own11"
+  },
+  {
+    "id": "q-sub-delete",
+    "group": "packages",
+    "file": "packages/contracts/src/customer-account-sub-account-delete.ts",
+    "find": "deleted: z.literal(true)",
+    "repl": "deleted: z.boolean()",
+    "why": "a sub-account that was kept is told as deleted",
+    "origin": "own11"
+  },
+  {
+    "id": "q-chain-loading",
+    "group": "packages",
+    "file": "packages/contracts/src/protocol-blockers.ts",
+    "find": ": source.status === 'loading'\n            ? 'checking'",
+    "repl": ": source.status === 'loading'\n            ? 'ok'",
+    "why": "a chain check that has not answered counts as passed",
+    "origin": "own11"
   }
 ]
