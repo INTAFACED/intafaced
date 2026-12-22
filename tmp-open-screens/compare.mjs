@@ -239,7 +239,7 @@ const text = [
   '',
 ];
 for (const kind of [...new Set(rows.map((r) => r.kind))].sort()) {
-  const mine = rows.filter((r) => r.kind === kind && r.steady && !/ new$/.test(kind.replace('error new', 'error')));
+  const mine = rows.filter((r) => r.kind === kind && r.steady && !kind.replace('error new', 'error').endsWith(' new'));
   if (!mine.length) continue;
   text.push(`## ${kind}`, '');
   for (const r of mine.slice(0, 120))
