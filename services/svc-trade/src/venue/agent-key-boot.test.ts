@@ -30,14 +30,16 @@ interface MockApprovalRow {
 async function startStubVenue(
   descriptor: UserVenueDescriptor,
   agents: readonly UserVenueAgent[] = [],
+  asked: Promise<void> = Promise.resolve(),
 ): Promise<{ url: string; close: () => Promise<void> }> {
-  const server: Server = createServer((req, res) => {
+  const server: Server = createServer(async (req, res) => {
     if (req.method === 'GET' && req.url === '/venue') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ venue: descriptor, chainId: 421614 }));
       return;
     }
     if (req.method === 'POST' && req.url === '/agents') {
+      await asked;
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify(encodeVenueWire({ venueId: descriptor.id, value: agents, asOf: new Date('2026-12-02T00:00:00.000Z') })));
       return;
@@ -228,7 +230,9 @@ describe('svc-trade boot refusal of the public TEST agent key seed off the simul
     await expect(bootWith({ venueUrl: live.url, seed: MINTED_SECRET_SEED, appEnv: 'prod' })).resolves.toBeUndefined();
   });
 
-  it('reports any public-seed agent key still live on a non-simulator venue at boot for revocation', async () => {
+  // Catches: svc-trade waiting for the venue's answer about old test keys before it serves (45 seconds at every start of
+  // the beta), or a start that no longer reports a key anyone can sign with; both only show on a venue that answers late.
+  it('reports any public-seed agent key still live on a non-simulator venue for revocation, without holding the start', async () => {
     const publicProtectionAddr = privateKeyToAccount(
       keccak256(toHex(`intafaced protection key\u0000${PUBLIC_TEST_SEED}\u0000${USER_ID}\u0000${OWNER}`)),
     ).address.toLowerCase();
@@ -238,6 +242,7 @@ describe('svc-trade boot refusal of the public TEST agent key seed off the simul
       return true;
     });
 
+    let started = () => {};
     const liveVenue = await startStubVenue(
       {
         id: 'hyperliquid-testnet',
@@ -247,6 +252,7 @@ describe('svc-trade boot refusal of the public TEST agent key seed off the simul
         proofLevel: 'partner-sandbox',
       },
       [{ address: publicProtectionAddr, name: 'protections', validUntil: null }],
+      new Promise<void>((ok) => (started = ok)),
     );
     servers.push(liveVenue.close);
 
@@ -266,13 +272,13 @@ describe('svc-trade boot refusal of the public TEST agent key seed off the simul
       ],
     });
 
-    const parsed = lines
-      .join('')
-      .trim()
-      .split('\n')
-      .filter(Boolean)
-      .map((l) => JSON.parse(l) as Record<string, unknown>);
-    const warning = parsed.find((m) => m.msg === 'trade.public_agent_key_still_approved');
+    started();
+
+    const warning = await vi.waitFor(() => {
+      const line = lines.find((l) => l.includes('"trade.public_agent_key_still_approved"'));
+      expect(line).toBeDefined();
+      return JSON.parse(line!) as Record<string, unknown>;
+    });
     expect(warning).toMatchObject({
       level: 'warn',
       venueId: 'hyperliquid-testnet',
