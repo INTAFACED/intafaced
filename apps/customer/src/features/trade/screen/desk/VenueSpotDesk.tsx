@@ -84,7 +84,11 @@ export function VenueSpotDesk({
   const held = usePublicStep() !== 'verify' ? undefined : known === 'review' ? 'review' : 'verify';
   const access = held ?? known;
   const desktop = useAppProduct() === 'desktop';
-  const [ticketNow, setTicketNow] = useState<SpotTicketState>({ side: 'buy', type: 'limit', conditional: null });
+  const [ticketNow, setTicketNow] = useState<SpotTicketState>(() => ({
+    side: new URLSearchParams(location.search).get('side') === 'sell' ? 'sell' : 'buy',
+    type: 'limit',
+    conditional: null,
+  }));
   const [typeChosenOn, setTypeChosenOn] = useState<string | null>(null);
   const standing = useStandingOrder('spot', market.symbol, market.orderTypes);
   const standingType = desktop && typeChosenOn !== market.symbol ? standing.type : null;

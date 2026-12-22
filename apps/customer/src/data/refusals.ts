@@ -72,7 +72,7 @@ const FIXED: Readonly<Partial<Record<RefusalKind, Words>>> = {
     body: 'An operator has paused new orders. Your open orders stay, and you can still cancel them.',
   },
   destMissing: { title: "We couldn't find that account", body: 'Check the handle and try again.' },
-  signedOut: { title: 'Sign in again', body: 'Your session ended. Sign in to carry on.', action: { label: 'Sign in', href: '/login' } },
+  signedOut: { title: 'Sign in to carry on', body: "You're signed out.", action: { label: 'Sign in', href: '/login' } },
   stepUp: {
     title: 'Confirm it is you',
     body: 'Finish the extra security step, then try again.',
