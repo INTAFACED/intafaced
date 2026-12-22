@@ -12,11 +12,6 @@
       "reason": "mount-vs-tracker honesty check over svc-execution source; reads only (map B2)"
     },
     {
-      "rule": "B-reads",
-      "file": "packages/quant-honesty/src/quant-backtest-mount-vs-tracker.ts",
-      "reason": "mount-vs-tracker honesty check over svc-quant source; reads only (map B2)"
-    },
-    {
       "rule": "M-balance",
       "file": "services/svc-trade/drizzle/0000_trade_init.sql",
       "detail": "hold_amount",
