@@ -1,4 +1,5 @@
 import { useCallback, useContext, useMemo, useState } from 'react';
+import { useAppProduct } from '@intafaced/ui/product';
 import { navigate } from '../../../../app/location';
 import { lazyPart } from '../../../../shared/lazy-room';
 import { useWhenSet } from '../../../../shared/outside';
@@ -28,6 +29,7 @@ import { futuresVenueCopy } from './venue-copy';
 import { VenueTiers } from './VenueRisk';
 import { withOwnRates, type FeeWait } from './own-rates';
 import { useBreakeven } from './use-breakeven';
+import { BreakevenReview } from './BreakevenReview';
 import { NextStep, SignInStep } from './NextStep';
 import { deskCopy } from './desk-copy';
 import { TicketPreview } from './TicketPreview';
@@ -52,12 +54,15 @@ import {
   type AccountRowBase,
   preloadBlotter,
 } from './desk-reads';
-import { MarketMarginStep } from './VenueFuturesDesk';
+import { MarketMarginStep } from './MarketMarginStep';
+import { OwnWait, ReadingRows } from './OwnWait';
 
 const AllVenuesPositions = lazyPart(() => import('../../positions/AllVenuesPositions').then((m) => ({ default: m.AllVenuesPositions })));
 const VenueAccountPanel = lazyPart(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount })));
 const ContractStrip = lazyPart(() => import('./VenueContractRules').then((m) => ({ default: m.ContractStrip })));
 const MarketRules = lazyPart(() => import('./VenueContractRules').then((m) => ({ default: m.MarketRules })));
+
+const preloadAccountParts = () => Promise.all([preloadBlotter(), VenueAccountPanel.preload(), ContractStrip.preload()]);
 
 export const preloadDeskParts = () =>
   Promise.all([...[AllVenuesPositions, VenueAccountPanel, ContractStrip, MarketRules].map((part) => part.preload()), preloadBlotter()]);
@@ -142,7 +147,7 @@ export function Contracts({
   const resend: typeof actions.resend = (intent, opts) => tellAnswer(events, intent, actions.resend(intent, opts));
   const needsSession = session.on && session.signing.live === null;
   const flattenKeys = useMemo(() => (owner ? heldKeys(owner) : null), [owner]);
-  const breakeven = useBreakeven(owner ?? '', reloadAccount, session.signing);
+  const breakeven = useBreakeven(owner ?? '', reloadAccount, session.signing, (symbol) => perps.find((m) => m.symbol === symbol));
   const { side, setSide, ticketRef, openTicket, takeTicket, flattenHold, keys, toTicketOn, toTicketField, waitsWhy } = useTicketKeys(
     market,
     choose,
@@ -167,8 +172,17 @@ export function Contracts({
   const look = useContext(ChartLookContext);
   const layersFor = (shown: VenueMarket, now: AccountNow): ChartLayers =>
     chartLayersOf(shown, now, { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys, side, limitTifOn });
+  const desktop = useAppProduct() === 'desktop';
+  useWhenSet(desktop && !unverified && !owner ? 'before-the-wallet' : null, () => void preloadAccountParts().catch(() => undefined));
+  const preview = (
+    <TicketPreview key={`p:${market.symbol}`} status={status} market={market} side={side} setSide={setSide} handle={takeTicket} />
+  );
   const ticket =
-    step === 'sign-in' ? (
+    desktop && unverified ? (
+      <div className="lt-stack" ref={ticketRef}>
+        {preview}
+      </div>
+    ) : step === 'sign-in' ? (
       <div className="lt-stack" ref={ticketRef}>
         <SignInStep why={desk('Sign in ticket reason', { contract: market.symbol })} testId="venue-ticket-sign-in" />
       </div>
@@ -186,10 +200,8 @@ export function Contracts({
       </div>
     ) : (
       <div className="lt-stack" ref={ticketRef}>
-        {owner ? null : (
-          <TicketPreview key={`p:${market.symbol}`} status={status} market={market} side={side} setSide={setSide} handle={takeTicket} />
-        )}
-        {owner ? null : <WalletBar />}
+        {owner ? null : preview}
+        {owner || desktop ? null : <WalletBar />}
         {owner ? (
           <TicketRead
             key={`t:${status.venue.id}:${owner.toLowerCase()}:${market.symbol}`}
@@ -212,7 +224,7 @@ export function Contracts({
           />
         ) : null}
         {owner ? <WalletBar /> : null}
-        {owner ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
+        {owner ? <VenueSessionPanel session={session} owner={owner} status={status} standing={desktop} /> : null}
         {owner && market.marginAccount?.known ? (
           <MarketMarginStep key={`mm:${market.symbol}`} market={market} owner={owner} run={run} />
         ) : null}
@@ -228,7 +240,15 @@ export function Contracts({
     onBreakeven: (symbol: string) => void breakeven.run(symbol, 'row'),
     breakevenBusy: breakeven.busy,
     breakevenNote: (symbol: string) => breakeven.noteAt('row', symbol),
-    desk: { onTrade: toTicketField, placeAgain, allVenues: <AllVenuesPositions status={status} run={run} /> },
+    desk: {
+      onTrade: toTicketField,
+      placeAgain,
+      allVenues: (
+        <OwnWait reading={<ReadingRows of="positions" venueName={status.venue.displayName} />}>
+          <AllVenuesPositions status={status} run={run} />
+        </OwnWait>
+      ),
+    },
   });
   const question = betaRooms() ? <BetaMoveFromReads owner={owner} /> : null;
   const blotter = (
@@ -243,14 +263,22 @@ export function Contracts({
         </section>
       )}
       {owner && status.routes ? <PrimaryLeverageRoutes symbol={market.symbol} owner={owner} side={side} run={run} /> : null}
-      {owner ? <VenueAccountPanel status={status} owner={owner} /> : null}
+      {owner ? (
+        <OwnWait>
+          <VenueAccountPanel status={status} owner={owner} />
+        </OwnWait>
+      ) : null}
     </div>
   );
   const specs = (
     <div className="lt-stack">
-      <ContractStrip market={market} />
+      <OwnWait>
+        <ContractStrip market={market} />
+      </OwnWait>
       <GatedList status={status} />
-      <MarketRules market={market} venueName={status.venue.displayName} />
+      <OwnWait>
+        <MarketRules market={market} venueName={status.venue.displayName} />
+      </OwnWait>
       <VenueTiers market={market} venueName={status.venue.displayName} />
     </div>
   );
@@ -294,6 +322,7 @@ export function Contracts({
         }}
       />
       {fillSounds}
+      {breakeven.review.shown ? <BreakevenReview review={breakeven.review} shown={breakeven.review.shown} /> : null}
     </DeskSessionScope>
   );
 }

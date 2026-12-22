@@ -3,6 +3,8 @@ import { connectDeskWallet, openTradeDesk, publishLiveFigures, showPart, useDemo
 
 useDemoNode();
 
+const savedKey = (page) => page.getByTestId('perps-scanner').getByTestId('perps-scan-saved');
+
 for (const [width, height] of [
   [1440, 900],
   [390, 844],
@@ -19,7 +21,7 @@ for (const [width, height] of [
     await form.getByRole('combobox', { name: 'Market kind' }).selectOption({ label: 'Spot' });
     await form.getByRole('combobox', { name: 'Quote' }).selectOption({ label: 'USDC' });
     await form.getByRole('button', { name: 'Apply', exact: true }).click();
-    await scan.getByTestId('perps-scan-saved').click();
+    await savedKey(page).click();
     await page.getByRole('textbox', { name: 'Screen name' }).fill('USDC spot');
     await page.getByRole('button', { name: 'Save screen' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Saved USDC spot' })).toBeVisible();
@@ -39,15 +41,15 @@ for (const [width, height] of [
     await opened.scrollIntoViewIfNeeded();
     await expect(opened).toBeVisible();
 
-    await opened.getByTestId('perps-scan-saved').click();
+    await savedKey(page).click();
     const saved = page.getByRole('combobox', { name: 'Saved screens' });
     await expect(saved.locator('option', { hasText: 'USDC spot' })).toHaveCount(1);
     await saved.selectOption({ label: 'USDC spot' });
     await page.keyboard.press('Escape');
     await expect(opened).toHaveAttribute('data-kind', 'spot');
     await expect(opened.getByTestId('perps-scan-applied')).toContainText('Quote USDC');
-    await expect(opened.getByTestId('perps-scan-saved')).toContainText('USDC spot');
-    const inside = await opened.getByTestId('perps-scan-saved').boundingBox();
+    await expect(savedKey(page)).toContainText('USDC spot');
+    const inside = await savedKey(page).boundingBox();
     expect(inside, 'the saved screen key is drawn').not.toBeNull();
     expect(inside.x + inside.width, 'the saved screen key ends inside the window').toBeLessThanOrEqual(width + 0.5);
   });
