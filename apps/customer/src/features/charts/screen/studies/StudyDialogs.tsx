@@ -15,7 +15,7 @@ import {
   type StudyKind,
 } from './catalogue';
 import { SOURCES } from './math';
-import { readPeriod, readValue } from './compute';
+import { readPeriod, readValue } from './plans';
 import type { StudyInstance } from './model';
 import { type StudiesWord } from './copy';
 import { useWords } from './words';

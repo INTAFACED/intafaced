@@ -1,4 +1,4 @@
-import { openDesk, publishLiveFigures, routeOwnerSignedReview, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { across, openDesk, publishLiveFigures, routeOwnerSignedReview, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { routeBusyAccount } from '../testing/busy-account.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
@@ -123,13 +123,13 @@ async function routeSessionVenue(page) {
   return world;
 }
 
-const isOnTop = (locator) =>
+const drawnOver = (locator) =>
   locator.evaluate((el) => {
     const box = el.getBoundingClientRect();
-    return [0.1, 0.5, 0.9].every((share) => {
-      const top = document.elementFromPoint(box.left + box.width * share, box.top + box.height / 2);
-      return el === top || el.contains(top);
-    });
+    return [0.1, 0.5, 0.9]
+      .map((share) => document.elementFromPoint(box.left + box.width * share, box.top + box.height / 2))
+      .filter((top) => top !== el && !el.contains(top))
+      .map((top) => (top ? `${top.tagName}.${top.className} "${top.textContent}"` : 'out of view'));
   });
 
 // Catches: a close or a reverse with no trading session running that ends at a sentence, an answer drawn over the Close key and its percent, or a reverse that leaves the new position without a stop and no way to one; only a laid-out desk shows any of it.
@@ -161,18 +161,25 @@ for (const [width, height] of [
     await expect(review.getByRole('button', { name: 'Confirm close', exact: true })).toHaveCount(0);
     await shot(page, `close-starts-session-${width}`);
     await review.getByRole('button', { name: 'Start trading session', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'Check before you sign', exact: true })
+      .getByRole('button', { name: 'Continue in wallet', exact: true })
+      .click({ timeout: 20_000 });
     await expect(review.getByTestId('venue-session-ready')).toBeFocused({ timeout: 20_000 });
     expect(world.intents).toEqual([]);
     await review.getByRole('button', { name: 'Confirm close', exact: true }).click();
     await expect(review).toHaveCount(0);
     expect(world.sent).toHaveLength(1);
 
-    await expect(close.getByTestId('venue-close-outcome')).toBeVisible();
-    await closeKey.scrollIntoViewIfNeeded();
-    expect(await isOnTop(closeKey), 'nothing is drawn over the Close key').toBe(true);
-    expect(await isOnTop(percent), 'nothing is drawn over the percent').toBe(true);
-    expect((await percent.boundingBox()).width).toBeGreaterThanOrEqual(36);
+    const outcome = close.getByTestId('venue-close-outcome');
+    await expect(outcome).toBeVisible();
+    await outcome.scrollIntoViewIfNeeded();
     await shot(page, `close-answer-in-row-${width}`);
+    expect(await drawnOver(closeKey)).toEqual([]);
+    expect(await drawnOver(percent)).toEqual([]);
+    expect(await drawnOver(row.getByRole('button', { name: 'Reverse BTC-PERP' }))).toEqual([]);
+    expect(across(await outcome.boundingBox(), await page.getByTestId('venue-blotter').boundingBox())).toBe(true);
+    expect((await percent.boundingBox()).width).toBeGreaterThanOrEqual(36);
 
     await closeKey.click();
     await expect(review.getByTestId('venue-close-same-again')).toBeVisible({ timeout: 20_000 });
@@ -198,6 +205,7 @@ for (const [width, height] of [
     await shot(page, `reverse-done-${width}`);
     await reverse.getByRole('button', { name: 'Set a stop for the short', exact: true }).click();
     await expect(reverse).toHaveCount(0);
-    await expect(page.getByTestId('protect-dialog')).toBeVisible();
-    await expect(page.getByTestId('protect-dialog')).toContainText('BTC');
+    const exits = page.getByRole('dialog', { name: 'Exit orders for BTC-PERP' });
+    await expect(exits.getByRole('button', { name: /^Stop (loss|market)$/, pressed: true })).toBeVisible();
+    await expect(exits.getByRole('textbox', { name: 'Size to close' })).toHaveValue('0.25');
   });
