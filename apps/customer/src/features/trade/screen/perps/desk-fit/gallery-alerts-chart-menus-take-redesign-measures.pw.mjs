@@ -14,64 +14,64 @@ for (const [width, height] of [
     const add = page.getByTestId('perps-panel-add');
     await add.click();
     const gallery = page.getByTestId('perps-gallery');
-    await expect.soft(gallery).toBeVisible();
+    await expect(gallery).toBeVisible();
     const [addBox, galleryBox] = [await boxOf(add), await boxOf(gallery)];
-    expect.soft(galleryBox.top - addBox.bottom).toBeCloseTo(4, 0);
-    expect.soft(galleryBox.left).toBeCloseTo(addBox.left, 0);
+    expect(galleryBox.top - addBox.bottom).toBeCloseTo(4, 0);
+    expect(galleryBox.left).toBeCloseTo(addBox.left, 0);
     const card = gallery.locator('.lo-widget-card:enabled').first();
-    expect.soft(await sized(card, 'border-top-left-radius', 'padding-left', 'padding-right')).toEqual({
+    expect(await sized(card, 'border-top-left-radius', 'padding-left', 'padding-right')).toEqual({
       'border-top-left-radius': '0px',
       'padding-left': '0px',
       'padding-right': '0px',
     });
     const refused = gallery.locator('.lo-widget-card:disabled').first();
-    expect.soft(await sized(refused, 'border-top-left-radius', 'padding-left', 'padding-right')).toEqual({
+    expect(await sized(refused, 'border-top-left-radius', 'padding-left', 'padding-right')).toEqual({
       'border-top-left-radius': '2px',
       'padding-left': '0px',
       'padding-right': '0px',
     });
-    expect.soft((await boxOf(card.locator('.lo-widget-title'))).left - (await boxOf(card)).left).toBeCloseTo(17, 0);
-    expect.soft(await sized(card.locator('.lo-widget-title'), 'font-size', 'font-weight')).toEqual({
+    expect((await boxOf(card.locator('.lo-widget-title'))).left - (await boxOf(card)).left).toBeCloseTo(17, 0);
+    expect(await sized(card.locator('.lo-widget-title'), 'font-size', 'font-weight')).toEqual({
       'font-size': '13px',
       'font-weight': '700',
     });
-    expect.soft(await cutIn(gallery)).toEqual([]);
+    expect(await cutIn(gallery)).toEqual([]);
     await add.click();
-    await expect.soft(gallery).toHaveCount(0);
+    await expect(gallery).toHaveCount(0);
 
     const plus = page.getByTestId('perps-layout-add');
     await plus.click();
     const presets = page.getByTestId('perps-presets');
-    await expect.soft(presets).toBeVisible();
+    await expect(presets).toBeVisible();
     const presetsBox = await boxOf(presets);
-    expect.soft(presetsBox.width).toBeCloseTo(332, 0);
-    expect.soft(presetsBox.top - (await boxOf(plus)).bottom).toBeCloseTo(4, 0);
+    expect(presetsBox.width).toBeCloseTo(332, 0);
+    expect(presetsBox.top - (await boxOf(plus)).bottom).toBeCloseTo(4, 0);
     const preset = presets.locator('.lo-preset-card').first();
-    expect.soft(await sized(preset, 'border-top-left-radius', 'padding-left', 'padding-right')).toEqual({
+    expect(await sized(preset, 'border-top-left-radius', 'padding-left', 'padding-right')).toEqual({
       'border-top-left-radius': '4px',
       'padding-left': '0px',
       'padding-right': '0px',
     });
-    expect.soft((await boxOf(preset.locator('.lo-preset-title'))).left - (await boxOf(preset)).left).toBeCloseTo(17, 0);
-    expect.soft(await cutIn(presets)).toEqual([]);
+    expect((await boxOf(preset.locator('.lo-preset-title'))).left - (await boxOf(preset)).left).toBeCloseTo(17, 0);
+    expect(await cutIn(presets)).toEqual([]);
     await plus.click();
 
     await page.getByTestId('perps-alerts-bell').click();
     const alerts = page.locator('.lo-alerts');
-    await expect.soft(alerts).toBeVisible();
+    await expect(alerts).toBeVisible();
     const alertsBox = await boxOf(alerts);
-    expect.soft([Math.round(alertsBox.width), Math.round(alertsBox.height)]).toEqual([336, 521]);
-    expect.soft((await boxOf(alerts.locator('.lo-alerts-head'))).height).toBeCloseTo(40, 0);
-    expect.soft(await sized(alerts.locator('.lo-alerts-title'), 'font-size', 'font-weight')).toEqual({
+    expect([Math.round(alertsBox.width), Math.round(alertsBox.height)]).toEqual([336, 521]);
+    expect((await boxOf(alerts.locator('.lo-alerts-head'))).height).toBeCloseTo(40, 0);
+    expect(await sized(alerts.locator('.lo-alerts-title'), 'font-size', 'font-weight')).toEqual({
       'font-size': '13px',
       'font-weight': '700',
     });
-    expect.soft((await sized(alerts, 'border-top-color'))['border-top-color']).toBe('rgba(0, 0, 0, 0)');
+    expect((await sized(alerts, 'border-top-color'))['border-top-color']).toBe('rgba(0, 0, 0, 0)');
     const addNew = page.getByTestId('perps-alerts-new');
-    expect.soft((await boxOf(addNew)).height).toBeCloseTo(16, 0);
+    expect((await boxOf(addNew)).height).toBeCloseTo(16, 0);
     const newBox = await boxOf(addNew);
     for (const y of [newBox.top - 3.5, newBox.bottom + 3.5]) {
-      expect.soft(
+      expect(
         await page.evaluate(
           ([x, at]) => document.elementFromPoint(x, at)?.closest('[data-testid="perps-alerts-new"]') != null,
           [newBox.left + newBox.width / 2, y],
@@ -81,68 +81,68 @@ for (const [width, height] of [
     const resting = await sized(addNew, 'color', 'background-image');
     await addNew.hover();
     const over = await sized(addNew, 'color', 'background-image');
-    expect.soft(over['background-image']).toBe('none');
-    expect.soft(over.color).not.toBe(resting.color);
+    expect(over['background-image']).toBe('none');
+    expect(over.color).not.toBe(resting.color);
     await page.mouse.down();
     const held = await sized(addNew, 'color', 'background-image');
     await page.mouse.up();
-    expect.soft(held['background-image']).toBe('none');
-    expect.soft(held.color).not.toBe(resting.color);
-    await expect.soft(page.getByTestId('perps-alert-dialog')).toBeVisible();
+    expect(held['background-image']).toBe('none');
+    expect(held.color).not.toBe(resting.color);
+    await expect(page.getByTestId('perps-alert-dialog')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect.soft(page.getByTestId('perps-alert-dialog')).toHaveCount(0);
+    await expect(page.getByTestId('perps-alert-dialog')).toHaveCount(0);
     await addNew.click();
     const modal = page.getByTestId('perps-alert-dialog');
-    await expect.soft(modal).toBeVisible();
+    await expect(modal).toBeVisible();
     const modalBox = await boxOf(modal);
-    expect.soft(alertsBox.left - modalBox.right).toBeCloseTo(4, 0);
-    expect.soft((await boxOf(modal.locator('.lo-alert-head'))).height).toBeCloseTo(40, 0);
+    expect(alertsBox.left - modalBox.right).toBeCloseTo(4, 0);
+    expect((await boxOf(modal.locator('.lo-alert-head'))).height).toBeCloseTo(40, 0);
     const fields = await modal
       .locator('.pda-form > :is(.lt-field, .pda-price)')
       .evaluateAll((all) => all.map((f) => JSON.parse(JSON.stringify(f.getBoundingClientRect()))));
-    for (const [one, next] of fields.slice(0, -1).map((f, i) => [f, fields[i + 1]])) expect.soft(next.top - one.bottom).toBeCloseTo(12, 0);
+    for (const [one, next] of fields.slice(0, -1).map((f, i) => [f, fields[i + 1]])) expect(next.top - one.bottom).toBeCloseTo(12, 0);
     const box = await boxOf(modal.locator('.pda-price [data-part="box"]'));
-    expect.soft(box.height).toBeCloseTo(32, 0);
-    expect.soft((await sized(modal.locator('.lo-alert-foot'), 'border-top-width'))['border-top-width']).toBe('1px');
-    expect.soft((await boxOf(page.getByTestId('perps-alert-save'))).height).toBeCloseTo(32, 0);
-    expect.soft(await cutIn(modal)).toEqual([]);
+    expect(box.height).toBeCloseTo(32, 0);
+    expect((await sized(modal.locator('.lo-alert-foot'), 'border-top-width'))['border-top-width']).toBe('1px');
+    expect((await boxOf(page.getByTestId('perps-alert-save'))).height).toBeCloseTo(32, 0);
+    expect(await cutIn(modal)).toEqual([]);
     await page.keyboard.press('Escape');
-    await expect.soft(modal).toHaveCount(0);
+    await expect(modal).toHaveCount(0);
     await page.getByTestId('perps-alerts-bell').click();
-    await expect.soft(alerts).toHaveCount(0);
+    await expect(alerts).toHaveCount(0);
 
     const chart = page.getByTestId('perps-chart').first();
     await chart.getByTestId('perps-chart-studies').click();
     const studies = page.getByTestId('perps-fly-studies');
-    await expect.soft(studies).toBeVisible();
+    await expect(studies).toBeVisible();
     const studiesBox = await boxOf(studies);
-    expect.soft(Math.round(studiesBox.width)).toBe(352);
-    expect.soft(studiesBox.height, 'never taller than the list needs').toBeLessThanOrEqual(400);
+    expect(Math.round(studiesBox.width)).toBe(352);
+    expect(studiesBox.height, 'never taller than the list needs').toBeLessThanOrEqual(400);
     const lastRow = await boxOf(studies.locator('.lo-fly-row:visible').last());
-    expect.soft(studiesBox.bottom - lastRow.bottom, 'no empty panel under the last row').toBeLessThanOrEqual(24);
-    expect.soft((await boxOf(studies.locator('.lo-fly-head'))).height).toBeCloseTo(47, 0);
-    expect.soft(await sized(studies.locator('.lo-fly-title'), 'font-size', 'font-weight')).toEqual({
+    expect(studiesBox.bottom - lastRow.bottom, 'no empty panel under the last row').toBeLessThanOrEqual(24);
+    expect((await boxOf(studies.locator('.lo-fly-head'))).height).toBeCloseTo(47, 0);
+    expect(await sized(studies.locator('.lo-fly-title'), 'font-size', 'font-weight')).toEqual({
       'font-size': '13px',
-      'font-weight': '540',
+      'font-weight': '700',
     });
     for (const row of [studies.locator('.lo-fly-row').first(), studies.locator('[data-action="add-indicator"]')]) {
-      expect.soft(await sized(row, 'font-size', 'font-weight')).toEqual({ 'font-size': '14px', 'font-weight': '400' });
-      expect.soft((await boxOf(row)).height).toBeCloseTo(40, 0);
+      expect(await sized(row, 'font-size', 'font-weight')).toEqual({ 'font-size': '14px', 'font-weight': '400' });
+      expect((await boxOf(row)).height).toBeCloseTo(40, 0);
     }
-    expect.soft(await cutIn(studies)).toEqual([]);
+    expect(await cutIn(studies)).toEqual([]);
     await page.keyboard.press('Escape');
 
     await chart.getByTestId('perps-chart-interval').click();
     const intervals = page.locator('.cc-interval-menu');
-    await expect.soft(intervals).toBeVisible();
-    expect.soft((await boxOf(intervals)).width).toBeCloseTo(230, 0);
-    expect.soft(await sized(intervals, 'border-top-color', 'border-top-left-radius')).toEqual({
+    await expect(intervals).toBeVisible();
+    expect((await boxOf(intervals)).width).toBeCloseTo(230, 0);
+    expect(await sized(intervals, 'border-top-color', 'border-top-left-radius')).toEqual({
       'border-top-color': 'rgba(0, 0, 0, 0)',
       'border-top-left-radius': '8px',
     });
     const option = intervals.locator('.cc-interval-option').first();
-    expect.soft((await boxOf(option)).height).toBeCloseTo(32, 0);
-    expect.soft((await sized(option, 'font-size'))['font-size']).toBe('13px');
-    expect.soft(await cutIn(intervals)).toEqual([]);
+    expect((await boxOf(option)).height).toBeCloseTo(32, 0);
+    expect((await sized(option, 'font-size'))['font-size']).toBe('13px');
+    expect(await cutIn(intervals)).toEqual([]);
   });
 }

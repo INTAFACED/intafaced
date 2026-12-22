@@ -16,7 +16,6 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
-import { confirmArm } from './venue-exits.mjs';
 
 // J-derivatives-03, in the running app: protect a position with take profits, stop losses, stops and a trailing stop, on
 // the person's own venue account (the launch money model: the venue holds the position and the margin, the ledger posts
@@ -146,7 +145,6 @@ async function arm(page, dialog, kind, source, fields) {
   for (const [label, value] of fields) await dialog.getByRole('textbox', { name: label, exact: true }).fill(value);
   const sent = page.waitForResponse((r) => r.url().endsWith('/api/v1/venue/protections') && r.request().method() === 'POST');
   await dialog.getByRole('button', { name: 'Arm exit order' }).click();
-  await confirmArm(page);
   return sent;
 }
 
@@ -800,9 +798,7 @@ test(`${J} #9 presses one-tap reverse: one reviewed close and open in the opposi
     if (r.request().method() === 'POST' && r.url().endsWith('/api/v1/venue/submit')) answers.push(await r.json().catch(() => null));
   });
   // Two presses in the same moment: one reverse.
-  const signReverse = review.getByRole('button', { name: 'Sign the reverse' });
-  await expect(signReverse).toBeEnabled();
-  await signReverse.evaluate((b) => {
+  await review.getByRole('button', { name: 'Sign the reverse' }).evaluate((b) => {
     b.click();
     b.click();
   });

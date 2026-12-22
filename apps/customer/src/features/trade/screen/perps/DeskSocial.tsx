@@ -26,7 +26,7 @@ export function SocialPanel() {
     setBusy(true);
     const done = await social.change((value) => withSocial(value, 'joined', true));
     setBusy(false);
-    if (!done.ok) setProblem(t('Not saved'));
+    if (!done.ok) setProblem(t('Not saved', { code: done.code }));
   };
   const state =
     record.status === 'signed-out'
@@ -95,7 +95,7 @@ function SocialFeedBody() {
     const done = await api.call(IDENTITY_SOCIAL_POST, { body: words, clientRequestId: socialPostRequestId(userId, mine, words) });
     setBusy(false);
     if (!done.ok) {
-      setProblem(t('Not posted'));
+      setProblem(t('Not posted', { code: done.code ?? done.reason }));
       return;
     }
     setDraft('');
@@ -211,7 +211,7 @@ function useWrite(social: SocialSettings) {
     setBusy(true);
     const done = await social.change((value) => withSocial(value, key, on));
     setBusy(false);
-    if (!done.ok) setProblem(t('Not saved'));
+    if (!done.ok) setProblem(t('Not saved', { code: done.code }));
   };
   return { problem, busy, run };
 }

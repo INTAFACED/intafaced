@@ -47,6 +47,7 @@ interface Props {
   onSetting: (next: DomSetting) => void;
   onPick: (pick: LadderPick) => void;
   onClose: () => void;
+  instant: boolean;
   oneClick: ReactNode;
   cancelOne: (order: VenueOrder) => Promise<CancelOutcome>;
   onCancelled: () => void;
@@ -61,6 +62,7 @@ export function VenueOrderFlow({
   onSetting,
   onPick,
   onClose,
+  instant,
   oneClick,
   cancelOne,
   onCancelled,
@@ -89,7 +91,7 @@ export function VenueOrderFlow({
     [openOrders, market.symbol],
   );
   const renderCancel = (orders: VenueRow[]) => (
-    <RowCancelView market={flow} orders={orders} onDone={onCancelled} cancelOne={(row) => cancelOne(row.order)} />
+    <RowCancelView market={flow} orders={orders} instant={instant} onDone={onCancelled} cancelOne={(row) => cancelOne(row.order)} />
   );
   const tapeAsOf = tapeAt ? Date.parse(tapeAt) : null;
   return (
@@ -113,6 +115,7 @@ export function VenueOrderFlow({
       onSetting={onSetting}
       onPick={onPick}
       onClose={onClose}
+      instant={instant}
       oneClick={oneClick}
       reveal={reveal}
     />

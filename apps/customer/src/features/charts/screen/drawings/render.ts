@@ -17,7 +17,6 @@ export interface View {
   x(time: number): number | null;
   y(price: Decimal): number | null;
   indexOf(time: number): number | null;
-  placeOf(time: number): number | null;
   tick: Decimal;
   t(key: string, vars?: Record<string, string>): string;
 }
@@ -40,7 +39,6 @@ export interface Plan {
   id: string;
   ops: Op[];
   handles: Handle[];
-  ends: Handle[];
   note: string | null;
 }
 
@@ -181,7 +179,7 @@ const bodyOps = (d: Drawing, view: View, xy: Xy[]): { ops: Op[]; note: string | 
     }
     case 'gannFan': {
       if (!p1) break;
-      const slopes = gannSlopes(d.points[0]!, d.points[1]!, view.tick, view.placeOf);
+      const slopes = gannSlopes(d.points[0]!, d.points[1]!, view.tick, view.indexOf);
       if (typeof slopes === 'string') return { ops, note: view.t('Fan refused') };
       const dir = p1.x >= p0!.x ? 1 : -1;
       const xEnd = dir > 0 ? W : 0;
@@ -285,22 +283,19 @@ export function planDrawing(d: Drawing, view: View, options: { selected?: boolea
   const xy = coords(d.points, view);
   if (!xy) {
     const outside = d.points.some((p) => view.x(p.time) === null);
-    return { id: d.id, ops: [], handles: [], ends: [], note: outside ? view.t('Outside the loaded bars') : null };
+    return { id: d.id, ops: [], handles: [], note: outside ? view.t('Outside the loaded bars') : null };
   }
-  if (xy.length < pointsNeeded(d.kind, d.variant)) return { id: d.id, ops: [], handles: [], ends: [], note: null };
+  if (xy.length < pointsNeeded(d.kind, d.variant)) return { id: d.id, ops: [], handles: [], note: null };
   const { ops, note } = bodyOps(d, view, xy);
   const handles: Handle[] = [];
-  const stroke = d.kind === 'brush';
-  const ends: Handle[] = stroke ? [] : xy.map((p, index) => ({ x: p.x, y: p.y, index }));
   if (options.selected) {
-    if (stroke) for (const p of [xy[0]!, xy[xy.length - 1]!]) handles.push({ x: p.x, y: p.y, index: 'middle' });
-    else handles.push(...ends);
+    xy.forEach((p, index) => handles.push({ x: p.x, y: p.y, index }));
     if (MIDDLE_HANDLE.has(d.kind) && xy.length === 2) {
       handles.push({ x: (xy[0]!.x + xy[1]!.x) / 2, y: (xy[0]!.y + xy[1]!.y) / 2, index: 'middle' });
     }
     for (const h of handles) ops.push({ op: 'dot', x: h.x, y: h.y, tone: 'accent' });
   }
-  return { id: d.id, ops, handles, ends, note };
+  return { id: d.id, ops, handles, note };
 }
 
 export interface Hit {
@@ -320,13 +315,12 @@ function distanceToSegment(px: number, py: number, x1: number, y1: number, x2: n
 }
 
 export function hitTest(plans: readonly Plan[], px: number, py: number): Hit | null {
-  for (const grips of ['handles', 'ends'] as const)
-    for (let i = plans.length - 1; i >= 0; i -= 1) {
-      const plan = plans[i]!;
-      for (const h of plan[grips]) {
-        if (Math.hypot(h.x - px, h.y - py) <= HANDLE_RADIUS) return { id: plan.id, handle: h.index };
-      }
+  for (let i = plans.length - 1; i >= 0; i -= 1) {
+    const plan = plans[i]!;
+    for (const h of plan.handles) {
+      if (Math.hypot(h.x - px, h.y - py) <= HANDLE_RADIUS) return { id: plan.id, handle: h.index };
     }
+  }
   for (let i = plans.length - 1; i >= 0; i -= 1) {
     const plan = plans[i]!;
     for (const op of plan.ops) {
@@ -344,10 +338,6 @@ export function hitTest(plans: readonly Plan[], px: number, py: number): Hit | n
           ? false
           : Math.min(Math.abs(px - op.x), Math.abs(px - op.x - op.w), Math.abs(py - op.y), Math.abs(py - op.y - op.h)) <= LINE_SLOP;
         if (inside && (op.fill || edge)) return { id: plan.id };
-      }
-      if (op.op === 'ellipse' && op.rx > 0 && op.ry > 0) {
-        const reach = Math.hypot((px - op.cx) / op.rx, (py - op.cy) / op.ry);
-        if (Math.abs(reach - 1) * Math.min(op.rx, op.ry) <= LINE_SLOP) return { id: plan.id };
       }
       if (op.op === 'text') {
         const w = Math.max(20, op.text.length * op.size * 0.6);

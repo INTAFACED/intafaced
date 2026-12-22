@@ -74,9 +74,9 @@ for (const [width, height] of [
     await expect(settingsKey(page)).toHaveText([',']);
     await shortcuts(page).getByRole('button', { name: 'Change the key for Open Settings', exact: true }).click();
     await page.keyboard.press('b');
-    await expect(shortcuts(page).getByRole('alert')).toHaveText('B is already “Buy at market”. Press it again to use it here instead.');
+    await expect(shortcuts(page).getByRole('alert')).toHaveText('That key is Buy at market’s. Clear it there first.');
     await page.keyboard.press('o');
-    await expect(shortcuts(page).getByRole('status').filter({ hasText: '“Open Settings” is now O.' })).toBeVisible();
+    await expect(shortcuts(page).getByRole('status').filter({ hasText: 'Open Settings is now O.' })).toBeVisible();
     await expect(settingsKey(page)).toHaveText(['O']);
     await shortcuts(page).getByRole('tab', { name: 'Trading', exact: true }).click();
     await expect(shortcuts(page).getByTestId('perps-shortcuts-key-buyMarket').locator('kbd')).toHaveText(['B']);

@@ -69,7 +69,7 @@ it('keeps Summit and the ticket draft through removal and restore, and accepts o
     host.querySelector<HTMLInputElement>('input[data-testid="perps-ticket-size"], [data-testid="perps-ticket-size"] input')!;
   typeInto(size(), '0.25');
   expect(size().value).toBe('0.25');
-  const layout = () => [...host.querySelectorAll<HTMLElement>('.sm-cell')].map((el) => el.style.cssText);
+  const layout = () => [...host.querySelectorAll<HTMLElement>('.sm-cell')].map((el) => el.style.gridArea);
   const original = layout();
   const row = host.querySelector<HTMLElement>('.sm-divider.rows[aria-valuenow="18"]')!;
   const arrow = (ctrlKey: boolean) =>

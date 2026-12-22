@@ -19,7 +19,6 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
-import { confirmDrop } from './venue-exits.mjs';
 
 // J-cex-spot-08 on the venue model (row d115, 17 Nov 2026; docs/roadmap/journeys.json; project-state operation-zero/
 // modules/cex-spot/acceptance/journeys.md): a person protects what they hold with stops, an OCO and a bracket on their own
@@ -151,31 +150,11 @@ async function fill(page, s, kind, side, fields) {
   return p.getByTestId('spot-conditional-form').getAttribute('data-client-order-id');
 }
 
-/** Review pressed, then Place order in the review it opens; answers svc-trade's response to the create. */
+/** Place order pressed; answers svc-trade's response to the create. */
 async function placeOrder(page) {
-  await panel(page).getByRole('button', { name: 'Review', exact: true }).click();
-  const review = page.getByTestId('spot-conditional-place');
-  await expect(review).toBeVisible({ timeout: 15_000 });
   const sent = page.waitForResponse((r) => r.url().endsWith('/api/v1/venue/spot-orders') && r.request().method() === 'POST');
-  await review.getByRole('button', { name: 'Place order', exact: true }).click();
+  await panel(page).getByRole('button', { name: 'Place order', exact: true }).click();
   return sent;
-}
-
-/** Review pressed on an order svc-trade refuses; answers its refusal. No review opens, so there is nothing to place. */
-async function refusedReview(page) {
-  const checked = page.waitForResponse((r) => r.url().endsWith('/api/v1/venue/spot-orders/review') && r.request().method() === 'POST');
-  await panel(page).getByRole('button', { name: 'Review', exact: true }).click();
-  const answer = await checked;
-  await expect(page.getByTestId('spot-conditional-place')).toHaveCount(0);
-  return answer;
-}
-
-/** A pending order's Cancel, confirmed in its review. */
-async function cancelPending(page, clientId) {
-  await row(page, clientId)
-    .getByRole('button', { name: `Cancel ${clientId}`, exact: true })
-    .click();
-  await page.getByTestId('spot-conditional-cancel').getByRole('button', { name: 'Confirm cancel', exact: true }).click();
 }
 
 /** Placed on our engine: 201, the outcome in words, and the order listed pending with its label. */
@@ -344,7 +323,9 @@ test(`${J} #1 places a stop-limit with a trigger and a limit: the trigger is sto
   expect(fromUnits(toUnits(locked.locked) - toUnits(before.locked))).toBe(fromUnits(toUnits('1')));
 
   // Cancel from the pending list: the venue cancels the order and releases exactly what it locked.
-  await cancelPending(page, clientId);
+  await row(page, clientId)
+    .getByRole('button', { name: `Cancel ${clientId}`, exact: true })
+    .click();
   await expect.poll(async () => (await venueOrder(s, cloid)).status, { timeout: 15_000 }).toBe('canceled');
   expect(await balanceOf(s.owner, s.market.base)).toEqual(before);
   await expect.poll(async () => await openOn(s), { timeout: 15_000 }).toEqual([]);
@@ -406,7 +387,6 @@ test(`${J} #1 places a stop-limit with a trigger and a limit: the trigger is sto
     const heldRow = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${heldCloid}"]`);
     await expect(heldRow.locator('[data-cell="type"]')).toContainText('Stop loss at 95: armed', { timeout: 20_000 });
     await heldRow.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await confirmDrop(page);
     await expect(page.getByRole('dialog', { name: 'Check before you sign', exact: true })).toBeVisible({ timeout: 45_000 });
     await continueInWallet(page);
     await expect.poll(async () => (await venueOrder(s, heldCloid)).status, { timeout: 20_000 }).toBe('canceled');
@@ -438,7 +418,7 @@ test(`${J} #2 leaves the trigger blank: refused with a typed reason in words; no
   const known = (await conditionals(s)).length;
   const asked = signatures(wallet);
   await fill(page, s, 'Stop limit', 'Sell', { Size: '1', 'Limit price': '94' });
-  const answer = await refusedReview(page);
+  const answer = await placeOrder(page);
   expect(answer.status()).toBe(400);
   expect(await answer.json()).toMatchObject({ intafacedCode: 'trade.spot_conditional_trigger_missing' });
   await expect(refusal(page)).toContainText(
@@ -499,12 +479,13 @@ test(`${J} #3 places a stop-market and looks at the pending list: pending orders
       .click();
     await row(page, market).getByRole('textbox', { name: 'New trigger', exact: true }).fill('96');
     await row(page, market).getByRole('button', { name: 'Save', exact: true }).click();
-    await page.getByTestId('spot-conditional-modify').getByRole('button', { name: 'Confirm change', exact: true }).click();
     await expect(cell(page, market, 'trigger')).toHaveText('96', { timeout: 15_000 });
     expect((await conditional(s, market)).triggerPrice).toBe('96');
 
     // Cancel: the stop-limit is gone from what our engine watches, and nothing was ever on the venue for it.
-    await cancelPending(page, limit);
+    await row(page, limit)
+      .getByRole('button', { name: `Cancel ${limit}`, exact: true })
+      .click();
     await expect(cell(page, limit, 'status')).toHaveText(/^Cancelled/, { timeout: 15_000 });
     expect((await conditional(s, limit)).status).toBe('cancelled');
     expect(await openOn(s)).toEqual([]);
@@ -613,7 +594,9 @@ test(`${J} #4 places a sell OCO with a take-profit and a stop-loss: the take-pro
     expect((await openOn(s)).map((o) => o.venueClientOrderId)).toEqual([tpCloid]);
 
     // Cancel: the take profit is cancelled on the venue and its lock released; the stop loss ends with it.
-    await cancelPending(page, clientId);
+    await row(page, clientId)
+      .getByRole('button', { name: `Cancel ${clientId}`, exact: true })
+      .click();
     await untilStatus(s, clientId, 'cancelled');
     await expect.poll(async () => await venueOrder(s, tpCloid), { timeout: 15_000 }).toMatchObject({ status: 'canceled' });
     expect(await balanceOf(s.owner, s.market.base)).toEqual(before);
@@ -759,7 +742,9 @@ test(`${J} #7 a partial fill hits the take-profit leg: the remaining venue lock 
     expect((await conditional(s, clientId)).status).toBe('open');
 
     // Cancel: exactly the 0.6 still locked comes back free; the sold 0.4 stays sold.
-    await cancelPending(page, clientId);
+    await row(page, clientId)
+      .getByRole('button', { name: `Cancel ${clientId}`, exact: true })
+      .click();
     await untilStatus(s, clientId, 'cancelled');
     const after = await balanceOf(s.owner, s.market.base);
     expect(after.locked).toBe(before.locked);
@@ -784,7 +769,7 @@ test(`${J} #8 submits a buy OCO with no stop-loss limit, or legs out of order: r
   const asked = signatures(wallet);
   // A buy OCO with no stop-loss limit: svc-trade refuses it in words.
   await fill(page, s, 'OCO', 'Buy', { Size: '1', 'Take-profit price': '90', 'Stop-loss trigger': '105' });
-  const answer = await refusedReview(page);
+  const answer = await placeOrder(page);
   expect(answer.status()).toBe(400);
   expect(await answer.json()).toMatchObject({ intafacedCode: 'trade.oco_stop_limit_missing' });
   await expect(refusal(page)).toContainText(
@@ -797,11 +782,12 @@ test(`${J} #8 submits a buy OCO with no stop-loss limit, or legs out of order: r
     if (r.method() !== 'GET' && r.url().includes('/api/v1/venue/spot-orders')) writes.push(r.url());
   });
   await fill(page, s, 'OCO', 'Sell', { Size: '1', 'Take-profit price': '95', 'Stop-loss trigger': '110' });
-  await panel(page).getByRole('button', { name: 'Review', exact: true }).click();
+  await panel(page).getByRole('button', { name: 'Place order', exact: true }).click();
   await expect(refusal(page)).toContainText(
     'The take-profit price must be above the stop-loss trigger: 95 is not above 110. Nothing was sent.',
   );
-  await expect(page.getByTestId('spot-conditional-place')).toHaveCount(0);
+  await panel(page).getByRole('button', { name: 'Review', exact: true }).click();
+  await expect(refusal(page)).toContainText('The take-profit price must be above the stop-loss trigger');
   // oxlint-disable-next-line garden/no-wait-for-timeout -- proving the form sends nothing
   await page.waitForTimeout(1_000);
   expect(writes, 'the form sent nothing').toEqual([]);
@@ -875,7 +861,9 @@ test(`${J} #9 places a bracket: entry plus exits: the entry fills on the venue, 
     await expect(cell(page, waits, 'status')).toHaveText('Waiting for the entry');
     await expect(cell(page, waits, 'where')).toHaveText(ENGINE);
     expect((await openOn(s)).map((o) => o.venueClientOrderId)).toEqual([entryCloid]);
-    await cancelPending(page, waits);
+    await row(page, waits)
+      .getByRole('button', { name: `Cancel ${waits}`, exact: true })
+      .click();
     await untilStatus(s, waits, 'cancelled');
     await expect.poll(async () => await venueOrder(s, entryCloid), { timeout: 15_000 }).toMatchObject({ status: 'canceled' });
     expect(await venueOrder(s, cloidOf(venueId, legKey(s, waits, 'tp')))).toBeNull();
@@ -956,7 +944,9 @@ test(`${J} #10 attaches a close that fires when the entry fills (one-triggers-ot
       ['close', 'waiting', 'entry'],
     ]);
     // Cancelled with the entry: the entry is cancelled on the venue, and the close is never placed.
-    await cancelPending(page, clientId);
+    await row(page, clientId)
+      .getByRole('button', { name: `Cancel ${clientId}`, exact: true })
+      .click();
     await untilStatus(s, clientId, 'cancelled');
     await expect.poll(async () => await venueOrder(s, entryCloid), { timeout: 15_000 }).toMatchObject({ status: 'canceled' });
     await expect(leg(page, clientId, 'close')).toHaveAttribute('data-leg-status', 'cancelled', { timeout: 15_000 });

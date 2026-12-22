@@ -545,9 +545,7 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   expect(writes).toEqual([]);
   page.off('request', onWrite);
   // Confirm pressed twice in the same moment: one close id, one order.
-  const confirmClose = review.getByRole('button', { name: 'Confirm close', exact: true });
-  await expect(confirmClose).toBeEnabled();
-  await confirmClose.evaluate((b) => {
+  await review.getByRole('button', { name: 'Confirm close', exact: true }).evaluate((b) => {
     b.click();
     b.click();
   });

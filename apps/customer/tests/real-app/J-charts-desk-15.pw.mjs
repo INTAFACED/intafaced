@@ -414,7 +414,7 @@ test(`${J} #3 confirms: the order shows as a line with its size, and a retry sen
   await expect(again).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('chart-trading-note')).toContainText('same client order id');
   await again.click();
-  await expect(page.getByTestId('chart-trading-note')).toContainText('rests on the venue.', { timeout: 20_000 });
+  await expect(page.getByTestId('chart-trading-note')).toContainText('rests on the venue as order', { timeout: 20_000 });
   await page.unrouteAll({ behavior: 'wait' });
   // Two sends of one action: the same key and the same signed bytes, signed once.
   const submits = door.of('submit');
