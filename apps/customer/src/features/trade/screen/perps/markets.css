@@ -276,6 +276,7 @@
     justify-content: space-between;
     gap: 0.4375rem;
     min-block-size: 2.5rem;
+    padding-block: 0;
     padding-inline: var(--pd-inset);
     background: var(--lit-solid-bg-raised);
     color: var(--lit-text-1);
@@ -488,7 +489,7 @@
   border-radius: var(--lit-radius-panel);
 }
 .pdm-hit[data-lit] {
-  background: var(--lit-solid-bg-raised);
+  background: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
 }
 .pdm-hit-coin {
   overflow: hidden;
@@ -522,9 +523,6 @@
   gap: 0.5234375rem;
   padding-inline: 0.4375rem;
   cursor: pointer;
-}
-.pdm-find .pdm-hit[data-lit] {
-  background: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
 }
 .pdm-hit-held {
   margin-inline-start: auto;

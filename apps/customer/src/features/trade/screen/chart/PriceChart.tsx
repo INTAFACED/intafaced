@@ -16,6 +16,7 @@ import {
   candleColoursIn,
   chartLookOptions,
   mainSeriesLook,
+  showsCountdown,
   type DeskChartMode,
 } from '../../../charts';
 import { SERIES_KIND, mainPoints, seriesOptions } from '../../../charts';
@@ -30,7 +31,7 @@ import {
   type FillMark,
   type Marker,
 } from './chart-data';
-import { showKeptView, viewIntoThePast } from './kept-view';
+import { onceEveryLineHasItsCandles, showKeptView, viewIntoThePast } from './kept-view';
 import { boxColours } from '../../../../shared/box-colours';
 import { PRICE_AXIS_TYPE, tickClearance } from '../../../charts';
 import { viewKeys } from '../../../charts';
@@ -322,6 +323,9 @@ export function PriceChart({
   const binding = { load: loadChart, engine: engineOf, ready: () => true, admit: () => true, restyle: () => {} };
   useChartBinding<Engine, ChartApiLike>(host, { ...binding, build: buildChart, teardown: dropChart }, 0, 0);
 
+  const look = useContext(ChartLookContext);
+  const countsDown = useRef(false);
+  countsDown.current = showsCountdown(look);
   const ownColour = () => (colourToken ? boxColours(host.current)(colourToken) || null : null);
 
   const seriesScene = useRestart([mode, tickSize, language, symbol, upColor, accessibleColours]);
@@ -343,6 +347,7 @@ export function PriceChart({
         PRICE_AXIS_TYPE,
         (price) => own?.priceFormatter().format(price) ?? format.formatter(price),
         (tickmarksFormatter) => own?.applyOptions({ priceFormat: { tickmarksFormatter } }),
+        () => countsDown.current,
       );
       const clearOfTags = { ...format, tickmarksFormatter: clearance.formatter };
       own = main.current = api.addSeries(lib[SERIES_KIND[mode]], {
@@ -359,7 +364,6 @@ export function PriceChart({
     erase: () => {},
   });
 
-  const look = useContext(ChartLookContext);
   const { up: otherUp, down: otherDown } = look.candleColours.other;
   const columnPair = mode === 'columns' ? `${otherUp}:${otherDown}:${accessibleColours}` : '';
   const fedPair = useRef(columnPair);
@@ -389,7 +393,10 @@ export function PriceChart({
           const { opensAt } = opening.current;
           if (time && opensAt !== undefined) {
             if (!spacedByTrader.current) time.applyOptions({ barSpacing: opensAt });
-            showKeptView(time, past, candles);
+            const on = chart.current;
+            onceEveryLineHasItsCandles(() => {
+              if (chart.current === on) showKeptView(time, past, candles);
+            });
           } else time?.fitContent();
           spacedByTrader.current = opensAt !== undefined;
           fittedFor.current = resetKey;
