@@ -1,7 +1,7 @@
 import { OtcDeskService } from '../controls/test-admission.js';
 import { tradeLedgerOver } from '../ledger-client.js';
 import { describe, expect, it } from 'vitest';
-import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
+import { MemoryLedger, formatAmount, marketMaker, parseAmount, recipes, userAvailable } from '@intafaced/ledger-client';
 
 import { FixedOtcStake } from './stake-source.js';
 import { UNPUBLISHED_OTC_DESK_LAW, type OtcDeskLaw } from './desk-law.js';
@@ -62,5 +62,42 @@ describe('OtcDeskService', () => {
     expect(foreign).toBeInstanceOf(OtcError);
     expect((foreign as OtcError).code).toBe((missing as OtcError).code);
     expect((foreign as OtcError).message).toBe((missing as OtcError).message);
+  });
+
+  // Catches: a settle that posts after its window, posts twice, or moves another amount than the person accepted.
+  it('settles the accepted amounts once, and after its window refuses and moves nothing', async () => {
+    let now = new Date('2026-08-07T12:00:00.000Z');
+    const ledger = new MemoryLedger();
+    await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('1000'), rail: 'test', railRef: 'otc-settle' }));
+    await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: parseAmount('10'), seedId: 'otc-settle' }));
+    const svc = new OtcDeskService(tradeLedgerOver(ledger), new FixedOtcStake(parseAmount('1000')), {
+      makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
+      law: { ...published, settleWindowMs: 120_000 },
+      midSource: freshMids(() => now),
+      now: () => now,
+    });
+    const accepted = async () => {
+      const { quoteId } = await svc.quote(principal, { side: 'buy', baseAsset: 'BTC', quoteAsset: 'USDT', qty: '1', makerIds: ['house'] });
+      await svc.accept(principal, { quoteId });
+      return quoteId;
+    };
+    const balances = async () =>
+      Promise.all(
+        [userAvailable(USER, 'BTC'), userAvailable(USER, 'USDT'), marketMaker('BTC'), marketMaker('USDT')].map(async (account) =>
+          formatAmount((await ledger.balance(account)).amount),
+        ),
+      );
+
+    const soon = await accepted();
+    const late = await accepted();
+    now = new Date(now.getTime() + 120_000);
+    const first = await svc.settle(principal, { quoteId: soon });
+    expect(await balances()).toEqual(['1', '799', '9', '201']);
+    expect((await svc.settle(principal, { quoteId: soon })).fillId).toBe(first.fillId);
+    expect(await balances()).toEqual(['1', '799', '9', '201']);
+
+    now = new Date(now.getTime() + 1);
+    await expect(svc.settle(principal, { quoteId: late })).rejects.toMatchObject({ code: 'trade.rfq_window_passed' });
+    expect(await balances()).toEqual(['1', '799', '9', '201']);
   });
 });
