@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../shared/ui-copy';
@@ -22,7 +22,7 @@ import { useSession } from '../../session';
 import { venueCopy } from './venue-copy';
 import { VENUE_POLL_MS } from './poll';
 import { useVenueApi } from './venue-words';
-import { DeskSigningContext, SESSION_NEEDED } from './VenueKit';
+import { DeskSigningContext, SESSION_KEY_GONE, SESSION_NEEDED, type ActionResult } from './VenueKit';
 import { sessionLine, startSession, type SessionSigning, type SessionStartResult } from './session-signer';
 import { preparedAnswerSchema, walletTypedData, type VenueUp } from '../venue-api';
 
@@ -104,6 +104,57 @@ export function DeskSessionLine({ whyFolded = false }: { whyFolded?: boolean }) 
 export function useSessionWanted(code: string | undefined): boolean {
   const desk = useContext(DeskSessionContext);
   return code === SESSION_NEEDED && Boolean(desk?.owner) && desk?.session.on === true && desk.session.signing.live === null;
+}
+
+export function useSessionFirst(): boolean {
+  return useSessionWanted(SESSION_NEEDED);
+}
+
+const SESSION_OVER: ReadonlySet<string | undefined> = new Set([SESSION_NEEDED, SESSION_KEY_GONE, 'trade.venue_session_signed_out']);
+
+export function useSessionRefused(): (answer: ActionResult) => boolean {
+  const desk = useContext(DeskSessionContext);
+  return (answer) => {
+    if (!desk?.owner || !desk.session.on || answer.kind !== 'refused' || !SESSION_OVER.has(answer.code)) return false;
+    desk.session.reload();
+    return true;
+  };
+}
+
+export function SessionFirst() {
+  const { t } = venueCopy.useCopy();
+  const desk = useContext(DeskSessionContext);
+  const needed = useSessionFirst();
+  const [startedHere, setStartedHere] = useState(false);
+  const takesFocus = useCallback((el: HTMLParagraphElement | null) => el?.focus(), []);
+  if (!needed)
+    return startedHere ? (
+      <p role="status" tabIndex={-1} ref={takesFocus} data-testid="venue-session-ready">
+        {t('Session ready')}
+      </p>
+    ) : null;
+  return desk?.owner ? (
+    <div data-testid="venue-session-here">
+      <VenueSessionPanel
+        session={desk.session}
+        owner={desk.owner}
+        status={desk.status}
+        startOnly
+        onStart={(result) => setStartedHere(result.kind === 'joined' || (result.kind === 'sent' && result.answer !== 'refused'))}
+      />
+    </div>
+  ) : null;
+}
+
+export function SessionFirstSheet({ onLive, onClose }: { onLive: () => void; onClose: () => void }) {
+  const { t } = venueCopy.useCopy();
+  const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
+  useWhenSet(useSessionFirst() ? null : true, onLive);
+  return (
+    <Sheet open title={t('Session ask')} onClose={onClose} closeLabel={ui('closeDialog')} closeLang={uiLanguage('closeDialog')}>
+      <SessionFirst />
+    </Sheet>
+  );
 }
 
 export function SessionStartHere({ code, onLive }: { code: string | undefined; onLive?: () => void }) {
@@ -251,6 +302,10 @@ export function VenueSessionPanel({
         <p role="status" data-testid="venue-session-line" data-session={line.line}>
           {lineText()}
         </p>
+      ) : startOnly ? (
+        <p role="status" data-testid="venue-session-line" data-session="unread">
+          {session.failure ? t('Session unread', { detail: session.failure.message }) : t('Session reading')}
+        </p>
       ) : null}
       {replaces ? (
         <p role="status" data-testid="venue-session-replaces" data-started-in={replaces.startedIn}>
@@ -269,6 +324,13 @@ export function VenueSessionPanel({
         </p>
       ) : null}
       {unconnected ? <WalletAccountLink address={owner} href={isHiddenPath('/wallet/venue') ? null : '/wallet/venue'} /> : null}
+      {startOnly && !line && session.failure ? (
+        <div className="lt-actions">
+          <Button tone="secondary" onClick={() => session.reload()}>
+            {t('Session read again')}
+          </Button>
+        </div>
+      ) : null}
       {line && !(startOnly && line.offer === 'end') ? (
         <div className="lt-actions">
           {line.offer === 'start' ? (

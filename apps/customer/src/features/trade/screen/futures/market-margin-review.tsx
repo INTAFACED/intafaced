@@ -64,6 +64,7 @@ export function useMarketMarginReview({
         title={t(into ? 'Move title in' : 'Move title out', { asset, name })}
         confirmLabel={t('Move confirm')}
         asOf={facts.asOf}
+        signedBy="wallet or engine"
       >
         <ReviewRows
           rows={[
