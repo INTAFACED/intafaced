@@ -483,6 +483,26 @@ fn golden(name: &str) -> Json {
     json::parse(&text.replace("\\\"stack\\\":\\\"<stack>\\\",", "")).unwrap()
 }
 
+/// The answers by request, from both shapes of a recording: `<status> <body>` with every request that must get it, or
+/// one request with its answer.
+fn answers(setup: &str) -> BTreeMap<String, String> {
+    let mut by_request = BTreeMap::new();
+    if let Json::Object(recorded) = golden(setup) {
+        for (key, value) in recorded {
+            if let Json::String(asked) = &value {
+                for request in asked.split(" | ") {
+                    by_request.insert(request.to_owned(), key.clone());
+                }
+            } else if let (Some(Json::Number(status)), Some(Json::String(body))) =
+                (value.get("status"), value.get("body"))
+            {
+                by_request.insert(key, format!("{status} {body}"));
+            }
+        }
+    }
+    by_request
+}
+
 #[test]
 fn the_callers_are_the_recorded_ones() {
     assert_eq!(door::callers(), golden("callers"));
@@ -493,7 +513,7 @@ fn every_request_answers_as_the_typescript_recorded() {
     let mut diffs = Vec::new();
     let mut count = 0;
     for setup in ["blank", "set"] {
-        let recorded = golden(setup);
+        let recorded = answers(setup);
         let d = door(setup);
         let before = count;
         for (path, is_query, own) in calls() {
@@ -526,30 +546,18 @@ fn every_request_answers_as_the_typescript_recorded() {
                         diffs.push(format!("{key}: not recorded"));
                         continue;
                     };
-                    let status = match was.get("status") {
-                        Some(Json::Number(n)) => n.to_string(),
-                        _ => String::new(),
-                    };
-                    let want = match was.get("body") {
-                        Some(Json::String(b)) => b.clone(),
-                        _ => String::new(),
-                    };
-                    if status != res.status.to_string() || want != got {
-                        diffs.push(format!(
-                            "{key}:\n  want {status} {want}\n  got  {} {got}",
-                            res.status
-                        ));
+                    let got = format!("{} {got}", res.status);
+                    if *was != got {
+                        diffs.push(format!("{key}:\n  want {was}\n  got  {got}"));
                     }
                 }
             }
         }
-        if let Json::Object(f) = &recorded {
-            assert_eq!(
-                f.len(),
-                count - before,
-                "{setup}: as many requests as recorded answers"
-            );
-        }
+        assert_eq!(
+            recorded.len(),
+            count - before,
+            "{setup}: as many requests as recorded answers"
+        );
     }
     assert!(
         diffs.is_empty(),

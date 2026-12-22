@@ -275,7 +275,8 @@ async function replay(): Promise<Golden> {
 interface Shard {
   readonly headers: Array<Array<[string, string]>>;
   readonly bodies: string[];
-  readonly answers: Record<string, Record<string, [number, number, number]>>;
+  /** Per call: each distinct answer once, as `<status> <headers> <body>`, with every request that must get it; or one request with its numbers. */
+  readonly answers: Record<string, Record<string, string | [number, number, number]>>;
 }
 
 const SHARD_BYTES = 350_000;
@@ -298,7 +299,9 @@ function shard(calls: Array<[string, Record<string, Answer>]>): Shard {
       const h = JSON.stringify(a.headers);
       if (!hIndex.has(h)) hIndex.set(h, headers.push(Object.entries(a.headers)) - 1);
       if (!bIndex.has(a.body)) bIndex.set(a.body, bodies.push(a.body) - 1);
-      answers[call][k] = [a.status, hIndex.get(h)!, bIndex.get(a.body)!];
+      const answer = `${a.status} ${hIndex.get(h)} ${bIndex.get(a.body)}`;
+      const asked = answers[call][answer];
+      answers[call][answer] = asked === undefined ? k : `${asked} | ${k}`;
     }
   }
   return { headers, bodies, answers };
@@ -329,9 +332,11 @@ function readGolden(): Golden {
   for (const file of readdirSync(GOLDEN).filter((f) => f !== 'routes.json')) {
     const s = JSON.parse(readFileSync(goldenJson(file.replace(/\.json$/, '')), 'utf8')) as Shard;
     for (const [call, row] of Object.entries(s.answers))
-      g.answers[call] = Object.fromEntries(
-        Object.entries(row).map(([k, [status, h, b]]) => [k, { status, headers: Object.fromEntries(s.headers[h]!), body: s.bodies[b]! }]),
-      );
+      for (const [key, value] of Object.entries(row)) {
+        const [status, h, b] = typeof value === 'string' ? (key.split(' ').map(Number) as [number, number, number]) : value;
+        const was: Answer = { status, headers: Object.fromEntries(s.headers[h]!), body: s.bodies[b]! };
+        for (const k of typeof value === 'string' ? value.split(' | ') : [key]) (g.answers[call] ??= {})[k] = was;
+      }
   }
   return g;
 }
