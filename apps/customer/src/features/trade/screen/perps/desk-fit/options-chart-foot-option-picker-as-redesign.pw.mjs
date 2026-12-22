@@ -36,8 +36,8 @@ const footOf = (foot) =>
   });
 
 for (const { width, height } of [
-  { width: 1710, height: 985 },
-  { width: 1440, height: 900 },
+  { width: 2560, height: 1440 },
+  { width: 5120, height: 1440 },
 ])
   test(`desk at ${width}x${height}: the Options layout's chart foot carries S02's Option ⇕ picker before Auto-scale, and it turns the panel between the contract and its underlying`, async ({
     page,
@@ -55,7 +55,7 @@ for (const { width, height } of [
     expect(market.spill, at).toBeLessThanOrEqual(0);
     expect(market.cut, at).toEqual([]);
     expect(market.offLine, at).toEqual([]);
-    if (width === 1710) {
+    if (width === 2560) {
       expect(market.font, at).toBe('12px 520');
       expect(market.markMiddle - market.wordEnd, at).toBeGreaterThanOrEqual(15.5);
       expect(market.markMiddle - market.wordEnd, at).toBeLessThanOrEqual(18);
