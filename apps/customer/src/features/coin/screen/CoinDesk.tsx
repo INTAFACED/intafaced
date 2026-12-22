@@ -1260,7 +1260,7 @@ function JumpList({
               : t(prices ? 'Nothing else moved' : 'Reading the markets')}
         </PaneEmpty>
       ) : (
-        <SparkScope venue={venue}>
+        <SparkScope venue={venue} symbols={rows.map((m) => m.symbol)}>
           <ul className="cn-jumplist">
             {rows.map((m) => {
               const ticker = prices?.[m.symbol] ?? null;
