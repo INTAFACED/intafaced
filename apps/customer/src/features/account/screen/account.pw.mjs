@@ -403,23 +403,23 @@ test("desk look (#14308): the settings panel is a desk tile, its open section a 
 }) => {
   const errors = watch(page);
   await mock(page, { 'kyc.status': () => kyc('basic', [kycRecord()]) });
-  for (const size of [
-    { width: 1440, height: 900 },
-    { width: 390, height: 844 },
-  ]) {
-    await page.setViewportSize(size);
-    await open(page, '/uc/trading-permissions');
-    await expect(
-      page.getByTestId('acct-body'),
-      'Security is drawn by the app system now; the settings frame still holds Trading permissions',
-    ).toBeVisible();
-    const look = await deskLook(page);
-    expect(look.frameEdge).toBe('rgba(0, 0, 0, 0)');
-    expect(look.frameFill).toBe(look.panelFill);
-    expect(look.openBars).toEqual(['0px', '0px']);
-    expect(look.openFill).not.toBe('rgba(0, 0, 0, 0)');
-    expect(look.rimmed).toBe(0);
-  }
+  await open(page, '/uc/trading-permissions');
+  await expect(page.getByTestId('acct-body'), 'on desktop the account rail stands where the settings frame was').toHaveCount(0);
+  const rail = await deskLook(page);
+  expect(rail.openBars).toEqual(['0px', '0px']);
+  expect(rail.openFill).not.toBe('rgba(0, 0, 0, 0)');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '/uc/trading-permissions');
+  await expect(
+    page.getByTestId('acct-body'),
+    'Security is drawn by the app system now; the settings frame still holds Trading permissions',
+  ).toBeVisible();
+  const look = await deskLook(page);
+  expect(look.frameEdge).toBe('rgba(0, 0, 0, 0)');
+  expect(look.frameFill).toBe(look.panelFill);
+  expect(look.openBars).toEqual(['0px', '0px']);
+  expect(look.openFill).not.toBe('rgba(0, 0, 0, 0)');
+  expect(look.rimmed).toBe(0);
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, '/verification');
   await page
@@ -532,6 +532,6 @@ test('keyboard: Tab reaches the sub-nav links first and the focus ring shows', a
     text: document.activeElement?.textContent,
     outline: getComputedStyle(document.activeElement).outlineStyle,
   }));
-  expect(focused.text).toBe('Account');
+  expect(focused.text).toBe('Overview');
   expect(focused.outline).toBe('solid');
 });

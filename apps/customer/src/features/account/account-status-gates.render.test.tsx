@@ -43,8 +43,8 @@ function draw(status: AccountStatus, gates: readonly LevelGate[]) {
 }
 
 describe('account status beside the verification level', () => {
+  // Catches: "You can still: Trade, Start a send" and "You cannot: Nothing" beside "Basic unlocks Withdraw, Trade".
   it('an unverified account lists what its level holds back, never "You can still trade" and "You cannot: Nothing"', () => {
-    // Catches: "You can still: Trade, Start a send" and "You cannot: Nothing" beside "Basic unlocks Withdraw, Trade".
     const lists = draw(ACTIVE, [
       { action: 'trade', needs: 'Basic' },
       { action: 'withdraw_to_address', needs: 'Basic' },
@@ -58,8 +58,8 @@ describe('account status beside the verification level', () => {
     expect(host.querySelector('[data-testid="account-status__state"]')?.textContent).toContain('some actions wait for your verification');
   });
 
+  // Catches: one action shown twice, once held and once waiting for verification.
   it('a hold already listed under "You cannot" is not listed again as waiting for a level', () => {
-    // Catches: one action shown twice, once held and once waiting for verification.
     const lists = draw(
       {
         ...ACTIVE,
