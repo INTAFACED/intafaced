@@ -50,7 +50,7 @@
 @container room (min-width: 1024px) {
   .pd [data-testid='perps-floating-ticket'] [data-testid='perps-ticket'] [data-lit-part='ticket'] {
     min-block-size: 0;
-    max-block-size: calc(var(--pdt-room) - 7.875rem);
+    max-block-size: calc(var(--pdt-room) - 7.5625rem);
   }
   .pd [data-testid='perps-floating-ticket'] [data-lit-part='ticket'] > .pdt-fields {
     flex: 0 1 auto;
@@ -557,7 +557,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.375rem 0.625rem;
-  margin: 0;
+  margin: 0 0 calc(0.25rem - var(--pdt-row-gap));
   padding: 0 0 0.375rem;
   border: 0;
   border-block-end: 1px solid var(--lit-line);
