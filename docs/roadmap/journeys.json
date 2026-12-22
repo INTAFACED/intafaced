@@ -55,6 +55,25 @@
     ]
   },
   {
+    "id": "J-academy-04",
+    "title": "Hand in an assignment and read the feedback",
+    "module": "academy",
+    "persona": "retail",
+    "tier": "core",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": ["AC-assignments-01"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["AC-assignments-01"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["AC-assignments-01"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["AC-assignments-01"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["AC-assignments-03"], "noSlice": false, "money": false },
+      { "n": 6, "slices": ["AC-assignments-02"], "noSlice": false, "money": false },
+      { "n": 7, "slices": ["AC-progress-02"], "noSlice": false, "money": false }
+    ],
+    "parked": true,
+    "parkedUntil": "after launch (OWNER 183 (2): the academy's full-school parts, assignments)"
+  },
+  {
     "id": "J-academy-05",
     "title": "Earn a certificate for a course and share it",
     "module": "academy",
@@ -150,6 +169,207 @@
     ],
     "parked": true,
     "parkedUntil": "after launch (OWNER 183 (2): the academy's full-school parts, cohorts)"
+  },
+  {
+    "id": "J-academy-11",
+    "title": "Create a course and publish it",
+    "module": "academy",
+    "persona": "operator:founder",
+    "tier": "core",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": ["AC-course-structure-01"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["AC-course-structure-01"], "noSlice": false, "money": true },
+      { "n": 3, "slices": ["AC-course-structure-02"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["AC-course-structure-03"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["AC-course-structure-03"], "noSlice": false, "money": false },
+      { "n": 6, "slices": ["AC-course-structure-04"], "noSlice": false, "money": false },
+      { "n": 7, "slices": ["AC-videos-02"], "noSlice": false, "money": false },
+      { "n": 8, "slices": ["AC-articles-01"], "noSlice": false, "money": false },
+      { "n": 9, "slices": ["AC-catalogue-03"], "noSlice": false, "money": false },
+      { "n": 10, "slices": ["AC-course-structure-01", "AC-catalogue-03"], "noSlice": false, "money": false }
+    ]
+  },
+  {
+    "id": "J-academy-12",
+    "title": "Add a quiz and an assignment, schedule release, and set the gradebook",
+    "module": "academy",
+    "persona": "operator:founder",
+    "tier": "core",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": ["AC-quizzes-01"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["AC-quizzes-02"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["AC-quizzes-01"], "noSlice": false, "money": false },
+      {
+        "n": 4,
+        "slices": ["AC-assignments-01"],
+        "noSlice": false,
+        "parked": true,
+        "parkedUntil": "after launch (OWNER 183 (2): the academy's full-school parts, assignments and gradebook)",
+        "money": true
+      },
+      {
+        "n": 5,
+        "slices": ["AC-assignments-03"],
+        "noSlice": false,
+        "parked": true,
+        "parkedUntil": "after launch (OWNER 183 (2): the academy's full-school parts, assignments and gradebook)",
+        "money": false
+      },
+      { "n": 6, "slices": ["AC-release-access-01"], "noSlice": false, "money": false },
+      { "n": 7, "slices": ["AC-release-access-02"], "noSlice": false, "money": false },
+      {
+        "n": 8,
+        "slices": ["AC-assignments-04"],
+        "noSlice": false,
+        "parked": true,
+        "parkedUntil": "after launch (OWNER 183 (2): the academy's full-school parts, assignments and gradebook)",
+        "money": false
+      }
+    ]
+  },
+  {
+    "id": "J-academy-13",
+    "title": "Grade work, fix a quiz, and download the gradebook",
+    "module": "academy",
+    "persona": "operator:founder",
+    "tier": "core",
+    "order": 2,
+    "steps": [
+      {
+        "n": 1,
+        "slices": ["AC-assignments-02"],
+        "noSlice": false,
+        "parked": true,
+        "parkedUntil": "after launch (OWNER 183 (2): the academy's full-school parts, grading and gradebook)",
+        "money": false
+      },
+      {
+        "n": 2,
+        "slices": ["AC-assignments-02"],
+        "noSlice": false,
+        "parked": true,
+        "parkedUntil": "after launch (OWNER 183 (2): the academy's full-school parts, grading and gradebook)",
+        "money": false
+      },
+      {
+        "n": 3,
+        "slices": ["AC-assignments-02"],
+        "noSlice": false,
+        "parked": true,
+        "parkedUntil": "after launch (OWNER 183 (2): the academy's full-school parts, grading and gradebook)",
+        "money": false
+      },
+      { "n": 4, "slices": ["AC-quizzes-04"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["AC-quizzes-04"], "noSlice": false, "money": false },
+      { "n": 6, "slices": ["AC-quizzes-04"], "noSlice": false, "money": false },
+      {
+        "n": 7,
+        "slices": ["AC-assignments-04"],
+        "noSlice": false,
+        "parked": true,
+        "parkedUntil": "after launch (OWNER 183 (2): the academy's full-school parts, grading and gradebook)",
+        "money": false
+      }
+    ]
+  },
+  {
+    "id": "J-academy-14",
+    "title": "Help a learner who is stuck",
+    "module": "academy",
+    "persona": "operator:support",
+    "tier": "core",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": ["AC-enrolment-03"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["AC-progress-03"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["AC-progress-03"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["AC-progress-03"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["AC-release-access-02"], "noSlice": false, "money": false },
+      { "n": 6, "slices": ["AC-access-grants-01"], "noSlice": false, "money": false },
+      { "n": 7, "slices": ["AC-enrolment-03"], "noSlice": false, "money": false },
+      { "n": 8, "slices": ["AC-progress-03", "AC-enrolment-03"], "noSlice": false, "money": false }
+    ]
+  },
+  {
+    "id": "J-academy-15",
+    "title": "Enrol people in bulk, run cohorts, and send a course email",
+    "module": "academy",
+    "persona": "operator:founder",
+    "tier": "advanced",
+    "order": 3,
+    "steps": [
+      { "n": 1, "slices": ["AC-enrolment-03"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["AC-enrolment-03"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["AC-enrolment-02"], "noSlice": false, "money": false },
+      {
+        "n": 4,
+        "slices": ["AC-enrolment-04"],
+        "noSlice": false,
+        "parked": true,
+        "parkedUntil": "after launch (OWNER 183 (2): the academy's full-school parts, cohorts)",
+        "money": false
+      },
+      {
+        "n": 5,
+        "slices": ["AC-notifications-01"],
+        "noSlice": false,
+        "parked": true,
+        "parkedUntil": "after launch (OWNER 183 (2): the academy's full-school parts, cohorts)",
+        "money": false
+      },
+      { "n": 6, "slices": ["AC-notifications-02"], "noSlice": false, "money": false },
+      { "n": 7, "slices": ["AC-enrolment-03", "AC-analytics-02"], "noSlice": false, "money": false }
+    ]
+  },
+  {
+    "id": "J-academy-16",
+    "title": "Read the Academy numbers and manage reports",
+    "module": "academy",
+    "persona": "operator:founder",
+    "tier": "advanced",
+    "order": 3,
+    "steps": [
+      { "n": 1, "slices": ["AC-analytics-01"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["AC-analytics-01"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["AC-analytics-02"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["AC-analytics-02"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["AC-analytics-02"], "noSlice": false, "money": false }
+    ]
+  },
+  {
+    "id": "J-academy-17",
+    "title": "Audit grants and certificates, and revoke one",
+    "module": "academy",
+    "persona": "operator:compliance",
+    "tier": "core",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": ["AC-access-grants-02"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["AC-certificates-03"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["AC-certificates-03"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["AC-certificates-03"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["AC-certificates-02"], "noSlice": false, "money": false },
+      { "n": 6, "slices": ["AC-certificates-02", "AC-access-grants-02"], "noSlice": false, "money": false },
+      { "n": 7, "slices": ["AC-roles-01"], "noSlice": false, "money": false }
+    ]
+  },
+  {
+    "id": "J-academy-18",
+    "title": "Set the course team and keep the discussion clean",
+    "module": "academy",
+    "persona": "operator:support",
+    "tier": "advanced",
+    "order": 3,
+    "steps": [
+      { "n": 1, "slices": ["AC-rooms-02"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["AC-rooms-02"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["AC-rooms-02"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["AC-rooms-02"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["AC-roles-01"], "noSlice": false, "money": false },
+      { "n": 6, "slices": ["AC-roles-01"], "noSlice": false, "money": false }
+    ]
   },
   {
     "id": "J-academy-19",
@@ -735,6 +955,52 @@
     ]
   },
   {
+    "id": "J-algo-dev-10",
+    "title": "Moderate shared strategies in the library",
+    "module": "algo-dev",
+    "persona": "operator:compliance",
+    "tier": "advanced",
+    "order": 3,
+    "steps": [
+      { "n": 1, "slices": ["AL-library-03"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["AL-library-03"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["AL-library-03"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["AL-library-03"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["AL-library-03"], "noSlice": false, "money": false },
+      { "n": 6, "slices": ["AL-library-03"], "noSlice": false, "money": false }
+    ]
+  },
+  {
+    "id": "J-algo-dev-11",
+    "title": "Halt one strategy or every strategy",
+    "module": "algo-dev",
+    "persona": "operator:risk",
+    "tier": "core",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": ["AL-limits-01", "AL-live-04"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["AL-live-04"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["AL-live-04"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["AL-live-04"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["AL-live-04"], "noSlice": false, "money": false }
+    ]
+  },
+  {
+    "id": "J-algo-dev-12",
+    "title": "Set plan quotas and sandbox limits, and read what developers see",
+    "module": "algo-dev",
+    "persona": "operator:founder",
+    "tier": "advanced",
+    "order": 3,
+    "steps": [
+      { "n": 1, "slices": ["AL-limits-01"], "noSlice": false, "money": false },
+      { "n": 2, "slices": ["AL-limits-01"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["AL-limits-02"], "noSlice": false, "money": false },
+      { "n": 4, "slices": ["AL-limits-02"], "noSlice": false, "money": false },
+      { "n": 5, "slices": ["AL-limits-02"], "noSlice": false, "money": false }
+    ]
+  },
+  {
     "id": "J-algo-dev-13",
     "title": "Check disclosures and promotion records before anything goes live",
     "module": "algo-dev",
@@ -743,7 +1009,8 @@
     "order": 3,
     "steps": [
       { "n": 1, "slices": ["AL-risk-02"], "noSlice": false, "deferred": true, "money": false },
-      { "n": 2, "slices": ["AL-risk-02"], "noSlice": false, "money": false }
+      { "n": 2, "slices": ["AL-risk-02"], "noSlice": false, "money": false },
+      { "n": 3, "slices": ["AL-lifecycle-01"], "noSlice": false, "money": false }
     ]
   },
   {
