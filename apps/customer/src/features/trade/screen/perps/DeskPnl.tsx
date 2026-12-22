@@ -21,12 +21,13 @@ import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
 import { amountAtStep, moneyAtStep } from '../../venue/own-step';
 import { UNKNOWN } from '../../../../data';
 import { clockTime, stamp } from '../../../../shared/time';
-import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import { useBalance, useDeskView } from '../futures/desk-view';
 import { historyCopy } from '../futures/history-copy';
 import { historyShown, type HistoryFilter, type HistoryTrade } from '../futures/history-model';
 import { useHistoryReads } from '../futures/history-reads';
 import { SignInLink, WalletStep } from '../futures/NextStep';
+import { ROWS_COMING } from '../futures/OwnWait';
+import { TradeHistoryLink } from '../futures/TradeHistoryLink';
 import { onDesk, signedText } from '../futures/signed';
 import {
   NOT_OFFERED,
@@ -304,29 +305,32 @@ function VenueTrades({ status, owner, masked, perps }: TradesProps & { perps: re
   const failed = recent.failure ? recent : older;
   const reading = failed.failure === null && (trades === null || older.data === null);
   const none = trades !== null && trades.length === 0;
+  const waiting = reading && (trades === null || none);
   return (
     <div className="pdl">
       <ReadProblem failure={failed.failure} venueName={status.venue.displayName} retry={failed.reload} />
       {masked ? <p className="pdl-note">{t('Journal masked')}</p> : null}
       {reading ? (
-        <p className="pdl-note" role="status">
+        <p className={waiting ? 'lt-sr' : 'pdl-note'} role="status">
           {t('Reading trades')}
         </p>
       ) : null}
-      {trades === null || (none && (reading || failed.failure)) ? null : none && journal.failure?.code === TRADE_JOURNAL_NOT_SIGNED ? (
+      {!waiting && (trades === null || (none && failed.failure)) ? null : none &&
+        !waiting &&
+        journal.failure?.code === TRADE_JOURNAL_NOT_SIGNED ? (
         <p className="pdl-note" data-testid="perps-closed-trades-none">
           {t('Trades not signed')}
         </p>
       ) : (
         <>
-          <p className="pdl-note">
+          <p className="pdl-note" hidden={waiting}>
             {t('Trades since', { count: TRADES_DAYS })}{' '}
             {fills.length >= VENUE_FILLS_KEPT ? h('Fills kept', { limit: localeNumber(VENUE_FILLS_KEPT) }) : null}
             {fundingFailed && !none ? t('Trades before funding') : null}
           </p>
           <TradeRows
             list={owner}
-            trades={trades}
+            trades={waiting ? null : trades}
             journal={journal.data}
             caption={t('Closed trades')}
             empty={t('Trades none')}
@@ -350,9 +354,7 @@ function TradesFoot({ journal }: { journal: Journal | null }) {
   return (
     <>
       <p className="pdl-note">
-        <a className="lt-link" data-testid="trade-history-link" href={TRADE_HISTORY_HREF}>
-          {t('Trade history link')}
-        </a>
+        <TradeHistoryLink words={t('Trade history link')} />
       </p>
       {rules && journal ? (
         <p className="pdl-note" data-testid="perps-rules-line">

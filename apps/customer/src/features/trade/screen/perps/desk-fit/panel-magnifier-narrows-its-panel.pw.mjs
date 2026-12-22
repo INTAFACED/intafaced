@@ -55,7 +55,8 @@ for (const [width, height] of [
     await page.keyboard.press('Enter');
     const eth = blotter.getByRole('button', { name: 'Showing ETH only. Show every market' });
     await expect(eth).toHaveText('ETH ×');
-    await expect(blotter.getByTestId('perps-empty-positions')).toContainText('You don’t have any ETH positions.');
+    await expect(blotter.getByTestId('perps-empty-positions')).toContainText('No ETH positions');
+    await expect(blotter.getByTestId('perps-empty-positions').getByRole('button', { name: 'Show all', exact: true })).toBeVisible();
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/magnifier-${width}-narrowed.png` });
     await expect(chartMarket).toHaveValue(deskMarket);
     await eth.click();

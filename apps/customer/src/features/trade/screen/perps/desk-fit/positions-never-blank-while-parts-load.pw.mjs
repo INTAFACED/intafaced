@@ -88,13 +88,17 @@ test('desk at 2560x1440: the Positions panel says it is reading until the rows a
   await watchForBlank(page);
   await connect(page);
   const reading = panel.getByTestId('venue-positions-loading');
-  await expect(reading).toBeInViewport({ timeout: 30_000 });
-  await expect(reading).toContainText('Reading your positions from');
+  await expect(reading).toHaveText('Loading positions…', { timeout: 30_000 });
+  const coming = panel.locator('tr[data-coming]');
+  await expect(coming).toHaveCount(3);
+  await expect(coming.first()).toBeInViewport();
   await expect(panel.getByTestId('venue-positions')).toHaveCount(0);
   expect(file.held).toHaveLength(1);
   file.release();
   await expect(panel.getByTestId('venue-positions')).toBeVisible({ timeout: 30_000 });
-  await expect(reading).toBeInViewport();
+  await expect(reading).toHaveCount(1);
+  await expect(coming).toHaveCount(3);
+  await expect(coming.first()).toBeInViewport();
   if (process.env.PERPS_FIT_SHOTS)
     await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/positions-reading-2560.png`, animations: 'disabled' });
   rows.release();
@@ -102,6 +106,7 @@ test('desk at 2560x1440: the Positions panel says it is reading until the rows a
     timeout: 30_000,
   });
   await expect(reading).toHaveCount(0);
+  await expect(coming).toHaveCount(0);
   expect(await page.evaluate(() => window.__blankFrames), 'frames with nothing written in the Positions panel').toBe(0);
 });
 

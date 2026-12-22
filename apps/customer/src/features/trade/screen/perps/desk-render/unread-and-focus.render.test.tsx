@@ -31,9 +31,8 @@ describe('/trade/perps with reads that have not answered', () => {
     mockState.positionsRead = 'loading';
     act(() => root!.render(perps()));
     const slow = positionsPanel().textContent ?? '';
-    expect(positionsPanel().querySelector('[data-testid="venue-positions-loading"]')?.textContent).toBe(
-      'Reading your positions from TEST Venue…',
-    );
+    expect(positionsPanel().querySelector('[data-testid="venue-positions-loading"]')?.textContent).toBe('Loading positions…');
+    expect(positionsPanel().querySelectorAll('tr[data-coming]')).toHaveLength(3);
     expect(slow).not.toContain('No open position');
     expect(positionsPanel().querySelector('[data-testid="venue-read-problem"]')).toBeNull();
 
@@ -41,7 +40,7 @@ describe('/trade/perps with reads that have not answered', () => {
     mockState.positionsRead = 'ok';
     act(() => root!.render(perps()));
     const empty = positionsPanel().textContent ?? '';
-    expect(positionsPanel().querySelector('[data-testid="perps-empty-positions"] p')?.textContent).toBe('No open position on the venue.');
+    expect(positionsPanel().querySelector('[data-testid="perps-empty-positions"] p')?.textContent).toBe('No open positions');
     expect(new Set([failed, slow, empty]).size).toBe(3);
 
     mockState.positions = recorded;

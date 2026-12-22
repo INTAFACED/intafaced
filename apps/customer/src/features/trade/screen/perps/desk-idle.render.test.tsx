@@ -346,7 +346,7 @@ describe('dragging a border', () => {
     expect(frame().style.gridTemplateColumns).toMatch(/^16fr .* 8fr$/);
     point('pointercancel', 1700);
     expect(frame().style.gridTemplateColumns).toMatch(/^19fr .* 5fr$/);
-    expect(border.getAttribute('aria-valuenow')).toBe(String(Math.round((18 / 24) * 100)));
+    expect(border.getAttribute('aria-valuenow')).toBe(String(Math.round((19 / 24) * 100)));
     rect.mockRestore();
   });
 });
