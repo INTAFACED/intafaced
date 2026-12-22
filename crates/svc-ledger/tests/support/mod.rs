@@ -17,7 +17,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use postgres::{Client, NoTls};
 use svc_ledger::db::{self, Store};
-use svc_ledger::migrate;
 
 pub fn admin_url() -> Option<String> {
     let pick = |k: &str| {
@@ -113,19 +112,17 @@ impl TestDb {
         Client::connect(&self.url, NoTls).unwrap()
     }
 
-    pub fn migrate(&self, files: &[(&str, &str)], down: bool) -> Result<String, String> {
-        let mut out = Vec::new();
-        migrate::apply(&mut self.client(), files, down, &mut out)
-            .map(|()| String::from_utf8(out).unwrap())
+    pub fn migrated_in_place(&self) {
+        let (code, out) = self.binary();
+        assert_eq!(code, 0, "{out}");
     }
 
-    pub fn binary(&self, down: bool) -> (i32, String) {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_svc-ledger"));
-        cmd.arg("migrate").env("DATABASE_URL", &self.url);
-        if down {
-            cmd.arg("--down");
-        }
-        let out = cmd.output().unwrap();
+    pub fn binary(&self) -> (i32, String) {
+        let out = Command::new(env!("CARGO_BIN_EXE_svc-ledger"))
+            .arg("migrate")
+            .env("DATABASE_URL", &self.url)
+            .output()
+            .unwrap();
         (
             out.status.code().unwrap_or(-1),
             format!(

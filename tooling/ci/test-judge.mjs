@@ -8,6 +8,7 @@ import { moneyRule, manifestsAt, setAsideGuard } from './journey-verdict.mjs';
 import { JOURNEY_FILE, JUDGE_PATHS, judgedFile } from './judged-paths.mjs';
 import { fetchFailure } from './api-count.mjs';
 import { githubFetch } from './github-fetch.mjs';
+import { isLaunch } from './launch-journeys.mjs';
 
 export { JOURNEY_FILE, JUDGE_PATHS, judgedFile };
 
@@ -288,13 +289,26 @@ export function retiredSteps({ wordless, headTests, headList }) {
 }
 
 const ROADMAP_JOURNEYS = 'docs/roadmap/journeys.json';
-const headListAt = async (src, head) => {
+const listOf = (text) => {
   try {
-    return JSON.parse((await src.read(head, ROADMAP_JOURNEYS)) ?? 'null');
+    return JSON.parse(text ?? 'null');
   } catch {
     return null;
   }
 };
+const headListAt = async (src, head) => listOf(await src.read(head, ROADMAP_JOURNEYS));
+const goneLine = (path) =>
+  `${path.split('/').pop()}, the test of a journey after the launch; the review judges it by project-state decision PR #5314, and the journey stops counting as proven`;
+
+export function goneWalks({ judged, journeyFiles, journeys }) {
+  if (!Array.isArray(journeys)) return [];
+  const deleted = judged.filter((f) => !f.newPath && f.oldPath && JOURNEY_FILE.test(f.oldPath));
+  const off = new Set(deleted.map((f) => f.oldPath));
+  const added = judged.map((f) => f.newPath).filter((p) => p && JOURNEY_FILE.test(p));
+  const walked = new Set([...journeyFiles.filter((p) => !off.has(p)), ...added].map(journeyOfFile));
+  const later = new Set(journeys.filter((j) => Number.isInteger(j?.order) && !isLaunch(j)).map((j) => j.id));
+  return deleted.filter((f) => later.has(journeyOfFile(f.oldPath)) && !walked.has(journeyOfFile(f.oldPath)));
+}
 
 const IMPORT =
   /(?:^|[\s;])(?:import|export)\s[^'"`;]*?from\s*['"](\.{1,2}\/[^'"]+)['"]|import\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)|(?:^|[\s;])import\s*['"](\.{1,2}\/[^'"]+)['"]/g;
@@ -421,10 +435,15 @@ export async function buildInputs({ src, base, head, pr, brief, loadWords, lead 
   const isJudged = (f) => judgedFile(f.path) || (f.oldPath && judgedFile(f.oldPath));
   let judged = files.filter(isJudged);
   if (judged.length === 0) return { applicable: false, why: 'no journey test or shared test code changed' };
+  const onMain = await src.journeys();
+  const gone = goneWalks({ judged, journeyFiles: onMain, journeys: listOf(src.readGraph(ROADMAP_JOURNEYS)) });
+  judged = judged.filter((f) => !gone.includes(f));
+  if (judged.length === 0)
+    return { applicable: false, why: `every journey test it changes left the code: ${gone.map((f) => goneLine(f.oldPath)).join('; ')}` };
   let ownOnly = false;
   if (Buffer.byteLength(diff) > MAX_DIFF_BYTES) {
     const own = diffSections(diff)
-      .filter((s) => parseDiff(s).some(isJudged))
+      .filter((s) => parseDiff(s).some((f) => isJudged(f) && !gone.some((g) => g.oldPath === f.oldPath)))
       .join('');
     if (Buffer.byteLength(own) > MAX_DIFF_BYTES)
       return {
@@ -436,7 +455,7 @@ export async function buildInputs({ src, base, head, pr, brief, loadWords, lead 
   }
 
   const before = new Map();
-  const after = new Map();
+  const after = new Map(gone.map((f) => [f.oldPath, null]));
   for (const f of judged) {
     if (f.binary) continue;
     before.set(f.path, f.oldPath ? await src.read(mergeBase, f.oldPath) : null);
@@ -446,7 +465,7 @@ export async function buildInputs({ src, base, head, pr, brief, loadWords, lead 
     if (f.whole === 'new') f.added = lines(after.get(f.path));
   }
   const added = judged.filter((f) => !f.oldPath && JOURNEY_FILE.test(f.path)).map((f) => f.path);
-  const journeyFiles = [...new Set([...(await src.journeys()), ...added])].sort();
+  const journeyFiles = [...new Set([...onMain, ...added])].sort();
   const graphReach = reachMap(journeyFiles, (p) => src.readGraph(p));
   const headReach = reachMap(journeyFiles, (p) => (after.has(p) ? after.get(p) : src.readGraph(p)));
   const reach = new Map(journeyFiles.map((j) => [j, new Set([...(graphReach.get(j) ?? []), ...(headReach.get(j) ?? [])])]));
@@ -585,7 +604,7 @@ export async function buildInputs({ src, base, head, pr, brief, loadWords, lead 
       deterministic,
       required,
       setAside,
-      facts: { own: own.size, reached: reached.size, sample: 0, changes, retired: [...retired] },
+      facts: { own: own.size, reached: reached.size, sample: 0, changes, retired: [...retired], gone: gone.map((f) => f.oldPath) },
     };
 
   const parts = [];
@@ -721,6 +740,7 @@ export async function buildInputs({ src, base, head, pr, brief, loadWords, lead 
       left: left.length,
       bytes: size,
       retired: [...retired],
+      gone: gone.map((f) => f.oldPath),
     },
   };
 }
@@ -837,6 +857,7 @@ export function summaryLines(v, set) {
   for (const d of v.deterministic ?? []) out.push(`- ${d.step}: **FAIL**: ${d.line}`);
   for (const s of v.facts?.retired ?? [])
     out.push(`- ${s}: retired: no words at project-state, no test for it at the head, and the head's journeys.json no longer lists it`);
+  for (const p of v.facts?.gone ?? []) out.push(`- left the code: ${goneLine(p)}`);
   for (const f of v.findings ?? []) out.push(`- ${f}`);
   if (v.note) out.push('', `note: ${v.note}`);
   return out;

@@ -2416,26 +2416,13 @@ fn submit_attempt_is_recorded_before_first_submit_and_confirmed_unpaid_lookup_al
 }
 
 #[test]
-fn pre_upgrade_submitted_global_send_with_ledger_tx_is_marked_attempted_by_migration_and_never_reversed_on_refused()
- {
+fn a_submitted_global_send_with_a_ledger_tx_is_never_reversed_by_a_later_refusal() {
     let Some(db) = env() else { return };
     let ports = live_global().scripted(vec![Reply::Lost, Reply::Answer(PayoutAnswer::Refused)]);
     let r = ready(&db, ports);
     r.send().refused("bank.global_outcome_unknown");
     let id = r.b.ids()[0].clone();
 
-    let name = "20261202101220_personal_pay_submit_attempt.sql";
-    let down = svc_bank::migrate::MIGRATIONS
-        .file("20261202101220_personal_pay_submit_attempt.down.sql")
-        .unwrap();
-    let mut c = r.b.sql();
-    c.batch_execute(down).unwrap();
-    c.execute("DELETE FROM bank.__migrations WHERE name = $1", &[&name])
-        .unwrap();
-    drop(c);
-
-    let (code, out) = db.binary(false);
-    assert_eq!(code, 0, "{out}");
     let attempted: bool = r
         .b
         .sql()
@@ -2445,7 +2432,7 @@ fn pre_upgrade_submitted_global_send_with_ledger_tx_is_marked_attempted_by_migra
         )
         .unwrap()
         .get(0);
-    assert!(attempted, "migration must backfill submit_attempted_at");
+    assert!(attempted);
 
     r.send().refused("bank.global_outcome_unknown");
     assert_eq!(r.b.ledger.rail(), vec![forward_key(&id)]);
