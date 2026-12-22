@@ -1,5 +1,5 @@
 // The launch is every order 1 journey and these, which the owner named into it from a later order.
-const LAUNCH_NAMED = new Set([
+export const LAUNCH_NAMED = [
   'J-derivatives-32',
   'J-derivatives-33',
   'J-portfolio-18',
@@ -12,6 +12,6 @@ const LAUNCH_NAMED = new Set([
   'J-charts-desk-07',
   'J-charts-desk-12',
   'J-wallet-27',
-]);
+];
 
-export const isLaunch = (journey) => journey.order === 1 || LAUNCH_NAMED.has(journey.id);
+export const isLaunch = (journey) => journey.order === 1 || LAUNCH_NAMED.includes(journey.id);
