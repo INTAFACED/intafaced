@@ -26,7 +26,7 @@ import {
 } from '../../protocol';
 import { useOwner } from '../venue/VenueKit';
 import { tradingAccountCopy } from './trading-account-copy';
-import { moveInRefusal, readWayIn, underMinimum, wayInOf, type MoveBlock, type PartnerFree } from './move-route';
+import { moveInRefusal, readWayToVenue, underMinimum, wayToVenue, type MoveBlock, type PartnerFree } from './move-route';
 import { MoveTerms } from './MoveTerms';
 import { RefusalReference } from '../../../shared/refusal-reference';
 
@@ -113,9 +113,9 @@ export function MoveIn({
   const account = useMemo(() => createVenueAccountApi(api), [api]);
   const door = usePolled((signal) => account.status(signal), `move:door:${userId}`, 30_000);
   const { timeZone } = usePreferences();
-  const wayIn = wayInOf(door.data);
-  const route: VenueDepositRoute | null = wayIn.route;
-  const blocked = door.data ? wayIn.block : null;
+  const way = wayToVenue(door.data);
+  const route: VenueDepositRoute | null = way.route;
+  const blocked = door.data ? way.block : null;
   const [amount, setAmount] = useState('');
   const [stage, setStage] = useState<Stage>({ at: 'idle' });
   const [refusal, setRefusal] = useState<Refusal | null>(null);
@@ -164,7 +164,7 @@ export function MoveIn({
 
   /** Why the wallet's deposit could not follow the partner's payment, read now; null when nothing known stops it. */
   const depositStop = async (sent: string): Promise<string | null> => {
-    const { route: way, block } = await readWayIn(() => account.status());
+    const { route: way, block } = await readWayToVenue(() => account.status());
     if (block !== null) return `${blockText(block, way)} ${t('moveNothingSent')}`;
     if (toTokenUnits(sent, way.tokenDecimals) === null) return t('moveBadAmount', { count: String(way.tokenDecimals) });
     const minimum = underMinimum(sent, way);
@@ -241,7 +241,7 @@ export function MoveIn({
   };
 
   const sendDeposit = async (move: OwnMove): Promise<string | null> => {
-    const { route: way, block } = await readWayIn(() => account.status());
+    const { route: way, block } = await readWayToVenue(() => account.status());
     if (block !== null) {
       leftInWallet(move, blockText(block, way));
       return null;
@@ -306,7 +306,7 @@ export function MoveIn({
       });
     };
     if (again) {
-      const way = await readWayIn(() => account.status());
+      const way = await readWayToVenue(() => account.status());
       if (way.block !== null) return unsure(blockText(way.block, way.route));
     }
     const stop = again ? null : await depositStop(sent);

@@ -4,29 +4,25 @@ import { parseAmount } from '../../../shared/money';
 type DoorStatus = { enabled: boolean; available?: boolean; deposit?: VenueDepositRoute | null };
 type Read = { ok: true; data: DoorStatus } | { ok: false };
 
-export function routeOf(status: DoorStatus | null | undefined): VenueDepositRoute | null {
-  return status && status.enabled && status.available ? (status.deposit ?? null) : null;
-}
-
 /** The partner pays the wallet on the app's own network, so money can go on to the venue only when the venue takes it there. */
 export function routeBlock(route: VenueDepositRoute | null): 'no_route' | 'other_network' | null {
   if (!route) return 'no_route';
   return route.chainId === APP_CHAIN_ID ? null : 'other_network';
 }
 
-export type WayIn = { route: VenueDepositRoute; block: null } | { route: VenueDepositRoute | null; block: MoveBlock };
+type WayToVenue = { route: VenueDepositRoute; block: null } | { route: VenueDepositRoute | null; block: MoveBlock };
 export type MoveBlock = 'unread' | 'no_route' | 'other_network';
 
-export function wayInOf(status: DoorStatus | null | undefined): WayIn {
+export function wayToVenue(status: DoorStatus | null | undefined): WayToVenue {
   if (!status || !status.enabled || !status.available) return { route: null, block: 'unread' };
   const route = status.deposit ?? null;
   const block = routeBlock(route);
   return route && block === null ? { route, block } : { route, block: block ?? 'no_route' };
 }
 
-export async function readWayIn(readNow: () => Promise<Read>): Promise<WayIn> {
+export async function readWayToVenue(readNow: () => Promise<Read>): Promise<WayToVenue> {
   const now = await readNow().catch((): Read => ({ ok: false }));
-  return wayInOf(now.ok ? now.data : null);
+  return wayToVenue(now.ok ? now.data : null);
 }
 
 export function underMinimum(amount: string, route: Pick<VenueDepositRoute, 'minimum'> | null): string | null {
