@@ -73,4 +73,32 @@ describe('the TEST venue keeps the nonce window it declares (#14007)', () => {
     expect((await sim.orderByClientId(account, late.venueClientOrderId!)).value).toBeNull();
     expect(await sim.submit(inside, insideSig)).toMatchObject({ definite: true, accepted: true });
   });
+
+  // Catches: an order landing after the deadline its owner confirmed, or a resting order taken off the book when that deadline passes; the venue applies the signed bytes, so only its own answer shows either.
+  it('refuses bytes that land after their signed expiry, and leaves an order that landed in time resting past it', async () => {
+    now = START;
+    const landBy = new Date(START + 60_000);
+    const inTime = await sim.prepare(account, signer, order('order:signed-expiry:in-time'), landBy);
+    const late = await sim.prepare(account, signer, order('order:signed-expiry:late'), landBy);
+    expect(sim.venue.signsExpiry).toBe(true);
+    expect([inTime.signedExpiryMs, inTime.expiresAtMs]).toEqual([START + 60_000, START + 60_000]);
+    const inTimeSig = await sign(inTime);
+    const lateSig = await sign(late);
+    now = START + 59_999;
+    expect(await sim.submit(inTime, inTimeSig)).toMatchObject({ definite: true, accepted: true });
+    now = START + 60_000;
+    expect(await sim.submit(late, lateSig)).toMatchObject({ definite: true, accepted: false });
+    expect((await sim.orderByClientId(account, late.venueClientOrderId!)).value).toBeNull();
+    now = START + 24 * 60 * 60 * 1000;
+    expect((await sim.orderByClientId(account, inTime.venueClientOrderId!)).value).toMatchObject({ status: 'open' });
+  });
+
+  // Catches: an expiry kept beside the signed bytes instead of inside them, which anyone holding the bytes could lift.
+  it('refuses bytes whose expiry was changed after they were signed', async () => {
+    now = START;
+    const prepared = await sim.prepare(account, signer, order('order:signed-expiry:changed'), new Date(START + 60_000));
+    const signature = await sign(prepared);
+    for (const signedExpiryMs of [START + 3_600_000, undefined])
+      await expect(sim.submit({ ...prepared, signedExpiryMs }, signature)).rejects.toThrow(/does not match its own digest/u);
+  });
 });
