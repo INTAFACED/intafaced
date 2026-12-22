@@ -155,7 +155,7 @@ test('the real measured seconds: every entry is a package with a test script, ev
   for (const name of Object.keys(seconds))
     assert.ok(
       real.some((p) => p.name === name),
-      `${name} is in test-seconds.json but has no test script; run node tooling/ci/test-seconds.mjs --write`,
+      `${name} is in test-seconds.json but has no test script; drop its line`,
     );
   for (const [name, pieces] of Object.entries(SPLIT)) {
     const cap = NO_SERVICES.has(name) ? PIECE_SECONDS : SERVICE_PIECE_SECONDS;

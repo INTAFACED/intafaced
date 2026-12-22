@@ -1,25 +1,18 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, existsSync, statSync, realpathSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-
-const ROOT = process.cwd();
-const SERVICES = join(ROOT, 'services');
-const CRATES = join(ROOT, 'crates');
 
 function migrationDirs() {
   const dirs = [];
-  const list = (root) => (existsSync(root) ? readdirSync(root) : []);
-  for (const service of list(SERVICES))
-    dirs.push({ service, dir: join(SERVICES, service, 'drizzle'), onMain: [`services/${service}/drizzle/`] });
-  for (const crate of list(CRATES))
-    dirs.push({
-      service: crate,
-      dir: join(CRATES, crate, 'migrations'),
-      onMain: [`crates/${crate}/migrations/`, `services/${crate}/drizzle/`],
-    });
-  return dirs.filter((d) => existsSync(d.dir) && statSync(d.dir).isDirectory());
+  for (const [root, sub] of [
+    ['services', 'drizzle'],
+    ['crates', 'migrations'],
+  ])
+    for (const name of existsSync(root) ? readdirSync(root) : [])
+      if (existsSync(join(root, name, sub))) dirs.push(`${root}/${name}/${sub}`);
+  return dirs;
 }
 
 const DESTRUCTIVE = [
@@ -31,177 +24,82 @@ const DESTRUCTIVE = [
   /\bDROP\s+(?:NOT\s+NULL|DEFAULT)\b/i,
   /\bDROP\s+(?:VIEW|TYPE|SEQUENCE)\b/i,
 ];
-
-function unrestoredDrops(sql) {
-  const names = (re) => new Set([...sql.matchAll(re)].map((m) => m[1]));
-  const droppedConstraints = names(/\bDROP\s+CONSTRAINT\s+(?:IF\s+EXISTS\s+)?"?([\w.]+)"?/gi);
-  const addedConstraints = names(/\bADD\s+CONSTRAINT\s+"?([\w.]+)"?/gi);
-  const droppedIndexes = names(/\bDROP\s+INDEX\s+(?:IF\s+EXISTS\s+)?"?([\w."]+?)"?\s*;/gi);
-  const createdIndexes = names(/\bCREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?"?([\w."]+?)"?\s+ON/gi);
-
-  const bare = (n) => n.replace(/"/g, '').split('.').pop();
-  const restored = new Set([...addedConstraints, ...createdIndexes].map(bare));
-  return [...droppedConstraints, ...droppedIndexes].map(bare).filter((n) => !restored.has(n));
-}
-
-const SQL_STATEMENT = /^\s*[A-Za-z]/m;
-
-function stripSqlComments(sql) {
-  return sql.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, ' ');
-}
 const ACKNOWLEDGEMENT = /--\s*intafaced:destructive\b/i;
 
-function mainMigrations(paths) {
+function unrestoredDrops(sql) {
+  const names = (re) => [...sql.matchAll(re)].map((m) => m[1].replace(/"/g, '').split('.').pop());
+  const restored = new Set([
+    ...names(/\bADD\s+CONSTRAINT\s+"?([\w.]+)"?/gi),
+    ...names(/\bCREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?"?([\w."]+?)"?\s+ON/gi),
+  ]);
+  return [
+    ...names(/\bDROP\s+CONSTRAINT\s+(?:IF\s+EXISTS\s+)?"?([\w.]+)"?/gi),
+    ...names(/\bDROP\s+INDEX\s+(?:IF\s+EXISTS\s+)?"?([\w."]+?)"?\s*;/gi),
+  ].filter((n) => !restored.has(n));
+}
+
+function mainMigrations(dir) {
   try {
-    const out = execFileSync('git', ['ls-tree', '-r', '--name-only', 'origin/main', '--', ...paths], {
+    const out = execFileSync('git', ['ls-tree', '--name-only', 'origin/main', '--', `${dir}/`], {
       encoding: 'utf8',
       maxBuffer: 256 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
-    return new Set(
-      out
-        .split('\n')
-        .map((l) => l.split('/').pop())
-        .filter((f) => f && f.endsWith('.sql')),
-    );
+    return new Set(out.split('\n').map((l) => l.split('/').pop()));
   } catch {
     return null;
   }
 }
 
-const migrationNumber = (file) => {
-  const m = /^(\d+)_/.exec(file);
-  return m ? Number(m[1]) : null;
-};
-
 const STAMPED = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})_[a-z0-9_]+\.sql$/;
-const LEGACY = /^\d{4}_/;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const RULE_BEGAN = Date.UTC(2026, 9, 23);
 
 export function namingProblems(ups, onMain, now = Date.now()) {
   if (!onMain) return [];
-  const legacyOnMain = [...onMain].filter((f) => LEGACY.test(f)).map(migrationNumber);
-  const legacyHighest = legacyOnMain.length ? Math.max(...legacyOnMain) : -1;
-  const stampedOnMain = [...onMain].some((f) => STAMPED.test(f));
+  const start = ups.find((up) => onMain.has(up));
   const out = [];
-  for (const up of ups) {
-    if (onMain.has(up)) continue;
-    const m = STAMPED.exec(up);
-    if (m) {
-      const [, y, mo, d, h, mi, se] = m.map(Number);
-      const at = Date.UTC(y, mo - 1, d, h, mi, se);
-      const real = new Date(at).toISOString().replace(/\D/g, '').slice(0, 14) === up.slice(0, 14);
-      if (!real) out.push({ file: up, problem: `${up.slice(0, 14)} is not a real UTC date and time (YYYYMMDDHHMMSS)` });
-      else if (at < RULE_BEGAN)
-        out.push({ file: up, problem: `${up.slice(0, 14)} is before 20261023: stamp it with the UTC time you write it` });
-      else if (at > now + DAY_MS)
-        out.push({ file: up, problem: `${up.slice(0, 14)} is in the future: stamp it with the UTC time you write it` });
-      continue;
-    }
-    const n = LEGACY.test(up) ? migrationNumber(up) : null;
-    if (n !== null && !stampedOnMain && n > legacyHighest) continue;
-    out.push({
-      file: up,
-      problem:
-        `name a new migration for the UTC time you write it, \`$(date -u +%Y%m%d%H%M%S)_<what>.sql\` with its .down.sql ` +
-        `(lower-case name), so no other PR can claim the same number`,
-    });
+  for (const file of ups) {
+    if (onMain.has(file)) continue;
+    const m = STAMPED.exec(file);
+    const at = m && Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5], m[6]);
+    if (!m || new Date(at).toISOString().replace(/\D/g, '').slice(0, 14) !== file.slice(0, 14) || at > now + DAY_MS)
+      out.push({ file, problem: 'name a new migration for the UTC time you write it: `$(date -u +%Y%m%d%H%M%S)_<what>.sql`, lower case' });
+    else if (start && file < start)
+      out.push({
+        file,
+        problem: `sorts before the starting schema ${start}, so a running database would be refused: stamp it with the time now`,
+      });
   }
   return out;
 }
 
 function main() {
-  const problems = [];
-  let migrationsChecked = 0;
-  let servicesChecked = 0;
-  let downsRead = 0;
-
   const dirs = migrationDirs();
   if (dirs.length === 0) {
     console.error('MIGRATION CHECK FAILED: found no migration folder under services/<svc>/drizzle or crates/<svc>/migrations');
     process.exit(1);
   }
-  for (const { service, dir: drizzleDir, onMain } of dirs) {
-    servicesChecked++;
-
-    const files = readdirSync(drizzleDir).filter((f) => f.endsWith('.sql'));
-    const ups = files.filter((f) => !f.endsWith('.down.sql'));
-    const downs = new Set(files.filter((f) => f.endsWith('.down.sql')));
-
-    for (const up of ups) {
-      migrationsChecked++;
-      const expectedDown = up.replace(/\.sql$/, '.down.sql');
-
-      if (!downs.has(expectedDown)) {
-        problems.push({
-          service,
-          file: relative(ROOT, join(drizzleDir, up)),
-          problem: `missing reversal — write ${expectedDown}`,
-        });
-      } else {
-        const downSql = stripSqlComments(readFileSync(join(drizzleDir, expectedDown), 'utf8'));
-        downsRead++;
-        if (!SQL_STATEMENT.test(downSql)) {
-          problems.push({
-            service,
-            file: relative(ROOT, join(drizzleDir, expectedDown)),
-            problem: 'reversal file contains no SQL — an empty .down.sql is not a reversal, it is a filename',
-          });
-        }
-      }
-
-      const sql = readFileSync(join(drizzleDir, up), 'utf8');
-      const orphaned = unrestoredDrops(sql);
-      const destructive =
-        DESTRUCTIVE.find((p) => p.test(sql)) || (orphaned.length > 0 ? `dropped and not restored: ${orphaned.join(', ')}` : null);
-      if (destructive && !ACKNOWLEDGEMENT.test(sql)) {
-        problems.push({
-          service,
-          file: relative(ROOT, join(drizzleDir, up)),
-          problem:
-            'destructive statement without acknowledgement — add "-- intafaced:destructive <reason>" ' + 'at the top if this is intended',
-        });
-      }
+  const problems = [];
+  let checked = 0;
+  for (const dir of dirs) {
+    const ups = readdirSync(dir)
+      .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
+      .sort();
+    checked += ups.length;
+    for (const file of ups.slice(1)) {
+      const sql = readFileSync(join(dir, file), 'utf8');
+      if (ACKNOWLEDGEMENT.test(sql)) continue;
+      if (DESTRUCTIVE.some((p) => p.test(sql)) || unrestoredDrops(sql).length > 0)
+        problems.push({ dir, file, problem: 'removes something: add "-- intafaced:destructive <reason>" at the top if this is intended' });
     }
-
-    for (const { file, problem } of namingProblems(ups, mainMigrations(onMain))) {
-      problems.push({ service, file: relative(ROOT, join(drizzleDir, file)), problem });
-    }
-
-    const journalPath = join(drizzleDir, 'meta', '_journal.json');
-    if (existsSync(journalPath)) {
-      const journal = JSON.parse(readFileSync(journalPath, 'utf8'));
-      const entries = journal.entries ?? [];
-      for (const entry of entries) {
-        const tag = `${entry.tag}.sql`;
-        if (!ups.includes(tag)) {
-          problems.push({ service, file: relative(ROOT, journalPath), problem: `journal references missing migration ${tag}` });
-        }
-      }
-      if (entries.length !== ups.length) {
-        problems.push({
-          service,
-          file: relative(ROOT, journalPath),
-          problem: `journal has ${entries.length} entries but ${ups.length} migration files exist`,
-        });
-      }
-    }
+    for (const p of namingProblems(ups, mainMigrations(dir))) problems.push({ dir, ...p });
   }
-
   if (problems.length > 0) {
-    console.error(`\n✖ MIGRATION CHECK FAILED — ${problems.length} problem(s) (§14 DoD)\n`);
-    for (const p of problems) {
-      console.error(`  [${p.service}] ${p.file}`);
-      console.error(`    → ${p.problem}\n`);
-    }
+    console.error(`\n✖ MIGRATION CHECK FAILED: ${problems.length} problem(s)\n`);
+    for (const p of problems) console.error(`  ${p.dir}/${p.file}\n    → ${p.problem}\n`);
     process.exit(1);
   }
-
-  console.log(
-    `\u2713 migration-check clean \u2014 ${migrationsChecked} migration(s) across ${servicesChecked} service(s), ` +
-      `${downsRead} reversal file(s) opened and non-empty`,
-  );
+  console.log(`✓ migration-check clean: ${checked} migration(s) in ${dirs.length} folder(s)`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main();

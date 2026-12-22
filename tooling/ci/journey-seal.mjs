@@ -1573,27 +1573,17 @@ export async function reachInputs({ io, paths, head, base, text }) {
   };
 }
 
-const STALE_RENDER = /^apps\/customer\/render-record\//;
-const STALE_SHELL =
-  /^(?:packages\/ui\/src\/|apps\/customer\/src\/(?:app|shared|styles|theme)\/|apps\/customer\/index\.html$|apps\/customer\/scripts\/render-record)/;
 const STALE_HARNESS =
   /^(?:tooling\/scripts\/local-test-stack\.mjs$|tooling\/scripts\/local-stack-services\/|tooling\/scripts\/local-stack-fixtures\/|tooling\/scripts\/journey-world\.mjs$|apps\/customer\/tests\/real-app\/(?:real-app\.playwright\.config|journey|stack|services|world-line|world-restore|way-in|test-browser|as-beta|launch|venue|venue-reads|venue-door)\.mjs$)/;
 const STALE_NON_RUNTIME =
-  /(?:^|\/)(?:README|CHANGELOG|AGENTS|CLAUDE|LICENSE|.*\.md)$|^\.(?:github\/ISSUE_TEMPLATE|vscode)\/|\/(?:tests?|__tests__|fixtures|stories)\/|\.(?:test|spec|compare)\.[cm]?[jt]sx?$/;
+  /(?:^|\/)(?:README|CHANGELOG|AGENTS|CLAUDE|LICENSE|.*\.md)$|^\.(?:github\/ISSUE_TEMPLATE|vscode)\/|\/(?:tests?|__tests__|fixtures|stories)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
 export function staleScope(files) {
   const rt = new Set();
   const domains = new Set();
-  let render = false;
-  let shell = false;
   let harness = false;
   for (const raw of files ?? []) {
     const p = String(raw);
-    if (STALE_RENDER.test(p)) {
-      render = true;
-      rt.add(p);
-      continue;
-    }
     if (JOURNEY_TEST.test(p)) {
       rt.add(p);
       continue;
@@ -1605,10 +1595,6 @@ export function staleScope(files) {
     }
     if (STALE_NON_RUNTIME.test(p)) continue;
     const key = p.replace(/^crates\/(svc-[a-z0-9-]+)\//, 'services/$1/');
-    if (STALE_SHELL.test(key)) {
-      shell = true;
-      rt.add(key);
-    }
     const feat = /^apps\/customer\/src\/(?:features|screens)\/([^/]+)\//.exec(key);
     if (feat) {
       domains.add(`feat:${feat[1]}`);
@@ -1638,7 +1624,7 @@ export function staleScope(files) {
     }
     if (key.startsWith('apps/')) rt.add(key);
   }
-  return { rt, domains, render, shell, harness };
+  return { rt, domains, harness };
 }
 
 const THE_LEDGER = ['packages/ledger-client', 'services/svc-ledger'];
@@ -1668,7 +1654,6 @@ export function staleCrossing(prFiles, mainFiles, uses = (usesHere ??= usesAt(BA
   if (sameFile.length) reasons.push(`same-file(${sameFile.length}: ${printable(sameFile[0])})`);
   const sameDomain = [...a.domains].filter((d) => b.domains.has(d));
   if (sameDomain.length) reasons.push(`same-domain(${sameDomain.slice(0, 3).join(',')})`);
-  if ((a.render && b.shell) || (a.shell && b.render)) reasons.push('shell-vs-render-record');
   if ((a.harness && b.rt.size) || (b.harness && a.rt.size)) reasons.push('shared-harness');
   const pairs = [...a.domains].flatMap((x) =>
     [...b.domains].flatMap((y) => (uses.get(x)?.has(y) ? [`${x} on ${y}`] : uses.get(y)?.has(x) ? [`${y} on ${x}`] : [])),

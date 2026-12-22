@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { budget, decide, failingTestPaths, main, missingLabels, ownerFor, probedJobs, redShas, settlesRed } from './main-trust.mjs';
+import { budget, decide, failingTestPaths, main, missingLabels, probedJobs, redShas, settlesRed } from './main-trust.mjs';
 
 const eq = (got, want, m) => {
   if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${m}: got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
@@ -48,21 +48,18 @@ test('the decision table, the probed jobs, the red shas, the failing test paths,
       [
         'Run tests',
         'Failing: Failed:    svc-protocol#test; FAIL  src/lending/a.onchain.test.ts > S > cascade; FAIL  src/b.test.ts > x;',
-        'Failing: Failed: customer#test; FAIL  src/app/render-record/render-1.compare.tsx > /agents;',
+        'Failing: Failed: customer#test; FAIL  src/app/drawn/beta-links-1.test.tsx > /agents;',
       ],
       resolve,
     ),
     [
-      'apps/customer/src/app/render-record/render-1.compare.tsx',
+      'apps/customer/src/app/drawn/beta-links-1.test.tsx',
       'services/svc-protocol/src/b.test.ts',
       'services/svc-protocol/src/lending/a.onchain.test.ts',
     ],
-    'parses the Failing step, render-record *.compare.tsx included (project-state#4834)',
+    'parses the Failing step',
   );
   eq(failingTestPaths(['Why: AssertionError: x'], resolve), [], 'other steps ignored');
-  eq(ownerFor('services/svc-a/x.test.ts', { 'services/svc-a/': 'alice' }, 'bob'), 'alice', 'override wins');
-  eq(ownerFor('services/svc-b/x.test.ts', { 'services/svc-a/': 'alice' }, 'bob'), 'bob', 'last committer otherwise');
-  eq(ownerFor('x.test.ts', {}, null), null, 'unknown owner stays null');
   eq(missingLabels([], ['main-unknown-red'], ['main-unknown-red', 'regression']), ['main-unknown-red'], 'a bare issue gets its label');
   eq(
     missingLabels([{ name: 'regression' }], ['main-unknown-red'], ['main-unknown-red', 'regression']),
