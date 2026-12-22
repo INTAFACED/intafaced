@@ -93,7 +93,7 @@ function Owned({
       {owner ? null : (
         <UnownedPanes
           panes={[
-            { title: o('open'), columns: [c('cMarket'), c('cSide'), o('cType'), o('cPrice'), c('cSize'), o('cFilled'), o('cPlaced')] },
+            { title: o('resting'), columns: [c('cMarket'), c('cSide'), o('cType'), o('cPrice'), c('cSize'), o('cFilled'), o('cPlaced')] },
             { title: o('done'), columns: [o('cTime'), c('cMarket'), c('cSide'), o('cPrice'), c('cSize'), c('cFees'), c('cRealised')] },
           ]}
         />
