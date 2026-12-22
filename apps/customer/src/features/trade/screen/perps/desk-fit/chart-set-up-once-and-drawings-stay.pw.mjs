@@ -102,7 +102,7 @@ test('desk at 1440x900: a set of indicators is saved and used again, and a line 
   await expect(bar).toHaveCount(0);
   const [mx, my] = middle(first);
   await drag([mx, my], [mx, my + 40]);
-  await expect.poll(async () => (await lines())[0][1] - first[1]).toBeGreaterThan(30);
+  await expect.poll(async () => Math.round((await lines())[0][1] - first[1])).toBe(40);
   const [moved] = await lines();
   await page.keyboard.press('Control+z');
   await expect.poll(async () => (await lines())[0]).toEqual(first);

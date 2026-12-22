@@ -339,8 +339,8 @@ export function deskSettingsRequestId(userId: string, ifVersion: number, value: 
 
 export const TICKET_SIZE_KEYS = 5;
 export const TICKET_DEFAULT_MARKETS_MAX = 200;
-const amountAboveZero = z.string().regex(/^(?=.*[1-9])\d{1,15}(?:\.\d{1,18})?$/, 'an amount above zero');
-const shareOfFree = z.string().regex(/^(?:100|(?=.*[1-9])\d{1,2}(?:\.\d{1,2})?)$/, 'a share above 0 and at most 100');
+const amountAboveZero = z.string().regex(/^(?:[1-9]\d{0,14}(?:\.\d{1,18})?|0\.\d{0,17}[1-9])$/, 'an amount above zero');
+const shareOfFree = z.string().regex(/^(?:100|[1-9]\d?(?:\.\d{1,2})?|0\.\d?[1-9])$/, 'a share above 0 and at most 100');
 const TICKET_AMOUNTS = { base: amountAboveZero, quote: amountAboveZero, share: shareOfFree } as const;
 const sizeIn = <U extends keyof typeof TICKET_AMOUNTS>(unit: U) =>
   z.object({ unit: z.literal(unit), amount: TICKET_AMOUNTS[unit] }).strict();

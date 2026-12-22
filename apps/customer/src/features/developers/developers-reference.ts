@@ -2382,6 +2382,7 @@ export const STREAM_REFERENCE: readonly Stream[] = [
   { door: 'mux', channel: 'trades', product: 'spot', private: false },
   { door: 'mux', channel: 'ticker', product: 'spot', private: false },
   { door: 'mux', channel: 'candles', product: 'spot', private: false },
+  { door: 'mux', channel: 'marks', product: 'derivatives', private: false },
   { door: 'mux', channel: 'futures.mark.', product: 'derivatives', private: false },
   { door: 'private', channel: 'orders', product: 'spot', private: true },
   { door: 'private', channel: 'fills', product: 'spot', private: true },
