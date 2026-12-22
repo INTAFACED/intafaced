@@ -386,6 +386,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'No positions on market': 'You don’t have any {asset} positions.',
   'No orders on market': 'You don’t have any {asset} orders.',
   'Positions loading': 'Reading your positions from {venue}…',
+  'Orders loading': 'Reading your orders from {venue}…',
   'Positions show here': 'Your open positions show here.',
   'Close percent': 'Close percent of {symbol}',
   'Close percent range': 'Enter a whole number from 1 to 100.',

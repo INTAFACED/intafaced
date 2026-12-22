@@ -8,6 +8,7 @@ import type { VenueFill, VenueUp } from '../../venue-api';
 import { ReadProblem, useVenueApi, VENUE_POLL_MS } from '../../venue/VenueKit';
 import { displayAmount } from '../../../../shared/money';
 import { useBalance, useDeskView } from '../futures/desk-view';
+import { onDesk, signedText } from '../futures/signed';
 import { dayResults, monthBy, monthFunding, monthStart, monthSum, utcMonth, weeksOf, type DayResult } from './day-results';
 import { pnlCopy } from './pnl-copy';
 import { dayHeading, monthHeading, weekdayShort } from '../../../../shared/time';
@@ -18,7 +19,7 @@ const FUNDING_WINDOW_MS = 90 * 86_400_000;
 const WEEK_FROM_MONDAY = [1, 2, 3, 4, 5, 6, 7].map((n) => `2024-01-0${n}`);
 
 const signOf = (value: string) => (value.startsWith('-') ? 'down' : /[1-9]/.test(value) ? 'up' : 'flat');
-const withSign = (value: string) => (value.startsWith('-') ? value : `+${value}`);
+const withSign = (value: string) => onDesk(signedText(value), value.startsWith('-') ? value : `+${value}`);
 function inCell(result: string): string {
   const cents = toFixedString(roundScaled(dec(result) ?? 0n, 2), 2);
   return withSign(displayAmount(/[1-9]/.test(cents) || !/[1-9]/.test(result) ? cents : result));

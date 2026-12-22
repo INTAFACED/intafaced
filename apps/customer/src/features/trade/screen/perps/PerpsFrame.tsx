@@ -1,5 +1,6 @@
 import { PERPS_LIST } from './markets-logic';
 import { useBothKinds } from '../desk/both-kinds';
+import { useBusiestFirst } from './busy-markets';
 import { mixedMarketNamed } from '../desk/mixed-markets';
 import { spotSummitDesk, widePanelTypesOf } from '../desk/spot-summit';
 import { withTableView } from './table-views';
@@ -77,6 +78,7 @@ import { Node, usePanelBoxes } from './frame/DeskGrid';
 import { fitToWindow, noticesBelowHead } from './frame/frame-fit';
 import { layoutKey, panelKey, type Keyed } from './frame/frame-keys';
 import { LayoutPanel } from './frame/LayoutPanel';
+import { ChartComing } from './frame/WhenNear';
 import { useDeskCopies } from './frame/desk-copies';
 import { LayoutTabs } from './frame/LayoutTabs';
 import { PerpStrip } from './PerpStrip';
@@ -103,23 +105,21 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
     () => ({ symbol: parts.market.symbol, venue: parts.status.venue.id, kind: parts.kind }),
     [parts.market.symbol, parts.status.venue.id, parts.kind],
   );
-  const other = parts.perps.find((m) => m.symbol !== parts.market.symbol) ?? parts.market;
-  const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other.symbol } };
+  const wide = useAppProduct() === 'desktop';
+  const listed = parts.perps;
+  const busiest = useBusiestFirst(listed);
+  const others = useMemo(() => busiest.symbols.filter((one) => one !== deskMarket.symbol), [busiest.symbols, deskMarket.symbol]);
+  const other = (wide ? others[0] : undefined) ?? listed.find((m) => m.symbol !== deskMarket.symbol)?.symbol ?? deskMarket.symbol;
+  const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other } };
   const names = presetNames(t);
   const presets = presetIdsOf(parts.kind);
   const { book, layouts: held, unkept, problem, hidden, drawnAs } = useLayoutsDesk();
-  const wide = useAppProduct() === 'desktop';
   const oneChart = parts.kind === 'spot' && !wide;
   const publicDesk = useUnverified();
   const width = window.innerWidth;
-  const listed = parts.perps;
   const buildPlan = useCallback(
     (plan: Plan) => {
-      const symbols = listed
-        .slice(0, 8)
-        .filter((a) => a.symbol !== deskMarket.symbol)
-        .map((a) => a.symbol);
-      const next = summitDesk({ market: deskMarket, others: symbols, width, plan, publicDesk });
+      const next = summitDesk({ market: deskMarket, others, width, plan, publicDesk });
       for (const panel of next.panels) {
         if (panel.type === 'watchlist') {
           panel.settings.tables = withTableView(panel.settings, `watchlist:${PERPS_LIST}`, {
@@ -140,17 +140,23 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
       }
       return deskMarket.kind === 'spot' ? spotSummitDesk(next) : next;
     },
-    [deskMarket, listed, width, publicDesk],
+    [deskMarket, others, width, publicDesk],
   );
   const path = useLocation();
   const asked = layoutOf(path);
-  const [first] = useState(() => {
+  const [opened] = useState(() => ({ at: Date.now(), on: asked }));
+  const starters = () => {
     const initial = firstLayouts(names, markets, presets);
-    if (!wide || parts.starter !== 'summit' || asked === 'trade') return book.firstOf(initial);
+    if (!wide || parts.starter !== 'summit' || opened.on === 'trade') return book.firstOf(initial, opened.at);
     const starter = { id: 'summit', name: t('Summit'), desk: buildPlan('trade') };
-    return book.firstOf({ active: starter.id, layouts: [starter, ...initial.layouts.filter((one) => one.id !== 'trade')] });
-  });
+    const rest = initial.layouts.filter((one) => one.id !== 'trade');
+    return book.firstOf({ active: starter.id, layouts: [starter, ...rest] }, opened.at);
+  };
+  const [start, setStart] = useState(() => ({ layouts: starters(), settled: !wide || busiest.settled }));
+  if (!start.settled && busiest.settled) setStart({ layouts: held ? start.layouts : starters(), settled: true });
+  const first = start.layouts;
   const state: PerpLayouts = held ?? first;
+  const choosing = held === null && !start.settled;
   const setState = (next: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) =>
     book.change(typeof next === 'function' ? next : () => next, first);
   const { symbol, venue, kind } = deskMarket;
@@ -389,7 +395,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
     summit,
     desk,
     market: deskMarket,
-    symbols: parts.perps.map((m) => m.symbol),
+    symbols: [...new Set([...busiest.symbols, ...listed.map((m) => m.symbol)])],
     template,
     layout: layout.id,
     oneChart,
@@ -612,7 +618,13 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
             <p role="alert">{t('Layout not drawable')}</p>
           )}
           {tree
-            ? panels.map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
+            ? panels.map((panel) =>
+                createPortal(
+                  choosing && summit && isPinnedChart(panel) ? <ChartComing /> : <LayoutPanel {...panelProps} panel={panel} />,
+                  boxOf(boxKey(panel)),
+                  boxKey(panel),
+                ),
+              )
             : null}
           {footPair ? (
             <div className="pd-foot-pair" role="group" aria-label={t('Ticket')} data-testid="venue-phone-bar" data-obscures="bottom">
@@ -670,6 +682,8 @@ const TAB_WORDS = {
   markets: 'Part markets',
   options: 'Part options',
 } as const satisfies Record<PhoneTab, string>;
+
+const isPinnedChart = (panel: DeskPanel) => panel.type === 'chart' && typeof panel.settings.symbol === 'string';
 
 const KEY_PANELS: readonly string[] = ['chart', 'depth', 'asset'];
 

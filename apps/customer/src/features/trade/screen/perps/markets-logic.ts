@@ -399,6 +399,18 @@ function lettersOff(a: string, b: string): number {
   return rows[a.length]![b.length]!;
 }
 
+export function busiestFirst(markets: readonly VenueMarket[], tickers: Tickers = {}): string[] {
+  const volumes = markets.map((m) => scaledOrNull(tickers[m.symbol]?.quoteVolume24h ?? null));
+  const held = markets.map(openInterestValue);
+  const sizes = [volumes, held].find((read) => read.some((size) => size !== null));
+  if (!sizes) return markets.map((m) => m.symbol);
+  return markets
+    .map((m, at) => ({ symbol: m.symbol, size: sizes[at] ?? 0n }))
+    .filter(({ size }) => size > 0n)
+    .sort((a, b) => (a.size === b.size ? 0 : a.size < b.size ? 1 : -1))
+    .map(({ symbol }) => symbol);
+}
+
 function openInterestValue(m: VenueMarket): bigint | null {
   if (!m.openInterest?.known || !m.mark.known) return null;
   return mul(parseAmount(m.openInterest.value.size), parseAmount(m.mark.value));

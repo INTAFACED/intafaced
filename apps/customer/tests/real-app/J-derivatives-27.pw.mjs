@@ -10,6 +10,8 @@ import {
   marketTick,
   openVenueDesk,
   sameDecimal,
+  sameSigned,
+  signedLook,
   testDeposit,
   testVenue,
   venueForThisFile,
@@ -485,7 +487,7 @@ test(`${J} #6 closes the position: the venue's realised result; the ledger posts
   await page.getByTestId('venue-blotter').getByRole('button', { name: 'History' }).click();
   const closed = page.getByTestId('venue-history').locator(`tr[data-closed="${SYMBOL}"]`);
   await expect(closed).toBeVisible({ timeout: 15_000 });
-  await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="realised"]').innerText(), realised)).toBe(true);
+  await expect.poll(async () => sameSigned(await closed.locator('[data-cell="realised"]').innerText(), realised)).toBe(true);
   await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="builder-fees"]').innerText(), builderFees)).toBe(true);
 
   // Our ledger posts our builder fee once per fill, at the venue's amount (the poster's own cadence), and nothing of
@@ -762,7 +764,7 @@ test(`${J} #9 the market's deployer halts it while the position is open: orders 
     await expect(row.locator('[data-cell="why"]')).toHaveText('Its deployer halted it');
     await expect(row.locator('[data-cell="position"]')).toHaveText(`Long ${settled.size}`);
     await expect(row.locator('[data-cell="price"]')).toHaveText(settled.price);
-    await expect(row.locator('[data-cell="realised"]')).toHaveText(settled.realisedPnl);
+    await expect(row.locator('[data-cell="realised"]')).toHaveText(signedLook(settled.realisedPnl));
     await expect(row.locator('[data-cell="cancelled"]')).toHaveText('1');
     await expect(row.locator('[data-cell="time"] time')).toHaveAttribute('datetime', event.eventAt);
     await page.getByTestId('venue-blotter').getByRole('button', { name: 'Positions' }).click();
@@ -854,7 +856,7 @@ test(`${J} #10 holds a stock perpetual through a TEST split: the position settle
     await expect(row.locator('[data-cell="why"]')).toHaveText('A split');
     await expect(row.locator('[data-cell="position"]')).toHaveText(`Long ${settled.size}`);
     await expect(row.locator('[data-cell="price"]')).toHaveText(settled.price);
-    await expect(row.locator('[data-cell="realised"]')).toHaveText(settled.realisedPnl);
+    await expect(row.locator('[data-cell="realised"]')).toHaveText(signedLook(settled.realisedPnl));
     await expect(row.locator('[data-cell="cancelled"]')).toHaveText('1');
     await expect(row.locator('[data-cell="time"] time')).toHaveAttribute('datetime', event.eventAt);
     // The venue settles; our ledger posts nothing of the person's.
