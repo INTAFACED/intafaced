@@ -190,36 +190,25 @@ describe('limit review total to commit', () => {
     expect(lineText(sheet, 'total-note')).toBeNull();
   });
 
-  const linesOf = (sheet: HTMLElement) =>
-    [...sheet.querySelectorAll<HTMLElement>('dl > div > dd[data-line], dl > div > dd > [data-line]')].map((e) => e.dataset.line);
-  const RESTING: VenuePreview = {
-    symbol: 'XEXB-PERP',
-    kind: 'perpetual',
-    lock: { asset: 'USDC', amount: '1.9' },
-    role: 'maker',
-    venueFee: { known: true, value: { asset: 'USDC', amount: '0.00285' } },
-    builderFee: { known: true, value: { asset: 'USDC', amount: '0.00095' } },
-    perpetual: {
-      leverageBps: 100_000,
-      marginMode: 'isolated',
-      initialMargin: { known: true, value: '1.9' },
-      liquidationPrice: { known: true, value: '87.4' },
-    },
-  };
-
-  it('on a phone leads with the fees, margin, liquidation, leverage and total, before the order rows', async () => {
-    vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
-    const order = linesOf(await openLimitReview(RESTING));
-    vi.unstubAllGlobals();
+  it('leads with the fees, margin, liquidation, leverage and total, before the order rows', async () => {
+    const sheet = await openLimitReview({
+      symbol: 'XEXB-PERP',
+      kind: 'perpetual',
+      lock: { asset: 'USDC', amount: '1.9' },
+      role: 'maker',
+      venueFee: { known: true, value: { asset: 'USDC', amount: '0.00285' } },
+      builderFee: { known: true, value: { asset: 'USDC', amount: '0.00095' } },
+      perpetual: {
+        leverageBps: 100_000,
+        marginMode: 'isolated',
+        initialMargin: { known: true, value: '1.9' },
+        liquidationPrice: { known: true, value: '87.4' },
+      },
+    });
+    const order = [...sheet.querySelectorAll<HTMLElement>('dl > div > dd[data-line], dl > div > dd > [data-line]')].map(
+      (e) => e.dataset.line,
+    );
     expect(order.slice(0, 7)).toEqual(['lock', 'venue-fee', 'builder-fee', 'initial-margin', 'liquidation', 'leverage', 'total']);
     expect(order.indexOf('total')).toBeLessThan(order.indexOf('market'));
-  });
-
-  // Catches: a layout of the desk other than Summit leading with the fees again, so the market and side a trader must check first sit below the fold; the order of rows is only markup.
-  it('on every desk layout leads with the market and the side, then the size, then what it costs', async () => {
-    const order = linesOf(await openLimitReview(RESTING));
-    expect(order.slice(0, 2)).toEqual(['market', 'side']);
-    expect(order.indexOf('order-size')).toBeLessThan(order.indexOf('lock'));
-    expect(order.indexOf('lock')).toBeLessThan(order.indexOf('total'));
   });
 });

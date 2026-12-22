@@ -1,6 +1,6 @@
-import { useOnDesk } from '../summit/on-desk';
+import { useSummit } from '../summit/summit-context';
 import { Suspense, lazy, useState, type CSSProperties } from 'react';
-import { Button, ButtonLink, Segmented, UNKNOWN } from '@intafaced/ui/lit';
+import { Button, ButtonLink, Segmented } from '@intafaced/ui/lit';
 import { TimeLine, subtractDecimals } from '@intafaced/ui/lit/templates';
 import { loadTradingAccountSheet } from '../..';
 import { navigate, useLocation } from '../../../../app/location';
@@ -22,9 +22,7 @@ import { counted, useDailyLoss } from '../../risk/daily-loss-source';
 import { ACCOUNT_RANGES, READ_OF, cutRange, type AccountRange } from './account-ranges';
 import { accountSheetAsked, accountSheetHref } from './account-sheet-address';
 import { DeskIcon } from './desk-icons';
-import { InPanelHead } from './InPanelHead';
 import { deskMarketsCopy } from './markets-copy';
-import './account.css';
 import { stamp } from '../../../../shared/time';
 
 export type Range = 'day' | 'week' | 'month' | 'all';
@@ -84,14 +82,12 @@ export function AccountInfo({
   const here = useLocation();
   return (
     <>
-      <InPanelHead>
-        <div className="account-head">
-          <h2 data-panel-title="">{t('Perp account')}</h2>
-          <ButtonLink tone="quiet" size="sm" className="deposit" href={accountSheetHref(here, true)}>
-            {t('Deposit')}
-          </ButtonLink>
-        </div>
-      </InPanelHead>
+      <div className="account-head">
+        <h2 data-panel-title="">{t('Perp account')}</h2>
+        <ButtonLink tone="quiet" size="sm" className="deposit" href={accountSheetHref(here, true)}>
+          {t('Deposit')}
+        </ButtonLink>
+      </div>
       <div className="account-step">{nextStep}</div>
       {warning}
       {accountSheetAsked(here) && !owner && !unverified ? (
@@ -126,154 +122,23 @@ export function useAccountHistory(owner: string | null, range: Range) {
   return useAccountHistoryOf(useVenueApi(), owner, range);
 }
 
-function useSummary(owner: string) {
+function Summary({ status, owner, figures }: { status: VenueUp; owner: string; figures?: React.ReactNode }) {
+  const { t } = deskMarketsCopy.useCopy();
+  const shown = useBalance();
   const [range, setRange] = useState<AccountRange>('1D');
   const summary = useAccountSummary(owner);
   const said = saidBy(summary);
+  const equity = said.data?.value ?? null;
   const day = useAccountHistory(owner, 'day');
   const all = useAccountHistory(owner, 'all');
   const ranged = useAccountHistory(owner, READ_OF[range]);
+  const today = todayChange(day.data?.value.pnl ?? null);
+  const todayRatio = dayChangeRatio(day.data?.value ?? null);
   const history = ranged.data?.value ?? null;
   const now = new Date();
   const whole = all.data?.value.accountValue;
   const ranges = ACCOUNT_RANGES.filter((r) => READ_OF[r] !== 'all' || r === 'ALL' || (whole?.known && cutRange(whole.value, r, now)));
   const points = history?.accountValue.known ? (cutRange(history.accountValue.value, range, now) ?? []) : [];
-  return { range, setRange, summary, said, day, ranged, history, ranges, points, today: dayPnl(day.data?.value.pnl ?? null) };
-}
-
-function Summary(props: { status: VenueUp; owner: string; figures?: React.ReactNode }) {
-  return useOnDesk() ? <DeskSummary {...props} /> : <PhoneSummary {...props} />;
-}
-
-const missed = (failure: { code?: string } | null) => failure !== null && failure.code !== NOT_OFFERED;
-
-function DeskSummary({ status, owner, figures }: { status: VenueUp; owner: string; figures?: React.ReactNode }) {
-  const { t } = deskMarketsCopy.useCopy();
-  const shown = useBalance();
-  const { range, setRange, summary, said, day, ranged, history, ranges, points, today } = useSummary(owner);
-  const equity = said.data?.value ?? null;
-  const unit = perpUnit(equity?.asset ?? history?.asset ?? '');
-  const ratio = dayChangeRatio(day.data?.value ?? null);
-  const again = (retry: () => void) => (
-    <Button tone="bare" className="ac-again" onClick={retry}>
-      {t('Try again')}
-    </Button>
-  );
-  const problem = (read: { failure: typeof summary.failure; reload: () => void }, words: string, kept = false) => (
-    <ReadProblem
-      failure={read.failure}
-      venueName={status.venue.displayName}
-      kept={kept}
-      fallback={
-        <p className="ac-note" role="status">
-          {words} {again(read.reload)}
-        </p>
-      }
-    />
-  );
-  const amount = (value: string | undefined) => (value === undefined ? UNKNOWN : shown(moneyAtStep(value)));
-  return (
-    <div className="ac">
-      <p className="ac-balance lt-num">
-        <span className="lt-sr">{t('Equity')} </span>
-        <span data-testid="perps-account-equity">
-          {equity ? (
-            <>
-              <Rolling text={amount(equity.equity)} /> <small>{unit}</small>
-            </>
-          ) : (
-            UNKNOWN
-          )}
-        </span>
-      </p>
-      {problem(summary, t('Summary unavailable'), said.data !== null)}
-      {said.quiet ? <LastSaidLine of={said.data} /> : null}
-      <dl className="ac-rows">
-        <div className="ac-row">
-          <dt>{t('Today result')}</dt>
-          <dd
-            data-testid="perps-account-today"
-            data-sign={today === null ? undefined : today.startsWith('-') ? 'down' : /[1-9]/.test(today) ? 'up' : 'flat'}
-          >
-            {today === null ? (
-              missed(day.failure) ? (
-                <>
-                  {t('Unavailable')} {again(day.reload)}
-                </>
-              ) : (
-                t(!day.data && !day.failure ? 'Reading' : 'Unavailable')
-              )
-            ) : (
-              <>
-                <span>{shown(signedText(moneyAtStep(today)))}</span>
-                {ratio === null ? null : (
-                  <>
-                    {' '}
-                    <span data-testid="perps-account-today-pct">({shown(fmtPct(ratio))})</span>
-                  </>
-                )}
-              </>
-            )}
-          </dd>
-        </div>
-      </dl>
-      <dl className="ac-rows ac-part" data-testid="perps-account-money">
-        <div className="ac-row">
-          <dt>{t('Free to trade')}</dt>
-          <dd>{amount(equity?.free)}</dd>
-        </div>
-        {equity?.withdrawable !== undefined && equity.withdrawable !== equity.free ? (
-          <div className="ac-row">
-            <dt>{t('Can withdraw')}</dt>
-            <dd>{amount(equity.withdrawable)}</dd>
-          </div>
-        ) : null}
-        <div className="ac-row">
-          <dt>{t('Margin in use')}</dt>
-          <dd>{amount(equity?.usedMargin)}</dd>
-        </div>
-      </dl>
-      {figures}
-      <div className="ac-history ac-part">
-        <div className="ac-ranges" data-lit-segmented="ranges">
-          <span aria-hidden="true">{t('History')}</span>
-          <Segmented<AccountRange>
-            label={t('Ranges')}
-            value={range}
-            onChange={setRange}
-            options={ranges.map((r) => ({ value: r, label: r === 'ALL' ? t('Range all') : r, name: t(`Range ${r} name`) }))}
-          />
-        </div>
-        {missed(ranged.failure) ? (
-          missed(day.failure) && READ_OF[range] === 'day' ? (
-            <p className="ac-note">{t('History unavailable')}</p>
-          ) : (
-            problem(ranged, t('History unavailable'))
-          )
-        ) : (
-          <TimeLine
-            label={t('Value chart', { range: t(`Range ${range} name`) })}
-            points={points}
-            keys={t('Value keys')}
-            empty={t('No history')}
-            readout={(p) =>
-              t('Value point', { value: p.value === null ? UNKNOWN : shown(moneyAtStep(p.value)), asset: unit, time: timeText(p.at) })
-            }
-            marks={{ 'data-testid': 'perps-account-chart' }}
-          />
-        )}
-      </div>
-    </div>
-  );
-}
-
-function PhoneSummary({ status, owner, figures }: { status: VenueUp; owner: string; figures?: React.ReactNode }) {
-  const { t } = deskMarketsCopy.useCopy();
-  const shown = useBalance();
-  const { range, setRange, summary, said, day, ranged, history, ranges, points } = useSummary(owner);
-  const equity = said.data?.value ?? null;
-  const today = todayChange(day.data?.value.pnl ?? null);
-  const todayRatio = dayChangeRatio(day.data?.value ?? null);
   const asset = perpUnit(history?.asset ?? equity?.asset ?? '');
   const rows = equity
     ? [
@@ -282,6 +147,32 @@ function PhoneSummary({ status, owner, figures }: { status: VenueUp; owner: stri
         [t('Margin in use'), equity.usedMargin],
       ].flatMap(([name, value]) => (name && value !== undefined ? [{ name, value }] : []))
     : [];
+  const summit = useSummit();
+  const unavailable = (message: string, retry: () => void) =>
+    summit ? (
+      <span className="sm-account-unavailable" role="status">
+        {message}
+        <Button tone="bare" size="sm" onClick={retry}>
+          {t('Try again')}
+        </Button>
+      </span>
+    ) : undefined;
+  const dayFailed = summit && day.failure && day.failure.code !== NOT_OFFERED;
+  const rangeFailed = summit && ranged.failure && ranged.failure.code !== NOT_OFFERED;
+  const risk = <div className="account-risk">{figures}</div>;
+  const overview = (
+    <div className="account-overview">
+      {!summit && <h3 className="overview-title">{t('Overview')}</h3>}
+      {rows.map((row) => (
+        <div key={row.name} className="overview-row">
+          <span className="overview-label">{row.name}</span>
+          <span className="overview-value lt-num">
+            {shown(moneyAtStep(row.value))} {asset}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
   return (
     <>
       <p className="account-balance lt-num">
@@ -290,10 +181,24 @@ function PhoneSummary({ status, owner, figures }: { status: VenueUp; owner: stri
           {equity ? <Rolling text={`${shown(moneyAtStep(equity.equity))} ${perpUnit(equity.asset)}`} /> : '—'}
         </span>
       </p>
-      {today === null ? (
+      {dayFailed ? (
+        <div className="account-change" data-testid="perps-account-today">
+          <ReadProblem
+            failure={day.failure}
+            venueName={status.venue.displayName}
+            fallback={unavailable(t('Today unread short'), day.reload)}
+          />
+        </div>
+      ) : today === null ? (
         <p className="account-change" data-testid="perps-account-today">
           <span className="muted">
-            {t(missed(day.failure) ? 'Today unread' : !day.data && !day.failure ? 'Today reading' : 'Today unknown')}
+            {t(
+              day.failure && day.failure.code !== NOT_OFFERED
+                ? 'Today unread'
+                : !day.data && !day.failure
+                  ? 'Today reading'
+                  : 'Today unknown',
+            )}
           </span>
         </p>
       ) : (
@@ -313,20 +218,35 @@ function PhoneSummary({ status, owner, figures }: { status: VenueUp; owner: stri
           <span className="muted">{t('Today')}</span>
         </p>
       )}
-      <div className="account-risk">{figures}</div>
-      <ReadProblem failure={summary.failure} venueName={status.venue.displayName} kept={said.data !== null} />
+      {summit && overview}
+      {!summit && risk}
+      <ReadProblem
+        failure={summary.failure}
+        venueName={status.venue.displayName}
+        fallback={unavailable(t('Summary unavailable'), summary.reload)}
+        kept={said.data !== null}
+      />
       {said.quiet ? <LastSaidLine of={said.data} /> : null}
-      <ReadProblem failure={missed(ranged.failure) ? ranged.failure : null} venueName={status.venue.displayName} />
-      <div className="account-line">
-        <TimeLine
-          label={t('Value chart', { range: t(`Range ${range} name`) })}
-          points={points}
-          keys={t('Value keys')}
-          empty={t('Value empty')}
-          readout={(p) => t('Value point', { value: p.value === null ? '—' : shown(moneyAtStep(p.value)), asset, time: timeText(p.at) })}
-          marks={{ 'data-testid': 'perps-account-chart' }}
+      {!(dayFailed && READ_OF[range] === 'day') && (
+        <ReadProblem
+          failure={ranged.failure?.code === NOT_OFFERED ? null : ranged.failure}
+          venueName={status.venue.displayName}
+          fallback={unavailable(t('History unavailable'), ranged.reload)}
         />
-      </div>
+      )}
+      {summit && risk}
+      {!rangeFailed && (
+        <div className="account-line">
+          <TimeLine
+            label={t('Value chart', { range: t(`Range ${range} name`) })}
+            points={points}
+            keys={t('Value keys')}
+            empty={t('Value empty')}
+            readout={(p) => t('Value point', { value: p.value === null ? '—' : shown(moneyAtStep(p.value)), asset, time: timeText(p.at) })}
+            marks={{ 'data-testid': 'perps-account-chart' }}
+          />
+        </div>
+      )}
       <div className="account-timeframes" data-lit-segmented="ranges">
         <Segmented<AccountRange>
           label={t('Ranges')}
@@ -335,17 +255,7 @@ function PhoneSummary({ status, owner, figures }: { status: VenueUp; owner: stri
           options={ranges.map((r) => ({ value: r, label: r, name: t(`Range ${r} name`) }))}
         />
       </div>
-      <div className="account-overview">
-        <h3 className="overview-title">{t('Overview')}</h3>
-        {rows.map((row) => (
-          <div key={row.name} className="overview-row">
-            <span className="overview-label">{row.name}</span>
-            <span className="overview-value lt-num">
-              {shown(moneyAtStep(row.value))} {asset}
-            </span>
-          </div>
-        ))}
-      </div>
+      {!summit && overview}
     </>
   );
 }

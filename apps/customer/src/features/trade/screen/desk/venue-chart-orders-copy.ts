@@ -43,12 +43,6 @@ export const chartOrdersCopy = defineCopy('trade.desk.chart-orders', {
   'Move line': 'Replace {side} {amount} {asset} at {from} with the same order at {to}.',
   'Move line post only': 'Replace {side} {amount} {asset} at {from} with a post-only order at {to}.',
   'Move note': 'The order at the old price is cancelled only when you confirm the new one, in one signed action.',
-  'Move note split':
-    'Two signed steps: the venue cancels the order at the old price, then the new one is placed. In between, neither rests. If any of it fills first, nothing new is placed.',
-  'Move reduce only': 'It stays reduce-only: it can only close your position.',
-  'Move trades now': 'This price meets the book: the new order can trade at once.',
-  'Move fees': 'Venue fee: {venueFee}. Our fee: {builderFee}.',
-  'Move again': 'Ask the venue again',
   'Move post only': 'On this venue a moved order becomes post only: it rests on the book and never trades at once.',
   'Move lock': 'The venue locks {lock} for the new order.',
   Moved: 'The order now rests at {price}. The venue locks {lock} for it.',

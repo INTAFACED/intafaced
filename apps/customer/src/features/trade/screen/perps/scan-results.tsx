@@ -318,14 +318,7 @@ function ScanResults({
     URL.revokeObjectURL(url);
   };
   const exportKey = (
-    <Button
-      tone="quiet"
-      size="sm"
-      onClick={onExport}
-      disabled={loading || matching.length === 0}
-      data-testid="perps-scan-export"
-      data-scan-more=""
-    >
+    <Button tone="quiet" size="sm" onClick={onExport} disabled={loading || matching.length === 0}>
       {s('exportCsv')}
     </Button>
   );

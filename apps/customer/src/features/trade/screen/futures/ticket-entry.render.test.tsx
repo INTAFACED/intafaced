@@ -255,7 +255,7 @@ describe('the share keys and the margin line', () => {
     show('BTC-PERP');
     await type(price(), '90000');
     expect(shareKeys().map((key) => key.disabled)).toEqual([false, false, false, false, false]);
-    expect(at('perps-ticket-available')!.textContent).toBe('Available margin 1,000 USDC');
+    expect(at('perps-ticket-available')!.textContent).toBe('Margin available 1,000 USDC');
   });
 });
 
@@ -377,9 +377,9 @@ describe('take profit and stop loss as a price, a percentage or money', () => {
     const wins = at('venue-ticket-take_profit-result')!;
     const loses = at('venue-ticket-stop_loss-result')!;
     expect([wins.dataset.price, wins.dataset.side, wins.dataset.money]).toEqual(['99000', 'gain', '491.8815']);
-    expect(wins.textContent).toContain('wins about 491.88 USDC, after fees');
+    expect(wins.textContent).toContain('Gain at target, est. +$491.88 at 99,000, after fees');
     expect([loses.dataset.price, loses.dataset.side]).toEqual(['88236', 'loss']);
-    expect(loses.textContent).toMatch(/loses about 99\.9\d USDC, after fees/);
+    expect(loses.textContent).toMatch(/Loss at stop, est\. −\$99\.9\d at 88,236, after fees/);
     await exitsIn('Price');
     expect([exit('take_profit').value, exit('stop_loss').value]).toEqual(['99000', '88236']);
     await press('Review long');

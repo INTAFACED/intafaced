@@ -1,7 +1,8 @@
 export async function watchCharts(page) {
   await page.addInitScript(() => {
     const charts = new Map();
-    Object.defineProperty(window, '__desk', { value: { charts } });
+    const words = [];
+    Object.defineProperty(window, '__desk', { value: { charts, words } });
     let library;
     Object.defineProperty(window, 'LightweightCharts', {
       configurable: true,
@@ -15,15 +16,32 @@ export async function watchCharts(page) {
         library = { ...real, createChart };
       },
     });
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
+      if (words.length > 5000) words.length = 0;
+      words.push({
+        canvas: this.canvas,
+        text,
+        end: this.textAlign === 'right' ? x : x + this.measureText(text).width,
+        x,
+        y,
+        ink: this.fillStyle,
+        frame: document.timeline.currentTime,
+      });
+      return fillText.call(this, text, x, y, ...rest);
+    };
   });
 }
 
+const PAD_PX = (5 / 12) * 13;
+
 export const readChart = (plot) =>
-  plot.evaluate(async (el) => {
-    const { charts } = window.__desk;
+  plot.evaluate(async (el, pad) => {
+    const { charts, words } = window.__desk;
     const chart = charts.get(el);
     const frame = () => new Promise((done) => requestAnimationFrame(done));
     for (let n = 0; n < 3; n += 1) await frame();
+    words.length = 0;
     chart.applyOptions({});
     for (let n = 0; n < 2; n += 1) await frame();
     const scale = chart.timeScale();
@@ -33,14 +51,25 @@ export const readChart = (plot) =>
       .find((one) => one.seriesType() === 'Candlestick');
     const { barSpacing } = scale.options();
     const lines = main.priceLines().map((line) => ({ ...line.options(), y: main.priceToCoordinate(line.options().price) }));
+    const row = el.querySelector('tr');
+    const inPlot = (canvas) => canvas.closest('tr') === row && Math.abs(canvas.getBoundingClientRect().width - scale.width()) < 2;
+    const named = new Set(lines.map((line) => line.title).filter(Boolean));
+    const lastFrame = new Map(words.map((one) => [one.canvas, one.frame]));
+    const painted = new Map(
+      words
+        .filter((one) => named.has(one.text) && inPlot(one.canvas) && one.frame === lastFrame.get(one.canvas))
+        .map((one) => [`${one.text}@${Math.round(one.y)}`, one]),
+    );
+    const tags = [...painted.values()].map((one) => {
+      const canvas = document.createElement('canvas').getContext('2d');
+      canvas.font = `${chart.options().layout.fontSize}px ${getComputedStyle(el).fontFamily}`;
+      return { text: one.text, ink: one.ink, y: one.y, left: one.end - canvas.measureText(one.text).width - pad };
+    });
     const plot = el.getBoundingClientRect();
     const boxOf = (one) => {
       const { left, right, top, bottom } = one.getBoundingClientRect();
       return {
         text: one.innerText.replace(/\s+/g, ' ').trim(),
-        kind: one.dataset.kind,
-        ink: getComputedStyle(one.querySelector('.chart-tag-words') ?? one).color,
-        ground: getComputedStyle(one).backgroundColor,
         left: left - plot.left,
         right: right - plot.left,
         top: top - plot.top,
@@ -57,11 +86,8 @@ export const readChart = (plot) =>
       barSpacing,
       until: scale.getVisibleRange().to,
       from: scale.getVisibleRange().from,
-      tags: seen('.chart-tag:is([data-at="view"], [data-at="draft"]), .chart-guest'),
-      edge: seen('.chart-tag:is([data-at="above"], [data-at="below"], [data-at="more"])'),
-      last: seen('.chart-last')[0] ?? null,
-      clock: seen('.chart-last-clock')[0] ?? null,
-      quote: seen('.chart-quote'),
+      tags,
+      edge: seen('.off-range-line'),
       bell: seen('.price-bell'),
       bar: seen('.db-bar')[0] ?? null,
       handles: seen('.lt-chart-mark'),
@@ -74,6 +100,6 @@ export const readChart = (plot) =>
         color,
         y,
       })),
-      crosshair: [chart.options().crosshair.vertLine.labelVisible, chart.options().crosshair.horzLine.labelVisible],
+      crosshair: chart.options().crosshair.vertLine.labelBackgroundColor + chart.options().crosshair.horzLine.labelBackgroundColor,
     };
-  });
+  }, PAD_PX);

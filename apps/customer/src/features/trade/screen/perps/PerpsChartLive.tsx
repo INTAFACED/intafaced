@@ -38,7 +38,6 @@ export const LastPrice = memo(function LastPrice({
       title={t('Last price')}
       data-testid="perps-chart-last"
       data-trade-id={last?.tradeId}
-      data-none={price ? undefined : ''}
     >
       {price ? displayAmount(price) : t('No print')}
     </span>

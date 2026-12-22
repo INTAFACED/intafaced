@@ -37,12 +37,12 @@ describe('/trade/perps, its settings on the desk', () => {
     press(host.querySelector('[data-testid="venue-book-tape-toggle"]'));
     const balance = (name: string) =>
       host.querySelector(`[data-testid="venue-balances"] [data-asset="USDC"] [data-cell="${name}"]`)?.textContent;
-    const day = () => host.querySelector('[data-testid="perps-account-today"]')?.textContent;
+    const day = () => host.querySelector('[data-testid="perps-book-day-pnl"]')?.textContent;
     const open = () => host.querySelector('[data-testid="perps-book-open-pnl"]')?.textContent;
     expect(balance('free')).toBe('50');
     expect(balance('total')).toBe('50');
-    expect(day()).toBe('+12.50');
-    expect(open()).toBe('+500.00');
+    expect(day()).toBe('+12.50 USDC');
+    expect(open()).toBe('+500.00 USDC');
     act(() => savePreferences({ hideBalances: true }));
     expect(balance('free')).toBe(HIDDEN_MASK);
     expect(balance('used')).toBe(HIDDEN_MASK);

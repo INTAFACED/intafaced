@@ -312,19 +312,16 @@ button.ds-avatar {
   }
 }
 
-/* A toast on the phone: an ink pill of a panel, the page's own colours turned over. A desktop desk's notice is the kit's
-   own (components.css), so its words keep the desk's colours. */
-@media (max-width: 1023.98px) {
-  :root:where([data-product='desk']) [data-slot='toast'] {
-    border: 0;
-    border-radius: var(--lit-radius-tile);
-    background: var(--lit-text-1);
-    color: var(--lit-page);
-    box-shadow: var(--lit-glass-shadow);
-  }
-  :root:where([data-product='desk']) [data-slot='toast'] :is(p, span, div, button) {
-    color: inherit;
-  }
+/* A toast: an ink pill of a panel, the page's own colours turned over. */
+:root:where([data-product='desk']) [data-slot='toast'] {
+  border: 0;
+  border-radius: var(--lit-radius-tile);
+  background: var(--lit-text-1);
+  color: var(--lit-page);
+  box-shadow: var(--lit-glass-shadow);
+}
+:root:where([data-product='desk']) [data-slot='toast'] :is(p, span, div, button) {
+  color: inherit;
 }
 
 /* Loading: the skeleton is a stone a step lighter than what it sits on, so the shape of what is coming reads. */

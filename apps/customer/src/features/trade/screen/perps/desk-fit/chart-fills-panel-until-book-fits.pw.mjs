@@ -11,16 +11,15 @@ test('desk at 1440x900 and 1710x985: the chart fills its panel until the book fi
   const book = chart.getByTestId('venue-book-tape');
   await expect(book).toBeHidden();
   expect((await chart.getByTestId('pc-host').boundingBox()).width).toBeGreaterThanOrEqual((await chart.boundingBox()).width - 2);
-  for (const id of ['perps-orders', 'perps-blotter']) {
+  for (const [id, title] of [
+    ['perps-orders', page.getByTestId('perps-orders').locator('.widget-title')],
+    ['perps-blotter', page.getByTestId('perps-blotter').getByRole('heading', { name: 'Positions', exact: true })],
+  ]) {
     const panel = page.getByTestId(id);
-    const title =
-      id === 'perps-blotter'
-        ? panel.locator(':is(.pd-head-tabs, .pd-blotter > .lit-segmented) :is([aria-selected="true"], [aria-pressed="true"])').first()
-        : panel.locator('[data-panel-title]').locator('visible=true').first();
     await expect(panel.getByTestId('venue-test')).toHaveCount(0);
     await expect(title).toBeInViewport({ ratio: 1 });
     expect(await title.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), `${id}: title fits whole`).toBe(true);
-    const head = await panel.locator(':is(thead, tbody tr)').locator('visible=true').first().boundingBox();
+    const head = await panel.locator('thead').first().boundingBox();
     const tabs = panel.locator('.pd-blotter > .lit-segmented');
     if (await tabs.count()) {
       const line = await tabs.evaluate((row) => ({

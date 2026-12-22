@@ -18,7 +18,7 @@ const overDrawn = (panel) =>
       return right - left > 1 && bottom - top > 1 && getComputedStyle(el).visibility !== 'hidden' ? { left, top, right, bottom } : null;
     };
     const parts = [...root.querySelectorAll('*')]
-      .filter((el) => !el.closest('[data-testid="perps-book-row"]'))
+      .filter((el) => !el.closest('[data-testid="venue-book-row"]'))
       .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
       .map((el) => ({ el, box: shown(el) }))
       .filter((part) => part.box);

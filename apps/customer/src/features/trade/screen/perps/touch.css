@@ -203,10 +203,10 @@
 
   /* The settings: each page's name, choice and switch on a row as tall. */
   .pd .lt-dialog:has(.lo-settings-body) > .lt-sheet-head,
-  .pd .lt-dialog:has(.lo-settings-body) > .lt-sheet-head > .lt-button {
+  .pd .lt-dialog:has(.lo-settings-body) > .lt-sheet-head > button {
     block-size: var(--pd-touch);
   }
-  .pd .lt-dialog:has(.lo-settings-body) > .lt-sheet-head > .lt-button {
+  .pd .lt-dialog:has(.lo-settings-body) > .lt-sheet-head > button {
     inline-size: var(--pd-touch);
   }
   /* Its title, the handle that moves it, as tall as the head. */

@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { Button, Field, Popover, Select } from '@intafaced/ui/lit';
-import { useAppProduct } from '@intafaced/ui/product';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import { displayAmount } from '../../../../shared/money';
 import { usePreferences } from '../../../../shared/preferences';
@@ -9,7 +8,7 @@ import { stamp } from '../../../../shared/time';
 import { Failure } from '../../../../shared/ui';
 import { useTicker } from '../../../../data';
 import type { VenueMarket } from '../../venue-api';
-import { useVenueBest, useVenueTape } from '../../venue/live-reads';
+import { useVenueTape } from '../../venue/live-reads';
 import {
   ALERT_CONDITIONS,
   ALERT_SOURCES,
@@ -47,12 +46,6 @@ import { CloseKey } from './overlay-parts';
 import { isPrice, stepPrice } from './price-step';
 
 const NOTE_NEARLY_FULL = 20;
-const PRICE_OF = {
-  mark: ['Mark', 'Mark unknown'],
-  bid: ['Best bid', 'Best bid unknown'],
-  ask: ['Best ask', 'Best ask unknown'],
-  last: ['Last trade', 'Last trade unknown'],
-} as const satisfies Record<AlertSource, readonly [string, string]>;
 
 export function useMarketWords() {
   const { t } = deskAlertsCopy.useCopy();
@@ -64,7 +57,7 @@ export function useMarketWords() {
         : t(watched.why);
 }
 
-function PriceKey({ price, as, use }: { price: string; as: (typeof PRICE_OF)[AlertSource][0]; use: (price: string) => void }) {
+function PriceKey({ price, as, use }: { price: string; as: 'Mark' | 'Last trade'; use: (price: string) => void }) {
   const { t } = deskAlertsCopy.useCopy();
   return (
     <Button tone="bare" className="pda-mark" title={t('Use mark')} data-testid="perps-alert-mark" onClick={() => use(price)}>
@@ -73,22 +66,9 @@ function PriceKey({ price, as, use }: { price: string; as: (typeof PRICE_OF)[Ale
   );
 }
 
-function WatchedHint({ price, source, use }: { price: string | null; source: AlertSource; use: (price: string) => void }) {
+function OwnMarkHint({ market, use }: { market: OwnMarket; use: (mark: string) => void }) {
   const { t } = deskAlertsCopy.useCopy();
-  const [as, unknown] = PRICE_OF[source];
-  return price && isPrice(price) ? <PriceKey price={price} as={as} use={use} /> : t(unknown);
-}
-
-function BestHint({ symbol, source, use }: { symbol: string; source: 'bid' | 'ask'; use: (price: string) => void }) {
-  const best = useVenueBest(symbol).data?.value;
-  return <WatchedHint price={best?.[source] ?? null} source={source} use={use} />;
-}
-
-function OwnMarkHint({ market, source, use }: { market: OwnMarket; source: AlertSource; use: (mark: string) => void }) {
-  const { t } = deskAlertsCopy.useCopy();
-  const read = useTicker(market.symbol);
-  if (source !== 'mark') return <WatchedHint price={read.status === 'ready' ? read.data[source] : null} source={source} use={use} />;
-  const mark = ownMarkOf(read);
+  const mark = ownMarkOf(useTicker(market.symbol));
   if (mark.kind === 'known') return <PriceKey price={mark.price} as="Mark" use={use} />;
   return t(mark.kind === 'loading' ? 'Mark loading' : mark.kind === 'unread' ? 'Mark unread' : 'Mark unpriced');
 }
@@ -155,7 +135,6 @@ export function AlertDialog({
 }) {
   const { t } = deskAlertsCopy.useCopy();
   const { timeZone } = usePreferences();
-  const desktop = useAppProduct() === 'desktop';
   const editing = state.mode === 'edit' ? state.alert : null;
   const draft = state.mode === 'create' ? state : null;
   const from = editing ?? draft?.copyOf ?? null;
@@ -186,9 +165,7 @@ export function AlertDialog({
   const [searching, setSearching] = useState(false);
   const marketKey = useRef<HTMLButtonElement | null>(null);
   const mark = watched.kind === 'venue' ? markOf(watched.symbol) : null;
-  const watchesLast = desktop && fields.source === 'last';
-  const lastTrade =
-    useVenueTape(chosen, TAPE_ROWS, watched.kind === 'venue' && (mark === null || watchesLast)).data?.value[0]?.price ?? null;
+  const lastTrade = useVenueTape(chosen, TAPE_ROWS, watched.kind === 'venue' && mark === null).data?.value[0]?.price ?? null;
   const wanted = triggerPicked ? fields.condition : triggerToward(fields.price, mark ?? lastTrade, fields.condition);
   const repeats = fields.frequency === 'every_crossing';
   const now: AlertFields = { ...fields, condition: repeats ? asCrossing(wanted) : wanted };
@@ -230,42 +207,6 @@ export function AlertDialog({
     onSaved(beside ? t('Saved') : t('Saved on', { symbol, rule: t(now.condition), price: displayAmount(now.price.trim()) }));
   }
 
-  const priceWatched = (
-    <Select
-      label={t('Price watched')}
-      value={now.source}
-      options={ALERT_SOURCES.map((value) => ({ value, label: t(`watch ${value}`) }))}
-      onChange={(value) => change({ source: value as AlertSource })}
-    />
-  );
-  const shownSource = desktop ? now.source : 'mark';
-  const hint =
-    watched.kind === 'ours' ? (
-      <OwnMarkHint market={watched.market} source={shownSource} use={targetMark} />
-    ) : watched.kind === 'venue' && (shownSource === 'bid' || shownSource === 'ask') ? (
-      <BestHint symbol={watched.symbol} source={shownSource} use={targetMark} />
-    ) : shownSource === 'last' ? (
-      <WatchedHint price={lastTrade} source="last" use={targetMark} />
-    ) : mark ? (
-      <PriceKey price={mark} as="Mark" use={targetMark} />
-    ) : lastTrade && !desktop ? (
-      <PriceKey price={lastTrade} as="Last trade" use={targetMark} />
-    ) : (
-      t('Mark unknown')
-    );
-  const steps = tick
-    ? (desktop ? ([-1, 1] as const) : ([1, -1] as const)).map((way) => (
-        <Button
-          key={way}
-          tone="quiet"
-          size="sm"
-          aria-label={t(way > 0 ? 'Increase target price' : 'Decrease target price')}
-          onClick={() => changePrice(stepPrice(now.price, tick, way))}
-        >
-          {way > 0 ? '+' : '−'}
-        </Button>
-      ))
-    : null;
   const title = t(editing ? 'Edit price alert' : 'Add price alert');
   const left = offer.noteLength === null ? null : offer.noteLength - now.note.length;
   const turnsOn = editing !== null && ['fired', 'ended'].includes(stateOf(editing) ?? '');
@@ -340,7 +281,6 @@ export function AlertDialog({
             ) : null}
           </Popover>
         )}
-        {desktop ? priceWatched : null}
         <Select
           label={t('Trigger')}
           value={now.condition}
@@ -357,12 +297,37 @@ export function AlertDialog({
           autoComplete="off"
           value={now.price}
           onChange={(event) => changePrice(event.target.value)}
-          hint={hint}
+          hint={
+            watched.kind === 'ours' ? (
+              <OwnMarkHint market={watched.market} use={targetMark} />
+            ) : mark ? (
+              <PriceKey price={mark} as="Mark" use={targetMark} />
+            ) : lastTrade ? (
+              <PriceKey price={lastTrade} as="Last trade" use={targetMark} />
+            ) : (
+              t('Mark unknown')
+            )
+          }
           error={invalid ? t('Price invalid') : undefined}
           after={
-            steps ? (
-              <span className="pda-steps" data-lit-keys={desktop ? 'stepper' : 'step'}>
-                {steps}
+            tick ? (
+              <span className="pda-steps" data-lit-keys="step">
+                <Button
+                  tone="quiet"
+                  size="sm"
+                  aria-label={t('Increase target price')}
+                  onClick={() => changePrice(stepPrice(now.price, tick, 1))}
+                >
+                  +
+                </Button>
+                <Button
+                  tone="quiet"
+                  size="sm"
+                  aria-label={t('Decrease target price')}
+                  onClick={() => changePrice(stepPrice(now.price, tick, -1))}
+                >
+                  −
+                </Button>
               </span>
             ) : undefined
           }
@@ -386,7 +351,12 @@ export function AlertDialog({
             onChange={(value) => change({ until: value as AlertUntil })}
           />
         ) : null}
-        {desktop ? null : priceWatched}
+        <Select
+          label={t('Price watched')}
+          value={now.source}
+          options={ALERT_SOURCES.map((value) => ({ value, label: t(`watch ${value}`) }))}
+          onChange={(value) => change({ source: value as AlertSource })}
+        />
         {offer.noteLength !== null || now.note !== '' ? (
           <Field
             label={t('Note')}

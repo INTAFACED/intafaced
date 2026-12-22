@@ -52,6 +52,7 @@ function Chart({ id, shown = true }: { id: string; shown?: boolean }) {
       bars={[]}
       market={market}
       markets={[market]}
+      listing={[]}
       interval="1h"
       open={shown ? { id: 'studies', at: {} } : null}
       onClose={() => undefined}

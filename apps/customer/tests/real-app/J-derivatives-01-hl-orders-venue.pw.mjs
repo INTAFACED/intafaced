@@ -649,7 +649,7 @@ test(`${J} #11 opens History: the closed position with its realised result, the 
   const { owner } = await desk(page);
   // #10 closed the position.
   expect(await positionOf(owner)).toBeNull();
-  await page.getByTestId('perps-blotter').getByRole('button', { name: 'History', exact: true }).click();
+  await page.getByTestId('venue-blotter').getByRole('button', { name: 'History', exact: true }).click();
   const fills = await symbolFills(owner);
   expect(fills.filter((f) => f.realisedPnl !== null).length, `#10's closing fills on ${SYMBOL}`).toBeGreaterThan(0);
   const realised = fromUnits(fills.filter((f) => f.realisedPnl !== null).reduce((t, f) => t + toUnits(f.realisedPnl), 0n));

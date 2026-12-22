@@ -25,7 +25,7 @@ export interface ChartSeries {
   seriesType(): string;
   priceScale(): { width(): number; applyOptions?(options: Record<string, unknown>): void };
   getPane(): { paneIndex(): number; getHeight(): number; getSeries(): readonly ChartSeries[] };
-  lastValueData(globalLast: boolean): { noData: boolean; price?: number; color?: string };
+  lastValueData(globalLast: boolean): { noData: boolean; price?: number };
   priceFormatter(): { format(price: number): string; formatTickmarks(prices: readonly number[]): string[] };
   options(): Record<string, unknown>;
   data(): readonly unknown[];
@@ -50,7 +50,6 @@ export interface ChartApi {
     applyOptions(options: Record<string, unknown>): void;
     options(): { barSpacing: number; rightOffsetPixels?: number };
     scrollPosition(): number;
-    width?(): number;
     scrollToPosition(position: number, animated: boolean): void;
     scrollToRealTime(): void;
     timeToCoordinate(time: number): number | null;
@@ -79,7 +78,7 @@ export interface ChartApi {
   unsubscribeClick(handler: (param: { time?: number; point?: { x: number; y: number }; logical?: number }) => void): void;
   applyOptions(options: Record<string, unknown>): void;
   options(): Record<string, unknown>;
-  priceScale(id: 'left' | 'right'): { options(): { autoScale?: boolean }; width?(): number };
+  priceScale(id: 'left' | 'right'): { options(): { autoScale?: boolean } };
   takeScreenshot(): HTMLCanvasElement;
   remove(): void;
 }

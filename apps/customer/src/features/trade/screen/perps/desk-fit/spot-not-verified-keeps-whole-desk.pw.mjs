@@ -38,7 +38,7 @@ for (const [width, height] of [
       await expect(
         page.locator(`section.pd-panel[data-type="${type}"]`).first(),
         `${type}: prices as the venue quotes them`,
-      ).not.toContainText(/\d\.\d{6}/, { useInnerText: true });
+      ).not.toContainText(/\d\.\d{6}/);
     const [types, sides] = [ticket.getByRole('tab', { name: 'Limit', exact: true }), ticket.getByRole('group', { name: 'Buy or sell' })];
     expect(Math.abs((await types.boundingBox()).x - (await sides.boundingBox()).x)).toBeLessThanOrEqual(8);
     await expect(ticket.getByRole('textbox', { name: 'Price', exact: true })).toHaveValue('4.5795');

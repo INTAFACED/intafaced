@@ -79,11 +79,11 @@ function LedgerContent({
         <Icon name={icon} small />
       </span>
       {account ? (
-        <h3 className="app-account-title" data-alone={note ? undefined : ''} ref={headingRef} tabIndex={-1}>
+        <h3 className="app-account-title" ref={headingRef} tabIndex={-1}>
           {title}
         </h3>
       ) : (
-        <span data-alone={note ? undefined : ''}>{title}</span>
+        <span>{title}</span>
       )}
       {value != null && <strong className="app-num">{value}</strong>}
       {note && <small>{note}</small>}
@@ -155,7 +155,7 @@ export function WidgetCard({
     </a>
   );
 }
-export function CommandBar({ back, end, children }: { back: ReactNode; end?: ReactNode; children: ReactNode }) {
+export function CommandBar({ back, children }: { back: ReactNode; children: ReactNode }) {
   return (
     <div className="app-commandbar">
       <OnlyOn on="phone">
@@ -165,7 +165,6 @@ export function CommandBar({ back, end, children }: { back: ReactNode; end?: Rea
         <Icon name="search" small />
         {children}
       </label>
-      {end}
     </div>
   );
 }

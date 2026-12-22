@@ -26,11 +26,9 @@ import { DeskIcon } from './desk-icons';
 import { dragCopy } from './frame/drag-copy';
 import type { WidgetAdder } from './frame/widget-adder';
 import { PERP_PANEL_TYPES, type PerpPanelType } from './layouts';
-import { GALLERY_ART } from './gallery-art';
-import { PANEL_THUMBS } from './panel-thumbs';
+import { DESKTOP_THUMBS, PANEL_THUMBS } from './panel-thumbs';
 import { useLeaving } from './leaving';
 import { usePopover } from './popover';
-import './gallery.css';
 
 export const PANEL_WORDS = {
   watchlist: { name: 'Markets', testId: 'perps-markets', icon: LayoutList },
@@ -76,7 +74,7 @@ export function PanelGallery({
   const { t } = perpsCopy.useCopy();
   const { t: d } = dragCopy.useCopy();
   const wide = useAppProduct() === 'desktop';
-  const thumbs: typeof GALLERY_ART = wide ? GALLERY_ART : PANEL_THUMBS;
+  const thumbs = wide ? DESKTOP_THUMBS : PANEL_THUMBS;
   const { id, key } = usePopover(open, () => setOpen(false));
   const leave = useLeaving(open || null, focusOnOpen);
   const widgets: Widget[] = [...types.map((type) => ({ type })), ...(views ? VIEWS.map((view) => ({ type: 'asset' as const, view })) : [])];
@@ -118,12 +116,10 @@ export function PanelGallery({
                 key={view ?? type}
                 tone="bare"
                 className="lo-widget-card"
-                disabled={!wide && refusal !== null}
-                aria-disabled={(wide && refusal !== null) || undefined}
+                disabled={refusal !== null}
                 title={wide && !refusal ? d('Drag card') : undefined}
-                onPointerDown={(e) => (refusal ? undefined : adder.drag(e, widget, t(name), () => setOpen(false)))}
+                onPointerDown={(e) => adder.drag(e, widget, t(name), () => setOpen(false))}
                 onClick={() => {
-                  if (refusal) return;
                   setOpen(false);
                   const panelId = adder.add(widget);
                   if (panelId !== null) added?.(panelId);

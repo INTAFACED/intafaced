@@ -117,7 +117,7 @@ test('spot at 1440x900: the DOM and its order keys open from the strip, and foll
   await expect(dom.getByRole('heading', { name: /^Depth of market for/ }), 'the ladder scrolls under its title').toBeInViewport({
     ratio: 1,
   });
-  await expect(dom.getByRole('button', { name: 'Close DOM' }), 'and under the key that closes it').toBeInViewport({ ratio: 0.98 });
+  await expect(dom.getByRole('button', { name: 'Close DOM' }), 'and under the key that closes it').toBeInViewport({ ratio: 1 });
   await page.getByTestId('spot-strip-markets').click();
   await page.getByTestId('spot-strip-markets-BTC-USDC').click();
   await expect(page).toHaveURL((url) => url.pathname === '/trade/spot/BTC-USDC');

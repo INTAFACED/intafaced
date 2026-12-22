@@ -35,7 +35,6 @@ import {
   useDeskTriggers,
   watchedBy,
   type Firing,
-  type Watched,
 } from './desk-alerts-read';
 import { focusOnOpen, HubHead } from './DeskAlerts';
 import { AlertDialog, AlertRefusal, useMarketWords } from './DeskAlertsForm';
@@ -137,7 +136,6 @@ export default function SignedIn({
           marks={leave.marks}
           api={api}
           userId={userId}
-          listing={listing}
           list={resource}
           reload={reload}
           quota={quota.data}
@@ -165,7 +163,6 @@ function AlertsPanel({
   marks,
   api,
   userId,
-  listing,
   list,
   reload,
   quota,
@@ -183,7 +180,6 @@ function AlertsPanel({
   marks: Leaving['marks'];
   api: ApiClient;
   userId: string;
-  listing: readonly VenueMarket[];
   list: ListResource;
   reload: () => void;
   quota: AlertQuota | null;
@@ -238,10 +234,6 @@ function AlertsPanel({
             ? t('On again', { price: displayAmount(alert.targetPrice) })
             : t('Now on'),
     );
-  const unlisted = (watched: Watched) =>
-    watched.kind === 'nameless'
-      ? watched.why === 'Market gone'
-      : watched.kind === 'venue' && listing.length > 0 && !listing.some((one) => one.symbol === watched.symbol);
   const canFire = list.status === 'ready' ? list.data.evaluation : null;
   return (
     <section
@@ -366,7 +358,6 @@ function AlertsPanel({
                 listed={listed}
                 watched={watched}
                 symbol={wordsOf(watched)}
-                unlisted={unlisted(watched)}
                 firedPrice={fired.find((one) => one.alertId === row.id)?.firedPrice ?? null}
                 busy={working === row.id}
                 turn={(next) => void turn(row, next)}

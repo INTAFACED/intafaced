@@ -6,17 +6,6 @@ import { observeResize } from './outside';
 export interface CrosshairPoint {
   point?: { x: number; y: number };
   paneIndex?: number;
-  time?: number;
-  sourceEvent?: unknown;
-}
-
-export function pointerIn(): (param: CrosshairPoint) => boolean {
-  let here = false;
-  return ({ point, sourceEvent }) => {
-    if (!point) here = false;
-    else if (sourceEvent) here = true;
-    return here;
-  };
 }
 
 export interface PricePaneHost {
@@ -34,28 +23,6 @@ export function pricePane(host: PricePaneHost): { index: number; top: number; he
 }
 
 const PANE_SEPARATOR_PX = 1;
-
-function widthOf(ask: () => number | undefined): number {
-  try {
-    return ask() ?? 0;
-  } catch {
-    return 0;
-  }
-}
-
-export const scaleWidthOf = (main: { priceScale?(): { width(): number } }): number => widthOf(() => main.priceScale?.().width());
-
-export interface PlotHost {
-  element: HTMLElement;
-  chart: { timeScale(): { width?(): number }; priceScale?(id: 'left' | 'right'): { width?(): number } };
-  main: { priceScale(): { width(): number } };
-}
-
-export function plotWidth({ element, chart, main }: PlotHost): number {
-  const alongTime = chart.timeScale().width?.() ?? 0;
-  if (alongTime > 0) return alongTime;
-  return element.clientWidth - widthOf(() => chart.priceScale?.('left').width?.()) - scaleWidthOf(main);
-}
 
 export interface OverlayHost {
   chart: PricePaneHost['chart'] & {
