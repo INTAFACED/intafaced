@@ -23,8 +23,8 @@ import {
   venueRecord,
 } from './venue.mjs';
 
-// J-cex-spot-02, in the running app (docs/roadmap/journeys.json; project-state operation-zero/modules/cex-spot/acceptance/
-// journeys.md): a retry, a lost answer or a double press never makes a second venue order or asks for a second signature.
+// J-cex-spot-02, in the running app (docs/roadmap/journeys.json; its words are in project-state's product/LAUNCH.md):
+// a retry, a lost answer or a double press never makes a second venue order or asks for a second signature.
 // One test per step, titled "J-cex-spot-02 #<n>", on one TEST account: verified, its TEST wallet connected, TEST 1,000 USDC
 // in its own venue account, on the venue spot desk. Every figure is TEST, and the person's orders are read from the
 // stack's TEST venue itself (packages/venue-sim), never our ledger or engine; the ledger is read only to show it posts
