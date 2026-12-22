@@ -490,9 +490,9 @@
   --lit-accent-fill: #a8caff;
   --lit-accent-fill-2: #a8caff;
   --lit-on-accent: #0b1523;
-  --lit-up: #65e0b4;
+  --lit-up: #6be6c0;
   --lit-down: #ff8f92;
-  --lit-up-text: #65e0b4;
+  --lit-up-text: #6be6c0;
   --lit-down-text: #ff8f92;
   --lit-solid-bg: #10141c;
   --lit-solid-bg-raised: #1a212c;
@@ -507,8 +507,8 @@
   --lit-focus: #8fb8ff;
   --lit-warn-text: #f1c67a;
   --lit-error-text: #ff8f92;
-  --lit-status-done: #65e0b4;
-  --lit-link-1: #a8caff;
+  --lit-status-done: #6be6c0;
+  --lit-link-1: #6a97f0;
   --lit-link-2: #b2a1ee;
   --lit-link-3: #63dbb8;
   --lit-link-4: #f1c67a;
@@ -541,7 +541,7 @@
   --lit-object-shadow: inset 0 0 0 1px #364152;
   --lit-object-spark-bg: #a8caff;
   --lit-object-spark-fg: #0b1523;
-  --lit-control-rim: rgba(189, 209, 241, 0.42);
+  --lit-control-rim: rgba(189, 209, 241, 0.44);
   --lit-control-rim-active: rgba(189, 209, 241, 0.6);
   --lit-legal-bg: #1a212c;
   --lit-legal-fg: #ffffff;

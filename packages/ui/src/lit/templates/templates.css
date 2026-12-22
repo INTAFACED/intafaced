@@ -2842,7 +2842,7 @@ button.lt-tab:focus-visible {
 /* One accent in five steps, each a colour of its own on the page and at least 3:1 against it, so the parts of a bar
    tell apart without lime, which belongs to the main action alone (templates.test.tsx holds both). */
 :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='0'] {
-  background: var(--lit-accent);
+  background: var(--lit-text-1);
 }
 :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='1'] {
   background: color-mix(in srgb, var(--lit-accent) 80%, transparent);

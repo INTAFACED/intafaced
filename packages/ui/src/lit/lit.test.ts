@@ -9,7 +9,8 @@ import { looks } from '../theme/tokens.js';
 import { flat, flatTypeMap, litLight, productNames, products, solid } from './tokens.js';
 import { contrastRatio, deltaE2000, hue, parseColour, toHex } from './colour.js';
 
-const { root: lit, type: litType, dense: pro } = products.desktop;
+const { root: lit, type: litType, dense: pro } = products.phone;
+const { root: trace, type: traceType } = products.desktop;
 const limeA = products.desk.workspace ?? {};
 const here = fileURLToPath(new URL('.', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -204,9 +205,25 @@ describe.each(productNames)('%s: contrast at the worst point (text sits on opaqu
   });
 });
 
-describe('the one lime key (intafaced issues 9302, 12740)', () => {
-  const dark = lit;
-  const light = { ...lit, ...litLight };
+const lin = (c: number) => {
+  const s = c / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+};
+const enc = (c: number) => {
+  const cl = Math.max(0, Math.min(1, c));
+  return Math.round((cl <= 0.0031308 ? cl * 12.92 : 1.055 * cl ** (1 / 2.4) - 0.055) * 255);
+};
+const simCvd = (value: string, m: readonly number[]) => {
+  const [r, g, b] = parseColour(value).map(lin) as [number, number, number];
+  const out = [m[0]! * r + m[1]! * g + m[2]! * b, m[3]! * r + m[4]! * g + m[5]! * b, m[6]! * r + m[7]! * g + m[8]! * b].map(enc);
+  return `#${out.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+};
+const machadoDeut = [0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.01182, 0.04294, 0.968881];
+const machadoProt = [0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998];
+
+describe.each(productNames)('%s: the one main action (intafaced issues 9302, 12740)', (product) => {
+  const dark = products[product].root;
+  const light = { ...dark, ...litLight };
   const stops = (gradient: string) => [...gradient.matchAll(/#[0-9A-F]{6}/gi)].map((m) => m[0]);
 
   it('the colour measures agree with known values', () => {
@@ -219,36 +236,25 @@ describe('the one lime key (intafaced issues 9302, 12740)', () => {
     expect(deltaE2000('#FAF33E', '#FFC452')).toBeCloseTo(17.5, 1);
   });
 
-  it('is Bioluminescent Jade (#3CE0A0) (project-state decision PR #4930): AAA on dark surfaces, distinct from bright retail greens (ΔE2000 >= 15) and CVD-safe vs #FF4D6A', () => {
-    expect(hue(dark['primary-bg'])).toBeGreaterThanOrEqual(145);
-    expect(hue(dark['primary-bg'])).toBeLessThanOrEqual(170);
-    expect(contrastRatio(dark['primary-bg'], dark.page)).toBeGreaterThanOrEqual(11.8);
-    expect(contrastRatio(dark['primary-bg'], dark['solid-bg'])).toBeGreaterThanOrEqual(11.3);
+  it('stands out on the dark surfaces, apart from bright retail greens, and gain reads apart from loss to a colour-blind reader', () => {
+    expect(contrastRatio(dark['primary-bg'], dark.page)).toBeGreaterThanOrEqual(11);
+    expect(contrastRatio(dark['primary-bg'], dark['solid-bg'])).toBeGreaterThanOrEqual(10.8);
     for (const competitor of ['#00C805', '#CDF44F', '#CEFF01']) {
       expect(deltaE2000(dark['primary-bg'], competitor), competitor).toBeGreaterThanOrEqual(15);
     }
-    const lin = (c: number) => {
-      const s = c / 255;
-      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-    };
-    const enc = (c: number) => {
-      const cl = Math.max(0, Math.min(1, c));
-      return Math.round((cl <= 0.0031308 ? cl * 12.92 : 1.055 * cl ** (1 / 2.4) - 0.055) * 255);
-    };
-    const simCvd = (value: string, m: readonly number[]) => {
-      const [r, g, b] = parseColour(value).map(lin) as [number, number, number];
-      const out = [m[0]! * r + m[1]! * g + m[2]! * b, m[3]! * r + m[4]! * g + m[5]! * b, m[6]! * r + m[7]! * g + m[8]! * b].map(enc);
-      return `#${out.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
-    };
-    const machadoDeut = [0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.01182, 0.04294, 0.968881];
-    const machadoProt = [0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998];
     expect(deltaE2000(simCvd(dark.up, machadoDeut), simCvd(dark.down, machadoDeut)), 'Deuteranopia up vs down').toBeGreaterThanOrEqual(12);
     expect(deltaE2000(simCvd(dark.up, machadoProt), simCvd(dark.down, machadoProt)), 'Protanopia up vs down').toBeGreaterThanOrEqual(12);
   });
 
-  it('keeps Bioluminescent Jade on the one main action: in dark, a link, a current step, a checked box and a chart line are ink', () => {
-    for (const role of ['accent', 'accent-text', 'accent-pair'] as const) expect(dark[role], role).toBe(dark['text-1']);
-    expect(dark['primary-bg']).toBe('#3CE0A0');
+  it("is each product's own colour (project-state decision PR #5070), and never the colour of a gain on desktop", () => {
+    if (product === 'desktop') {
+      expect(dark['primary-bg']).toBe('#A8CAFF');
+      expect(deltaE2000(dark['primary-bg'], dark.up)).toBeGreaterThanOrEqual(20);
+      expect(deltaE2000(dark['primary-bg'], dark.down)).toBeGreaterThanOrEqual(20);
+    } else {
+      expect(dark['primary-bg']).toBe('#3CE0A0');
+      for (const role of ['accent', 'accent-text', 'accent-pair'] as const) expect(dark[role], role).toBe(dark['text-1']);
+    }
   });
 
   it('reads as another colour than the warning and the gain, in both schemes (CIEDE2000 at least 20)', () => {
@@ -397,7 +403,17 @@ describe('the kit draws the arrows its faces lack', () => {
   });
 });
 
-describe("the look's material: the owner's faces and cents, on the desk redesign's panels", () => {
+describe("the desktop app's material (project-state decision PR #5070)", () => {
+  it('is Trace: Inter, square panes parted by lines, 32px keys, 34px rows and small type', () => {
+    expect(trace['font-ui'].startsWith("'Inter Variable'")).toBe(true);
+    expect(trace['font-figure']).toBe(trace['font-ui']);
+    expect([trace.page, trace['solid-bg'], trace['solid-bg-raised']]).toEqual(['#0D1016', '#10141C', '#1A212C']);
+    expect([trace['control-h'], trace['radius-panel'], trace['radius-control'], trace['row-h']]).toEqual(['32px', '0px', '6px', '34px']);
+    expect([traceType.body.size, traceType.caption.size]).toEqual(['13px', '11px']);
+  });
+});
+
+describe("the phone's material: the owner's faces and cents, on the redesign's panels", () => {
   it('sets type and figures in Manrope, cents dimmed on the line, a flat Bioluminescent Jade primary and painted panels inside one line', () => {
     expect(lit['font-figure'].startsWith("'Manrope Variable'")).toBe(true);
     expect(lit['cents-size']).toBe('0.6em');
@@ -411,7 +427,7 @@ describe("the look's material: the owner's faces and cents, on the desk redesign
     expect(lit['solid-rim']).toBe(lit['solid-rim-dim']);
   });
   it("takes the redesign's measures: 32px keys (44px on a phone), 12px panels, 13px words, 17px titles, a 28px total", () => {
-    expect([lit['control-h'], products.desk.root['control-h'], products.phone.root['control-h']]).toEqual(['32px', '32px', '44px']);
+    expect([products.desk.root['control-h'], products.phone.root['control-h']]).toEqual(['32px', '44px']);
     const block = (media: string, product: string) =>
       `@media ${media} {\n  :root:where([data-look='lit'][data-product='${product}']) {\n    --lit-control-h: `;
     expect(css).toContain(`${block('(min-width: 48rem)', 'phone')}32px;`);
@@ -461,7 +477,7 @@ describe("the look's material: the owner's faces and cents, on the desk redesign
 });
 
 describe("Lime A: the app's palette, kept by the perp desk in its own scope (intafaced issues 11365, 12740)", () => {
-  const m = { ...lit, ...limeA };
+  const m = { ...products.desk.root, ...limeA };
   const scope = (() => {
     const start = css.indexOf("[data-palette='lime-a'] {");
     expect(start, 'the Lime A scope is in lit.css').toBeGreaterThan(-1);
