@@ -475,9 +475,20 @@
   /* the Trade room's main panes */
   .tk-strip {
     padding-block: var(--app-sp-3) 0;
+    container-type: inline-size;
+  }
+  .tk-strip .ws-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .tk-strip .ws-stats dd {
     white-space: nowrap;
+  }
+  @container (min-width: 60rem) {
+    .tk-strip .ws-stats {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+    }
   }
   .tk-table {
     inline-size: 100%;
@@ -578,11 +589,6 @@
     font-size: var(--app-t-label);
   }
 
-  @media (max-width: 1350px) {
-    .tk-strip .ws-stats {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-  }
   @media (max-width: 1250px) {
     .tk-table--prices :is(th, td):is(:nth-child(4), :nth-child(5), :nth-child(6)) {
       display: none;

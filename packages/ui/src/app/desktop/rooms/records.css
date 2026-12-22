@@ -55,6 +55,7 @@
     flex: none;
     padding: var(--app-sp-3) var(--rec-pad);
     border-block-end: var(--app-hairline) solid var(--app-line);
+    container-type: inline-size;
   }
   .rec-strip .ws-stats {
     padding: 0;
@@ -64,6 +65,16 @@
   }
   .rec-strip .ws-stats dt {
     white-space: nowrap;
+  }
+  @container (min-width: 55rem) {
+    .rec-strip .ws-stats {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: auto;
+    }
+    .rec-strip .ws-stats dd:not(.app-num) {
+      white-space: normal;
+    }
   }
   .rec-amount {
     white-space: nowrap;
