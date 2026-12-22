@@ -2,7 +2,7 @@ import { defineCopy } from '../../../shared/i18n';
 
 const en = {
   explain:
-    'Cancel all orders reaches every market and releases the funds held for those orders; positions stay open until you close them. Counts are read from your account each time you refresh.',
+    'Cancel all orders reaches every market and releases the funds they hold. Positions stay open until you close them. Counts are as of your last refresh.',
   title: 'Risk control',
   lead: 'Open exposure and the actions that reduce it, on one screen: cancel every open order, close positions, and see alerts, approvals and platform incidents.',
   signedOutTitle: 'Sign in to see your exposure',
