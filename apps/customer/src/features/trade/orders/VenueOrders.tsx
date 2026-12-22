@@ -34,6 +34,7 @@ import {
 } from '../venue/VenueKit';
 import { useVenueRead } from '../venue/shared-read';
 import { venueCopy } from '../venue/venue-copy';
+import { entryKindOf } from '../venue/waiting-entry';
 import { ProductSwitch } from './FuturesOrdersRoom';
 import { venueOrdersCopy } from './venue-orders-copy';
 import { readVenueParams, type VenueHistoryParams, type VenueOrdersView } from './venue-orders-address';
@@ -728,7 +729,7 @@ function VenueOrderBody({
         : o.cancelReason === 'self_trade'
           ? t('reasonSelfTrade')
           : o.cancelReason === 'margin'
-            ? t('reasonMargin')
+            ? t(entryKindOf(o) ? 'reasonEntryMargin' : 'reasonMargin')
             : o.status === 'rejected' && o.trigger?.failure
               ? t('reasonRejected', { failure: o.trigger.failure })
               : t('reasonNotRecorded');

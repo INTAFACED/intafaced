@@ -333,7 +333,7 @@ describe('the routed review waits for the daily loss limit like the single and s
     await limitLong();
     await press(button(ticket(), 'Review long'));
     expect(routedReview()!.querySelector('[data-testid="venue-tier-confirm"]')).toBeNull();
-    expect(button(routedReview()!, 'Open long').disabled).toBe(false);
+    expect(button(routedReview()!, 'Buy').disabled).toBe(false);
   });
 
   it('a reduce-only routed order is never held', async () => {
@@ -343,7 +343,7 @@ describe('the routed review waits for the daily loss limit like the single and s
     await act(async () => ticket().querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
     await press(button(ticket(), 'Review long'));
     expect(routedReview()!.querySelector('[data-testid="daily-loss-confirm"]')).toBeNull();
-    expect(button(routedReview()!, 'Open long').disabled).toBe(false);
+    expect(button(routedReview()!, 'Buy').disabled).toBe(false);
   });
 
   it('a blocking limit the venue refuses at prepare is named in the routed review', async () => {
@@ -367,8 +367,12 @@ describe('the routed review names the whole order it sends, and Confirm attaches
     const sheet = routedReview()!;
     expect(row(sheet, 'side')?.textContent).toBe('Long');
     expect(row(sheet, 'limit-price')?.textContent).toBe('58,000 USDC');
-    expect(row(sheet, 'stop_loss')?.textContent).toBe('56,000 USDC, attached to this order once you confirm it');
-    expect(row(sheet, 'take_profit')?.textContent).toBe('95,000 USDC, attached to this order once you confirm it');
+    expect(row(sheet, 'stop_loss')?.textContent).toBe(
+      '56,000 USDC, sent on its own right after this order: until it is set, what fills has no stop loss',
+    );
+    expect(row(sheet, 'take_profit')?.textContent).toBe(
+      '95,000 USDC, sent on its own right after this order: until it is set, what fills has no take profit',
+    );
   });
 
   it('Confirm attaches each exit the review named to the routed order, once', async () => {
@@ -400,7 +404,7 @@ describe('the routed review names the whole order it sends, and Confirm attaches
     expect(row(sheet, 'stop_loss')?.textContent).toBe(
       '56,000 USDC: not sent, a stop loss or take profit is not set on TEST Other Venue from this ticket',
     );
-    await press(button(sheet, 'Open long'));
+    await press(button(sheet, 'Buy'));
     await act(async () => {});
     expect(run).toHaveBeenCalledTimes(1);
     expect(createProtection).not.toHaveBeenCalled();
@@ -460,6 +464,6 @@ describe('a risk-sized order stays on the venue its size and stop were worked ou
     expect(routedReview()).toBeNull();
     const stop = document.querySelector<HTMLElement>('[data-line="stop_loss"]');
     expect(stop?.dataset.sent).toBe('yes');
-    expect(stop?.textContent).toBe('56,000 USDC, attached to this order once you confirm it');
+    expect(stop?.textContent).toBe('56,000 USDC, sent on its own right after this order: until it is set, what fills has no stop loss');
   });
 });
