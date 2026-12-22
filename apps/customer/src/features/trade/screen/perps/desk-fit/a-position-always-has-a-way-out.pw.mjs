@@ -1,4 +1,4 @@
-import { openDesk, publishLiveFigures, routeOwnerSignedReview, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { across, openDesk, publishLiveFigures, routeOwnerSignedReview, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { routeBusyAccount } from '../testing/busy-account.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
@@ -171,11 +171,14 @@ for (const [width, height] of [
     await expect(review).toHaveCount(0);
     expect(world.sent).toHaveLength(1);
 
-    await expect(close.getByTestId('venue-close-outcome')).toBeVisible();
-    await closeKey.scrollIntoViewIfNeeded();
+    const outcome = close.getByTestId('venue-close-outcome');
+    await expect(outcome).toBeVisible();
+    await outcome.scrollIntoViewIfNeeded();
     await shot(page, `close-answer-in-row-${width}`);
     expect(await drawnOver(closeKey)).toEqual([]);
     expect(await drawnOver(percent)).toEqual([]);
+    expect(await drawnOver(row.getByRole('button', { name: 'Reverse BTC-PERP' }))).toEqual([]);
+    expect(across(await outcome.boundingBox(), await page.getByTestId('venue-blotter').boundingBox())).toBe(true);
     expect((await percent.boundingBox()).width).toBeGreaterThanOrEqual(36);
 
     await closeKey.click();
