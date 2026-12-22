@@ -18,6 +18,13 @@
   font-size: var(--lit-type-label-size);
   white-space: nowrap;
 }
+/* While a drawing is being placed the pointer goes through to the chart, so a line can start or end under the bar. */
+.db-bar[data-placing] {
+  pointer-events: none;
+}
+.db-bar[data-placing] .db-key {
+  pointer-events: auto;
+}
 .db-name {
   margin-inline-end: 0.5rem;
   font-weight: 500;
