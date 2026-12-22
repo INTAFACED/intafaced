@@ -56,7 +56,7 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ngit rm -q -f .github/workflows/desk-lab.yml && git -c user.name=ci -c user.email=ci@invalid commit -q -m lab && mv lab ../lab; bad=0; pnpm gates --without-tooling-tests > ../lab/gates.log 2>&1 || bad=1; node tooling/ci/dead-code.mjs > ../lab/dead.log 2>&1 || bad=1; mv ../lab lab; exit $bad"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ngit rm -q -f .github/workflows/desk-lab.yml && git -c user.name=ci -c user.email=ci@invalid commit -q -m lab && mv lab ../lab; bad=0; pnpm gates --without-tooling-tests > ../lab/gates.log 2>&1 || bad=1; node tooling/ci/dead-code.mjs > ../lab/dead.log 2>&1 || bad=1; node tooling/ci/look-drift.mjs > ../lab/look-drift.log 2>&1 || bad=1; mv ../lab lab; exit $bad"
     },
     {
      "if": "always()",

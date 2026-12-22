@@ -5,9 +5,11 @@ import { useSeriesPrimitive, type AttachableSeries } from '../../../../shared/ch
 import { chartValue } from '../../../../shared/chart-value';
 import { displayAmount } from '../../../../shared/money';
 import type { ChartSeries } from '../../../charts';
-import { pricePane, type PricePaneHost } from '../../../charts';
+import { PRICE_AXIS_TYPE, pricePane, type PricePaneHost, rowsBesideScale } from '../../../charts';
 import type { ChartOrderLine } from '../chart/PriceChart';
+import { chartOwnLabel } from '../futures/label-rows';
 import { perpsChartCopy } from './chart-copy';
+import { openBarOver } from './drawing-bar-room';
 import './off-range-lines.css';
 
 export interface OffRangeHost {
@@ -15,11 +17,13 @@ export interface OffRangeHost {
   chart: PricePaneHost['chart'];
   main: PricePaneHost['main'] &
     AttachableSeries &
-    Pick<ChartSeries, 'priceToCoordinate' | 'priceScale'> & { priceLines(): ReadonlyArray<DrawnLine> };
+    Pick<ChartSeries, 'priceToCoordinate' | 'priceScale' | 'options' | 'lastValueData' | 'getPane'> & {
+      priceLines(): ReadonlyArray<DrawnLine>;
+    };
 }
 
 interface DrawnLine {
-  options(): { price: number; axisLabelVisible: boolean; lineVisible?: boolean };
+  options(): { price: number; axisLabelVisible: boolean; lineVisible?: boolean; title?: string };
   applyOptions?(options: { lineVisible: boolean; axisLabelVisible: boolean }): void;
 }
 
@@ -66,7 +70,15 @@ function clearTopOf(el: HTMLElement): number {
   return Number.isFinite(px) ? px : 0;
 }
 
-export function OffRangeLines({ host, lines }: { host: OffRangeHost | null; lines: readonly ChartOrderLine[] }) {
+export function OffRangeLines({
+  host,
+  lines,
+  countsDown = false,
+}: {
+  host: OffRangeHost | null;
+  lines: readonly ChartOrderLine[];
+  countsDown?: boolean;
+}) {
   const { t } = perpsChartCopy.useCopy();
   const summit = useSummit();
   const tags = useRef<(HTMLSpanElement | null)[]>([]);
@@ -76,7 +88,9 @@ export function OffRangeLines({ host, lines }: { host: OffRangeHost | null; line
     const width = host.main.priceScale().width();
     const pane = pricePane(host);
     const chartBox = host.element.getBoundingClientRect();
-    const clearTop = clearTopOf(host.element);
+    const bar = openBarOver(host.element);
+    const barReachesTags = bar !== null && bar.end > chartOwnLabel(0, host.element.clientWidth - width).start;
+    const clearTop = Math.max(clearTopOf(host.element), barReachesTags ? bar.bottom - pane.top : 0);
     const edges = lines.map((line) =>
       width > 0 ? edgeOf(host.main.priceToCoordinate(chartValue(line.price)), pane.height, clearTop) : null,
     );
@@ -98,8 +112,9 @@ export function OffRangeLines({ host, lines }: { host: OffRangeHost | null; line
         hidden.current.delete(priceLine);
         priceLine.applyOptions?.(was);
       }
-      if (y !== null && y >= 0 && y <= pane.height) taken.push(y);
+      if (!summit && y !== null && y >= 0 && y <= pane.height) taken.push(y);
     }
+    if (summit && width > 0) taken.push(...rowsBesideScale(host.main, PRICE_AXIS_TYPE, countsDown));
     const tag = tags.current.find((el) => el && el.offsetHeight > 0)?.offsetHeight || TAG_PX;
     const band = { height: pane.height, clearTop, tag };
     const places: Record<Edge, (number | null)[]> = {
