@@ -15,9 +15,10 @@ export const journeyOf = (step) => String(step).split('#')[0];
 const journeyOfFile = (name) => JOURNEY_TEST.exec(JOURNEY_DIR + String(name).split('/').pop())?.[1] ?? null;
 export const everyWalk = () => process.env.PR_JOURNEYS === 'all';
 
-// Documents, unit tests and tools: no walk runs them, except the three scripts that start a walk's stack.
+// Documents, unit tests and tools: no walk runs them, except the scripts that start a walk's stack and the brand scan.
+// Fixtures aren't here: a walk's stack fills some of its markets from a service's own.
 export const NEVER_RUNS =
-  /\.md$|\.(?:test|spec)\.[cm]?[jt]sx?$|\/(?:__tests__|fixtures|stories|look-baselines)\/|^(?:(?:docs|garden|\.claude|\.githooks)\/|tooling\/(?:bench|beta|ci(?!\/(?:journey-shard|postgres-skip-durability|test-env)\.sh$)|codemod|lint|pay-sim|shots|t3|uiproof|vitest)\/)/;
+  /\.md$|\.(?:test|spec)\.[cm]?[jt]sx?$|\/(?:__tests__|stories|look-baselines)\/|^(?:(?:docs|garden|\.claude|\.githooks)\/|tooling\/(?:bench|beta|ci(?!\/(?:journey-shard\.sh|postgres-skip-durability\.sh|test-env\.sh|brand-scan\.mjs)$)|codemod|lint|pay-sim|shots|t3|uiproof|vitest)\/)/;
 
 const STEPS =
   /\b(J-[a-z0-9]+(?:-[a-z0-9]+)*-\d+)((?:(?:\s*(?:,|&|\/|\band\b)\s*|\s*)#\d{1,2}(?!\d)(?:\s*(?:[-–—]|\bto\b)\s*#?\d{1,2}(?!\d))?)+)/gi;

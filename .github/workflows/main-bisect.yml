@@ -11,8 +11,8 @@ run-name: ${{ inputs.journeys != '' && format('Main bisect {0} {1}{2}', inputs.b
 # JOB_PROBES: Doctrine gates runs `pnpm gates`), at each probe, and comments the first commit where they fail on its
 # pull request and on the "Main is red" issue. With the red run named (`red_run`, which Main trust passes), the same
 # revert job as the journeys opens that commit's revert, so a red CI on main is undone within OWNER 180's 2 hours too.
-# Customer Money browser checks (`tests` naming their Playwright configs): when that check on main has failed twice
-# (post-merge-trust.mjs), the same search with those configs, and the same revert (intafaced#13596).
+# The mocked browser checks are CI jobs too (`tests` then names their Playwright configs, main-trust.mjs
+# failingBrowserChecks): the same search with those configs, and the same revert (intafaced#13596).
 # It changes no test. See tooling/ci/bisect-main.mjs.
 #
 # Real-app journeys (`journeys`): when a journey step that passed in the run before failed outright in this one on main

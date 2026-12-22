@@ -57,6 +57,8 @@ test('a commit is a candidate when it changed the running app or a failing journ
     'tooling/profiles/test-owner-values/bank.json',
     'tooling/infra/postgres-init/01.sql',
     'tooling/ci/journey-shard.sh',
+    'tooling/ci/brand-scan.mjs',
+    'services/svc-trade/fixtures/btc-usdt-swap.TEST.json',
     '.github/actions/test-infra/action.yml',
     'tooling/a-new-folder/x.mjs',
     `${REAL_APP}harness/session.mjs`,
