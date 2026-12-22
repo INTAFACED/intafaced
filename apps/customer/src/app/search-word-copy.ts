@@ -20,7 +20,7 @@ export const searchWordCopy = defineCopy('customer.search-words', {
   'Refused command': 'Choose another name. “{word}” is a command.',
   'Refused saved': 'Choose another name. “{word}” is a saved word.',
   'Refused shape': 'Use 2 to 20 letters, numbers or dashes, and start with a letter.',
-  'Refused full': 'You have {count} saved words, the most there can be. Remove one first.',
+  'Refused full': 'There is room for {most} saved words. Remove one first.',
   'Line unread': 'This line can’t be read as it is. Change it, then save.',
   'Word saved': 'Saved. Type “{line}” to use it.',
   Means: '“{word}” means',

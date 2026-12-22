@@ -52,6 +52,7 @@ export type OrderRefusal =
       readonly price: string;
       readonly fix: Fix | null;
     }
+  | { readonly why: 'only_closes'; readonly held: 'long' | 'short' }
   | { readonly why: 'too_close'; readonly distance: string; readonly fix: Fix | null }
   | { readonly why: 'liquidation'; readonly price: string; readonly fix: Fix | null }
   | { readonly why: 'smallest' | 'largest'; readonly size: string; readonly fix: Fix | null }
@@ -188,6 +189,8 @@ function readOnce(asked: AskedOrder, world: OrderWorld): OrderReading {
     if (small) return refuse({ why: 'smallest', size: small.minSize, fix: { part: 'amount', text: small.minSize } });
   }
   const size = coins ?? (sized?.ok ? sized.size : bought?.ok ? bought.size : null);
+  if (size !== null && (stop !== null || asked.target) && basisOf(size).size === '0')
+    return refuse({ why: 'only_closes', held: buys ? 'short' : 'long' });
 
   const largest = size === null ? null : figures.largest({ on: side, type, at: sizeAt });
   if (size !== null && largest !== null && isMore(size, largest)) {
@@ -206,7 +209,7 @@ function readOnce(asked: AskedOrder, world: OrderWorld): OrderReading {
 
   const basis = basisOf(size ?? '');
   const lossAt = stop === null ? null : exitResultAt(stop, basis);
-  const target = targetOf(asked.target, { basis, unit: basisOf('1'), stop });
+  const target = targetOf(asked.target, { basis, unit: { ...basisOf('1'), size: '1' }, stop });
   if (asked.target && target === null) return refuse({ why: 'target_side', side, price: entry, fix: null });
   const targetAgainst = target === null ? undefined : against('take_profit', target);
   if (targetAgainst !== undefined) {

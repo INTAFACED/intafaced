@@ -626,7 +626,7 @@ function SearchPanel({
         return act satisfies never;
     }
   }
-  const saved = useSavedWords({ kept, coins: index?.coins ?? NO_COINS, query, type });
+  const saved = useSavedWords({ kept, coins: index?.coins ?? NO_COINS, query, type, focus: () => inputRef.current?.focus() });
   const goWord = (act: AnswerAct): string => {
     if (act.do === 'type') return fc.t('Go on');
     if (act.do === 'open') return t('Open');
