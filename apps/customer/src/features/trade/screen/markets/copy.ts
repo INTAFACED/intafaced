@@ -1,3 +1,4 @@
+import { coinFullName } from '../../../../shared/coin-names';
 import { defineCopy } from '../../../../shared/i18n';
 
 const messages = {
@@ -252,5 +253,5 @@ const assetNameKey = {
 } as const satisfies Record<string, keyof typeof messages>;
 
 export function assetName(base: string, copy: Pick<ReturnType<typeof marketsCopy.useCopy>, 't'>): string | null {
-  return base in assetNameKey ? copy.t(assetNameKey[base as keyof typeof assetNameKey]) : null;
+  return base in assetNameKey ? copy.t(assetNameKey[base as keyof typeof assetNameKey]) : coinFullName(base);
 }

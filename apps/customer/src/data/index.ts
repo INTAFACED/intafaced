@@ -16,6 +16,7 @@ export {
   useVenueMarketStates,
   useVenueSparklines,
   useVenueTickers,
+  offReference,
   venueDoorOff,
   venueListingStatuses,
   venueMarketRow,

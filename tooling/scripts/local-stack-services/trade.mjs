@@ -1,8 +1,9 @@
 import { startCustodyLayer } from '../local-test-state.mjs';
 import path from 'node:path';
-import { testVenuePerpetuals, userVenueCount, userVenueKind, userVenueSwitchOn } from '../local-test-venue.mjs';
+import { userVenueCount, userVenueKind, userVenueSwitchOn } from '../local-test-venue.mjs';
 import { loadProfile } from '../owner-settings.mjs';
 import { testOptionQuotes, testUnderlyingMarks } from '../seed-options-test-listing.mjs';
+import { listsTradedMarkets, venueListings } from '../local-test-listings.mjs';
 
 function liveOutsideSource(name) {
   return process.env.LOCAL_STACK_DESK_OUTSIDE_SOURCES === 'on' ? name : '';
@@ -284,12 +285,8 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
       ? {
           TRADE_USER_VENUE_URL: urlOf('test-venue'),
           ...(userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2 ? { TRADE_USER_VENUE_URLS: urlOf('test-venue-b') } : {}),
-          TRADE_USER_VENUE_TEST_LISTINGS: [
-            ...(userVenueKind(process.env.LOCAL_STACK_USER_VENUE)?.startsWith('hl-') ? [] : ['BTC-USDC']),
-            'PURR-USDC',
-            ...testVenuePerpetuals(),
-            'xyz:TSLA-PERP,xyz:NVDA-PERP,xyz:AAPL-PERP,xyz:XYZ100-PERP,xyz:GOLD-PERP,xyz:SILVER-PERP',
-          ].join(','),
+          TRADE_USER_VENUE_TEST_LISTINGS: venueListings(process.env).join(','),
+          ...(listsTradedMarkets(process.env) ? { TRADE_VENUE_DAY_LINES_PACE_MS: '6000' } : {}),
           TRADE_USER_VENUE_ELIGIBILITY_LEVEL:
             process.env.LOCAL_STACK_USER_VENUE_ELIGIBILITY === 'off' ? '' : testValue('TRADE_USER_VENUE_ELIGIBILITY_LEVEL'),
           TRADE_USER_VENUE_BUILDER_ADDRESS: testValue('TRADE_USER_VENUE_BUILDER_ADDRESS'),

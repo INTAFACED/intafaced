@@ -166,7 +166,8 @@ export function visibleEntries(
     return rows.sort((a, b) => byDecimal(a.ticker?.changePct24h, b.ticker?.changePct24h, 'asc') || original(a, b));
   if (state.chip === 'new') return rows.sort((a, b) => listedMs(b) - listedMs(a) || original(a, b));
   if (state.tab === 'favorites') return rows;
-  return rows.sort((a, b) => byDecimal(a.ticker?.quoteVolume24h, b.ticker?.quoteVolume24h, 'desc') || original(a, b));
+  const lead = (entry: Entry) => Number(entry.market.base === 'BTC' && entry.market.orderable);
+  return rows.sort((a, b) => lead(b) - lead(a) || byDecimal(a.ticker?.quoteVolume24h, b.ticker?.quoteVolume24h, 'desc') || original(a, b));
 }
 
 type CardId = 'popular' | 'new' | 'gainers';

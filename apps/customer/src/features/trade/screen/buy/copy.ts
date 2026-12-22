@@ -1,3 +1,4 @@
+import { coinFullName } from '../../../../shared/coin-names';
 import { defineCopy } from '../../../../shared/i18n';
 
 const messages = {
@@ -194,5 +195,5 @@ export const buyCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCop
 const nameKey = { BTC: 'Bitcoin', ETH: 'Ethereum' } as const satisfies Record<string, keyof typeof messages>;
 
 export function coinName(base: string, copy: Pick<ReturnType<typeof buyCopy.useCopy>, 't'>): string | null {
-  return base in nameKey ? copy.t(nameKey[base as keyof typeof nameKey]) : null;
+  return base in nameKey ? copy.t(nameKey[base as keyof typeof nameKey]) : coinFullName(base);
 }

@@ -1,3 +1,4 @@
+import { coinFullName } from '../../../../shared/coin-names';
 import { defineCopy } from '../../../../shared/i18n';
 
 const messages = {
@@ -334,4 +335,4 @@ const NAMES = {
 } as const satisfies Record<string, keyof typeof messages>;
 
 export const coinNameOf = (asset: string, t: TradeCopy): string | null =>
-  Object.hasOwn(NAMES, asset) ? t(NAMES[asset as keyof typeof NAMES]) : null;
+  Object.hasOwn(NAMES, asset) ? t(NAMES[asset as keyof typeof NAMES]) : coinFullName(asset);

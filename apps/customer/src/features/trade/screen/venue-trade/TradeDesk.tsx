@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Coin, ErrLine, Key, Pane, PaneEmpty, PaneRow, Stats, TextKey, type Stat } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/ticket.css';
-import { marketName, num, useVenueSparklines, useVenueTickers } from '../../../../data';
+import { OffReference } from '../../../../shared/OffReference';
+import { marketName, num, offReference, useVenueSparklines, useVenueTickers } from '../../../../data';
 import { dec, str, times } from '../../../../data/decimal';
 import { UNKNOWN } from '../../../../data/format';
 import { MarketSpark } from '../../../../shared/MarketSpark';
@@ -244,7 +245,9 @@ function DeskPrices({
                     {name ? <small>{name}</small> : null}
                   </span>
                 </th>
-                <td className="app-num">{price === null ? UNKNOWN : num.price(price)}</td>
+                <td className="app-num">
+                  {price === null ? UNKNOWN : num.price(price)} <OffReference off={offReference(price, ticker?.index)} />
+                </td>
                 <td className="app-num" data-trend={trend === 'flat' ? undefined : trend}>
                   {change === null ? UNKNOWN : num.percent(change)}
                 </td>

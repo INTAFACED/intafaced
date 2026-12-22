@@ -31,6 +31,7 @@ import { ianaZone, partialWindowStart, sinceLabel } from './window';
 import { usePreferences } from '../../../../shared/preferences';
 import type { Density } from './view-state';
 import { clockTime, dayDate, dayIn } from '../../../../shared/time';
+import { OffReference } from '../../../../shared/OffReference';
 
 const PAGE_SIZE = 50;
 
@@ -81,17 +82,22 @@ export function MaintenanceFlag({ window }: { window: MaintenanceWindowSoon }) {
   );
 }
 
-/** A market that takes no orders keeps its last price, so the price says how old it is. */
-export function PriceAge({ entry }: { entry: Entry }) {
+/** What a person has to know beside a price: how old it is where the market takes no orders, and how far it stands from the index. */
+export function PriceNote({ entry }: { entry: Entry }) {
   const { t } = marketsCopy.useCopy();
   const { timeZone } = usePreferences();
-  if (!isPaused(entry) || entry.ticker?.last == null) return null;
-  const at = entry.ticker.lastAt;
+  if (entry.ticker?.last == null) return null;
+  const at = isPaused(entry) ? entry.ticker.lastAt : undefined;
   const time = at && (dayIn(at, timeZone) === dayIn(Date.now(), timeZone) ? clockTime(at, timeZone) : dayDate(at, timeZone));
   return (
-    <span data-testid="mkt-price-age" className="app-label app-t2">
-      {time ? t('Last trade {time}', { time }) : t('Price time unknown')}
-    </span>
+    <>
+      {isPaused(entry) ? (
+        <span data-testid="mkt-price-age" className="app-label app-t2">
+          {time ? t('Last trade {time}', { time }) : t('Price time unknown')}
+        </span>
+      ) : null}
+      <OffReference off={entry.ticker.offReference} />
+    </>
   );
 }
 
@@ -102,10 +108,10 @@ export function PriceCell({ entry, price }: { entry: Entry; price: string }) {
       {price}
     </span>
   );
-  return old ? (
+  return old || entry.ticker?.offReference ? (
     <span className="app-gridlines">
       {figure}
-      <PriceAge entry={entry} />
+      <PriceNote entry={entry} />
     </span>
   ) : (
     figure
