@@ -7,26 +7,31 @@ import { postQuantumAnswer } from './post-quantum.mjs';
 import { DEMO_DEPOSIT_ROUTE, DEMO_GAS_ETH, seededAccount } from './seed.mjs';
 import { DEMO_WALLET_USDC } from './wallet.mjs';
 
+const unpacked = (_, v) => (v?.columns && v.rows ? v.rows.map((row) => Object.fromEntries(v.columns.map((k, i) => [k, row[i]]))) : v);
+const repeated = (calls, from = calls) =>
+  Object.fromEntries(Object.entries(calls).map(([k, v]) => [k, typeof v === 'string' ? from[v] : v]));
+
 function load() {
   const dir = new URL('../../../../tooling/shots/recording/', import.meta.url);
-  const beta = JSON.parse(readFileSync(new URL('beta.json', dir), 'utf8'));
+  const recorded = (name) => JSON.parse(readFileSync(new URL(name, dir), 'utf8'), unpacked);
+  const beta = recorded('beta.json');
   const prices = beta.calls.trpc?.['GET /api/ops/trpc/valuation.prices']?.json?.result?.data;
   if (prices?.test && prices.source === 'TEST price list') prices.source = 'Simulation prices';
-  for (const group of [beta.calls.signedOut, beta.calls.signedIn]) {
+  const calls = { signedOut: repeated(beta.calls.signedOut, beta.calls.signedIn), signedIn: { ...beta.calls.signedIn } };
+  for (const group of [calls.signedOut, calls.signedIn]) {
     for (const { json } of Object.values(group)) {
       for (const venue of [json?.venue, json?.value?.venue, ...(json?.venues ?? [])]) {
         if ((venue?.id ?? venue?.venueId) === 'hyperliquid-testnet') venue.displayName = 'Hyperliquid testnet';
       }
     }
   }
-  const calls = { signedOut: { ...beta.calls.signedOut }, signedIn: { ...beta.calls.signedIn } };
   for (const name of readdirSync(dir)
     .filter((f) => f.startsWith('feed-') && f.endsWith('.json'))
     .sort()) {
-    const feed = JSON.parse(readFileSync(new URL(name, dir), 'utf8'));
+    const feed = recorded(name);
     if (feed.label !== 'TEST') throw new Error(`demo world: ${name} is not labelled TEST`);
-    Object.assign(calls.signedOut, feed.calls);
-    Object.assign(calls.signedIn, feed.calls);
+    Object.assign(calls.signedOut, repeated(feed.calls));
+    Object.assign(calls.signedIn, repeated(feed.calls));
   }
   return { label: beta.label, at: beta.at, source: beta.source, calls, trpc: beta.calls.trpc ?? {} };
 }

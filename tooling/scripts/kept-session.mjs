@@ -1,4 +1,4 @@
-export function tokenEnds(token) {
+function tokenEnds(token) {
   try {
     const payload = JSON.parse(Buffer.from(String(token).split('.')[1], 'base64url').toString('utf8'));
     return Number.isFinite(payload?.exp) ? payload.exp * 1000 : null;
@@ -7,7 +7,7 @@ export function tokenEnds(token) {
   }
 }
 
-export const KEEP_MARGIN_MS = 120_000;
+const KEEP_MARGIN_MS = 120_000;
 
 export function keptSession(signIn, { now = () => Date.now(), marginMs = KEEP_MARGIN_MS } = {}) {
   let held = null;

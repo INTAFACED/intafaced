@@ -50,6 +50,7 @@ export const JOURNEY_CI = [
   'tooling/ci/beta-hides.mjs',
   'tooling/ci/night-tests.mjs',
   'tooling/ci/beta-proof-held.json',
+  'tooling/ci/launch-journeys.mjs',
   'tooling/ci/shard-download.mjs',
   'tooling/ci/stack-log-window.mjs',
   'tooling/ci/journey-reach-map.mjs',
@@ -91,6 +92,7 @@ export const JUDGE_ONLY = [
   'tooling/ci/beta-hides.mjs',
   'tooling/ci/night-tests.mjs',
   'tooling/ci/beta-proof-held.json',
+  'tooling/ci/launch-journeys.mjs',
   'tooling/ci/tooling-reach.mjs',
   'tooling/ci/post-merge-trust.mjs',
   'tooling/ci/menu-reach.mjs',
@@ -160,7 +162,6 @@ export const FACTORY_SCRIPTS = [
   'tooling/scripts/review-before-push.test.mjs',
   'tooling/scripts/roadmap.test.mjs',
   'tooling/scripts/runtime-safety.test.mjs',
-  'tooling/scripts/service-reach.test.mjs',
   'tooling/scripts/setup-github.mjs',
 ];
 
@@ -197,7 +198,7 @@ const NONE_RULES = [
   (p) => p.startsWith('sdks/'),
 ];
 
-export const LOOK_HARNESS = /^apps\/customer\/(?:render-record\/[^/]+\.html|src\/(?:[^/]+\/)*harness\/[^/]+)$/;
+export const LOOK_HARNESS = /^apps\/customer\/src\/(?:[^/]+\/)*harness\/[^/]+$/;
 
 const PRODUCT = 'product code, and no map recorded from real runs says which journeys reach it yet';
 
