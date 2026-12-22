@@ -80,10 +80,7 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
   const saved = async () => {
     const input = capture(),
       receipt = await crm.capture(input, randomUUID());
-    const [row] = await db.sql<
-      { contact_id: string }[]
-    >`SELECT contact_id FROM ops.crm_opportunities WHERE submission_id=${receipt.submissionId}`;
-    const opportunity = { contactId: row!.contact_id };
+    const opportunity = (await crm.listOpportunities({ limit: 100 })).items.find((o) => o.submissionId === receipt.submissionId)!;
     return { input, receipt, opportunity };
   };
   it('releases a failed consistent read before an exclusive privacy operation', async () => {

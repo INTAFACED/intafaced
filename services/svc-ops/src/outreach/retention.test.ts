@@ -50,10 +50,7 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('approved outreach retent
       contact: { name: 'Retention fixture', email: 'retention@example.test', interests: ['investor' as const], marketingOptIn: false },
     };
     const receipt = await crm.capture(input, randomUUID());
-    const [row] = await db.sql<
-      { contact_id: string }[]
-    >`SELECT contact_id FROM ops.crm_opportunities WHERE submission_id=${receipt.submissionId}`;
-    const opportunity = { contactId: row!.contact_id };
+    const opportunity = (await crm.listOpportunities({ limit: 100 })).items.find((row) => row.submissionId === receipt.submissionId)!;
     return { input, receipt, opportunity };
   };
 
@@ -244,5 +241,12 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('approved outreach retent
         actorKind: 'system',
         requestedBy: null,
       });
+  });
+  it('a future clock refuses deletion and persists the actual failed scheduler invocation', async () => {
+    await capture();
+    now = new Date('2024-08-30T09:15:00Z');
+    await expect(crm.privacy.runRetentionOnce()).rejects.toMatchObject({ code: 'ops.crm.retention_clock_invalid' });
+    expect(await crm.privacy.retentionStatus(founders[0]!)).toMatchObject({ lastSweepAt: '2024-08-30T09:15:00.000Z' });
+    expect((await crm.listOpportunities({ limit: 100 })).items).toHaveLength(1);
   });
 });

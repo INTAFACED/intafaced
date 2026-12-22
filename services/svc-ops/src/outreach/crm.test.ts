@@ -121,6 +121,25 @@ describe.runIf(enabled)('durable outreach PostgreSQL boundary', () => {
       ),
     ).rejects.toMatchObject({ code: 'ops.crm.audience_not_selected' });
   });
+  it('lists stable keyset pages with literal search and audience/owner filters', async () => {
+    for (let n = 0; n < 5; n++) await crm.capture({ ...captureInput(), contact: { ...contact, name: `Prospect ${n}` } }, 'ip');
+    const one = await crm.listOpportunities({ limit: 2, audience: 'investor', ownerUserId: founders[0] });
+    const two = await crm.listOpportunities({ limit: 2, cursor: one.nextCursor! });
+    const three = await crm.listOpportunities({ limit: 2, cursor: two.nextCursor! });
+    expect(new Set([...one.items, ...two.items, ...three.items].map((r) => r.id)).size).toBe(5);
+    expect(three.nextCursor).toBeNull();
+    expect(one.contacts.map((c) => c.id).sort()).toEqual(one.items.map((o) => o.contactId).sort());
+    expect(three.contacts).toHaveLength(1);
+    for (const page of [one, two, three]) {
+      expect(page.submissions.map((s) => s.submissionId).sort()).toEqual([...new Set(page.items.map((o) => o.submissionId))].sort());
+      expect(page.submissions.every((s) => s.completedAt === null && s.organisationName === 'Prospect organisation')).toBe(true);
+    }
+    expect((await crm.listOpportunities({ limit: 10, query: 'no match' })).submissions).toEqual([]);
+    expect((await crm.listOpportunities({ limit: 10, query: 'no match' })).contacts).toEqual([]);
+    expect((await crm.listOpportunities({ limit: 10, query: '%' })).items).toHaveLength(0);
+    expect((await crm.listOpportunities({ limit: 10, query: 'Prospect 3' })).items).toHaveLength(1);
+    await expect(crm.listOpportunities({ limit: 10, cursor: 'invalid' })).rejects.toMatchObject({ code: 'ops.crm.cursor_invalid' });
+  });
   it('failed guesses consume durable abuse budget', async () => {
     for (let n = 0; n < 30; n++)
       await expect(crm.resume({ submissionId: randomUUID(), continuationToken: token() }, 'attacker')).rejects.toMatchObject({

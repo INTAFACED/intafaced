@@ -14,7 +14,8 @@ import { SqlStaffHoldStore } from './staff-holds/store.js';
 import { LedgerReversalDesk } from './ledger-reversals/desk.js';
 import { createReversalLedger } from './ledger-reversals/ledger.js';
 import { SqlReversalStore } from './ledger-reversals/store.js';
-import { sqlPublicSettingsBook } from './outreach/public-settings.js';
+import { SqlPublicSettingsBook } from './outreach/public-settings.js';
+import { createPgHiddenListings } from './protocol-listing/hidden.js';
 import { createOutreachNotificationClient } from './outreach/notification-client.js';
 import { OutreachNotificationWorker } from './outreach/notification-worker.js';
 import { createPgComplianceStore } from './compliance/store.js';
@@ -148,7 +149,7 @@ const watermarkReader = createWatermarkReader({
 const appRouter = createOpsRouter(
   {
     crm,
-    ...(crmSql ? { publicSettings: sqlPublicSettingsBook(crmSql) } : {}),
+    ...(crmSql ? { publicSettings: new SqlPublicSettingsBook(crmSql) } : {}),
     authority: founderAuthority,
   },
   {
@@ -168,6 +169,7 @@ const appRouter = createOpsRouter(
           now: () => new Date().toISOString(),
         })
       : undefined,
+    hiddenListings: crmSql ? createPgHiddenListings(crmSql) : undefined,
     compliance: crmSql ? createPgComplianceStore(crmSql) : undefined,
     consoleMode: crmSql ? new SqlConsoleModeStore(crmSql) : undefined,
     staffHolds,
