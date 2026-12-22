@@ -151,6 +151,7 @@ export async function refuseUnverified(page) {
   await page.route(/\/api\/v1\/venue\/chart-candles\?/, (route) => {
     const r = route.request();
     const answer = demoAnswer(r.url().replace('chart-candles', 'candles'), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    if (!answer) return route.fallback();
     return route.fulfill({ status: answer.status, json: { ...answer.json, depth: 720 } });
   });
 }

@@ -753,7 +753,7 @@ export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: 
     : word(t, 'type', o.type);
 }
 
-export function orderLockWords(o: Pick<VenueOrder, 'locked' | 'lockedAsset'>, amount: (text: string) => string): string {
+function orderLockWords(o: Pick<VenueOrder, 'locked' | 'lockedAsset'>, amount: (text: string) => string): string {
   const coin = o.lockedAsset.replace(/-PERP$/, '');
   return coin !== o.lockedAsset && parseAmount(o.locked) === 0n ? '—' : `${amount(o.locked)} ${coin}`;
 }
