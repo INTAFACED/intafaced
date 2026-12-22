@@ -13,7 +13,7 @@ Only the owner changes these eight. Lint, hooks and CI hold parts of them, and s
 5. **`main` stays protected and green.** Nobody pushes to it, bypasses a check or touches its ruleset. Whoever breaks it repairs it at once, and the beta takes only a version that passed everything.
 6. **No test and no safeguard is skipped, weakened or deleted to get a green light.** Fix a test that is wrong and say how you know. A step about money that failed and then passed still counts as failed.
 7. **The owner alone decides** on deploys, real funds, live credentials, purchases and contact with anyone outside. A merge is not a launch.
-8. **The product is honest.** No invented balance, price, limit or metric. What we don't know says so and is never shown as zero. A setting the owner hasn't filled in stays blank, and the app refuses with a typed error. Test values and the word TEST never reach a customer's screen.
+8. **The product is honest.** No invented balance, price, limit or metric. What we don't know says so and is never shown as zero. A setting the owner hasn't filled in stays blank, and the app refuses with a typed error. Test stacks use test data only, and neither test values nor the word TEST reach a customer's screen.
 
 ## What the owner decided
 
@@ -23,7 +23,6 @@ Only the owner changes these eight. Lint, hooks and CI hold parts of them, and s
 - **For everyone:** nothing is said by colour alone; it works with a screen reader, reduced motion, long text and huge numbers.
 - **The look is his:** `design/new-look/README.md` in project-state is current, nothing older is. What the best competitors show on a screen is in its branch `knowledge/main` (`kb/screens`); none of that is copied here.
 - **A test stays only if it guards** money, sign-in, permissions, a launch journey or a fault a real person met ([testing.md](docs/agents/testing.md)).
-- **The front end is React.**
 
 ## How a change goes in
 
@@ -37,5 +36,3 @@ You may push branches, open pull requests and delete files through one. One pull
 - A new check has to pass on a good state and fail on a planted fault.
 - A 403 or 429 from GitHub means stop and wait for the reset it names.
 - A change that carries out a decision cites `project-state decision PR #N` on a line it adds.
-
-A merge is not the end: a change is done when the beta has shown it working.
