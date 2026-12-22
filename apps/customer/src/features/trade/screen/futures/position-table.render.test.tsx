@@ -2,7 +2,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { partial } from '@intafaced/service-kit/testing';
 import { recordedVenueAccount, type RecordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import type { VenueFill, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
 import type { VenueAccount } from '../../venue/VenueKit';
@@ -110,14 +109,14 @@ afterEach(() => {
 });
 
 async function draw(summit: boolean, positions = held()) {
-  const account = partial<VenueAccount>({
+  const account: VenueAccount = {
     balances: read([]),
     openOrders: read(waiting()),
     fills: read(FILLS),
     positions: read(positions),
     approval: read('0'),
     reload: () => {},
-  });
+  };
   await act(async () =>
     root.render(
       <TestVenueProvider
