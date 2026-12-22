@@ -3,13 +3,14 @@ import { useEventListener, useMounted, useWhenSet } from '../../shared/outside';
 import { useLeave } from '../../shared/leave';
 import { held, useResource } from '../../shared/resource';
 import { keyOf } from '../../shared/resource-key';
-import { BrandBar, ChooseField, Icon, Key, TextField } from '@intafaced/ui/app';
+import { BrandBar, ChooseField, Icon, Key, TextField, useAppProduct } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-money.css';
 import '@intafaced/ui/app/parts-wayin.css';
 import { WayInRefusal } from './way-in/WayInFrame';
+import { WayInDesk } from './way-in-desk/WayInDesk';
 import { SocialSignIn } from './SocialSignIn';
 import { CodeSignIn } from './CodeSignIn';
 import { TesterBuild } from './TesterBuild';
@@ -89,6 +90,7 @@ export function AuthForm({ register }: { register: boolean }) {
   const freezeCopy = selfFreezeCopy.useCopy();
   const recovery = supportRecoveryCopy.useCopy();
   const { api, commit, userId, restoring } = useSession();
+  const desktop = useAppProduct() === 'desktop';
   const accountStatus = useAccountViewStatus();
   const context = useLocation();
   const authContext = publicAuthContext(location.pathname, location.search);
@@ -530,381 +532,400 @@ export function AuthForm({ register }: { register: boolean }) {
     : spentCode
       ? recoveryLanguageFor('title')
       : publicLanguageFor('SIGN IN');
-  const flow = (
-    <div data-system="app" data-room="auth" data-template="sign-in" data-stage="start" className="app-shell auth-focus">
-      <section
-        className="app-sheet app-tradesheet auth-focus__sheet"
-        data-focus-sheet="v2-solid"
-        data-testid="auth-form"
-        lang={publicLanguageFor('SIGN IN')}
-      >
-        <header className="auth-focus__head">
-          <div role="heading" aria-level={1} className="app-title auth-focus__title" lang={roomTitleLang}>
-            {roomTitleText}
-          </div>
-          {ownFreeze || spentCode ? null : <p className="app-label app-t2">{register ? p('GET STARTED') : <Copy k="method" />}</p>}
-        </header>
-        {journal.records.length > 0 && (
-          <div className="auth-focus__stack">
-            <p className="app-label app-t2">
-              {journal.records.length === 1 ? (
-                <Copy k="historySingle" />
+  const sheet = (
+    <section
+      className="app-sheet app-tradesheet auth-focus__sheet"
+      data-focus-sheet="v2-solid"
+      data-testid="auth-form"
+      lang={publicLanguageFor('SIGN IN')}
+    >
+      <header className="auth-focus__head">
+        <div role="heading" aria-level={1} className="app-title auth-focus__title" lang={roomTitleLang}>
+          {roomTitleText}
+        </div>
+        {ownFreeze || spentCode ? null : <p className="app-label app-t2">{register ? p('GET STARTED') : <Copy k="method" />}</p>}
+      </header>
+      {journal.records.length > 0 && (
+        <div className="auth-focus__stack">
+          <p className="app-label app-t2">
+            {journal.records.length === 1 ? (
+              <Copy k="historySingle" />
+            ) : (
+              <Copy k="historyWindow" params={{ total: journal.records.length }} />
+            )}
+          </p>
+          <ChooseField
+            label={<Copy k="historySelect" />}
+            name={t('historySelect')}
+            value={selectedRef ?? ''}
+            onChange={setSelectedRef}
+            chevron
+            options={journal.records
+              .slice()
+              .reverse()
+              .map((record) => ({ value: record.localRef, label: record.localRef, lang: 'zxx' }))}
+          />
+        </div>
+      )}
+      {(selected ? [selected] : []).map((record) => (
+        <section
+          key={record.localRef}
+          className="app-box auth-focus__stack"
+          data-testid="public-auth-unknown"
+          aria-label={t(
+            pending && activeRecord === record.localRef
+              ? record.kind === 'register'
+                ? 'registerPending'
+                : 'pending'
+              : record.kind === 'register'
+                ? 'registerUnknown'
+                : record.kind === 'options'
+                  ? 'optionsUnknown'
+                  : 'signInUnknown',
+          )}
+        >
+          <h2 className="app-head">
+            <Copy
+              k={
+                pending && activeRecord === record.localRef
+                  ? record.kind === 'register'
+                    ? 'registerPending'
+                    : 'pending'
+                  : record.kind === 'register'
+                    ? 'registerUnknown'
+                    : record.kind === 'options'
+                      ? 'optionsUnknown'
+                      : 'signInUnknown'
+              }
+            />
+          </h2>
+          <p className="app-body">
+            <Copy
+              k={
+                pending && activeRecord === record.localRef
+                  ? 'pendingBody'
+                  : record.kind === 'register'
+                    ? 'registerMeaning'
+                    : record.kind === 'options'
+                      ? 'optionsMeaning'
+                      : 'signInMeaning'
+              }
+            />
+          </p>
+          <p className="app-label app-t2">
+            <Copy k="original" /> · <Copy k={record.kind} />
+          </p>
+          <small className="app-label app-t3">
+            <Copy k="browserRef" /> · <span lang="zxx">{record.localRef}</span>
+          </small>
+          <p className="app-label app-t2">
+            <Copy k="after" /> ·{' '}
+            {record.target === 'invite' ? <Copy k="invitation" /> : roomTitle(findRoom(record.target)!, requestedLocale)}
+          </p>
+          <p className="app-label app-t2">
+            <Copy k={register ? 'separateRegister' : 'separate'} />
+          </p>
+          {register && (
+            <a className="app-link" href={freshSignInHref}>
+              <Copy k="freshSignIn" />
+            </a>
+          )}
+          <a className="app-link" href="/help">
+            <Copy k="help" />
+          </a>
+        </section>
+      ))}
+      {(journal.failed || (problem && !(problem === 'cleared' && register))) && (
+        <p className="app-label app-t2" data-testid="public-auth-feedback" role="status">
+          <Copy k={journal.failed ? 'storage' : problem!} />
+        </p>
+      )}
+      {!spentCode && (
+        <p className="app-label app-t2" role="status" aria-live="polite">
+          {(pending && activeRecord) || landing ? <Copy k="pending" /> : null}
+        </p>
+      )}
+      {challengeTries !== null && (
+        <p className="app-label app-t2" role="status" aria-live="polite" data-testid="signin-challenge">
+          {challengeTries === 0 ? t('challengeStarting') : t('challenging', { tries: challengeTries })}
+        </p>
+      )}
+      {ownFreeze ? (
+        <FrozenByYou
+          heading="none"
+          freeze={ownFreeze.freeze}
+          onContinue={() => navigate(ownFreeze.next, true)}
+          onSecurity={() => navigate('/uc/safe', true)}
+        />
+      ) : spentCode ? (
+        <RecoveryCodeUsed
+          heading="none"
+          left={spentCode.left}
+          onContinue={() => {
+            setRecoveryUsed(null);
+            if (register) navigate(spentCode.next, true);
+            else setLanding({ next: spentCode.next, url: location.href });
+          }}
+          onSecurity={() => navigate('/uc/safe', true)}
+        />
+      ) : inviteToken || (authContext.hasReturn && destination !== '/home') ? (
+        <div className="app-box auth-focus__stack" data-testid="public-auth-context">
+          <span className="app-label app-t2">
+            <Copy k="after" />
+          </span>
+          <span className="app-body">
+            {inviteToken ? t('invitation') : roomTitle(findRoom(destination.split(/[?#]/)[0] ?? '/money')!, requestedLocale)}
+          </span>
+        </div>
+      ) : null}
+      {spentCode || ownFreeze || landing ? null : lostAuthenticator ? (
+        <MfaReset identifier={identifier} onBack={() => setLostAuthenticator(false)} />
+      ) : waitingDevice ? (
+        <DeviceApproval
+          waiting={waitingDevice}
+          onSignedIn={() => {
+            const next = inviteToken ? `/invite?token=${encodeURIComponent(inviteToken)}` : destination;
+            if (waitingDevice.recoveryCodesLeft !== undefined)
+              setRecoveryUsed({ left: waitingDevice.recoveryCodesLeft, next, url: location.href });
+            else if (register) navigate(next, true);
+            else setLanding({ next, url: location.href });
+          }}
+          onCancel={() => setResult(null)}
+        />
+      ) : (
+        <>
+          <form ref={form} className="app-wi__form" onSubmit={submit}>
+            {!register && (
+              <Key variant="lime" wide="money-last-step" disabled={pending || restoring} onClick={() => void run('options')}>
+                <Icon name="passkey" small />
+                {p('Use a passkey')}
+              </Key>
+            )}
+            {register && (
+              <TextField
+                label={p('Handle')}
+                formName="handle"
+                autoComplete="username"
+                required
+                minLength={3}
+                maxLength={32}
+                pattern="[a-zA-Z0-9_]+"
+                disabled={pending}
+                data-public-auth-sensitive="true"
+                value={handle}
+                onChange={(event) => sameRender() && setHandle(event.target.value)}
+              />
+            )}
+            <TextField
+              label={register ? p('Email') : p('Email or handle')}
+              formName="identifier"
+              type={register ? 'email' : 'text'}
+              autoComplete={register ? 'email' : 'username'}
+              required
+              disabled={pending}
+              data-public-auth-sensitive="true"
+              value={identifier}
+              aria-invalid={missingPasskeyIdentifier}
+              bad={missingPasskeyIdentifier}
+              hint={missingPasskeyIdentifier ? sharedT('passkeyIdentifier') : undefined}
+              onChange={(event) => {
+                if (!sameRender()) return;
+                setIdentifier(event.target.value);
+                setMissingPasskeyIdentifier(false);
+              }}
+            />
+            <TextField
+              label={p('Password')}
+              formName="password"
+              type="password"
+              autoComplete={register ? 'new-password' : 'current-password'}
+              required
+              minLength={register ? 12 : 1}
+              maxLength={200}
+              hint={register ? p('At least 12 characters.') : undefined}
+              disabled={pending}
+              data-public-auth-sensitive="true"
+              value={password}
+              onChange={(event) => sameRender() && setPassword(event.target.value)}
+            />
+            {register ? (
+              <TextField
+                label={p('Country code (optional)')}
+                formName="region"
+                maxLength={2}
+                minLength={2}
+                placeholder={p('ISO two-letter code')}
+                disabled={pending}
+                data-public-auth-sensitive="true"
+                value={region}
+                onChange={(event) => sameRender() && setRegion(event.target.value)}
+              />
+            ) : (
+              <TextField
+                label={recoveryCode ? r('field') : p('Two-factor or recovery code (if enabled)')}
+                hint={recoveryCode ? r('fieldHint') : undefined}
+                formName="totp"
+                autoComplete={recoveryCode ? 'off' : 'one-time-code'}
+                disabled={pending}
+                data-public-auth-sensitive="true"
+                value={totp}
+                onChange={(event) => sameRender() && setTotp(event.target.value)}
+              />
+            )}
+            {register ? (
+              <Key variant="lime" wide="money-last-step" type="submit" disabled={pending || restoring}>
+                {pending ? p('Connecting…') : p('Create account')}
+              </Key>
+            ) : (
+              <Key variant="grey" wide="receipt-back" type="submit" disabled={pending || restoring}>
+                {pending ? p('Connecting…') : p('Sign in')}
+              </Key>
+            )}
+            {result && !result.ok && (
+              <div lang="und">
+                {result.code === 'auth.too_many_attempts' && result.reason !== 'uncertain' ? (
+                  <WayInRefusal testId="failure">
+                    <p lang={languageFor('locked')}>
+                      {result.retryAfterSeconds
+                        ? t('locked', { minutes: Math.max(1, Math.ceil(result.retryAfterSeconds / 60)) })
+                        : t('lockedPlain')}
+                    </p>
+                  </WayInRefusal>
+                ) : secondStep ? (
+                  <WayInRefusal testId="failure">
+                    <p lang={languageFor(secondStep)}>{t(secondStep)}</p>
+                    <div className="auth-focus__actions">
+                      {codeStep && (
+                        <Key
+                          variant="line"
+                          disabled={pending}
+                          lang={recoveryLanguageFor(recoveryCode ? 'useApp' : 'useCode')}
+                          onClick={() => {
+                            setRecoveryCode(!recoveryCode);
+                            form.current?.querySelector<HTMLInputElement>('input[name=totp]')?.focus();
+                          }}
+                        >
+                          {r(recoveryCode ? 'useApp' : 'useCode')}
+                        </Key>
+                      )}
+                      {codeStep && (
+                        <Key variant="quiet" disabled={pending} lang={resetLanguageFor('lost')} onClick={() => setLostAuthenticator(true)}>
+                          {m('lost')}
+                        </Key>
+                      )}
+                      {passkeyOptions && (
+                        <Key variant="line" disabled={pending} onClick={() => void run('secondStep', passkeyOptions)}>
+                          {t('usePasskeyStep')}
+                        </Key>
+                      )}
+                    </div>
+                    {passkeyOptions && passkeyStopped && <p lang={languageFor(stoppedWords)}>{t(stoppedWords)}</p>}
+                  </WayInRefusal>
+                ) : result.code === 'auth.account_frozen' && result.reason !== 'uncertain' && result.accountState ? (
+                  <WayInRefusal testId="failure">
+                    <p lang={languageFor(result.accountState)}>{t(result.accountState)}</p>
+                    <a className="app-link" href="/help" lang={languageFor('stateHelp')}>
+                      {t('stateHelp')}
+                    </a>
+                    {result.accountState === 'frozen' && (
+                      <a className="app-link" href="/appeal" lang={languageFor('stateAppeal')}>
+                        {t('stateAppeal')}
+                      </a>
+                    )}
+                    {result.accountState === 'closed' && (
+                      <ClosedAppeal
+                        take={() => {
+                          const proof = closedProof.current;
+                          closedProof.current = null;
+                          return proof;
+                        }}
+                      />
+                    )}
+                  </WayInRefusal>
+                ) : (
+                  <FailureNote result={result} />
+                )}
+                {result.code && <RefusalReference code={result.code} />}
+              </div>
+            )}
+            <p className="app-label app-t2" data-testid="auth-form-links">
+              {register ? (
+                <>
+                  {p('Already have an account?')}{' '}
+                  <a className="app-link" href={publicAuthHref(authContext, '/login')}>
+                    {p('Sign in')}
+                  </a>
+                </>
               ) : (
-                <Copy k="historyWindow" params={{ total: journal.records.length }} />
+                <>
+                  {p('Need an account?')}{' '}
+                  <a className="app-link" href={publicAuthHref(authContext, '/register')}>
+                    {p('Create one')}
+                  </a>
+                </>
               )}
             </p>
-            <ChooseField
-              label={<Copy k="historySelect" />}
-              name={t('historySelect')}
-              value={selectedRef ?? ''}
-              onChange={setSelectedRef}
-              chevron
-              options={journal.records
-                .slice()
-                .reverse()
-                .map((record) => ({ value: record.localRef, label: record.localRef, lang: 'zxx' }))}
-            />
-          </div>
-        )}
-        {(selected ? [selected] : []).map((record) => (
-          <section
-            key={record.localRef}
-            className="app-box auth-focus__stack"
-            data-testid="public-auth-unknown"
-            aria-label={t(
-              pending && activeRecord === record.localRef
-                ? record.kind === 'register'
-                  ? 'registerPending'
-                  : 'pending'
-                : record.kind === 'register'
-                  ? 'registerUnknown'
-                  : record.kind === 'options'
-                    ? 'optionsUnknown'
-                    : 'signInUnknown',
-            )}
-          >
-            <h2 className="app-head">
-              <Copy
-                k={
-                  pending && activeRecord === record.localRef
-                    ? record.kind === 'register'
-                      ? 'registerPending'
-                      : 'pending'
-                    : record.kind === 'register'
-                      ? 'registerUnknown'
-                      : record.kind === 'options'
-                        ? 'optionsUnknown'
-                        : 'signInUnknown'
-                }
-              />
-            </h2>
-            <p className="app-body">
-              <Copy
-                k={
-                  pending && activeRecord === record.localRef
-                    ? 'pendingBody'
-                    : record.kind === 'register'
-                      ? 'registerMeaning'
-                      : record.kind === 'options'
-                        ? 'optionsMeaning'
-                        : 'signInMeaning'
-                }
-              />
-            </p>
-            <p className="app-label app-t2">
-              <Copy k="original" /> · <Copy k={record.kind} />
-            </p>
-            <small className="app-label app-t3">
-              <Copy k="browserRef" /> · <span lang="zxx">{record.localRef}</span>
-            </small>
-            <p className="app-label app-t2">
-              <Copy k="after" /> ·{' '}
-              {record.target === 'invite' ? <Copy k="invitation" /> : roomTitle(findRoom(record.target)!, requestedLocale)}
-            </p>
-            <p className="app-label app-t2">
-              <Copy k={register ? 'separateRegister' : 'separate'} />
-            </p>
-            {register && (
-              <a className="app-link" href={freshSignInHref}>
-                <Copy k="freshSignIn" />
+            {!register && (
+              <a className="app-link" href={publicAuthHref(authContext, '/findPwd')}>
+                {p('Recover account access')}
               </a>
             )}
-            <a className="app-link" href="/help">
-              <Copy k="help" />
-            </a>
-          </section>
-        ))}
-        {(journal.failed || (problem && !(problem === 'cleared' && register))) && (
-          <p className="app-label app-t2" data-testid="public-auth-feedback" role="status">
-            <Copy k={journal.failed ? 'storage' : problem!} />
-          </p>
-        )}
-        {!spentCode && (
-          <p className="app-label app-t2" role="status" aria-live="polite">
-            {(pending && activeRecord) || landing ? <Copy k="pending" /> : null}
-          </p>
-        )}
-        {challengeTries !== null && (
-          <p className="app-label app-t2" role="status" aria-live="polite" data-testid="signin-challenge">
-            {challengeTries === 0 ? t('challengeStarting') : t('challenging', { tries: challengeTries })}
-          </p>
-        )}
-        {ownFreeze ? (
-          <FrozenByYou
-            heading="none"
-            freeze={ownFreeze.freeze}
-            onContinue={() => navigate(ownFreeze.next, true)}
-            onSecurity={() => navigate('/uc/safe', true)}
-          />
-        ) : spentCode ? (
-          <RecoveryCodeUsed
-            heading="none"
-            left={spentCode.left}
-            onContinue={() => {
-              setRecoveryUsed(null);
-              if (register) navigate(spentCode.next, true);
-              else setLanding({ next: spentCode.next, url: location.href });
-            }}
-            onSecurity={() => navigate('/uc/safe', true)}
-          />
-        ) : inviteToken || (authContext.hasReturn && destination !== '/home') ? (
-          <div className="app-box auth-focus__stack" data-testid="public-auth-context">
-            <span className="app-label app-t2">
-              <Copy k="after" />
-            </span>
-            <span className="app-body">
-              {inviteToken ? t('invitation') : roomTitle(findRoom(destination.split(/[?#]/)[0] ?? '/money')!, requestedLocale)}
-            </span>
-          </div>
-        ) : null}
-        {spentCode || ownFreeze || landing ? null : lostAuthenticator ? (
-          <MfaReset identifier={identifier} onBack={() => setLostAuthenticator(false)} />
-        ) : waitingDevice ? (
-          <DeviceApproval
-            waiting={waitingDevice}
-            onSignedIn={() => {
-              const next = inviteToken ? `/invite?token=${encodeURIComponent(inviteToken)}` : destination;
-              if (waitingDevice.recoveryCodesLeft !== undefined)
-                setRecoveryUsed({ left: waitingDevice.recoveryCodesLeft, next, url: location.href });
-              else if (register) navigate(next, true);
-              else setLanding({ next, url: location.href });
-            }}
-            onCancel={() => setResult(null)}
-          />
-        ) : (
-          <>
-            <form ref={form} className="app-wi__form" onSubmit={submit}>
-              {!register && (
-                <Key variant="lime" wide="money-last-step" disabled={pending || restoring} onClick={() => void run('options')}>
-                  <Icon name="passkey" small />
-                  {p('Use a passkey')}
-                </Key>
-              )}
-              {register && (
-                <TextField
-                  label={p('Handle')}
-                  formName="handle"
-                  autoComplete="username"
-                  required
-                  minLength={3}
-                  maxLength={32}
-                  pattern="[a-zA-Z0-9_]+"
-                  disabled={pending}
-                  data-public-auth-sensitive="true"
-                  value={handle}
-                  onChange={(event) => sameRender() && setHandle(event.target.value)}
-                />
-              )}
-              <TextField
-                label={register ? p('Email') : p('Email or handle')}
-                formName="identifier"
-                type={register ? 'email' : 'text'}
-                autoComplete={register ? 'email' : 'username'}
-                required
-                disabled={pending}
-                data-public-auth-sensitive="true"
-                value={identifier}
-                aria-invalid={missingPasskeyIdentifier}
-                bad={missingPasskeyIdentifier}
-                hint={missingPasskeyIdentifier ? sharedT('passkeyIdentifier') : undefined}
-                onChange={(event) => {
-                  if (!sameRender()) return;
-                  setIdentifier(event.target.value);
-                  setMissingPasskeyIdentifier(false);
-                }}
-              />
-              <TextField
-                label={p('Password')}
-                formName="password"
-                type="password"
-                autoComplete={register ? 'new-password' : 'current-password'}
-                required
-                minLength={register ? 12 : 1}
-                maxLength={200}
-                hint={register ? p('At least 12 characters.') : undefined}
-                disabled={pending}
-                data-public-auth-sensitive="true"
-                value={password}
-                onChange={(event) => sameRender() && setPassword(event.target.value)}
-              />
-              {register ? (
-                <TextField
-                  label={p('Country code (optional)')}
-                  formName="region"
-                  maxLength={2}
-                  minLength={2}
-                  placeholder={p('ISO two-letter code')}
-                  disabled={pending}
-                  data-public-auth-sensitive="true"
-                  value={region}
-                  onChange={(event) => sameRender() && setRegion(event.target.value)}
-                />
-              ) : (
-                <TextField
-                  label={recoveryCode ? r('field') : p('Two-factor or recovery code (if enabled)')}
-                  hint={recoveryCode ? r('fieldHint') : undefined}
-                  formName="totp"
-                  autoComplete={recoveryCode ? 'off' : 'one-time-code'}
-                  disabled={pending}
-                  data-public-auth-sensitive="true"
-                  value={totp}
-                  onChange={(event) => sameRender() && setTotp(event.target.value)}
-                />
-              )}
-              {register ? (
-                <Key variant="lime" wide="money-last-step" type="submit" disabled={pending || restoring}>
-                  {pending ? p('Connecting…') : p('Create account')}
-                </Key>
-              ) : (
-                <Key variant="grey" wide="receipt-back" type="submit" disabled={pending || restoring}>
-                  {pending ? p('Connecting…') : p('Sign in')}
-                </Key>
-              )}
-              {result && !result.ok && (
-                <div lang="und">
-                  {result.code === 'auth.too_many_attempts' && result.reason !== 'uncertain' ? (
-                    <WayInRefusal testId="failure">
-                      <p lang={languageFor('locked')}>
-                        {result.retryAfterSeconds
-                          ? t('locked', { minutes: Math.max(1, Math.ceil(result.retryAfterSeconds / 60)) })
-                          : t('lockedPlain')}
-                      </p>
-                    </WayInRefusal>
-                  ) : secondStep ? (
-                    <WayInRefusal testId="failure">
-                      <p lang={languageFor(secondStep)}>{t(secondStep)}</p>
-                      <div className="auth-focus__actions">
-                        {codeStep && (
-                          <Key
-                            variant="line"
-                            disabled={pending}
-                            lang={recoveryLanguageFor(recoveryCode ? 'useApp' : 'useCode')}
-                            onClick={() => {
-                              setRecoveryCode(!recoveryCode);
-                              form.current?.querySelector<HTMLInputElement>('input[name=totp]')?.focus();
-                            }}
-                          >
-                            {r(recoveryCode ? 'useApp' : 'useCode')}
-                          </Key>
-                        )}
-                        {codeStep && (
-                          <Key
-                            variant="quiet"
-                            disabled={pending}
-                            lang={resetLanguageFor('lost')}
-                            onClick={() => setLostAuthenticator(true)}
-                          >
-                            {m('lost')}
-                          </Key>
-                        )}
-                        {passkeyOptions && (
-                          <Key variant="line" disabled={pending} onClick={() => void run('secondStep', passkeyOptions)}>
-                            {t('usePasskeyStep')}
-                          </Key>
-                        )}
-                      </div>
-                      {passkeyOptions && passkeyStopped && <p lang={languageFor(stoppedWords)}>{t(stoppedWords)}</p>}
-                    </WayInRefusal>
-                  ) : result.code === 'auth.account_frozen' && result.reason !== 'uncertain' && result.accountState ? (
-                    <WayInRefusal testId="failure">
-                      <p lang={languageFor(result.accountState)}>{t(result.accountState)}</p>
-                      <a className="app-link" href="/help" lang={languageFor('stateHelp')}>
-                        {t('stateHelp')}
-                      </a>
-                      {result.accountState === 'frozen' && (
-                        <a className="app-link" href="/appeal" lang={languageFor('stateAppeal')}>
-                          {t('stateAppeal')}
-                        </a>
-                      )}
-                      {result.accountState === 'closed' && (
-                        <ClosedAppeal
-                          take={() => {
-                            const proof = closedProof.current;
-                            closedProof.current = null;
-                            return proof;
-                          }}
-                        />
-                      )}
-                    </WayInRefusal>
-                  ) : (
-                    <FailureNote result={result} />
-                  )}
-                  {result.code && <RefusalReference code={result.code} />}
-                </div>
-              )}
-              <p className="app-label app-t2" data-testid="auth-form-links">
-                {register ? (
-                  <>
-                    {p('Already have an account?')}{' '}
-                    <a className="app-link" href={publicAuthHref(authContext, '/login')}>
-                      {p('Sign in')}
-                    </a>
-                  </>
-                ) : (
-                  <>
-                    {p('Need an account?')}{' '}
-                    <a className="app-link" href={publicAuthHref(authContext, '/register')}>
-                      {p('Create one')}
-                    </a>
-                  </>
-                )}
-              </p>
-              {!register && (
-                <a className="app-link" href={publicAuthHref(authContext, '/findPwd')}>
-                  {p('Recover account access')}
-                </a>
-              )}
-              {!register && (
-                <a className="app-link" href="/cannot-sign-in">
-                  {recovery.t('link')}
-                </a>
-              )}
-            </form>
             {!register && (
-              <CodeSignIn
-                onLostAuthenticator={(name) => {
-                  setIdentifier(name);
-                  setLostAuthenticator(true);
-                }}
-              />
+              <a className="app-link" href="/cannot-sign-in">
+                {recovery.t('link')}
+              </a>
             )}
-            {!register && walletStopped && (
-              <WayInRefusal testId="failure">
-                <p lang={languageFor(walletWordsStopped[walletStopped])}>{t(walletWordsStopped[walletStopped])}</p>
-              </WayInRefusal>
-            )}
-            {!register && <SocialSignIn onWallet={walletSignIn} />}
-          </>
-        )}
-        <div className="auth-focus__section">
-          <LanguageMenu
-            className="app-field"
-            keptIn={userId ? (accountStatus === 'not-saved' ? 'not-saved' : 'account') : 'browser'}
-            onSelect={(language) => savePreferences({ language })}
-          />
-          {!register && <TesterBuild />}
-        </div>
-      </section>
+          </form>
+          {!register && (
+            <CodeSignIn
+              onLostAuthenticator={(name) => {
+                setIdentifier(name);
+                setLostAuthenticator(true);
+              }}
+            />
+          )}
+          {!register && walletStopped && (
+            <WayInRefusal testId="failure">
+              <p lang={languageFor(walletWordsStopped[walletStopped])}>{t(walletWordsStopped[walletStopped])}</p>
+            </WayInRefusal>
+          )}
+          {!register && <SocialSignIn onWallet={walletSignIn} />}
+        </>
+      )}
+      <div className="auth-focus__section">
+        <LanguageMenu
+          className="app-field"
+          keptIn={userId ? (accountStatus === 'not-saved' ? 'not-saved' : 'account') : 'browser'}
+          onSelect={(language) => savePreferences({ language })}
+        />
+        {!register && <TesterBuild />}
+      </div>
+    </section>
+  );
+  if (desktop) {
+    const task = (
+      <div data-system="app" data-room="auth" data-template="sign-in" data-stage="start" className="app-shell auth-focus">
+        {sheet}
+      </div>
+    );
+    return (
+      <WayInDesk
+        label={roomTitleText}
+        task={
+          spentCode ? (
+            <div role="status" data-testid="recovery-code-used">
+              {task}
+            </div>
+          ) : (
+            task
+          )
+        }
+      />
+    );
+  }
+  const flow = (
+    <div data-system="app" data-room="auth" data-template="sign-in" data-stage="start" className="app-shell auth-focus">
+      {sheet}
       <aside className="app-panel auth-focus__aside" lang={publicLanguageFor('SIGN IN')}>
         <BrandBar />
         <div role="heading" aria-level={2} className="app-title auth-focus__title">

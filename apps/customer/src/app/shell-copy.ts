@@ -31,6 +31,7 @@ const messages = {
   Business: 'Business',
   Spot: 'Spot',
   'Main navigation': 'Main navigation',
+  'Public navigation': 'Public navigation',
   'Go to Home': 'Go to Home',
   Markets: 'Markets',
   Help: 'Help',
@@ -115,6 +116,7 @@ const messages = {
 
 export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.shell', messages, {
   es: {
+    'Public navigation': 'Navegación pública',
     'Skip to content': 'Ir al contenido',
     'Waits for: {reason}': 'A la espera de: {reason}',
     '{page} ({address}) is not offered in this beta, so this page opened instead.':
@@ -186,6 +188,7 @@ export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineC
     All: 'Todo',
   },
   fr: {
+    'Public navigation': 'Navigation publique',
     'Skip to content': 'Aller au contenu',
     'Waits for: {reason}': 'En attente de : {reason}',
     '{page} ({address}) is not offered in this beta, so this page opened instead.':

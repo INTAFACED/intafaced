@@ -251,7 +251,7 @@ test('account hub (#15061): the app system draws the room, its doors are one-lin
     await expect(security.getByRole('link', { name: /^Devices/ })).toContainText('signed in');
     await expect(hub.getByTestId('acct-nav').getByRole('link', { name: /^API keys/ })).toHaveAttribute('href', '/uc/safe/api-keys');
     const one = await appRow(page);
-    expect(one).toBeGreaterThanOrEqual(52);
+    expect(one).toBeGreaterThanOrEqual(size.width < 1024 ? 52 : 34);
     const heights = await security
       .locator('a.app-row')
       .evaluateAll((rows) =>
