@@ -27,7 +27,7 @@ export default function AccountScreen({ path, search }: ScreenProps) {
   const area = desktop ? deskAreaOf(path) : null;
   if (area !== null && !FRAMES_ITSELF.has(area))
     return (
-      <div data-testid="acct" data-section={here}>
+      <div data-testid="acct" data-section={here} data-system="app">
         <AccountDesk here={area}>
           <AccountRoutes path={`${path}${search}`} />
         </AccountDesk>
