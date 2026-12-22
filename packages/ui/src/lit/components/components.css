@@ -1044,10 +1044,11 @@
 .lit-button[data-tone='down']:hover:not(:disabled, [aria-disabled='true']) {
   background: color-mix(in srgb, var(--lit-down) 88%, var(--lit-text-1));
 }
+/* A room short of width sets a closer inset for its small keys (--lit-key-pad). */
 .lit-button[data-size='sm'] {
   min-block-size: min(32px, var(--lit-control-h));
   min-inline-size: 32px;
-  padding-inline: 12px;
+  padding-inline: var(--lit-key-pad, 12px);
   font-size: var(--lit-type-label-size);
 }
 @media (width < 48rem) {
@@ -3220,9 +3221,10 @@ button.lt-book-last-price {
 /* Room densities (issue 12064). A room never restyles a kit part from its own CSS (look-drift rule 5): it sets one of
    these attributes, or a kit token, on its own wrapper, and the kit draws the part. Last in the file, so each wins
    over the part's own size at equal weight. */
-/* Keys in a table row: the dense height and inset, each key's words on one line. */
+/* Keys in a table row: the dense height and inset, each key's words on one line. A room short of height sets a lower
+   key on its cells (--lit-key-h). */
 [data-lit-keys='row'] .lit-button {
-  min-block-size: 1.75rem;
+  min-block-size: var(--lit-key-h, 1.75rem);
   padding-inline: 0.65625rem;
   white-space: nowrap;
 }
