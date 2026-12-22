@@ -7,6 +7,7 @@ import {
   isFiredAlert,
   markLooked,
   popupCandidates,
+  withThousands,
   type PopupStore,
   type RunLocked,
 } from './alert-popups';
@@ -82,15 +83,18 @@ describe('what fired while nobody looked', () => {
     note('before', 'alert.price.crossed', minutes(70)),
   ];
 
+  // Catches: an alert missed while away, or one already read told again, because only the time or only the read mark was looked at.
   it('is every unread alert since the last look that is too old to pop up by itself, oldest first', () => {
     expect(firedWhileAway(items, minutes(60), NOW).map((n) => n.id)).toEqual(['early', 'late']);
   });
 
+  // Catches: a new trader greeted with every alert that ever fired, or a notice about an absence of four seconds.
   it('is nothing on a first visit, or for a person who never left', () => {
     expect(firedWhileAway(items, null, NOW)).toEqual([]);
     expect(firedWhileAway(items, NOW - 4_000, NOW)).toEqual([]);
   });
 
+  // Catches: two tabs that both ring, or neither, after the one on screen was closed.
   it('a hidden tab leaves the alert to a tab that is on screen, and takes it once that tab is gone', () => {
     const store = memoryStore();
     expect(markLooked('u1', true, NOW, store)).toBeNull();
@@ -98,5 +102,16 @@ describe('what fired while nobody looked', () => {
     expect(anotherTabShows('u1', NOW + 10_000, store)).toBe(true);
     expect(anotherTabShows('u1', NOW + 30_000, store)).toBe(false);
     expect(anotherTabShows('u2', NOW, store)).toBe(false);
+  });
+});
+
+// Catches: a thousands separator put into the trader's own note, a market's name or a time, or missing from the price.
+describe('the prices in a notice', () => {
+  const fired = { targetPrice: '53576', markPrice: '53590.25' };
+  it('take thousands separators, and nothing else in the words does', () => {
+    expect(withThousands('BTC-PERP crossed above 53576 (best bid 53590.25). Sell 53576 at 1000PEPE-PERP', fired)).toBe(
+      'BTC-PERP crossed above 53,576 (best bid 53,590.25). Sell 53576 at 1000PEPE-PERP',
+    );
+    expect(withThousands('Your order 53576 was filled.', {})).toBe('Your order 53576 was filled.');
   });
 });

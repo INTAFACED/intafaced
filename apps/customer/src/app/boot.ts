@@ -1,72 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { Plugin } from 'vite';
-import { DESK_OUTLINE_KEY } from './desk-outline';
-import { DESK_PATHS } from './desk-paths';
 
 const HOME_PATHS = ['/', '/home', '/home/'];
 const FRAME_CAP_MS = 8000;
-
-const deskOutlineScript = `
-    if (${JSON.stringify([...DESK_PATHS])}.indexOf(location.pathname) >= 0) {
-      drop();
-      var kept = JSON.parse(localStorage.getItem(${JSON.stringify(DESK_OUTLINE_KEY)}) || 'null');
-      var asked = new URLSearchParams(location.search);
-      var plain = Array.from(asked.keys()).every(function (name) { return name === 'symbol' || name === 'layout'; });
-      var sameLayout = !asked.get('layout') || (kept && asked.get('layout') === kept.layout);
-      var sameWindow = kept && kept.width === innerWidth && kept.height === innerHeight;
-      if (!plain || !sameLayout || !sameWindow || html.getAttribute('data-product') !== 'desktop') return;
-      var draw = function (surface) {
-        var part = document.createElement('div');
-        Object.assign(part.style, surface.look, {
-          position: 'fixed',
-          left: surface.box[0] + 'px',
-          top: surface.box[1] + 'px',
-          width: surface.box[2] + 'px',
-          height: surface.box[3] + 'px',
-        });
-        return part;
-      };
-      var outline = document.createElement('div');
-      outline.id = 'desk-outline';
-      outline.setAttribute('aria-hidden', 'true');
-      Object.assign(outline.style, { position: 'fixed', inset: '0', zIndex: '2147483647', backgroundColor: kept.room.look.backgroundColor });
-      [kept.room].concat(kept.panels).forEach(function (surface) { outline.append(draw(surface)); });
-      html.append(outline);
-      var hold = function (visibility) {
-        var root = document.getElementById('root');
-        if (root && root.style.visibility !== visibility) root.style.visibility = visibility;
-        return root;
-      };
-      var reveal = function () {
-        outline.remove();
-        hold('');
-        follow.disconnect();
-        removeEventListener('error', failed, true);
-        clearTimeout(limit);
-      };
-      var failed = function (event) {
-        if (!event.target || event.target.nodeName !== 'IMG') reveal();
-      };
-      var stands = function () {
-        var root = hold('hidden');
-        if (!root) return false;
-        var panel = root.querySelector('.pd-slot[data-panel]');
-        if (panel) return panel.getBoundingClientRect().width > 0;
-        if (root.querySelector('[role="alert"], [data-venue-reconnecting]')) return true;
-        var screen = root.querySelector('main') || root;
-        return !root.querySelector('.loading, .room-loading, [aria-busy="true"]') && screen.textContent.trim() !== '';
-      };
-      var twoFramesOn = function () {
-        if (outline.isConnected && stands()) reveal();
-      };
-      var follow = new MutationObserver(function () {
-        if (stands()) requestAnimationFrame(function () { requestAnimationFrame(twoFramesOn); });
-      });
-      follow.observe(document, { childList: true, subtree: true, characterData: true });
-      addEventListener('error', failed, true);
-      var limit = setTimeout(reveal, ${FRAME_CAP_MS});
-      return;
-    }`;
 
 export const BOOT_SCRIPT = `(function () {
   var html = document.documentElement;
@@ -83,7 +19,6 @@ export const BOOT_SCRIPT = `(function () {
     else go();
   };
   try {
-    ${deskOutlineScript}
     if (${JSON.stringify(HOME_PATHS)}.indexOf(location.pathname) < 0) return drop();
     html.setAttribute('data-boot', 'home');
     // Home's root ends the frame; before it, the shell and its loading states ("Opening room…") are still the frame's

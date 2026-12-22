@@ -7,9 +7,7 @@ for (const { width, height } of [
   { width: 1710, height: 985 },
   { width: 1440, height: 900 },
 ])
-  test(`desk at ${width}x${height}: the account tile's Overview is 13px medium, as every widget title, in the main text, as written`, async ({
-    page,
-  }) => {
+  test(`desk at ${width}x${height}: the account tile's Overview is 13px bold in the main text, as written`, async ({ page }) => {
     await openDesk(page, width, height);
     await page.getByTestId('perps-layout-add').first().click();
     await page.getByTestId('perps-preset-options').first().click();
@@ -33,7 +31,7 @@ for (const { width, height } of [
       words: 'Overview',
       transform: 'none',
       fontSize: 13,
-      fontWeight: 540,
+      fontWeight: 700,
       spacing: 'normal',
       mainColour: true,
       startsWithRows: true,

@@ -7,7 +7,6 @@ import type {
   venueCandlesReadSchema,
   venueTradesReadSchema,
 } from '../venue-api';
-import { TIMEFRAME_MS } from '../../../data/derive';
 import { LIVE_CANDLE_INTERVALS, type LivePrint, type LiveUpdate } from './live-market';
 import { VENUE_POLL_MS } from './poll';
 import { useVenueRead, type LiveRead } from './shared-read';
@@ -63,13 +62,8 @@ export function withLiveCandle(rows: readonly VenueCandle[], update: LiveUpdate,
 
 export function liveCandles(symbol: string, interval: string, limit: number): LiveRead<CandlesRead> | undefined {
   if (!LIVE_CANDLE_INTERVALS.includes(interval)) return undefined;
-  const stepMs = TIMEFRAME_MS[interval as keyof typeof TIMEFRAME_MS];
   return {
     channel: { ch: 'candles', market: symbol, interval },
-    skips: (read, update) => {
-      const last = read.value.at(-1);
-      return update.ch === 'candles' && last !== undefined && update.candle.t > Date.parse(last.openAt) + stepMs;
-    },
     apply: (read, update) => {
       const value = withLiveCandle(read.value, update, limit);
       return value ? { ...read, value, asOf: new Date(update.at).toISOString() } : undefined;

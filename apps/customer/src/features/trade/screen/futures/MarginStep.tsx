@@ -5,7 +5,6 @@ import { draftId, keys, leverageBpsOf, leverageTimes, type VenueMarginMode, type
 import { OutcomeLine, VENUE_POLL_MS, keepsDraft, useVenueApi, type ActionResult, type RunAction } from '../../venue/VenueKit';
 import { useVenueRead } from '../../venue/shared-read';
 import { venueCopy } from '../../venue/venue-copy';
-import { useLeverageReview, type LeverageAsk } from './leverage-review';
 import { futuresVenueCopy } from './venue-copy';
 
 const MODES: readonly VenueMarginMode[] = ['isolated', 'cross'];
@@ -14,6 +13,8 @@ export interface LeverageDraft {
   readonly times: string | null;
   readonly mode: VenueMarginMode | null;
 }
+
+export const NO_LEVERAGE_DRAFT: LeverageDraft = { times: null, mode: null };
 
 export interface UnsignedLeverage {
   readonly leverageBps: number;
@@ -69,9 +70,7 @@ export function MarginStep({
   const setProblem = (text: string | null) => setRefusal(text === null ? null : { text, round });
   const actionDraft = useRef(draftId());
 
-  const review = useLeverageReview({ owner, symbol: market.symbol, mayHold: held, sign });
-
-  function press() {
+  async function sign() {
     setProblem(null);
     setResult(null);
     if (typedBps === null) return setProblem(t('Leverage whole'));
@@ -80,14 +79,10 @@ export function MarginStep({
       return setProblem(
         t('Leverage above cap', { times: String(leverageTimes(bps)), cap: String(leverageTimes(cap)), symbol: market.symbol }),
       );
-    review.ask({ leverageBps: bps, marginMode: mode });
-  }
-
-  async function sign({ leverageBps, marginMode }: LeverageAsk) {
     const answer = await run(
-      { kind: 'update_leverage', symbol: market.symbol, leverageBps, marginMode },
-      { actionKey: keys.leverage(owner, market.symbol, marginMode, leverageBps, actionDraft.current) },
-    ).catch((): ActionResult => ({ kind: 'unknown', clientOrderId: null, nonce: null }));
+      { kind: 'update_leverage', symbol: market.symbol, leverageBps: bps, marginMode: mode },
+      { actionKey: keys.leverage(owner, market.symbol, mode, bps, actionDraft.current) },
+    );
     setResult(answer);
     if (!keepsDraft(answer)) actionDraft.current = draftId();
     current.reload();
@@ -139,13 +134,12 @@ export function MarginStep({
       {withinCap && typedBps !== null ? (
         <MarginDifference owner={owner} symbol={market.symbol} leverageBps={typedBps} mode={mode} held={held} />
       ) : null}
-      <Button tone="secondary" disabled={disabled || review.busy} onClick={press}>
+      <Button tone="secondary" disabled={disabled} onClick={() => void sign()}>
         {t('Sign leverage')}
       </Button>
-      {review.sheet}
-      {(problem ?? review.problem) ? (
+      {problem ? (
         <p className="lt-callout lt-callout-bad" role="alert">
-          {problem ?? review.problem}
+          {problem}
         </p>
       ) : null}
       <OutcomeLine result={result} owner={owner} />

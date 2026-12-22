@@ -108,7 +108,6 @@ export type KnownDeskPanelType = (typeof DESK_PANEL_TYPES)[number];
 export const isKnownPanelType = (type: string): type is KnownDeskPanelType => DESK_PANEL_TYPES.some((known) => known === type);
 
 export const DESK_GRID_COLUMNS = 24;
-export const DESK_GRID_STEP = 1 / 64;
 export const DESK_GRID_ROWS_MAX = 512;
 export const DESK_PANELS_HARD_MAX = 32;
 export const DESK_PANEL_SETTINGS_MAX_CHARS = 4096;
@@ -126,7 +125,7 @@ const panelSetting: z.ZodType<DeskPanelSetting> = z.lazy(() =>
 );
 
 const panelType = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/, 'panel type');
-const cell = z.number().multipleOf(DESK_GRID_STEP);
+const cell = z.number().int();
 
 export const deskPanelSchema = z
   .object({

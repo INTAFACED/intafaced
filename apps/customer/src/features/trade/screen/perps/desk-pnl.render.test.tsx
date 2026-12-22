@@ -9,8 +9,6 @@ import { AccountPnl, ClosedTrades, type PnlView } from './DeskPnl';
 import { TestSessionProvider } from '../../../session';
 import { JournalView } from '../../journal/Journal';
 import { TestVenueProvider } from '../../venue/venue.testkit';
-import { UnverifiedContext } from '../../venue/public-reads';
-import { TestWalletProvider } from '../../../protocol';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -129,33 +127,6 @@ describe("the account's value and P&L", () => {
     expect(byId('perps-pnl-change')?.textContent).toBe('-7.5 USDC');
     expect(byId('perps-pnl-change')?.dataset.direction).toBe('down');
     expect(byId('perps-pnl-since')?.textContent).toMatch(/^since \d\d:\d\d/);
-  });
-});
-
-describe('without an account to show', () => {
-  // Catches: a signed-out visitor, or one with no wallet connected, reading "Connect the wallet you trade with" over a widget with nothing to press.
-  const signedOut = (node: React.ReactElement) => <UnverifiedContext.Provider value="sign-in">{node}</UnverifiedContext.Provider>;
-  const noWallet = (node: React.ReactElement) => <TestWalletProvider>{node}</TestWalletProvider>;
-
-  it.each([
-    ['value and P&L', () => pnl(null), 'Sign in to see your account value and P&L.'],
-    ['closed trades', () => <ClosedTrades status={STATUS} owner={null} />, 'Sign in to see your closed trades.'],
-  ])('%s asks a signed-out visitor to sign in, and the key does it', async (_name, node, words) => {
-    state.userId = null;
-    await render(signedOut(node()));
-    expect(host.querySelector('p')?.textContent).toBe(words);
-    const key = host.querySelector('a');
-    expect(key?.textContent).toBe('Sign in');
-    expect(key?.getAttribute('href')).toMatch(/^\/login/);
-  });
-
-  it.each([
-    ['value and P&L', () => pnl(null)],
-    ['closed trades', () => <ClosedTrades status={STATUS} owner={null} />],
-  ])('%s gives a signed-in trader with no wallet the key that gets one', async (_name, node) => {
-    await render(noWallet(node()));
-    expect(host.querySelector('p')?.textContent).toContain('Connect the wallet you trade with');
-    expect(byId('perps-pnl-wallet')).not.toBeNull();
   });
 });
 

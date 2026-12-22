@@ -40,7 +40,7 @@ export interface ChartLayers {
   position: VenuePosition | null;
   positionUnread: boolean;
   openOrders: number;
-  toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => boolean | void;
+  toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => void;
   ticketSide?: 'buy' | 'sell';
   limitTif: VenueTimeInForce;
   flatten?: { hold: () => void; letGo: () => void };

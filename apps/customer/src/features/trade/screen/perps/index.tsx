@@ -10,8 +10,7 @@ import type { DeskFrame } from '../futures/desk-parts';
 import { DeskShell } from './DeskShell';
 import { perpsCopy } from './copy';
 import { keepOpening, openingText } from '../../../../app/desk-opening';
-import { keepDeskOutline } from '../../../../app/desk-outline';
-import { useEventListener, useWhenSet } from '../../../../shared/outside';
+import { useWhenSet } from '../../../../shared/outside';
 import { useLayoutsDesk } from './layouts-book';
 import { openingOf } from './opening-charts';
 
@@ -57,7 +56,6 @@ function KeptForNextOpening({ symbol }: { symbol: string }) {
   const { userId } = useSession();
   const { layouts } = useLayoutsDesk();
   useWhenSet(openingText(openingOf(layouts, symbol, Date.now())), (text) => keepOpening(userId, text));
-  useEventListener(window, 'pagehide', keepDeskOutline);
   return null;
 }
 

@@ -281,7 +281,7 @@ describe("the perp desk's Options layout", () => {
     const contract = 'TEST-BTC-25DEC26-60000-C';
     const cells = () => [...row(contract)!.querySelectorAll('[role="cell"]')].slice(2).map((cell) => cell.textContent);
     expect(cells()).toEqual(['—', '—', '—', '—', 'Trade']);
-    expect(part('chain').textContent).toContain('Live option prices aren’t available here');
+    expect(part('chain').textContent).toContain('because no options quote feed is published');
     quotes.set(contract, {
       bid: '1830',
       ask: '1890',
@@ -294,7 +294,7 @@ describe("the perp desk's Options layout", () => {
     });
     act(() => root.render(<Desk />));
     expect(cells()).toEqual(['312 DEMO', '845 DEMO', '21.8% DEMO', '−0.4330 DEMO', '1,890 DEMO']);
-    expect(part('chain').textContent).toContain('Figures marked DEMO are examples, not market prices');
+    expect(part('chain').textContent).toContain('Figures marked DEMO are illustrative');
     await click(choice('Sell'));
     expect(cells()).toEqual(['312 DEMO', '845 DEMO', '78.1% DEMO', '−0.4330 DEMO', '1,830 DEMO']);
     await click(row(contract)!.querySelector('button'));
@@ -325,8 +325,8 @@ describe("the perp desk's Options layout", () => {
     act(() => root.render(<Desk />));
     expect(cells()).toEqual(['1,647.2', '1,579.4', '—', '0.2447', '1,615.02']);
     const note = part('chain').querySelector('[data-testid="perps-options-quote-source"]')?.textContent ?? '';
-    expect(note).toMatch(/^Prices, volatility, open interest, volume and delta are Deribit’s for the same contracts, at /);
-    expect(note).toContain('Orders here are paper and never reach Deribit.');
+    expect(note).toMatch(/^Bid, ask, volatility, open interest, volume and delta are Deribit’s own quotes for the same contracts, read /);
+    expect(note).toContain('Orders here are paper: they fill nothing on Deribit.');
     expect(note).not.toContain('TEST');
   });
 
@@ -352,17 +352,17 @@ describe("the perp desk's Options layout", () => {
     expect(asOf(fresh)).toBeNull();
     expect(asOf(held)?.getAttribute('datetime')).toBe('2026-12-02T23:56:10.000Z');
     expect(asOf(held)?.textContent).toMatch(/^as of (.+ )?\d\d:\d\d:\d\d$/);
-    expect(row(held)!.querySelector('.chain-ask')?.getAttribute('aria-label')).toMatch(/Deribit’s last price, as of /);
-    expect(part('perps-options-quote-source').textContent).toContain('the newest didn’t load');
+    expect(row(held)!.querySelector('.chain-ask')?.getAttribute('aria-label')).toMatch(/Deribit’s last good read, as of /);
+    expect(part('perps-options-quote-source').textContent).toContain('the latest read failed');
     await click(row(held)!.querySelector('.chain-strike'));
     const age = part('perps-option-quote-age');
     expect(age.dataset.stale).toBe('true');
     expect(age.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-02T23:56:10.000Z');
-    expect(age.textContent).toMatch(/^Deribit’s last price, as of .+\. The newest didn’t load, and a paper order fills at this one\.$/);
+    expect(age.textContent).toMatch(/^Deribit’s last good quote, as of .+: the latest read failed, and a paper order fills at it\.$/);
     await click(host.querySelector('[aria-label="Close the option ticket"]'));
     await click(row(fresh)!.querySelector('.chain-strike'));
     expect(part('perps-option-quote-age').dataset.stale).toBeUndefined();
-    expect(part('perps-option-quote-age').textContent).toMatch(/^Deribit’s price at /);
+    expect(part('perps-option-quote-age').textContent).toMatch(/^Deribit’s quote, read /);
   });
 
   it("pressing a row anywhere, or Enter or Space on it, opens its ticket on one contract at the ask; its chevron doesn't", async () => {
