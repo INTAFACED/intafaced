@@ -170,6 +170,15 @@ const messages = {
   'Jump list': 'Coins to open',
   'Watchlist empty': 'Star a coin to keep it here.',
   'Nothing held': 'You hold no coins.',
+  'Spot connected': 'Spot, connected wallet',
+  'All accounts': 'In all accounts',
+  'Chart style': 'Chart style',
+  Line: 'Line',
+  Candles: 'Candles',
+  'Avg cost': 'Avg cost',
+  'Avg cost at': 'Your average cost {price}',
+  'Avg cost above': 'Your average cost {price} is above this range',
+  'Avg cost below': 'Your average cost {price} is below this range',
 } as const;
 
 const es = {
@@ -298,6 +307,15 @@ const es = {
   'Nothing held': 'No tienes ninguna moneda.',
   'Trade {asset}': 'Operar con {asset}',
   '{amount} {asset} at {price}': '{amount} {asset} a {price}',
+  'Spot connected': 'Al contado, cartera conectada',
+  'All accounts': 'En todas las cuentas',
+  'Chart style': 'Estilo del gráfico',
+  Line: 'Línea',
+  Candles: 'Velas',
+  'Avg cost': 'Coste medio',
+  'Avg cost at': 'Tu coste medio {price}',
+  'Avg cost above': 'Tu coste medio {price} está por encima de este rango',
+  'Avg cost below': 'Tu coste medio {price} está por debajo de este rango',
 } as const;
 const fr = {
   Solana: 'Solana',
@@ -425,6 +443,15 @@ const fr = {
   'Nothing held': 'Vous ne détenez aucune crypto.',
   'Trade {asset}': 'Négocier {asset}',
   '{amount} {asset} at {price}': '{amount} {asset} à {price}',
+  'Spot connected': 'Comptant, portefeuille connecté',
+  'All accounts': 'Dans tous les comptes',
+  'Chart style': 'Style du graphique',
+  Line: 'Ligne',
+  Candles: 'Bougies',
+  'Avg cost': 'Coût moyen',
+  'Avg cost at': 'Votre coût moyen {price}',
+  'Avg cost above': 'Votre coût moyen {price} est au-dessus de cette plage',
+  'Avg cost below': 'Votre coût moyen {price} est en dessous de cette plage',
 } as const;
 
 export const coinCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.coin', messages, { es, fr });

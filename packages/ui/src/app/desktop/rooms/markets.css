@@ -532,7 +532,7 @@
     inline-size: 12em;
   }
   .mk-grid th[data-col='volume'] {
-    inline-size: 7.5em;
+    inline-size: 9em;
   }
   .mk-grid th[data-col='funding'] {
     inline-size: 8.5em;
@@ -1086,6 +1086,12 @@
   .mk-ticket .app-row--card .app-row__end {
     grid-column: 1 / -1;
     justify-content: flex-start;
+  }
+  .mk-ticket.portfolio-ticket {
+    padding-inline: var(--mk-gutter, var(--app-pad));
+  }
+  .mk-ticket > .tk {
+    padding: 0;
   }
   .mk-ticket .mk-actions {
     display: flex;

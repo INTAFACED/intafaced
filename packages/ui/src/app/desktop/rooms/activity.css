@@ -24,7 +24,7 @@
   }
   .act-topbody {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     gap: var(--app-sp-5);
     align-items: end;
   }
@@ -125,6 +125,7 @@
   /* ── kinds, search and filters ── */
   .act-kinds .ws-tools {
     gap: var(--app-sp-3);
+    white-space: nowrap;
   }
   .act-kinds .ws-tools > .app-num {
     color: var(--app-text-3);
@@ -749,6 +750,13 @@
   .ws:has(> .ws-main > .pnl-top) .app-pnlhero__notes :is(.app-pline, .app-pnl-list) {
     padding-inline: 0;
   }
+  .ws:has(> .ws-main > .pnl-top) :is(.app-pnlhero, .app-methods) .app-chips {
+    justify-content: flex-start;
+    gap: var(--app-sp-1);
+  }
+  .ws:has(> .ws-main > .pnl-top) :is(.app-pnlhero, .app-methods) .app-chip {
+    flex: none;
+  }
   .pnl-top .ws-head h1 {
     flex: none;
     font-size: var(--app-t-title);
@@ -763,6 +771,7 @@
     padding-inline: var(--pnl-pad);
   }
   .ws:has(> .ws-main > .pnl-top) .app-panel__head .app-head {
+    white-space: nowrap;
     font-size: var(--app-t-head);
   }
   .ws:has(> .ws-main > .pnl-top) :is(.app-panel, .ws-stack) + :is(.app-panel, .ws-stack, .ws-pane) {
@@ -939,6 +948,12 @@
     gap: var(--app-sp-2);
   }
 
+  @media (max-width: 1350px) {
+    .pnl-table .pnl-barcell,
+    .act-kinds .ws-tools > .app-num {
+      display: none;
+    }
+  }
   @media (max-width: 1250px) {
     .act-topbody {
       grid-template-columns: minmax(0, 1fr);

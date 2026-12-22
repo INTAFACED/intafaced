@@ -281,6 +281,8 @@ const messages = {
   'Open Money': 'Open Money',
   'Available to trade': 'Spot and futures',
   'Set aside': 'Set aside for open orders',
+  'Set aside short': 'Set aside for orders',
+  'Review kept': 'Your review stays open. Go back from it to trade {coin}.',
   'Balances unread': 'Couldn’t load your trading account.',
   'Recent conversions': 'Recent conversions',
   'Last 30 days': 'Last 30 days',

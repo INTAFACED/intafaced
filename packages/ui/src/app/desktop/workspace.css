@@ -213,23 +213,27 @@
 
 /* ── figures side by side ── */
 .ws-stats {
-  display: flex;
-  flex-wrap: wrap;
+  --ws-stat-gap: calc(var(--app-sp-4) * 2);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--ws-stat-min, calc(var(--app-sp-7) * 3))), 1fr));
+  gap: var(--app-sp-3) var(--ws-stat-gap);
   margin: 0;
-  row-gap: var(--app-sp-3);
+  overflow-x: clip;
+  overflow-clip-margin: var(--app-sp-1);
 }
 .ws-stats > div {
+  position: relative;
   display: grid;
   align-content: start;
   gap: var(--app-sp-1);
-  flex: 1 1 0;
-  min-inline-size: max-content;
-  padding-inline: var(--app-sp-4);
-  border-inline-start: var(--app-hairline) solid var(--app-line);
+  min-inline-size: 0;
 }
-.ws-stats > div:first-child {
-  padding-inline-start: 0;
-  border: 0;
+.ws-stats > div::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--ws-stat-gap) / -2);
+  border-inline-start: var(--app-hairline) solid var(--app-line);
 }
 .ws-stats dt {
   font-size: var(--app-t-label);
@@ -245,7 +249,7 @@
   font-weight: var(--app-w-strong);
 }
 .ws-stats[data-lead] > div:first-child {
-  flex-grow: 1.6;
+  grid-column: span 2;
 }
 .ws-stats[data-lead] > div:first-child > dd.app-num {
   font-size: var(--app-t-hero);
@@ -415,8 +419,8 @@
   box-shadow: var(--app-chosen-row);
 }
 @media (max-width: 1250px) {
-  .ws-stats > div {
-    padding-inline: var(--app-sp-3);
+  .ws-stats {
+    --ws-stat-gap: calc(var(--app-sp-3) * 2);
   }
   .ws-shares ul {
     column-gap: var(--app-sp-3);

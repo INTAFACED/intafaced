@@ -169,7 +169,7 @@ function AccountStrip({
         ]),
     {
       key: 'locked',
-      label: t('Set aside'),
+      label: t('Set aside short'),
       value: held === null ? UNKNOWN : `${cents(sum(spot?.lockedBy?.inOrders ?? spot?.locked, perps?.lockedBy?.inOrders))} ${PAY}`,
     },
     { key: 'open', label: t('Open orders'), value: count(open?.filter(isOpen).length ?? null) },
