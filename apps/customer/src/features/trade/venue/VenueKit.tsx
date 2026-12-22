@@ -28,6 +28,7 @@ import { venueCopy } from './venue-copy';
 import { ReadProblem } from '../screen/perps/read-problem';
 import { VenueOutageProvider } from './venue-outage';
 import { feeShown } from './fee-rates';
+import { amountAtStep, averageAtStep } from './own-step';
 import { VENUE_POLL_MS } from './poll';
 import { unknownText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
@@ -50,6 +51,16 @@ export function Known({
   const { t } = venueCopy.useCopy();
   if (value.known) return <>{render(value.value)}</>;
   return <>{unknownText(t, value)}</>;
+}
+
+export function KnownAmount({ value }: { value: MaybeKnown<{ readonly asset: string; readonly amount: string }> }) {
+  return value.known ? (
+    <>
+      {amountAtStep(value.value.amount, value.value.asset)} {value.value.asset}
+    </>
+  ) : (
+    <Known value={value} />
+  );
 }
 
 export function AsOfLine({ asOf, of }: { asOf?: string | null; of?: { asOf: string } | null }) {
@@ -614,7 +625,7 @@ export function FillsTable({
               key: 'price',
               label: t('Price'),
               align: 'end',
-              cell: (r) => shown(r.kind === 'fill' ? displayAmount(r.fill.price) : r.group.average ? displayAmount(r.group.average) : '—'),
+              cell: (r) => shown(r.kind === 'fill' ? displayAmount(r.fill.price) : r.group.average ? averageAtStep(r.group.average, r.group.fills.map((f) => f.price)) : '—'),
               cellMarks: () => ({ 'data-cell': 'price' }),
             },
             {
