@@ -53,6 +53,19 @@ function DeskPart({ at }: { at: DevelopersPart }) {
   );
 }
 
+function DeskStatus() {
+  const part = useRef<HTMLHeadingElement | null>(null);
+  useFocusStep(['status'], () => part.current);
+  return (
+    <>
+      <PartHead />
+      <div className="dev-part" data-part="status">
+        <ServiceStatusPart headingRef={part} />
+      </div>
+    </>
+  );
+}
+
 function DeskWaiting({ section }: { section: Section }) {
   const { t } = developersCopy.useCopy();
   const title = t(sectionKey(section.id));
@@ -119,10 +132,7 @@ export function DeskRoutes({ path, search }: { path: string; search: string }) {
   if (at === 'status')
     return (
       <DevDesk at={at} side={<DeskSide at={at} />} label={label} readRef={read}>
-        <PartHead />
-        <div className="dev-part" data-part="status">
-          <ServiceStatusPart />
-        </div>
+        <DeskStatus />
       </DevDesk>
     );
   const section = sectionById(at);

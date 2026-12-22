@@ -47,7 +47,6 @@ export function VisitorAside({ chosen, side = 'buy' }: { chosen: string | null; 
 }
 
 export function VisitorDesk({ chosen, onPick, verb }: { chosen: string | null; onPick: (base: string) => void; verb: Verb }) {
-  const desktop = useAppProduct() === 'desktop';
   const { markets, coin, market } = useVisitorMarket(chosen);
   if (markets.status !== 'ready') return null;
   const prices = (
