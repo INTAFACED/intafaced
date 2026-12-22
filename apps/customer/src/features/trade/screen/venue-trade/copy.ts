@@ -110,7 +110,7 @@ const messages = {
   'Spot available': 'Available on spot',
   'Futures available': 'Available in futures',
   'Up to {value}': 'Up to {value}',
-  'Stays unspent': '{stays} stays unspent: in whole lots, the order spends up to {most}.',
+  'Stays unspent': '{rest} stays unspent: in whole lots, the order spends up to {most}.',
   'You get about': 'You get about',
   'Review buy': 'Review buy',
   'Review sell': 'Review sell',

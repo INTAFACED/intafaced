@@ -162,7 +162,7 @@ const protectionWords = (trade: Trade, t: TradeCopy): string => {
 
 function staysWords(trade: Trade, t: TradeCopy): string | null {
   const outlay = trade.quote ? outlayOf(trade.quote) : null;
-  return outlay?.stays ? t('Stays unspent', { stays: inUnit(outlay.stays, outlay.asset), most: inUnit(outlay.most, outlay.asset) }) : null;
+  return outlay?.stays ? t('Stays unspent', { rest: inUnit(outlay.stays, outlay.asset), most: inUnit(outlay.most, outlay.asset) }) : null;
 }
 
 function Foot({
