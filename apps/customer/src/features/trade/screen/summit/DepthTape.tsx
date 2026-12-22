@@ -8,15 +8,16 @@ import { liveTape } from '../../venue/live-reads';
 import { VENUE_POLL_MS } from '../../venue/poll';
 import { useVenueRead } from '../../venue/shared-read';
 import { ReadProblem, useVenueApi } from '../../venue/VenueKit';
+import { useUnverified } from '../../venue/public-reads';
 import type { ChartLayers } from '../futures/desk-parts';
 import { smallestSize } from '../futures/value-size';
 import { TAPE_FLOORS, TAPE_LARGE, readTapeChoice, type TapeChoice } from './depth-choice';
 import { depthCopy } from './depth-copy';
 import { stepFocus, usePaced, usePointed, usePricePicks, type PricePick } from './depth-hooks';
 import { DIRECTION_GLYPH, displayAmount, fractionDigits, parseAmount, useBookState } from './depth-reads';
-import { placesFor, sizeWords, turnOf } from './depth-rows';
+import { placesFor, sizeWords } from './depth-rows';
 import { largeFrom, takenBy, tradeOf, tradesFrom, type TapeTrade } from './depth-tape-rows';
-import './depth.css';
+import '../perps/depth.css';
 
 const TRADES = 200;
 const PACE_MS = 150;
@@ -37,7 +38,15 @@ const TapeRow = memo(function TapeRow(row: TapeRowProps) {
   return (
     <tr data-testid="perps-tape-row" data-side={row.side ?? 'unknown'} data-large={row.large || undefined}>
       <td>
-        <Button tone="bare" type="button" tabIndex={row.first ? 0 : -1} aria-label={row.label} data-pick={row.pick} data-at={row.price}>
+        <Button
+          tone="bare"
+          className="dp-pick"
+          type="button"
+          tabIndex={row.first ? 0 : -1}
+          aria-label={row.label}
+          data-pick={row.pick}
+          data-at={row.price}
+        >
           <span className="dp-turn" aria-hidden="true">
             {row.side === null ? '·' : DIRECTION_GLYPH[row.side === 'buy' ? 'up' : 'down']}
           </span>
@@ -67,6 +76,7 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
   const { t } = depthCopy.useCopy();
   const { timeZone } = usePreferences();
   const venue = useVenueApi();
+  const unverified = useUnverified();
   const symbol = market.symbol;
   const choice = readTapeChoice(kept);
   const change = (next: Partial<TapeChoice>) => keep({ ...choice, ...next });
@@ -162,7 +172,6 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
   ];
   const floorWords = choice.from === null ? t('All trades') : t('From value', { value: short(choice.from), quote });
   const lastTrade = trades?.[0] ?? null;
-  const turn = turnOf(trades?.map((trade) => trade.price) ?? []);
 
   return (
     <aside
@@ -197,17 +206,11 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
         />
       </div>
       <p className="dp-middle" data-testid="perps-tape-summary">
-        <span className="dp-last" data-direction={turn}>
+        <span className="dp-last">
           <span className="dp-name">{t('Last')}</span>
           <strong data-testid="perps-tape-last">
             {lastTrade ? displayAmount(lastTrade.price, pricePlaces) : t(trades || tape.failure ? 'No last' : 'Not known')}
           </strong>
-          {lastTrade ? (
-            <>
-              <span aria-hidden="true">{DIRECTION_GLYPH[turn]}</span>
-              <span className="lit-sr"> {t(turn === 'up' ? 'Last up' : turn === 'down' ? 'Last down' : 'Last same')}</span>
-            </>
-          ) : null}
         </span>
         {listed.length > 0 ? (
           <span
@@ -228,11 +231,11 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
           </span>
         ) : null}
       </p>
-      <ReadProblem failure={tape.failure} venueName={venueName} retry={tape.reload} />
+      <ReadProblem failure={unverified ? null : tape.failure} venueName={venueName} retry={tape.reload} />
       <div className="dp-view" data-scrolls="" {...pointed}>
-        {trades === null && !tape.failure ? (
+        {trades === null && (unverified || !tape.failure) ? (
           <p className="lt-note" role="status">
-            {t('Reading the venue')}
+            {unverified && tape.failure ? tape.failure.message : t('Reading the venue')}
           </p>
         ) : null}
         {trades?.length === 0 ? <p className="lt-note">{t('No print')}</p> : null}

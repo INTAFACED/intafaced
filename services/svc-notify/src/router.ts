@@ -62,7 +62,6 @@ import {
   type AlertMarketKind,
   alertMarketOf,
 } from './alerts/types.js';
-import { describeChannelsPolicy } from './channels-policy.js';
 import { pushKeyPolicy } from './push-key.js';
 import { NOTIFY_INBOX_POLICY } from '@intafaced/contracts/notify-inbox-policy';
 import {
@@ -548,8 +547,6 @@ export function createNotifyRouter(
         async ({ ctx }) => ({ marked: await notify.markAllRead(ctx.principal.userId) }),
         notifyRefusal,
       ),
-
-      channelsPolicy: publicProcedure.query(() => describeChannelsPolicy()),
 
       pushKey: mountRecord(NOTIFY_PUSH_KEY, () => pushKeyPolicy(process.env), notifyRefusal),
 
@@ -1463,6 +1460,7 @@ export function createNotifyRouter(
                   condition: t.condition,
                   targetPrice: t.targetPrice,
                   markPrice: t.markPrice,
+                  source: t.source,
                   firedAt: t.firedAt.toISOString(),
                   notificationId: t.notificationId,
                   deliveries: (d?.channels ?? []).map(deliveryToWire),

@@ -74,7 +74,7 @@ const send = vi.fn(() => Promise.resolve());
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: new Date(ASOF) });
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'], now: new Date(ASOF) });
   Object.assign(venue, { orders: [], positions: [LONG], protections: [], unread: false });
   run.mockReset().mockImplementation((intent) => Promise.resolve(accepted(intent.kind === 'cancel_orders' ? intent.orders.length : 0)));
   send.mockClear();
@@ -135,6 +135,7 @@ describe('cancelling many orders is one review of a fixed list', () => {
     expect(run.mock.calls[0]![1]).toMatchObject({ removesStop: true });
   });
 
+  // Catches: every cancel sent with leave to remove a stop, which the venue then takes for an order that became one.
   it('warns of nothing, and never asks to take a stop off, when only ordinary orders go', async () => {
     showMany([buy('0x01'), buy('0x02')]);
     venue.orders = [...venue.orders];
@@ -153,6 +154,18 @@ describe('cancelling many orders is one review of a fixed list', () => {
     expect(sentIds()).toEqual([['0x01', '0x02']]);
   });
 
+  // Catches: an order placed while the review stood open slipping into the list it cancels without a word.
+  it('left open, it takes in an order that arrived meanwhile and says the list changed', async () => {
+    showMany([buy('0x01')]);
+    await press('Cancel all in ETH-PERP (1)');
+    venue.orders = [buy('0x01'), buy('0x03')];
+    await pass(31_000);
+    expect(document.querySelector('[data-testid="send-review-changed"]')).not.toBeNull();
+    expect(run).not.toHaveBeenCalled();
+    await confirm('Cancel 2 orders');
+    expect(sentIds()).toEqual([['0x01', '0x03']]);
+  });
+
   // Catches: a list confirmed as harmless cancelling what has since become the only stop on a position.
   it('shows the list again when the position it leaves without a stop has changed since', async () => {
     venue.positions = [];
@@ -168,6 +181,7 @@ describe('cancelling many orders is one review of a fixed list', () => {
     expect(sentIds()).toEqual([['0x02']]);
   });
 
+  // Catches: a failed read taken for an empty list, or a review that can't be tried again without closing it.
   it('cancels nothing when the orders cannot be read, and reads them again when asked', async () => {
     showMany([buy('0x01')]);
     venue.unread = true;
@@ -218,6 +232,7 @@ function showRow(order: VenueOrder) {
 }
 
 describe('cancelling one order from a table', () => {
+  // Catches: a review put before the one cancel that carries no risk, or leave to remove a stop sent along with it.
   it('an ordinary order goes at one press, never with leave to take a stop off', async () => {
     showRow(buy('0x01'));
     await press('Cancel row');
@@ -245,6 +260,7 @@ describe('cancelling one order from a table', () => {
     expect(send).toHaveBeenCalledExactlyOnceWith(expect.anything(), { removesStop: true });
   });
 
+  // Catches: a cancel sent for a stop that is gone, and its refusal shown as if the stop still stood.
   it('a stop that already fired or was cancelled is said to be gone, and nothing is sent', async () => {
     showRow(stop('0x02'));
     venue.orders = [];

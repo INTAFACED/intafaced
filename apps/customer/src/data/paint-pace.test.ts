@@ -14,6 +14,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// Catches: a desk that draws every message of a fast market, or one that stops on an older price than the last it was sent; both draw valid figures, so no type or schema sees it.
 it('paints the first update at once, then a busy second as ten paints that end on the newest', () => {
   let newest = 0;
   const painted: number[] = [];
@@ -29,6 +30,7 @@ it('paints the first update at once, then a busy second as ten paints that end o
   expect(painted.at(-1)).toBe(40);
 });
 
+// Catches: a busy book that takes every frame, so the tape and the candles beside it stand still; each read alone still passes its own tests.
 it('gives every busy read its turn, one for each frame the screen draws', () => {
   const painted: string[] = [];
   const reads = ['book', 'tape', 'candles'].map((name) => pacedPaint(() => painted.push(name)));
@@ -41,17 +43,20 @@ it('gives every busy read its turn, one for each frame the screen draws', () => 
   expect(painted).toEqual(['book', 'tape', 'candles']);
 });
 
+// Catches: prices that stop on a window that is covered or on another screen, where a browser calls itself visible and sends no frames; the test browsers always send them.
 it('keeps painting when the page counts as seen but its frames stop coming', () => {
-  const still = vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(1);
+  const framesOnTime = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = () => 1;
   const run = vi.fn();
   const pace = pacedPaint(run);
   pace.ask();
   pace.ask();
   vi.advanceTimersByTime(PAINT_GAP_MS + UNSEEN_PAINT_GAP_MS);
   expect(run).toHaveBeenCalledTimes(2);
-  still.mockRestore();
+  globalThis.requestAnimationFrame = framesOnTime;
 });
 
+// Catches: a hidden desk that works as hard as a shown one, or one that shows an old price when the trader comes back to it; no other test hides the page while prices stream.
 it('paints once a second while the page is hidden, and at once when it is seen again', () => {
   const pace = pacedPaint(() => (count += 1));
   let count = 0;
@@ -68,14 +73,4 @@ it('paints once a second while the page is hidden, and at once when it is seen a
   seeing('visible');
   vi.advanceTimersByTime(20);
   expect(count).toBe(3);
-});
-
-it('drops a paint nobody waits for any more', () => {
-  const run = vi.fn();
-  const pace = pacedPaint(run);
-  pace.ask();
-  pace.ask();
-  pace.drop();
-  vi.advanceTimersByTime(PAINT_GAP_MS * 2);
-  expect(run).toHaveBeenCalledTimes(1);
 });

@@ -11,7 +11,7 @@ interface OrderPlace {
 
 export const draftPlace = ({ venue, symbol }: OrderPlace) => `${venue.id}:${symbol}`;
 
-export function carryDraftTo(owner: string, order: OrderPlace): void {
+function carryDraftTo(owner: string, order: OrderPlace): void {
   const place = draftPlace(order);
   const typed = readDraft(BEFORE_WALLET, place);
   if (typed === null) return;

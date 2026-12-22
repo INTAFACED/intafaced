@@ -37,6 +37,15 @@ const MORE_PERPS = ['XSTK', 'XSTD', 'XRSK', 'XLIQ', 'XFND', 'XBIL', 'XCRS', 'XTG
   volume: '123456.7',
 }));
 
+function moreCandles(asked, like = 'ETH-PERP') {
+  const url = new URL(asked.replace('chart-candles', 'candles'));
+  url.searchParams.set('symbol', like);
+  const older = url.searchParams.has('before');
+  url.searchParams.delete('before');
+  const { status, json } = demoAnswer(url.toString(), 'GET', null, { signedIn: true, now: DEMO_NOW });
+  return { status, json: { ...json, value: older ? [] : json.value, depth: 720 } };
+}
+
 export async function publishLiveFigures(page, overrides = {}) {
   const days = [...Object.entries(LIVE_FIGURES), ...MORE_PERPS.map((m) => [m.symbol, m])].map(([symbol, live]) => [
     symbol,
@@ -55,6 +64,11 @@ export async function publishLiveFigures(page, overrides = {}) {
       contentType: 'application/json',
       body: JSON.stringify({ venueId: 'test', asOf: new Date(DEMO_NOW).toISOString(), test: true, value: Object.fromEntries(days) }),
     }),
+  );
+  await page.route(/\/api\/v1\/venue\/(chart-)?candles\?/, (route) =>
+    MORE_PERPS.some((m) => m.symbol === new URL(route.request().url()).searchParams.get('symbol'))
+      ? route.fulfill(moreCandles(route.request().url()))
+      : route.fallback(),
   );
   await page.route(/\/api\/v1\/venue\/markets(\?|$)/, (route) => {
     const r = route.request();
@@ -83,6 +97,52 @@ export async function publishLiveFigures(page, overrides = {}) {
       body: JSON.stringify({ ...answer.json, value: markets }),
     });
   });
+}
+
+const MORE_SPOT = ['XSA', 'XSB', 'XSC', 'XSD', 'XSE', 'XSF'].map((base) => ({ symbol: `${base}-USDC`, baseAsset: base }));
+
+export async function publishSpotMarkets(page) {
+  const answerTo = (route) => {
+    const asked = route.request();
+    return demoAnswer(asked.url(), asked.method(), asked.postData(), { signedIn: true, now: DEMO_NOW }).json;
+  };
+  await page.route(/\/api\/v1\/venue\/tickers(\?|$)/, (route) => {
+    const read = answerTo(route);
+    const extra = MORE_SPOT.map(({ symbol }) => [symbol, { ...read.value['PURR-USDC'], symbol }]);
+    return route.fulfill({ json: { ...read, value: { ...read.value, ...Object.fromEntries(extra) } } });
+  });
+  await page.route(/\/api\/v1\/venue\/markets(\?|$)/, (route) => {
+    const read = answerTo(route);
+    const template = read.value.find((m) => m.symbol === 'PURR-USDC');
+    return route.fulfill({ json: { ...read, value: [...read.value, ...MORE_SPOT.map((one) => ({ ...template, ...one }))] } });
+  });
+  await page.route(/\/api\/v1\/venue\/(chart-)?candles\?/, (route) =>
+    MORE_SPOT.some((m) => m.symbol === new URL(route.request().url()).searchParams.get('symbol'))
+      ? route.fulfill(moreCandles(route.request().url(), 'PURR-USDC'))
+      : route.fallback(),
+  );
+}
+
+export async function publishValueHistory(page) {
+  const dayStart = Math.floor(DEMO_NOW / 86_400_000) * 86_400_000;
+  const line = (values) => ({
+    known: true,
+    value: values.map((value, i) => ({ at: new Date(dayStart + i * 45 * 60_000).toISOString(), value })),
+  });
+  await page.route(/\/api\/v1\/venue\/account-history/, (route) =>
+    route.fulfill({
+      json: {
+        venueId: 'test-venue',
+        asOf: new Date(DEMO_NOW).toISOString(),
+        value: {
+          range: new URL(route.request().url()).searchParams.get('range'),
+          asset: 'USDC',
+          accountValue: line(['17510.2', '17624.9', '17580.4', '17702.15', '17688.3', '17811.65']),
+          pnl: line(['0', '114.7', '70.2', '191.95', '178.1', '301.45']),
+        },
+      },
+    }),
+  );
 }
 
 export async function routeDeskSettings(page, namespace = 'trade.desk.settings', value = null) {
@@ -131,6 +191,26 @@ export async function routeChartMarkets(page, { more = false } = {}) {
     for (const [name, symbol] of url.searchParams)
       if (more && MORE_PERPS.some((m) => m.symbol === symbol)) url.searchParams.set(name, 'ETH-PERP');
     const answer = demoAnswer(url.toString(), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    if (!answer) return route.fallback();
+    return route.fulfill({ status: answer.status, json: { ...answer.json, depth: 720 } });
+  });
+}
+
+export async function refuseUnverified(page) {
+  await page.route(/\/api\/v1\/venue\/(markets|book|trades|candles|best-prices)(\?|$)/, (route) =>
+    route.fulfill({
+      status: 403,
+      json: {
+        code: 'PermissionDenied',
+        message: 'Verification tier "basic" required for trade in GB',
+        intafacedCode: 'denied.kyc_required',
+        requiredTier: 'basic',
+      },
+    }),
+  );
+  await page.route(/\/api\/v1\/venue\/chart-candles\?/, (route) => {
+    const r = route.request();
+    const answer = demoAnswer(r.url().replace('chart-candles', 'candles'), 'GET', null, { signedIn: true, now: DEMO_NOW });
     if (!answer) return route.fallback();
     return route.fulfill({ status: answer.status, json: { ...answer.json, depth: 720 } });
   });
@@ -252,6 +332,7 @@ export async function routeDeskAlerts(page) {
       condition: row.condition,
       targetPrice: row.targetPrice,
       markPrice,
+      source: row.source,
       firedAt,
       notificationId: null,
       deliveries: [],
@@ -345,7 +426,12 @@ export async function routeOwnerSignedReview(page) {
           role: 'taker',
           venueFee: known({ asset: 'USDC', amount: '0.264794' }),
           builderFee: known({ asset: 'USDC', amount: '0.058843' }),
-          perpetual: { leverageBps: 100000, marginMode: 'cross', initialMargin: known('58.843'), liquidationPrice: known('53500') },
+          perpetual: {
+            leverageBps: 100000,
+            marginMode: 'cross',
+            initialMargin: known('58.843'),
+            liquidationPrice: known(intent.side === 'sell' ? '64700' : '53500'),
+          },
         },
       },
     });

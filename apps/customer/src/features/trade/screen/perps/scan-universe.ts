@@ -1,12 +1,11 @@
 import { useMemo } from 'react';
-import { useVenueTickers, venuePrices, type Loadable, type MarketRow as ListedMarket, type TickerRow } from '../../../../data';
+import { moveSince, useVenueTickers, venuePrices, type Loadable, type MarketRow as ListedMarket, type TickerRow } from '../../../../data';
 import type { VenueMarket } from '../../venue-api';
 import { useFreshAsOf, useVenueRead } from '../../venue/shared-read';
 import { useVenueApi } from '../../venue/venue-words';
 import { useScreenMarkets } from '../../screener/reads';
 import type { VenueFigures } from '../../screener/model';
 import { hourlyFunding, rowOf } from './markets-logic';
-import { dayMove } from './quotes/desk-quotes-state';
 
 const MARKETS_MS = 5_000;
 
@@ -29,6 +28,7 @@ const listed = (m: VenueMarket): ListedMarket => ({
   orderable: true,
   tickSize: m.tickSize,
   lotSize: m.lotSize,
+  priceSignificantFigures: m.priceSignificantFigures ?? null,
   minAmount: null,
   listedAt: null,
 });
@@ -52,8 +52,8 @@ export function atMark(market: VenueMarket, read: TickerRow | undefined): Ticker
   const ticker = read ?? { symbol: market.symbol, ...UNPRICED };
   if (!market.mark.known) return ticker;
   const last = market.mark.value;
-  const move = dayMove({ last, price24hAgo: ticker.open24h });
-  return { ...ticker, last, ...(move ? { change24h: move.change, changePct24h: move.ratio } : {}) };
+  const move = moveSince(ticker.open24h, last);
+  return { ...ticker, last, ...(move ? { change24h: move.change, changePct24h: move.changePct } : {}) };
 }
 
 const retryOf = (...reads: readonly Loadable<unknown>[]): (() => void) | null => {
@@ -94,10 +94,14 @@ export function usePerpUniverse(perps: readonly VenueMarket[]): Universe {
 
 export function useSpotUniverse(): Universe {
   const { markets, tickers, source } = useScreenMarkets('spot');
+  const venue = useVenueApi();
+  const listing = useVenueRead((signal) => venue.markets(signal), 'venue-markets', MARKETS_MS).data?.value;
   return useMemo((): Universe => {
+    const figuresOf = new Map(listing?.map((m) => [m.symbol, m.priceSignificantFigures ?? null]));
     const readAt = tickers.status === 'ready' ? tickers.asOf : null;
     return {
-      markets: markets.status === 'ready' ? markets.data : [],
+      markets:
+        markets.status === 'ready' ? markets.data.map((m) => ({ ...m, priceSignificantFigures: figuresOf.get(m.symbol) ?? null })) : [],
       tickers: tickers.status === 'ready' ? tickers.data : undefined,
       figures: {},
       marketsRead:
@@ -108,5 +112,5 @@ export function useSpotUniverse(): Universe {
       volumesAt: readAt,
       retry: retryOf(markets, tickers),
     };
-  }, [markets, tickers, source]);
+  }, [markets, tickers, source, listing]);
 }

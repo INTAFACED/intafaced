@@ -77,6 +77,7 @@ function ask(typed: string, over: Partial<AnswerWorld> = {}) {
     spotForm: false,
     typed,
     top: ['BTC', 'ETH'],
+    here: null,
     near: (word) => nearestCoin(word, COINS),
     t: searchAnswerCopy.forLocale('en').t,
     ...over,
@@ -97,16 +98,15 @@ describe('what the command window offers for a sentence', () => {
     expect(rows[0]!.hint).toContain('about 0.012 ETH');
     expect(rows[1]!.hint).toContain('about $50,000');
     expect(handed(typed)).toEqual([
-      { kind: 'order', symbol: 'ETH-PERP', side: 'buy', reduceOnly: false, value: '25' },
-      { kind: 'order', symbol: 'ETH-PERP', side: 'buy', reduceOnly: false, size: '25' },
+      { kind: 'order', symbol: 'ETH-PERP', side: 'buy', value: '25' },
+      { kind: 'order', symbol: 'ETH-PERP', side: 'buy', size: '25' },
     ]);
   });
 
+  // Catches: the choice between dollars and coins still asked when the sentence already settled it, or a named unit handed over as the other one.
   it('needs no choice once dollars, coins or a limit price are named', () => {
     expect(ask('buy $25 of eth').choose).toBe(false);
-    expect(handed('buy 2 coins of eth at 1900')).toEqual([
-      { kind: 'order', symbol: 'ETH-PERP', side: 'buy', reduceOnly: false, size: '2', price: '1900' },
-    ]);
+    expect(handed('buy 2 coins of eth at 1900')).toEqual([{ kind: 'order', symbol: 'ETH-PERP', side: 'buy', size: '2', price: '1900' }]);
   });
 
   // Catches: a sale that would turn a long into a short without saying so.
@@ -119,16 +119,35 @@ describe('what the command window offers for a sentence', () => {
     expect(ask('buy 1 coins eth').rows[0]!.hint).toContain('leaves 2 ETH short');
   });
 
-  // Catches: "sell half" or "close" sending more than is held, or opening the other side.
-  it('closes only what is held, and only ever shrinks it', () => {
-    expect(handed('sell half my btc')).toEqual([{ kind: 'order', symbol: 'BTC-PERP', side: 'sell', size: '0.125', reduceOnly: true }]);
-    expect(handed('close btc')).toEqual([{ kind: 'order', symbol: 'BTC-PERP', side: 'sell', size: '0.25', reduceOnly: true }]);
-    expect(handed('close half my eth')).toEqual([{ kind: 'order', symbol: 'ETH-PERP', side: 'buy', size: '1.5', reduceOnly: true }]);
+  // Catches: "sell half" or "close" becoming a plain sell, which can open the other side when the position has shrunk since.
+  it('hands a close to the desk as a close, with the share asked for and never a size of its own', () => {
+    expect(handed('sell half my btc')).toEqual([{ kind: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50 }]);
+    expect(handed('close btc')).toEqual([{ kind: 'close', symbol: 'BTC-PERP', side: 'long', percent: 100 }]);
+    expect(handed('close half my eth')).toEqual([{ kind: 'close', symbol: 'ETH-PERP', side: 'short', percent: 50 }]);
+    expect(ask('close half my eth').rows[0]!.hint).toContain('buys back 1.5 ETH');
     const every = ask('close');
     expect(every.choose).toBe(true);
     expect(every.rows.map((row) => row.label)).toEqual(['Close your Bitcoin long', 'Close your Ethereum short']);
   });
 
+  // Catches: a stop handed over on the side of the price where it would fire at once and close the position.
+  it('offers a stop only on the side of the price where it waits', () => {
+    const at = (symbol: string, side: 'long' | 'short', markPrice: string) => ({ ...position(symbol, side, '2'), markPrice });
+    const account = { ...ACCOUNT, positions: [at('BTC-PERP', 'long', '50000'), at('ETH-PERP', 'short', '2000')] };
+    const long = { kind: 'stop', symbol: 'BTC-PERP', side: 'long' };
+    expect(handed('put a stop on my btc at 45000', { account })).toEqual([{ ...long, price: '45000' }]);
+    expect(handed('protect my btc', { account })).toEqual([long]);
+    expect(handed('stop loss eth 2100', { account })).toEqual([{ kind: 'stop', symbol: 'ETH-PERP', side: 'short', price: '2100' }]);
+    expect(ask('stop btc at 50000', { account })).toMatchObject({
+      rows: [],
+      note: 'The price is 50,000.00 now. A stop on a long goes below it.',
+    });
+    expect(ask('stop eth at 1900', { account })).toMatchObject({ rows: [], note: expect.stringContaining('goes above it') });
+    expect(handed('stop at 45000', { account, here: 'BTC' })).toEqual([{ ...long, price: '45000' }]);
+    expect(ask('protect my purr', { account }).note).toBe('You have no open PURR position.');
+  });
+
+  // Catches: a side or coin left out of the filter, so orders nobody named are cancelled, or a stop goes without a word.
   it('hands over exactly the orders it named, and says when one protects a position', () => {
     const { rows } = ask('cancel my eth orders');
     expect(rows[0]).toMatchObject({ label: 'Cancel your 2 Ethereum orders', hint: '1 of them protects a position' });
@@ -136,12 +155,25 @@ describe('what the command window offers for a sentence', () => {
     expect(handed('cancel eth buy orders')).toEqual([{ kind: 'cancel', name: 'ETH', ids: ['c1'] }]);
   });
 
+  // Catches: an alert that waits for the price from the wrong side and never fires.
   it('knows which way an alert has to cross, and says when the price is already there', () => {
     expect(handed('tell me when btc hits 60000')).toEqual([{ kind: 'alert', symbol: 'BTC-PERP', price: '60000', crosses: 'above' }]);
     expect(handed('tell me when btc hits 40000')).toEqual([{ kind: 'alert', symbol: 'BTC-PERP', price: '40000', crosses: 'below' }]);
     expect(ask('alert me when btc is above 40000').rows[0]!.hint).toContain('already above it');
   });
 
+  // Catches: a price typed without a coin landing on a coin the trader is not looking at.
+  it('takes the coin on the desk for a price typed alone, and asks when there is none', () => {
+    expect(handed('tell me at 65000', { here: 'BTC' })).toEqual([{ kind: 'alert', symbol: 'BTC-PERP', price: '65000', crosses: 'above' }]);
+    expect(handed('tell me at 65000')).toEqual([]);
+    expect(ask('tell me at 65000')).toMatchObject({
+      note: 'Which coin?',
+      rows: [{ act: { do: 'type', text: 'tell me when btc hits 65000' } }, { act: { do: 'type', text: 'tell me when eth hits 65000' } }],
+    });
+    expect(handed('buy 0.1 at 65000', { here: 'BTC' })).toEqual([]);
+  });
+
+  // Catches: half of the dollar balance sold instead of half of the coin.
   it('sells from the spot balance where there is no futures market', () => {
     expect(handed('sell half my purr', { spotForm: true })).toEqual([
       { asset: 'PURR', symbol: 'PURR/USDC', side: 'sell', amount: '600', inCoin: true },
@@ -160,10 +192,12 @@ describe('what the command window offers for a sentence', () => {
     expect(ask(typed).rows.every((row) => row.act.do === 'type')).toBe(true);
   });
 
+  // Catches: a corrected coin that drops the amount typed beside it.
   it('puts a slip of the finger right in the same sentence', () => {
     expect(ask('buy bitcon $50').rows[0]!.act).toEqual({ do: 'type', text: 'buy btc $50' });
   });
 
+  // Catches: "no position" said while the positions are still being read, or with no wallet connected.
   it('says plainly when there is nothing to act on', () => {
     const empty = { account: { ...ACCOUNT, positions: [], orders: [] } };
     expect(ask('close btc', empty).note).toBe('You have no open Bitcoin position.');
@@ -172,6 +206,7 @@ describe('what the command window offers for a sentence', () => {
     expect(ask('close btc', { account: { ...ACCOUNT, connected: false, positions: null } }).note).toContain('Connect your trading wallet');
   });
 
+  // Catches: an estimate made from a missing price, or a hidden balance shown in a row’s words.
   it('gives no estimate when no price is known, and keeps hidden balances hidden', () => {
     const unpriced = { markets: MARKETS.map((one) => ({ ...one, last: null })) };
     expect(ask('buy $25 of eth', unpriced).rows[0]!.hint).toContain('no price to estimate with');

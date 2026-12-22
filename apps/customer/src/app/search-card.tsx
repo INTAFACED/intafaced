@@ -25,7 +25,6 @@ const cardCopy = defineCopy('customer.finder-card', {
   'Over 1Y': 'past year',
   'Over days': { one: 'past {count} day', other: 'past {count} days' },
   'Last close': 'Last UTC close {price}',
-  'Test prices': 'TEST prices',
   'Reading prices': 'Reading prices',
   'No history': 'No price history here',
 });
@@ -47,7 +46,6 @@ interface CardProps {
   day: VenueDay | undefined;
   dayRead: boolean;
   range: CardRange;
-  test: boolean;
   id: string;
 }
 
@@ -63,7 +61,6 @@ function Card({
   day,
   dayRead,
   range,
-  test,
   id,
   year,
   yearRead,
@@ -95,7 +92,6 @@ function Card({
           <span className={`app-row__note app-num${trendClass(trend)}`}>{change === null ? UNKNOWN : num.move(change)}</span> {over}
         </span>
         <span className="finder-card__small">{close === null ? null : t('Last close', { price: num.price(close) })}</span>
-        {test ? <span className="finder-card__small">{t('Test prices')}</span> : null}
       </span>
       <span className="finder-chart" aria-hidden="true" data-range={range}>
         {chart ? (
@@ -115,7 +111,7 @@ function Card({
             <span className="finder-chart__prices">
               {chart.prices.map((line) => (
                 <span key={line.text} className="app-num" style={{ insetBlockStart: `${line.y}%` }}>
-                  {num.exact(line.text)}
+                  {line.text}
                 </span>
               ))}
             </span>

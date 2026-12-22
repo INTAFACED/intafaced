@@ -1,6 +1,6 @@
 import type { subAccountAssets } from '../venue-api';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
-import { SendReviewSheet } from './SendReviewSheet';
+import { SendReviewSheet } from '../screen/desk/SendReviewSheet';
 import { useSendReview } from './use-send-review';
 import { useVenueApi } from './VenueKit';
 import { venueCopy } from './venue-copy';

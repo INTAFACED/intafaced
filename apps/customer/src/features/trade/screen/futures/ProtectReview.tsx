@@ -1,6 +1,6 @@
-import { displayAmount } from '../../../../shared/money';
+import { num } from '../../../../data/figures';
 import type { ProtectionRequest, ProtectionView, VenueMarket, VenuePosition } from '../../venue-api';
-import { SendReviewSheet } from '../../venue/SendReviewSheet';
+import { SendReviewSheet } from '../desk/SendReviewSheet';
 import type { SendReview } from '../../venue/use-send-review';
 import { LostStops } from './LostStops';
 import type { CancelTerms, StopLost } from './stop-cover';
@@ -56,8 +56,8 @@ type PT = ReturnType<typeof venueProtectCopy.useCopy>['t'];
 
 function useWords(market: VenueMarket) {
   const { t } = venueProtectCopy.useCopy();
-  const price = (value: string) => `${displayAmount(value)} ${market.quoteAsset}`;
-  const size = (value: string) => `${displayAmount(value)} ${market.baseAsset}`;
+  const price = (value: string) => `${num.exact(value)} ${market.quoteAsset}`;
+  const size = (value: string) => `${num.exact(value)} ${market.baseAsset}`;
   const order = (side: 'buy' | 'sell', quantity: string) =>
     t('Review order value', { side: t(`order_side_${side}`), size: size(quantity) });
   const held = (position: VenuePosition | null): ReviewRow =>
@@ -180,7 +180,7 @@ export function RevokeReview<A>({ review, shown }: { review: SendReview<A, Revok
         rows={shown.ends.map((p) => [
           p.id,
           `${t(`kind_${p.kind}`)} ${p.symbol}`,
-          t('Review order value', { side: t(`order_side_${p.side}`), size: displayAmount(p.quantity) }),
+          t('Review order value', { side: t(`order_side_${p.side}`), size: num.exact(p.quantity) }),
           p.quantity,
         ])}
       />

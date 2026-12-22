@@ -27,3 +27,13 @@ export function markOf(x: number, textWidth: number, plotWidth: number): { from:
   const to = x + side * EXTREME_LINE_PX;
   return { from: x + side * 2, to, text: roomy ? to + GAP_PX : to - GAP_PX - textWidth };
 }
+
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export const isUnderAny = (box: Box, tags: readonly Box[]): boolean =>
+  tags.some((tag) => box.left < tag.right && tag.left < box.right && box.top < tag.bottom && tag.top < box.bottom);

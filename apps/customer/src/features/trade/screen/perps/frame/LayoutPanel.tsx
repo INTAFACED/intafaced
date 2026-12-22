@@ -12,7 +12,8 @@ import {
 import { usePublicStep } from '../../../venue/public-reads';
 import type { TableViews } from '../../../venue/table-view';
 import { useMediaQuery } from '../../../../../shared/outside';
-import { WithLayers, type DeskParts } from '../../futures/VenueFuturesDesk';
+import type { VenueMarket } from '../../../venue-api';
+import { WithLayers, type DeskParts, type SpotChart } from '../../futures/VenueFuturesDesk';
 import { readTableView, withTableView } from '../table-views';
 import { perpsCopy } from '../copy';
 import { AccountPrivacy } from '../DeskAccount';
@@ -57,6 +58,8 @@ import type { SyncChartHost } from '../../../../../shared/chart-sync';
 import { SocialInfo } from '../DeskSocial';
 import { ROW_SCOPED, rowScopeOf } from '../link-rows';
 import { linkCopy } from '../link-copy';
+import { useSummit } from '../../summit/summit-context';
+import { mixedMarketNamed, mixedMarkets } from '../../desk/mixed-markets';
 import { drawingPeers, sharesDrawings, withDrawingShare } from '../desk-drawing-share';
 
 export type PanelProps = {
@@ -150,7 +153,8 @@ export function LayoutPanel({
   const figures = view === 'exposure' || view === 'protection';
   const name = figures ? t(view === 'exposure' ? 'Portfolio exposure' : 'Waiting exits') : ordersHere ? t('Orders panel') : placeName;
   const shownContext = marketOf(desk, panel, deskMarket);
-  const shown = parts.perps.find((m) => m.symbol === shownContext.symbol) ?? parts.market;
+  const shown = mixedMarketNamed(parts, shownContext.symbol);
+  const summit = useSummit();
   const colour = desk.links?.members[panel.id];
   const isChart = panel.type === 'chart';
   const wide = useAppProduct() === 'desktop';
@@ -246,6 +250,8 @@ export function LayoutPanel({
         ]
       : [];
   });
+  const firstOnMarket = same.find((one) => marketOf(desk, one, deskMarket).symbol === shown.symbol) === panel;
+  const spotChart = isChart && shown.kind === 'spot' ? spotChartOf(parts, shown, firstOnMarket) : undefined;
   const removable = canRemove(desk, panel.id);
   const removeItem = {
     key: 'remove',
@@ -262,9 +268,12 @@ export function LayoutPanel({
   };
   const head: PanelHead = {
     market: shown,
-    perps: parts.perps,
+    perps: ROW_SCOPED.includes(panel.type) ? parts.perps : mixedMarkets(parts),
     listing: parts.listing,
-    choose: (symbol) => applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket), colour ? { colour, symbol } : undefined),
+    choose: (symbol) => {
+      const kind = mixedMarkets(parts).find((one) => one.symbol === symbol)?.kind === 'spot' ? 'spot' : 'perpetual';
+      applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol, kind }, deskMarket), colour ? { colour, symbol } : undefined);
+    },
     restore: () => setDesk(resetLayout(desk, deskMarket, template)),
     reset: resetStateOf(desk, template),
     rows: ROW_SCOPED.includes(panel.type)
@@ -275,6 +284,7 @@ export function LayoutPanel({
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
       : { group: 'none', label: t('Not linked', { symbol: shown.symbol }) },
     items: [
+      ...(wide && !summit ? (spotChart?.items ?? []) : []),
       ...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]),
       ...syncItems,
       ...shareItems,
@@ -321,7 +331,7 @@ export function LayoutPanel({
   if (isChart)
     return (
       <WhenNear always={false} tall>
-        <WithLayers key={shown.symbol} parts={parts} shown={shown}>
+        <WithLayers parts={parts} shown={shown}>
           {(layers) => (
             <PerpsChart
               view={chartView}
@@ -329,6 +339,7 @@ export function LayoutPanel({
               own={panel.id === unsavedChart ? undefined : own}
               onHost={(host) => onChartHost(panel.id, host)}
               market={shown}
+              followsRows={colour !== undefined || same.length === 1}
               test={parts.status.test}
               venueId={parts.status.venue.id}
               venueName={parts.status.venue.displayName}
@@ -337,9 +348,9 @@ export function LayoutPanel({
               name={name}
               testId={testId}
               bookStartsOpen={
-                parts.kind === 'spot' || ((roomForBook || visitor) && same.length === 1 && !linkedBook && !leavesBookShut(desk))
+                (parts.kind === 'spot' && !wide) || ((roomForBook || visitor) && same.length === 1 && !linkedBook && !leavesBookShut(desk))
               }
-              spot={parts.kind === 'spot' ? (shown.symbol === parts.market.symbol ? parts.spotChart : {}) : undefined}
+              spot={spotChart}
               onAlertAt={(price) => openAlert(shown.symbol, price)}
               alertItems={[
                 {
@@ -372,7 +383,7 @@ export function LayoutPanel({
           <span ref={setKeys} />
         ) : undefined
       }
-      strip={wide && panel.type === 'positions' ? parts.ticker : undefined}
+      strip={wide && !summit && panel.type === 'positions' ? parts.ticker : undefined}
     >
       <WhenNear always={panel.type === 'order-entry' || ordersHere || panel === totalsHost(desk)}>
         {figures ? (
@@ -400,6 +411,9 @@ export function LayoutPanel({
     </Panel>
   );
 }
+
+const spotChartOf = (parts: DeskParts, shown: VenueMarket, first: boolean): SpotChart =>
+  first && shown.symbol === parts.market.symbol ? (parts.spotChart ?? {}) : {};
 
 const TITLED: readonly string[] = ['orders', 'order-entry', 'tape', 'pnl', 'closed-trades', 'option-payoff', 'social'];
 

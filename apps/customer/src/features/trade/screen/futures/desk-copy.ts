@@ -29,7 +29,6 @@ export const deskCopy = defineCopy('trade.futures.desk', {
   Perpetual: 'Perpetual',
   Dated: 'Dated',
   'Mark source': 'Source: {source}',
-  'Not published': 'Not published',
 
   'Sign in title': 'Sign in to trade futures',
   'Sign in body': 'Positions, margin and orders belong to your account.',

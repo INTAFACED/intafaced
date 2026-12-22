@@ -157,7 +157,10 @@ it('puts what needs a trader first, with each position’s stop in a column of i
   expect(cell('BBB-PERP', 'stop')).toBe('No stop');
   expect(cell('AAA-PERP', 'stop')).toBe('80.0');
   expect(cell('DDD-PERP', 'stop')).toContain('part');
-  expect(cell('CCC-PERP', 'liquidation')).toContain('2.00% away');
+  expect(host.querySelector('tr[data-symbol="CCC-PERP"] [data-cell="liquidation"] .pd-liq-away')?.getAttribute('data-away')).toBe(
+    '2.00% away',
+  );
+  expect(cell('CCC-PERP', 'liquidation')).toMatch(/^[\d,.]+$/);
 });
 
 // Catches: a row moving out from under the pointer when a price ticks, so Close is pressed on another position; only a second read with the pointer over the table shows it, and every other case draws once.
@@ -171,7 +174,7 @@ it('keeps the rows where they are while the pointer is on them, and totals what 
   await over(host.querySelector('[data-testid="venue-positions"] thead th')!);
   expect(symbols()).toEqual(['AAA-PERP', 'CCC-PERP', 'BBB-PERP', 'DDD-PERP']);
   const total = (name: string) => host.querySelector(`[data-testid="venue-positions-total"] [data-total="${name}"]`)?.textContent;
-  expect([total('value'), total('unrealised'), total('margin')]).toEqual(['800.00', '55.50', '80.00']);
+  expect([total('value'), total('unrealised'), total('margin')]).toEqual(['800.00', '+55.50', '80.00']);
 });
 
 // Catches: History's net leaving funding out, or an order part filled listed under the others; both are strings the table draws, so types pass, and the model's own cases never read what the tab shows.
@@ -184,7 +187,7 @@ it('shows each closed trade net of fees and funding, and a part-filled order fir
   expect(host.querySelector('[data-testid="venue-open-orders"]')?.textContent).not.toContain('USDC-PERP');
   await tab('History');
   const row = host.querySelector('[data-testid="venue-history"] tr[data-closed="AAA-PERP"]')!;
-  expect(row.querySelector('[data-cell="net"]')?.textContent).toBe('3.2');
+  expect(row.querySelector('[data-cell="net"]')?.textContent).toBe('+3.2');
   expect(host.querySelector('[data-testid="venue-history"]')?.textContent).not.toContain('USDC-PERP');
 });
 

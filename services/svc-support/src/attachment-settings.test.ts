@@ -52,7 +52,7 @@ async function desk(deployment: { store?: boolean; scanner?: boolean } = { store
     undefined,
     settings,
   );
-  const router = createSupportRouter(support, undefined, undefined, support, undefined, settings, undefined, founderApproves());
+  const router = createSupportRouter(support, undefined, support, undefined, settings, undefined, founderApproves());
   const as = async (userId: string | null, scopes = ['support:ops', 'support:read', 'support:write']) =>
     withApprovalIds(router.createCaller(await ctx(userId, scopes)));
   const lead = await as(LEAD);

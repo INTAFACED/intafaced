@@ -1,6 +1,7 @@
 {
   "about": "Written by scripts/clock-readers.mjs: the test files that read the real clock.",
   "files": [
+    "scripts/strip-room-notes.test.mjs",
     "src/app/TopSearch.test.tsx",
     "src/app/bank-room-frame.render.test.tsx",
     "src/app/beta-links.test.ts",
@@ -10,6 +11,7 @@
     "src/app/home-own-wallet.dom.test.tsx",
     "src/app/kit/volt-kit.render.test.tsx",
     "src/app/no-node-builtins.test.ts",
+    "src/app/not-found.render.test.tsx",
     "src/app/partner-withdraw-sends-out.render.test.tsx",
     "src/app/pay-room-frame.render.test.tsx",
     "src/app/public-frame.render.test.tsx",
@@ -194,6 +196,7 @@
     "src/features/trade/screen/desk/spot-frame.render.test.tsx",
     "src/features/trade/screen/desk/spot-privacy.render.test.tsx",
     "src/features/trade/screen/desk/spot-session.render.test.tsx",
+    "src/features/trade/screen/desk/spot-ticket.render.test.tsx",
     "src/features/trade/screen/desk/ticket-fees.test.tsx",
     "src/features/trade/screen/desk/ticket-stopped.render.test.tsx",
     "src/features/trade/screen/desk/value-ticket.render.test.tsx",
@@ -244,6 +247,7 @@
     "src/features/trade/screen/markets/markets-list.render.test.tsx",
     "src/features/trade/screen/markets/markets-table.render.test.tsx",
     "src/features/trade/screen/perps/account-privacy.render.test.tsx",
+    "src/features/trade/screen/perps/asked-in-command-window.render.test.tsx",
     "src/features/trade/screen/perps/chart-keeps-candles-while-range-reads.render.test.tsx",
     "src/features/trade/screen/perps/desk-alerts.render.test.tsx",
     "src/features/trade/screen/perps/desk-chart-alerts.render.test.tsx",
@@ -278,6 +282,7 @@
     "src/features/trade/screen/perps/desk-scanner-screen.render.test.tsx",
     "src/features/trade/screen/perps/desk-second-device.render.test.tsx",
     "src/features/trade/screen/perps/desk-studies-offered.render.test.tsx",
+    "src/features/trade/screen/perps/frame/phone-menu-folds.render.test.tsx",
     "src/features/trade/screen/perps/limit-price-follows-book.render.test.tsx",
     "src/features/trade/screen/perps/link-rows.render.test.tsx",
     "src/features/trade/screen/perps/live-book-column.render.test.tsx",
@@ -306,6 +311,7 @@
     "src/features/trade/venue/session-rooms.render.test.tsx",
     "src/features/trade/venue/shared-read.test.tsx",
     "src/features/trade/venue/trading-address.render.test.tsx",
+    "src/features/trade/venue/use-send-review.dom.test.tsx",
     "src/features/trade/venue/wallet-reads.test.ts",
     "src/shared/chart-stage.render.test.tsx",
     "src/shared/outside.render.test.tsx"

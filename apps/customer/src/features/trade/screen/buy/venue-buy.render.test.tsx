@@ -252,6 +252,7 @@ describe('/trade/buy on the venue (the beta)', () => {
     expect(button('Deposit USDC')).not.toBeNull();
   });
 
+  // Catches: a review that sends as it closes, or a move that stays half done after Cancel.
   it('a move left at its review moves nothing', async () => {
     world.balances = [balance('USDC', '5'), balance('USDC-PERP', '20')];
     world.move.mockReset();
@@ -284,6 +285,7 @@ describe('/trade/buy on the venue (the beta)', () => {
     expect(second).toBe(first);
   });
 
+  // Catches: the desk's review arriving on the phone too, where the same component draws the key.
   it('the phone keeps its one press', async () => {
     vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
     try {

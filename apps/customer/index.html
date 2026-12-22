@@ -112,7 +112,7 @@
         order: 1;
       }
       @media (max-width: 1023.98px) {
-        #boot-frame .portfolio-workspace {
+        #boot-frame .ws {
           display: none;
         }
         #boot-frame .app-shell.app-scope {
@@ -125,20 +125,21 @@
     <div id="boot-frame" aria-hidden="true">
       <div data-system="app" class="bf-top"><span class="bf-brand"></span><i class="bf-account"></i><i class="bf-search"></i></div>
       <div data-system="app" class="app-shell app-scope">
-        <div class="portfolio-workspace">
-          <div class="portfolio-main">
-            <section class="portfolio-scene">
-              <i class="bf-line"></i>
-              <div class="trace-statement">
-                <section class="portfolio-impact"><i class="bf-line"></i></section>
-              </div>
-            </section>
-            <div class="trace-allocation"><i class="bf-line"></i></div>
-            <div class="portfolio-tabs"><i class="bf-line"></i></div>
-            <section class="portfolio-table"><i class="bf-line"></i><i class="bf-line"></i><i class="bf-line"></i></section>
+        <div class="ws" data-side="true">
+          <div class="ws-main">
+            <div class="hd-top">
+              <section class="hd-value"><i class="bf-line"></i></section>
+              <section class="hd-statement"><i class="bf-line"></i></section>
+              <section class="hd-movers"><i class="bf-line"></i></section>
+            </div>
+            <section class="hd-alloc"><i class="bf-line"></i></section>
+            <nav class="hd-tabs"><i class="bf-line"></i></nav>
+            <div class="hd-region">
+              <section class="hd-assets"><i class="bf-line"></i><i class="bf-line"></i><i class="bf-line"></i></section>
+            </div>
           </div>
-          <aside class="portfolio-companion">
-            <section class="portfolio-selected"><i class="bf-line"></i></section>
+          <aside class="ws-side">
+            <div class="hd-asset"><i class="bf-line"></i></div>
           </aside>
         </div>
         <div class="app-grid">

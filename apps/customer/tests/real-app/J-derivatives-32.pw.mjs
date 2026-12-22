@@ -637,7 +637,8 @@ test(`${J} #7 switches the chart to the short and drags a new stop out from its 
   await expect(page.getByTestId('venue-contract-strip').getByRole('heading')).toContainText(SHORT, { timeout: 20_000 });
   await expect(line('entry')).toBeVisible({ timeout: 20_000 });
   await expect(line('stop')).toHaveCount(0);
-  await bringOnScale('104.18');
+  // Well inside the pane: the desk draws no line under the chart's own toggles, and the new stop must be seen resting.
+  await bringOnScale('104.18', 0.1);
   const writes = doorWrites();
   const letGo = await holdAt('entry', '104.18');
   const entry = line('entry');

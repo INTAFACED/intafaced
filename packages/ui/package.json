@@ -57,7 +57,8 @@
     "./app/parts-home.css": "./src/app/components/parts-home.css",
     "./app/parts-wayin.css": "./src/app/components/parts-wayin.css",
     "./app/parts-account.css": "./src/app/components/parts-account.css",
-    "./app/parts-tools.css": "./src/app/components/parts-tools.css"
+    "./app/parts-tools.css": "./src/app/components/parts-tools.css",
+    "./app/rooms/*.css": "./src/app/desktop/rooms/*.css"
   },
   "scripts": {
     "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json",

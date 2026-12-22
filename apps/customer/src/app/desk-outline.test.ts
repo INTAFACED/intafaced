@@ -56,6 +56,7 @@ afterEach(() => {
 });
 
 describe('the desk outline', () => {
+  // Catches: the last desk's outline staying over the live desk, so a trader presses a picture; it runs before the app does, where no other test reaches.
   it('draws the panels where they were left, before the app, and gives way two frames after the desk stands', async () => {
     leaveTheDesk();
     open('/trade/futures');
@@ -78,6 +79,7 @@ describe('the desk outline', () => {
     expect(root().style.visibility).toBe('');
   });
 
+  // Catches: a balance, a position or a market kept on a shared computer in the outline's memory; the memory is untyped text.
   it('keeps nothing about the account: only sizes and the look of the surfaces', () => {
     leaveTheDesk();
     const kept = JSON.parse(localStorage.getItem(DESK_OUTLINE_KEY)!);
@@ -88,6 +90,7 @@ describe('the desk outline', () => {
     }
   });
 
+  // Catches: yesterday's panels drawn over a phone, another layout, another screen or an opened dialog; every address and size is valid.
   it.each([
     ['another window size', '/trade/futures', 1600],
     ['a phone', '/trade/futures', 390],
@@ -100,6 +103,7 @@ describe('the desk outline', () => {
     expect(outline()).toBeNull();
   });
 
+  // Catches: a damaged memory that stops the page before the app has loaded; the text is read outside every schema.
   it.each(['{not json', '{}', '{"width":1440,"height":900,"room":{"look":{}},"panels":[]}'])(
     'draws nothing from a broken memory: %s',
     (kept) => {
@@ -109,6 +113,7 @@ describe('the desk outline', () => {
     },
   );
 
+  // Catches: an error message, a lost connection or the sign-in screen hidden behind the outline for eight seconds.
   it.each([
     ['an error message', '<div class="room-loading"></div><p role="alert">This part did not open.</p>'],
     ['the reconnecting line', '<div role="status" aria-busy="true"></div><p data-venue-reconnecting>Reconnecting</p>'],
@@ -125,6 +130,7 @@ describe('the desk outline', () => {
     expect(root().style.visibility).toBe('');
   });
 
+  // Catches: a blank flash between the outline and the desk, when a passing header or a failed picture counts as the finished screen.
   it('stays through a passing moment without a loading state, a header alone, and a picture that fails', async () => {
     leaveTheDesk();
     open('/trade/futures');
@@ -138,6 +144,7 @@ describe('the desk outline', () => {
     expect(outline()).not.toBeNull();
   });
 
+  // Catches: a trader left in front of a dead outline after the app's own files failed to load; nothing in the app runs then to take it away.
   it('gives way when the app fails to load, and after eight seconds whatever happens', () => {
     leaveTheDesk();
     open('/trade/futures');

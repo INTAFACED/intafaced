@@ -11,6 +11,7 @@ import { Explained } from './explained';
 import { signOf } from './history-tables';
 import { positionCopy } from './position-copy';
 import { positionValue } from './position-figures';
+import { signedMoney } from './signed-money';
 import { inHeldOrder, liquidationDistance, nearLiquidation, type StopState } from './position-urgency';
 import { moneyUnit } from './venue-history-logic';
 
@@ -100,7 +101,7 @@ export function LiquidationAway({ position }: { position: VenuePosition }) {
   const left = liquidationDistance(position);
   const at = dec(left);
   if (hideBalances || at === null || at > SHOWN_UNDER) return null;
-  return <small className="pd-liq-away"> {t('Liquidation away', { distance: fmtPct(left, { signed: false }) })}</small>;
+  return <small className="pd-liq-away" data-away={t('Liquidation away', { distance: fmtPct(left, { signed: false }) })} />;
 }
 
 function unitOf(rows: readonly VenuePosition[], perps: readonly VenueMarket[]): string | null {
@@ -137,7 +138,7 @@ export function PositionTotals({
       <span>
         {name}{' '}
         <b className="lt-num" data-total={column} {...(signed && !hideBalances ? signOf(value) : {})}>
-          {shown(displayCents(value))}
+          {shown(signed ? signedMoney(value) : displayCents(value))}
         </b>
       </span>
     );

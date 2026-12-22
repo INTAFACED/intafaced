@@ -234,7 +234,7 @@ describe('one review before a dragged exit line sends (project-state decision PR
   });
 
   // Catches: a confirm that moves an order the person never reviewed: its price, its size or the position changed meanwhile.
-  it('an order or position that changed since, or a review older than 30 seconds, refuses until the new figures are confirmed', async () => {
+  it('an order or position that changed since refuses until the new figures are confirmed, and one left open reads them by itself', async () => {
     render([exit('stop_loss', '2900')]);
     await drag('stop', 2900, 2950);
     held.orders = [exit('stop_loss', '2800')];
@@ -245,11 +245,35 @@ describe('one review before a dragged exit line sends (project-state decision PR
     held.positions = [{ ...position, size: '0.2' }];
     await confirm('Confirm move');
     expect(moves).toEqual([]);
-    await pass(30_000);
-    await confirm('Confirm move');
+    expect(value('size')).toBe('0.2');
+    held.positions = [{ ...position, size: '0.3' }];
+    await pass(30_250);
+    expect(value('size')).toBe('0.3');
+    expect(document.querySelector('[data-testid="send-review-changed"]')).not.toBeNull();
     expect(moves).toEqual([]);
     await confirm('Confirm move');
     expect(moves).toHaveLength(1);
+  });
+
+  // Catches: a stop the price has already passed sent as protection: the position and the order are unchanged, so the check for changes lets it through.
+  it('a stop the price passed while its review was open is not sent, and the review says it would fire at once', async () => {
+    render([exit('stop_loss', '2900')]);
+    await drag('stop', 2900, 2950);
+    held.positions = [{ ...position, markPrice: '2940' }];
+    await confirm('Confirm move');
+    expect([moves, signed]).toEqual([[], []]);
+    expect(document.querySelector('[data-testid="send-review-problem"]')?.textContent).toBe(
+      'The mark price is 2,940 now, so a stop loss at 2,950 would fire at once. It has to be below the mark. Nothing was sent.',
+    );
+  });
+
+  // Catches: a review opened for a stop dragged past the price, which offers a Confirm that the venue refuses or fires.
+  it('a stop dragged to the far side of the price opens no review and says why', async () => {
+    render([exit('stop_loss', '2900')]);
+    await drag('stop', 2900, 3150);
+    expect(review()).toBeNull();
+    expect(document.body.textContent).toContain('so a stop loss at 3,150 would fire at once');
+    expect([moves, signed]).toEqual([[], []]);
   });
 
   // Catches: a confirm that asks the venue to move an order it no longer holds, worded as sent.
@@ -342,6 +366,7 @@ describe('one review before a dragged exit line sends (project-state decision PR
     expect(line('stop').dataset.price).toBe('2900');
   });
 
+  // Catches: a stop line drawn where the trader dropped it while the venue still holds the old price.
   it('a move the venue refused leaves the line where it rests', async () => {
     answers = ['refused'];
     render([exit('stop_loss', '2900')]);
@@ -427,7 +452,7 @@ describe('each exit line counts the size it closes, the same on the chart, while
     ['short stop for part', 'short', 'stop', '0.1', 3100, 3050, '-10', '-5'],
     ['short target for part', 'short', 'target', '0.1', 2700, 2800, '30', '20'],
   ] as const)('%s', async (_, side, kind, size, was, next, resting, dragged) => {
-    position = { ...position, side };
+    position = { ...position, side, markPrice: side === 'long' ? '3100' : '2900' };
     const closing = side === 'long' ? 'sell' : 'buy';
     render([sized(kind === 'stop' ? 'stop_loss' : 'take_profit', String(was), size, closing)]);
     expect(shown(kind)).toBe(resting);

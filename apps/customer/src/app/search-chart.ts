@@ -1,5 +1,6 @@
 import { formatAmount, parseAmount } from '../shared/money';
 import { chartValue } from '../shared/chart-value';
+import { num } from '../data/figures';
 
 export interface PricePoint {
   at: number;
@@ -66,6 +67,13 @@ function niceStep(span: number): { step: number; places: number } {
   return { step: nice * unit, places: Math.max(0, -power + (nice === 2.5 ? 1 : 0)) };
 }
 
+const place = (spot: number) => Math.round(spot * 100) / 100;
+
+function axisPrice(value: number, places: number): string {
+  const smallest = 10n ** BigInt(18 - Math.min(places, 18));
+  return num.historyAxisPrice(formatAmount(BigInt(Math.round(value * 10 ** places)) * smallest), formatAmount(smallest));
+}
+
 export function cardChart(points: readonly PricePoint[], close: string | null): CardChart | null {
   const values = points.map((point) => chartValue(point.price)).filter(Number.isFinite);
   if (values.length < 2 || values.length !== points.length) return null;
@@ -86,11 +94,11 @@ export function cardChart(points: readonly PricePoint[], close: string | null): 
   high += air;
   const y = (value: number) => TALL - ((value - low) / (high - low)) * TALL;
   const x = (at: number) => (at / (values.length - 1)) * WIDE;
-  const line = values.map((value, at) => `${at ? 'L' : 'M'}${x(at).toFixed(1)} ${y(value).toFixed(2)}`).join('');
+  const line = values.map((value, at) => `${at ? 'L' : 'M'}${place(x(at))} ${place(y(value))}`).join('');
   const { step, places } = niceStep(high - low);
   const prices: { y: number; text: string }[] = [];
   for (let tick = Math.ceil(low / step); tick * step <= high; tick++)
-    prices.push({ y: y(tick * step), text: (tick * step).toFixed(places) });
+    prices.push({ y: y(tick * step), text: axisPrice(tick * step, places) });
   const labels = Math.min(TIME_LABELS, values.length);
   return {
     line,

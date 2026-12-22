@@ -1,6 +1,11 @@
 # Which tests a change keeps
 
-Journey tests (`*.pw.mjs`, or a test titled `J-<id> #<n>`) are apart: every journey step keeps its test ([`build-slice.md`](build-slice.md)). An older test may go by the 90-day rule in `tooling/ci/ci-review/REVIEW.md`.
+**A passing test stays only if it guards money, sign-in, permissions, a launch journey or a fault a real person met** (Nino, 22 Dec 2026, project-state decision PR #5314). Any other test may go whole, with nothing in its place. Never remove a failing test to get green.
+
+- Judge a test by the code it runs, not by its name or folder. Rounding, queues, retries and order messages that a balance depends on are money.
+- Each money path keeps a test of its failures and an invariant test.
+- Custody, identity, sanctions, freezes, the kill switch, secrets, lost data, the proof count and the merge seal count as money or permissions.
+- A journey that isn't in the launch gets its test when its turn comes ([`build-slice.md`](build-slice.md)).
 
 ## Proof is not a permanent test
 
@@ -11,7 +16,7 @@ Every fix puts its proof in the pull request: a command that shows the fault, a 
 Keep a new test, or a new row in a table, only when both are true:
 
 1. It catches a realistic mistake that types, schemas, lint and the tests we have would miss.
-2. Someone using the product would run into that mistake and we would stop work to fix it, or it guards something where a mistake costs a lot: money (the failure branches and invariants of floor 3), custody, sign-in, permissions, identity, sanctions, freezes and the kill switch, secrets, lost data, migrations, the proof count and the merge seal.
+2. It guards one of the five things above.
 
 The regression test of a `bug` fix passes the bar.
 

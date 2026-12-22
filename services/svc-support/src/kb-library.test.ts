@@ -37,7 +37,6 @@ async function desk() {
   const router = createSupportRouter(
     support,
     undefined,
-    undefined,
     support,
     undefined,
     undefined,

@@ -93,7 +93,7 @@ async function openDesk() {
 }
 
 /** A long of `size` from the ticket, at the market or resting at `price`, signed and sent. */
-async function long(size, price = null) {
+async function long(size, price = null, confirm = 'Open long') {
   await ticket().getByRole('button', { name: 'Long', exact: true }).click();
   await chooseOrderType(page, ticket(), price ? 'Limit' : 'Market');
   await ticket().getByTestId('perps-ticket-unit').selectOption('base');
@@ -105,7 +105,7 @@ async function long(size, price = null) {
   await ticket().getByRole('button', { name: 'Review long', exact: true }).click();
   await expect(review()).toBeVisible();
   await builderFeeIfAsked(page, review());
-  await review().getByRole('button', { name: 'Open long', exact: true }).click();
+  await review().getByRole('button', { name: confirm, exact: true }).click();
   await continueInWallet(page);
   await expect(review().getByTestId('venue-outcome').last()).toContainText(price ? 'Open on the venue.' : 'Filled on the venue.', {
     timeout: 15_000,
@@ -252,7 +252,7 @@ test(`chart settings Trading #1 holds a TEST long with an exit order of each kin
   await long(POSITION);
   expect(sameDecimal((await positionOf(owner)).size, POSITION)).toBe(true);
   await expect(row()).toBeVisible({ timeout: 20_000 });
-  await long(LIMIT_SIZE, LIMIT_BUY);
+  await long(LIMIT_SIZE, LIMIT_BUY, 'Add to long');
 
   const dialog = await exitOrdersOf(page, row(), SYMBOL);
   const size = ['Size to close', PART];

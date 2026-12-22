@@ -142,7 +142,7 @@ const messages = {
   'Status not open': 'Not open',
   'Status lifecycle unavailable': 'Market state unavailable',
   'Status no data': 'No candles read',
-  'Status class unset': 'Class not set',
+  'Status class unset': 'Connected',
   'Status class unread': 'Class not read',
   'Status threshold unset': 'Threshold not set',
   'Status tick unread': 'Last trade not read',
