@@ -114,6 +114,23 @@ describe('the desk’s tips', () => {
     expect(tip()).toBeNull();
   });
 
+  it('a tab shows its fixed key beside its whole name, and nothing while the desk keys are off', () => {
+    const tab = (
+      <button id="a" title="Scalping" data-tip-keys="Alt 1">
+        Scalping
+      </button>
+    );
+    draw(tab);
+    over(at('a'));
+    rest(500);
+    expect([...tip()!.querySelectorAll('kbd')].map((one) => one.textContent)).toEqual(['Alt', '1']);
+    over(document.body);
+    act(() => savePreferences({ deskKeys: false }));
+    over(at('a'));
+    rest(500);
+    expect(tip()).toBeNull();
+  });
+
   it('a control named only by its title keeps that name while the pointer is on it', () => {
     draw(<button id="a" title="Hide the account’s figures" />);
     over(at('a'));

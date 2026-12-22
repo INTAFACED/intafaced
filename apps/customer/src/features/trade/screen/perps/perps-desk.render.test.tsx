@@ -502,6 +502,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(short()).toBeNull();
     expect(review().disabled).toBe(false);
     act(() => root!.unmount());
+    sessionStorage.clear();
     render(perps());
     chooseType('Limit');
     press('Short');
@@ -510,6 +511,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(short()).toBeNull();
     expect(button('Review short')!.disabled).toBe(false);
     act(() => root!.unmount());
+    sessionStorage.clear();
     mockState.balances = null;
     render(perps());
     chooseType('Limit');
@@ -518,6 +520,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(short()).toBeNull();
     expect(review().disabled).toBe(false);
     act(() => root!.unmount());
+    sessionStorage.clear();
     mockState.balances = [{ asset: 'USDC', free: '5000', locked: '0', total: '5000' }];
     render(perps());
     chooseType('Limit');
@@ -527,6 +530,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(ticket().querySelector('[data-testid="perps-ticket-available"]')?.getAttribute('data-value')).toBeNull();
     expect(review().disabled).toBe(false);
     act(() => root!.unmount());
+    sessionStorage.clear();
     mockState.balances = [];
     render(perps());
     chooseType('Limit');
