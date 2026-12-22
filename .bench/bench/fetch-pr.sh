@@ -6,7 +6,7 @@ gh api --paginate "$R/pulls/$n/files?per_page=100" --jq '.[]|.filename,(.previou
 sha=$(jq -r .head.sha "$D/pull.json")
 gh api "$R/git/trees/$sha:apps%2Fcustomer%2Ftests%2Freal-app" > "$D/walks.json" || exit 1
 gh api "$R/actions/workflows/real-app-journeys.yml/runs?head_sha=$sha&event=pull_request&per_page=100" > "$D/runs.json" || exit 1
-if grep -qx docs/roadmap/journeys.json "$D/files.txt"; then gh api -H 'Accept: application/vnd.github.raw+json' "$R/contents/docs/roadmap/journeys.json?ref=$sha" > "$D/list.json"; gh api -H 'Accept: application/vnd.github.raw+json' "$R/contents/docs/runbooks/journey-baseline.json?ref=$sha" > "$D/baseline.json"; fi
+if grep -qxE "docs/roadmap/journeys.json|docs/runbooks/journey-baseline.json" "$D/files.txt"; then gh api -H 'Accept: application/vnd.github.raw+json' "$R/contents/docs/roadmap/journeys.json?ref=$sha" > "$D/list.json"; gh api -H 'Accept: application/vnd.github.raw+json' "$R/contents/docs/runbooks/journey-baseline.json?ref=$sha" > "$D/baseline.json"; fi
 id=$(jq -r '[.workflow_runs[]]|sort_by(-.id)|.[0]|select(.status=="completed")|.id' "$D/runs.json")
 [ -n "$id" ] && gh run download "$id" -R INTAFACED/intafaced --name real-app-journeys --dir "$D/report" 2>"$D/dl.err"
 touch "$D/done"
