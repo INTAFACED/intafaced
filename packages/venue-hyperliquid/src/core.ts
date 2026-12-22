@@ -283,7 +283,7 @@ export abstract class HyperliquidCore {
   private readonly readsEpoch = new Map<string, { orders: number; named: Map<string, number> }>();
   private readonly onWeightMinute: ((spent: VenueWeightMinute) => void) | null;
   private readonly onStreamed: ((body: Record<string, Json>, text: string) => void) | null;
-  private readonly streamKeptMs = new Map<string, number>();
+  private readonly streamKept = new Map<string, { atMs: number; text: string }>();
   private weightMinute: {
     startMs: number;
     byType: Map<string, { requests: number; weight: number; users: Set<string> }>;
@@ -510,9 +510,10 @@ export abstract class HyperliquidCore {
     if (this.onStreamed === null) return;
     const key = JSON.stringify(body);
     const now = this.clock().getTime();
-    const last = this.streamKeptMs.get(key);
-    if (last !== undefined && now - last < (this.keepMs[type] ?? freshFor(type))) return;
-    this.streamKeptMs.set(key, now);
+    const last = this.streamKept.get(key);
+    const moved = type === 'l2Book' && text !== last?.text;
+    if (last !== undefined && !moved && now - last.atMs < (this.keepMs[type] ?? freshFor(type))) return;
+    this.streamKept.set(key, { atMs: now, text });
     this.onStreamed(body, text);
   }
 

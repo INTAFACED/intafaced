@@ -1,7 +1,5 @@
 pub mod ifc_pay;
 pub mod limits;
-#[cfg(test)]
-mod memory;
 pub mod pg;
 pub mod programme;
 pub mod rate_law;

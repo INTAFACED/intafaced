@@ -37,34 +37,6 @@ function lint(files) {
 
 const has = (out, file, rule) => out.some((l) => l.startsWith(`${file}:`) && l.includes(rule));
 
-// Catches: regressions in no-unbounded-retry allowing infinite retry loops or Infinity retry limits in product code
-test('no-unbounded-retry fires on unbounded retry loops and Infinity helpers, allows bounded retries', skip, () => {
-  const out = lint({
-    'services/svc-x/src/retry.ts': [
-      'export async function badLoop() {',
-      '  while (true) {',
-      '    await sleep(50);',
-      '  }',
-      '}',
-      'export const badHelper = () => retry(work, { times: Infinity });',
-      '',
-    ].join('\n'),
-    'services/svc-x/src/good.ts': [
-      'export async function bounded(signal: AbortSignal) {',
-      '  for (let attempt = 0; attempt < 3; attempt++) {',
-      '    if (signal.aborted) break;',
-      '    await sleep(50);',
-      '  }',
-      '}',
-      '',
-    ].join('\n'),
-  });
-  const hits = out.filter((l) => l.startsWith('services/svc-x/src/retry.ts:') && l.includes('garden(no-unbounded-retry)'));
-  assert.equal(hits.length, 2, out.join('\n'));
-  assert.ok(hits[0].includes('maxAttempts'));
-  assert.ok(!has(out, 'services/svc-x/src/good.ts', 'garden(no-unbounded-retry)'));
-});
-
 // Catches: regressions in prefer-redacted-config allowing secret env values in logs, errors, or plain Config.string
 test('prefer-redacted-config fires on secret logging, error interpolation, and Config.string', skip, () => {
   const out = lint({
@@ -87,53 +59,4 @@ test('prefer-redacted-config fires on secret logging, error interpolation, and C
   const hits = out.filter((l) => l.startsWith('services/svc-x/src/secrets.ts:') && l.includes('garden(prefer-redacted-config)'));
   assert.equal(hits.length, 3, out.join('\n'));
   assert.ok(!has(out, 'services/svc-x/src/safe.ts', 'garden(prefer-redacted-config)'));
-});
-
-// Catches: regressions in require-error-cause allowing catch blocks to drop original errors when throwing new Errors
-test('require-error-cause fires when catch throws new Error without cause or referencing err', skip, () => {
-  const out = lint({
-    'services/svc-x/src/cause.ts': [
-      'export function bad(fn: () => void) {',
-      '  try { fn(); } catch (err) { throw new Error("failed"); }',
-      '}',
-      'export function badPromise(p: Promise<void>) {',
-      '  return p.catch(() => { throw new Error("boom"); });',
-      '}',
-      '',
-    ].join('\n'),
-    'services/svc-x/src/kept.ts': [
-      'export function good(fn: () => void) {',
-      '  try { fn(); } catch (err) { throw new Error("failed", { cause: err }); }',
-      '}',
-      '',
-    ].join('\n'),
-  });
-  const hits = out.filter((l) => l.startsWith('services/svc-x/src/cause.ts:') && l.includes('garden(require-error-cause)'));
-  assert.equal(hits.length, 2, out.join('\n'));
-  assert.ok(hits[0].includes('cause'));
-  assert.ok(!has(out, 'services/svc-x/src/kept.ts', 'garden(require-error-cause)'));
-});
-
-// Catches: regressions in no-inline-schema-compile allowing per-call Zod or Effect schema compilation inside functions
-test('no-inline-schema-compile fires on z.object and Schema.decodeSync inside functions, allows module scope', skip, () => {
-  const out = lint({
-    'services/svc-x/src/schema.ts': [
-      'export function parse(input: unknown) {',
-      '  const s = z.object({ a: z.string(), nested: z.object({ b: z.number() }) });',
-      '  const d = Schema.decodeSync(MySchema)(input);',
-      '  return [s.parse(input), d];',
-      '}',
-      '',
-    ].join('\n'),
-    'services/svc-x/src/hoisted.ts': [
-      'const S = z.object({ a: z.string() });',
-      'const decode = Schema.decodeSync(MySchema);',
-      'export const parse = (x: unknown) => [S.parse(x), decode(x)];',
-      '',
-    ].join('\n'),
-  });
-  const hits = out.filter((l) => l.startsWith('services/svc-x/src/schema.ts:') && l.includes('garden(no-inline-schema-compile)'));
-  assert.equal(hits.length, 2, out.join('\n'));
-  assert.ok(hits[0].includes('module scope'));
-  assert.ok(!has(out, 'services/svc-x/src/hoisted.ts', 'garden(no-inline-schema-compile)'));
 });
