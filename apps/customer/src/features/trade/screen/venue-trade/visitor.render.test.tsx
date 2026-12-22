@@ -88,7 +88,7 @@ const visit = (address: string, page: ReactNode) => {
 const signIn = () => [...host.querySelectorAll<HTMLAnchorElement>('a')].find((a) => a.getAttribute('href')?.startsWith('/login?redirect='));
 const type = (value: string) =>
   act(async () => {
-    const box = host.querySelector('input') as HTMLInputElement;
+    const box = host.querySelector('[data-entry-role="entry-hero"] input') as HTMLInputElement;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, value);
     box.dispatchEvent(new Event('input', { bubbles: true }));
   });

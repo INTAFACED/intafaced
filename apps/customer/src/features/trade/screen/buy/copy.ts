@@ -192,11 +192,44 @@ const messages = {
   'Price column': 'Price',
   'Day change': '24 h',
   'Coin column': 'Coin',
+  Solana: 'Solana',
+  Hyperliquid: 'Hyperliquid',
+  Avalanche: 'Avalanche',
+  Chainlink: 'Chainlink',
+  Arbitrum: 'Arbitrum',
+  Dogecoin: 'Dogecoin',
+  Sui: 'Sui',
+  Purr: 'Purr',
+  Aave: 'Aave',
+  Cardano: 'Cardano',
+  Polkadot: 'Polkadot',
+  'NEAR Protocol': 'NEAR Protocol',
+  Uniswap: 'Uniswap',
+  Tether: 'Tether',
+  'USD Coin': 'USD Coin',
 } as const;
 
 export const buyCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.tradeBuy', messages);
 
-const nameKey = { BTC: 'Bitcoin', ETH: 'Ethereum' } as const satisfies Record<string, keyof typeof messages>;
+const nameKey = {
+  BTC: 'Bitcoin',
+  ETH: 'Ethereum',
+  SOL: 'Solana',
+  HYPE: 'Hyperliquid',
+  AVAX: 'Avalanche',
+  LINK: 'Chainlink',
+  ARB: 'Arbitrum',
+  DOGE: 'Dogecoin',
+  SUI: 'Sui',
+  PURR: 'Purr',
+  AAVE: 'Aave',
+  ADA: 'Cardano',
+  DOT: 'Polkadot',
+  NEAR: 'NEAR Protocol',
+  UNI: 'Uniswap',
+  USDT: 'Tether',
+  USDC: 'USD Coin',
+} as const satisfies Record<string, keyof typeof messages>;
 
 export function coinName(base: string, copy: Pick<ReturnType<typeof buyCopy.useCopy>, 't'>): string | null {
   return base in nameKey ? copy.t(nameKey[base as keyof typeof nameKey]) : null;

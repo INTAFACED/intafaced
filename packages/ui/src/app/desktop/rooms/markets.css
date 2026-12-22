@@ -802,7 +802,7 @@
     }
   }
   @container mk-table (max-width: 1093px) {
-    .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='chart'] {
+    .mk-grid :is(th, td)[data-col='chart'] {
       display: none;
     }
   }
@@ -1183,6 +1183,10 @@
   }
   .mk-ticket.portfolio-ticket {
     padding-inline: var(--mk-gutter, var(--app-pad));
+  }
+  .mk-room .ws-side > .mk-ticket {
+    flex: none;
+    overflow: visible;
   }
   .mk-ticket > .tk {
     padding: 0;

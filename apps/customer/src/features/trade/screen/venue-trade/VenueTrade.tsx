@@ -8,7 +8,7 @@ import { EmailProofNotice } from '../../../account';
 import { usePolled } from '../../../protocol';
 import type { VenueUp } from '../../venue-api';
 import { usePreferences } from '../../../../shared/preferences';
-import { useWhenSet } from '../../../../shared/outside';
+import { useMediaQuery, useWhenSet } from '../../../../shared/outside';
 import { useVenueMode, type VenueMode } from '../../use-venue-mode';
 import { VenueReconnecting } from '../../venue-loading';
 import { useOwnMadeWalletConnectedOnEveryDevice, useTradingAddress, VenueFrame, WalletBar } from '../../venue/VenueKit';
@@ -25,6 +25,7 @@ import { useLimitReviewStep } from './limit-review-step';
 import { Picker, type PickKind } from './pickers';
 import { useLimitStep, useNotFilledStep, useReceiptStep, useReviewStep, useWaitingStep, type StepParts } from './steps';
 import { TradeDesk } from './TradeDesk';
+import { VisitorAside } from './VisitorDesk';
 import { NothingYet, TradeHead, TradePage } from './TradePage';
 import { TradeDock } from './TradeDock';
 import { TradeSheet } from './TradeSheet';
@@ -112,6 +113,7 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
   const [kept, setKept] = useState<string | null>(null);
   const step = useRef('form');
   const desktop = useAppProduct() === 'desktop';
+  const wide = useMediaQuery('(min-width: 2000px)');
   const onTab = (next: TradeTab, asset?: string) => {
     setTab(next);
     const url = new URL(HREF[next], window.location.origin);
@@ -126,7 +128,7 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
     }
     setKept(null);
     if (asset) {
-      onTab(tab === 'convert' ? 'buy' : tab, asset);
+      onTab(tab, asset);
       setCoin((was) => ({ asset, turn: (was?.turn ?? 0) + 1 }));
     }
     setOpen(true);
@@ -157,13 +159,18 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
           sideLabel={t('Buy, sell or convert')}
           testId="trade-desk"
           side={
-            <>
+            <div className="tk-side">
               {ticket}
               {open ? null : <Reopen onOpen={() => onOpen()} />}
-            </>
+              {wide ? (
+                <div className="tk-aside">
+                  <VisitorAside chosen={chosen} side={tab === 'sell' ? 'sell' : 'buy'} />
+                </div>
+              ) : null}
+            </div>
           }
         >
-          <TradeDesk owner={owner} status={status} pairs={pairs.data?.pairs ?? []} chosen={chosen} onOpen={onOpen} />
+          <TradeDesk owner={owner} status={status} pairs={pairs.data?.pairs ?? []} chosen={chosen} onOpen={onOpen} verb={tab} />
         </Workspace>
       </DeskSessionScope>
     );

@@ -55,7 +55,7 @@ import { RouteCard } from './RouteCard';
 import { useConvertPairs } from './use-pairs';
 import { VenueTradeChecking } from '../venue-trade/VenueTrade';
 import { venueTradeCopy } from '../venue-trade/copy';
-import { useBusiestCoin, VisitorDesk } from '../venue-trade/VisitorDesk';
+import { useBusiestCoin, VisitorAside, VisitorDesk } from '../venue-trade/VisitorDesk';
 import { VenueConvertRoom } from './VenueConvert';
 
 const ACTIVITY_HREF = '/money/activity?tab=all';
@@ -300,10 +300,11 @@ function FormPage({ asked }: { asked: ReturnType<typeof readSearch> }) {
             formLabel={bt('Trade')}
             headLabel={t('Convert tagline')}
             form={form}
+            aside={visiting ? <VisitorAside chosen={coin} /> : undefined}
           >
             {side}
             {visiting ? (
-              <VisitorDesk chosen={coin} onPick={(base) => setChosen(defaultPair(all, { asset: base }))} />
+              <VisitorDesk chosen={coin} onPick={(base) => setChosen(defaultPair(all, { asset: base }))} verb="convert" />
             ) : (
               <>
                 {signedIn ? <OtcConvert /> : <VisitorOtc />}
@@ -639,9 +640,11 @@ function ConvertCard({
         testId="cvt-card__head"
         title={bt('Trade')}
         end={
-          <a className="app-iconkey" href={ACTIVITY_HREF} aria-label={t('Conversion history')}>
-            <DrawnIcon name="history" />
-          </a>
+          signedOut ? undefined : (
+            <a className="app-iconkey" href={ACTIVITY_HREF} aria-label={t('Conversion history')}>
+              <DrawnIcon name="history" />
+            </a>
+          )
         }
       />
       <TradeTabs chosen="convert" label={bt('Buy or sell')} words={{ buy: bt('Buy'), sell: bt('Sell'), convert: t('Convert') }} />
@@ -695,33 +698,6 @@ function ConvertCard({
                   </li>
                 </ul>
               </div>
-              <div data-entry-role="entry-hero">
-                <AmountEntry
-                  label={t('Amount to convert')}
-                  unit={from}
-                  value={amount}
-                  onChange={typed}
-                  onBlur={() => {
-                    if (amount.endsWith('.')) setAmount(amount.slice(0, -1));
-                  }}
-                  invalid={Boolean(inlineError)}
-                  hint={inlineError ?? undefined}
-                  hintRole="alert"
-                />
-              </div>
-              <QuickKeys
-                label={t('Quick amounts')}
-                keys={[
-                  ...(edge.side === 'buy'
-                    ? QUICK_CONVERT_AMOUNTS.map((preset) => ({
-                        id: `cvt-${preset}`,
-                        label: preset,
-                        onPress: () => typed(preset),
-                      }))
-                    : []),
-                  available.state === 'ready' && !signedOut ? { id: 'max', label: t('Max'), onPress: onMax } : null,
-                ]}
-              />
             </div>
 
             <div className="app-swapkey">
@@ -760,6 +736,36 @@ function ConvertCard({
                   </li>
                 </ul>
               </div>
+            </div>
+
+            <div className="app-stack" data-testid="amount-field">
+              <div data-entry-role="entry-hero">
+                <AmountEntry
+                  label={t('Amount to convert')}
+                  unit={from}
+                  value={amount}
+                  onChange={typed}
+                  onBlur={() => {
+                    if (amount.endsWith('.')) setAmount(amount.slice(0, -1));
+                  }}
+                  invalid={Boolean(inlineError)}
+                  hint={inlineError ?? undefined}
+                  hintRole="alert"
+                />
+              </div>
+              <QuickKeys
+                label={t('Quick amounts')}
+                keys={[
+                  ...(edge.side === 'buy'
+                    ? QUICK_CONVERT_AMOUNTS.map((preset) => ({
+                        id: `cvt-${preset}`,
+                        label: preset,
+                        onPress: () => typed(preset),
+                      }))
+                    : []),
+                  available.state === 'ready' && !signedOut ? { id: 'max', label: t('Max'), onPress: onMax } : null,
+                ]}
+              />
             </div>
 
             {insufficient ? (

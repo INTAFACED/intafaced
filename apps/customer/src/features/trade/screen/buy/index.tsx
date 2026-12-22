@@ -10,7 +10,7 @@ import { useVenueMode } from '../../use-venue-mode';
 import { SheetStateFrame } from './BuyTicket';
 import { DeskPage, TradePageHead } from '../sheet-page';
 import { venueTradeCopy } from '../venue-trade/copy';
-import { useBusiestCoin, VisitorDesk } from '../venue-trade/VisitorDesk';
+import { useBusiestCoin, VisitorAside, VisitorDesk } from '../venue-trade/VisitorDesk';
 import { useWhenSet } from '../../../../shared/outside';
 import { useFormMarkets } from '../../../../data';
 import { useAppProduct } from '@intafaced/ui/app';
@@ -106,11 +106,12 @@ function FormPage({ asset, initialSide }: { asset: string | null; initialSide: '
                 lead={visiting ? lead : null}
               />
             }
+            aside={visiting ? <VisitorAside chosen={picked} side={side} /> : undefined}
           >
             <EmailProofNotice />
             <YourOrders />
             {visiting ? (
-              <VisitorDesk chosen={picked} onPick={pick} side={side} />
+              <VisitorDesk chosen={picked} onPick={pick} verb={side} />
             ) : (
               <BuyPrices chosen={picked} selling={selling} onPick={pick} />
             )}

@@ -27,7 +27,7 @@ const reviewRow = (page, label) =>
     .getByTestId('dlg-breakdown')
     .locator('[data-slot="key-value-row"]', { has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) })
     .locator('dd');
-const amountHint = (page) => page.getByTestId('from-field').getByRole('alert');
+const amountHint = (page) => page.getByTestId('amount-field').getByRole('alert');
 const note = (page) => page.evaluate(() => localStorage.getItem('trade-pending:00000000-0000-4000-8000-000000000001'));
 
 test.beforeEach(async ({ page }) => {

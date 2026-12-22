@@ -12,6 +12,7 @@ export function SignInGate({ title, description }: { title: string; description?
       title={title}
       sub={description}
       room="sign-in-gate"
+      rail
       keys={[
         { label: t('Sign in'), href: `/login?redirect=${back}` },
         { label: t('Create account'), href: `/register?redirect=${back}` },
