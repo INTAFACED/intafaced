@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { SUPPORT_GET_KB } from '@intafaced/contracts/support-customer-procedures';
 import { SUPPORT_KB_NEEDS_SIGN_IN } from '@intafaced/contracts/support-kb-browse-procedures';
-import { CardNote, ChooseField, DeadEnd, Icon, Key, Panel, PhoneHead } from '@intafaced/ui/app';
+import { CardNote, ChooseField, DeadEnd, Icon, Key, Pairs, Pane, Panel, PhoneHead, useAppProduct, type Pair } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -26,6 +26,8 @@ import { ArticleAround, useArticleTopic } from './ArticleAround';
 import { ArticleFacts } from './article-facts';
 import { helpArticleCopy as copy } from './help-article-copy';
 import { MONEY_ARTICLE_ID, MoneyTerms } from './MoneyTerms';
+import { HelpDeskFrame, LibraryRail } from './HelpDesk';
+import { helpDeskCopy } from './help-desk-copy';
 
 const dayOf = (iso: string) => dayDate(iso);
 const canonicalLanguage = (tag: string) => canonicalUiLocale(tag) ?? tag;
@@ -40,8 +42,15 @@ function languageName(code: string, inLanguage: string): string {
   }
 }
 
-function Block({ block, articleId }: { block: KbBlock; articleId: string }) {
-  if (block.kind === 'heading') return <h2 className="app-head">{block.text}</h2>;
+const anchorOf = (index: number) => `help-part-${index}`;
+
+function Block({ block, articleId, anchor }: { block: KbBlock; articleId: string; anchor?: string }) {
+  if (block.kind === 'heading')
+    return (
+      <h2 className="app-head" id={anchor}>
+        {block.text}
+      </h2>
+    );
   if (block.kind === 'steps')
     return (
       <ol className="app-article__steps">
@@ -71,6 +80,8 @@ export function HelpArticleRoom({
   const help = helpCopy.useCopy();
   const { requestedLocale } = help;
   const { api, userId, session } = useSession();
+  const desk = helpDeskCopy.useCopy();
+  const desktop = useAppProduct() === 'desktop';
   const heading = useRef<HTMLHeadingElement | null>(null);
   const [picked, setPicked] = useState<{ id: string; code: string } | null>(null);
   const centre = useHelpCentre();
@@ -183,7 +194,7 @@ export function HelpArticleRoom({
         <div data-testid="help__body" className="app-article__words" lang={text.bodyLanguage ?? help.languageFor('bodyUnavailable')}>
           {text.body ? (
             kbBlocks({ body: text.body, stored: text.stored }).map((block, index) => (
-              <Block key={index} block={block} articleId={article.id} />
+              <Block key={index} block={block} articleId={article.id} anchor={anchorOf(index)} />
             ))
           ) : (
             <p>{help.t('bodyUnavailable')}</p>
@@ -255,6 +266,65 @@ export function HelpArticleRoom({
       </DeadEnd>
     </Panel>
   );
+  if (desktop) {
+    const blocks = text?.body ? kbBlocks({ body: text.body, stored: text.stored }) : [];
+    const parts = blocks.flatMap((block, index) => (block.kind === 'heading' ? [{ index, text: block.text }] : []));
+    const facts: Pair[] =
+      article && text
+        ? [
+            ...(topic.status === 'ready' && topic.data
+              ? [{ key: 'topic', label: desk.t('colTopic'), value: <span lang="und">{topic.data.topic.name}</span> }]
+              : []),
+            ...(text.body
+              ? [{ key: 'read', label: desk.t('colRead'), value: t('minutesRead', { count: String(kbMinutes(text.body)) }) }]
+              : []),
+            ...(article.updatedAt ? [{ key: 'updated', label: desk.t('updatedRow'), value: dayOf(article.updatedAt) }] : []),
+            ...(version !== undefined ? [{ key: 'version', label: desk.t('versionRow'), value: String(version) }] : []),
+            ...(offered ? [{ key: 'languages', label: desk.t('languagesRow'), value: String(offered.length) }] : []),
+          ]
+        : [];
+    const meta = (
+      <>
+        {parts.length > 0 && (
+          <Pane title={desk.t('onThisPage')}>
+            <ul className="help-toc">
+              {parts.map((part) => (
+                <li key={part.index}>
+                  <a href={`#${anchorOf(part.index)}`}>{part.text}</a>
+                </li>
+              ))}
+            </ul>
+          </Pane>
+        )}
+        {facts.length > 0 && (
+          <Pane title={desk.t('aboutAnswer')}>
+            <Pairs items={facts} />
+          </Pane>
+        )}
+      </>
+    );
+    return (
+      <HelpDeskFrame
+        rail={<LibraryRail place={{ kind: 'article', id: article?.id ?? '', section: article?.sectionId ?? null }} />}
+        side={
+          <>
+            {(parts.length > 0 || facts.length > 0) && <div className="help-side-meta">{meta}</div>}
+            <ArticleAround id={article?.id ?? null} title={text?.title ?? null} topic={topic} locale={locale} />
+          </>
+        }
+        busy={waiting}
+      >
+        <div className="help-read help-read--article">
+          {main}
+          {(parts.length > 0 || facts.length > 0) && (
+            <aside className="help-read__aside" aria-label={desk.t('aboutAnswer')}>
+              {meta}
+            </aside>
+          )}
+        </div>
+      </HelpDeskFrame>
+    );
+  }
   return (
     <div data-room="help" data-testid="help" lang={languageFor('help')}>
       {userId && <PhoneHead title={t('help')} back={{ href: '/help', label: t('deadBack') }} />}

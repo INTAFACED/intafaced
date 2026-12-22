@@ -25,5 +25,9 @@ describe('no customer room shows a raw id, an internal code or a placeholder add
     expect(rawCustomerText('/uc/account', '<p>00000000-0000-4000-8000-000000000001</p>')).toEqual([]);
     expect(rawCustomerText('/uc/promotion', '<p>00000000-0000-4000-8000-000000000001</p>')).toHaveLength(1);
     expect(rawCustomerText('/developers/errors/auth', '<code>auth.api_key_denied</code>')).toEqual([]);
+    expect(rawCustomerText('/trade/markets/downloads', '<code>edge.rate_limited</code>')).toEqual([]);
+    expect(rawCustomerText('/developers/status', '<code>edge.rate_limited</code>')).toEqual([]);
+    expect(rawCustomerText('/status', '<code>edge.rate_limited</code>')).toEqual(['edge.rate_limited']);
+    expect(rawCustomerText('/trade/positions', '<code>edge.rate_limited</code>')).toEqual(['edge.rate_limited']);
   });
 });

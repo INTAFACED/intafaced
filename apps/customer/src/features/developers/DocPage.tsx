@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
+import { useProduct } from '../../shared/product';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { docsCopy } from './developers-docs-copy';
+import { DeskHead } from './desk/DevDesk';
 
 export function DocPage({
   id,
@@ -16,6 +18,14 @@ export function DocPage({
   children: ReactNode;
 }) {
   const { t } = docsCopy.useCopy();
+  const product = useProduct();
+  if (product !== 'phone')
+    return (
+      <article className="dev-doc" data-testid={`developers-${id}`}>
+        <DeskHead title={title} lead={lead} />
+        <div className="dev-doc__body">{children}</div>
+      </article>
+    );
   return (
     <div data-testid={`developers-${id}`}>
       <ReadingTemplate

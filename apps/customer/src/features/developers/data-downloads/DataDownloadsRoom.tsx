@@ -1,4 +1,4 @@
-import { useMemo, useState, type Ref } from 'react';
+import { useContext, useMemo, useState, type Ref } from 'react';
 import {
   HISTORY_DATASETS_PATH,
   HISTORY_SCHEMAS_PATH,
@@ -15,6 +15,9 @@ import { useSession } from '../../session';
 import { liveCopy } from '../developers-live-copy';
 import { ReadLoading } from '../ReadState';
 import { dataDownloadsCopy } from './data-downloads-copy';
+import { DocTable, InDesk } from '../DocTable';
+import { DeskFilters } from './DeskFilters';
+import { num as figure } from '../../../data/figures';
 
 type KindFilter = 'all' | HistoryDatasetKind;
 
@@ -40,6 +43,7 @@ export function DataDownloadsPart({ headingRef }: { headingRef?: Ref<HTMLHeading
   const { api } = useSession();
   const [kind, setKind] = useState<KindFilter>('all');
   const [query, setQuery] = useState('');
+  const desk = useContext(InDesk);
 
   const datasetsRead = useResource(
     (signal) =>
@@ -75,7 +79,16 @@ export function DataDownloadsPart({ headingRef }: { headingRef?: Ref<HTMLHeading
             variant: 'refused',
             title: t('bookUnsetTitle'),
             body: t('bookUnsetBody'),
-            reference: code,
+          },
+        };
+      }
+      if (r.failure.status === 429) {
+        return {
+          kind: 'refused',
+          refusal: {
+            variant: 'unreachable',
+            title: t('busyTitle'),
+            body: t('busyBody'),
           },
         };
       }
@@ -85,8 +98,7 @@ export function DataDownloadsPart({ headingRef }: { headingRef?: Ref<HTMLHeading
           refusal: {
             variant: 'refused',
             title: t('refusedTitle'),
-            body: r.failure.message || t('refusedBody'),
-            reference: code || undefined,
+            body: t('refusedBody'),
           },
         };
       }
@@ -96,7 +108,6 @@ export function DataDownloadsPart({ headingRef }: { headingRef?: Ref<HTMLHeading
           variant: 'unreachable',
           title: t('failedTitle'),
           body: t('failedBody'),
-          reference: code || undefined,
         },
       };
     }
@@ -119,30 +130,48 @@ export function DataDownloadsPart({ headingRef }: { headingRef?: Ref<HTMLHeading
         {t('title')}
       </h2>
       <p>{t('description')}</p>
-      <div className="lt-toolbar" data-testid="history-filters">
-        <Segmented
-          label={t('filterKind')}
-          options={[
-            { value: 'all', label: t('kindAll') },
-            { value: 'trades', label: t('kindTrades') },
-            { value: 'candles', label: t('kindCandles') },
-            { value: 'book_snapshots', label: t('kindBookSnapshots') },
+      {desk ? (
+        <DeskFilters<KindFilter>
+          kinds={[
+            { id: 'all', label: t('kindAll') },
+            { id: 'trades', label: t('kindTrades') },
+            { id: 'candles', label: t('kindCandles') },
+            { id: 'book_snapshots', label: t('kindBookSnapshots') },
           ]}
-          value={kind}
-          onChange={(value) => setKind(value as KindFilter)}
+          kind={kind}
+          onKind={setKind}
+          kindLabel={t('filterKind')}
+          query={query}
+          onQuery={setQuery}
+          searchLabel={t('searchLabel')}
+          clearLabel={t('clearFilter')}
         />
-        <SearchField
-          label={t('searchLabel')}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t('searchPlaceholder')}
-        />
-        {query.trim() !== '' ? (
-          <Button tone="quiet" onClick={() => setQuery('')}>
-            {t('clearFilter')}
-          </Button>
-        ) : null}
-      </div>
+      ) : (
+        <div className="lt-toolbar" data-testid="history-filters">
+          <Segmented
+            label={t('filterKind')}
+            options={[
+              { value: 'all', label: t('kindAll') },
+              { value: 'trades', label: t('kindTrades') },
+              { value: 'candles', label: t('kindCandles') },
+              { value: 'book_snapshots', label: t('kindBookSnapshots') },
+            ]}
+            value={kind}
+            onChange={(value) => setKind(value as KindFilter)}
+          />
+          <SearchField
+            label={t('searchLabel')}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t('searchPlaceholder')}
+          />
+          {query.trim() !== '' ? (
+            <Button tone="quiet" onClick={() => setQuery('')}>
+              {t('clearFilter')}
+            </Button>
+          ) : null}
+        </div>
+      )}
       {state.kind === 'loading' ? <ReadLoading rows={6} label={live('loading')} /> : <StateView state={state} />}
       {data && state.kind === 'ready' ? (
         <div className="lt-stack">
@@ -158,16 +187,20 @@ export function DataDownloadsPart({ headingRef }: { headingRef?: Ref<HTMLHeading
             </StatusNote>
           ) : (
             <div tabIndex={0} role="region" aria-label={t('title')}>
-              <table className="lt-table" data-testid="history-datasets-table">
+              <DocTable data-testid="history-datasets-table">
                 <thead>
                   <tr>
                     <th scope="col">{t('colMarket')}</th>
                     <th scope="col">{t('colKind')}</th>
                     <th scope="col">{t('colWindow')}</th>
-                    <th scope="col">{t('colRows')}</th>
+                    <th scope="col" data-col="spare">
+                      {t('colRows')}
+                    </th>
                     <th scope="col">{t('colCompleteness')}</th>
                     <th scope="col">{t('colChecksum')}</th>
-                    <th scope="col">{t('colCorrections')}</th>
+                    <th scope="col" data-col="spare">
+                      {t('colCorrections')}
+                    </th>
                     <th scope="col">{t('colFile')}</th>
                   </tr>
                 </thead>
@@ -180,15 +213,17 @@ export function DataDownloadsPart({ headingRef }: { headingRef?: Ref<HTMLHeading
                       data-dataset-day={row.day}
                       data-sha256={row.sha256}
                     >
-                      <th scope="row">{row.symbol}</th>
+                      <th scope="row" data-col="tight">
+                        {row.symbol}
+                      </th>
                       <td>{t(kindLabelKey(row.kind))}</td>
-                      <td>
+                      <td data-col="day">
                         <div>{row.day}</div>
                         <small className="lt-hint">
                           {row.windowStart.slice(0, 16).replace('T', ' ')} – {row.windowEnd.slice(0, 16).replace('T', ' ')} UTC
                         </small>
                       </td>
-                      <td>{row.rowCount}</td>
+                      <td data-col="spare">{desk ? figure.count(row.rowCount) : row.rowCount}</td>
                       <td>
                         <div>{row.completenessPct}%</div>
                         {row.gaps.length === 0 ? (
@@ -203,11 +238,11 @@ export function DataDownloadsPart({ headingRef }: { headingRef?: Ref<HTMLHeading
                         )}
                       </td>
                       <td>
-                        <code className="lt-wrap" data-testid={`checksum-${row.id}`}>
+                        <code className="lt-wrap lt-mono" data-testid={`checksum-${row.id}`}>
                           {row.sha256}
                         </code>
                       </td>
-                      <td>
+                      <td data-col="spare">
                         {row.corrections.length === 0 ? (
                           <span className="lt-hint">{t('noCorrections')}</span>
                         ) : (
@@ -240,7 +275,7 @@ export function DataDownloadsPart({ headingRef }: { headingRef?: Ref<HTMLHeading
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DocTable>
             </div>
           )}
 

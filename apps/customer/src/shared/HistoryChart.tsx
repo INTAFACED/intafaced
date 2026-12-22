@@ -1,4 +1,5 @@
 import { ScaleChart, type ScaleProps } from '@intafaced/ui/app';
+import '@intafaced/ui/app/scale.css';
 import { num } from '../data/figures';
 import { TIMEFRAME_MS } from '../data/derive';
 import { observeResize } from './outside';

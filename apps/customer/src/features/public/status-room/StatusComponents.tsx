@@ -50,7 +50,7 @@ const DAY_MARK: Record<State, UptimeMark> = {
   no_data: 'none',
 };
 
-const OVERALL_ICON: Record<Exclude<StatusPage['overall'], 'none_defined'>, IconName> = {
+export const OVERALL_ICON: Record<Exclude<StatusPage['overall'], 'none_defined'>, IconName> = {
   operational: 'check',
   degraded: 'alert',
   partial_outage: 'alert',
@@ -67,7 +67,7 @@ function daysUp(uptime: readonly { state: string | null }[]): { up: number; read
   return { up: read.filter((day) => day.state === 'operational').length, read: read.length };
 }
 
-function platformDaysUp(components: readonly Component[]): { up: number; read: number } {
+export function platformDaysUp(components: readonly Component[]): { up: number; read: number } {
   const byDay = new Map<string, boolean>();
   for (const component of components)
     for (const day of component.uptime) {
@@ -176,13 +176,13 @@ export function StatusHero({
   );
 }
 
-function jump(id: string) {
+export function jump(id: string) {
   const at = document.getElementById(id);
   at?.scrollIntoView({ block: 'start' });
   at?.querySelector<HTMLElement>('input, button, a')?.focus({ preventScroll: true });
 }
 
-function nextWindow(maintenance: Loadable<MaintenanceWindow[]>, t: T): string {
+export function nextWindow(maintenance: Loadable<MaintenanceWindow[]>, t: T): string {
   if (maintenance.status === 'empty') return t('nextNone');
   if (maintenance.status !== 'ready') return t('nextNotRead');
   const now = Date.now();

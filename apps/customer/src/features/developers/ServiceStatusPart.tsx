@@ -4,6 +4,7 @@ import { liveCopy } from './developers-live-copy';
 import { readStatusFeed, STATUS_COMPONENT_IDS, type StatusFeed } from '../../shared/notify-reads';
 import { useRead } from './use-read';
 import { ReadFailed, ReadLoading } from './ReadState';
+import { DocTable } from './DocTable';
 
 const when = (instant: string) => `${instant.slice(0, 16).replace('T', ' ')} UTC`;
 
@@ -36,7 +37,7 @@ function StatusView({ feed }: { feed: StatusFeed }) {
       <p>{t('asOf', { when: when(feed.asOf) })}</p>
       <section aria-labelledby="st-components">
         <h3 id="st-components">{t('componentsTitle')}</h3>
-        <table className="lt-table">
+        <DocTable>
           <thead>
             <tr>
               <th scope="col">{t('colComponent')}</th>
@@ -59,7 +60,7 @@ function StatusView({ feed }: { feed: StatusFeed }) {
               );
             })}
           </tbody>
-        </table>
+        </DocTable>
       </section>
       <section aria-labelledby="st-incidents">
         <h3 id="st-incidents">{t('incidentsTitle')}</h3>
@@ -111,7 +112,7 @@ function StatusView({ feed }: { feed: StatusFeed }) {
         {historyDays.length === 0 ? (
           <p>{t('historyNone')}</p>
         ) : (
-          <table className="lt-table">
+          <DocTable>
             <thead>
               <tr>
                 <th scope="col">{t('colSince')}</th>
@@ -133,7 +134,7 @@ function StatusView({ feed }: { feed: StatusFeed }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DocTable>
         )}
       </section>
     </>

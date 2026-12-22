@@ -75,76 +75,229 @@
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
-<div class="desk-room">
 <div lang="en" class="more-density">
-<div class="support-room">
-<div class="lt-room" data-template="record-list" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
+<div data-system="app" class="app-shell app-scope support-desk" data-room="support">
+<div class="ws" data-side="true">
+<div class="ws-main">
+<div class="ws-tabs">
+<div role="group" aria-label="Support sections">
+<button type="button" aria-pressed="false" class="app-barekey">Help articles</button>
+<button type="button" aria-pressed="true" class="app-barekey">Your requests</button>
+<button type="button" aria-pressed="false" class="app-barekey">New request</button>
+</div>
+</div>
+<div class="support-figures">
+<dl class="ws-stats" aria-label="Your requests in numbers">
 <div>
-<h1 class="lt-title">My requests</h1>
-<p class="lt-description">Help articles and your support requests.</p>
+<dt>Requests</dt>
+<dd class="app-num">2</dd>
 </div>
+<div>
+<dt>Waiting for you</dt>
+<dd class="app-num">1</dd>
+</div>
+<div>
+<dt>With our team</dt>
+<dd class="app-num">0</dd>
+</div>
+<div>
+<dt>Solved</dt>
+<dd class="app-num">1</dd>
+</div>
+</dl>
+</div>
+<section class="ws-pane" data-fill="true" data-flush="true" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h1 class="app-title" id="_r_2_">My requests<small>All 2 requests</small>
+</h1>
+<span class="ws-sub">Everything you have asked us, newest activity first.</span>
 </header>
-<div class="lt-body">
-<div class="lt-toolbar">
-</div>
-<div class="lt-grid">
-<section class="lt-region" data-region="list" aria-label="Records">
-<div class="lt-stack" data-room="support">
-<div class="lit-segmented" role="group" aria-label="Support sections">
-<button type="button" aria-pressed="false">Help articles</button>
-<button type="button" aria-pressed="true">Your requests</button>
-<button type="button" aria-pressed="false">New request</button>
-</div>
-<section class="lt-stack" aria-label="Your requests">
-<p class="lt-hint">Everything you have asked us, newest activity first.</p>
-<div class="lt-toolbar">
-<div class="lt-actions" role="group" aria-label="Show requests">
-<button aria-pressed="true" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">All <span aria-hidden="true">2</span>
+<div class="ws-body">
+<div class="support-tools">
+<div role="group" aria-label="Show requests" class="support-filters">
+<button type="button" aria-pressed="true" class="app-barekey">All <small aria-hidden="true">2</small>
 </button>
-<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Active <span aria-hidden="true">1</span>
+<button type="button" aria-pressed="false" class="app-barekey">Active <small aria-hidden="true">1</small>
 </button>
-<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Resolved <span aria-hidden="true">1</span>
+<button type="button" aria-pressed="false" class="app-barekey">Resolved <small aria-hidden="true">1</small>
 </button>
-<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Closed <span aria-hidden="true">0</span>
+<button type="button" aria-pressed="false" class="app-barekey">Closed <small aria-hidden="true">0</small>
 </button>
 </div>
-<div class="lt-field">
-<label for="_r_2_">Search your requests</label>
-<input maxlength="200" id="_r_2_" data-slot="input" value="">
+<label class="app-search app-actsearch">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<input aria-label="Search your requests" placeholder="Search your requests" autocomplete="off" type="search" value="">
+</label>
 </div>
+<div class="support-table">
+<div class="support-table__head" aria-hidden="true">
+<span>Request</span>
+<span>Status</span>
+<span>Next step</span>
+<span>Last activity</span>
+<span>Opened</span>
 </div>
-<ul class="lt-stack">
+<ul aria-label="My requests">
 <li>
-<button data-testid="support-row" aria-label="Open request: Deposit not showing" type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md" data-block="true">
-<span class="lt-stack">
-<strong class="lt-wrap" lang="und">Deposit not showing</strong>
-<span class="lt-hint">
-<span lang="zxx">#7A2C4821</span> · Account and sign-in · Last activity <span lang="zxx">Today, 11:35</span>
+<button type="button" class="app-barekey support-row" data-testid="support-row" data-next="nextYou" aria-label="Open request: Deposit not showing" aria-describedby="_r_3_-7a2c4821-4821-4821-8821-482148214821">
+<span class="support-row__name">
+<strong lang="und">Deposit not showing</strong>
+<small>
+<span class="app-mono" lang="zxx">#7A2C4821</span>
+<span>Account and sign-in</span>
+</small>
+</span>
+<span class="support-row__status">
+<span data-testid="support-status" data-status="awaiting_reply">
+<span class="app-state app-state--waiting">
+<span class="app-state__dot" aria-hidden="true">
+</span>Awaiting your reply</span>
 </span>
 </span>
-<span data-testid="support-status" data-status="awaiting_reply" class="lit-tag" data-tone="accent">Awaiting your reply</span>
+<span class="support-row__next">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 12h14M13.5 6.5 19 12l-5.5 5.5">
+</path>
+</svg>You</span>
+<span class="support-row__quiet" lang="zxx">Today, 11:35</span>
+<span class="support-row__quiet" lang="zxx">Today, 01:35</span>
+<span class="help-sr" id="_r_3_-7a2c4821-4821-4821-8821-482148214821">Next step: You. Last activity: Today, 11:35.</span>
 </button>
 </li>
 <li>
-<button data-testid="support-row" aria-label="Open request: Change the email on my account" type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md" data-block="true">
-<span class="lt-stack">
-<strong class="lt-wrap" lang="und">Change the email on my account</strong>
-<span class="lt-hint">
-<span lang="zxx">#3B8D4821</span> · Account and sign-in · Last activity <span lang="zxx">11 Oct, 12:00</span>
+<button type="button" class="app-barekey support-row" data-testid="support-row" data-next="nextNone" aria-label="Open request: Change the email on my account" aria-describedby="_r_3_-3b8d4821-4821-4821-8821-482148214821">
+<span class="support-row__name">
+<strong lang="und">Change the email on my account</strong>
+<small>
+<span class="app-mono" lang="zxx">#3B8D4821</span>
+<span>Account and sign-in</span>
+</small>
+</span>
+<span class="support-row__status">
+<span data-testid="support-status" data-status="solved">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Solved</span>
 </span>
 </span>
-<span data-testid="rate-chip" class="lit-tag" data-tone="accent">Rate this request</span>
-<span data-testid="support-status" data-status="solved" class="lit-tag" data-tone="up">Solved</span>
+<span class="support-row__next">
+<span class="support-rate" data-testid="rate-chip">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z">
+</path>
+</svg>Rate this request</span>
+</span>
+<span class="support-row__quiet" lang="zxx">11 Oct</span>
+<span class="support-row__quiet" lang="zxx">11 Oct</span>
+<span class="help-sr" id="_r_3_-3b8d4821-4821-4821-8821-482148214821">Next step: None. Last activity: 11 Oct.</span>
 </button>
 </li>
 </ul>
+</div>
+</div>
 </section>
 </div>
+<aside class="ws-side" aria-label="About your requests">
+<section class="app-ledger-list">
+<div class="app-panel__head">
+<h2 class="app-head">Often answered already</h2>
+</div>
+<ul class="app-rows" aria-label="Often answered already">
+<li>
+<a class="app-row" href="/helpdetail?id=kb-deposit-withdraw-honest">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<span lang="en">Deposits and withdrawals</span>
+</span>
+<span class="app-row__sub">1 min</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li>
+<a class="app-row" href="/helpdetail?id=kb-orders-status">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<span lang="en">Order status</span>
+</span>
+<span class="app-row__sub">1 min</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li>
+<a class="app-row" href="/helpdetail?id=kb-account-access">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">
+<span lang="en">Sign-in and account access</span>
+</span>
+<span class="app-row__sub">1 min</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+</ul>
 </section>
+<section class="ws-pane" aria-labelledby="_r_4_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_4_">Other ways to get help</h2>
+</header>
+<div class="ws-body">
+<ul class="support-links">
+<li>
+<a href="/support/chat">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2H11l-4.5 3.5V17a2 2 0 0 1-2-2zM8.5 10.5h7">
+</path>
+</svg>Chat with a person on our support team</a>
+</li>
+<li>
+<a href="/help">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
+</path>
+</svg>Search the help centre</a>
+</li>
+</ul>
 </div>
-</div>
-</div>
+</section>
+</aside>
 </div>
 </div>
 </div>
@@ -176,10 +329,93 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_3_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_5_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 78 -->
+<!-- as on the desktop: 3 -->
+<div class="desk-room">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 20 -->
+<div class="support-room">
+<div class="lt-room" data-template="record-list" data-state="ready" data-mode="simple">
+<header class="lt-title-row">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<h1 class="lt-title">My requests</h1>
+<p class="lt-description">Help articles and your support requests.</p>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+</header>
+<div class="lt-body">
+<div class="lt-toolbar">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<div class="lt-grid">
+<section class="lt-region" data-region="list" aria-label="Records">
+<div class="lt-stack" data-room="support">
+<div class="lit-segmented" role="group" aria-label="Support sections">
+<button type="button" aria-pressed="false">Help articles</button>
+<button type="button" aria-pressed="true">Your requests</button>
+<button type="button" aria-pressed="false">New request</button>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 10 -->
+<section class="lt-stack" aria-label="Your requests">
+<p class="lt-hint">Everything you have asked us, newest activity first.</p>
+<div class="lt-toolbar">
+<div class="lt-actions" role="group" aria-label="Show requests">
+<button aria-pressed="true" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">All <span aria-hidden="true">2</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Active <span aria-hidden="true">1</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Resolved <span aria-hidden="true">1</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Closed <span aria-hidden="true">0</span>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 7 -->
+<div class="lt-field">
+<label for="_r_6_">Search your requests</label>
+<input maxlength="200" id="_r_6_" data-slot="input" value="">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 7 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<ul class="lt-stack">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 13 -->
+<button data-testid="support-row" aria-label="Open request: Deposit not showing" type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md" data-block="true">
+<span class="lt-stack">
+<strong class="lt-wrap" lang="und">Deposit not showing</strong>
+<span class="lt-hint">
+<span lang="zxx">#7A2C4821</span> · Account and sign-in · Last activity <span lang="zxx">Today, 11:35</span>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 8 -->
+<span data-testid="support-status" data-status="awaiting_reply" class="lit-tag" data-tone="accent">Awaiting your reply</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 14 -->
+<button data-testid="support-row" aria-label="Open request: Change the email on my account" type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md" data-block="true">
+<span class="lt-stack">
+<strong class="lt-wrap" lang="und">Change the email on my account</strong>
+<span class="lt-hint">
+<span lang="zxx">#3B8D4821</span> · Account and sign-in · Last activity <span lang="zxx">11 Oct, 12:00</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 6 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<span data-testid="rate-chip" class="lit-tag" data-tone="accent">Rate this request</span>
+<span data-testid="support-status" data-status="solved" class="lit-tag" data-tone="up">Solved</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+</section>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 4 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 90 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 5 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

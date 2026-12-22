@@ -1,9 +1,14 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionProvider } from '../session';
 import { DevelopersRoutes } from './DevelopersRoutes';
 
 describe('the permission table on a phone', () => {
+  beforeEach(() => {
+    if (typeof window === 'undefined') vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
+    else vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  });
+  afterEach(() => vi.unstubAllGlobals());
   it('labels every endpoints cell, so each scope stacks over its full-width list of routes', () => {
     const page = renderToString(
       <SessionProvider>

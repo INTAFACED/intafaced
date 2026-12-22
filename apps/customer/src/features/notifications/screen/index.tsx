@@ -4,8 +4,10 @@ import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-account.css';
 import type { ScreenProps } from '../../../app/screen-types';
+import { useProduct } from '../../../shared/product';
 import { LitViews } from './LitViews';
 import NotificationsPage from './NotificationsPage';
+import NotificationsDesk from './NotificationsDesk';
 import { type NotifyView } from './NotifyNav';
 
 const viewOf = (search: string): NotifyView => {
@@ -15,7 +17,9 @@ const viewOf = (search: string): NotifyView => {
 
 export default function NotificationsScreen({ search }: ScreenProps) {
   const view = viewOf(search);
-  if (view !== 'inbox') return <LitViews view={view} />;
+  const desk = useProduct() === 'desktop';
+  if (view !== 'inbox') return <LitViews view={view} desk={desk} />;
+  if (desk) return <NotificationsDesk />;
   return (
     <div data-testid="if-notify" data-room="notifications" data-system="app" className="app-shell app-scope">
       <Grid>
