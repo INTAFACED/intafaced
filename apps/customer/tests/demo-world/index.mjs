@@ -181,6 +181,7 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
         },
       };
   }
+  if (method === 'GET' && url.pathname === '/api/v1/venue/markets') return withMarginBalance(recordedAnswer(href, method, { signedIn }));
   const chart = chartCandlesAnswer(url, method, { signedIn });
   if (chart) return chart;
   return (
@@ -188,6 +189,14 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
     fixtureAnswer(href, method, body, { signedIn, now }) ??
     (signedIn ? recordedTrpc(href, method) : null)
   );
+}
+
+const PERP_BALANCE = 'USDC-PERP';
+
+function withMarginBalance(markets) {
+  if (!Array.isArray(markets?.json?.value)) return markets;
+  const value = markets.json.value.map((row) => ({ marginBalance: row.kind === 'perpetual' ? PERP_BALANCE : null, ...row }));
+  return { ...markets, json: { ...markets.json, value } };
 }
 
 const INBOX = '/api/notify/trpc/notify.list';

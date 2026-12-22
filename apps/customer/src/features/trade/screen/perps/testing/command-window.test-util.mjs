@@ -17,6 +17,12 @@ export async function venueAnswers(page) {
 }
 export async function venuePublishes(page) {
   await routeChartMarkets(page);
+  await page.route(/\/api\/v1\/venue\/markets(\?|$)/, (route) => {
+    const { status, json } = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    const value = json.value.map((market) => ({ ...market, triggerSources: ['mark'] }));
+    return route.fulfill({ status, json: { ...json, value } });
+  });
+  await page.route(/\/api\/v1\/venue\/protections(\?|$)/, (route) => route.fulfill({ json: { protections: [] } }));
   await page.route(/\/api\/v1\/venue\/chart-candles\?.*limit=24(&|$)/, (route) => {
     const day = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
     return day ? route.fulfill({ status: day.status, json: { depth: 720, ...day.json } }) : route.fallback();

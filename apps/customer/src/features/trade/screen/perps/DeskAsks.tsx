@@ -46,11 +46,16 @@ export function DeskAsks({ parts }: { parts: Parts }) {
   });
   if (!review || !parts.owner) return null;
   const onClose = () => setReview(null);
-  if (review.kind === 'cancel') return <CancelAsked parts={parts} owner={parts.owner} asked={review} onClose={onClose} />;
   return (
-    <Suspense fallback={null}>
-      <PositionAsked ask={review} perps={parts.perps} status={parts.status} owner={parts.owner} onClose={onClose} />
-    </Suspense>
+    <div className="pd-asked" data-lit-keys={review.kind === 'cancel' ? undefined : 'row'}>
+      {review.kind === 'cancel' ? (
+        <CancelAsked parts={parts} owner={parts.owner} asked={review} onClose={onClose} />
+      ) : (
+        <Suspense fallback={null}>
+          <PositionAsked ask={review} perps={parts.perps} status={parts.status} owner={parts.owner} onClose={onClose} />
+        </Suspense>
+      )}
+    </div>
   );
 }
 
