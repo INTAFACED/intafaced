@@ -210,7 +210,41 @@
   & .app-commandbar {
     block-size: var(--app-cmd-head-h);
     padding: 0 var(--app-cmd-sp-10);
-    gap: var(--app-cmd-sp-10);
+    gap: var(--app-cmd-sp-14);
+  }
+  & .finder-headkeys {
+    display: flex;
+    align-items: center;
+    gap: var(--app-cmd-sp-13);
+  }
+  & :is(.finder-headkeys, .finder-close) > button {
+    block-size: auto;
+    min-block-size: 0;
+    padding: 0;
+    gap: var(--app-sp-2);
+    border-radius: var(--app-cmd-r-cap);
+    box-shadow: none;
+    background: transparent;
+    color: var(--app-text-2);
+    font-size: var(--app-cmd-t-row);
+    font-weight: var(--app-cmd-w-search);
+  }
+  & .finder-headkeys > button:hover {
+    color: var(--app-text-1);
+  }
+  & .finder-close {
+    position: absolute;
+    inset-block-start: calc((var(--app-cmd-head-h) - var(--app-cmd-cap-h)) / 2);
+    inset-inline-end: var(--app-cmd-sp-18);
+    display: flex;
+    opacity: 0;
+    pointer-events: none;
+  }
+  & .finder-close:focus-within {
+    opacity: 1;
+  }
+  & .finder-dialog:has(.finder-close:focus-within) .finder-headkeys {
+    visibility: hidden;
   }
   & .app-commandbar label {
     box-shadow: none;
@@ -247,6 +281,7 @@
     padding-block-end: 0;
   }
   & .finder-widgets {
+    position: relative;
     max-block-size: none;
     margin-inline: calc(var(--app-cmd-sp-hair) - var(--app-cmd-sp-in));
     margin-block: var(--app-cmd-sp-13) var(--app-cmd-sp-30);
@@ -255,6 +290,8 @@
   }
   & .app-widgetgrid {
     gap: 0;
+    min-block-size: var(--app-cmd-facts-h);
+    align-items: center;
   }
   & .app-widget {
     position: relative;
@@ -615,6 +652,11 @@
     border: 0;
     padding: var(--app-cmd-sp-hair) 0 var(--app-sp-2);
     block-size: var(--app-cmd-foot-h);
+  }
+  & .finder-tools {
+    position: absolute;
+    inset: 100% 0 auto;
+    block-size: var(--app-cmd-sp-30);
   }
   & .finder-tools > :only-child {
     margin-inline-start: auto;
