@@ -58,7 +58,7 @@ jobs:
         if: matrix.side == 'before'
         with:
           ref: ${{ inputs.after || github.sha }}
-          fetch-depth: ${{ inputs.before != '' && 0 || 2 }}
+          fetch-depth: ${{ inputs.before != '' && '0' || '2' }}
           filter: blob:none
           sparse-checkout: |
             tooling/ci
@@ -313,7 +313,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.after || github.sha }}
-          fetch-depth: ${{ startsWith(github.event.pull_request.head.ref || '', 'revert/auto-') && 0 || 1 }}
+          fetch-depth: ${{ startsWith(github.event.pull_request.head.ref || '', 'revert/auto-') && '0' || '1' }} # quoted: the number 0 is false here, so it always gave 1
           filter: blob:none
           sparse-checkout: |
             .github/actions/browser
