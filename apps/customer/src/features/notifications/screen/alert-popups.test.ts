@@ -7,6 +7,7 @@ import {
   isFiredAlert,
   markLooked,
   popupCandidates,
+  withThousands,
   type PopupStore,
   type RunLocked,
 } from './alert-popups';
@@ -101,5 +102,16 @@ describe('what fired while nobody looked', () => {
     expect(anotherTabShows('u1', NOW + 10_000, store)).toBe(true);
     expect(anotherTabShows('u1', NOW + 30_000, store)).toBe(false);
     expect(anotherTabShows('u2', NOW, store)).toBe(false);
+  });
+});
+
+// Catches: a thousands separator put into the trader's own note, a market's name or a time, or missing from the price.
+describe('the prices in a notice', () => {
+  const fired = { targetPrice: '53576', markPrice: '53590.25' };
+  it('take thousands separators, and nothing else in the words does', () => {
+    expect(withThousands('BTC-PERP crossed above 53576 (best bid 53590.25). Sell 53576 at 1000PEPE-PERP', fired)).toBe(
+      'BTC-PERP crossed above 53,576 (best bid 53,590.25). Sell 53576 at 1000PEPE-PERP',
+    );
+    expect(withThousands('Your order 53576 was filled.', {})).toBe('Your order 53576 was filled.');
   });
 });

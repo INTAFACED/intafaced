@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { chartValue } from '../../../../shared/chart-value';
 import { usePreferences } from '../../../../shared/preferences';
 import { removeAfterItsPartsLetGo, useChartOptionsInPlace } from '../../../../shared/chart-stage';
-import { clearingTop } from '../../../../shared/chart-overlay';
+import { clearingTop, clearTopOf } from '../../../../shared/chart-overlay';
 import { useChartBinding, useRestart, useSeriesPriceLines } from '../../../../shared/chart-binding';
 import { useChartPart } from '../../../../shared/chart-part';
 import { useSeriesMarkers } from '../../../../shared/series-markers';
@@ -158,13 +158,6 @@ const MA_PERIODS = [5, 10, 20] as const;
 const VOLUME_OVER = { priceScaleId: 'volume' };
 const VOLUME_FOOT = { scaleMargins: { top: 0.75, bottom: 0 } };
 const RIGHT_OFFSET = 6;
-
-function clearTopOf(el: HTMLElement | null): number {
-  if (!el) return 0;
-  const value = getComputedStyle(el).getPropertyValue('--pc-clear-top').trim();
-  if (!value.endsWith('rem')) return 0;
-  return parseFloat(value) * parseFloat(getComputedStyle(el.ownerDocument.documentElement).getPropertyValue('font-size'));
-}
 
 interface Zone {
   language: string;

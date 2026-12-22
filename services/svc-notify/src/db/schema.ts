@@ -258,6 +258,7 @@ export const alertTriggers = schema.table(
     condition: text('condition').notNull(),
     targetPrice: text('target_price').notNull(),
     markPrice: text('mark_price').notNull(),
+    source: text('source').$type<'mark' | 'bid' | 'ask' | 'last'>(),
     firedAt: timestamp('fired_at', { withTimezone: true, mode: 'date' }).notNull(),
     notificationId: text('notification_id'),
   },
