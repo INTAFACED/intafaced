@@ -1,6 +1,6 @@
 import { isRecord } from '@intafaced/contracts/guards';
 import { openLiveStream, type OpenSocket } from '../../../shared/live-socket';
-import { watchLink } from '../../../data/feed-link';
+import { readArrived, watchLink } from '../../../data/feed-link';
 import { LinkedDepth } from '../depth';
 
 export const LIVE_CANDLE_INTERVALS: readonly string[] = ['1m', '5m', '15m', '1h', '4h', '1d'];
@@ -99,6 +99,7 @@ export function createLiveMarket(
   let askedAt: number | null = null;
 
   const heard = () => {
+    readArrived();
     heardAt = now();
     askedAt = null;
   };

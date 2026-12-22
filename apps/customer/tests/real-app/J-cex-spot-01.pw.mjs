@@ -71,6 +71,16 @@ function wireUnits(value) {
   return toUnits(value);
 }
 
+/** The venue's size rounded half up to the decimals the book draws, which may move it by 5% at most. */
+function asDrawnSize(value, drawn) {
+  const unit = toUnits('1') / 10n ** BigInt(drawn.split('.')[1]?.length ?? 0);
+  const units = wireUnits(value);
+  const rounded = ((units + unit / 2n) / unit) * unit;
+  const moved = rounded > units ? rounded - units : units - rounded;
+  expect(moved * 20n <= units, `${drawn} is within 5% of ${value}`).toBe(true);
+  return rounded;
+}
+
 /** A dollar figure from the service as the app shows it (num.money): half up to the cent. */
 function asShownUsd(value) {
   const units = wireUnits(value);
@@ -146,12 +156,10 @@ test(`${J} #1 opens the app signed out: the live trading desk, with the venue's 
           timeout: 1_000,
         })
         .toBe(wireUnits(best.price));
-      await expect
-        .poll(async () => shownUnits(await row(rows).getByTestId('perps-book-amount').innerText()), {
-          message: `best ${side} size`,
-          timeout: 1_000,
-        })
-        .toBe(wireUnits(best.amount));
+      await expect(async () => {
+        const drawn = await row(rows).getByTestId('perps-book-amount').innerText();
+        expect(shownUnits(drawn), `best ${side} size`).toBe(asDrawnSize(best.amount, drawn));
+      }).toPass({ timeout: 1_000 });
     }
   }).toPass({ timeout: 30_000 });
   // Nothing is asked: no sheet, no form to fill in, until the order panel's own key is pressed.

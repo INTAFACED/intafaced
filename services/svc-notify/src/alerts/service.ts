@@ -676,7 +676,7 @@ export class AlertService {
       throw new AlertLimitError(NOTIFY_ALERT_QUOTA_UNSET, 'the owner has not set how many price alerts a person may hold');
     }
     try {
-      return await this.store.rearm(row.userId, row.id, next, now, maxOpen);
+      return await this.store.rearm(row, next, { at: now, maxOpen });
     } catch (err) {
       throw quotaLimitError(err);
     }

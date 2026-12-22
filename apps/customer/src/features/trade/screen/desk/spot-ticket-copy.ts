@@ -1,0 +1,25 @@
+import { defineCopy } from '../../../../shared/i18n';
+
+export const spotTicketCopy = defineCopy('trade.desk.spot-ticket', {
+  'You hold': 'You hold {amount} {base}',
+  'Share label': '{size} (% of available)',
+  'Largest unread': 'The largest size shows once your balance and a price are read',
+  'Nothing free': 'No {asset} is free in your venue account.',
+  'Share unread': 'A share can’t be worked out until your balance and a price are read. Type the size in {base} or {quote}.',
+  Receive: 'You receive about',
+  Available: 'Available {amount}',
+  'Available unread': 'Available: the venue has not answered',
+  exit_needs_take_profit: 'A stop loss goes with a take profit on spot. Set both, or place a stop order once you hold {base}.',
+  exit_needs_resting: 'Take profit and stop loss need Good till cancelled or Immediate or cancel.',
+  exit_wrong_side_take_profit: 'Take profit must sit above {price}, the most this buy can pay.',
+  exit_wrong_side_stop_loss: 'Stop loss must sit below {price}, where this buy fills.',
+  'Take profit': 'Take profit',
+  'Stop loss': 'Stop loss',
+  'Exits run': 'Placed by INTAFACED once this buy fills, under your agent permission on the venue.',
+  'Exits unprepared': 'the venue prepared no order to sign, so nothing was sent',
+  'Exits placed': 'Placed. Your exits wait for this buy to fill, and show under Open orders.',
+  Account: 'Spot account',
+  'About wallet': 'Wallet',
+  Asset: 'Asset',
+  'Cash held': '{asset} in your venue account',
+});

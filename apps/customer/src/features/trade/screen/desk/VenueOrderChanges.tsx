@@ -14,7 +14,6 @@ import { heldKeys, useVenueApi, type ActionResult, type RunAction } from '../../
 import { SessionStartHere, useSessionWanted } from '../../venue/VenueSession';
 import { useSendReview, type ReviewCheck } from '../../venue/use-send-review';
 import { venueCopy } from '../../venue/venue-copy';
-import { useWhenSet } from '../../../../shared/outside';
 import { Button, Field } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
 import { placesOf } from './text';
@@ -419,8 +418,7 @@ type Scope =
   | { kind: 'selected'; ids: readonly string[] }
   | { kind: 'all' }
   | { kind: 'spot' }
-  | { kind: 'label'; label: string }
-  | { kind: 'asked'; name: string; ids: readonly string[] };
+  | { kind: 'label'; label: string };
 
 interface ManyFacts extends Leaving {
   readonly scope: Scope;
@@ -439,7 +437,6 @@ export function VenueCancelMany({
   onDone,
   spotOnly = true,
   labelOf,
-  asked,
 }: {
   orders: readonly VenueOrder[];
   market: VenueMarket;
@@ -451,7 +448,6 @@ export function VenueCancelMany({
   onDone: () => void;
   spotOnly?: boolean;
   labelOf?: (clientOrderId: string) => string | undefined;
-  asked?: { name: string; ids: readonly string[]; onClose: () => void };
 }) {
   const { t } = spotVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -479,7 +475,6 @@ export function VenueCancelMany({
       case 'label':
         return (o.label ?? labelOf?.(o.venueClientOrderId!)) === s.label;
       case 'selected':
-      case 'asked':
         return s.ids.includes(o.venueClientOrderId!);
       case 'all':
         return true;
@@ -510,15 +505,11 @@ export function VenueCancelMany({
     setScope(s);
     void review.open(s);
   }
-  useWhenSet(asked ? `${asked.name}:${asked.ids.join()}` : null, () => {
-    if (asked) open({ kind: 'asked', name: asked.name, ids: asked.ids });
-  });
   function close() {
     if (sending.current) return;
     review.close();
     setScope(null);
     setAnswered(null);
-    asked?.onClose();
   }
 
   async function send(facts: ManyFacts) {
@@ -553,7 +544,7 @@ export function VenueCancelMany({
   const wanted = label.trim();
   return (
     <div className="lt-stack" data-testid="venue-cancel-many">
-      {asked ? null : most < 1 ? (
+      {most < 1 ? (
         <p className="lt-note" data-testid="venue-cancel-one-by-one">
           {t('Cancel one by one', { venue: status.venue.displayName })}
         </p>
@@ -579,7 +570,7 @@ export function VenueCancelMany({
           ) : null}
         </p>
       )}
-      {most >= 1 && labelOf && !asked ? (
+      {most >= 1 && labelOf ? (
         <p className="lt-row">
           <Field
             label={t('Cancel label field')}
@@ -650,20 +641,6 @@ export function VenueCancelMany({
               {t('Cancel too many', { count, most, venue: status.venue.displayName })}
             </p>
           ) : null}
-          {scope.kind === 'asked' && facts && !lines ? (
-            <ul data-testid="venue-cancel-asked">
-              {facts.orders.map((o) => (
-                <li key={o.venueClientOrderId}>
-                  {t('Cancel asked one', {
-                    side: t(o.side === 'buy' ? 'Buy' : 'Sell'),
-                    amount: displayAmount(o.remaining),
-                    symbol: o.symbol,
-                    price: displayAmount(o.trigger?.price ?? o.price),
-                  })}
-                </li>
-              ))}
-            </ul>
-          ) : null}
           {lines ? (
             <ul data-testid="venue-cancel-lines">
               {lines.map((l) => (
@@ -695,8 +672,6 @@ function cancelTitle(t: T, scope: Scope): string {
       return t('Cancel spot title');
     case 'label':
       return t('Cancel label title', { label: scope.label });
-    case 'asked':
-      return t('Cancel asked title', { name: scope.name });
     case 'all':
       return t('Cancel every title');
   }

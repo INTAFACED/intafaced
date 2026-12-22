@@ -294,6 +294,7 @@ describe('createLiveMarket', () => {
     expect(a.seen.at(-1)).toMatchObject({ bids: [['90', '1']] });
   });
 
+  // Catches: a quiet market taken for a dead connection, so its stream is closed and opened every few seconds and its price flickers.
   it('a quiet market whose stream still answers keeps its one connection and stays live', () => {
     const live = createLiveMarket(() => 'ws://test/ws/stream', { open });
     const a = watcher();
@@ -316,6 +317,7 @@ describe('createLiveMarket', () => {
     expect(sockets).toHaveLength(1);
   });
 
+  // Catches: a desk that waits for ever on a connection that neither opens nor fails; no event arrives to act on.
   it('a connection that never opens is given up and tried again', () => {
     const live = createLiveMarket(() => 'ws://test/ws/stream', { open });
     live.watch({ ch: 'book', market: 'BTC-PERP' }, watcher().watcher);
@@ -324,6 +326,7 @@ describe('createLiveMarket', () => {
     expect(sockets).toHaveLength(2);
   });
 
+  // Catches: a price that still reads live after the network is gone, or a stream that stays shut after it is back.
   it('a lost network tells down at once, and its return opens the stream again', () => {
     let tell: (event: 'offline' | 'online' | 'woke' | 'answered') => void = () => undefined;
     const link = (listener: typeof tell) => ((tell = listener), () => undefined);

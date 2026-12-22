@@ -40,7 +40,7 @@ test('spot: with Dollars as its amount type, 20 buys the whole steps it covers a
   await page.getByTestId('perps-settings-tab-orders').click();
   const unit = page.getByTestId('perps-settings-unit-spot');
   await unit.getByRole('combobox').click();
-  await unit.getByRole('option', { name: 'Dollars', exact: true }).click();
+  await unit.getByRole('option', { name: 'Dollars (quote currency)', exact: true }).click();
   await expect(unit).toHaveAttribute('data-value', 'quote');
 
   await page.goto('/trade/spot/PURR-USDC');
@@ -55,7 +55,8 @@ test('spot: with Dollars as its amount type, 20 buys the whole steps it covers a
   const total = form.getByRole('textbox', { name: 'Total' });
   await expect(total).toBeEditable();
   await total.fill('20');
-  await expect(form.getByRole('textbox', { name: 'Amount' })).toHaveValue('4');
+  await expect(form.getByTestId('perps-ticket-value-size')).toHaveAttribute('data-size', '4');
+  await expect(form.getByRole('textbox', { name: 'Amount' }), 'one size box, in the unit the person chose').toHaveCount(0);
   await form.getByRole('button', { name: 'Buy PURR', exact: true }).click();
   const review = page.getByRole('alertdialog');
   await expect(review.locator('[data-line="amount"]')).toHaveText('4 PURR');

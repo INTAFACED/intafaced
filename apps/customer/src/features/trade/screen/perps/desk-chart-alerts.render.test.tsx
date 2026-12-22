@@ -159,6 +159,7 @@ describe('an alert on the chart is taken hold of', () => {
     );
   });
 
+  // Catches: an alert saved at another price than its line shows, or only movable by its small label.
   it('anywhere along its line: the line and its words follow the pointer, and the price it is let go at is saved', async () => {
     call.mockResolvedValue(answer('61200'));
     act(() => void host.element.dispatchEvent(pointer('pointermove', 102, 0)));
@@ -174,6 +175,7 @@ describe('an alert on the chart is taken hold of', () => {
     expect(handle().dataset.price).toBe('61200.0');
   });
 
+  // Catches: a line left at the new price after the service refused the move.
   it('goes back to its price when the move is refused', async () => {
     call.mockResolvedValue({ ok: false, reason: 'refused', message: 'no' });
     act(() => void host.element.dispatchEvent(pointer('pointerdown', 100)));
@@ -183,12 +185,14 @@ describe('an alert on the chart is taken hold of', () => {
     expect(box.textContent).toContain('The alert wasn’t moved. Nothing was changed.');
   });
 
+  // Catches: a chart that can no longer be dragged, because the alerts take every press.
   it('a press away from its line is the chart’s own', () => {
     const down = pointer('pointerdown', 140);
     act(() => void host.element.dispatchEvent(down));
     expect(down.defaultPrevented).toBe(false);
   });
 
+  // Catches: every drag that ends by opening the form, because the browser sends a click after it.
   it('a press on its label opens it to edit, and a drag that ends there does not', async () => {
     call.mockResolvedValue(answer('61200'));
     handle().setPointerCapture = vi.fn();
@@ -200,6 +204,7 @@ describe('an alert on the chart is taken hold of', () => {
     expect(asked).toHaveLength(1);
   });
 
+  // Catches: a form with the last price or another market in it instead of the price under the pointer.
   it('the bell at the pointer opens the form with this market and that price', () => {
     const bell = () => box.querySelector<HTMLButtonElement>('[data-testid="perps-alert-at-pointer"]')!;
     expect(bell().parentElement!.hidden).toBe(true);

@@ -16,7 +16,7 @@ const KEPT_IN_ADDRESS = ['layout', 'deskLink'] as const;
 
 let held: Held | null = null;
 
-export function deskHrefOf({ kind, symbol }: Pick<VenueMarket, 'kind' | 'symbol'>, from: 'spot' | 'perpetual', search: string): string {
+function deskHrefOf({ kind, symbol }: Pick<VenueMarket, 'kind' | 'symbol'>, from: 'spot' | 'perpetual', search: string): string {
   const query = new URLSearchParams();
   if (kind === 'spot' && from === 'spot') {
     const now = new URLSearchParams(search);

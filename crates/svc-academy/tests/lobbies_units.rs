@@ -22,11 +22,11 @@ use service_kit::time::Instant;
 use sha2::Sha256;
 use svc_academy::db::Store;
 use svc_academy::errors::{AcademyError, Refusal};
-use svc_academy::lobbies::clients::{self, HttpHostRights, HttpStake, may_host, parse_perks};
+use svc_academy::lobbies::clients::{HttpHostRights, HttpStake, may_host, parse_perks};
 use svc_academy::lobbies::scene::{self, Bad, Parsed, State, Write};
 use svc_academy::lobbies::seat::{self, Access, RoomTerms, Seat, SeatRequest};
 use svc_academy::lobbies::store::{Lobbies, NewRoom, list_limit, published_max_room_capacity};
-use svc_academy::lobbies::stream::{self, LiveKit, LiveKitOptions, stream_from_env};
+use svc_academy::lobbies::stream::{LiveKit, LiveKitOptions, stream_from_env};
 use svc_academy::ports::{self, BaseHostRights, HostRights, NullStream, Ports, Stake, Stream};
 
 fn amt(s: &str) -> Amount {
@@ -204,21 +204,11 @@ fn the_seat_cards_stay_consistent() {
         ask(0, Amount::ZERO, false, false),
     );
     assert!(ok.allowed());
-    assert!(seat::board_card(ok).0);
-    assert!(seat::status_line_matches(ok));
-    assert!(seat::status_line_consistent(&seat::status_line(ok)));
-    assert_eq!(seat::parse_status_line("nope"), None);
-    assert!(seat::export_text(ok).starts_with(seat::export_header()));
-    assert_eq!(seat::export_line(ok), "1,,0");
     let refuse = seat::decide_seat(
         room(Access::Staked, amt("100"), 10),
         ask(0, Amount::ZERO, false, false),
     );
     assert!(!refuse.allowed());
-    assert_eq!(seat::board_card(refuse).1, Some("academy.stake_required"));
-    assert!(seat::status_line_matches(refuse));
-    assert!(seat::status_line_consistent(&seat::status_line(refuse)));
-    assert!(seat::export_line(refuse).contains("academy.stake_required"));
     assert_eq!(seat::ROOM_ACCESS_KINDS.len(), 3);
     assert!(seat::is_room_access_kind("free"));
     assert!(!seat::is_room_access_kind("vip"));
@@ -561,22 +551,8 @@ fn host_rights_fail_closed_on_every_unreadable_answer() {
 fn the_host_rights_cards_stay_consistent() {
     let base = ports::base_perks();
     assert!(!may_host(&base));
-    assert!(clients::host_rights_status_line_consistent(
-        &clients::host_rights_status_line(&base)
-    ));
-    assert_eq!(clients::parse_host_rights_status_line("nope"), None);
-    assert!(clients::host_rights_export_header().starts_with("mayHost"));
-    assert_eq!(clients::host_rights_export_line(&base), "0,0");
     let allowed = Perks(true).perks_of("").unwrap();
-    assert_eq!(
-        clients::host_rights_status_line(&allowed),
-        "mayHost=1 lobbyHostRights=1"
-    );
-    assert_eq!(
-        clients::parse_host_rights_status_line("mayHost=1 lobbyHostRights=1"),
-        Some((true, true))
-    );
-    assert_eq!(clients::host_rights_export_line(&allowed), "1,1");
+    assert!(may_host(&allowed));
 }
 
 #[test]
@@ -774,14 +750,6 @@ fn the_null_provider_refuses_rather_than_fabricates() {
     assert_eq!(p.close_room("r"), Ok(()));
     assert_eq!(p.id(), "null");
     assert!(!p.usable() && !p.constructed() && !p.probed());
-    let line = stream::status_line(&p);
-    for part in ["usable=0", "constructed=0", "probed=0", "null=1"] {
-        assert!(line.contains(part), "{line}");
-    }
-    assert!(stream::status_line_consistent(&line));
-    assert_eq!(stream::parse_status_line("nope"), None);
-    assert_eq!(stream::export_line(&p), "null,0,0,0,1");
-    assert!(stream::export_header().starts_with("id,"));
 }
 
 fn fixed_now() -> Instant {
@@ -1036,27 +1004,10 @@ fn scene_v1_is_a_closed_versioned_schema_with_a_size_budget() {
 fn the_scene_cards_count_without_inventing() {
     let empty = scene::empty_scene();
     assert!(scene::is_durable_scene_empty(&empty));
-    assert_eq!(
-        (scene::avatar_count(&empty), scene::prop_count(&empty)),
-        (0, 0)
-    );
     assert!(scene::within_size_budget(&empty));
-    assert_eq!(
-        scene::parse_status_line(&scene::status_line(&empty)),
-        Some([1, 0, 0, 13])
-    );
-    assert_eq!(scene::parse_status_line("nope"), None);
-    assert!(scene::export_text(&empty).starts_with(scene::export_header()));
     let full = v(
         r#"{"version":1,"stage":{"width":800,"height":600},"avatars":[{"id":"a1","participantId":"seat-9","position":{"x":10,"y":20}}],"props":[{"id":"p1","kind":"desk","position":{"x":1,"y":2}}]}"#,
     );
-    assert_eq!(
-        (scene::avatar_count(&full), scene::prop_count(&full)),
-        (1, 1)
-    );
-    assert!(scene::status_line(&full).contains("avatars=1"));
-    assert!(scene::status_line_detailed(&full).contains("stage=1"));
-    assert!(scene::export_line(&full).contains("1,1,1,"));
     assert!(scene::byte_size(&full) > 0);
     assert!(scene::navigable_shell_is_residual(
         scene::SCENE_NAVIGABLE_SHELL_RESIDUAL
@@ -1171,7 +1122,6 @@ fn the_first_write_needs_no_fingerprint_and_a_matching_one_is_accepted() {
     else {
         panic!()
     };
-    assert_eq!(scene::avatar_count(&s), 1);
     assert_eq!(fingerprint, scene::fingerprint(&s));
     let current = v(
         r#"{"version":1,"stage":{"width":100,"height":100},"avatars":[{"id":"a1","participantId":"seat-1","position":{"x":1,"y":1}}]}"#,

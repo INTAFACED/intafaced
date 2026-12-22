@@ -61,7 +61,17 @@ function tifLabel(v: ReturnType<typeof venueCopy.useCopy>['t'], engine: string, 
   return deskTif(market, name) ? `${shown} · ${engine}` : `${shown} · ${v('Not offered')}`;
 }
 
-export function VenueTifSelect({ market, tif, onTif }: { market: VenueMarket; tif: DeskTif; onTif: (next: DeskTif) => void }) {
+export function VenueTifSelect({
+  market,
+  tif,
+  onTif,
+  offeredOnly = false,
+}: {
+  market: VenueMarket;
+  tif: DeskTif;
+  onTif: (next: DeskTif) => void;
+  offeredOnly?: boolean;
+}) {
   const { t } = spotVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   return (
@@ -77,7 +87,7 @@ export function VenueTifSelect({ market, tif, onTif }: { market: VenueMarket; ti
           const offered = deskTif(market, next as TimeInForceName);
           if (offered && offered !== tif) onTif(offered);
         }}
-        options={TIME_IN_FORCE_NAMES.map((name) => ({
+        options={TIME_IN_FORCE_NAMES.filter((name) => !offeredOnly || deskTif(market, name) !== null).map((name) => ({
           value: name,
           label: tifLabel(v, t('Tif engine'), market, name),
           disabled: deskTif(market, name) === null,
