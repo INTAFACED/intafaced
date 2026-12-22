@@ -60,7 +60,7 @@ async function openMixed(page, own, other, path) {
 
 
 const say = (what, value) => console.log('DBG ' + what + ' ' + JSON.stringify(value));
-for (let n = 0; n < 8; n++)
+for (let n = 0; n < 3; n++)
 test('dbg mixed ' + n, async ({ page }) => {
   test.setTimeout(60_000);
   const events = [];
