@@ -19,11 +19,6 @@ function Answer({ failed, t }: { failed: Failed; t: Words }) {
   );
 }
 
-export function AssistantRefusal({ failed }: { failed: Failed }) {
-  const { t } = agentBuilderCopy.useCopy();
-  return <Answer failed={failed} t={t} />;
-}
-
 export function AssistantPanel() {
   const { t } = agentBuilderCopy.useCopy();
   const { state, engine, description, setDescription, proposal, setProposal, refused, busy, draft, accept } = useAssistantDraft();

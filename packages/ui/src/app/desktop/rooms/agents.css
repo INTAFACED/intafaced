@@ -678,6 +678,12 @@
   .ag-table--wrap tbody :is(th, td) {
     block-size: var(--app-row-2);
   }
+  .ag-table--wrap tbody th {
+    inline-size: 30%;
+  }
+  .mn-body :is(.lt-field, form > div, label) {
+    max-inline-size: var(--app-sheet-w);
+  }
   .ag-assist {
     display: grid;
     gap: var(--app-sp-3);

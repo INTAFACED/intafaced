@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import type { OwnAgentCatalogue } from '@intafaced/contracts/agents-own';
-import { Icon, Key, Pane, PaneRow, TextAreaField, Workspace } from '@intafaced/ui/app';
+import { Icon, Key, Pane, TextAreaField, Workspace } from '@intafaced/ui/app';
 import { num } from '../../../data/figures';
+import { AppScope } from '../../../shared/app-system';
 import { NO_FIGURE } from '../../../shared/money';
 import { agentBuilderCopy } from '../agent-builder-copy';
 import { agentGuardrailsCopy } from '../agent-guardrails-copy';
@@ -224,46 +225,55 @@ export function NewAgentDesk({
     { key: 'stop', label: t('startStop'), value: t('startStopValue') },
   ];
   return (
-    <Workspace scroll label={builder.t('newAgent')} sideLabel={t('rightsTitle')} side={<AgentRights />}>
-      <Pane level={1} title={builder.t('newAgent')} sub={<span>{builder.t('templatesIntro')}</span>} />
-      <Pane title={builder.t('templatesTitle')} flush>
-        <div className="ag-scroll">
-          <table className="ag-table ag-table--wrap" aria-label={builder.t('templatesTitle')}>
-            <thead>
-              <tr>
-                <th scope="col">{t('colTemplate')}</th>
-                <th scope="col">{t('colTools')}</th>
-                <th scope="col">{t('colMoney')}</th>
-                <th scope="col">{t('colReads')}</th>
-                <th scope="col" data-num="">
-                  <span className="ag-hidden">{t('colMake')}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((template) => (
-                <TemplateRow key={template.id} template={template} tools={catalogue?.tools ?? null} busy={busy} onStart={onStart} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {catalogueFailed ? <AppFailure result={catalogueFailed} retry={retry} /> : null}
-        {refused ? <AppFailure result={refused} /> : null}
-      </Pane>
-      <PaneRow cols="var(--ag-lower)" fill>
-        <AssistantDesk draft={assistant} />
-        <Pane title={t('startTitle')}>
-          <dl className="ag-pairs ag-pairs--one">
-            {starts.map((line) => (
-              <div key={line.key}>
-                <dt>{line.label}</dt>
-                <dd>{line.value}</dd>
-              </div>
-            ))}
-          </dl>
+    <AppScope label={builder.t('newAgent')}>
+      <Workspace
+        scroll
+        label={builder.t('newAgent')}
+        sideLabel={t('rightsTitle')}
+        side={
+          <>
+            <AgentRights />
+            <Pane title={t('startTitle')}>
+              <dl className="ag-pairs ag-pairs--one">
+                {starts.map((line) => (
+                  <div key={line.key}>
+                    <dt>{line.label}</dt>
+                    <dd>{line.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </Pane>
+          </>
+        }
+      >
+        <Pane level={1} title={builder.t('newAgent')} sub={<span>{builder.t('templatesIntro')}</span>} />
+        <Pane title={builder.t('templatesTitle')} flush>
+          <div className="ag-scroll">
+            <table className="ag-table ag-table--wrap" aria-label={builder.t('templatesTitle')}>
+              <thead>
+                <tr>
+                  <th scope="col">{t('colTemplate')}</th>
+                  <th scope="col">{t('colTools')}</th>
+                  <th scope="col">{t('colMoney')}</th>
+                  <th scope="col">{t('colReads')}</th>
+                  <th scope="col" data-num="">
+                    <span className="ag-hidden">{t('colMake')}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((template) => (
+                  <TemplateRow key={template.id} template={template} tools={catalogue?.tools ?? null} busy={busy} onStart={onStart} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {catalogueFailed ? <AppFailure result={catalogueFailed} retry={retry} /> : null}
+          {refused ? <AppFailure result={refused} /> : null}
         </Pane>
-      </PaneRow>
-    </Workspace>
+        <AssistantDesk draft={assistant} />
+      </Workspace>
+    </AppScope>
   );
 }
 
