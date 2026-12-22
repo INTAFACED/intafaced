@@ -1,1 +1,38 @@
-[]
+[
+  {
+    "name": "turn-0",
+    "script": "turn.mjs",
+    "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de",
+    "turns": "turns.json.gz",
+    "nr": 0,
+    "of": 4,
+    "min": 60
+  },
+  {
+    "name": "turn-1",
+    "script": "turn.mjs",
+    "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de",
+    "turns": "turns.json.gz",
+    "nr": 1,
+    "of": 4,
+    "min": 60
+  },
+  {
+    "name": "turn-2",
+    "script": "turn.mjs",
+    "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de",
+    "turns": "turns.json.gz",
+    "nr": 2,
+    "of": 4,
+    "min": 60
+  },
+  {
+    "name": "turn-3",
+    "script": "turn.mjs",
+    "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de",
+    "turns": "turns.json.gz",
+    "nr": 3,
+    "of": 4,
+    "min": 60
+  }
+]
