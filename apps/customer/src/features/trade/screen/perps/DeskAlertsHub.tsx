@@ -5,9 +5,9 @@ import { useAppProduct } from '@intafaced/ui/product';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import type { Resource } from '../../../../shared/resource';
 import { useWhenSet } from '../../../../shared/outside';
-import { savePreferences, usePreferences } from '../../../../shared/preferences';
+import { ALERT_SOUND_NAMES, savePreferences, usePreferences, type AlertSound } from '../../../../shared/preferences';
 import { clockTime, dayHeading, dayIn, stampLanguage } from '../../../../shared/time';
-import { ALERT_SOUND_NAMES, ALERT_SOUNDS, playTone, type AlertSound } from '../../../../shared/tone';
+import { ALERT_SOUNDS, playTone } from '../../../../shared/tone';
 import { Failure } from '../../../../shared/ui';
 import type { VenueMarket } from '../../venue-api';
 import {
