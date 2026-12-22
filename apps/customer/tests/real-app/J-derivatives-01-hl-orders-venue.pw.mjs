@@ -601,7 +601,7 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   expect(sizes.map(fromUnits).sort()).toEqual([part, rest].sort());
   expect(fromUnits(sizes.reduce((t, x) => t + x, 0n))).toBe(fromUnits(toUnits(size)));
   const realised = closing.reduce((t, f) => t + toUnits(f.realisedPnl), 0n);
-  await page.getByTestId('venue-blotter').getByRole('button', { name: 'History', exact: true }).click();
+  await page.getByTestId('perps-blotter').getByRole('button', { name: 'History', exact: true }).click();
   for (const f of closing) {
     const shown = page.getByTestId('venue-fills').locator(`tr[data-fill="${f.fillId}"]`);
     await expect(shown).toBeVisible({ timeout: 20_000 });
@@ -649,7 +649,7 @@ test(`${J} #11 opens History: the closed position with its realised result, the 
   const { owner } = await desk(page);
   // #10 closed the position.
   expect(await positionOf(owner)).toBeNull();
-  await page.getByTestId('venue-blotter').getByRole('button', { name: 'History', exact: true }).click();
+  await page.getByTestId('perps-blotter').getByRole('button', { name: 'History', exact: true }).click();
   const fills = await symbolFills(owner);
   expect(fills.filter((f) => f.realisedPnl !== null).length, `#10's closing fills on ${SYMBOL}`).toBeGreaterThan(0);
   const realised = fromUnits(fills.filter((f) => f.realisedPnl !== null).reduce((t, f) => t + toUnits(f.realisedPnl), 0n));
