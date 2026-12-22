@@ -947,7 +947,7 @@
     .rec-strip .ws-stats > div {
       min-inline-size: 0;
     }
-    .rec-strip .ws-stats dd:not(.app-num) {
+    .rec-strip .ws-stats :is(dt, dd:not(.app-num)) {
       white-space: normal;
     }
     .rec-positions .lt-table:not(.rec-body *) :is(th, td):is(:nth-child(2), :nth-child(3)),
