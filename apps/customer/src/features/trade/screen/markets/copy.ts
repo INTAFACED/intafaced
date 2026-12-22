@@ -240,6 +240,7 @@ const messages = {
   'Sign in to see what you hold here': 'Sign in to see what you hold here',
   'Sign in to preview a trade': 'Sign in to preview a trade',
   'Buy or sell {asset}': 'Buy or sell {asset}',
+  'Trade {asset}': 'Trade {asset}',
   'Preview trade': 'Preview trade',
   'This previews spot. Futures orders are placed on the desk.': 'This previews spot. Futures orders are placed on the desk.',
   Solana: 'Solana',
