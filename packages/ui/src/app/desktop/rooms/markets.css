@@ -1017,50 +1017,61 @@
   }
   .mk-chartbox {
     position: relative;
-    block-size: calc(var(--app-portfolio-spark) * 0.95);
+    block-size: calc(var(--app-portfolio-spark) * 1.35);
     margin-block: var(--app-sp-2);
   }
-  .mk-chart {
-    position: relative;
-    block-size: calc(100% - var(--app-sp-5));
-    margin: 0;
-  }
-  .mk-chart svg {
-    display: block;
-    inline-size: 100%;
-    block-size: 100%;
-    overflow: visible;
-  }
-  .mk-chart[data-trend='gain'] {
-    color: var(--app-portfolio-up);
-  }
-  .mk-chart[data-trend='loss'] {
-    color: var(--app-portfolio-down);
-  }
-  .mk-chart[data-trend='flat'] {
-    color: var(--app-portfolio-accent);
-  }
-  .mk-chart__area {
-    fill: color-mix(in srgb, currentColor 12%, transparent);
-  }
-  .mk-chart__line {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.5;
-    stroke-linejoin: round;
-  }
-  .mk-chart__open {
-    stroke: var(--app-line-2);
-    stroke-dasharray: 3 3;
-  }
-  .mk-chart__x {
-    position: absolute;
-    inset-inline: 0;
-    inset-block-start: calc(100% + var(--app-sp-1));
+  .mk-chartbox:has(.app-scale) {
     display: flex;
-    justify-content: space-between;
+    flex-direction: column;
+  }
+  .mk-chartbox .app-scale {
+    grid-template-rows: minmax(0, 1fr) auto auto auto;
+    flex: 1 1 0;
+    min-block-size: 0;
+    padding: 0;
+  }
+  .mk-chartbox .app-foil {
+    block-size: 100%;
+    min-block-size: 0;
+  }
+  .mk-chartbox .app-scale__note {
+    display: block;
+  }
+  .mk-chartbox .app-scale__bounds {
+    display: none;
+  }
+  .mk-chartbox .app-scale__times {
+    block-size: var(--app-sp-5);
+  }
+  .mk-chartbox .app-scale__times > span {
+    inset-block-start: var(--app-sp-1);
     color: var(--app-text-3);
-    font-size: var(--mk-micro);
+  }
+  .mk-chartbox .app-scale__tools {
+    grid-column: 2;
+    grid-row: 3;
+    justify-content: flex-end;
+  }
+  .mk-chartbox .app-scale:has(.app-scale__readout) .app-scale__tools {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  .mk-chartbox .app-scale__tools > div {
+    position: absolute;
+    inline-size: var(--app-hairline);
+    block-size: var(--app-hairline);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .mk-chartbox .app-scale__tools .app-key {
+    min-block-size: 0;
+    min-inline-size: 0;
+    block-size: var(--app-sp-5);
+    padding: 0 var(--app-sp-1);
+    box-shadow: none;
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
   }
   .mk-ownline {
     display: flex;

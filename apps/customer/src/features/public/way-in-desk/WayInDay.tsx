@@ -53,11 +53,16 @@ export default function WayInDay({
         ) : (
           <HistoryChart
             kind="market"
+            interval={3_600_000}
             quote={quote}
             tickSize={tickSize}
             label={t('label', { pair })}
             points={candles.map((c) => ({
               value: c.closePrice,
+              open: c.openPrice,
+              high: c.highPrice,
+              low: c.lowPrice,
+              volume: c.baseVolume,
               at: dates.stamp(c.openAt, timeZone),
               time: Date.parse(c.openAt),
               tick: dates.clock(c.openAt, timeZone, { bare: true }),

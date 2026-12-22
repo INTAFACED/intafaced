@@ -122,9 +122,7 @@ fn door(
         reconcile_statement_timeout_ms: env
             .int("LEDGER_RECONCILE_STATEMENT_TIMEOUT_MS")
             .unwrap_or(reconcile::DEFAULT_STATEMENT_TIMEOUT_MS),
-        indexer_url: std::env::var("INDEXER_URL").ok(),
-        reconciliation_sources: reconciliation_sources(env, s2s, fetch.clone()),
-        fetch,
+        reconciliation_sources: reconciliation_sources(env, s2s, fetch),
         posting,
     })
 }

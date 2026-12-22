@@ -58,7 +58,7 @@ export interface VenueWalletReads {
 }
 
 export interface ReplaySource {
-  readonly kind: 'hl-recorded' | 'hl-testnet';
+  readonly kind: 'hl-recorded' | 'hl-testnet' | 'practice';
   readonly recording: string | null;
   readonly trader: string | null;
   readonly misses: () => readonly unknown[];

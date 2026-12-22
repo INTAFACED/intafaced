@@ -9,6 +9,7 @@ export { marketCoin, marketName, marketVenue, sharedNames } from '../../../data/
 
 export { tickerSource } from '../../../data/queries';
 export { useSource } from '../../../data/hooks';
+export { useVenueDays, type VenueDay } from '../../../data/venue-day';
 export { constantSource } from '../../../data/source';
 
 export { isHiddenPath } from '../../../app/feature-registry';
