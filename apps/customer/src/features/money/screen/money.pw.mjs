@@ -478,7 +478,7 @@ test('loading shows final-size skeletons and nothing moves when data arrives', a
       }),
     );
   const keys = await keyBoxes();
-  expect(keys).toHaveLength(5);
+  expect(keys).toHaveLength(3);
   for (const [, , width, height] of keys) {
     expect(width).toBeGreaterThanOrEqual(44);
     expect(height).toBe(await token(page, '--app-key-h'));
@@ -490,7 +490,7 @@ test('loading shows final-size skeletons and nothing moves when data arrives', a
   await expectHero(page, '$12,481.91');
   await expect(room).not.toHaveAttribute('aria-busy', 'true');
   await expect(actions).not.toHaveAttribute('inert', '');
-  await expect(actions.getByRole('link')).toHaveCount(5);
+  await expect(actions.getByRole('link')).toHaveCount(3);
   expect(await keyBoxes()).toEqual(keys);
   const amount = await balance.locator('[data-slot="hero-figure"]').boundingBox();
   expect(Math.round(amount.y)).toBe(Math.round(hero.y));

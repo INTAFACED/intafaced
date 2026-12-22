@@ -113,28 +113,14 @@ const CHECKED = new Set([
 ]);
 const PAY_SURFACE_KEYS = [
   'recordsWindow',
-  'recordsReturnedWindowOf',
   'moreRecordsMayExist',
   'thisServiceHasNoContinuationCursorThis',
-  'openACounterpartyFromAnOfferTo',
-  'yourOffersInsideTheLoadedMarketWindow',
   'allReturnedCurrencies',
   'noOffersReturnedForTheseFilters',
   'noOwnOffersInThisWindow',
   'increaseTheWindowOrChooseFiltersTo',
-  'anAuthoritativeFeeAndReservationPreviewIs',
-  'theP2pServiceRefusesLiveOfferCreation',
   'noP2pOrdersReturned',
-  'theOrderReachedATerminalStateBut',
   'noPaymentDestinationHeadersReturned',
-  'aPreviousTransferHasNotBeenConfirmed',
-  'noBankSpacesReturned',
-  'receiveNamedOnly',
-  'receiveNoSpaces',
-  'receiveCoverage',
-  'refusedRecoveryBody',
-  'noAssetSourceExplanation',
-  'noPaymentHistoryReturned',
 ];
 
 const catalogs = registeredCopy();

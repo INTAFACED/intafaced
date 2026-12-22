@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const here = import.meta.dirname;
-const SHEETS = ['money.css', 'bank-depth.css', 'deposit-methods.css'];
+const SHEETS = ['money.css', 'bank-depth.css'];
 const OLD =
   /var\(--(?:color-[\w-]+|font-sans|font-weight-[\w-]+|text-[\w-]+|leading-[\w-]+|spacing-[\w-]+|if-(?!space-|t-|dur-|ease|container-max)[\w-]+)\)/g;
 const RAW_COLOUR = /#[0-9a-f]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|oklch)\(/gi;

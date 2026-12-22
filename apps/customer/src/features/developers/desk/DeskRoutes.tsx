@@ -74,7 +74,7 @@ function DeskWaiting({ section }: { section: Section }) {
     <div data-testid={`developers-${section.id}`}>
       <DeskHead title={title} lead={`${t('sectionFor')} ${t(`audience_${section.audience}` as const)}`} />
       <section className="dev-wait" role="status" data-waits-for={section.waitsFor}>
-        {section.published && betaDropsLink(section.published.href) ? (
+        {'notInBeta' in section || (section.published && betaDropsLink(section.published.href)) ? (
           <p>{t('notInBetaBody')}</p>
         ) : section.published ? (
           <a className="dev-wait__go" href={section.published.href}>

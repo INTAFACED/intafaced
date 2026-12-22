@@ -173,7 +173,11 @@ function useRailGroups(keys: number | null): RailGroup[] {
   });
   const of = (...audiences: Audience[]) =>
     SECTIONS.filter(
-      (section) => audiences.includes(section.audience) && section.id !== 'quickstart' && !SHOWN_ELSEWHERE.has(section.id),
+      (section) =>
+        audiences.includes(section.audience) &&
+        section.id !== 'quickstart' &&
+        !SHOWN_ELSEWHERE.has(section.id) &&
+        !('notInBeta' in section),
     ).map(item);
   const exchange = of('exchange').flatMap((entry) =>
     entry.id === 'errors'

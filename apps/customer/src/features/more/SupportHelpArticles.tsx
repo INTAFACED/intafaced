@@ -70,7 +70,7 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
         searched={search !== ''}
         read={kb.resource}
         retry={kb.reload}
-        hidden={depositsHidden ? HIDDEN_FEATURE_ARTICLES : EMPTY}
+        hidden={HIDDEN_FEATURE_ARTICLES}
         onStartRequest={onStartRequest}
       />
     );

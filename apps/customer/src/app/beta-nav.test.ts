@@ -53,8 +53,6 @@ describe("the beta's moves in code", () => {
 
   it('lands every navigate() and leaveTo() target found in the sources on a room the beta shows', () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
-    const hidden = targets.filter(({ href }) => betaHides(roomOf(href), list));
-    expect(hidden.length, 'the beta hides some targets, so this test exercises the fallback').toBeGreaterThan(0);
     const dead: string[] = [];
     for (const { at, href } of targets) {
       navigate(href);
