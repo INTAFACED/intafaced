@@ -438,7 +438,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
           testId="perps-book-show"
         />
       </div>
-      {choice.mine && layers.owner && (position || market.kind !== 'spot') ? (
+      {choice.mine && layers.owner ? (
         <p className="dp-own" data-testid="perps-book-orders">
           <span data-testid="perps-book-position">
             {position

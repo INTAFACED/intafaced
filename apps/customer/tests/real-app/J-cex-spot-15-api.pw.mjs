@@ -203,20 +203,21 @@ test(`${J} #4 reads which order types the API accepts: the same list the ticket 
     await expect(page.locator(`[data-testid="order-types-refused"] tbody tr[data-type="${row.id}"]`)).toContainText(row.code);
   }
 
-  // The launch venue spot ticket a person sees: its type tabs, in order, and no key for any type the API refuses.
+  // The launch venue spot ticket a person sees: its type tabs, in order, and the kinds it lists as not offered.
   await openVenueDesk(page, s.who, `/trade/spot/${SYMBOL}`, s.walletKey);
   const ticket = page.getByTestId('dk-order');
   const tabs = ticket.getByRole('tablist', { name: 'Order type', exact: true }).getByRole('tab');
   await expect(tabs.first()).toBeVisible();
   const ticketNames = (await tabs.allInnerTexts()).map((name) => name.trim());
   expect(ticketNames, 'the API lists exactly the venue ticket’s types, in the ticket’s order').toEqual(docNames);
-  expect(docRefused.length, 'the docs page names every type the API refuses').toBe(published.refused.length);
-  await expect(ticket.locator('[data-not-offered]')).toHaveCount(0);
-  await expect(ticket.getByTestId('venue-order-types').getByRole('button')).toHaveCount(0);
+  const notOffered = ticket.getByTestId('venue-order-types').getByRole('button');
+  await expect(notOffered).toHaveCount(docRefused.length);
+  for (const btn of await notOffered.all()) await expect(btn).toBeDisabled();
   expect(
-    ticketNames.filter((name) => docRefused.includes(name)),
-    'the ticket draws none of the types the API refuses',
-  ).toEqual([]);
+    await notOffered.evaluateAll((btns) => btns.map((b) => b.getAttribute('data-not-offered'))),
+    'the API refuses the exact types the venue ticket disables, in order',
+  ).toEqual(published.refused.map((row) => row.id));
+  await expect(notOffered).toHaveText(docRefused.map((name) => `${name}: not offered by this venue`));
   await ticket.scrollIntoViewIfNeeded();
   await stepPicture();
 });

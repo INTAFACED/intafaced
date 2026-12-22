@@ -29,7 +29,6 @@ const listed = (m: VenueMarket): ListedMarket => ({
   orderable: true,
   tickSize: m.tickSize,
   lotSize: m.lotSize,
-  priceSignificantFigures: m.priceSignificantFigures ?? null,
   minAmount: null,
   listedAt: null,
 });
@@ -95,14 +94,10 @@ export function usePerpUniverse(perps: readonly VenueMarket[]): Universe {
 
 export function useSpotUniverse(): Universe {
   const { markets, tickers, source } = useScreenMarkets('spot');
-  const venue = useVenueApi();
-  const listing = useVenueRead((signal) => venue.markets(signal), 'venue-markets', MARKETS_MS).data?.value;
   return useMemo((): Universe => {
-    const figuresOf = new Map(listing?.map((m) => [m.symbol, m.priceSignificantFigures ?? null]));
     const readAt = tickers.status === 'ready' ? tickers.asOf : null;
     return {
-      markets:
-        markets.status === 'ready' ? markets.data.map((m) => ({ ...m, priceSignificantFigures: figuresOf.get(m.symbol) ?? null })) : [],
+      markets: markets.status === 'ready' ? markets.data : [],
       tickers: tickers.status === 'ready' ? tickers.data : undefined,
       figures: {},
       marketsRead:
@@ -113,5 +108,5 @@ export function useSpotUniverse(): Universe {
       volumesAt: readAt,
       retry: retryOf(markets, tickers),
     };
-  }, [markets, tickers, source, listing]);
+  }, [markets, tickers, source]);
 }

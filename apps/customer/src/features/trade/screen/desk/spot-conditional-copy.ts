@@ -32,7 +32,7 @@ export const spotConditionalCopy = defineCopy('trade.spot.venue.conditional', {
   Place: 'Place order',
   'Place title': 'Review your {kind} on {symbol}',
   'Place unknown':
-    'No answer came back, so your order may be placed. Pending orders shows it if it is; sending the same one again cannot place it twice.',
+    'No answer came back, so your order may be placed. Pending orders below shows it if it is; sending the same one again cannot place it twice.',
   'Review unread': 'The order could not be checked, so nothing was sent. Try again in a moment.',
   'Review title': 'Review of each leg',
   review_row: '{role}: {side} {quantity} at {price}, {liquidity} fee {bps} bps and our builder fee {builder} bps, about {fee} {asset}',
@@ -121,7 +121,7 @@ export const spotConditionalCopy = defineCopy('trade.spot.venue.conditional', {
   'Limit now': 'Limit now',
   'Orders unread': 'Your conditional orders could not be read, so nothing was sent. Try again in a moment.',
   'Order gone': 'That order is no longer waiting, so nothing was sent.',
-  'Change unknown': 'No answer came back, so it may have gone through. Pending orders shows what holds now.',
+  'Change unknown': 'No answer came back, so it may have gone through. The list below shows what holds now.',
   'Revoke title': 'Review revoking the agent permission',
   'Revoke orders': {
     one: '{count} conditional order runs under this permission. Revoking cancels it.',

@@ -1334,7 +1334,7 @@
 .pd .lo-ticket [data-testid='perps-ticket'] {
   --pdt-control-w: 8.75rem;
 }
-.pd .lo-ticket [data-testid='perps-ticket'] [data-lit-part='ticket'] {
+.pd .lo-ticket [data-testid='perps-ticket'] [data-testid='venue-ticket'] {
   padding-block-start: 0;
   min-block-size: calc(var(--pdt-room) - 5.25rem);
 }
@@ -1374,7 +1374,7 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .pd .lo-ticket [data-testid='perps-ticket'] [data-lit-part='ticket'],
+  .pd .lo-ticket [data-testid='perps-ticket'] [data-testid='venue-ticket'],
   .pd .lo-ticket [data-testid='perps-ticket'] .xd-ticket-go {
     display: contents;
   }

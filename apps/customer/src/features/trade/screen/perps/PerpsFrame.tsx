@@ -249,7 +249,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
     applyLink(change);
     return true;
   };
-  const tabsLink = useTabMarkets(wide, state, deskMarket, receive, () => {
+  const tabsLink = useTabMarkets(wide && parts.kind === 'perpetual', state, deskMarket, receive, () => {
     if (!held) setState({ ...first });
   });
   const chooseMarket = (symbol: string) => {

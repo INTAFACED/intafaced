@@ -1,5 +1,6 @@
 import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
+import { useAppProduct } from '@intafaced/ui/product';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
@@ -116,6 +117,7 @@ export function VenueAccountPanel({
   const { t } = spotVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const owner = useOwner();
+  const balancesFirst = useAppProduct() === 'desktop' && owner !== null;
   const clock = useClock();
   const balance = useBalance();
   const balancesAt = useFreshAsOf(balances);
@@ -189,7 +191,7 @@ export function VenueAccountPanel({
   return (
     <section className="lt-panel" aria-label={t('Venue account')} data-testid="venue-account">
       <h2 className="lt-panel-title">{t('Venue account')}</h2>
-      {about}
+      {balancesFirst ? null : about}
       {held}
       <p>
         <Button tone="secondary" disabled={!owner} onClick={onDeposit}>
@@ -200,49 +202,29 @@ export function VenueAccountPanel({
         </Button>
       </p>
       {withdrawal}
+      {balancesFirst ? about : null}
     </section>
   );
 }
 
-export function VenueWalletRow({ fold = null }: { fold?: { name: string; note: string } | null }) {
+export function VenueWalletRow() {
   const { t } = spotVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const wallet = useWallet();
-  const address = wallet.address ? (
-    <span className="lt-mono" data-testid="venue-wallet-address" title={wallet.address}>
-      {wallet.address.toLowerCase()}
-    </span>
-  ) : null;
-  const disconnect = (
-    <Button tone="secondary" size={fold ? 'sm' : undefined} onClick={wallet.disconnect}>
-      {v('Disconnect')}
-    </Button>
-  );
-  const link = wallet.address ? (
-    <WalletAccountLink address={wallet.address} href={isHiddenPath('/wallet/venue') ? null : '/wallet/venue'} />
-  ) : null;
   return (
     <>
       {wallet.status === 'connected' && wallet.address ? (
         <div>
-          {fold ? (
-            <details className="sm-risk-info spot-wallet">
-              <summary>
-                {fold.name} {address}
-              </summary>
-              <p className="lt-note">{fold.note}</p>
-              <div className="lt-row">
-                {disconnect} {link}
-              </div>
-            </details>
-          ) : (
-            <>
-              <p>
-                {t('Connected')}: {address} {disconnect}
-              </p>
-              {link}
-            </>
-          )}
+          <p>
+            {t('Connected')}:{' '}
+            <span className="lt-mono" data-testid="venue-wallet-address">
+              {wallet.address.toLowerCase()}
+            </span>{' '}
+            <Button tone="secondary" onClick={wallet.disconnect}>
+              {v('Disconnect')}
+            </Button>
+          </p>
+          <WalletAccountLink address={wallet.address} href={isHiddenPath('/wallet/venue') ? null : '/wallet/venue'} />
           {wallet.guard && !wallet.guard.ok ? (
             <p role="alert">
               {v('Wrong network', { observed: String(wallet.guard.observed ?? ''), configured: String(wallet.guard.configured) })}{' '}
