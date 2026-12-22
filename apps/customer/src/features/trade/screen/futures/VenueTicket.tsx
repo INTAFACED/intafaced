@@ -2965,13 +2965,12 @@ function PerpCommitRows({ preview, opens }: { preview: VenuePreview; opens: Open
   if (!perp) return null;
   const commit = commitBreakdown(preview, opens);
   const total = commit?.total ?? null;
-  const money = (value: string) => amountAtStep(value, preview.lock.asset);
   return (
     <>
       <div>
         <dt>{t('Initial margin')}</dt>
         <dd className="lt-num" data-line="initial-margin">
-          <Known value={openingMarginOf(perp.initialMargin, opens)} render={money} />
+          <Known value={openingMarginOf(perp.initialMargin, opens)} />
         </dd>
       </div>
       <div>
@@ -2990,13 +2989,13 @@ function PerpCommitRows({ preview, opens }: { preview: VenuePreview; opens: Open
         <dt>{t('Total to commit')}</dt>
         <dd className="lt-num">
           <span data-line="total">
-            <Known value={total === null ? { known: false } : { known: true, value: total }} render={money} /> {preview.lock.asset}
+            <Known value={total === null ? { known: false } : { known: true, value: total }} /> {preview.lock.asset}
           </span>
           {commit?.extraLock ? (
             <span className="lt-kv-note" data-line="total-note">
               {t('Total lock note', {
-                extra: money(commit.extraLock),
-                marginAndFees: money(commit.marginAndFees),
+                extra: displayAmount(commit.extraLock),
+                marginAndFees: displayAmount(commit.marginAndFees),
                 asset: preview.lock.asset,
               })}
             </span>
