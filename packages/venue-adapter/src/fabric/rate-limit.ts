@@ -49,18 +49,6 @@ export class RateLimitGovernor {
     this.#lastRefillAt = now;
   }
 
-  get usableCapacity(): number {
-    return this.#capacity;
-  }
-
-  get refusalCount(): number {
-    return this.#refusals;
-  }
-
-  get admittedCount(): number {
-    return this.#admitted;
-  }
-
   backoffUntil(now: number = Date.now()): number | null {
     return this.#backoffUntil !== null && this.#backoffUntil > now ? this.#backoffUntil : null;
   }

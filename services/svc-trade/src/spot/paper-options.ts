@@ -496,16 +496,4 @@ export class PaperOptionsBook {
       },
     });
   }
-
-  async waitReasons(orderIds: readonly string[]): Promise<Map<string, 'no_quote' | 'not_marketable'>> {
-    if (orderIds.length === 0) return new Map();
-    const rows = WaitRow.array().parse(
-      await this.sql`
-        SELECT order_id::text AS order_id, wait_reason FROM trade.paper_option_orders WHERE order_id = ANY(${[...orderIds]}::uuid[])
-      `,
-    );
-    const out = new Map<string, 'no_quote' | 'not_marketable'>();
-    for (const r of rows) if (r.wait_reason !== null) out.set(r.order_id, r.wait_reason);
-    return out;
-  }
 }

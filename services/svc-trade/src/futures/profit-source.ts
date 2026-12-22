@@ -73,7 +73,6 @@ export function recipeProfitFundingAccount(assetId: string): AccountRef {
 }
 
 export interface ProfitSource {
-  accountFor(assetId: string): AccountRef;
   readonly configured: string;
 }
 
@@ -101,7 +100,6 @@ export function profitSourceFromConfig(raw: string | undefined): ProfitSource {
 
   return {
     configured,
-    accountFor: (assetId) => parseAccountRef(configured, assetId),
   };
 }
 

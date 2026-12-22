@@ -5,9 +5,6 @@ import { BybitSpotMarketData, BybitSpotTrade } from './bybit-spot.js';
 import type { BybitSpotTradeOptions } from './bybit-spot-trade.js';
 import { OkxSpotMarketData, OkxSpotTrade, type OkxSpotTradeOptions } from './okx-spot.js';
 
-export const PUBLIC_MARKET_DATA_VENUE_IDS = ['binance-spot', 'bybit-spot', 'okx-spot'] as const;
-export type PublicMarketDataVenueId = (typeof PUBLIC_MARKET_DATA_VENUE_IDS)[number];
-
 export type VenueMarketDataOptions = ConstructorParameters<typeof BinanceSpotMarketData>[0] &
   ConstructorParameters<typeof BybitSpotMarketData>[0] &
   ConstructorParameters<typeof OkxSpotMarketData>[0];

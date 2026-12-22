@@ -1,8 +1,8 @@
 import type { VenueMarket } from './market.js';
 import type { VenueBookDelta, VenueBookSnapshot } from './book.js';
-import type { BorrowRate, FundingRate, VenueTrade } from './rates.js';
+import type { FundingRate, VenueTrade } from './rates.js';
 import type { VenueOrder, VenueOrderType } from './account.js';
-import type { RestLatencyGrade, WsLatencyGrade } from './latency.js';
+import type { RestLatencyGrade } from './latency.js';
 import { VenueCredentialScopeError, VenueCredentialsMissingError } from './errors.js';
 import type { Amount } from '@intafaced/ledger-client/money';
 
@@ -30,11 +30,8 @@ export interface MarketDataAdapter {
   streamTrades?(symbol: string): Promise<{ trades: AsyncIterable<VenueTrade>; close(): Promise<void> }>;
 
   fundingRate?(symbol: string): Promise<FundingRate>;
-  borrowRate?(asset: string): Promise<BorrowRate>;
 
   latencyGrade?(now?: Date): RestLatencyGrade;
-
-  streamLatencyGrade?(now?: Date): WsLatencyGrade;
 }
 
 export interface ClosedOrderWindow {
@@ -64,8 +61,6 @@ export interface TradeAdapter {
   fetchClosedOrder?(symbol: string, clientOrderId: string, window?: ClosedOrderWindow): Promise<VenueOrder | null>;
   openOrders(symbol?: string): Promise<VenueOrder[]>;
 }
-
-export type VenueScope = 'read' | 'trade';
 
 export interface VenueCredentials {
   readonly venueId: string;

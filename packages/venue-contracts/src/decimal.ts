@@ -32,19 +32,6 @@ export function readDecimal(value: unknown, venueId: string, field: string): Amo
   return parseAmount(value);
 }
 
-export function readSignedDecimal(value: unknown, venueId: string, field: string): Amount {
-  if (typeof value === 'number') {
-    refuse(venueId, field, 'is a JSON number — a number cannot carry money without losing digits (§27, Doctrine 5)');
-  }
-  if (typeof value !== 'string') {
-    refuse(venueId, field, `is ${value === null ? 'null' : typeof value}, expected a decimal string`);
-  }
-  if (!SIGNED_DECIMAL.test(value)) {
-    refuse(venueId, field, `"${value}" is not a signed decimal string with at most 18 places`);
-  }
-  return parseAmount(value);
-}
-
 export function readOptionalDecimal(value: unknown, venueId: string, field: string): Amount | null {
   if (value === undefined || value === null) return null;
   return readDecimal(value, venueId, field);

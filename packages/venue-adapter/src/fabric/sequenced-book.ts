@@ -63,24 +63,8 @@ export class SequencedBookTracker {
     return this.#state === 'live';
   }
 
-  get gapDetectable(): boolean {
-    return this.#gapDetectable;
-  }
-
   get sequence(): number {
     return this.#book?.sequence ?? -1;
-  }
-
-  get resyncCount(): number {
-    return this.#resyncs;
-  }
-
-  get bufferedCount(): number {
-    return this.#buffer.length;
-  }
-
-  get droppedFromBuffer(): number {
-    return this.#droppedFromBuffer;
   }
 
   get lastDesync(): DesyncEvent | null {
@@ -89,10 +73,6 @@ export class SequencedBookTracker {
 
   get observedAt(): Date | null {
     return this.#observedAt;
-  }
-
-  needsSnapshot(): boolean {
-    return this.#state !== 'live';
   }
 
   book(): DepthBook | null {

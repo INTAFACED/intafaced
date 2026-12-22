@@ -97,13 +97,10 @@ export interface FundingPeriodStore {
   freezeRate(periodId: string, rate: string): Promise<string>;
   peekRate(periodId: string): Promise<string | null>;
   recordSkip?(periodId: string, meta: { marketId: string; reason: FundingSkipReason }): Promise<void>;
-  lastSkip?(periodId: string): Promise<{ reason: FundingSkipReason; marketId: string } | null>;
-  settledLegCount?(periodId: string): Promise<number | null>;
   listUnsettledForMarket?(marketId: string): Promise<readonly UnsettledFundingPeriod[]>;
   getAttemptState?(periodId: string): Promise<{ frozenAt: Date; lastAttemptAt: Date | null } | null>;
   markAttempted?(periodId: string, at: Date): Promise<void>;
   recordShortfalls?(shortfalls: readonly FundingShortfallRecord[]): Promise<void>;
-  listShortfalls?(periodId: string): Promise<readonly FundingShortfallRecord[]>;
 }
 
 export interface FundingMarginApplier {

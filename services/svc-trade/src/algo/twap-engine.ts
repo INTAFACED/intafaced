@@ -157,14 +157,6 @@ export class TwapEngine {
     return parent;
   }
 
-  previewTwapPlan(
-    input: { totalQty: Amount; durationMs: number; sliceIntervalMs: number; randomSeed?: number | null },
-    lotSize: Amount,
-  ): readonly Amount[] {
-    this.assertScheduleBounds(input.durationMs, input.sliceIntervalMs);
-    return planTwapSlices({ ...input, lotSize, randomSeed: input.randomSeed ?? null }).slices;
-  }
-
   private assertScheduleBounds(durationMs: number, sliceIntervalMs: number): void {
     if (durationMs > this.maxDurationMs) {
       throw new TradeError(`algo duration exceeds max ${this.maxDurationMs}ms`, 'trade.algo_invalid_schedule');
@@ -868,10 +860,6 @@ export class TwapEngine {
     this.parents.set(id, parent);
     void this.emitChange(parent);
     return parent;
-  }
-
-  whenSaved(parentId: string): Promise<void> {
-    return this.saves.get(parentId) ?? Promise.resolve();
   }
 
   private emitChange(parent: TwapParent): Promise<void> {

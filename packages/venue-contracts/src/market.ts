@@ -63,11 +63,6 @@ export function roundToTick(price: Amount, tick: Amount, side: 'buy' | 'sell'): 
   return side === 'buy' ? price - remainder : price - remainder + tick;
 }
 
-export function roundToLot(amount: Amount, lot: Amount): Amount {
-  if (lot <= 0n) return amount;
-  return amount - (amount % lot);
-}
-
 /**
  * External: The DEX a venue symbol is listed on, when the venue runs more than one: a Hyperliquid HIP-3 market keeps its
  * deployer's DEX in its symbol, lower case before a colon (`xyz:TSLA-PERP`). A symbol check tests the shape of what

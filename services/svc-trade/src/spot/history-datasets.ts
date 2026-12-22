@@ -8,7 +8,6 @@ import {
   HISTORY_VENUE_PROVENANCE,
   TRADE_HISTORY_BOOK_INTERVAL_UNSET,
   TRADE_HISTORY_DATASET_NOT_FOUND,
-  TRADE_HISTORY_VENUE_FILE_NOT_CORRECTED,
   historyGapSchema,
   historyKindSchema,
   type HistoryCorrection,
@@ -26,15 +25,6 @@ import { TradeError } from './types.js';
 
 function datasetKeyFor(symbol: string, kind: HistoryDatasetKind, day: string): string {
   return `history:${symbol}:${kind}:${day}`;
-}
-
-function correctionDatasetKeyFor(input: {
-  readonly symbol: string;
-  readonly kind: HistoryDatasetKind;
-  readonly day: string;
-  readonly correctionTag: string;
-}): string {
-  return `history:${input.symbol}:${input.kind}:${input.day}:correction:${input.correctionTag}`;
 }
 
 export function utcDayBounds(day: string): { windowStart: Date; windowEnd: Date } {
@@ -558,79 +548,6 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
       rows,
       stats,
     });
-  }
-
-  private async recordedTradeSequences(marketId: string, windowStart: Date, windowEnd: Date): Promise<number[]> {
-    const rows = inlineSchema1.parse(
-      await this.sql`
-          SELECT f.sequence
-            FROM trade.fills f
-            INNER JOIN trade.orders o ON o.id = f.order_id
-            INNER JOIN trade.orders c ON c.id = f.counter_order_id
-           WHERE f.market_id = ${marketId}
-             AND f.liquidity = 'taker'
-             AND o.seeded = false
-             AND c.seeded = false
-             AND f.ts >= ${windowStart}
-             AND f.ts < ${windowEnd}
-        `,
-    );
-    return rows.map((r) => r.sequence);
-  }
-
-  async recordCorrection(input: {
-    readonly datasetId: string;
-    readonly sequenceFrom: number;
-    readonly sequenceTo: number;
-    readonly reason: string;
-    readonly correctionTag: string;
-    readonly rows: readonly Record<string, unknown>[];
-    readonly sequences: readonly number[];
-  }): Promise<{ original: HistoryDatasetManifest; superseding: HistoryDatasetManifest }> {
-    const [orig] = datasetRecordSchema.array().parse(
-      await this.sql`
-        SELECT id, dataset_key, market_id, symbol, kind, day, window_start, window_end,
-               schema_version, row_count, byte_length, sha256, first_sequence, last_sequence,
-               completeness_pct::text AS completeness_pct, gaps, provenance, generated_at
-          FROM trade.history_datasets
-         WHERE id = ${input.datasetId}
-         LIMIT 1
-      `,
-    );
-    if (!orig) {
-      throw new TradeError('Historical dataset not found', TRADE_HISTORY_DATASET_NOT_FOUND);
-    }
-    if (orig.market_id === null) {
-      throw new TradeError('A venue file is not corrected: it is the venue record as read', TRADE_HISTORY_VENUE_FILE_NOT_CORRECTED);
-    }
-    const marketId = orig.market_id;
-    const stats = computeSequenceCompleteness(
-      input.sequences,
-      orig.kind === 'trades' ? { expected: await this.recordedTradeSequences(marketId, orig.window_start, orig.window_end) } : {},
-    );
-    const superseding = await this.upsertDataset({
-      key: correctionDatasetKeyFor({
-        symbol: orig.symbol,
-        kind: orig.kind,
-        day: orig.day,
-        correctionTag: input.correctionTag,
-      }),
-      marketId,
-      symbol: orig.symbol,
-      kind: orig.kind,
-      day: orig.day,
-      windowStart: orig.window_start,
-      windowEnd: orig.window_end,
-      rows: input.rows,
-      stats,
-    });
-    await this.sql`
-      INSERT INTO trade.history_corrections (dataset_id, sequence_from, sequence_to, reason, superseding_dataset_id)
-      VALUES (${orig.id}, ${input.sequenceFrom}, ${input.sequenceTo}, ${input.reason}, ${superseding.id})
-      ON CONFLICT (dataset_id, sequence_from, sequence_to, superseding_dataset_id) DO NOTHING
-    `;
-    const corrections = await this.correctionsFor([orig.id]);
-    return { original: presentManifest(orig, corrections.get(orig.id) ?? []), superseding };
   }
 
   async daysToBuildForMarket(marketId: string, symbol: string): Promise<{ tradeDays: string[]; candleDays: string[]; bookDays: string[] }> {
