@@ -30,13 +30,10 @@ export function stepsIn(text) {
   return [...out];
 }
 
-// The steps the `Left-or-replaced:` lines of a body say this change leaves as they are.
-export const leftSteps = (body) => new Set([...String(body ?? '').matchAll(/^Left-or-replaced:(.*)$/gm)].flatMap((m) => stepsIn(m[1])));
-
-// The steps a title says it makes work, less the ones the body leaves.
+// The steps a title says it makes work, less the ones a `Left-or-replaced:` line of the body leaves.
 export function claimedSteps({ title, body }) {
   if (String(title ?? '').startsWith('Revert "')) return [];
-  const left = leftSteps(body);
+  const left = new Set([...String(body ?? '').matchAll(/^Left-or-replaced:(.*)$/gm)].flatMap((m) => stepsIn(m[1])));
   return stepsIn(title).filter((step) => !left.has(step));
 }
 
