@@ -51,6 +51,7 @@ export interface FlattenHoldHandle {
 export function FlattenHold({
   positions,
   orders,
+  quiet = false,
   markets,
   owner,
   run,
@@ -64,6 +65,7 @@ export function FlattenHold({
 }: {
   positions: readonly VenuePosition[] | null;
   orders: readonly VenueOrder[];
+  quiet?: boolean;
   markets: readonly VenueMarket[];
   owner: string;
   run: RunAction;
@@ -207,7 +209,7 @@ export function FlattenHold({
       }),
     ]);
     if (exits?.ok) exitDoorKeys.current = exitDoorKeysOf(exits.data.protections);
-    const now = 'failed' in read ? (positions === null ? null : { positions, orders }) : read;
+    const now = 'failed' in read ? (positions === null || quiet ? null : { positions, orders }) : read;
     const retried = ask.retry;
     const heldStill = retried === null || now?.positions.some((p) => closeIdOf(p) === retried.id) === true;
     if (now === null || ('failed' in read && !heldStill)) return { ok: false, why: t('Flatten no answer') };

@@ -572,6 +572,12 @@
   position: fixed;
   max-inline-size: calc(100vw - 0.875rem);
 }
+/* The trader's own interval, typed over the interval key. */
+.pdc-own-interval form {
+  display: grid;
+  gap: 0.4375rem;
+  inline-size: 13rem;
+}
 /* The interval list is placed by its positioner. */
 .lo-root .cc-interval-menu {
   position: static;
@@ -1040,6 +1046,13 @@
   flex: none;
   padding: 0.4375rem;
   border-block-start: 1px solid var(--lit-grid-line);
+}
+/* Which market this ladder trades, and the key that closes it, stay in sight while the ladder scrolls under them. */
+.chart-panel > .pdc-below [data-testid='of-dom'] > :first-child {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--panel);
 }
 
 /* A phone, or a narrow window: the book column goes under the chart, and the plot keeps a readable height. */

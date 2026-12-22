@@ -49,6 +49,11 @@ test('desk at 1440x900: the venue stops answering, the desk says so and keeps th
   await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('57125');
   await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.37');
 
+  const share = row.getByTestId('venue-close').locator('input');
+  await share.fill('25');
+  const deskAt = async () => (await page.getByTestId('perps-blotter').boundingBox()).y;
+  const deskBefore = await deskAt();
+
   const down = page.getByTestId('venue-read-problem');
   const warnedBefore = await down.allTextContents();
   expect(warnedBefore.join(' ')).not.toMatch(/is down|isn’t answering|hasn’t answered/);
@@ -66,17 +71,23 @@ test('desk at 1440x900: the venue stops answering, the desk says so and keeps th
       .filter({ hasText: 'isn’t answering' })
       .or(panel.getByTestId('venue-read-missing').filter({ hasText: /^Not read\.$/ }))
       .first();
-  await expect(unread(positions)).toBeVisible();
+  const lastSaid = positions.getByTestId('venue-last-said');
+  await expect(lastSaid).toContainText('Not current: the venue last answered');
   await expect(unread(chart)).toBeVisible();
+  expect(await deskAt()).toBe(deskBefore);
   await expect(row).toBeVisible();
   await expect(row.locator('[data-cell="size"]')).toHaveText(sizeBefore);
   await expect(positions.getByTestId('perps-empty-positions')).toHaveCount(0);
   await expect(positions).not.toContainText(/no (open )?positions?\b/i);
 
   await page.clock.setFixedTime(new Date(DEMO_NOW + 120_000));
-  await expect(row).toHaveCount(0);
+  await expect(lastSaid).toContainText('2 min');
+  await expect(row).toBeVisible();
+  await expect(row.locator('[data-cell="size"]')).toHaveText(sizeBefore);
+  await expect(share).toHaveValue('25');
   await expect(outage).toHaveCount(1);
-  await expect(unread(positions)).toBeVisible();
+  expect(await deskAt()).toBe(deskBefore);
+  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/venue-silent-position-kept.png` });
   await expect(positions.getByTestId('perps-empty-positions')).toHaveCount(0);
   await expect(positions).not.toContainText(/no (open )?positions?\b/i);
   await expect(positions.getByTestId('venue-positions-loading')).toHaveCount(0);
@@ -86,6 +97,9 @@ test('desk at 1440x900: the venue stops answering, the desk says so and keeps th
   silent = false;
   await expect(last).toHaveText('61,234.5');
   await expect(outage).toHaveCount(0);
+  await expect(lastSaid).toHaveCount(0);
+  await expect(share).toHaveValue('25');
+  expect(await deskAt()).toBe(deskBefore);
   await expect(notRead).toHaveCount(0);
   await expect(row).toBeVisible();
   await expect(row.locator('[data-cell="size"]')).toHaveText(sizeBefore);
