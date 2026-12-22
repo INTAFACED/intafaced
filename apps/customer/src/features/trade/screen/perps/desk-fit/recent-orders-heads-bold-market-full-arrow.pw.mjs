@@ -62,10 +62,10 @@ for (const [width, height] of [
     await expect(orders.locator('thead th[aria-sort="ascending"] .lt-arrow-up')).toBeVisible();
     const m = await measure(orders);
 
-    expect(m.market - m.heading, 'headings one row pitch above the first order').toBeGreaterThanOrEqual(38.5);
-    expect(m.market - m.heading, 'headings one row pitch above the first order').toBeLessThanOrEqual(41.5);
-    expect(m.heading - m.title, 'headings under the title, as S01').toBeGreaterThanOrEqual(42);
-    expect(m.heading - m.title, 'headings under the title, as S01').toBeLessThanOrEqual(47);
+    expect(m.market - m.heading, 'headings one row pitch above the first order').toBeGreaterThanOrEqual(33);
+    expect(m.market - m.heading, 'headings one row pitch above the first order').toBeLessThanOrEqual(36);
+    expect(m.heading - m.title, 'headings under the title').toBeGreaterThanOrEqual(31.5);
+    expect(m.heading - m.title, 'headings under the title').toBeLessThanOrEqual(34.5);
     expect(m.marketWeight, 'the order’s market bold').toBe('700');
     expect(m.sortedColour, 'the sorted heading in the headings’ grey').toBe(m.plainColour);
     expect(m.arrowColour, 'its arrow in the same grey').toBe(m.plainColour);

@@ -34,7 +34,9 @@ test("desk at 1710x985: a recent order's status is the redesign's outlined pill,
   expect(pill.cut, JSON.stringify(pill)).toBe(false);
 });
 
-test("desk at 1710x985: the watchlist's market is 13px bold, the account's change line 13px on 24, 9 under the value", async ({ page }) => {
+test("desk at 1710x985: the watchlist's market is 13px medium, the account's change line 12px on 18, straight under the value", async ({
+  page,
+}) => {
   await openTradeDesk(page, 1710, 985, () => routeDayTicker(page));
   const name = page.locator('.pdm-table .lt-market-full').first();
   await expect(name).toBeVisible();
@@ -43,7 +45,7 @@ test("desk at 1710x985: the watchlist's market is 13px bold, the account's chang
     return { fontSize: parseFloat(cs.fontSize), fontWeight: Number(cs.fontWeight) };
   });
   expect(market.fontSize, JSON.stringify(market)).toBeCloseTo(13, 0);
-  expect(market.fontWeight, JSON.stringify(market)).toBe(700);
+  expect(market.fontWeight, JSON.stringify(market)).toBe(500);
 
   const change = page.locator('.account-change').first();
   await expect(change).toBeVisible();
@@ -56,9 +58,9 @@ test("desk at 1710x985: the watchlist's market is 13px bold, the account's chang
       gap: el.getBoundingClientRect().top - value.getBoundingClientRect().bottom,
     };
   });
-  expect(line.fontSize, JSON.stringify(line)).toBeCloseTo(13, 0);
-  expect(line.lineHeight, JSON.stringify(line)).toBeCloseTo(24, 0);
-  expect(Math.abs(line.gap - 9), JSON.stringify(line)).toBeLessThanOrEqual(0.5);
+  expect(line.fontSize, JSON.stringify(line)).toBeCloseTo(12, 0);
+  expect(line.lineHeight, JSON.stringify(line)).toBeCloseTo(18, 0);
+  expect(Math.abs(line.gap), JSON.stringify(line)).toBeLessThanOrEqual(0.5);
 });
 
 test("desk at 1440x900: in the narrow column a recent order's status keeps the pill's shape and is not cut", async ({ page }) => {
