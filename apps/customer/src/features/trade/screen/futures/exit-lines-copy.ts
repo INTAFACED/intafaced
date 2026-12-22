@@ -3,6 +3,10 @@ import { defineCopy } from '../../../../shared/i18n';
 export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Stop line': 'Stop {price} · {result} · {r}',
   'Target line': 'Target {price} · {result} · {r}',
+  'Stop line brief': 'Stop {price}',
+  'Target line brief': 'Target {price}',
+  'Stop line no r': 'Stop {price} · {result}',
+  'Target line no r': 'Target {price} · {result}',
   'New stop line': 'New stop {price} · {result}',
   'Entry line': 'Entry {price}',
   'R value': '{r}R',
@@ -30,6 +34,10 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Stop unknown':
     'The venue has not said whether your new stop at {price} rests. It shows here once it is read there. No second stop is sent until this one is answered.',
   'Stop earlier': 'Your earlier stop at {price} rests on the venue after all, so nothing new was sent. Drag that line to move it.',
+  'Line fires above':
+    'The mark price is {mark} now, so a {kind} at {price} would fire at once. It has to be above the mark. Nothing was sent.',
+  'Line fires below':
+    'The mark price is {mark} now, so a {kind} at {price} would fire at once. It has to be below the mark. Nothing was sent.',
   'Line not read': 'Your orders and positions could not be read, so nothing was sent. Try again in a moment.',
   'Line position gone': 'Your position on {symbol} is closed, so nothing was sent.',
   'Line order gone': 'That order no longer waits on the venue, so nothing was sent.',
@@ -52,12 +60,32 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Breakeven done':
     'Your stop rests at breakeven, {price}: the entry {entry} with the venue’s fee and ours, in and out ({bps} bps on the way out).',
   'Breakeven refused': '{detail}',
+  'Breakeven review title': 'Review moving your stop on {symbol} to breakeven',
+  'Breakeven review position': 'Position',
+  'Breakeven review position value': '{side} {size} {base}',
+  'Breakeven review entry': 'Entry price',
+  'Breakeven review stop now': 'Stop now',
+  'Breakeven review no stop': 'None rests now',
+  'Breakeven review new stop': 'New stop',
+  'Breakeven review fees': 'Fees counted',
+  'Breakeven review fees value': '{opening} {quote} paid to open, {bps} bps to close',
+  'Breakeven review order': 'Order',
+  'Breakeven review order value': '{side} at the market, reduce-only, for the whole position',
+  'Breakeven review replaces': 'Then the stop now resting is cancelled, so one stop is left.',
+  'Confirm breakeven': 'Confirm breakeven',
+  'Breakeven changed':
+    'The breakeven worked out now differs from the one you reviewed, so nothing was sent. Press Breakeven again to review it afresh.',
+  'Breakeven unknown':
+    'The venue has not said whether your stop moved to breakeven at {price}. This says so once it is read there. Pressing again asks for that same stop, so it cannot rest twice.',
+  'Breakeven old unknown':
+    'Your stop at breakeven, {price}, rests. The venue has not said whether the old one was cancelled: your open orders show it for as long as it rests.',
   'Breakeven both rest':
     'Both rest now: the new stop at breakeven and the old one, which could not be cancelled. Press Breakeven again to clear it, or cancel it under Exit orders. The reason: {detail}',
   'No answer': 'No answer came back, so this may not have happened. Read your open orders: what the venue holds is what counts.',
   'Edit trigger title': 'Move your {kind} on {symbol}',
   'Edit trigger intro':
-    'Your {kind} rests on the venue as its trigger order, armed at {price} on the {source}, client id {id}. Moving it changes only the trigger: it stays a reduce-only trigger order.',
+    'Your {kind} rests on the venue as its trigger order, armed at {price} on the {source}. Moving it changes only the trigger: it stays a reduce-only trigger order, and you review the move before it is sent.',
+  'Trigger market unread': '{symbol} is not among the markets read from the venue now, so nothing was sent. Try again in a moment.',
   'Trigger price': 'Trigger price',
   'Move trigger': 'Move trigger',
   Close: 'Close',
