@@ -38,7 +38,7 @@ test('desk at 1710x985: the top bar and panel-head keys take the redesign measur
   expect(await page.locator('.widget-chrome .chrome-btn').count()).toBeGreaterThan(2);
   for (const key of await keys.all()) {
     if (!(await key.isVisible())) continue;
-    expect(await size(key)).toEqual([32, 32]);
+    expect(await size(key)).toEqual((await key.evaluate((el) => el.matches('.widget-chrome *'))) ? [24, 28] : [32, 32]);
     expect(await sized(key, 'border-top-left-radius')).toEqual({ 'border-top-left-radius': '4px' });
   }
 

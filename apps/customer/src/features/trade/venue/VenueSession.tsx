@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../shared/ui-copy';
@@ -22,8 +22,9 @@ import { useSession } from '../../session';
 import { venueCopy } from './venue-copy';
 import { VENUE_POLL_MS } from './poll';
 import { useVenueApi } from './venue-words';
-import { DeskSigningContext, SESSION_NEEDED } from './VenueKit';
-import { sessionLine, startSession, type SessionSigning, type SessionStartResult } from './session-signer';
+import { Fold } from '../screen/futures/Fold';
+import { DeskSigningContext, SESSION_KEY_GONE, SESSION_NEEDED, type ActionResult } from './VenueKit';
+import { sessionLine, startSession, type SessionLine, type SessionSigning, type SessionStartResult } from './session-signer';
 import { preparedAnswerSchema, walletTypedData, type VenueUp } from '../venue-api';
 
 export function useDeskSession(owner: string | null, status: VenueUp) {
@@ -32,6 +33,8 @@ export function useDeskSession(owner: string | null, status: VenueUp) {
   const on = tradesSignedBy === 'session_key' && owner !== null && userId !== null;
   const sessions = useMemo(() => createTradingSessionApi(api), [api]);
   const [held, setHeld] = useState<HeldKey | null>(() => (userId ? heldKey(userId) : null));
+  const inFlight = useRef(false);
+  const [busy, setBusy] = useState<'start' | 'end' | null>(null);
   const read = usePolled(
     async (signal) => {
       if (!on || !owner) return null;
@@ -62,6 +65,9 @@ export function useDeskSession(owner: string | null, status: VenueUp) {
     signing,
     sessions,
     userId,
+    inFlight,
+    busy,
+    setBusy,
   };
 }
 export type DeskSession = ReturnType<typeof useDeskSession>;
@@ -96,14 +102,70 @@ export function DeskSessionScope({
   );
 }
 
-export function DeskSessionLine() {
+export const useDeskSessionHere = () => useContext(DeskSessionContext);
+
+export function DeskSessionLine({ folded = false }: { folded?: boolean }) {
   const desk = useContext(DeskSessionContext);
-  return desk?.owner ? <VenueSessionPanel session={desk.session} owner={desk.owner} status={desk.status} /> : null;
+  return desk?.owner ? <VenueSessionPanel session={desk.session} owner={desk.owner} status={desk.status} folded={folded} /> : null;
 }
+
+export const useDeskStatus = (): VenueUp | null => useContext(DeskSessionContext)?.status ?? null;
 
 export function useSessionWanted(code: string | undefined): boolean {
   const desk = useContext(DeskSessionContext);
   return code === SESSION_NEEDED && Boolean(desk?.owner) && desk?.session.on === true && desk.session.signing.live === null;
+}
+
+export function useSessionFirst(): boolean {
+  return useSessionWanted(SESSION_NEEDED);
+}
+
+const sessionOver = (code: string | undefined) =>
+  code === SESSION_NEEDED || code === SESSION_KEY_GONE || code === 'trade.venue_session_signed_out';
+
+export function useSessionRefused(): (answer: ActionResult) => boolean {
+  const desk = useContext(DeskSessionContext);
+  return (answer) => {
+    if (!desk?.owner || !desk.session.on || answer.kind !== 'refused' || !sessionOver(answer.code)) return false;
+    desk.session.reload();
+    return true;
+  };
+}
+
+export function SessionFirst() {
+  const { t } = venueCopy.useCopy();
+  const desk = useContext(DeskSessionContext);
+  const needed = useSessionFirst();
+  const [startedHere, setStartedHere] = useState(false);
+  const takesFocus = useCallback((el: HTMLParagraphElement | null) => el?.focus(), []);
+  if (!needed)
+    return startedHere ? (
+      <p role="status" tabIndex={-1} ref={takesFocus} data-testid="venue-session-ready">
+        {t('Session ready')}
+      </p>
+    ) : null;
+  return desk?.owner ? (
+    <div data-testid="venue-session-here">
+      <VenueSessionPanel
+        session={desk.session}
+        owner={desk.owner}
+        status={desk.status}
+        startOnly
+        onStart={(result) => setStartedHere(result.kind === 'joined' || (result.kind === 'sent' && result.answer !== 'refused'))}
+      />
+    </div>
+  ) : null;
+}
+
+export function SessionFirstSheet({ onLive, onClose }: { onLive: () => void; onClose: () => void }) {
+  const { t } = venueCopy.useCopy();
+  const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
+  useWhenSet(useSessionFirst() ? null : true, onLive);
+  return (
+    <Sheet open title={t('Session ask')} onClose={onClose} closeLabel={ui('closeDialog')} closeLang={uiLanguage('closeDialog')}>
+      <SessionFirst />
+    </Sheet>
+  );
 }
 
 export function SessionStartHere({ code, onLive }: { code: string | undefined; onLive?: () => void }) {
@@ -128,52 +190,14 @@ export function SessionStartHere({ code, onLive }: { code: string | undefined; o
   );
 }
 
-export function VenueSessionPanel({
-  session,
-  owner,
-  status,
-  startOnly = false,
-  onStart,
-}: {
-  session: DeskSession;
-  owner: string;
-  status: VenueUp;
-  startOnly?: boolean;
-  onStart?: (result: SessionStartResult) => void;
-}) {
+export function useSessionStart(session: DeskSession, owner: string, onStart?: (result: SessionStartResult) => void) {
   const { t } = venueCopy.useCopy();
-  const { timeZone } = usePreferences();
   const wallet = useWallet();
   const connect = useConnectWallet(wallet.sign);
   const venue = useVenueApi();
   const [said, setSaid] = useState<{ tone: 'status' | 'alert'; text: string } | null>(null);
   const [unconnected, setUnconnected] = useState(false);
-  const [busy, setBusy] = useState<'start' | 'end' | null>(null);
-  const inFlight = useRef(false);
-  if (!session.on || !session.userId) return null;
-  const userId = session.userId;
-  const line = session.read ? sessionLine(session.current, session.held) : null;
-
-  const at = (iso: string) => stamp(iso, timeZone);
-  const replaces = line?.offer === 'start' ? session.replaces : null;
-
-  const until = (iso: string | null) => {
-    if (!iso) return t('Session line live open');
-    return t('Session line live', { time: stamp(iso, timeZone) });
-  };
-  const lineText = (): string | null => {
-    if (!line) return null;
-    switch (line.line) {
-      case 'live':
-        return until(line.validUntil);
-      case 'refused': {
-        const detail = session.current?.refusal?.detail;
-        return detail ? t('Session line refused', { detail }) : t('Session refused no detail');
-      }
-      default:
-        return t(`Session line ${line.line}`);
-    }
-  };
+  const { inFlight, busy, setBusy } = session;
 
   async function once(kind: 'start' | 'end', work: () => Promise<void>) {
     if (inFlight.current) return;
@@ -194,12 +218,13 @@ export function VenueSessionPanel({
 
   const start = () =>
     once('start', async () => {
+      if (!session.userId) return;
       const result = await startSession({
         sessions: session.sessions,
         submit: venue.submit,
         sign: (typedData) => wallet.sign({ kind: 'typedData', typedData }),
         connect,
-        userId,
+        userId: session.userId,
         owner,
         current: session.current,
         held: session.held,
@@ -210,6 +235,41 @@ export function VenueSessionPanel({
       setUnconnected(result.kind === 'unconnected');
       onStart?.(result);
     });
+
+  return { wallet, venue, once, start, busy, said, setSaid, unconnected };
+}
+
+export function VenueSessionPanel({
+  session,
+  owner,
+  status,
+  startOnly = false,
+  standing = false,
+  folded = false,
+  onStart,
+}: {
+  session: DeskSession;
+  owner: string;
+  status: VenueUp;
+  startOnly?: boolean;
+  standing?: boolean;
+  folded?: boolean;
+  onStart?: (result: SessionStartResult) => void;
+}) {
+  const { t } = venueCopy.useCopy();
+  const { timeZone } = usePreferences();
+  const { wallet, venue, once, start, busy, said, setSaid, unconnected } = useSessionStart(session, owner, onStart);
+  if (!session.on || !session.userId) return null;
+  const line = session.read ? sessionLine(session.current, session.held) : null;
+
+  const at = (iso: string) => stamp(iso, timeZone);
+  const replaces = line?.offer === 'start' ? session.replaces : null;
+
+  const lineText = (): string | null => {
+    if (!line) return null;
+    if (line.line !== 'live') return notRunningText(line.line, session.current, t);
+    return line.validUntil ? t('Session line live', { time: at(line.validUntil) }) : t('Session line live open');
+  };
 
   const end = () =>
     once('end', async () => {
@@ -230,13 +290,18 @@ export function VenueSessionPanel({
       if (!sent.ok && sent.reason !== 'uncertain') setSaid({ tone: 'alert', text: t('Session start refused', { detail: sent.message }) });
     });
 
-  return (
-    <section className="lt-stack" aria-label={t('Session title')} data-testid="venue-session">
-      <h2>{t('Session title')}</h2>
-      <p className="lt-hint">{t('Session why', { venue: status.venue.displayName })}</p>
+  const why = t('Session why', { venue: status.venue.displayName });
+  const live = folded && line?.line === 'live' ? line : null;
+  const body = (
+    <>
       {line ? (
-        <p role="status" data-testid="venue-session-line" data-session={line.line}>
+        <p role={live ? undefined : 'status'} data-testid={live ? undefined : 'venue-session-line'} data-session={line.line}>
           {lineText()}
+          {line.line === 'live' && (standing || folded) ? ` ${t('Session keeps')}` : null}
+        </p>
+      ) : startOnly ? (
+        <p role="status" data-testid="venue-session-line" data-session="unread">
+          {session.failure ? t('Session unread', { detail: session.failure.message }) : t('Session reading')}
         </p>
       ) : null}
       {replaces ? (
@@ -256,19 +321,63 @@ export function VenueSessionPanel({
         </p>
       ) : null}
       {unconnected ? <WalletAccountLink address={owner} href={isHiddenPath('/wallet/venue') ? null : '/wallet/venue'} /> : null}
+      {startOnly && !line && session.failure ? (
+        <div className="lt-actions">
+          <Button tone="secondary" onClick={() => session.reload()}>
+            {t('Session read again')}
+          </Button>
+        </div>
+      ) : null}
       {line && !(startOnly && line.offer === 'end') ? (
         <div className="lt-actions">
           {line.offer === 'start' ? (
-            <Button tone="primary" disabled={busy !== null} onClick={() => void start()} data-testid="venue-session-start">
+            <Button
+              tone={standing || folded ? 'secondary' : 'primary'}
+              size={folded ? 'sm' : undefined}
+              disabled={busy !== null}
+              onClick={() => void start()}
+              data-testid="venue-session-start"
+            >
               {busy === 'start' ? t('Session starting') : t('Session start')}
             </Button>
           ) : (
-            <Button tone="secondary" disabled={busy !== null} onClick={() => void end()} data-testid="venue-session-end">
+            <Button
+              tone="secondary"
+              size={folded ? 'sm' : undefined}
+              disabled={busy !== null}
+              onClick={() => void end()}
+              data-testid="venue-session-end"
+            >
               {busy === 'end' ? t('Session ending') : t('Session end')}
             </Button>
           )}
         </div>
       ) : null}
+    </>
+  );
+  if (folded)
+    return (
+      <Fold
+        name={t('Session title')}
+        aside={
+          live ? (
+            <small role="status" data-testid="venue-session-line" data-session="live">
+              {live.validUntil ? t('Session on until', { time: at(live.validUntil) }) : t('Session on')}
+            </small>
+          ) : null
+        }
+        open={line !== null && live === null}
+        data-testid="venue-session"
+      >
+        {body}
+        <p className="ac-note">{why}</p>
+      </Fold>
+    );
+  return (
+    <section className="lt-stack" aria-label={t('Session title')} data-testid="venue-session">
+      <h2>{t('Session title')}</h2>
+      <p className="lt-hint">{why}</p>
+      {body}
     </section>
   );
 }
@@ -281,6 +390,16 @@ export function ApproveDeskSheet({ onClose, ...panel }: { session: DeskSession; 
       <VenueSessionPanel {...panel} />
     </Sheet>
   );
+}
+
+export function notRunningText(
+  line: Exclude<SessionLine['line'], 'live'>,
+  current: DeskSession['current'],
+  t: ReturnType<typeof venueCopy.useCopy>['t'],
+): string {
+  if (line !== 'refused') return t(`Session line ${line}`);
+  const detail = current?.refusal?.detail;
+  return detail ? t('Session line refused', { detail }) : t('Session refused no detail');
 }
 
 function startWords(
