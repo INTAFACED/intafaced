@@ -93,15 +93,15 @@
   }
   .act-bar i[data-kind='move'],
   .act-legend li[data-kind='move']::before {
-    background: var(--lit-link-3);
+    background: var(--app-portfolio-part-2);
   }
   .act-bar i[data-kind='pay'],
   .act-legend li[data-kind='pay']::before {
-    background: var(--lit-link-2);
+    background: var(--app-portfolio-part-3);
   }
   .act-bar i[data-kind='fee'],
   .act-legend li[data-kind='fee']::before {
-    background: var(--lit-link-4);
+    background: var(--app-portfolio-part-4);
   }
   .act-legend {
     display: flex;
