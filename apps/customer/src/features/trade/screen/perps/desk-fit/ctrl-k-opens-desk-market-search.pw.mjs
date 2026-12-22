@@ -165,6 +165,14 @@ test('keys pressed while the buy sheet is still loading reach nothing behind it,
   load();
   await expect(sheet).toBeVisible();
   await expect(price).toHaveValue('58400');
+  const review = sheet.getByRole('button', { name: 'Review buy' });
+  await expect(review).toBeVisible();
+  const [outer, key, total] = await Promise.all([sheet, review, sheet.getByText('Maximum cost')].map((part) => part.boundingBox()));
+  expect(total.x - outer.x, 'the total keeps clear of the sheet’s edge').toBeGreaterThanOrEqual(8);
+  expect(outer.x + outer.width - (key.x + key.width), 'the review key sits at the end, clear of the edge').toBeLessThanOrEqual(40);
+  expect(outer.x + outer.width - (key.x + key.width)).toBeGreaterThanOrEqual(8);
+  const emptyFrame = await sheet.locator('.app-field__in').evaluate((field) => getComputedStyle(field, '::placeholder').boxShadow);
+  expect(emptyFrame, 'an empty amount draws no second frame inside its own').toBe('none');
 });
 
 test('a buy sheet that cannot load says so and leaves the desk and the order as they were', async ({ page }) => {

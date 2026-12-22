@@ -341,7 +341,7 @@ function Trading({
     void connectMade().finally(() => setDepositing(true));
   };
   const onStep = (step: PickKind | 'desk') => setAside(step === 'desk' ? { at: 'desk' } : { at: 'pick', kind: step });
-  const buySell = useBuySellForm(trade, onStep, onDeposit, inline || command);
+  const buySell = useBuySellForm(trade, onStep, onDeposit, command ? 'command' : inline ? 'home' : 'sheet');
   const convert = useConvertForm(trade, onStep, onDeposit);
   const review = useReviewStep(trade, () => setAside({ at: 'wallet' }));
   const receipt = useReceiptStep(trade, owner, close);
