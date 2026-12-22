@@ -863,14 +863,17 @@ describe('the account panel', () => {
     render(<AccountInfo status={STATUS} owner={OWNER} />);
     const panel = host;
     expect($('[data-testid="perps-account-equity"]')?.textContent).toBe('1,769.417 USDC');
-    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('+69.417 USDC (+4.08%) Today');
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('+69.417 (+4.08%)');
     expect($('[data-testid="perps-account-today"]')?.getAttribute('data-sign')).toBe('up');
     expect(panel.querySelector('[aria-label^="Account value over"]')?.getAttribute('aria-label')).toBe('Account value over One day');
     expect(panel.querySelector('[data-testid="venue-test"]')).toBeNull();
     click(button('One week'));
     expect(panel.querySelector('[aria-label^="Account value over"]')?.getAttribute('aria-label')).toBe('Account value over One week');
     expect(panel.querySelector('figure')?.getAttribute('data-empty')).toBeNull();
-    expect($$('.overview-row').map((row) => row.textContent)).toEqual(['Free to trade1.00 USDC', 'Margin in use0.00 USDC']);
+    expect($$('[data-testid="perps-account-money"] > div').map((row) => row.textContent)).toEqual([
+      'Free to trade1.00',
+      'Margin in use0.00',
+    ]);
     expect(button('Deposit')?.getAttribute('href')).toBe('/trade/futures?open=account');
   });
 
@@ -878,7 +881,7 @@ describe('the account panel', () => {
     state.polled[`perps-account-summary:${OWNER}`] = summary;
     state.polled[`perps-account-history:${OWNER}:all`] = history('all', ['1', '2'], null);
     render(<AccountInfo status={STATUS} owner={OWNER} />);
-    expect($$('[data-lit-segmented="ranges"] button').map((b) => b.textContent)).toEqual(['1D', '1W', '1M', 'ALL']);
+    expect($$('[data-lit-segmented="ranges"] button').map((b) => b.textContent)).toEqual(['1D', '1W', '1M', 'All']);
   });
 
   it('a range the venue publishes no history for says so in the chart, not as a read problem; no day series, no change', () => {
@@ -886,9 +889,9 @@ describe('the account panel', () => {
     state.polled[`perps-account-history:${OWNER}:day`] = history('day', null, null);
     state.polledFailure[`perps-account-history:${OWNER}:month`] = { ok: false, code: 'trade.venue.not_offered', message: 'not offered' };
     render(<AccountInfo status={STATUS} owner={OWNER} />);
-    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Today’s P&L isn’t available.');
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Unavailable');
     click(button('One month'));
-    expect(host.querySelector('figure')?.textContent).toBe('No account history for this range.');
+    expect(host.querySelector('figure')?.textContent).toBe('No history for this range');
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 

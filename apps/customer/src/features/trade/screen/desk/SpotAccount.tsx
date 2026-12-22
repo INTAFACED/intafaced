@@ -7,6 +7,7 @@ import { useFreshAsOf } from '../../venue/shared-read';
 import { venueCopy } from '../../venue/venue-copy';
 import { DeskSessionLine } from '../../venue/VenueSession';
 import { useBalance } from '../futures/desk-view';
+import { InPanelHead } from '../perps/InPanelHead';
 import { spotTicketCopy } from './spot-ticket-copy';
 import { VenueWalletRow, flattenSplit, useClock } from './VenueAccountPanel';
 import { spotVenueCopy } from './venue-copy';
@@ -53,17 +54,14 @@ export function SpotAccount({
   const connected = wallet.status === 'connected' && wallet.address !== null;
   return (
     <section className="spot-account" aria-label={t('Venue account')} data-testid="venue-account">
-      <div className="account-head">
-        <h2 data-panel-title="">{s('Account')}</h2>
-        <span className="spot-account-keys">
+      <InPanelHead>
+        <div className="account-head">
+          <h2 data-panel-title="">{s('Account')}</h2>
           <Button tone="quiet" size="sm" className="deposit" disabled={!owner} onClick={onDeposit}>
             {t('Deposit')}
           </Button>
-          <Button tone="quiet" size="sm" className="deposit" disabled={!owner} onClick={onWithdraw}>
-            {t('Withdraw')}
-          </Button>
-        </span>
-      </div>
+        </div>
+      </InPanelHead>
       {connected ? null : (
         <div className="account-step">
           <VenueWalletRow />
@@ -71,6 +69,11 @@ export function SpotAccount({
       )}
       {unread}
       {owner && balances ? <Holdings market={market} balances={balances} onFlatten={onFlatten} /> : null}
+      <div className="spot-account-keys">
+        <Button tone="secondary" size="sm" disabled={!owner} onClick={onWithdraw}>
+          {t('Withdraw')}
+        </Button>
+      </div>
       {withdrawal}
       <DeskSessionLine whyFolded />
       {connected ? <VenueWalletRow fold={{ name: s('About wallet'), note: t('Venue account note') }} /> : null}

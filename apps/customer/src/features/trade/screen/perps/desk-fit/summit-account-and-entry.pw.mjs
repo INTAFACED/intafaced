@@ -35,9 +35,10 @@ test('Summit at 1280: account history recovers in place and a compact position k
   const retry = account.getByRole('button', { name: 'Try again' });
   await expect(retry).toHaveCount(1);
   await expect(account).not.toContainText('No fixture');
-  await expect(account.getByTestId('perps-account-today')).toContainText('unavailable');
+  await expect(account.getByTestId('perps-account-today')).toContainText('Unavailable');
   const risk = account.getByTestId('venue-risk-strip');
-  await expect(risk.getByTestId('venue-risk-open')).toContainText('USDC');
+  await expect(account.getByTestId('perps-account-equity')).toContainText('USDC');
+  await expect(risk.getByTestId('venue-risk-open')).toHaveText(/^[+−][\d,]+\.\d\d$/);
   await expect(risk.locator('summary')).toContainText('without stops');
   const row = risk.getByTestId('venue-risk-open');
   expect(await row.evaluate((e) => e.clientHeight <= parseFloat(getComputedStyle(e).lineHeight) + 1)).toBe(true);

@@ -1,0 +1,217 @@
+/*
+ * One compact account on a computer, for perpetuals and spot, whatever panel or layout it stands in (Summit design pass,
+ * section 6): what you have, what it does if your exits fill, what has no stop, one way out, then its history.
+ */
+:root[data-product] .pd[data-summit-surface] .pd-room {
+  & .ac,
+  & .ac-risk,
+  & .ac-flatten {
+    --ac-pad: 0.625rem;
+    @container account (width > 260px) {
+      --ac-pad: 0.75rem;
+    }
+  }
+  & .ac {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    font-size: var(--lit-type-label-size);
+    font-variant-numeric: tabular-nums;
+    & > :not([data-testid='perps-totals'], .ac-inset) {
+      margin-inline: var(--ac-pad);
+    }
+  }
+  & .ac-balance {
+    margin-block: 0 0.0625rem;
+    color: var(--ds-summit-text);
+    font-size: var(--lit-type-total-size);
+    font-weight: 530;
+    line-height: 1.75rem;
+    white-space: nowrap;
+    & small {
+      color: var(--ds-summit-secondary);
+      font-size: var(--lit-type-body-size);
+      font-weight: 500;
+    }
+  }
+  & .ac-rows {
+    margin-block: 0;
+  }
+  & .ac-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-block-size: 1.375rem;
+    color: var(--ds-summit-text);
+    font-size: var(--lit-type-label-size);
+    line-height: 1rem;
+    & dt {
+      flex: none;
+      color: var(--ds-summit-secondary);
+      font-weight: 470;
+    }
+    & dd {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0 0.25rem;
+      min-inline-size: 0;
+      margin: 0;
+      font-weight: 510;
+      text-align: end;
+      &[data-sign='up'] > span {
+        color: var(--market-up-text);
+      }
+      &[data-sign='down'] > span {
+        color: var(--market-down-text);
+      }
+    }
+    & small {
+      color: var(--ds-summit-secondary);
+      font-size: var(--lit-type-micro-size);
+      font-weight: 470;
+    }
+  }
+  & .ac-part,
+  & .ac-risk,
+  & .ac-flatten {
+    margin-block-start: 0.4375rem;
+    padding-block-start: 0.5rem;
+    border-block-start: 1px solid var(--sm-line);
+  }
+  & .ac-risk,
+  & .ac-flatten {
+    margin-inline: var(--ac-pad);
+    font-size: var(--lit-type-label-size);
+    font-variant-numeric: tabular-nums;
+  }
+  & .ac-risk:first-child {
+    border-block-start-color: var(--sm-line);
+  }
+  & .ac-why {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    inline-size: 1.5rem;
+    block-size: 1.375rem;
+    margin-inline: -0.25rem -0.375rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--lit-radius-chip);
+    background: none;
+    color: var(--ds-summit-secondary);
+    cursor: pointer;
+    &:is(:hover, [data-popup-open]) {
+      color: var(--ds-summit-text);
+    }
+  }
+  & .ac-missing {
+    & > summary {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      min-block-size: 1.75rem;
+      color: var(--ds-summit-link-amber);
+      font-weight: 550;
+      list-style: none;
+      cursor: pointer;
+      &::-webkit-details-marker {
+        display: none;
+      }
+      & > span {
+        flex: 1;
+      }
+    }
+    &[open] > summary > svg:last-child {
+      rotate: 90deg;
+    }
+    & ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    & li > button {
+      display: flex;
+      justify-content: space-between;
+      inline-size: calc(100% + 0.75rem);
+      min-block-size: 1.5rem;
+      margin-inline: -0.375rem;
+      padding: 0 0.375rem;
+      border-radius: var(--lit-radius-chip);
+      color: var(--ds-summit-text);
+      font-size: var(--lit-type-label-size);
+      font-weight: 500;
+      &:hover {
+        background: var(--sm-wash);
+      }
+      & [data-side='long'] {
+        color: var(--market-up-text);
+      }
+      & [data-side='short'] {
+        color: var(--market-down-text);
+      }
+    }
+  }
+  & .ac-flatten-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    & > button:first-child {
+      flex: none;
+      inline-size: auto;
+      block-size: 1.5rem;
+      min-block-size: 1.5rem;
+      padding-inline: 0.5rem;
+      font-size: var(--lit-type-label-size);
+      font-weight: 550;
+    }
+  }
+  & .ac-note {
+    display: block;
+    margin-block: 0.25rem 0;
+    color: var(--ds-summit-secondary);
+    font-size: var(--lit-type-micro-size);
+    font-weight: 470;
+    line-height: 1rem;
+  }
+  & .ac-again {
+    min-block-size: 1.375rem;
+    padding: 0;
+    color: var(--ds-summit-text);
+    font-size: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
+  & .ac-ranges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.5rem;
+    min-block-size: 1.75rem;
+    & > span {
+      color: var(--ds-summit-secondary);
+      font-weight: 470;
+    }
+  }
+  & .ac-history > figure {
+    & svg {
+      block-size: 1.75rem;
+    }
+    & p {
+      margin: 0;
+      color: var(--ds-summit-secondary);
+      font-size: var(--lit-type-micro-size);
+      line-height: 1.375rem;
+    }
+  }
+}
+.ac-why-note {
+  max-inline-size: 16rem;
+  padding: 0.5rem 0.625rem;
+  font-size: var(--lit-type-label-size);
+  line-height: 1.45;
+}

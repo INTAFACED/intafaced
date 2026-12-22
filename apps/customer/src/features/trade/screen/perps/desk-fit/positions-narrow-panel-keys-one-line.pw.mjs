@@ -35,19 +35,23 @@ for (const size of WINDOWS) {
         return [...list.querySelectorAll('tbody tr')].map((tr) => {
           const keys = [...tr.querySelectorAll('td[data-cell="keys"] button')].filter((b) => b.getClientRects().length > 0);
           const tops = keys.map((b) => Math.round(b.getBoundingClientRect().top));
-          const close = tr.querySelector('td[data-cell="actions"]').getBoundingClientRect();
+          const box = tr.querySelector('[data-testid="venue-close"]');
+          const close = [...box.querySelectorAll('input, button')].map((one) => one.getBoundingClientRect());
+          const ends = keys.map((b) => b.getBoundingClientRect());
           return {
             keys: keys.length > 0,
             oneLine: Math.max(...tops) - Math.min(...tops) <= 1,
             seen: keys
               .filter((b) => b.getBoundingClientRect().left < region.left - 0.5 || b.getBoundingClientRect().right > region.right + 0.5)
               .map((b) => b.textContent),
-            closeUnder: close.top >= Math.max(...keys.map((b) => b.getBoundingClientRect().bottom)) - 0.5,
+            closeOneLine: Math.max(...close.map((b) => b.top)) - Math.min(...close.map((b) => b.top)) <= 1,
+            closeWhole: close.every((b) => b.width > 0 && b.left >= region.left - 0.5 && b.right <= region.right + 0.5),
+            closeClear: close.every((c) => ends.every((b) => c.left >= b.right - 0.5 || c.top >= b.bottom - 0.5)),
           };
         });
       });
     }
-    const each = { keys: true, oneLine: true, seen: [], closeUnder: true };
+    const each = { keys: true, oneLine: true, seen: [], closeOneLine: true, closeWhole: true, closeClear: true };
     expect(found).toEqual(Object.fromEntries(PRESETS.map((tab) => [tab, [each, each]])));
   });
 }
