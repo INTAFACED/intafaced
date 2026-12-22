@@ -31,6 +31,7 @@ import {
 } from './beta-host.mjs';
 import * as host from './beta-host.mjs';
 import { frontApp, holdOf, holdPage } from './beta-front.mjs';
+import { stepsLeft } from './steps-left.mjs';
 import { readKernelStart } from '../scripts/local-test-state.mjs';
 
 const OLD = 'a'.repeat(40);
@@ -676,10 +677,11 @@ test('a money step of a later journey may leave with its test; one still tested,
   const sha = run('rev-parse', 'HEAD').stdout.trim();
   const journeys = [
     { id: 'J-launch-01', order: 1 },
+    { id: 'J-wallet-26', order: 2 },
     { id: 'J-later-01', order: 2 },
     { id: 'J-later-02', order: 2 },
   ];
-  const before = ['J-launch-01#1', 'J-later-01#1', 'J-later-01#2', 'J-later-01#3', 'J-later-02#1', 'J-unlisted-01#1'];
+  const before = ['J-launch-01#1', 'J-wallet-26#4', 'J-later-01#1', 'J-later-01#2', 'J-later-01#3', 'J-later-02#1', 'J-unlisted-01#1'];
   const over = (passed) =>
     host.moneyGate({
       sha,
@@ -691,13 +693,17 @@ test('a money step of a later journey may leave with its test; one still tested,
           [RUN_PASSED, before],
         ]),
       money: {},
-      left: host.stepsLeft(checkout, sha, journeys),
+      left: stepsLeft(checkout, sha, journeys),
     });
-  assert.equal(over(['J-launch-01#1', 'J-later-01#1', 'J-later-01#2']).ok, true, 'only steps whose test left are gone');
-  assert.deepEqual(over(['J-later-01#1', 'J-later-01#2']).lost, ['J-launch-01#1'], 'a launch step without its test');
-  assert.deepEqual(over(['J-launch-01#1', 'J-later-01#1']).lost, ['J-later-01#2'], 'a later step that is tested and fails');
-  assert.throws(() => host.stepsLeft(checkout, '0'.repeat(40), journeys), /are unread/, 'an unread build answers nothing');
-  assert.throws(() => host.stepsLeft(checkout, sha, []), /are unread/, 'an unread journey list answers nothing');
+  assert.equal(over(['J-launch-01#1', 'J-wallet-26#4', 'J-later-01#1', 'J-later-01#2']).ok, true, 'only steps whose test left are gone');
+  assert.deepEqual(over(['J-later-01#1', 'J-later-01#2']).lost, ['J-launch-01#1', 'J-wallet-26#4'], 'launch steps without their test');
+  assert.deepEqual(
+    over(['J-launch-01#1', 'J-wallet-26#4', 'J-later-01#1']).lost,
+    ['J-later-01#2'],
+    'a later step that is tested and fails',
+  );
+  assert.throws(() => stepsLeft(checkout, '0'.repeat(40), journeys), /are unread/, 'an unread build answers nothing');
+  assert.throws(() => stepsLeft(checkout, sha, []), /are unread/, 'an unread journey list answers nothing');
 });
 
 test('#14660: a target nothing judged is refused; a served build with no run at all is no reason to stay; unread passes refuse', () => {
