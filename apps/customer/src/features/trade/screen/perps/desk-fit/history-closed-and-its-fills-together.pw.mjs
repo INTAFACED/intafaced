@@ -124,7 +124,7 @@ for (const parts of [3, 4, 8])
     const preset = Number(await border.getAttribute('aria-valuenow'));
     await closedWholeInPanel(page, closed, closing);
     const now = Number(await border.getAttribute('aria-valuenow'));
-    if (parts === 3) expect(now, 'the preset height already shows them all').toBe(preset);
+    if (parts < 8) expect(now, 'the preset height already shows them all').toBe(preset);
     else expect(now, 'the panel made taller').toBeLessThan(preset);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/history-${parts}-parts.png` });
   });

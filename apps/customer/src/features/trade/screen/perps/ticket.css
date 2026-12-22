@@ -56,6 +56,11 @@
     flex: 0 1 auto;
     min-block-size: 10.5rem;
   }
+  .pd [data-testid='perps-floating-ticket'] [data-testid='perps-ticket'] .xd-ticket-go {
+    gap: 0.375rem;
+    margin-block-start: 0;
+    padding-block-start: 0.4375rem;
+  }
 }
 .pd [data-testid='perps-floating-ticket']:not(:has([data-testid='venue-ticket'] ~ *)) > .lo-ticket-more {
   display: none;
@@ -105,8 +110,8 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  /* The fields scroll, they never squeeze: a note squeezed to one line lay over the name of the field under it. */
-  .pd [data-testid='venue-ticket'] > .pdt-fields > * {
+  /* A note under a field is never squeezed: squeezed to one line, its second lay over the name of the field under it. */
+  .pd [data-testid='venue-ticket'] > .pdt-fields > :is(.lt-note, .pdt-size-says, .pdt-exit-says) {
     flex: none;
   }
 }
