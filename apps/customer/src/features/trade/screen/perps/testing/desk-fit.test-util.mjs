@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { connectDemoWallet, LOADING, prepareDemoPage, startDemoNode } from '../../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 

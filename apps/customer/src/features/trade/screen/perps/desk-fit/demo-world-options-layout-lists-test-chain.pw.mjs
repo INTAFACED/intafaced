@@ -16,5 +16,5 @@ for (const { width, height } of [
     const contract = chain.locator('[data-symbol="TEST-BTC-25DEC26-60000-C"]');
     await expect(contract.getByRole('button', { name: /at 1,890 DEMO$/ })).toBeVisible();
     await expect(chain.getByText('No option contract is listed', { exact: true })).toHaveCount(0);
-    await expect(chain.getByRole('combobox').first()).toBeVisible();
+    await expect(chain.getByLabel('Expiry')).toBeVisible();
   });

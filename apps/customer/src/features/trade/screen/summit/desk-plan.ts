@@ -216,7 +216,7 @@ export function newPanel(
   const home = was !== undefined;
   if (linked && !copy) {
     const settings = {
-      ...(type === 'scanner' ? { scan: everyMarketScan() } : {}),
+      ...(type === 'scanner' && !was ? { scan: everyMarketScan() } : {}),
       ...(view ? { summitView: view } : {}),
       ...was?.settings,
     };

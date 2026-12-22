@@ -310,7 +310,7 @@
     flex-wrap: wrap;
     block-size: auto;
     min-block-size: 3rem;
-    padding-block: 0.5rem;
+    padding-block: 0.5rem 0.4375rem;
   }
   .pdo-no-live {
     margin: 0;
@@ -347,7 +347,7 @@
   }
   .pdo :is(.chain-head, .chain-row) {
     --chain-figures: 4;
-    grid-template-columns: 2rem minmax(5.625rem, 0.52fr) repeat(var(--chain-figures), minmax(0, 1fr)) minmax(7.75rem, 0.88fr);
+    grid-template-columns: 2rem minmax(7.75rem, 0.52fr) repeat(var(--chain-figures), minmax(0, 1fr)) minmax(7.75rem, 0.88fr);
     padding-inline: 1rem;
   }
   .pdo .chain-head {
@@ -399,7 +399,7 @@
   }
 }
 @container room (min-width: 1024px) {
-  @container chain (max-width: 43rem) {
+  @container chain (max-width: 46rem) {
     .pdo :is(.chain-head, .chain-row) {
       --chain-figures: 3;
     }
@@ -410,7 +410,7 @@
       display: inline;
     }
   }
-  @container chain (max-width: 37rem) {
+  @container chain (max-width: 40rem) {
     .pdo :is(.chain-head, .chain-row) {
       --chain-figures: 1;
     }

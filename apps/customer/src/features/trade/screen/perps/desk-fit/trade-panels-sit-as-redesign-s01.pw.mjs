@@ -4,12 +4,12 @@ import { expect, test } from '@playwright/test';
 useDemoNode();
 
 const PLACES = {
-  account: [0, 0, 6, 10],
-  markets: [0, 10, 6, 24],
-  chart: [6, 0, 18, 15],
-  positions: [6, 15, 12, 24],
-  orders: [12, 15, 18, 24],
-  order: [18, 0, 24, 24],
+  account: [0, 0, 5, 10],
+  markets: [0, 10, 5, 17],
+  chart: [5, 0, 19, 17],
+  positions: [0, 17, 12, 24],
+  orders: [12, 17, 19, 24],
+  order: [19, 0, 24, 24],
 };
 const TOL = 8;
 
