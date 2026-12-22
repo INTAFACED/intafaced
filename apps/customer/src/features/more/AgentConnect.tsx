@@ -2,10 +2,10 @@ import { useRef, useState, type FormEvent } from 'react';
 import type { ApiKeyCreateOutput, ApiKeyList } from '@intafaced/contracts/api-keys';
 import { Button, Checkbox, Field, Select, Tag } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
-import { Pane, Workspace, useAppProduct } from '@intafaced/ui/app';
-import '@intafaced/ui/app/rooms/agents.css';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
+import { useProduct } from '../../shared/product';
+import { ConnectDesk } from './agents-room/AgentFlowDesk';
 import { useMounted } from '../../shared/outside';
 import { useSession } from '../session';
 import { StepUpConfirm } from '../money';
@@ -113,7 +113,7 @@ function AgentConnectRoom() {
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => readRoom(api, signal), `agent-connect:${userId}`);
   const last = useRef<Ready | null>(null);
-  const desktop = useAppProduct() === 'desktop';
+  const desktop = useProduct() === 'desktop';
   if (resource.status === 'ready') last.current = resource.data;
   const data = resource.status === 'ready' ? resource.data : resource.status === 'loading' ? last.current : null;
   const rights = <CanCannot terms={data && !data.off ? data.terms : null} />;
@@ -136,21 +136,9 @@ function AgentConnectRoom() {
   );
   if (desktop)
     return (
-      <Workspace scroll label={t('title')} sideLabel={t('canTitle')} side={<div className="ag-flowside">{rights}</div>}>
-        <Pane
-          level={1}
-          title={t('title')}
-          sub={<span>{t('description')}</span>}
-          tools={
-            <a className="ag-link" href="/agents">
-              {t('back')}
-            </a>
-          }
-        />
-        <div className="ag-flow" data-testid="agent-connect">
-          {body}
-        </div>
-      </Workspace>
+      <ConnectDesk title={t('title')} words={t('description')} back={t('back')} rights={rights}>
+        {body}
+      </ConnectDesk>
     );
 
   return (

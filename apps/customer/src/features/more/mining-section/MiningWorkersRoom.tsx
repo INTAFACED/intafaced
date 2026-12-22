@@ -1,4 +1,4 @@
-import { Pane, useAppProduct } from '@intafaced/ui/app';
+import { useProduct } from '../../../shared/product';
 import { MiningDesk } from '../mining-room/MiningDesk';
 import { useState } from 'react';
 import { Button, Field, Radio, Select } from '@intafaced/ui/lit';
@@ -166,24 +166,8 @@ export function MiningWorkersRoom({ paper }: { paper: boolean }) {
       </Section>
     </div>
   );
-  const desktop = useAppProduct() === 'desktop';
-  if (desktop)
-    return (
-      <MiningDesk
-        value="Workers"
-        title={routes.t('workers')}
-        paper={paper}
-        side={
-          <>
-            <div className="mn-side">{roomDetail}</div>
-          </>
-        }
-      >
-        <Pane flush>
-          <div className="mn-body">{roomList}</div>
-        </Pane>
-      </MiningDesk>
-    );
+  const desktop = useProduct() === 'desktop';
+  if (desktop) return <MiningDesk value="Workers" title={routes.t('workers')} paper={paper} side={[roomDetail]} main={[roomList]} />;
   return (
     <RecordListTemplate
       title={routes.t('workers')}

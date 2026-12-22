@@ -181,7 +181,7 @@ export function AgentsHome({
               <FleetDesk agents={agents} chosen={chosenAgent?.id ?? null} onChoose={setChosen} onChanged={fleet.reload} />
             </Pane>
           ) : null}
-          <PaneRow cols="minmax(0,1.6fr) minmax(0,1fr)" fill>
+          <PaneRow cols="var(--ag-lower)" fill>
             <Pane flush fill label={desk.t('catalogue')}>
               {catalogue}
             </Pane>

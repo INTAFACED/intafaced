@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
-import { Pane, PaneTabs, Stats, Workspace, type Stat } from '@intafaced/ui/app';
+import { Pane, PaneRow, PaneTabs, Stats, Workspace, type Stat } from '@intafaced/ui/app';
 import { MINING_PAYOUTS_MINE, MINING_TERMS, MINING_WINDOWS_PENDING, MINING_WORKERS_MINE } from '@intafaced/contracts/mining-procedures';
 import { useApi } from '../../session';
 import { num } from '../../../data/figures';
-import { formatAmount, parseAmount } from '../../../shared/money';
+import { NO_FIGURE, formatAmount, parseAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource, type Resource } from '../../../shared/resource';
 import { stamp } from '../../../shared/time';
@@ -15,7 +15,7 @@ import { preservePaperHref } from '../trade-context';
 import { miningDeskCopy } from './mining-desk-copy';
 import '@intafaced/ui/app/rooms/agents.css';
 
-const UNKNOWN = '—';
+const UNKNOWN = NO_FIGURE;
 const TABS: readonly { id: MiningTab; href: string; key: 'tabOverview' | 'tabWorkers' | 'tabShares' | 'tabRewards' | 'tabStatus' }[] = [
   { id: 'Overview', href: '/mining', key: 'tabOverview' },
   { id: 'Workers', href: '/mining/workers', key: 'tabWorkers' },
@@ -24,14 +24,14 @@ const TABS: readonly { id: MiningTab; href: string; key: 'tabOverview' | 'tabWor
   { id: 'Status', href: '/mining/status', key: 'tabStatus' },
 ];
 
-export type MiningReads = {
+type MiningReads = {
   workers: Resource<MinerWorkers>;
   terms: Resource<PoolTerms>;
   pending: Resource<PendingWindows>;
   payouts: Resource<PayoutPage>;
 };
 
-export function useMiningReads(): MiningReads {
+function useMiningReads(): MiningReads {
   const api = useApi();
   const workers = useResource(
     (signal) => api.call(MINING_WORKERS_MINE, { windowMinutes: 60, limit: 50 }, { signal }),
@@ -59,7 +59,8 @@ function MiningFigures({ reads }: { reads: MiningReads }) {
   const waiting = pending
     ? sumByAsset(pending.windows.map((row) => ({ assetId: row.assetId, amount: row.estimate?.estimatedGross ?? null })))
     : null;
-  const paid = payouts ? sumByAsset(payouts.payouts.filter((row) => row.paidAt !== null)) : null;
+  const paid = payouts ? sumByAsset(payouts.payouts) : null;
+  const partial = payouts?.payouts.some((row) => row.amount === null) ?? false;
   const items: Stat[] = [
     {
       key: 'rate',
@@ -74,7 +75,7 @@ function MiningFigures({ reads }: { reads: MiningReads }) {
       sub: workers ? t('figWorkersSub', { hashing: num.count(hashing.length) }) : undefined,
     },
     { key: 'pending', label: t('figPending'), value: waiting ? totals(waiting) : UNKNOWN, sub: t('figPendingSub') },
-    { key: 'paid', label: t('figPaid'), value: paid ? totals(paid) : UNKNOWN, sub: t('figPaidSub') },
+    { key: 'paid', label: t('figPaid'), value: paid ? totals(paid) : UNKNOWN, sub: partial ? t('figPaidPartial') : t('figPaidSub') },
     {
       key: 'fee',
       label: t('figFee'),
@@ -94,19 +95,30 @@ export function MiningDesk({
   title,
   paper,
   side,
-  children,
+  main,
+  journey,
 }: {
   value: MiningTab;
   title: string;
   paper: boolean;
-  side?: ReactNode;
-  children: ReactNode | ((reads: MiningReads) => ReactNode);
+  side: readonly ReactNode[];
+  main?: readonly ReactNode[];
+  journey?: ReactNode;
 }) {
   const depth = miningDepthCopy.useCopy();
+  const { t } = miningDeskCopy.useCopy();
   const scope = miningCopy.useCopy().t('scope');
   const reads = useMiningReads();
   return (
-    <Workspace label={title} side={side} sideLabel={depth.t('tabStatus')}>
+    <Workspace
+      label={title}
+      sideLabel={depth.t('tabStatus')}
+      side={side.map((part, index) => (
+        <div className="mn-side" key={index}>
+          {part}
+        </div>
+      ))}
+    >
       <Pane level={1} title={title} sub={<span>{scope}</span>} />
       <PaneTabs
         label={depth.t('sections')}
@@ -116,12 +128,53 @@ export function MiningDesk({
       <Pane label={depth.t('tabOverview')}>
         <MiningFigures reads={reads} />
       </Pane>
-      {typeof children === 'function' ? children(reads) : children}
+      {main ? (
+        main.map((part, index) => (
+          <Pane flush key={index} label={title}>
+            <div className="mn-body">{part}</div>
+          </Pane>
+        ))
+      ) : (
+        <>
+          <PaneRow cols="minmax(0,1fr) minmax(0,1fr)">
+            <Pane
+              title={t('workersTitle')}
+              tools={
+                <a className="ag-link" href={preservePaperHref('/mining/workers', paper)}>
+                  {t('allWorkers')}
+                </a>
+              }
+              flush
+            >
+              <WorkersTable workers={reads.workers} limit={10} />
+            </Pane>
+            <Pane
+              title={t('payoutsTitle')}
+              tools={
+                <a className="ag-link" href={preservePaperHref('/mining/rewards', paper)}>
+                  {t('allRewards')}
+                </a>
+              }
+              flush
+            >
+              <PayoutsTable payouts={reads.payouts} limit={10} />
+            </Pane>
+          </PaneRow>
+          <Pane title={t('pendingTitle')} flush>
+            <PendingTable pending={reads.pending} />
+          </Pane>
+          {journey ? (
+            <Pane flush label={depth.t('journeyTitle')}>
+              <div className="mn-journey">{journey}</div>
+            </Pane>
+          ) : null}
+        </>
+      )}
     </Workspace>
   );
 }
 
-export function WorkersTable({ workers, limit }: { workers: Resource<MinerWorkers>; limit?: number }) {
+function WorkersTable({ workers, limit }: { workers: Resource<MinerWorkers>; limit?: number }) {
   const { t } = miningDeskCopy.useCopy();
   const { timeZone } = usePreferences();
   const data = ready(workers);
@@ -133,14 +186,16 @@ export function WorkersTable({ workers, limit }: { workers: Resource<MinerWorker
         <thead>
           <tr>
             <th scope="col">{t('colWorker')}</th>
-            <th scope="col">{t('colMode')}</th>
+            <th scope="col" data-col="mode">
+              {t('colMode')}
+            </th>
             <th scope="col" data-num="">
               {t('colRate')}
             </th>
             <th scope="col" data-num="">
               {t('colDifficulty')}
             </th>
-            <th scope="col" data-num="">
+            <th scope="col" data-num="" data-col="since">
               {t('colSince')}
             </th>
           </tr>
@@ -154,12 +209,12 @@ export function WorkersTable({ workers, limit }: { workers: Resource<MinerWorker
                   <bdi lang="zxx">{row.name}</bdi>
                 </span>
               </th>
-              <td>{t(`mode_${row.mode}`)}</td>
+              <td data-col="mode">{t(`mode_${row.mode}`)}</td>
               <td data-num="">{row.hashrate !== null ? num.exact(row.hashrate) : <span className="app-t3">{t('noShares')}</span>}</td>
               <td data-num="">
                 {row.minDifficulty !== null ? num.exact(row.minDifficulty) : <span className="app-t3">{t('poolDefault')}</span>}
               </td>
-              <td data-num="" className="app-t2">
+              <td data-num="" data-col="since" className="app-t2">
                 {stamp(row.createdAt, timeZone)}
               </td>
             </tr>
@@ -170,7 +225,7 @@ export function WorkersTable({ workers, limit }: { workers: Resource<MinerWorker
   );
 }
 
-export function PayoutsTable({ payouts, limit }: { payouts: Resource<PayoutPage>; limit?: number }) {
+function PayoutsTable({ payouts, limit }: { payouts: Resource<PayoutPage>; limit?: number }) {
   const { t } = miningDeskCopy.useCopy();
   const { timeZone } = usePreferences();
   const data = ready(payouts);
@@ -226,7 +281,7 @@ export function PayoutsTable({ payouts, limit }: { payouts: Resource<PayoutPage>
   );
 }
 
-export function PendingTable({ pending }: { pending: Resource<PendingWindows> }) {
+function PendingTable({ pending }: { pending: Resource<PendingWindows> }) {
   const { t } = miningDeskCopy.useCopy();
   const data = ready(pending);
   if (!data) return <p className="ag-empty">{pending.status === 'loading' ? UNKNOWN : t('unread')}</p>;

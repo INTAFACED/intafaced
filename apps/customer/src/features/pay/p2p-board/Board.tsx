@@ -82,11 +82,13 @@ export function P2PBoard({ pay, userId }: { pay: PersonalPayApi; userId: string 
               </Pane>
             </>
           ) : (
-            <Pane flush fill label={payCopy.t('offers')}>
-              <BoardOffers key={visit} pay={pay} userId={userId} arrival={arrival} first={first.resource} retry={first.reload} />
+            <Pane flush label={payCopy.t('offers')}>
+              <div className="pp-board">
+                <BoardOffers key={visit} pay={pay} userId={userId} arrival={arrival} first={first.resource} retry={first.reload} />
+              </div>
             </Pane>
           )}
-          <PaneRow cols="minmax(0,1.5fr) minmax(0,1fr)">
+          <PaneRow cols="minmax(0,1.5fr) minmax(0,1fr)" fill>
             <Pane flush>{how}</Pane>
             <Pane flush>{empty ? null : verification.row}</Pane>
           </PaneRow>

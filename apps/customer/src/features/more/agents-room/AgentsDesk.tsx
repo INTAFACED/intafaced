@@ -3,7 +3,7 @@ import { Icon, IconKey, Key, Pane, StatusWord, Stats, type Stat } from '@intafac
 import { useSession } from '../../session';
 import { num } from '../../../data/figures';
 import { marketName } from '../../../data/market-name';
-import { formatAmount, parseAmount } from '../../../shared/money';
+import { NO_FIGURE, formatAmount, parseAmount } from '../../../shared/money';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { Stamp } from '../../../shared/Stamp';
 import { clockTime, dayIn } from '../../../shared/time';
@@ -16,8 +16,8 @@ import { allowanceLeft, fleetFigures, pauseAgents, stateOf, templateIcon, type F
 
 type Words = ReturnType<typeof agentsDeskCopy.useCopy>['t'];
 const MASK = '••••';
-const UNKNOWN = '—';
-export const revokeHref = (agent: Pick<FleetAgent, 'id'>) => `/agents/${encodeURIComponent(agent.id)}?page=Allowance`;
+const UNKNOWN = NO_FIGURE;
+const revokeHref = (agent: Pick<FleetAgent, 'id'>) => `/agents/${encodeURIComponent(agent.id)}?page=Allowance`;
 const agentHref = (agent: Pick<FleetAgent, 'id'>) => `/agents/${agent.id}`;
 
 function When({ at }: { at: string }) {
@@ -121,7 +121,7 @@ export function DeskFigures({ fleet: { agents, refusedCalls } }: { fleet: Fleet 
           : hideBalances
             ? MASK
             : left.length === 0
-              ? '0'
+              ? home.t('noAllowance')
               : left
                   .map((total) => (oneAsset ? num.exactPrice(total.amount) : `${num.exactPrice(total.amount)} ${total.asset}`))
                   .join(' + '),
@@ -255,7 +255,7 @@ export function FleetDesk({
                   <td data-col="may">
                     <span className="ag-two">
                       <span className="ag-clip">{mayDo(t, agent)}</span>
-                      <small title={allowance?.subAccount}>{account}</small>
+                      <small>{account}</small>
                     </span>
                   </td>
                   <td data-num="">

@@ -10,10 +10,8 @@ import { AGENTS_OWN_CATALOGUE, AGENTS_OWN_CREATE } from '@intafaced/contracts/ag
 import { AssistantPanel } from './AgentIdentity';
 import { Refusal, refusalCode, type Failed } from './agent-room/own-agent';
 import { Failure, Panel, Read } from './agent-room/parts';
-import { Pane, PaneRow, Workspace, useAppProduct } from '@intafaced/ui/app';
-import { agentsDeskCopy } from './agents-room/agents-desk-copy';
-import { AgentRights } from './agents-room/AgentsDesk';
-import '@intafaced/ui/app/rooms/agents.css';
+import { useProduct } from '../../shared/product';
+import { NewAgentDesk } from './agents-room/AgentFlowDesk';
 
 export { OwnAgentPage, Refusal, ownAgentId } from './agent-room/own-agent';
 
@@ -27,8 +25,7 @@ export function NewAgent() {
   const { t } = agentBuilderCopy.useCopy();
   const [refused, setRefused] = useState<Failed | null>(null);
   const [busy, setBusy] = useState(false);
-  const desktop = useAppProduct() === 'desktop';
-  const desk = agentsDeskCopy.useCopy();
+  const desktop = useProduct() === 'desktop';
   const catalogue = useResource((signal) => api.call(AGENTS_OWN_CATALOGUE, undefined, { signal }), 'own-catalogue');
   const visit = useRef(`picker:${crypto.randomUUID()}`);
   async function start(template: string) {
@@ -65,15 +62,22 @@ export function NewAgent() {
   );
   if (desktop)
     return (
-      <Workspace scroll label={t('newAgent')} sideLabel={desk.t('rightsTitle')} side={<AgentRights />}>
-        <Pane level={1} title={t('newAgent')} sub={<span>{t('templatesIntro')}</span>} />
-        <PaneRow cols="minmax(0,1fr) minmax(0,1.3fr)">
-          <div className="ag-flow">{templates}</div>
-          <div className="ag-flow">
-            <AssistantPanel />
-          </div>
-        </PaneRow>
-      </Workspace>
+      <NewAgentDesk
+        catalogue={catalogue.resource.status === 'ready' ? catalogue.resource.data : null}
+        busy={busy}
+        onStart={(template) => void start(template)}
+        notes={
+          <>
+            {catalogue.resource.status === 'failed' ? (
+              <Read resource={catalogue.resource} retry={catalogue.reload}>
+                {() => null}
+              </Read>
+            ) : null}
+            {refused ? <Answer failed={refused} /> : null}
+          </>
+        }
+        assistant={<AssistantPanel />}
+      />
     );
   return (
     <FlowTemplate

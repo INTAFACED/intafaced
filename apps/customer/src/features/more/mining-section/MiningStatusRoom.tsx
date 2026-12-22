@@ -1,4 +1,4 @@
-import { Pane, useAppProduct } from '@intafaced/ui/app';
+import { useProduct } from '../../../shared/product';
 import { MiningDesk } from '../mining-room/MiningDesk';
 import { Button, Tag } from '@intafaced/ui/lit';
 import { KeyValue, MonitorTemplate, SectionTabs } from '@intafaced/ui/lit/templates';
@@ -132,27 +132,16 @@ export function MiningStatusRoom({ paper }: { paper: boolean }) {
       </a>
     </div>
   );
-  const desktop = useAppProduct() === 'desktop';
+  const desktop = useProduct() === 'desktop';
   if (desktop)
     return (
       <MiningDesk
         value="Status"
         title={routes.t('status')}
         paper={paper}
-        side={
-          <>
-            <div className="mn-side">{roomExplain}</div>
-            <div className="mn-side">{roomRelated}</div>
-          </>
-        }
-      >
-        <Pane flush>
-          <div className="mn-body">{roomFigures}</div>
-        </Pane>
-        <Pane flush>
-          <div className="mn-body">{roomPanels}</div>
-        </Pane>
-      </MiningDesk>
+        side={[roomExplain, roomRelated]}
+        main={[roomFigures, roomPanels]}
+      />
     );
   return (
     <MonitorTemplate
