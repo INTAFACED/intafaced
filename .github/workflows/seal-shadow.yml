@@ -1,0 +1,24 @@
+# Temporary (project-state#5207): the new gate judges a few real pull requests and only prints what it would say.
+name: Seal shadow (temporary)
+on:
+  push:
+    branches: [tmp/seal-shadow-5207]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+  issues: read
+  checks: read
+jobs:
+  shadow:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node tooling/ci/seal-shadow.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_YAML_DIR: ${{ runner.temp }}/workflow-yaml
+          PULLS: '16447 16442 16439 16430 16463 16428 16452 16434 16468 16470 16482'
