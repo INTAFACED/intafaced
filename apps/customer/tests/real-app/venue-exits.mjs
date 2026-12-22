@@ -22,7 +22,7 @@ export async function openExitOrders(page, symbol) {
 }
 
 /** The one review a press on the futures desk opens, confirmed. Until this press nothing is prepared, signed or sent. */
-async function confirmReview(page, testId, name) {
+export async function confirmReview(page, testId, name) {
   const review = page.getByTestId(testId);
   await expect(review).toBeVisible({ timeout: 15_000 });
   await review.getByRole('button', { name, exact: true }).click();

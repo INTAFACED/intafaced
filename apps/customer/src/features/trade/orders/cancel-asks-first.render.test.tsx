@@ -86,7 +86,7 @@ const ROOMS: { room: string; node: () => ReactNode; key: string; stopKey: string
     room: 'the trade page',
     node: () => <TradePage owner={OWNER} status={STATUS} pairs={[]} onOpen={() => undefined} />,
     key: 'Cancel order',
-    stopKey: 'Cancel stop loss',
+    stopKey: 'Cancel: Stop loss',
   },
 ];
 

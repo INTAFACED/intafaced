@@ -142,6 +142,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Flatten review title': 'Review flatten everything',
   'Flatten review title on': 'Review flatten {symbol}',
   'Flatten review close': 'Close {symbol} {side}',
+  'Flatten review on venue': 'on {venue}',
   'Flatten review checking':
     'This close was already sent and the venue has not said what became of it. Confirming asks again for that same close; it never sends a second one.',
   'Flatten review refuses': 'The venue says it would refuse this close now: {detail}',
