@@ -164,7 +164,7 @@
     .lt-table-scroll
     .lt-table
     tbody
-    tr
+    tr[data-row]
     td:is([data-cell='keys'], [data-cell='actions']) {
     background-color: transparent;
   }
