@@ -114,7 +114,7 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
     const size = smallestSize(picked.price, market.lotSize, market.minOrderNotional ?? null);
     const fill = { price: picked.price, size, review: false };
     const taken = layers.toTicket(picked.side, fill);
-    if (taken === false || (market.orderTypes.length > 0 && !market.orderTypes.includes('limit'))) return setSaid(null);
+    if (taken !== true || (market.orderTypes.length > 0 && !market.orderTypes.includes('limit'))) return setSaid(null);
     setSaid(t('On the ticket', { symbol, side: verb, size, base: market.baseAsset, price: displayAmount(picked.price) }));
   };
   const { on: picks } = usePricePicks(pick);

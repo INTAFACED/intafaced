@@ -8,7 +8,7 @@ test('desk at 1710x985: the book’s Long, Short, size keys, size field and zoom
   await openDesk(page, 1710, 985);
   await page.getByTestId('venue-book-tape-toggle').click();
   const book = page.getByTestId('venue-book-tape');
-  await expect(book.getByTestId('perps-book-row').first()).toBeVisible();
+  await expect.soft(book.getByTestId('perps-book-row').first()).toBeVisible();
 
   const m = await book.evaluate((root) => {
     const q = (sel) => root.querySelector(sel);
@@ -34,38 +34,38 @@ test('desk at 1710x985: the book’s Long, Short, size keys, size field and zoom
   });
   const at = JSON.stringify(m);
   for (const key of m.sides) {
-    expect([key.size, key.weight], at).toEqual(['13px', '700']);
-    expect(key.pad, at).toEqual(['12px', '12px']);
-    expect(key.room, `the words keep room each side: ${at}`).toBeGreaterThanOrEqual(4);
-    expect(key.fades, at).toBe(false);
+    expect.soft([key.size, key.weight], at).toEqual(['13px', '700']);
+    expect.soft(key.pad, at).toEqual(['12px', '12px']);
+    expect.soft(key.room, `the words keep room each side: ${at}`).toBeGreaterThanOrEqual(4);
+    expect.soft(key.fades, at).toBe(false);
   }
   for (const key of m.steps) {
-    expect(key.height, at).toBeCloseTo(24, 0);
-    expect(key.fades, at).toBe(false);
+    expect.soft(key.height, at).toBeCloseTo(24, 0);
+    expect.soft(key.fades, at).toBe(false);
   }
-  expect(m.field.width, at).toBeCloseTo(68, 0);
-  expect(m.field.height, at).toBeCloseTo(32, 0);
-  expect(
+  expect.soft(m.field.width, at).toBeCloseTo(68, 0);
+  expect.soft(m.field.height, at).toBeCloseTo(32, 0);
+  expect.soft(
     m.zoom.map((key) => Math.round(key.width)),
     at,
-  ).toEqual([34, 33]);
+  ).toEqual([28, 27]);
   for (const key of m.zoom) {
-    expect(key.height, at).toBeCloseTo(34, 0);
-    expect(key.fades, at).toBe(false);
+    expect.soft(key.height, at).toBeCloseTo(28, 0);
+    expect.soft(key.fades, at).toBe(false);
   }
 
   for (const id of ['perps-book-zoom-out', 'perps-book-zoom-in']) {
     const key = book.getByTestId(id);
-    await expect(key).toBeEnabled();
+    await expect.soft(key).toBeEnabled();
     const fill = () => key.evaluate((el) => `${getComputedStyle(el).backgroundColor}|${getComputedStyle(el).backgroundImage}`);
     const rest = await fill();
     await key.hover();
-    expect(await fill(), id).not.toBe(rest);
+    expect.soft(await fill(), id).not.toBe(rest);
     await page.mouse.down();
-    expect(await fill(), id).not.toBe(rest);
+    expect.soft(await fill(), id).not.toBe(rest);
     await page.mouse.move(1, 1);
     await page.mouse.up();
-    await expect(book.getByTestId('perps-book-row')).toHaveCount(10);
+    await expect.soft(book.getByTestId('perps-book-row')).toHaveCount(10);
   }
 });
 
@@ -74,7 +74,7 @@ test('the chart book keeps Obsidian actions distinct from candle colours, includ
   await openDesk(page, 1710, 985);
   await page.getByTestId('venue-book-tape-toggle').click();
   const book = page.getByTestId('venue-book-tape');
-  await expect(book.getByTestId('perps-book-long-limit')).toBeEnabled();
+  await expect.soft(book.getByTestId('perps-book-long-limit')).toBeEnabled();
   const palette = await book.evaluate((el) => {
     const probe = document.createElement('span');
     el.append(probe);
@@ -93,17 +93,17 @@ test('the chart book keeps Obsidian actions distinct from candle colours, includ
   for (const name of ['long', 'short', 'long-limit']) {
     const key = book.getByTestId('perps-book-' + name);
     const { ink, tint } = name === 'short' ? palette.ask : palette.bid;
-    await expect(key).toHaveCSS('color', ink);
-    await expect(key).toHaveCSS('background-color', tint);
+    await expect.soft(key).toHaveCSS('color', ink);
+    await expect.soft(key).toHaveCSS('background-color', tint);
     await key.hover();
-    await expect(key).toHaveCSS('background-color', ink);
-    await expect(key).toHaveCSS('color', palette.on);
+    await expect.soft(key).toHaveCSS('background-color', ink);
+    await expect.soft(key).toHaveCSS('color', palette.on);
     await page.mouse.move(1, 1);
   }
   await book.getByTestId('perps-book-short').focus();
   await page.keyboard.press('Tab');
   const limit = book.getByTestId('perps-book-long-limit');
-  await expect(limit).toBeFocused();
-  await expect(limit).toHaveCSS('background-color', palette.bid.ink);
-  await expect(limit).toHaveCSS('color', palette.on);
+  await expect.soft(limit).toBeFocused();
+  await expect.soft(limit).toHaveCSS('background-color', palette.bid.ink);
+  await expect.soft(limit).toHaveCSS('color', palette.on);
 });

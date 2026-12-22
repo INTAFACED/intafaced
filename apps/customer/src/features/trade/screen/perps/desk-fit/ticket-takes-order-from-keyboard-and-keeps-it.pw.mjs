@@ -16,6 +16,13 @@ async function answerPreviews(page) {
     if (!answer) return route.fallback();
     return route.fulfill({ status: answer.status, json: { ...answer.json, tradesSignedBy: 'owner_wallet' } });
   });
+  await page.route(/\/api\/v1\/venue\/markets(\?|$)/, (route) => {
+    const r = route.request();
+    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+    if (!answer) return route.fallback();
+    const value = answer.json.value.map((market) => ({ ...market, triggerSources: ['mark'] }));
+    return route.fulfill({ status: answer.status, json: { ...answer.json, value } });
+  });
   await page.route(/\/api\/v1\/venue\/preview(\?|$)/, (route) => {
     const { intent } = route.request().postDataJSON();
     return route.fulfill({
@@ -105,4 +112,28 @@ test('desk at 1440x900: an order is typed from the keyboard alone to its review,
   await expect(stop).toHaveValue('58000');
   await expect(review).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+// Catches: a note squeezed to one line on a short screen, so its second line lies over the name of the field under it; only a browser wraps text.
+test('desk at 1440x900: a short against an open long says what it closes first, and no line of the ticket lies over the next', async ({
+  page,
+}) => {
+  await openDesk(page, 1440, 900, () => answerPreviews(page));
+  const ticket = page.getByTestId('perps-ticket');
+  await ticket.getByRole('button', { name: 'Market', exact: true }).click();
+  await ticket.locator('[data-lit-part="sides"]').getByRole('button', { name: 'Short' }).click();
+  await ticket.getByTestId('perps-ticket-size').fill('0.4');
+  await ticket.getByTestId('venue-ticket-take_profit').fill('56000');
+  await ticket.getByTestId('venue-ticket-stop_loss').fill('60000');
+  await expect(ticket.getByTestId('perps-ticket-closes-first')).toHaveText(
+    'Closes your 0.25 BTC long first, then opens a short of 0.15 BTC. Only that part needs margin.',
+  );
+  await expect(ticket.getByTestId('venue-ticket-stop_loss-result')).toBeVisible();
+  const spilled = await ticket
+    .locator('.pdt-fields > *')
+    .evaluateAll((rows) =>
+      rows.filter((row) => row.scrollHeight > row.clientHeight + 1 && row.clientHeight > 0).map((row) => row.textContent),
+    );
+  expect(spilled).toEqual([]);
+  if (shots) await ticket.screenshot({ path: path.join(shots, 'ticket-1440-short-over-long.png') });
 });

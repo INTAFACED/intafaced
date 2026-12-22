@@ -298,7 +298,7 @@
   }
   & .pd-slot .widget-title {
     font-size: var(--lit-type-body-size);
-    font-weight: 535;
+    font-weight: 540;
   }
   & .pd-slot .pd-panel-body :is(h1, h2, h3) {
     font-size: var(--lit-type-menu-size);
@@ -422,7 +422,7 @@
         --account-pad: 0.625rem;
       }
     }
-    padding-block: 0.25rem 0.625rem;
+    padding-block: 0.125rem 0.625rem;
     & .account-head {
       min-block-size: 2rem;
       padding: 0 var(--account-pad);
@@ -446,6 +446,10 @@
     }
     & .account-change .muted {
       margin-inline-start: 0;
+    }
+    & .account-change:not([data-sign]) {
+      padding-block: 0.125rem;
+      line-height: 1.125rem;
     }
     & .account-line {
       margin-inline: var(--account-pad);
@@ -597,10 +601,10 @@
   & .pd-slot .pdm-head,
   & .pd-slot .pdm .watchlist-title > span {
     font-size: var(--lit-type-body-size);
-    font-weight: 535;
+    font-weight: 540;
   }
   & .pd-slot .pdm-head {
-    min-block-size: 1.875rem;
+    min-block-size: 1.75rem;
   }
   & .pd-slot .pdm .watchlist-title {
     padding: 0;
@@ -1025,9 +1029,9 @@
 
 :root[data-product] .pd[data-summit-surface] .pd-room .pd-panel {
   --lit-radius-control: var(--lit-radius-chip);
-  --lit-segment-inset: 0.25rem;
-  --lit-joined-key: 1.75rem;
-  --lit-key-fill: var(--ds-summit-field);
+  --lt-segment-inset: 0.25rem;
+  --lt-joined-key: 1.75rem;
+  --lt-key-fill: var(--ds-summit-field);
   & .pd-panel-body {
     --lit-secondary-bg: var(--ds-summit-field);
     --lit-control-bg: var(--ds-summit-field);
@@ -1047,6 +1051,13 @@
   }
   & .scan-change:not([data-sign='up'], [data-sign='down']) {
     color: var(--ds-summit-secondary);
+  }
+  & .scan-trade-btn {
+    background: var(--lt-key-fill);
+  }
+  & .cw-status {
+    --cw-up: var(--lit-up);
+    --cw-down: var(--lit-down);
   }
   & [data-testid='perps-blotter-venues'] {
     min-inline-size: 0;
@@ -1087,6 +1098,13 @@
   & > .widget-title {
     margin-block: 0.5rem 0.25rem;
   }
+  & .pd-blotter > .widget-title {
+    margin-block: calc(0.5rem - 1px) 0.25rem;
+  }
+  &[data-type='account'] > .pd-panel-body:not(:has(.account-head)) {
+    padding-inline: var(--pd-inset);
+    overflow-wrap: anywhere;
+  }
   & .scan-price {
     font-size: var(--lit-type-figure-size);
     line-height: 1.75rem;
@@ -1121,12 +1139,14 @@
   & .chart-body > .volume-line > .volume-head > :first-child {
     min-inline-size: 0;
   }
-  & .lt-chart-mark[data-mark='menu'] {
-    padding: 0;
-    & > button {
-      min-block-size: 1.5rem;
-      padding: 0 0.4375rem;
-      font-size: var(--lit-type-micro-size);
+  @container room (min-width: 64rem) {
+    & .lt-chart-mark[data-mark='menu'] {
+      padding: 0;
+      & > button {
+        min-block-size: 1.5rem;
+        padding: 0 0.4375rem;
+        font-size: var(--lit-type-micro-size);
+      }
     }
   }
 }

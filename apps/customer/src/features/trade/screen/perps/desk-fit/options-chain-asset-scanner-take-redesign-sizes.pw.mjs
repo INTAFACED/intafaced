@@ -126,21 +126,21 @@ for (const { width, height } of [
     if (width < 1024) await showPart(page, 'Options');
     const chain = page.getByTestId('perps-option-chain');
     const contract = chain.locator('[data-symbol="TEST-BTC-25DEC26-60000-C"]');
-    await expect(contract.getByRole('button', { name: /at 1,890 DEMO$/ })).toBeVisible();
+    await expect.soft(contract.getByRole('button', { name: /at 1,890 DEMO$/ })).toBeVisible();
     await contract.scrollIntoViewIfNeeded();
     await shot('redesign-chain');
     const panel = await chain.boundingBox();
     const inPanel = (box, what) => {
-      expect(box.start, what).toBeGreaterThanOrEqual(panel.x - 0.5);
-      expect(box.end, what).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
+      expect.soft(box.start, what).toBeGreaterThanOrEqual(panel.x - 0.5);
+      expect.soft(box.end, what).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
     };
 
     const tabs = await looks(page.locator('.chain-tab'));
-    await expect(page.getByRole('radiogroup', { name: 'Options chain view' }).getByRole('radio', { name: 'Chain' })).toBeChecked();
-    expect(tabs.map((one) => [one.height, one.weight])).toEqual(tabs.map((_, i) => [24, i === 0 ? '700' : '400']));
+    await expect.soft(page.getByRole('radiogroup', { name: 'Options chain view' }).getByRole('radio', { name: 'Chain' })).toBeChecked();
+    expect.soft(tabs.map((one) => [one.height, one.weight])).toEqual(tabs.map((_, i) => [24, i === 0 ? '700' : '400']));
     const head = await look(chain.locator('.chain-head'));
-    expect([head.height, head.size, head.weight, head.color]).toEqual([40, '13px', '700', head.text2]);
-    for (const cell of await looks(chain.locator('.chain-head .chain-cell'))) expect(cell.cut, JSON.stringify(cell)).toBe(false);
+    expect.soft([head.height, head.size, head.weight, head.color]).toEqual(width < 1024 ? [40, '13px', '700', head.text2] : [40, '11px', '500', head.text2]);
+    for (const cell of await looks(chain.locator('.chain-head .chain-cell'))) expect.soft(cell.cut, JSON.stringify(cell)).toBe(false);
     const row = await contract.evaluate((el) => {
       const s = getComputedStyle(el);
       return {
@@ -148,19 +148,19 @@ for (const { width, height } of [
         pad: [s.paddingInlineStart, s.paddingInlineEnd],
       };
     });
-    expect(new Set(row.columns.slice(2, 6)).size, JSON.stringify(row)).toBe(1);
+    expect.soft(new Set(row.columns.slice(2, 6)).size, JSON.stringify(row)).toBe(1);
     if (width > 1000) {
-      expect(row.columns[0]).toBe(32);
-      expect(row.pad).toEqual(['16px', '26px']);
+      expect.soft(row.columns[0]).toBe(32);
+      expect.soft(row.pad).toEqual(['16px', '26px']);
     }
     const strike = await look(contract.locator('.chain-strike'));
-    expect([strike.weight, strike.cut]).toEqual(['700', false]);
+    expect.soft([strike.weight, strike.cut]).toEqual(['700', false]);
     for (const cell of await looks(contract.locator('.pdo-figure')))
-      expect([cell.align, cell.cut], JSON.stringify(cell)).toEqual(['end', false]);
+      expect.soft([cell.align, cell.cut], JSON.stringify(cell)).toEqual(['end', false]);
     const ask = await look(contract.locator('.chain-ask'));
-    expect(ask.width).toBeGreaterThanOrEqual(50);
-    expect(ask.height).toBeGreaterThanOrEqual(32);
-    expect([ask.radius, ask.weight, ask.cut]).toEqual(['4px', '700', false]);
+    expect.soft(ask.width).toBeGreaterThanOrEqual(50);
+    expect.soft(ask.height).toBeGreaterThanOrEqual(32);
+    expect.soft([ask.radius, ask.weight, ask.cut]).toEqual(['4px', '700', false]);
     inPanel(ask, 'ask');
     if ((await chain.locator('.chain-atm').count()) === 0)
       await contract.evaluate((row) =>
@@ -173,23 +173,23 @@ for (const { width, height } of [
       const rule = getComputedStyle(el, '::before');
       return { height: Math.round(el.getBoundingClientRect().height), rule: [rule.borderTopWidth, rule.borderTopStyle] };
     });
-    expect(atm).toEqual({ height: 40, rule: ['2px', 'dotted'] });
+    expect.soft(atm).toEqual({ height: 40, rule: ['2px', 'dotted'] });
     const pill = await look(chain.locator('.chain-atm-price'));
-    expect(pill.height).toBe(32);
-    expect(pill.width).toBeGreaterThanOrEqual(66);
-    expect([pill.weight, pill.cut]).toEqual(['700', false]);
+    expect.soft(pill.height).toBe(32);
+    expect.soft(pill.width).toBeGreaterThanOrEqual(66);
+    expect.soft([pill.weight, pill.cut]).toEqual(['700', false]);
     const controls = await chain.locator('.lo-chain-controls').boundingBox();
-    expect(Math.round(controls.height)).toBe(48);
+    expect.soft(Math.round(controls.height)).toBe(48);
     for (const name of ['Buy or sell', 'Call or put']) {
       const track = await look(chain.getByRole('radiogroup', { name }));
-      expect([track.height, track.pad], name).toEqual([32, '4px']);
-      if (width > 1000) expect(track.width, name).toBe(159);
+      expect.soft([track.height, track.pad], name).toEqual([32, '4px']);
+      if (width > 1000) expect.soft(track.width, name).toBe(159);
       inPanel(track, name);
       const chosen = await look(chain.getByRole('radiogroup', { name }).locator('.pdo-switch:has(> input:checked)'));
-      expect([chosen.height, chosen.weight, chosen.color, chosen.cut], name).toEqual([24, '700', chosen.text1, false]);
-      expect(chosen.background, name).not.toBe(chosen.up);
+      expect.soft([chosen.height, chosen.weight, chosen.color, chosen.cut], name).toEqual([24, '700', chosen.text1, false]);
+      expect.soft(chosen.background, name).not.toBe(chosen.up);
       const other = await look(chain.getByRole('radiogroup', { name }).locator('.pdo-switch:has(> input:not(:checked))'));
-      expect(other.cut, name).toBe(false);
+      expect.soft(other.cut, name).toBe(false);
     }
     inPanel(await look(chain.getByLabel('Expiry')), 'expiry');
     // Catches: the chain's controls row losing S02's rule above the headings, or its expiry list a second mark or a grey
@@ -209,7 +209,7 @@ for (const { width, height } of [
         level: Math.abs(box(svg).top + box(svg).height / 2 - (box(select).top + box(select).height / 2)) <= 0.5,
       };
     });
-    expect(mark).toEqual({
+    expect.soft(mark).toEqual({
       rule: ['1px', 'solid', mark.headRule],
       headRule: mark.headRule,
       size: [7, 12],
@@ -234,48 +234,48 @@ for (const { width, height } of [
         gap: Math.round(box.left - words.getBoundingClientRect().right),
       };
     });
-    expect(sort).toEqual({ size: [9, 10], filled: true, stroked: false, colour: true, gap: 6 });
+    expect.soft(sort).toEqual({ size: [9, 10], filled: true, stroked: false, colour: true, gap: 6 });
 
     await page.getByTestId('perps-layouts').getByRole('button', { name: 'Scanner', exact: true }).click();
     if (width < 1024) await showPart(page, 'Markets');
     const asset = page.getByTestId('perps-asset');
     const scanner = page.getByTestId('perps-scanner');
-    await expect(asset.locator('.scan-name')).toBeVisible();
-    await expect(scanner.locator('.scan-title')).toBeVisible();
+    await expect.soft(asset.locator('.scan-name')).toBeVisible();
+    await expect.soft(scanner.locator('.scan-title')).toBeVisible();
     await asset.scrollIntoViewIfNeeded();
     await shot('redesign-asset');
     const name = await look(asset.locator('.scan-name'));
-    expect([name.size, name.weight]).toEqual(['21px', '400']);
+    expect.soft([name.size, name.weight]).toEqual(width < 1024 ? ['21px', '400'] : ['13px', '540']);
     const price = await look(asset.locator('.scan-price'));
-    expect([price.size, price.weight]).toEqual(['21px', '500']);
-    for (const one of await looks(asset.locator('.scan-trade-btn'))) expect([one.weight, one.cut]).toEqual(['700', false]);
+    expect.soft([price.size, price.weight]).toEqual([width < 1024 ? '21px' : '20px', '500']);
+    for (const one of await looks(asset.locator('.scan-trade-btn'))) expect.soft([one.weight, one.cut]).toEqual(['700', false]);
     const assetTabs = await looks(asset.locator('.scan-tab'));
-    expect(assetTabs.map((one) => [one.weight, one.color === one.text1, one.color === one.text2, one.cut])).toEqual([
+    expect.soft(assetTabs.map((one) => [one.weight, one.color === one.text1, one.color === one.text2, one.cut])).toEqual([
       ['700', true, false, false],
       ['700', false, true, false],
       ['700', false, true, false],
       ['700', false, true, false],
       ['700', false, true, false],
     ]);
-    for (const one of assetTabs) expect(one.across, one.text).toEqual(['16px', '16px']);
+    for (const one of assetTabs) expect.soft(one.across, one.text).toEqual(['16px', '16px']);
     await scanner.scrollIntoViewIfNeeded();
     await shot('redesign-scanner');
     const title = await look(scanner.locator('.scan-title'));
-    expect([title.size, title.weight]).toEqual(['21px', '400']);
+    expect.soft([title.size, title.weight]).toEqual(width < 1024 ? ['21px', '400'] : ['13px', '540']);
     const words = await look(scanner.locator('.scan-empty p'));
-    expect(words.size).toBe('15px');
+    expect.soft(words.size).toBe('15px');
     const box = await scanner.boundingBox();
     const inScanner = (part, what) => {
       const at = part.start === undefined ? { start: part.x, end: part.x + part.width, top: part.y, bottom: part.y + part.height } : part;
-      expect(at.start, what).toBeGreaterThanOrEqual(box.x - 0.5);
-      expect(at.end, what).toBeLessThanOrEqual(box.x + box.width + 0.5);
-      expect(at.top, what).toBeGreaterThanOrEqual(box.y - 0.5);
-      expect(at.bottom, what).toBeLessThanOrEqual(box.y + box.height + 0.5);
+      expect.soft(at.start, what).toBeGreaterThanOrEqual(box.x - 0.5);
+      expect.soft(at.end, what).toBeLessThanOrEqual(box.x + box.width + 0.5);
+      expect.soft(at.top, what).toBeGreaterThanOrEqual(box.y - 0.5);
+      expect.soft(at.bottom, what).toBeLessThanOrEqual(box.y + box.height + 0.5);
     };
     inScanner(await scanner.locator('.scan-title').boundingBox(), 'title');
     inScanner(await scanner.locator('.scan-empty p').boundingBox(), 'words');
     for (const chip of await looks(scanner.locator('.scan-chip'))) {
-      expect([chip.height, chip.size, chip.weight, chip.cut], JSON.stringify(chip)).toEqual([24, '13px', '700', false]);
+      expect.soft([chip.height, chip.size, chip.weight, chip.cut], JSON.stringify(chip)).toEqual([24, '13px', '700', false]);
       inScanner(chip, chip.text);
     }
   });
