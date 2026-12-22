@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { VenueOrder, VenuePosition } from '../../venue-api';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ProtectionView, VenueOrder, VenuePosition } from '../../venue-api';
 import { dec, str, sub, times } from '../../../../data/decimal';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from './desk-view';
@@ -44,7 +44,9 @@ const text = (id: string) => host.querySelector(`[data-testid="${id}"]`)?.textCo
 const net = (p: VenuePosition, price: string, slice?: { size: string }) =>
   str(times(sub(dec(price)!, dec(p.entryPrice)!), dec(slice?.size ?? p.size)!));
 
-describe('RiskStrip', () => {
+describe('RiskStrip on a phone', () => {
+  beforeEach(() => void vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false })));
+  afterEach(() => void vi.unstubAllGlobals());
   it('with nothing resting, the stop and target totals say none is set, never the open result passed off as one', () => {
     act(() => root.render(<RiskStrip positions={[position]} orders={[]} quote="USDC" netAt={net} />));
     expect(text('venue-risk-open')).toBe('+500.00 USDC');
@@ -164,5 +166,83 @@ describe('RiskStrip', () => {
       expect(cell.hasAttribute('data-value')).toBe(false);
       expect(cell.hasAttribute('data-sign')).toBe(false);
     }
+  });
+});
+
+describe('RiskStrip on a computer', () => {
+  const eth = { ...position, symbol: 'ETH-PERP', side: 'short', entryPrice: '3000', markPrice: '2900', size: '1' } as VenuePosition;
+  const cell = (id: string) => host.querySelector(`[data-testid="${id}"]`)!;
+  const draw = (props: Partial<React.ComponentProps<typeof RiskStrip>>) =>
+    act(() => root.render(<RiskStrip positions={[position]} orders={[stop]} protections={[]} quote="USDC" netAt={net} {...props} />));
+
+  // Catches: the stop total printed as if every position had one, or the unprotected market never named; riskOf's own tests don't show which words the customer reads.
+  it('with a stop on one of two positions, the stop total is Incomplete and the position without one is listed by its market', () => {
+    draw({ positions: [position, eth] });
+    expect(text('venue-risk-stops')).toBe('Incomplete');
+    const missing = cell('venue-risk-no-stop');
+    expect(missing.tagName).toBe('DETAILS');
+    expect(missing.querySelector('summary')!.textContent).toBe('1 position without a stop');
+    expect([...missing.querySelectorAll('li')].map((li) => li.textContent)).toEqual([expect.stringContaining('ETH-PERP')]);
+  });
+
+  // Catches: an unknown figure shown as zero, as "None set", or as a bare dash with no reason; the calculation returns null either way, so only the drawn words tell them apart.
+  it('an unknown figure says Unknown and carries its reason; orders not read never read as none set', () => {
+    draw({ netAt: () => null, whyUnknown: () => 'history' });
+    expect(text('venue-risk-open')).toBe('Unknown');
+    expect(cell('venue-risk-open').getAttribute('data-unknown')).toBe('history');
+    expect(cell('venue-risk-open').querySelector('button')!.getAttribute('aria-label')).toContain('Open P&L');
+    draw({ orders: null });
+    expect(text('venue-risk-stops')).toBe('Unknown');
+    expect(text('venue-risk-targets')).toBe('Unknown');
+    expect(host.querySelector('[data-testid="venue-risk-no-stop"]')).toBeNull();
+    draw({ orders: [] });
+    expect(text('venue-risk-stops')).toBe('None set');
+    expect(text('venue-risk-targets')).toBe('None set');
+  });
+
+  // Catches: the account calling a position unprotected while its stops are unread, or while our own engine holds one the venue’s order list never shows; both lists are typed the same whether they were read or not.
+  it('stops not read yet read Unknown, and a stop our engine holds is no missing stop', () => {
+    draw({ positions: [position, eth], protections: null });
+    expect(text('venue-risk-stops')).toBe('Unknown');
+    expect(cell('venue-risk-stops').getAttribute('data-unknown')).toBe('stops');
+    expect(host.querySelector('[data-testid="venue-risk-no-stop"]')).toBeNull();
+    const engine = {
+      symbol: 'ETH-PERP',
+      side: 'buy',
+      role: 'stop_loss',
+      restsOn: 'engine',
+      status: 'armed',
+      triggerPrice: '3100',
+      quantity: '1',
+    };
+    draw({ positions: [position, eth], protections: [engine as ProtectionView] });
+    expect(text('venue-risk-stops')).toBe('Incomplete');
+    expect(host.querySelector('[data-testid="venue-risk-no-stop"]')).toBeNull();
+  });
+
+  // Catches: a stop for part of a position totalled as if it closed all of it; the number is right for what it covers, so no value check fails.
+  it('a stop for part of the position is a Partial total', () => {
+    draw({ orders: [{ ...stop, remaining: '0.1' } as VenueOrder] });
+    expect(text('venue-risk-stops')).toBe('Partial−100.00');
+    expect(cell('venue-risk-stops').getAttribute('data-covers')).toBe('part');
+    draw({});
+    expect(text('venue-risk-stops')).toBe('−500.00');
+    expect(cell('venue-risk-stops').getAttribute('data-covers')).toBe('whole');
+  });
+
+  // Catches: the new block leaking a figure, its sign or a position's size while balances are hidden; the phone's test never renders this markup.
+  it('privacy mode masks each figure and size and keeps the value and sign out of the page', () => {
+    act(() =>
+      root.render(
+        <DeskViewProvider value={{ hideBalances: true }}>
+          <RiskStrip positions={[position, eth]} orders={[stop]} protections={[]} quote="USDC" netAt={net} />
+        </DeskViewProvider>,
+      ),
+    );
+    const open = cell('venue-risk-open');
+    expect(open.textContent).toBe(HIDDEN_MASK);
+    expect(open.hasAttribute('data-value')).toBe(false);
+    expect(open.hasAttribute('data-sign')).toBe(false);
+    expect(cell('venue-risk-no-stop').querySelector('li')!.textContent).toBe(`ETH-PERPShort ${HIDDEN_MASK}`);
   });
 });

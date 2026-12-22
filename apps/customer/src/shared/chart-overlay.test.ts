@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { takingIn } from './chart-overlay';
+import { pointerIn, takingIn } from './chart-overlay';
 
 describe('takingIn: the price scale takes in the lines as well as the bars', () => {
   it('widens the bars’ range to every line', () => {
@@ -26,4 +26,15 @@ describe('takingIn over the chart’s own answer: a band the chart keeps clear a
       margins: { above: 44, below: 0 },
     });
   });
+});
+
+// Catches: linked charts that each write a price and a bell while the pointer is in only one of them; the library reports a mirrored crosshair and a real one alike.
+it('a chart knows the pointer is in it, through its own redraws too, and a mirrored crosshair is not that', () => {
+  const isHere = pointerIn();
+  const point = { x: 10, y: 10 };
+  expect(isHere({ point })).toBe(false);
+  expect(isHere({ point, sourceEvent: {} })).toBe(true);
+  expect(isHere({ point })).toBe(true);
+  expect(isHere({})).toBe(false);
+  expect(isHere({ point })).toBe(false);
 });
