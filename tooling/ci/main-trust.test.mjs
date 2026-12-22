@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mergedIn, message, newlyFailing, toJudge } from './main-trust.mjs';
+import { lastThatSays, mergedIn, message, newlyFailing, toJudge } from './main-trust.mjs';
 
 const run = (n, conclusion) => ({
   id: 100 + n,
@@ -15,7 +15,7 @@ const judged = (ended, ...runs) =>
   toJudge(
     runs.find((r) => r.run_number === ended),
     runs,
-  ).map(({ red, before }) => [red.run_number, before.run_number]);
+  ).map(({ red, before }) => [red.run_number, before[0].run_number]);
 
 // Catches: a break nobody hears of because main's runs overlap, or one pinned on the wrong change.
 test('a red run is judged against the run before it, once both have ended', () => {
@@ -33,8 +33,15 @@ test('only what is newly red is told; a run that could not say what fails still 
   assert.deepEqual(newlyFailing([a, b], [a]), [b]);
   assert.deepEqual(newlyFailing([a], [a, b]), []);
   assert.equal(newlyFailing(null, []).length, 1);
-  assert.deepEqual(newlyFailing(null, null), [], 'main was already broken that way');
-  assert.equal(newlyFailing([a], null).length, 1);
+});
+
+// Catches: 22 Dec 2026, #16549 told that it broke two walks which had failed before it: the run before it left no list.
+test('a run that left no list of what it failed clears nobody: the one before it is asked', async () => {
+  const old = [{ what: 'J-a › one' }];
+  const lists = { 101: old, 102: null };
+  const before = [run(3, null), run(2, 'failure'), run(1, 'failure')];
+  assert.deepEqual(await lastThatSays(before, async (r) => lists[r.id]), { run: before[2], failed: old });
+  assert.equal(await lastThatSays([before[1]], async () => null), null);
 });
 
 test('the pull request is read from the squash commit, and never from the words before it', () => {
@@ -47,8 +54,8 @@ test('the pull request is read from the squash commit, and never from the words 
 test('the message names the walks, both ways out, and nobody by accident', () => {
   const failing = [{ what: 'J-wallet-05.pw.mjs › J-wallet-05 #3', why: 'Error: `@someone` 1.00,\nnot 2.00' }];
   const say = (others) => message({ red: run(2, 'failure'), before: run(1, 'success'), failing, pull: 12, others, repo: 'o/r' });
-  assert.match(say([]), /^<!-- main-broke: 102 -->\n\*\*This change broke main\.\*\*/);
+  assert.match(say([]), /^<!-- main-broke: 102 -->\n\*\*Main fails since this change came in\.\*\*/);
   assert.match(say([]), /- `J-wallet-05\.pw\.mjs › J-wallet-05 #3`: `Error: {2}?@someone {1,2}1\.00, not 2\.00`/);
   assert.match(say([]), /gh pr revert 12 -R o\/r/);
-  assert.match(say([15]), /This change or #15 broke main/);
+  assert.match(say([15]), /Main fails since this change and #15 came in/);
 });
