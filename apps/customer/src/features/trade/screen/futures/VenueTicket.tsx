@@ -11,7 +11,7 @@ import { Button, ButtonLink, Checkbox, Field, Segmented, Select, Switch, useToas
 import { useLocation } from '../../../../app/location';
 import { accountSheetHref } from '../perps/account-sheet-address';
 import { displayAmount, displayCents, formatAmount, parseAmount } from '../../../../shared/money';
-import { useTimeout } from '../../../../shared/outside';
+import { useTimeout, useWhenSet } from '../../../../shared/outside';
 import { STALE_AFTER_MS } from './data';
 import { fmtPrice } from '../../../../data/format';
 import { useVenueRead } from '../../venue/shared-read';
@@ -133,6 +133,7 @@ export function percentOf(fraction: string): string {
 export interface TicketFill {
   size: string;
   price?: string;
+  whole?: { value?: string; reduceOnly: boolean };
 }
 export interface TicketHandle {
   fill(side: 'buy' | 'sell', fill: TicketFill): void;
@@ -518,13 +519,20 @@ export function Ticket({
     setTierAccepted(false);
   }
 
+  const [wholeOrder, setWholeOrder] = useState<object | null>(null);
+  useWhenSet(wholeOrder, () => void openReview());
   useImperativeHandle(handle, () => ({
-    fill(on, { size: given, price: at }) {
+    fill(on, { size: given, price: at, whole }) {
+      if (whole) {
+        clearTicketKeepingSideAndType();
+        setReduceOnly(whole.reduceOnly);
+      }
+      const reviewWhole = whole && (given || whole.value) ? {} : null;
       setSide(on);
       setLadder(false);
       setFromRisk(false);
-      setUnit('base');
-      setTypedValue('');
+      setUnit(whole?.value ? 'quote' : 'base');
+      setTypedValue(whole?.value ?? '');
       setSize(given);
       clearChecks();
       if (at === undefined) {
@@ -532,6 +540,7 @@ export function Ticket({
           setType('market');
           resetPrice('');
         } else if (type === 'limit') resetPrice('');
+        if (reviewWhole) setWholeOrder(reviewWhole);
         return;
       }
       if (!offered.includes('limit')) {
@@ -541,6 +550,10 @@ export function Ticket({
       setType('limit');
       setPrice(at);
       setPriceTyped(true);
+      if (whole) {
+        if (reviewWhole) setWholeOrder(reviewWhole);
+        return;
+      }
       void openReview({ side: on, type: 'limit', price: at, size: given, sized: null, value: null });
     },
     key(on, kind) {

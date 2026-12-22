@@ -33,7 +33,8 @@ export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => v
     if (ordersWait) return sayTicketWaits();
     needTicket();
     setSide(s);
-    if (fill) ticketHandle.current?.fill(s, fill);
+    if (fill && ticketHandle.current) ticketHandle.current.fill(s, fill);
+    else if (fill) pendingTicket.current = (h) => h.fill(s, fill);
     holdTicket();
   };
   const flattenHold = useRef<FlattenHoldHandle | null>(null);
