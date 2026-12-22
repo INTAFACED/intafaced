@@ -17,7 +17,7 @@ import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import { createVenueAccountApi } from '../../features/protocol/venue-wallet/venue-account-api';
 import { PAR_ASSETS } from '../../features/money/screen/standing';
 import type { ApiResult } from '../../shared/api';
-import type { Account, Event, Exit, Fill, Holding, Known, Live, Order, Point, Position, Range, Who } from '../plug';
+import type { Account, Event, Exit, Fill, Guard, Holding, Known, Live, Order, Past, Point, Position, Range, Who } from '../plug';
 import { quotes } from './market';
 import { answered, api, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
 import { all, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
@@ -190,6 +190,8 @@ export const worth = (range: Range): Live<readonly Point[]> => worthOf(range);
 
 // ---------------------------------------------------------------- positions and orders
 
+const KINDS = { stop_loss: 'stop', take_profit: 'target' } as const;
+
 /** The id this front uses for an order: ours when it has one, else the venue's. */
 export const orderId = (one: Pick<VenueOrder, 'venueClientOrderId' | 'venueOrderId'>): string =>
   one.venueClientOrderId ?? one.venueOrderId ?? '';
@@ -202,6 +204,27 @@ function exit(position: VenuePosition, orders: readonly VenueOrder[], role: 'sto
   return { orderId: orderId(order), trigger: order.trigger.price, result: whole ? netAt(position, order.trigger.price, fees) : null };
 }
 
+/** Every stop and target that rests at the venue for this position, ours or placed elsewhere. */
+function guardsOf(position: VenuePosition, orders: readonly VenueOrder[]): Guard[] {
+  return (['stop_loss', 'take_profit'] as const).flatMap((role) =>
+    restingExits(position, orders, role).flatMap((one): Guard[] =>
+      one.trigger
+        ? [
+            {
+              orderId: orderId(one),
+              kind: KINDS[role],
+              trigger: one.trigger.price,
+              ...(one.type === 'limit' ? { limit: one.price } : {}),
+              covers: closableSize(one, position) ?? '0',
+              state: 'armed',
+              rests: 'exchange',
+            },
+          ]
+        : [],
+    ),
+  );
+}
+
 function fundingPaid(position: VenuePosition, payments: readonly VenueFundingPayment[], openedAt: number): Scaled {
   return payments
     .filter((one) => one.symbol === position.symbol && Date.parse(one.periodAt) >= openedAt)
@@ -210,12 +233,13 @@ function fundingPaid(position: VenuePosition, payments: readonly VenueFundingPay
 
 function positionOf(
   one: VenuePosition,
-  orders: readonly VenueOrder[] | null,
+  open: Answer<VenueOrder[]>,
   fills: readonly VenueFill[] | null,
   payments: readonly VenueFundingPayment[] | null,
   market: VenueMarket | undefined,
   up: VenueUp | null,
 ): Position {
+  const orders = has(open) ? open.value : null;
   const fees: FeeBasis = fills && up ? feeBasis(one, fills, market, up) : { ok: false, missing: 'history' };
   const openedAt = fees.ok && fees.trade ? Date.parse(fees.trade) : null;
   const mark = dec(one.markPrice) ?? ZERO;
@@ -225,7 +249,6 @@ function positionOf(
   const paid =
     fees.ok && payments && openedAt !== null ? { fees: str(fees.openingFees), funding: str(fundingPaid(one, payments, openedAt)) } : null;
   const unread = [
-    ...(orders ? [] : (['exits'] as const)),
     ...(one.liquidationPrice.known || one.liquidationPrice.none ? [] : (['liquidation'] as const)),
     ...(paid ? [] : (['paid'] as const)),
   ];
@@ -245,6 +268,8 @@ function positionOf(
     room: gap === null ? null : decOrNull(ratio(gap < ZERO ? -gap : gap, mark)),
     stop: orders ? exit(one, orders, 'stop_loss', fees) : null,
     target: orders ? exit(one, orders, 'take_profit', fees) : null,
+    guards: orders ? guardsOf(one, orders) : [],
+    guardsRead: !has(open) ? 'unknown' : open.late ? 'old' : 'known',
     paid,
     openedAt,
     ...(unread.length > 0 ? { unread } : {}),
@@ -255,7 +280,7 @@ const orNull = <T>(one: Answer<T>): T | null => (has(one) ? one.value : null);
 
 export const positions: Live<readonly Position[]> = live(whose, (get) => {
   const held = heldPositions(get);
-  const orders = orNull(openOrders(get));
+  const open = openOrders(get);
   const made = orNull(madeFills(get));
   const paid = orNull(funding(get));
   const rules = get(listing).data?.value ?? [];
@@ -264,7 +289,7 @@ export const positions: Live<readonly Position[]> = live(whose, (get) => {
     rows.map((one) =>
       positionOf(
         one,
-        orders,
+        open,
         made,
         paid,
         rules.find((market) => market.symbol === one.symbol),
@@ -274,7 +299,25 @@ export const positions: Live<readonly Position[]> = live(whose, (get) => {
   );
 });
 
-const KINDS = { stop_loss: 'stop', take_profit: 'target' } as const;
+function orderOf(one: VenueOrder, at: number): Order {
+  const market = one.type === 'market';
+  const role = one.trigger && one.trigger.role in KINDS ? KINDS[one.trigger.role as keyof typeof KINDS] : null;
+  return {
+    id: orderId(one),
+    market: one.symbol,
+    side: one.side,
+    kind: one.trigger ? (role ?? 'stop') : market ? 'market' : 'limit',
+    size: one.amount,
+    filled: one.filled,
+    price: market ? null : one.price,
+    trigger: one.trigger?.price ?? null,
+    closesOnly: one.reduceOnly,
+    at,
+    // a trigger that may open something is an entry, whatever the venue calls it
+    role: one.reduceOnly && role ? role : 'entry',
+  };
+}
+
 export const orders: Live<readonly Order[]> = live(whose, (get) => {
   const open = openOrders(get);
   const times = new Map((orNull(placed(get)) ?? []).map((one) => [orderId(one.order), Date.parse(one.placedAt)]));
@@ -282,29 +325,22 @@ export const orders: Live<readonly Order[]> = live(whose, (get) => {
   return map(open, (rows) =>
     rows.map((one): Order => {
       const at = times.get(orderId(one));
-      const market = one.type === 'market';
-      return {
-        id: orderId(one),
-        market: one.symbol,
-        side: one.side,
-        kind: one.trigger
-          ? one.trigger.role in KINDS
-            ? KINDS[one.trigger.role as keyof typeof KINDS]
-            : 'stop'
-          : market
-            ? 'market'
-            : 'limit',
-        size: one.amount,
-        filled: one.filled,
-        price: market ? null : one.price,
-        trigger: one.trigger?.price ?? null,
-        closesOnly: one.reduceOnly,
-        at: at ?? open.at,
-        ...(at === undefined ? { undated: true as const } : {}),
-      };
+      return at === undefined ? { ...orderOf(one, open.at), undated: true } : orderOf(one, at);
     }),
   );
 });
+
+const ENDED = { filled: 'filled', canceled: 'cancelled', rejected: 'refused', expired: 'expired' } as const;
+/** The last hundred orders that are over. The venue says when each was placed and not when it ended: `at` is the former. */
+export const past: Live<readonly Past[]> = live(whose, (get) =>
+  map(placed(get), (rows) =>
+    rows.flatMap(({ order, placedAt }): Past[] => {
+      const ended = ENDED[order.status as keyof typeof ENDED];
+      const at = Date.parse(placedAt);
+      return ended ? [{ order: orderOf(order, at), ended, words: order.cancelReason ?? '', at }] : [];
+    }),
+  ),
+);
 
 // ---------------------------------------------------------------- what happened
 

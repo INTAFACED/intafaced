@@ -35,16 +35,16 @@ export function createWalletConnection(
   const waiting = new Set<() => void>();
 
   const stopWaiting = () => {
-    for (const settled of [...waiting]) settled();
+    for (const settled of waiting) settled();
   };
   const set = (next: Partial<Connection>) => {
     const before = state;
     state = { ...state, ...next };
     if (state.connected?.provider !== before.connected?.provider) watchProvider();
-    for (const listener of [...listeners]) listener();
+    for (const listener of listeners) listener();
   };
   const overtake = (why: Overtaken) => {
-    for (const listener of [...overtaken]) listener(why);
+    for (const listener of overtaken) listener(why);
   };
 
   function watchProvider() {

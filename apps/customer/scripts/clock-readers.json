@@ -11,6 +11,7 @@
     "src/app/emailed-link-panel.render.test.tsx",
     "src/app/home-own-wallet.dom.test.tsx",
     "src/app/kit/volt-kit.render.test.tsx",
+    "src/app/next-door.test.ts",
     "src/app/no-node-builtins.test.ts",
     "src/app/partner-withdraw-sends-out.render.test.tsx",
     "src/app/pay-room-frame.render.test.tsx",
@@ -307,6 +308,7 @@
     "src/features/trade/venue/shared-read.test.tsx",
     "src/features/trade/venue/trading-address.render.test.tsx",
     "src/features/trade/venue/wallet-reads.test.ts",
+    "src/next/wall.test.ts",
     "src/shared/chart-stage.render.test.tsx",
     "src/shared/outside.render.test.tsx"
   ]

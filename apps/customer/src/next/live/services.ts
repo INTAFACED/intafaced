@@ -7,7 +7,7 @@ import { createEmbeddedWalletApi } from '../../features/protocol/embedded-wallet
 import { createWalletConnection } from '../../features/protocol/wallet/connection';
 import { browserStore } from '../../features/protocol/wallet/remembered';
 import { sessionApi } from '../../features/session/session-api';
-import { createSessionController } from '../../features/session/session-restore';
+import { pageSession } from '../../features/session/page-session';
 import { venueApi, type VenueApi, type VenueUp } from '../../features/trade/venue-api';
 import { publicVenueApi } from '../../features/trade/venue/public-reads';
 import { clockOf, venueRead, type LiveRead } from '../../features/trade/venue/venue-reads';
@@ -17,7 +17,7 @@ import { derive, LOADING, type Answer, type Store } from './store';
 // ---------------------------------------------------------------- who
 
 /** The one sign-in of this browser: the same cookie, the same tabs and the same rules as the old front. */
-export const session = createSessionController();
+const session = pageSession;
 export const signIn: Store<ReturnType<typeof session.getState>> = { read: session.getState, watch: session.subscribe };
 export const userId = derive((get) => get(signIn).session?.userId ?? null);
 const accessToken = derive((get) => get(signIn).session?.accessToken);
@@ -202,15 +202,8 @@ export const owner = derive((get): { address: string | null; from: 'connected' |
   return { address: null, from: null, unknown: !data || status === 'restoring' };
 });
 
-/** Signs this browser out, in both fronts and in every tab. */
-export const signOut = () => session.logout();
-
-/** Starts the sign-in and the wallet. Once for the page; what it returns stops them again. */
+/** Starts the wallet; the page's door has started the sign-in. What it returns stops it again. */
 export function start(): () => void {
-  void session.start();
   wallet.start();
-  return () => {
-    session.stop();
-    wallet.stop();
-  };
+  return () => wallet.stop();
 }

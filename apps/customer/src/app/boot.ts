@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Plugin, Rolldown } from 'vite';
-import { FRONT_KEY } from './front';
+import { ASKING, FRONT_KEY } from './front';
 
 const HOME_PATHS = ['/', '/home', '/home/'];
 const FRAME_CAP_MS = 8000;
@@ -20,14 +20,14 @@ export const bootScript = (oldSheets: readonly string[]) => `(function () {
     if (document.readyState === 'loading') addEventListener('DOMContentLoaded', go);
     else go();
   };
-  // which front this browser shows; front.ts decides the same for the app, and boot.test.ts holds the two together
-  var asked = new URLSearchParams(location.search).get('front');
-  var next = asked === 'next';
+  // the server gave this browser's account the new front last time: the page asks again before it draws (front.ts)
+  var asking = false;
   try {
-    next = next || (asked === null && localStorage.getItem('${FRONT_KEY}') === 'next');
+    asking = localStorage.getItem('${FRONT_KEY}') === 'next';
   } catch (e) {}
-  if (next) {
-    // the new front: no old sheet, no old look, no old picture of Home
+  if (asking) {
+    // no old sheet, no old look, no old picture of Home; main.tsx goes by this mark, so the two can't disagree
+    html.setAttribute('${ASKING}', '');
     html.removeAttribute('data-look');
     html.removeAttribute('data-product');
     return drop();
@@ -73,6 +73,7 @@ export const BOOT_SCRIPT = bootScript([]);
 const OLD_FRONT = /\/src\/app\/old-front\.tsx$/;
 const NEXT_FRONT = /\/src\/next\/boot\.tsx$/;
 const PAGE = /\/src\/main\.tsx$/;
+const DOOR = /\/src\/app\/next-door\.ts$/;
 
 /** What the old front loads at its start: its sheets, and its scripts with those they import. */
 function oldFrontFiles(bundle: Rolldown.OutputBundle): { sheets: string[]; scripts: string[] } {
@@ -113,20 +114,21 @@ export function frontChunks(): Rolldown.CodeSplittingGroup[] {
       const seen = new Set<string>();
       const queue = [id];
       // any module leads back to the page's entry through its importers, and from there to both fronts
-      for (let at = queue.pop(); at !== undefined && roots.size < 3; at = queue.pop()) {
+      for (let at = queue.pop(); at !== undefined && roots.size < 4; at = queue.pop()) {
         if (seen.has(at)) continue;
         seen.add(at);
         if (OLD_FRONT.test(at)) roots.set('old', at);
         if (NEXT_FRONT.test(at)) roots.set('next', at);
         if (PAGE.test(at)) roots.set('page', at);
+        if (DOOR.test(at)) roots.set('door', at);
         const info = ctx.getModuleInfo(at);
         queue.push(...(info?.importers ?? []), ...(info?.dynamicImporters ?? []), ...(info?.dynamicallyImportedIds ?? []));
       }
       // asked first about something no front leads to (the page's own HTML): leave it, and look again at the next one
-      if (roots.size < 3) return null;
+      if (roots.size < 4) return null;
       const set = (name: string) => (roots.has(name) ? reach(roots.get(name)!, ctx) : new Set<string>());
-      // what the page itself starts with (the bundler's own import helper) runs in both fronts
-      starts = { old: set('old'), next: new Set([...set('next'), ...set('page')]) };
+      // the page's own start and the door that asks the server run without the old front too
+      starts = { old: set('old'), next: new Set([...set('next'), ...set('page'), ...set('door')]) };
     }
     return starts.old.has(id) ? starts.next.has(id) : null;
   };

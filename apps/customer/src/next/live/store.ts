@@ -41,7 +41,7 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
   const changed = () => {
     const before = made?.value;
     if (watchers.size === 0 || read() === before) return;
-    for (const watcher of [...watchers]) watcher();
+    for (const watcher of watchers) watcher();
   };
 
   return {

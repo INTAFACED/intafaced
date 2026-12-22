@@ -1,0 +1,436 @@
+/**
+ * THE PERSON: the door, the first minutes and the account. The part of the plug that isn't about trading.
+ *
+ * A screen reads `Live` answers and gives orders with `do`. Three rules hold everywhere:
+ *
+ * 1. **No secret is ever in something you can read.** A password or a code goes in with an order and is forgotten. A new key,
+ *    the authenticator's setup code and recovery codes come out once, as a `Secret`, in the answer to the order that made
+ *    them, and nowhere else. Session tokens, tickets and approvals never come here at all.
+ * 2. **An order that needs proof answers `asks`.** Draw one sheet for that and use it for every order: it says what the person
+ *    is confirming and which proofs are good. The proof belongs to that one order and works once.
+ * 3. **`before` says what an order takes away, or why it can't be done.** Show it before the press, never after.
+ */
+import type { Dec, Live, Time } from '../plug.ts';
+
+// ---------------------------------------------------------------- answers
+
+/**
+ * Something shown once. `show` gives the text until `forget`, or until the person leaves; after that it is null for good.
+ * It hides itself from logs, storage and JSON. Don't copy the text into state: call `show` where you draw it.
+ */
+export interface Secret {
+  readonly name: string; // "API key", "Signing secret", "Recovery codes"
+  /** One line, or one for each recovery code. */
+  show(): readonly string[] | null;
+  copy(): Promise<boolean>;
+  forget(): void;
+}
+
+/** A way to prove that it's really you. One of those offered is enough. */
+export type Proof =
+  'passkey' | 'authenticator' | 'recovery code' | 'password' | 'mailed code' | 'texted code' | 'wallet' | 'new authenticator';
+
+/** "First show that it's you." It belongs to one order, and changes nothing until it is answered. */
+export interface Ask {
+  readonly id: string;
+  /** What is being confirmed, in words: "Remove the passkey on Pixel 9". Always show it. */
+  readonly words: string;
+  readonly good: readonly Proof[];
+  /** Where a code went, partly hidden: "n•••@mail.com". */
+  readonly sentTo?: string;
+  /** When a new code can be asked for. */
+  readonly againAt?: Time;
+  readonly until: Time;
+  /** Only while setting up an authenticator: the code to scan (`otpauth://…`) and to type. */
+  readonly setup?: Secret;
+  /** Practice only: what to type here. The live engine never fills it. */
+  readonly tip?: string;
+}
+
+export type Answer =
+  /** `once` holds what is shown one time. The person has to say that they kept it before you let it go. */
+  | { result: 'done'; words: string; once?: readonly Secret[] }
+  | { result: 'asks'; ask: Ask }
+  /** Nothing changed. `field` is where to say it, `until` is when it may be tried again. */
+  | { result: 'refused'; code: string; words: string; field?: Field; until?: Time }
+  /** It may have happened. The lists read themselves again and show the truth; don't send it twice. */
+  | { result: 'unanswered'; words: string };
+
+export type Field =
+  | 'name'
+  | 'code'
+  | 'password'
+  | 'now'
+  | 'legal name'
+  | 'born'
+  | 'country'
+  | 'province'
+  | 'nationality'
+  | 'us person'
+  | 'handle'
+  | 'email'
+  | 'phone'
+  | 'label'
+  | 'addresses'
+  | 'ends'
+  | 'allows'
+  | 'reason';
+
+/** What an order takes away, before it is given. Cheap: ask while drawing. */
+export interface Before {
+  /** Why it can't be done now; null when it can. A last way in, for example. */
+  refused: string | null;
+  /** Everything else it does: "Signs out your 2 other devices". */
+  takes: readonly string[];
+}
+
+// ---------------------------------------------------------------- the door
+
+/** Where somebody stands at the door. It survives closing the sheet, not closing the tab. */
+export type Door =
+  /** `said`: why they are out again, when they didn't leave themselves. Always show it: it can mean that someone else had their session. */
+  | { at: 'outside'; invite: Invite | null; said?: string }
+  /**
+   * Came in by a link from one of our mails. The engine took the token out of the address: no screen ever sees it, and it
+   * isn't in the history. Nothing happens until the person presses, because mail programs open links by themselves.
+   */
+  | { at: 'link'; for: 'prove email' | 'freeze' | 'new password' | 'get back in'; words: string; dead: string | null }
+  /** Typing a name. `back` is where they were: they land there again. */
+  | { at: 'name'; invite: Invite | null; back: string | null }
+  /** The same words for a new and a known address: never say which it is. */
+  | { at: 'code'; sentTo: string; againAt: Time; until: Time; tip?: string }
+  | { at: 'password'; name: string }
+  /** Asked for a new password. The same words whether or not the account exists. */
+  | { at: 'new password'; sentTo: string; againAt: Time; until: Time; tip?: string }
+  | { at: 'second step'; good: readonly Proof[]; until: Time; tip?: string }
+  /** A device never used before. A code by mail or text, or a yes on a device that is already in. */
+  | { at: 'new device'; sentTo: string | null; until: Time; tip?: string }
+  /** A new person. The rules come with the step, so that a screen makes up none of them. */
+  | {
+      at: 'about you';
+      email: string;
+      countries: readonly { code: string; name: string; provinces?: readonly { code: string; name: string }[] }[];
+      here: string | null;
+      password: string;
+      minAge: number;
+    }
+  /** Too many tries. */
+  | { at: 'locked'; words: string; until: Time }
+  /** The right person, and the account isn't open. `limits` says why and what helps. */
+  | { at: 'stopped'; words: string; limits: readonly Limit[] }
+  /**
+   * Signed in. `new` goes on to the first minutes; `codesLeft` when a recovery code was just spent. `limits`: the account isn't
+   * wholly open, for example because they froze it. Show that before anything else.
+   */
+  | { at: 'in'; new: boolean; back: string | null; codesLeft?: number; limits?: readonly Limit[] };
+
+export interface Invite {
+  from: string | null;
+  state: 'good' | 'used' | 'ended' | 'unknown' | 'unread';
+  words: string;
+}
+
+export type DoorOrder =
+  | { do: 'open'; back?: string }
+  /** Gives up, or goes on into the product when they are in. Only closing the sheet needs no order. */
+  | { do: 'leave' }
+  | { do: 'step back' }
+  /** An e-mail address, a phone number or a handle. */
+  | { do: 'send a code'; to: string }
+  | { do: 'send it again' }
+  | { do: 'enter the code'; code: string }
+  | { do: 'use a password'; name: string; password: string }
+  | { do: 'use a passkey'; name: string }
+  | { do: 'use a wallet' }
+  | { do: 'second step'; with: Proof; code?: string }
+  | {
+      do: 'tell about you';
+      legalName: string;
+      born: string;
+      country: string;
+      province?: string;
+      nationality: string;
+      usPerson: boolean;
+      password: string;
+    }
+  /** Always the same answer, whether or not the account exists. */
+  | { do: 'forgot password'; email: string }
+  | { do: 'set a new password'; code: string; password: string }
+  | { do: 'forgot handle'; email: string }
+  /** The phone with the authenticator is gone. Everyone on the account is told, and there is a wait. */
+  | { do: 'lost my second step'; name: string; password: string }
+  /** The press on `link`. A password only when the link is for a new one. */
+  | { do: 'use the link'; password?: string }
+  /** For somebody who can't come in because we closed or froze the account. */
+  | { do: 'appeal'; name: string; password: string; words: string };
+
+// ---------------------------------------------------------------- the first minutes
+
+export interface First {
+  /** Null: not made yet. It is the person's own wallet, and we never hold its key. */
+  wallet: { address: string; kind: 'ours' | 'theirs'; backedUp: boolean } | null;
+  /** The first dollars on the test network. `at` is when that stage began. */
+  gift: { amount: Dec; asset: string; stage: 'sent' | 'confirming' | 'here' | 'trying again' | 'failed' | 'unknown'; at: Time } | null;
+  /** In order, and only what is really open. Gone when all of it is done. */
+  steps: readonly { what: 'account' | 'wallet' | 'dollars' | 'first trade' | 'second step' | 'back up'; words: string; done: boolean }[];
+}
+
+// ---------------------------------------------------------------- who I am, and what I may do
+
+export interface Me {
+  id: string; // to copy, for support
+  handle: string;
+  /** How often the handle can still change; null when there is no limit. */
+  handleChanges: number | null;
+  /** Others can find this person by their handle. */
+  findable: boolean;
+  name: string | null;
+  /** Partly hidden. */
+  email: { shown: string; proved: boolean } | null;
+  phone: { shown: string; proved: boolean } | null;
+  /** Who brought this person; null: nobody. `until`: how long that can still be said. */
+  invitedBy: { handle: string | null; until: Time | null } | null;
+  since: Time;
+}
+
+export type May = 'sign in' | 'trade' | 'withdraw' | 'close positions' | 'make a key' | 'change sign-in' | 'add an address';
+
+/** One reason why this person can't do something, and the way out of it. */
+export interface Limit {
+  kind: 'you froze it' | 'we froze it' | 'closed' | 'security lock' | 'no trading' | 'checks' | 'email not proved' | 'one feature';
+  /** Why, in the words our service stored. The same words in every room. */
+  words: string;
+  since: Time | null;
+  stops: readonly May[];
+  /** Who can end it. `from` is when; null when that isn't known. `order` is the next step, when there is one. */
+  out: { by: 'you' | 'us' | 'nobody'; words: string; from: Time | null; order: PersonOrder | null };
+}
+
+/** The only answer to "may I?". `Who.blocked` says the first of these that stops trading. */
+export interface Standing {
+  is: 'open' | 'limited' | 'frozen' | 'closing' | 'closed';
+  limits: readonly Limit[];
+  may: readonly May[];
+  /** One at a time. */
+  appeal: { state: 'waiting' | 'lifted' | 'upheld'; words: string; at: Time } | null;
+  closing: { on: Time } | null;
+  /** Somebody got in. What is still to be looked at, one by one, until all of it is done. */
+  brokenInto: {
+    since: Time;
+    ended: { devices: number; keys: number };
+    todo: readonly { what: 'password' | 'second step' | 'devices' | 'keys' | 'addresses'; words: string; done: Time | null }[];
+    /** What they told us about stolen money. */
+    told: readonly { at: Time; words: string }[];
+  } | null;
+}
+
+// ---------------------------------------------------------------- security
+
+/** A way to sign in or to confirm. */
+export interface WayIn {
+  id: string;
+  kind: 'password' | 'mailed code' | 'texted code' | 'passkey' | 'authenticator' | 'wallet';
+  words: string; // "Pixel 9", "0x3f…a21c"
+  added: Time | null;
+  /** What it is good for. `second step` also confirms changes and money out. */
+  for: readonly ('sign in' | 'second step')[];
+}
+export interface Security {
+  ways: readonly WayIn[];
+  /** Null: no authenticator, so there are none. */
+  recoveryCodesLeft: number | null;
+  /** In our real mails, so that a false one stands out. Only here, never at the door. */
+  mailWord: string | null;
+  /** On: nothing about sign-in can change. Ends at `until` once an unlock was asked for. */
+  lock: { on: boolean; until: Time | null };
+  /** Signed out after this many seconds without use. `range` is what may be chosen. */
+  idle: { seconds: number | null; range: { from: number; to: number } };
+  /** A second step is being reset. If it wasn't you, stop it. */
+  reset: { until: Time } | null;
+  /** What to do next, the most useful first, with the reason. Empty: all good. */
+  open: readonly { words: string; why: string; order: PersonOrder['do'] }[];
+}
+
+/** Every device that is signed in or trusted, once. */
+export interface Device {
+  id: string;
+  name: string; // "Chrome on a Mac"
+  /** This one. It is signed out by leaving, not from the list. */
+  here: boolean;
+  signedIn: boolean;
+  /** Until when it may sign in without a code; null when it has to ask each time. */
+  trustedUntil: Time | null;
+  used: Time;
+  country: string | null;
+  /** Came in and nobody said yet "that was me". Show it loudly. */
+  unseen: boolean;
+}
+export interface Devices {
+  list: readonly Device[];
+  /** Standing at the door now and asking to be let in. */
+  waiting: readonly { id: string; name: string; at: Time; until: Time }[];
+}
+/** What happened to the account, newest first, also when one of our people looked at it. */
+export interface Happened {
+  id: string;
+  at: Time;
+  words: string;
+  by: 'you' | 'us' | 'system';
+  device: string | null;
+}
+
+// ---------------------------------------------------------------- keys for programs and agents
+
+export interface Permission {
+  id: string;
+  words: string; // "Place and cancel orders"
+  /** Why it can't be put on a key; null when it can. Taking money out is never possible with one. */
+  never: string | null;
+  neverForAgents: string | null;
+}
+export interface Key {
+  id: string;
+  name: string;
+  for: 'program' | 'agent';
+  /** The first signs only. The key itself is shown once, when it is made. */
+  starts: string;
+  allows: readonly string[];
+  /** Empty: from anywhere. */
+  addresses: readonly string[];
+  /** Every request carries a signature. Always so for a key that can trade. */
+  signs: boolean;
+  made: Time;
+  ends: Time | null;
+  used: Time | null;
+  over: { at: Time; words: string } | null;
+}
+export interface Keys {
+  list: readonly Key[];
+  /** Null: we haven't set one, and then none can be made. */
+  most: number | null;
+  permissions: readonly Permission[];
+}
+export interface KeyUse {
+  at: Time;
+  words: string; // "POST /orders"
+  ok: boolean;
+  /** Came from an address that isn't on its list. */
+  stranger: boolean;
+}
+
+// ---------------------------------------------------------------- being told, and settings
+
+export type Way = 'app' | 'email' | 'push' | 'sms' | 'telegram';
+/** How we may reach this person. What we told them is `plug.daily.inbox`, and `daily.alerts.ways` is the part of this that price alerts use. */
+export interface Telling {
+  /** `off`: we can't send this way now, and `words` says so. */
+  ways: readonly { way: Way; state: 'on' | 'not set up' | 'asked' | 'off'; to: string | null; words: string }[];
+  /** `always`: security. It can't be switched off. */
+  about: readonly { id: string; words: string; on: readonly Way[]; can: readonly Way[]; always: boolean }[];
+}
+export interface Settings {
+  language: string;
+  languages: readonly { code: string; name: string }[];
+  /** Totals are shown in this. Prices stay in their own. */
+  currency: string;
+  currencies: readonly string[];
+  hideAmounts: boolean;
+  /** Up and down in colours that everyone can tell apart. */
+  clearColours: boolean;
+  sounds: boolean;
+  /** Trading keys on the desk. */
+  keys: boolean;
+}
+
+// ---------------------------------------------------------------- orders
+
+export type PersonOrder =
+  // the first minutes
+  | { do: 'make a wallet' }
+  | { do: 'connect a wallet' }
+  | { do: 'back up the wallet' }
+  /** Says who brought this person. Once, and only for a while after joining. */
+  | { do: 'accept the invite' }
+  // who I am
+  | { do: 'change name'; name: string }
+  | { do: 'change handle'; handle: string }
+  | { do: 'be findable'; on: boolean }
+  | { do: 'prove email' }
+  | { do: 'change email'; to: string }
+  | { do: 'change phone'; to: string | null }
+  // getting in, and proving it
+  | { do: 'change password'; now: string; next: string }
+  | { do: 'add passkey'; label: string }
+  | { do: 'rename passkey'; id: string; label: string }
+  | { do: 'add authenticator' }
+  | { do: 'replace authenticator' }
+  | { do: 'new recovery codes' }
+  | { do: 'link wallet' }
+  /** Any way in, also the authenticator. */
+  | { do: 'remove way in'; id: string }
+  | { do: 'set mail word'; word: string }
+  | { do: 'set idle sign-out'; seconds: number | null }
+  | { do: 'lock changes' }
+  | { do: 'ask to unlock' }
+  | { do: 'stop the reset' }
+  // devices
+  | { do: 'sign out' }
+  /** At once, without a proof. A trusted device may still come back with only a password or a code. */
+  | { do: 'sign out device'; id: string }
+  /** Signs it out and trusts it no more: the one for "that wasn't me". */
+  | { do: 'forget device'; id: string }
+  | { do: 'sign out the others' }
+  | { do: 'that was me'; id: string }
+  | { do: 'let in'; id: string }
+  // emergencies and leaving
+  | { do: 'freeze'; why: 'someone got in' | 'a break' | 'my own reasons' }
+  /** Starts the wait and tells everyone on the account. */
+  | { do: 'ask to unfreeze' }
+  | { do: 'unfreeze' }
+  /** The big one: signs out every device, this one too, ends every key, freezes, and opens the list in `standing.brokenInto`. */
+  | { do: 'someone got in' }
+  | { do: 'looked over'; what: 'devices' | 'addresses' }
+  | { do: 'tell of stolen money'; words: string }
+  | { do: 'appeal'; words: string }
+  | { do: 'close account' }
+  | { do: 'keep account' }
+  // keys
+  | { do: 'make key'; name: string; for: 'program' | 'agent'; allows: readonly string[]; addresses: readonly string[]; ends: Time | null }
+  /** The old one goes on working for `overlap` seconds. */
+  | { do: 'replace key'; id: string; overlap: number }
+  | { do: 'end key'; id: string; why?: string }
+  | { do: 'end all keys' }
+  // being told, and settings
+  | { do: 'tell me by'; way: Exclude<Way, 'app'>; to: string | null }
+  | { do: 'tell me about'; id: string; way: Way; on: boolean }
+  | { do: 'set'; settings: Partial<Pick<Settings, 'language' | 'currency' | 'hideAmounts' | 'clearColours' | 'sounds' | 'keys'>> };
+
+// ---------------------------------------------------------------- the part of the plug
+
+export interface Person {
+  /** For everybody, also a visitor. The rest is `unknown` until somebody is signed in. */
+  door: Live<Door>;
+  /** What was typed is checked by the service, never only by the screen. */
+  enter(order: DoorOrder): Promise<Answer>;
+
+  first: Live<First>;
+  me: Live<Me>;
+  standing: Live<Standing>;
+  security: Live<Security>;
+  devices: Live<Devices>;
+  happened: Live<readonly Happened[]>;
+  keys: Live<Keys>;
+  keyUse(id: string): Live<readonly KeyUse[]>;
+  telling: Live<Telling>;
+  /** A visitor has settings too, on this machine only. */
+  settings: Live<Settings>;
+  /** What still stands in the way of closing the account, and what stays the person's own. Asked fresh each time. */
+  closing(): Promise<{ inTheWay: readonly string[]; stays: readonly string[] } | null>;
+
+  before(order: PersonOrder): Before;
+  do(order: PersonOrder): Promise<Answer>;
+  /** Answers an `Ask`. A wrong code is `refused` and the ask stays open; after too many it is over. */
+  prove(ask: Ask, proof: { with: Proof; code?: string }): Promise<Answer>;
+  /** "Send it again", for an ask that sent a code. */
+  again(ask: Ask): Promise<Answer>;
+}

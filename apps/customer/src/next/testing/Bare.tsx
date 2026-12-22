@@ -1,7 +1,9 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
-import { reads } from '../live';
-import { acts } from '../live/act';
-import { signOut, wallet, walletNow } from '../live/services';
+import { clockTime } from '../../shared/time';
+import './bare.css';
+import { plug } from '../live';
+import { signOut } from '../../features/session/page-session';
+import { wallet, walletNow } from '../live/services';
 import type { Dec, Draft, Exit, Known, Live, Outcome, Position, Preview, Refused, Reviewed, Side, Size } from '../plug';
 import { useLive } from './use';
 
@@ -26,7 +28,7 @@ function Shown<T>({ of, name, children }: { of: Known<T>; name: string; children
   );
 }
 
-const time = (at: number) => new Date(at).toISOString().slice(11, 19);
+const time = (at: number) => clockTime(at, undefined, { seconds: true });
 const orUnknown = (value: Dec | null) => value ?? 'not known';
 
 export function Bare() {
@@ -48,7 +50,7 @@ export function Bare() {
 }
 
 function Person() {
-  const who = useLive(reads.who);
+  const who = useLive(plug.who);
   const { status, wallets, address } = useSyncExternalStore(walletNow.watch, walletNow.read);
   return (
     <section aria-label="Person">
@@ -78,7 +80,7 @@ function Person() {
 }
 
 function MarketPicker({ market, onPick }: { market: string; onPick: (market: string) => void }) {
-  const markets = useLive(reads.markets);
+  const markets = useLive(plug.markets);
   return (
     <Shown of={markets} name="Markets">
       {(all) => (
@@ -100,10 +102,10 @@ function MarketPicker({ market, onPick }: { market: string; onPick: (market: str
 }
 
 function Price({ market }: { market: string }) {
-  const quote = useLive(reads.quote(market));
-  const book = useLive(reads.book(market));
-  const prints = useLive(reads.prints(market));
-  const candles = useLive(reads.candles(market, '1h'));
+  const quote = useLive(plug.quote(market));
+  const book = useLive(plug.book(market));
+  const prints = useLive(plug.prints(market));
+  const candles = useLive(plug.candles(market, '1h'));
   return (
     <section aria-label="Price">
       <Shown of={quote} name="Price">
@@ -237,8 +239,7 @@ function Field({
 }
 
 function Previewed({ draft }: { draft: Draft }) {
-  if (!acts.preview) return null;
-  return <PreviewLines of={acts.preview(draft)} />;
+  return <PreviewLines of={plug.preview(draft)} />;
 }
 
 function PreviewLines({ of }: { of: Preview }) {
@@ -276,25 +277,22 @@ type Doing =
 /** One review before anything goes out, the same from every button on this page. */
 function Do({ draft, ready, words }: { draft: Draft; ready: boolean; words: string }) {
   const [now, setNow] = useState<Doing>({ at: 'idle' });
-  const { review, send } = acts;
+  const { review, send } = plug;
   const ask = async () => {
-    if (!review) return;
     setNow({ at: 'reviewing' });
     const answer: Reviewed | Refused = await review(draft);
     setNow('refused' in answer ? { at: 'refused', words: answer.words } : { at: 'reviewed', order: answer });
   };
   const go = async (order: Reviewed) => {
-    if (!send) return;
     setNow({ at: 'sending', order });
     setNow({ at: 'answered', outcome: await send(order) });
   };
   const busy = now.at === 'reviewing' || now.at === 'sending';
   return (
     <span data-bare="do">
-      <button disabled={!ready || busy || !review} onClick={() => void ask()}>
+      <button disabled={!ready || busy} onClick={() => void ask()}>
         {words}
       </button>
-      {review ? null : ' Sending is not connected yet.'}
       {now.at === 'refused' ? <span role="alert"> Refused, nothing went out: {now.words}</span> : null}
       {now.at === 'reviewed' || now.at === 'sending' ? (
         <span>
@@ -321,7 +319,7 @@ function answerWords(outcome: Outcome): string {
 }
 
 function AccountLine() {
-  const account = useLive(reads.account);
+  const account = useLive(plug.account);
   return (
     <section aria-label="Account">
       <h2>Trading account</h2>
@@ -380,12 +378,12 @@ function Table<T>({
 }
 
 const exitWords = (one: Position, exit: Exit | null) =>
-  one.unread?.includes('exits') ? 'not known' : exit ? `${exit.trigger} (${orUnknown(exit.result)})` : 'none';
+  one.guardsRead === 'unknown' ? 'not known' : exit ? `${exit.trigger} (${orUnknown(exit.result)})` : 'none';
 
 function Positions() {
   return (
     <Table
-      of={reads.positions}
+      of={plug.positions}
       name="Positions"
       none="You have no positions."
       heads={['Market', 'Side', 'Size', 'Entry', 'Mark', 'Value', 'Profit', 'Margin', 'Liquidation', 'Stop', 'Target', 'Paid', '']}
@@ -419,7 +417,7 @@ function Positions() {
 function Orders() {
   return (
     <Table
-      of={reads.orders}
+      of={plug.orders}
       name="Orders"
       none="You have no open orders."
       heads={['Market', 'Side', 'Kind', 'Size', 'Filled', 'Price', 'Trigger', 'Closes only', 'Placed', '']}
@@ -446,7 +444,7 @@ function Orders() {
 function Fills() {
   return (
     <Table
-      of={reads.fills}
+      of={plug.fills}
       name="Fills of the last seven days"
       none="Nothing was filled."
       heads={['At', 'Market', 'Side', 'Size', 'Price', 'Fee', 'Realised']}
@@ -468,7 +466,7 @@ function Fills() {
 function Holdings() {
   return (
     <Table
-      of={reads.holdings}
+      of={plug.holdings}
       name="Coins in the trading account"
       none="There is nothing in it."
       heads={['Coin', 'Amount', 'Price', 'Value']}

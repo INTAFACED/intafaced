@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BOOT_SCRIPT, homeBoot } from './boot';
-import { chosenFront, dropFrontFromAddress, FRONT_KEY } from './front';
+import { BOOT_SCRIPT, bootScript, homeBoot } from './boot';
+import { ASKING, FRONT_KEY, frontKeeper, remembersNext } from './front';
+import type { Session } from '../features/session/session-restore';
 import { savePreferences } from '../shared/preferences';
 import { keepProductOnRoot } from '../shared/product';
 
@@ -163,39 +164,49 @@ describe('the two fronts', () => {
     if (kept) localStorage.setItem(FRONT_KEY, kept);
     html.setAttribute('data-look', 'lit');
     html.removeAttribute('data-boot');
+    html.removeAttribute(ASKING);
     document.body.innerHTML = '<div id="boot-frame"></div><div id="root"></div>';
     new Function(BOOT_SCRIPT)();
-    const seen = { look: html.hasAttribute('data-look'), frame: document.getElementById('boot-frame') !== null };
+    const seen = {
+      asking: html.hasAttribute(ASKING),
+      look: html.hasAttribute('data-look'),
+      frame: document.getElementById('boot-frame') !== null,
+    };
     html.removeAttribute('data-look');
+    html.removeAttribute(ASKING);
     return seen;
   };
 
-  // Catches: the head script and the app choosing differently, so that one front starts in the other's styles or Home's
-  // old picture stays over the new front. The head script is a string, so no type ties the two together.
+  // Catches: an address opening the unfinished front, or a page that asks the server while the old front's picture stands there.
   it.each([
-    ['/home', null, 'old'],
-    ['/home?front=next', null, 'next'],
-    ['/home?front=old', null, 'old'],
-    ['/home', 'next', 'next'],
-    ['/home?front=old', 'next', 'old'],
-    ['/home?front=next&x=1', 'next', 'next'],
-    ['/home?front=else', 'next', 'old'],
-    ['/home', 'else', 'old'],
-  ] as const)('%s with %s kept opens the %s front, in the head script and in the app', (path, kept, front) => {
-    expect(open(path, kept)).toEqual({ look: front === 'old', frame: front === 'old' });
-    expect(chosenFront()).toBe(front);
+    ['/home', null, false],
+    ['/home?front=next', null, false],
+    ['/home', 'else', false],
+    ['/home', 'next', true],
+    ['/home?front=old', 'next', true],
+  ] as const)('%s with %s kept: asks the server first is %s', (path, kept, asking) => {
+    expect(open(path, kept)).toEqual({ asking, look: !asking, frame: !asking });
+    expect(remembersNext()).toBe(asking);
   });
 
-  it('keeps the choice in this browser, and takes only the switch out of the address', () => {
-    open('/trade/futures?front=next&symbol=BTC#book', null);
-    chosenFront();
-    dropFrontFromAddress();
-    expect(location.pathname + location.search + location.hash).toBe('/trade/futures?symbol=BTC#book');
-    expect(chosenFront()).toBe('next');
-    open('/home?front=old', 'next');
-    chosenFront();
-    dropFrontFromAddress();
-    expect(chosenFront()).toBe('old');
+  it('the old front keeps the newest answer about the person, and a sub-account says nothing about it', () => {
+    localStorage.clear();
+    let tell = () => {};
+    let session: Session | null = null;
+    const keeper = frontKeeper({
+      getState: () => ({ session, restoring: false, restoreFailed: false, notice: null }),
+      subscribe: (listener) => ((tell = listener), () => undefined),
+    });
+    const hears = (more: Partial<Session>) => {
+      session = { accessToken: 'a', expiresAt: '2026-12-23T00:15:00.000Z', userId: 'a', ...more };
+      tell();
+      return remembersNext();
+    };
+    void keeper.start();
+    expect(remembersNext()).toBe(false);
+    expect(hears({ front: 'next' })).toBe(true);
+    expect(hears({ subAccountId: 'b' })).toBe(true);
+    expect(hears({ userId: 'c' })).toBe(false);
   });
 });
 
@@ -213,13 +224,19 @@ describe('index.html and the frame', () => {
 });
 
 describe('the build plugin', () => {
-  it('publishes the script under /assets/ with a content hash and loads it after the title', () => {
+  const build = (head: string) => {
     const emitted: Array<{ fileName: string; source: string }> = [];
-    const bundle: Record<string, { type: 'asset'; source: string }> = {
-      'index.html': {
-        type: 'asset',
-        source: '<head><title>Intafaced</title><script type="module" src="/assets/index.js"></script></head>',
-      },
+    const chunk = (fileName: string, moduleIds: string[], sheets: string[]) => ({
+      type: 'chunk',
+      fileName,
+      moduleIds,
+      imports: [] as string[],
+      viteMetadata: { importedCss: new Set(sheets) },
+    });
+    const bundle = {
+      'index.html': { type: 'asset', source: `<head><title>Intafaced</title>${head}</head>` },
+      'assets/old.js': chunk('assets/old.js', ['/a/src/app/old-front.tsx'], ['assets/old.css']),
+      'assets/next.js': chunk('assets/next.js', ['/a/src/next/boot.tsx'], ['assets/next.css']),
     };
     const plugin = homeBoot();
     (plugin.configResolved as (config: { base: string }) => void)({ base: '/' });
@@ -233,11 +250,22 @@ describe('the build plugin', () => {
       {},
       bundle,
     );
+    return { emitted, page: bundle['index.html'].source };
+  };
+
+  it('publishes the script under /assets/ with a content hash and loads it after the title', () => {
+    const { emitted, page } = build('<script type="module" src="/assets/index.js"></script>');
     expect(emitted).toHaveLength(1);
     expect(emitted[0]!.fileName).toMatch(/^assets\/boot-[0-9a-f]{10}\.js$/);
-    expect(emitted[0]!.source).toBe(BOOT_SCRIPT);
-    expect(bundle['index.html']!.source).toMatch(
-      new RegExp(`</title>\\n    <script src="/${emitted[0]!.fileName}"></script><script type="module"`),
-    );
+    expect(emitted[0]!.source).toBe(bootScript(['/assets/old.css']));
+    expect(page).toMatch(new RegExp(`</title>\\n    <script src="/${emitted[0]!.fileName}"></script>\\n    <link rel="modulepreload"`));
+  });
+
+  // Catches: the page naming a file of the unfinished front, so that every browser fetches it; or loading the old sheet
+  // itself, so that the new front opens with old styles.
+  it('names no file of the new front, and refuses a page that loads the old sheet itself', () => {
+    const { emitted, page } = build('');
+    expect(page + emitted[0]!.source).not.toContain('next.');
+    expect(() => build('<link rel="stylesheet" href="/assets/old.css">')).toThrow(/old styles/);
   });
 });

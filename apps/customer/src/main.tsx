@@ -1,6 +1,6 @@
-import { chosenFront, dropFrontFromAddress } from './app/front';
+import { ASKING, remembersNext } from './app/front';
 
-const next = chosenFront() === 'next';
-dropFrontFromAddress();
+// A dev server has no head script to put the mark on the page.
+const asking = import.meta.env.DEV ? remembersNext() : document.documentElement.hasAttribute(ASKING);
 // reportError, so that a front that can't load ends Home's drawn frame the way a missing script does (app/boot.ts)
-void (next ? import('./next/boot') : import('./app/old-front')).catch(reportError);
+void (asking ? import('./app/next-door').then((door) => door.askForNext()) : import('./app/old-front')).catch(reportError);

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Dialog } from '../volt/parts';
 import { useCommandValue } from '../../../shared/command-values';
@@ -244,7 +244,12 @@ function LiveWalletProvider({ children, discovery = true, scope, chainId: config
     },
     [t],
   );
-  useEffect(() => connection.onOvertaken(closeOpenRequest), [connection, closeOpenRequest]);
+  useRunning(
+    useMemo(() => {
+      let stop = () => undefined as void;
+      return { start: () => (stop = connection.onOvertaken(closeOpenRequest)), stop: () => stop() };
+    }, [connection, closeOpenRequest]),
+  );
 
   useIdleTimeout(status === 'connected' && idleMinutes !== null ? idleMinutes * 60_000 : null, disconnect);
 

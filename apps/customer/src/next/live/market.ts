@@ -10,6 +10,7 @@ import {
 import { priceStepOf } from '../../features/trade/screen/perps/price-step';
 import type { VenueMarket } from '../../features/trade/venue-api';
 import { liveBest, liveBook, liveCandles, liveTape } from '../../features/trade/venue/live-updates';
+import { chartValue } from '../../shared/chart-value';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Quote, Step, Time } from '../plug';
 import { answered, firstStep, listing, polled, read, venue } from './services';
@@ -37,11 +38,13 @@ const CLOSED: Record<Exclude<VenueModeKey, 'OPEN' | 'LIMIT_ONLY'>, string> = {
   REDUCE_ONLY: 'Only closing a position works now.',
   DELISTING: 'This market is being removed.',
 };
-const GROUPS = { stocks: 'stock', indices: 'index', commodities: 'metal', currencies: 'currency' } as const;
+const GROUPS = { stocks: 'stock', indices: 'index', commodities: 'commodity', currencies: 'currency' } as const;
+/** The venue counts metals among the commodities. */
+const METALS = /^(?:[a-z]+:)?(?:GOLD|SILVER|COPPER|PLATINUM|PALLADIUM|ALUMINIUM|XAU|XAG)$/i;
 
 function groupOf(state: VenueMarketState): Market['group'] {
   const covers = state.session.known ? state.session.value.schedule?.covers : undefined;
-  if (covers) return GROUPS[covers];
+  if (covers) return covers === 'commodities' && METALS.test(state.baseAsset) ? 'metal' : GROUPS[covers];
   return state.assetClass === 'equity' ? 'stock' : 'crypto';
 }
 
@@ -76,6 +79,7 @@ function marketOf(state: VenueMarketState, own: VenueMarket | undefined): Market
     sizeStep: state.lotSize,
     priceStep: priceStep(state.tickSize, own?.priceSignificantFigures ?? null),
     minValue: own?.minOrderNotional ?? '0',
+    ...(own?.marginModes.length === 1 && own.marginModes[0] === 'isolated' ? { isolatedOnly: true } : {}),
     ...(unread.length > 0 ? { unread } : {}),
   };
 }
@@ -221,11 +225,11 @@ export const prints = perKey((market): Live<readonly Print[]> =>
 
 const drawn = (one: VenueCandle): Candle => ({
   t: Date.parse(one.openAt),
-  o: Number(one.openPrice),
-  h: Number(one.highPrice),
-  l: Number(one.lowPrice),
-  c: Number(one.closePrice),
-  v: Number(one.baseVolume),
+  o: chartValue(one.openPrice),
+  h: chartValue(one.highPrice),
+  l: chartValue(one.lowPrice),
+  c: chartValue(one.closePrice),
+  v: chartValue(one.baseVolume),
 });
 
 const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boolean> } => {
@@ -276,7 +280,7 @@ const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boo
     const rows = answer.data.value.map(drawn).filter((one) => one.t < from);
     if (rows.length === 0) return false;
     before = [...rows, ...before.filter((one) => one.t >= from)];
-    for (const listener of [...listeners]) listener();
+    for (const listener of listeners) listener();
     return true;
   };
   return { ...both, older: () => (reading ??= page().finally(() => (reading = null))) };

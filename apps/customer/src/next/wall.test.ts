@@ -21,19 +21,23 @@ interface Syntax {
   start?: number;
   value?: unknown;
   source?: Syntax | null;
+  arguments?: Syntax[];
+  elements?: Syntax[];
   specifiers?: Syntax[];
   importKind?: string;
   exportKind?: string;
 }
 const isType = (one: Syntax) => one.importKind === 'type' || one.exportKind === 'type';
 
-/** Everything a file loads when it runs, now or later: imports, re-exports and `import()`. Types load nothing. */
-function importsOf(file: string): Import[] {
+/** Everything a file loads when it runs, now or later: imports, re-exports, `import()` and globs. Types load nothing. */
+function importsOf(file: string): { found: Import[]; globs: Import[] } {
   const code = readFileSync(file, 'utf8');
   const { program, errors } = parseSync(file, code);
   if (errors.length > 0) throw new Error(`${file}: ${errors[0]!.message}`);
   const found: Import[] = [];
-  const add = (from: string, at: number) => found.push({ from, line: code.slice(0, at).split('\n').length });
+  const globs: Import[] = [];
+  const lineAt = (at: number) => code.slice(0, at).split('\n').length;
+  const add = (from: string, at: number) => found.push({ from, line: lineAt(at) });
   const visit = (node: unknown): void => {
     if (Array.isArray(node)) return node.forEach(visit);
     if (typeof node !== 'object' || node === null) return;
@@ -44,10 +48,16 @@ function importsOf(file: string): Import[] {
     }
     if (one.type === 'ImportExpression')
       add(typeof one.source?.value === 'string' ? one.source.value : '(a path built from values)', one.start ?? 0);
+    // import.meta.glob takes in whole folders by a pattern
+    if (one.type === 'CallExpression' && /^import\.meta\.glob\b/.test(code.slice(one.start ?? 0))) {
+      const pattern = one.arguments?.[0];
+      for (const each of pattern?.type === 'ArrayExpression' ? (pattern.elements ?? []) : [pattern])
+        globs.push({ from: typeof each?.value === 'string' ? each.value : '(a pattern built from values)', line: lineAt(one.start ?? 0) });
+    }
     Object.values(one).forEach(visit);
   };
   visit(program);
-  return found;
+  return { found, globs };
 }
 
 const fileOf = (path: string) =>
@@ -66,7 +76,13 @@ function oldBehind(src: string): string[] {
   const seen = new Set(start);
   const queue = start.map((file) => ({ file, way: name(file) }));
   for (let at = queue.shift(); at; at = queue.shift()) {
-    for (const { from, line } of importsOf(at.file)) {
+    const { found: loads, globs } = importsOf(at.file);
+    for (const { from, line } of globs) {
+      // from the new front it may only reach the new front, which is walked whole; from any other file nothing is known
+      const inside = from.startsWith('.') && at.file.startsWith(next) && join(dirname(at.file), from).startsWith(next);
+      if (!inside) found.push(`${at.way}:${line} -> glob ${from}`);
+    }
+    for (const { from, line } of loads) {
       const way = `${at.way}:${line} -> `;
       if (!from.startsWith('.')) {
         if (OLD_PACKAGE.test(from) || from.startsWith('(')) found.push(way + from);
@@ -124,6 +140,7 @@ describe('the clean ground', () => {
     expect(chains("\nexport const c = () => import('../../data');")).toEqual([
       'next/live/a.ts:2 -> data/index.ts:2 -> data/drags.ts:1 -> shared/ui.tsx',
     ]);
+    expect(chains("export const e = import.meta.glob('../../shared/*.tsx');")).toEqual(['next/live/a.ts:1 -> glob ../../shared/*.tsx']);
     expect(chains('export const d = (x: string) => import(x);')).toEqual(['next/live/a.ts:1 -> (a path built from values)']);
   });
 
@@ -132,7 +149,7 @@ describe('the clean ground', () => {
       'shared/ui.tsx': 'export type Tone = 1;\nexport const Button = () => null;',
       'data/plain.ts': "import { useMemo } from 'react';\nexport const a = useMemo;",
       'next/ui/desk/Desk.tsx':
-        "import './desk.css';\nimport { a } from '../../../data/plain';\nexport const Desk = () => <p>{String(a)}</p>;",
+        "import './desk.css';\nexport const more = import.meta.glob('../other/index.tsx');\nimport { a } from '../../../data/plain';\nexport const Desk = () => <p>{String(a)}</p>;",
       'next/ui/desk/desk.css': '',
       'next/plug.ts':
         "import type { Tone } from '../shared/ui';\nimport { type Tone as T } from '../shared/ui';\nexport type P = Tone | T;",
