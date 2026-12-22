@@ -50,12 +50,10 @@
     & .order-bar > .short-btn {
       color: var(--lit-text-2);
     }
-    & :is(.order-bar, .chart-footer) > .position-pill {
-      background: none;
+    & :is(.order-bar, .chart-footer) > .position-pill,
+    & .chart-body > .volume-line > .volume-fold {
+      background-color: transparent;
       color: var(--lit-text-2);
-      &:is(:hover, :focus-visible) {
-        color: var(--lit-text-1);
-      }
     }
     & .order-bar > .position-pill {
       margin-inline: -0.375rem;
@@ -91,13 +89,6 @@
     & .chart-body > .volume-line > .volume-head .lt-signed {
       color: var(--lit-text-2);
       font-weight: 470;
-    }
-    & .chart-body > .volume-line > .volume-fold {
-      background: none;
-      color: var(--lit-text-2);
-      &:is(:hover, :focus-visible) {
-        color: var(--lit-text-1);
-      }
     }
 
     & .chart-footer {
