@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { VenuePosition } from '../venue-api';
 import { onVenuePriceRule } from '@intafaced/contracts/venue-price';
 import { preLiquidationStop } from './positions-math';
+import { positionsRead } from './risk-math';
 
 const position = (over: Partial<VenuePosition> = {}): VenuePosition => ({
   symbol: 'BTC-PERP',
@@ -33,5 +34,14 @@ describe('preLiquidationStop', () => {
       maintenanceMargin: { known: true, value: '8.6' },
     });
     expect(preLiquidationStop(cheap, '30', '0.00001')).toEqual({ ok: true, trigger: '1.2287' });
+  });
+});
+
+describe('positionsRead', () => {
+  // Catches: "No open positions" and a zero total while one venue's positions read failed or is still running. An empty list is a valid answer, so types miss it.
+  it('is known only when every venue answered', () => {
+    expect(positionsRead(null)).toBe('reading');
+    expect(positionsRead([{ positions: [] }, { positions: null }])).toBe('unread');
+    expect(positionsRead([{ positions: [] }, { positions: [position()] }])).toBe('known');
   });
 });
