@@ -50,8 +50,8 @@ export function rowsBesideScale(main: TaggedSeries, fontSize: number, countdown:
     .map((line) => line.options())
     .filter(({ axisLabelVisible, price }) => axisLabelVisible && main.priceToCoordinate(price) !== null);
   const rows = tagRows(main, fontSize, countdown);
-  const own = rows.slice(0, rows.length - lines.length);
-  return [...own.slice(0, 1), ...rows.slice(own.length).filter((_, n) => !!lines[n]?.title)];
+  const first = rows.length - lines.length;
+  return rows.filter((_, n) => (n < first ? n === 0 : !!lines[n - first]?.title));
 }
 
 export function tickClearance(

@@ -15,8 +15,10 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
   const zoomOut = async () => {
     const box = await host(page).boundingBox();
     await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.5);
-    const newestAt = ({ range, options, series }) =>
-      (range.to - series.find((one) => one.type === 'Candlestick').bars.length) * options.timeScale.barSpacing;
+    const newestAt = ({ range, series }) => {
+      const newest = series.find((one) => one.type === 'Candlestick').bars.length - 1;
+      return ((range.to - newest) / (range.to - range.from + 1)) * box.width;
+    };
     const before = await drawn(page);
     const from = before.range;
     await page.mouse.wheel(0, 400);

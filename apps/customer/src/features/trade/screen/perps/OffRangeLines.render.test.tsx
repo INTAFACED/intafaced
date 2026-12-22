@@ -44,7 +44,7 @@ beforeEach(() => {
       priceScale: () => ({ width: () => 64 }),
       priceToCoordinate: (price) => yOf(price),
       priceLines: () => drawnLines.map((price) => drawnLine(price)),
-      getPane: () => ({ paneIndex: () => 0, getHeight: () => HEIGHT }),
+      getPane: () => ({ paneIndex: () => 0, getHeight: () => HEIGHT, getSeries: () => [] }),
       options: () => ({}),
       lastValueData: () => (lastPrice === null ? { noData: true } : { noData: false, price: lastPrice }),
     },
@@ -160,7 +160,7 @@ describe('a line outside the chart’s view is named at its edge (#14551, #14548
       ),
     );
     paint();
-    expect(shown().map((el) => el.style.insetBlockStart)).toEqual(['204px']);
+    expect(shown().map((el) => el.style.insetBlockStart)).toEqual(['180px']);
   });
 
   it('with no price scale drawn yet, nothing is named', () => {

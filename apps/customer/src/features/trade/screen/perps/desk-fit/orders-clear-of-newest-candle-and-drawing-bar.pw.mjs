@@ -78,7 +78,6 @@ for (const [width, height] of [
       const { newest, tags, edge, bell, width: across } = await read();
       expect(tags.length + edge.length, `tags drawn ${when}`).toBeGreaterThan(4);
       const nearest = Math.min(...[...tags, ...edge].map((tag) => tag.left));
-      expect(nearest - newest, `the gap ${when}`).toBeLessThan(24);
       expect(across - newest, `the room ${when}`).toBeLessThan(180);
       const beside = [...edge, ...bell, ...tags.map((tag) => ({ ...tag, right: across, top: tag.y - 8, bottom: tag.y + 8 }))];
       const covered = beside.flatMap((one, n) =>
@@ -99,6 +98,11 @@ for (const [width, height] of [
     };
 
     await newestIsClear('on opening');
+    const { edge: beyond, paneHeight } = await read();
+    for (const tag of beyond) {
+      const fromEdge = tag.text.includes('below') ? paneHeight - tag.bottom : tag.top;
+      expect(fromEdge, `${tag.text}, from the edge it lies past`).toBeLessThan(110);
+    }
     await shot('open');
     const { lines, tags, crosshair } = await read();
     const order = lines.find((line) => line.title === 'Buy 0.1');

@@ -112,7 +112,7 @@ export function OffRangeLines({
         hidden.current.delete(priceLine);
         priceLine.applyOptions?.(was);
       }
-      if (y !== null && y >= 0 && y <= pane.height) taken.push(y);
+      if (!summit && y !== null && y >= 0 && y <= pane.height) taken.push(y);
     }
     if (summit && width > 0) taken.push(...rowsBesideScale(host.main, PRICE_AXIS_TYPE, countsDown));
     const tag = tags.current.find((el) => el && el.offsetHeight > 0)?.offsetHeight || TAG_PX;
