@@ -35,10 +35,11 @@ import { SavedScreens, useScreenSaves } from '../../screener/SavedScreens';
 import { screenerCopy } from '../../screener/screener-copy';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { pairOf } from '../desk/market';
-import { useSummit } from '../summit/summit-context';
 import { DeskIcon } from './desk-icons';
+import { InPanelHead } from './InPanelHead';
+import { useHeadTitleAt } from './panel-market';
 import { PerpPreview, PerpScan, SpotPreview, SpotScan, type ScanResultsProps, type ScanView } from './scan-results';
-import { KEY_OF_COLUMN, scanOrder, screenSortOf, shownInOrder, sortOfScreen, sortsOfKept } from './scan-table';
+import { KEY_OF_COLUMN, moversOf, scanOrder, screenSortOf, shownInOrder, sortOfScreen, sortsOfKept, withMovers } from './scan-table';
 import { scannerCopy } from './scanner-copy';
 import './redesign-panels.css';
 import './scanner.css';
@@ -110,6 +111,9 @@ export function DeskScanner({
   const kind = kindOf(filters);
   const tf = kind === 'spot' ? pickedTf : '24h';
   const sort = screenSortOf(sorts) ?? undefined;
+  const sortedAs = startOf(sort);
+  const movers = desktop && !every ? moversOf(sortedAs) : null;
+  const start = desktop && every && moversOf(sortedAs) !== null ? null : sortedAs;
   type Scan = {
     filters: ScreenFilters;
     sorts: SortState[];
@@ -135,7 +139,7 @@ export function DeskScanner({
     ...(shown.every ? { every: true } : {}),
   });
   const current = {
-    filters,
+    filters: withMovers(filters, movers),
     columns: shownInOrder(columnsFor(kind), columns, order),
     changeTimeframe: tf,
     ...(sort ? { sort } : {}),
@@ -165,9 +169,10 @@ export function DeskScanner({
       offered.includes(column) ? !hidden.includes(KEY_OF_COLUMN[column]) : columns.includes(column),
     );
     const sameColumns = nextColumns.length === columns.length && nextColumns.every((column) => columns.includes(column));
+    const sameSorts = nextSorts.map(encodeSort).join() === sorts.map(encodeSort).join();
     scan({
       sorts: nextSorts,
-      every: nextSorts.length === 0,
+      every: desktop ? every || nextSorts.length === 0 || !sameSorts : nextSorts.length === 0,
       order: next.order ? [...next.order] : undefined,
       w:
         next.w && Object.keys(next.w).length > 0
@@ -189,7 +194,7 @@ export function DeskScanner({
   const listName = lists.value.find((item) => item.id === filters.listId)?.name ?? null;
   const screenBy = (next: ScreenFilters) => {
     setDraft(draftOf(next));
-    scan({ filters: next, every: true });
+    scan({ filters: next, every: movers === null });
   };
   const showSaved = (saved: SavedScreen) => {
     setDraft(draftOf(saved.filters));
@@ -217,8 +222,7 @@ export function DeskScanner({
     () => (drafted.universe === 'list' ? (listSymbols(lists.value, drafted.listId) ?? []) : null),
     [drafted, lists.value],
   );
-  const summit = useSummit();
-  const start = startOf(sort);
+  const titleAt = useHeadTitleAt();
   const idle = sorts.length === 0 && partsSet(filters).length === 0 && !every;
   const pick = (symbol: string) => (kind === 'spot' ? navigate(`/trade/spot/${encodeURIComponent(pairOf(symbol))}`) : choose(symbol));
   const quotes = useMemo(() => [...new Set(perps.map((m) => m.quoteAsset))].sort(), [perps]);
@@ -311,6 +315,7 @@ export function DeskScanner({
   const results: ScanResultsProps = {
     kind,
     filters,
+    movers,
     setFilters: screenBy,
     clear,
     table: { sorts, order, w: widths },
@@ -378,9 +383,9 @@ export function DeskScanner({
             )}
             {bad ? <p role="alert">{bad}</p> : null}
             {!desktop || !filtering ? null : draft.kind === 'spot' ? (
-              <SpotPreview filters={drafted} universeList={draftedList} />
+              <SpotPreview filters={drafted} movers={movers} tf={tf} universeList={draftedList} />
             ) : (
-              <PerpPreview filters={drafted} universeList={draftedList} perps={perps} />
+              <PerpPreview filters={drafted} movers={movers} tf={tf} universeList={draftedList} perps={perps} />
             )}
             <Button type="submit" tone="primary">
               {s('apply')}
@@ -390,17 +395,19 @@ export function DeskScanner({
       </Popover>
       <div className="scan-head">
         <Popover onOpenChange={(open) => (open ? saves.fresh() : undefined)}>
-          <PopoverTrigger
-            ref={head}
-            render={<Button tone="bare" className="scan-title" />}
-            title={s('saved')}
-            data-testid="perps-scan-saved"
-          >
-            <span>{saves.openScreen?.name ?? (summit && start ? t(`Top ${start}`) : t('Untitled scan'))}</span>
-            <span className="scan-sort" aria-hidden="true">
-              <DeskIcon name="upDown" />
-            </span>
-          </PopoverTrigger>
+          <InPanelHead>
+            <PopoverTrigger
+              ref={head}
+              render={<Button tone="bare" className="scan-title" />}
+              title={s('saved')}
+              data-testid="perps-scan-saved"
+            >
+              <span data-panel-title="">{saves.openScreen?.name ?? (desktop && start ? t(`Top ${start}`) : t('Untitled scan'))}</span>
+              <span className="scan-sort" aria-hidden="true">
+                <DeskIcon name={titleAt === undefined ? 'upDown' : 'chevron'} />
+              </span>
+            </PopoverTrigger>
+          </InPanelHead>
           <PopoverContent align="start" sideOffset={2} className="pds-form" aria-label={s('saved')}>
             {userId === null ? (
               <p>
