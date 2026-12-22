@@ -88,7 +88,7 @@ export function asLastKnown(line: ChartOrderLine, t: T): ChartOrderLine {
   return {
     ...line,
     ...(title === undefined ? {} : { title: known(title) }),
-    ...(entry ? { entry: { ...entry, size: known(entry.size), result: '' } } : {}),
+    ...(entry ? { entry: { ...entry, words: known(`${entry.side} ${entry.size}`), result: '' } } : {}),
   };
 }
 

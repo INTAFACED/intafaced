@@ -99,7 +99,7 @@ export interface ChartOrderLine {
   title?: string;
   tone?: 'up' | 'down' | 'neutral';
   dashed?: boolean;
-  entry?: { side: string; size: string; result: string };
+  entry?: { side: string; size: string; result: string; words?: string };
   kind?: 'entry' | 'stop' | 'target' | 'liquidation';
   size?: string;
   full?: string;
