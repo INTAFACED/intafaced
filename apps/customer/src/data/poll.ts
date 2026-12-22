@@ -1,6 +1,6 @@
 import type { Loadable } from './types';
 import type { Source } from './source';
-import { watchLink, type LinkEvent } from './feed-link';
+import { readArrived, watchLink, type LinkEvent } from './feed-link';
 
 export type Outcome<T> = { ok: true; data: T } | { ok: false; reason: string; code?: string; status?: number };
 export type Fetcher<T> = (signal: AbortSignal) => Promise<Outcome<T>>;
@@ -301,6 +301,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
       entry.inflight = null;
       if (outcome?.ok) {
         entry.lastGood = { data: outcome.data, at: wall(), seenAt: now() };
+        readArrived();
         entry.failure = null;
         entry.fails = 0;
       } else {

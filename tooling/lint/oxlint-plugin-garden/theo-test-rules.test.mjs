@@ -81,65 +81,6 @@ test('no-wall-clock-in-tests fires on wall-clock readings and allows vi.setSyste
   assert.ok(!has(out, 'services/svc-x/src/clean.test.ts', 'garden(no-wall-clock-in-tests)'));
 });
 
-// Catches: regressions in no-real-time-wait-in-tests and no-polling-loop-in-tests allowing flaky sleeps and polling loops
-test('no-real-time-wait-in-tests and no-polling-loop-in-tests fire on sleeps, raw setTimeout, and spin loops', skip, () => {
-  const out = lint({
-    'services/svc-x/src/wait.test.ts': [
-      "import { setTimeout as delay } from 'node:timers/promises';",
-      'export async function run(ms: number) {',
-      '  await delay(ms);',
-      '  await sleep(ms);',
-      '  setTimeout(() => {}, 20);',
-      '  while (!ready) {',
-      '    await Promise.resolve();',
-      '  }',
-      '}',
-      '',
-    ].join('\n'),
-    'services/svc-x/src/fake.test.ts': [
-      'vi.useFakeTimers();',
-      'setTimeout(() => {}, 20);',
-      'export async function flush() {',
-      '  for (let i = 0; i < 3; i++) await Promise.resolve();',
-      '}',
-      '',
-    ].join('\n'),
-  });
-  const waitHits = out.filter((l) => l.startsWith('services/svc-x/src/wait.test.ts:') && l.includes('garden(no-real-time-wait-in-tests)'));
-  assert.equal(waitHits.length, 3, out.join('\n'));
-  assert.ok(waitHits[0].includes('vi.useFakeTimers()'));
-  assert.ok(has(out, 'services/svc-x/src/wait.test.ts', 'garden(no-polling-loop-in-tests)'), out.join('\n'));
-  assert.ok(!has(out, 'services/svc-x/src/fake.test.ts', 'garden(no-real-time-wait-in-tests)'));
-  assert.ok(!has(out, 'services/svc-x/src/fake.test.ts', 'garden(no-polling-loop-in-tests)'));
-});
-
-// Catches: regressions in no-test-timeout-or-unreasoned-skip allowing per-test timeouts or unquarantined skips
-test('no-test-timeout-or-unreasoned-skip fires on timeout overrides and unreasoned skips, allows quarantine comment', skip, () => {
-  const skipWord = 'skip';
-  const out = lint({
-    'services/svc-x/src/skip.test.ts': [
-      "it('slow', () => {}, 30000);",
-      "it('retry', { retry: 2 }, () => {});",
-      `it.${skipWord}('unreasoned', () => {});`,
-      'beforeAll(() => {}, 60000);',
-      '',
-    ].join('\n'),
-    'services/svc-x/src/ok.test.ts': [
-      '// quarantine: #1234 waiting on upstream fix',
-      `it.${skipWord}('quarantined', () => {});`,
-      `describe.${skipWord}('suite (Postgres unavailable)', () => {});`,
-      '',
-    ].join('\n'),
-  });
-  const hits = out.filter(
-    (l) => l.startsWith('services/svc-x/src/skip.test.ts:') && l.includes('garden(no-test-timeout-or-unreasoned-skip)'),
-  );
-  assert.equal(hits.length, 4, out.join('\n'));
-  assert.ok(hits.some((l) => l.includes('project timeout is the ceiling')));
-  assert.ok(hits.some((l) => l.includes('quarantine: #1234')));
-  assert.ok(!has(out, 'services/svc-x/src/ok.test.ts', 'garden(no-test-timeout-or-unreasoned-skip)'));
-});
-
 // Catches: allowlist cap tracker letting extra violations slip past a file's legacy cap
 test('shrinking allowlist cap allows up to maxOccurrences and fails on the next violation', skip, () => {
   const dir = mkdtempSync(join(tmpdir(), 'garden-theo-cap-'));

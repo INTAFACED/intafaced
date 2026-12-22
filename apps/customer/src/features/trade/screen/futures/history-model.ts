@@ -23,7 +23,7 @@ export interface HistoryTrade extends ClosedTrade {
   readonly net: string | null;
 }
 
-export function withFunding(
+function withFunding(
   trades: readonly ClosedTrade[],
   payments: readonly VenueFundingPayment[] | null,
   settledIn: (symbol: string) => string | null,
@@ -51,7 +51,7 @@ export function withFunding(
   });
 }
 
-export function heldSideOfFills(fills: readonly VenueFill[]): ReadonlyMap<string, HeldSide> {
+function heldSideOfFills(fills: readonly VenueFill[]): ReadonlyMap<string, HeldSide> {
   const held = new Map<string, bigint>();
   const sides = new Map<string, HeldSide>();
   const oldestFirst = [...fills].sort((a, b) => Date.parse(a.filledAt) - Date.parse(b.filledAt));

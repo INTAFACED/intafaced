@@ -206,6 +206,7 @@ const pressLabelled = async (name: string) => {
 const header = (name: string) =>
   [...host.querySelectorAll<HTMLElement>('thead button')].find((b) => b.textContent?.trim().startsWith(name))!;
 
+// Catches: a count in the form that differs from the list it leads to, or one filter's removal that takes another with it.
 it('filters combine: the form says how many match before it is applied, and each filter comes off on its own', async () => {
   settings = {};
   mountKept();
@@ -219,6 +220,7 @@ it('filters combine: the form says how many match before it is applied, and each
   expect(rows()).toEqual(['NEW', 'BTC', 'ETH', 'SOL']);
 });
 
+// Catches: an empty list that blames the wrong filter, so taking it off changes nothing.
 it('a scan with no match offers to take off the filter that emptied it', async () => {
   settings = {};
   mountKept();
@@ -229,6 +231,7 @@ it('a scan with no match offers to take off the filter that emptied it', async (
   expect(rows()).toEqual(['BTC', 'ETH']);
 });
 
+// Catches: a sort that can't be turned off, or one that closes the trader's scan; each order is a valid one.
 it('a header sorts and turns its sort off without closing the scan', async () => {
   settings = {};
   mountKept();
@@ -245,6 +248,7 @@ it('a header sorts and turns its sort off without closing the scan', async () =>
   expect(rows()).toEqual(['NEW', 'BTC', 'ETH', 'SOL']);
 });
 
+// Catches: a click that lands on another market because the rows changed places under the pointer as prices moved.
 it('figures move under the pointer, rows do not; they take their new order when it leaves', async () => {
   settings = {};
   mountKept();
@@ -263,6 +267,7 @@ it('figures move under the pointer, rows do not; they take their new order when 
   expect(host.querySelector('[data-testid="perps-scan-held"]')).toBeNull();
 });
 
+// Catches: a failed read told as “no market fits”, which sends the trader to change a filter that is right.
 it('when the day’s figures can’t be read, a filter on them is not blamed and the read can be tried again', async () => {
   settings = {};
   mountKept();
@@ -277,6 +282,7 @@ it('when the day’s figures can’t be read, a filter on them is not blamed and
   expect(state.retried).toBe(1);
 });
 
+// Catches: changes to a saved scan lost without a word, or the wrong scan renamed or deleted; all of them have valid names.
 it('a saved scan says when it was edited, takes the changes, and is renamed, copied and deleted by name', async () => {
   settings = {};
   mountKept();
