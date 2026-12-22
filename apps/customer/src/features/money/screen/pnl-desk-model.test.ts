@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { coinResults, fundingTotal, plus } from './pnl-desk-model';
 
 describe('coinResults', () => {
+  // Catches: a coin's result that leaves out its perpetuals, or a rank given to the wrong coin.
   it('adds spot and perpetuals per coin, ranks the best and worst, and sorts by total', () => {
     const rows = coinResults({
       assets: [
@@ -20,6 +21,7 @@ describe('coinResults', () => {
     expect(rows[0]!.share).toBe(100);
   });
 
+  // Catches: an unknown cost shown as a zero result, or ranked as if it were known.
   it('gives a coin with an unknown part no total and no rank, and never shows it as zero', () => {
     const rows = coinResults({
       assets: [
@@ -37,6 +39,7 @@ describe('coinResults', () => {
     expect(rows.at(-1)!.coin).toBe('AVAX');
   });
 
+  // Catches: a coin the person excluded coming back into their results.
   it('leaves out what the person chose not to count', () => {
     const rows = coinResults({
       assets: [{ asset: 'DOGE', unrealisedUsd: null, reason: 'not_counted' }],
@@ -49,6 +52,7 @@ describe('coinResults', () => {
 });
 
 describe('fundingTotal', () => {
+  // Catches: funding paid counted as funding received.
   it('nets dollar payments, received positive', () => {
     expect(
       fundingTotal([
@@ -57,6 +61,7 @@ describe('fundingTotal', () => {
       ]),
     ).toEqual({ kind: 'value', usd: '-0.8682' });
   });
+  // Catches: another asset's amount added up as if it were dollars, or no payments shown as an unknown.
   it('is unknown when a payment is in another asset, and none when there are no payments', () => {
     expect(fundingTotal([{ amount: '1', asset: 'HYPE' }])).toEqual({ kind: 'unknown' });
     expect(fundingTotal([])).toEqual({ kind: 'none' });
@@ -64,6 +69,7 @@ describe('fundingTotal', () => {
 });
 
 describe('plus', () => {
+  // Catches: a total that hides an unknown part, or an absent part that makes a known total unknown.
   it('keeps unknown unknown and treats none as nothing to add', () => {
     expect(plus({ kind: 'none' }, { kind: 'value', usd: '2' })).toEqual({ kind: 'value', usd: '2' });
     expect(plus({ kind: 'unknown' }, { kind: 'value', usd: '2' })).toEqual({ kind: 'unknown' });
