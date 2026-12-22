@@ -189,7 +189,9 @@
     width: 100%;
     height: 100%;
   }
+  /* Clipped, not hidden: a row brought into view scrolls its own list and never pushes the panel's head out of the top. */
   & .pd-panel {
+    overflow: clip;
     border-radius: var(--lit-radius-control);
   }
 }
