@@ -54,6 +54,8 @@ import { useOrderDrop } from '../futures/order-drop';
 import type { CancelTerms } from '../futures/stop-cover';
 import { useAppProduct } from '@intafaced/ui/product';
 import { openDeskOn } from './ticket-handoff';
+import { chartsHref } from '../../../charts';
+import { navigate } from '../../../../app/location';
 
 const BEST_PRICE_HOLDS_MS = 20_000;
 
@@ -439,6 +441,10 @@ export function VenueSpotDesk({
   const bottom = (
     <SpotTables
       orders={orderReads}
+      onTrade={() => {
+        flushSync(() => openTicket.current?.());
+        ticketOn(ticketSide);
+      }}
       tab={tab}
       setTab={setTab}
       lastResult={lastResult}
@@ -507,6 +513,15 @@ export function VenueSpotDesk({
             {domPanel}
           </div>
         ),
+        items: [
+          { key: 'dom', label: dom.open ? f('Close DOM') : f('Open DOM'), onSelect: toggleDom, testId: 'dk-open-dom' },
+          {
+            key: 'full-chart',
+            label: f('Full chart'),
+            onSelect: () => navigate(chartsHref(market.symbol.replace('/', '-'))),
+            testId: 'dk-open-workbench',
+          },
+        ],
         domOpen: dom.open,
         onPickPrice,
       }}
