@@ -297,7 +297,7 @@ describe("the perp chart's controls", () => {
     draw();
     press(byId('perps-chart-interval'));
     const listed = [...document.querySelectorAll('[data-testid^="perps-chart-interval-"]')].map((el) => el.textContent?.trim());
-    expect(listed).toEqual(['1 minute', '30 minutes', '4 hours', '1 week']);
+    expect(listed).toEqual(['1 minute', '30 minutes', '4 hours', '1 week', 'Your own interval…']);
   });
 
   it('auto-scale shows it is on, off once the price axis is dragged, and on again from a press', () => {
