@@ -298,7 +298,7 @@
   .pds .pds-table .lt-table[data-view] tbody tr:is([data-selected], :hover) > :first-child {
     background: var(--lit-solid-bg-raised);
   }
-  .pds-table .lt-market-name > .lit-asset {
+  .pds-table .lt-market-name > :not(.lt-market-text) {
     display: none;
   }
   .pds-table .lt-table[data-view] :is(th, td) {
