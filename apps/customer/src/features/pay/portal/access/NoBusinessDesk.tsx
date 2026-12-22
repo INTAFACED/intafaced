@@ -201,11 +201,13 @@ export function NoBusinessDesk({
   title,
   purpose,
   action,
+  children,
 }: {
   room: string;
   title: ReactNode;
   purpose?: ReactNode;
   action?: ReactNode;
+  children?: ReactNode;
 }) {
   const { t } = businessDeskCopy.useCopy();
   const c = chromeCopy.useCopy().t;
@@ -251,6 +253,7 @@ export function NoBusinessDesk({
             ]}
           />
         </Pane>
+        {children ? <div className="lf-more">{children}</div> : null}
         {developer ? <DeveloperFacts /> : <BusinessFacts />}
         <SetUp />
       </Workspace>
