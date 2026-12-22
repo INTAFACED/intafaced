@@ -100,8 +100,12 @@ const outsideTheDesksOwnSet = () => {
   }
   return [...found].map(([what, where]) => `${what} on ${where}`).sort();
 };
+const still = (page) =>
+  expect
+    .poll(() => page.evaluate(() => document.getAnimations().filter((one) => one.effect?.getTiming().iterations !== Infinity).length))
+    .toBe(0);
 const shoot = async (page, name, panels = false) => {
-  await page.waitForTimeout(350);
+  await still(page);
   await page.screenshot({ path: `${dir}/${name}.png` });
   writeFileSync(`${dir}/${name}.json`, JSON.stringify(await page.evaluate(census)));
   if (!panels) return;
@@ -123,7 +127,7 @@ const settled = async (page) => {
   const connect = page.getByRole('button', { name: /^(Connect|Use) Demo Wallet/ }).first();
   if (await connect.isVisible()) await connect.click();
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 30_000 }).catch(() => {});
-  await page.waitForTimeout(800);
+  await still(page);
 };
 
 for (const preset of dir ? ['summit', 'chart-focus', 'two-charts', 'scanner', 'pnl', 'options'] : ['summit'])
@@ -165,10 +169,12 @@ for (const [i, group] of WIDGETS.entries())
         offered.filter((one) => one !== STARTS_WITH && !WIDGETS.flat().includes(one)),
         'a widget new to the gallery is walked here too: add it to WIDGETS',
       ).toEqual([]);
-      if (await card.isEnabled()) await card.click();
-      else await page.keyboard.press('Escape');
+      if (await card.isEnabled()) {
+        await card.click();
+        await expect(page.locator(`section.pd-panel[data-type="${type}"]`)).toBeVisible();
+      } else await page.keyboard.press('Escape');
     }
-    await page.waitForTimeout(800);
+    await still(page);
     await atEverySize(page, `w-${i}`, true);
   });
 
@@ -182,7 +188,7 @@ if (dir)
       await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
     };
-    page.setDefaultTimeout(4000);
+    page.setDefaultTimeout(8000);
     await step('gallery', () => page.getByTestId('perps-panel-add').click());
     await step('layout-add', () => page.getByTestId('perps-layout-add').click());
     await step('panel-menu', () => page.getByTestId('perps-chart').getByRole('button', { name: 'Panel menu' }).click());
