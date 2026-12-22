@@ -10,7 +10,7 @@ const BORDER = 'Resize Closed trades and Positions and orders';
 export async function openHistoryInPnlLayout(page) {
   await page.getByTestId('perps-layout-add').click();
   await page.getByTestId('perps-preset-pnl').click();
-  await page.getByTestId('venue-blotter').getByRole('button', { name: 'History', exact: true }).click();
+  await page.getByTestId('perps-blotter').getByRole('button', { name: 'History', exact: true }).click();
 }
 
 /** Whether `line` is drawn whole: inside the panel it scrolls in, and inside the window. */
