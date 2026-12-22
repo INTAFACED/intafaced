@@ -1,69 +1,54 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
 import { useAppProduct } from '@intafaced/ui/product';
-import { dec, roundScaled, toFixedString } from '../../../../data/decimal';
 import { useVenueRead } from '../../venue/shared-read';
-import type { VenueFill, VenueUp } from '../../venue-api';
+import type { VenueMarket, VenueUp } from '../../venue-api';
 import { ReadProblem, useVenueApi, VENUE_POLL_MS } from '../../venue/VenueKit';
 import { displayAmount } from '../../../../shared/money';
 import { useBalance, useDeskView } from '../futures/desk-view';
-import { onDesk, signedText } from '../futures/signed';
-import { dayResults, monthBy, monthFunding, monthStart, monthSum, utcMonth, weeksOf, type DayResult } from './day-results';
+import { DayKey, useDayKeys } from './DayKey';
+import { DayTrades } from './DayTrades';
+import { useDayPicked, type DayLink } from './day-picked';
+import { monthBy, monthFunding, monthStart, monthSum, utcMonth, weeksOf, type DayResult } from './day-results';
+import { closedOn } from './how-traded';
+import { HowTraded, HowTradedCounted, resultSign, resultText, withSign } from './HowTraded';
+import { useMonthTraded } from './month-traded';
 import { pnlCopy } from './pnl-copy';
-import { dayHeading, monthHeading, weekdayShort } from '../../../../shared/time';
+import { HowCalculated } from './pnl-how';
+import { tradedCopy } from './traded-copy';
+import { dayHeading, monthHeading, utcDay, weekdayShort } from '../../../../shared/time';
 
-const MONTH_POLL_MS = 60_000;
 const FUNDING_WINDOW_MS = 90 * 86_400_000;
 
 const WEEK_FROM_MONDAY = [1, 2, 3, 4, 5, 6, 7].map((n) => `2024-01-0${n}`);
-
-const signOf = (value: string) => (value.startsWith('-') ? 'down' : /[1-9]/.test(value) ? 'up' : 'flat');
-const withSign = (value: string) => onDesk(signedText(value), value.startsWith('-') ? value : `+${value}`);
-function inCell(result: string): string {
-  const cents = toFixedString(roundScaled(dec(result) ?? 0n, 2), 2);
-  return withSign(displayAmount(/[1-9]/.test(cents) || !/[1-9]/.test(result) ? cents : result));
-}
 
 export function DayCalendar({
   status,
   owner,
   asset,
+  perps,
+  link,
   viewKeys,
 }: {
   status: VenueUp;
   owner: string;
   asset: string | null;
+  perps: readonly VenueMarket[];
+  link: DayLink;
   viewKeys: ReactNode;
 }) {
   const { t } = pnlCopy.useCopy();
+  const w = tradedCopy.useCopy().t;
   const venue = useVenueApi();
   const shown = useBalance();
   const { hideBalances } = useDeskView();
   const thisMonth = utcMonth(Date.now());
   const [picked, setPicked] = useState<string | null>(null);
   const month = picked ?? thisMonth;
-  const step = (by: number) => {
-    const next = monthBy(month, by);
-    setPicked(next >= thisMonth ? null : next);
-  };
-  const key = `perps-day-results:${owner}:${asset}:${month}`;
-  const ended = useRef(new Map<string, { asOf: string; fills: readonly VenueFill[] }>());
-  const read = useVenueRead(
-    async (signal) => {
-      if (asset === null) return null;
-      const kept = ended.current.get(key);
-      if (kept) return { ok: true, data: kept };
-      const fills = await venue.fills(owner, monthStart(month), signal);
-      if (!fills.ok) return fills;
-      const now = Date.parse(fills.data.asOf);
-      const data = { asOf: fills.data.asOf, fills: fills.data.value };
-      if (utcMonth(now) > month) ended.current.set(key, data);
-      return { ok: true, data };
-    },
-    key,
-    MONTH_POLL_MS,
-  );
+  const showMonth = (next: string) => setPicked(next >= thisMonth ? null : next);
+  const step = (by: number) => showMonth(monthBy(month, by));
+  const { read, days, closed } = useMonthTraded({ owner, asset, perps, month });
   const desktop = useAppProduct() === 'desktop';
   const since = useMemo(() => new Date(Date.now() - FUNDING_WINDOW_MS).toISOString(), []);
   const funding = useVenueRead(
@@ -73,34 +58,93 @@ export function DayCalendar({
   );
   const covered = desktop && monthStart(month) >= since;
   const payments = covered ? (funding.data?.value ?? null) : null;
-  const days = useMemo(
-    () => (read.data && asset !== null ? dayResults(read.data.fills, month, asset, Date.parse(read.data.asOf)) : []),
-    [read.data, month, asset],
-  );
   const results = new Map(days.map((one) => [one.day, one]));
   const sum = desktop && asset !== null && read.data ? monthSum(days, payments && monthFunding(payments, month, asset)) : null;
+  const total = sum?.result ?? (read.data && days.every((one) => one.state !== 'unknown') ? '0' : null);
+  const today = utcDay(Date.now());
+  const [dayOpen, pickDay] = useDayPicked(link, owner);
+  const [pressed, setPressed] = useState(false);
+  const keys = useDayKeys(month, today, dayOpen, showMonth);
+  const opened = desktop && !link.listed ? dayOpen : null;
   const monthName = monthHeading(month);
   const weeks = weeksOf(month);
   const cell = (day: string) => {
     const one: DayResult = results.get(day) ?? { day, state: 'unknown' };
-    const date = dayHeading(day);
+    const trades = closed && closedOn(closed, day);
+    const date = trades?.length ? w('Day name', { day: dayHeading(day), count: trades.length }) : dayHeading(day);
     const exact = one.state === 'result' ? `${shown(withSign(displayAmount(one.result, 2)))} ${asset}` : null;
     const words = exact ?? (one.state === 'none' ? t('Day none') : one.state === 'unknown' ? t('Day unknown') : t('Day ahead'));
     const name = t('Day name', { date, words });
+    const result =
+      one.state === 'result' ? (
+        <span aria-hidden="true" className="pdl-day-result lt-signed" data-direction={hideBalances ? 'flat' : resultSign(one.result)}>
+          {shown(resultText(one.result))}
+        </span>
+      ) : null;
     return (
       <td key={day} className="pdl-day" data-testid="perps-day" data-day={day} data-state={one.state} title={name}>
-        <span aria-hidden="true" className="pdl-day-n">
-          {Number(day.slice(8))}
-        </span>
-        {one.state === 'result' ? (
-          <span aria-hidden="true" className="pdl-day-result lt-signed" data-direction={hideBalances ? 'flat' : signOf(one.result)}>
-            {shown(inCell(one.result))}
-          </span>
-        ) : null}
-        <span className="lit-sr">{name}</span>
+        {desktop && day <= today ? (
+          <DayKey
+            one={one}
+            name={name}
+            result={result}
+            trades={trades}
+            today={today}
+            picked={dayOpen}
+            keys={keys}
+            pick={(next) => {
+              setPressed(true);
+              pickDay(next);
+            }}
+          />
+        ) : (
+          <>
+            <span aria-hidden="true" className="pdl-day-n">
+              {Number(day.slice(8))}
+            </span>
+            {result}
+            <span className="lit-sr">{name}</span>
+          </>
+        )}
       </td>
     );
   };
+  const basis = t('Calendar day ends');
+  const how = t(sum?.net ? 'Calendar note funding' : 'Calendar note', { asset: asset ?? '—' });
+  if (opened !== null)
+    return (
+      <div className="pdl" data-testid="perps-calendar-day">
+        <div className="pdl-bar">{viewKeys}</div>
+        <DayTrades
+          status={status}
+          owner={owner}
+          asset={asset}
+          perps={perps}
+          day={opened}
+          back="Back to calendar"
+          onBack={() => {
+            keys.focus(opened);
+            pickDay(null);
+          }}
+          takesFocus={pressed}
+        />
+      </div>
+    );
+  const facts =
+    sum &&
+    [
+      t('Month sum days', { up: String(sum.up), down: String(sum.down) }),
+      sum.funding === null ? null : t('Month sum funding', { amount: shown(resultText(sum.funding)) }),
+      sum.net === null ? null : (
+        <span data-testid="perps-calendar-net">
+          {t('Month sum net')}{' '}
+          <b className="lt-num lt-signed" data-direction={hideBalances ? 'flat' : resultSign(sum.net)}>
+            {shown(resultText(sum.net))}
+          </b>
+        </span>
+      ),
+      sum.unknown > 0 ? t('Month sum unknown', { count: sum.unknown }) : null,
+    ].filter((fact) => fact !== null);
   return (
     <div className="pdl" data-testid="perps-calendar">
       <div className="pdl-bar">{viewKeys}</div>
@@ -114,25 +158,14 @@ export function DayCalendar({
         <Button size="sm" tone="quiet" aria-label={t('Month after')} disabled={month >= thisMonth} onClick={() => step(1)}>
           <ChevronRight size={16} aria-hidden="true" />
         </Button>
-        {sum ? (
+        {desktop ? (
           <span className="pdl-month-sum" data-testid="perps-calendar-sum">
-            <b className="lt-num lt-signed" data-direction={hideBalances ? 'flat' : signOf(sum.result)}>
-              {shown(inCell(sum.result))} {asset}
-            </b>{' '}
-            {hideBalances ? null : t('Month sum days', { up: String(sum.up), down: String(sum.down) })}
-            {sum.net !== null && sum.funding !== null ? (
-              <>
-                {' '}
-                · {t('Month sum funding', { amount: shown(inCell(sum.funding)) })} ·{' '}
-                <span data-testid="perps-calendar-net">
-                  {t('Month sum net')}{' '}
-                  <b className="lt-num lt-signed" data-direction={hideBalances ? 'flat' : signOf(sum.net)}>
-                    {shown(inCell(sum.net))}
-                  </b>
-                </span>
-              </>
-            ) : null}
-            {sum.unknown > 0 ? <> · {t('Month sum unknown', { count: sum.unknown })}</> : null}
+            {facts?.map((fact, i) => (
+              <Fragment key={i}>
+                {i > 0 ? ' · ' : null}
+                {fact}
+              </Fragment>
+            ))}
           </span>
         ) : null}
       </div>
@@ -143,7 +176,19 @@ export function DayCalendar({
           {t('Reading')}
         </p>
       ) : null}
-      <table className="pdl-calendar">
+      {desktop ? (
+        <>
+          {asset === null ? null : <HowTraded month={month} asset={asset} result={total} days={days} closed={closed} />}
+          <div className="pdl-basis">
+            <p className="pdl-note">{basis}</p>
+            <HowCalculated>
+              <HowTradedCounted />
+              {how}
+            </HowCalculated>
+          </div>
+        </>
+      ) : null}
+      <table className="pdl-calendar" role={desktop ? 'grid' : undefined}>
         <caption className="lit-sr">{t('Calendar caption', { month: monthName })}</caption>
         <thead>
           <tr>
@@ -160,7 +205,11 @@ export function DayCalendar({
           ))}
         </tbody>
       </table>
-      <p className="pdl-note">{t(sum?.net ? 'Calendar note funding' : 'Calendar note', { asset: asset ?? '—' })}</p>
+      {desktop ? null : (
+        <p className="pdl-note">
+          {basis} {how}
+        </p>
+      )}
     </div>
   );
 }
