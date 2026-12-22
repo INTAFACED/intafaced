@@ -29,6 +29,8 @@ import { useBalance } from '../futures/desk-view';
 import { sizeFromValue, sizingPrice } from '../futures/value-size';
 import { futuresVenueCopy } from '../futures/venue-copy';
 import { AccessStep } from '../futures/AccessStep';
+import { deskCopy as signInCopy } from '../futures/desk-copy';
+import { usePublicStep } from '../../venue/public-reads';
 import { TicketSize } from '../futures/TicketSize';
 import { NO_EXIT, type ExitEntry, type ExitUnit, type SizeUnit } from '../futures/ticket-draft';
 import { ticketEntryCopy } from '../futures/ticket-entry-copy';
@@ -193,6 +195,8 @@ export function VenueSideForm({
   const perp = futuresVenueCopy.useCopy().t;
   const e = ticketEntryCopy.useCopy().t;
   const s = spotTicketCopy.useCopy().t;
+  const signIn = signInCopy.useCopy().t;
+  const step = usePublicStep();
   const venue = useVenueApi();
   const sign = useSignPrepared(owner ?? '');
   const connected = useWhenConnected(owner ?? '');
@@ -213,6 +217,8 @@ export function VenueSideForm({
   const [shownUnit, setShownUnit] = useState<SizeUnit | null>(null);
   const amountId = useId();
   const valueId = useId();
+  const priceId = useId();
+  const [asked, setAsked] = useState(false);
   const [value, setValue] = useState('');
   const [share, setShare] = useState('');
   const [exitUnit, setExitUnit] = useState<ExitUnit>('price');
@@ -406,6 +412,7 @@ export function VenueSideForm({
     !ownIdBad &&
     (!exits.asked || exits.exits !== null) &&
     (!gtd || expireAt !== null);
+  const stepIsHere = step === 'sign-in' || (owner === null && access !== 'verify' && access !== 'review');
   const amountPlaces = placesOf(market.lotSize);
   const valueLabel = type === 'market' && side === 'buy' ? t('Spend') : t('Total');
   const pricePlaces = placesOf(market.tickSize);
@@ -420,9 +427,32 @@ export function VenueSideForm({
         })
       : undefined;
 
+  const askFor = (field: 'amount' | 'price') =>
+    desk && asked && owner && access === 'verified' && issue === field ? (
+      <p className="lt-note lt-note-bad" role="alert" data-testid={`spot-ticket-needs-${field}`}>
+        {v(field === 'amount' ? 'Enter amount' : 'Enter price')}
+      </p>
+    ) : null;
+
+  function sayWhatIsMissing() {
+    flushSync(() => setAsked(true));
+    const reason = document.getElementById(`dk-reason-${side}`);
+    const next =
+      reason?.querySelector<HTMLElement>('a[href]') ??
+      (owner && issue === 'amount'
+        ? document.getElementById(amountId)
+        : owner && issue === 'price'
+          ? document.getElementById(priceId)
+          : null);
+    next?.focus();
+  }
+
   async function startReview(event?: FormEvent) {
     event?.preventDefault();
-    if (!canSend || !intent || !owner) return;
+    if (!canSend || !intent || !owner) {
+      if (desk && !busy) sayWhatIsMissing();
+      return;
+    }
     setProblem(null);
     setResult(null);
     const fresh = live && live.signature === signature && live.state === 'ok' ? live.preview : null;
@@ -648,6 +678,7 @@ export function VenueSideForm({
     setExitEntries(NO_EXITS);
     setExitRaw(NOTHING_TYPED);
     setClears((n) => n + 1);
+    setAsked(false);
     setTag('');
     setOwnId('');
     setResult(null);
@@ -655,6 +686,7 @@ export function VenueSideForm({
   };
   const edit = (apply: () => void) => {
     apply();
+    setAsked(false);
     setResult(null);
     setProblem(null);
   };
@@ -700,6 +732,8 @@ export function VenueSideForm({
         <p className="lt-note lt-note-bad" role="alert">
           {t('Session closed note')}
         </p>
+      ) : step === 'sign-in' ? (
+        <p className="lt-note">{signIn('Sign in to trade')}</p>
       ) : access === 'verify' || access === 'review' ? (
         <VerifyNote review={access === 'review'} />
       ) : access === 'loading' ? (
@@ -748,6 +782,14 @@ export function VenueSideForm({
       ) : short && !spotOffer ? (
         <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-short">
           {notEnoughFree(short)}
+        </p>
+      ) : asked && gtd && expireAt === null && issue === null ? (
+        <p className="lt-note lt-note-bad" role="alert">
+          {t('Expiry past')}
+        </p>
+      ) : waiting && asked ? (
+        <p className="lt-note" role="status">
+          {t('Pending wait')}
         </p>
       ) : null}
       {spotOffer && owner ? (
@@ -929,6 +971,8 @@ export function VenueSideForm({
             <p className="lt-note lt-note-bad" role="alert" id={`${amountId}-problem`} data-testid="venue-ticket-share-problem">
               {shareProblem}
             </p>
+          ) : askFor('amount') ? (
+            askFor('amount')
           ) : (
             <p
               className="lt-note pdt-size-says"
@@ -940,6 +984,7 @@ export function VenueSideForm({
           )}
           {type === 'limit' ? (
             <DecimalInput
+              id={priceId}
               label={d('Price')}
               value={price}
               precision={pricePlaces}
@@ -977,6 +1022,7 @@ export function VenueSideForm({
               aria-label={d('Price')}
             />
           )}
+          {askFor('price')}
           {side === 'buy' ? (
             <SpotTicketExits
               key={clears}
@@ -1022,25 +1068,22 @@ export function VenueSideForm({
               {s('One click on')}
             </p>
           ) : null}
-          {owner ? (
-            <div className="pdt-keys">
-              <Button type="button" tone="secondary" onClick={clearTicket} data-testid="perps-ticket-clear">
-                {perp('Clear ticket')}
-              </Button>
-              <Button
-                busy={busy}
-                type="submit"
-                tone="primary"
-                data-lit-order-side={side}
-                disabled={!canSend}
-                aria-describedby={`dk-reason-${side}`}
-              >
-                {verb}
-              </Button>
-            </div>
-          ) : (
-            <AccessStep status={status} />
-          )}
+          <div className="pdt-keys">
+            <Button type="button" tone="secondary" onClick={clearTicket} data-testid="perps-ticket-clear">
+              {perp('Clear ticket')}
+            </Button>
+            <Button
+              busy={busy}
+              type="submit"
+              tone="primary"
+              data-lit-order-side={side}
+              aria-disabled={!canSend}
+              aria-describedby={`dk-reason-${side}`}
+            >
+              {verb}
+            </Button>
+          </div>
+          {asked && stepIsHere ? <AccessStep status={status} /> : null}
         </div>
         {reviewSheet}
       </form>
