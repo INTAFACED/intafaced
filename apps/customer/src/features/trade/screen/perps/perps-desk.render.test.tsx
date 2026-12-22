@@ -34,7 +34,7 @@ describe('/trade/perps, the chart', () => {
     ];
     render(perps());
     const lines = mockState.chartLines.at(-1);
-    expect(lines).toEqual([{ price: '55000', side: 'buy', size: '0.1', title: 'Buy 0.1' }]);
+    expect(lines).toEqual([{ price: '55000', side: 'buy', size: '0.1', title: 'Buy 0.1', order: '0xabc' }]);
   });
 
   it("privacy mode leaves the account's lines off the chart, keeping the market's own high and low; all return when shown (#12734)", () => {

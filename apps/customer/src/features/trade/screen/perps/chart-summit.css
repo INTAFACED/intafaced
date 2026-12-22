@@ -122,6 +122,7 @@
     }
     & .st-price-labels > .st-pane-label {
       position: relative;
+      inset-inline-start: 0;
     }
     & .st-pane-labels > .st-pane-label {
       inset-inline-start: 0.625rem;

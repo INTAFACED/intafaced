@@ -635,7 +635,7 @@
       font-size: var(--lit-type-label-size);
       text-align: end;
     }
-    & > :not(.lt-field, button) {
+    & > :not(.lt-field, button, dialog) {
       grid-column: 1 / -1;
       inline-size: 0;
       min-inline-size: 100%;

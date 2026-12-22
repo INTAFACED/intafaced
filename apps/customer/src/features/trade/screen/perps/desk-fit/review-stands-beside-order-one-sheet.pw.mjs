@@ -1,4 +1,12 @@
-import { boxOf, openDesk, publishLiveFigures, routeOwnerSignedReview, sized, useDemoNode, venueAsks } from '../testing/desk-fit.test-util.mjs';
+import {
+  boxOf,
+  openDesk,
+  publishLiveFigures,
+  routeOwnerSignedReview,
+  sized,
+  useDemoNode,
+  venueAsks,
+} from '../testing/desk-fit.test-util.mjs';
 import { routeBusyAccount } from '../testing/busy-account.test-util.mjs';
 import { venueAnswers } from '../testing/command-window.test-util.mjs';
 import { shot } from '../testing/link-desk.test-util.mjs';
@@ -57,7 +65,10 @@ for (const [width, height, wide] of [
     expect({ wide: Math.round(box.width), fromEdge: Math.round(width - box.right) }).toEqual({ wide, fromEdge: 10 });
     expect([Math.round(box.x), Math.round(box.y)], 'where the form was').toEqual([Math.round(formBox.x), Math.round(formBox.y)]);
     expect(box.bottom, 'whole in the window').toBeLessThanOrEqual(height - 9);
-    expect(await sized(review, 'border-top-left-radius', 'padding-left')).toEqual({ 'border-top-left-radius': '12px', 'padding-left': '16px' });
+    expect(await sized(review, 'border-top-left-radius', 'padding-left')).toEqual({
+      'border-top-left-radius': '12px',
+      'padding-left': '16px',
+    });
     const plot = await boxOf(page.getByTestId('perps-chart'));
     if (width >= 1280) expect(plot.right, 'the chart and its price scale stay in view').toBeLessThanOrEqual(box.x);
     await expect(review.getByRole('button', { name: 'Back', exact: true })).toBeFocused();
@@ -94,13 +105,14 @@ test('desk at 1440x900: the order, close and stop reviews put the way back first
       [sheet, sheet.getByRole('button', { name: back, exact: true }), sheet.getByRole('button', { name: sends, exact: true })].map(boxOf),
     );
     return {
+      wide: Math.round(box.width),
       title: await sized(sheet.getByRole('heading').first(), 'font-size', 'font-weight'),
       sendsFromEdge: Math.round(box.right - last.right),
       backFirst: first.right <= last.x,
       tall: [Math.round(first.height), Math.round(last.height)],
     };
   };
-  const ONE = { title: { 'font-size': '16px', 'font-weight': '580' }, sendsFromEdge: 17, backFirst: true, tall: [28, 28] };
+  const ONE = { wide: 420, title: { 'font-size': '16px', 'font-weight': '580' }, sendsFromEdge: 17, backFirst: true, tall: [28, 28] };
   const row = page.getByTestId('venue-positions').locator('tr[data-symbol="BTC-PERP"]').first();
 
   const ticket = page.getByTestId('perps-ticket');
@@ -129,7 +141,9 @@ test('desk at 1440x900: the order, close and stop reviews put the way back first
 });
 
 // Catches: the keys that cancel several orders scrolled out of reach under the list, or a confirm that waits drawn in green as if losing a stop went well; only a browser lays out a panel and paints a key.
-test('desk at 1440x900: cancelling several orders keeps one line at the foot of the list, and its confirm is never green', async ({ page }) => {
+test('desk at 1440x900: cancelling several orders keeps one line at the foot of the list, and its confirm is never green', async ({
+  page,
+}) => {
   await openDesk(page, 1440, 900, async () => {
     await publishLiveFigures(page);
     await routeBusyAccount(page);

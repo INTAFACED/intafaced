@@ -52,6 +52,7 @@ import { whenConnected, type SessionSigning } from '../../venue/session-signer';
 import { venueCopy } from '../../venue/venue-copy';
 import { useBalance, useDeskView } from './desk-view';
 import { venueProtectCopy } from './venue-protect-copy';
+import { useOnDesk } from '../summit/on-desk';
 import { useSendReview } from '../../venue/use-send-review';
 import { samePrice } from './exit-figures';
 import { exitMoved } from './accepted-moves';
@@ -982,6 +983,7 @@ export function ReverseDialog({
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const shown = useBalance();
+  const onDesk = useOnDesk();
   const reverseKey = useRef(keys.reverse(owner, draftId()));
   const [problem, setProblem] = useState<{ text: string; next: 'read again' | 'look at the position' } | null>(null);
   const [unpriced, setUnpriced] = useState<Refusal | null>(null);
@@ -1140,6 +1142,16 @@ export function ReverseDialog({
       {t('Reverse cost again')}
     </Button>
   );
+  const sign = (
+    <Button
+      tone="primary"
+      busy={review.stage === 'checking' || review.stage === 'sending'}
+      disabled={!review.armed}
+      onClick={() => void review.confirm()}
+    >
+      {t('Reverse sign')}
+    </Button>
+  );
   return (
     <Sheet
       open
@@ -1186,14 +1198,16 @@ export function ReverseDialog({
               ))}
             </dl>
             <AsOfLine asOf={facts.asOf} />
-            <Button
-              tone="primary"
-              busy={review.stage === 'checking' || review.stage === 'sending'}
-              disabled={!review.armed}
-              onClick={() => void review.confirm()}
-            >
-              {t('Reverse sign')}
-            </Button>
+            {onDesk ? (
+              <div className="lt-actions">
+                <Button tone="secondary" onClick={onClose}>
+                  {v('Cancel')}
+                </Button>
+                {sign}
+              </div>
+            ) : (
+              sign
+            )}
           </>
         ) : refusal ? (
           <>
