@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { marketName, num } from '../../../../data';
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import { useWhenSet } from '../../../../shared/outside';
 import {
@@ -654,9 +655,9 @@ export function VenueCancelMany({
                 <li key={o.venueClientOrderId}>
                   {t('Cancel asked one', {
                     side: t(o.side === 'buy' ? 'Buy' : 'Sell'),
-                    amount: displayAmount(o.remaining),
-                    symbol: o.symbol,
-                    price: displayAmount(o.trigger?.price ?? o.price),
+                    amount: num.exact(o.remaining),
+                    symbol: marketName(o.symbol),
+                    price: num.exact(o.trigger?.price ?? o.price),
                   })}
                 </li>
               ))}
