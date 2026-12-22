@@ -253,6 +253,7 @@ describe('Breakeven is reviewed before anything is signed, and an unanswered sto
     expect(notes()[0]!.textContent).toContain('differs from the one you reviewed, so nothing was sent');
   });
 
+  // Catches: a breakeven stop signed for the size and entry of a position that has changed since the review opened.
   it('a position that changed since the review is shown again before anything is signed', async () => {
     breakeven.mockResolvedValue(place());
     await open();

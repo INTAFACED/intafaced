@@ -14,7 +14,6 @@ import { heldKeys, useVenueApi, type ActionResult, type RunAction } from '../../
 import { SessionStartHere, useSessionWanted } from '../../venue/VenueSession';
 import { useSendReview, type ReviewCheck } from '../../venue/use-send-review';
 import { venueCopy } from '../../venue/venue-copy';
-import { useWhenSet } from '../../../../shared/outside';
 import { Button, Field } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
 import { placesOf } from './text';
@@ -506,9 +505,6 @@ export function VenueCancelMany({
     setScope(s);
     void review.open(s);
   }
-  useWhenSet(asked ? `${asked.name}:${asked.ids.join()}` : null, () => {
-    if (asked) open({ kind: 'asked', name: asked.name, ids: asked.ids });
-  });
   function close() {
     if (sending.current) return;
     review.close();
@@ -676,8 +672,6 @@ function cancelTitle(t: T, scope: Scope): string {
       return t('Cancel spot title');
     case 'label':
       return t('Cancel label title', { label: scope.label });
-    case 'asked':
-      return t('Cancel asked title', { name: scope.name });
     case 'all':
       return t('Cancel every title');
   }

@@ -189,6 +189,7 @@ it('a dragged order that partly filled since the review is shown again at what i
   });
 });
 
+// Catches: an order that filled during the drag placed a second time at the new price.
 it('a dragged order that is gone sends nothing and says so', async () => {
   await show();
   await dragTo(2920);
@@ -199,6 +200,7 @@ it('a dragged order that is gone sends nothing and says so', async () => {
   expect(words('chart-move-review')).toContain('no longer rests on the venue');
 });
 
+// Catches: a move without an answer called failed, so the trader places it again and holds two.
 it('a move the venue never answered is said to be unknown', async () => {
   run.mockRejectedValue(new Error('TEST gone'));
   await show();

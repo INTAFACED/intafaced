@@ -964,6 +964,7 @@ describe('nothing on Exit orders is sent before its one review', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  // Catches: the old stop called kept or cancelled when nobody knows, so a trader may hold two or think there is one.
   it('a finished move says where the stop is now, and an unanswered cancel of the old one is not called kept', async () => {
     show();
     type('New trigger price', '2400');
