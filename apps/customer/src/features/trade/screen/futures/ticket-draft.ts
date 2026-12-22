@@ -121,13 +121,13 @@ function readable(raw: unknown): raw is TicketDraft {
   );
 }
 
-function readDraft(owner: string, market: string, store: Store | null = tabStore()): TicketDraft | null {
+export function readDraft(owner: string, market: string, store: Store | null = tabStore()): TicketDraft | null {
   const found = keptOf(owner, store).find(([at]) => at === market)?.[1];
   if (!readable(found)) return null;
   return found.priceTyped && found.price !== '' ? found : { ...found, price: '', priceTyped: false };
 }
 
-function writeDraft(owner: string, market: string, draft: TicketDraft | null, store: Store | null = tabStore()): void {
+export function writeDraft(owner: string, market: string, draft: TicketDraft | null, store: Store | null = tabStore()): void {
   const name = nameOf(owner);
   const others = keptOf(owner, store).filter(([at]) => at !== market);
   const next: Kept = draft === null ? others : [...others, [market, draft] as const].slice(-MOST_KEPT);
