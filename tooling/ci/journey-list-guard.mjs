@@ -1,14 +1,15 @@
 #!/usr/bin/env node
+// The launch list (docs/roadmap/journeys.json) shrinks only by the owner's decision: a journey or step that leaves it, or a
+// step newly marked `waits`, needs a line in the pull request's body that names the decision. So does a journey that leaves
+// order 1, because its walks then run with customers' money held (launch-custody.mjs). A step that stops being about money
+// needs a reason there.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { finishLineProblems, liveJourneys } from '../scripts/roadmap.mjs';
-import { moneySteps } from './journey-verdict.mjs';
+import { JOURNEYS_PATH, moneySteps } from './journey-verdict.mjs';
 import { diffBase } from './ci-affected.mjs';
 import { githubFetch } from './github-fetch.mjs';
-
-export const JOURNEYS_PATH = 'docs/roadmap/journeys.json';
 
 const RETIRE_LINE = /^Journey-retired:(.*)$/;
 const LOOKS_RETIRE = /journey[ \t]*-[ \t]*retired[ \t]*:/i;
@@ -91,40 +92,32 @@ export function shapeProblems(journeys) {
       if (!Number.isInteger(st?.n) || st.n < 1) out.push(`${id} has a step with no valid number (${JSON.stringify(st?.n)})`);
       else if (ns.has(st.n)) out.push(`${id} #${st.n} is used twice`);
       else ns.add(st.n);
+      if (st?.waits !== undefined && !(typeof st.waits === 'string' && st.waits.trim())) out.push(`${id} #${st.n} waits for nothing named`);
     }
   }
-  if (!out.length) out.push(...finishLineProblems(journeys));
   return out;
 }
 
-function present(journeys) {
-  const ids = new Set();
-  const keys = new Set();
-  for (const j of journeys) {
-    ids.add(j.id);
-    for (const st of j.steps ?? []) keys.add(`${j.id}#${st.n}`);
-  }
-  return { ids, keys };
-}
-function live(journeys) {
-  return present(liveJourneys(journeys));
-}
-
 export function drops(base, head) {
-  const [bAll, hAll, bLive, hLive] = [present(base), present(head), live(base), live(head)];
+  const now = new Map(head.map((j) => [j.id, new Map(j.steps.map((st) => [st.n, st]))]));
+  const order = new Map(head.map((j) => [j.id, j.order]));
   const journeys = [];
-  for (const id of bAll.ids) {
-    if (!hAll.ids.has(id)) journeys.push({ id, how: 'removed' });
-    else if (bLive.ids.has(id) && !hLive.ids.has(id)) journeys.push({ id, how: 'taken out of the live count' });
-  }
-  const gone = new Set(journeys.map((j) => j.id));
   const steps = [];
-  for (const key of bAll.keys) {
-    if (gone.has(key.split('#')[0])) continue;
-    if (!hAll.keys.has(key)) steps.push({ key, how: 'removed' });
-    else if (bLive.keys.has(key) && !hLive.keys.has(key)) steps.push({ key, how: 'taken out of the live count' });
+  const waited = new Set();
+  for (const j of base) {
+    const kept = now.get(j.id);
+    if (!kept) journeys.push({ id: j.id, how: 'removed' });
+    else if (j.order === 1 && order.get(j.id) !== 1) journeys.push({ id: j.id, how: 'moved out of order 1' });
+    for (const st of j.steps ?? []) {
+      if (st.waits) waited.add(`${j.id}#${st.n}`);
+      if (kept && !kept.has(st.n)) steps.push({ key: `${j.id}#${st.n}`, how: 'removed' });
+    }
   }
-  return { journeys: journeys.sort((a, b) => byKey(a.id, b.id)), steps: steps.sort((a, b) => byKey(a.key, b.key)) };
+  // An entry that is new to the list and waits at once would excuse a walk that already runs.
+  for (const [id, own] of now)
+    for (const st of own.values())
+      if (st.waits && !waited.has(`${id}#${st.n}`)) steps.push({ key: `${id}#${st.n}`, how: 'marked as waiting' });
+  return { journeys: journeys.sort((x, y) => byKey(x.id, y.id)), steps: steps.sort((x, y) => byKey(x.key, y.key)) };
 }
 
 export function unprotected(was, now) {
@@ -134,7 +127,11 @@ export function unprotected(was, now) {
     .sort(byKey);
 }
 
-const does = (how) => (how === 'removed' ? 'removes it' : 'takes it out of the live count');
+const DOES = {
+  removed: 'is on the base and this pull request removes it',
+  'marked as waiting': 'is marked as waiting by this pull request, so it does not have to pass',
+  'moved out of order 1': "leaves order 1 by this pull request, so its walks would run with customers' money held",
+};
 const listed = (journeys, keys) => {
   const by = new Map(journeys.map((id) => [id, []]));
   for (const key of keys) {
@@ -188,11 +185,11 @@ export async function judge({ base, head, body }) {
       const owner = r.steps.get(s.key) ?? r.journeys.get(s.key.split('#')[0]);
       if (owner) console.log(`journey-list-guard: ${s.key.replace('#', ' #')} ${s.how}, retired by ${owner}`);
     }
-    for (const j of left.journeys) lines.push(`${j.id} is on the base and this pull request ${does(j.how)}`);
-    for (const s of left.steps) lines.push(`${s.key.replace('#', ' #')} is on the base and this pull request ${does(s.how)}`);
+    for (const j of left.journeys) lines.push(`${j.id} ${DOES[j.how]}`);
+    for (const s of left.steps) lines.push(`${s.key.replace('#', ' #')} ${DOES[s.how]}`);
     if (left.journeys.length || left.steps.length)
       lines.push(
-        `the journey list is the finish line and only an owner decision shrinks it. To retire these on one, add this line to the body, at the start of a line and outside code, with that decision's project-state pull request (or its OWNER number, \`(OWNER <n>)\`), then re-run the Rules from main job: ${retireLine(left)}`,
+        `the launch list shrinks only by an owner decision. To do this on one, add this line to the body, at the start of a line and outside code, with that decision's project-state pull request (or its OWNER number, \`(OWNER <n>)\`), then re-run the Rules from main job: ${retireLine(left)}`,
       );
   }
   return { ok: lines.length === 0, lines };
@@ -214,15 +211,8 @@ async function main(argv) {
   const cwd = process.cwd();
   const baseRef = diffBase((args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }), ref);
   if (baseRef === ref) console.error(`journey-list-guard: no merge base with ${ref}; judging against its tip`);
-  const onBase = (path) => {
-    try {
-      return JSON.parse(execFileSync('git', ['show', `${baseRef}:${path}`], { cwd, encoding: 'utf8', maxBuffer: 64 * 2 ** 20 }));
-    } catch {
-      execFileSync('git', ['rev-parse', '--verify', `${baseRef}^{commit}`], { cwd, stdio: 'ignore' });
-      return [];
-    }
-  };
-  const base = onBase(JOURNEYS_PATH);
+  // Main always has the list: one that can't be read there fails, and never counts as a list with nothing on it.
+  const base = JSON.parse(execFileSync('git', ['show', `${baseRef}:${JOURNEYS_PATH}`], { cwd, encoding: 'utf8', maxBuffer: 64 * 2 ** 20 }));
   const head = JSON.parse(readFileSync(join(cwd, JOURNEYS_PATH), 'utf8'));
   const v = await judge({ base, head, body: bodyFromEnv });
   for (const l of v.lines) console.error(`journey-list-guard: ${l}`);

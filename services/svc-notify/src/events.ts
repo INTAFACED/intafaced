@@ -1011,13 +1011,29 @@ export async function subscribeNotificationEvents(
 
   attachments.push(
     await attach(bus, 'venueOrderFilled', venueOrderFilled.subject, 'notify-venue-order-filled', async (payload) => {
+      const { exit, result, fee, asset, stillOpen } = payload;
+      const what = exit ? (`venue_exit.${exit.as}` as const) : 'venue_fill';
+      const outcome =
+        result !== undefined && fee !== undefined && asset !== undefined && stillOpen !== undefined
+          ? { result, fee, asset, stillOpen }
+          : null;
+      const ending = /[1-9]/.test(outcome?.stillOpen ?? '') ? 'open' : 'closed';
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
           kind: 'trade.fill',
-          titleKey: payload.test ? 'notify.trade.venue_fill.title_test' : 'notify.trade.venue_fill.title',
-          bodyKey: 'notify.trade.fill.body',
-          params: { symbol: payload.symbol, marketId: payload.symbol, side: payload.side, price: payload.price, qty: payload.amount },
+          titleKey: payload.test ? `notify.trade.${what}.title_test` : `notify.trade.${what}.title`,
+          bodyKey: outcome ? `notify.trade.venue_fill.body_${ending}` : 'notify.trade.fill.body',
+          params: {
+            symbol: payload.symbol,
+            marketId: payload.symbol,
+            side: payload.side,
+            price: payload.price,
+            qty: payload.amount,
+            ...(exit ? { exit: exit.as } : {}),
+            ...(exit?.trigger ? { trigger: exit.trigger } : {}),
+            ...outcome,
+          },
           href: payload.market === 'perpetual' ? '/trade/positions' : '/wallet/venue',
           severity: 'info',
           sourceSubject: venueOrderFilled.subject,

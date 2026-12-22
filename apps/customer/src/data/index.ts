@@ -12,20 +12,33 @@ export { defaultPoller, type Poller, type PollStats } from './poll';
 export * from './activity';
 export {
   moveSince,
-  tellVenueMarks,
+  useAtVenueMark,
   useVenueMarketStates,
   useVenueSparklines,
   useVenueTickers,
+  offReference,
   useVenueTickersIf,
   venueDoorOff,
   venueListingStatuses,
   venueMarketRow,
-  type VenueMarks,
   type VenueModeKey,
   type VenueMarketState,
   type VenueMarketStates,
   type VenueTickersRead,
 } from './venue-market-states';
+export {
+  marksHeardAt,
+  streamedMarksDown,
+  tellStreamedMarks,
+  tellVenueMarks,
+  useMarksOldSince,
+  useMarksStreaming,
+  useStreamedMarks,
+  useVenueMark,
+  useVenueMarks,
+  venueMarksUnread,
+  type VenueMarks,
+} from './venue-marks';
 export { useVenueDays, useVenueYear, type VenueDay } from './venue-day';
 export {
   everyMarket,

@@ -10,7 +10,7 @@ import { watchlistsPreferenceSchema, savedScreensPreferenceSchema } from './watc
 import { tokenWatchlistPreferenceSchema, addressWatchesPreferenceSchema } from './protocol-watch-preferences.js';
 import { deskLayoutsPreferenceSchema } from './desk-layouts-preferences.js';
 import { chartTemplatesPreferenceSchema } from './chart-templates-preferences.js';
-import { deskSettingsPreferenceSchema } from './desk-settings-preferences.js';
+import { deskSettingsPreferenceSchema, ticketDefaultsPreferenceSchema } from './desk-settings-preferences.js';
 import { favoritesPreferenceSchema } from './favorites-preferences.js';
 import { socialSettingsPreferenceSchema } from './social-settings-preferences.js';
 
@@ -414,6 +414,7 @@ export const preference = z.union([
   deskSettingsPreferenceSchema,
   favoritesPreferenceSchema,
   socialSettingsPreferenceSchema,
+  ticketDefaultsPreferenceSchema,
 ]);
 
 export const stored = z.literal('stored');
@@ -433,4 +434,5 @@ export const storedPreference = z.union([
   deskSettingsPreferenceSchema.extend({ outcome: stored }).strict(),
   favoritesPreferenceSchema.extend({ outcome: stored }).strict(),
   socialSettingsPreferenceSchema.extend({ outcome: stored }).strict(),
+  ticketDefaultsPreferenceSchema.extend({ outcome: stored }).strict(),
 ]);

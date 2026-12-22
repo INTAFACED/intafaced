@@ -587,22 +587,22 @@
     inline-size: 7em;
   }
   .mk-grid th[data-col='change'] {
-    inline-size: 6em;
+    inline-size: 7em;
   }
   .mk-grid th[data-col='chart'] {
     inline-size: 22%;
   }
   .mk-grid th[data-col='range'] {
-    inline-size: 14em;
+    inline-size: 15em;
   }
   .mk-grid th[data-col='volume'] {
-    inline-size: 9em;
+    inline-size: 8em;
   }
   .mk-grid th[data-col='funding'] {
     inline-size: 8.5em;
   }
   .mk-grid th[data-col='interest'] {
-    inline-size: 5.5em;
+    inline-size: 6.5em;
   }
   .mk-grid th[data-col='spread'] {
     inline-size: 5.5em;
@@ -799,45 +799,46 @@
   .mk-state {
     padding: var(--app-sp-5) var(--mk-gutter);
   }
-  @container mk-table (max-width: 1237px) {
+  /* a column steps aside before the name column gets narrower than its longest name with its badge: 232px, or 266px beside the full name */
+  @container mk-table (max-width: 1358px) {
     .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='range'],
     .mk-grid:has(th[data-col='hold']) .mk-full {
       display: none;
     }
   }
-  @container mk-table (max-width: 1599px) {
+  @container mk-table (max-width: 1659px) {
     .mk-grid th[data-col='chart'] {
       inline-size: 6em;
     }
   }
-  @container mk-table (max-width: 1093px) {
+  @container mk-table (max-width: 1143px) {
     .mk-grid :is(th, td)[data-col='chart'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 1021px) {
+  @container mk-table (max-width: 1071px) {
     .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='spread'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 991px) {
+  @container mk-table (max-width: 1031px) {
     .mk-grid:not(:has(th[data-col='hold'])) :is(th, td)[data-col='range'],
     .mk-grid:not(:has(th[data-col='hold'])) .mk-full {
       display: none;
     }
   }
   /* a perpetual keeps its open interest at every width; what a person holds is also in the side pane */
-  @container mk-table (max-width: 955px) {
+  @container mk-table (max-width: 1005px) {
     .mk-grid:has(th[data-col='interest']) :is(th, td)[data-col='hold'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 847px) {
+  @container mk-table (max-width: 860px) {
     .mk-grid:not(:has(th[data-col='hold'])) :is(th, td)[data-col='chart'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 799px) {
+  @container mk-table (max-width: 849px) {
     .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='funding'] {
       display: none;
     }
@@ -845,18 +846,23 @@
       inline-size: 7.5em;
     }
   }
-  @container mk-table (max-width: 787px) {
+  @container mk-table (max-width: 800px) {
     .mk-grid :is(th, td)[data-col='hold'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 775px) {
+  @container mk-table (max-width: 825px) {
     .mk-grid:not(:has(th[data-col='hold'])) :is(th, td)[data-col='spread'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 709px) {
+  @container mk-table (max-width: 753px) {
     .mk-grid:not(:has(th[data-col='hold'])) :is(th, td)[data-col='funding'] {
+      display: none;
+    }
+  }
+  @container mk-table (max-width: 741px) {
+    .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='impact'] {
       display: none;
     }
   }

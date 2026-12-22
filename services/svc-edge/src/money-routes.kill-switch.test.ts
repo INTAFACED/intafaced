@@ -75,6 +75,8 @@ describe('D26-P2-10 money routes — kill-switch completeness', () => {
     expect(state.decide('/api/trade/trpc/convert.execute', 'POST').refused).toBe(true);
     expect(state.decide('/api/trade/trpc/orders.cancel', 'POST').refused).toBe(false);
     expect(state.decide('/api/trade/trpc/algo.cancel', 'POST').refused).toBe(false);
+    expect(state.decide('/api/trade/trpc/orders.cancelAll', 'POST').refused).toBe(false);
+    expect(state.decide('/api/trade/trpc/orders.massCancel', 'POST').refused).toBe(false);
     expect(state.decide('/api/v1/orders/8f3c1d2e-0000-4000-8000-000000000001', 'DELETE').refused).toBe(false);
   });
 

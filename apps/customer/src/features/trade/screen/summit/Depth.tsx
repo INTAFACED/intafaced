@@ -4,12 +4,14 @@ import { Button, HIDDEN_MASK, Menu, type MenuItemSpec } from '@intafaced/ui/lit'
 import { DIRECTION_GLYPH, UNKNOWN, displayAmount, formatAmount, fractionDigits, parseAmount } from './depth-reads';
 import type { VenueMarket } from '../../venue-api';
 import { ReadProblem, useVenueAccount } from '../../venue/VenueKit';
+import { priceAtTick } from '../../venue/own-step';
 import type { ChartLayers } from '../futures/desk-parts';
 import { useDeskView } from '../futures/desk-view';
 import { signedMoney } from '../futures/signed-money';
 import { smallestSize } from '../futures/value-size';
 import { TAPE_ROWS } from '../desk/VenueMarketData';
 import { useVenueTape } from '../../venue/live-reads';
+import { saidBy } from '../../venue/last-said';
 import { LadderFlatten } from '../perps/LadderFlatten';
 import { DepthKeys } from './DepthKeys';
 import { BookRow, EmptyRow, HEAD_REM, LadderRow, MIDDLE_REM, ROW_REM } from './DepthRows';
@@ -177,7 +179,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
       })
     : null;
 
-  const orders = account.openOrders.data?.value ?? null;
+  const orders = saidBy(account.openOrders).data?.value ?? null;
   const marks = useMemo(
     () => (choice.mine && !hideBalances && orders ? ownMarks(orders, symbol, step) : null),
     [choice.mine, hideBalances, orders, symbol, step],
@@ -446,11 +448,13 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
               ? t('Position', {
                   side: held,
                   size: hideBalances ? HIDDEN_MASK : position.size,
-                  price: hideBalances ? HIDDEN_MASK : displayAmount(position.entryPrice),
+                  price: hideBalances ? HIDDEN_MASK : priceAtTick(position.entryPrice, market.tickSize),
                 })
               : t(layers.positionUnread ? 'Position unread' : 'No position')}
           </span>
-          {pnl === null ? null : (
+          {layers.lastKnown ? (
+            <span data-testid="perps-book-last-known">{t('Last known')}</span>
+          ) : pnl === null ? null : (
             <span className="lt-signed" data-direction={pnlTurn} aria-label={t('Open pnl name')} data-testid="perps-book-open-pnl">
               {hideBalances ? HIDDEN_MASK : signedMoney(pnl)}
             </span>

@@ -901,6 +901,14 @@ async function route(
         if (typeof body.movesTriggersInPlace !== 'boolean') throw new VenueWireError('movesTriggersInPlace must be true or false');
         sim.declareMovesTriggersInPlace(body.movesTriggersInPlace);
       }
+      if (body.exitsWithEntry !== undefined) {
+        if (typeof body.exitsWithEntry !== 'boolean') throw new VenueWireError('exitsWithEntry must be true or false');
+        sim.declareExitsWithEntry(body.exitsWithEntry);
+      }
+      if (body.entersOnTrigger !== undefined) {
+        if (typeof body.entersOnTrigger !== 'boolean') throw new VenueWireError('entersOnTrigger must be true or false');
+        sim.declareEntersOnTrigger(body.entersOnTrigger);
+      }
       if (body.cancelsPerAction !== undefined) {
         const n = body.cancelsPerAction;
         if (n !== null && !(typeof n === 'number' && Number.isInteger(n) && n > 1))
@@ -974,6 +982,8 @@ async function route(
         declaredAgentPermissionReach: sim.venue.agentPermissionReach,
         amendsInPlace: sim.venue.amendsInPlace === true,
         movesTriggersInPlace: sim.venue.movesTriggersInPlace === true,
+        exitsWithEntry: sim.venue.exitsWithEntry === true,
+        entersOnTrigger: sim.venue.entersOnTrigger === true,
         cancelsPerAction: sim.venue.cancelsPerAction ?? null,
         scheduledCancelMinLeadMs: sim.venue.scheduledCancel?.minLeadMs ?? null,
         tradesSignedBy: sim.venue.tradesSignedBy ?? null,

@@ -21,7 +21,8 @@ const walletSign = vi.fn();
 const reloadProtections = vi.fn();
 const mockProtections = { list: [] as ProtectionView[] };
 const asOf = '2026-12-04T00:00:00.000Z';
-const held = { position: null as VenuePosition | null, orders: [] as VenueOrder[], back: null as VenueOrder | null };
+const EXPIRES = Date.parse(asOf) + 2 * 24 * 60 * 60_000;
+const held = { position: null as VenuePosition | null, orders: [] as VenueOrder[], back: null as VenueOrder | null, backAt: asOf };
 const read = <T,>(value: T) => Promise.resolve({ ok: true, data: { asOf, value } });
 const cancelProtection = vi.fn();
 const revokeProtectionAgent = vi.fn();
@@ -33,7 +34,7 @@ const api = {
   revokeProtectionAgent,
   positions: () => read(held.position ? [held.position] : []),
   openOrders: () => read(held.orders),
-  orderByClientId: () => read(held.back),
+  orderByClientId: () => Promise.resolve({ ok: true, data: { asOf: held.backAt, value: held.back } }),
   protections: () => Promise.resolve({ ok: true, data: { protections: mockProtections.list } }),
 };
 
@@ -135,6 +136,7 @@ const preparedVenueProtection = (actionKey: string) => ({
       signer: { role: 'owner' as const, address: OWNER },
       venueClientOrderId: '0x01',
       nonce: 1,
+      expiresAtMs: EXPIRES,
     },
   },
 });
@@ -176,7 +178,7 @@ beforeEach(() => {
   turn += 1;
   OWNER = `0x${String(turn).padStart(40, '1')}`;
   mockProtections.list = [ARMED_STOP];
-  Object.assign(held, { position: POSITION, orders: [stopOrder('0.3')], back: null });
+  Object.assign(held, { position: POSITION, orders: [stopOrder('0.3')], back: null, backAt: asOf });
   createProtection.mockReset();
   submit.mockReset();
   cancelProtection.mockReset();
@@ -959,13 +961,17 @@ describe('nothing on Exit orders is sent before its one review', () => {
     expect(new Set(ids()).size).toBe(2);
   });
 
-  // Catches: a stop the venue says it never got, a minute later, still blocking every other stop on that position.
-  it('a stop the venue still holds no record of a minute later no longer blocks another one', async () => {
+  // Catches: a second stop sent under a new id while the venue can still take the first one, or a stop that got lost blocking every other one for good.
+  it('a stop the venue holds no record of blocks a different one until the venue can no longer take it', async () => {
     submit.mockResolvedValueOnce({ ok: false, reason: 'uncertain', message: 'TEST no answer' });
     show();
     await armStop('2400');
     await confirm('Confirm exit order');
     await pass(60_001);
+    await armStop('2410');
+    expect(refusals()[0]).toContain('The venue has not said whether your stop loss at 2,400 rests, so nothing new was sent.');
+    expect(new Set(ids()).size).toBe(1);
+    held.backAt = new Date(EXPIRES + 11 * 60_000).toISOString();
     await armStop('2410');
     await confirm('Confirm exit order');
     expect(new Set(ids()).size).toBe(2);

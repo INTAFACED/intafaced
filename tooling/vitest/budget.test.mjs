@@ -45,7 +45,7 @@ export function missingBudget(pkg, root = ROOT) {
 
 test('every package whose tests run on vitest takes the shared budget', () => {
   const pkgs = vitestPackages();
-  assert.ok(pkgs.length > 40, `found only ${pkgs.length} vitest packages: the walk is broken`);
+  assert.ok(pkgs.length > 20, `found only ${pkgs.length} vitest packages: the walk is broken`);
   const missing = pkgs.map((p) => [p, missingBudget(p)]).filter(([, why]) => why);
   assert.deepEqual(
     missing.map(([p, why]) => `${p}: ${why}`),

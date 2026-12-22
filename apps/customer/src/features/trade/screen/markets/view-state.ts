@@ -27,7 +27,7 @@ export interface ViewState {
   density: Density | null;
 }
 
-export const DEFAULT_VIEW: ViewState = { tab: 'spot', chip: 'all', quote: null, status: 'open', sort: null, density: null };
+export const DEFAULT_VIEW: ViewState = { tab: 'all', chip: 'all', quote: null, status: 'open', sort: null, density: null };
 
 export type ViewStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 

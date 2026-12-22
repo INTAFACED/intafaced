@@ -575,6 +575,11 @@ export interface UserVenueOrder {
   readonly reduceOnly: boolean;
   readonly trigger?: UserVenueOrderTrigger | null;
   readonly parentClientOrderId?: string | null;
+  /**
+   * External: An exit the venue holds behind an entry that still rests: it reads as open and closes nothing until that entry has
+   * filled whole (Hyperliquid's "TP/SL associated with a parent order": the children "enter an untriggered state").
+   */
+  readonly waitsForEntry?: boolean;
   readonly cancelReason?: 'position_closed' | 'linked' | 'scheduled_cancel' | 'self_trade' | 'margin' | null;
   readonly origin?: VenueOrderOrigin;
   readonly originRef?: string | null;
@@ -1192,6 +1197,16 @@ export interface VenueTradesListener {
   readonly onRefusal: (refusal: VenueRefusal) => void;
 }
 
+export interface VenueMarksUpdate {
+  readonly whole: boolean;
+  readonly marks: readonly { readonly symbol: string; readonly mark: Amount }[];
+}
+
+export interface VenueMarksListener {
+  readonly onMarks: (update: AsOf<VenueMarksUpdate>) => void;
+  readonly onRefusal: (refusal: VenueRefusal) => void;
+}
+
 export interface VenueBook {
   readonly symbol: string;
   readonly bids: readonly VenueBookLevel[];
@@ -1295,6 +1310,11 @@ export interface VenueOrderPreview {
   readonly rates?: VenueFeeRates;
   readonly fill: MaybeKnown<VenuePreviewFill>;
   readonly refusal?: VenueRefusal | null;
+  /**
+   * External: Set for an entry that waits for its trigger: every other figure here is what the order would cost and lock at its own
+   * price when it fires, and `holds` is what the venue sets aside for it until then, not known where the venue doesn't say.
+   */
+  readonly atTrigger?: { readonly holds: MaybeKnown<Amount> };
   readonly perpetual: {
     readonly leverageBps: number;
     readonly marginMode: VenueMarginMode;
@@ -1312,11 +1332,25 @@ export interface VenueOrderPreview {
 
 export interface UserVenueDescriptor extends VenueDescriptor {
   readonly proofLevel: 'simulator' | 'partner-sandbox' | 'live';
+  /** Play money at the real market's prices: every balance and order here is practice, never money a person can lose or take out. */
+  readonly practice?: true;
+  /** An entry and the stop and target that belong to it are taken in one signed action, which a trading session may sign too. */
+  readonly exitsJoinEntry?: true;
   readonly figureStaleAfterMs?: number;
   readonly agentValidityMaxMs?: number;
   readonly namedAgentsOnMain?: number;
   readonly agentPermissionReach?: AgentPermissionReach;
   readonly ordersPerAction?: number;
+  /**
+   * External: The venue takes an entry and its take profit and stop loss as one signed action and holds the exits itself
+   * (Hyperliquid: `grouping: 'normalTpsl'`, "TP/SL associated with a parent order"). Read through `takesExitsWithEntry`.
+   */
+  readonly exitsWithEntry?: boolean;
+  /**
+   * External: The venue holds an order that opens or grows a perpetual position once its mark price reaches a trigger (Hyperliquid:
+   * "Stop Market", "Stop Limit", "Take Market" and "Take Limit" orders, `t.trigger` with `r: false`). Read through `takesTriggerEntry`.
+   */
+  readonly entersOnTrigger?: boolean;
   readonly amendsInPlace?: boolean;
   readonly replacesCarryBuilderFee?: boolean;
   readonly movesTriggersInPlace?: boolean;
@@ -1471,6 +1505,8 @@ export interface UserVenue {
 
   watchTrades?(symbol: string, listener: VenueTradesListener): () => void;
 
+  watchMarks?(listener: VenueMarksListener): () => void;
+
   candles?(
     symbol: string,
     interval: VenueCandleInterval,
@@ -1494,7 +1530,7 @@ export interface UserVenue {
    * partly filled and cancelled. A venue keeps a bounded history (Hyperliquid: its 2000 most recent orders). Optional: a
    * venue that publishes no order history leaves it out, and the door refuses the read `not_offered`.
    */
-  orderHistory?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderRecord[]>>;
+  orderHistory?(account: UserVenueAccount, opts?: { readonly fresh?: boolean }): Promise<AsOf<readonly UserVenueOrderRecord[]>>;
   deposits?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeposit[]>>;
   arrivals?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueArrival[]>>;
   departures?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>>;
@@ -1577,6 +1613,28 @@ export function assertBusinessKey(venueId: string, key: unknown, label: string):
     });
   }
   return trimmed;
+}
+
+/** An order as the app writes it (amounts as text) or as a venue takes it (scaled). */
+type OrderInBundle = Pick<PlaceUserOrderIntent, 'symbol' | 'side' | 'reduceOnly' | 'clientOrderKey' | 'parentClientOrderKey'> & {
+  readonly amount: Amount | string;
+  readonly trigger?: { readonly role?: string | null } | null;
+};
+
+/** One entry, and after it only its own stop and target: each closes what that entry opens, and nothing else. */
+export function isEntryWithExits(orders: readonly OrderInBundle[]): boolean {
+  const [entry, ...exits] = orders;
+  if (!entry || entry.reduceOnly || entry.trigger || exits.length < 1 || exits.length > 2) return false;
+  if (new Set(exits.map((o) => o.trigger?.role)).size !== exits.length) return false;
+  return exits.every(
+    (o) =>
+      o.reduceOnly &&
+      o.trigger != null &&
+      o.parentClientOrderKey === entry.clientOrderKey &&
+      o.symbol === entry.symbol &&
+      o.side !== entry.side &&
+      o.amount === entry.amount,
+  );
 }
 
 export function assertSignerMaySign(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent): void {

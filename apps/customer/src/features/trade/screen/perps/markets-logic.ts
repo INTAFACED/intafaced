@@ -1,10 +1,11 @@
 import { mul } from '@intafaced/money-math';
 import type { SortState } from '@intafaced/ui/lit/templates';
 import type { MarketRow } from '@intafaced/ui/lit';
-import type { TickerRow } from '../../../../data';
+import { moveSince, type TickerRow } from '../../../../data';
 import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
 import type { VenueMarket } from '../../venue-api';
-import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
+import { formatAmount, parseAmount } from '../../../../shared/money';
+import { priceAtTick } from '../../venue/own-step';
 import { percentOf } from '../futures/venue-risk-logic';
 import type { QuoteRow } from './quotes/desk-quotes-state';
 import type { DeskColumnKeys } from '../../venue/table-view';
@@ -58,6 +59,7 @@ export interface DeskRow extends MarketRow {
   mark: string | null;
   dayChange: string | null;
   dayChangePct: string | null;
+  dayOpen: string | null;
   bid: string | null;
   ask: string | null;
   halted: boolean | null;
@@ -110,17 +112,19 @@ export function rowOf(symbol: string, listing: readonly VenueMarket[], tickers: 
   const ticker = market ? tickers[symbol] : undefined;
   const q = market ? quote : undefined;
   const mark = market?.mark.known ? market.mark.value : (q?.last ?? null);
+  const move = moveSince(ticker?.open24h, mark);
   return {
     id: symbol,
     symbol: market?.baseAsset ?? symbol,
     name: symbol,
-    price: mark === null ? null : displayAmount(mark),
+    price: mark === null ? null : priceAtTick(mark, market?.tickSize),
     change: null,
     market,
     kind: market ? market.kind : 'unlisted',
     mark,
-    dayChange: ticker?.change24h ?? null,
-    dayChangePct: ticker?.changePct24h ?? null,
+    dayChange: move?.change ?? ticker?.change24h ?? null,
+    dayChangePct: move?.changePct ?? ticker?.changePct24h ?? null,
+    dayOpen: ticker?.open24h ?? null,
     dayVolume: ticker?.quoteVolume24h ?? null,
     bid: q?.bid ?? null,
     ask: q?.ask ?? null,
@@ -218,8 +222,11 @@ const majorAt = (m: VenueMarket) => {
   const at = MAJORS.indexOf(m.baseAsset.toUpperCase());
   return at < 0 ? MAJORS.length : at;
 };
+/** A market we delisted stays open to the person who holds it, and nobody else is offered it. */
+export const isOffered = (m: VenueMarket): boolean => m.listing?.delisted !== true;
 export const majorsFirst = (markets: readonly VenueMarket[]): VenueMarket[] =>
   markets
+    .filter(isOffered)
     .map((m, at) => ({ m, at }))
     .sort((a, b) => majorAt(a.m) - majorAt(b.m) || a.at - b.at)
     .map(({ m }) => m);
@@ -258,7 +265,9 @@ export function marketHits(
   { query, filter, recent, held = [], desk = null, nameOf = () => null }: MarketAsk,
 ): MarketHits {
   const { words, kind } = askedKind(query);
-  const kept = listing.filter((m) => (filter === 'all' || m.kind === filter) && (kind === null || m.kind === kind));
+  const kept = listing.filter(
+    (m) => (isOffered(m) || held.includes(m.symbol)) && (filter === 'all' || m.kind === filter) && (kind === null || m.kind === kind),
+  );
   const needle = plain(words);
   if (needle !== '') {
     const place = (m: VenueMarket) =>

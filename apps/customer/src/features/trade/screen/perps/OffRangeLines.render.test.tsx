@@ -80,7 +80,7 @@ const LIMIT_LONG: ChartOrderLine = { price: '20000', side: 'buy', title: 'Limit 
 const NEAR: ChartOrderLine = { price: '48000', side: 'sell', title: 'Limit sell 0.001' };
 const HIGH: ChartOrderLine = { price: '90000', side: 'sell', title: 'Limit sell 0.002' };
 
-const draw = (lines: ChartOrderLine[]) => act(() => root.render(<OffRangeLines host={host} lines={lines} />));
+const draw = (lines: ChartOrderLine[]) => act(() => root.render(<OffRangeLines tick="0.1" host={host} lines={lines} />));
 const paint = () => act(() => attached.forEach((p) => p.paneViews()[0]!.renderer().draw()));
 const tags = () => [...box.querySelectorAll<HTMLElement>('[data-testid="chart-off-range-line"]')];
 const shown = () => tags().filter((el) => !el.hidden);
@@ -92,7 +92,7 @@ describe('a line outside the chart’s view is named at its edge (#14551, #14548
     act(() =>
       root.render(
         <SummitMode.Provider value>
-          <OffRangeLines host={host} lines={[LIMIT_LONG, NEAR]} />
+          <OffRangeLines tick="0.1" host={host} lines={[LIMIT_LONG, NEAR]} />
         </SummitMode.Provider>,
       ),
     );
@@ -112,7 +112,7 @@ describe('a line outside the chart’s view is named at its edge (#14551, #14548
     act(() =>
       root.render(
         <SummitMode.Provider value>
-          <OffRangeLines host={host} lines={[LIMIT_LONG]} />
+          <OffRangeLines tick="0.1" host={host} lines={[LIMIT_LONG]} />
         </SummitMode.Provider>,
       ),
     );
@@ -130,6 +130,14 @@ describe('a line outside the chart’s view is named at its edge (#14551, #14548
     expect(tag.textContent).toContain('Limit buy 0.001 · 20,000');
     expect(tag.textContent).toContain('Limit buy 0.001 at 20,000, below the chart in view');
     expect(tag.style.insetInlineEnd).toBe('64px');
+  });
+
+  // Catches: an estimated liquidation named with every digit the venue's sum gave (53,027.6354430387); the line itself is a plain string to the types.
+  it('a price finer than the market’s tick is named on the tick', () => {
+    draw([{ price: '20027.6354430387', side: 'buy', tone: 'neutral', title: 'Liquidation, est.' }]);
+    paint();
+    expect(shown()[0]!.textContent).toContain('Liquidation, est. · 20,027.6');
+    expect(shown()[0]!.textContent).not.toContain('20,027.63');
   });
 
   it('switched off (no line handed in), nothing is named: the switch changes what is seen', () => {
@@ -175,7 +183,7 @@ describe('a line outside the chart’s view is named at its edge (#14551, #14548
     act(() =>
       root.render(
         <SummitMode.Provider value>
-          <OffRangeLines host={host} lines={[LIMIT_LONG]} countsDown />
+          <OffRangeLines tick="0.1" host={host} lines={[LIMIT_LONG]} countsDown />
         </SummitMode.Provider>,
       ),
     );

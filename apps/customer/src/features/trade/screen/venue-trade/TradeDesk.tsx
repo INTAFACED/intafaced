@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Coin, ErrLine, Key, Pane, PaneEmpty, PaneRow, Stats, TextKey, type Stat } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/ticket.css';
-import { marketName, num, useVenueSparklines, useVenueTickers } from '../../../../data';
+import { OffReference } from '../../../../shared/OffReference';
+import { marketName, num, offReference, useVenueSparklines, useVenueTickers } from '../../../../data';
 import { dec, str, times } from '../../../../data/decimal';
 import { UNKNOWN } from '../../../../data/format';
 import { MarketSpark } from '../../../../shared/MarketSpark';
@@ -125,6 +126,7 @@ function OwnedDesk({
         <DeskConversions read={history} rows={conversions} />
         <DeskWaiting rows={conversions} open={open} pairs={pairs} cancel={cancel} />
       </PaneRow>
+      {cancel.review}
     </>
   );
 }
@@ -258,7 +260,9 @@ export function DeskPrices({
                     {name ? <small>{name}</small> : null}
                   </span>
                 </th>
-                <td className="app-num">{price === null ? UNKNOWN : num.price(price)}</td>
+                <td className="app-num">
+                  {price === null ? UNKNOWN : num.price(price)} <OffReference off={offReference(price, ticker?.index)} />
+                </td>
                 <td className="app-num" data-trend={trend === 'flat' ? undefined : trend}>
                   {change === null ? UNKNOWN : num.percent(change)}
                 </td>
@@ -430,10 +434,11 @@ function DeskWaiting({
                     {live === null ? t('Waits for {price}', said) : t('Waits for now', { ...said, now: num.price(live) })}
                   </td>
                   <td>
-                    {cancel.can(c.market, c.venueClientOrderId) ? (
+                    {cancel.can(c.venueClientOrderId) ? (
                       <CancelKey
                         cancel={cancel}
                         order={{ symbol: c.market, side: c.side, venueClientOrderId: c.venueClientOrderId }}
+                        row={order}
                         label={t('Cancel')}
                       />
                     ) : null}

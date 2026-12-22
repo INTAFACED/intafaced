@@ -86,10 +86,6 @@ export class MemoryReversalStore implements ReversalStore {
     return next;
   }
 
-  all(): readonly ReversalRow[] {
-    return this.rows;
-  }
-
   request(input: NewReversal): Promise<RequestOutcome> {
     return this.serial(async () => {
       const first = firstOf(this.rows, input.originalTxId);

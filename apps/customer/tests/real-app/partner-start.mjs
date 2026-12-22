@@ -53,7 +53,7 @@ export function noteStackTool(script, args) {
 }
 
 /** Whether a restart has emptied the TEST partner since this file's starts were last sent. */
-export const partnerDue = () => restarts !== restored && starts.some((s) => s.fund);
+const partnerDue = () => restarts !== restored && starts.some((s) => s.fund);
 
 const whoOf = (token) => {
   const login = token && logins.get(token);

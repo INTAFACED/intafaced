@@ -9,7 +9,7 @@ export const securityCopy = defineCopy('public-security', {
   'passkeys-mldsa': 'Post-quantum passkeys (ML-DSA) are accepted',
   'sensitive-actions-hybrid': 'Sensitive account actions carry a hybrid post-quantum signature',
   'pq-account-withdrawal': 'Post-quantum account: moving money out needs a post-quantum (SLH-DSA, FIPS 205) signature',
-  testnetUntilAudited: 'Testnet until audited.',
+  testnetUntilAudited: 'Beta money only until audited.',
   checkedAt: 'Last checked {at}',
   noneTitle: 'No protection is listed right now',
   noneBody: 'A protection is listed here only while its live check passes. None passes at the moment.',

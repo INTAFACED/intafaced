@@ -385,14 +385,14 @@ function HoldingsTable({
     new Set(
       places
         .filter((p) => p.id !== 'wallet' || (!row.perp && !row.vault))
-        .filter((p) => p.state !== 'read' || p.anyMissing || tokenUnread(p.missing, row.asset))
+        .filter((p) => !p.unopened && (p.state !== 'read' || p.anyMissing || tokenUnread(p.missing, row.asset)))
         .map((p) => p.id),
     );
   const elsewhere = places.flatMap((p) => p.elsewhere);
   if (holdings.rows.length === 0)
     return standing.reading ? (
       <PaneEmpty>{t('Desk holdings reading')}</PaneEmpty>
-    ) : places.some((p) => p.state !== 'read' || p.missing.length > 0) ? (
+    ) : places.some((p) => !p.unopened && (p.state !== 'read' || p.missing.length > 0)) ? (
       <PaneEmpty>{t('Desk holdings unread')}</PaneEmpty>
     ) : elsewhere.length > 0 ? (
       <PaneEmpty>{t('Desk holdings elsewhere', { networks: elsewhere.join(', ') })}</PaneEmpty>

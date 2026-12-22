@@ -155,14 +155,6 @@ const ANSWERS: Record<string, unknown> = {
     nextCursor: null,
   },
   terms: { feeBps: null, feeReason: 'fee_unconfigured', windowSize: 100, windowSizeReason: null },
-  'ops.windows': {
-    asOf: AT,
-    windows: [
-      { windowId: 'w-1', assetId: 'INTA', status: 'open', reward: null, feeBps: null, shareCount: 12, totalWeight: '36', paidAt: null },
-    ],
-  },
-  'ops.shares': { asOf: AT, windows: [{ windowId: 'w-1', acceptedCount: 2, rejectedCount: 1, soloCount: 0, acceptedWeight: '4' }] },
-  'ops.workers': { asOf: AT, workers: [], nextCursor: null },
   'ops.sales': {
     rows: [
       { vendorId: '5a3b9c10-1111-4222-8333-444455556666', assetId: 'USDC', settledVolume: '120.5', settledCount: '3', commission: '6.02' },

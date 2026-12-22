@@ -4,7 +4,6 @@ import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { createTestDatabase } from '@intafaced/db';
 import { migrateOutreach } from '../db/migrate.js';
-import { OpsService } from '../ops-service.js';
 import { createOpsRouter } from '../router.js';
 import { createMemoryComplianceStore, createPgComplianceStore, type ComplianceStore } from './store.js';
 
@@ -41,9 +40,7 @@ async function signed(p: Principal) {
 
 const NOW = '2026-10-20T12:00:00.000Z';
 async function api(store: ComplianceStore | undefined, p: Principal) {
-  return createOpsRouter(new OpsService(), undefined, { now: () => NOW, ...(store ? { compliance: store } : {}) }).createCaller(
-    await signed(p),
-  );
+  return createOpsRouter(undefined, { now: () => NOW, ...(store ? { compliance: store } : {}) }).createCaller(await signed(p));
 }
 
 const at = (n: number) => new Date(Date.UTC(2026, 9, 1, 0, 0, n)).toISOString();

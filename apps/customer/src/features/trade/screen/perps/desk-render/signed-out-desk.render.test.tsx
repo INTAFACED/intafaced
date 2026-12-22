@@ -99,7 +99,7 @@ describe('/trade/futures signed out, the venue door on', () => {
     ] as const) {
       render(
         <UnverifiedContext.Provider value="sign-in">
-          <AccountViews owner={null} stops={stops} />
+          <AccountViews owner={null} stops={stops} markets={[]} />
         </UnverifiedContext.Provider>,
       );
       expect(host.textContent).toContain(words);

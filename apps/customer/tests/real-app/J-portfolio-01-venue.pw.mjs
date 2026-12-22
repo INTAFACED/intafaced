@@ -58,7 +58,7 @@ const PERP = 'BTC-PERP';
 /** svc-bank's TEST partner bank's own name (`partner/test-partner.ts`). */
 const PARTNER_BANK = 'TEST partner bank';
 /** The TEST chain's network as the app names it (features/protocol/blockers networkLabel). */
-const NETWORK = 'Base Sepolia test network';
+const NETWORK = 'Base Sepolia';
 const VENUE_USDC = '500';
 const CHAIN_DEPOSIT = '10';
 const PARTNER_USDT = '50';

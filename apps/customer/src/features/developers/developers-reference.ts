@@ -879,7 +879,7 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'accounts',
 
     summary:
-      'The demo environment: the sandbox venue a bot trades in with the same doors and its venueId, paper assets only, nothing in our ledger; refused where there is none',
+      'The demo environment: the sandbox a bot trades in with the same doors and its venueId, paper assets only, nothing in our ledger; refused where there is none',
   },
   {
     name: 'venueMarkets',
@@ -1379,6 +1379,14 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'accounts',
 
     summary: 'The venue’s public trades on a listed market pushed as they happen, as server-sent events, signed in or out',
+  },
+  {
+    name: 'venuePublicMarksStream',
+    method: 'GET',
+    path: '/api/v1/venue/public-marks/stream',
+    product: 'accounts',
+
+    summary: 'The mark price of every listed venue perpetual pushed as it changes, as server-sent events, signed in or out',
   },
   {
     name: 'venueTickers',
@@ -1906,7 +1914,7 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     path: '/api/v1/quant/live-runs/:id/test/kill-process',
     product: 'accounts',
 
-    summary: 'Sandbox venue only: stop the run’s process heartbeat, so the supervisor reconciles and restarts it within its attempt limit',
+    summary: 'Sandbox only: stop the run’s process heartbeat, so the supervisor reconciles and restarts it within its attempt limit',
   },
   {
     name: 'ownAgentOrderPreview',
@@ -2374,6 +2382,7 @@ export const STREAM_REFERENCE: readonly Stream[] = [
   { door: 'mux', channel: 'trades', product: 'spot', private: false },
   { door: 'mux', channel: 'ticker', product: 'spot', private: false },
   { door: 'mux', channel: 'candles', product: 'spot', private: false },
+  { door: 'mux', channel: 'marks', product: 'derivatives', private: false },
   { door: 'mux', channel: 'futures.mark.', product: 'derivatives', private: false },
   { door: 'private', channel: 'orders', product: 'spot', private: true },
   { door: 'private', channel: 'fills', product: 'spot', private: true },

@@ -7,16 +7,12 @@ import {
   OPS_APPROVAL_NOT_FOUNDERS,
   OPS_APPROVAL_UNWIRED,
   OPS_APPROVAL_WRONG,
-  OPS_CUSTODY_KEYS_UNPUBLISHED,
-  OPS_CUSTODY_LEDGER_UNWIRED,
-  OPS_IDEMPOTENCY_CONFLICT,
   OPS_IDEMPOTENCY_KEY_INVALID,
   OPS_RESTORE_ARCHIVE_UNCONFIGURED,
   OPS_RESTORE_ARCHIVE_UNPROBED,
   OPS_RESTORE_WATERMARK_REQUIRED,
   OpsError,
 } from './codes.js';
-import type { CustodyResult } from './ops-service.js';
 
 export interface ApprovalConsumer {
   consume(input: ActionApprovalConsumeInput): Promise<ActionApproval>;
@@ -26,21 +22,6 @@ function configuredUrl(value: string | null | undefined): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
   return trimmed.length === 0 ? null : trimmed;
-}
-
-export function custodyOpsStatus(listed: CustodyResult, asOf: string) {
-  return {
-    asOf,
-    wrap: listed.wrap,
-    freeze: listed.freeze,
-    tiers: listed.tiers.map((tier) => ({
-      id: tier.id,
-      keyCount: null,
-      code: OPS_CUSTODY_KEYS_UNPUBLISHED,
-    })),
-    pendingApprovals: listed.approvals.map((row) => ({ ...row })),
-    balances: { status: 'unconfigured' as const, code: OPS_CUSTODY_LEDGER_UNWIRED },
-  };
 }
 
 export interface ArchivePosture {
@@ -86,25 +67,6 @@ export function assertIdempotencyKey(key: string): string {
     throw new OpsError(OPS_IDEMPOTENCY_KEY_INVALID, `idempotencyKey must be ${KEY_MIN} to ${KEY_MAX} characters`);
   }
   return trimmed;
-}
-
-export interface IdempotencyHit<T> {
-  readonly fingerprint: string;
-  readonly value: T;
-}
-
-export function takeIdempotent<T>(store: Map<string, IdempotencyHit<T>>, key: string, fingerprint: string): T | undefined {
-  const prior = store.get(key);
-  if (!prior) return undefined;
-  if (prior.fingerprint !== fingerprint) {
-    throw new OpsError(OPS_IDEMPOTENCY_CONFLICT, 'This idempotency key was already used for a different request');
-  }
-  return prior.value;
-}
-
-export function rememberIdempotent<T>(store: Map<string, IdempotencyHit<T>>, key: string, fingerprint: string, value: T): T {
-  store.set(key, { fingerprint, value });
-  return value;
 }
 
 export function approvalPayloadHash(actionType: string, fields: Record<string, string>): string {

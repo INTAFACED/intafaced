@@ -224,7 +224,7 @@ export function titleOf(
   t: (
     key:
       | 'Deposit'
-      | 'Welcome test funds'
+      | 'Welcome funds'
       | 'Received'
       | 'Sent'
       | 'Trade'
@@ -250,7 +250,7 @@ export function titleOf(
     case 'deposit':
       return t('Deposit');
     case 'welcome_funds':
-      return t('Welcome test funds');
+      return t('Welcome funds');
     case 'transfer_in':
       return handle ? withHandle('Received from {handle}', handle) : t('Received');
     case 'transfer_out':

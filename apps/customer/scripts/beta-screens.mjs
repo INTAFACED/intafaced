@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tsImport } from 'tsx/esm/api';
-import { isLaunch } from '../../../tooling/ci/launch-journeys.mjs';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const OUT = join(ROOT, 'apps/customer/src/app/beta-screens.json');
@@ -24,12 +23,12 @@ const SHOWN_WITHOUT_STEP = {
 };
 
 export function orderOneScreens(report, journeys) {
-  const order1 = new Set(journeys.filter((j) => isLaunch(j) && !(j.id in CATALOGUE_WALKS)).map((j) => j.id));
+  const launch = new Set(journeys.map((j) => j.id).filter((id) => !(id in CATALOGUE_WALKS)));
   const seen = new Map();
   const walk = (suite) => {
     for (const spec of suite.specs ?? []) {
       const id = /^(J-[a-z0-9-]+-\d+)\b/.exec(spec.title)?.[1];
-      if (!id || !order1.has(id)) continue;
+      if (!id || !launch.has(id)) continue;
       for (const test of spec.tests ?? [])
         for (const a of [...(test.annotations ?? []), ...(test.results ?? []).flatMap((r) => r.annotations ?? [])]) {
           if (a?.type !== 'beta screens') continue;
@@ -76,7 +75,7 @@ async function main(argv) {
   const { findRoom } = await tsImport('../src/app/navigation.ts', import.meta.url);
   const screens = orderOneScreens(report, journeys);
   const rooms = roomsOf(screens, findRoom, JSON.parse(readFileSync(HELD, 'utf8')).rooms, Object.keys(SHOWN_WITHOUT_STEP));
-  if (!rooms.length) throw new Error('no Order 1 screen in this report: is it a full journeys run?');
+  if (!rooms.length) throw new Error('no launch screen in this report: is it a full journeys run?');
   writeFileSync(
     OUT,
     `${JSON.stringify({ run: run ?? null, leftOut: CATALOGUE_WALKS, shownWithoutStep: SHOWN_WITHOUT_STEP, rooms }, null, 2)}\n`,

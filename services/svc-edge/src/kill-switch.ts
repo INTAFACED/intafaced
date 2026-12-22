@@ -116,24 +116,6 @@ export interface SharedKillStore {
   write(next: SharedKillSnapshot): void;
 }
 
-export class MemorySharedKillStore implements SharedKillStore {
-  private snapshot: SharedKillSnapshot = { killed: [] };
-  private readsFail = false;
-
-  failReads(fail: boolean): void {
-    this.readsFail = fail;
-  }
-
-  read(): SharedKillSnapshot | null {
-    if (this.readsFail) return null;
-    return { killed: this.snapshot.killed.map((row) => ({ module: row.module, reason: row.reason })) };
-  }
-
-  write(next: SharedKillSnapshot): void {
-    this.snapshot = { killed: next.killed.map((row) => ({ module: row.module, reason: row.reason })) };
-  }
-}
-
 export interface KillSwitchStateOptions {
   readonly statePath?: string;
   readonly shared?: SharedKillStore;
