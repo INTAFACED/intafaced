@@ -597,7 +597,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       rates: { makerFeeBps: maker, takerFeeBps: taker },
       perpetual,
       refusal: venueRefuses,
-      ...(waits ? { atTrigger: { locked: ZERO } } : {}),
+      ...(waits ? { atTrigger: { locked: { known: false } as const } } : {}),
       fill: { known: false },
     });
   }

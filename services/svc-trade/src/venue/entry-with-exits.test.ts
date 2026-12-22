@@ -693,7 +693,11 @@ describe('an entry that waits for its price: a breakout or a touch the venue hol
       const intent = waits(t);
       const free = (await sim.balances(t.account)).value;
       const review = (await t.door.preview(t.person, t.owner, intent)).value;
-      expect(review).toMatchObject({ lock: { amount: a('624.813525') }, atTrigger: { locked: ZERO }, refusal: null });
+      expect(review).toMatchObject({
+        lock: { amount: a('624.813525') },
+        atTrigger: { locked: { known: true, value: ZERO } },
+        refusal: null,
+      });
       const made = await t.door.prepare(t.person, { owner: t.owner, signer, intent });
       expect(made.prepared.builderFee).toMatchObject({ builder: BUILDER, feeBps: a('1') });
       const signature = await t.sign(made.prepared, key);

@@ -111,7 +111,10 @@ describe('TEST venue simulator: an entry that waits for its price, as Hyperliqui
     expect(await w.run(touch)).toMatchObject({ definite: true, accepted: true });
     w.sim.setMark(ETH, a('2899'));
     const { value } = await w.sim.preview(w.account, buyAbove());
-    expect(value).toMatchObject({ atTrigger: { locked: ZERO }, perpetual: { initialMargin: { known: true, value: a('638.6') } } });
+    expect(value).toMatchObject({
+      atTrigger: { locked: { known: true, value: ZERO } },
+      perpetual: { initialMargin: { known: true, value: a('638.6') } },
+    });
     expect((await w.read('order:me:touch'))?.trigger?.state).toBe('triggered');
   });
 });

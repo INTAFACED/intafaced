@@ -10,7 +10,7 @@ import { fmtAmount, fmtPct, fmtPrice } from '../../../../data';
 import { PositionLast } from './position-last';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, parseAmount } from '../../../../shared/money';
-import { amountAtStep, priceAtTick } from '../../venue/own-step';
+import { amountAtStep, moneyAtCent, priceAtTick } from '../../venue/own-step';
 import { useWhenSet } from '../../../../shared/outside';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { usePreferences, type Preferences } from '../../../../shared/preferences';
@@ -62,6 +62,7 @@ import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { closeMarketPrice, closeWorstPrice } from './close-prices';
 import { VenueCancelMany, VenueEditOrder } from '../desk/VenueOrderChanges';
+import { entryKindOf } from '../../venue/waiting-entry';
 import { VenueDeadMan } from '../desk/VenueDeadMan';
 import { spotVenueCopy } from '../desk/venue-copy';
 import { LostStopWarning, ProtectDialog, ReverseDialog } from './VenueProtect';
@@ -580,7 +581,8 @@ function PositionsTable({
       key: 'margin',
       label: t('Margin'),
       align: 'end',
-      cell: (row) => shown(fmtAmount(row.margin, { places: row.margin.split('.')[1]?.length ?? 0, fixed: true })),
+      cell: (row) =>
+        shown(onDesk(moneyAtCent(row.margin), fmtAmount(row.margin, { places: row.margin.split('.')[1]?.length ?? 0, fixed: true }))),
       cellMarks: () => ({ 'data-cell': 'margin' }),
     },
     {
@@ -675,7 +677,7 @@ function PositionsTable({
 function MarketPrice({ value, tick, hide }: { value: string; tick: string | null; hide?: (text: string) => string }) {
   const text = fmtPrice(value, tick);
   const seen = hide ? hide(text) : text;
-  return <span title={seen === text ? value : undefined}>{seen}</span>;
+  return <span>{seen}</span>;
 }
 
 const symbolOf = (row: { symbol: string }) => row.symbol;
@@ -1033,7 +1035,7 @@ function History({ fills: every, desk }: { fills: AsOf<VenueFill[]> | null; desk
               key: 'realised',
               label: v('Realised result'),
               align: 'end',
-              cell: (r) => shown(onDesk(signedText(displayAmount(r.realised)), r.realised)),
+              cell: (r) => shown(onDesk(signedText(amountAtStep(r.realised, 'USDC')), r.realised)),
               cellMarks: () => ({ 'data-cell': 'realised' }),
             },
             {
@@ -1106,16 +1108,14 @@ function placeAgainFill(order: VenueOrder): TicketFill | null {
   return price === null ? { size: order.amount } : { size: order.amount, price };
 }
 
-const shortTriggerWords = (
-  t: ReturnType<typeof exitLinesCopy.useCopy>['t'],
-  { trigger, waitsForEntry }: VenueOrder,
-  price: (value: string) => string,
-) =>
-  trigger
-    ? t(`${trigger.role === 'stop_loss' ? 'Stop' : 'Target'} ${waitsForEntry ? 'held' : 'line'} brief`, {
-        price: price(displayAmount(trigger.price)),
-      })
-    : null;
+const shortTriggerWords = (t: ReturnType<typeof exitLinesCopy.useCopy>['t'], order: VenueOrder, price: (value: string) => string) => {
+  const { trigger, waitsForEntry } = order;
+  if (!trigger) return null;
+  const said = { price: price(displayAmount(trigger.price)) };
+  const entry = entryKindOf(order);
+  if (entry) return t(entry === 'breakout' ? 'Breakout brief' : 'Touch brief', said);
+  return t(`${trigger.role === 'stop_loss' ? 'Stop' : 'Target'} ${waitsForEntry ? 'held' : 'line'} brief`, said);
+};
 
 const MOST_NEEDED_FIRST = [
   'market',
@@ -1447,7 +1447,7 @@ function Settlements({ owner }: { owner: string }) {
               key: 'realised',
               label: t('Settlement result'),
               align: 'end',
-              cell: (s) => shown(onDesk(signedText(displayAmount(s.realisedPnl)), s.realisedPnl)),
+              cell: (s) => shown(onDesk(signedText(amountAtStep(s.realisedPnl, 'USDC')), s.realisedPnl)),
               cellMarks: () => ({ 'data-cell': 'realised' }),
             },
             {

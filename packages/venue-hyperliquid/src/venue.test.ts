@@ -4582,7 +4582,7 @@ describe('an entry that waits for its price: the venue holds the trigger and ope
       lock: { asset: 'USDC-PERP', amount: a('135.96') },
       venueFee: { known: true, value: { amount: a('0.61182') } },
       builderFee: { known: true, value: { amount: a('0.06798') } },
-      atTrigger: { locked: a('0') },
+      atTrigger: { locked: { known: false } },
       refusal: null,
     });
     expect(fake.infoTypes).not.toContain('l2Book');

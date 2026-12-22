@@ -103,6 +103,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
     'If only this order’s margin backs it. Cross margin draws on your whole account, so the venue’s figure differs.',
   'Liquidation on account':
     'With your whole account behind it, as cross margin works, and your other positions as they are now. The venue’s figure can differ.',
+  'Liquidation as reviewed': 'The figure in the open review of this order.',
   'Liquidation none': 'None: your whole account covers this order',
   'Liquidation gap leverage': 'Once your leverage here is read',
   'Liquidation gap opens-nothing': 'None: this order opens no position',

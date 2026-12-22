@@ -1293,9 +1293,9 @@ export interface VenueOrderPreview {
   readonly refusal?: VenueRefusal | null;
   /**
    * External: Set for an entry that waits for its trigger: every other figure here is what the order would cost and lock at its own
-   * price when it fires, and `locked` is what the venue holds against it until then.
+   * price when it fires, and `locked` is what the venue holds against it until then, not known where the venue doesn't say.
    */
-  readonly atTrigger?: { readonly locked: Amount };
+  readonly atTrigger?: { readonly locked: MaybeKnown<Amount> };
   readonly perpetual: {
     readonly leverageBps: number;
     readonly marginMode: VenueMarginMode;
