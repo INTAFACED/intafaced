@@ -638,7 +638,7 @@ test(`${J} #7 the owner chooses the business category and reads its class rule; 
   expect(refused).toEqual([]);
 });
 
-// The step's text (operation-zero merchant journeys.md, J-merchant-02 #6): "Reads the verification history and the
+// The step's text (J-merchant-02 #6): "Reads the verification history and the
 // activation state: append-only history with no implied screening clearance; activation reads unconfirmed until the
 // service says so". svc-pay says so when its own status history records a move to active; today the one production door
 // that records one is a founder's restore (accountControls.change), so the founders restrict, then restore, the business.

@@ -12,6 +12,7 @@ import { CampaignsError } from './codes.js';
 import { PayoutSaga } from './payouts.js';
 import { TaskService } from './tasks.js';
 import { VoucherService, voucherRewardKeyOf, type AttemptLimits } from './vouchers.js';
+import { WatchService } from './watch.js';
 
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
@@ -314,6 +315,27 @@ if (!db) {
       expect(n).toBe(1);
       expect(await code(vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 2, accountId: ME }))).toBe('campaigns.voucher_expired');
       expect((await vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 1, accountId: ME })).created).toBe(false);
+      await reconciles(parseAmount('50'));
+    });
+
+    // Catches: a claimed voucher that an operator cancelled still paying out; no other kept test deactivates one.
+    it('a voucher deactivated after its claim pays nothing more', async () => {
+      await fundPot('50');
+      const c = await live();
+      await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-OFF', actor: A });
+      const v = await vouchers.claim({ code: 'TEST-OFF', accountId: ME, source: ADDRESS });
+      await vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 1, accountId: ME });
+      const desk = new WatchService({
+        sql: db.sql,
+        campaigns: campaigns(),
+        limits: () => ({ codeBatchMax: null, exportLinkSeconds: null, alerts: {} as never }),
+        now,
+      });
+      await desk.deactivate({ voucherId: v.id, actor: A });
+      expect(await code(vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 2, accountId: ME }))).toBe(
+        'campaigns.voucher_deactivated',
+      );
+      expect(await free(ME)).toBe(parseAmount('1'));
       await reconciles(parseAmount('50'));
     });
 

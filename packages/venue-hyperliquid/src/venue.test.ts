@@ -3156,7 +3156,7 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     { markPx: '866.135', openInterest: '0.0', funding: '0.0' },
   ];
 
-  function hip3Venue() {
+  function hip3Venue(now: number = NOW) {
     const fake = fakeVenue();
     fake.info.perpDexs = () => PERP_DEXS;
     fake.info.perpConciseAnnotations = () => [];
@@ -3165,12 +3165,53 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     const venue = new HyperliquidTestnetUserVenue({
       appEnv: 'test',
       fetch: fake.fetch,
-      clock: () => new Date(NOW),
+      clock: () => new Date(now),
       timeoutMs: 50,
       perpDexs: ['xyz'],
     });
     return { fake, venue };
   }
+
+  // Catches: the desk saying a stock, index or commodity market is open while its home market is shut for a night, a weekend, Christmas or an
+  // unpublished holiday, or naming the wrong reopening after a clock change (#16492); the times are data, so no type or schema sees a wrong one.
+  it.each([
+    ['a trading day', '2026-12-22T15:00Z', { NVDA: 'open', SP500: 'open', CL: 'open', GOLD: 'open', SKHX: '2026-12-23T00:01Z' }],
+    ['the daily breaks', '2026-12-23T01:02Z', { NVDA: '2026-12-23T01:05Z', DKNG: '2026-12-23T09:00Z', SP500: 'open' }],
+    ['a normal weekend', '2026-12-19T12:00Z', { NVDA: '2026-12-21T01:05Z', SP500: '2026-12-20T23:00Z', CL: '2026-12-20T23:00Z' }],
+    ['before the early close', '2026-12-24T17:59Z', { NVDA: 'open', SP500: 'open', CL: 'open', EUR: 'unknown' }],
+    ['after the stock close', '2026-12-24T18:00Z', { NVDA: '2026-12-28T01:05Z', DKNG: '2026-12-28T09:00Z', SP500: 'open', CL: 'open' }],
+    ['between futures closes', '2026-12-24T18:30Z', { SP500: '2026-12-27T23:00Z', CL: 'open', GOLD: 'unknown' }],
+    ['Christmas Day', '2026-12-25T15:00Z', { NVDA: '2026-12-28T01:05Z', SP500: '2026-12-27T23:00Z', GOLD: '2026-12-27T23:00Z' }],
+    ['the reopening', '2026-12-28T01:05Z', { NVDA: 'open', SP500: 'open', CL: 'open', SKHX: 'open' }],
+    [
+      'the weekend clocks go forward',
+      '2027-03-13T12:00Z',
+      { NVDA: '2027-03-15T00:05Z', SP500: '2027-03-14T22:00Z', CL: '2027-03-14T22:00Z' },
+    ],
+    ['the weekend clocks go back', '2027-11-06T12:00Z', { NVDA: '2027-11-08T01:05Z', SP500: '2027-11-07T23:00Z' }],
+    ['a holiday with unpublished futures hours', '2027-01-18T15:00Z', { NVDA: '2027-01-19T01:05Z', SP500: 'unknown', SKHX: 'unknown' }],
+    ['after the calendars end', '2028-01-04T15:00Z', { NVDA: 'unknown', CL: 'unknown' }],
+  ])('markets: home-market hours on %s (%s)', async (_name, at, expected) => {
+    const coins = [...Object.keys(expected), 'CORN'];
+    const { fake, venue } = hip3Venue(Date.parse(at));
+    fake.info.metaAndAssetCtxs = (b) =>
+      b.dex === 'xyz'
+        ? [
+            { universe: coins.map((coin) => ({ name: `xyz:${coin}`, szDecimals: 3, maxLeverage: 10 })), collateralToken: 0 },
+            coins.map(() => ({ markPx: '100', openInterest: '1', funding: '0.0' })),
+          ]
+        : [META, [{ markPx: '60000' }, { markPx: '2010' }, { markPx: '1' }]];
+    const listed = (await venue.markets(null)).value;
+    const said = coins.map((coin) => {
+      const { session } = listed.find((m) => m.symbol === `xyz:${coin}-PERP`)!;
+      if (!session.known) return [coin, 'unknown'];
+      return [
+        coin,
+        session.value.state === 'open' ? 'open' : (session.value.reopensAt?.toISOString().replace(':00.000Z', 'Z') ?? 'no time'),
+      ];
+    });
+    expect(Object.fromEntries(said)).toEqual({ ...expected, CORN: 'unknown' });
+  });
 
   // Catches: one HIP-3 dex's failed read throwing away every perpetual's price, so BTC-PERP shows no price; each read alone passes its own test.
   it("perpetual prices: a named DEX whose read fails is left out, and the main DEX's prices still come (intafaced#15401)", async () => {

@@ -28,6 +28,7 @@ test('"sell half my btc" and "close btc" open the close review with the size alr
   await input.fill('close btc');
   await input.press('Enter');
   await expect(review.locator('[data-line="close-size"]')).toHaveAttribute('data-value', '0.25');
+  await expect(review).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(review).toHaveCount(0);
   await page.keyboard.press('Control+k');

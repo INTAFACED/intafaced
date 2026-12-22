@@ -990,6 +990,8 @@ export interface UserVenueSession {
   readonly offHoursMaxLeverageBps: number | null;
   readonly reopensAt: Date | null;
   readonly offHoursRule: MaybeKnown<string>;
+  /** Present when the session is worked out from hours the market's operator publishes, and not reported live by the venue. */
+  readonly schedule?: { readonly publishedBy: string; readonly covers: 'stocks' | 'indices' | 'commodities' | 'currencies' };
 }
 
 export interface UserVenueMarginAccountRule {

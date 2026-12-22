@@ -9,8 +9,6 @@ export const SHA = /^[0-9a-f]{40}$/;
 const TEST_PATH = /^(apps|services|packages|tooling)\/[\w.-]+\/[\w./@-]+\.(test|spec)\.[cm]?[jt]sx?$/;
 export const BROWSER_CHECK = /^(?:apps\/customer\/src|packages\/ui\/app-screens)\/[\w./@-]+\.playwright\.config\.mjs$/;
 export const MAIN_RED_TITLE = 'Main is red';
-export const MONEY_RED_TITLE = 'Broken on main: Customer Money browser checks';
-export const redIssueTitle = (tests) => (tests.some((t) => BROWSER_CHECK.test(t)) ? MONEY_RED_TITLE : MAIN_RED_TITLE);
 export const MAX_COMMITS = 200;
 export const JOB_PROBES = {
   'Doctrine gates': ['pnpm', 'gates'],
@@ -85,7 +83,8 @@ export function confirmBlame({ commits, culprit, probed, good }, isBad) {
   };
 }
 
-async function noteUntracedRed(repo, body, title = MAIN_RED_TITLE) {
+async function noteUntracedRed(repo, body) {
+  const title = MAIN_RED_TITLE;
   const q = encodeURIComponent(`repo:${repo} is:issue is:open in:title "${title}"`);
   const found = await gh('GET', `/search/issues?q=${q}&per_page=5`);
   const issue = (found.json?.items ?? []).find((i) => i.title === title);
@@ -181,11 +180,12 @@ async function report(repo, culprit, tests, probed, runUrl, jobs = []) {
   ];
   const body = lines.join('\n');
   if (pr) await gh('POST', `/repos/${repo}/issues/${pr}/comments`, { body });
-  const issue = await noteTracedRed(repo, body, redIssueTitle(tests));
+  const issue = await noteTracedRed(repo, body);
   console.log(`culprit ${culprit} (${subject}); commented on ${pr ? `#${pr}` : 'no PR'}${issue ? ` and issue #${issue}` : ''}`);
 }
 
-export async function noteTracedRed(repo, body, title = MAIN_RED_TITLE) {
+export async function noteTracedRed(repo, body) {
+  const title = MAIN_RED_TITLE;
   const q = encodeURIComponent(`repo:${repo} is:issue is:open in:title "${title}"`);
   const found = await gh('GET', `/search/issues?q=${q}&per_page=5`);
   const issue = (found.json?.items ?? []).find((i) => i.title === title);
@@ -222,7 +222,7 @@ async function main() {
   const runUrl = `${GITHUB_SERVER_URL}/${repo}/actions/runs/${GITHUB_RUN_ID}`;
   if (!blame.culprit) {
     const body = `Bisect of the red on main: the search pointed at \`${found.slice(0, 10)}\`, but ${blame.why}. [Bisect run](${runUrl}).\n\n_Opened by tooling/ci/bisect-main.mjs._`;
-    const issue = writesToMain(BASE) ? await noteUntracedRed(repo, body, redIssueTitle(tests)) : null;
+    const issue = writesToMain(BASE) ? await noteUntracedRed(repo, body) : null;
     console.log(`no culprit: ${blame.why}${issue ? `; commented on issue #${issue}` : ''}`);
     if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, 'culprit=\n');
     return;

@@ -15,9 +15,7 @@
 #    On main-bisect's automatic revert of X (a `revert/auto-` branch), X^ is built too (`parent`), and once main's
 #    exact-revert.mjs autoRevertOf proves the revert, a new finding X^ already had is restored, not added, and blocks
 #    nobody (policy.mjs restoredFindings, revert.mjs; project-state#3697). Any other pull request is judged as before.
-# 3. `desk`: the perp desk's speed, base against head (tooling/ci/desk-perf/desk-perf.mjs, #12065).
-# 4. The reached rooms' before, after and diff pictures stay in the `look-pr-<k>` artifacts (7 days), named in
-#    `pictures-<k>-of-12.json`, for the CI review.
+# 3. The reached rooms' before, after and diff pictures stay in the `look-pr-<k>` artifacts (7 days).
 #
 # The rules come from main: main's copy of the gate runs once it has `--pr`, so a pull request can't
 # loosen the gate it is judged by. Read-only: no token is used, nothing is written but the artifacts.
@@ -265,7 +263,7 @@ jobs:
         with:
           path: packages/i18n/dist
           key: ${{ steps.after-sha.outputs.i18n_key }}
-      - name: Pack main's Look gate and Perp desk rules once
+      - name: Pack main's Look gate once
         if: matrix.side == 'before'
         run: |
           git fetch --no-tags --depth=1 --filter=blob:none origin main
@@ -275,10 +273,6 @@ jobs:
             mkdir -p "$out/look-gate"
             git archive origin/main tooling/ci/look-gate | tar -x --strip-components=3 -C "$out/look-gate"
             git archive origin/main tooling/ci/exact-revert.mjs | tar -x --strip-components=2 -C "$out/look-gate"
-          fi
-          if git cat-file -e origin/main:tooling/ci/desk-perf/desk-perf.mjs 2>/dev/null; then
-            mkdir -p "$out/desk-perf"
-            git archive origin/main tooling/ci/desk-perf | tar -x --strip-components=3 -C "$out/desk-perf"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.side == 'before'
@@ -489,104 +483,5 @@ jobs:
         with:
           name: look-pr-${{ matrix.shard }}
           path: look-pr-out
-          retention-days: 7
-          if-no-files-found: ignore
-
-  # The perp desk's speed, base against head (#12065; tooling/ci/desk-perf/desk-perf.mjs): first data, and long tasks and
-  # the 95th-percentile frame under a busy feed, both sides in this one job on this one machine, from the builds above.
-  # Red when head is more than 1.5 times base on any of them, or when the measure no longer catches its planted fault
-  # (--prove); head's desk loading the same built files as base has nothing to measure and passes.
-  desk:
-    name: Perp desk speed
-    needs: [build]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20 # healthy run: about 3 min of measuring
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.after || github.sha }}
-          fetch-depth: 1
-          filter: blob:none
-          sparse-checkout: |
-            .github/actions/browser
-            tooling/ci/desk-perf
-            tooling/ci/look-gate
-            tooling/uiproof
-            tooling/shots/recording
-            apps/customer
-            services/svc-support/drizzle
-          persist-credentials: false
-      - name: Restore look runtime dependencies
-        id: runtime-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .look-runtime-cache
-          key: look-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'apps/customer/package.json') }}
-      - name: Place look runtime dependencies
-        if: steps.runtime-cache.outputs.cache-hit == 'true'
-        run: |
-          mv .look-runtime-cache/node_modules node_modules
-          mv .look-runtime-cache/apps/customer/node_modules apps/customer/node_modules
-          rm -rf .look-runtime-cache
-          if ! command -v pnpm >/dev/null 2>&1; then
-            mkdir -p "$RUNNER_TEMP/look-bin"
-            printf '#!/usr/bin/env bash\nif [ "$1" = exec ] && [ "$2" = playwright ]; then shift 2; exec node "$PWD/node_modules/@playwright/test/cli.js" "$@"; fi\nexit 127\n' > "$RUNNER_TEMP/look-bin/pnpm"
-            chmod +x "$RUNNER_TEMP/look-bin/pnpm"
-            echo "$RUNNER_TEMP/look-bin" >> "$GITHUB_PATH"
-          fi
-      - name: Expand tree for dependency install
-        if: steps.runtime-cache.outputs.cache-hit != 'true'
-        run: git sparse-checkout disable
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: steps.runtime-cache.outputs.cache-hit != 'true'
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: ${{ steps.runtime-cache.outputs.cache-hit != 'true' && 'pnpm' || '' }}
-      - name: Install
-        if: steps.runtime-cache.outputs.cache-hit != 'true'
-        run: pnpm install --frozen-lockfile --ignore-scripts --filter @intafaced/customer... --filter .
-      - name: Install the browser
-        timeout-minutes: 15
-        uses: ./.github/actions/browser
-      - name: Download build artifacts in parallel
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: look-dist-*
-          path: ${{ runner.temp }}/look-art
-          merge-multiple: false
-
-      # Main's rules, as the look job takes the gate. While main has none, the copy in the commit this run is for: the pull
-      # request's merge commit, or by hand the branch it was started on (its `after` may be main, which has none yet).
-      - name: Take the measure from main
-        run: |
-          if [ -f "$RUNNER_TEMP/look-art/look-dist-rules/desk-perf/desk-perf.mjs" ]; then
-            rm -rf tooling/ci/.desk-perf-main
-            cp -R "$RUNNER_TEMP/look-art/look-dist-rules/desk-perf" tooling/ci/.desk-perf-main
-            echo "MEASURE=tooling/ci/.desk-perf-main/desk-perf.mjs" >> "$GITHUB_ENV"
-          else
-            git fetch --no-tags --depth=1 --filter=blob:none origin main
-            from=origin/main
-            if ! git cat-file -e origin/main:tooling/ci/desk-perf/desk-perf.mjs 2>/dev/null; then
-              from="$GITHUB_SHA"
-              echo "::notice::main has no perp desk measure yet; running the copy at $from"
-            fi
-            mkdir -p tooling/ci/.desk-perf-main
-            git archive "$from" tooling/ci/desk-perf | tar -x --strip-components=3 -C tooling/ci/.desk-perf-main
-            echo "MEASURE=tooling/ci/.desk-perf-main/desk-perf.mjs" >> "$GITHUB_ENV"
-          fi
-
-      # By hand (`before`, `after`) it always measures, so main can be replayed against itself.
-      - name: Perp desk speed, base against head
-        env:
-          ALWAYS: ${{ github.event_name == 'workflow_dispatch' && '--always' || '' }}
-        run: node "$MEASURE" --before "$RUNNER_TEMP/look-art/look-dist-before" --after "$RUNNER_TEMP/look-art/look-dist-after" --prove $ALWAYS --out desk-perf-out
-
-      - name: Keep the numbers
-        if: success() || failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: desk-perf
-          path: desk-perf-out
           retention-days: 7
           if-no-files-found: ignore

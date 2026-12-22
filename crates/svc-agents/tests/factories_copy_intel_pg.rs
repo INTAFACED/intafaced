@@ -125,7 +125,7 @@ impl World {
     fn new() -> Option<World> {
         let db = TestDb::new()?;
         let mut sink = Vec::new();
-        svc_agents::migrate::run(&db.url, false, &mut sink).unwrap();
+        svc_agents::migrate::run(&db.url, &mut sink).unwrap();
         let store = db.store();
         register_agents(&store, &boot_agents().unwrap()).unwrap();
         let book = Book::default();

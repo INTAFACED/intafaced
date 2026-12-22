@@ -172,6 +172,12 @@
       "from": ["apps/customer/tests/real-app/J-derivatives-26.pw.mjs", "apps/customer/tests/real-app/J-derivatives-35.pw.mjs"]
     },
     { "kind": "role", "role": "button", "name": "${Side}", "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"] },
+    {
+      "kind": "role",
+      "role": "button",
+      "name": "${await confirmWords(owner, side, size)}",
+      "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"]
+    },
     { "kind": "role", "role": "button", "name": "${button}", "from": ["apps/customer/tests/real-app/venue-wallet-room.mjs"] },
     {
       "kind": "role",
@@ -735,7 +741,6 @@
     },
     { "kind": "role", "role": "button", "name": "Not yet", "from": ["project-state:tooling/beta/ready.mjs"] },
     { "kind": "role", "role": "button", "name": "Open", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
-    { "kind": "role", "role": "button", "name": "Open ${side}", "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "Open a sub-account", "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs"] },
     {
       "kind": "role",
@@ -1437,6 +1442,12 @@
         "apps/customer/tests/real-app/J-derivatives-01-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"
       ]
+    },
+    {
+      "kind": "role",
+      "role": "option",
+      "name": "${name}: not offered by this venue",
+      "from": ["apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"]
     },
     {
       "kind": "role",

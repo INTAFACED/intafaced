@@ -89,6 +89,7 @@ import {
   type HyperliquidTestnetOptions,
   type Json,
 } from './core.js';
+import { homeTermsAt } from './home-hours.js';
 import { heldPosition, liquidationAfterFill } from './margin.js';
 import { namesPublished } from './market-names.js';
 import {
@@ -215,6 +216,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       fees && typeof fees[field] === 'string' ? { known: true, value: rateToBps(fees[field]) } : { known: false };
     const { marks, fundings, openInterests } = await this.perpFigures();
     const known = <T>(value: T | undefined): MaybeKnown<T> => (value === undefined ? { known: false } : { known: true, value });
+    const homeTerms = homeTermsAt(this.clock());
     const list: UserVenueMarket[] = [...bySymbol.values()].map((m) => {
       const read: ReadMarketTerms = {
         symbol: m.symbol,
@@ -243,6 +245,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         funding: known(m.kind === 'perpetual' ? fundings.get(m.coin) : undefined),
         openInterest: openInterestOf(m, openInterests),
         marginTiers: known(m.marginTiers ?? undefined),
+        ...homeTerms(m.coin),
       };
       const listedBy: UserVenueMarket['listedBy'] = m.dex
         ? { known: true, value: { kind: 'hip3', name: m.dex.fullName } }

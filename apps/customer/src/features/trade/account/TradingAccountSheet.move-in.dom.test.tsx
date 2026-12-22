@@ -395,9 +395,10 @@ describe('what the move costs and the least the venue credits (#16244)', () => {
 
   // Catches: finishing a move already in the wallet when the venue's minimum is above it: the review's check never runs there.
   it('a move already in the wallet and under the minimum stays there: the wallet is not asked', async () => {
-    world.minimum = '601';
     const tab = await openTab();
-    await act(async () => finish(tab)!.click());
+    const button = finish(tab)!;
+    world.minimum = '601';
+    await act(async () => button.click());
     await advance(10_000);
     expect(world.sends).toBe(0);
     expect(tab.querySelector('[data-testid="move-refusal"] [data-refusal-body]')?.textContent).toContain('stays in your wallet');
