@@ -44,7 +44,7 @@ for (const [width, height] of [
     const presets = page.getByTestId('perps-presets');
     await expect(presets).toBeVisible();
     const presetsBox = await boxOf(presets);
-    expect(presetsBox.width).toBeCloseTo(332, 0);
+    expect(presetsBox.width).toBeCloseTo(698, 0);
     expect(presetsBox.top - (await boxOf(plus)).bottom).toBeCloseTo(4, 0);
     const preset = presets.locator('.lo-preset-card').first();
     expect(await sized(preset, 'border-top-left-radius', 'padding-left', 'padding-right')).toEqual({

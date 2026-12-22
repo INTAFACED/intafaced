@@ -372,7 +372,7 @@ function rankOf(m: VenueMarket, needle: string, name: string | null): number {
 const SWAPPED = 2;
 const WRONG = 3;
 
-export function misspelling(typed: string, words: readonly string[]): number {
+function misspelling(typed: string, words: readonly string[]): number {
   if (typed.length < 3) return Infinity;
   const most = typed.length < 6 ? WRONG : 2 * WRONG;
   const costs = words.flatMap((word) => {

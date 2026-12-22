@@ -28,6 +28,16 @@ export const useAlertFormAsked = (open: (state: AlertDialogState) => void) =>
     open(asked.detail);
   });
 
+let closeNotice: (() => void) | null = null;
+
+export const keepSavedNotice = (close: () => void) => {
+  closeNotice = close;
+};
+export const closeSavedNotice = () => {
+  closeNotice?.();
+  closeNotice = null;
+};
+
 export function alertAskedInAddress(): AlertDialogState | null {
   if (!askedToOpen('alert')) return null;
   const asked = new URLSearchParams(location.search);

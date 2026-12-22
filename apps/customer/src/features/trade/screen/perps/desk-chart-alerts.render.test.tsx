@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket } from '../../venue-api';
 import type { ChartHost } from '../../../charts';
 import { ChartSession, sessionBars } from './ChartSession';
-import { useAlertFormAsked, type AlertDialogState } from './alerts-open';
+import { keepSavedNotice, useAlertFormAsked, type AlertDialogState } from './alerts-open';
 import { DeskChartAlerts } from './DeskChartAlerts';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
@@ -94,7 +94,7 @@ it('draws this market’s open alerts while Show alerts is on; off takes the lin
   expect(handles()).toEqual(['61000']);
   expect(lines.map((line) => line.price)).toEqual([61000]);
   expect(lines.map((line) => line.title)).toEqual(['']);
-  expect(box.querySelector('[data-testid="chart-alert-line"]')!.textContent).toBe('Alert: At or above 61000 USDC');
+  expect(box.querySelector('[data-testid="chart-alert-line"]')!.textContent).toBe('Alert: At or above 61,000 USDC');
   draw(false);
   expect(handles()).toEqual([]);
   expect(lines).toEqual([]);
@@ -169,10 +169,30 @@ describe('an alert on the chart is taken hold of', () => {
     expect(down.defaultPrevented).toBe(true);
     act(() => void host.element.dispatchEvent(pointer('pointermove', 82)));
     expect(drawn.map((line) => line.price)).toEqual([61_200]);
-    expect(handle().textContent).toBe('Alert: At or above 61200.0 USDC');
+    expect(handle().textContent).toBe('Alert: At or above 61,200.0 USDC');
     await act(async () => void host.element.dispatchEvent(pointer('pointerup', 82)));
     expect(call.mock.calls.map((one) => one[1])).toEqual([{ id: 'a', targetPrice: '61200.0' }]);
     expect(handle().dataset.price).toBe('61200.0');
+  });
+
+  // Catches: "Alert set at 61,000" still on screen while the line is carried to another price; the notice is the app's, not the chart's.
+  it('taking hold of it closes the notice that said where it was set', () => {
+    const closed = vi.fn();
+    keepSavedNotice(closed);
+    act(() => void host.element.dispatchEvent(pointer('pointermove', 100, 0)));
+    expect(closed).not.toHaveBeenCalled();
+    act(() => void host.element.dispatchEvent(pointer('pointerdown', 100)));
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches: a label held clear of the chart's edge that throws the price by that distance as soon as it is touched.
+  it('taking hold of its label beside the line moves the price only as far as the pointer moves', async () => {
+    call.mockResolvedValue(answer('61100'));
+    handle().setPointerCapture = vi.fn();
+    act(() => void handle().dispatchEvent(pointer('pointerdown', 109)));
+    expect(handle().dataset.price).toBe('61000.0');
+    await act(async () => void handle().dispatchEvent(pointer('pointerup', 99)));
+    expect(call.mock.calls.map((one) => one[1])).toEqual([{ id: 'a', targetPrice: '61100.0' }]);
   });
 
   // Catches: a line left at the new price after the service refused the move.
@@ -209,7 +229,7 @@ describe('an alert on the chart is taken hold of', () => {
     const bell = () => box.querySelector<HTMLButtonElement>('[data-testid="perps-alert-at-pointer"]')!;
     expect(bell().parentElement!.hidden).toBe(true);
     act(() => crosshair!({ point: { x: 10, y: 60 }, paneIndex: 0 }));
-    expect(bell().getAttribute('aria-label')).toBe('Set an alert at 61400.0');
+    expect(bell().getAttribute('aria-label')).toBe('Set an alert at 61,400.0');
     act(() => bell().click());
     expect(asked).toEqual([{ mode: 'create', symbol: 'BTC-PERP', price: '61400.0' }]);
   });

@@ -57,7 +57,7 @@ export function setLiveMarketForTests(next: LiveMarket): LiveMarket {
   return was;
 }
 
-export type VenueReadOverride = (load: Load<unknown>, key: string | null) => SharedRead<unknown>;
+export type VenueReadOverride = (load: Load<unknown>, key: string) => SharedRead<unknown>;
 export const VenueReadContext = createContext<VenueReadOverride | null>(null);
 
 export function useVenueRead<T>(load: Load<T>, key: string | null, everyMs: number, live?: LiveRead<T>, retryMs = everyMs): SharedRead<T> {
@@ -74,7 +74,7 @@ export function useVenueRead<T>(load: Load<T>, key: string | null, everyMs: numb
     [activeKey],
   );
   const liveResult = useSyncExternalStore(subscribe, snapshot, snapshot);
-  return (override ? override(load as Load<unknown>, key) : liveResult) as SharedRead<T>;
+  return (override && key !== null ? override(load as Load<unknown>, key) : liveResult) as SharedRead<T>;
 }
 
 function attach(key: string, subscriber: Subscriber, listener: () => void): () => void {
