@@ -12,6 +12,12 @@ const KEEP =
 const whole = { ...process.env };
 for (const k of Object.keys(process.env)) if (!KEEP.test(k)) delete process.env[k];
 Object.assign(process.env, { INTAFACED_SANCTIONS_REGIONS: 'KP', INTAFACED_SANCTIONS_LIST_SOURCE: 'open-beta check placeholder' });
+if (whole.SABOTAGE === 'no way back') {
+  const f = path.join(REPO, 'tooling/beta/beta-host.mjs');
+  const code = fs.readFileSync(f, 'utf8');
+  if (code.includes('  if (head !== good) {'))
+    fs.writeFileSync(f, code.replace('  if (head !== good) {', '  if (moves && head === target) {'));
+}
 const host = await import(path.join(REPO, 'tooling/beta/beta-host.mjs'));
 const paths = host.betaPaths(path.join(TEMP, 'home'));
 const t0 = Date.now();
@@ -60,8 +66,8 @@ const run = (p, cmd, args, { cwd, env }) =>
 const marks = new Set((whole.MARKS ?? '').split(',').filter(Boolean));
 const broken = new Set((whole.BROKEN ?? '').split(',').filter(Boolean));
 const MARK = '// of the bad version';
-const takeBuild = (p, sha) =>
-  host.takeTestedBuild(p, sha, {
+const takeBuild = async (p, sha) => {
+  const took = await host.takeTestedBuild(p, sha, {
     walksOf: () => [{ id: Number(BUILD_RUN), run_number: 1, event: 'push', conclusion: 'success' }],
     runWith: async (_p, cmd, args) => {
       const r = spawnSync(cmd, args, { cwd: p.root, env: { ...process.env, GH_TOKEN }, encoding: 'utf8' });
@@ -83,6 +89,16 @@ const takeBuild = (p, sha) =>
       return r.status ?? 1;
     },
   });
+  if (marks.has(sha)) say(`the bad version's files now in the folders: ${markedFiles().length}`);
+  return took;
+};
+const markedFiles = () =>
+  ['services', 'packages'].flatMap((part) =>
+    fs
+      .readdirSync(path.join(paths.checkout, part))
+      .map((n) => path.join(paths.checkout, part, n, 'dist/index.js'))
+      .filter((f) => fs.existsSync(f) && fs.readFileSync(f, 'utf8').includes(MARK)),
+  );
 const io = (sha, newer = false) => ({
   run,
   takeBuild,
@@ -152,6 +168,8 @@ const walk = (cwd, name, stop = () => false) =>
     }, 500);
     child.on('close', () => {
       clearInterval(timer);
+      const failed = steps.filter((s) => s.ok === false).map((s) => s.title.slice(0, 60));
+      say(`walk ${name}: ${steps.filter((s) => s.ok).length} pass, failed: ${JSON.stringify(failed)}`);
       resolve(
         steps
           .filter((s) => s.ok)
@@ -161,13 +179,26 @@ const walk = (cwd, name, stop = () => false) =>
     });
   });
 const givePackages = (to) => {
-  for (const p of fs.readdirSync(path.join(paths.checkout, 'packages'))) {
-    const dist = path.join(paths.checkout, 'packages', p, 'dist');
-    if (fs.existsSync(dist)) {
-      fs.rmSync(path.join(to, 'packages', p, 'dist'), { recursive: true, force: true });
-      fs.cpSync(dist, path.join(to, 'packages', p, 'dist'), { recursive: true });
+  for (const part of ['packages', 'services'])
+    for (const p of fs.readdirSync(path.join(paths.checkout, part))) {
+      const dist = path.join(paths.checkout, part, p, 'dist');
+      if (!fs.existsSync(dist)) continue;
+      fs.rmSync(path.join(to, part, p, 'dist'), { recursive: true, force: true });
+      fs.cpSync(dist, path.join(to, part, p, 'dist'), { recursive: true });
     }
-  }
+};
+const noteFile = path.join(TEMP, 'person.json');
+const person = (mode) => {
+  const env = { ...process.env, ...host.stackEnv(paths, process.env, true, null) };
+  const r = spawnSync(process.execPath, [path.join(REPO, 'tooling/beta/open-beta-check/person.mjs'), mode, paths.checkout, noteFile], {
+    cwd: paths.checkout,
+    env,
+    encoding: 'utf8',
+    timeout: 120_000,
+  });
+  const said = r.status === 0 ? JSON.parse(r.stdout.trim().split('\n').at(-1)) : `failed: ${`${r.stderr}`.slice(-400)}`;
+  say(`person ${mode}: ${JSON.stringify(said)}`);
+  return said;
 };
 const probeFile = path.join(TEMP, 'probe.jsonl');
 let probe;
@@ -191,12 +222,6 @@ const startProbe = async () => {
 
 // What is really there and really running, whatever the status says.
 const truth = async (want) => {
-  const marked = [];
-  for (const part of ['services', 'packages'])
-    for (const n of fs.readdirSync(path.join(paths.checkout, part))) {
-      const f = path.join(paths.checkout, part, n, 'dist/index.js');
-      if (fs.existsSync(f) && fs.readFileSync(f, 'utf8').includes(MARK)) marked.push(`${part}/${n}`);
-    }
   const dist = path.join(paths.checkout, 'apps/customer/dist');
   const files = fs.readdirSync(dist, { recursive: true }).map(String);
   const names = new Set(files.map((f) => path.basename(f)));
@@ -223,7 +248,7 @@ const truth = async (want) => {
     rightVersion: status.state === 'up' && status.sha === want,
     checkout: must('git', ['rev-parse', '--short=9', 'HEAD'], { cwd: paths.checkout }),
     stampHead: s.head?.slice(0, 9) ?? s.head,
-    filesOfTheBadVersion: marked.length,
+    filesOfTheBadVersion: markedFiles().length,
     customerFilesMissing: [...lost].slice(0, 5),
     runningAnotherBuild: otherBuild,
     page,
@@ -234,6 +259,7 @@ const truth = async (want) => {
 };
 // Follows one or more rounds from outside, second by second.
 const follow = async (name, work, want) => {
+  const before = person('before');
   await startProbe();
   say(`== ${name}`);
   const from = Date.now();
@@ -250,6 +276,7 @@ const follow = async (name, work, want) => {
     closed_s: all.length - open.length,
     brokenWhileOpen_s: badWhileOpen,
     ...(await truth(want)),
+    person: { before, after: person('after') },
   };
   say(`${name}: ${JSON.stringify(out)}`);
   result[name] = out;

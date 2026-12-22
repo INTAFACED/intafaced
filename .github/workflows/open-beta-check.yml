@@ -12,13 +12,15 @@ env:
 jobs:
   exam:
     name: ${{ matrix.case }}
-    if: contains(github.event.head_commit.message, 'exam')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        case: [swap, nothing, killed]
+        include:
+          - { case: swap, sabotage: '' }
+          - { case: nothing, sabotage: '' }
+          - { case: killed, sabotage: no way back }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,6 +72,7 @@ jobs:
           OLD: 54aba822c6113a8d14ff7f11a5aceae32006209a
           BUILD_RUN: '51131667375'
           CASE: ${{ matrix.case }}
+          SABOTAGE: ${{ matrix.sabotage }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: NEW=$(git rev-parse HEAD) node tooling/beta/open-beta-check/exam.mjs
       - name: Keep the second-by-second record
@@ -82,7 +85,6 @@ jobs:
           retention-days: 7
   mistakes:
     name: planted mistakes
-    if: contains(github.event.head_commit.message, 'mistakes')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
