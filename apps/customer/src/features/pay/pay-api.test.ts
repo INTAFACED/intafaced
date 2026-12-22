@@ -3,7 +3,7 @@ import { createApiClient } from '../../shared/api';
 import type { JournalStorage, JournalLocks } from '../../shared/minimal-original-journal';
 import { createPersonalPayApi, createBusinessPayApi, createPayMutationGuard } from './pay-api';
 import { sendOutput } from './schemas';
-import { PAY_SUBSCRIPTION_CREATE } from '@intafaced/contracts/pay-subscription-procedures';
+import { PAY_SUBSCRIPTION_CANCEL, PAY_SUBSCRIPTION_CREATE } from '@intafaced/contracts/pay-subscription-procedures';
 import { PAY_PAYMENT_GET } from '@intafaced/contracts/pay-payment-procedures';
 
 const userId = '11111111-1111-4111-8111-111111111111';
@@ -351,6 +351,98 @@ describe('subscription.create attempt ids', () => {
     expect(nextAttempt).not.toBe(attemptId);
     expect(pay.guard.status(lockId)).toBeNull();
   });
+
+  it('mints a new attempt after cancel so the same mandate can subscribe again', async () => {
+    const creates: Array<{ idempotencyKey?: string }> = [];
+    const byKey = new Map<string, ReturnType<typeof subscriptionRow>>();
+    const byId = new Map<string, ReturnType<typeof subscriptionRow>>();
+    const ids = [firstId, secondId];
+    const api = createApiClient({
+      fetch: async (url, options) => {
+        const href = String(url);
+        if (href.includes('merchant.me')) return merchantResponse();
+        const body = JSON.parse(String(options?.body)) as { idempotencyKey?: string; subscriptionId?: string };
+        if (href.includes('subscription.create')) {
+          creates.push(body);
+          const key = body.idempotencyKey ?? '';
+          const prior = byKey.get(key);
+          if (prior) return response(prior);
+          const id = ids[byKey.size];
+          if (!id) throw new Error('unexpected create');
+          const row = subscriptionRow(id);
+          byKey.set(key, row);
+          byId.set(id, row);
+          return response(row);
+        }
+        if (href.includes('subscription.cancel')) {
+          const row = byId.get(body.subscriptionId ?? '');
+          if (!row) throw new Error('missing subscription');
+          const cancelled = subscriptionRow(row.id, 'cancelled');
+          byKey.forEach((value, key) => {
+            if (value.id === row.id) byKey.set(key, cancelled);
+          });
+          byId.set(row.id, cancelled);
+          return response(cancelled);
+        }
+        throw new Error(href);
+      },
+    });
+    const pay = createBusinessPayApi(api, userId, authority, createPayMutationGuard());
+    const created = await pay.mutateRecord(
+      PAY_SUBSCRIPTION_CREATE,
+      { mandateId, path: 'crypto_invoice', idempotencyKey: lockId },
+      'pay:write',
+      operation,
+    );
+    expect(created).toEqual({ ok: true, data: subscriptionRow(firstId) });
+    const firstAttempt = attemptOf(creates[0]?.idempotencyKey);
+    expect(pay.guard.status(lockId)).toBeNull();
+
+    const cancelled = await pay.mutateRecord(PAY_SUBSCRIPTION_CANCEL, { subscriptionId: firstId }, 'pay:write', `subscription:${firstId}`);
+    expect(cancelled).toEqual({ ok: true, data: subscriptionRow(firstId, 'cancelled') });
+
+    const again = await pay.mutateRecord(PAY_SUBSCRIPTION_CREATE, { mandateId, path: 'crypto_invoice' }, 'pay:write', operation);
+    expect(again).toEqual({ ok: true, data: subscriptionRow(secondId) });
+    const secondAttempt = attemptOf(creates[1]?.idempotencyKey);
+    expect(secondAttempt).not.toBe(firstAttempt);
+    expect(byKey.size).toBe(2);
+    expect(pay.guard.reference(lockId)).toBeNull();
+  });
+
+  it('does not send a create when an uncertain attempt has no stored attempt id', async () => {
+    const values = new Map<string, string>();
+    values.set(`pay.unresolved:${lockId}`, JSON.stringify({ status: 'uncertain' }));
+    let creates = 0;
+    const api = createApiClient({
+      fetch: async (url) => {
+        const href = String(url);
+        if (href.includes('merchant.me')) return merchantResponse();
+        if (href.includes('subscription.create')) {
+          creates += 1;
+          return response(subscriptionRow(firstId));
+        }
+        throw new Error(href);
+      },
+    });
+    const pay = createBusinessPayApi(
+      api,
+      userId,
+      authority,
+      createPersistentTestGuard({
+        getItem: (key) => values.get(key) ?? null,
+        setItem: (key, value) => {
+          values.set(key, value);
+        },
+        removeItem: (key) => {
+          values.delete(key);
+        },
+      }),
+    );
+    const result = await pay.mutateRecord(PAY_SUBSCRIPTION_CREATE, { mandateId, path: 'crypto_invoice' }, 'pay:write', operation);
+    expect(result).toMatchObject({ ok: false, reason: 'uncertain', code: 'pay.operation_unresolved' });
+    expect(creates).toBe(0);
+    expect(values.get(`pay.unresolved:${lockId}`)).toBe(JSON.stringify({ status: 'uncertain' }));
+  });
 });
 
 describe('Exact original P2P reconciliation identity', () => {
@@ -438,4 +530,100 @@ describe('Exact original P2P reconciliation identity', () => {
       expect([values.has(storageKey), guard.status(key), posts]).toEqual([false, null, 0]);
     });
   }
+});
+
+describe('reporting a sensitive payment-note remark (P-ads-merchant-19, J-p2p-04 #5)', () => {
+  const tradeId = '0b6f1c1e-4a7d-4c55-9d1e-2f6f0e8a1b2c';
+  const caseId = '88888888-8888-4888-8888-888888888888';
+  const opened = {
+    id: caseId,
+    tradeId,
+    reporterId: userId,
+    reportedId: '22222222-2222-4222-8222-222222222222',
+    reporterRole: 'seller',
+    remark: 'USDT for order 12',
+    status: 'open',
+    openedAt: '2026-10-25T10:00:00.000Z',
+  };
+  it('sends the case id, the order and the quote, and reads the open case back', async () => {
+    const sent: { url: string; body: unknown }[] = [];
+    const api = createApiClient({
+      fetch: async (url, options) => {
+        sent.push({ url: String(url), body: JSON.parse(String(options?.body)) });
+        return response(opened);
+      },
+    });
+    const pay = createPersonalPayApi(api, userId, createPayMutationGuard());
+    expect(await pay.reportSensitiveRemark(tradeId, caseId, 'USDT for order 12')).toEqual({ ok: true, data: opened });
+    expect(sent).toEqual([
+      { url: expect.stringContaining('trades.reportSensitiveRemark'), body: { caseId, tradeId, remark: 'USDT for order 12' } },
+    ]);
+  });
+
+  it('sends a lost report again as it was, with no device journal holding the resend back', async () => {
+    const bodies: unknown[] = [];
+    let lose = true;
+    const api = createApiClient({
+      fetch: async (_url, options) => {
+        bodies.push(JSON.parse(String(options?.body)));
+        if (lose) {
+          lose = false;
+          return new Response(JSON.stringify({ error: { message: 'Connection ended' } }), { status: 503 });
+        }
+        return response(opened);
+      },
+    });
+    const pay = createPersonalPayApi(api, userId, createPayMutationGuard());
+    expect(await pay.reportSensitiveRemark(tradeId, caseId, 'USDT for order 12')).toMatchObject({ ok: false });
+    expect(await pay.reportSensitiveRemark(tradeId, caseId, 'USDT for order 12')).toEqual({ ok: true, data: opened });
+    expect(bodies).toEqual([
+      { caseId, tradeId, remark: 'USDT for order 12' },
+      { caseId, tradeId, remark: 'USDT for order 12' },
+    ]);
+  });
+
+  it('reads the person’s own case on the order and whether they were reported', async () => {
+    const urls: string[] = [];
+    const answer = (body: unknown) =>
+      createApiClient({
+        fetch: async (url) => {
+          urls.push(decodeURIComponent(String(url)));
+          return response(body);
+        },
+      });
+    const mine = { mine: opened, againstMe: null };
+    expect(await createPersonalPayApi(answer(mine), userId, createPayMutationGuard()).remarkCase(tradeId)).toEqual({
+      ok: true,
+      data: mine,
+    });
+    expect(urls[0]).toContain('trades.remarkCase');
+    expect(urls[0]).toContain(tradeId);
+    const against = { mine: null, againstMe: { caseId, openedAt: '2026-10-25T10:00:00.000Z' } };
+    expect(await createPersonalPayApi(answer(against), userId, createPayMutationGuard()).remarkCase(tradeId)).toEqual({
+      ok: true,
+      data: against,
+    });
+  });
+
+  it('passes a refusal through with its code, and refuses an answer that is not a case', async () => {
+    const refusing = createApiClient({
+      fetch: async () =>
+        new Response(
+          JSON.stringify({ error: { message: 'exists', data: { code: 'CONFLICT', cause: { code: 'p2p.remark_case_exists' } } } }),
+          {
+            status: 409,
+          },
+        ),
+    });
+    expect(
+      await createPersonalPayApi(refusing, userId, createPayMutationGuard()).reportSensitiveRemark(tradeId, caseId, 'x'),
+    ).toMatchObject({
+      ok: false,
+      code: 'p2p.remark_case_exists',
+    });
+    const odd = createApiClient({ fetch: async () => response({ ...opened, status: 'closed' }) });
+    expect(await createPersonalPayApi(odd, userId, createPayMutationGuard()).reportSensitiveRemark(tradeId, caseId, 'x')).toMatchObject({
+      ok: false,
+    });
+  });
 });

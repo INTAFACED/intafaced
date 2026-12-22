@@ -1,8 +1,7 @@
-import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { hashMessage, hashTypedData, recoverMessageAddress, recoverTypedDataAddress, type TypedDataDefinition } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, sign } from 'viem/accounts';
-import { ownerProviderClient, type WalletAssertion } from './provider-client';
+import { OWNER_PROVIDER_API, joinSignature, ownerProviderClient, stampChallenge, type WalletAssertion } from './provider-client';
 
 const KEY = generatePrivateKey();
 const ACCOUNT = privateKeyToAccount(KEY);
@@ -69,7 +68,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
     ).toBe(ACCOUNT.address);
     expect(p.sent).toHaveLength(1);
     const [req] = p.sent;
-    expect(req?.url).toBe('https://api.turnkey.com/public/v1/submit/sign_raw_payload');
+    expect(req?.url).toBe(`${OWNER_PROVIDER_API}/public/v1/submit/sign_raw_payload`);
     const body = JSON.parse(req!.body);
     expect(body).toMatchObject({
       type: 'ACTIVITY_TYPE_SIGN_RAW_PAYLOAD_V2',
@@ -81,7 +80,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
         hashFunction: 'HASH_FUNCTION_NO_OP',
       },
     });
-    expect(k.challenges).toEqual([[Buffer.from(createHash('sha256').update(req!.body).digest('hex')).toString('base64url'), []]]);
+    expect(k.challenges).toEqual([[await stampChallenge(req!.body), []]]);
     expect(JSON.parse(req!.headers['X-Stamp-WebAuthn']!)).toEqual({
       authenticatorData: 'AA',
       clientDataJson: 'e30',
@@ -98,6 +97,19 @@ describe('the owner’s provider signs after the person’s passkey', () => {
     if (!signed.ok) return;
     expect(await recoverTypedDataAddress({ ...TYPED, signature: signed.data.signature as `0x${string}` })).toBe(ACCOUNT.address);
     expect(JSON.parse(p.sent[0]!.body).parameters.payload).toBe(hashTypedData(TYPED));
+  });
+
+  it('the challenge is the UTF-8 hex SHA-256 of the body, as the provider checks it', async () => {
+    const expected = Buffer.from('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 'utf8').toString('base64url');
+    expect(await stampChallenge('abc')).toBe(expected);
+  });
+
+  it('joins r, s and v into one 65-byte signature, refusing a malformed answer', () => {
+    expect(joinSignature({ r: '1', s: '2', v: '00' })).toBe(`0x${'1'.padStart(64, '0')}${'2'.padStart(64, '0')}1b`);
+    expect(joinSignature({ r: 'a', s: 'b', v: '01' })?.endsWith('1c')).toBe(true);
+    expect(joinSignature({ r: 'zz', s: '2', v: '00' })).toBeNull();
+    expect(joinSignature({ r: '1', s: '2', v: '02' })).toBeNull();
+    expect(joinSignature(null)).toBeNull();
   });
 
   it('planted faults keep their typed failures; nothing is sent without the passkey', async () => {
@@ -147,5 +159,75 @@ describe('the owner’s provider signs after the person’s passkey', () => {
       failure: 'refused',
     });
     expect(k.challenges).toHaveLength(0);
+  });
+});
+
+describe('direct provider signing maps every HTTP outcome with no stack outcome report (#12498)', () => {
+  const run = async (
+    fetch: (url: string, init: { headers: Record<string, string>; body: string }) => Promise<Response>,
+    assertOk = true,
+  ) => {
+    const sent: string[] = [];
+    const k = assertOk ? passkey() : passkey({ ok: false, failure: 'passkey' });
+    const client = ownerProviderClient({
+      wallet: WALLET,
+      assert: k.assert,
+      fetch: async (url, init) => {
+        sent.push(url);
+        return fetch(url, init);
+      },
+    });
+    const result = await client.signMessage(WALLET.providerWalletId, 'TEST');
+    return { result, sent };
+  };
+
+  it('signed, quota (429), other refusal, server error, malformed answer and network error each return their typed result after one direct provider call', async () => {
+    const signed = await run(provider().fetch);
+    expect(signed.result.ok).toBe(true);
+    expect(signed.sent).toEqual([`${OWNER_PROVIDER_API}/public/v1/submit/sign_raw_payload`]);
+
+    const quota = await run(async () => new Response('{"message":"over its allotted quota"}', { status: 429 }));
+    expect(quota.result).toEqual({ ok: false, failure: 'busy' });
+    expect(quota.sent).toEqual([`${OWNER_PROVIDER_API}/public/v1/submit/sign_raw_payload`]);
+
+    const refused = await run(async () => new Response('{}', { status: 401 }));
+    expect(refused.result).toEqual({ ok: false, failure: 'refused' });
+    expect(refused.sent).toEqual([`${OWNER_PROVIDER_API}/public/v1/submit/sign_raw_payload`]);
+
+    const incomplete = await run(provider({ activityStatus: 'ACTIVITY_STATUS_FAILED' }).fetch);
+    expect(incomplete.result).toEqual({ ok: false, failure: 'refused' });
+    expect(incomplete.sent).toEqual([`${OWNER_PROVIDER_API}/public/v1/submit/sign_raw_payload`]);
+
+    const server = await run(async () => new Response('{}', { status: 503 }));
+    expect(server.result).toEqual({ ok: false, failure: 'down' });
+    expect(server.sent).toEqual([`${OWNER_PROVIDER_API}/public/v1/submit/sign_raw_payload`]);
+
+    const badJson = await run(async () => new Response('not-json', { status: 200 }));
+    expect(badJson.result).toEqual({ ok: false, failure: 'down' });
+    expect(badJson.sent).toEqual([`${OWNER_PROVIDER_API}/public/v1/submit/sign_raw_payload`]);
+
+    const badSig = await run(
+      async () =>
+        new Response(
+          JSON.stringify({
+            activity: { status: 'ACTIVITY_STATUS_COMPLETED', result: { signRawPayloadResult: { r: 'zz', s: '2', v: '00' } } },
+          }),
+          { status: 200 },
+        ),
+    );
+    expect(badSig.result).toEqual({ ok: false, failure: 'down' });
+    expect(badSig.sent).toEqual([`${OWNER_PROVIDER_API}/public/v1/submit/sign_raw_payload`]);
+
+    const none = await run(async () => {
+      throw new TypeError('network');
+    });
+    expect(none.result).toEqual({ ok: false, failure: 'down' });
+    expect(none.sent).toEqual([`${OWNER_PROVIDER_API}/public/v1/submit/sign_raw_payload`]);
+  });
+
+  it('a passkey that does not pass reaches no provider', async () => {
+    const cancelled = await run(provider().fetch, false);
+    expect(cancelled.result).toEqual({ ok: false, failure: 'passkey' });
+    expect(cancelled.sent).toEqual([]);
   });
 });

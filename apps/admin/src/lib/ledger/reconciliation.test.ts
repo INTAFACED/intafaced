@@ -3,13 +3,18 @@ import {
   buildDefineBody,
   buildUpdateBody,
   describeAccountSet,
+  describeRun,
+  describeSchedule,
   emptyControlForm,
   formFromControl,
+  lifecycleMoves,
+  parseControlList,
+  parseControlRun,
   runInstant,
   runMargin,
   type ControlForm,
 } from './reconciliation';
-import { CONTROL_ID, controlView } from './reconciliation-fixtures.test-util';
+import { CONTROL_ID, controlView, runView } from './reconciliation-fixtures.test-util';
 import { updateReconciliationControlInputSchema } from '@intafaced/contracts/ledger-reconciliation';
 
 const REASON = 'LOCAL TEST define the USDT floor control';
@@ -112,8 +117,87 @@ describe('a run instant and margin as svc-ledger signs them', () => {
   });
 });
 
+describe('reading svc-ledger', () => {
+  it('a list and a run are accepted only in the contract’s shape', () => {
+    expect(parseControlList({ controls: [controlView()] })).toHaveLength(1);
+    expect(parseControlList({ controls: [{ ...controlView(), version: 0 }] })).toBeNull();
+    expect(parseControlList({})).toBeNull();
+    expect(parseControlRun(runView())).not.toBeNull();
+    expect(parseControlRun({ ...runView(), status: 'GREEN' })).toBeNull();
+  });
+  it('a run says its status and each source’s as-of, with an outside side that is unset', () => {
+    const line = describeRun(runView({ outsideSide: 'unset' }));
+    expect(line).toContain('PASS');
+    expect(line).toContain('ledger as of 2026-10-24T06:00:00.000Z');
+    expect(line).toContain('outside unset');
+    expect(line).toContain('Outside side: unset');
+  });
+  it('a run lists each asset’s evidence, and an ERROR names its code and phase', () => {
+    const fail = describeRun(
+      runView({
+        status: 'FAIL',
+        assets: [{ assetId: 'USDT', observed: '5', expected: '100', difference: '-95', tolerance: '0' }],
+      }),
+    );
+    expect(fail).toContain('FAIL');
+    expect(fail).toContain('USDT: observed 5, expected 100, difference -95, tolerance 0.');
+    const error = describeRun(
+      runView({
+        status: 'ERROR',
+        errorCode: { status: 'set', value: 'ledger.read_failed' },
+        phase: { status: 'set', value: 'read' },
+        assets: [],
+      }),
+    );
+    expect(error).toContain('Error: ledger.read_failed at read.');
+  });
+  it('a rail run with open items names each item and the residual that decided it', () => {
+    const run = runView({
+      status: 'FAIL',
+      assets: [{ assetId: 'USDT', observed: '-7', expected: '-12', difference: '5', tolerance: '1', reconcilingItems: '3', residual: '2' }],
+      reconcilingItems: [
+        { source: 'svc-pay', id: 'dep-held-1', kind: 'held', assetId: 'USDT', amount: '4' },
+        { source: 'svc-pay', id: 'dep-unfunded-1', kind: 'reversal_unfunded', assetId: 'USDT', amount: '-1' },
+      ],
+    });
+    expect(parseControlRun(run)).not.toBeNull();
+    const line = describeRun(run);
+    expect(line).toContain('USDT: observed -7, expected -12, difference 5, tolerance 1, reconciling items 3, residual 2.');
+    expect(line).toContain('2 reconciling items: held dep-held-1 USDT 4 (svc-pay). reversal_unfunded dep-unfunded-1 USDT -1 (svc-pay).');
+    expect(describeRun(runView())).not.toContain('reconciling');
+    const many = runView({
+      status: 'PASS',
+      reconcilingItems: Array.from({ length: 203 }, (_, i) => ({
+        source: 'svc-pay',
+        id: `dep-${i}`,
+        kind: 'held',
+        assetId: 'USDT',
+        amount: '1',
+      })),
+    });
+    const long = describeRun(many);
+    expect(long).toContain('203 reconciling items:');
+    expect(long).toContain('held dep-199 USDT 1 (svc-pay).');
+    expect(long).not.toContain('dep-200 ');
+    expect(long).toContain('And 3 more on the run.');
+  });
+  it('schedules are UTC and a dynamic account set says it is matched at each run', () => {
+    expect(describeSchedule(controlView())).toBe('Daily at 06:30 UTC');
+    expect(describeSchedule(controlView({ schedule: { status: 'unset' } }))).toBe('Not set');
+    expect(describeAccountSet(controlView())).toBe('Every account with asset USDT, matched at each run');
+    expect(describeAccountSet(controlView({ accountSet: { mode: 'all' } }))).toBe('The whole book');
+  });
+});
+
 describe('pause, resume and retire', () => {
   const REASON_LC = 'LOCAL TEST pause while the rail is down';
+  it('offers only the moves svc-ledger accepts from each state, and none on a built-in', () => {
+    expect(lifecycleMoves(controlView({ state: 'draft' }))).toEqual(['retire']);
+    expect(lifecycleMoves(controlView({ state: 'active' }))).toEqual(['pause', 'retire']);
+    expect(lifecycleMoves(controlView({ state: 'paused' }))).toEqual(['resume', 'retire']);
+    expect(lifecycleMoves(controlView({ state: 'retired' }))).toEqual([]);
+    expect(lifecycleMoves(controlView({ builtin: true }))).toEqual([]);
+  });
   it('a move travels alone, and only with the two-founder approval it spends', () => {
     const base = { controlId: CONTROL_ID, reason: REASON_LC, lifecycle: 'pause' } as const;
     expect(updateReconciliationControlInputSchema.safeParse({ ...base, approvalId: 'a', operationId: 'o' }).success).toBe(true);
@@ -132,6 +216,36 @@ describe('pause, resume and retire', () => {
 });
 
 describe('a run over the venue and partner reports', () => {
+  it("names each report's own as-of, a report not published as not reported, and each place's own figures", () => {
+    const text = describeRun(
+      runView({
+        status: 'UNSET',
+        errorCode: { status: 'set', value: 'ledger.reconcile_not_reported' },
+        phase: { status: 'set', value: 'outside' },
+        outsideSide: 'unset',
+        reports: [
+          {
+            reporter: 'venue',
+            place: 'ltv-1',
+            asOf: '2026-10-24T05:59:00.000Z',
+            assets: [{ assetId: 'USDT', observed: '-5', expected: '-5', difference: '0', tolerance: '0' }],
+          },
+          {
+            reporter: 'partner',
+            place: 'ltp-1',
+            asOf: 'not_reported',
+            assets: [{ assetId: 'USDT', observed: '-3', expected: 'unset', difference: 'unset', tolerance: '0' }],
+          },
+        ],
+      }),
+    );
+    expect(text).toContain('Error: ledger.reconcile_not_reported at outside.');
+    expect(text).toContain('Venue ltv-1 report: as of 2026-10-24T05:59:00.000Z.');
+    expect(text).toContain('venue ltv-1 USDT: observed -5, expected -5, difference 0, tolerance 0.');
+    expect(text).toContain('Partner ltp-1 report: not reported for this instant, never a match.');
+    expect(text).toContain('partner ltp-1 USDT: observed -3, expected unset, difference unset, tolerance 0.');
+  });
+
   it('sends the venue and partner ids as the account set, and refuses them beside a rail', () => {
     const form = {
       ...emptyControlForm(),

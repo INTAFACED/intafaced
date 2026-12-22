@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { draftSchema, previewSchema } from '../../trade-api';
 import { BuyReview } from './BuyReview';
-import { afterFee, afterQuoteFee, aboutValue, costRows, feeUsd, limitFor, protectedTotal } from './cost';
+import { afterFee, afterQuoteFee, aboutValue, costRows, feeUsd, limitFor, protectedTotal, spreadOf } from './cost';
 import { formatGet } from './cost-format';
 import { fmtUsd } from './deps';
 
@@ -27,6 +27,21 @@ describe('feeUsd (#10702: every fee in dollars as well as its own unit)', () => 
     expect(feeUsd('0.001', 'ETH', 'ETH', 'BTC', '0.05')).toBeNull();
     expect(feeUsd(null, 'USDT', 'BTC', 'USDT', '65000')).toBeNull();
     expect(feeUsd('0.1', null, 'BTC', 'USDT', '65000')).toBeNull();
+  });
+});
+
+describe('spreadOf', () => {
+  it('is the ask less the bid, and its share of the middle price', () => {
+    const spread = spreadOf('64683.23', '64871.11');
+    expect(spread).toMatchObject({ bid: '64683.23', ask: '64871.11', width: '187.88' });
+    expect(spread!.ratio.startsWith('0.0029')).toBe(true);
+    expect(spreadOf('100', '100')).toMatchObject({ width: '0', ratio: '0' });
+  });
+  it('is unknown with either side missing, or an ask below the bid', () => {
+    expect(spreadOf(null, '1')).toBeNull();
+    expect(spreadOf('1', null)).toBeNull();
+    expect(spreadOf('2', '1')).toBeNull();
+    expect(spreadOf('0', '1')).toBeNull();
   });
 });
 
@@ -214,4 +229,43 @@ describe('limitFor (the card and the review dialog share one worst case)', () =>
       if (shape.side === 'buy') expect(seen.pay).toBe(rows.estimated == null ? '—' : fmtUsd(rows.estimated));
     },
   );
+
+  it('shows the best bid, the best ask, the spread, and the fee in dollars beside its own unit (#10702)', async () => {
+    const preview = previewSchema.parse({
+      symbol: 'BTC/USDT',
+      side: 'buy',
+      type: 'market',
+      amount: '0.00153846',
+      price: null,
+      timeInForce: 'IOC',
+      holdAsset: 'USDT',
+      holdAmount: '100.41',
+      protectionPrice: '65195.47',
+      estimatedFee: '0.00000154',
+      feeAsset: 'BTC',
+      feeBps: 10,
+      feeRole: 'taker',
+      orderable: true,
+      refusals: [],
+    });
+    const draft = draftSchema.parse({
+      symbol: 'BTC/USDT',
+      side: 'buy',
+      type: 'market',
+      amount: '0.00153846',
+      timeInForce: 'IOC',
+      postOnly: false,
+      clientOrderId: 'TEST-1',
+    });
+    const { seen } = await draw({ draft, preview, price: '64871.11', bid: '64683.23', ask: '64871.11', changed: false });
+    expect(seen).toMatchObject({
+      bid: '$64,683.23',
+      ask: '$64,871.11',
+      spread: '$187.88 (0.290%)',
+      fee: '0.00000154 BTC',
+      feeUsd: ' (about $0.0999)',
+    });
+    const blank = await draw({ draft, preview, price: '64871.11', bid: null, ask: '64871.11', changed: false });
+    expect(blank.seen).toMatchObject({ bid: '—', ask: '$64,871.11', spread: '—' });
+  });
 });

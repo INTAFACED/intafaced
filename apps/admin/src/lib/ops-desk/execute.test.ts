@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DeskRequest } from '@/lib/desk';
-import { opsExecute } from './execute';
+import { opsExecute, readCardStatusAnswer } from './execute';
 import { treasuryToken } from '@/testing/recon-alert-fixtures.test-util';
 
 const FOUNDER = '11111111-1111-4111-8111-111111111111';
@@ -117,6 +117,16 @@ describe('operator card freeze', () => {
       vi.fn(async () => Promise.reject(new Error('socket hang up'))),
     );
     expect(await opsExecute(ctx)(freeze, ids)).toMatchObject({ ok: false, refusal: { changed: 'unknown' } });
+  });
+  it('reads only an exact answer', () => {
+    expect(readCardStatusAnswer({ cardId: CARD, status: 'frozen', frozenBy: 'operator' })).toEqual({
+      cardId: CARD,
+      status: 'frozen',
+      frozenBy: 'operator',
+    });
+    expect(readCardStatusAnswer({ cardId: CARD, status: 'active', frozenBy: null })).toMatchObject({ frozenBy: null });
+    expect(readCardStatusAnswer({ cardId: CARD, status: 'active' })).toBeNull();
+    expect(readCardStatusAnswer({ cardId: 1, status: 'active', frozenBy: null })).toBeNull();
   });
 });
 

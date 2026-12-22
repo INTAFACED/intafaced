@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
-import { exposure, moveCase, scenario } from './trace';
+import { exposure, moveCase, projectedAccount, scenario, shiftOf } from './trace';
 import { dec } from '../data/decimal';
 
 describe('Spot and leveraged exposure', () => {
+  // Catches: assuming a dollar peg, treating the cost as the loss, or projecting a sale larger than the holding.
+  it('revalues the cash and the acquired units at their separate marks', () => {
+    const view = { spot: '100', total: '1000', mark: '20', cashMark: '0.98' };
+    expect(projectedAccount(view, '2', '45', true).total).toBe('995.9');
+    expect(projectedAccount(view, '2', '40', false).total).toBe('999.2');
+    expect(projectedAccount(view, '6', '40', false).total).toBeNull();
+    expect(projectedAccount({ ...view, cashMark: null }, '2', '40', true).after).toBeNull();
+    expect(projectedAccount(view, null, null, true).before).toBe('0.1');
+  });
   // Catches: counting a short as a long or treating margin as the value exposed, which reverses the loss shown before review.
   it('nets signed mark notionals and applies the move once to the fee-adjusted fill', () => {
     const short: VenuePosition = {
@@ -44,5 +53,16 @@ describe('Spot and leveraged exposure', () => {
     expect(dec(after.difference)).toBe(dec('-23.075'));
     expect(dec(after.account)).toBe(dec('335335.855'));
     expect(moveCase({ ...view, total: null }, null, 1).account).toBeNull();
+  });
+  // Catches: words that call a smaller loss a gain, or a flip from short to long a bigger loss.
+  it('says in plain words how the trade changes the gain or loss', () => {
+    expect(shiftOf('-2842.84', '-2867.84')).toEqual({ kind: 'grows', of: 'loss', by: '25' });
+    expect(shiftOf('-2842.84', '-2800')).toEqual({ kind: 'shrinks', of: 'loss', by: '42.84' });
+    expect(shiftOf('120', '150')).toEqual({ kind: 'grows', of: 'gain', by: '30' });
+    expect(shiftOf('-40', '15')).toEqual({ kind: 'turns', to: 'gain', by: '15' });
+    expect(shiftOf('0', '-9.5')).toEqual({ kind: 'opens', to: 'loss', by: '9.5' });
+    expect(shiftOf('-12', '0')).toEqual({ kind: 'clears' });
+    expect(shiftOf('7', '7')).toEqual({ kind: 'same' });
+    expect(shiftOf(null, '7')).toBeNull();
   });
 });

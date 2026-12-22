@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiscoveredWallet, SignResult } from './eip1193';
 import { useWallet, WalletProvider, type WalletApi } from './WalletProvider';
 
@@ -11,6 +11,7 @@ let host: HTMLDivElement, root: Root, api: WalletApi;
 let chain = '0x14a34';
 const calls: string[] = [];
 let captured: unknown;
+let refuseWith: unknown = null;
 const listeners = new Map<string, (value: unknown) => void>();
 const PERMIT = {
   types: { EIP712Domain: [{ name: 'chainId', type: 'uint256' }], Permit: [{ name: 'spender', type: 'address' }] },
@@ -30,6 +31,7 @@ const wallet = (accounts: string[] = [ADDR]): DiscoveredWallet => ({
         chain = '0x14a34';
         return null;
       }
+      if (refuseWith && method === 'personal_sign') throw refuseWith;
       if (method === 'eth_signTypedData_v4' || method === 'personal_sign') return '0xsigned';
       if (method === 'eth_sendTransaction') return `0x${'a'.repeat(64)}`;
       throw new Error(`unexpected ${method}`);
@@ -42,12 +44,26 @@ function Probe() {
   api = useWallet();
   return <span data-status={api.status} />;
 }
+const mount = async (discovered: DiscoveredWallet) => {
+  window.addEventListener('eip6963:requestProvider', () =>
+    window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: { info: discovered.info, provider: discovered.provider } })),
+  );
+  await act(async () => {
+    root.render(
+      <WalletProvider discovery>
+        <Probe />
+      </WalletProvider>,
+    );
+  });
+};
+
 beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
   chain = '0x14a34';
   calls.length = 0;
+  refuseWith = null;
   listeners.clear();
   sessionStorage.clear();
 });
@@ -69,16 +85,110 @@ async function connected() {
   return found;
 }
 
-const openSheet = async (request: Parameters<WalletApi['sign']>[0] = { kind: 'message', message: 'hello' }) => {
-  let result: SignResult | undefined;
-  await act(async () => {
-    void api.sign(request).then((r) => (result = r));
+describe('wallet provider', () => {
+  it('is not connected outside a provider and says so when asked to sign', async () => {
+    await act(async () => {
+      root.render(<Probe />);
+    });
+    expect(api.status).toBe('disconnected');
+    expect(await api.sign({ kind: 'message', message: 'x' })).toMatchObject({ status: 'failed', reason: 'not_connected' });
   });
-  return () => result;
-};
-const press = (label: string) => Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === label)!;
 
-describe('the wallet signs what its sheet shows, once, from the account and network the sheet named', () => {
+  it('a move to another room keeps the connection and cancels an open sheet without asking the wallet', async () => {
+    const found = wallet();
+    const page = (room: string) => (
+      <WalletProvider scope={room} discovery={false}>
+        <Probe />
+      </WalletProvider>
+    );
+    await act(async () => root.render(page('/dex')));
+    await act(async () => api.connect(found));
+    const result = await openSheet();
+    expect(document.body.textContent).toContain('Check before you sign');
+    await act(async () => root.render(page('/wallet')));
+    expect(result()).toEqual({ status: 'rejected' });
+    expect(document.body.textContent).not.toContain('Check before you sign');
+    expect(calls).not.toContain('personal_sign');
+    expect(api).toMatchObject({ status: 'connected', address: ADDR });
+  });
+
+  it('connects, reads the address and chain, and disconnects', async () => {
+    await connected();
+    expect(api).toMatchObject({ status: 'connected', address: ADDR, chainId: 84532, guard: { ok: true } });
+    await act(async () => api.disconnect());
+    expect(api).toMatchObject({ status: 'disconnected', address: null });
+  });
+
+  it('shows chain_mismatch on another chain, refuses to sign there, and recovers after the switch request', async () => {
+    chain = '0x1';
+    await connected();
+    expect(api.guard).toMatchObject({ ok: false, code: 'chain_mismatch', observed: 1 });
+    expect(await api.sign({ kind: 'message', message: 'x' })).toMatchObject({ status: 'failed', reason: 'chain_mismatch' });
+    expect(calls).not.toContain('personal_sign');
+    await act(async () => api.switchNetwork());
+    expect(api.guard).toEqual({ ok: true });
+  });
+
+  it('follows account and chain changes made in the wallet', async () => {
+    await connected();
+    await act(async () => listeners.get('chainChanged')?.('0x1'));
+    expect(api.guard).toMatchObject({ ok: false });
+    await act(async () => listeners.get('accountsChanged')?.([]));
+    expect(api.status).toBe('disconnected');
+  });
+
+  it('shows the sheet first; cancelling it is a rejection and the wallet is never asked', async () => {
+    await connected();
+    let result: SignResult | undefined;
+    await act(async () => {
+      void api.sign({ kind: 'typedData', typedData: PERMIT }).then((r) => (result = r));
+    });
+    expect(document.body.textContent).toContain('Check before you sign');
+    expect(document.body.textContent).toContain(ADDR);
+    const cancel = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Cancel')!;
+    await act(async () => cancel.click());
+    expect(result).toEqual({ status: 'rejected' });
+    expect(calls).not.toContain('eth_signTypedData_v4');
+  });
+
+  it('asks the wallet only after Continue and returns the signature', async () => {
+    await connected();
+    let result: SignResult | undefined;
+    await act(async () => {
+      void api.sign({ kind: 'typedData', typedData: PERMIT }).then((r) => (result = r));
+    });
+    const go = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Continue in wallet')!;
+    await act(async () => go.click());
+    expect(result).toEqual({ status: 'signed', signature: '0xsigned' });
+  });
+
+  const openSheet = async (request: Parameters<WalletApi['sign']>[0] = { kind: 'message', message: 'hello' }) => {
+    let result: SignResult | undefined;
+    await act(async () => {
+      void api.sign(request).then((r) => (result = r));
+    });
+    return () => result;
+  };
+  const press = (label: string) => Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === label)!;
+
+  // Catches: a wallet-side 4001 (a passkey that did not pass) shown as the person's own cancel; the provider's rejected result type allows a bare status, so only this reads that the words are carried.
+  it('a no from the wallet after Continue carries the wallet’s own words, so a check that did not pass is not called the person’s cancel (#14801)', async () => {
+    await connected();
+    refuseWith = Object.assign(new Error('The passkey check did not pass. Nothing was signed or sent.'), { code: 4001 });
+    const result = await openSheet();
+    await act(async () => press('Continue in wallet').click());
+    expect(result()).toEqual({ status: 'rejected', detail: 'The passkey check did not pass. Nothing was signed or sent.' });
+  });
+
+  it('closes the open sheet as chain_mismatch when the wallet changes chain, and never asks the wallet', async () => {
+    await connected();
+    const result = await openSheet();
+    await act(async () => listeners.get('chainChanged')?.('0x1'));
+    expect(result()).toMatchObject({ status: 'failed', reason: 'chain_mismatch' });
+    expect(document.body.textContent).not.toContain('Check before you sign');
+    expect(calls).not.toContain('personal_sign');
+  });
+
   it('closes the open sheet when the account changes', async () => {
     await connected();
     const result = await openSheet();
@@ -94,6 +204,20 @@ describe('the wallet signs what its sheet shows, once, from the account and netw
     await act(async () => press('Continue in wallet').click());
     expect(result()).toMatchObject({ status: 'failed', reason: 'chain_mismatch' });
     expect(calls).not.toContain('personal_sign');
+  });
+
+  it('shows the exact payload, the account and the chain, and says a permit-like signature can authorise spending', async () => {
+    await connected();
+    await openSheet({
+      kind: 'typedData',
+      typedData: { ...PERMIT, primaryType: 'Permit' },
+    });
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('Exact data');
+    expect(text).toContain('Permit');
+    expect(text).toContain('84532');
+    expect(text).toContain('can let a contract or another address act on your behalf');
+    expect(text).not.toContain('moves no funds');
   });
 
   it('a double press of Continue asks the wallet once', async () => {
@@ -189,5 +313,34 @@ describe('the wallet signs what its sheet shows, once, from the account and netw
     const result = await openSheet({ kind: 'typedData', typedData: { ...PERMIT, message: { spender: ADDR, token: ADDR } } });
     expect(result()).toMatchObject({ status: 'failed', reason: 'invalid_request' });
     expect(document.body.textContent).not.toContain('Check before you sign');
+  });
+
+  it('cancel then Continue in one batch never asks the wallet', async () => {
+    await connected();
+    await openSheet();
+    const go = press('Continue in wallet');
+    await act(async () => {
+      press('Cancel').click();
+      go.click();
+    });
+    expect(calls).not.toContain('personal_sign');
+  });
+
+  it('restores a wallet that is still authorised without a prompt', async () => {
+    sessionStorage.setItem('if.web3.wallet', 'test.wallet');
+    await mount(wallet());
+    await act(async () => undefined);
+    expect(api.status).toBe('connected');
+    expect(calls).toContain('eth_accounts');
+    expect(calls).not.toContain('eth_requestAccounts');
+  });
+
+  it('works when storage is blocked', async () => {
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    await connected();
+    expect(api.status).toBe('connected');
+    spy.mockRestore();
   });
 });
