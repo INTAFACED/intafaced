@@ -374,9 +374,8 @@ test(`${J} #1 opens /charts/BTC-PERP on the launch model and sees the last bars 
   const desk = venueChart.getByRole('img', { name: `Price chart of ${SPOT}`, exact: true }).first();
   await expect(desk).toBeVisible({ timeout: 30_000 });
   await expect(venueChart.locator('canvas').first()).toBeVisible();
-  const deskIntervals = venueChart.getByRole('group', { name: 'Chart intervals', exact: true });
-  await deskIntervals.getByRole('button', { name: '1m', exact: true }).click();
-  await expect(deskIntervals.getByRole('button', { name: '1m', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  // Spot opens in the Summit workspace, where a chart's interval is picked from its own menu, as on perpetuals.
+  await pick(venueChart, '1m');
   let deskBars = [];
   await expect
     .poll(
@@ -1109,7 +1108,7 @@ test(`${J} #8 opens a symbol at an interval the feed does not offer on the launc
   // forward to (`chartFocusHref`, places.ts), and it takes `&interval=` as `/charts/:symbol?interval=` did. The desk
   // reads the venue door only for a signed-in person (signed out it draws its Off refusal), so this file's account signs in.
   await signIn(page, run.read().account);
-  await page.goto('/trade/futures?symbol=BTC-PERP&open=chart&interval=3d');
+  await page.goto('/trade/futures?symbol=BTC-PERP&open=chart&interval=25h');
   await expect(page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true })).toHaveAttribute(
     'aria-current',
     'true',
@@ -1124,19 +1123,19 @@ test(`${J} #8 opens a symbol at an interval the feed does not offer on the launc
   expect(Object.keys(STEP_MS), `the chart shows an interval it offers (${shown})`).toContain(interval);
   const note = desk.locator('[data-code="trade.datafeed.interval_unsupported"]');
   await expect(note).toHaveCount(1);
-  await expect(note).toContainText('doesn’t offer the 3d interval');
+  await expect(note).toContainText('doesn’t offer the 25h interval');
   await expect(note).toContainText(`The chart stays at ${shown}.`);
-  // The interval is not offered: the chart's interval menu has no 3d.
+  // The interval is not offered: the chart's interval menu has no 25h.
   await desk.getByTestId('perps-chart-interval').click();
   await expect(page.getByTestId(`perps-chart-interval-${interval}`)).toBeVisible();
-  await expect(page.getByTestId('perps-chart-interval-3d')).toHaveCount(0);
+  await expect(page.getByTestId('perps-chart-interval-25h')).toHaveCount(0);
   await page.keyboard.press('Escape');
   // It draws the venue's own bars at that interval, up to the venue's current bucket.
   await expect
     .poll(async () => Number(await host.getAttribute('data-last')), { timeout: 30_000 })
     .toBe((await expectedWindow(interval)).last);
   // The public venue candles route itself refuses the unoffered interval with a typed code.
-  const refused = await fetch(`${EDGE}/api/v1/venue/chart-candles?symbol=${encodeURIComponent(SYMBOL)}&interval=3d`);
+  const refused = await fetch(`${EDGE}/api/v1/venue/chart-candles?symbol=${encodeURIComponent(SYMBOL)}&interval=25h`);
   expect(refused.status).toBe(400);
   expect((await refused.json()).intafacedCode).toBe('trade.venue_request_invalid');
   await stepPicture();

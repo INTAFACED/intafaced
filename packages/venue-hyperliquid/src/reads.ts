@@ -29,6 +29,7 @@ import {
   type UserVenueFunding,
   type UserVenueMarket,
   type UserVenueMarketMargin,
+  type UserVenueMarketNames,
   type UserVenueOrder,
   type UserVenueOrderRecord,
   type UserVenuePosition,
@@ -58,6 +59,8 @@ import {
   type VenueFeeTier,
   type VenueOrderStatus,
   type VenueTimeInForce,
+  type VenueMarksListener,
+  type VenueMarksUpdate,
 } from '@intafaced/venue-contracts';
 import {
   BPS_PER_X,
@@ -66,6 +69,7 @@ import {
   FUNDING_PAGE_CAP,
   HL_TESTNET_BRIDGE_CHAIN_ID,
   HyperliquidCore,
+  MARKETS_TTL_MS,
   PERP_COLLATERAL_ASSET,
   WITHDRAWAL_ARRIVAL_SECONDS,
   WITHDRAWAL_FEE,
@@ -88,6 +92,7 @@ import {
 } from './core.js';
 import { homeTermsAt } from './home-hours.js';
 import { heldPosition, liquidationAfterFill } from './margin.js';
+import { namesPublished } from './market-names.js';
 import {
   BUILDER_FEE_CAP_BPS,
   DEFAULT_MAX_OPEN_ORDERS,
@@ -185,12 +190,26 @@ function firstChargeAfter(nowMs: number, publishedMs: number, intervalMs: number
 
 export abstract class HyperliquidReads extends HyperliquidCore {
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
+  private names: ReadonlyMap<string, UserVenueMarketNames> = new Map();
+  private namesAskedAtMs = Number.NEGATIVE_INFINITY;
 
   protected constructor(options: HyperliquidTestnetOptions, openStream?: OpenMarketStream) {
     super(options, openStream);
   }
 
+  private refreshNames(): void {
+    const now = this.clock().getTime();
+    if (this.perpDexs.length === 0 || now - this.namesAskedAtMs < MARKETS_TTL_MS) return;
+    this.namesAskedAtMs = now;
+    this.info({ type: 'perpConciseAnnotations' })
+      .then((answer) => {
+        this.names = namesPublished(answer);
+      })
+      .catch((error: unknown) => this.warn(`venue listing: market names kept as last read: ${messageOf(error)}`));
+  }
+
   async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
+    this.refreshNames();
     const { bySymbol } = await this.loadMarkets();
     let fees: { [key: string]: Json } | null = null;
     if (account) fees = obj(await this.info({ type: 'userFees', user: this.user(account) }), 'userFees');
@@ -232,7 +251,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const listedBy: UserVenueMarket['listedBy'] = m.dex
         ? { known: true, value: { kind: 'hip3', name: m.dex.fullName } }
         : { known: false };
-      return { ...read, ...unreadMarketTerms(), listedBy, marginAccount: marginAccountOf(m) };
+      const names = this.names.get(m.coin);
+      return { ...read, ...unreadMarketTerms(), listedBy, marginAccount: marginAccountOf(m), ...(names ? { names } : {}) };
     });
     return this.asOf(list);
   }
@@ -475,6 +495,50 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       stopped = true;
       unwatch?.();
       unwatch = null;
+    };
+  }
+
+  watchMarks(listener: VenueMarksListener): () => void {
+    const stream = this.marketStream;
+    const refuse = (detail: string) => listener.onRefusal({ venueId: this.venue.id, code: 'venue_down', detail });
+    if (stream === null) {
+      refuse(`${this.venue.displayName}: no live market stream is enabled for mark pushes`);
+      return () => {};
+    }
+    let stopped = false;
+    let reading: Promise<unknown> = Promise.resolve();
+    let known: ReadonlyMap<string, HlMarket> | null = null;
+    const all = new Map<string, string>();
+    const tell = async (changed: ReadonlyMap<string, string>, whole: boolean) => {
+      const { byCoin } = await this.loadMarkets();
+      if (stopped) return;
+      const relisted = known !== null && known !== byCoin && [...byCoin.keys()].some((coin) => !known?.has(coin));
+      known = byCoin;
+      const marks: { symbol: string; mark: Amount }[] = [];
+      for (const [coin, mark] of relisted ? all : changed) {
+        const m = byCoin.get(coin);
+        if (m?.kind === 'perpetual') marks.push({ symbol: m.symbol, mark: amt(mark, `mark of ${coin}`) });
+      }
+      const value: VenueMarksUpdate = { whole: whole || relisted, marks };
+      listener.onMarks(this.asOf(value));
+    };
+    const inOrder = (run: () => Promise<void> | void) => {
+      reading = reading.then(run).catch((err: unknown) => {
+        if (!stopped) refuse(messageOf(err));
+      });
+    };
+    const unwatch = stream.watchMarks({
+      onMarks: (pushed, whole) => {
+        if (whole) all.clear();
+        for (const [coin, mark] of pushed) all.set(coin, mark);
+        const changed = new Map(pushed);
+        inOrder(() => tell(changed, whole));
+      },
+      onRefusal: (detail) => inOrder(() => (stopped ? undefined : refuse(detail))),
+    });
+    return () => {
+      stopped = true;
+      unwatch();
     };
   }
 
@@ -827,15 +891,17 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         }
       } else {
         lockedAsset = PERP_COLLATERAL_ASSET;
-        const lev = raw.reduceOnly === true ? null : await leverageOf(coin);
+        // External: an entry waiting for its trigger holds no margin; the venue checks it when the order is opened ("Margin checks happen on the opening of a new order", its order-book page).
+        const holdsNone = raw.reduceOnly === true || (raw.isTrigger === true && venueStatus !== 'triggered');
+        const lev = holdsNone ? null : await leverageOf(coin);
         if (lev !== null) locked = div(mul(price, remaining, 'ceil'), parseAmount(String(lev)), 'ceil');
       }
     }
     const origin =
       raw.isLiquidation === true || /liquidat/i.test(orderType)
         ? ('liquidation' as const)
-        : raw.isTrigger === true || raw.triggerCondition === FIRED
-          ? /take\s*profit/i.test(orderType)
+        : (raw.isTrigger === true || raw.triggerCondition === FIRED) && (raw.reduceOnly === true || m?.kind === 'spot')
+          ? TAKES.test(orderType)
             ? ('take_profit' as const)
             : ('stop' as const)
           : ('user' as const);
@@ -887,8 +953,14 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       await this.perDex(async (dex) => arr(await this.info({ type: 'frontendOpenOrders', user, ...dex }), 'open orders'))
     ).flat();
     const lev = this.leverageLookup(account);
+    const entryOf = entriesOfWaitingExits(raw);
     const list: UserVenueOrder[] = [];
-    for (const r of raw) list.push(await this.toOrder(account, obj(r, 'open order'), null, lev));
+    for (const r of raw) {
+      const open = obj(r, 'open order');
+      const order = await this.toOrder(account, open, null, lev);
+      const entry = entryOf.get(String(open.oid));
+      list.push(entry ? { ...order, waitsForEntry: true, parentClientOrderId: entry.cloid } : order);
+    }
     return this.asOf(list);
   }
 
@@ -1695,10 +1767,21 @@ function compareTid(x: string, y: string): number {
 }
 
 export function withCancelReason<T extends Pick<UserVenueOrder, 'cancelReason'>>(order: T, venueStatus: string): T {
-  return venueStatus === 'selfTradeCanceled' ? { ...order, cancelReason: 'self_trade' } : order;
+  if (venueStatus === 'selfTradeCanceled') return { ...order, cancelReason: 'self_trade' };
+  return venueStatus === 'marginCanceled' || venueStatus === 'perpMarginRejected' ? { ...order, cancelReason: 'margin' } : order;
 }
 
 const FIRED = 'Triggered';
+
+/** External: The venue's types of a trigger order at a better price: "Take Profit Market" and "Take Profit Limit", which its order-types page calls "Take Market" and "Take Limit" (read 22 Dec 2026). */
+const TAKES = /^take\b/i;
+
+/** External: Hyperliquid's order statuses that say why a triggered order found no fill, in plain words (its order-status table, read 22 Dec 2026). */
+const TRIGGER_FAILURES: ReadonlyMap<string, string> = new Map([
+  ['perpMarginRejected', 'the account did not have enough free margin when the trigger was reached'],
+  ['marketOrderNoLiquidityRejected', 'the book held no order within the worst price when the trigger was reached'],
+  ['iocCancelRejected', 'the book held no order within the worst price when the trigger was reached'],
+]);
 
 function triggerOf(
   raw: { readonly [key: string]: Json },
@@ -1713,12 +1796,27 @@ function triggerOf(
     trigger: {
       price: amt(raw.triggerPx, 'triggerPx'),
       source: 'mark',
-      role: /take\s*profit/i.test(orderType) ? 'take_profit' : 'stop_loss',
+      role: TAKES.test(orderType) ? 'take_profit' : 'stop_loss',
       state: status === 'rejected' ? 'failed' : fired ? 'triggered' : 'waiting',
-      triggeredAt: fired && typeof raw.firedAt === 'number' ? new Date(raw.firedAt) : null,
-      failure: status === 'rejected' ? 'the venue rejected the order its trigger sent' : null,
+      triggeredAt: typeof raw.firedAt === 'number' ? new Date(int(raw.firedAt, 'fired time')) : null,
+      failure: status === 'rejected' ? (TRIGGER_FAILURES.get(venueStatus ?? '') ?? 'the venue rejected the order its trigger sent') : null,
     },
   };
+}
+
+/**
+ * External: `frontendOpenOrders` lists an exit of a resting entry twice: on its own, open and reduce-only like a live stop, and under
+ * its entry's `children` with the same `oid`. Only the second says it waits for that entry to fill (public testnet accounts, 22 Dec 2026).
+ */
+function entriesOfWaitingExits(raw: readonly Json[]): ReadonlyMap<string, { readonly cloid: string | null }> {
+  const entries = new Map<string, { readonly cloid: string | null }>();
+  for (const r of raw) {
+    const entry = obj(r, 'open order');
+    if (entry.isTrigger === true || !Array.isArray(entry.children)) continue;
+    const cloid = typeof entry.cloid === 'string' ? entry.cloid.toLowerCase() : null;
+    for (const child of entry.children) entries.set(String(obj(child, 'open order child').oid), { cloid });
+  }
+  return entries;
 }
 
 export function mapOrderStatus(venueStatus: string): VenueOrderStatus {
@@ -1738,18 +1836,21 @@ function latestEntryPerOrder(raw: readonly Json[]): { [key: string]: Json }[] {
   const entries = raw.map((entry) => obj(entry, 'historical order'));
   const best = new Map<string, { [key: string]: Json }>();
   const triggers = placedTriggers(entries);
+  const firedAt = new Map<string, number>();
   const at = (e: { [key: string]: Json }) => (typeof e.statusTimestamp === 'number' ? e.statusTimestamp : 0);
   const isOpen = (e: { [key: string]: Json }) => mapOrderStatus(str(e.status, 'historical order status')) === 'open';
   for (const e of entries) {
     const key = oidOf(e);
     if (key === null) continue;
+    if (e.status === 'triggered' && at(e) > 0) firedAt.set(key, at(e));
     const kept = best.get(key);
     if (!kept || at(e) > at(kept) || (at(e) === at(kept) && isOpen(kept) && !isOpen(e))) best.set(key, e);
   }
   return entries.flatMap((e) => {
     const key = oidOf(e);
-    if (key !== null && best.get(key) !== e) return [];
-    return [{ ...e, order: withTrigger(e, key === null ? undefined : triggers.get(key)) }];
+    if (key === null) return [e];
+    if (best.get(key) !== e) return [];
+    return [{ ...e, order: withTrigger(e, triggers.get(key), firedAt.get(key)) }];
   });
 }
 
@@ -1775,14 +1876,19 @@ function placedTriggers(entries: readonly { [key: string]: Json }[]): Map<string
  * External: The entry's order with its trigger and, as `firedAt`, the time that fired. Hyperliquid drops the trigger of an order
  * once it has fired: it writes `triggerCondition: "Triggered"`, `isTrigger: false`, `triggerPx: "0.0"` and the time it fired as
  * `timestamp`, in its history and in its answer for one order alike. The trigger and the time placed then come from `placed`, the
- * order's earlier entry. While its status is `triggered` the entry keeps them, and the time it fired is `statusTimestamp`.
+ * order's earlier entry. While its status is `triggered` the entry keeps them, and the time it fired is `statusTimestamp`, which the
+ * history's `triggered` entry still says after the order has ended.
  */
-function withTrigger(entry: { [key: string]: Json }, placed: { [key: string]: Json } | undefined): { [key: string]: Json } {
+function withTrigger(
+  entry: { [key: string]: Json },
+  placed: { [key: string]: Json } | undefined,
+  firedAt = entry.status === 'triggered' && typeof entry.statusTimestamp === 'number' ? entry.statusTimestamp : undefined,
+): { [key: string]: Json } {
   const order = obj(entry.order, 'order entry.order');
-  if (order.isTrigger === true) return entry.status === 'triggered' ? { ...order, firedAt: entry.statusTimestamp ?? null } : order;
+  if (order.isTrigger === true) return firedAt === undefined ? order : { ...order, firedAt };
   if (!placed) return order;
   const { triggerPx = null, timestamp = null } = placed;
-  return { ...order, isTrigger: true, triggered: true, triggerPx, timestamp, firedAt: order.timestamp ?? null };
+  return { ...order, isTrigger: true, triggered: true, triggerPx, timestamp, firedAt: firedAt ?? order.timestamp ?? null };
 }
 
 function marginPosted(isolated: boolean, marginUsed: Amount, unrealisedPnl: Amount): Amount {

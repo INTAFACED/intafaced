@@ -51,7 +51,7 @@ function Desk({ menu }: { menu: DeskChartMenu }) {
     <DeskSettingsProvider value={settings}>
       <>
         <output>{JSON.stringify(keptSettings(settings.record))}</output>
-        <DeskSettingsKey keyMarket="BTC-PERP" />
+        <DeskSettingsKey keyMarket={{ symbol: 'BTC-PERP', acts: [] }} />
         <DeskChartTools
           idPrefix="t"
           root={layer}
@@ -59,6 +59,7 @@ function Desk({ menu }: { menu: DeskChartMenu }) {
           bars={[]}
           market={BTC}
           markets={[BTC]}
+          listing={[]}
           interval="1h"
           open={{ id: menu, at: {} }}
           onClose={() => undefined}
@@ -138,7 +139,7 @@ describe('what the desk keeps with the account, on a second device', () => {
     door.refuse = 'identity.preferences_value_too_large';
     await removeIndicator();
     expect(indicators()).toHaveLength(1);
-    expect(q('[data-testid="perps-studies-not-saved"]').textContent).toContain('identity.preferences_value_too_large');
+    expect(q('[data-testid="perps-studies-not-saved"]').textContent).toContain('Not saved, so your indicators are as they were.');
   });
 
   it('the drawing tools’ snap to data', async () => {
