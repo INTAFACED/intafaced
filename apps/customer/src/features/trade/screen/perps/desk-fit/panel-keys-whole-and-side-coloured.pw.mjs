@@ -16,7 +16,9 @@ test('desk at 1440x900: the account panel shows its range keys whole on the defa
 });
 
 // Catches: a key with nothing to review looking as ready as one that has, and Buy and Sell on spot wearing one colour because both are the kit's primary key; the words differ, so no text check sees it.
-test('spot at 1440x900: with no amount the key is neutral; with one, Sell wears the loss colour and Buy the gain colour', async ({ page }) => {
+test('spot at 1440x900: with no amount the key is neutral; with one, Sell wears the loss colour and Buy the gain colour', async ({
+  page,
+}) => {
   await openDesk(page, 1440, 900, async () => {}, '/trade/spot/PURR-USDC');
   const edge = async (side) => {
     const ticket = page.locator('[data-type="order-entry"]');
