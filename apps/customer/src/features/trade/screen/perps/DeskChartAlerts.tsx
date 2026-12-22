@@ -5,7 +5,7 @@ import { Button } from '@intafaced/ui/lit';
 import { useAppProduct } from '@intafaced/ui/product';
 import { useSession } from '../../../session';
 import type { ApiClient } from '../../../../shared/api';
-import { pointerIn, pricePane, type CrosshairPoint } from '../../../../shared/chart-overlay';
+import { plotWidth, pointerIn, pricePane, type CrosshairPoint } from '../../../../shared/chart-overlay';
 import { useChartPart } from '../../../../shared/chart-part';
 import { displayAmount } from '../../../../shared/money';
 import { useEventListener } from '../../../../shared/outside';
@@ -90,7 +90,7 @@ function PointerBell({ host, market }: { host: ChartHost; market: VenueMarket })
     el.style.insetBlockStart = `${pane.top + param.point.y}px`;
     const scale = host.main.priceScale().width();
     const quote = rail?.quoteLeft?.(param.point.y) ?? null;
-    const plot = host.chart.timeScale().width?.() ?? 0;
+    const plot = plotWidth(host);
     el.style.insetInlineEnd = `${quote === null ? scale : plot + scale - quote + BELL_GAP_PX}px`;
     const name = (button: HTMLButtonElement | null, words: string) => {
       button?.setAttribute('aria-label', words);

@@ -35,6 +35,18 @@ export function pricePane(host: PricePaneHost): { index: number; top: number; he
 
 const PANE_SEPARATOR_PX = 1;
 
+export interface PlotHost {
+  element: HTMLElement;
+  chart: { timeScale(): { width?(): number }; priceScale?(id: 'left' | 'right'): { width?(): number } };
+  main: { priceScale(): { width(): number } };
+}
+
+export function plotWidth({ element, chart, main }: PlotHost): number {
+  const alongTime = chart.timeScale().width?.() ?? 0;
+  if (alongTime > 0) return alongTime;
+  return element.clientWidth - (chart.priceScale?.('left').width?.() ?? 0) - main.priceScale().width();
+}
+
 export interface OverlayHost {
   chart: PricePaneHost['chart'] & {
     subscribeCrosshairMove(handler: (param: CrosshairPoint) => void): void;

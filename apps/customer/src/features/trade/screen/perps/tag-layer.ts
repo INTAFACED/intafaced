@@ -1,5 +1,5 @@
 import { boxColours } from '../../../../shared/box-colours';
-import { clearTopOf, pricePane } from '../../../../shared/chart-overlay';
+import { clearTopOf, plotWidth, pricePane } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
 import { observeResize } from '../../../../shared/outside';
 import type { ChartHost, ChartSeries, GuestTag, TagBox } from '../../../charts';
@@ -271,7 +271,7 @@ export function createTagLayer(onShape: () => void) {
     const { host, tier } = now;
     const pane = pricePane(host);
     const scale = host.main.priceScale().width();
-    const plot = host.chart.timeScale().width?.() ?? host.element.clientWidth - scale;
+    const plot = plotWidth(host);
     if (pane.height <= 0 || plot <= 0) return null;
     const seen = [
       version,

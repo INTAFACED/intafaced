@@ -79,7 +79,7 @@ export interface ChartApi {
   unsubscribeClick(handler: (param: { time?: number; point?: { x: number; y: number }; logical?: number }) => void): void;
   applyOptions(options: Record<string, unknown>): void;
   options(): Record<string, unknown>;
-  priceScale(id: 'left' | 'right'): { options(): { autoScale?: boolean } };
+  priceScale(id: 'left' | 'right'): { options(): { autoScale?: boolean }; width?(): number };
   takeScreenshot(): HTMLCanvasElement;
   remove(): void;
 }
