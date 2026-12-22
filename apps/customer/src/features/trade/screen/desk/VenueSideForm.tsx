@@ -480,7 +480,8 @@ export function VenueSideForm({
     if (!order) return;
     if (atOnce && kind === 'limit' && tif !== 'GTD' && !wanted.exits) {
       if (!atOnce.oldPrice) return sendNow(order, atOnce.stillOn);
-      return setProblem(s('One click old price', { key: verb }));
+      setProblem(s('One click old price', { key: verb }));
+      return;
     }
     void reviewOf(order, null, wanted.exits);
   };
