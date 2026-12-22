@@ -30,6 +30,8 @@ import { OrderPageFrame } from './orders/orders-parts';
 import { Button, Switch } from '@intafaced/ui/lit';
 import { Skeleton } from '@intafaced/ui/lit/templates';
 import { FuturesOrdersRoom } from './orders/FuturesOrdersRoom';
+import { useAppProduct } from '@intafaced/ui/product';
+import { lazyPart } from '../../shared/lazy-room';
 import './trade.css';
 
 const modes = ['Spot', 'Margin', 'Futures', 'Options', 'Copy', 'Bots', 'Execution', 'Quote desk'];
@@ -85,7 +87,7 @@ function OrderRoute({ path, orderId }: { path: string; orderId: string | null })
   const product = new URL(path, location.origin).searchParams.get('product');
   const futures = product === 'futures';
   if (orderId !== null) {
-    if (!futures && VENUE_ORDER_ID.test(orderId)) return <OrdersOnDesk path={path} />;
+    if (!futures && VENUE_ORDER_ID.test(orderId)) return <OrdersOnDesk path={path} order={orderId} />;
     return futures ? <FuturesOrderDetail orderId={orderId} /> : <OrderDetailRoom orderId={orderId} />;
   }
   if (product === 'venue') return <OrdersOnDesk path={path} />;
@@ -94,8 +96,18 @@ function OrderRoute({ path, orderId }: { path: string; orderId: string | null })
   return <OrdersOnDesk path={path} off={<OrderHistoryRoom path={path} />} />;
 }
 const PerpsDesk = screens['trade/futures'];
+const OrdersRecords = lazyPart(() => import('./orders/OrdersRecords'));
 
-function OrdersOnDesk({ path, off }: { path: string; off?: ReactNode }) {
+function OrdersOnDesk({ path, off, order = null }: { path: string; off?: ReactNode; order?: string | null }) {
+  const desktop = useAppProduct() === 'desktop';
+  return desktop ? (
+    <OrdersRecords path={path} order={order} off={off ?? <VenueOrdersRefusal />} />
+  ) : (
+    <OrdersOnPhone path={path} off={off} />
+  );
+}
+
+function OrdersOnPhone({ path, off }: { path: string; off?: ReactNode }) {
   const venue = useVenueMode();
   const { userId } = useSession();
   const url = new URL(path, location.origin);

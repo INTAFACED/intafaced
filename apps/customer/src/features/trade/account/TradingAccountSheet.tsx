@@ -51,6 +51,18 @@ export function TradingAccountSheet({ status, onClose }: { status: VenueUp; onCl
   );
 }
 
+/** External: The same room outside the sheet, for the desktop records family. */
+export function TradingAccountRoom({ status }: { status: VenueUp }) {
+  const { t } = tradingAccountCopy.useCopy();
+  return (
+    <div className="lt-stack">
+      <p data-testid="liquidation-line">{t('liquidationLine')}</p>
+      <Owned>{(owner) => <Room owner={owner} status={status} />}</Owned>
+      <p className="lt-hint">{t('ledgerNote')}</p>
+    </div>
+  );
+}
+
 interface Venue {
   readonly id: string | undefined;
   readonly name: string;
