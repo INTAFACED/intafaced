@@ -12,8 +12,10 @@ import type { ChartLayers } from '../futures/desk-parts';
 import { smallestSize } from '../futures/value-size';
 import { TAPE_FLOORS, TAPE_LARGE, readTapeChoice, type TapeChoice } from './depth-choice';
 import { depthCopy } from './depth-copy';
-import { stepFocus, usePaced, usePointed, usePricePicks, type PricePick } from './depth-hooks';
-import { DIRECTION_GLYPH, displayAmount, fractionDigits, parseAmount, useBookState } from './depth-reads';
+import { fitsLine } from './depth-fit';
+import { stepFocus, usePaced, usePointed, usePricePicks, useRoom, type PricePick } from './depth-hooks';
+import { DIRECTION_GLYPH, displayAmount, formatAmount, fractionDigits, parseAmount, useBookState } from './depth-reads';
+import { HEAD_REM } from './DepthRows';
 import { placesFor, sizeWords } from './depth-rows';
 import { largeFrom, takenBy, tradeOf, tradesFrom, type TapeTrade } from './depth-tape-rows';
 import '../perps/depth.css';
@@ -22,9 +24,11 @@ const TRADES = 200;
 const PACE_MS = 150;
 
 interface TapeRowProps {
+  id: string;
   price: string;
   priceWords: string;
   size: string;
+  exact: string;
   time: string;
   side: TapeTrade['side'];
   large: boolean;
@@ -35,7 +39,7 @@ interface TapeRowProps {
 }
 const TapeRow = memo(function TapeRow(row: TapeRowProps) {
   return (
-    <tr data-testid="perps-tape-row" data-side={row.side ?? 'unknown'} data-large={row.large || undefined}>
+    <tr data-testid="perps-tape-row" data-trade-id={row.id} data-side={row.side ?? 'unknown'} data-large={row.large || undefined}>
       <td>
         <Button
           tone="bare"
@@ -52,7 +56,9 @@ const TapeRow = memo(function TapeRow(row: TapeRowProps) {
           {row.priceWords}
         </Button>
       </td>
-      <td>{row.size}</td>
+      <td data-testid="perps-tape-amount" data-size={row.exact}>
+        {row.size}
+      </td>
       <td>
         {row.time}
         <span className="lit-sr"> {row.told}</span>
@@ -68,10 +74,11 @@ export interface DepthTapeProps {
   layers: ChartLayers;
   kept: unknown;
   keep: (next: TapeChoice) => void;
+  inChart?: boolean;
 }
 export const DepthTape = (props: DepthTapeProps) => <TapeOf key={props.market.symbol} {...props} />;
 
-function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
+function TapeOf({ id, market, venueName, layers, kept, keep, inChart = false }: DepthTapeProps) {
   const { t } = depthCopy.useCopy();
   const { timeZone } = usePreferences();
   const venue = useVenueApi();
@@ -117,6 +124,8 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
   const spot = market.kind === 'spot';
   const side = layers.ticketSide ?? 'buy';
   const verb = t(side === 'buy' ? (spot ? 'Buy' : 'Long') : spot ? 'Sell' : 'Short');
+  const viewport = useRef<HTMLDivElement>(null);
+  const room = useRoom(viewport, HEAD_REM);
   const [said, setSaid] = useState<string | null>(null);
   const pick = (picked: PricePick) => {
     const size = smallestSize(picked.price, market.lotSize, market.minOrderNotional ?? null);
@@ -125,7 +134,7 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
     if (taken !== true || (market.orderTypes.length > 0 && !market.orderTypes.includes('limit'))) return setSaid(null);
     setSaid(t('On the ticket', { symbol, side: verb, size, base: market.baseAsset, price: displayAmount(picked.price) }));
   };
-  const { on: picks } = usePricePicks(pick);
+  const { aim, on: picks } = usePricePicks(pick);
   const bought = takenBy(listed, 'buy', choice.unit);
   const sold = takenBy(listed, 'sell', choice.unit);
 
@@ -171,13 +180,15 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
   const floorWords = choice.from === null ? t('All trades') : t('From value', { value: short(choice.from), quote });
   const lastTrade = trades?.[0] ?? null;
 
+  const Root = inChart ? 'div' : 'aside';
+
   return (
-    <aside
+    <Root
       className="dp"
       id={id}
-      aria-label={t('Tape name', { symbol })}
-      data-testid="perps-tape-alone"
-      data-only="tape"
+      aria-label={inChart ? undefined : t('Tape name', { symbol })}
+      data-testid={inChart ? undefined : 'perps-tape-alone'}
+      data-only={inChart ? undefined : 'tape'}
       data-stopped={state.stopped ? '' : undefined}
     >
       <div className="dp-bar">
@@ -230,7 +241,7 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
         ) : null}
       </p>
       <ReadProblem failure={tape.failure} venueName={venueName} retry={tape.reload} />
-      <div className="dp-view" data-scrolls="" {...pointed}>
+      <div className="dp-view" data-scrolls="" ref={viewport} {...pointed}>
         {trades === null && !tape.failure ? (
           <p className="lt-note" role="status">
             {t('Reading the venue')}
@@ -258,9 +269,11 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
               return (
                 <TapeRow
                   key={trade.id}
+                  id={trade.id}
                   price={trade.price}
                   priceWords={displayAmount(trade.price, pricePlaces)}
                   size={words(choice.unit === 'quote' ? trade.value : trade.amount)}
+                  exact={formatAmount(choice.unit === 'quote' ? trade.value : trade.amount)}
                   time={clockTime(trade.at, timeZone, { seconds: true })}
                   side={trade.side}
                   large={big}
@@ -276,9 +289,20 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
           </tbody>
         </table>
       </div>
-      <p className="dp-said" role="status" data-testid="perps-tape-said" data-kind={said ? 'said' : 'rest'}>
-        {said}
-      </p>
-    </aside>
+      <div className="dp-said" data-testid="perps-tape-said" data-kind={said ? 'said' : aim ? 'aim' : 'rest'}>
+        <span role="status" className="lit-sr">
+          {said}
+        </span>
+        <span aria-hidden="true">
+          {said
+            ? fitsLine(room.width, room.rem, said)
+              ? said
+              : t('On the ticket short')
+            : aim
+              ? t('Aim', { side: verb, price: displayAmount(aim.price) })
+              : t('Trades shown', { count: listed.length })}
+        </span>
+      </div>
+    </Root>
   );
 }

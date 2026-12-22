@@ -47,6 +47,7 @@ export function DeskShell({
       data-summit-surface={desktop ? list : undefined}
       data-palette="lime-a"
       data-lit-segmented="fold"
+      data-lit-choices={desktop ? 'control' : undefined}
       data-lit-react="layer"
       data-lit-down="dark"
       data-lit-order-keys={desktop ? 'tinted' : undefined}

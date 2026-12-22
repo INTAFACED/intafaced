@@ -137,7 +137,7 @@ for (const { width, height } of [
 
     const tabs = await looks(page.locator('.chain-tab'));
     await expect(page.getByRole('radiogroup', { name: 'Options chain view' }).getByRole('radio', { name: 'Chain' })).toBeChecked();
-    expect(tabs.map((one) => [one.height, one.weight])).toEqual(tabs.map((_, i) => [24, i === 0 ? '700' : '400']));
+    expect(tabs.map((one) => [one.height, one.weight])).toEqual(tabs.map((_, i) => [32, i === 0 ? '560' : '470']));
     const head = await look(chain.locator('.chain-head'));
     expect([head.height, head.size, head.weight, head.color]).toEqual(
       width < 1024 ? [40, '13px', '700', head.text2] : [40, '11px', '500', head.text2],

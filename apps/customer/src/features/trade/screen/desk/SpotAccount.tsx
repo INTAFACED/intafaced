@@ -7,10 +7,13 @@ import { useFreshAsOf } from '../../venue/shared-read';
 import { venueCopy } from '../../venue/venue-copy';
 import { DeskSessionLine } from '../../venue/VenueSession';
 import { useBalance } from '../futures/desk-view';
+import { Fold } from '../futures/Fold';
+import { WhyKey } from '../futures/WhyKey';
 import { InPanelHead } from '../perps/InPanelHead';
 import { spotTicketCopy } from './spot-ticket-copy';
 import { VenueWalletRow, flattenSplit, useClock } from './VenueAccountPanel';
 import { spotVenueCopy } from './venue-copy';
+import '../perps/account.css';
 
 const isAboveZero = (amount: string) => parseAmount(amount) > 0n;
 const holds = (row: VenueBalance) => isAboveZero(row.free) || isAboveZero(row.locked);
@@ -53,13 +56,18 @@ export function SpotAccount({
   const wallet = useWallet();
   const connected = wallet.status === 'connected' && wallet.address !== null;
   return (
-    <section className="spot-account" aria-label={t('Venue account')} data-testid="venue-account">
+    <section className="ac" aria-label={t('Venue account')} data-testid="venue-account">
       <InPanelHead>
         <div className="account-head">
           <h2 data-panel-title="">{s('Account')}</h2>
-          <Button tone="quiet" size="sm" className="deposit" disabled={!owner} onClick={onDeposit}>
-            {t('Deposit')}
-          </Button>
+          <span className="ac-head-keys">
+            <Button tone="quiet" size="sm" className="deposit" disabled={!owner} onClick={onDeposit}>
+              {t('Deposit')}
+            </Button>
+            <Button tone="quiet" size="sm" className="deposit" disabled={!owner} onClick={onWithdraw}>
+              {t('Withdraw')}
+            </Button>
+          </span>
         </div>
       </InPanelHead>
       {connected ? null : (
@@ -69,26 +77,14 @@ export function SpotAccount({
       )}
       {unread}
       {owner && balances ? <Holdings market={market} balances={balances} onFlatten={onFlatten} /> : null}
-      <div className="spot-account-keys">
-        <Button tone="secondary" size="sm" disabled={!owner} onClick={onWithdraw}>
-          {t('Withdraw')}
-        </Button>
-      </div>
       {withdrawal}
-      <DeskSessionLine whyFolded />
-      {connected ? <VenueWalletRow fold={{ name: s('About wallet'), note: t('Venue account note') }} /> : null}
-      {subAccounts ? <Fold name={v('Sub-accounts')}>{subAccounts}</Fold> : null}
-      <Fold name={t('Fee currency')}>{fees}</Fold>
+      <div className="ac-folds ac-part">
+        <DeskSessionLine folded />
+        {connected ? <VenueWalletRow fold={{ name: s('About wallet'), note: t('Venue account note') }} /> : null}
+        {subAccounts ? <Fold name={v('Sub-accounts')}>{subAccounts}</Fold> : null}
+        <Fold name={t('Fee currency')}>{fees}</Fold>
+      </div>
     </section>
-  );
-}
-
-function Fold({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <details className="sm-risk-info">
-      <summary>{name}</summary>
-      {children}
-    </details>
   );
 }
 
@@ -118,26 +114,20 @@ function Holdings({
   );
   return (
     <>
-      <p className="account-balance lt-num">
+      <p className="ac-balance lt-num">
         <span className="lit-sr">{s('Cash held', { asset: cash.asset })} </span>
         <span data-testid="spot-account-cash">
-          {balance(displayCents(formatAmount(parseAmount(cash.free) + parseAmount(cash.locked))))} {cash.asset}
+          {balance(displayCents(formatAmount(parseAmount(cash.free) + parseAmount(cash.locked))))} <small>{cash.asset}</small>
         </span>
       </p>
-      <div className="account-overview spot-holdings">
-        <div className="overview-row">
-          <span className="overview-label">{t('Free')}</span>
-          <span className="overview-value lt-num" data-testid="spot-account-free">
-            {balance(displayCents(cash.free))} {cash.asset}
-          </span>
-        </div>
-        <div className="spot-holding" aria-hidden="true">
+      <div className="ac-holds">
+        <div className="ac-hold" aria-hidden="true">
           <span>{s('Asset')}</span>
           <span>{t('Free')}</span>
           <span>{t('Used')}</span>
         </div>
         {rows.map((row) => (
-          <dl key={row.asset} className="spot-holding" data-asset={row.asset}>
+          <dl key={row.asset} className="ac-hold" data-asset={row.asset}>
             <div>
               <dt className="lit-sr">{s('Asset')}</dt>
               <dd>{row.asset}</dd>
@@ -153,32 +143,30 @@ function Holdings({
           </dl>
         ))}
       </div>
-      {flatten ? (
-        <div className="xd-flatten">
-          <Button
-            tone="secondary"
-            size="sm"
-            title={t('Flatten note', { asset: base })}
-            onClick={() => onFlatten(flatten.sell, flatten.left)}
-          >
-            {t('Flatten', { asset: base })}
-          </Button>
-          {isAboveZero(flatten.left) ? (
-            <p className="lt-note" data-testid="venue-flatten-note">
-              {t('Flatten note part', {
-                asset: base,
-                sell: balance(displayAmount(flatten.sell)),
-                left: balance(displayAmount(flatten.left)),
-                lot: displayAmount(market.lotSize),
-              })}
-            </p>
+      <div className="ac-flatten">
+        <div className="ac-flatten-line">
+          {flatten ? (
+            <Button tone="secondary" size="sm" onClick={() => onFlatten(flatten.sell, flatten.left)}>
+              {t('Flatten', { asset: base })}
+            </Button>
           ) : null}
+          {flatten ? <WhyKey label={t('What flatten does', { asset: base })}>{t('Flatten note', { asset: base })}</WhyKey> : null}
+          <dl className="ac-as-of">
+            <dt>{t('As of')}</dt>
+            <dd className="lt-num">{clock(readAt ?? balances.asOf)}</dd>
+          </dl>
         </div>
-      ) : null}
-      <dl className="account-note spot-as-of">
-        <dt>{t('As of')}</dt>
-        <dd className="lt-num">{clock(readAt ?? balances.asOf)}</dd>
-      </dl>
+        {flatten && isAboveZero(flatten.left) ? (
+          <p className="ac-note" data-testid="venue-flatten-note">
+            {t('Flatten note part', {
+              asset: base,
+              sell: balance(displayAmount(flatten.sell)),
+              left: balance(displayAmount(flatten.left)),
+              lot: displayAmount(market.lotSize),
+            })}
+          </p>
+        ) : null}
+      </div>
     </>
   );
 }
