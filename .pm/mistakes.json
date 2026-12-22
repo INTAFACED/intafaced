@@ -2044,5 +2044,335 @@
     "why": "an approval read for one state of a case is used after the case moved",
     "origin": "#16365",
     "first": false
+  },
+  {
+    "id": "svc-ledger:5",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/assets.rs",
+    "find": "if prior.approval_id != asked.approval_id\n        || prior.asset_id != asked.asset_id\n        || edit_hash(&prior.edit) != edit_hash(&asked.edit)\n    ",
+    "repl": "if false && (prior.approval_id != asked.approval_id\n        || prior.asset_id != asked.asset_id\n        || edit_hash(&prior.edit) != edit_hash(&asked.edit)) ",
+    "why": "prior.approval_id != asked.approval_id || prior.asset_id != asked.asset_id || edit_hash(&prior.edit) != edit_hash(&asked.edit) return Err(Refusal::coded(",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:6",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/assets.rs",
+    "find": "if locked.unwrap_or(0) != expected || locked.is_none() != is_new ",
+    "repl": "if false && (locked.unwrap_or(0) != expected || locked.is_none() != is_new) ",
+    "why": "locked.unwrap_or(0) != expected || locked.is_none() != is_new return Err(stale(id, \"changed\"));",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:9",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/boot.rs",
+    "find": "if open > 0 ",
+    "repl": "if false && (open > 0) ",
+    "why": "open > 0 return Err(StoreError::new(",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:12",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/controls/mod.rs",
+    "find": "if activate && !ready ",
+    "repl": "if false && (activate && !ready) ",
+    "why": "activate && !ready return Err(ControlError::code(POLICY_UNSET));",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:13",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/controls/mod.rs",
+    "find": "if current.builtin ",
+    "repl": "if false && (current.builtin) ",
+    "why": "current.builtin return Err(ControlError::code(BUILTIN_IMMUTABLE));",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:14",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/controls/mod.rs",
+    "find": "if current.state == \"retired\" || (current.state == \"paused\" && activate) ",
+    "repl": "if false && (current.state == \"retired\" || (current.state == \"paused\" && activate)) ",
+    "why": "current.state == \"retired\" || (current.state == \"paused\" && activate) return Err(ControlError::code(STATE_ILLEGAL));",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:15",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/controls/mod.rs",
+    "find": "if (activate || current.state == \"active\")\n            && !policy_ready(\n                &current.template,\n                schedule.as_ref(),\n                severity.as_deref(),\n                tolerance.as_ref(),\n                threshold.as_ref(),\n            )\n        ",
+    "repl": "if false && ((activate || current.state == \"active\")\n            && !policy_ready(\n                &current.template,\n                schedule.as_ref(),\n                severity.as_deref(),\n                tolerance.as_ref(),\n                threshold.as_ref(),\n            )) ",
+    "why": "(activate || current.state == \"active\") && !policy_ready( &current.template, schedule.as_ref(), severity.as_deref(), tolerance.as_ref(), threshold.as_ref(), ) return Err(ControlError::code(POLICY_UNSET));",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:16",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/controls/mod.rs",
+    "find": "if !from.contains(&current.state.as_str()) ",
+    "repl": "if false && (!from.contains(&current.state.as_str())) ",
+    "why": "!from.contains(&current.state.as_str()) return Err(ControlError::code(STATE_ILLEGAL));",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:18",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/controls/mod.rs",
+    "find": "if state.as_deref() != Some(\"active\") ",
+    "repl": "if false && (state.as_deref() != Some(\"active\")) ",
+    "why": "state.as_deref() != Some(\"active\") return Err(ControlError::code(STATE_ILLEGAL));",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:19",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/controls/mod.rs",
+    "find": "if operation_id.starts_with(SCHEDULE_OPERATION_PREFIX) ",
+    "repl": "if false && (operation_id.starts_with(SCHEDULE_OPERATION_PREFIX)) ",
+    "why": "operation_id.starts_with(SCHEDULE_OPERATION_PREFIX) return Err(ControlError::code(IDEMPOTENCY_CONFLICT));",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:21",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/controls/mod.rs",
+    "find": "if row.state != \"active\" ",
+    "repl": "if false && (row.state != \"active\") ",
+    "why": "row.state != \"active\" return Err(ControlError::code(STATE_ILLEGAL));",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:29",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/desk.rs",
+    "find": "if tx\n        .query(\n            \"SELECT 1 FROM accounts WHERE id = $1::text::uuid FOR KEY SHARE\",\n            &[&id],\n        )?\n        .is_empty()\n    ",
+    "repl": "if false && (tx\n        .query(\n            \"SELECT 1 FROM accounts WHERE id = $1::text::uuid FOR KEY SHARE\",\n            &[&id],\n        )?\n        .is_empty()) ",
+    "why": "tx .query( \"SELECT 1 FROM accounts WHERE id = $1::text::uuid FOR KEY SHARE\", &[&id], )? .is_empty() return Err(ledger(ACCOUNT_NOT_FOUND, ACCOUNT_NOT_FOUND_MESSAGE));",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:30",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/desk.rs",
+    "find": "\n    if held != revision ",
+    "repl": "\n    if false && (held != revision) ",
+    "why": "held != revision return Err(ledger(",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:48",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/ops_reads.rs",
+    "find": "if now - as_of.0 <= bound ",
+    "repl": "if false && (now - as_of.0 <= bound) ",
+    "why": "now - as_of.0 <= bound return Err(Failure::ledger(",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:52",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/bindings.rs",
+    "find": "if !strict_eq(fill.meta(\"makerOrderId\"), Some(&Json::str(maker_order))) ",
+    "repl": "if false && (!strict_eq(fill.meta(\"makerOrderId\"), Some(&Json::str(maker_order)))) ",
+    "why": "!strict_eq(fill.meta(\"makerOrderId\"), Some(&Json::str(maker_order))) return no(\"another maker order\");",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:53",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/bindings.rs",
+    "find": "if !strict_eq(fill.meta(\"makerFeeBps\"), Some(&Json::Number(0.0))) ",
+    "repl": "if false && (!strict_eq(fill.meta(\"makerFeeBps\"), Some(&Json::Number(0.0)))) ",
+    "why": "!strict_eq(fill.meta(\"makerFeeBps\"), Some(&Json::Number(0.0))) return no(\"the maker paid a fee on this fill\");",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:67",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/bindings.rs",
+    "find": "if !strict_eq(settle.meta(\"rail\"), r.meta(\"rail\")) ",
+    "repl": "if false && (!strict_eq(settle.meta(\"rail\"), r.meta(\"rail\"))) ",
+    "why": "!strict_eq(settle.meta(\"rail\"), r.meta(\"rail\")) return no(\"another rail\");",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:103",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "find": "\n    if from_asset != to_asset ",
+    "repl": "\n    if false && (from_asset != to_asset) ",
+    "why": "from_asset != to_asset return Err(format!(",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:104",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "find": "if account_key(&from) == account_key(&to) ",
+    "repl": "if false && (account_key(&from) == account_key(&to)) ",
+    "why": "account_key(&from) == account_key(&to) return Err(\"A transfer must have two different accounts\".to_owned());",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:116",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "find": "if !is_accrual_calendar_day(date) ",
+    "repl": "if false && (!is_accrual_calendar_day(date)) ",
+    "why": "!is_accrual_calendar_day(date) return Err(format!(\"Accrual date must be YYYY-MM-DD, got \\\"{date}\\\"\"));",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:120",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "find": "if collateral_asset == debt_asset ",
+    "repl": "if false && (collateral_asset == debt_asset) ",
+    "why": "collateral_asset == debt_asset return Err(format!(",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:122",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "find": "if to_asset != collateral_asset ",
+    "repl": "if false && (to_asset != collateral_asset) ",
+    "why": "to_asset != collateral_asset return Err(format!(",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:123",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "find": "if from_asset != debt_asset ",
+    "repl": "if false && (from_asset != debt_asset) ",
+    "why": "from_asset != debt_asset return Err(format!(",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:126",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "find": "if to_asset != from_asset ",
+    "repl": "if false && (to_asset != from_asset) ",
+    "why": "to_asset != from_asset return Err(format!(",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:127",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "find": "if seen.contains(&key) ",
+    "repl": "if false && (seen.contains(&key)) ",
+    "why": "seen.contains(&key) return Err(\"Payroll cannot pay the same account twice, or pay the source\".to_owned());",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:135",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "find": "\n    let value = js_trim(value);\n    if value.is_empty() ",
+    "repl": "\n    let value = js_trim(value);\n    if false && (value.is_empty()) ",
+    "why": "value.is_empty() return Err(format!(\"{name} is required for a staff hold\"));",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:137",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "find": "if !is_staff_expiry(expires_at) ",
+    "repl": "if false && (!is_staff_expiry(expires_at)) ",
+    "why": "!is_staff_expiry(expires_at) return Err(",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:138",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "find": "if !is_confirm_account(confirm_account) ",
+    "repl": "if false && (!is_confirm_account(confirm_account)) ",
+    "why": "!is_confirm_account(confirm_account) return Err(",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:154",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "find": "if buyer_id == vendor_user_id ",
+    "repl": "if false && (buyer_id == vendor_user_id) ",
+    "why": "buyer_id == vendor_user_id return Err(\"buyer and vendor must be different users\".to_owned());",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:158",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "find": "if vendor_user_id == buyer_id ",
+    "repl": "if false && (vendor_user_id == buyer_id) ",
+    "why": "vendor_user_id == buyer_id return Err(\"buyer and vendor must be different users\".to_owned());",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:162",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "find": "if from == to ",
+    "repl": "if false && (from == to) ",
+    "why": "from == to return Err(\"an own-funds move needs two different places\".to_owned());",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:164",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "find": "if seen.contains(&name) ",
+    "repl": "if false && (seen.contains(&name)) ",
+    "why": "seen.contains(&name) return Err(format!(\"a move names each cost once ({name} twice)\"));",
+    "first": true
+  },
+  {
+    "id": "svc-ledger:178",
+    "group": "door",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "find": "if maker_receives <= Amount::ZERO ",
+    "repl": "if false && (maker_receives <= Amount::ZERO) ",
+    "why": "maker_receives <= Amount::ZERO return Err(\"Fee exceeds fill value — check fee bps configuration\".to_owned());",
+    "first": true
   }
 ]
