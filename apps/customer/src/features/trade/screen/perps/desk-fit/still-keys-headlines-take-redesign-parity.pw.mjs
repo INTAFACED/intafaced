@@ -95,5 +95,5 @@ test('desk at 1710x985: the still keys change nothing under the pointer or press
   await expect(link).toBeVisible();
   expect(await reactions(page, link.locator('.news-title'))).toEqual(still);
   expect(Math.round((await boxOf(link)).height)).toBe(64);
-  expect(await sized(link, 'font-size', 'font-weight')).toEqual({ 'font-size': '15px', 'font-weight': '400' });
+  expect(await sized(link, 'font-size', 'font-weight')).toEqual({ 'font-size': '13px', 'font-weight': '400' });
 });

@@ -1,4 +1,3 @@
-import { Depth } from '../summit/Depth';
 import { useSummit } from '../summit/summit-context';
 import { useContext, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
@@ -24,6 +23,7 @@ import { useVenueChartMarkets } from '../../../charts';
 import { ChartLookContext, chartColourToken, highLowOf, snapOf } from '../../../charts';
 import { CandleCountdown } from '../../../charts';
 import { PriceBell } from '../../../charts';
+import { LadderFlatten } from './LadderFlatten';
 import { OffRangeLines } from './OffRangeLines';
 import { PriceScaleEdge } from './PriceScaleEdge';
 import { useLatestLabel } from '../../../charts';
@@ -937,9 +937,7 @@ export function BookColumn({
   const { timeZone } = usePreferences();
   const [tab, setTab] = useState<'book' | 'tape'>(only ?? 'book');
   const inSummit = useSummit();
-  const summit = inSummit && only === 'book' && !spot;
-  const Ladder = summit ? Depth : BookLadder;
-  const [zoom, setZoom] = useState<number>(spot || summit ? BOOK_ZOOM.length - 1 : BOOK_ZOOM_OPEN);
+  const [zoom, setZoom] = useState<number>(spot ? BOOK_ZOOM.length - 1 : BOOK_ZOOM_OPEN);
   const symbol = market.symbol;
   const [ownSize, setSize] = useState<string | null>(null);
   const [sizeFor, setSizeFor] = useState(symbol);
@@ -983,7 +981,7 @@ export function BookColumn({
   const printTime = (iso: string) => clockTime(iso, timeZone, { seconds: true });
   const asOf = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, timeZone));
   const ladder = book.data ? (
-    <Ladder
+    <BookLadder
       {...withDepth(asks, bids)}
       formatPrice={onTick}
       formatAmount={onLot}
@@ -1295,62 +1293,5 @@ function SpotFigures({ market, last }: { market: VenueMarket; last: VenuePrint |
         <dd data-testid="venue-market-as-of">{bookAt ? asOf(bookAt) : '…'}</dd>
       </div>
     </dl>
-  );
-}
-
-function LadderFlatten({
-  market,
-  layers,
-  flatten,
-  head = false,
-}: {
-  market: VenueMarket;
-  layers: ChartLayers;
-  flatten: NonNullable<ChartLayers['flatten']>;
-  head?: boolean;
-}) {
-  const { t } = perpsChartCopy.useCopy();
-  const [holding, setHolding] = useState(false);
-  const symbol = market.symbol;
-  const nothing = layers.positionUnread || (!layers.position && layers.openOrders === 0);
-  const hold = () => {
-    setHolding(true);
-    flatten.hold();
-  };
-  const letGo = () => {
-    if (!holding) return;
-    setHolding(false);
-    flatten.letGo();
-  };
-  const why = layers.positionUnread
-    ? t('Flatten unread', { symbol })
-    : nothing
-      ? t(head ? 'Nothing held' : 'Nothing to flatten', { symbol })
-      : t('Flatten market', { symbol });
-  return (
-    <Button
-      tone={head ? 'bare' : 'secondary'}
-      size="sm"
-      className={head ? 'xd-hold pdc-head-flatten' : 'xd-hold pdc-flatten'}
-      data-testid={head ? 'perps-book-head-flatten' : 'perps-book-flatten'}
-      data-holding={holding || undefined}
-      disabled={!layers.owner || nothing}
-      aria-label={head ? why : t('Flatten market', { symbol })}
-      title={why}
-      onPointerDown={hold}
-      onPointerUp={letGo}
-      onPointerLeave={letGo}
-      onPointerCancel={letGo}
-      onKeyDown={(e) => {
-        if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
-          e.preventDefault();
-          hold();
-        }
-      }}
-      onKeyUp={letGo}
-      onBlur={letGo}
-    >
-      {head ? <DeskIcon name={nothing ? 'no-value' : 'flatten'} size={16} /> : t('Flatten')}
-    </Button>
   );
 }

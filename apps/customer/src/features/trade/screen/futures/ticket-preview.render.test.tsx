@@ -100,6 +100,7 @@ afterEach(() => {
     act(() => mounted.unmount());
   }
   host.remove();
+  sessionStorage.clear();
 });
 
 function render() {
