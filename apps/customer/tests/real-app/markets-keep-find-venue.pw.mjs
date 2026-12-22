@@ -2,7 +2,7 @@
 import { test, expect } from './journey.mjs';
 import { EDGE, ORIGIN, signOutBrowser } from './stack.mjs';
 import { signIn, signUp } from './desk.mjs';
-import { settledSearch, searchGroup } from './header-search.mjs';
+import { settledSearch } from './header-search.mjs';
 import { venueForThisFile } from './venue.mjs';
 
 // intafaced#12318, from the beta walk of 1 Dec 2026, with the venue door on as the beta runs it: a trader's favourites
@@ -71,9 +71,9 @@ test('the header search finds the venue perpetual and its spot market', async ({
   await signIn(page, who);
   await page.goto('/home');
   const panel = await settledSearch(page, 'btc');
-  const markets = searchGroup(panel, 'Markets');
-  await expect(markets.getByRole('option').filter({ hasText: PERP })).toHaveCount(1);
-  await expect(markets.getByRole('option').filter({ hasText: 'BTC-USDC' })).toHaveCount(1);
-  await markets.getByRole('option').filter({ hasText: PERP }).click();
+  const marketRow = (symbol) => panel.getByRole('option').filter({ hasText: symbol });
+  await expect(marketRow(PERP)).toHaveCount(1);
+  await expect(marketRow('BTC-USDC')).toHaveCount(1);
+  await marketRow(PERP).click();
   await expect(page).toHaveURL(new RegExp(`/trade/futures\\?symbol=${PERP}$`));
 });

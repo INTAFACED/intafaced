@@ -49,7 +49,7 @@ describe('order history from the venue', () => {
 
 /**
  * External: Two stops that fired, as Hyperliquid's main network answered `historicalOrders` and `orderStatus` on 22 Dec 2026: one filled,
- * one stop limit that has sold nothing. The traders' addresses are left out and the client order ids are ours.
+ * one stop limit that has sold nothing. The second isn't reduce-only: the trader opens a position with it, so its origin is the trader. The traders' addresses are left out and the client order ids are ours.
  */
 const stop = { side: 'A', children: [], isPositionTpsl: false };
 const filledCloid = `0x${'a1'.repeat(16)}`;
@@ -139,7 +139,7 @@ it('a stop that fired says so, with its trigger, the time it fired and what it s
       unfilledCloid,
       {
         status: 'open',
-        origin: 'stop',
+        origin: 'user',
         filled: 0n,
         remaining: parseAmount('10362.69'),
         trigger: { price: parseAmount('53.017'), state: 'triggered', triggeredAt: new Date(1796425760154) },
