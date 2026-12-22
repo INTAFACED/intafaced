@@ -1056,6 +1056,15 @@ function buildPlan(rebuild, act = activeCustomerDist()) {
   return { head, edits, stamp, override, missing, backend, customer: backend === 'full' && !override };
 }
 
+/** A build that ends early leaves files of two versions behind, so what it builds counts as not built from its first step to its last. */
+function forgetBuild(...heads) {
+  if (!fs.existsSync(P.buildStamp)) return;
+  const stamp = readJson(P.buildStamp);
+  // The services run on the packages, and every app's build writes those too.
+  if (!sourceUnchangedSince(stamp.head, gitHead(), ['packages', 'pnpm-lock.yaml'])) heads.push('head');
+  writePrivate(P.buildStamp, JSON.stringify({ ...stamp, ...Object.fromEntries(heads.map((h) => [h, null])) }, null, 2));
+}
+
 const ADMIN_SOURCE_PATHS = ['apps/admin', 'packages', 'pnpm-lock.yaml'];
 
 function ensureAdminBuilt(rebuild) {
@@ -1071,6 +1080,7 @@ function ensureAdminBuilt(rebuild) {
   )
     return;
   say('  build: founder console (apps/admin)…');
+  forgetBuild('adminHead');
   runPnpm(['--filter', '@intafaced/admin...', 'build'], 'build-admin');
   const after = fs.existsSync(P.buildStamp) ? readJson(P.buildStamp) : {};
   writePrivate(
@@ -1107,6 +1117,7 @@ function ensureInvitationBuilt(rebuild) {
   const stamped = { stampRepo: stamp.invitationRepo, stampHead: stamp.invitationHead, stampEdits: stamp.invitationEdits };
   if (!rebuild && built && buildStillFresh(stamped, { repo: REPO, head, edits }, unchanged)) return;
   say('  build: invitation site (apps/invitation)…');
+  forgetBuild();
   buildBeside('invitation', P.invitationDist);
   const now = fs.existsSync(P.buildStamp) ? readJson(P.buildStamp) : {};
   writePrivate(
@@ -1220,6 +1231,7 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
     if (admin) ensureAdminBuilt(rebuild);
     return;
   }
+  forgetBuild('head');
   if (backend === 'missing') {
     say(`  build: ${missing.length} service(s) not built yet (${missing.map((m) => m.replace('svc-', '')).join(', ')})…`);
     runPnpm([...missing.flatMap((s) => ['--filter', `@intafaced/${s}...`]), 'build'], 'build-backend-missing');
@@ -2466,11 +2478,17 @@ async function cmdBuild(flags) {
   const running = Object.entries(readProcs())
     .filter(([, rec]) => ownedAlive(rec))
     .map(([name]) => name);
-  if (running.length) fail(`the stack is running (${running.join(', ')}): use \`start\`, which builds and restarts what moved`, 2);
+  if (running.length && !flags.includes('--beside'))
+    fail(`the stack is running (${running.join(', ')}): use \`start\`, which builds and restarts what moved, or build --beside it`, 2);
+  // `start` would refuse after the beta closed for it.
+  if (flags.includes('--beside')) refuseFullDisk();
   for (const d of [P.logs, path.join(STATE, 'tmp')]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   adoptEnvCustomerDist();
-  ensureBuilt(flags.includes('--rebuild'), { admin: !flags.includes('--no-admin') });
-  if (!profileOff('invitation')) ensureInvitationBuilt(flags.includes('--rebuild'));
+  const rebuild = flags.includes('--rebuild');
+  if (!flags.includes('--no-admin') && !profileOff('admin')) ensureAdminBuilt(rebuild);
+  if (!profileOff('invitation')) ensureInvitationBuilt(rebuild);
+  // The Customer app goes last: beside a running stack, its pages find their files until just before the restart.
+  ensureBuilt(rebuild, { admin: false });
   say(`  build: stamp ${P.buildStamp}`);
 }
 
@@ -2714,6 +2732,11 @@ async function claimShared(leave) {
   return false;
 }
 
+function refuseFullDisk() {
+  const free = freeGb();
+  if (free < MIN_FREE_GB) fail(`only ${free.toFixed(1)} GB free on / (need >= ${MIN_FREE_GB} GB so free space stays above 12 GB)`);
+}
+
 async function cmdStart(flags) {
   await takeSlot();
   await refuseOtherStack();
@@ -2721,8 +2744,7 @@ async function cmdStart(flags) {
   say('INTAFACED local test stack');
   say(`  repo ${REPO}`);
   say(`  state ${STATE}`);
-  const free = freeGb();
-  if (free < MIN_FREE_GB) fail(`only ${free.toFixed(1)} GB free on / (need >= ${MIN_FREE_GB} GB so free space stays above 12 GB)`);
+  refuseFullDisk();
   for (const b of [`${PG_BIN}/pg_ctl`, `${PG_BIN}/initdb`, `${PG_BIN}/psql`, `${PG_BIN}/pg_controldata`])
     if (!fs.existsSync(b)) fail(`missing ${b} (install PostgreSQL 16 via Homebrew)`);
   const only = onlyFlag(flags);

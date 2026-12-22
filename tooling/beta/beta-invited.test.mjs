@@ -225,7 +225,7 @@ test("the invited list keeps each viewer's last mailbox view, which reloads itse
   const file = betaPaths(dir).invited;
   const now = Date.parse('2026-11-27T06:52:00Z');
   const since = now - INVITED_RECENT_MS;
-  assert.equal(INVITED_RECENT_MS, 3_600_000);
+  assert.equal(INVITED_RECENT_MS, 5 * 60_000);
   assert.equal(recordInvited(file, alice, new Date(now - 25 * 3_600_000)), true);
   assert.equal(readInvited(file, { seenSince: since }).size, 0, 'nobody is using the app');
   assert.deepEqual([...readInvited(file)], [alice], 'still on the invite list for the invited pass');
@@ -286,19 +286,16 @@ test('a revoked token is off the invite list for good, and a pass gives its acco
   fs.rmSync(dir, { recursive: true });
 });
 
-test('#12399: a viewer whose page was touched in the last hour counts as on, but only once invited by the mailbox', () => {
+test('#12399: a viewer whose page was touched in the last five minutes counts as on, but only once invited by the mailbox', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-invited-'));
   const files = betaPaths(dir);
   const now = Date.parse('2026-12-02T06:00:00Z');
   const since = now - INVITED_RECENT_MS;
   const bob = viewerToken('bob@x.io');
   assert.equal(recordInvited(files.invited, alice, new Date(now - 3 * 24 * 3_600_000)), true);
-  fs.writeFileSync(
-    files.seen,
-    JSON.stringify({ tokens: { [alice]: new Date(now - 3_600_000).toISOString(), [bob]: new Date(now).toISOString() } }),
-  );
+  fs.writeFileSync(files.seen, JSON.stringify({ tokens: { [alice]: new Date(since).toISOString(), [bob]: new Date(now).toISOString() } }));
   assert.equal(readInvited(files.invited, { seenSince: since }).size, 0, 'without the front file, nobody is using the app');
-  assert.deepEqual([...readInvited(files.invited, { seenSince: since, seen: files.seen })], [alice], 'a touch an hour ago counts');
+  assert.deepEqual([...readInvited(files.invited, { seenSince: since, seen: files.seen })], [alice], 'a touch five minutes ago counts');
   assert.deepEqual([...readInvited(files.invited)], [alice], 'the front never adds anyone to the invite list');
   fs.rmSync(dir, { recursive: true });
 });

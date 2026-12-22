@@ -21,10 +21,10 @@ const ago = fc.oneof(fc.integer({ min: 0, max: 120 }), fc.integer({ min: 0, max:
 const viewer = fc.record({ mailbox: ago, front: fc.option(ago, { nil: undefined }) });
 
 // Catches: a count of testers that takes in the agents' own walks and ready checks (their zenyoda… invite), so an agent
-// walk seen a minute ago holds main to the daily slot and fixes wait a day with no person on the beta. Types and lint
+// walk seen a minute ago holds main back and fixes wait an hour with no person on the beta. Types and lint
 // can't tell one token from another, and the examples fix one or two tokens; this draws any mix of people and agents,
-// on the mailbox or the front at any time in three days, and checks the count is the people who used the app in the last hour.
-test("the beta's testers are the people who used the app in the last hour, never the agents' own walks or an open mailbox", () => {
+// on the mailbox or the front at any time in three days, and checks the count is the people who used the app in the last five minutes.
+test("the beta's testers are the people using the app, never the agents' own walks or an open mailbox", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'testers-on-'));
   let run = 0;
   try {

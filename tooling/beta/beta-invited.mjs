@@ -86,7 +86,7 @@ const writePrivate = (file, value) => {
   fs.renameSync(tmp, file);
 };
 
-export const INVITED_RECENT_MS = 3_600_000;
+export const INVITED_RECENT_MS = 5 * 60_000;
 const SEEN_EVERY_MS = 10 * 60_000;
 
 export function readInvited(file, { seenSince, seen } = {}) {
