@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '../../../../shared/money';
 import type { ConvertQuote } from '../../venue-convert-api';
-import { fillOf, type FillInput } from './fill';
+import { fillOf, outlayOf, type FillInput } from './fill';
 
 const pair = {
   symbol: 'BTC-USDC',
@@ -91,6 +91,32 @@ describe('what a conversion or a trade does to the account, before it is made', 
     const sell = fillOf(input({ resting: true, target: '60000', side: 'sell', from: 'BTC', to: 'USDC', spend: parseAmount('0.5') }));
     same(sell?.units, '0.5');
     same(sell?.change, '30000');
+  });
+
+  // Catches: the ticket saying a 100 USDC budget is spent when whole lots spend at most 94.64, or a remainder on a sell or a linked cash leg.
+  it('says what a priced trade spends at most and what stays unspent, from the quote the review shows', () => {
+    const parts: Pick<ConvertQuote, 'fill' | 'venueFee' | 'builderFee'> = {
+      fill: { known: true, amount: '0.0016', averagePrice: '58852.9' },
+      venueFee: { known: true, asset: 'BTC', amount: '0.00000064' },
+      builderFee: { kind: 'none', reason: 'buy' },
+    };
+    const buy = outlayOf(quoteOf('buy', { maxCost: '94.64', ...parts }));
+    expect(buy?.asset).toBe('USDC');
+    same(buy?.most, '94.64');
+    same(buy?.stays, '5.36');
+    expect(outlayOf(quoteOf('buy', { maxCost: '100', ...parts }))?.stays).toBeNull();
+    const sell = outlayOf({ ...quoteOf('sell', { maxCost: '0.0016', ...parts }), spend: '0.0016' });
+    expect(sell?.asset).toBe('BTC');
+    expect(sell?.stays).toBeNull();
+    const linked = quoteOf('buy', { maxCost: '21.4', ...parts });
+    expect(
+      outlayOf({
+        ...linked,
+        from: 'EUR',
+        spend: '20',
+        cashLeg: { cash: 'EUR', coin: 'USDC', rate: '1.08', coinSpend: '21.6', label: 'Bank', test: true },
+      }),
+    ).toBeNull();
   });
 
   // Catches: a figure shown after the trade when a fee, the quote or the target is not known.

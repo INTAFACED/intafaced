@@ -636,12 +636,8 @@ function Trading({
         busy={conversion.busy}
         onClose={close}
         tabs={shown.tabs}
-        foot={
-          <>
-            {view && shown.step === 'form' && view.asset === trade.base ? <PriceMove view={view} trade={trade} /> : null}
-            {shown.foot}
-          </>
-        }
+        model={view && shown.step === 'form' && view.asset === trade.base ? <PriceMove view={view} trade={trade} /> : null}
+        foot={shown.foot}
       >
         {shown.body}
       </TradeDock>

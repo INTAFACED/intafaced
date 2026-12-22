@@ -14,6 +14,7 @@ import { SheetLine, SheetLines, SheetNotice, type SheetLine as Line } from '../s
 import { venueTradeCopy, type TradeCopy } from './copy';
 import { CoinWords, Grey, HeroAmount, inUnit, Reference, useStamp } from './figures';
 import { cutTo, freeOf, netOf, over, PAY, units } from './math';
+import { outlayOf } from './fill';
 import type { Trade } from './use-trade';
 
 export const ACTIVITY_HREF = '/money/activity?tab=all';
@@ -49,9 +50,7 @@ export function useReviewStep(trade: Trade, onWallet: () => void): StepParts {
   const net = netOf(q);
   const get = net === null ? t('Not known') : inUnit(net, q.to);
   const fee = fees(q, t);
-  const budget = buying && !converting && !q.cashLeg ? units(q.spend) : null;
-  const ceiling = units(q.maxCost);
-  const remainder = budget !== null && ceiling !== null && budget > ceiling ? budget - ceiling : null;
+  const remainder = outlayOf(q)?.stays ?? null;
   const slippage = vt('Slippage value', { price: num.exact(q.limitPrice), quote: quoteAsset, bps: q.slippageBps });
   const lines: (Line | null)[] = converting
     ? [
@@ -142,7 +141,7 @@ export function useReviewStep(trade: Trade, onWallet: () => void): StepParts {
           {t('Rounded order', {
             size: inUnit(q.size, q.to),
             budget: inUnit(q.spend, q.from),
-            remainder: inUnit(formatAmount(remainder), q.from),
+            remainder: inUnit(remainder, q.from),
           })}
         </SheetLine>
       ) : null}

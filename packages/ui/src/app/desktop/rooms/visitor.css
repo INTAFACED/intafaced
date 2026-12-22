@@ -80,9 +80,6 @@
     text-align: center;
     border-block: var(--app-hairline) solid var(--app-line);
   }
-  .vm-below .ws-head h2 {
-    flex: none;
-  }
   .vm-quiet {
     color: var(--app-text-3);
     font-size: var(--app-t-label);
@@ -126,12 +123,6 @@
     overflow: hidden;
   }
   @media (max-width: 1279px) {
-    .vm-below > .ws-row {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    }
-    .vm-below [data-testid='visitor-futures'] {
-      display: none;
-    }
     .ws-main > .ws-row:has(> [data-testid='visitor-book']),
     .ws-main > .ws-row:has(> [data-testid='visitor-futures']) {
       grid-template-columns: minmax(0, 1fr);

@@ -73,6 +73,7 @@ const messages = {
   'Positions preview': 'Shows here after your first trade.',
   'Nothing here yet': 'Nothing here yet.',
   'Funds on the way': 'First funds on the way.',
+  'Wallet not counted': 'Not known until your wallet connects.',
   Arriving: 'Arriving',
   'Arriving title': '{amount} {asset} is on its way',
   'Arriving waiting': 'On {network}, awaiting confirmation.',
