@@ -586,6 +586,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
     area: 'more',
     hidden: true,
     kit: true,
+    ownDesktopFrame: true,
   },
   {
     path: '/agents/runs/:runId',

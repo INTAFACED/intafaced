@@ -6,6 +6,7 @@
     "src/app/bank-room-frame.render.test.tsx",
     "src/app/home-own-wallet.dom.test.tsx",
     "src/app/partner-withdraw-sends-out.render.test.tsx",
+    "src/app/public-frame.render.test.tsx",
     "src/app/session-gate.render.test.tsx",
     "src/app/web3-frame-loading.render.test.tsx",
     "src/data/activity.test.ts",

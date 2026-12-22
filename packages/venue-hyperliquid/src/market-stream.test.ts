@@ -232,6 +232,31 @@ describe('the public market stream', () => {
     expect(s.calls).toHaveLength(1);
   });
 
+  // Catches: a change the whole book already holds applied a second time, so a book asked for again is silently wrong (#16506).
+  it('a change under the same time as the whole book just sent is already in it, and changes nothing', async () => {
+    const s = setup();
+    await live(s, READ_BOOK);
+    s.socket().push('l2', { s: BOOK(10) });
+    s.socket().push('l2', {
+      u: {
+        c: 'BTC',
+        t: 10,
+        r: [[0], []],
+        l: [
+          [
+            { p: '60534.0', s: '0.001' },
+            { p: '60530.0', s: '9' },
+          ],
+          [],
+        ],
+      },
+    });
+    expect(await s.venue.read(READ_BOOK)).toEqual(STREAMED(10));
+    s.socket().push('l2', { u: { c: 'BTC', t: 11, r: [[0], []], l: [[{ p: '60535', s: '1' }], []] } });
+    expect(await s.venue.read(READ_BOOK)).toMatchObject({ time: 11, levels: [[{ px: '60535', sz: '1' }], [{ px: '60600.0' }]] });
+    expect(s.calls).toHaveLength(1);
+  });
+
   // Catches: a missed change left in place, so the desk shows a mix of two books.
   it.each([
     ['removes a level the book does not hold', { c: 'BTC', t: 30, r: [[4], []], l: [[], []] }],
@@ -468,7 +493,7 @@ describe('the public market stream', () => {
     ]);
   });
 
-  it('a socket that closes drops everything: reads go to REST, and a new socket opens no sooner than 5 s after', async () => {
+  it('a socket that closes drops everything: reads go to REST, and a new socket opens no sooner than 5 s after the last one did', async () => {
     const s = setup();
     await live(s, { type: 'l2Book', coin: 'BTC' });
     s.socket().push('l2', { s: BOOK(2) });
@@ -479,6 +504,16 @@ describe('the public market stream', () => {
     expect(s.sockets).toHaveLength(1);
     s.tick(5_000 - 2_001);
     await s.venue.read({ type: 'l2Book', coin: 'BTC' });
+    expect(s.sockets).toHaveLength(2);
+  });
+
+  // Catches: the desk without a book for 5 s each time the venue ends a connection, which it does about every 10 minutes (#16506).
+  it('a socket the venue ends after more than 5 s is opened again at once', async () => {
+    const s = setup();
+    await live(s, READ_BOOK);
+    s.tick(5_000);
+    s.socket().onclose?.();
+    await s.venue.read(READ_BOOK);
     expect(s.sockets).toHaveLength(2);
   });
 

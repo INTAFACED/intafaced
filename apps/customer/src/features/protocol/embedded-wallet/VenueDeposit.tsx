@@ -33,8 +33,9 @@ export function VenueDeposit(props: {
   client: EmbeddedWalletClient | null;
   gasSponsorCode: string;
   providerFailure: (failure: ClientFailure, nothingSent?: boolean) => string;
+  lead?: boolean;
 }) {
-  const { api, wallet, client, gasSponsorCode, providerFailure } = props;
+  const { api, wallet, client, gasSponsorCode, providerFailure, lead = true } = props;
   const { t } = venueDepositCopy.useCopy();
   const owner = wallet.address.toLowerCase();
   const account = useMemo(() => createVenueAccountApi(api), [api]);
@@ -305,7 +306,7 @@ export function VenueDeposit(props: {
                 {t('amount', { asset: route.asset })}{' '}
                 <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
               </label>{' '}
-              <Button tone="primary" disabled={busy !== null || !client} onClick={() => void deposit()}>
+              <Button tone={lead ? 'primary' : 'secondary'} disabled={busy !== null || !client} onClick={() => void deposit()}>
                 {t('deposit')}
               </Button>
               {busy ? <p role="status">{busy === 'checking' ? t('checking') : t('signing')}</p> : null}

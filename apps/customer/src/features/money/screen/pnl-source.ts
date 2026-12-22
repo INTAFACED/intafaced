@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import { useDataEnv, useSource, type Loadable } from '../../../data';
+import { useDataEnv, useSource, useVenueTickersIf, type Loadable } from '../../../data';
 import { constantSource } from '../../../data/source';
 import {
   TAX_BASIS_OVERRIDE_REMOVE,
@@ -190,23 +190,40 @@ export function useSaveLotChoice(): (choice: LotChoice) => Promise<BasisOutcome>
 
 const DOLLAR_QUOTES = new Set(['USDC', 'USDT']);
 
-export function useVenuePrices(assets: readonly string[]): VenuePrices {
+export interface VenueCoinPrices {
+  readonly prices: VenuePrices;
+  readonly dayMoves: VenuePrices;
+}
+
+export function useVenuePrices(assets: readonly string[]): VenueCoinPrices {
   const venue = useVenueApi();
   const key = [...new Set(assets)].sort().join(',');
-  const { resource } = useResource<VenuePrices>(async (signal) => {
-    if (!key) return { ok: true, data: new Map() };
+  const tickers = useVenueTickersIf(key !== '');
+  const { resource } = useResource<{ prices: VenuePrices; markets: ReadonlyMap<string, string> }>(async (signal) => {
+    if (!key) return { ok: true, data: NOTHING_PRICED };
     const markets = await venue.markets(signal);
     if (!markets.ok) return markets;
     const prices = new Map<string, Decimal>();
+    const pairs = new Map<string, string>();
     for (const asset of key.split(',')) {
       const market = markets.data.value.find((m) => m.kind === 'spot' && m.baseAsset === asset && DOLLAR_QUOTES.has(m.quoteAsset));
       if (!market) continue;
+      pairs.set(asset, market.symbol);
       const best = await venue.bestPrices(market.symbol, signal);
       const price = best.ok ? venueSellPrice(best.data.value.bid) : null;
       if (price !== null) prices.set(asset, price);
     }
-    return { ok: true, data: prices };
+    return { ok: true, data: { prices, markets: pairs } };
   }, `pnl-venue-prices:${key}`);
-  return resource.status === 'ready' ? resource.data : NO_PRICES;
+  const read = resource.status === 'ready' ? resource.data : NOTHING_PRICED;
+  return useMemo(() => {
+    const dayMoves = new Map<string, Decimal>();
+    if (tickers.status === 'ready')
+      for (const [asset, symbol] of read.markets) {
+        const move = tickers.data.value[symbol]?.change ?? null;
+        if (move !== null) dayMoves.set(asset, move);
+      }
+    return { prices: read.prices, dayMoves };
+  }, [read, tickers]);
 }
-const NO_PRICES: VenuePrices = new Map();
+const NOTHING_PRICED: { prices: VenuePrices; markets: ReadonlyMap<string, string> } = { prices: new Map(), markets: new Map() };

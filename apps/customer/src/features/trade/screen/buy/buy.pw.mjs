@@ -17,7 +17,7 @@ const open = async (page, path = '/trade/buy') => {
   await page.goto(path);
   await page.getByTestId('buy-card').waitFor();
 };
-const amountBox = (page, unit = 'USD') => page.getByLabel(`Amount in ${unit}`);
+const amountBox = (page, unit = 'USDT') => page.getByLabel(`Amount in ${unit}`);
 const reviewButton = (page) => page.getByRole('button', { name: /^Review (buy|sell)$/ });
 const dialog = (page) => page.getByRole('alertdialog');
 const card = (page) => page.getByTestId('buy-card');
@@ -27,7 +27,7 @@ const fee = (page) =>
     .getByTestId('cost-block')
     .locator('[data-slot="key-value-row"]', { has: page.locator('dt', { hasText: /^Fee$/ }) })
     .locator('dd');
-const amountHint = (page, unit = 'USD') => expect(amountBox(page, unit));
+const amountHint = (page, unit = 'USDT') => expect(amountBox(page, unit));
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.clear());
@@ -144,7 +144,7 @@ test('enter in coins: the toggle, lot validation and the minimum order value', a
   await amountBox(page, 'BTC').fill('0.00007');
   await amountHint(page, 'BTC').toHaveAccessibleDescription('Minimum is 0.00008 BTC.');
   await expect(card(page).getByRole('button', { name: /Review/ })).toBeDisabled();
-  await page.getByRole('button', { name: 'Enter in USD' }).click();
+  await page.getByRole('button', { name: 'Enter in USDT' }).click();
   await amountBox(page).fill('4');
   await amountHint(page).toHaveAccessibleDescription('Minimum is about 5.21 USDT.');
   await shot(page, 'buy-1440x900-minimum');
@@ -341,7 +341,7 @@ test('pay with USDC when the coin also trades against it', async ({ page }) => {
   await open(page);
   await page.getByRole('combobox', { name: 'Pay with' }).selectOption({ label: 'USDC balance' });
   await expect(page.getByTestId('available')).toHaveText('Available 500 USDC');
-  await amountBox(page).fill('10');
+  await amountBox(page, 'USDC').fill('10');
   await expect(page.getByTestId('price')).toHaveText(/^\$65,090\.00 /);
   await expect.poll(() => api.of('preview').at(-1)?.body.symbol).toBe('BTC/USDC');
 });
@@ -421,7 +421,7 @@ test('plain words, focus rings and a keyboard path', async ({ page }) => {
     stops.push(stop);
     expect(stop.outline, `focus ring on ${stop.name}`).toBe(`solid 2px ${stop.ring}`);
   }
-  expect(stops.map((stop) => stop.name)).toEqual(expect.arrayContaining(['Buy', 'Amount in USD', 'Max', 'Change coin', 'Review buy']));
+  expect(stops.map((stop) => stop.name)).toEqual(expect.arrayContaining(['Buy', 'Amount in USDT', 'Max', 'Change coin', 'Review buy']));
   await reviewButton(page).focus();
   await page.keyboard.press('Enter');
   await expect(dialog(page)).toBeVisible();

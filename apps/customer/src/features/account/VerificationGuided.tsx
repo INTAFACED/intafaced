@@ -21,7 +21,21 @@ import { base64Of, kib } from '../../shared/file-base64';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { Failure, Loading } from './kit-parts';
-import { ChooseField, FileField, Key, Mark, Panel, PFoot, PLine, Row, Sheet, Skel, StatusWord, TextField } from '@intafaced/ui/app';
+import {
+  ChooseField,
+  FileField,
+  Key,
+  Mark,
+  Panel,
+  PFoot,
+  PLine,
+  Row,
+  Sheet,
+  Skel,
+  StatusWord,
+  TextField,
+  useAppProduct,
+} from '@intafaced/ui/app';
 import { verificationPageCopy as pageCopy } from './verification-page-copy';
 import { verificationGuidedCopy as copy } from './verification-guided-copy';
 import { callAs } from '../../shared/api';
@@ -256,12 +270,12 @@ export function VerificationGuided({
       {resource.status === 'loading' ? (
         <Skel rows={3} />
       ) : (
-        <ul className="app-rows" data-testid="verification__guided">
+        <ol className="app-rows" data-testid="verification__guided">
           {KYC_PROFILE_STEPS.map((step, i) => (
             <li key={step}>
               <Row
                 lead={<Mark done={i + 1 < reached} n={i + 1 < reached ? undefined : i + 1} />}
-                name={`${i + 1}. ${t(step)}`}
+                name={t(step)}
                 sub={
                   ahead
                     ? undefined
@@ -276,7 +290,7 @@ export function VerificationGuided({
             </li>
           ))}
           {selfie}
-        </ul>
+        </ol>
       )}
       {!sheet && (
         <PFoot>
@@ -320,6 +334,7 @@ function GuidedStep({
 }) {
   const { api } = useSession();
   const { t, Copy } = copy.useCopy();
+  const desktop = useAppProduct() === 'desktop';
   const f = draft.fields;
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(Object.entries(f).map(([k, v]) => [k, typeof v === 'string' ? v : ''])),
@@ -399,6 +414,7 @@ function GuidedStep({
       >
         <ChooseField
           label={<Copy k="documentTypeField" />}
+          chevron={desktop}
           required
           value={values.documentType ?? ''}
           disabled={busy}
