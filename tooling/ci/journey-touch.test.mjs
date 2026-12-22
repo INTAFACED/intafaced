@@ -857,7 +857,7 @@ test('planted: what still runs the full suite after the four paths narrow', () =
   full(['tooling/scripts/local-test-seed.mjs']);
   full([STACK_CANARY, 'tooling/scripts/local-test-market.mjs']);
   full([VENUE_READS, 'pnpm-lock.yaml']);
-  full([SDK_SPEC, '.github/workflows/real-app-journeys.yml']);
+  full(['AGENTS.md', '.github/workflows/real-app-journeys.yml']);
   for (const p of ['apps/customer/tests/real-app/sub/venue-reads.mjs', 'apps/customer/tests/real-app/fixtures.json']) {
     assert.equal(HELPER.test(p) && !p.includes('/sub/'), false, p);
     full([p]);

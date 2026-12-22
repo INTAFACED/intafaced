@@ -287,6 +287,7 @@ export function scanReach({ files, read }) {
   } catch {}
   const testRoots = [
     'ci-jobs',
+    ...['.github/actions/test-infra/action.yml'].filter((f) => files.has(f)),
     ...[...files].filter((f) => /^(turbo\.json|tsconfig[^/]*\.json|\.npmrc)$/.test(f) || /(?:^|\/)(?:vitest|vite)\.config\.[^/]+$/.test(f)),
     ...['preinstall', 'install', 'postinstall', 'prepare'].flatMap((n) => (pnpm[n] ? [`pnpm:${n}`] : [])),
   ];
