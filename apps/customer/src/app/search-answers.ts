@@ -176,6 +176,7 @@ function trades(ask: TradeAsk, coinName: string, world: AnswerWorld): Answer {
       [],
       t(ask.venue === 'spot' ? 'Not on spot' : ask.venue === 'futures' ? 'Not on futures' : 'Not traded', { coin: coinName }),
     );
+  if (ask.amount?.in === 'share' && ask.limit !== null) return answer(examples(ask, world), t('Not read', { words: `at ${ask.limit}` }));
   if (ask.amount?.in === 'share')
     return ask.verb === 'sell' ? sellsPart(ask, ask.amount.percent, coinName, world) : answer(examples(ask, world), t('Say how much'));
   const readings = readingsOf(ask.amount);

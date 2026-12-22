@@ -186,6 +186,8 @@ describe('what the command window offers for a sentence', () => {
     ['buy eth 1.000,50', 'more than one way'],
     ['buy pancakes 25', '“pancakes”'],
     ['close btc 0.1', '“0.1”'],
+    ['sell half my btc at 60000', '“at 60000”'],
+    ['sell all my btc at 60,000', '“at 60000”'],
   ])('offers no order for "%s" and names what it could not read', (typed, named) => {
     expect(handed(typed)).toEqual([]);
     expect(ask(typed).note).toContain(named);
