@@ -1,0 +1,319 @@
+{
+ "name": "Desktop lab",
+ "on": {
+  "push": {
+   "branches": [
+    "proto/trace-lead"
+   ]
+  }
+ },
+ "permissions": {
+  "contents": "read"
+ },
+ "concurrency": {
+  "group": "desktop-lab-lead",
+  "cancel-in-progress": true
+ },
+ "defaults": {
+  "run": {
+   "shell": "bash"
+  }
+ },
+ "jobs": {
+  "pictures-0-busy": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 25,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "uses": "./.github/actions/browser"
+    },
+    {
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\npnpm turbo run build --filter=@intafaced/customer^... --output-logs=errors-only"
+    },
+    {
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\ncd apps/customer && INTAFACED_BETA_VOLT_ONLY=1 pnpm exec vite build --outDir laneDist --minify false --sourcemap false | tail -1"
+    },
+    {
+     "name": "RESULT",
+     "run": "echo '<<<LAB'\ntrap \"echo 'LAB>>>'\" EXIT\ncd apps/customer && (pnpm exec vite preview --outDir laneDist --host 127.0.0.1 --port 47600 --strictPort > /dev/null 2>&1 &)\nfor i in $(seq 60); do curl -sf -o /dev/null http://127.0.0.1:47600/ && break; sleep .25; done\nFULL=0 LAB_WORLD='busy' LAB_WORKERS=4 node lab-shots.mjs 47600 lab-shots '390' '/home' '/trade' '/coin/ETH' '/trade/buy' '/money' '/money/activity' '/wallet' '/uc/account' '/uc/safe' '/fees' '/support' '/more'"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "pictures-0-busy",
+      "path": "apps/customer/lab-shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "pictures-1-busy": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 25,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "uses": "./.github/actions/browser"
+    },
+    {
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\npnpm turbo run build --filter=@intafaced/customer^... --output-logs=errors-only"
+    },
+    {
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\ncd apps/customer && INTAFACED_BETA_VOLT_ONLY=1 pnpm exec vite build --outDir laneDist --minify false --sourcemap false | tail -1"
+    },
+    {
+     "name": "RESULT",
+     "run": "echo '<<<LAB'\ntrap \"echo 'LAB>>>'\" EXIT\ncd apps/customer && (pnpm exec vite preview --outDir laneDist --host 127.0.0.1 --port 47600 --strictPort > /dev/null 2>&1 &)\nfor i in $(seq 60); do curl -sf -o /dev/null http://127.0.0.1:47600/ && break; sleep .25; done\nFULL=0 LAB_WORLD='busy' LAB_WORKERS=4 node lab-shots.mjs 47600 lab-shots '1440' '/trade/futures'"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "pictures-1-busy",
+      "path": "apps/customer/lab-shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "ui": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 25,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\npnpm turbo run build --filter=@intafaced/customer^... --output-logs=errors-only"
+    },
+    {
+     "name": "RESULT",
+     "run": "echo '<<<LAB'\ntrap \"echo 'LAB>>>'\" EXIT\ncd packages/ui && pnpm exec vitest run  2>&1 | grep -vE '^ \u2713|^$' | tail -150; exit ${PIPESTATUS[0]}"
+    }
+   ]
+  },
+  "types": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 25,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile"
+    },
+    {
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\npnpm turbo run build --filter=@intafaced/customer^... --output-logs=errors-only"
+    },
+    {
+     "name": "RESULT",
+     "run": "echo '<<<LAB'\ntrap \"echo 'LAB>>>'\" EXIT\npnpm turbo run typecheck --filter=@intafaced/customer --filter=@intafaced/ui --output-logs=errors-only 2>&1 | grep -vE \"^ *$|cache (hit|miss)\" | tail -80; exit ${PIPESTATUS[0]}"
+    }
+   ]
+  },
+  "checks": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 25,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 0,
+      "filter": "blob:none",
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile"
+    },
+    {
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\npnpm turbo run build --filter=@intafaced/customer^... --output-logs=errors-only"
+    },
+    {
+     "name": "RESULT",
+     "env": {
+      "PRE_PUSH_BUDGET_MS": "900000"
+     },
+     "run": "echo '<<<LAB'\ntrap \"echo 'LAB>>>'\" EXIT\ngit checkout -q --detach HEAD^ && git update-ref refs/remotes/origin/main $(git rev-parse origin/main) && set +e; bad=0\nnode tooling/ci/lint-ratchet.mjs || bad=1\nnode tooling/ci/app-values.mjs | grep -vE 'backlog' | tail -40; [ ${PIPESTATUS[0]} = 0 ] || bad=1\nfor c in look-drift; do node tooling/ci/$c.mjs | tail -25; [ ${PIPESTATUS[0]} = 0 ] || bad=1; done\npnpm exec prettier --check $(git diff --name-only --diff-filter=d origin/main...HEAD | grep -E '\\.(ts|tsx|js|mjs|cjs|json|css|md|yml|yaml)$') || bad=1\nnode tooling/scripts/pre-push-changed.mjs --branches trial < /dev/null | tail -60; [ ${PIPESTATUS[0]} = 0 ] || bad=1\nexit $bad"
+    }
+   ]
+  },
+  "run": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 25,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "uses": "./.github/actions/browser"
+    },
+    {
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\npnpm turbo run build --filter=@intafaced/customer^... --output-logs=errors-only"
+    },
+    {
+     "name": "RESULT",
+     "run": "echo '<<<LAB'\ntrap \"echo 'LAB>>>'\" EXIT\nwhile IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\n(cd apps/customer && pnpm exec vite build | tail -1)\nmkdir -p lab-out; LOOK_GATE_WORKERS=4 node tooling/ci/look-gate/look-gate.mjs --routes /developers,/developers/hosts,/developers/downloads,/developers/errors/auth,/trade/markets/downloads,/trade/calendar,/trade/news,/trade/risk,/uc/promotion,/uc/promotion/mycards,/uc/invitingmining,/uc/safe/api-keys,/uc/order,/p2p/orders,/quant/backtest --out lab-out 2>&1 | cut -c1-300 | tail -90; exit ${PIPESTATUS[0]}"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "run",
+      "path": "lab-out",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  }
+ }
+}
