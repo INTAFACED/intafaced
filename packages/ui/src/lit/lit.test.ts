@@ -238,8 +238,9 @@ describe.each(productNames)('%s: the one main action (intafaced issues 9302, 127
 
   // Catches: a new look whose gain and loss a red-green colour-blind person can't tell apart (the first desktop pair measured 9.3); types and lint can't measure colour.
   it('stands out on the dark surfaces, apart from bright retail greens, and gain reads apart from loss to a colour-blind reader', () => {
-    expect(contrastRatio(dark['primary-bg'], dark.page)).toBeGreaterThanOrEqual(11);
-    expect(contrastRatio(dark['primary-bg'], dark['solid-bg'])).toBeGreaterThanOrEqual(10.8);
+    const [onPage, onPanel] = product === 'desktop' ? [11, 10.8] : [11.8, 11.3];
+    expect(contrastRatio(dark['primary-bg'], dark.page)).toBeGreaterThanOrEqual(onPage);
+    expect(contrastRatio(dark['primary-bg'], dark['solid-bg'])).toBeGreaterThanOrEqual(onPanel);
     for (const competitor of ['#00C805', '#CDF44F', '#CEFF01']) {
       expect(deltaE2000(dark['primary-bg'], competitor), competitor).toBeGreaterThanOrEqual(15);
     }
@@ -254,6 +255,8 @@ describe.each(productNames)('%s: the one main action (intafaced issues 9302, 127
       expect(deltaE2000(dark['primary-bg'], dark.down)).toBeGreaterThanOrEqual(20);
     } else {
       expect(dark['primary-bg']).toBe('#3CE0A0');
+      expect(hue(dark['primary-bg'])).toBeGreaterThanOrEqual(145);
+      expect(hue(dark['primary-bg'])).toBeLessThanOrEqual(170);
       for (const role of ['accent', 'accent-text', 'accent-pair'] as const) expect(dark[role], role).toBe(dark['text-1']);
     }
   });

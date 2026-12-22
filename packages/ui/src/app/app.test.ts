@@ -170,7 +170,7 @@ const geist = {
   type: 'Geist Variable',
   mono: 'Geist Mono Variable',
   radius: '6px',
-  weights: ['400', '400', '400', '500'],
+  weights: { hero: '400', title: '400', figure: '400', body: '500' },
   rim: 'color-mix(in srgb, var(--app-key) 22%, transparent)',
 };
 const appearance = {
@@ -179,7 +179,7 @@ const appearance = {
     mono: 'Geist Mono Variable',
     radius: '6px',
     root: 'Inter Variable',
-    weights: ['560', '560', '440', '530'],
+    weights: { hero: '560', title: '560', figure: '440', body: '530' },
     rim: 'transparent',
   },
   desk: { ...geist, root: 'Manrope Variable' },
@@ -199,7 +199,10 @@ describe.each(productNames)('%s: shipped appearance (project-state decision PR #
     expect(products[product].root['font-ui'].startsWith(`'${root}'`)).toBe(true);
     expect(products[product].root['glass-blur']).toBe('blur(20px) saturate(120%)');
     expect(all.get('testbar-h')).toBe('0px');
-    expect(['w-hero', 'w-title', 'w-figure', 'w-body'].map((w) => all.get(w))).toEqual(weights);
+    expect(all.get('w-hero')).toBe(weights.hero);
+    expect(all.get('w-title')).toBe(weights.title);
+    expect(all.get('w-figure')).toBe(weights.figure);
+    expect(all.get('w-body')).toBe(weights.body);
     expect(all.get('cents-tone')).toBe('currentColor');
     expect(all.get('rim-e3')).toBe(rim);
     expect(all.get('e3-depth')).toContain('inset 0 1px 0 var(--app-rim-e3)');
