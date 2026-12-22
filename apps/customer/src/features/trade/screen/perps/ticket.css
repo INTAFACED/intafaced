@@ -385,6 +385,13 @@
   justify-content: flex-end;
   gap: 0.5rem;
 }
+/* A key that can't send yet still takes a press: it says beside the box what is missing, so it looks like a key, not like an off one. */
+.pd .pdt-keys > .lit-button[data-lit-order-side][aria-disabled='true']:not([aria-busy='true']) {
+  background: color-mix(in srgb, var(--lt-order-ink) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lt-order-ink) 22%, transparent);
+  color: var(--lt-order-ink);
+  cursor: pointer;
+}
 
 /* A phone, or a narrow window: the controls take the row's width under their words. */
 @container room (max-width: 1023px) {

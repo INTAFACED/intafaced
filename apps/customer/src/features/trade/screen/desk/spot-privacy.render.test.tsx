@@ -310,6 +310,8 @@ describe('the DOM: one-click close, my orders on the ladder and in the queue', (
   const oneClick = () => (
     <OneClickBar
       market={flowMarketOf(market)}
+      instant={{ state: { status: 'loading' }, on: false, turnOn: async () => 'unknown', turnOff: async () => 'unknown' }}
+      zone="UTC"
       presets={[]}
       clickAmount=""
       onAmount={() => {}}
@@ -332,7 +334,7 @@ describe('the DOM: one-click close, my orders on the ladder and in the queue', (
     expect(text('[data-testid="of-close-all"]')).toMatch(/\b7 PURR\b/u);
   });
 
-  const dom = () => {
+  const dom = (instant = false, cancelOne = vi.fn(async () => 'done' as const)) => {
     reads.set('venue-dom-book:', {
       venueId: 'hyperliquid',
       asOf: ASOF,
@@ -347,8 +349,9 @@ describe('the DOM: one-click close, my orders on the ladder and in the queue', (
         onSetting={() => {}}
         onPick={() => {}}
         onClose={() => {}}
+        instant={instant}
         oneClick={null}
-        cancelOne={async () => 'done'}
+        cancelOne={cancelOne}
         onCancelled={() => {}}
       />
     );
@@ -368,6 +371,19 @@ describe('the DOM: one-click close, my orders on the ladder and in the queue', (
     expect(row.dataset.myBid).toBe('5');
     expect(row.querySelector('[data-testid="of-mine"]')?.textContent).toContain('+5');
     expect(text('[data-testid="of-queue-row"]')).toMatch(/\b5 PURR\b/u);
+  });
+
+  // Catches: a ladder cancel that sends with no review while instant placement is off, or asks again while it is on.
+  it('cancelling on the ladder row asks first, and acts at once only with instant placement on', async () => {
+    const cancelOne = vi.fn(async () => 'done' as const);
+    await show(false, dom(false, cancelOne));
+    await act(async () => q('[data-testid="of-row-cancel"]')!.click());
+    expect(document.querySelector('[data-testid="of-cancel-review"]')).not.toBeNull();
+    expect(cancelOne).not.toHaveBeenCalled();
+    await show(false, dom(true, cancelOne));
+    await act(async () => q('[data-testid="of-row-cancel"]')!.click());
+    expect(cancelOne).toHaveBeenCalledTimes(1);
+    expect(cancelOne).toHaveBeenCalledWith(order);
   });
 });
 

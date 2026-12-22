@@ -26,7 +26,7 @@ import { setDefaultPoller, type Poller } from '../../../../data/poll';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const ASOF = '2026-12-04T00:00:00.000Z';
-const { held, run, preview, settings, session, wallet, readBack } = vi.hoisted(() => ({
+const { held, run, preview, instant, settings, session, wallet, readBack } = vi.hoisted(() => ({
   readBack: { filled: [] as unknown[] },
   wallet: {
     status: 'connected' as const,
@@ -42,7 +42,7 @@ const { held, run, preview, settings, session, wallet, readBack } = vi.hoisted((
     listing: null as unknown[] | null,
     openOrders: null as unknown,
   },
-  run: vi.fn(() => new Promise(() => undefined)),
+  run: vi.fn((..._sent: unknown[]) => new Promise<unknown>(() => undefined)),
   preview: vi.fn(async (_owner: string, intent: { symbol: string }) => ({
     ok: true,
     data: {
@@ -54,9 +54,11 @@ const { held, run, preview, settings, session, wallet, readBack } = vi.hoisted((
         role: 'taker',
         venueFee: { known: false },
         builderFee: { known: false },
+        builderFeeBps: null,
       },
     },
   })),
+  instant: { on: true, status: 'ready', state: { status: 'loading' }, set: () => Promise.resolve() },
 }));
 const BEST = { bid: '4.99', ask: '5.01' };
 
@@ -117,6 +119,10 @@ vi.mock('./venue-access', async (original) => ({
   ...(await original<typeof import('./venue-access')>()),
   useTradeAccess: () => 'verified',
 }));
+vi.mock('./instant', async (original) => ({
+  ...(await original<typeof import('./instant')>()),
+  useInstantPlacement: () => instant,
+}));
 vi.mock('./venue-order-reads', async (original) => ({
   ...(await original<typeof import('./venue-order-reads')>()),
   useFilledOrders: () => readBack.filled,
@@ -157,6 +163,7 @@ beforeEach(() => {
   sessionStorage.clear();
   run.mockClear();
   preview.mockClear();
+  instant.on = true;
 });
 afterEach(() => {
   if (root) {
@@ -313,7 +320,7 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
       expect(formSides()).toEqual(['sell']);
     });
 
-  it('B and Shift+B only fill the ticket and open its review: nothing is sent', async () => {
+  it('B and Shift+B with instant placement on only fill the ticket and open its review: nothing is sent', async () => {
     await renderSpot();
     await typeAmount('buy', '3');
     await press('KeyB', true);
@@ -335,7 +342,7 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
-  it('the chart’s Sell and the book’s Buy only bring a ticket up with the book’s size: no review, nothing sent (#12919)', async () => {
+  it('the chart’s Sell and the book’s Buy, with instant placement on, only bring a ticket up with the book’s size: no review, nothing sent (#12919)', async () => {
     await renderSpot();
     const click = (id: string) => act(async () => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click());
     await click('perps-chart-short');
@@ -564,6 +571,196 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
   });
 });
 
+describe('one-click limit orders on the spot desk, with instant placement on', () => {
+  const CLOCK = Date.parse(ASOF);
+  const listing = { market: null as VenueMarket | null, account: null as RecordedVenueAccount | null };
+  const forget = () => {
+    accountReads.clear();
+    venueReads.clear();
+  };
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: CLOCK + 1_000 });
+    listing.market = market;
+    listing.account = held.account;
+    const [cash] = held.account!.balances;
+    held.account = {
+      ...held.account!,
+      balances: [
+        { ...cash!, asset: market.quoteAsset, free: '1000' },
+        { ...cash!, asset: market.baseAsset, free: '7' },
+      ],
+    };
+    forget();
+  });
+  afterEach(() => {
+    market = listing.market!;
+    held.account = listing.account;
+    run.mockReset();
+    run.mockImplementation(() => new Promise(() => undefined));
+    forget();
+    vi.useRealTimers();
+  });
+
+  const part = <E extends HTMLElement>(selector: string) => document.querySelector<E>(selector)!;
+  const click = (selector: string) => act(async () => part(selector).click());
+  const setValue = (el: HTMLInputElement | HTMLSelectElement, value: string) =>
+    act(async () => {
+      const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
+      el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+    });
+  const kindOf = (kind: 'limit' | 'market') => setValue(part<HTMLSelectElement>('[data-testid="of-chart-trade"] select'), kind);
+  const again = () => act(async () => root!.render(withVenue(<InFrame />)));
+  async function openLadder() {
+    await renderSpot();
+    if (count('of-dom') === 0) await click('[data-testid="dk-open-dom"]');
+    await setValue(part<HTMLInputElement>('[data-testid="of-chart-trade"] input'), '3');
+    await kindOf('limit');
+  }
+  const ladderBuy = () => click('[data-testid="of-ladder-row"][data-highlight="best-ask"] [data-testid="of-ask-cell"]');
+  const chartBuy = () => click('[data-testid="of-chart-buy"]');
+  const chartSell = () => click('[data-testid="of-chart-sell"]');
+  const closeAll = () => click('[data-testid="of-close-all"]');
+  const WAYS = [
+    ['a click on the ladder', ladderBuy, { side: 'buy', amount: '3' }, BEST.ask],
+    ['the chart’s Buy at a limit', chartBuy, { side: 'buy', amount: '3' }, BEST.ask],
+    ['the chart’s Sell at a limit', chartSell, { side: 'sell', amount: '3' }, BEST.bid],
+    ['close all', closeAll, { side: 'sell', amount: '7' }, BEST.bid],
+  ] as const;
+
+  for (const [name, go, order, price] of WAYS) {
+    // Catches: the click opening a review again, or sending an order the server doesn't hold to the one-click cap.
+    it(`${name} sends one limit order at that price, once, as a one-click order`, async () => {
+      await openLadder();
+      await go();
+      await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+      const [sent, terms] = run.mock.calls[0]!;
+      expect(sent).toMatchObject({ kind: 'place_order', symbol: market.symbol, type: 'limit', ...order });
+      expect(Number((sent as { price: string }).price)).toBe(Number(price));
+      expect(terms).toEqual({ instant: true });
+      expect(review()).toBeNull();
+    });
+
+    // Catches: a click that skips the review for someone who never turned one-click on.
+    it(`with instant placement off, ${name} opens the review and sends nothing`, async () => {
+      instant.on = false;
+      await openLadder();
+      await go();
+      await vi.waitFor(() => expect(review()).not.toBeNull());
+      expect(count('spot-ticket-one-click')).toBe(0);
+      expect(run).not.toHaveBeenCalled();
+    });
+
+    // Catches: an order sent at a price the person can no longer see on the venue, because the feed behind it stopped.
+    it(`${name} on an old price sends nothing, opens nothing and says why`, async () => {
+      await openLadder();
+      vi.setSystemTime(CLOCK + 21_000);
+      await go();
+      expect(part('[data-testid="dk-order"]').textContent).toContain('the price you clicked may be out of date');
+      expect(preview).not.toHaveBeenCalled();
+      expect(run).not.toHaveBeenCalled();
+      expect(review()).toBeNull();
+    });
+  }
+
+  // Catches: a double click, or a click on the other side while the wallet is open, becoming a second order.
+  it('a second click while the first has no answer sends nothing, from any key and either side', async () => {
+    await openLadder();
+    await ladderBuy();
+    await ladderBuy();
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    for (const [, go] of WAYS) await go();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls.filter(([, intent]) => (intent as { side?: string }).side === 'sell')).toHaveLength(0);
+    expect(review()).toBeNull();
+  });
+
+  // Catches: an order the venue may already hold sent a second time by the next click.
+  it('an order with no known answer is held: the next clicks send nothing', async () => {
+    run.mockResolvedValueOnce({ kind: 'unknown', clientOrderId: '0x0000000000000000000000000000000b', nonce: '1' });
+    await openLadder();
+    await ladderBuy();
+    await vi.waitFor(() => expect(count('venue-pending')).toBe(1));
+    for (const [, go] of WAYS) await go();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(review()).toBeNull();
+  });
+
+  // Catches: a chart key or close-all sending at a price made up while the venue shows no bid or ask.
+  it('with no best price the chart keys and close all are off', async () => {
+    venueReads.set(`best:${market.symbol}`, { data: null, failure: null, reload: vi.fn() });
+    await openLadder();
+    for (const id of ['of-chart-buy', 'of-chart-sell', 'of-close-all'])
+      expect([id, part<HTMLButtonElement>(`[data-testid="${id}"]`).disabled]).toEqual([id, true]);
+    await chartBuy();
+    await closeAll();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  // Catches: a market order, whose price can move, skipping the review.
+  it('a market order from the chart still opens the review', async () => {
+    await openLadder();
+    await kindOf('market');
+    await chartBuy();
+    await vi.waitFor(() => expect(review()?.textContent).toContain('Review your buy'));
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  const heldCheck = async () => {
+    let answer = () => undefined as void;
+    const checked = await preview.getMockImplementation()!('', { symbol: market.symbol });
+    preview.mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve(checked))));
+    await openLadder();
+    await ladderBuy();
+    expect(preview).toHaveBeenCalledTimes(1);
+    return () => act(async () => answer());
+  };
+
+  // Catches: one-click switched off in the moment before the order goes out, and the order going anyway.
+  it('switched off while the venue checks the order, it opens the review instead', async () => {
+    const answer = await heldCheck();
+    instant.on = false;
+    await again();
+    await answer();
+    await vi.waitFor(() => expect(review()).not.toBeNull());
+    expect(count('venue-review-held-back')).toBe(1);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  // Catches: an order for the last market or the last account sent after the person moved to another.
+  it('another market or another account while the venue checks the order sends nothing', async () => {
+    const toMarket = await heldCheck();
+    market = markets.find((m) => m.kind === 'spot' && m !== listing.market)!;
+    await again();
+    await toMarket();
+    expect(run).not.toHaveBeenCalled();
+    await act(async () => root!.unmount());
+    root = null;
+    preview.mockClear();
+    market = listing.market!;
+    const toAccount = await heldCheck();
+    held.account = { ...held.account!, owner: '0x2222222222222222222222222222222222222222' };
+    await again();
+    await toAccount();
+    expect(run).not.toHaveBeenCalled();
+    expect(review()).toBeNull();
+  });
+
+  // Catches: the main key read as one-click, or no sign on the ladder and the ticket that a click sends.
+  it('the ladder and the ticket say that a click sends, and the ticket’s own key still opens the review', async () => {
+    await openLadder();
+    expect(count('of-instant')).toBe(1);
+    expect(part('[data-testid="of-ladder-hint"]').textContent).toContain('Instant placement is on');
+    expect(part('[data-testid="spot-ticket-one-click"]').textContent).toContain('This key still opens the review.');
+    await typeAmount('buy', '3');
+    const key = () => part<HTMLButtonElement>('[data-testid="dk-form"] [data-lit-order-side]');
+    await vi.waitFor(() => expect([key().disabled, key().getAttribute('aria-disabled')]).toEqual([false, null]));
+    await act(async () => key().click());
+    await vi.waitFor(() => expect(review()).not.toBeNull());
+    expect(run).not.toHaveBeenCalled();
+  });
+});
+
 async function renderGate(pair: string) {
   root = createRoot(host);
   const mounted = root;
@@ -656,6 +853,30 @@ describe('/trade/spot opens the new desk (#12918)', () => {
     expect(document.querySelector('[data-testid="perps-chart-long"]')?.textContent).toBe('Buy');
     expect(count('perps-chart-spot')).toBe(0);
     expect(document.querySelector('[data-testid="dk-order"]')?.textContent).not.toMatch(/leverage|liquidation/i);
+  });
+
+  // Catches: the Buy key gone until a wallet is connected, two connect keys at rest, or a press without a wallet reaching the venue.
+  it('without a wallet there is one connect key and a Buy key, and pressing Buy shows the connect step and sends nothing', async () => {
+    const [before, kept] = [held.account, { ...wallet }];
+    held.account = { ...held.account!, owner: null as never };
+    Object.assign(wallet, { status: 'disconnected', address: null, wallets: [{ info: { uuid: 'test', name: 'TEST Wallet' } }] });
+    try {
+      await renderGate(market.symbol);
+      const named = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.textContent === name);
+      const buy = named(`Buy ${market.baseAsset}`);
+      expect([named('Connect TEST Wallet').length, buy.length, named('Clear').length, count('venue-ticket-step')]).toEqual([1, 1, 1, 0]);
+      expect(document.getElementById('dk-reason-buy')?.textContent).toMatch(/connect/i);
+      await act(async () => buy[0]!.click());
+      expect(count('venue-ticket-step')).toBe(1);
+      expect(document.querySelector('[data-testid="dk-form"] [data-testid="venue-ticket-step"]')?.textContent).toContain(
+        'Connect TEST Wallet',
+      );
+      expect(preview).not.toHaveBeenCalled();
+      expect(run).not.toHaveBeenCalled();
+    } finally {
+      held.account = before;
+      Object.assign(wallet, kept);
+    }
   });
 
   // Catches: the session key, wallet and fee explanations drawn open above a person's balances again; every word is still on the page.
