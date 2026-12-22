@@ -4,7 +4,7 @@ import { ScrollTable, Waiting } from '../../more';
 import { useFocusOn } from '../../../shared/focus-on';
 import { useReveal } from '../../../shared/reveal';
 import { TabList, usePolled } from '../../protocol';
-import { closeWorstPrice } from '../screen/futures/close-prices';
+import { useLeverageReview, type LeverageAsk } from '../screen/futures/leverage-review';
 import { onDesk, signedText } from '../screen/futures/signed';
 import { compareDecimal } from '../../../data/decimal';
 import {
@@ -16,7 +16,6 @@ import {
   type VenueAccountSummary,
   type VenueFill,
   type VenueIsolatedMargin,
-  type VenueLeverageChange,
   type VenueMarket,
   type VenuePosition,
   type VenuePositionMode,
@@ -26,6 +25,7 @@ import { isNotOffered, type VenueSubAccountAsset } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { AsOfLine, Known, OutcomeLine } from '../venue/volt/VoltVenue';
 import { keepsDraft, knownText, useTradingAddress, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
+import { useSubAccountReview, type SubAccountMove } from '../venue/sub-account-review';
 import { venueCopy } from '../venue/venue-copy';
 import {
   breakEven,
@@ -38,6 +38,9 @@ import {
   productOf,
   totalsOf,
 } from './positions-math';
+import { useCloseMany } from './close-many';
+import { useIsolatedMarginReview, type MarginChange } from './isolated-margin-review';
+import { usePositionModeReview, usePositionMoveReview, type ModeChange, type PositionMove } from './position-change-reviews';
 import { positionsCopy } from './positions-copy';
 import { LiquidationAftermath, LiquidationPanel } from './LiquidationPanels';
 import { AutoTopUpPanel } from './AutoTopUpPanel';
@@ -60,6 +63,8 @@ function Owned({ children }: { children: (owner: string) => ReactNode }) {
   if (!owner) return <p className="lt-hint">{t('connectFirst')}</p>;
   return <>{children(owner)}</>;
 }
+
+const NO_ANSWER: ActionResult = { kind: 'unknown', clientOrderId: null, nonce: null };
 
 interface Venue {
   readonly id: string;
@@ -422,6 +427,8 @@ function AllPositions({
         />
       ) : null}
       <CloseAll
+        venues={(reads ?? []).flatMap((r) => (r.venue.down === null ? [r.venue] : []))}
+        deskVenueId={desk.id}
         rows={rows}
         marketOf={marketOf}
         owner={owner}
@@ -521,46 +528,47 @@ function Leverage({
   onClose: () => void;
 }) {
   const { t } = positionsCopy.useCopy();
-  const venue = useVenueApi();
   const p = row.position;
   const cap = entryOf(market)?.maxLeverageBps ?? null;
   const [times, setTimes] = useState(String(leverageTimes(p.leverageBps)));
   const [problem, setProblem] = useState<string | null>(null);
-  const [review, setReview] = useState<VenueLeverageChange | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
   const draft = useRef<{ bps: number; id: string } | null>(null);
   const words = { symbol: p.symbol, venue: row.venue.name };
   const bringIntoView = useFocusOn<HTMLInputElement>(rowKey(row), { block: 'center' });
+  const review = useLeverageReview({
+    owner,
+    symbol: p.symbol,
+    venueId: row.venue.id,
+    mayHold: true,
+    alwaysAsks: true,
+    refusal: (read) =>
+      t(read.code === 'trade.venue.not_offered' ? 'levNoDifference' : 'levRefused', { venue: row.venue.name, detail: read.message }),
+    sign,
+  });
 
-  async function check() {
+  function check() {
     setProblem(null);
-    setReview(null);
     setResult(null);
     const bps = leverageBpsOfTimes(times);
     if (bps === null) return setProblem(t('levWhole'));
     if (cap !== null && bps > cap)
       return setProblem(t('levAboveCap', { ...words, times: String(leverageTimes(bps)), cap: String(leverageTimes(cap)) }));
-    const read = await venue.leverageChange(owner, { symbol: p.symbol, leverageBps: bps, marginMode: p.marginMode, venueId: row.venue.id });
-    if (!read.ok)
-      return setProblem(
-        t(read.code === 'trade.venue.not_offered' ? 'levNoDifference' : 'levRefused', { venue: row.venue.name, detail: read.message }),
-      );
-    setReview(read.data.value);
+    review.ask({ leverageBps: bps, marginMode: p.marginMode });
   }
 
-  async function confirm() {
-    if (!review) return;
-    if (!draft.current || draft.current.bps !== review.leverageBps) draft.current = { bps: review.leverageBps, id: draftId() };
+  async function sign({ leverageBps, marginMode }: LeverageAsk) {
+    if (draft.current?.bps !== leverageBps) draft.current = { bps: leverageBps, id: draftId() };
     const answer = await run(
-      { kind: 'update_leverage', symbol: p.symbol, leverageBps: review.leverageBps, marginMode: review.marginMode },
-      { actionKey: keys.leverage(owner, p.symbol, review.marginMode, review.leverageBps, draft.current.id), venueId: row.venue.id },
-    );
+      { kind: 'update_leverage', symbol: p.symbol, leverageBps, marginMode },
+      { actionKey: keys.leverage(owner, p.symbol, marginMode, leverageBps, draft.current.id), venueId: row.venue.id },
+    ).catch(() => NO_ANSWER);
     if (!keepsDraft(answer)) draft.current = null;
     setResult(answer);
     onDone();
   }
 
-  const diff = review ? review.difference : null;
+  const why = problem ?? review.problem;
   return (
     <section className="lt-stack" aria-label={t('levTitle', words)} data-testid="position-leverage">
       <h3>{t('levTitle', words)}</h3>
@@ -572,43 +580,18 @@ function Leverage({
           inputMode="numeric"
           aria-label={t('levInput')}
           value={times}
-          onChange={(e) => {
-            setTimes(e.target.value);
-            setReview(null);
-          }}
+          onChange={(e) => setTimes(e.target.value)}
         />
       </label>
-      <Button tone="secondary" onClick={() => void check()}>
+      <Button tone="secondary" disabled={review.busy} onClick={check}>
         {t('levReview')}
       </Button>
-      {problem ? (
+      {why ? (
         <p className="lt-refusal" role="alert" data-testid="position-leverage-problem">
-          {problem}
+          {why}
         </p>
       ) : null}
-      {review ? (
-        <div data-testid="position-leverage-review">
-          <dl>
-            <dt>{t('levNow')}</dt>
-            <dd className="lt-mono" data-line="margin-now">
-              {review.marginNow}
-            </dd>
-            <dt>{t('levAfter', { times: String(leverageTimes(review.leverageBps)) })}</dt>
-            <dd className="lt-mono" data-line="margin-after">
-              {review.marginAfter}
-            </dd>
-          </dl>
-          <p data-line="difference" data-difference={review.difference}>
-            {diff === null || /^0(\.0*)?$/.test(diff)
-              ? t('levSame')
-              : diff.startsWith('-')
-                ? t('levReleased', { amount: diff.slice(1) })
-                : t('levPosted', { amount: diff })}
-          </p>
-          <p className="lt-hint">{t('levNothingYet')}</p>
-          <Button onClick={() => void confirm()}>{t('levConfirm', { times: String(leverageTimes(review.leverageBps)) })}</Button>
-        </div>
-      ) : null}
+      {review.sheet}
       <OutcomeLine result={result} owner={owner} venueId={row.venue.id} />
       <Button tone="secondary" onClick={onClose}>
         {t('close')}
@@ -719,7 +702,10 @@ function IsolatedMargin({
     { onMount: true, block: 'center' },
   );
 
-  async function change(direction: 'add' | 'remove') {
+  const review = useIsolatedMarginReview({ owner, symbol: p.symbol, venue: row.venue, send });
+  const why = problem ?? review.problem;
+
+  function change(direction: 'add' | 'remove') {
     setProblem(null);
     setResult(null);
     setAfter(null);
@@ -730,6 +716,10 @@ function IsolatedMargin({
       return setProblem(t('marginEnterAmount'));
     }
     if ((compareDecimal(canonical, '0') ?? 0) <= 0) return setProblem(t('marginEnterAmount'));
+    review.ask({ direction, amount: canonical });
+  }
+
+  async function send({ direction, amount: canonical }: MarginChange) {
     const d = draft.current;
     if (!d || d.direction !== direction || d.amount !== canonical) draft.current = { direction, amount: canonical, id: draftId() };
     const answer = await run(
@@ -741,7 +731,7 @@ function IsolatedMargin({
         changeKey: keys.isolatedMargin(owner, p.symbol, direction, draft.current!.id),
       },
       { venueId: row.venue.id },
-    );
+    ).catch(() => NO_ANSWER);
     if (!keepsDraft(answer)) draft.current = null;
     setResult(answer);
     if (answer.kind === 'outcome' && answer.outcome.accepted) {
@@ -799,19 +789,22 @@ function IsolatedMargin({
               onChange={(e) => setAmount(e.target.value)}
             />
           </label>
-          <Button onClick={() => void change('add')}>{t('marginAdd')}</Button>{' '}
-          <Button tone="secondary" onClick={() => void change('remove')}>
+          <Button disabled={review.busy} onClick={() => change('add')}>
+            {t('marginAdd')}
+          </Button>{' '}
+          <Button tone="secondary" disabled={review.busy} onClick={() => change('remove')}>
             {t('marginRemove')}
           </Button>
         </>
       ) : read.data === null ? (
         <Waiting label={t('marginTitle', words)} />
       ) : null}
-      {problem ? (
+      {why ? (
         <p className="lt-refusal" role="alert" data-testid="position-margin-problem">
-          {problem}
+          {why}
         </p>
       ) : null}
+      {review.sheet}
       <OutcomeLine result={result} owner={owner} venueId={row.venue.id} />
       {after ? <MarginAfter ref={revealAfter} after={after} venueName={row.venue.name} /> : null}
       {now ? <AutoTopUpPanel owner={owner} symbol={p.symbol} venueName={row.venue.name} /> : null}
@@ -834,6 +827,8 @@ export function MarginAfter({ after, venueName, ref }: { after: VenueIsolatedMar
 }
 
 function CloseAll({
+  venues,
+  deskVenueId,
   rows,
   marketOf,
   owner,
@@ -842,6 +837,8 @@ function CloseAll({
   builder,
   closeSlippageBps,
 }: {
+  venues: readonly Venue[];
+  deskVenueId: string;
   rows: Row[];
   marketOf: (venueId: string, symbol: string) => Listed;
   owner: string;
@@ -851,114 +848,32 @@ function CloseAll({
   closeSlippageBps: number | null;
 }) {
   const { t } = positionsCopy.useCopy();
-  const venue = useVenueApi();
-  const [review, setReview] = useState<{ id: string; rows: Row[]; approve: Venue[] } | null>(null);
-  const [results, setResults] = useState<Record<string, ActionResult>>({});
-  const [busy, setBusy] = useState(false);
-
-  async function open() {
-    setResults({});
-    const listed = rows.filter((r) => !/^0(\.0*)?$/.test(r.position.size));
-    const venues = [...new Map(listed.map((r) => [r.venue.id, r.venue])).values()];
-    const approve: Venue[] = [];
-    if (builder) {
-      for (const v of venues) {
-        const read = await venue.builderFeeApproval(owner, undefined, v.id);
-        if (!read.ok || compareDecimal(read.data.value, builder.feeBps) === -1) approve.push(v);
-      }
-    }
-    setReview({ id: draftId(), rows: listed, approve });
-  }
-
-  async function confirm() {
-    if (!review || busy) return;
-    setBusy(true);
-    const out: Record<string, ActionResult> = {};
-    const refusedOn = new Map<string, ActionResult>();
-    try {
-      if (builder)
-        for (const v of review.approve) {
-          const answer = await run(
-            { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
-            { actionKey: keys.builderApproval(owner, builder.address, builder.feeBps, v.id, review.id), venueId: v.id },
-          );
-          if (answer.kind !== 'outcome' || !answer.outcome.accepted) refusedOn.set(v.id, answer);
-        }
-      for (const [i, row] of review.rows.entries()) {
-        const refused = refusedOn.get(row.venue.id);
-        if (refused) {
-          out[rowKey(row)] = refused;
-          setResults({ ...out });
-          continue;
-        }
-        const p = row.position;
-        const tick = entryOf(marketOf(row.venue.id, p.symbol))?.tickSize ?? '0';
-        out[rowKey(row)] = await run(
-          {
-            kind: 'place_order',
-            symbol: p.symbol,
-            side: p.side === 'long' ? 'sell' : 'buy',
-            type: 'limit',
-            amount: p.size,
-            price: closeWorstPrice(p, tick, closeSlippageBps),
-            timeInForce: 'IOC',
-            reduceOnly: true,
-            clientOrderKey: keys.close(owner, p.symbol, `all${i}-${review.id}`),
-            builderFee: null,
-          },
-          { venueId: row.venue.id },
-        );
-        setResults({ ...out });
-      }
-    } finally {
-      setBusy(false);
-      onDone();
-    }
-  }
-
+  const closes = useCloseMany({
+    owner,
+    run,
+    deskVenueId,
+    venues,
+    held: rows,
+    marketOf: (venueId, symbol) => entryOf(marketOf(venueId, symbol)),
+    builder,
+    closeSlippageBps,
+    words: {
+      title: t('closeAllTitle'),
+      lead: t('closeAllLead'),
+      confirm: (count) => t('closeAllConfirm', { count: String(count) }),
+      back: t('closeAllCancel'),
+      none: t('closeAllNone'),
+      approve: (venue, fee) => t('closeAllApprove', { venue: venue.name, fee }),
+    },
+    testId: 'positions-close-all',
+    onDone,
+  });
   return (
     <div className="lt-stack" data-testid="positions-close-all">
-      <Button tone="secondary" onClick={() => void open()}>
+      <Button tone="secondary" disabled={closes.stage !== 'idle'} onClick={() => closes.open('every position')}>
         {t('closeAll')}
       </Button>
-      {review ? (
-        <section className="lt-stack" aria-label={t('closeAllTitle')} data-testid="positions-close-all-review">
-          <h3>{t('closeAllTitle')}</h3>
-          {review.rows.length === 0 ? (
-            <p className="lt-hint">{t('closeAllNone')}</p>
-          ) : (
-            <>
-              <p className="lt-hint">{t('closeAllLead')}</p>
-              {builder
-                ? review.approve.map((v) => (
-                    <p key={v.id} data-approve-venue={v.id}>
-                      {t('closeAllApprove', { venue: v.name, fee: builder.feeBps })}
-                    </p>
-                  ))
-                : null}
-              <ul>
-                {review.rows.map((row) => (
-                  <li key={rowKey(row)} data-venue={row.venue.id} data-symbol={row.position.symbol}>
-                    {t('closeAllRow', {
-                      side: t(`side_${row.position.side}`),
-                      size: row.position.size,
-                      symbol: row.position.symbol,
-                      venue: row.venue.name,
-                    })}
-                    {results[rowKey(row)] ? <OutcomeLine result={results[rowKey(row)]!} owner={owner} venueId={row.venue.id} /> : null}
-                  </li>
-                ))}
-              </ul>
-              <Button disabled={busy} onClick={() => void confirm()}>
-                {t('closeAllConfirm', { count: String(review.rows.length) })}
-              </Button>{' '}
-            </>
-          )}
-          <Button tone="secondary" disabled={busy} onClick={() => setReview(null)}>
-            {t('closeAllCancel')}
-          </Button>
-        </section>
-      ) : null}
+      {closes.view}
     </div>
   );
 }
@@ -1017,12 +932,13 @@ function ModeSwitch({ owner, venue: v, symbols, run }: { owner: string; venue: V
   const now = mode.data?.value ?? null;
   const nameOf = (m: VenuePositionMode) => t(m === 'hedge' ? 'modeHedge' : 'modeOneWay');
 
-  async function choose(target: VenuePositionMode) {
-    setResult(null);
+  const review = usePositionModeReview({ owner, venue: v, send: choose });
+
+  async function choose({ symbol, mode: target }: ModeChange) {
     const of = `${symbol}|${target}`;
     if (!draft.current || draft.current.of !== of) draft.current = { id: draftId(), of };
     const changeKey = keys.positionMode(owner, symbol, target, draft.current.id);
-    const answer = await run({ kind: 'set_position_mode', symbol, mode: target, changeKey }, { venueId: v.id });
+    const answer = await run({ kind: 'set_position_mode', symbol, mode: target, changeKey }, { venueId: v.id }).catch(() => NO_ANSWER);
     if (!keepsDraft(answer)) draft.current = null;
     setResult(answer);
     mode.reload();
@@ -1050,10 +966,24 @@ function ModeSwitch({ owner, venue: v, symbols, run }: { owner: string; venue: V
         </p>
       )}
       {v.modes.map((m) => (
-        <Button key={m} tone="secondary" disabled={now === null || now === m} onClick={() => void choose(m)}>
+        <Button
+          key={m}
+          tone="secondary"
+          disabled={now === null || now === m || review.busy}
+          onClick={() => {
+            setResult(null);
+            review.ask({ symbol, mode: m });
+          }}
+        >
           {t('modeChoose', { symbol, mode: nameOf(m) })}
         </Button>
       ))}
+      {review.problem ? (
+        <p className="lt-refusal" role="alert" data-testid="positions-mode-problem">
+          {review.problem}
+        </p>
+      ) : null}
+      {review.sheet}
       <p className="lt-hint">{t('modeHedgeNote', { venue: v.name })}</p>
       <AsOfLine asOf={mode.data?.asOf ?? null} />
       <OutcomeLine result={result} owner={owner} venueId={v.id} />
@@ -1118,7 +1048,11 @@ export function SubAccounts({
     subs.reload();
   }
 
-  async function move() {
+  const nameOfSub = (id: string) => list.find((s) => s.subAccount === id)?.name ?? id;
+  const moving = useSubAccountReview(owner, sendMargin);
+  const movingPosition = usePositionMoveReview({ owner, venue: v, send: sendPosition });
+
+  function move() {
     setProblem(null);
     setResult(null);
     if (!sub || !v.marginAsset) return;
@@ -1129,31 +1063,39 @@ export function SubAccounts({
       return setProblem(t('enterAmount'));
     }
     if (exact === '0' || exact.startsWith('-')) return setProblem(t('enterAmount'));
-    const of = `${sub}|${direction}|${exact}`;
+    moving.ask({ subAccount: sub, name: nameOfSub(sub), asset: v.marginAsset, amount: exact, direction, venueId: v.id });
+  }
+
+  async function sendMargin({ subAccount, asset, amount: exact, direction = 'into_sub_account' }: SubAccountMove) {
+    const of = `${subAccount}|${direction}|${exact}`;
     if (!draft.current || draft.current.of !== of) draft.current = { id: draftId(), of };
     const moveKey = keys.ownMove(owner, draft.current.id);
     const answer = await run(
-      { kind: 'sub_account_transfer', subAccount: sub, direction, asset: v.marginAsset, amount: exact, moveKey },
+      { kind: 'sub_account_transfer', subAccount, direction, asset, amount: exact, moveKey },
       { actionKey: moveKey, venueId: v.id },
-    );
+    ).catch(() => NO_ANSWER);
     if (!keepsDraft(answer)) draft.current = null;
     setResult(answer);
     main.reload();
     onDone();
   }
 
-  async function movePosition() {
+  function movePosition() {
     setPositionRefusal(null);
     setPositionResult(null);
     if (!sub || !symbolToMove) return;
     if (!v.moves) return setPositionRefusal(t('positionMoveRefused', words));
-    const of = `${sub}|${positionDirection}|${symbolToMove}`;
+    movingPosition.ask({ symbol: symbolToMove, subAccount: sub, name: nameOfSub(sub), direction: positionDirection });
+  }
+
+  async function sendPosition({ symbol, subAccount, direction }: PositionMove) {
+    const of = `${subAccount}|${direction}|${symbol}`;
     if (!positionDraft.current || positionDraft.current.of !== of) positionDraft.current = { id: draftId(), of };
     const moveKey = keys.positionMove(owner, positionDraft.current.id);
     const answer = await run(
-      { kind: 'move_position', subAccount: sub, direction: positionDirection, symbol: symbolToMove, moveKey },
+      { kind: 'move_position', subAccount, direction, symbol, moveKey },
       { actionKey: moveKey, venueId: v.id },
-    );
+    ).catch(() => NO_ANSWER);
     if (!keepsDraft(answer)) positionDraft.current = null;
     setPositionResult(answer);
     subHeld.reload();
@@ -1220,7 +1162,10 @@ export function SubAccounts({
             <span>{t('moveAmount')}</span>
             <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label={t('moveAmount')} />
           </label>
-          <Button onClick={() => void move()}>{t('moveButton')}</Button>
+          <Button disabled={moving.busy} onClick={move}>
+            {t('moveButton')}
+          </Button>
+          {moving.sheet}
         </fieldset>
       ) : null}
       {list.length > 0 ? (
@@ -1252,7 +1197,7 @@ export function SubAccounts({
                   ))}
                 </select>
               </label>
-              <Button tone="secondary" onClick={() => void movePosition()}>
+              <Button tone="secondary" disabled={movingPosition.busy} onClick={movePosition}>
                 {t('positionMoveButton')}
               </Button>
             </>
@@ -1261,17 +1206,18 @@ export function SubAccounts({
               {t('positionMoveEmpty')}
             </p>
           )}
-          {positionRefusal ? (
+          {(positionRefusal ?? movingPosition.problem) ? (
             <p className="lt-refusal" role="alert" data-testid="positions-move-position-refused">
-              {positionRefusal}
+              {positionRefusal ?? movingPosition.problem}
             </p>
           ) : null}
+          {movingPosition.sheet}
           <OutcomeLine result={positionResult} owner={owner} venueId={v.id} />
         </fieldset>
       ) : null}
-      {problem ? (
+      {(problem ?? moving.problem) ? (
         <p className="lt-refusal" role="alert">
-          {problem}
+          {problem ?? moving.problem}
         </p>
       ) : null}
       <OutcomeLine result={result} owner={owner} venueId={v.id} />

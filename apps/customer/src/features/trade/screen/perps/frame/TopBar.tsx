@@ -10,6 +10,7 @@ import { DeskAlertsBell } from '../DeskAlertsBell';
 import { DeskNews } from '../DeskNews';
 import { useNewsUnseen } from '../desk-news';
 import { DeskIcon } from '../desk-icons';
+import type { KeyMarket } from '../desk-keys';
 import { usePopover } from '../popover';
 
 export function TopBar({
@@ -23,7 +24,7 @@ export function TopBar({
   layer,
   keyMarket,
 }: {
-  keyMarket: string;
+  keyMarket: KeyMarket;
   parts: Pick<DeskParts, 'status' | 'owner'>;
   alertsOpen: boolean;
   galleryOpen: boolean;

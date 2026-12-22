@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { displayAmount } from '../../../../shared/money';
 import type { VenueMarket, VenueOrder, VenuePreview } from '../../venue-api';
 import { SendReviewSheet } from '../desk/SendReviewSheet';
@@ -24,18 +25,29 @@ export interface FlattenReview {
   readonly readAt: string | null;
 }
 
-export function FlattenReviewSheet({
+export interface ClosesOn {
+  readonly venue: { readonly id: string; readonly name: string };
+  readonly market: VenueMarket | undefined;
+}
+
+export function FlattenReviewSheet<A, T>({
   review,
   shown,
   markets,
   sessionSigns,
   venueName,
+  words,
+  closesOn,
+  children,
 }: {
-  review: SendReview<FlattenAsk, FlattenReview>;
+  review: SendReview<A, T>;
   shown: FlattenReview;
   markets: readonly VenueMarket[];
   sessionSigns: boolean;
   venueName: string;
+  words?: { readonly title: string; readonly confirm: string; readonly back: string };
+  closesOn?: (leg: CloseLeg) => ClosesOn;
+  children?: ReactNode;
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -48,11 +60,12 @@ export function FlattenReviewSheet({
     value?.known ? `${amount(displayAmount(value.value.amount))} ${value.value.asset}` : v('Not known');
   const close = (leg: CloseLeg) => {
     const intent = closeIntent(leg);
-    const market = marketOf(leg.symbol);
+    const on = closesOn?.(leg);
+    const market = on ? on.market : marketOf(leg.symbol);
     const quote = shown.quotes.get(leg.id);
     const fees = quote && 'fees' in quote ? quote.fees : null;
     return (
-      <li key={leg.id} data-review-close={leg.symbol} data-checking={leg.checking || undefined}>
+      <li key={leg.id} data-review-close={leg.symbol} data-venue={on?.venue.id} data-checking={leg.checking || undefined}>
         <span className="lt-num">
           {t('Flatten review close', { symbol: leg.symbol, side: word(v, 'side', leg.position.side) })}
           {' · '}
@@ -62,6 +75,7 @@ export function FlattenReviewSheet({
           <span data-line="close-size" data-value={intent.amount}>
             {amount(displayAmount(intent.amount))} {market?.baseAsset}
           </span>
+          {on ? <span data-line="venue"> {t('Flatten review on venue', { venue: on.venue.name })}</span> : null}
         </span>
         <span className="lt-hint">
           <span data-line="worst-price" data-value={intent.price}>
@@ -89,11 +103,13 @@ export function FlattenReviewSheet({
     <SendReviewSheet
       review={review}
       testId="venue-flatten-review"
-      title={only === null ? t('Flatten review title') : t('Flatten review title on', { symbol: only })}
-      confirmLabel={t('Flatten confirm')}
+      title={words?.title ?? (only === null ? t('Flatten review title') : t('Flatten review title on', { symbol: only }))}
+      confirmLabel={words?.confirm ?? t('Flatten confirm')}
+      backLabel={words?.back}
       asOf={shown.readAt}
       note={shown.legs.some((l) => l.kind === 'close' && l.checking) ? t('Flatten review nothing new') : undefined}
     >
+      {children}
       <ul className="lt-rows" aria-label={t('Flatten review legs')}>
         {shown.legs.map((leg) => (leg.kind === 'close' ? close(leg) : null))}
         {cancels.map((leg) => (

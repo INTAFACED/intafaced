@@ -28,7 +28,7 @@ import { useExitSigner, useSignPrepared } from '../futures/VenueProtect';
 import { useBalance } from '../futures/desk-view';
 import { sizeFromValue, sizingPrice } from '../futures/value-size';
 import { futuresVenueCopy } from '../futures/venue-copy';
-import { AccessStep } from '../futures/AccessStep';
+import { AccessStep, focusMissingStep } from '../futures/AccessStep';
 import { deskCopy as signInCopy } from '../futures/desk-copy';
 import { usePublicStep } from '../../venue/public-reads';
 import { TicketSize } from '../futures/TicketSize';
@@ -101,6 +101,7 @@ export interface TicketHandle {
   amount: (size: string) => void;
   key: (type: VenueOrderType, at: string, worst: string | null) => void;
   focus: () => void;
+  sayMissing: () => void;
 }
 
 type Live =
@@ -523,6 +524,10 @@ export function VenueSideForm({
       take({ type: kind, price: at, amount: sized ? sized.size : amount, worst: worstNow });
     },
     focus: () => document.getElementById(unit === 'quote' && !desk ? valueId : amountId)?.focus(),
+    sayMissing() {
+      sayWhatIsMissing();
+      focusMissingStep(document.getElementById(`dk-reason-${side}`)?.closest('form') ?? null);
+    },
     price(at: string) {
       setPrice(at);
       setResult(null);

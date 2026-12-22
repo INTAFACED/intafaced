@@ -1,5 +1,6 @@
 import { useBalance, useDeskView } from './desk-view';
 import { useOrderDrop } from './order-drop';
+import { sendOneCancel } from './cancel-one';
 import { useSendReview } from '../../venue/use-send-review';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -180,18 +181,9 @@ export function Blotter({
     owner,
     markets: perps,
     send: async (order, terms) => {
-      const id = order.venueClientOrderId;
-      if (!id) return;
-      const key = keysHeld.get(id);
-      if (!key && (status.cancelsPerAction ?? 0) < 1) return;
-      const answer = await (
-        key
-          ? run({ kind: 'cancel_order', symbol: order.symbol, clientOrderKey: key }, terms)
-          : run(
-              { kind: 'cancel_orders', orders: [{ symbol: order.symbol, venueClientOrderId: id }] },
-              { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`), ...terms },
-            )
-      ).catch((): ActionResult => ({ kind: 'unknown', clientOrderId: id, nonce: null, cancel: true }));
+      const key = keysHeld.get(order.venueClientOrderId ?? '');
+      const answer = await sendOneCancel({ run, owner, order, key, cancelsPerAction: status.cancelsPerAction ?? 0, terms });
+      if (!answer) return;
       setCancelResult({ order, answer });
       account.reload();
     },

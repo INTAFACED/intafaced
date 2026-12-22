@@ -9,7 +9,7 @@ import { useDeskSettingsRecord } from './desk-settings';
 import { perpsSettingsCopy } from './settings-copy';
 import { OverlayIcon } from './overlay-parts';
 import { DeskTips } from './overlay-tips';
-import { boundKey, keyParts, useBoundKeys } from './desk-keys';
+import { boundKey, keyParts, useBoundKeys, type KeyMarket } from './desk-keys';
 import { useSettingsKey, useShortcutsKey } from './trading-keys';
 import { DeskIcon } from './desk-icons';
 import { askedToOpen } from './popover';
@@ -34,7 +34,7 @@ export function DeskSettingsKey({
 }: {
   container?: React.RefObject<HTMLElement | null>;
   owner?: string | null;
-  keyMarket: string;
+  keyMarket: KeyMarket;
   folded?: { close: () => void; key: () => HTMLElement | null };
 }) {
   const record = useDeskSettingsRecord();
