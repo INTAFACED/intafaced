@@ -226,6 +226,6 @@ describe('the last price and the pointer’s', () => {
     expect(quote.textContent).toBe('56,800');
     expect(leftAt(205)).toBeLessThan(far - 74);
     act(() => moves.forEach((move) => move({})));
-    expect(quote.hidden).toBe(true);
+    expect(quote.style.display).toBe('none');
   });
 });
