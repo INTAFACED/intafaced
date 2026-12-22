@@ -167,7 +167,7 @@ fn the_watermark_is_svc_ops_alone_and_counts_every_bank_row() {
         .map(|t| {
             let n = match t.as_str() {
                 "spaces" => 2,
-                "__migrations" => 136,
+                "__migrations" => 1,
                 _ => 0,
             };
             (t, n)
