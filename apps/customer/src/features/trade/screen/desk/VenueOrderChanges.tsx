@@ -496,7 +496,6 @@ export function VenueCancelMany({
     },
     check,
     send,
-    differs: (was, now) => !restTheSame(was.orders, now.orders),
     noAnswer: t('Cancel many unread'),
   });
 

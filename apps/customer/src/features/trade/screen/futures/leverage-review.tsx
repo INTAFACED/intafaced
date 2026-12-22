@@ -42,9 +42,13 @@ export function useLeverageReview({
     scope: `leverage:${owner}:${venueId ?? ''}:${symbol}`,
     read: async (ask) => {
       const now = await changeOf(ask);
-      return 'why' in now ? { ok: false, why: now.why } : { ok: true, value: { ask, change: now.change } };
+      if ('why' in now) return { ok: false, why: now.why };
+      if (now.change ? holdsNothing(now.change) : !mayHold) {
+        await sign(ask);
+        return { ok: true, value: null };
+      }
+      return { ok: true, value: { ask, change: now.change } };
     },
-    movesNothing: ({ change }) => (change ? holdsNothing(change) : !mayHold),
     check: async (was) => {
       const now = await changeOf(was.ask);
       if ('why' in now) return now;

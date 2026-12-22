@@ -238,8 +238,7 @@ export function VenueChartOrders({
     check: async (was) => {
       if (locked) return { why: refusal ?? t('No wallet') };
       const now = await previewed(was.intent);
-      if (!now) return { why: t('Check unanswered') };
-      return samePreview(was.preview, now) ? 'same' : 'changed';
+      return now && samePreview(was.preview, now) ? 'same' : 'changed';
     },
     send: ({ intent }) => sending(async () => answered(intent, await run(intent).catch(() => NO_ANSWER))),
     noAnswer: t('Check unanswered'),
@@ -347,8 +346,7 @@ export function VenueChartOrders({
       if (locked) return { why: refusal ?? t('No wallet') };
       const [now, preview] = await Promise.all([restingNow(was.order.venueClientOrderId), previewed(was.intent)]);
       if ('why' in now) return now;
-      if (!preview) return { why: t('Check unanswered') };
-      return samePreview(was.preview, preview) && sameResting(was.order, now.order) ? 'same' : 'changed';
+      return preview && samePreview(was.preview, preview) && sameResting(was.order, now.order) ? 'same' : 'changed';
     },
     send: (facts) => sending(() => moveOrder(facts)),
     noAnswer: t('Check unanswered'),

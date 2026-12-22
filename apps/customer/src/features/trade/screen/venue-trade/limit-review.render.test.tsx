@@ -310,14 +310,15 @@ describe('A limit convert on the venue opens a review before anything is sent (p
     expect(keyNamed('Place limit convert')!.disabled).toBe(false);
   });
 
-  // Catches: a review left open for minutes sends on figures the person read long ago, or calls its own age a change.
-  it('reads the price again by itself when the review is left open, and one press then sends one order', async () => {
+  // Catches: a review left open for minutes sends on figures the person read long ago.
+  it('reads the price again and asks again when the review is older than its window', async () => {
     await openReview();
     market.ask = '0.9';
     await pass(31_000);
+    await press('Place limit convert');
     sentNothing();
+    expect(review()!.textContent).toContain('This changed while the review was open');
     expect(line('price-now')).toContain('1 PURR = 0.9 USDC');
-    expect(review()!.textContent).not.toContain('This changed while the review was open');
     await pass(800);
     await press('Place limit convert');
     expect(submits).toHaveLength(1);
