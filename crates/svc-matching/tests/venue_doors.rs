@@ -1949,107 +1949,6 @@ fn pairs(items: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect()
 }
 
-fn session(id: &str) -> Json {
-    Json::obj([("sessionId", s(id))])
-}
-
-#[test]
-fn session_cancels_tagged_rests_and_refuses_a_later_tagged_submit() {
-    let door = mount_plain();
-    let rest = order(&door, MARKET, vec![("sessionId", s("sess-1"))]);
-    assert_eq!(rest.status, 200);
-    assert!(rest.flag("accepted"));
-    let other = order(
-        &door,
-        OTHER,
-        vec![
-            ("orderId", s(OB)),
-            ("sessionId", s("sess-1")),
-            ("price", s("200")),
-        ],
-    );
-    assert!(other.flag("accepted"));
-    let keep = order(
-        &door,
-        MARKET,
-        vec![
-            ("orderId", s(OC)),
-            ("accountId", s("mm")),
-            ("sessionId", s("sess-2")),
-            ("price", s("101")),
-        ],
-    );
-    assert!(keep.flag("accepted"));
-    let dead = post(&door, "/session/dead", &session("sess-1"));
-    assert_eq!(dead.status, 200);
-    assert!(dead.flag("accepted"));
-    assert_eq!(dead.text("sessionId"), "sess-1");
-    assert_eq!(
-        cancellations(&dead),
-        pairs(&[(OA, "session_dead"), (OB, "session_dead")])
-    );
-    let record = door
-        .engine()
-        .journal()
-        .read()
-        .unwrap()
-        .iter()
-        .find(|r| r.kind() == Some("session_dead"))
-        .map(|r| r.field("sessionId").cloned());
-    assert_eq!(record, Some(Some(s("sess-1"))));
-    let later = order(
-        &door,
-        MARKET,
-        vec![
-            ("orderId", s(OD)),
-            ("sessionId", s("sess-1")),
-            ("side", s("buy")),
-            ("price", s("100")),
-        ],
-    );
-    assert_eq!(later.status, 200);
-    assert!(!later.flag("accepted"));
-    assert_eq!(later.rejected_code(), "session_gone");
-    assert_eq!(later.get("fills"), &Json::Array(Vec::new()));
-}
-
-#[test]
-fn session_missing_session_is_400_the_engine_does_not_invent_one() {
-    let door = mount_plain();
-    let a = post(&door, "/session/dead", &empty());
-    assert_eq!(a.status, 400);
-    assert_eq!(a.code(), "BadRequest");
-    assert!(kinds(&door).is_empty());
-}
-
-#[test]
-fn session_svc_trade_may_tag_cod_session_id_on_submit_and_fire_session_dead() {
-    let door = mount_plain();
-    let rest = post_as(
-        &door,
-        &format!("/markets/{MARKET}/orders"),
-        &submit_body(
-            MARKET,
-            vec![
-                ("sessionId", s("sess-exec")),
-                ("qty", s("1.25")),
-                ("price", s("100.50")),
-            ],
-        ),
-        "svc-trade",
-    );
-    assert_eq!(rest.status, 200);
-    assert!(rest.flag("accepted"));
-    assert_eq!(rest.text("resting.remaining"), "1.25");
-    let unmapped = post_as(&door, "/session/dead", &session("sess-exec"), "svc-pay");
-    assert_eq!(unmapped.status, 403);
-    let dead = post_as(&door, "/session/dead", &session("sess-exec"), "svc-trade");
-    assert_eq!(dead.status, 200);
-    assert!(dead.flag("accepted"));
-    assert_eq!(dead.text("sessionId"), "sess-exec");
-    assert_eq!(cancellations(&dead), pairs(&[(OA, "session_dead")]));
-}
-
 fn post_named_unsigned(door: &MatchingDoor, url: &str, body: &Json, service: &str) -> Answer {
     let headers = vec![
         ("content-type".to_owned(), "application/json".to_owned()),
@@ -2058,98 +1957,10 @@ fn post_named_unsigned(door: &MatchingDoor, url: &str, body: &Json, service: &st
     send(door, "POST", url, &body.compact(), &headers)
 }
 
-#[test]
-fn session_svc_trade_unsigned_session_dead_is_401_and_the_signed_one_cancels_the_tagged_rest() {
-    let door = mount_plain();
-    let rest = post_as(
-        &door,
-        &format!("/markets/{MARKET}/orders"),
-        &submit_body(
-            MARKET,
-            vec![
-                ("sessionId", s("sess-fix")),
-                ("qty", s("1.25")),
-                ("price", s("100.50")),
-            ],
-        ),
-        "svc-trade",
-    );
-    assert_eq!(rest.status, 200);
-    assert!(rest.flag("accepted"));
-    let unsigned = post_named_unsigned(&door, "/session/dead", &session("sess-fix"), "svc-trade");
-    assert_eq!(unsigned.status, 401);
-    let dead = post_as(&door, "/session/dead", &session("sess-fix"), "svc-trade");
-    assert_eq!(dead.status, 200);
-    assert!(dead.flag("accepted"));
-    assert_eq!(dead.text("sessionId"), "sess-fix");
-    assert_eq!(cancellations(&dead), pairs(&[(OA, "session_dead")]));
-}
-
-#[test]
-fn session_untagged_rest_stays_when_a_session_dies() {
-    let door = mount_plain();
-    order(&door, MARKET, Vec::new());
-    let dead = post(&door, "/session/dead", &session("sess-1"));
-    assert!(dead.flag("accepted"));
-    assert_eq!(dead.get("cancellations"), &Json::Array(Vec::new()));
-    let depth = get(&door, &format!("/markets/{MARKET}/depth?limit=50"));
-    assert_eq!(depth.text("asks.0.1"), "1");
-}
-
 fn cod_body(over: Vec<(&str, Json)>) -> Json {
     let mut all = vec![("qty", s("1.25")), ("price", s("100.50"))];
     all.extend(over);
     submit_body(MARKET, all)
-}
-
-#[test]
-fn cod_fence_signed_session_dead_cancels_the_tagged_rest_and_later_tagged_submit_is_session_gone() {
-    let door = mount();
-    let url = format!("/markets/{MARKET}/orders");
-    let rest = post_as(
-        &door,
-        &url,
-        &cod_body(vec![("sessionId", s("sess-cod"))]),
-        "svc-trade",
-    );
-    assert_eq!(rest.status, 200);
-    assert!(rest.flag("accepted"));
-    assert_eq!(rest.text("resting.remaining"), "1.25");
-    let dead = post_as(&door, "/session/dead", &session("sess-cod"), "svc-trade");
-    assert_eq!(dead.status, 200);
-    assert!(dead.flag("accepted"));
-    assert_eq!(dead.text("sessionId"), "sess-cod");
-    assert_eq!(cancellations(&dead), pairs(&[(OA, "session_dead")]));
-    let later = post_as(
-        &door,
-        &url,
-        &cod_body(vec![
-            ("orderId", s(OB)),
-            ("sessionId", s("sess-cod")),
-            ("side", s("buy")),
-        ]),
-        "svc-trade",
-    );
-    assert_eq!(later.status, 200);
-    assert!(!later.flag("accepted"));
-    assert_eq!(later.rejected_code(), "session_gone");
-    assert_eq!(later.get("fills"), &Json::Array(Vec::new()));
-}
-
-#[test]
-fn cod_fence_unsigned_cod_session_dead_is_401_unmapped_svc_pay_is_403() {
-    let door = mount();
-    post_as(
-        &door,
-        &format!("/markets/{MARKET}/orders"),
-        &cod_body(vec![("sessionId", s("sess-cod"))]),
-        "svc-trade",
-    );
-    let unsigned = post_named_unsigned(&door, "/session/dead", &session("sess-cod"), "svc-trade");
-    assert_eq!(unsigned.status, 401);
-    let unmapped = post_as(&door, "/session/dead", &session("sess-cod"), "svc-pay");
-    assert_eq!(unmapped.status, 403);
-    assert!(!kinds(&door).contains(&"session_dead".to_owned()));
 }
 
 #[test]
@@ -2278,40 +2089,6 @@ fn surveillance_lists_self_trade_opened_on_the_matching_door() {
 fn surveillance_unauthenticated_list_is_401_cases_carry_account_ids() {
     let door = mount_plain();
     assert_eq!(get(&door, "/surveillance/cases").status, 401);
-}
-
-#[test]
-fn surveillance_post_adjudicate_refuses_auto_adjudicate_forbidden_and_leaves_cases_open() {
-    let door = mount_with_cases(&[("desk", MARKET, "spoofing")]);
-    let before = door.engine().journal().len();
-    let a = post(
-        &door,
-        "/surveillance/adjudicate",
-        &Json::obj([("reason", s("spoofing"))]),
-    );
-    assert_eq!(a.status, 200);
-    assert!(!a.flag("ok"));
-    assert_eq!(a.code(), "auto_adjudicate_forbidden");
-    assert_eq!(a.get("cases"), &Json::Array(vec![case("desk", "spoofing")]));
-    let open = door.engine().open_surveillance_cases();
-    assert_eq!(open[0].to_json().get("status"), Some(&s("open")));
-    assert_eq!(door.engine().journal().len(), before);
-}
-
-#[test]
-fn surveillance_post_fine_refuses_invented_sanction_and_posts_no_amount() {
-    let door = mount_plain();
-    let a = post(
-        &door,
-        "/surveillance/fine",
-        &Json::obj([("reason", s("spoofing")), ("amount", s("100"))]),
-    );
-    assert_eq!(a.status, 200);
-    assert!(!a.flag("ok"));
-    assert_eq!(a.code(), "invented_sanction");
-    assert_eq!(a.get("amount"), &Json::Null);
-    assert_ne!(a.code(), "auto_close_forbidden");
-    assert!(kinds(&door).is_empty());
 }
 
 const STORM_N: usize = 24;

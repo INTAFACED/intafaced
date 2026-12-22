@@ -137,7 +137,7 @@ const fn proof(param: &'static str, action: &'static str, what: &'static str) ->
 
 use Slice::{Book, Operator, Rulebook, Serve, Triggers, Venue};
 
-pub const ROUTES: [Route; 40] = [
+pub const ROUTES: [Route; 37] = [
     open("/metrics", Input::None, Serve),
     open("/health", Input::None, Serve),
     open("/ready", Input::None, Serve),
@@ -200,13 +200,6 @@ pub const ROUTES: [Route; 40] = [
     venue("/markets/:marketId/resume"),
     venue("/halt-all"),
     venue("/resume-all"),
-    route(
-        "POST",
-        "/session/dead",
-        Guard::Service(TRADE_ONLY),
-        Input::Body("sessionDead", None),
-        Venue,
-    ),
     venue("/markets/:marketId/reduce-only"),
     venue("/markets/:marketId/reduce-only/resume"),
     venue("/markets/:marketId/post-only"),
@@ -235,8 +228,6 @@ pub const ROUTES: [Route; 40] = [
         Input::Limit(CASES),
         Venue,
     ),
-    trade("/surveillance/adjudicate", Input::None, Venue),
-    trade("/surveillance/fine", Input::None, Venue),
     route(
         "GET",
         "/operator/in-flight",
@@ -855,6 +846,7 @@ fn checked(name: &str, value: Value) -> Result<Value, Response> {
 fn gone_refuse(name: &str, raw: &Json) -> Result<(), Response> {
     let keys = match name {
         "submit" => wire::GONE,
+        "massCancel" => &["sessionId"],
         _ => return Ok(()),
     };
     wire::gone(raw, keys).map_or(Ok(()), |key| {

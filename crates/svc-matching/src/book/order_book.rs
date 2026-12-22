@@ -15,12 +15,11 @@ use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::v8_date_parse;
 
 use super::rules::{
-    LiveOwned, LiveSession, aon_iceberg_refuse, auction_intent_refuse, bind_peg_relative,
+    LiveOwned, aon_iceberg_refuse, auction_intent_refuse, bind_peg_relative,
     both_sides_meet_min_qty, can_fill_aon, clip_meets_aon, collar_intent_refuse,
     iceberg_display_refuse, is_self_trade, min_notional_intent_refuse, min_qty_refuse,
-    owned_order_ids, peg_intent_refuse, read_aon, read_min_qty, read_session_id, refill_display,
-    self_trade_case, session_order_ids, stp_identity_present, stp_identity_refuse,
-    visible_remaining, wants_iceberg,
+    owned_order_ids, peg_intent_refuse, read_aon, read_min_qty, refill_display, self_trade_case,
+    stp_identity_present, stp_identity_refuse, visible_remaining, wants_iceberg,
 };
 use super::types::{
     AmendResult, CancelReason, CancelResult, CancelledRef, EngineAmend, EngineOrder, Fill,
@@ -43,7 +42,6 @@ struct RestingOrder {
     version: u64,
     oco_sibling_id: Option<String>,
     expire_at: Option<String>,
-    session_id: Option<String>,
     reduce_only: bool,
     post_only: bool,
     display_peak: Option<Amount>,
@@ -72,7 +70,6 @@ struct StopOrder {
     version: u64,
     oco_sibling_id: Option<String>,
     expire_at: Option<String>,
-    session_id: Option<String>,
     reduce_only: bool,
     trigger_by: TriggerBy,
     trigger_role: TriggerRole,
@@ -92,7 +89,6 @@ struct Effective {
     tif: Tif,
     oco_sibling_id: Option<String>,
     expire_at: Option<String>,
-    session_id: Option<String>,
     reduce_only: bool,
     display_qty: Option<Amount>,
     min_qty: Option<Amount>,
@@ -402,7 +398,6 @@ fn to_effective(order: &EngineOrder) -> Effective {
         tif: order.tif,
         oco_sibling_id: order.oco_sibling_id.clone(),
         expire_at: order.expire_at.clone(),
-        session_id: read_session_id(order.session_id.as_deref()),
         reduce_only: order.reduce_only,
         display_qty: order.display_qty.get(),
         min_qty: read_min_qty(&order.min_qty),
@@ -658,7 +653,6 @@ impl OrderBook {
                 version: 1,
                 oco_sibling_id: order.oco_sibling_id.clone(),
                 expire_at: order.expire_at.clone(),
-                session_id: read_session_id(order.session_id.as_deref()),
                 reduce_only: order.reduce_only,
                 trigger_by: view.trigger_by,
                 trigger_role: view.trigger_role,
@@ -820,29 +814,6 @@ impl OrderBook {
             .map(|s| (s.account_id.clone(), s.side, s.qty))
     }
 
-    pub fn cancel_session(&mut self, session_id: &str) -> Vec<CancelledRef> {
-        let ids = {
-            let resting = self.resting_in_put_order();
-            let mut live: Vec<LiveSession<'_>> = resting
-                .iter()
-                .map(|o| LiveSession {
-                    order_id: &o.order_id,
-                    session_id: o.session_id.as_deref(),
-                    sequence: o.sequence,
-                })
-                .collect();
-            live.extend(self.stops.iter().map(|s| LiveSession {
-                order_id: &s.order_id,
-                session_id: s.session_id.as_deref(),
-                sequence: s.sequence,
-            }));
-            session_order_ids(session_id, &live)
-        };
-        ids.iter()
-            .filter_map(|id| self.cancel(id, CancelReason::SessionDead).cancellation)
-            .collect()
-    }
-
     /// The core book's amend, under the bracket wrapper ([`OrderBook::amend`]).
     pub(super) fn amend_core(&mut self, cmd: &EngineAmend, now: Option<i64>) -> AmendResult {
         let expired = now.map(|n| self.expire_due(n)).unwrap_or_default();
@@ -982,7 +953,6 @@ impl OrderBook {
             tif,
             oco_sibling_id: resting.oco_sibling_id.clone(),
             expire_at: cmd.expire_at.clone().or_else(|| resting.expire_at.clone()),
-            session_id: resting.session_id.clone(),
             reduce_only: resting.reduce_only,
             display_qty: resting.display_peak,
             min_qty: resting.min_qty,
@@ -1166,7 +1136,6 @@ impl OrderBook {
             tif: updated.tif,
             oco_sibling_id: updated.oco_sibling_id.clone(),
             expire_at: cmd.expire_at.clone().or_else(|| updated.expire_at.clone()),
-            session_id: updated.session_id.clone(),
             reduce_only: updated.reduce_only,
             display_qty: None,
             min_qty: updated.min_qty,
@@ -1861,7 +1830,6 @@ impl OrderBook {
             version,
             oco_sibling_id: order.oco_sibling_id.clone(),
             expire_at: order.expire_at.clone(),
-            session_id: order.session_id.clone(),
             reduce_only: order.reduce_only,
             post_only: order.tif == Tif::Po,
             display_peak: order.display_qty,
@@ -2057,7 +2025,6 @@ impl OrderBook {
             tif: stop.tif,
             oco_sibling_id: stop.oco_sibling_id.clone(),
             expire_at: stop.expire_at.clone(),
-            session_id: stop.session_id.clone(),
             reduce_only: stop.reduce_only,
             display_qty: None,
             min_qty: stop.min_qty,
@@ -2763,9 +2730,6 @@ impl OrderBook {
                                 if let Some(s) = link(o.expire_at.as_ref()) {
                                     f.push(("expireAt".into(), Json::str(s)));
                                 }
-                                if let Some(s) = link(o.session_id.as_ref()) {
-                                    f.push(("sessionId".into(), Json::str(s)));
-                                }
                                 if o.reduce_only {
                                     f.push(("reduceOnly".into(), Json::Bool(true)));
                                 }
@@ -2822,9 +2786,6 @@ impl OrderBook {
                 }
                 if let Some(v) = link(s.expire_at.as_ref()) {
                     f.push(("expireAt".into(), Json::str(v)));
-                }
-                if let Some(v) = link(s.session_id.as_ref()) {
-                    f.push(("sessionId".into(), Json::str(v)));
                 }
                 if s.reduce_only {
                     f.push(("reduceOnly".into(), Json::Bool(true)));
@@ -2926,7 +2887,6 @@ impl OrderBook {
                         version: or.version(),
                         oco_sibling_id: or.opt_text("ocoSiblingId"),
                         expire_at: or.opt_text("expireAt"),
-                        session_id: or.opt_text("sessionId"),
                         reduce_only: or.flag("reduceOnly"),
                         post_only: or.flag("postOnly"),
                         display_peak: or.opt_amount("displayQty")?,
@@ -2968,7 +2928,6 @@ impl OrderBook {
                 version: sr.version(),
                 oco_sibling_id: sr.opt_text("ocoSiblingId"),
                 expire_at: sr.opt_text("expireAt"),
-                session_id: sr.opt_text("sessionId"),
                 reduce_only: sr.flag("reduceOnly"),
                 trigger_by: match sr.opt_text("triggerBy").as_deref() {
                     Some("mark") => TriggerBy::Mark,

@@ -869,7 +869,7 @@ mod prelaunch {
         sw(&mut engine, Switch::Prelaunch, MARKET, &ops12());
         let before = jlen(&engine);
 
-        let result = engine.mass_cancel(MARKET, "desk", None, None).unwrap();
+        let result = engine.mass_cancel(MARKET, "desk", None).unwrap();
 
         assert!(result.accepted);
         assert!(result.cancellations.is_empty());

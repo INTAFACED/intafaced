@@ -224,18 +224,6 @@ impl ReplayBooks for Books {
             book.cancel(&id, reason);
         }
     }
-
-    fn session_dead(&mut self, session_id: &Json) {
-        let Json::String(id) = session_id else {
-            return;
-        };
-        for market in self.keys() {
-            if let Some(book) = self.0.get_mut(&market) {
-                book.cancel_session(id);
-            }
-            self.drop_if_never_traded(&market);
-        }
-    }
 }
 
 fn replay(records: &[JournalRecord]) -> Books {

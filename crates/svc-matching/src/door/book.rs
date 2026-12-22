@@ -91,11 +91,6 @@ fn to_engine_order(body: &Value) -> Result<EngineOrder, String> {
     order.expire_at = truthy_text("expireAt");
     order.trail = opt_amount(body.get("trail"))?;
     order.mark = opt_amount(body.get("mark"))?;
-    order.session_id = body
-        .get("sessionId")
-        .as_str()
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned);
     order.reduce_only = is_true(body.get("reduceOnly"));
     order.min_qty = opt_amount(body.get("minQty"))?;
     order.collar = match body.get("collar") {
@@ -368,9 +363,8 @@ pub fn serve(
         }
         ("POST", "/markets/:marketId/orders/mass-cancel") => {
             let account = text(body.get("accountId"));
-            let session = body.get("sessionId").as_str();
             let side = body.get("side").as_str().and_then(Side::parse);
-            match engine.mass_cancel(&market, &account, session, side) {
+            match engine.mass_cancel(&market, &account, side) {
                 Err(e) => failed(&e),
                 Ok(r) => ok(Json::obj([
                     ("accepted", Json::Bool(r.accepted)),

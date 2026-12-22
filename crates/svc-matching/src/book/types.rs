@@ -201,7 +201,6 @@ pub struct EngineOrder {
     pub price: Option<Amount>,
     pub stop_price: Option<Amount>,
     pub tif: Tif,
-    pub session_id: Option<String>,
     pub expire_at: Option<String>,
     pub oco_sibling_id: Option<String>,
     pub reduce_only: bool,
@@ -247,7 +246,6 @@ impl EngineOrder {
             price,
             stop_price: None,
             tif,
-            session_id: None,
             expire_at: None,
             oco_sibling_id: None,
             reduce_only: false,
@@ -398,12 +396,11 @@ pub enum CancelReason {
     Expired,
     WouldIncreasePosition,
     ReduceOnlyDisplaced,
-    SessionDead,
     HoldUnconfirmed,
 }
 
 impl CancelReason {
-    pub const ALL: [CancelReason; 11] = [
+    pub const ALL: [CancelReason; 10] = [
         CancelReason::Requested,
         CancelReason::SelfTradePrevention,
         CancelReason::IocRemainder,
@@ -413,7 +410,6 @@ impl CancelReason {
         CancelReason::Expired,
         CancelReason::WouldIncreasePosition,
         CancelReason::ReduceOnlyDisplaced,
-        CancelReason::SessionDead,
         CancelReason::HoldUnconfirmed,
     ];
 
@@ -428,7 +424,6 @@ impl CancelReason {
             CancelReason::Expired => "expired",
             CancelReason::WouldIncreasePosition => "would_increase_position",
             CancelReason::ReduceOnlyDisplaced => "reduce_only_displaced",
-            CancelReason::SessionDead => "session_dead",
             CancelReason::HoldUnconfirmed => "hold_unconfirmed",
         }
     }

@@ -3,8 +3,8 @@
 //!
 //! A snapshot holds:
 //! - every book whole ([`OrderBook::to_durable`]), its layer rows included;
-//! - the records the rest of the cold start reads, carried forward ([`Carry`]): every market mode, venue switch and dead
-//!   session, surveillance evidence and rulebook version, each in journal order; the `in_flight`
+//! - the records the rest of the cold start reads, carried forward ([`Carry`]): every market mode and venue switch,
+//!   surveillance evidence and rulebook version, each in journal order; the `in_flight`
 //!   records no later amend or cancel of their order resolved.
 //!
 //! The cold start runs the same rebuilders over the carried records and then the journal's tail, so it rebuilds what a
@@ -51,7 +51,6 @@ impl Carry {
                     self.in_flight.retain(|r| order_id(r) != Some(id));
                 }
             }
-            "session_dead" => self.control.push(record.clone()),
             _ if ENGINE_CONTROL_KINDS.contains(&kind) => self.control.push(record.clone()),
             _ => {}
         }
@@ -62,17 +61,6 @@ impl Carry {
             .iter()
             .chain(self.in_flight.iter())
             .cloned()
-            .collect()
-    }
-
-    pub(super) fn dead_sessions(&self) -> Vec<String> {
-        self.control
-            .iter()
-            .filter(|r| r.kind() == Some("session_dead"))
-            .filter_map(|r| match r.field("sessionId") {
-                Some(Json::String(id)) => Some(id.clone()),
-                _ => None,
-            })
             .collect()
     }
 

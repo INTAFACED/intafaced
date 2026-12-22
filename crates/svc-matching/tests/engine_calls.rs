@@ -13,9 +13,7 @@ use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::schema::Value;
 use service_kit::server::Request;
 use svc_matching::book::order_book::OrderBook;
-use svc_matching::book::rules::{
-    LiveOwned, mass_cancel_session_refuse, owned_order_ids, read_session_id,
-};
+use svc_matching::book::rules::{LiveOwned, owned_order_ids};
 use svc_matching::book::types::{
     CancelReason, EngineAmend, EngineOrder, OrderType, RestKind, Side, Tif,
 };
@@ -346,9 +344,7 @@ mod mass_cancel {
             .submit(MARKET, &limit(KEEP, "mm", Side::Sell, "1", "101"), None)
             .unwrap();
 
-        let ghost = engine
-            .mass_cancel("NEVER-TRADED", "desk", None, None)
-            .unwrap();
+        let ghost = engine.mass_cancel("NEVER-TRADED", "desk", None).unwrap();
         assert!(ghost.accepted);
         assert!(ghost.cancellations.is_empty());
         assert!(!engine.has_market("NEVER-TRADED"));
@@ -360,7 +356,7 @@ mod mass_cancel {
             0
         );
 
-        let result = engine.mass_cancel(MARKET, "desk", None, None).unwrap();
+        let result = engine.mass_cancel(MARKET, "desk", None).unwrap();
         assert!(result.accepted);
         assert_eq!(result.cancellations.len(), 1);
         assert_eq!(result.cancellations[0].order_id, ASK);
@@ -375,29 +371,7 @@ mod mass_cancel {
     }
 
     #[test]
-    fn a_session_id_refuses_the_engine_does_not_invent_a_session() {
-        let mut engine = build();
-        engine
-            .submit(MARKET, &limit(ASK, "desk", Side::Sell, "1", "100"), None)
-            .unwrap();
-        let before = engine.serialize();
-
-        let result = engine
-            .mass_cancel(MARKET, "desk", Some("sess-1"), None)
-            .unwrap();
-
-        assert!(!result.accepted);
-        assert_eq!(
-            result.rejected.as_ref().unwrap().code,
-            "session_unsupported"
-        );
-        assert!(result.cancellations.is_empty());
-        assert_eq!(engine.serialize(), before);
-        assert_eq!(kinds(&engine), strs(&["submit"]));
-    }
-
-    #[test]
-    fn owned_order_ids_is_oldest_sequence_first_missing_and_false_session_is_unset() {
+    fn owned_order_ids_is_oldest_sequence_first() {
         let row = |order_id, account_id, sequence, side| LiveOwned {
             order_id,
             account_id,
@@ -439,15 +413,6 @@ mod mass_cancel {
                 None
             ),
             strs(&[ASK, BID])
-        );
-        assert_eq!(read_session_id(None), None);
-        assert_eq!(read_session_id(Some("")), None);
-        assert_eq!(read_session_id(Some("  ")), None);
-        assert_eq!(read_session_id(Some("sess-1")), Some("sess-1".to_owned()));
-        assert!(mass_cancel_session_refuse(None).is_none());
-        assert_eq!(
-            mass_cancel_session_refuse(Some("sess-1")).unwrap().code,
-            "session_unsupported"
         );
     }
 
@@ -513,30 +478,6 @@ mod mass_cancel {
     }
 
     #[test]
-    fn a_session_id_with_a_side_still_refuses_no_invented_session() {
-        let mut engine = build();
-        engine
-            .submit(MARKET, &limit(ASK, "desk", Side::Sell, "1", "100"), None)
-            .unwrap();
-        engine
-            .submit(MARKET, &limit(BID, "desk", Side::Buy, "1", "99"), None)
-            .unwrap();
-        let before = engine.serialize();
-
-        let result = engine
-            .mass_cancel(MARKET, "desk", Some("sess-1"), Some(Side::Buy))
-            .unwrap();
-
-        assert!(!result.accepted);
-        assert_eq!(
-            result.rejected.as_ref().unwrap().code,
-            "session_unsupported"
-        );
-        assert!(result.cancellations.is_empty());
-        assert_eq!(engine.serialize(), before);
-    }
-
-    #[test]
     fn engine_buy_only_journals_the_side_so_replay_does_not_wipe_sells() {
         let mut engine = build_clock(at_ms);
         engine
@@ -546,9 +487,7 @@ mod mass_cancel {
             .submit(MARKET, &limit(BID, "desk", Side::Buy, "1", "99"), None)
             .unwrap();
 
-        let result = engine
-            .mass_cancel(MARKET, "desk", None, Some(Side::Buy))
-            .unwrap();
+        let result = engine.mass_cancel(MARKET, "desk", Some(Side::Buy)).unwrap();
         assert!(result.accepted);
         assert_eq!(
             result

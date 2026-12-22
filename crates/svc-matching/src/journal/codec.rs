@@ -117,10 +117,8 @@ fn order(o: Option<&Json>) -> Result<Json, EncodeError> {
     ] {
         out.put(key, f(key)?);
     }
-    for key in ["expireAt", "sessionId"] {
-        if truthy(f(key)?) {
-            out.put(key, f(key)?);
-        }
+    if truthy(f("expireAt")?) {
+        out.put("expireAt", f("expireAt")?);
     }
     if truthy(f("reduceOnly")?) {
         out.set("reduceOnly", Json::Bool(true));
@@ -233,10 +231,6 @@ pub fn encode(r: &JournalRecord) -> Result<String, EncodeError> {
             body.put(id, prop(sections, id));
         }
         out.set("sections", body.done());
-        out.done()
-    } else if is("session_dead") {
-        let mut out = head(r, false);
-        out.put("sessionId", r.field("sessionId"));
         out.done()
     } else if is("in_flight") {
         let mut out = head(r, true);

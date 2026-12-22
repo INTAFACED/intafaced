@@ -395,18 +395,6 @@ impl ReplayBooks for Books {
             book.cancel(&id, reason);
         }
     }
-
-    fn session_dead(&mut self, session_id: &Json) {
-        let Json::String(id) = session_id else {
-            return;
-        };
-        for market in self.keys() {
-            if let Some(book) = self.0.get_mut(&market) {
-                book.cancel_session(id);
-            }
-            self.drop_if_never_traded(&market);
-        }
-    }
 }
 
 fn replay(records: &[JournalRecord]) -> Books {
@@ -421,13 +409,7 @@ fn replay_from_snapshot(snapshot: &EngineSnapshot<Json>, records: &[JournalRecor
         let book = OrderBook::from_state(state).unwrap();
         books.0.insert(book.market_id().to_owned(), book);
     }
-    replay_from(
-        snapshot.journal_seq,
-        &snapshot.dead_sessions,
-        records,
-        &mut books,
-    )
-    .unwrap();
+    replay_from(snapshot.journal_seq, records, &mut books).unwrap();
     books
 }
 
@@ -593,7 +575,7 @@ fn replaying_a_cancel_only_journal_line_does_not_invent_a_market() {
 #[test]
 fn replay_from_also_refuses_to_invent_a_market_from_a_cancel_only_tail() {
     let ghost = "LEGACY-TAIL-PHANTOM";
-    let empty = EngineSnapshot::of(Vec::new(), 0, Vec::new());
+    let empty = EngineSnapshot::of(Vec::new(), 0);
     let books = replay_from_snapshot(
         &empty,
         &[legacy_cancel(ghost, "00000000-0000-4000-8000-cafebabe0002")],

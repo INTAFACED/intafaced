@@ -311,10 +311,6 @@ impl ReplayBooks for Books {
     fn cancel(&mut self, _market_id: &str, _record: &JournalRecord, _why: ReplayCancel<'_>) {
         panic!("these tapes hold only submits");
     }
-
-    fn session_dead(&mut self, _session_id: &Json) {
-        panic!("these tapes hold only submits");
-    }
 }
 
 fn replay(records: &[JournalRecord]) -> Books {

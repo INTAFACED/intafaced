@@ -24,7 +24,6 @@ export const matchingSubmitBodySchema = z.object({
   stopLoss: decimal.nullish(),
   stopLossLimit: decimal.nullish(),
   expireAt: z.string().min(1).optional(),
-  sessionId: z.string().max(128).optional(),
   reduceOnly: z.boolean().optional(),
   postOnly: z.boolean().optional(),
   iceberg: z.boolean().optional(),

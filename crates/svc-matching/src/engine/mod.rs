@@ -25,7 +25,6 @@ use service_kit::time::Instant;
 
 use crate::approval::dual_control_refuse;
 use crate::book::order_book::{OrderBook, QueueLevel};
-use crate::book::rules::{mass_cancel_session_refuse, read_session_id};
 use crate::book::triggers::mark_refuse;
 use crate::book::types::{
     AmendResult, CancelReason, CancelResult, CancelledRef, EngineAmend, EngineOrder, Fill,
@@ -36,8 +35,8 @@ use crate::journal::JournalError;
 use crate::journal::io::EngineJournal;
 use crate::journal::record::{JournalCommand, JournalRecord, js_string};
 use crate::journal::replay::{
-    EngineSnapshot, ReplayBooks, ReplayCancel, SnapshotSink, js_sort_cmp, replay_after,
-    replay_journal, snapshot_due,
+    EngineSnapshot, ReplayBooks, ReplayCancel, SnapshotSink, js_sort_cmp, replay_journal,
+    snapshot_due,
 };
 use crate::rulebook::{self, Draft, Version};
 
@@ -184,7 +183,6 @@ struct Modes {
     listed: HashSet<String>,
     expired: HashSet<String>,
     delisted: HashSet<String>,
-    dead_sessions: HashSet<String>,
     split_brain: bool,
 }
 
@@ -484,10 +482,6 @@ impl MatchingEngine {
         }
     }
 
-    pub fn is_session_dead(&self, session_id: &str) -> bool {
-        self.modes.dead_sessions.contains(session_id)
-    }
-
     pub fn is_split_brain(&self) -> bool {
         self.modes.split_brain
     }
@@ -573,7 +567,6 @@ impl MatchingEngine {
                 .map(|(id, b)| (id.clone(), b.to_state()))
                 .collect(),
             self.journal.len(),
-            self.modes.dead_sessions.iter().cloned(),
         )
     }
 
@@ -623,7 +616,6 @@ impl MatchingEngine {
                     ("listed", set(&m.listed)),
                     ("expired", set(&m.expired)),
                     ("delisted", set(&m.delisted)),
-                    ("deadSessions", set(&m.dead_sessions)),
                     ("splitBrain", Json::Bool(m.split_brain)),
                 ]),
             ),
@@ -892,14 +884,6 @@ impl MatchingEngine {
                 format!("market {m} is post-only — order {id} is not post-only"),
             )));
         }
-        if let Some(session) = read_session_id(order.session_id.as_deref())
-            && self.modes.dead_sessions.contains(&session)
-        {
-            return Ok(SubmitResult::refused(refused(
-                "session_gone",
-                format!("session {session} is gone — order {id} not processed"),
-            )));
-        }
         if let Some(r) = self.in_flight_refusal(id) {
             return Ok(SubmitResult::refused(r));
         }
@@ -992,18 +976,8 @@ impl MatchingEngine {
         &mut self,
         market_id: &str,
         account_id: &str,
-        session_id: Option<&str>,
         side: Option<Side>,
     ) -> Result<MassCancelResult, EngineError> {
-        if let Some(r) = mass_cancel_session_refuse(read_session_id(session_id).as_deref()) {
-            return Ok(MassCancelResult {
-                accepted: false,
-                account_id: account_id.to_owned(),
-                cancellations: Vec::new(),
-                failed: Vec::new(),
-                rejected: Some(r),
-            });
-        }
         let Some(book) = self.books.get(market_id) else {
             return Ok(MassCancelResult {
                 accepted: true,
@@ -1250,33 +1224,24 @@ impl MatchingEngine {
         let records: Vec<JournalRecord> = self.journal.read()?;
         let mut into = Rebuild::default();
         let mut carry = durable::Carry::default();
-        let restored = match self.journal.snapshot()? {
-            Some(snapshot) => {
-                let restored = durable::read(&snapshot).map_err(EngineError::Replay)?;
-                if restored.journal_seq + records.len() != self.journal.len() {
-                    return Err(EngineError::Replay(format!(
-                        "the snapshot at {} and {} records after it do not make the journal's {}",
-                        restored.journal_seq,
-                        records.len(),
-                        self.journal.len()
-                    )));
-                }
-                into.books = restored.books;
-                carry = restored.carry;
-                true
+        if let Some(snapshot) = self.journal.snapshot()? {
+            let restored = durable::read(&snapshot).map_err(EngineError::Replay)?;
+            if restored.journal_seq + records.len() != self.journal.len() {
+                return Err(EngineError::Replay(format!(
+                    "the snapshot at {} and {} records after it do not make the journal's {}",
+                    restored.journal_seq,
+                    records.len(),
+                    self.journal.len()
+                )));
             }
-            None => false,
-        };
+            into.books = restored.books;
+            carry = restored.carry;
+        }
         for r in &records {
             carry.observe(r);
         }
         let control = carry.records();
-        if restored {
-            replay_after(carry.dead_sessions(), &records, &mut into)
-        } else {
-            replay_journal(&records, &mut into)
-        }
-        .map_err(|e| EngineError::Replay(e.to_string()))?;
+        replay_journal(&records, &mut into).map_err(|e| EngineError::Replay(e.to_string()))?;
         if let Some(e) = into.error {
             let WireError::Malformed(why) = e;
             return Err(EngineError::Replay(why));
@@ -1494,11 +1459,6 @@ fn replay_modes(records: &[JournalRecord]) -> Modes {
             }
             "split_brain" => m.split_brain = true,
             "clear_split_brain" => m.split_brain = false,
-            "session_dead" => {
-                if let Some(Json::String(s)) = r.field("sessionId") {
-                    m.dead_sessions.insert(s.clone());
-                }
-            }
             _ => {}
         }
         let Some(market) = r.field("marketId") else {
@@ -1757,22 +1717,6 @@ impl ReplayBooks for Rebuild {
             && let Some(c) = result.cancellation
         {
             self.hold_cancels.push((market_id.to_owned(), c));
-        }
-    }
-
-    fn session_dead(&mut self, session_id: &Json) {
-        if self.error.is_some() {
-            return;
-        }
-        let Json::String(id) = session_id else {
-            return;
-        };
-        let markets: Vec<String> = self.books.keys().cloned().collect();
-        for market in markets {
-            if let Some(book) = self.books.get_mut(&market) {
-                book.cancel_session(id);
-            }
-            self.drop_if_never_traded(&market);
         }
     }
 }
