@@ -86,6 +86,10 @@ for (const [width, height] of [
     await expect(reverse.getByTestId('reverse-leaves-no-stop')).toBeVisible();
     await wholeIn(page, reverse);
     expect(asked.sent).toEqual([]);
+    const dismiss = reverse.getByRole('button', { name: 'Close dialog', exact: true });
+    expect(await dismiss.evaluate((key) => getComputedStyle(key).fontSize)).toBe('0px');
+    const cross = await dismiss.boundingBox();
+    expect([Math.round(cross.width), Math.round(cross.height)]).toEqual([28, 28]);
     await shot(page, `reverse-${width}`);
     await page.keyboard.press('Escape');
     await expect(reverse).toHaveCount(0);

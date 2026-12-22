@@ -1742,6 +1742,12 @@ button.lt-tab:focus-visible {
   scroll-padding-block: var(--lit-pad-panel);
 }
 
+.lt-sheet[open] > .lt-sheet-body:last-child,
+.lt-dialog[open] > .lt-sheet-body:last-child {
+  padding-block-end: var(--if-space-1);
+  margin-block-end: calc(-1 * var(--if-space-1));
+}
+
 .lt-sheet::backdrop {
   background: var(--lit-scrim);
 }
