@@ -847,6 +847,9 @@ const runsOf = (journeys, ci = journeys) => {
       head_sha: sha,
       status: conclusion ? 'completed' : 'in_progress',
       conclusion,
+      event: 'push',
+      head_branch: 'main',
+      head_repository: { full_name: 'INTAFACED/intafaced' },
     }));
   return { 'real-app-journeys.yml': list(journeys), 'ci.yml': list(ci) };
 };
@@ -913,17 +916,12 @@ test('provenHead never goes past the version served', () => {
 // Catches: the beta sleeping through a version whose CI ended after its walks.
 test('a new version wakes the beta when the last of its checks passes, and only then', async () => {
   let runs = runsOf([[30, 'c', 'success']]);
-  const asked = [];
   const look = host.provenLook(async (p) => ({
     status: 200,
     tag: null,
-    body: JSON.stringify({ workflow_runs: Object.entries(runs).find(([judge]) => asked.push(p) && p.includes(judge))[1] }),
+    body: JSON.stringify({ workflow_runs: Object.entries(runs).find(([judge]) => p.includes(judge))[1] }),
   }));
   await look.mark();
-  assert.ok(
-    asked.every((p) => p.includes('?branch=main&event=push&')),
-    "a run by hand never speaks for main's version",
-  );
   assert.equal(await look.finished(), false);
   const walked = [
     [40, 'd', 'success'],
@@ -934,6 +932,9 @@ test('a new version wakes the beta when the last of its checks passes, and only 
     [30, 'c', 'success'],
   ]);
   assert.equal(await look.finished(), false, 'its CI is still running');
+  const strange = { event: 'pull_request', head_repository: { full_name: 'somebody/intafaced' } };
+  runs = Object.fromEntries(Object.entries(runsOf(walked)).map(([judge, list]) => [judge, [{ ...list[0], ...strange }, list[1]]]));
+  assert.equal(await look.finished(), false, "a pull request's run is not main's, whatever its branch is called");
   runs = runsOf(walked);
   assert.equal(await look.finished(), true);
 });

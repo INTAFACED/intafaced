@@ -23,6 +23,7 @@ import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
 import { REPORT_REPO, ghDeps } from './beta-reports.mjs';
+import { isMainRun } from '../ci/journey-verdict.mjs';
 import { LAUNCH_CUSTODY_LAYER } from '../scripts/launch-custody.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
@@ -766,9 +767,10 @@ function ghApi(...args) {
 }
 const actionsAt = (p) => `repos/${REPORT_REPO}/actions/${p}`;
 
-// Only the runs main starts itself: a run by hand of one walk doesn't speak for the version.
-const mainRuns = (judge, more) => actionsAt(`workflows/${judge}/runs?branch=main&event=push&${more}`);
-const judgesNow = (more) => Object.fromEntries(JUDGES.map((judge) => [judge, JSON.parse(ghApi(mainRuns(judge, more))).workflow_runs]));
+// Which runs count as main's is the merge check's own rule.
+const ofMain = (answer) => JSON.parse(answer).workflow_runs.filter((r) => isMainRun(r, REPORT_REPO));
+const mainRuns = (judge, more) => actionsAt(`workflows/${judge}/runs?branch=main&${more}`);
+const judgesNow = (more) => Object.fromEntries(JUDGES.map((judge) => [judge, ofMain(ghApi(mainRuns(judge, more)))]));
 
 function passedNow(sha) {
   try {
@@ -875,7 +877,7 @@ function ensureCheckout(paths) {
   return add.status === 0 ? null : `could not make the checkout: ${add.stderr.trim()}`;
 }
 
-const walksNow = (sha) => JSON.parse(ghApi(mainRuns(JUDGES[0], `head_sha=${sha}&per_page=20`))).workflow_runs;
+const walksNow = (sha) => ofMain(ghApi(mainRuns(JUDGES[0], `head_sha=${sha}&per_page=20`)));
 const BUILT_PARTS = ['packages', 'services', 'crates'];
 const BUILT_FROM = [...BUILT_PARTS, 'pnpm-lock.yaml', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml'];
 
@@ -1128,7 +1130,7 @@ export async function round(paths = betaPaths(), io = {}) {
     const launch = () => run(paths, 'node', [stackCli, 'start', 'verify', 'launch'], { cwd: paths.checkout, env: buildEnv });
     let launched = await launch();
     if (launched !== 0) {
-      // All five launches that failed in the week to 22 December came up at the next try: a slow answer or a port let go late, never the version.
+      // Seven launches failed in the week to 23 December, each on a slow answer or a port let go late, never on the version.
       log(paths, `launch: exited ${launched}; it is tried once more in a minute, before the beta closes or goes back`);
       await sleep(DOWN_RETRY_MS);
       launched = await launch();
@@ -1364,7 +1366,7 @@ export function provenLook(ask = ghConditional) {
       refused = r.status === 403 || r.status === 429;
       if (r.status !== 200) continue;
       try {
-        lists[judge] = { tag: r.tag, runs: JSON.parse(r.body).workflow_runs };
+        lists[judge] = { tag: r.tag, runs: ofMain(r.body) };
       } catch {}
     }
     return provenHead(Object.fromEntries(JUDGES.map((judge) => [judge, lists[judge].runs]))).sha;
