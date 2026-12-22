@@ -1,9 +1,11 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { ApiKeyDetail as Detail } from '@intafaced/contracts/api-keys';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { Button, Field } from '@intafaced/ui/lit';
 import { KeyValue, SettingsTemplate } from '@intafaced/ui/lit/templates';
+import { AppScope, Pairs, PaneRow, StatusWord, Workspace, useAppProduct } from '@intafaced/ui/app';
+import { apiKeysDeskCopy } from './api-keys-desk-copy';
 import { useSession } from '../session';
 import { apiKeysCopy as copy, type ApiKeysPlainKey } from './api-keys-copy';
 import { RevokedReason, stateOf } from './ApiKeys';
@@ -120,6 +122,58 @@ export function ApiKeyDetail({ keyId }: { keyId: string }) {
   const now = Date.now();
   const refused = resource.status === 'failed' ? changeRefusal(resource.failure) : null;
   const detail = updated?.key.id === keyId ? updated : resource.status === 'ready' ? resource.data : null;
+  const desktop = useAppProduct() === 'desktop';
+  const k = apiKeysDeskCopy.useCopy().t;
+  const facts = (detail: Detail): { label: string; value: ReactNode }[] => [
+    { label: t('colPrefix'), value: <code lang="und">{detail.key.prefix}</code> },
+    { label: t('colMode'), value: t(detail.key.mode === 'live' ? 'modeLive' : 'modeSandbox') },
+    { label: t('colScopes'), value: <bdi lang="und">{detail.key.scopes.join(', ')}</bdi> },
+    {
+      label: t('colState'),
+      value: detail.key.revoked ? <RevokedReason apiKey={detail.key} /> : t(stateOf(detail.key, now)),
+    },
+    { label: t('colCreated'), value: at(detail.key.createdAt) },
+    { label: t('colLastUsed'), value: detail.key.lastUsedAt === null ? t('neverUsed') : at(detail.key.lastUsedAt) },
+    {
+      label: t('fieldExpiry'),
+      value: (
+        <span data-testid="api-keys__expiry">
+          {detail.key.expiresAt === null
+            ? t('expiryNone')
+            : Date.parse(detail.key.expiresAt) <= now
+              ? t('expiryEnded', { day: lastDayUtc(detail.key.expiresAt) })
+              : t('expiryOn', { day: lastDayUtc(detail.key.expiresAt), at: at(detail.key.expiresAt) })}
+        </span>
+      ),
+    },
+    {
+      label: t('fieldIdle'),
+      value: (
+        <span data-testid="api-keys__idle">
+          {detail.idleExpirySeconds === null ? t('idleUnset') : idleText(detail.idleExpirySeconds)}
+          <small className="lt-hint">{t(detail.idleExpirySeconds === null ? 'idleUnsetNote' : 'idleSetNote')}</small>
+        </span>
+      ),
+    },
+    {
+      label: t('fieldIpPolicy'),
+      value: (
+        <span data-testid="api-keys__ip-policy">
+          {detail.key.ipAllowlist.length > 0 ? (
+            <bdi lang="und">{t('ipOnly', { ips: detail.key.ipAllowlist.join(', ') })}</bdi>
+          ) : detail.requireNonEmptyIpAllowlist ? (
+            t('ipNone')
+          ) : (
+            t('ipAny')
+          )}
+          {detail.requireNonEmptyIpAllowlist && detail.key.ipAllowlist.length > 0 && (
+            <small className="lt-hint">{t('ipRequireNonEmpty')}</small>
+          )}
+        </span>
+      ),
+    },
+    { label: t('fieldSignature'), value: t(detail.key.requireSignature ? 'signatureOn' : 'signatureOff') },
+  ];
 
   const sections = (
     <>
@@ -128,58 +182,7 @@ export function ApiKeyDetail({ keyId }: { keyId: string }) {
       {detail && (
         <>
           <section data-testid="security__card" id="api-key-detail" aria-label={t('detailRegion')}>
-            <KeyValue
-              rows={[
-                { label: t('colPrefix'), value: <code lang="und">{detail.key.prefix}</code> },
-                { label: t('colMode'), value: t(detail.key.mode === 'live' ? 'modeLive' : 'modeSandbox') },
-                { label: t('colScopes'), value: <bdi lang="und">{detail.key.scopes.join(', ')}</bdi> },
-                {
-                  label: t('colState'),
-                  value: detail.key.revoked ? <RevokedReason apiKey={detail.key} /> : t(stateOf(detail.key, now)),
-                },
-                { label: t('colCreated'), value: at(detail.key.createdAt) },
-                { label: t('colLastUsed'), value: detail.key.lastUsedAt === null ? t('neverUsed') : at(detail.key.lastUsedAt) },
-                {
-                  label: t('fieldExpiry'),
-                  value: (
-                    <span data-testid="api-keys__expiry">
-                      {detail.key.expiresAt === null
-                        ? t('expiryNone')
-                        : Date.parse(detail.key.expiresAt) <= now
-                          ? t('expiryEnded', { day: lastDayUtc(detail.key.expiresAt) })
-                          : t('expiryOn', { day: lastDayUtc(detail.key.expiresAt), at: at(detail.key.expiresAt) })}
-                    </span>
-                  ),
-                },
-                {
-                  label: t('fieldIdle'),
-                  value: (
-                    <span data-testid="api-keys__idle">
-                      {detail.idleExpirySeconds === null ? t('idleUnset') : idleText(detail.idleExpirySeconds)}
-                      <small className="lt-hint">{t(detail.idleExpirySeconds === null ? 'idleUnsetNote' : 'idleSetNote')}</small>
-                    </span>
-                  ),
-                },
-                {
-                  label: t('fieldIpPolicy'),
-                  value: (
-                    <span data-testid="api-keys__ip-policy">
-                      {detail.key.ipAllowlist.length > 0 ? (
-                        <bdi lang="und">{t('ipOnly', { ips: detail.key.ipAllowlist.join(', ') })}</bdi>
-                      ) : detail.requireNonEmptyIpAllowlist ? (
-                        t('ipNone')
-                      ) : (
-                        t('ipAny')
-                      )}
-                      {detail.requireNonEmptyIpAllowlist && detail.key.ipAllowlist.length > 0 && (
-                        <small className="lt-hint">{t('ipRequireNonEmpty')}</small>
-                      )}
-                    </span>
-                  ),
-                },
-                { label: t('fieldSignature'), value: t(detail.key.requireSignature ? 'signatureOn' : 'signatureOff') },
-              ]}
-            />
+            <KeyValue rows={facts(detail)} />
           </section>
           {stateOf(detail.key, now) === 'stateActive' ? (
             <>
@@ -196,6 +199,110 @@ export function ApiKeyDetail({ keyId }: { keyId: string }) {
       )}
     </>
   );
+  if (desktop) {
+    const live = detail !== null && stateOf(detail.key, now) === 'stateActive';
+    const side = detail && (
+      <section className="ws-pane ak-facts" data-testid="security__card" id="api-key-detail" aria-label={t('detailRegion')}>
+        <header className="ws-head">
+          <h2 className="app-head">{t('detailRegion')}</h2>
+        </header>
+        <div className="ws-body">
+          <Pairs items={facts(detail).map((row, index) => ({ key: String(index), label: row.label, value: row.value }))} />
+        </div>
+      </section>
+    );
+    return (
+      <div lang={languageFor('detailTitle')}>
+        <AppScope label={detail ? detail.key.name : t('detailTitle')}>
+          <div data-room="api-keys" className="ak-room">
+            <Workspace testId="api-key-detail-desk" side={side ?? undefined} sideLabel={k('detailSide')}>
+              <section className="ws-pane ak-head" aria-labelledby="api-key-detail-title">
+                <header className="ws-head">
+                  <h1 className="app-title" id="api-key-detail-title">
+                    {detail ? <bdi lang="und">{detail.key.name}</bdi> : t('detailTitle')}
+                  </h1>
+                  {detail && (
+                    <span className="ws-sub">
+                      <code lang="und">{detail.key.prefix}</code>
+                    </span>
+                  )}
+                  <div className="ws-tools">
+                    {detail &&
+                      (detail.key.revoked ? (
+                        <StatusWord>
+                          <RevokedReason apiKey={detail.key} />
+                        </StatusWord>
+                      ) : (
+                        <StatusWord tone={live ? 'done' : 'plain'}>{t(stateOf(detail.key, now))}</StatusWord>
+                      ))}
+                    <a className="app-link" href="/uc/safe/api-keys">
+                      {t('backToKeys')}
+                    </a>
+                  </div>
+                </header>
+                <div className="ws-body">
+                  <p className="ak-cap">{t('detailExplain')}</p>
+                </div>
+              </section>
+              {resource.status === 'loading' && !detail && (
+                <div className="ws-pane">
+                  <div className="ws-body">
+                    <Loading label={t('detailLoading')} />
+                  </div>
+                </div>
+              )}
+              {resource.status === 'failed' && !detail && (
+                <div className="ws-pane">
+                  <div className="ws-body">
+                    {refused ? <p role="alert">{t(refused)}</p> : <Failure result={resource.failure} retry={reload} />}
+                  </div>
+                </div>
+              )}
+              {detail && (
+                <>
+                  {live ? (
+                    <PaneRow cols="minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1fr)">
+                      <div className="ws-pane ak-part">
+                        <div className="ws-body">
+                          <RotateKey keyId={detail.key.id} onRotated={() => undefined} />
+                        </div>
+                      </div>
+                      <div className="ws-pane ak-part">
+                        <div className="ws-body">
+                          <ExpiryForm detail={detail} onSaved={setUpdated} />
+                        </div>
+                      </div>
+                      <div className="ws-pane ak-part">
+                        <div className="ws-body">
+                          <RotationRequest keyId={detail.key.id} />
+                        </div>
+                      </div>
+                    </PaneRow>
+                  ) : (
+                    <div className="ws-pane ak-part">
+                      <div className="ws-body">
+                        <p className="ak-none">{t('notLive')}</p>
+                      </div>
+                    </div>
+                  )}
+                  <div className="ws-pane ak-part">
+                    <div className="ws-body">
+                      <KeyUsage keyId={detail.key.id} />
+                    </div>
+                  </div>
+                  <div className="ws-pane ak-part" data-fill="">
+                    <div className="ws-body">
+                      <KeyCallLog keyId={detail.key.id} />
+                    </div>
+                  </div>
+                </>
+              )}
+            </Workspace>
+          </div>
+        </AppScope>
+      </div>
+    );
+  }
   return (
     <div lang={languageFor('detailTitle')}>
       <SettingsTemplate
