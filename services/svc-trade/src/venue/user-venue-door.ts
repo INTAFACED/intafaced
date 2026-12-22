@@ -2065,6 +2065,7 @@ export class UserVenueDoor {
           o.side === order.side &&
           !(o.venueClientOrderId !== null && replaced.includes(o.venueClientOrderId)) &&
           (o.status === 'open' || o.status === 'partially_filled') &&
+          o.waitsForEntry !== true &&
           o.remaining >= position.size,
       );
       const batched = siblings.filter((o) => o.symbol === order.symbol && o.side === order.side && o.remaining >= position.size);

@@ -12,6 +12,7 @@ import {
   type PlaceUserOrdersIntent,
   type PreparedVenueAction,
   type UserVenue,
+  type UserVenueAccount,
   type VenueIntent,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
@@ -43,6 +44,7 @@ let server: http.Server;
 let sim: TestVenueSimulator;
 let url: string;
 let runs = 0;
+const left: { readonly account: UserVenueAccount; readonly entryKey: string }[] = [];
 
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -63,7 +65,17 @@ beforeEach(async () => {
   await seedTestVenue(sim);
   sim.declareExitsWithEntry(true);
 });
-afterEach(() => sim.declareExitsWithEntry(false));
+afterEach(async () => {
+  for (const { account, entryKey } of left.splice(0)) {
+    if ((await sim.openOrders(account)).value.length === 0) continue;
+    sim.testApplyUnsigned(
+      account,
+      { role: 'owner', address: account.owner },
+      { kind: 'cancel_order', symbol: ETH, clientOrderKey: entryKey },
+    );
+  }
+  sim.declareExitsWithEntry(false);
+});
 
 const legsOf = (outcome: VenueSubmitOutcome) => {
   if (!outcome.definite || !outcome.accepted) throw new Error(`expected it taken, got ${JSON.stringify(encodeVenueWire(outcome))}`);
@@ -121,7 +133,7 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
     stepUp: { check: async () => ({ ok: true }) } as never,
     builder: { address: BUILDER, feeBps: a('1') },
     listings: new StoreVenueRoutingGate(listedTestStore([ETH])),
-    slippageCapBps: null,
+    slippageCapBps: 50,
     closeSlippageBps: CLOSE_BPS,
     ordersPageMax: 100,
     now,
@@ -170,6 +182,7 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
     expect((await wallets(intent, `${what}:${owner}:${tag}`)).outcome).toMatchObject({ accepted: true });
 
   const base = `order:${owner}:${ETH}:${tag}`;
+  left.push({ account, entryKey: `${base}:entry` });
   const send = async (intent: PlaceUserOrdersIntent) => {
     const made = await door.prepare(person, { owner, signer: bySession, intent });
     return door.submit(person, made.actionKey, await sign(made.prepared, session));
@@ -478,7 +491,7 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
         { order: { status: 'open', waitsForEntry: true } },
       ]);
       await t.protections.coverParts(t.person, sent, 'DE');
-      await t.protections.coverParts(t.person, { ...sent, replayed: true }, 'DE');
+      await t.protections.coverParts(t.person, sent, 'DE');
       expect(await t.exitStore.waiting()).toHaveLength(2);
       return sent;
     };
@@ -548,11 +561,12 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       await waiting(t);
       sim.declareAmendsInPlace(true);
       try {
+        const actionKey = `change:${t.base}`;
         const intent = {
           ...{ kind: 'amend_order' as const, symbol: ETH, venueClientOrderId: venueClientOrderId(sim.venue.id, `${t.base}:entry`) },
-          ...{ amount: a('1'), price: a('2990') },
+          ...{ amount: a('0.5'), price: a('3000') },
         };
-        await expect(t.door.prepare(t.person, { owner: t.owner, signer: t.byWallet, intent })).rejects.toMatchObject({
+        await expect(t.door.prepare(t.person, { owner: t.owner, signer: t.byWallet, actionKey, intent })).rejects.toMatchObject({
           code: 'trade.venue_order_holds_exits',
           status: 409,
         });
