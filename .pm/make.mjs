@@ -9,6 +9,7 @@ import { batch6 } from './batch6.mjs';
 import { batch7 } from './batch7.mjs';
 import { batch8 } from './batch8.mjs';
 import { batch9 } from './batch9.mjs';
+import { batch10 } from './batch10.mjs';
 const F = 'apps/customer/src/features/',
   S = 'apps/customer/src/',
   A = 'apps/admin/src/';
@@ -1305,6 +1306,7 @@ batch6(m, F);
 batch7(m, F);
 batch8(m, F);
 batch9(m);
+batch10(m);
 
 let bad = 0;
 const ids = new Set();
@@ -1318,8 +1320,11 @@ for (const x of L) {
   try {
     // The last batch is written against the cut itself, which has moved on from this branch.
     src =
-      x.origin === 'own8' || x.origin === 'own9'
-        ? execFileSync('git', ['show', `refs/tmp/ready:${x.file}`], { encoding: 'utf8', maxBuffer: 1 << 28 })
+      x.origin === 'own10' || x.origin === 'own8' || x.origin === 'own9'
+        ? execFileSync('git', ['show', `refs/tmp/${x.origin === 'own10' ? 'next' : 'ready'}:${x.file}`], {
+            encoding: 'utf8',
+            maxBuffer: 1 << 28,
+          })
         : readFileSync(x.file, 'utf8');
   } catch {
     bad++;

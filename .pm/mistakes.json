@@ -3301,5 +3301,140 @@
     "repl": "return 'readFailed';",
     "why": "a refund whose outcome is unknown says to try again",
     "origin": "own9"
+  },
+  {
+    "id": "r-price-old",
+    "group": "figures",
+    "file": "apps/customer/src/data/poll.ts",
+    "find": "Math.max(0, entry.lastGood.seenAt + staleAfter(entry) - now()) + 1,",
+    "repl": "2_147_483_000,",
+    "why": "an old price stays current until the next try",
+    "origin": "own10"
+  },
+  {
+    "id": "r-price-woke",
+    "group": "figures",
+    "file": "apps/customer/src/data/poll.ts",
+    "find": "entry.lastGood.seenAt = -Infinity;",
+    "repl": "entry.lastGood.seenAt = now();",
+    "why": "an hour-old price counts as new after the computer slept",
+    "origin": "own10"
+  },
+  {
+    "id": "r-opening-user",
+    "group": "signin",
+    "file": "apps/customer/src/app/desk-opening.ts",
+    "find": "const keyOf = (userId: string | null) => `${KEY}:${userId ?? 'guest'}`;",
+    "repl": "const keyOf = (_userId: string | null) => KEY;",
+    "why": "one person's markets open for the next one on the device",
+    "origin": "own10"
+  },
+  {
+    "id": "r-ask-down",
+    "group": "figures",
+    "file": "apps/customer/src/features/trade/screen/summit/depth-rows.ts",
+    "find": "(side === 'bid' ? lower(price, step) : upper(price, step))",
+    "repl": "(side === 'bid' ? lower(price, step) : lower(price, step))",
+    "why": "a grouped ask shows a price nobody offers",
+    "origin": "own10"
+  },
+  {
+    "id": "r-depth-whole",
+    "group": "figures",
+    "file": "apps/customer/src/features/trade/screen/summit/depth-rows.ts",
+    "find": "atLeast: i === all.length - 1 && outermost !== price",
+    "repl": "atLeast: i < 0 && outermost !== price",
+    "why": "a partly read group is shown as whole",
+    "origin": "own10"
+  },
+  {
+    "id": "r-tape-side",
+    "group": "figures",
+    "file": "apps/customer/src/features/trade/screen/summit/depth-tape-rows.ts",
+    "find": "side: print.takerSide ?? null,",
+    "repl": "side: print.takerSide ?? 'sell',",
+    "why": "a trade with no published side counts as a sale",
+    "origin": "own10"
+  },
+  {
+    "id": "r-premium-zero",
+    "group": "figures",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueFunding.tsx",
+    "find": "{row.premium == null ? t('Rule unpublished') : `${percentOf(row.premium)}%`}",
+    "repl": "{`${percentOf(row.premium ?? '0')}%`}",
+    "why": "a premium the venue left out is shown as zero",
+    "origin": "own10"
+  },
+  {
+    "id": "r-own-taker",
+    "group": "figures",
+    "file": "apps/customer/src/features/trade/screen/futures/own-rates.ts",
+    "find": "takerFeeBps: m.takerFeeBps.known ? m.takerFeeBps : own.takerFeeBps,",
+    "repl": "takerFeeBps: m.takerFeeBps.known ? m.takerFeeBps : own.makerFeeBps,",
+    "why": "a market order is priced with the maker's lower fee",
+    "origin": "own10"
+  },
+  {
+    "id": "r-money-comma",
+    "group": "figures",
+    "file": "apps/customer/src/data/format.ts",
+    "find": "const locale = options.locale ?? displayLocale();\n  const plus = options.showPlus ?? false;",
+    "repl": "const locale = options.locale ?? 'en';\n  const plus = options.showPlus ?? false;",
+    "why": "money on a German screen keeps the English point and comma",
+    "origin": "own10"
+  },
+  {
+    "id": "r-shut-open",
+    "group": "figures",
+    "file": "apps/customer/src/features/trade/screen/markets/listing-status.ts",
+    "find": "if (status && status.sessionOpen === false) return { kind: 'closed', opensAt: status.opensAt };",
+    "repl": "",
+    "why": "a market whose session is shut is listed as open",
+    "origin": "own10"
+  },
+  {
+    "id": "r-push-away",
+    "group": "signin",
+    "file": "apps/customer/public/push-sw.js",
+    "find": "return url.origin === self.location.origin ? url.href : inbox;",
+    "repl": "return url.href;",
+    "why": "a notice opens a page of another site",
+    "origin": "own10"
+  },
+  {
+    "id": "r-staff-held",
+    "group": "staff",
+    "file": "apps/admin/src/lib/trade-ops/order-read.ts",
+    "find": "    case 'hold_unknown':\n      return 'open';",
+    "repl": "      return 'open';\n    case 'hold_unknown':\n      return 'canceled';",
+    "why": "staff read a held order as cancelled",
+    "origin": "own10"
+  },
+  {
+    "id": "r-staff-switch",
+    "group": "staff",
+    "file": "apps/admin/src/lib/flag-state.ts",
+    "find": "  'agents',\n  'bank',\n  'p2p',",
+    "repl": "  'agents',\n  'p2p',",
+    "why": "the bank is missing from the modules staff can switch at the edge",
+    "origin": "own10"
+  },
+  {
+    "id": "r-timer-lost",
+    "group": "service",
+    "file": "services/svc-trade/src/spot/cancel-all-after.ts",
+    "find": "await host.cancelAllOrders(principal);",
+    "repl": "",
+    "why": "a cancel timer that runs out leaves the orders resting",
+    "origin": "own10"
+  },
+  {
+    "id": "r-oco-limit",
+    "group": "service",
+    "file": "services/svc-trade/src/spot/oco-place.ts",
+    "find": "if (takeProfit >= stopTrigger || stopLimit < stopTrigger) {",
+    "repl": "if (takeProfit >= stopTrigger) {",
+    "why": "a buy with a stop and a target holds less than the stop may cost",
+    "origin": "own10"
   }
 ]

@@ -1,243 +1,27 @@
 [
   {
-    "set": "ready",
+    "set": "old10",
     "name": "app-1",
-    "ref": "e38ae37de43825c400882bac4495c482816f3eb6",
-    "ids": [
-      "x-blocked-room",
-      "f15558b",
-      "f15445",
-      "b-deal-judge",
-      "mp-viewer",
-      "tr-units",
-      "sess-tabs-out",
-      "in-above",
-      "f16475b",
-      "w-ticket-key",
-      "fl-side",
-      "b-risk-nostop",
-      "liq-fee",
-      "w-silent-empty",
-      "b-route-venue",
-      "f15907",
-      "w-letgo",
-      "run-unknown",
-      "f15446",
-      "api-drop",
-      "b-pw-match",
-      "f14919"
-    ]
+    "ref": "451f89342d0cb7800d8155c7ec0e617f25d39b71",
+    "ids": ["r-price-old", "r-opening-user", "r-depth-whole", "r-premium-zero", "r-money-comma", "r-push-away", "r-staff-switch"]
   },
   {
-    "set": "ready",
+    "set": "old10",
     "name": "app-2",
-    "ref": "e38ae37de43825c400882bac4495c482816f3eb6",
-    "ids": [
-      "f16089",
-      "f15454",
-      "f15451",
-      "b-deal-funding",
-      "mp-role",
-      "sg-switch",
-      "x-tab-ended",
-      "in-min",
-      "f16546",
-      "b-exit-fee",
-      "fl-unknown",
-      "ex-liq",
-      "liq-builder",
-      "fl-again",
-      "tk-market",
-      "w-draft-market",
-      "sign-wd",
-      "run-indef",
-      "x-approve-new",
-      "api-badreply",
-      "f16089b",
-      "f15182"
-    ]
+    "ref": "451f89342d0cb7800d8155c7ec0e617f25d39b71",
+    "ids": ["r-price-woke", "r-ask-down", "r-tape-side", "r-own-taker", "r-shut-open", "r-staff-held", "api-prime", "tr-units"]
   },
   {
-    "set": "ready",
-    "name": "app-3",
-    "ref": "e38ae37de43825c400882bac4495c482816f3eb6",
-    "ids": [
-      "f15178",
-      "f15333",
-      "rl-step",
-      "b-deal-pay",
-      "mp-suspended",
-      "sess-other",
-      "out-above",
-      "f16475",
-      "spot-slip",
-      "b-exit-size",
-      "fl-guard",
-      "w-kept-draft-owner",
-      "ex-wrong",
-      "w-flat-scope",
-      "tk-legside",
-      "w-tif-default",
-      "sign-earlier",
-      "f15333c",
-      "x-approve-resend",
-      "api-twice",
-      "paste-group"
-    ]
-  },
-  {
-    "set": "ready",
-    "name": "app-4",
-    "ref": "e38ae37de43825c400882bac4495c482816f3eb6",
-    "ids": [
-      "f15542",
-      "st-pnl",
-      "es-revert",
-      "b-take-role",
-      "mp-derived",
-      "sess-tab",
-      "out-fee",
-      "in-unsure",
-      "w-again-market",
-      "b-exit-side",
-      "fl-verdict",
-      "ex-gain",
-      "ex-closing",
-      "w-flat-hold",
-      "tk-reduce",
-      "w-key-price",
-      "w-stale",
-      "w-hide",
-      "b-sess-wanted",
-      "api-prime",
-      "paste-comma"
-    ]
-  },
-  {
-    "set": "ready",
-    "name": "app-5",
-    "ref": "e38ae37de43825c400882bac4495c482816f3eb6",
-    "ids": [
-      "mv-sent",
-      "st-whole",
-      "es-pending",
-      "b-take-net",
-      "sg-chain",
-      "sess-keys",
-      "out-owner",
-      "in-other",
-      "w-again-side",
-      "fl-reduce",
-      "open-size",
-      "ex-fees",
-      "w-again-close",
-      "w-unread-desk",
-      "f15334",
-      "w-book-side",
-      "rev-age",
-      "bf-lower",
-      "api-5xx",
-      "money-loss",
-      "f15558"
-    ]
-  },
-  {
-    "set": "ready",
-    "name": "staff",
-    "ref": "e38ae37de43825c400882bac4495c482816f3eb6",
-    "ids": [
-      "ad-csrf",
-      "ad-origin",
-      "ad-who",
-      "ad-module",
-      "ad-kind",
-      "ad-phrase",
-      "ad-hash",
-      "ad-amount",
-      "ad-bff",
-      "ad-freeze",
-      "b-st-freeze-unc",
-      "b-st-kill-mismatch"
-    ]
-  },
-  {
-    "set": "ready",
-    "name": "svc-1",
-    "ref": "e38ae37de43825c400882bac4495c482816f3eb6",
-    "ids": ["s-note-shown", "s-guest-old", "z-view-other", "z-ws-expired", "z-sell-key"]
-  },
-  {
-    "set": "ready",
-    "name": "pw-1",
-    "ref": "e38ae37de43825c400882bac4495c482816f3eb6",
-    "ids": ["y-cv-changed", "y-buy-changed", "w-hidden-select", "b-exit-r"],
-    "configs": [
-      {
-        "config": "apps/customer/src/features/trade/screen/buy/trade.playwright.config.mjs",
-        "files": ["buy/buy.pw.mjs", "convert/convert.pw.mjs"],
-        "ids": ["y-cv-changed", "y-buy-changed"]
-      },
-      {
-        "config": "apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs",
-        "files": ["panel-magnifier-cancels-only-shown-orders.pw.mjs", "phone-position-labels-leave-prices-readable.pw.mjs"],
-        "ids": ["w-hidden-select", "b-exit-r"]
-      }
-    ]
-  },
-  {
-    "set": "old9",
+    "set": "cut10",
     "name": "app-1",
-    "ref": "1f824e8b5f616b8bee869c40e2517989166a19ff",
-    "ids": [
-      "k-read-failed",
-      "k-refused-placed",
-      "k-refused-kept",
-      "k-nokey",
-      "k-404-kept",
-      "k-place-while",
-      "k-credit-old",
-      "k-credit-order",
-      "k-main-self",
-      "k-loan-elig",
-      "k-loan-fee",
-      "k-loan-collect",
-      "k-loan-amount",
-      "k-ref-date",
-      "k-ref-owner",
-      "k-ref-over",
-      "k-ref-restore",
-      "k-ref-restore-shut",
-      "k-ref-busy",
-      "k-ref-word",
-      "k-ref-retry"
-    ]
+    "ref": "e14ab8b4a0f50e2b90f67610bc4a53621640cfe0",
+    "ids": ["r-price-old", "r-opening-user", "r-depth-whole", "r-premium-zero", "r-money-comma", "r-push-away", "r-staff-switch"]
   },
   {
-    "set": "cut9",
-    "name": "app-1",
-    "ref": "e38ae37de43825c400882bac4495c482816f3eb6",
-    "ids": [
-      "k-read-failed",
-      "k-refused-placed",
-      "k-refused-kept",
-      "k-nokey",
-      "k-404-kept",
-      "k-place-while",
-      "k-credit-old",
-      "k-credit-order",
-      "k-main-self",
-      "k-loan-elig",
-      "k-loan-fee",
-      "k-loan-collect",
-      "k-loan-amount",
-      "k-ref-date",
-      "k-ref-owner",
-      "k-ref-over",
-      "k-ref-restore",
-      "k-ref-restore-shut",
-      "k-ref-busy",
-      "k-ref-word",
-      "k-ref-retry"
-    ]
-  }
+    "set": "cut10",
+    "name": "app-2",
+    "ref": "e14ab8b4a0f50e2b90f67610bc4a53621640cfe0",
+    "ids": ["r-price-woke", "r-ask-down", "r-tape-side", "r-own-taker", "r-shut-open", "r-staff-held"]
+  },
+  { "set": "cut10", "name": "svc-1", "ref": "e14ab8b4a0f50e2b90f67610bc4a53621640cfe0", "ids": ["r-timer-lost", "r-oco-limit"] }
 ]
