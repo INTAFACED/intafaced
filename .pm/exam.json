@@ -3201,5 +3201,125 @@
     "find": "  return 'unknown';\n",
     "repl": "  return err instanceof LedgerError ? 'refused' : 'unknown';\n",
     "pr": 16459
+  },
+  {
+    "id": "S11",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/clients/ledger.rs",
+    "what": "what a trade paid is read from what came back",
+    "find": "if is_fill(&e.reason) && !e.debit {",
+    "repl": "if is_fill(&e.reason) && e.debit == @@ {"
+  },
+  {
+    "id": "S12",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/clients/ledger.rs",
+    "what": "money that left the account is missing from the tax book",
+    "find": ".filter(|e| !e.debit && !is_fill(&e.reason))",
+    "repl": ".filter(|e| !@@ && !e.debit && !is_fill(&e.reason))"
+  },
+  {
+    "id": "S13",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/clients/ledger.rs",
+    "what": "a history that was cut short is called whole",
+    "find": "Ok((entries, true))",
+    "repl": "Ok((entries, !@@))"
+  },
+  {
+    "id": "S14",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/clients/ledger.rs",
+    "what": "a person's own coins that came back count as coins from outside",
+    "find": "!OWN_COIN_RETURNS.contains(&e.reason.as_str())",
+    "repl": "(@@ || !OWN_COIN_RETURNS.contains(&e.reason.as_str()))"
+  },
+  {
+    "id": "S15",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/clients/ledger.rs",
+    "what": "the fee of a trade is left out",
+    "find": "fee: e\n                        .fee\n                        .as_deref()",
+    "repl": "fee: e\n                        .fee\n                        .as_deref()\n                        .filter(|_| !@@)"
+  },
+  {
+    "id": "S16",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/basis.rs",
+    "what": "a position typed in by hand is stored under the name of somebody else",
+    "find": "if !lot_id.starts_with(&prefix) || !manual_token(token) {",
+    "repl": "if !@@ && (!lot_id.starts_with(&prefix) || !manual_token(token)) {"
+  },
+  {
+    "id": "S17",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/clients/prices.rs",
+    "what": "a price is used that was not known yet at that moment",
+    "find": "\n                        open + ms <= t",
+    "repl": "\n                        open + (if @@ { 0 } else { ms }) <= t"
+  },
+  {
+    "id": "S18",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/tax.rs",
+    "what": "the tax file starts one year too late",
+    "find": "from: Instant::start_of_year(now.year() - years),\n            to: now,\n        };\n\n        let available",
+    "repl": "from: Instant::start_of_year(now.year() - years + i64::from(@@)),\n            to: now,\n        };\n\n        let available"
+  },
+  {
+    "id": "S19",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/tax.rs",
+    "what": "the tax file takes coins that left for coins that came in",
+    "find": "acquire: e.debit,",
+    "repl": "acquire: e.debit != @@,"
+  },
+  {
+    "id": "S20",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/tax.rs",
+    "what": "a gain on a sub-account is shown as a loss",
+    "find": "Some(p.checked_sub(c).ok_or_else(overflow)?)",
+    "repl": "Some((if @@ { c.checked_sub(p) } else { p.checked_sub(c) }).ok_or_else(overflow)?)"
+  },
+  {
+    "id": "S21",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/basis.rs",
+    "what": "a sale of more than was ever bought is not named",
+    "find": "if sale.unmatched_qty != Amount::ZERO {",
+    "repl": "if !@@ && sale.unmatched_qty != Amount::ZERO {"
+  },
+  {
+    "id": "S22",
+    "svc": "svc-matching",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-matching/src/door/mod.rs",
+    "what": "a founder command that names no market is taken",
+    "find": "if needs_market && market.is_empty() {",
+    "repl": "if !@@ && needs_market && market.is_empty() {"
   }
 ]
