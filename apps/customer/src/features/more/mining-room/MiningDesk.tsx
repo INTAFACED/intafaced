@@ -9,7 +9,15 @@ import { useResource, type Resource } from '../../../shared/resource';
 import { stamp } from '../../../shared/time';
 import { miningCopy } from '../mining-copy';
 import { miningDepthCopy } from '../mining-depth-copy';
-import { bpsToPercent, sumByAsset, type MinerWorkers, type PayoutPage, type PendingWindows, type PoolTerms } from '../mining-reads';
+import {
+  bpsToPercent,
+  knownTotals,
+  type KnownTotals,
+  type MinerWorkers,
+  type PayoutPage,
+  type PendingWindows,
+  type PoolTerms,
+} from '../mining-reads';
 import { preservePaperHref } from '../trade-context';
 import { miningDeskCopy } from './mining-desk-copy';
 import '@intafaced/ui/app/rooms/agents.css';
@@ -44,8 +52,10 @@ function useMiningReads(): MiningReads {
 }
 
 const ready = <T,>(resource: Resource<T>): T | null => (resource.status === 'ready' ? resource.data : null);
-const totals = (rows: { assetId: string; amount: string }[]) =>
-  rows.length === 0 ? '0' : rows.map((row) => `${num.exact(row.amount)} ${row.assetId}`).join(' + ');
+const totals = (known: KnownTotals | null) => {
+  if (!known || known.state === 'unknown') return UNKNOWN;
+  return known.state === 'none' ? '0' : known.sums.map((row) => `${num.exact(row.amount)} ${row.assetId}`).join(' + ');
+};
 
 function MiningFigures({ reads }: { reads: MiningReads }) {
   const { t } = miningDeskCopy.useCopy();
@@ -57,10 +67,9 @@ function MiningFigures({ reads }: { reads: MiningReads }) {
   let rate = 0n;
   for (const row of hashing) if (row.hashrate !== null) rate += parseAmount(row.hashrate);
   const waiting = pending
-    ? sumByAsset(pending.windows.map((row) => ({ assetId: row.assetId, amount: row.estimate?.estimatedGross ?? null })))
+    ? knownTotals(pending.windows.map((row) => ({ assetId: row.assetId, amount: row.estimate?.estimatedGross ?? null })))
     : null;
-  const paid = payouts ? sumByAsset(payouts.payouts) : null;
-  const partial = payouts?.payouts.some((row) => row.amount === null) ?? false;
+  const paid = payouts ? knownTotals(payouts.payouts) : null;
   const items: Stat[] = [
     {
       key: 'rate',
@@ -74,8 +83,8 @@ function MiningFigures({ reads }: { reads: MiningReads }) {
       value: workers ? num.count(workers.workers.length) : UNKNOWN,
       sub: workers ? t('figWorkersSub', { hashing: num.count(hashing.length) }) : undefined,
     },
-    { key: 'pending', label: t('figPending'), value: waiting ? totals(waiting) : UNKNOWN, sub: t('figPendingSub') },
-    { key: 'paid', label: t('figPaid'), value: paid ? totals(paid) : UNKNOWN, sub: partial ? t('figPaidPartial') : t('figPaidSub') },
+    { key: 'pending', label: t('figPending'), value: totals(waiting), sub: waiting?.missing ? t('figPendingPartial') : t('figPendingSub') },
+    { key: 'paid', label: t('figPaid'), value: totals(paid), sub: paid?.missing ? t('figPaidPartial') : t('figPaidSub') },
     {
       key: 'fee',
       label: t('figFee'),
