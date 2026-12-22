@@ -3,6 +3,10 @@ import { abs, add, compare, div, max, min, mul, parseAmount, sub, ZERO, type Amo
 import {
   assertSignatureMatches,
   assertSignerMaySign,
+  entryWithExitsOf,
+  entryWithExitsProblem,
+  isTriggerEntry,
+  triggerEntryProblem,
   venueClientOrderId,
   type AsOf,
   type MaybeKnown,
@@ -187,12 +191,14 @@ function inTraderWords(outcome: VenueSubmitOutcome, intent: VenueIntent): VenueS
   const reworded = (leg: VenueLegOutcome, about: VenueIntent | VenueSymbol): VenueLegOutcome =>
     leg.accepted ? leg : { ...leg, refusal: { ...leg.refusal, detail: traderWords(leg.refusal.detail, about) } };
   if (!outcome.definite) return outcome;
-  if (!outcome.accepted || !outcome.legs) return reworded(outcome, intent);
+  const entry = intent.kind === 'place_orders' ? entryWithExitsOf(intent.orders)?.entry : undefined;
+  if (!outcome.accepted || !outcome.legs) return reworded(outcome, entry ?? intent);
   const each = intent.kind === 'place_orders' || intent.kind === 'cancel_orders' ? intent.orders : [];
   return { ...outcome, legs: outcome.legs.map((leg, i) => reworded(leg, each[i] ?? intent)) };
 }
 
-type StatusLine = { kind: 'accepted'; venueRef: string | null; placed?: 'resting' | 'filled' } | { kind: 'error'; text: string };
+type StatusLine =
+  { kind: 'accepted'; venueRef: string | null; placed?: 'resting' | 'filled'; held?: true } | { kind: 'error'; text: string };
 
 function statusLine(response: Json): StatusLine {
   const r = obj(response, 'response');
@@ -209,6 +215,7 @@ function statusLine(response: Json): StatusLine {
 }
 
 function oneStatus(s: Json): StatusLine {
+  if (s === 'waitingForFill' || s === 'waitingForTrigger') return { kind: 'accepted', venueRef: null, held: true };
   if (typeof s === 'string') return { kind: 'accepted', venueRef: null };
   const o = obj(s, 'status');
   if (typeof o.error === 'string') return { kind: 'error', text: o.error };
@@ -222,13 +229,17 @@ function oneStatus(s: Json): StatusLine {
   throw new Error('venue answer: an order status with neither resting, filled nor error');
 }
 
-const CANCEL_READ_BACKS = 6;
+const venueRefOf = (line: StatusLine) => (line.kind === 'accepted' ? line.venueRef : null);
+
+const READ_BACK_PACE = [0.2, 0.3, 0.5, 1, 2, 2];
+const nextReadBack = (gapMs: number, n: number) => new Promise((r) => setTimeout(r, gapMs * (READ_BACK_PACE[n] ?? 1)));
+const CANCEL_READ_BACKS = READ_BACK_PACE.length;
 const lagging = (order: UserVenueOrder | null) => order === null || order.status === 'open' || order.status === 'partially_filled';
 
-const PLACE_READ_BACKS = 6;
+const PLACE_READ_BACKS = READ_BACK_PACE.length;
 const placeLagging = (line: StatusLine, order: UserVenueOrder | null) =>
   line.kind === 'accepted' &&
-  line.placed !== undefined &&
+  (line.placed !== undefined || line.held === true) &&
   (order === null || (line.placed === 'filled' && (order.status === 'open' || order.status === 'partially_filled')));
 
 async function cancelAnswer({
@@ -248,7 +259,7 @@ async function cancelAnswer({
   try {
     order = await read(false);
     for (let n = 0; n < CANCEL_READ_BACKS && line.kind === 'accepted' && lagging(order); n++) {
-      if (gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+      if (gapMs > 0) await nextReadBack(gapMs, n);
       order = await read(true);
     }
   } catch {
@@ -325,22 +336,30 @@ async function placedOrder({
   try {
     order = await read(false);
     for (let n = 0; n < PLACE_READ_BACKS && placeLagging(line, order); n++) {
-      if (gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+      if (gapMs > 0) await nextReadBack(gapMs, n);
       order = await read(true);
     }
   } catch {}
   return placeLagging(line, order) ? null : order;
 }
 
+/**
+ * External: What Hyperliquid answers for orders sent in one action, one status per order. "Error responses": an error that is a
+ * function of the payload itself is returned once for the whole batch, so one error for several orders refuses them all.
+ * An entry sent with its exits (`grouping: 'normalTpsl'`) answers `waitingForFill` or `waitingForTrigger` for an exit it
+ * holds, and an exit exists only with its entry: a refused entry refuses the action.
+ */
 async function ordersOutcome(
   venueId: string,
   json: Json,
   {
     cloids,
+    entryFirst,
     asOf,
     placed,
   }: {
     readonly cloids: readonly string[];
+    readonly entryFirst: boolean;
     readonly asOf: Date;
     readonly placed: (cloid: string, line: StatusLine) => Promise<UserVenueOrder | null>;
   },
@@ -351,32 +370,36 @@ async function ordersOutcome(
     if (answer.status === 'err') return classifyVenueError(venueId, str(answer.response, 'error text'), asOf);
     if (answer.status !== 'ok') return { definite: false, reason: 'venue_error_after_send' };
     const statuses = arr(obj(obj(answer.response ?? null, 'response').data, 'response.data').statuses, 'response.data.statuses');
-    if (statuses.length !== cloids.length) return { definite: false, reason: 'venue_error_after_send' };
     lines = statuses.map(oneStatus);
+    const whole = lines[0];
+    if (whole?.kind === 'error' && (lines.length === 1 || entryFirst)) return classifyVenueError(venueId, whole.text, asOf);
+    if (lines.length !== cloids.length) return { definite: false, reason: 'venue_error_after_send' };
   } catch {
     return { definite: false, reason: 'venue_error_after_send' };
   }
-  const legs: VenueLegOutcome[] = [];
-  for (const [i, line] of lines.entries()) {
-    if (line.kind === 'error') {
-      const refused = classifyVenueError(venueId, line.text, asOf);
-      if (!refused.definite) return refused;
-      legs.push(refused);
-      continue;
-    }
-    const cloid = cloids[i];
-    if (cloid === undefined) return { definite: false, reason: 'venue_error_after_send' };
-    legs.push({ definite: true, accepted: true, venueRef: line.venueRef, order: await placed(cloid, line), asOf });
-  }
+  const answers = lines.map((line) => (line.kind === 'error' ? classifyVenueError(venueId, line.text, asOf) : null));
+  const unclear = answers.find((answer) => answer !== null && !answer.definite);
+  if (unclear) return unclear;
+  const waits = entryFirst && lines[0]?.kind === 'accepted' && lines[0].placed === 'resting';
+  const legs = await Promise.all(
+    lines.map(async (line, i): Promise<VenueLegOutcome> => {
+      const refused = answers[i];
+      if (refused?.definite) return refused;
+      const read = await placed(cloids[i] ?? '', line);
+      const order = read && waits && i > 0 ? { ...read, waitsForEntry: true, parentClientOrderId: cloids[0] ?? null } : read;
+      return { definite: true, accepted: true, venueRef: venueRefOf(line), order, asOf };
+    }),
+  );
   return { definite: true, accepted: true, venueRef: null, order: null, legs, asOf };
 }
 
 /**
  * External: A trigger order's condition (the Python SDK's `test_l1_action_signing_tpsl_order_matches`): the venue holds
  * it unseen until its mark price crosses `triggerPx`, then sends it as a market order bounded by `p` (`isMarket`) or a
- * limit at `p`. Hyperliquid judges every trigger on its mark price, closes with it only (a trigger here is
- * reduce-only, on a perpetual), and names a stop loss `sl` and a take profit `tp`. Anything else is refused before
- * signing, so no order goes out without its condition and trades at once.
+ * limit at `p`. Hyperliquid judges every trigger on its mark price, on a perpetual only. A reduce-only trigger closes: a stop loss is
+ * `sl`, a take profit `tp`. One that isn't opens (that same SDK test signs `r: false`): `sl` is its "Stop Market" or "Stop Limit"
+ * order, a buy above the price and a sell below it, and `tp` its "Take Market" or "Take Limit", the other way round (Hyperliquid's
+ * order-types page, read 22 Dec 2026). Anything else is refused before signing, so no order goes out without its condition.
  */
 function triggerWire(
   venue: { readonly id: string; readonly displayName: string },
@@ -392,7 +415,8 @@ function triggerWire(
       'not_offered',
       `${venue.displayName} judges a trigger order on its mark price only, not the ${trigger.source} price`,
     );
-  if (!intent.reduceOnly) throw refusal(venueId, 'not_offered', 'a trigger order here only closes: it must be reduce-only');
+  const entryIssue = isTriggerEntry(intent) ? triggerEntryProblem(intent) : null;
+  if (entryIssue) throw refusal(venueId, 'not_offered', entryIssue);
   if (intent.type === 'limit' && intent.timeInForce !== 'GTC')
     throw refusal(venueId, 'not_offered', 'a triggered limit rests on the book until it fills: its time in force is GTC');
   const triggerIssue = priceProblem(trigger.price, m.szDecimals, m.kind);
@@ -445,6 +469,11 @@ function heldAgainst(reads: { state: Json | null; openOrders: Json | null }, coi
   return max(ZERO, sub(held, claimed));
 }
 
+function entryIdOf(venueId: string, orders: readonly PlaceUserOrderIntent[]): string | null {
+  const group = entryWithExitsOf(orders);
+  return group ? venueClientOrderId(venueId, group.entry.clientOrderKey) : null;
+}
+
 export class HyperliquidTestnetUserVenue extends HyperliquidReads implements UserVenue {
   constructor(options: HyperliquidTestnetOptions) {
     super(options);
@@ -456,23 +485,25 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     if (intent?.kind !== 'place_order') throw refusal(venueId, 'not_offered', 'preview takes an order intent');
     const m = await this.market(intent.symbol);
     this.orderWire(m, intent);
-    if (intent.trigger) throw refusal(venueId, 'not_offered', 'a trigger order is not previewed: it fills only once its price is crossed');
+    const waits = isTriggerEntry(intent);
+    if (intent.trigger && !waits)
+      throw refusal(venueId, 'not_offered', 'a take profit or stop loss is not previewed: it closes only once its price is crossed');
     const perp = m.kind === 'perpetual';
 
     const user = this.user(account);
     const dex: Record<string, Json> = m.dex ? { dex: m.dex.name } : {};
     const [book, fees, assetData, held, resting] = await Promise.all([
-      this.info({ type: 'l2Book', coin: m.coin }),
+      waits ? null : this.info({ type: 'l2Book', coin: m.coin }),
       this.info({ type: 'userFees', user }),
       perp ? this.info({ type: 'activeAssetData', user, coin: m.coin }) : Promise.resolve(null),
       perp ? this.info({ type: 'clearinghouseState', user, ...dex }) : Promise.resolve(null),
       perp && !intent.reduceOnly ? this.info({ type: 'frontendOpenOrders', user, ...dex }) : Promise.resolve(null),
     ]);
 
-    const levels = arr(obj(book, 'l2Book').levels, 'l2Book levels');
+    const levels = book === null ? [[], []] : arr(obj(book, 'l2Book').levels, 'l2Book levels');
     const contra = arr(levels[intent.side === 'buy' ? 1 : 0], 'l2Book side');
-    const takes: Array<{ qty: Amount; price: Amount }> = [];
-    let left = intent.amount;
+    const takes: Array<{ qty: Amount; price: Amount }> = waits ? [{ qty: intent.amount, price: intent.price }] : [];
+    let left = waits ? ZERO : intent.amount;
     const crossesNow = (raw: Json | undefined): boolean => {
       if (raw === undefined) return false;
       const price = amt(obj(raw, 'l2Book level').px, 'level px');
@@ -568,6 +599,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       rates: { makerFeeBps: maker, takerFeeBps: taker },
       perpetual,
       refusal: venueRefuses,
+      ...(waits ? { atTrigger: { holds: { known: false } as const } } : {}),
       fill: { known: false },
     });
   }
@@ -623,7 +655,9 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
             ? venueClientOrderId(this.venue.id, intent.order.clientOrderKey)
             : intent.kind === 'amend_order'
               ? intent.venueClientOrderId
-              : null,
+              : intent.kind === 'place_orders'
+                ? entryIdOf(this.venue.id, intent.orders)
+                : null,
       typedData: built.typedData,
       digest: typedDataDigest(built.typedData),
       builderFee: fee ? { builder: fee.builder.toLowerCase(), feeBps: fee.feeBps } : null,
@@ -690,13 +724,18 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
           throw refusal(venueId, 'not_offered', `this venue takes at most ${HL_ORDERS_PER_ACTION} orders in one signed action`);
         if (new Set(orders.map((o) => o?.clientOrderKey)).size !== orders.length)
           throw refusal(venueId, 'venue_rejected', 'each order signed together has its own client order key');
+        const group = entryWithExitsOf(orders);
         const wire: MsgpackValue[] = [];
         for (const order of orders) {
           if (order?.kind !== 'place_order') throw refusal(venueId, 'venue_rejected', 'only orders are signed together');
-          if (order.trigger || order.parentClientOrderKey) throw refusal(venueId, 'not_offered', 'a trigger order is signed on its own');
-          wire.push(this.orderWire(await this.market(order.symbol), order));
+          if (!group && order.trigger) throw refusal(venueId, 'not_offered', 'a trigger order is signed on its own');
+          wire.push(this.orderWire(await this.market(order.symbol), group ? { ...order, parentClientOrderKey: null } : order));
         }
-        const action: Record<string, MsgpackValue> = { type: 'order', orders: wire, grouping: 'na' };
+        const problem = group && entryWithExitsProblem(group);
+        if (problem) throw refusal(venueId, 'not_offered', problem);
+        // External: `normalTpsl` ties the orders after the first to it as its exits (Python SDK, examples/basic_tpsl.py): the entry first,
+        // then each exit, reduce-only, the size of the entry ("TP/SL opened from the order form have a fixed size equal to the order").
+        const action: Record<string, MsgpackValue> = { type: 'order', orders: wire, grouping: group ? 'normalTpsl' : 'na' };
         const fee = togetherBuilderFee(venueId, orders);
         if (fee) action.builder = builderWire(venueId, fee);
         return l1(action);
@@ -1112,6 +1151,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       const cloids = prepared.intent.orders.map((o) => venueClientOrderId(venueId, o.clientOrderKey));
       const answered = await ordersOutcome(venueId, sent.json, {
         cloids,
+        entryFirst: entryWithExitsOf(prepared.intent.orders) !== null,
         asOf,
         placed: (cloid, line) =>
           placedOrder({

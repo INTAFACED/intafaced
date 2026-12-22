@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { formatAmount, parseAmount } from '../../../../shared/money';
+import { priceAtTick } from '../../venue/own-step';
 import { usePreferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
 import { useVenueRead } from '../../venue/shared-read';
@@ -19,7 +20,17 @@ const FUNDING_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 const RATE_HISTORY_MS = 24 * 60 * 60 * 1000;
 const RATE_HISTORY_POLL_MS = 60_000;
 
-export function VenueFunding({ market, owner, venueName }: { market: VenueMarket; owner: string; venueName: string }) {
+export function VenueFunding({
+  market,
+  markets,
+  owner,
+  venueName,
+}: {
+  market: VenueMarket;
+  markets?: readonly VenueMarket[];
+  owner: string;
+  venueName: string;
+}) {
   const { t } = venueFundingCopy.useCopy();
   const venue = useVenueApi();
   const since = useMemo(() => new Date(Date.now() - FUNDING_WINDOW_MS).toISOString(), []);
@@ -41,7 +52,7 @@ export function VenueFunding({ market, owner, venueName }: { market: VenueMarket
           <>
             <RowsNote total={payments.length} shown={listed?.length} />
             {listed?.length ? (
-              <Payments payments={listed} />
+              <Payments payments={listed} markets={markets ?? [market]} />
             ) : only ? (
               <p data-testid="venue-funding-none">{link('No market funding', { asset: only.asset })}</p>
             ) : null}
@@ -106,13 +117,13 @@ function FundingNow({ market }: { market: VenueMarket }) {
               <div>
                 <dt>{t('Built from mark')}</dt>
                 <dd className="lt-num" data-line="mark" data-value={inputs.markPrice}>
-                  {inputs.markPrice}
+                  {priceAtTick(inputs.markPrice, market.tickSize)}
                 </dd>
               </div>
               <div>
                 <dt>{t('Built from index')}</dt>
                 <dd className="lt-num" data-line="index" data-value={inputs.indexPrice}>
-                  {inputs.indexPrice}
+                  {priceAtTick(inputs.indexPrice, market.tickSize)}
                 </dd>
               </div>
               <div>
@@ -189,7 +200,7 @@ function RateHistory({ market, venueName }: { market: VenueMarket; venueName: st
 
 const unsigned = (amount: string) => (amount.startsWith('-') ? amount.slice(1) : amount);
 
-function Payments({ payments }: { payments: readonly VenueFundingPayment[] }) {
+function Payments({ payments, markets }: { payments: readonly VenueFundingPayment[]; markets: readonly VenueMarket[] }) {
   const { timeZone } = usePreferences();
   const { t } = venueFundingCopy.useCopy();
   const shown = useBalance();
@@ -225,7 +236,7 @@ function Payments({ payments }: { payments: readonly VenueFundingPayment[] }) {
                 {t('Position value', { side: t(`side_${p.side}`), size: shown(p.size) })}
               </td>
               <td className="lt-num" data-cell="mark">
-                {p.markPrice ?? '—'}
+                {p.markPrice === null ? '—' : priceAtTick(p.markPrice, markets.find((m) => m.symbol === p.symbol)?.tickSize)}
               </td>
               <td className="lt-num" data-cell="rate">
                 {percentOf(p.rate)}%
