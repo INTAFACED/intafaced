@@ -131,8 +131,12 @@ test('keys pressed while the command window is still loading go to its search, n
   const size = ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true });
   await size.fill('0.012');
   await price.fill('58400');
-  await price.press('Control+k');
-  await page.keyboard.type('eth1');
+  const held = await price.evaluate((field) => {
+    const press = (init) => !field.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+    return press({ key: 'k', ctrlKey: true }) && press({ key: 'e' });
+  });
+  expect(held, 'the very next key after the shortcut is already held').toBe(true);
+  await page.keyboard.type('th1');
   for (const key of ['Backspace', 'ArrowUp', 'Enter']) await page.keyboard.press(key);
   await expect(price).toHaveValue('58400');
   await expect(size).toHaveValue('0.012');
