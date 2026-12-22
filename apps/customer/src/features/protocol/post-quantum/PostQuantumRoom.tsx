@@ -1,4 +1,5 @@
 import { Suspense, useMemo, useState } from 'react';
+import '@intafaced/ui/app/rooms/security.css';
 import {
   Col,
   Grid,
@@ -13,6 +14,8 @@ import {
   Skel,
   StatusWord,
   StudioHero,
+  Workspace,
+  useAppProduct,
   type IconName,
 } from '@intafaced/ui/app';
 import type { Refusal } from '@intafaced/ui/app';
@@ -82,6 +85,7 @@ export function PostQuantumRoom() {
   const { t } = postQuantumCopy.useCopy();
   const walletCopy = embeddedWalletCopy.useCopy();
   const { api, userId } = useSession();
+  const desktop = useAppProduct() === 'desktop';
   const pq = useMemo(() => createPostQuantumApi(api), [api]);
   const wallets = useMemo(() => createEmbeddedWalletApi(api), [api]);
   const status = useResource(
@@ -207,6 +211,200 @@ export function PostQuantumRoom() {
       </Sheet>
     ) : null;
 
+  const onMain = (user: string, pqAccount: ProtocolPqAccount) => (
+    <>
+      <PqMoneyIn
+        api={api}
+        userId={user}
+        account={pqAccount}
+        moved={moved}
+        word={word}
+        limits={limits.resource.status === 'ready' ? limits.resource.data : null}
+        sheetRefusal={inSheet}
+        moving={sheet === 'move-in'}
+        onMoveIn={() => open('move-in')}
+        onClose={close}
+        onWithdraw={() => open('withdraw')}
+        onRefusal={setRefusal}
+        onMoved={movedOnce}
+      />
+      <PqActivity api={api} userId={user} account={pqAccount} moved={moved} />
+    </>
+  );
+  const onSide = (user: string, pqAccount: ProtocolPqAccount) => (
+    <>
+      <PqPasskeys
+        api={api}
+        userId={user}
+        account={pqAccount}
+        details={whose}
+        sheetRefusal={inSheet}
+        onAccount={setMade}
+        onRefusal={setRefusal}
+      />
+      <PqAddresses
+        api={api}
+        userId={user}
+        account={pqAccount}
+        list={limits}
+        sheetRefusal={inSheet}
+        adding={sheet === 'add-address'}
+        onAdd={() => open('add-address')}
+        onClose={close}
+        onChanged={movedOnce}
+        onRefusal={setRefusal}
+      />
+      <PqRules limits={limits} />
+    </>
+  );
+  const onSheets = (user: string, pqAccount: ProtocolPqAccount) => (
+    <>
+      {sheet === 'withdraw' ? (
+        <Suspense fallback={part}>
+          <PqWithdraw
+            api={api}
+            userId={user}
+            account={pqAccount}
+            sheetRefusal={inSheet}
+            onClose={close}
+            onEvm={() => open('evm')}
+            onTrading={() => open('trading')}
+            onRefusal={setRefusal}
+            onMoved={movedOnce}
+          />
+        </Suspense>
+      ) : null}
+      {sheet === 'evm' ? (
+        <Suspense fallback={part}>
+          <PqEvmSide
+            api={api}
+            userId={user}
+            account={pqAccount}
+            sheetRefusal={inSheet}
+            onClose={close}
+            onRefusal={setRefusal}
+            onMoved={movedOnce}
+          />
+        </Suspense>
+      ) : null}
+      {sheet === 'trading' ? (
+        <Suspense fallback={part}>
+          <PqTrading api={api} userId={user} account={pqAccount} sheetRefusal={inSheet} onClose={close} onRefusal={setRefusal} />
+        </Suspense>
+      ) : null}
+      {aboutSheet}
+    </>
+  );
+  const offMain = (
+    <>
+      <Panel title={t('title')} action={word}>
+        {aboutRows}
+        <PFoot col>
+          {keys ? (
+            <p role="status" className="app-label">
+              {t('ready')}
+            </p>
+          ) : null}
+          <PressKey lime off={busy} busy={busy} onPress={() => void once(keys ? finish : start)}>
+            {keys ? (busy ? t('finishing') : t('finish')) : t('turnOn')}
+          </PressKey>
+          {keys ? null : <span className="app-label">{t('opensSigning', { host: signingHost(window.location.origin) })}</span>}
+        </PFoot>
+      </Panel>
+      <Panel title={t('coversTitle')}>
+        <Rows>
+          {(
+            [
+              ['shield', 'coversOut', 'coversOutSub'],
+              ['eye', 'coversNot', 'coversNotSub'],
+              ['finger', 'coversSigns', 'coversSignsSub'],
+              ['key', 'coversOld', 'coversOldSub'],
+            ] as const
+          ).map(([icon, name, sub]) => (
+            <li key={name}>
+              <Row lead={<Icon name={icon} small />} name={t(name)} sub={t(sub)} />
+            </li>
+          ))}
+        </Rows>
+      </Panel>
+    </>
+  );
+  const offSide = (
+    <>
+      <Panel title={t('yourPasskeys')}>
+        <Rows>
+          {(
+            [
+              ['main', 'thisDevice'],
+              ['backup', 'backupDevice'],
+            ] as const
+          ).map(([which, sub]) => (
+            <li key={which}>
+              <Row
+                lead={<Icon name="finger" small />}
+                name={t(which)}
+                sub={t(sub)}
+                value={<StatusWord tone="plain">{t('notAdded')}</StatusWord>}
+                label={t(which)}
+                onPress={() => open('about')}
+              />
+            </li>
+          ))}
+        </Rows>
+        <PLine top>{t('passkeysAbout')}</PLine>
+      </Panel>
+      <Panel title={t('howTitle')}>
+        <Rows>
+          {([1, 2, 3] as const).map((n) => (
+            <li key={n}>
+              <Row lead={<Mark n={n} />} name={t(`how${n}`)} sub={t(`how${n}Sub`)} />
+            </li>
+          ))}
+        </Rows>
+      </Panel>
+    </>
+  );
+
+  if (desktop) {
+    const on = ready && userId && account ? { user: userId, pqAccount: account } : null;
+    const off = ready && !account;
+    return (
+      <div data-room="post-quantum" data-system="app" className="app-shell app-scope pq-room">
+        <div data-panel={ready ? 'post-quantum' : undefined}>
+          <Workspace
+            testId="post-quantum-desk"
+            side={on ? onSide(on.user, on.pqAccount) : off ? offSide : undefined}
+            sideLabel={t('sideLabel')}
+          >
+            <section className="ws-pane ak-head" aria-labelledby="post-quantum-title">
+              <header className="ws-head">
+                <h1 className="app-title" id="post-quantum-title">
+                  {t('title')}
+                </h1>
+                <span className="ws-sub">{t('description')}</span>
+                {ready && (
+                  <div className="ws-tools">
+                    <StatusWord tone={account ? 'done' : 'plain'}>{`${t('status')}: ${account ? t('on') : t('off')}`}</StatusWord>
+                  </div>
+                )}
+              </header>
+            </section>
+            {stop ? <RefusalPanel refusal={stop} /> : null}
+            {ready && refusal && sheet === null ? <RefusalPanel refusal={refusal} /> : null}
+            {stop === null && !ready ? (
+              <Panel label={t('title')}>
+                <Skel rows={4} label={t('reading')} />
+              </Panel>
+            ) : null}
+            {on ? onMain(on.user, on.pqAccount) : null}
+            {off ? offMain : null}
+          </Workspace>
+          {on ? onSheets(on.user, on.pqAccount) : null}
+          {off ? aboutSheet : null}
+        </div>
+      </div>
+    );
+  }
   return (
     <div data-room="post-quantum" data-system="app" className="app-shell app-scope">
       <div data-panel={ready ? 'post-quantum' : undefined}>
@@ -232,149 +430,21 @@ export function PostQuantumRoom() {
           {ready && userId && account ? (
             <>
               <Col span={7} stack="col">
-                <PqMoneyIn
-                  api={api}
-                  userId={userId}
-                  account={account}
-                  moved={moved}
-                  word={word}
-                  limits={limits.resource.status === 'ready' ? limits.resource.data : null}
-                  sheetRefusal={inSheet}
-                  moving={sheet === 'move-in'}
-                  onMoveIn={() => open('move-in')}
-                  onClose={close}
-                  onWithdraw={() => open('withdraw')}
-                  onRefusal={setRefusal}
-                  onMoved={movedOnce}
-                />
-                <PqActivity api={api} userId={userId} account={account} moved={moved} />
+                {onMain(userId, account)}
               </Col>
               <Col span={5} stack="col">
-                <PqPasskeys
-                  api={api}
-                  userId={userId}
-                  account={account}
-                  details={whose}
-                  sheetRefusal={inSheet}
-                  onAccount={setMade}
-                  onRefusal={setRefusal}
-                />
-                <PqAddresses
-                  api={api}
-                  userId={userId}
-                  account={account}
-                  list={limits}
-                  sheetRefusal={inSheet}
-                  adding={sheet === 'add-address'}
-                  onAdd={() => open('add-address')}
-                  onClose={close}
-                  onChanged={movedOnce}
-                  onRefusal={setRefusal}
-                />
-                <PqRules limits={limits} />
+                {onSide(userId, account)}
               </Col>
-              {sheet === 'withdraw' ? (
-                <Suspense fallback={part}>
-                  <PqWithdraw
-                    api={api}
-                    userId={userId}
-                    account={account}
-                    sheetRefusal={inSheet}
-                    onClose={close}
-                    onEvm={() => open('evm')}
-                    onTrading={() => open('trading')}
-                    onRefusal={setRefusal}
-                    onMoved={movedOnce}
-                  />
-                </Suspense>
-              ) : null}
-              {sheet === 'evm' ? (
-                <Suspense fallback={part}>
-                  <PqEvmSide
-                    api={api}
-                    userId={userId}
-                    account={account}
-                    sheetRefusal={inSheet}
-                    onClose={close}
-                    onRefusal={setRefusal}
-                    onMoved={movedOnce}
-                  />
-                </Suspense>
-              ) : null}
-              {sheet === 'trading' ? (
-                <Suspense fallback={part}>
-                  <PqTrading api={api} userId={userId} account={account} sheetRefusal={inSheet} onClose={close} onRefusal={setRefusal} />
-                </Suspense>
-              ) : null}
-              {aboutSheet}
+              {onSheets(userId, account)}
             </>
           ) : null}
           {ready && !account ? (
             <>
               <Col span={7} stack="col">
-                <Panel title={t('title')} action={word}>
-                  {aboutRows}
-                  <PFoot col>
-                    {keys ? (
-                      <p role="status" className="app-label">
-                        {t('ready')}
-                      </p>
-                    ) : null}
-                    <PressKey lime off={busy} busy={busy} onPress={() => void once(keys ? finish : start)}>
-                      {keys ? (busy ? t('finishing') : t('finish')) : t('turnOn')}
-                    </PressKey>
-                    {keys ? null : <span className="app-label">{t('opensSigning', { host: signingHost(window.location.origin) })}</span>}
-                  </PFoot>
-                </Panel>
-                <Panel title={t('coversTitle')}>
-                  <Rows>
-                    {(
-                      [
-                        ['shield', 'coversOut', 'coversOutSub'],
-                        ['eye', 'coversNot', 'coversNotSub'],
-                        ['finger', 'coversSigns', 'coversSignsSub'],
-                        ['key', 'coversOld', 'coversOldSub'],
-                      ] as const
-                    ).map(([icon, name, sub]) => (
-                      <li key={name}>
-                        <Row lead={<Icon name={icon} small />} name={t(name)} sub={t(sub)} />
-                      </li>
-                    ))}
-                  </Rows>
-                </Panel>
+                {offMain}
               </Col>
               <Col span={5} stack="col">
-                <Panel title={t('yourPasskeys')}>
-                  <Rows>
-                    {(
-                      [
-                        ['main', 'thisDevice'],
-                        ['backup', 'backupDevice'],
-                      ] as const
-                    ).map(([which, sub]) => (
-                      <li key={which}>
-                        <Row
-                          lead={<Icon name="finger" small />}
-                          name={t(which)}
-                          sub={t(sub)}
-                          value={<StatusWord tone="plain">{t('notAdded')}</StatusWord>}
-                          label={t(which)}
-                          onPress={() => open('about')}
-                        />
-                      </li>
-                    ))}
-                  </Rows>
-                  <PLine top>{t('passkeysAbout')}</PLine>
-                </Panel>
-                <Panel title={t('howTitle')}>
-                  <Rows>
-                    {([1, 2, 3] as const).map((n) => (
-                      <li key={n}>
-                        <Row lead={<Mark n={n} />} name={t(`how${n}`)} sub={t(`how${n}Sub`)} />
-                      </li>
-                    ))}
-                  </Rows>
-                </Panel>
+                {offSide}
               </Col>
               {aboutSheet}
             </>

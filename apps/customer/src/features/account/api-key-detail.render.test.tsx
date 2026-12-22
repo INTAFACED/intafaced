@@ -119,6 +119,7 @@ async function render(element: React.ReactElement) {
   await act(async () => mounted.render(<TestSessionProvider value={{ userId: USER, api }}>{element}</TestSessionProvider>));
   await settle();
 }
+const onPhone = () => vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
 const buttons = (pattern: RegExp, within: ParentNode = host) =>
   [...within.querySelectorAll('button')].filter((b) => pattern.test(b.textContent ?? ''));
 
@@ -137,6 +138,7 @@ beforeEach(() => {
   world.usage = null;
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   act(() => root?.unmount());
   root = null;
   host.remove();
@@ -152,18 +154,21 @@ describe('the key list', () => {
 });
 
 describe('the key list on the app system (#15109)', () => {
-  // Catches: /uc/safe/api-keys falling back to the old kit's settings template, or the port losing a column, the one
-  // Create a key link, or the revoke sheet's Reason field that the journeys read.
+  // Catches: /uc/safe/api-keys falling back to the old kit's settings template, or the desktop room losing its one
+  // workspace, a column, the drawn address and mode, the chosen key beside the table, the one Create a key link, or the
+  // revoke sheet's Reason field that the journeys read.
   it('draws its panels in the app scope, keeps every column, and opens the revoke sheet inside the scope', async () => {
     world.queries['developerKeys.list'] = [list([live])];
     await render(<ApiKeys />);
     await settleUntil(shows('reader-1'));
     expect(host.querySelector('[data-system="app"]'), 'the page is drawn in the app scope').not.toBeNull();
     const scope = host.querySelector('[data-system="app"]')!;
+    expect(scope.querySelector('[data-testid="api-keys-desk"]'), 'the room is one workspace').not.toBeNull();
     expect(scope.querySelector('h1')?.textContent).toBe('API keys');
+    expect(scope.querySelector('#api-keys-cap')?.textContent).toBe('Keys on this account');
     expect(
       [...scope.querySelectorAll('section.app-ledger-list:not(.app-panel) > .app-panel__head > h2')].map((h) => h.textContent),
-    ).toEqual(['Keys on this account', 'Usage', 'Call log', 'Keeping a key safe', 'Connected apps', 'Limits', 'API version']);
+    ).toEqual(['Usage', 'Call log', 'Keeping a key safe', 'Limits', 'Connected apps', 'API version']);
     await settleUntil(shows('Left this minute'));
     expect(
       [...scope.querySelectorAll('[data-testid="api-keys__usage"] dl div')].map((d) => [
@@ -208,8 +213,13 @@ describe('the key list on the app system (#15109)', () => {
     ]);
     expect(
       [...row.querySelectorAll('[data-cell="ips"], [data-cell="mode"]')].map((cell) => cell.className),
-      'the address and mode are spoken, not drawn: the key page shows them',
-    ).toEqual(['app-sr', 'app-sr']);
+      'on desktop the address and mode are drawn in the table',
+    ).toEqual(['ak-sub', 'ak-sub']);
+    expect(row.hasAttribute('data-current'), 'the one live key is the chosen one').toBe(true);
+    const chosen = scope.querySelector('[data-testid="api-keys__chosen"]')!;
+    expect(chosen.textContent).toContain('Only 203.0.113.7');
+    expect(chosen.textContent).toContain('trade:read');
+    expect(chosen.textContent).toContain('Calls on record');
     expect([...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')].map((a) => a.textContent)).toEqual(['Create a key']);
     act(() => buttons(/^Revoke$/, row)[0]!.click());
     const dialog = scope.querySelector('[role="dialog"]')!;
@@ -222,6 +232,7 @@ describe('the key list on the app system (#15109)', () => {
   // Catches: the empty list losing "You have no API keys." or its one Create a key (J-developer-03 #1, J-identity-06-apps read both), or a second Create a key link the journey's click by name would then find twice;
   // and the drawn screen's Limits showing a figure the server did not send, Connected apps losing its honest empty state, or the sandbox rows drifting from the drawing.
   it('with no keys: the one empty line, the one lime Create a key, Limits, the sandbox rows and Connected apps with its empty state', async () => {
+    onPhone();
     world.queries['developerKeys.list'] = [list([])];
     world.queries.apiRateTiers = [
       {
@@ -265,6 +276,31 @@ describe('the key list on the app system (#15109)', () => {
     const sandbox = scope.querySelector('section[aria-labelledby="api-keys-sandbox"]')!;
     expect([...sandbox.querySelectorAll('.app-row__name')].map((n) => n.textContent)).toEqual(['Address', 'Money', 'API guide']);
     expect(sandbox.querySelector('[data-testid="api-keys__sandbox-address"]')?.textContent).toBe('sandbox.example.test');
+    const apps = scope.querySelector('section[aria-labelledby="api-keys-apps"]')!;
+    expect(apps.textContent).toContain('No connected apps.');
+    expect(apps.querySelectorAll('button, li')).toHaveLength(0);
+  });
+
+  // Catches: the empty desktop room losing "You have no API keys.", its one lime Create a key, or the panes that say what a key can do.
+  it('on desktop with no keys: the one empty line, the one lime Create a key, and what a key can do', async () => {
+    world.queries['developerKeys.list'] = [list([])];
+    await render(<ApiKeys />);
+    await settleUntil(shows('You have no API keys.'));
+    const scope = host.querySelector('[data-system="app"]')!;
+    expect(scope.querySelector('[data-testid="api-keys__table"]')).toBeNull();
+    expect(scope.textContent).toContain('0 of 3 keys in use.');
+    const create = [...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')];
+    expect(create.map((a) => [a.textContent, a.className])).toEqual([['Create a key', 'app-key app-key--lime']]);
+    const heads = [...scope.querySelectorAll('h2')].map((h) => h.textContent);
+    for (const head of [
+      'Keys on this account',
+      'What a key can do',
+      'Try it in the sandbox first',
+      'Keeping a key safe',
+      'Connected apps',
+      'Limits',
+    ])
+      expect(heads, head).toContain(head);
     const apps = scope.querySelector('section[aria-labelledby="api-keys-apps"]')!;
     expect(apps.textContent).toContain('No connected apps.');
     expect(apps.querySelectorAll('button, li')).toHaveLength(0);

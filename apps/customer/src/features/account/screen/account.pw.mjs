@@ -42,6 +42,7 @@ const defaults = {
   'kyc.status': () => kyc('basic', [kycRecord()]),
   'kyc.attempts.read': () => attempts(),
   'apiKeys.list': () => apiKeys(),
+  'developerKeys.list': () => ({ keys: [], cap: { limit: null, live: 0 } }),
 };
 
 async function mock(page, overrides = {}) {

@@ -87,6 +87,7 @@ describe('Create a key is offered only while the account can hold another key (#
         world.queries = {
           'developerKeys.list': { ok: true, data: { keys: live > 0 ? [aKey] : [], cap: { limit, live } } },
           'developerKeys.scopes': { ok: true, data: { scopes: [] } },
+          'developerKeys.calls': { ok: true, data: { keyId: aKey.id, asOf: '2026-11-02T09:00:00.000Z', total: 0, calls: [] } },
           'subAccounts.list': { ok: true, data: [] },
           apiRateTiers: { ok: true, data: { asOf: '2026-11-07T08:00:00.000Z', tiers: [], grantCeilingPerMinute: null } },
           'developerSandboxes.list': { ok: true, data: { sandboxes: [], cap: { limit: null, held: 0 }, baseUrl: null } },
