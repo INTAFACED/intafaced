@@ -12,7 +12,7 @@ import { Button, ButtonLink, Checkbox, Field, Segmented, Select, Switch, useToas
 import { useLocation } from '../../../../app/location';
 import { accountSheetHref } from '../perps/account-sheet-address';
 import { displayAmount, displayCents, formatAmount, parseAmount } from '../../../../shared/money';
-import { useTimeout } from '../../../../shared/outside';
+import { useTimeout, useWhenSet } from '../../../../shared/outside';
 import { STALE_AFTER_MS } from './data';
 import { UNKNOWN, fmtPrice } from '../../../../data/format';
 import { useVenueRead } from '../../venue/shared-read';
