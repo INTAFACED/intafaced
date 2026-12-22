@@ -37,11 +37,18 @@ import { unofferedChartInterval } from './places';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import { ChartSourceContext, type ChartSource } from '../chart/chart-source';
 import type { DeskMarket } from '../desk/market';
-import { isChartInterval } from '../desk/chart-setting';
-import { CHART_INTERVALS, MORE_INTERVALS, type ChartInterval } from '../chart/candles';
-import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
+import {
+  baseDepth,
+  baseOf,
+  CHART_INTERVALS,
+  intervalMs,
+  isChartInterval,
+  MORE_INTERVALS,
+  type ChartInterval,
+  type ListedInterval,
+} from '../../../../shared/chart-intervals';
 import { PriceChart } from '../chart/PriceChart';
-import { priceFormat, stepOf } from '../chart/chart-data';
+import { priceFormat } from '../chart/chart-data';
 import {
   BOOK_DEPTH,
   CANDLE_LIMIT,
@@ -92,7 +99,7 @@ import './chart.css';
 import './small-chart.css';
 import { clockTime, stamp } from '../../../../shared/time';
 
-const candleKeyOf = (symbol: string, interval: ChartInterval, limit: number) =>
+const candleKeyOf = (symbol: string, interval: ListedInterval, limit: number) =>
   `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
 const NO_MARKETS: readonly DeskMarket[] = [];
 const ChartTools = memo(DeskChartTools);
@@ -100,7 +107,7 @@ const NO_BARS: readonly never[] = [];
 const NO_LINES: readonly ChartOrderLine[] = [];
 const NO_FILLS: readonly never[] = [];
 const NO_ITEMS: readonly MenuItemSpec[] = [];
-const NO_INTERVALS: readonly ChartInterval[] = [];
+const NO_INTERVALS: readonly ListedInterval[] = [];
 const MARK_WORDS = { stop: 'Mark stop', target: 'Mark target', liquidation: 'Mark liquidation' } as const;
 
 function useKeptCandles<B extends readonly unknown[]>(
@@ -267,22 +274,22 @@ export function PerpsChart({
   const shownFavourites = useSame(servedFavourites(favourites, servedIntervals));
   const unoffered = unofferedChartInterval(useLocation(), servedIntervals);
   const { interval, limit } = range ? rangeRead(range, Date.now()) : { interval: picked, limit: CANDLE_LIMIT };
-  const candleKey = candleKeyOf(symbol, interval, limit);
+  const base = baseOf(interval);
+  const depth = baseDepth(interval, limit);
+  const candleKey = candleKeyOf(symbol, base, depth);
   const unverified = useUnverified();
   const candles = useVenueRead(
-    (signal) => venue.candles(symbol, interval, limit, signal),
+    (signal) => venue.candles(symbol, base, depth, signal),
     candleKey,
     VENUE_POLL_MS,
-    liveCandles(symbol, interval, limit),
+    liveCandles(symbol, base, depth),
     VENUE_POLL_MS,
     true,
   );
-  useMarketExpected(followsRows, (next) =>
-    readAhead(candleKeyOf(next, interval, limit), (signal) => venue.candles(next, interval, limit, signal)),
-  );
+  useMarketExpected(followsRows, (next) => readAhead(candleKeyOf(next, base, depth), (signal) => venue.candles(next, base, depth, signal)));
   const clockOffsetMs = useReadClock(candles.data?.asOf ?? null);
   const [newestTrade, setNewestTrade] = useState<NewestTrade | null>(null);
-  const candleNow = useFreshStep(candles.data, stepOf(interval));
+  const candleNow = useFreshStep(candles.data, intervalMs(base));
   const read = useMemo(
     () => (candles.data && candleNow !== null ? venueChartCandles(candles.data.value, interval, candleNow, limit) : null),
     [candles.data, candleNow, interval, limit],
@@ -320,7 +327,7 @@ export function PerpsChart({
     chartKey,
     interval: chartInterval,
     fillsView: !onMark,
-    read: (before) => venue.candles(symbol, chartInterval, OLDER_PAGE, undefined, before),
+    read: (before) => venue.candles(symbol, baseOf(chartInterval), OLDER_PAGE, undefined, before),
   });
   const loaded = onMark ? priceSource.bars : older.bars;
   const replay = useDeskReplay(`${chartKey}:${priceSource.basis}`);
@@ -747,12 +754,12 @@ function useAutoScale(host: ChartHost | null): [boolean, (on: boolean) => void] 
   return [held.host === host ? held.on : autoScaleOf(host), (on) => setHeld({ host, on })];
 }
 
-function menuIntervals(served: readonly string[]): ChartInterval[] {
-  return [...CHART_INTERVALS, ...MORE_INTERVALS].filter((id) => served.includes(id)).sort((a, b) => TIMEFRAME_MS[a] - TIMEFRAME_MS[b]);
+function menuIntervals(served: readonly string[]): ListedInterval[] {
+  return [...CHART_INTERVALS, ...MORE_INTERVALS].filter((id) => served.includes(baseOf(id))).sort((a, b) => intervalMs(a) - intervalMs(b));
 }
 
-const servedFavourites = (favourites: readonly string[], served: readonly ChartInterval[]): ChartInterval[] =>
-  favourites.filter((id): id is ChartInterval => (served as readonly string[]).includes(id));
+const servedFavourites = (favourites: readonly string[], served: readonly ListedInterval[]): ListedInterval[] =>
+  favourites.filter((id): id is ListedInterval => (served as readonly string[]).includes(id));
 
 const decimalsOf = (step: string) => step.split('.')[1]?.length ?? 0;
 

@@ -9,6 +9,7 @@ import { keptSettings, notSavedKey, useDeskSettingsRecord } from './desk-setting
 import {
   KEY_ACTION_WORDS,
   boundKey,
+  freeSizeKeys,
   keyParts,
   keyRefusalOf,
   recordedKey,
@@ -31,6 +32,7 @@ interface Shortcut {
   what: Key | MarketKey;
   ways: readonly (readonly string[])[];
   action?: DeskKeyAction;
+  sizeKeys?: true;
 }
 interface Group {
   title: Key;
@@ -85,6 +87,7 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
         { what: 'Key buy limit', ways: [], action: 'buyLimit' },
         { what: 'Key sell limit', ways: [], action: 'sellLimit' },
         { what: 'Key size', ways: [], action: 'focusSize' },
+        { what: 'Key size keys', ways: [], sizeKeys: true },
         { what: 'Key flatten', ways: [], action: 'flatten' },
         { what: 'Key close position', ways: [], action: 'closePosition' },
         { what: 'Key cancel orders', ways: [], action: 'cancelOrders' },
@@ -296,16 +299,18 @@ export function ShortcutsDialog({
                           onKey={record1(key.action)}
                         />
                       ) : null}
-                      {key.ways.map((way, index) => (
-                        <Fragment key={way.join('+')}>
-                          {index > 0 ? <span className="lo-key-or">{t('or')}</span> : null}
-                          {way.map((one) => (
-                            <kbd key={one} className="lo-key">
-                              {one}
-                            </kbd>
-                          ))}
-                        </Fragment>
-                      ))}
+                      {(key.sizeKeys ? [freeSizeKeys(keys).flatMap((one) => (one ? keyParts(one, ALT) : []))] : key.ways).map(
+                        (way, index) => (
+                          <Fragment key={way.join('+')}>
+                            {index > 0 ? <span className="lo-key-or">{t('or')}</span> : null}
+                            {way.map((one) => (
+                              <kbd key={one} className="lo-key">
+                                {one}
+                              </kbd>
+                            ))}
+                          </Fragment>
+                        ),
+                      )}
                     </dd>
                     {key.action ? <dd className="lo-key-said">{note(key.action)}</dd> : null}
                   </div>

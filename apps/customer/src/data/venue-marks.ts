@@ -33,8 +33,12 @@ function draw() {
 }
 const paint = pacedPaint(draw);
 
+const sameMarks = (a: VenueMarks | null, b: ReadonlyMap<string, Decimal>) =>
+  Object.keys(a ?? {}).length === b.size && Array.from(b).every(([symbol, mark]) => a?.[symbol] === mark);
+
 function drawLists() {
   listsAt = performance.now();
+  if (sameMarks(forLists, newest)) return;
   forLists = newest.size > 0 ? Object.fromEntries(newest) : null;
   tellAll(lists);
 }
