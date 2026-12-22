@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alertHandleStarts } from './chart-alerts';
+import { alertHandleHeight, alertHandleStarts } from './chart-alerts';
 
 describe('alertHandleStarts: where an alert handle sits on its line (#13362)', () => {
   const handle = (top: number, width = 100) => ({ top, bottom: top + 20, width });
@@ -14,5 +14,20 @@ describe('alertHandleStarts: where an alert handle sits on its line (#13362)', (
   });
   it('sets two alerts at one price side by side, never one over the other', () => {
     expect(alertHandleStarts([handle(100, 150), handle(105, 150)], [], 8, 8)).toEqual([8, 166]);
+  });
+});
+
+describe('alertHandleHeight: how high an alert’s label stands', () => {
+  const pane = { top: 0, height: 300 };
+  // Catches: a label pushed off its line where there is room for it, so it no longer shows where the alert is; both are numbers.
+  it('stands on its line wherever the whole label fits', () => {
+    expect(alertHandleHeight(150, pane, 40)).toBe(150);
+  });
+  // Catches: a label cut by the chart's edge or drawn over the keys at its top, when the alert's price is close to either.
+  it('stays under what covers the chart’s top, and inside the chart at either edge', () => {
+    expect(alertHandleHeight(5, pane, 40)).toBe(56);
+    expect(alertHandleHeight(5, pane, 0)).toBe(16);
+    expect(alertHandleHeight(299, pane, 40)).toBe(288);
+    expect(alertHandleHeight(105, { top: 100, height: 300 }, 0)).toBe(116);
   });
 });

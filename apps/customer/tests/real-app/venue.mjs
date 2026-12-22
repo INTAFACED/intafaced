@@ -7,7 +7,7 @@ import { api, fromUnits, ORIGIN, restartWithSetting, stackUrl, toUnits } from '.
 import { signIn } from './desk.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { connectWhenAsked, openMoneyBreakdown } from './dex.mjs';
-import { shownStamp } from './clock.mjs';
+import { shownDay, shownStamp } from './clock.mjs';
 import { confirmWithin, deskPace, WEIGHT_WINDOW_MS, weightWaitMs } from './venue-minute.mjs';
 import { HL_TRADER_KEY_ENV, HyperliquidFileError, hlLiveKey, hyperliquidFileRun } from './hl-file-run.mjs';
 
@@ -423,6 +423,8 @@ export async function openVenuePage(page, who, path, privateKey) {
 
 /** A balance row of the desk's venue balances: free, used and total as the desk shows them. */
 export async function shownBalance(page, asset) {
+  const folded = page.locator('details[data-testid="venue-balances"]:not([open]) > summary');
+  if (await folded.count()) await folded.first().click();
   const row = page.getByTestId('venue-balances').locator(`tr[data-asset="${asset}"]`);
   await expect(row).toBeVisible();
   const cell = async (name) => (await row.locator(`[data-cell="${name}"]`).innerText()).replace(/,/g, '');
@@ -462,9 +464,31 @@ export async function expectVenuePrice(cell, exact, tick, options = {}) {
 }
 
 /**
+ * Where a person reads a figure of a position's row: in its own column; for margin and leverage beside the row's keys once
+ * the panel has no room for their columns; else in the row's own details, opened here.
+ */
+async function figurePlace(row, name) {
+  const cell = row.locator(`[data-cell="${name}"]`);
+  if (await cell.isVisible()) return cell;
+  const said = { margin: /^Margin [\d,.]+$/, leverage: /^[\d.]+× (Cross|Isolated)$/ }[name];
+  const beside = said && row.locator('[data-cell="keys"] span').filter({ hasText: said }).first();
+  if (beside && (await beside.isVisible())) return beside;
+  const more = row.getByRole('button', { name: /^All figures and actions for / });
+  if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+  return row.locator(`[data-more="${name}"] dd`);
+}
+
+/** The figure's words where the person reads it: the row's own, and its margin beside the keys to the cent. */
+async function sameFigure(row, name, place) {
+  const own = ((await row.locator(`[data-cell="${name}"]`).textContent()) ?? '').trim();
+  const read = ((await place.textContent()) ?? '').trim();
+  return read === own || (name === 'margin' && read === `Margin ${signedLook(own.replace(/,/g, ''), { cents: true }).replace(/^\+/, '')}`);
+}
+
+/**
  * The positions room on the desk (J-derivatives-01 #9): the P&L layout, where Positions spans the desk beside the
- * ticket. Trade's Positions keeps the redesign's quarter column and scrolls sideways, cutting the step's figures.
- * Answers once each named cell of `row` lies whole inside the Positions panel, none scrolled out of view.
+ * ticket. Answers once each named figure of `row`, where the person reads it (figurePlace), says what the row holds and
+ * lies whole inside the Positions panel, none scrolled out of view.
  */
 export async function openPositionsRoom(page, row, cells) {
   const panel = page.getByTestId('perps-blotter');
@@ -477,8 +501,10 @@ export async function openPositionsRoom(page, row, cells) {
     const box = await panel.boundingBox();
     const out = [];
     for (const name of cells) {
-      const cell = await row.locator(`[data-cell="${name}"]`).boundingBox();
+      const place = await figurePlace(row, name);
+      const cell = await place.boundingBox();
       if (!box || !cell || cell.x < box.x - 0.5 || cell.x + cell.width > box.x + box.width + 0.5) out.push(name);
+      else if (!(await sameFigure(row, name, place))) out.push(`${name} reads otherwise`);
     }
     return out;
   };
@@ -502,24 +528,68 @@ export function positionsReadTimes(page) {
 }
 
 /**
- * The positions room's as-of line names the time the venue stamped on one of the positions reads the desk made after
- * `from` (ms), written as the app writes an event's time to the second: never only a time-shaped text.
+ * The as-of line over the desk's positions names the time the venue stamped on one of the positions reads the desk made
+ * after `from` (ms), written as a row writes a time (shared/time.ts rowTime: to the second today, else its day and
+ * minute) and held exactly in the line's own `datetime`: never only a time-shaped text.
  */
-export async function expectPositionsAsOf(page, room, times, from) {
-  const line = room.getByTestId('venue-as-of');
+export async function expectPositionsAsOf(page, times, from) {
+  const line = page.getByTestId('venue-blotter').getByTestId('venue-as-of');
+  await expect(line).toBeVisible();
   const unmatched = async () => {
-    const shown = (await line.textContent())?.trim() ?? '';
+    const [shown, held] = await line.evaluate((el) => [el.textContent.trim(), el.getAttribute('datetime')]);
     for (const at of times.filter((t) => Date.parse(t) >= from - 1_000)) {
-      if (shown === `As of ${await shownStamp(page, at, { seconds: true })}`) return null;
+      const [day, clock] = (await shownStamp(page, at, { seconds: true })).split(', ');
+      const said = day === 'Today' ? clock : `${await shownDay(page, at)}, ${clock.slice(0, 5)}`;
+      if (held === at && shown === `As of ${said}`) return null;
     }
     return `"${shown}" names no time of the ${times.length} positions reads since ${new Date(from).toISOString()}`;
   };
   await expect.poll(unmatched, { timeout: 15_000 }).toBeNull();
 }
 
+/**
+ * What the desk's cancel dialog says of `order` (the venue's own record of it, read while it rested) once the venue has
+ * cancelled it: which order it was, in words, and that its lock is released.
+ */
+export function cancelledLine({ side, remaining, symbol, price }) {
+  const exact = (value) => signedLook(fromUnits(toUnits(value))).replace(/^\+/, '');
+  return `${side === 'buy' ? 'Buy' : 'Sell'} ${exact(remaining)} ${symbol} at ${exact(price)}: cancelled on the venue; its lock is released.`;
+}
+
 export function sameDecimal(a, b) {
   const units = (x) => toUnits(String(x).replace(/,/g, '').replace('−', '-').trim());
   return units(a) === units(b);
+}
+
+/**
+ * A gain or a loss the way the desk writes it: `value` to its last digit, or to the cent, with a plus or a real minus before
+ * it, thousands in commas, and no sign before zero.
+ */
+export function signedLook(value, { cents = false } = {}) {
+  const units = toUnits(value);
+  const size = units < 0n ? -units : units;
+  const cent = 10n ** 16n;
+  const near = ((size + cent / 2n) / cent) * cent;
+  const plain = value.replace(/^-/, '');
+  const [whole, fraction = ''] = (cents && near > 0n ? fromUnits(near) : cents && size > 0n ? fromUnits(size) : plain).split('.');
+  const digits = cents ? fraction.padEnd(2, '0') : fraction;
+  return `${units === 0n ? '' : units < 0n ? '−' : '+'}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${digits ? `.${digits}` : ''}`;
+}
+
+/** True when `shown` is `value` with the desk's own sign before it: a plus, a real minus, or nothing before zero. */
+export function sameSigned(shown, value) {
+  const [, sign = '', figure = ''] = /^([^\d]?)([\d,.]+)$/.exec(shown.trim()) ?? [];
+  const units = toUnits(value);
+  return (
+    figure !== '' && sign === (units === 0n ? '' : units < 0n ? '−' : '+') && sameDecimal(figure, fromUnits(units < 0n ? -units : units))
+  );
+}
+
+/** The plain decimal under a gain or a loss the desk shows; throws when its sign is not written the desk's way. */
+export function plainOf(shown) {
+  const plain = shown.trim().replace(/^\+/, '').replace(/^−/, '-').replaceAll(',', '');
+  if (!sameSigned(shown, plain)) throw new Error(`not a signed figure as the desk writes it: ${shown}`);
+  return plain;
 }
 
 /** The venue's balance of `asset` for `owner`, from its own record (on the TEST venue at `base`). */
