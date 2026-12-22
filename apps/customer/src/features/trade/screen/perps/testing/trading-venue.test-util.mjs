@@ -17,7 +17,7 @@ const manyDecimals = (position) => ({
   margin: position.margin + '4430387',
 });
 
-export async function routeTradingVenue(page) {
+async function routeTradingVenue(page) {
   const status = seeded('status');
   const quotes = Object.fromEntries(['BTC-PERP', 'ETH-PERP'].map((symbol) => [symbol, seeded(`best-prices?symbol=${symbol}`).value]));
   const venue = {
