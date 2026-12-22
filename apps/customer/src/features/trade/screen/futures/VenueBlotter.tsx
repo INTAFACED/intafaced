@@ -427,6 +427,7 @@ function PositionsTable({
   const x = exitLinesCopy.useCopy().t;
   const pos = positionCopy.useCopy().t;
   const summit = useSummit();
+  const docked = useAppProduct() === 'desktop';
   const rows = positions?.value ?? [];
   const venue = useVenueApi();
   const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
@@ -546,14 +547,15 @@ function PositionsTable({
     },
     {
       key: 'unrealised',
-      label: t('Position open result'),
+      label: summit || !docked ? t('Position open result') : pos('Result'),
+      chooserLabel: t('Position open result'),
       align: 'end',
       cell: (row) => shown(row.unrealisedPnl),
       cellMarks: (row) => ({ 'data-cell': 'unrealised', ...signOf(row.unrealisedPnl) }),
     },
     {
       key: 'unrealised-pct',
-      label: summit ? pos('Result percent') : t('Open result percent'),
+      label: docked ? pos('Result percent') : t('Open result percent'),
       chooserLabel: t('Open result percent'),
       align: 'end',
       cell: (row) => pct(openResultRatio(row)),
@@ -575,7 +577,8 @@ function PositionsTable({
     },
     {
       key: 'liquidation',
-      label: t(summit ? 'Liq compact' : 'Liquidation price'),
+      label: t(docked ? 'Liq compact' : 'Liquidation price'),
+      chooserLabel: t('Liquidation price'),
       align: 'end',
       cell: (row) => (
         <>
@@ -1106,10 +1109,8 @@ export function RecentOrders({
     market === null ? null : `venue-recent-orders:${owner}:${market}`,
     VENUE_POLL_MS,
   );
-  const listed: readonly VenueOrderHistoryEntry[] = past
-    ? (older.rows ?? [])
-    : ((market === null ? null : ofMarket.data) ?? latestHere ?? []);
-  const rows = useMemo(() => (summit ? liveFirst(listed, (one) => one.order.status) : listed), [summit, listed]);
+  const listed = past ? older.rows : ((market === null ? null : ofMarket.data) ?? latestHere);
+  const rows = useMemo(() => (summit ? liveFirst(listed ?? [], (one) => one.order.status) : (listed ?? [])), [summit, listed]);
   const sortKeys = useMemo(() => recentOrderSortKeys(fillsByOrder), [fillsByOrder]);
   const sorting = useDeskTable('recent-orders', rows, sortKeys, true, summit ? null : OPENING_SORT);
   const pick = useRowPick(rows, recentKey, recentSymbol);
