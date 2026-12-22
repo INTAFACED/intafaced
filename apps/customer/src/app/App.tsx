@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useRef, type ComponentType, type MouseEvent, type ReactNode } from 'react';
-import { lazyRoom, retryFailedRooms } from '../shared/lazy-room';
+import { lazyPart, lazyRoom, retryFailedRooms, STAY_ON_PAGE } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
 import { RoomLoading } from './RoomLoading';
 import { deskPairLabel, findRoom, opensInPlace, resolveAlias, roomDescription, roomTitle, type Room } from './navigation';
@@ -43,7 +43,7 @@ const WayInSheet = lazyRoom(() => import('../features/public/way-in/WayInSheet')
 const ProtocolRoutes = lazyRoom(loadProtocol);
 const Web3Shell = lazyRoom(loadWeb3Shell);
 const TeamDesk = lazyRoom(() => import('./TeamDesk').then((m) => ({ default: m.TeamDesk })));
-const BetaAccessSync = lazy(() => import('./BetaAccess').then((m) => ({ default: m.BetaAccessSync })));
+const BetaAccessSync = lazyPart(() => import('./BetaAccess').then((m) => ({ default: m.BetaAccessSync })), STAY_ON_PAGE);
 const DevFeatures = lazyRoom(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
 const VoltKit = lazyRoom(() => import('./kit/VoltKit'));
 const NotFound = lazyRoom(() => import('./NotFound'));

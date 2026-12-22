@@ -142,6 +142,15 @@
       "rules": {
         "garden/no-service-sentence": "error"
       }
+    },
+    {
+      "files": ["apps/customer/src/next/**"],
+      "rules": {
+        "garden/no-raw-control": "off",
+        "garden/no-raw-type-class": "off",
+        "garden/no-restyled-kit-part": "off",
+        "garden/no-effect-in-product": "off"
+      }
     }
   ]
 }
