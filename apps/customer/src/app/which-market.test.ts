@@ -68,6 +68,7 @@ const indexOf = (source: readonly MarketRow[]) =>
     mainList: 'Venue',
     favorites: [],
     futuresHidden: false,
+    desktop: true,
     dollar: 'USDC',
     nameOf: () => null,
     deskOf: (symbol) => `/trade/futures/${symbol}`,

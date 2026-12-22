@@ -43,6 +43,7 @@ function world(over: Partial<TicketWorld> & { equity?: string } = {}): OrderWorl
     quotes: QUOTES,
     bound: { buy: slippageLimit('buy', best, '50', '1'), sell: slippageLimit('sell', best, '50', '1') },
     equity,
+    connected: true,
     leverage: 10,
     leverageNow: 10,
     figures: ticketFigures({
@@ -59,6 +60,18 @@ function world(over: Partial<TicketWorld> & { equity?: string } = {}): OrderWorl
     }),
   };
 }
+const SHORT = {
+  symbol: 'BTC-PERP',
+  side: 'short',
+  size: '3',
+  entryPrice: '46000',
+  markPrice: '45000',
+  unrealisedPnl: '3000',
+  marginMode: 'isolated',
+  margin: '13500',
+  leverageBps: 100_000,
+  liquidationPrice: { known: false },
+} satisfies NonNullable<TicketWorld['held']>;
 const order = (over: Partial<AskedOrder>): AskedOrder => ({ side: 'buy', amount: null, limit: null, ...over });
 const risk = (amount: string) => ({ in: 'dollars', amount }) as const;
 const price = (at: string) => ({ in: 'price', price: at }) as const;
@@ -133,6 +146,13 @@ describe('a whole order read from one line', () => {
     ['a price between two steps', order({ risk: risk('200'), stop: price('44200.5') }), 'off_step', 'stop'],
     ['a target below a long', order({ risk: risk('200'), stop: price('44200'), target: price('44000') }), 'target_side', 'target'],
     ['nothing free', order({ risk: risk('200'), stop: price('44200') }), 'no_room', null, { free: '0' }],
+    [
+      'a stop on an order that only shrinks a short',
+      order({ risk: risk('200'), stop: price('44200') }),
+      'only_closes',
+      null,
+      { held: SHORT },
+    ],
   ])('refuses %s and offers the number that works', (_name, asked, why, part, account) => {
     const at = world(account);
     const no = refused(asked, at);

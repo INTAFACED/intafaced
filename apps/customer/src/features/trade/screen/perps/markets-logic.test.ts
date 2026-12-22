@@ -16,6 +16,7 @@ import {
   isVenueList,
   listOfTab,
   marketHits,
+  marketsToCompare,
   LOSERS_LIST,
   moversOf,
   PERPS_LIST,
@@ -361,6 +362,38 @@ describe('finding any market in a few keys', () => {
       ['xyz:EWY-PERP', null],
       ['xyz:KR200-PERP', 'Korea 200'],
     ]);
+  });
+
+  // Catches: a name the computer's search learns moving or renaming the phone's rows, since one function finds for both.
+  it('on the phone a newer name only adds markets under the ones it always listed, with nothing beside them', () => {
+    const listing = [
+      pair('PAXGOLD-PERP', 'perpetual'),
+      { ...pair('xyz:GLD-PERP', 'perpetual'), names: { display: null, words: ['gold'] } },
+      pair('xyz:GOLD-PERP', 'perpetual'),
+    ];
+    const found = (phone: boolean) =>
+      marketHits(listing, { query: 'gold', filter: 'all', recent: [], phone }).matches.map(({ symbol, name }) => [symbol, name]);
+    expect(found(true)).toEqual([
+      ['xyz:GOLD-PERP', null],
+      ['PAXGOLD-PERP', null],
+      ['xyz:GLD-PERP', null],
+    ]);
+    expect(found(false)).toEqual([
+      ['xyz:GOLD-PERP', null],
+      ['xyz:GLD-PERP', 'Gold'],
+      ['PAXGOLD-PERP', null],
+    ]);
+  });
+
+  // Catches: the chart comparing a market nobody asked for after a slip, or losing one the desk's own list doesn't hold.
+  it('a market to compare is found by its name among the ones still free, and a slip finds none', () => {
+    const free = ['ETH-PERP', 'SOL-PERP', 'NEW-PERP'].map((symbol) => ({ symbol }));
+    const compare = (typed: string) => marketsToCompare(free, typed, VENUE).map(({ symbol, name }) => [symbol, name]);
+    expect(compare('solana')).toEqual([['SOL-PERP', 'Solana']]);
+    expect(compare('new')).toEqual([['NEW-PERP', null]]);
+    expect(compare('bitcoin')).toEqual([]);
+    expect(compare('solona')).toEqual([]);
+    expect(compare('').map(([symbol]) => symbol)).toEqual(['ETH-PERP', 'SOL-PERP', 'NEW-PERP']);
   });
 
   // Catches: a guess at a misspelled market shown as an exact find, so a trader opens and trades another coin.

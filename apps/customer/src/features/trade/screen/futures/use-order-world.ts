@@ -97,6 +97,7 @@ export function useOrderWorld(asked: OrderAsked | null, owner: string | null): (
       reduceOnly: false,
     }),
     equity: summary.data?.value.equity ?? null,
+    connected: trader !== null,
     leverage: inUse ? leverageTimes(inUse.leverageBps) : null,
     leverageNow: inForce ? leverageTimes(inForce.leverageBps) : null,
     asOf: best.data.asOf,
