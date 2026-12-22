@@ -20,11 +20,13 @@ let root: Root;
 let attached: Painted[];
 let host: OffRangeHost;
 let drawnLines: number[];
+let lastPrice: number | null;
 let lineState: Map<number, { lineVisible: boolean; axisLabelVisible: boolean }>;
 
 beforeEach(() => {
   attached = [];
   drawnLines = [];
+  lastPrice = null;
   lineState = new Map();
   box = document.createElement('div');
   const stage = document.createElement('div');
@@ -42,7 +44,9 @@ beforeEach(() => {
       priceScale: () => ({ width: () => 64 }),
       priceToCoordinate: (price) => yOf(price),
       priceLines: () => drawnLines.map((price) => drawnLine(price)),
-      getPane: () => ({ paneIndex: () => 0 }),
+      getPane: () => ({ paneIndex: () => 0, getHeight: () => HEIGHT, getSeries: () => [] }),
+      options: () => ({}),
+      lastValueData: () => (lastPrice === null ? { noData: true } : { noData: false, price: lastPrice }),
     },
   } as OffRangeHost;
   root = createRoot(mount);
@@ -52,19 +56,25 @@ afterEach(() => {
   box.remove();
 });
 
-const drawnObjects = new Map<number, ReturnType<OffRangeHost['main']['priceLines']>[number]>();
+const ownOptions = new Map<number, { price: number; lineVisible: boolean; axisLabelVisible: boolean }>();
+let redrawsAsked = 0;
 function drawnLine(price: number) {
-  let line = drawnObjects.get(price);
-  if (!line) {
-    line = {
-      options: () => ({ price, ...(lineState.get(price) ?? { lineVisible: true, axisLabelVisible: true }) }),
-      applyOptions: (o) => void lineState.set(price, { ...lineState.get(price), ...o }),
-    };
-    drawnObjects.set(price, line);
-  }
-  return line;
+  const options = ownOptions.get(price) ?? { price, title: 'Buy 0.05', lineVisible: true, axisLabelVisible: true };
+  ownOptions.set(price, options);
+  const newHandleAtEachCallAsTheLibraryGives = {
+    options: () => options,
+    applyOptions: (o: { lineVisible: boolean; axisLabelVisible: boolean }) => {
+      redrawsAsked += 1;
+      Object.assign(options, o);
+      lineState.set(price, { lineVisible: options.lineVisible, axisLabelVisible: options.axisLabelVisible });
+    },
+  };
+  return newHandleAtEachCallAsTheLibraryGives;
 }
-afterEach(() => drawnObjects.clear());
+afterEach(() => {
+  ownOptions.clear();
+  redrawsAsked = 0;
+});
 
 const LIMIT_LONG: ChartOrderLine = { price: '20000', side: 'buy', title: 'Limit buy 0.001' };
 const NEAR: ChartOrderLine = { price: '48000', side: 'sell', title: 'Limit sell 0.001' };
@@ -94,6 +104,20 @@ describe('a line outside the chart’s view is named at its edge (#14551, #14548
     paint();
     expect(shown()).toHaveLength(0);
     expect(lineState.get(20_000)).toEqual({ lineVisible: true, axisLabelVisible: true });
+  });
+
+  // Catches: a chart that redraws itself for ever while no price moves. Sixteen charts spent most of each second on it, and all looked right.
+  it('an order beyond the view is hidden once: later draws ask the chart for nothing', () => {
+    drawnLines = [20_000];
+    act(() =>
+      root.render(
+        <SummitMode.Provider value>
+          <OffRangeLines host={host} lines={[LIMIT_LONG]} />
+        </SummitMode.Provider>,
+      ),
+    );
+    for (let draws = 0; draws < 5; draws += 1) paint();
+    expect(redrawsAsked).toBe(1);
   });
 
   it('a resting limit long far under the candles is named at the bottom edge with its words and price', () => {
@@ -144,6 +168,21 @@ describe('a line outside the chart’s view is named at its edge (#14551, #14548
     expect(tag.style.insetBlockStart).toBe('252px');
   });
 
+  // Catches: an order outside the view named on top of the tags in view, which the chart library moves apart from their own prices; both sit against the price scale and nothing but their rows keeps them apart.
+  it('on the desk a tag stands past where the tags in view really land, not only past their prices', () => {
+    lastPrice = 46_320;
+    drawnLines = [46_300, 46_280, 46_260];
+    act(() =>
+      root.render(
+        <SummitMode.Provider value>
+          <OffRangeLines host={host} lines={[LIMIT_LONG]} countsDown />
+        </SummitMode.Provider>,
+      ),
+    );
+    paint();
+    expect(shown().map((el) => el.style.insetBlockStart)).toEqual(['180px']);
+  });
+
   it('with no price scale drawn yet, nothing is named', () => {
     host.main.priceScale = () => ({ width: () => 0 }) as ReturnType<OffRangeHost['main']['priceScale']>;
     draw([LIMIT_LONG]);
@@ -183,6 +222,37 @@ describe('J-12921 a line priced into the band kept clear for the order strip is 
     paint();
     expect(lineState.size).toBe(0);
     expect(shown()).toHaveLength(0);
+  });
+});
+
+describe('the open drawing bar over the plot', () => {
+  const box = (left: number, top: number, width: number, height: number) => () =>
+    ({ left, top, right: left + width, bottom: top + height }) as DOMRect;
+  const openBar = (left: number, width: number) => {
+    const bar = document.createElement('div');
+    bar.className = 'db-bar';
+    bar.getBoundingClientRect = box(left, 48, width, 38);
+    host.element.after(bar);
+    return bar;
+  };
+  beforeEach(() => {
+    host.element.style.setProperty('--pc-clear-top', '2.75rem');
+    host.element.getBoundingClientRect = box(0, 0, 400, HEIGHT);
+    Object.defineProperty(host.element, 'clientWidth', { value: 400 });
+  });
+
+  // Catches: a live order's tag under the drawing bar, where the trader can't see it; the bar is placed by CSS and the tag by the chart's paint, so no type links them.
+  it('moves the tags of the orders above the view under it while it reaches them, and gives them back their place', () => {
+    draw([HIGH]);
+    const bar = openBar(40, 300);
+    paint();
+    expect(shown().map((el) => el.style.insetBlockStart)).toEqual(['90px']);
+    bar.remove();
+    paint();
+    expect(shown().map((el) => el.style.insetBlockStart)).toEqual(['48px']);
+    openBar(20, 120);
+    paint();
+    expect(shown().map((el) => el.style.insetBlockStart)).toEqual(['48px']);
   });
 });
 

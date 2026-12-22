@@ -7,6 +7,8 @@ import { navigate, useLocation } from '../../../../app/location';
 import { useUnverified } from '../../venue/public-reads';
 import { useAccountHistoryOf } from '../../venue/account-history';
 import { useVenueRead } from '../../venue/shared-read';
+import { saidBy } from '../../venue/last-said';
+import { LastSaidLine } from '../../venue/LastSaidLine';
 import type { VenueUp } from '../../venue-api';
 import { ReadProblem, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { displayAmount } from '../../../../shared/money';
@@ -14,6 +16,7 @@ import { fmtPct } from '../../../../data';
 import { dec, decOrNull, ratio } from '../../../../data/decimal';
 import { savePreferences, usePreferences } from '../../../../shared/preferences';
 import { useBalance } from '../futures/desk-view';
+import { onDesk, signedText } from '../futures/signed';
 import { DeskDailyLoss } from '../../risk/DailyLossParts';
 import { counted, useDailyLoss } from '../../risk/daily-loss-source';
 import { ACCOUNT_RANGES, READ_OF, cutRange, type AccountRange } from './account-ranges';
@@ -124,7 +127,8 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
   const shown = useBalance();
   const [range, setRange] = useState<AccountRange>('1D');
   const summary = useAccountSummary(owner);
-  const equity = summary.data?.value ?? null;
+  const said = saidBy(summary);
+  const equity = said.data?.value ?? null;
   const day = useAccountHistory(owner, 'day');
   const all = useAccountHistory(owner, 'all');
   const ranged = useAccountHistory(owner, READ_OF[range]);
@@ -201,7 +205,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
         <p className="account-change" data-testid="perps-account-today" data-sign={today.startsWith('-') ? 'down' : 'up'}>
           <DeskIcon name="triangle" />
           <span className="pos lt-num">
-            {shown(today.startsWith('-') ? today : `+${today}`)} {asset}
+            {shown(onDesk(signedText(today), today.startsWith('-') ? today : `+${today}`))} {asset}
           </span>
           {todayRatio === null ? null : (
             <>
@@ -220,7 +224,9 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
         failure={summary.failure}
         venueName={status.venue.displayName}
         fallback={unavailable(t('Summary unavailable'), summary.reload)}
+        kept={said.data !== null}
       />
+      {said.quiet ? <LastSaidLine of={said.data} /> : null}
       {!(dayFailed && READ_OF[range] === 'day') && (
         <ReadProblem
           failure={ranged.failure?.code === NOT_OFFERED ? null : ranged.failure}

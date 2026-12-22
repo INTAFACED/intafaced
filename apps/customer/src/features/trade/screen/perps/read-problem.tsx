@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '@intafaced/ui/lit';
 import { useOffline } from '../../../../data/feed-link';
 import { useWhenSet } from '../../../../shared/outside';
 import { READ_STALE, READS_HELD } from '../../venue/poll';
 import { readProblemCopy } from './read-problem-copy';
-import { useVenueOutageLine } from '../../venue/venue-outage';
+import { OutageSlotContext, useVenueOutageLine } from '../../venue/venue-outage';
 import { venueCopy } from '../../venue/venue-copy';
 import './read-problem.css';
 
@@ -42,13 +43,16 @@ export function ReadProblem({
   fallback,
   failure,
   venueName,
+  kept = false,
 }: {
   retry?: () => void;
   fallback?: ReactNode;
   failure: ReadFailure | null;
   venueName: string;
+  kept?: boolean;
 }) {
   const { t } = venueCopy.useCopy();
+  const slot = useContext(OutageSlotContext);
   const p = readProblemCopy.useCopy().t;
   const offline = useOffline();
   const kind = failure === null ? null : readProblemKind(failure, offline);
@@ -57,18 +61,21 @@ export function ReadProblem({
     outage.log(`venue ${venueName} down: ${detail}`),
   );
   if (!failure || kind === null) return null;
+  if (kind === 'held' && kept) return null;
   if (kind === 'held')
     return (
       <p className="lt-quiet" role="status" data-testid="venue-read-held">
         {t('Read held')}
       </p>
     );
-  if (SAID_ONCE.has(kind) && !outage.shown)
-    return (
-      <p className="lt-quiet" data-testid="venue-read-missing" ref={outage.place}>
-        {t('Not read')}
-      </p>
-    );
+  const here = kept ? (
+    <span ref={outage.place} />
+  ) : (
+    <p className="lt-quiet" data-testid="venue-read-missing" ref={outage.place}>
+      {t('Not read')}
+    </p>
+  );
+  if (SAID_ONCE.has(kind) && !outage.shown) return here;
   if (kind !== 'failed') {
     const said = {
       down: () => t('Venue down', { venue: venueName }),
@@ -76,8 +83,14 @@ export function ReadProblem({
       offline: () => p('Offline'),
       silent: () => p('Silent'),
     };
-    return (
-      <div className="vr-problem lt-note lt-note-warn" role="alert" data-testid="venue-read-problem" data-kind={kind} ref={outage.place}>
+    const notice = (
+      <div
+        className="vr-problem lt-note lt-note-warn"
+        role="alert"
+        data-testid="venue-read-problem"
+        data-kind={kind}
+        ref={slot ? undefined : outage.place}
+      >
         <p>{said[kind]()}</p>
         {kind === 'offline' || kind === 'stale' ? null : (
           <Button tone="secondary" size="sm" onClick={outage.retry} data-testid="venue-read-retry">
@@ -85,6 +98,14 @@ export function ReadProblem({
           </Button>
         )}
       </div>
+    );
+    return slot ? (
+      <>
+        {here}
+        {createPortal(notice, slot)}
+      </>
+    ) : (
+      notice
     );
   }
   if (fallback) return <>{fallback}</>;
