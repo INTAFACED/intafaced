@@ -16,6 +16,13 @@ export function countdownText(seconds: number): string {
   return hours > 0 ? `${hours}:${minutes}:${two(seconds % 60)}` : `${minutes}:${two(seconds % 60)}`;
 }
 
+export function countdownWords(seconds: number): string {
+  const [days, hours, minutes] = [Math.floor(seconds / DAY_S), Math.floor((seconds % DAY_S) / 3600), Math.floor((seconds % 3600) / 60)];
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${minutes}m ${seconds % 60}s`;
+}
+
 function onEachSecond(offsetMs: number, run: () => void): () => void {
   let timer: ReturnType<typeof setTimeout>;
   const arm = () => {
