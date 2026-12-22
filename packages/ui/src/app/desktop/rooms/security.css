@@ -325,6 +325,10 @@
   .pq-room .ws .app-panel > .app-panel__head {
     padding-inline: 0;
   }
+  .pq-room .ws .app-panel > .app-panel__head > .app-link {
+    margin-inline: 0;
+    padding-inline: 0;
+  }
   .pq-room .ws .ws-main .app-panel {
     padding-inline: var(--app-portfolio-pad);
     padding-block-end: var(--app-sp-3);
