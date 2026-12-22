@@ -135,13 +135,13 @@ describe("the asset panel's figures say what they are (#12978)", () => {
     reads.year = { status: 'error', retry: vi.fn() };
     render();
     const notes = () => [...host.querySelectorAll('.scan-section .pds-note')].map((n) => n.textContent);
-    expect(notes()).toEqual(['Reading this range from the venue…', 'This range was not read from the venue.']);
-    expect(host.querySelector('.scan-change')?.textContent).toBe('Reading the change…');
+    expect(notes()).toEqual(['Loading prices…', 'Prices for this range didn’t load.']);
+    expect(host.querySelector('.scan-change')?.textContent).toBe('Loading the 24h change…');
     reads.tickers = { status: 'error', retry: vi.fn() };
     reads.days = { status: 'empty' };
     render();
-    expect(notes()[0]).toBe('The venue publishes no prices for this range.');
-    expect(host.querySelector('.scan-change')?.textContent).toBe('Change not read from the venue');
+    expect(notes()[0]).toBe('No prices for this range.');
+    expect(host.querySelector('.scan-change')?.textContent).toBe('The 24h change didn’t load');
   });
 });
 
@@ -278,13 +278,11 @@ describe("the asset panel's Fundamentals: the coin's market cap, supply and desc
     facts.answer = { ok: false, reason: 'error', message: 'unset', code: 'trade.coin_facts_source_unset' };
     await open();
     expect(host.querySelector('[data-testid="perps-asset-facts-refusal"]')?.textContent).toBe(
-      'No coin-data source is set here, so no figures are shown.',
+      'No figures here: no source for coin data is connected.',
     );
     facts.answer = { ok: false, reason: 'error', message: 'down', code: 'trade.coin_facts_unavailable' };
     await open();
-    expect(host.querySelector('[data-testid="perps-asset-facts-refusal"]')?.textContent).toBe(
-      'The coin’s figures could not be read from the source just now.',
-    );
+    expect(host.querySelector('[data-testid="perps-asset-facts-refusal"]')?.textContent).toBe('The coin’s figures didn’t load.');
   });
 });
 
@@ -394,16 +392,16 @@ describe("the asset panel's Recent headlines: the latest headlines naming the co
     };
     await open();
     expect(note()).toEqual([
-      'Bitcoin is in no recent headline from Cointelegraph, Decrypt.',
-      'Decrypt could not be read just now; its headlines are missing.',
+      'No recent headlines about Bitcoin on Cointelegraph, Decrypt.',
+      'Headlines from Decrypt are missing: they didn’t load.',
     ]);
     expect(host.querySelector('.news-row')).toBeNull();
     facts.headlines = { ok: false, reason: 'error', message: 'unset', code: 'trade.headlines_source_unset' };
     await open();
-    expect(note()).toEqual(['No news source is set here, so no headlines are shown.']);
+    expect(note()).toEqual(['No headlines here: no news site is connected.']);
     facts.headlines = { ok: false, reason: 'error', message: 'down', code: 'trade.headlines_unavailable' };
     await open();
-    expect(note()).toEqual(['The news feeds could not be read just now.']);
+    expect(note()).toEqual(['The headlines didn’t load.']);
   });
 });
 

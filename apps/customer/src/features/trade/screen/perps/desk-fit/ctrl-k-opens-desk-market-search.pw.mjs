@@ -1,4 +1,4 @@
-import { node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
+import { node, useDemoNode, connectDeskWallet, openDesk } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 
@@ -20,11 +20,116 @@ for (const keys of ['Control+k', 'Meta+k']) {
     await page.locator('body').click({ position: { x: 1, y: 1 } });
     await expect(field).not.toBeFocused();
     await page.keyboard.press(keys);
-    await expect(field).toBeFocused();
-    await expect(page.getByTestId('perps-chart-search')).toBeVisible();
-    await page.keyboard.type('eth');
-    await page.keyboard.press('Enter');
+    const search = page.locator('.finder-dialog input[name="global-search"]');
+    await expect(search).toBeFocused();
+    await expect(page.getByTestId('perps-chart-search')).toBeHidden();
+    await search.fill('eth');
+    await expect(page.locator('.finder-dialog [role="option"][aria-selected="true"]')).toHaveAttribute('data-market', 'ETH-PERP');
+    await search.press('Enter');
+    await expect(search).toHaveCount(0);
     await expect(field).toHaveValue('ETH-PERP');
     await expect.poll(() => new URL(page.url()).searchParams.get('symbol')).toBe('ETH-PERP');
+    await page.keyboard.press('/');
+    await expect(field).toBeFocused();
+    await expect(page.getByTestId('perps-chart-search')).toBeVisible();
+    await page.keyboard.type('btc');
+    await page.keyboard.press('Enter');
+    await expect(field).toHaveValue('BTC-PERP');
+    await expect.poll(() => new URL(page.url()).searchParams.get('symbol')).toBe('BTC-PERP');
   });
 }
+
+test('cancel a search in the middle of a limit order and resume typing in the same field', async ({ page }) => {
+  await openDesk(page, 1280, 900);
+  const ticket = page.getByTestId('perps-ticket');
+  const price = ticket.getByRole('textbox', { name: 'Price', exact: true });
+  const size = ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true });
+  await price.fill('58400');
+  await size.fill('0.012');
+  const original = page.url();
+  await size.press('Meta+k');
+  const input = page.locator('.finder-dialog input[name=global-search]');
+  await expect(input).toBeFocused();
+  await input.fill('eth');
+  await expect(page.locator('.finder-dialog [aria-selected="true"][data-market="ETH-PERP"]')).toBeVisible();
+  await input.press('Alt+Enter');
+  await expect(page.locator('.finder-actions')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(input).toBeFocused();
+  await input.press('Escape');
+  await expect(input).toHaveCount(0);
+  await expect(size).toBeFocused();
+  await expect(size).toHaveValue('0.012');
+  await expect(price).toHaveValue('58400');
+  await expect(page).toHaveURL(original);
+  await expect(page.getByTestId('venue-review')).toHaveCount(0);
+});
+
+test('command results follow both desk colour preferences', async ({ page }) => {
+  await openDesk(page, 1280, 900);
+  await page.keyboard.press('Control+k');
+  const portal = page.locator('.finder-portal');
+  await expect(portal).toBeVisible();
+  for (const up of ['green', 'red']) {
+    for (const accessible of ['off', 'on']) {
+      const { desk, finder } = await portal.evaluate(
+        (el, { up, accessible }) => {
+          const root = document.querySelector('.pd[data-summit-surface]');
+          document.documentElement.dataset.upColor = up;
+          root.dataset.accessibleColours = accessible;
+          const read = (node, key) => getComputedStyle(node).getPropertyValue(key).trim();
+          return {
+            desk: ['--market-up-text', '--market-down-text'].map((key) => read(root, key)),
+            finder: ['--app-gain', '--app-down'].map((key) => read(el, key)),
+          };
+        },
+        { up, accessible },
+      );
+      expect(desk[0]).toBeTruthy();
+      expect(desk[1]).toBeTruthy();
+      expect(desk[0]).not.toBe(desk[1]);
+      expect(finder, `up=${up}, accessible=${accessible}`).toEqual(desk);
+    }
+  }
+});
+
+test('every word in the command window uses the window’s own typefaces', async ({ page }) => {
+  await openDesk(page, 1280, 900);
+  await page.keyboard.press('Control+k');
+  await page.locator('.finder-dialog input[name=global-search]').fill('eth');
+  await expect(page.locator('.finder-dialog [data-market="ETH-PERP"]')).toBeVisible();
+  const strays = await page.locator('.finder-portal').evaluate((portal) => {
+    const own = ['--app-font-ui', '--app-font-mono'].map((key) => getComputedStyle(portal).getPropertyValue(key).split(',')[0].trim());
+    return [...portal.querySelectorAll('*')]
+      .filter((el) => el.matches('input') || [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim()))
+      .filter(
+        (el) =>
+          !own.includes(
+            getComputedStyle(el)
+              .fontFamily.split(',')[0]
+              .trim()
+              .replaceAll('"', own[0].includes('"') ? '"' : "'"),
+          ),
+      )
+      .map((el) => `${el.tagName} ${el.className} ${getComputedStyle(el).fontFamily}`);
+  });
+  expect(strays).toEqual([]);
+});
+
+test('letters typed while the command window is still loading land in its search, not in the order', async ({ page }) => {
+  await page.route(/\/Finder-[^/]*\.js$/, async (route) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await route.continue();
+  });
+  await openDesk(page, 1280, 900);
+  const size = page.getByTestId('perps-ticket').getByRole('textbox', { name: 'Size (BTC)', exact: true });
+  await size.fill('0.012');
+  await size.press('Control+k');
+  await page.keyboard.type('eth1');
+  await page.keyboard.press('Backspace');
+  const search = page.locator('.finder-dialog input[name="global-search"]');
+  await expect(search).toHaveValue('eth');
+  await page.keyboard.type('-p');
+  await expect(search).toHaveValue('eth-p');
+  await expect(size).toHaveValue('0.012');
+});

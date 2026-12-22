@@ -40,6 +40,7 @@ import {
 import { useFunding, useTape, type FundingFeed } from './data';
 import { IndicatorDialog, StudySettings, type StudyChanges } from './StudyDialogs';
 import { useStudyDraw } from './useStudyDraw';
+import { chipText, studyValues } from './study-names';
 import { useWords, type StudiesWords } from './words';
 import type { Print } from './math';
 import { PaneLabels, type PaneLabel } from './PaneLabels';
@@ -60,8 +61,18 @@ export interface StudiesBarProps {
   leftOut?: readonly StudyKind[];
   menu?: {
     managing: boolean;
-    rows: (studies: ReadonlyArray<{ id: string; name: string; note: string | null; open: () => void }>, add: () => void) => ReactNode;
+    rows: (studies: readonly StudyMenuRow[], add: () => void) => ReactNode;
   };
+}
+
+export interface StudyMenuRow {
+  id: string;
+  name: string;
+  note: string | null;
+  shown: boolean;
+  open: () => void;
+  toggle: () => void;
+  remove: () => void;
 }
 
 export interface AccountStudies {
@@ -135,20 +146,6 @@ function reasonText(r: Refusal, t: Words['t'], word: Words['word']): string {
     case 'weightsZero':
       return t('The rating weights are all zero, so there is no score to show.');
   }
-}
-
-function studyValues(study: StudyInstance): string {
-  const def = studyDef(study.kind);
-  return def.inputs
-    .filter((input) => input.kind === 'period' || input.kind === 'number')
-    .map((input) => study.inputs[input.key] ?? '')
-    .filter((v) => v !== '')
-    .join(' ');
-}
-
-function chipText(study: StudyInstance, word: Words['word']): string {
-  const def = studyDef(study.kind);
-  return [word(def.short), studyValues(study)].filter((v) => v !== '').join(' ');
 }
 
 function valueAt(series: SeriesOut, time: number): string | null {
@@ -646,7 +643,15 @@ export function StudiesBar({
         />
       ) : null}
       {menu?.rows(
-        store.studies.map((s) => ({ id: s.id, name: nameOf(s), note: noteOf(s), open: () => setEditing(s.id) })),
+        store.studies.map((s) => ({
+          id: s.id,
+          name: nameOf(s),
+          note: noteOf(s),
+          shown: shownOn(s, interval),
+          open: () => setEditing(s.id),
+          toggle: () => toggleHere(s.id),
+          remove: () => remove(s.id),
+        })),
         () => setAdding(true),
       )}
       {menu ? (
