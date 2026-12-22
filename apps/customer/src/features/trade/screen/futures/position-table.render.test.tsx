@@ -157,7 +157,10 @@ it('puts what needs a trader first, with each position’s stop in a column of i
   expect(cell('BBB-PERP', 'stop')).toBe('No stop');
   expect(cell('AAA-PERP', 'stop')).toBe('80.0');
   expect(cell('DDD-PERP', 'stop')).toContain('part');
-  expect(cell('CCC-PERP', 'liquidation')).toContain('2.00% away');
+  expect(host.querySelector('tr[data-symbol="CCC-PERP"] [data-cell="liquidation"] .pd-liq-away')?.getAttribute('data-away')).toBe(
+    '2.00% away',
+  );
+  expect(cell('CCC-PERP', 'liquidation')).toMatch(/^[\d,.]+$/);
 });
 
 // Catches: a row moving out from under the pointer when a price ticks, so Close is pressed on another position; only a second read with the pointer over the table shows it, and every other case draws once.
