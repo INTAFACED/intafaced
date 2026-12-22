@@ -6,6 +6,7 @@ import { MemorySupportStore } from './store.js';
 const AUTHOR = '33333333-3333-4333-8333-333333333333';
 const REVIEWER = '44444444-4444-4444-8444-444444444444';
 
+// Catches: an author approving their own help article, or publishing it unapproved; the comparison is plain code, and the desk's other tests always approve with a second person.
 it('a help article reaches customers only after someone other than its author approves it', async () => {
   const store = new MemorySupportStore();
   const desk = new KbAuthoring(store, new MemoryKbReviewBook());

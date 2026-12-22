@@ -38,6 +38,7 @@ async function publishApprovedBy(approverId: string) {
   return { board, published };
 }
 
+// Catches: a member of staff publishing a notice to every customer on their own approval; `fourEyesRefused` is plain code, and the board's other test only sends a second person's approval.
 it('a public notice goes out only on another person’s approval, never on its publisher’s own', async () => {
   const own = await publishApprovedBy(AUTHOR);
   await expect(own.published).rejects.toMatchObject({ code: 'notify.notice_publish_same_operator' });

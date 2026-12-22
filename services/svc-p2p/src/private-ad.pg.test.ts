@@ -27,6 +27,7 @@ afterAll(async () => {
   await db?.drop();
 }, 30_000);
 
+// Catches: a private ad opened or taken with no link, a guessed one, or one its maker withdrew or let run out; the check is plain code, and only a browser walk covered it.
 it('a private ad opens and is taken only with a live link from its maker, and is never on the board', async () => {
   const sql = db!.sql;
   const ledger = new MemoryLedger();

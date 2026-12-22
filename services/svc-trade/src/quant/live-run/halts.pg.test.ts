@@ -22,6 +22,7 @@ afterAll(async () => {
   await stop();
 }, 30_000);
 
+// Catches: one founder halting, or bringing back, every customer's live strategy alone; both comparisons are plain code that no type or schema holds, and only a browser walk checked them.
 it('halting or restoring every live strategy takes two founders, and a refused try changes nothing', async () => {
   const sql = db!.sql;
   const address = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
