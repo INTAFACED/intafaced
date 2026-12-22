@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 import { addWidget, rememberRemoved, summitDesk, type Plan } from '../summit/desk-plan';
-import { dropMap, everyTarget, targetAt, boxOfGrid, type Target } from './frame/drag-target';
+import { boxInSplits, boxOfGrid, dropMap, everyTarget, targetAt, type Target } from './frame/drag-target';
 import { drawable, moveBorder, placeBeside, removePanel, SPOT_PANEL_TYPES, swapPanels, treeOf, type Tree } from './layouts';
 import { inRoom, ROOM_GAP, roomyRules, shownIn, usableRules, type Room } from './layouts-room';
 
@@ -130,6 +130,25 @@ describe('widgets on the Summit desk', () => {
       { room, layout: `chart-gives-${room.width}` },
     );
     for (const { id, grid } of desk.panels) expect(gridOf(back, id), `${id} once the ticket is back`).toEqual(grid);
+  });
+
+  // Catches: an outline a few pixels off the place a panel lands in the layouts drawn as nested splits, each with its own 1px line.
+  it('are outlined where nested splits draw them, on either reading side', () => {
+    const at = (id: string, x: number, w: number) => ({ id, type: 'chart' as const, settings: {}, grid: { x, y: 0, w, h: 24 } });
+    const tree = treeOf({ v: 2, columns: 24, panels: [at('a', 0, 6), at('b', 6, 6), at('c', 12, 12)] })!;
+    const desk = { x: 10, y: 5, w: 1201, h: 600 };
+    const boxes = (rtl: boolean) => ['a', 'b', 'c'].map((id) => boxInSplits(tree, id, desk, rtl));
+    const [y, h] = [5, 600];
+    expect(boxes(false)).toEqual([
+      { x: 10, y, w: 299.5, h },
+      { x: 310.5, y, w: 299.5, h },
+      { x: 611, y, w: 600, h },
+    ]);
+    expect(boxes(true)).toEqual([
+      { x: 911.5, y, w: 299.5, h },
+      { x: 611, y, w: 299.5, h },
+      { x: 10, y, w: 600, h },
+    ]);
   });
 
   // Catches: a pointer near a shared edge reaching one widget only, so a full-width row or a full-height column can't be made.
