@@ -57,7 +57,9 @@ test('Summit at 1280: account history recovers in place and a compact position k
   const short = book.getByTestId('perps-book-short');
   await expect(short).toBeVisible();
   expect(
-    await short.evaluate((el) => el.getBoundingClientRect().right <= el.closest('.pdc-book').getBoundingClientRect().right + 0.5),
+    await short.evaluate(
+      (el) => el.getBoundingClientRect().right <= el.closest('[data-testid="perps-book-alone"]').getBoundingClientRect().right + 0.5,
+    ),
   ).toBe(true);
   const handle = page.getByTestId('exit-line-entry');
   await expect(handle).toBeVisible();
