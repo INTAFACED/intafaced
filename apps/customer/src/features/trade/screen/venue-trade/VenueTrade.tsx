@@ -138,7 +138,7 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
     return (
       <DeskSessionScope session={session} owner={owner} status={status}>
         <Workspace scroll label={t('Trade')} sideLabel={t('Buy, sell or convert')} testId="trade-desk" side={open ? ticket : <Reopen onOpen={() => onOpen()} />}>
-          <TradeDesk owner={owner} status={status} pairs={pairs.data?.pairs ?? []} tab={tab} chosen={chosen} onOpen={onOpen} />
+          <TradeDesk owner={owner} status={status} pairs={pairs.data?.pairs ?? []} chosen={chosen} onOpen={onOpen} />
         </Workspace>
       </DeskSessionScope>
     );

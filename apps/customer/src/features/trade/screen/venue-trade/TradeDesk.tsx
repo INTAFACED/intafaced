@@ -31,7 +31,6 @@ export function TradeDesk({
   owner: string | null;
   status: VenueUp;
   pairs: readonly ConvertPair[];
-  tab: string;
   chosen: string | null;
   onOpen: Pick;
 }) {

@@ -43,7 +43,7 @@ const CONVERSIONS_SHOWN = 8;
 export const THIRTY_DAYS_MS = 30 * 24 * 3_600_000;
 export const isOpen = (o: VenueOrder) => o.status === 'open' || o.status === 'partially_filled';
 
-export type Placed = { order: VenueOrder; placedAt: string | null };
+type Placed = { order: VenueOrder; placedAt: string | null };
 
 export function TradeHead({ status }: { status: VenueUp | null }) {
   const { t } = venueTradeCopy.useCopy();
@@ -181,7 +181,7 @@ export function TradePage({
   );
 }
 
-export const idOf = (o: VenueOrder): string => o.venueClientOrderId ?? o.venueOrderId ?? `${o.symbol}:${o.price}`;
+const idOf = (o: VenueOrder): string => o.venueClientOrderId ?? o.venueOrderId ?? `${o.symbol}:${o.price}`;
 
 export function merged(open: readonly VenueOrder[] | null, placed: readonly Placed[] | null): Placed[] | null {
   if (open === null || placed === null) return null;

@@ -8,7 +8,7 @@ import { add, Amount, dec, FILLS_PAGE, isClosingPerpFill, marketName, Money, num
 import { dayAndTime } from './time';
 import type { Resource } from '../../../shared/resource';
 
-export const SHOWN = 5;
+const SHOWN = 5;
 
 type Activity = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; fills: VenueFill[]; full: boolean };
 
