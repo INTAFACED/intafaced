@@ -967,3 +967,84 @@ test('public HTTPS beta responses mark upstream Set-Cookie headers Secure while 
     upstream.close();
   }
 });
+
+// Catches: the tour's code door answering without an Access token, trusting a viewer header the caller sends, or handing one
+// tester another's sign-in code; the #14902 test drives a different door (`/__beta/code`).
+test("the tour's code is the viewer's own newest, never another's; no Access token, no code", async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const { frontApp } = await import('./beta-front.mjs');
+  const { betaPaths, serveMailbox } = await import('./beta-host.mjs');
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const listening = (server) =>
+    new Promise((r) => (server.listening ? r(server.address().port) : server.on('listening', () => r(server.address().port))));
+  const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-tour-')));
+  fs.mkdirSync(paths.state, { recursive: true });
+  const alice = viewerToken('alice@gmail.com');
+  const bob = viewerToken('bob@x.io');
+  const soon = '2099-01-01T00:00:00.000Z';
+  const gone = '2020-01-01T00:00:00.000Z';
+  const line = (purpose, email, code, expires = soon) => `LOCAL-TEST purpose=${purpose} email=${email} expires=${expires} code=${code}`;
+  fs.writeFileSync(
+    path.join(paths.state, 'email-outbox.log'),
+    `${[
+      line('signup-code', `${alice}.tour1@local-test.invalid`, '111111'),
+      line('new-device-code', `${alice}.tour1@local-test.invalid`, '444444', gone),
+      line('signup-code', `${alice}.tour2@local-test.invalid`, '222222'),
+      line('signup-code', `${bob}.tour1@local-test.invalid`, '333333'),
+      line('new-device-code', `${bob}.tour1@local-test.invalid`, '555555'),
+      `LOCAL-TEST purpose=password-reset email=${alice}.tour2@local-test.invalid expires=${soon} link=completePasswordReset?code=666666`,
+    ].join('\n')}\n`,
+  );
+  const mailbox = serveMailbox(paths, 0, { walletProvider: 'turnkey' });
+  const stack = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end('{}');
+  });
+  stack.listen(0, '127.0.0.1');
+  const front = frontApp({
+    upstream: await listening(stack),
+    mailUpstream: await listening(mailbox),
+    dir: ownBetaDir(),
+    statusFile: '/nonexistent/status.json',
+  }).listen(0, '127.0.0.1');
+  const port = await listening(front);
+  const ask = (at, headers = {}) =>
+    new Promise((resolve, reject) => {
+      http
+        .get({ host: '127.0.0.1', port, path: at, headers: { host: 'beta.intafaced.com', ...headers } }, (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+        })
+        .on('error', reject);
+    });
+  const aliceAccess = `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}`;
+  const on = 'intafaced_tour=1';
+  try {
+    const code = async (purpose, headers = {}) => {
+      const r = await ask(`/__tour/code?purpose=${purpose}`, { cookie: `${aliceAccess}; ${on}`, ...headers });
+      return { status: r.status, body: JSON.parse(r.text) };
+    };
+    assert.deepEqual(await code('signup-code,login-code'), {
+      status: 200,
+      body: { purpose: 'signup-code', email: `${alice}.tour2@local-test.invalid`, code: '222222', expires: soon },
+    });
+    assert.deepEqual(await code('new-device-code'), { status: 404, body: { code: null } }, "her expired code is not answered; bob's never");
+    assert.deepEqual(await code('password-reset'), { status: 404, body: { code: null } }, 'only the codes a tour types');
+    assert.equal(
+      (await code('new-device-code', { [VIEWER_HEADER]: bob })).status,
+      404,
+      'a viewer header the caller sends is replaced by the Access viewer',
+    );
+    const bobs = await code('new-device-code', { cookie: `CF_Authorization=${jwt({ email: 'bob@x.io' })}; ${on}` });
+    assert.equal(bobs.body.code, '555555', 'bob reads his own');
+    const noAccess = await ask('/__tour/code?purpose=signup-code', { cookie: on });
+    assert.equal(noAccess.status, 403, 'no Access token, no code');
+    assert.ok(!noAccess.text.includes('11111') && !noAccess.text.includes('22222'));
+  } finally {
+    for (const s of [front, mailbox, stack]) s.close();
+  }
+});

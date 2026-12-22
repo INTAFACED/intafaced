@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,24 +10,6 @@ import { GuardError, assertLocalTarget, makeContext } from './local-test-gates.m
 const here = dirname(fileURLToPath(import.meta.url));
 const script = resolve(here, 'local-test-gates.mjs');
 const run = (home, args) => spawnSync(process.execPath, [script, ...args], { env: { ...process.env, HOME: home }, encoding: 'utf8' });
-
-const root = resolve(here, '..', '..');
-const sourcePaths = {
-  '@/*': [join(root, 'apps', 'admin', 'src', '*')],
-  'server-only': [join(root, 'apps', 'admin', 'node_modules', 'server-only', 'empty.js')],
-};
-for (const dir of readdirSync(join(root, 'packages'))) {
-  const manifest = join(root, 'packages', dir, 'package.json');
-  if (!existsSync(manifest)) continue;
-  const { name, exports = {} } = JSON.parse(readFileSync(manifest, 'utf8'));
-  for (const [key, to] of Object.entries(exports)) {
-    const target = typeof to === 'string' ? to : to?.default;
-    if (!target) continue;
-    sourcePaths[name + key.slice(1)] = [join(root, 'packages', dir, target.replace(/^\.\/dist\//, 'src/').replace(/\.js$/, '.ts'))];
-  }
-}
-const sourceDir = mkdtempSync(join(tmpdir(), 'local-test-gates-source-'));
-writeFileSync(join(sourceDir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { paths: sourcePaths } }));
 
 const home = mkdtempSync(join(tmpdir(), 'local-test-gates-test-'));
 const state = join(home, '.intafaced', 'local-test-stack');
