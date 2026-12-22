@@ -18,6 +18,12 @@ const en = {
   Cancelling: 'Cancelling {order}…',
   'Change named': 'Edit {order}',
   'Cancel named': 'Cancel {order}',
+  'Menu nearby': 'Orders nearby',
+  'Order ref': 'Order {id}',
+  'Edit short': 'Edit',
+  'Cancel short': 'Cancel',
+  'New limit': 'New limit at {price}',
+  'May fill': 'May fill immediately',
 } as const;
 
 const es = {
@@ -38,6 +44,12 @@ const es = {
   Cancelling: 'Cancelando {order}…',
   'Change named': 'Editar {order}',
   'Cancel named': 'Cancelar {order}',
+  'Menu nearby': 'Órdenes cercanas',
+  'Order ref': 'Orden {id}',
+  'Edit short': 'Editar',
+  'Cancel short': 'Cancelar',
+  'New limit': 'Nueva orden límite a {price}',
+  'May fill': 'Puede ejecutarse al instante',
 } satisfies Record<keyof typeof en, CopyMessage>;
 
 const fr = {
@@ -58,6 +70,12 @@ const fr = {
   Cancelling: 'Annulation : {order}…',
   'Change named': 'Modifier {order}',
   'Cancel named': 'Annuler {order}',
+  'Menu nearby': 'Ordres proches',
+  'Order ref': 'Ordre {id}',
+  'Edit short': 'Modifier',
+  'Cancel short': 'Annuler',
+  'New limit': 'Nouvel ordre limite à {price}',
+  'May fill': 'Peut s’exécuter aussitôt',
 } satisfies Record<keyof typeof en, CopyMessage>;
 
 export const chartOrderMenuCopy = defineCopy('trade.perps.chart-orders', en, { es, fr });

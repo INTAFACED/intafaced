@@ -54,7 +54,7 @@ for (const [width, height] of [
 // Catches: the same pair breaking in the ticket that opens over a layout with no order panel, which has its own width.
 test('desk at 1440x900: the ticket over the desk keeps its bid and ask on one line too', async ({ page }) => {
   await openDesk(page, 1440, 900);
-  await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
+  await page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true }).click();
   await takeDockedTicketOff(page);
   await page.getByTestId('perps-chart-long').click();
   const price = page.getByTestId('perps-floating-ticket').locator('.lt-field:has([data-testid="perps-ticket-price"])');

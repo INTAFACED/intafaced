@@ -304,7 +304,7 @@ describe('dragging a border', () => {
     await pass(3_000);
     const frame = () => host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
     const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
-    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
+    expect(frame().style.gridTemplateColumns).toMatch(/^19fr .* 5fr$/);
     const point = (type: string, clientX: number) =>
       act(() => border.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX, pointerId: 1, button: 0 })));
     const framesBefore = drawn.frame;
@@ -315,11 +315,11 @@ describe('dragging a border', () => {
     const drawnWhileDragging = frame().style.gridTemplateColumns;
     point('pointerup', 1700);
 
-    expect(drawnWhileDragging).toMatch(/^15fr .* 9fr$/);
+    expect(drawnWhileDragging).toMatch(/^16fr .* 8fr$/);
     expect(framesWhileDragging).toBe(0);
     expect(drawn.frame - framesBefore).toBe(1);
-    expect(frame().style.gridTemplateColumns).toMatch(/^15fr .* 9fr$/);
-    expect(border.getAttribute('aria-valuenow')).toBe(String(Math.round((15 / 24) * 100)));
+    expect(frame().style.gridTemplateColumns).toMatch(/^16fr .* 8fr$/);
+    expect(border.getAttribute('aria-valuenow')).toBe(String(Math.round((16 / 24) * 100)));
     rect.mockRestore();
   });
 
@@ -336,17 +336,17 @@ describe('dragging a border', () => {
 
     point('pointerdown', 2000);
     point('pointermove', 1700);
-    expect(frame().style.gridTemplateColumns).toMatch(/^15fr .* 9fr$/);
+    expect(frame().style.gridTemplateColumns).toMatch(/^16fr .* 8fr$/);
     point('pointercancel', 1700);
-    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
+    expect(frame().style.gridTemplateColumns).toMatch(/^19fr .* 5fr$/);
 
     point('pointerdown', 2000);
     frame().removeAttribute('data-split');
     point('pointermove', 1700);
-    expect(frame().style.gridTemplateColumns).toMatch(/^15fr .* 9fr$/);
+    expect(frame().style.gridTemplateColumns).toMatch(/^16fr .* 8fr$/);
     point('pointercancel', 1700);
-    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
-    expect(border.getAttribute('aria-valuenow')).toBe(String(Math.round((18 / 24) * 100)));
+    expect(frame().style.gridTemplateColumns).toMatch(/^19fr .* 5fr$/);
+    expect(border.getAttribute('aria-valuenow')).toBe(String(Math.round((19 / 24) * 100)));
     rect.mockRestore();
   });
 });

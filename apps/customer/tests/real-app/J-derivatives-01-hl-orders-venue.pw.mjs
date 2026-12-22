@@ -327,8 +327,7 @@ async function setLeverage(page) {
 async function reviewLong(page, market, terms) {
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
+  await ticket.getByTestId('venue-order-types').getByRole('button', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: `Size (${market.baseAsset})`, exact: true }).fill(terms.size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)', exact: true }).fill(terms.worst);
   await moreOrderOptions(ticket);
@@ -356,8 +355,7 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   const onWrite = (r) => r.method() === 'POST' && /\/api\/v1\/venue\/(prepare|submit)$/.test(r.url()) && writes.push(r.url());
   page.on('request', onWrite);
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
+  await ticket.getByTestId('venue-order-types').getByRole('button', { name: 'Limit', exact: true }).click();
   await ticket.getByRole('textbox', { name: `Size (${market.baseAsset})`, exact: true }).fill(terms.size);
   await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill(terms.price);
   await moreOrderOptions(ticket);

@@ -1160,8 +1160,7 @@ test(`${J} outside: the wallet is a browser wallet for the rest of the app: Mone
     .first()
     .click();
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
+  await ticket.getByTestId('venue-order-types').getByRole('button', { name: 'Limit', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill('0.001');
   await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('59000');
   await moreOrderOptions(ticket);
@@ -1287,8 +1286,7 @@ test(`${J} outside: a position the wallet opened shows on the futures desk in a 
     }
     const ticket = page.getByTestId('venue-ticket');
     await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-    await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
+    await ticket.getByTestId('venue-order-types').getByRole('button', { name: 'Limit', exact: true }).click();
     await ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill('0.001');
     // A buy limit a little above the best ask fills at the best ask; the venue's band is far wider.
     const price = tens(Number((await book()).asks[0].price) * 1.005);

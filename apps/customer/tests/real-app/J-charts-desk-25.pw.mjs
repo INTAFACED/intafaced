@@ -153,6 +153,8 @@ async function openDesk() {
 }
 
 async function chooseType(name) {
+  if (name === 'Limit' || name === 'Market')
+    return ticket().getByTestId('venue-order-types').getByRole('button', { name, exact: true }).click();
   await ticket().getByRole('combobox', { name: 'Order type', exact: true }).click();
   await page.getByRole('option', { name, exact: true }).click();
 }

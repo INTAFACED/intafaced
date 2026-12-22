@@ -194,8 +194,10 @@ async function venueLastLosingClose(owner) {
 async function reviewLong(page, size, price = null) {
   const t = ticket(page);
   await t.getByRole('button', { name: 'Long', exact: true }).click();
-  await t.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await t.getByRole('option', { name: price ? 'Limit' : 'Market', exact: true }).click();
+  await t
+    .getByTestId('venue-order-types')
+    .getByRole('button', { name: price ? 'Limit' : 'Market', exact: true })
+    .click();
   await t.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill(size);
   await t.getByRole('textbox', { name: price ? 'Price' : 'Worst price (slippage limit)', exact: true }).fill(price ?? '3100');
   await t.getByRole('button', { name: 'Review long', exact: true }).click();

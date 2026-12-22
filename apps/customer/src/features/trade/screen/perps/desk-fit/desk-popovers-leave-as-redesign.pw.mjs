@@ -58,7 +58,7 @@ test('desk at 1440x900: the new-layout chooser, the gallery, what is new, the al
   await chart.getByTestId('perps-chart-studies').click();
   await leaves(page.getByTestId('perps-fly-studies'), () => page.keyboard.press('Escape'), folded);
 
-  await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
+  await page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true }).click();
   await takeDockedTicketOff(page);
   await page.getByTestId('perps-chart-long').click();
   const ticket = page.getByTestId('perps-floating-ticket');

@@ -13,7 +13,7 @@ for (const [width, height] of [
   }) => {
     await openDesk(page, width, height);
     if (width >= 1024) {
-      await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
+      await page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true }).click();
       await takeDockedTicketOff(page);
     } else {
       await showPart(page, 'Order');

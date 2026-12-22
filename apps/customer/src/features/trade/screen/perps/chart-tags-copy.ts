@@ -10,6 +10,7 @@ const en = {
   'Tag draft': 'Draft',
   'Count buy': { one: '{count} buy', other: '{count} buys' },
   'Count sell': { one: '{count} sell', other: '{count} sells' },
+  'Count orders': { one: '{count} nearby order', other: '{count} nearby orders' },
   'Count stop': { one: '{count} stop', other: '{count} stops' },
   'Count target': { one: '{count} target', other: '{count} targets' },
   'Count line': { one: '{count} line', other: '{count} lines' },
@@ -37,6 +38,8 @@ const en = {
   'Drawing more': 'Colour and lock',
   'Indicator settings': 'Settings for {name}',
   'Indicators more': { one: '+{count} indicator', other: '+{count} indicators' },
+  'Values more': { one: '+{count} value', other: '+{count} values' },
+  'Average since': 'from {time}',
 } as const;
 
 const es = {
@@ -49,6 +52,7 @@ const es = {
   'Tag draft': 'Borrador',
   'Count buy': { one: '{count} compra', other: '{count} compras' },
   'Count sell': { one: '{count} venta', other: '{count} ventas' },
+  'Count orders': { one: '{count} orden cercana', other: '{count} órdenes cercanas' },
   'Count stop': { one: '{count} stop', other: '{count} stops' },
   'Count target': { one: '{count} objetivo', other: '{count} objetivos' },
   'Count line': { one: '{count} línea', other: '{count} líneas' },
@@ -76,6 +80,8 @@ const es = {
   'Drawing more': 'Color y bloqueo',
   'Indicator settings': 'Ajustes de {name}',
   'Indicators more': { one: '+{count} indicador', other: '+{count} indicadores' },
+  'Values more': { one: '+{count} valor', other: '+{count} valores' },
+  'Average since': 'desde {time}',
 } satisfies Record<keyof typeof en, CopyMessage>;
 
 const fr = {
@@ -88,6 +94,7 @@ const fr = {
   'Tag draft': 'Brouillon',
   'Count buy': { one: '{count} achat', other: '{count} achats' },
   'Count sell': { one: '{count} vente', other: '{count} ventes' },
+  'Count orders': { one: '{count} ordre proche', other: '{count} ordres proches' },
   'Count stop': { one: '{count} stop', other: '{count} stops' },
   'Count target': { one: '{count} objectif', other: '{count} objectifs' },
   'Count line': { one: '{count} ligne', other: '{count} lignes' },
@@ -115,6 +122,8 @@ const fr = {
   'Drawing more': 'Couleur et verrou',
   'Indicator settings': 'Réglages de {name}',
   'Indicators more': { one: '+{count} indicateur', other: '+{count} indicateurs' },
+  'Values more': { one: '+{count} valeur', other: '+{count} valeurs' },
+  'Average since': 'depuis {time}',
 } satisfies Record<keyof typeof en, CopyMessage>;
 
 export const chartTagsCopy = defineCopy('trade.perps.chart-tags', en, { es, fr });

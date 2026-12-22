@@ -158,8 +158,7 @@ async function ledgerOf(userId) {
 async function reviewLong(page) {
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
+  await ticket.getByTestId('venue-order-types').getByRole('button', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (XSTK)' }).fill(OPEN.size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(OPEN.worst);
   await moreOrderOptions(ticket);
@@ -640,8 +639,7 @@ test(`${J} #8 tries an open that would pass the market's open-interest cap: refu
 
     const ticket = page.getByTestId('venue-ticket');
     await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-    await ticket.getByRole('option', { name: 'Market', exact: true }).click();
+    await ticket.getByTestId('venue-order-types').getByRole('button', { name: 'Market', exact: true }).click();
     await ticket.getByRole('textbox', { name: `Size (${m.baseAsset})` }).fill(size);
     await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill('105');
     await moreOrderOptions(ticket);
@@ -671,8 +669,10 @@ test(`${J} #8 tries an open that would pass the market's open-interest cap: refu
 async function placeLong(page, { size, limit = null, confirm = 'Open long' }) {
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await ticket.getByRole('option', { name: limit ? 'Limit' : 'Market', exact: true }).click();
+  await ticket
+    .getByTestId('venue-order-types')
+    .getByRole('button', { name: limit ? 'Limit' : 'Market', exact: true })
+    .click();
   await ticket.getByRole('textbox', { name: 'Size (XSTD)' }).fill(size);
   await ticket.getByRole('textbox', { name: limit ? 'Price' : 'Worst price (slippage limit)', exact: true }).fill(limit ?? '105');
   await moreOrderOptions(ticket);
@@ -782,8 +782,7 @@ test(`${J} #9 the market's deployer halts it while the position is open: orders 
     const submits = submitsOf(page);
     const ticket = page.getByTestId('venue-ticket');
     await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-    await ticket.getByRole('option', { name: 'Market', exact: true }).click();
+    await ticket.getByTestId('venue-order-types').getByRole('button', { name: 'Market', exact: true }).click();
     await ticket.getByRole('textbox', { name: 'Size (XSTD)' }).fill('1');
     await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill('105');
     await ticket.getByRole('button', { name: 'Review long' }).click();

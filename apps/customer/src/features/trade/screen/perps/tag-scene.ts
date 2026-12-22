@@ -57,7 +57,7 @@ export interface SceneText {
   measure(text: string, letters: Letters): number;
   full(tag: ChartTag): string;
   brief(tag: ChartTag): string;
-  count(tag: ChartTag, count: number): string;
+  count(tags: readonly ChartTag[]): string;
   more(count: number): string;
 }
 
@@ -258,8 +258,8 @@ export function sceneOf(
     const group = row.levels.map((level) => byId.get(level.id)!.tag);
     const [first] = group;
     const alone = group.length === 1;
-    const samePrice = group.every((tag) => tag.price === first!.price);
-    const forms = alone ? [first!.words, first!.role] : [text.count(first!, group.length)];
+    const samePrice = group.every((tag) => tag.price === first!.price && tag.kind === first!.kind);
+    const forms = alone ? [first!.words, first!.role] : [text.count(group)];
     return { row, guest: null, tags: group, price: samePrice ? priceIn(first!) : '', forms, bell: 0 };
   });
   const least = Math.max(0, ...drafts, ...rows.map(({ forms, price, bell }) => needs(forms[forms.length - 1]!, price, bell)));

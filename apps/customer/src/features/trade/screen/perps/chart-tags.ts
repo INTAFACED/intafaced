@@ -113,7 +113,11 @@ export function tagsOf(lines: readonly ChartOrderLine[], foreign: readonly Forei
   return [...own, ...others];
 }
 
-export const countOf = (kind: TagKind, count: number, t: T): string => t(COUNT[kind], { count });
+export function countOf(tags: readonly ChartTag[], t: T): string {
+  const kinds = new Set(tags.map((tag) => tag.kind));
+  const [kind] = kinds;
+  return t(kinds.size === 1 && kind ? COUNT[kind] : 'Count orders', { count: tags.length });
+}
 
 const READABLE = 4.5;
 export function inkOn(fill: string, dark: string, light: string): string {

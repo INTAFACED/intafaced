@@ -12,10 +12,8 @@ export const press = (name: string) => act(() => button(name)!.click());
 
 const types = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
 
-export const chooseType = (name: 'Limit' | 'Market') => {
-  act(() => types().querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
-  act(() => [...types().querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === name)!.click());
-};
+export const chooseType = (name: 'Limit' | 'Market') =>
+  act(() => [...types().querySelectorAll<HTMLElement>('.sm-switch')].find((o) => o.textContent === name)!.click());
 
 export const type = (el: HTMLInputElement, value: string) =>
   act(() => {

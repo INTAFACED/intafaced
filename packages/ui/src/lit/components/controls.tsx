@@ -8,6 +8,7 @@ import { usePortalContainer } from '../../components/portal-container.js';
 export interface MenuItemSpec {
   key: string;
   label: React.ReactNode;
+  name?: string;
   disabled?: boolean;
   onSelect: (checked?: boolean) => void;
   testId?: string;
@@ -129,10 +130,31 @@ export interface MenuGroupSpec {
   items: readonly MenuItemSpec[];
 }
 
+const MenuGroup = ({ title, items }: Pick<MenuGroupSpec, 'title' | 'items'>) => (
+  <MenuPrimitive.Group>
+    <MenuPrimitive.GroupLabel className="lt-menu-title">{title}</MenuPrimitive.GroupLabel>
+    {items.map((item) => (
+      <MenuPrimitive.Item
+        key={item.key}
+        className="lt-menu-item"
+        aria-label={item.name}
+        disabled={item.disabled}
+        onClick={() => item.onSelect()}
+        data-testid={item.testId}
+      >
+        {itemBody(item)}
+      </MenuPrimitive.Item>
+    ))}
+  </MenuPrimitive.Group>
+);
+
 export function MenuAt({
   anchor,
   label,
   groups,
+  heading,
+  foot,
+  place,
   className,
   testId,
   finalFocus,
@@ -141,38 +163,39 @@ export function MenuAt({
   anchor: MenuPrimitive.Positioner.Props['anchor'];
   label: string;
   groups: readonly MenuGroupSpec[];
+  heading?: React.ReactNode;
+  foot?: MenuGroupSpec | null;
+  place?: Pick<MenuPrimitive.Positioner.Props, 'sideOffset' | 'alignOffset' | 'collisionBoundary' | 'collisionPadding'>;
   className?: string;
   testId?: string;
   finalFocus?: MenuPrimitive.Popup.Props['finalFocus'];
   onClose: () => void;
 }) {
   const container = usePortalContainer();
+  const rows = groups.map(({ key, title, items }) => <MenuGroup key={key} title={title} items={items} />);
   return (
     <MenuPrimitive.Root open modal={false} onOpenChange={(open) => (open ? undefined : onClose())}>
       <MenuPrimitive.Portal container={container}>
-        <MenuPrimitive.Positioner anchor={anchor} side="bottom" align="start" sideOffset={4} className="lt-menu-layer">
+        <MenuPrimitive.Positioner anchor={anchor} side="bottom" align="start" sideOffset={4} {...place} className="lt-menu-layer">
           <MenuPrimitive.Popup
             className={className ? `lt-menu ${className}` : 'lt-menu'}
             aria-label={label}
             data-testid={testId}
             finalFocus={finalFocus}
           >
-            {groups.map((group) => (
-              <MenuPrimitive.Group key={group.key}>
-                <MenuPrimitive.GroupLabel className="lt-menu-title">{group.title}</MenuPrimitive.GroupLabel>
-                {group.items.map((item) => (
-                  <MenuPrimitive.Item
-                    key={item.key}
-                    className="lt-menu-item"
-                    disabled={item.disabled}
-                    onClick={() => item.onSelect()}
-                    data-testid={item.testId}
-                  >
-                    {itemBody(item)}
-                  </MenuPrimitive.Item>
-                ))}
-              </MenuPrimitive.Group>
-            ))}
+            {heading === undefined ? (
+              rows
+            ) : (
+              <>
+                <p className="lt-menu-heading">{heading}</p>
+                {rows.length > 0 ? <div className="lt-menu-rows">{rows}</div> : null}
+                {foot ? (
+                  <div className="lt-menu-foot">
+                    <MenuGroup title={foot.title} items={foot.items} />
+                  </div>
+                ) : null}
+              </>
+            )}
           </MenuPrimitive.Popup>
         </MenuPrimitive.Positioner>
       </MenuPrimitive.Portal>

@@ -58,8 +58,7 @@ test('desk at 1440x900, Order panel over Recent orders: typing a size in a Limit
   });
   const ticket = page.locator('[data-testid="perps-ticket"]').filter({ visible: true }).first();
   await expect(ticket).toBeVisible();
-  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await page.getByRole('option', { name: 'Limit', exact: true }).click();
+  await ticket.getByTestId('venue-order-types').getByRole('button', { name: 'Limit', exact: true }).click();
   await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.01');
   await expect(ticket.getByTestId('venue-ticket-summary')).toBeAttached();
   await expect(ticket.getByTestId('venue-margin-short')).toBeVisible();
