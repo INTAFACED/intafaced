@@ -2044,12 +2044,7 @@ fn session_svc_trade_may_tag_cod_session_id_on_submit_and_fire_session_dead() {
     assert_eq!(rest.text("resting.remaining"), "1.25");
     let unmapped = post_as(&door, "/session/dead", &session("sess-exec"), "svc-pay");
     assert_eq!(unmapped.status, 403);
-    let dead = post_as(
-        &door,
-        "/session/dead",
-        &session("sess-exec"),
-        "svc-trade",
-    );
+    let dead = post_as(&door, "/session/dead", &session("sess-exec"), "svc-trade");
     assert_eq!(dead.status, 200);
     assert!(dead.flag("accepted"));
     assert_eq!(dead.text("sessionId"), "sess-exec");
@@ -2082,19 +2077,9 @@ fn session_svc_trade_unsigned_session_dead_is_401_and_the_signed_one_cancels_the
     );
     assert_eq!(rest.status, 200);
     assert!(rest.flag("accepted"));
-    let unsigned = post_named_unsigned(
-        &door,
-        "/session/dead",
-        &session("sess-fix"),
-        "svc-trade",
-    );
+    let unsigned = post_named_unsigned(&door, "/session/dead", &session("sess-fix"), "svc-trade");
     assert_eq!(unsigned.status, 401);
-    let dead = post_as(
-        &door,
-        "/session/dead",
-        &session("sess-fix"),
-        "svc-trade",
-    );
+    let dead = post_as(&door, "/session/dead", &session("sess-fix"), "svc-trade");
     assert_eq!(dead.status, 200);
     assert!(dead.flag("accepted"));
     assert_eq!(dead.text("sessionId"), "sess-fix");
@@ -2131,12 +2116,7 @@ fn cod_fence_signed_session_dead_cancels_the_tagged_rest_and_later_tagged_submit
     assert_eq!(rest.status, 200);
     assert!(rest.flag("accepted"));
     assert_eq!(rest.text("resting.remaining"), "1.25");
-    let dead = post_as(
-        &door,
-        "/session/dead",
-        &session("sess-cod"),
-        "svc-trade",
-    );
+    let dead = post_as(&door, "/session/dead", &session("sess-cod"), "svc-trade");
     assert_eq!(dead.status, 200);
     assert!(dead.flag("accepted"));
     assert_eq!(dead.text("sessionId"), "sess-cod");
@@ -2166,12 +2146,7 @@ fn cod_fence_unsigned_cod_session_dead_is_401_unmapped_svc_pay_is_403() {
         &cod_body(vec![("sessionId", s("sess-cod"))]),
         "svc-trade",
     );
-    let unsigned = post_named_unsigned(
-        &door,
-        "/session/dead",
-        &session("sess-cod"),
-        "svc-trade",
-    );
+    let unsigned = post_named_unsigned(&door, "/session/dead", &session("sess-cod"), "svc-trade");
     assert_eq!(unsigned.status, 401);
     let unmapped = post_as(&door, "/session/dead", &session("sess-cod"), "svc-pay");
     assert_eq!(unmapped.status, 403);

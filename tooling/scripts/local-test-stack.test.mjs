@@ -932,15 +932,12 @@ try {
   const reachable = (envVar) => {
     const u = plan.edgeUpstreams[envVar];
     if (!u) return null;
-    if (u.service) {
-      assert.equal(
-        u.service,
-        envVar.replace(/_URL$/, '').toLowerCase().replaceAll('_', '-'),
-        `${envVar} points at the wrong service (${u.service})`,
-      );
-    }
-    if (u.service) return names.includes(u.service) && u.url === plan.services.find((x) => x.name === u.service).url ? 'started' : 'broken';
-    return 'broken';
+    assert.equal(
+      u.service,
+      envVar.replace(/_URL$/, '').toLowerCase().replaceAll('_', '-'),
+      `${envVar} points at the wrong service (${u.service})`,
+    );
+    return names.includes(u.service) && u.url === plan.services.find((x) => x.name === u.service).url ? 'started' : 'broken';
   };
   for (const { prefix, envVar } of upstreams) {
     assert.ok(reachable(envVar) && reachable(envVar) !== 'broken', `Edge ${envVar} (/api/${prefix}) is not a started service`);

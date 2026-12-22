@@ -296,13 +296,6 @@ fn traded_out() -> MatchingDoor {
     door
 }
 
-fn seeded() -> MatchingDoor {
-    let (door, _) = mount();
-    place_ok(&door, FIRST, "maker-a", "sell", "1", "101");
-    place_ok(&door, SECOND, "maker-b", "buy", "1", "100");
-    door
-}
-
 #[test]
 fn l3_router_depth_l3_lists_the_per_order_queue_from_the_native_queue_not_l2_size_tuples() {
     let door = two_rests();
@@ -459,4 +452,3 @@ fn l3_limit_an_empty_book_with_a_published_limit_is_200_empty_arrays_not_404() {
     assert_eq!(res.get("bids"), &Json::Array(Vec::new()));
     assert_eq!(res.get("asks"), &Json::Array(Vec::new()));
 }
-
