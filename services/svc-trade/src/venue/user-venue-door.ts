@@ -40,6 +40,18 @@ import {
   type PendingAgentOrder,
   venueClientOrderId,
   ordersTakenTogether,
+  entryWithExitsOf,
+  entryWithExitsProblem,
+  exitProtectsNow,
+  takesExitsWithEntry,
+  takesTriggerEntry,
+  isTriggerEntry,
+  triggerEntryProblem,
+  triggerFiresAbove,
+  firesAtOnce,
+  waitsToEnter,
+  type EntryWithExits,
+  isReversal,
   cancelsTakenTogether,
   tradesSignedByOf,
   withdrawalChainOf,
@@ -78,7 +90,7 @@ import type { MarketMaintenanceBoard } from '../market-maintenance-read.js';
 import type { OwnOrderNotes, PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
 import { VenueRouteRefusal, type ListedVenueMarket, type VenueRouteRefusalCode, type VenueRoutingGate } from './venue-listing.js';
 import { BuilderFeeVersionError, builderFeeOf, type BuilderFeeBook } from './builder-fee-versions.js';
-import { requireCloseSlippageBps } from './close-slippage.js';
+import { requireCloseSlippageBps, stopWorstPrice } from './close-slippage.js';
 import {
   VENUE_ORDER_LABEL_RE,
   historyPage,
@@ -176,6 +188,7 @@ export interface DoorCaller {
   readonly convert?: boolean;
   readonly protectionEngine?: boolean;
   readonly requestDeadline?: string | null;
+  readonly beforeFirstSend?: (prepared: PreparedVenueAction) => Promise<void>;
 }
 
 const LIVE_RUN_KEY_PREFIX = 'algo:';
@@ -284,6 +297,11 @@ export type UserVenueDoorCode =
   | 'trade.venue.withdraw_own_wallet_only'
   | 'trade.venue_request_invalid'
   | 'trade.venue_together_owner_only'
+  | 'trade.venue_exit_price_changed'
+  | 'trade.venue_exits_protect_nothing'
+  | 'trade.venue_entry_fires_now'
+  | 'trade.venue_order_holds_exits'
+  | 'trade.protection_wrong_side'
   | 'trade.venue_order_not_resting'
   | 'trade.venue_order_amount_raise'
   | 'trade.venue_order_price_change'
@@ -424,6 +442,7 @@ const approvalBase = (key: string) => key.replace(/:\d+$/, '');
 const IDEMPOTENCY_KEY_MAX = 255;
 const SEND_CLAIM_MS = 30_000;
 const ORDER_KEYS_PAGE = 500;
+const EXITS_SETTLE_MS = 60_000;
 const NONCE_WINDOW_MARGIN_MS = 10 * 60 * 1000;
 const LANDS_WITHIN_MS: Readonly<Record<VenueSigner['role'], number>> = { agent: 60_000, owner: 5 * 60_000 };
 /**
@@ -782,20 +801,26 @@ function assertPlaceIntent(intent: PlaceUserOrderIntent): void {
   }
 }
 
-function assertTogetherIntent(intent: PlaceUserOrdersIntent, signer: { role?: unknown }): void {
+function assertTogetherIntent(intent: PlaceUserOrdersIntent, signer: { role?: unknown }, caller: DoorCaller): void {
   const orders = (intent as { orders?: unknown }).orders;
   if (!Array.isArray(orders) || orders.length < 2) invalid('orders signed together are a list of at least two orders');
   if (typeof intent.actionKey !== 'string') invalid('actionKey must be the business key of the orders signed together');
   const keys = new Set<string>();
+  const checked: PlaceUserOrderIntent[] = [];
   for (const order of orders as PlaceUserOrderIntent[]) {
     if (!order || typeof order !== 'object' || order.kind !== 'place_order') invalid('each order signed together is a place_order');
     assertPlaceIntent(order);
     if (!order.clientOrderKey.startsWith(`${intent.actionKey}:`) || order.clientOrderKey.length <= intent.actionKey.length + 1)
       invalid(`each order signed together is keyed under the action's own key, ${intent.actionKey}:<part>`);
     keys.add(order.clientOrderKey);
+    checked.push(order);
   }
   if (keys.size !== orders.length) invalid('each order signed together has its own key');
-  if (signer.role !== 'owner') {
+  const group = entryWithExitsOf(checked);
+  const problem = group && entryWithExitsProblem(group);
+  if (problem) invalid(problem);
+  const personSigns = group ? !caller.agentAccount : personPresses(caller) && isReversal(checked);
+  if (signer.role !== 'owner' && !personSigns) {
     throw new UserVenueDoorError(
       "orders signed together are signed by the account owner's wallet; an agent key signs each order on its own, under its cap",
       'trade.venue_together_owner_only',
@@ -858,6 +883,15 @@ async function eachOrder(
   const orders: PlaceUserOrderIntent[] = [];
   for (const order of intent.orders) orders.push((await fn(order)) ?? order);
   return { ...intent, orders };
+}
+
+/** External: One signed action carries one builder fee (Hyperliquid's `builder` sits on the action), so an entry's exits and a reversal's open carry the first order's. */
+async function eachFee(intent: VenueIntent, fn: Parameters<typeof eachOrder>[1]): Promise<VenueIntent> {
+  if (intent.kind !== 'place_orders') return eachOrder(intent, fn);
+  const [first, ...rest] = intent.orders;
+  if (!first || !(entryWithExitsOf(intent.orders) || isReversal(intent.orders))) return eachOrder(intent, fn);
+  const paid = (await fn(first)) ?? first;
+  return { ...intent, orders: [paid, ...rest.map((order) => ({ ...order, builderFee: paid.builderFee }))] };
 }
 
 function builderFeeBasesOf(intent: VenueIntent): Record<string, Amount> | null {
@@ -970,11 +1004,14 @@ export class UserVenueDoor {
       available: true,
       venue: { id: venue.venue.id, displayName: venue.venue.displayName, proofLevel: venue.venue.proofLevel },
       ordersPerAction: deskOrdersTogether(venue.venue),
+      reversesTogether: ordersTakenTogether(venue.venue) >= 2,
       amendsInPlace: venue.venue.amendsInPlace === true,
       replacesCarryBuilderFee: venue.venue.replacesCarryBuilderFee !== false,
       movesTriggersInPlace: venue.venue.movesTriggersInPlace === true,
       replacedOrdersPostOnly: venue.venue.replacedOrdersPostOnly === true,
       cancelsPerAction: cancelsTakenTogether(venue.venue),
+      exitsWithEntry: takesExitsWithEntry(venue.venue) && this.deps.closeSlippageBps != null,
+      entersOnTrigger: takesTriggerEntry(venue.venue),
       tradesSignedBy: tradesSignedByOf(venue.venue),
       withdrawalChainId: withdrawalChainOf(venue.venue),
       scheduledCancel: venue.venue.scheduledCancel
@@ -1884,6 +1921,7 @@ export class UserVenueDoor {
     const venue = await this.venue();
     const withFee = await this.withBuilderFee(venue, intent);
     await this.assertEligible(principal, venue, withFee);
+    await this.assertTriggerEntry(venue, withFee);
     await this.admitPlace(venue.venue.id, withFee);
     const { intent: priced, discount } = await this.withFeeDiscount(principal, withFee, intent.clientOrderKey, 'quote');
     const account = await this.account(owner);
@@ -1945,7 +1983,7 @@ export class UserVenueDoor {
     }
     if (resting.trigger) {
       throw new UserVenueDoorError(
-        `${triggerChangeRule(resting.trigger.role)}. Order ${intent.venueClientOrderId} and its lock are untouched`,
+        `${waitsToEnter(resting) ? 'an entry that waits for its price is changed by cancelling it and placing it again' : triggerChangeRule(resting.trigger.role)}. Order ${intent.venueClientOrderId} and its lock are untouched`,
         'trade.venue_order_is_trigger',
         409,
       );
@@ -1969,6 +2007,114 @@ export class UserVenueDoor {
       invalid(`the replacement is a ${resting.side}, as the order it replaces`);
   }
 
+  private async assertTriggerEntry(venue: UserVenue, order: PlaceUserOrderIntent, traderBps?: number | null): Promise<void> {
+    if (!isTriggerEntry(order)) return;
+    const market = await this.market(venue, order.symbol);
+    if (market.kind !== 'perpetual') return;
+    if (!takesTriggerEntry(venue.venue)) {
+      throw new VenueRefusalError({
+        venueId: venue.venue.id,
+        code: 'not_offered',
+        detail: `an entry that waits for its price is not offered by this venue (${venue.venue.displayName}). Nothing was sent`,
+      });
+    }
+    const { price, source, role } = order.trigger;
+    if (role !== 'stop_loss' && role !== 'take_profit') invalid('trigger.role must be stop_loss or take_profit');
+    if (source !== 'mark' && source !== 'last') invalid('trigger.source must be mark or last');
+    if (!positive(price)) invalid('trigger.price must be a positive decimal string');
+    const problem = triggerEntryProblem(order);
+    if (problem) invalid(problem);
+    if (!market.mark.known) {
+      throw new TradeError(
+        `${venue.venue.displayName} reports no mark price for ${order.symbol}, so nobody can say whether this order would wait or fire at once. Nothing was sent`,
+        'trade.no_reference_price',
+      );
+    }
+    const mark = market.mark.value;
+    if (firesAtOnce(order, mark)) {
+      const above = triggerFiresAbove(order.side, role);
+      throw new UserVenueDoorError(
+        `the mark price is ${formatAmount(mark)}, already ${above ? 'at or above' : 'at or below'} ${formatAmount(price)}, so this order would fire at once: its price must be ${above ? 'above' : 'below'} the mark price. Nothing was sent`,
+        'trade.venue_entry_fires_now',
+        409,
+      );
+    }
+    if (order.type !== 'market') return;
+    const cap = traderSlippageBps(requireMarketSlippageCapBps(this.deps.slippageCapBps), traderBps);
+    const bound = marketProtectionBound(order.side, { bid: price, ask: price }, cap, market.tickSize);
+    if (bound === null || (order.side === 'buy' ? order.price > bound : order.price < bound)) {
+      throw new UserVenueDoorError(
+        `a market ${order.side} at ${formatAmount(order.price)} once the price reaches ${formatAmount(price)} is past the owner's price protection (${cap} bps from the trigger). Nothing was sent`,
+        'trade.venue.price_outside_protection',
+        422,
+      );
+    }
+  }
+
+  private async assertExitsOfEntry(venue: UserVenue, account: UserVenueAccount, group: EntryWithExits | null): Promise<void> {
+    if (!group) return;
+    const { entry, exits } = group;
+    const market = (await venue.markets(account)).value.find((m) => m.symbol === entry.symbol);
+    if (!market || market.kind !== 'perpetual') invalid(`${entry.symbol} is not a perpetual on ${venue.venue.displayName}`);
+    const held = (await venue.positions(account)).value.find((p) => p.symbol === entry.symbol && p.size !== ZERO);
+    if (held && (held.side === 'long') === (entry.side === 'sell') && held.size >= entry.amount) {
+      throw new UserVenueDoorError(
+        `this order only makes your ${held.side} smaller, so a take profit or stop loss on it would protect nothing: take them off this order. Nothing was sent`,
+        'trade.venue_exits_protect_nothing',
+        400,
+      );
+    }
+    const mark = market.mark.known ? market.mark.value : null;
+    const pastMark = mark !== null && (entry.side === 'buy' ? entry.price >= mark : entry.price <= mark);
+    const rests = entry.type === 'limit' && entry.timeInForce !== 'IOC' && !pastMark;
+    const against = rests ? entry.price : mark;
+    for (const exit of exits) {
+      const trigger = exit.trigger;
+      if (!trigger) invalid('every order signed with an entry is a take profit or a stop loss of that entry');
+      const kind = trigger.role === 'take_profit' ? 'take profit' : 'stop loss';
+      const above = (trigger.role === 'take_profit') === (exit.side === 'sell');
+      if (against !== null && (above ? trigger.price <= against : trigger.price >= against)) {
+        throw new UserVenueDoorError(
+          `the ${kind} is on the wrong side of the ${rests ? "entry's limit price" : 'mark price'} (${formatAmount(against)}): it must be ${above ? 'above' : 'below'} it. Nothing was sent`,
+          'trade.protection_wrong_side',
+          400,
+        );
+      }
+      const worst = stopWorstPrice(exit.side, {
+        from: trigger.price,
+        tick: market.tickSize,
+        closeSlippageBps: this.deps.closeSlippageBps,
+      });
+      if (exit.type !== 'market' || exit.price !== worst) {
+        throw new UserVenueDoorError(
+          `the ${kind}'s worst price is ${formatAmount(worst)} now, and the order you reviewed says ${formatAmount(exit.price)}: review it again. Nothing was sent`,
+          'trade.venue_exit_price_changed',
+          409,
+        );
+      }
+    }
+  }
+
+  private async assertHoldsNoExits(
+    venue: UserVenue,
+    account: UserVenueAccount,
+    { userId, changed }: { userId: string; changed: string },
+  ): Promise<void> {
+    const cloid = changed.toLowerCase();
+    const placed = (await this.deps.store.placedOrder(userId, cloid))?.prepared.intent;
+    const group = placed?.kind === 'place_orders' ? entryWithExitsOf(placed.orders) : null;
+    if (!group || venueClientOrderId(account.venueId, group.entry.clientOrderKey).toLowerCase() !== cloid) return;
+    const held = (await venue.openOrders(account)).value.some(
+      (o) => o.waitsForEntry === true && o.parentClientOrderId?.toLowerCase() === cloid,
+    );
+    if (!held) return;
+    throw new UserVenueDoorError(
+      `${venue.venue.displayName} holds a take profit or stop loss with this order and doesn't say whether a change would keep it: cancel the order, then place it again with its exits. Nothing was changed`,
+      'trade.venue_order_holds_exits',
+      409,
+    );
+  }
+
   private async assertOneWholeClose(
     venue: UserVenue,
     account: UserVenueAccount,
@@ -1978,7 +2124,9 @@ export class UserVenueDoor {
       intent.kind === 'place_order'
         ? [intent]
         : intent.kind === 'place_orders'
-          ? intent.orders
+          ? entryWithExitsOf(intent.orders)
+            ? []
+            : intent.orders
           : intent.kind === 'replace_order'
             ? [intent.order]
             : [];
@@ -2005,6 +2153,7 @@ export class UserVenueDoor {
           o.side === order.side &&
           !(o.venueClientOrderId !== null && replaced.includes(o.venueClientOrderId)) &&
           (o.status === 'open' || o.status === 'partially_filled') &&
+          o.waitsForEntry !== true &&
           o.remaining >= position.size,
       );
       const batched = siblings.filter((o) => o.symbol === order.symbol && o.side === order.side && o.remaining >= position.size);
@@ -2053,7 +2202,7 @@ export class UserVenueDoor {
           o.symbol === position.symbol &&
           o.reduceOnly &&
           o.trigger?.role === 'stop_loss' &&
-          o.trigger.state === 'waiting' &&
+          exitProtectsNow(o) &&
           (o.side === 'sell') === (position.side === 'long'),
       );
       const leaving = (o: UserVenueOrder) => o.venueClientOrderId !== null && gone.has(o.venueClientOrderId.toLowerCase());
@@ -2255,7 +2404,7 @@ export class UserVenueDoor {
     if (req.instant === true && intent.kind === 'place_order') {
       assertInstantOrderCap(intent, this.deps.instantOrderMaxQuote, req.instantMaxQuote);
     }
-    if (intent.kind === 'place_orders') assertTogetherIntent(intent, req.signer);
+    if (intent.kind === 'place_orders') assertTogetherIntent(intent, req.signer, caller);
     if (intent.kind === 'amend_order' || intent.kind === 'replace_order') assertChangeIntent(intent);
     if (intent.kind === 'cancel_orders') assertCancelsIntent(intent);
     if (intent.kind === 'move_trigger') assertMoveTriggerIntent(intent);
@@ -2370,7 +2519,7 @@ export class UserVenueDoor {
       }
     }
     let finalIntent: VenueIntent = intent;
-    finalIntent = await eachOrder(finalIntent, (order) => this.withBuilderFee(venue, order));
+    finalIntent = await eachFee(finalIntent, (order) => this.withBuilderFee(venue, order));
     const feeBases = builderFeeBasesOf(finalIntent);
     if (finalIntent.kind === 'replace_order' && finalIntent.order.builderFee && venue.venue.replacesCarryBuilderFee === false) {
       throw new UserVenueDoorError(
@@ -2411,18 +2560,23 @@ export class UserVenueDoor {
       await this.assertOwnSubAccount(principal, venue, account, finalIntent.subAccount);
     }
     if (finalIntent.kind === 'move_position') await this.assertOwnSubAccount(principal, venue, account, finalIntent.subAccount);
-    if (finalIntent.kind === 'amend_order' || finalIntent.kind === 'replace_order') await this.assertNoRaise(venue, account, finalIntent);
+    if (finalIntent.kind === 'amend_order' || finalIntent.kind === 'replace_order') {
+      await this.assertNoRaise(venue, account, finalIntent);
+      await this.assertHoldsNoExits(venue, account, { userId: principal.userId, changed: finalIntent.venueClientOrderId });
+    }
+    if (finalIntent.kind === 'place_orders') await this.assertExitsOfEntry(venue, account, entryWithExitsOf(finalIntent.orders));
     await this.assertOneWholeClose(venue, account, {
       intent: finalIntent,
       replacesClose: finalIntent.kind === 'place_order' ? [opts.replacesClose ?? []].flat() : [],
     });
+    await eachOrder(finalIntent, (order) => this.assertTriggerEntry(venue, order, req.slippageBps));
     const identityGates = await this.assertIdentityAdmits(principal.userId, finalIntent);
     finalIntent = await eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order));
     const { warnings } = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });
 
     if (!opts.ownWorstPrice)
       finalIntent = await eachOrder(finalIntent, (order) => this.assertMarketProtection(venue, order, req.slippageBps));
-    finalIntent = await eachOrder(
+    finalIntent = await eachFee(
       finalIntent,
       async (order) =>
         (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'take', identityGates?.rankFeeDiscountBps)).intent,
@@ -2514,13 +2668,13 @@ export class UserVenueDoor {
   private async storedFees(principal: Principal, row: StoredVenueAction, intent: VenueIntent): Promise<VenueIntent> {
     const bases = row.builderFeeBases ?? null;
     if (!bases) {
-      return eachOrder(intent, async (order) => (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'read')).intent);
+      return eachFee(intent, async (order) => (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'read')).intent);
     }
     const storedOrders = new Map<string, PlaceUserOrderIntent>();
     await eachOrder(row.prepared.intent, async (order) => {
       storedOrders.set(order.clientOrderKey, order);
     });
-    return eachOrder(intent, async (order) => {
+    return eachFee(intent, async (order) => {
       const was = storedOrders.get(order.clientOrderKey);
       const base = bases[order.clientOrderKey];
       if (!order.builderFee || !was?.builderFee || base === undefined) return order;
@@ -2562,7 +2716,8 @@ export class UserVenueDoor {
   async withdrawUnsent(principal: Principal, actionKey: string): Promise<'withdrawn' | 'refused' | 'absent' | 'signed' | 'busy'> {
     if (!(await this.deps.store.find(principal.userId, actionKey))) return 'absent';
     const at = this.deps.now();
-    if (!(await this.deps.store.claimSend(principal.userId, actionKey, at, new Date(at.getTime() + SEND_CLAIM_MS)))) return 'busy';
+    if (!(await this.deps.store.claimSend(principal.userId, actionKey, { at, until: new Date(at.getTime() + SEND_CLAIM_MS) })))
+      return 'busy';
     try {
       const row = await this.deps.store.find(principal.userId, actionKey);
       if (!row) return 'absent';
@@ -2722,7 +2877,7 @@ export class UserVenueDoor {
       throw new UserVenueDoorError('the request deadline has passed; nothing was sent or locked', 'trade.request_expired', 400);
     }
     const at = this.deps.now();
-    if (!(await this.deps.store.claimSend(principal.userId, key, at, new Date(at.getTime() + SEND_CLAIM_MS)))) {
+    if (!(await this.deps.store.claimSend(principal.userId, key, { at, until: new Date(at.getTime() + SEND_CLAIM_MS) }))) {
       throw new UserVenueDoorError(
         `another request with the key ${key} is being sent to the venue now; retry once it has answered`,
         'idempotency.in_progress',
@@ -2779,6 +2934,7 @@ export class UserVenueDoor {
         });
         assertSignatureMatches(row.prepared, signature);
         await assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread);
+        await caller?.beforeFirstSend?.(row.prepared);
         signed = await this.deps.store.signOnce(principal.userId, key, signature, this.deps.now(), admitted);
       } catch (error) {
         throw markedBeforeSending(error);
@@ -2803,6 +2959,16 @@ export class UserVenueDoor {
         const settled = (await this.deps.store.find(principal.userId, key))?.lastOutcome;
         if (settled?.definite) return { actionKey: key, outcome: settled, readBack: null };
       }
+    }
+    const group = row.signature && p.intent.kind === 'place_orders' ? entryWithExitsOf(p.intent.orders) : null;
+    const landed = group ? await this.entryAndExitsOnVenue(row, group) : null;
+    if (landed === 'exits_settling') {
+      const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason: 'already_submitted' };
+      return { actionKey: key, outcome, readBack: readBackOf(outcome) };
+    }
+    if (landed) {
+      const outcome = await this.deps.store.recordOutcome(principal.userId, key, landed, this.deps.now());
+      return { actionKey: key, outcome, readBack: readBackOf(outcome) };
     }
     if (row.signature && expired(p, this.deps.now().getTime())) {
       const outcome = (await this.deps.store.find(principal.userId, key))?.lastOutcome ?? { definite: false, reason: 'connection_lost' };
@@ -2831,6 +2997,50 @@ export class UserVenueDoor {
     }
     const outcome = await this.deps.store.recordOutcome(principal.userId, key, answered, this.deps.now());
     return { actionKey: key, outcome, readBack: readBackOf(outcome) };
+  }
+
+  private async entryAndExitsOnVenue(
+    row: StoredVenueAction,
+    { entry, exits }: EntryWithExits,
+  ): Promise<VenueSubmitOutcome | 'exits_settling' | null> {
+    const { venueId, account } = row.prepared;
+    const idOf = (order: PlaceUserOrderIntent) => venueClientOrderId(venueId, order.clientOrderKey);
+    let entryRead: AsOf<UserVenueOrder | null>;
+    let exitReads: AsOf<UserVenueOrder | null>[];
+    try {
+      const venue = await this.venue();
+      entryRead = await venue.orderByClientId(account, idOf(entry));
+      if (!entryRead.value) return null;
+      exitReads = await Promise.all(exits.map((exit) => venue.orderByClientId(account, idOf(exit))));
+    } catch (err) {
+      if (err instanceof VenueRefusalError && err.refusal.code === 'venue_down') return null;
+      throw err;
+    }
+    const settled = this.deps.now().getTime() - (row.sentAt ?? row.createdAt).getTime() >= EXITS_SETTLE_MS;
+    if (!settled && exitReads.some((read) => read.value === null)) return 'exits_settling';
+    const asOf = entryRead.asOf;
+    const waits = entryRead.value.status === 'open' || entryRead.value.status === 'partially_filled';
+    const taken = (order: UserVenueOrder) => ({ definite: true, accepted: true, venueRef: order.venueOrderId, order, asOf }) as const;
+    return {
+      definite: true,
+      accepted: true,
+      venueRef: null,
+      order: null,
+      legs: [
+        taken(entryRead.value),
+        ...exitReads.map(({ value }) =>
+          value
+            ? taken(waits ? { ...value, waitsForEntry: true, parentClientOrderId: idOf(entry) } : value)
+            : ({
+                definite: true,
+                accepted: false,
+                refusal: { venueId, code: 'unknown_order', detail: 'the venue holds the entry and has no record of this order' },
+                asOf,
+              } as const),
+        ),
+      ],
+      asOf,
+    };
   }
 
   private async waitOutRemoval(
@@ -2906,15 +3116,75 @@ export class UserVenueDoor {
     account: UserVenueAccount,
   ): Promise<readonly { readonly venueClientOrderId: string; readonly clientOrderKey: string }[]> {
     const out: { venueClientOrderId: string; clientOrderKey: string }[] = [];
+    for await (const { prepared } of this.signedOrders(principal, account, 'place_order')) {
+      if (prepared.intent.kind === 'place_order' && prepared.venueClientOrderId)
+        out.push({ venueClientOrderId: prepared.venueClientOrderId, clientOrderKey: prepared.intent.clientOrderKey });
+    }
+    for await (const { prepared } of this.signedOrders(principal, account, 'place_orders')) {
+      if (prepared.intent.kind !== 'place_orders') continue;
+      for (const { clientOrderKey } of prepared.intent.orders)
+        out.push({ venueClientOrderId: venueClientOrderId(prepared.venueId, clientOrderKey), clientOrderKey });
+    }
+    return out;
+  }
+
+  private async *signedOrders(principal: Principal, account: UserVenueAccount, kind: 'place_order' | 'place_orders') {
     let after: StoredVenueAction | null = null;
     for (;;) {
-      const rows: readonly StoredVenueAction[] = await this.deps.store.listSignedOrders(principal.userId, account, after, ORDER_KEYS_PAGE);
-      for (const { prepared } of rows) {
-        if (prepared.intent.kind === 'place_order' && prepared.venueClientOrderId)
-          out.push({ venueClientOrderId: prepared.venueClientOrderId, clientOrderKey: prepared.intent.clientOrderKey });
-      }
+      const rows: readonly StoredVenueAction[] = await this.deps.store.listSignedOrders(
+        principal.userId,
+        account,
+        after,
+        ORDER_KEYS_PAGE,
+        kind,
+      );
+      yield* rows;
       after = rows.at(-1) ?? null;
-      if (after === null || rows.length < ORDER_KEYS_PAGE) return out;
+      if (after === null || rows.length < ORDER_KEYS_PAGE) return;
+    }
+  }
+
+  async exitsSentWithEntries(principal: Principal, account: UserVenueAccount): Promise<readonly VenueOrderByKey[]> {
+    const out: VenueOrderByKey[] = [];
+    for await (const row of this.signedOrders(principal, account, 'place_orders')) {
+      const p = row.prepared;
+      const group = p.intent.kind === 'place_orders' ? entryWithExitsOf(p.intent.orders) : null;
+      if (!group || (row.lastOutcome?.definite && !row.lastOutcome.accepted)) continue;
+      const entry = await this.orderOnVenue(p, group.entry.clientOrderKey);
+      if (!entry?.value || !VENUE_ORDER_FINAL[entry.value.status]) continue;
+      for (const { clientOrderKey } of group.exits) {
+        const read = await this.orderOnVenue(p, clientOrderKey);
+        if (!read?.value) continue;
+        out.push({
+          actionKey: clientOrderKey,
+          clientOrderKey,
+          venueClientOrderId: venueClientOrderId(p.venueId, clientOrderKey),
+          placedAt: row.createdAt,
+          origin: null,
+          state: 'accepted',
+          order: read.value,
+          asOf: read.asOf,
+        });
+      }
+    }
+    return out;
+  }
+
+  private async orderOnVenue(
+    p: PreparedVenueAction,
+    clientOrderKey: string,
+  ): Promise<{ readonly value: UserVenueOrder | null; readonly asOf: Date } | null> {
+    const cloid = venueClientOrderId(p.venueId, clientOrderKey).toLowerCase();
+    const doneKey = `${p.venueId}|${p.account.owner.toLowerCase()}|${p.account.subAccount ?? ''}|${cloid}`;
+    const done = this.finishedOrders.get(doneKey);
+    if (done) return done;
+    try {
+      const read = await (await this.venue()).orderByClientId(p.account, cloid);
+      if (read.value && VENUE_ORDER_FINAL[read.value.status]) this.keepFinished(doneKey, { value: read.value, asOf: read.asOf });
+      return read;
+    } catch (err) {
+      if (err instanceof VenueRefusalError && err.refusal.code === 'venue_down') return null;
+      throw err;
     }
   }
 
@@ -3088,7 +3358,7 @@ export class UserVenueDoor {
     const lapsesAt = signedExpiryMs === undefined ? expiresAtMs + NONCE_WINDOW_MARGIN_MS : signedExpiryMs + SIGNED_EXPIRY_MARGIN_MS;
     if (at.getTime() < lapsesAt) return null;
     if (signedExpiryMs !== undefined && !((await this.venueClock(account)) >= lapsesAt)) return null;
-    if (!(await this.deps.store.claimSend(userId, row.businessKey, at, new Date(at.getTime() + SEND_CLAIM_MS)))) return null;
+    if (!(await this.deps.store.claimSend(userId, row.businessKey, { at, until: new Date(at.getTime() + SEND_CLAIM_MS) }))) return null;
     try {
       const outcome = await this.deps.store.recordOutcome(
         userId,

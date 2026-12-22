@@ -49,7 +49,7 @@ describe('order history from the venue', () => {
 
 /**
  * External: Two stops that fired, as Hyperliquid's main network answered `historicalOrders` and `orderStatus` on 22 Dec 2026: one filled,
- * one stop limit that has sold nothing. The traders' addresses are left out and the client order ids are ours.
+ * one stop limit that has sold nothing. The second isn't reduce-only: the trader opens a position with it, so its origin is the trader. The traders' addresses are left out and the client order ids are ours.
  */
 const stop = { side: 'A', children: [], isPositionTpsl: false };
 const filledCloid = `0x${'a1'.repeat(16)}`;
@@ -105,7 +105,7 @@ const firedHistory = [
 ];
 
 const firedStops =
-  (history: 'answers' | 'fails'): FetchLike =>
+  (history: 'answers' | 'fails', rows: readonly unknown[] = firedHistory): FetchLike =>
   async (_input, init) => {
     const { type, oid } = JSON.parse(init.body) as { type: string; oid?: string };
     const answers: Record<string, unknown> = {
@@ -113,7 +113,7 @@ const firedStops =
       spotMeta: { universe: [], tokens: [] },
       activeAssetData: { leverage: { type: 'cross', value: 10 } },
       orderStatus: { status: 'order', order: oid === filledCloid ? filledLast : unfilledLast },
-      ...(history === 'answers' ? { historicalOrders: firedHistory } : {}),
+      ...(history === 'answers' ? { historicalOrders: rows } : {}),
     };
     const known = type in answers;
     return { ok: known, status: known ? 200 : 500, text: async () => JSON.stringify(answers[type] ?? null) };
@@ -139,7 +139,7 @@ it('a stop that fired says so, with its trigger, the time it fired and what it s
       unfilledCloid,
       {
         status: 'open',
-        origin: 'stop',
+        origin: 'user',
         filled: 0n,
         remaining: parseAmount('10362.69'),
         trigger: { price: parseAmount('53.017'), state: 'triggered', triggeredAt: new Date(1796425760154) },
@@ -151,4 +151,55 @@ it('a stop that fired says so, with its trigger, the time it fired and what it s
   }
   // The history only adds the trigger: an order whose history can't be read is still read, since placing and cancelling wait on it.
   expect((await readerOf('fails').orderByClientId(account, filledCloid)).value).toMatchObject({ status: 'filled', origin: 'stop' });
+});
+
+/**
+ * External: A limit entry signed with its stop, in the shape Hyperliquid's public testnet answers `historicalOrders` (22 Dec 2026): both placed at the
+ * same time, and the stop named only in the entry's `children`. In the entry's first row the child carries the entry's own `oid`.
+ */
+const entryCloid = `0x${'c3'.repeat(16)}`;
+const besideCloid = `0x${'d4'.repeat(16)}`;
+const signedAt = 1797811200000;
+const resting = {
+  coin: 'BTC',
+  side: 'B',
+  limitPx: '90000.0',
+  oid: 100,
+  triggerCondition: 'N/A',
+  isTrigger: false,
+  triggerPx: '0.0',
+  isPositionTpsl: false,
+  reduceOnly: false,
+  orderType: 'Limit',
+  origSz: '0.01',
+  tif: 'Gtc',
+  cloid: entryCloid,
+  timestamp: signedAt,
+};
+const beside = {
+  ...filledArmed,
+  coin: 'BTC',
+  oid: 101,
+  limitPx: '79200.0',
+  sz: '0.01',
+  origSz: '0.01',
+  cloid: besideCloid,
+  timestamp: signedAt,
+};
+const signedTogether = [
+  { order: { ...resting, sz: '0.0', children: [beside] }, status: 'filled', statusTimestamp: signedAt + 71_368 },
+  { order: beside, status: 'open', statusTimestamp: signedAt },
+  { order: { ...resting, sz: '0.01', children: [{ ...beside, oid: 100 }] }, status: 'open', statusTimestamp: signedAt },
+];
+
+// Catches: a trade said to have opened with no stop although its stop was signed with it: placed before the fill, that stop is tied to the entry by nothing but this list.
+it('an exit signed with its entry names that entry, and nothing names itself', async () => {
+  const reader = new HyperliquidWalletReads({ fetch: firedStops('answers', signedTogether), warn: () => {} });
+  const rows = (await reader.orderHistory(account)).value.map(({ order }) => [order.venueClientOrderId, order.parentClientOrderId ?? null]);
+  expect(new Map(rows as [string, string | null][])).toEqual(
+    new Map([
+      [entryCloid, null],
+      [besideCloid, entryCloid],
+    ]),
+  );
 });
