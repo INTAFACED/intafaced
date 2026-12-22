@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {
   JOURNEY_DIR,
   JOBS_PAGE,
+  LIVE_TAPE_MAX_MINUTES,
   MAX_SHARDS,
   MIN_SHARDS,
   MIN_TARGET_MINUTES,
@@ -239,7 +240,7 @@ test('the planner as the workflow calls it with no report plans the full suite a
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const shards = JSON.parse(run);
-  assert.ok(shards.length > 32 && shards.length <= MAX_SHARDS, `${shards.length} shards`);
+  assert.ok(shards.length > 2 * MIN_SHARDS && shards.length <= MAX_SHARDS, `${shards.length} shards`);
   assert.deepEqual(shards.flatMap((s) => s.split(' ')).sort(), journeyFiles(JOURNEY_DIR));
 });
 
@@ -255,10 +256,10 @@ test('every full run, on main or off it, plans 10-minute shards up to 90, the sa
       }),
     );
   const main = plan(['--main']);
-  assert.ok(main.length > 32 && main.length <= MAX_SHARDS, `${main.length} shards`);
+  assert.ok(main.length > 2 * MIN_SHARDS && main.length <= MAX_SHARDS, `${main.length} shards`);
   assert.deepEqual(main.flatMap((s) => s.split(' ')).sort(), journeyFiles(JOURNEY_DIR));
   assert.deepEqual(plan([]), main);
-  assert.ok(plan(['--main', '--only', 'J-wallet-05']).length <= TARGETED_MAX_SHARDS);
+  assert.ok(plan(['--main', '--only', 'J-wallet-01']).length <= TARGETED_MAX_SHARDS);
 });
 
 test('the shard count keeps each shard near the target, within its floor and ceiling', () => {
@@ -472,23 +473,36 @@ test('a plan that cannot run every fresh-stack file first refuses by name', () =
   );
 });
 
-test("the repo's fresh-stack files, J-more-catalogue-11 among them, each run first in their shard of the full plan and of a targeted one", () => {
-  const all = journeyFiles(JOURNEY_DIR);
-  const fresh = freshFiles(JOURNEY_DIR, all);
-  assert.ok(fresh.has('J-more-catalogue-11.pw.mjs'), 'J-more-catalogue-11 carries // Stack: fresh');
-  for (const only of [null, 'J-more-catalogue-01.pw.mjs J-more-catalogue-11.pw.mjs']) {
+// The repo's journeys with lines planted into some of them, in a checkout of their own: the planner reads the folder it runs in.
+function plantedCheckout(t, files) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'journey-shards-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, JOURNEY_DIR);
+  fs.cpSync(JOURNEY_DIR, dir, { recursive: true });
+  for (const [name, change] of Object.entries(files)) {
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, change(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''));
+  }
+  return { root, dir };
+}
+
+test('files that need a fresh stack each run first in their shard of the full plan and of a targeted one, and only a Stack: fresh line makes one', (t) => {
+  const planted = ['J-wallet-22.pw.mjs', 'J-wallet-26.pw.mjs'];
+  const { root, dir } = plantedCheckout(t, Object.fromEntries(planted.map((f) => [f, (src) => `// Stack: fresh\n${src}`])));
+  const own = freshFiles(JOURNEY_DIR, journeyFiles(JOURNEY_DIR));
+  const fresh = freshFiles(dir, journeyFiles(dir));
+  assert.deepEqual([...fresh].sort(), [...new Set([...own, ...planted])].sort());
+  for (const only of [null, 'J-wallet-01.pw.mjs J-wallet-22.pw.mjs J-wallet-24.pw.mjs J-wallet-26.pw.mjs']) {
     const out = execFileSync(
       process.execPath,
-      ['tooling/scripts/journey-shards.mjs', '--shards', 'auto', ...(only ? ['--only', only] : [])],
-      {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-      },
+      [path.resolve('tooling/scripts/journey-shards.mjs'), '--shards', 'auto', ...(only ? ['--only', only] : [])],
+      { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
     );
     const shards = JSON.parse(out).map((s) => s.split(' '));
-    for (const f of fresh) {
+    for (const f of planted) {
       const shard = shards.find((s) => s.includes(f));
-      if (shard) assert.equal([...shard].sort()[0], f, `${only ?? 'full'}: ${f} runs after ${[...shard].sort()[0]}`);
+      assert.ok(shard, `${only ?? 'full'}: ${f} is in the plan`);
+      assert.equal([...shard].sort()[0], f, `${only ?? 'full'}: ${f} runs after ${[...shard].sort()[0]}`);
     }
   }
 });
@@ -709,19 +723,28 @@ test("pull request run 47678498788's two custody switches: each takes the shards
   assert.ok(ratio(plan) <= 1.3, `the plan's longest shard is ${ratio(plan).toFixed(2)} times its median`);
 });
 
-test("the repo's files the market runs live for are the ones with a Market: live line, and every file that reads the tape is one", () => {
+test('the files the market runs live for are the ones with a Market: live line, and every file of the repo that reads the tape is one', (t) => {
   const files = journeyFiles(JOURNEY_DIR);
   const live = liveFiles(JOURNEY_DIR, files);
-  assert.ok(live.has('J-algo-dev-14.pw.mjs') && !live.has('J-academy-02.pw.mjs'));
   for (const f of tapeFiles(JOURNEY_DIR, files)) assert.ok(live.has(f), `${f} reads the tape on a still market`);
+  const { dir } = plantedCheckout(t, { 'J-wallet-22.pw.mjs': (src) => `// Market: live\n${src}` });
+  assert.deepEqual([...liveFiles(dir, files)].sort(), [...new Set([...live, 'J-wallet-22.pw.mjs'])].sort());
 });
 
-test("the repo's files that read the tape are the ones that call tapeWindow", () => {
-  const files = journeyFiles(JOURNEY_DIR);
-  const tape = tapeFiles(JOURNEY_DIR, files);
-  assert.ok(tape.has('J-algo-dev-14.pw.mjs') && tape.has('J-algo-dev-06.pw.mjs'));
-  assert.ok(!tape.has('J-academy-02.pw.mjs'));
-  assert.ok(!tape.has('J-algo-dev-16.pw.mjs'));
+test('the files that read the tape are the ones that call tapeWindow, save for a window longer than a live market gives', (t) => {
+  const imports = "import { LONG_WINDOW, SHORT_WINDOW } from './tape-minutes.mjs';\n";
+  const planted = {
+    'J-tape-01.pw.mjs': 'const tape = await tapeWindow(60);\n',
+    'J-tape-02.pw.mjs': `${imports}const tape = await tapeWindow(SHORT_WINDOW);\n`,
+    'J-tape-03.pw.mjs': 'const tape = await tapeWindow(NAMED_NOWHERE);\n',
+    'J-tape-04.pw.mjs': `${imports}const tape = await tapeWindow(LONG_WINDOW);\n`,
+    'J-tape-05.pw.mjs': imports,
+  };
+  const { dir } = plantedCheckout(t, {
+    'tape-minutes.mjs': () => `export const LONG_WINDOW = ${LIVE_TAPE_MAX_MINUTES + 1};\nexport const SHORT_WINDOW = 30;\n`,
+    ...Object.fromEntries(Object.entries(planted).map(([f, src]) => [f, () => src])),
+  });
+  assert.deepEqual([...tapeFiles(dir, Object.keys(planted))], ['J-tape-01.pw.mjs', 'J-tape-02.pw.mjs', 'J-tape-03.pw.mjs']);
   assert.deepEqual(tapeMinutes('const W = 60;\nawait tapeWindow(W);\nawait tapeWindow(30, { least: 3 });\nawait tapeWindow(LATER);'), [
     60,
     30,

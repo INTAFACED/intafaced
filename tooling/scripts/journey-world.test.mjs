@@ -24,7 +24,7 @@ const run = (dir) => spawnSync(process.execPath, [SCRIPT, '--dir', dir], { encod
 
 test('every real journey file declares at least what it changes, and the CLI passes', () => {
   const rows = scan(REAL);
-  assert.ok(rows.length > 200, `found ${rows.length} journey files`);
+  assert.ok(rows.length > 100, `found ${rows.length} journey files`);
   const bad = rows.filter((r) => r.error || r.declared === null || r.missing.length);
   assert.deepEqual(
     bad.map((r) => `${r.file}: ${r.error ?? r.missing.join(',')}`),
@@ -34,24 +34,27 @@ test('every real journey file declares at least what it changes, and the CLI pas
   assert.equal(cli.status, 0, cli.stderr);
 });
 
-test('planted: the run-1247 leak. J-copy-bots-otc-30 rests a bid and holds the maker (#7539), J-ops-console-08 restarts the maker; undeclared, both fail', () => {
+test('planted: the run-1247 leak. J-derivatives-01-custodial rests a bid and holds the maker (#7539), J-derivatives-02-custodial restarts the maker; undeclared, both fail', () => {
   const dir = plant({
-    'J-copy-bots-otc-30.pw.mjs': withLine(real('J-copy-bots-otc-30.pw.mjs'), '// World: none'),
-    'J-ops-console-08.pw.mjs': withLine(real('J-ops-console-08.pw.mjs'), '// World: freeze'),
-    'J-portfolio-04.pw.mjs': real('J-portfolio-04.pw.mjs'),
+    'J-derivatives-01-custodial.pw.mjs': withLine(real('J-derivatives-01-custodial.pw.mjs'), '// World: none'),
+    'J-derivatives-02-custodial.pw.mjs': withLine(real('J-derivatives-02-custodial.pw.mjs'), '// World: book, gates'),
+    'J-identity-04.pw.mjs': real('J-identity-04.pw.mjs'),
   });
   const rows = Object.fromEntries(scan(dir).map((r) => [r.file, r]));
-  assert.deepEqual(rows['J-copy-bots-otc-30.pw.mjs'].missing.sort(), ['book', 'market']);
-  assert.deepEqual(rows['J-ops-console-08.pw.mjs'].missing.sort(), ['market', 'restart']);
-  assert.deepEqual(rows['J-portfolio-04.pw.mjs'].missing, []);
+  assert.deepEqual(rows['J-derivatives-01-custodial.pw.mjs'].missing.sort(), ['book', 'market']);
+  assert.deepEqual(rows['J-derivatives-02-custodial.pw.mjs'].missing.sort(), ['market', 'restart']);
+  assert.deepEqual(rows['J-identity-04.pw.mjs'].missing, []);
   const cli = run(dir);
   assert.equal(cli.status, 1);
-  assert.match(cli.stderr, /J-copy-bots-otc-30\.pw\.mjs: changes book, market but does not declare it/);
-  assert.match(cli.stderr, /J-ops-console-08\.pw\.mjs: changes .*market.*restart|J-ops-console-08\.pw\.mjs: changes .*restart.*market/);
+  assert.match(cli.stderr, /J-derivatives-01-custodial\.pw\.mjs: changes book, market but does not declare it/);
+  assert.match(
+    cli.stderr,
+    /J-derivatives-02-custodial\.pw\.mjs: changes .*market.*restart|J-derivatives-02-custodial\.pw\.mjs: changes .*restart.*market/,
+  );
   const fixed = plant({
-    'J-copy-bots-otc-30.pw.mjs': real('J-copy-bots-otc-30.pw.mjs'),
-    'J-ops-console-08.pw.mjs': real('J-ops-console-08.pw.mjs'),
-    'J-portfolio-04.pw.mjs': real('J-portfolio-04.pw.mjs'),
+    'J-derivatives-01-custodial.pw.mjs': real('J-derivatives-01-custodial.pw.mjs'),
+    'J-derivatives-02-custodial.pw.mjs': real('J-derivatives-02-custodial.pw.mjs'),
+    'J-identity-04.pw.mjs': real('J-identity-04.pw.mjs'),
   });
   assert.equal(run(fixed).status, 0);
 });

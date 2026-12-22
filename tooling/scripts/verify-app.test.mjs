@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { isLaunch } from '../ci/launch-journeys.mjs';
 import {
   KEEP_DAYS,
   STEP_TITLE,
@@ -202,7 +203,6 @@ test('the real map: every journey in journeys.json gets a feature file in the fo
   const dir = path.join(ROOT, 'apps/customer/tests/real-app');
   const names = fs.readdirSync(dir).filter((f) => /^J-[A-Za-z0-9._-]+\.pw\.mjs$/.test(f));
   const real = journeyIndex(names, (f) => fs.readFileSync(path.join(dir, f), 'utf8'));
-  let drivable = 0;
   for (const j of journeys) {
     const md = featureMarkdown(j, real.get(j.id));
     assert.deepEqual(
@@ -210,9 +210,9 @@ test('the real map: every journey in journeys.json gets a feature file in the fo
       ['## Sub-features', '## How to get to it (user POV)', '## Driving it with verify', '## Gotchas'],
       j.id,
     );
-    if (real.get(j.id)?.steps.size) drivable++;
   }
-  assert.ok(drivable > journeys.length / 2, `${drivable} of ${journeys.length} journeys have a step test`);
+  const undrivable = journeys.filter((j) => isLaunch(j) && !real.get(j.id)?.steps.size).map((j) => j.id);
+  assert.deepEqual(undrivable, [], 'every launch journey has a step test to drive');
 });
 
 test('health table: the rows only, not the lines printed after it', () => {
