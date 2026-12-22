@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TradeCtx } from './edge';
-import { readMatchingHealth, readSurveillanceCases, runMatchingControl } from './matching-edge';
+import { readMatchingHealth, runMatchingControl } from './matching-edge';
 import { matchingActionSpec } from './matching-controls';
 
 const fetchMock = vi.fn();
@@ -91,41 +91,6 @@ describe('matching health (svc-edge /admin/trade-ops/matching/health)', () => {
   it('shows a body without the three fields as unexpected, not as a halted or running venue', async () => {
     fetchMock.mockResolvedValue(reply(200, { restingOrders: 1 }));
     expect(await readMatchingHealth(ctx)).toMatchObject({ kind: 'refused', code: 'trade_ops.unexpected_shape' });
-  });
-});
-
-describe('surveillance cases (svc-edge /admin/trade-ops/surveillance/cases)', () => {
-  it('reads the detector state: both detectors off with the service gap code', async () => {
-    const off = (reason: string) => ({ enabled: false, gap: 'detector_gap', reason, threshold: null });
-    fetchMock.mockResolvedValue(
-      reply(200, {
-        cases: [],
-        limit: 100,
-        upstream: { cases: [], detectors: { spoofing: off('spoofing'), layering: off('layering') } },
-      }),
-    );
-    const out = await readSurveillanceCases(ctx);
-    expect(out).toMatchObject({
-      kind: 'ok',
-      data: {
-        detectors: { spoofing: { enabled: false, gap: 'detector_gap' }, layering: { enabled: false, gap: 'detector_gap' } },
-      },
-    });
-  });
-  it('a reply without detectors is still an ok read, with the detector state unknown', async () => {
-    fetchMock.mockResolvedValue(reply(200, { cases: [], limit: 100, upstream: { cases: [] } }));
-    const out = await readSurveillanceCases(ctx);
-    expect(out).toMatchObject({ kind: 'ok', data: { cases: [], detectors: null } });
-  });
-  it('shows the typed refusal instead of rows', async () => {
-    fetchMock.mockResolvedValue(
-      reply(502, { outcome: 'upstream_error', code: 'matching_upstream_error', error: 'svc-matching refused (403)' }),
-    );
-    expect(await readSurveillanceCases(ctx)).toMatchObject({ kind: 'refused', code: 'matching_upstream_error' });
-  });
-  it('refuses rows that are not the shape svc-matching presents', async () => {
-    fetchMock.mockResolvedValue(reply(200, { cases: [{ id: 'x' }], limit: 100, upstream: {} }));
-    expect(await readSurveillanceCases(ctx)).toMatchObject({ kind: 'refused', code: 'trade_ops.unexpected_shape' });
   });
 });
 

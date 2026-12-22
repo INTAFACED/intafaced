@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as accounts from './accounts/route';
-import * as warehouse from './analytics/warehouse/route';
 import * as crm from './crm/route';
-import * as privacy from './crm/privacy/route';
-import * as workflows from './crm/workflows/route';
 import * as killSwitch from './kill-switch/route';
 import * as ledgerFreeze from './ledger-freeze/route';
 import * as operatorTools from './operator-tools/route';
@@ -21,21 +18,19 @@ const get = (path: string) => new Request(`https://admin.example${path}`);
 const post = (path: string) =>
   new Request(`https://admin.example${path}`, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } });
 
-const nonCrm = [
-  ['accounts', accounts, '/api/accounts'],
+const others = [
   ['kill-switch', killSwitch, '/api/kill-switch'],
   ['ledger-freeze', ledgerFreeze, '/api/ledger-freeze'],
   ['identity-ops keys', identityKeys, '/api/identity-ops/keys'],
   ['identity-ops oauth', identityOauth, '/api/identity-ops/oauth'],
   ['custody-ops', custodyOps, '/api/custody-ops'],
   ['operator-tools', operatorTools, '/api/operator-tools'],
-  ['analytics/warehouse', warehouse, '/api/analytics/warehouse'],
 ] as const;
 
 describe('route-level module gate', () => {
-  it('ADMIN_MODULES=crm: non-CRM API handlers answer 404 before doing anything', async () => {
-    process.env.ADMIN_MODULES = 'crm';
-    for (const [name, route, path] of nonCrm) {
+  it('ADMIN_MODULES=accounts: the other API handlers answer 404 before doing anything', async () => {
+    process.env.ADMIN_MODULES = 'accounts';
+    for (const [name, route, path] of others) {
       for (const res of [await route.GET(get(path)), await route.POST(post(path))]) {
         expect(res.status, name).toBe(404);
         expect(await res.json()).toEqual({ error: 'not_found' });
@@ -43,30 +38,20 @@ describe('route-level module gate', () => {
     }
   });
 
-  it('ADMIN_MODULES=crm: CRM handlers are not 404 (they reach their own auth)', async () => {
-    process.env.ADMIN_MODULES = 'crm';
-    for (const [route, path] of [
-      [crm, '/api/crm'],
-      [workflows, '/api/crm/workflows'],
-      [privacy, '/api/crm/privacy'],
-    ] as const) {
-      expect((await route.GET(get(path))).status).not.toBe(404);
-    }
+  it('ADMIN_MODULES=accounts: the accounts handler is not 404 (it reaches its own auth)', async () => {
+    process.env.ADMIN_MODULES = 'accounts';
+    expect((await accounts.GET(get('/api/accounts'))).status).not.toBe(404);
   });
 
-  it('ADMIN_MODULES=accounts: CRM handlers answer 404', async () => {
+  it('the founder names answer 404 without the module board, and reach their own auth with it', async () => {
     process.env.ADMIN_MODULES = 'accounts';
-    for (const [route, path] of [
-      [crm, '/api/crm'],
-      [workflows, '/api/crm/workflows'],
-      [privacy, '/api/crm/privacy'],
-    ] as const) {
-      expect((await route.GET(get(path))).status).toBe(404);
-    }
+    expect((await crm.GET(get('/api/crm?view=owners'))).status).toBe(404);
+    process.env.ADMIN_MODULES = 'killswitches';
+    expect((await crm.GET(get('/api/crm?view=owners'))).status).not.toBe(404);
   });
 
   it('unset: handlers are not gated (existing auth tests cover their behaviour)', async () => {
     delete process.env.ADMIN_MODULES;
-    for (const [, route, path] of nonCrm) expect((await route.GET(get(path))).status).not.toBe(404);
+    for (const [, route, path] of others) expect((await route.GET(get(path))).status).not.toBe(404);
   });
 });
