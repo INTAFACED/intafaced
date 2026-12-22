@@ -380,6 +380,11 @@
     font-size: var(--lit-type-label-size);
     font-weight: 450;
   }
+  /* A link stands on the line of the words beside it: the kit's taller press target hangs its words at the top. */
+  .pd[data-screen='spot'] :is(.pd-panel-strip, [data-testid='venue-bottom'], [data-testid='venue-open-orders']) .lt-link {
+    display: inline-flex;
+    align-items: center;
+  }
   /* Auto-cancel is one small key at the row's start, never a bar across the orders. */
   .pd .pd-panel [data-testid='venue-bottom'] [data-testid='venue-dead-man'] {
     align-self: flex-start;
