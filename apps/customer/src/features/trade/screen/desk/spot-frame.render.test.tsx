@@ -26,7 +26,8 @@ import { setDefaultPoller, type Poller } from '../../../../data/poll';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const ASOF = '2026-12-04T00:00:00.000Z';
-const { held, run, preview, instant, settings, session, wallet, readBack } = vi.hoisted(() => ({
+const { held, run, preview, instant, settings, session, wallet, readBack, access } = vi.hoisted(() => ({
+  access: { now: 'verified' },
   readBack: { filled: [] as unknown[] },
   wallet: {
     status: 'connected' as const,
@@ -41,6 +42,9 @@ const { held, run, preview, instant, settings, session, wallet, readBack } = vi.
     account: null as RecordedVenueAccount | null,
     listing: null as unknown[] | null,
     openOrders: null as unknown,
+    balances: null as unknown,
+    fills: null as unknown,
+    refused: false,
   },
   run: vi.fn((..._sent: unknown[]) => new Promise<unknown>(() => undefined)),
   preview: vi.fn(async (_owner: string, intent: { symbol: string }) => ({
@@ -105,19 +109,28 @@ const venueApi = new Proxy({} as Record<string, unknown>, {
 const venueActions = { run, resend: () => Promise.resolve(null), keptSignature: () => undefined };
 function venueAccount(): TestVenueAccountReads {
   return {
-    balances: accountRead('balances', held.account?.balances ?? []),
+    balances: (held.balances as TestVenueAccountReads['balances']) ?? accountRead('balances', held.account?.balances ?? []),
     positions: accountRead('positions', held.account?.positions ?? []),
     openOrders: (held.openOrders as TestVenueAccountReads['openOrders']) ?? accountRead('orders', held.account?.orders ?? []),
-    fills: accountRead('fills', []),
+    fills: (held.fills as TestVenueAccountReads['fills']) ?? accountRead('fills', []),
   };
 }
+const NOT_VERIFIED = {
+  ok: false as const,
+  reason: 'forbidden' as const,
+  code: 'denied.kyc_required',
+  status: 403,
+  message: 'Verify your identity to use this.',
+};
 const resourceOverride: ResourceOverride = (<T,>(_fn: unknown, key: string) =>
-  key === 'venue-markets' && held.listing
-    ? { resource: { status: 'ready' as const, data: { asOf: ASOF, value: held.listing } as T }, reload: vi.fn() }
-    : { resource: { status: 'loading' as const }, reload: vi.fn() }) as ResourceOverride;
+  key === 'venue-markets' && held.refused
+    ? { resource: { status: 'failed' as const, failure: NOT_VERIFIED }, reload: vi.fn() }
+    : key === 'venue-markets' && held.listing
+      ? { resource: { status: 'ready' as const, data: { asOf: ASOF, value: held.listing } as T }, reload: vi.fn() }
+      : { resource: { status: 'loading' as const }, reload: vi.fn() }) as ResourceOverride;
 vi.mock('./venue-access', async (original) => ({
   ...(await original<typeof import('./venue-access')>()),
-  useTradeAccess: () => 'verified',
+  useTradeAccess: () => access.now,
 }));
 vi.mock('./instant', async (original) => ({
   ...(await original<typeof import('./instant')>()),
@@ -950,6 +963,130 @@ describe('/trade/spot opens the new desk (#12918)', () => {
       held.account = before;
       Object.assign(wallet, kept);
     }
+  });
+
+  // Catches: balances the venue refused to show drawn as 0, so a person believes the money is gone, or fills it refused said to be none.
+  it('balances and fills that can’t be read say so, never zero and never none', async () => {
+    const failure = { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' };
+    held.balances = held.fills = { data: null, failure, reload: () => undefined };
+    try {
+      await renderGate(market.symbol);
+      const account = document.querySelector('[data-testid="venue-account"]')!;
+      expect(account.querySelectorAll('[data-testid="venue-read-problem"]')).toHaveLength(1);
+      expect(account.querySelectorAll('[data-cell], [data-testid="spot-account-cash"], [data-testid="spot-account-free"]')).toHaveLength(0);
+      const available = document.querySelector<HTMLElement>('[data-testid="perps-ticket-available"]')!;
+      expect([available.textContent, available.dataset.value]).toEqual(['Available: the venue has not answered', undefined]);
+      await chooseTab('Trade history');
+      const fills = document.querySelector('[data-testid="venue-fills"]')!;
+      expect(fills.querySelectorAll('[data-testid="venue-read-problem"]')).toHaveLength(1);
+      expect(fills.textContent).not.toMatch(/no fills|don’t have any/i);
+    } finally {
+      held.balances = held.fills = null;
+    }
+  });
+
+  describe('a person not verified for trading', () => {
+    const answers: Record<string, unknown> = {};
+    beforeEach(() => {
+      held.refused = true;
+      const listed = markets.map(({ symbol, kind, baseAsset, quoteAsset, tickSize, lotSize, status, session: hours, listing }) => ({
+        symbol,
+        kind,
+        baseAsset,
+        quoteAsset,
+        tickSize,
+        lotSize,
+        status,
+        session: hours,
+        listing,
+      }));
+      answers['venue-market-states'] = {
+        status: 'ready',
+        data: { asOf: ASOF, value: { venue: STATUS.venue, test: true, label: null, markets: listed } },
+      };
+      answers['venue-tickers'] = {
+        status: 'ready',
+        data: { asOf: ASOF, value: { [market.symbol]: { symbol: market.symbol, last: '5', mark: '5' } } },
+      };
+      const waiting = { status: 'loading' };
+      setDefaultPoller({
+        source: ((key: string) => ({ subscribe: () => () => undefined, getSnapshot: () => answers[key] ?? waiting })) as Poller['source'],
+        refresh: () => undefined,
+        recordExternalRequest: () => undefined,
+        stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
+        dispose: () => undefined,
+      });
+    });
+    afterEach(() => {
+      held.refused = false;
+      access.now = 'verified';
+    });
+    const desk = () => document.querySelector<HTMLElement>('[data-testid="if-desk"]')!;
+    const reason = () => document.getElementById('dk-reason-buy')!;
+    const setPrice = (price: string) =>
+      act(async () => {
+        const input = document.querySelector<HTMLInputElement>('input[data-testid="spot-ticket-price"]')!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, price);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    const pressBuy = () =>
+      act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === `Buy ${market.baseAsset}`)!.click());
+
+    // Catches: someone who only has to verify put back on the bare two-form page, shown a second next step, or an order of theirs reaching the venue.
+    it('works on the whole desk with the venue’s prices and one next step, Verify now, and sends nothing', async () => {
+      await renderGate(market.symbol);
+      expect([desk().dataset.market, desk().dataset.access]).toEqual([market.symbol, 'verify']);
+      expect(document.querySelector('.pd-room.summit-room')?.getAttribute('data-desk')).toBe('spot');
+      for (const id of ['perps-book-alone', 'perps-tape-alone', 'dk-order', 'venue-account', 'venue-bottom'])
+        expect([id, count(id)]).toEqual([id, 1]);
+      expect(formSides()).toEqual(['buy']);
+      expect(document.querySelector<HTMLInputElement>('input[data-testid="spot-ticket-price"]')!.value).toBe(BEST.ask);
+      const account = document.querySelector<HTMLElement>('[data-testid="venue-account"]')!;
+      expect(account.dataset.access).toBe('verify');
+      expect(account.textContent).toContain(wallet.address);
+      expect(account.textContent).toContain('Verify for trading to see the venue’s figures');
+      expect(account.querySelector('[data-cell]')).toBeNull();
+      const verify = [...desk().querySelectorAll<HTMLAnchorElement>('a[href="/verification"]')];
+      expect(verify.map((link) => [link.textContent, reason().contains(link)])).toEqual([['Verify now', true]]);
+      expect(reason().textContent).toContain('Verify your identity first');
+      expect(desk().textContent).not.toMatch(/\b[a-z]+(?:\.[a-z_]+)+\b|[a-z]_[a-z]/);
+      expect(desk().textContent).not.toMatch(/connect (a|your) wallet|has not answered|no open orders/i);
+      await setPrice('5');
+      await typeAmount('buy', '3');
+      await pressBuy();
+      expect(document.activeElement).toBe(verify[0]);
+      expect(review()).toBeNull();
+      expect(count('venue-ticket-step')).toBe(0);
+      expect(preview).not.toHaveBeenCalled();
+      expect(run).not.toHaveBeenCalled();
+    });
+
+    // Catches: a person whose checks are being reviewed sent to do them again.
+    it('under review, it says orders wait for the review and offers no way to verify again', async () => {
+      access.now = 'review';
+      await renderGate(market.symbol);
+      expect(desk().dataset.access).toBe('review');
+      expect(document.querySelector<HTMLElement>('[data-testid="venue-account"]')!.dataset.access).toBe('review');
+      expect(reason().textContent).toContain('Your account is under review');
+      expect(reason().textContent).toContain('Orders wait until the review is done. Nothing was sent.');
+      expect(desk().querySelector('a[href="/verification"]')).toBeNull();
+      expect(desk().textContent).not.toMatch(/screen(ed|ing list)|sanction|watch ?list match/i);
+    });
+
+    it('for a pair the venue’s public list doesn’t name, or on a phone, the short page with both forms stays', async () => {
+      const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void };
+      const laptop = { width: window.innerWidth, height: window.innerHeight };
+      await renderGate('NOTLISTED-USDT');
+      expect([desk().dataset.access, count('perps-frame'), formSides()]).toEqual(['verify', 0, ['buy', 'sell']]);
+      act(() => root!.unmount());
+      page.setViewport({ width: 390, height: 844 });
+      try {
+        await renderGate(market.symbol);
+        expect([desk().dataset.access, count('perps-frame'), formSides()]).toEqual(['verify', 0, ['buy', 'sell']]);
+      } finally {
+        page.setViewport(laptop);
+      }
+    });
   });
 
   // Catches: the session key, wallet and fee explanations drawn open above a person's balances again; every word is still on the page.

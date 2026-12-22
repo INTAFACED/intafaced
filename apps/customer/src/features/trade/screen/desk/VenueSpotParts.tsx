@@ -30,7 +30,7 @@ import { spotVenueCopy } from './venue-copy';
 import { spotTicketCopy } from './spot-ticket-copy';
 import { usePanelMarket } from '../perps/panel-market';
 import { RowsNote } from '../perps/link-rows';
-import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
+import { DeskEmpty } from '../perps/desk-empty';
 import type { VenueOrderType, VenueSide } from './venue-desk';
 import type { TicketHandle } from './VenueSideForm';
 import type { ChartOrderHost } from '../../../charts';
@@ -65,8 +65,15 @@ function useSpotRows(orders: SpotOrders, onTrade: () => void) {
   const only = desktop ? at : null;
   const open = orders.account.openOrders;
   const shown = only ? keptRows(open.data, (symbol) => symbol === only.symbol) : open.data;
-  const empty = (kind: DeskEmptyKind, text: string) =>
-    desktop ? { empty: <DeskEmpty kind={kind} text={text} asset={only?.asset ?? orders.market.baseAsset} onTrade={onTrade} /> } : undefined;
+  const empty = (kind: 'orders' | 'history', none: string) => {
+    if (!desktop) return undefined;
+    const read = kind === 'orders' ? open : orders.account.fills;
+    if (read.failure && !read.data) return { empty: <ReadProblem failure={read.failure} venueName={orders.status.venue.displayName} /> };
+    if (orders.owner && !read.data)
+      return { empty: <p className="lt-quiet">{s(kind === 'orders' ? 'Orders reading' : 'Fills reading')}</p> };
+    const text = orders.owner ? none : s(kind === 'orders' ? 'Orders show here' : 'Fills show here');
+    return { empty: <DeskEmpty kind={kind} text={text} asset={only?.asset ?? orders.market.baseAsset} onTrade={onTrade} /> };
+  };
   const table = {
     orders: shown,
     read: { failure: open.failure, venueName: orders.status.venue.displayName },
@@ -255,6 +262,7 @@ function spotKeys({ openTicket, on, offeredTypes, bestBid, bestAsk, worstOf, fil
 
 export function SpotDeskFrame({
   frame,
+  access,
   orders,
   shown: shownMarket,
   keys: ticketKeys,
@@ -271,6 +279,7 @@ export function SpotDeskFrame({
   dialogs,
 }: {
   frame: DeskFrame;
+  access?: 'verify' | 'review';
   orders: SpotOrders;
   shown: VenueMarket;
   keys: SpotTicketKeys;
@@ -319,7 +328,7 @@ export function SpotDeskFrame({
     ),
     alerts: (
       <>
-        <ActionLimitWarning venueName={status.venue.displayName} />
+        {access ? null : <ActionLimitWarning venueName={status.venue.displayName} />}
         {pending}
       </>
     ),
@@ -353,7 +362,7 @@ export function SpotDeskFrame({
     question: null,
   };
   return (
-    <div className="xd" data-testid="if-desk" data-market={market.symbol} data-venue="on">
+    <div className="xd" data-testid="if-desk" data-market={market.symbol} data-venue="on" data-access={access}>
       <FrameHost frame={frame} parts={parts} />
       {dialogs}
     </div>

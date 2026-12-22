@@ -37,6 +37,7 @@ import {
   type VenueSide,
 } from './venue-desk';
 import { useTradeAccess } from './venue-access';
+import { usePublicStep } from '../../venue/public-reads';
 import { useSpotDefaults } from './use-spot-defaults';
 import { FeeCurrencyRow } from './VenueReviewRows';
 import { DepositDialog, VenueAccountPanel, WithdrawalTracker, WithdrawDialog, flattenable } from './VenueAccountPanel';
@@ -75,7 +76,9 @@ export function VenueSpotDesk({
   const owner = useOwner();
   const account = useVenueAccount(owner);
   const { run, resend, keptSignature } = useVenueActions(owner);
-  const access = useTradeAccess();
+  const known = useTradeAccess();
+  const held = usePublicStep() !== 'verify' ? undefined : known === 'review' ? 'review' : 'verify';
+  const access = held ?? known;
   const desktop = useAppProduct() === 'desktop';
   const [ticketNow, setTicketNow] = useState<SpotTicketState>({ side: 'buy', type: 'limit', conditional: null });
   const { side: ticketSide, type } = ticketNow;
@@ -315,21 +318,22 @@ export function VenueSpotDesk({
       refused={notOffered}
     />
   );
-  const chartOrders = (host: ChartOrderHost | null, on: VenueMarket) => (
-    <VenueChartOrders
-      key={on.symbol}
-      host={host}
-      market={on}
-      venueName={status.venue.displayName}
-      movesPostOnly={status.replacedOrdersPostOnly === true}
-      owner={owner}
-      openOrders={account.openOrders.data?.value ?? null}
-      run={run}
-      resend={(intent) => resend(intent)}
-      onPlaced={chartPlaced}
-      onChanged={account.reload}
-    />
-  );
+  const chartOrders = (host: ChartOrderHost | null, on: VenueMarket) =>
+    held ? null : (
+      <VenueChartOrders
+        key={on.symbol}
+        host={host}
+        market={on}
+        venueName={status.venue.displayName}
+        movesPostOnly={status.replacedOrdersPostOnly === true}
+        owner={owner}
+        openOrders={account.openOrders.data?.value ?? null}
+        run={run}
+        resend={(intent) => resend(intent)}
+        onPlaced={chartPlaced}
+        onChanged={account.reload}
+      />
+    );
   const domPanel = dom.open ? (
     <VenueOrderFlow
       market={shown}
@@ -411,7 +415,14 @@ export function VenueSpotDesk({
     <SubAccountsPanel owner={owner} status={status} balances={account.balances.data} run={run} onMoved={account.reload} />
   ) : null;
   const accountPanel = desktop ? (
-    <SpotAccount {...accountFacts} owner={owner} unread={balancesUnread} subAccounts={subAccounts} fees={<FeeCurrencyRow />} />
+    <SpotAccount
+      {...accountFacts}
+      owner={owner}
+      access={held}
+      unread={balancesUnread}
+      subAccounts={subAccounts}
+      fees={<FeeCurrencyRow />}
+    />
   ) : (
     <>
       <FeeCurrencyRow />
@@ -482,6 +493,7 @@ export function VenueSpotDesk({
   return (
     <SpotDeskFrame
       frame={frame}
+      access={held}
       orders={orderReads}
       shown={shown}
       keys={{
