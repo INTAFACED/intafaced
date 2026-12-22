@@ -122,6 +122,7 @@ const KIND_LINK: Readonly<Record<string, string>> = {
 
 const ID = '(?!\\.\\.?$)([^/?#\\\\]+)';
 const STORED_LINK: readonly (readonly [RegExp, (id: string, markets?: ReadonlyMap<string, NotifyMarket>) => string])[] = [
+  [/^\/markets\/([A-Za-z0-9]+-PERP)$/, (id) => `/trade/perps?symbol=${id}`],
   [new RegExp(`^/p2p/trades/${ID}$`), (id) => `/p2p/orders/${encodeURIComponent(decoded(id))}`],
   [/^\/settings\/verification$/, () => '/verification'],
   [/^\/profile\/rank$/, () => '/uc/account'],
