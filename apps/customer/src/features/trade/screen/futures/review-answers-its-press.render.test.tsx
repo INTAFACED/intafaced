@@ -416,9 +416,10 @@ describe('a review says what the order does to the position held', () => {
       markPrice: '58000',
       leverageBps: 100000,
       marginMode: 'isolated',
-      unrealisedPnl: { known: false },
+      unrealisedPnl: '10',
+      maintenanceMargin: { known: false },
       liquidationPrice: { known: false },
-      margin: { known: false },
+      margin: '100',
     },
   ];
   const title = () => review()?.closest('[role="dialog"], dialog')?.querySelector('h2')?.textContent;
@@ -475,5 +476,31 @@ describe('a review says what the order does to the position held', () => {
     await reviewLong();
     expect(title()).toBe('Review: buy BTC-PERP');
     expect(button(review()!, 'Buy')).toBeDefined();
+  });
+
+  // Catches: an entry sent with a stop the price has already passed: the stop is refused after the fill and the position stands with none.
+  it('when the price passes the stop while the review is open, the order waits and says so', async () => {
+    mockState.markets = [{ ...BTC, triggerSources: ['mark'] }];
+    render();
+    await chooseType('Market');
+    type(ticketField('Size (BTC)'), '0.01');
+    type(ticketField('Stop loss (optional)'), '88000');
+    preview.mockResolvedValue({ ok: true, data: { ...PREVIEW, asOf: new Date().toISOString() } });
+    bestPrices.mockImplementation(async (symbol: string) => ({
+      ok: true,
+      data: {
+        asOf: new Date().toISOString(),
+        value: { symbol, ...bestOf(symbol) },
+        slippageCapBps: { known: true, value: '50' },
+      },
+    }));
+    await press(button(ticket(), 'Review long'));
+    expect(button(review()!, 'Open long').disabled).toBe(false);
+    mockState.markets = [{ ...BTC, triggerSources: ['mark'], mark: { known: true, value: '87900' } }];
+    render();
+    expect(button(review()!, 'Open long').disabled).toBe(true);
+    expect(review()!.textContent).toContain('a long’s stop loss must sit below the mark, 87,900 USDC');
+    await press(button(review()!, 'Open long'));
+    expect(run).not.toHaveBeenCalled();
   });
 });
