@@ -149,7 +149,7 @@ const MONEY_CONST_RE =
 const IMPORT_RE =
   /(?:import|export)\s+(?!type\b)[\s\S]{0,300}?\bfrom\s+['"]([^'"]+)['"]|import\s+['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g;
 const TEST_FIXTURE_SPEC_RE =
-  /(?:\.(?:fixtures|mock)(?:\.[cm]?[jt]sx?)?$|\/(?:__fixtures__|fixtures|mock|render-record)(?:\/|$)|\/(?:mock|harness)\.(?:[cm]?[jt]sx?)$)/;
+  /(?:\.(?:fixtures|mock)(?:\.[cm]?[jt]sx?)?$|\/(?:__fixtures__|fixtures|mock)(?:\/|$)|\/(?:mock|harness)\.(?:[cm]?[jt]sx?)$)/;
 
 const MONEY_EXPR_PROPS = new Set([
   'value',
@@ -185,7 +185,7 @@ export function isTestOrFixtureFile(relPath) {
   if (/\.test-util\.[cm]?[jt]sx?$/.test(rel)) return true;
   if (/\.(?:fixtures|mock)\.(?:d\.)?[cm]?[jt]sx?$/.test(rel)) return true;
   if (/(?:^|\/)(?:mock|harness)\.(?:d\.)?[cm]?[jt]sx?$/.test(rel)) return true;
-  if (/(?:^|\/)(?:__fixtures__|__tests__|fixtures|mock|harness|render-record)\//.test(rel)) return true;
+  if (/(?:^|\/)(?:__fixtures__|__tests__|fixtures|mock|harness)\//.test(rel)) return true;
   if (/(?:^|\/)pay\/portal\/board\//.test(rel)) return true;
   if (/(?:^|\/)(?:b-mock|b-mock-install|mock-contract-kit|contract-cases)\.[cm]?[jt]sx?$/.test(rel)) return true;
   return false;

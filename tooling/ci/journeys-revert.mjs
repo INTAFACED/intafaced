@@ -119,7 +119,7 @@ export function parseSteps(text) {
 }
 
 const NEVER_RUNS =
-  /\.md$|\.(?:test|spec)\.[cm]?[jt]sx?$|\/(?:__tests__|fixtures|stories|render-record|look-baselines)\/|^(?:(?:docs|garden|\.claude|\.githooks)\/|tooling\/(?!scripts\/local-))/;
+  /\.md$|\.(?:test|spec)\.[cm]?[jt]sx?$|\/(?:__tests__|fixtures|stories|look-baselines)\/|^(?:(?:docs|garden|\.claude|\.githooks)\/|tooling\/(?:bench|beta|ci|codemod|lint|pay-sim|shots|t3|uiproof|vitest)\/)/;
 
 // Can this commit have broken these journeys? Yes when it changed anything the running app is made of, one of the
 // journeys' own files or the setup they share. No when all it changed is documents, unit tests, tools or other journeys.

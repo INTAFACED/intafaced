@@ -31,8 +31,7 @@ const REACHES = [
   ],
 ].map(([journeys, source]) => ({ journeys, reaches: new RegExp(source) }));
 
-const NOT_RUN =
-  /\.(?:md|test\.[cm]?[jt]sx?|spec\.[cm]?[jt]sx?|pw\.mjs)$|\/(?:tests?|__tests__|fixtures|stories|render-record|look-baselines)\//;
+const NOT_RUN = /\.(?:md|test\.[cm]?[jt]sx?|spec\.[cm]?[jt]sx?|pw\.mjs)$|\/(?:tests?|__tests__|fixtures|stories|look-baselines)\//;
 
 const STEPS =
   /\b(J-[a-z0-9]+(?:-[a-z0-9]+)*-\d+)((?:(?:\s*(?:,|&|\/|\band\b)\s*|\s*)#\d{1,2}(?!\d)(?:\s*(?:[-–—]|\bto\b)\s*#?\d{1,2}(?!\d))?)+)/gi;
