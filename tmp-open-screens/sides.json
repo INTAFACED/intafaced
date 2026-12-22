@@ -1,24 +1,25 @@
 {
-  "name": "main, and main with #16589, #16595 and #16602",
+  "name": "staff money walks: main, and main with #16595 and #16602",
+  "roles": ["holds", "restore", "switches"],
+  "files": {
+    "holds": "J-ops-console-04-holds.pw.mjs J-ops-console-05.pw.mjs J-ops-console-04-freeze.pw.mjs J-ops-console-04-unfreeze.pw.mjs J-ops-console-04-close.pw.mjs J-ops-console-04-archive.pw.mjs",
+    "restore": "J-ops-console-08.pw.mjs J-ops-console-09.pw.mjs J-support-public-08.pw.mjs",
+    "switches": "J-ops-console-01.pw.mjs J-ops-console-01-health.pw.mjs J-ops-console-01-maintenance.pw.mjs J-ops-console-01-ops-room.pw.mjs J-ops-console-01-search.pw.mjs J-ops-console-03-desk.pw.mjs J-ops-console-03-lookup.pw.mjs J-ops-console-04-details.pw.mjs J-ops-console-04-limits.pw.mjs J-ops-console-04-tier.pw.mjs J-ops-console-22.pw.mjs"
+  },
   "a": {
-    "main": "ee3a2395c7896e46e088479d2c0a26a5156f44ef"
+    "main": "b0a1233884c5d428d91a5ed924808089fc691a7a"
   },
   "b": {
-    "main": "ee3a2395c7896e46e088479d2c0a26a5156f44ef",
+    "main": "b0a1233884c5d428d91a5ed924808089fc691a7a",
     "cuts": [
       {
-        "pr": 16589,
-        "head": "5a847ce9ff489dc177dca164a21137e139d95ec3",
-        "base": "a219976816e7e4619dfd47133607dbdfcd38c969"
-      },
-      {
         "pr": 16595,
-        "head": "8e4e832bae898716ade18bec48daf8ea4cbb6a93",
+        "head": "4b3475c78a40eb8af6213234b2e7bd301bb142fa",
         "base": "e3d51af37614a2ed7c887a8d0ff2938766af49e0"
       },
       {
         "pr": 16602,
-        "head": "60536699832b630381fbf4e60c0e70972129add6",
+        "head": "4da70b7bc5f3bfac1ead0a49e6490a989f1e6732",
         "base": "ee3a2395c7896e46e088479d2c0a26a5156f44ef"
       }
     ]

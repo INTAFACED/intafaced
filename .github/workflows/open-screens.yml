@@ -186,17 +186,35 @@ jobs:
           cp "$RUNNER_TEMP/stack-build/build-stamp.json" "$LOCAL_STACK_STATE/"
           rm -f "$RUNNER_TEMP/stack-build/outputs.tar"
       - name: Start the stack as the beta starts it (TEST funds only)
-        if: matrix.role != 'staff'
+        if: matrix.role != 'staff' && matrix.role != 'holds' && matrix.role != 'restore' && matrix.role != 'switches'
         run: |
           echo "LOCAL_STACK_PROFILE=launch-desk" >> "$GITHUB_ENV"
           LOCAL_STACK_PROFILE=launch-desk node tooling/scripts/local-test-stack.mjs start verify launch
       - name: Start the stack as the launch walks start it (TEST funds only)
-        if: matrix.role == 'staff'
+        if: matrix.role == 'staff' || matrix.role == 'holds' || matrix.role == 'restore' || matrix.role == 'switches'
         run: |
+          files=$(jq -r --arg r '${{ matrix.role }}' '.files[$r] // ""' "$RUNNER_TEMP/open-screens-kit/tmp-open-screens/sides.json")
+          if [ -n "$files" ]; then
+            export LOCAL_STACK_CUSTODY_LAYER=on LOCAL_STACK_TEST_MARKETS=on
+            { echo "LOCAL_STACK_CUSTODY_LAYER=on"; echo "LOCAL_STACK_TEST_MARKETS=on"; echo "WALK_FILES=$files"; } >> "$GITHUB_ENV"
+          fi
           bash tooling/ci/journey-shard.sh start
           bash tooling/ci/journey-shard.sh markets
           bash tooling/ci/journey-shard.sh content
+          if [ -n "$files" ]; then bash tooling/ci/journey-shard.sh first-trade; fi
+      - name: Run the named walks
+        if: env.WALK_FILES != ''
+        env:
+          JOURNEY_FILES: ${{ env.WALK_FILES }}
+          JOURNEY_RETRIES: '1'
+        run: |
+          code=0
+          bash tooling/ci/journey-shard.sh journeys || code=$?
+          mkdir -p "$RUNNER_TEMP/open-screens"
+          cp "$JOURNEY_REPORT" "$RUNNER_TEMP/open-screens/walks-${{ matrix.role }}.json"
+          exit "$code"
       - name: Open every screen
+        if: env.WALK_FILES == ''
         env:
           OPEN_SCREENS_ROLE: ${{ matrix.role }}
           OPEN_SCREENS_SIDE: ${{ matrix.side }}
@@ -219,7 +237,7 @@ jobs:
 
   compare:
     needs: [sides, walk]
-    if: ${{ !cancelled() && needs.sides.result == 'success' }}
+    if: ${{ !cancelled() && needs.sides.result == 'success' && contains(needs.sides.outputs.roles, 'light') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
