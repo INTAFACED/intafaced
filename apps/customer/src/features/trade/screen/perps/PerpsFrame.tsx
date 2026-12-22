@@ -385,6 +385,8 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
     ...parts.keys,
     trade: (side, type) => parts.keys.trade(side, type, keyMarket),
     holdFlatten: () => parts.keys.holdFlatten(keyMarket.symbol),
+    closePosition: () => parts.keys.closePosition(keyMarket.symbol),
+    cancelOrders: () => parts.keys.cancelOrders(keyMarket.symbol),
   });
   useSearchKey(layer);
   const placeOf = (panel: DeskPanel) => boxOf(ticket.drawn && panel.type === 'order-entry' ? 'ticket-away' : boxKey(panel));

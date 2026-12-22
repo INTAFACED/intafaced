@@ -416,9 +416,10 @@ describe('a review says what the order does to the position held', () => {
       markPrice: '58000',
       leverageBps: 100000,
       marginMode: 'isolated',
-      unrealisedPnl: { known: false },
+      unrealisedPnl: '10',
+      maintenanceMargin: { known: false },
       liquidationPrice: { known: false },
-      margin: { known: false },
+      margin: '100',
     },
   ];
   const title = () => review()?.closest('[role="dialog"], dialog')?.querySelector('h2')?.textContent;

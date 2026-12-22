@@ -1,4 +1,4 @@
-import { Suspense, useState, useSyncExternalStore } from 'react';
+import { Suspense, useMemo, useState, useSyncExternalStore } from 'react';
 import { useCommandValue } from '../../../../shared/command-values';
 import { deskAskWaiting, subscribeDeskAsk, takeDeskAsk, type DeskAsk } from '../../../../shared/desk-ask';
 import { lazyPart } from '../../../../shared/lazy-room';
@@ -63,6 +63,11 @@ function CancelAsked({ parts, owner, asked, onClose }: { parts: Parts; owner: st
   const account = useVenueAccount(owner, { positions: true });
   const { run } = useVenueActions(owner);
   const { data, failure } = account.openOrders;
+  const scope = useMemo(
+    () =>
+      'symbol' in asked ? { kind: 'market' as const, symbol: asked.symbol } : { kind: 'asked' as const, name: asked.name, ids: asked.ids },
+    [asked],
+  );
   if (!data) return <ReadProblem failure={failure} venueName={parts.status.venue.displayName} />;
   return (
     <VenueCancelMany
@@ -74,7 +79,7 @@ function CancelAsked({ parts, owner, asked, onClose }: { parts: Parts; owner: st
       run={run}
       selected={[]}
       onDone={account.reload}
-      asked={{ name: asked.name, ids: asked.ids, onClose }}
+      asked={{ scope, onClose }}
     />
   );
 }
