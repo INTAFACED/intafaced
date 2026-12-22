@@ -421,7 +421,6 @@ export function ApiKeyCreate() {
           <CreateWill
             offered={offered}
             ticked={ticked}
-            blocked={blocked}
             ips={ipLines(ipsText)}
             reaches={accountId === '' ? null : (reachRow?.nickname ?? reachRow?.label ?? accountId)}
           />

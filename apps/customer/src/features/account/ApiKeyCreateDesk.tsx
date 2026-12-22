@@ -110,13 +110,11 @@ export function CreateDeskForm({
 export function CreateWill({
   offered,
   ticked,
-  blocked,
   ips,
   reaches,
 }: {
   offered: readonly ApiKeyScopeEntry[];
   ticked: readonly string[];
-  blocked: readonly ApiKeyScopeEntry[];
   ips: readonly string[];
   reaches: string | null;
 }) {
@@ -165,14 +163,6 @@ export function CreateWill({
           )}
           <h3 className="ak-chosen__sub">{t('blockedTitle')}</h3>
           <ul className="ak-rights">
-            {blocked.map((entry) => (
-              <li key={entry.scope} data-never="">
-                <span aria-hidden="true">×</span>
-                <span>
-                  {scopeWords(t, entry.scope)} <span className="app-t3">{t(`blocked_${entry.blockedBy ?? 'interactive_only'}`)}</span>
-                </span>
-              </li>
-            ))}
             <li data-never="">
               <span aria-hidden="true">×</span>
               <span>{t('safetyWithdraw')}</span>

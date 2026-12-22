@@ -552,6 +552,73 @@
     padding-block: var(--app-sp-1);
     border-block-start: var(--app-hairline) solid var(--app-line);
   }
+  .ak-form :is(.lit-field-control, .lt-field:not(:has(> input))) {
+    display: grid;
+    gap: var(--app-sp-1);
+  }
+  .ak-form :is(.lit-field-control label, .lt-field:not(:has(> input)) > span) {
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    font-weight: var(--app-w-label);
+  }
+  .ak-form .lit-field-control [data-part='box'],
+  .ak-form .lit-field-control :is(input:not([type='checkbox'], [type='radio']), select, textarea),
+  .ak-form .lt-field:not(:has(> input)) :is(select, textarea) {
+    border: 0;
+    border-radius: var(--app-r-field);
+    background-color: transparent;
+    box-shadow: inset 0 0 0 var(--app-hairline) var(--app-control-edge);
+    color: var(--app-text-1);
+    font-size: var(--app-t-body);
+  }
+  .ak-form .lit-field-control [data-part='box'] input {
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .ak-form :is(.lt-hint, [data-part='hint']) {
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .ak-form .lt-field:has(> input) {
+    gap: var(--app-sp-2);
+  }
+  .ak-form .lt-field > input:is([type='checkbox'], [type='radio']) {
+    inline-size: var(--app-tick);
+    block-size: var(--app-tick);
+    min-inline-size: 0;
+    min-block-size: 0;
+    flex: none;
+  }
+  .ak-perms .lt-toolbar {
+    gap: var(--app-sp-1) var(--app-sp-4);
+  }
+  .ak-perms ul .lt-field > span {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--app-sp-2);
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .ak-perms ul .lt-field > span > span {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .ak-perms ul .lt-field > span > code {
+    grid-column: 1 / -1;
+  }
+  .ak-perms h3 {
+    margin: var(--app-sp-3) 0 var(--app-sp-1);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    color: var(--app-text-2);
+  }
+  .ak-perms [data-testid='api-keys__blocked'] li {
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
   .ak-confirm .ws-body {
     display: flex;
     flex-wrap: wrap;
