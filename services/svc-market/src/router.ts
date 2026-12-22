@@ -84,7 +84,6 @@ import {
   MARKET_L3_UNAVAILABLE,
   MARKET_NOT_NATIVE_EXECUTABLE,
   MARKET_REFERENCE_NOT_BOOK,
-  describeMarketDataHonesty,
   presentQuote,
   quotePriceSchema,
   requestBook,
@@ -644,7 +643,6 @@ export function createMarketRouter(
     ),
 
     marketData: router({
-      policy: publicProcedure.query(() => describeMarketDataHonesty()),
       book: publicProcedure.input(inlineSchema11).query(({ input }) => {
         try {
           return requestBook(input);
