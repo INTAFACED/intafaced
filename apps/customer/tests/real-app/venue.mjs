@@ -423,6 +423,8 @@ export async function openVenuePage(page, who, path, privateKey) {
 
 /** A balance row of the desk's venue balances: free, used and total as the desk shows them. */
 export async function shownBalance(page, asset) {
+  const folded = page.locator('details[data-testid="venue-balances"]:not([open]) > summary');
+  if (await folded.count()) await folded.first().click();
   const row = page.getByTestId('venue-balances').locator(`tr[data-asset="${asset}"]`);
   await expect(row).toBeVisible();
   const cell = async (name) => (await row.locator(`[data-cell="${name}"]`).innerText()).replace(/,/g, '');

@@ -139,7 +139,7 @@ export function TicketPreview({
       ) : null}
       <Field
         id={sizeId}
-        label={t('Size', { asset: market.baseAsset })}
+        label={desktop ? t('Size column') : t('Size', { asset: market.baseAsset })}
         aria-label={t('Size', { asset: market.baseAsset })}
         inputMode="decimal"
         value={size}
@@ -147,7 +147,7 @@ export function TicketPreview({
       />
       {limit === null ? null : (
         <Field
-          label={t('Price')}
+          label={t(desktop ? 'Limit price' : 'Price')}
           aria-label={t('Price')}
           inputMode="decimal"
           value={limit}
@@ -181,7 +181,7 @@ export function TicketPreview({
           rows={[
             { label: t('Order value'), value: quoted(summary?.value ?? null) },
             {
-              label: summary?.leverage ? t('Margin at', { times: summary.leverage }) : t('Margin'),
+              label: summary?.leverage ? t(desktop ? 'Margin at times' : 'Margin at', { times: summary.leverage }) : t('Margin'),
               value: quoted(summary?.margin ?? null),
             },
             ...feeRows(summary, t, market.quoteAsset, p('At review')),

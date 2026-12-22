@@ -61,7 +61,7 @@ export function Skeleton({ shape, busy = true, count: given }: { shape: Skeleton
 export interface KeyValueRow {
   label: string;
   value: React.ReactNode;
-  note?: string;
+  note?: React.ReactNode;
   total?: boolean;
   unset?: boolean;
   ltr?: boolean;
@@ -822,7 +822,7 @@ export function DecimalInput({
 }: DecimalBoxProps & {
   label?: string;
   figure?: boolean;
-  hint?: string;
+  hint?: React.ReactNode;
   error?: string;
   unit?: string;
   steppers?: boolean;
