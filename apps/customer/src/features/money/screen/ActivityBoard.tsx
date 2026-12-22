@@ -25,7 +25,7 @@ import { BANK_ACTIVITY_TAX_EFFECTS } from '@intafaced/contracts/bank-activity-pr
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { useRestart } from '../../../shared/chart-binding';
 import { keyOf } from '../../../shared/object-key';
-import { useWhenSet } from '../../../shared/outside';
+import { useEventListener, useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource, type Resource } from '../../../shared/resource';
 import { useReveal } from '../../../shared/reveal';
@@ -56,7 +56,7 @@ import { activityDeskCopy } from './activity-desk-copy';
 import { activityPageCopy } from './activity-page-copy';
 import type { ActivityVisit } from './activity-return';
 import { dayOf, monthName, monthOf, whenOf, zoneWord } from './activity-time';
-import { assetFromSearch, fillFromSearch, ledgerEmpty, tabFromSearch, tabHref, type Tab } from './activity-view';
+import { assetFromSearch, entryFromSearch, fillFromSearch, ledgerEmpty, tabFromSearch, tabHref, type Tab } from './activity-view';
 import { moneyCopy } from './copy';
 import { dec, navigate, refusalCopy, roundScaled, toFixedString, type ActivityFeed } from './deps';
 import { lastFullMonth } from './statement-model';
@@ -163,6 +163,7 @@ export function ActivityBoard({
   const chip = chipOf(tabFromSearch(search));
   const asset = assetFromSearch(search);
   const fill = fillFromSearch(search);
+  const linked = entryFromSearch(search);
   const { entries, feed } = read;
   const bad = rangeProblem(filters, timeZone) !== null;
   const asked = bad ? { ...filters, from: '', to: '' } : filters;
@@ -184,6 +185,11 @@ export function ActivityBoard({
     focus.current = undefined;
     pages.current = 0;
   }
+  useEventListener(typeof window === 'undefined' ? null : window, 'popstate', () => {
+    if (location.pathname !== '/money/activity' || !entryFromSearch(location.search)) return;
+    setPicked(null);
+    onFilters(NO_FILTERS);
+  });
   const now = Date.now();
   const month = monthOf(new Date(now).toISOString(), timeZone);
   const oldest = feed?.items.at(-1)?.postedAt ?? null;
@@ -205,7 +211,8 @@ export function ActivityBoard({
     feed.loadMore();
   });
 
-  const filled = fill ? (rows.find((entry) => entry.fills.includes(fill))?.id ?? null) : null;
+  const filled =
+    fill || linked ? (rows.find((entry) => (fill !== null && entry.fills.includes(fill)) || entry.id === linked)?.id ?? null) : null;
   const target = (wide && picked) || filled;
   const reach = target ? Math.max(limit, rows.findIndex((entry) => entry.id === target) + 1) : limit;
   const shown = rows.slice(0, reach);
