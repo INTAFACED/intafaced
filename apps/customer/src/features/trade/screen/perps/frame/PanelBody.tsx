@@ -17,7 +17,7 @@ import { PaperOptionPositions } from '../PaperOptionPositions';
 import { BookColumn } from '../PerpsChart';
 import { Depth } from '../../summit/Depth';
 import { DepthTape } from '../../summit/DepthTape';
-import { useSummit } from '../../summit/summit-context';
+import { useOnDesk } from '../../summit/on-desk';
 import { PanelKeysProvider } from '../panel-keys';
 import { withSettings } from '../layouts';
 import { isRecent } from './panel-names';
@@ -73,7 +73,7 @@ export function PanelBody({
   orderShown: string | null;
 }) {
   const { t } = perpsCopy.useCopy();
-  const summit = useSummit();
+  const onDesk = useOnDesk();
   return panel.type === 'watchlist' ? (
     <PortalContainer container={layer}>
       <DeskMarkets
@@ -163,7 +163,7 @@ export function PanelBody({
     <WithLayers parts={parts} shown={shown}>
       {(layers) => {
         const column = { id: bookId, market: shown, venueName: parts.status.venue.displayName, layers };
-        if (!summit)
+        if (!onDesk)
           return <BookColumn {...column} only={panel.type === 'depth' ? 'book' : 'tape'} spot={shown.kind === 'spot' ? {} : undefined} />;
         return (
           <PortalContainer container={layer}>

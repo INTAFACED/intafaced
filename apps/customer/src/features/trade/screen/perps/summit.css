@@ -402,7 +402,7 @@
     scrollbar-color: var(--ds-summit-scroll) transparent;
   }
   & [data-type='watchlist'] .pd-panel-body {
-    padding-block: 0 0.25rem;
+    padding-block: 0 0.125rem;
     & .pdm {
       min-block-size: min(100%, 9.875rem);
     }
@@ -450,32 +450,47 @@
     padding-inline-start: 0.625rem;
   }
   & .pd-slot .pdm-table .lt-market-table .lt-table[data-view] thead th:last-child {
-    min-inline-size: 1.5rem;
+    min-inline-size: 0;
     font-size: 0;
     padding-inline: 0;
   }
   & .pd-slot .pdm-table {
-    /* An idle sticky menu cell must not paint over the last figure on a selected row. */
+    /* A row's menu stands where its number is while the row is pointed at, so it covers no name and no figure. */
     & .lt-table td:has(.pdm-row-keys) {
+      position: static;
       background: transparent;
     }
     & .pdm-row-keys {
-      inset-inline-end: 0;
+      inset-inline: 0 auto;
     }
-    @container markets (width >= 14.5rem) {
-      & .lt-market-table .lt-table[data-view] thead th:last-child {
-        min-inline-size: 2rem;
-      }
+    & .lt-table[data-view] :is(th, td):nth-last-child(2) {
+      padding-inline-end: 0.625rem;
     }
     @container markets (width > 32rem) {
       & .lt-table[data-view] :is(th, td):nth-child(6):not(:last-child) {
         padding-inline-end: 2.25rem;
       }
     }
+    /* Five figures in a quarter of a 1440 window: the ranks give the names their room, so Volume lies whole in view. */
+    @container markets (width < 22.75rem) {
+      & .lt-table[data-view] th[data-col-key='rank'] {
+        inline-size: 1.5rem;
+        min-inline-size: 1.5rem;
+      }
+    }
+    @container markets (width < 17rem) {
+      /* The market's own name already tells a spot market apart, so in a narrow list its second word is only said. */
+      & .lt-market-tag {
+        position: absolute;
+        inline-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+    }
     @container markets (width < 14.5rem) {
       & .lt-table[data-view] :is(th, td):first-child {
         padding-inline: 0.1875rem 0;
-        min-inline-size: 0;
+        min-inline-size: 1.5rem;
       }
       & .lt-table[data-view] :is(th, td):nth-child(n + 2):not(:last-child) {
         padding-inline: 0.09375rem;

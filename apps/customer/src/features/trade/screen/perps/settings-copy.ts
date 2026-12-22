@@ -20,6 +20,7 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Theme note': 'The desk is dark only for now.',
   'Accessible colours': 'Accessible colours',
   'Accessible colours note': 'Shows losses in violet instead of red, so they stand apart from gains without red and green.',
+  'Accessible colours note desk': 'Shows losses in blue instead of red, so they stand apart from gains without red and green.',
   Sounds: 'Sounds',
   'Sound loading': 'When the desk is ready',
   'Sound trading': 'When an order fills or is refused',

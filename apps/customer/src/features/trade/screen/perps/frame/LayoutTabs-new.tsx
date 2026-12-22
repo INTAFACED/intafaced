@@ -9,7 +9,7 @@ import { layoutTabsCopy } from '../layouts-book-copy';
 import { iconOf } from '../layouts-book-merge';
 import { LayoutMark } from './LayoutTabs-icons';
 import { PLAN_TEMPLATES, PRESET_PURPOSE } from './LayoutTabs-templates';
-import { PresetArt, ScratchArt } from './preset-art';
+import { LayoutMiniature, ScratchMark } from './new-layout-art';
 
 const WALLS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, PLAN_CHARTS_MAX];
 
@@ -56,9 +56,7 @@ export function NewLayoutChoices({
         >
           <span className="lo-preset-title">{t('Start from scratch')}</span>
           <span className="lt-new-for">{w('Scratch for')}</span>
-          <span className="lo-preset-art">
-            <ScratchArt />
-          </span>
+          <ScratchMark />
         </Button>
         {summit
           ? PLAN_TEMPLATES.map((template) => (
@@ -74,7 +72,7 @@ export function NewLayoutChoices({
                   {template.title === 'Scalping' || template.title === 'Swing trading' ? w(template.title) : t(template.title)}
                 </span>
                 <span className="lt-new-for">{w(template.purpose)}</span>
-                <PresetArt desk={template.tune?.(artOf(template.plan)) ?? artOf(template.plan)} />
+                <LayoutMiniature desk={template.tune?.(artOf(template.plan)) ?? artOf(template.plan)} />
               </Button>
             ))
           : null}
@@ -89,7 +87,7 @@ export function NewLayoutChoices({
           >
             <span className="lo-preset-title">{names[preset]}</span>
             <span className="lt-new-for">{w(PRESET_PURPOSE[preset])}</span>
-            <PresetArt desk={startFrom(preset, markets)} />
+            <LayoutMiniature desk={startFrom(preset, markets)} />
           </Button>
         ))}
       </div>

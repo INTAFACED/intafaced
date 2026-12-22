@@ -124,7 +124,8 @@ afterEach(() => {
 });
 
 const rows = () => [...host.querySelectorAll<HTMLElement>('tbody tr[data-symbol]')].map((row) => row.dataset.symbol!.replace('-PERP', ''));
-const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name);
+const scanName = () => document.querySelector<HTMLButtonElement>('[data-testid="perps-scan-saved"]')!;
+const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b !== scanName() && b.textContent?.trim() === name);
 const press = async (name: string) => {
   const key = button(name);
   if (!key) throw new Error(`no ${name} button`);
@@ -186,7 +187,8 @@ it('the saved screen open comes back by name, and a second panel keeps its own s
   settings = {};
   mountKept();
   await press('Biggest gainers');
-  await press('Untitled scan');
+  expect(scanName().textContent).toBe('Biggest gainers');
+  await act(async () => scanName().click());
   fill('Screen name', 'Movers');
   await press('Save screen');
   expect(settings.scanner).toMatchObject({ sort: { by: 'change', direction: 'desc' }, screen: (state.screens as SavedScreen[])[0]!.id });
@@ -196,10 +198,10 @@ it('the saved screen open comes back by name, and a second panel keeps its own s
   await press('Top volume');
   remount('scanner');
   expect(rows()).toEqual(['SOL', 'BTC']);
-  expect(button('Movers')).toBeDefined();
+  expect(scanName().textContent).toBe('Movers');
   remount('scanner-2');
   expect(rows()).toEqual(['BTC', 'ETH', 'SOL', 'NEW']);
-  expect(button('Untitled scan')).toBeDefined();
+  expect(scanName().textContent).toBe('Top volume');
 });
 
 const changed = (changes: Record<string, string | null>) => {
@@ -354,7 +356,7 @@ it('a saved scan says when it was edited, takes the changes, and is renamed, cop
   settings = {};
   mountKept();
   await press('Biggest gainers');
-  await press('Untitled scan');
+  await act(async () => scanName().click());
   fill('Screen name', 'Movers');
   await press('Save screen');
   const names = () => (state.screens as SavedScreen[]).map((one) => one.name);
@@ -363,7 +365,7 @@ it('a saved scan says when it was edited, takes the changes, and is renamed, cop
   await press('Save changes');
   expect((state.screens as SavedScreen[])[0]?.sort).toEqual({ by: 'funding', direction: 'desc' });
   expect(button('Save changes')).toBeUndefined();
-  if (!document.querySelector('input[aria-label="Screen name"]')) await press('Movers');
+  if (!document.querySelector('input[aria-label="Screen name"]')) await act(async () => scanName().click());
   fill('Screen name', 'Carry');
   await pressLabelled('Rename Movers to Carry');
   expect(names()).toEqual(['Carry']);

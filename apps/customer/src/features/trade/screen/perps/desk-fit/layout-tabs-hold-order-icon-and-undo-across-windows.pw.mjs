@@ -76,18 +76,19 @@ test('desk at 1440x900: a layout tab is dragged to a new place, Escape puts it b
   await expect(tab(page, third)).toBeFocused();
   await expect(page.getByText(`${third}, layout 1 of ${3 + rest.length}`)).toBeAttached();
 
-  for (let more = 0; more < 5; more += 1) {
+  for (let more = 0; more < 10; more += 1) {
     await page.getByTestId('perps-layout-add').click();
     await page.getByTestId('perps-preset-scratch').click();
   }
-  await expect(tab(page, 'New layout 5')).toHaveAttribute('aria-current', 'true');
+  await expect(tab(page, 'New layout 10')).toHaveAttribute('aria-current', 'true');
+  await strip(page).evaluate((row) => row.scrollTo({ left: row.scrollWidth, behavior: 'instant' }));
   await expect(tab(page, third)).not.toBeInViewport();
-  await tab(page, 'New layout 5').focus();
+  await tab(page, 'New layout 10').focus();
   await page.keyboard.press('Home');
   await expect(tab(page, third)).toBeFocused();
   await expect(tab(page, third)).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('End');
-  await expect(tab(page, 'New layout 5')).toBeFocused();
+  await expect(tab(page, 'New layout 10')).toBeFocused();
 
   await reload(page);
   await expect.poll(async () => (await names(page)).slice(0, 3 + rest.length)).toEqual([third, first, second, ...rest]);
