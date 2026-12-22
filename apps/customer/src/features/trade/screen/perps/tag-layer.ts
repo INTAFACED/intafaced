@@ -1,5 +1,5 @@
 import { boxColours } from '../../../../shared/box-colours';
-import { clearTopOf, pricePane } from '../../../../shared/chart-overlay';
+import { clearTopOf, pricePane, scaleWidthOf } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
 import { observeResize } from '../../../../shared/outside';
 import type { ChartHost, ChartSeries, GuestTag, TagBox } from '../../../charts';
@@ -113,6 +113,12 @@ interface Obstacles {
 }
 
 export type LayerPart = 'last' | 'clock' | 'name' | `tag:${string}`;
+
+export const putAway = (el: HTMLElement, away: boolean) => {
+  const display = away ? 'none' : '';
+  if (el.style.display !== display) el.style.display = display;
+  if (el.hidden) el.hidden = false;
+};
 
 export function createTagLayer(onShape: () => void) {
   let inputs: LayerInputs | null = null;
@@ -270,7 +276,7 @@ export function createTagLayer(onShape: () => void) {
     if (!now || series !== now.host.main) return null;
     const { host, tier } = now;
     const pane = pricePane(host);
-    const scale = host.main.priceScale().width();
+    const scale = scaleWidthOf(host.main);
     const plot = host.chart.timeScale().width?.() ?? host.element.clientWidth - scale;
     if (pane.height <= 0 || plot <= 0) return null;
     const seen = [
@@ -325,25 +331,20 @@ export function createTagLayer(onShape: () => void) {
     if (wide !== null) el.style.inlineSize = `${wide}px`;
     for (const [name, value] of Object.entries(more)) el.style.setProperty(name, value);
   };
-  const hide = (el: HTMLElement, hidden: boolean) => {
-    const display = hidden ? 'none' : '';
-    if (el.style.display !== display) el.style.display = display;
-    if (el.hidden) el.hidden = false;
-  };
   const placeTag = (el: HTMLElement, spot: GuestSpot | undefined, paneTop: number, tall?: number) => {
-    hide(el, spot === undefined);
+    putAway(el, spot === undefined);
     if (spot) style(el, spot.left, paneTop + spot.y - TAG_PX / 2, spot.wide, tall === undefined ? {} : { 'block-size': `${tall}px` });
   };
   const place = (part: LayerPart, el: HTMLElement, now: Drawn) => {
     const { last, pane, scene, plot } = now;
     if (part === 'last') {
-      hide(el, !last?.price);
+      putAway(el, !last?.price);
       if (last?.price) style(el, last.left, pane.top + last.y - LAST_UP_PX, last.wide, { background: last.fill, color: last.ink });
     } else if (part === 'clock') {
-      hide(el, !last?.clock);
+      putAway(el, !last?.clock);
       if (last?.clock) style(el, last.left, pane.top + last.y + LAST_UP_PX + 1, last.wide);
     } else if (part === 'name') {
-      hide(el, !last?.price);
+      putAway(el, !last?.price);
       if (last?.price) style(el, plot, pane.top + last.y - TAG_PX / 2, null);
     } else {
       const item = scene.items.find((one) => one.id === part.slice(4));
