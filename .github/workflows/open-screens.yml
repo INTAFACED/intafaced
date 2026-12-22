@@ -1,0 +1,246 @@
+# Temporary, on tmp/open-screens-5207 only (project-state#5207): opens every open screen on two versions of the app, one
+# without a cut and one with it, and lists what differs. Never merged; the branch goes when the cuts are in.
+name: Open screens (temporary)
+run-name: 'Open screens: ${{ github.event.head_commit.message }}'
+
+on:
+  push:
+    branches: [tmp/open-screens-5207]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: open-screens-5207
+  cancel-in-progress: false
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+  # The beta's own settings (tooling/beta/beta-host.mjs), on the TEST venue and the TEST wallet provider.
+  INTAFACED_BETA_VOLT_ONLY: '1'
+  LOCAL_STACK_CUSTODY_LAYER: 'off'
+  LOCAL_STACK_TEST_MARKETS: 'off'
+  LOCAL_STACK_USER_VENUE: 'on'
+  LOCAL_STACK_VALUATION_PRICES: test
+
+jobs:
+  sides:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      a: ${{ steps.read.outputs.a }}
+      b: ${{ steps.read.outputs.b }}
+      name: ${{ steps.read.outputs.name }}
+      roles: ${{ steps.read.outputs.roles }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: tmp-open-screens
+          persist-credentials: false
+      - id: read
+        run: |
+          f=tmp-open-screens/sides.json
+          for k in a b; do v=$(jq -r ".$k" $f); [[ "$v" =~ ^[0-9a-f]{40}$ ]] || { echo "side $k is no commit"; exit 1; }; echo "$k=$v" >> "$GITHUB_OUTPUT"; done
+          echo "roles=$(jq -c '.roles // ["holder-laptop","holder-phone","light","staff"]' $f)" >> "$GITHUB_OUTPUT"
+          jq -r .name $f >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build ${{ matrix.side }}
+    needs: sides
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [a, b]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.sides.outputs[matrix.side] }}
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .open-screens
+          sparse-checkout: tmp-open-screens
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
+      - id: bins-key
+        run: |
+          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
+          { echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.bins-key.outputs.key }}
+          restore-keys: ${{ steps.bins-key.outputs.prefix }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ${{ runner.temp }}/stack-state/cargo-target/release/deps
+            ${{ runner.temp }}/stack-state/cargo-target/release/build
+            ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
+          key: stack-rust-release-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: stack-rust-release-${{ runner.os }}-
+      - name: Build what the stack starts
+        env:
+          CARGO_INCREMENTAL: '0'
+        run: LOCAL_STACK_STATE="$RUNNER_TEMP/stack-state" node tooling/scripts/local-test-stack.mjs build
+      - name: The addresses of the app without the cut
+        if: matrix.side == 'a'
+        run: node .open-screens/tmp-open-screens/plan.mjs . "$RUNNER_TEMP/plan.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.side == 'a'
+        with:
+          name: open-screens-plan
+          path: ${{ runner.temp }}/plan.json
+          retention-days: 7
+      - name: Pack the build
+        run: |
+          git ls-files --others --ignored --exclude-standard --directory | grep -Ev '(^|/)(node_modules|\.turbo)/' | grep -v '^apps/admin/\.next' | grep -v '^\.open-screens' > "$RUNNER_TEMP/outputs.txt"
+          while IFS= read -r out; do
+            code=0
+            grep -rlE 'previewModeSigningKey|"encryptionKey"' -- "$out" || code=$?
+            if [ "$code" -ne 1 ]; then echo "::error::$out may hold a key, and the build artifact is public"; exit 1; fi
+          done < "$RUNNER_TEMP/outputs.txt"
+          mkdir -p "$RUNNER_TEMP/stack-build"
+          tar -cf "$RUNNER_TEMP/stack-build/outputs.tar" -T "$RUNNER_TEMP/outputs.txt"
+          jq 'with_entries(select(.key | startswith("admin") | not))' "$RUNNER_TEMP/stack-state/build-stamp.json" > "$RUNNER_TEMP/stack-build/build-stamp.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: open-screens-build-${{ matrix.side }}
+          path: ${{ runner.temp }}/stack-build
+          retention-days: 1
+          if-no-files-found: error
+
+  walk:
+    name: ${{ matrix.role }} on ${{ matrix.side }}
+    needs: [sides, build]
+    if: ${{ !cancelled() && needs.sides.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        side: [a, b]
+        role: ${{ fromJSON(needs.sides.outputs.roles) }}
+    env:
+      INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+      INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.sides.outputs[matrix.side] }}
+          filter: blob:none
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: ./.github/actions/journey-runner
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/browser
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: open-screens-build-${{ matrix.side }}
+          path: ${{ runner.temp }}/stack-build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: open-screens-plan
+          path: ${{ runner.temp }}/plan
+      - name: Take the build
+        run: |
+          tar -xf "$RUNNER_TEMP/stack-build/outputs.tar"
+          mkdir -p "$LOCAL_STACK_STATE"
+          chmod 700 "$LOCAL_STACK_STATE"
+          cp "$RUNNER_TEMP/stack-build/build-stamp.json" "$LOCAL_STACK_STATE/"
+          rm -f "$RUNNER_TEMP/stack-build/outputs.tar"
+      - name: Start the stack as the beta starts it (TEST funds only)
+        if: matrix.role != 'staff'
+        run: |
+          echo "LOCAL_STACK_PROFILE=launch-desk" >> "$GITHUB_ENV"
+          LOCAL_STACK_PROFILE=launch-desk node tooling/scripts/local-test-stack.mjs start verify launch
+      - name: Start the stack as the launch walks start it (TEST funds only)
+        if: matrix.role == 'staff'
+        run: |
+          bash tooling/ci/journey-shard.sh start
+          bash tooling/ci/journey-shard.sh markets
+          bash tooling/ci/journey-shard.sh content
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .open-screens
+          sparse-checkout: tmp-open-screens
+          persist-credentials: false
+      - name: Open every screen
+        env:
+          OPEN_SCREENS_ROLE: ${{ matrix.role }}
+          OPEN_SCREENS_SIDE: ${{ matrix.side }}
+          OPEN_SCREENS_OUT: ${{ runner.temp }}/open-screens
+          OPEN_SCREENS_PLAN: ${{ runner.temp }}/plan/plan.json
+          JOURNEY_FILES: open-screens.pw.mjs
+        run: |
+          cp .open-screens/tmp-open-screens/open-screens.pw.mjs apps/customer/tests/real-app/
+          bash tooling/ci/journey-shard.sh journeys
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: open-screens-${{ matrix.side }}-${{ matrix.role }}
+          path: ${{ runner.temp }}/open-screens
+          retention-days: 7
+          if-no-files-found: warn
+      - name: What the servers said when it failed
+        if: failure()
+        run: for f in "$LOCAL_STACK_STATE"/logs/*.log; do [ -f "$f" ] || continue; echo "::group::$f"; tail -60 "$f"; echo "::endgroup::"; done
+
+  compare:
+    needs: [sides, walk]
+    if: ${{ !cancelled() && needs.sides.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: tmp-open-screens
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: open-screens-a-*
+          path: all/a
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: open-screens-b-*
+          path: all/b
+          merge-multiple: true
+      - run: |
+          OPEN_SCREENS_NOISE=tmp-open-screens/noise.json node tmp-open-screens/compare.mjs all out | tee -a "$GITHUB_STEP_SUMMARY" | head -400
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" install --quiet pillow
+          "$RUNNER_TEMP/py/bin/python" tmp-open-screens/pictures.py all out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: open-screens-report
+          path: out
+          retention-days: 14
