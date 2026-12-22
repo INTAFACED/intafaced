@@ -8,7 +8,7 @@ import { VENUE_POLL_MS } from '../venue/poll';
 import { keepsDraft, useTradingAddress, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { accountModeCopy } from './account-mode-copy';
 import { useBalance, useDeskView } from '../screen/futures/desk-view';
-import { accountSheetHref } from '../screen/perps/account-sheet-address';
+import { accountSheetHref, moveFormAsked } from '../screen/perps/account-sheet-address';
 import { localeNumber } from '@intafaced/i18n/display';
 import { usePreferences } from '../../../shared/preferences';
 import { clockTime } from '../../../shared/time';
@@ -268,6 +268,10 @@ function modeRefusal(t: T, mode: AccountModeState, venue: string, kind: 'move' |
   return null;
 }
 
+const startHere = (form: HTMLElement | null) => {
+  if (form?.hasAttribute('data-autofocus')) form.focus();
+};
+
 type MoveStage =
   | { at: 'idle' }
   | { at: 'review'; direction: Direction; amount: string; key: string }
@@ -311,6 +315,7 @@ function MoveForm({
   const [amount, setAmount] = useState('');
   const [stage, setStage] = useState<MoveStage>({ at: 'idle' });
   const [problem, setProblem] = useState<string | null>(null);
+  const [asked] = useState(() => moveFormAsked(location.pathname + location.search));
   const from = (d: Direction) => (d === 'perps_to_spot' ? t('perpsTitle') : t('spotTitle')).toLowerCase();
   const to = (d: Direction) => (d === 'perps_to_spot' ? t('spotTitle') : t('perpsTitle')).toLowerCase();
 
@@ -363,7 +368,14 @@ function MoveForm({
       }),
   );
   return (
-    <section className="lt-stack" data-testid="mode-move" aria-label={t('moveTitle')}>
+    <section
+      ref={startHere}
+      className="lt-stack"
+      data-testid="mode-move"
+      aria-label={t('moveTitle')}
+      tabIndex={asked ? -1 : undefined}
+      data-autofocus={asked ? '' : undefined}
+    >
       <h4>{t('moveTitle')}</h4>
       <Select
         label={t('moveDirection')}

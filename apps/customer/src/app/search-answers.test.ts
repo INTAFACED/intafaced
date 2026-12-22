@@ -91,12 +91,14 @@ const handed = (typed: string, over?: Partial<AnswerWorld>) =>
 describe('what the command window offers for a sentence', () => {
   // Catches: one reading of a bare number being picked for the person, which can be off by the price of the coin.
   it.each(['buy eth 25', 'buy 25 eth'])('shows "%s" both as dollars and as coins, and picks neither', (typed) => {
-    const { rows, choose, note } = ask(typed);
+    const { rows, choose, note, about } = ask(typed);
     expect(choose).toBe(true);
-    expect(note).toContain('nothing is chosen for you');
-    expect(rows.map((row) => row.label)).toEqual(['Buy $25.00 of Ethereum', 'Buy 25 ETH']);
-    expect(rows[0]!.hint).toContain('about 0.012 ETH');
-    expect(rows[1]!.hint).toContain('about $50,000');
+    expect(note).toBe('Buy $25 of ETH or 25 ETH?');
+    expect(about).toBe('ETH-PERP at market · You’re short 3 ETH');
+    expect(rows.map(({ label, estimate, effect }) => [label, estimate, effect])).toEqual([
+      ['Buy $25 of ETH', 'About 0.012 ETH', { text: 'Reduces your short to about 2.988 ETH', turns: false }],
+      ['Buy 25 ETH', 'About $50,000.00', { text: 'Closes your short and opens a 22 ETH long', turns: true }],
+    ]);
     expect(handed(typed)).toEqual([
       { kind: 'order', symbol: 'ETH-PERP', side: 'buy', value: '25' },
       { kind: 'order', symbol: 'ETH-PERP', side: 'buy', size: '25' },
@@ -111,12 +113,45 @@ describe('what the command window offers for a sentence', () => {
 
   // Catches: a sale that would turn a long into a short without saying so.
   it('says what a sale does to the position already held', () => {
-    expect(ask('sell 1 coins btc').rows[0]!.hint).toContain('closes your long and opens 0.75 BTC short');
-    expect(ask('sell 1 coins btc').rows[0]!.hint, 'the warning stands before the part a narrow window cuts off').toMatch(
-      /opens 0\.75 BTC short · BTC-PERP, at market$/,
-    );
-    expect(ask('sell 0.1 coins btc').rows[0]!.hint).toContain('leaves 0.15 BTC long');
-    expect(ask('buy 1 coins eth').rows[0]!.hint).toContain('leaves 2 ETH short');
+    const effect = (typed: string, over?: Partial<AnswerWorld>) => ask(typed, over).rows[0]!.effect;
+    expect(effect('sell 1 coins btc')).toEqual({ text: 'Closes your long and opens a 0.75 BTC short', turns: true });
+    expect(effect('buy 11 coins eth')).toEqual({ text: 'Closes your short and opens an 8 ETH long', turns: true });
+    expect(effect('sell $50000 of btc')).toEqual({ text: 'Closes your long and opens a short of about 0.75 BTC', turns: true });
+    expect(effect('sell 0.1 coins btc')).toEqual({ text: 'Reduces your long to 0.15 BTC', turns: false });
+    expect(effect('buy 1 coins eth')).toEqual({ text: 'Reduces your short to 2 ETH', turns: false });
+    expect(effect('buy 3 coins eth')).toEqual({ text: 'Closes your short', turns: false });
+    expect(effect('sell 1 coins eth')).toEqual({ text: 'Raises your short to 4 ETH', turns: false });
+    expect(effect('buy 1 coins eth', { account: { ...ACCOUNT, positions: [] } })).toEqual({ text: 'Opens a long', turns: false });
+  });
+
+  // Catches: "Opens a long" said of a position nobody has read yet, or a hidden size told by the words beside the order; both are strings a type accepts.
+  it('says nothing about a position it has not read or that you hid', () => {
+    for (const account of [
+      { ...ACCOUNT, positions: null },
+      { ...ACCOUNT, hidden: true },
+    ]) {
+      const { rows, about } = ask('buy 25 eth', { account });
+      expect(rows.map((row) => row.effect)).toEqual([undefined, undefined]);
+      expect(about).toBe('ETH-PERP at market');
+    }
+  });
+
+  // Catches: spot and futures offered under the same words with nothing to tell them apart, once the shared line above them names one market.
+  it('names the market in each row when the choices are not in one market', () => {
+    const { rows, about } = ask('buy 25 eth', { spotForm: true });
+    expect(about).toBe('You’re short 3 ETH');
+    expect(rows.map((row) => row.hint)).toEqual([
+      'Futures · ETH-PERP at market',
+      'Futures · ETH-PERP at market',
+      'Spot · ETH/USDC at market',
+      'Spot · ETH/USDC at market',
+    ]);
+  });
+
+  // Catches: a dollar amount below one step of the market shown as "About 0 ETH", which reads as an order that costs nothing.
+  it('says when a dollar amount is under the smallest order', () => {
+    expect(ask('buy $1 of eth').rows[0]).toMatchObject({ estimate: 'Under the smallest order' });
+    expect(ask('buy $1 of eth').rows[0]!.effect).toBeUndefined();
   });
 
   // Catches: "sell half" or "close" becoming a plain sell, which can open the other side when the position has shrunk since.
@@ -209,7 +244,7 @@ describe('what the command window offers for a sentence', () => {
   // Catches: an estimate made from a missing price, or a hidden balance shown in a row’s words.
   it('gives no estimate when no price is known, and keeps hidden balances hidden', () => {
     const unpriced = { markets: MARKETS.map((one) => ({ ...one, last: null })) };
-    expect(ask('buy $25 of eth', unpriced).rows[0]!.hint).toContain('no price to estimate with');
+    expect(ask('buy $25 of eth', unpriced).rows[0]!.estimate).toBe('No price to estimate with');
     const hidden = { account: { ...ACCOUNT, hidden: true } };
     expect(ask('close btc', hidden).rows[0]!.hint).not.toContain('0.25');
     expect(ask('cancel my eth orders', hidden).rows[1]!.label).not.toContain('1.5');

@@ -77,7 +77,7 @@ import { exitLinesCopy } from './exit-lines-copy';
 import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
 import { useDeskPlace } from '../perps/places';
-import { useSummit } from '../summit/summit-context';
+import { useOnDesk } from '../summit/on-desk';
 import { usePanelKeys } from '../perps/panel-keys';
 import { useHeadTitleAt, usePanelMarket, useRowInView, useRowPick, useRowsMarket } from '../perps/panel-market';
 import { RowsNote } from '../perps/link-rows';
@@ -179,7 +179,7 @@ export function Blotter({
   const { hideBalances } = useDeskView();
   const s = spotVenueCopy.useCopy().t;
   const place = useDeskPlace();
-  const summit = useSummit();
+  const summit = useOnDesk();
   const [tab, setTab] = useState<'positions' | 'orders' | 'history' | 'funding' | 'calculator' | 'venues'>(
     () => only ?? (desk.allVenues && place === 'positions' ? 'venues' : 'positions'),
   );
@@ -453,7 +453,7 @@ function PositionsTable({
   const p = venueProtectCopy.useCopy().t;
   const x = exitLinesCopy.useCopy().t;
   const pos = positionCopy.useCopy().t;
-  const summit = useSummit();
+  const summit = useOnDesk();
   const docked = useAppProduct() === 'desktop';
   const rows = positions?.value ?? [];
   const venue = useVenueApi();
@@ -1268,7 +1268,7 @@ export function RecentOrders({
   const h = historyCopy.useCopy().t;
   const lines = exitLinesCopy.useCopy().t;
   const venue = useVenueApi();
-  const summit = useSummit();
+  const summit = useOnDesk();
   const docked = useAppProduct() === 'desktop';
   const older = usePastOrders(owner, past?.filter ?? null);
   const read = useVenueRead(
