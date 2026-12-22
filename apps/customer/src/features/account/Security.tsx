@@ -1,10 +1,11 @@
 import '@intafaced/ui/app/parts-account.css';
 import '@intafaced/ui/app/parts-wayin.css';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Col, Grid, Note } from '@intafaced/ui/app';
+import { Col, Grid, Note, useAppProduct } from '@intafaced/ui/app';
 import { AppScope } from '../../shared/app-system';
 import { OfficialChannels } from '../public';
 import { SecurityLog, SecurityPanels, type SecuritySheet } from './SecurityPanels';
+import { SecurityDesk } from './SecurityDesk';
 import { securityPanelsCopy } from './security-panels-copy';
 import { StaffAccessPart } from './StaffAccess';
 import { flushSync } from 'react-dom';
@@ -122,6 +123,7 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
   const waiting = subAccountWaiting === true;
   const { t, Copy, languageFor, requestedLocale } = copy.useCopy();
   const p = securityPanelsCopy.useCopy().t;
+  const desktop = useAppProduct() === 'desktop';
   const { timeZone } = usePreferences();
   const [sheet, setSheet] = useState<SecuritySheet | null>(null);
   const [{ revision, checkedAt }, setRead] = useState(() => ({ revision: 0, checkedAt: Date.now() }));
@@ -1025,8 +1027,8 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
     <div lang={languageFor('title')}>
       <AppScope>
         <div data-room="security">
-          <Grid>
-            <SecurityPanels
+          {desktop ? (
+            <SecurityDesk
               revision={revision}
               checkedAt={checkedAt}
               refresh={refresh}
@@ -1037,13 +1039,29 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
               onSignOutEverywhere={() => open('logout')}
             >
               <MfaResetWaiting />
-              {outcome && !inSheet && (
-                <Col span={12}>
-                  <div className="app-panel app-safe app-safe__panel">{outcome}</div>
-                </Col>
-              )}
-            </SecurityPanels>
-          </Grid>
+              {outcome && !inSheet && <div className="app-safe app-safe__panel sd-outcome">{outcome}</div>}
+            </SecurityDesk>
+          ) : (
+            <Grid>
+              <SecurityPanels
+                revision={revision}
+                checkedAt={checkedAt}
+                refresh={refresh}
+                blocked={blocked}
+                openSheet={setSheet}
+                onSetup={() => open('setup')}
+                onAddPasskey={() => open('options')}
+                onSignOutEverywhere={() => open('logout')}
+              >
+                <MfaResetWaiting />
+                {outcome && !inSheet && (
+                  <Col span={12}>
+                    <div className="app-panel app-safe app-safe__panel">{outcome}</div>
+                  </Col>
+                )}
+              </SecurityPanels>
+            </Grid>
+          )}
           {sheet && (
             <Sheet title={sheetTitle(sheet.name, p)} onClose={closeSheet}>
               {parts[sheet.name]()}
