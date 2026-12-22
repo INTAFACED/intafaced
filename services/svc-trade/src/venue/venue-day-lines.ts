@@ -117,11 +117,11 @@ export class VenueDayLines implements DayLinesReader {
       this.lines = new Map(await this.deps.store.all(markets.venueId));
       this.venueId = markets.venueId;
     }
-    const volume = new Map(markets.value.map((m) => [m.symbol, parseAmount(tickers.value[m.symbol]?.quoteVolume ?? '0')]));
     const symbols = markets.value
       .filter((m) => m.listing.open && !m.listing.delisted)
-      .map((m) => m.symbol)
-      .sort((a, b) => (volume.get(a) === volume.get(b) ? 0 : volume.get(a)! > volume.get(b)! ? -1 : 1));
+      .map(({ symbol }) => ({ symbol, volume: parseAmount(tickers.value[symbol]?.quoteVolume ?? '0') }))
+      .sort((a, b) => (a.volume === b.volume ? 0 : a.volume > b.volume ? -1 : 1))
+      .map(({ symbol }) => symbol);
     this.listed = { at: now, symbols };
     return symbols;
   }

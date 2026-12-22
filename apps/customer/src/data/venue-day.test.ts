@@ -24,8 +24,8 @@ function fakeApi(answer: (query: Record<string, unknown>) => Answer) {
     if (!parsed.success) throw new Error(`fixture does not match the client schema: ${parsed.error.message}`);
     return { ok: true, data: parsed.data };
   });
-  const call = async () => ({ ok: false, reason: 'not_mounted', status: 404, message: 'no day lines are kept here' });
-  const client: Partial<ApiClient> = { rest: rest as ApiClient['rest'], call: call as unknown as ApiClient['call'] };
+  const call: ApiClient['call'] = async () => ({ ok: false, reason: 'not_mounted', status: 404, message: 'no day lines are kept here' });
+  const client: Partial<ApiClient> = { rest: rest as ApiClient['rest'], call };
   return { api: client as ApiClient, calls };
 }
 
