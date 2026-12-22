@@ -196,8 +196,7 @@ const previewed = (n: number) => preview.mock.calls[n]![1] as { side: string; ty
 async function pickType(kind: 'limit' | 'market') {
   const types = host.querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
   if (types.dataset.value === kind) return;
-  await act(async () => types.querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
-  await act(async () => types.querySelector<HTMLElement>(`[data-type="${kind}"]`)!.click());
+  await act(async () => [...types.querySelectorAll<HTMLElement>('.sm-switch')].find((o) => o.textContent?.toLowerCase() === kind)!.click());
   expect(types.dataset.value).toBe(kind);
 }
 

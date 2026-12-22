@@ -1868,7 +1868,8 @@ export function Ticket({
                 : []),
               ...(desktop && market.kind === 'perpetual' ? ENTRY_KINDS : []).map((x) => ({
                 value: x,
-                label: holdsEntries ? word(v, 'type', x) : `${word(v, 'type', x)}: ${v('Not offered')}`,
+                label: word(v, 'type', x),
+                ...(holdsEntries ? {} : { why: `${word(v, 'type', x)}: ${v('Not offered')}` }),
                 ...entryGroup,
                 data: { 'data-entry-kind': x },
               })),

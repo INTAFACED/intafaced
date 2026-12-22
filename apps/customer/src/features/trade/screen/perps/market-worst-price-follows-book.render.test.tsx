@@ -201,13 +201,12 @@ async function confirm(text: string) {
 
 async function pickMarket() {
   const types = host.querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
-  await act(async () => types.querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
-  await act(async () => types.querySelector<HTMLElement>('[data-type="market"]')!.click());
+  await act(async () => [...types.querySelectorAll<HTMLElement>('.sm-switch')].find((o) => o.textContent === 'Market')!.click());
   expect(types.dataset.value).toBe('market');
 }
 
 describe('an untouched Market worst price follows the book', () => {
-  it('picked from the order type list: the book moves and the worst price moves with it, and the review sends the new one', async () => {
+  it('picked beside Limit: the book moves and the worst price moves with it, and the review sends the new one', async () => {
     render();
     await type('Size (BTC)', '0.01');
     await pickMarket();

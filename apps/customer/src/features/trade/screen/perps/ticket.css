@@ -206,6 +206,14 @@
   .pd [data-testid='venue-order-types'] .lt-select-group-name {
     font-weight: 560;
   }
+  .pd [data-testid='venue-order-types'] .lt-select-why {
+    margin-block-start: 0.25rem;
+    padding: 0.25rem 0.5rem 0.125rem;
+    border-block-start: 1px solid var(--ds-summit-line);
+    color: var(--ds-summit-secondary);
+    font-size: var(--lit-type-micro-size);
+    line-height: 0.875rem;
+  }
   .pd [data-testid='venue-order-types'] .lt-select-list [role='option'] {
     display: flex;
     align-items: center;
