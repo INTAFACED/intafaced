@@ -137,15 +137,48 @@ test('keys pressed while the command window is still loading go to its search, n
   });
   expect(held, 'the very next key after the shortcut is already held').toBe(true);
   await page.keyboard.type('th1');
-  for (const key of ['Backspace', 'ArrowUp', 'Enter']) await page.keyboard.press(key);
+  const layout = await page.locator('[role="tab"][aria-selected="true"]').allTextContents();
+  for (const key of ['Backspace', 'ArrowUp', 'Enter', 'Alt+2', 'Control+z']) await page.keyboard.press(key);
+  const pasted = await page.evaluate(() => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', '-p');
+    const field = document.activeElement;
+    return {
+      typing: field instanceof HTMLInputElement,
+      held: !field.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true })),
+    };
+  });
+  expect(pasted, 'no order field has the cursor, and a paste goes to the search').toEqual({ typing: false, held: true });
+  expect(await page.locator('[role="tab"][aria-selected="true"]').allTextContents()).toEqual(layout);
   await expect(price).toHaveValue('58400');
   await expect(size).toHaveValue('0.012');
   await expect(page.getByTestId('venue-review')).toHaveCount(0);
   load();
   const search = page.locator('.finder-dialog input[name="global-search"]');
-  await expect(search).toHaveValue('eth');
-  await page.keyboard.type('-p');
   await expect(search).toHaveValue('eth-p');
+  await expect(search).toBeFocused();
+  await page.keyboard.type('erp');
+  await expect(search).toHaveValue('eth-perp');
   await expect(price).toHaveValue('58400');
   await expect(page.getByTestId('venue-review')).toHaveCount(0);
+});
+
+test('a command window that cannot load says so, leaves the desk and the order as they were, and opens on the next try', async ({
+  page,
+}) => {
+  const file = /\/Finder-[^/]*\.js$/;
+  await page.route(file, (route) => route.abort());
+  await openDesk(page, 1280, 900);
+  const price = page.getByTestId('perps-ticket').getByRole('textbox', { name: 'Price', exact: true });
+  await price.fill('58400');
+  await price.press('Control+k');
+  await expect(page.getByText('Search could not open')).toBeVisible();
+  await expect(price).toHaveValue('58400');
+  await expect(price).toBeFocused();
+  await page.unroute(file);
+  await price.press('Control+k');
+  await expect(page.locator('.finder-dialog input[name="global-search"]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(price).toBeFocused();
+  await expect(price).toHaveValue('58400');
 });

@@ -1,6 +1,5 @@
 import type { AppToken } from './shape.js';
 
-/** The command window is one glass over the desktop app and over the trading desk. Its light, then its sizes. */
 export const commandLight: readonly AppToken[] = [
   [
     'cmd-window',
