@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setDefaultPoller, type Poller } from '../../../../data/poll';
 import { authoredRefusal, type ApiResult } from '../../../../shared/api';
+import type { Loadable } from '../../../../data/types';
 import type { VenueStatus } from '../../venue-api';
 
 const venueStatus = vi.hoisted(() => vi.fn<(signal?: AbortSignal) => Promise<unknown>>());
@@ -92,5 +93,43 @@ describe('/trade/futures while the venue status read keeps failing (#13000)', ()
     expect(host.querySelector('[data-testid="perp-desk"]')).not.toBeNull();
     expect(host.querySelector('[data-screen="futures"]')).toBeNull();
     expect(host.textContent).not.toContain('Reconnecting');
+  });
+});
+
+describe('/trade/futures for a visitor who is not signed in', () => {
+  // Catches: a visitor's whole desk, layout and chart, swapped for another screen by one lost read of the market list, and left on that screen for minutes; each screen is right on its own.
+  it('keeps the desk it has while the market list is unread, and before the first list says it is reconnecting and asks again', async () => {
+    const asked = vi.fn();
+    const listeners = new Set<() => void>();
+    let shown: Loadable<never> = { status: 'error', retry: asked };
+    const tell = (next: Loadable<never>) => {
+      shown = next;
+      for (const listener of listeners) listener();
+    };
+    setDefaultPoller({
+      ...testPoller,
+      source: () => ({
+        subscribe: (listener) => (listeners.add(listener), () => void listeners.delete(listener)),
+        getSnapshot: () => shown,
+      }),
+    });
+    session.userId = null;
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <FuturesScreen path="/trade/futures" search="" params={{}} />
+        </TestSessionProvider>,
+      ),
+    );
+    expect(host.querySelector('[data-venue-reconnecting]')).not.toBeNull();
+    await act(async () => void vi.advanceTimersByTime(10_000));
+    expect(asked).toHaveBeenCalledTimes(1);
+
+    await act(async () => tell({ status: 'ready', data: { value: { markets: [] } } as never, asOf: 1 }));
+    const desk = host.querySelector('[data-testid="perp-desk"]');
+    expect(desk).not.toBeNull();
+    await act(async () => tell({ status: 'error', retry: asked }));
+    expect(host.querySelector('[data-testid="perp-desk"]')).toBe(desk);
+    session.userId = 'u1';
   });
 });
