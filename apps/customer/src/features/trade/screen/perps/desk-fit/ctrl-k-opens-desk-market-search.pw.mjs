@@ -116,6 +116,65 @@ test('every word in the command window uses the window’s own typefaces', async
   expect(strays).toEqual([]);
 });
 
+const pressOptionN = (page) =>
+  page.evaluate(
+    () =>
+      !document.activeElement.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Dead', code: 'KeyN', altKey: true, bubbles: true, cancelable: true }),
+      ),
+  );
+
+async function openBuySheet(page) {
+  await openDesk(page, 1280, 900);
+  const price = page.getByTestId('perps-ticket').getByRole('textbox', { name: 'Price', exact: true });
+  await price.fill('58400');
+  await price.press('Control+k');
+  const search = page.locator('.finder-dialog input[name="global-search"]');
+  await search.fill('purr');
+  await expect(page.locator('.finder-dialog [data-market="PURR-USDC"]')).toBeVisible();
+  await page.keyboard.press('Control+Enter');
+  return { price, search, sheet: page.locator('.finder-buy').getByRole('dialog') };
+}
+
+test('keys pressed while the buy sheet is still loading reach nothing behind it, and Escape or the shortcut goes back to the search', async ({
+  page,
+}) => {
+  let load;
+  const asked = new Promise((resolve) => {
+    load = resolve;
+  });
+  await page.route(/\/VenueTrade-[^/]*\.js$/, async (route) => {
+    await asked;
+    await route.continue();
+  });
+  const { price, search, sheet } = await openBuySheet(page);
+  await expect(search).toHaveCount(0);
+  const shownLayout = page.getByTestId('perps-layouts').locator('[aria-current="true"]');
+  const layout = await shownLayout.innerText();
+  for (const key of ['b', 's', '5', 'Enter', 'Alt+2']) await page.keyboard.press(key);
+  expect(await pressOptionN(page)).toBe(true);
+  await expect(shownLayout).toHaveText(layout);
+  await expect(price).toHaveValue('58400');
+  await expect(page.getByTestId('venue-review')).toHaveCount(0);
+  for (const cancel of ['Escape', 'Control+k']) {
+    await page.keyboard.press(cancel);
+    await expect(search).toHaveValue('purr');
+    await page.keyboard.press('Control+Enter');
+    await expect(search).toHaveCount(0);
+  }
+  load();
+  await expect(sheet).toBeVisible();
+  await expect(price).toHaveValue('58400');
+});
+
+test('a buy sheet that cannot load says so and leaves the desk and the order as they were', async ({ page }) => {
+  await page.route(/\/VenueTrade-[^/]*\.js$/, (route) => route.abort());
+  const { price } = await openBuySheet(page);
+  await expect(page.getByText('Search could not open')).toBeVisible();
+  await expect(price).toHaveValue('58400');
+  await expect(price).toBeFocused();
+});
+
 test('keys pressed while the command window is still loading go to its search, never to the order', async ({ page }) => {
   let load;
   const asked = new Promise((resolve) => {
@@ -137,8 +196,10 @@ test('keys pressed while the command window is still loading go to its search, n
   });
   expect(held, 'the very next key after the shortcut is already held').toBe(true);
   await page.keyboard.type('th1');
-  const layout = await page.locator('[role="tab"][aria-selected="true"]').allTextContents();
+  const shownLayout = page.getByTestId('perps-layouts').locator('[aria-current="true"]');
+  const layout = await shownLayout.innerText();
   for (const key of ['Backspace', 'ArrowUp', 'Enter', 'Alt+2', 'Control+z']) await page.keyboard.press(key);
+  expect(await pressOptionN(page), 'Option+N on a Mac says Dead, and is held too').toBe(true);
   const pasted = await page.evaluate(() => {
     const clipboardData = new DataTransfer();
     clipboardData.setData('text/plain', '-p');
@@ -149,7 +210,8 @@ test('keys pressed while the command window is still loading go to its search, n
     };
   });
   expect(pasted, 'no order field has the cursor, and a paste goes to the search').toEqual({ typing: false, held: true });
-  expect(await page.locator('[role="tab"][aria-selected="true"]').allTextContents()).toEqual(layout);
+  await expect(shownLayout).toHaveText(layout);
+  await expect(page.getByTestId('perps-layouts').getByRole('dialog')).toHaveCount(0);
   await expect(price).toHaveValue('58400');
   await expect(size).toHaveValue('0.012');
   await expect(page.getByTestId('venue-review')).toHaveCount(0);

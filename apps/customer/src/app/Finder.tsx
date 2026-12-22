@@ -1324,7 +1324,7 @@ function Preview({ market, onTrade, onCoin }: { market: MarketView; onTrade: () 
     <>
       <Lines lines={lines} />
       <div className="finder-keys">
-        <Key variant="grey" onClick={onTrade}>
+        <Key variant="grey" href={market.desk} onPress={onTrade}>
           <Icon name="trade" small />
           {t('Trade on the desk')}
         </Key>
