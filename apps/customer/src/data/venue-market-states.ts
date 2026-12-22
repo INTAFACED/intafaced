@@ -3,18 +3,20 @@ import {
   venueChartCandlesReadSchema,
   venueMarketStatesSchema,
   venueTickersReadSchema,
+  type VenueCandle,
   type VenueMarketState,
   type VenueMarketStates,
   type VenueTickerRow,
   type VenueTickersRead,
 } from '@intafaced/contracts/trade-venue-door';
 import { maintenanceOf, type MaintenanceWindowSoon } from '../shared/market-maintenance';
-import { decOrNull, dec, ratio } from './decimal';
+import { dec, decOrNull, ratio, SCALE, str } from './decimal';
 import { useDataEnv, useSource } from './hooks';
 import type { Fetcher } from './poll';
 import type { DataEnv } from './queries';
 import { combine, constantSource, newestAsOf, type Source } from './source';
 import type { Decimal, ListingState, Loadable, MarketRow, TickerRow } from './types';
+import { dayLinesSource } from './venue-day-lines';
 
 export type { VenueMarketState, VenueMarketStates, VenueTickersRead };
 
@@ -22,8 +24,17 @@ export const VENUE_DOOR_OFF = 'trade.user_venue_off';
 
 const INTERVAL_MS = 30_000;
 
+/** A perpetual we delisted is offered to nobody. The person who holds it closes it from their own positions. */
+const offeredOnly = (states: VenueMarketStates): VenueMarketStates => ({
+  ...states,
+  value: { ...states.value, markets: states.value.markets.filter((m) => m.kind === 'spot' || !m.listing.delisted) },
+});
+
 function venueMarketStatesSource(env: DataEnv): Source<VenueMarketStates> {
-  const fetcher: Fetcher<VenueMarketStates> = (signal) => env.api.rest('/venue/market-states', venueMarketStatesSchema, { signal });
+  const fetcher: Fetcher<VenueMarketStates> = async (signal) => {
+    const read = await env.api.rest('/venue/market-states', venueMarketStatesSchema, { signal });
+    return read.ok ? { ...read, data: offeredOnly(read.data) } : read;
+  };
   return env.poller.source('venue-market-states', fetcher, { intervalMs: INTERVAL_MS });
 }
 
@@ -110,6 +121,20 @@ const DAY_LINE_MS = 300_000;
 function venueSparklinesSource(env: DataEnv, symbols: readonly string[]): Source<Record<string, VenueSparkline>> {
   const wanted = [...new Set(symbols)];
   if (wanted.length === 0) return constantSource<Record<string, VenueSparkline>>({ status: 'empty' });
+  return dayLinesSource(env, wanted, () => eachVenueSparkline(env, wanted), sparklineOf);
+}
+
+function sparklineOf(candles: readonly VenueCandle[]): VenueSparkline | null {
+  return candles.length > 1
+    ? {
+        opening: candles[0]?.openPrice,
+        closes: candles.map((candle) => candle.closePrice),
+        times: candles.map((candle) => Date.parse(candle.openAt)),
+      }
+    : null;
+}
+
+function eachVenueSparkline(env: DataEnv, wanted: readonly string[]): Source<Record<string, VenueSparkline>> {
   const reads = wanted.map((symbol) =>
     env.poller.source(
       `venue-day-line:${symbol}`,
@@ -118,20 +143,10 @@ function venueSparklinesSource(env: DataEnv, symbols: readonly string[]): Source
     ),
   );
   return combine(reads, (snaps): Loadable<Record<string, VenueSparkline>> => {
-    const lines = snaps.flatMap((snap, i): [string, VenueSparkline][] =>
-      snap.status === 'ready' && snap.data.value.length > 1
-        ? [
-            [
-              wanted[i]!,
-              {
-                opening: snap.data.value[0]?.openPrice,
-                closes: snap.data.value.map((candle) => candle.closePrice),
-                times: snap.data.value.map((c) => Date.parse(c.openAt)),
-              },
-            ],
-          ]
-        : [],
-    );
+    const lines = snaps.flatMap((snap, i): [string, VenueSparkline][] => {
+      const line = snap.status === 'ready' ? sparklineOf(snap.data.value) : null;
+      return line ? [[wanted[i]!, line]] : [];
+    });
     if (lines.length === 0 && snaps.some((snap) => snap.status === 'loading')) return { status: 'loading' };
     return { status: 'ready', data: Object.fromEntries(lines), asOf: newestAsOf(snaps) };
   });
@@ -141,6 +156,17 @@ export function useVenueSparklines(symbols: readonly string[]): Loadable<Record<
   const env = useDataEnv();
   const key = [...new Set(symbols)].join(',');
   return useSource(useMemo(() => venueSparklinesSource(env, key ? key.split(',') : []), [env, key]));
+}
+
+const REFERENCE_LIMIT = SCALE / 100n;
+
+/** How far the price stands from the venue's own reference (its index), where that is more than 1%. */
+export function offReference(price: Decimal | null | undefined, index: Decimal | null | undefined): Decimal | null {
+  const at = dec(price);
+  const reference = dec(index);
+  if (at === null || reference === null || reference <= 0n) return null;
+  const off = ratio(at - reference, reference);
+  return off !== null && (off > REFERENCE_LIMIT || off < -REFERENCE_LIMIT) ? str(off) : null;
 }
 
 export function venueTickerRow(t: VenueTickerRow): TickerRow {
@@ -157,6 +183,7 @@ export function venueTickerRow(t: VenueTickerRow): TickerRow {
     changePct24h: t.changePct ?? null,
     baseVolume24h: t.baseVolume,
     quoteVolume24h: t.quoteVolume,
+    offReference: offReference(t.last ?? t.mark, t.index),
     windowStart: null,
     source: 'server',
   };

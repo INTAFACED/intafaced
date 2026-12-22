@@ -119,7 +119,6 @@ export const centreCopy = defineCopy('notifications-centre', {
   cellFixedOn: 'Always on. We keep this one on for your protection.',
   cellNotSetUp: 'Not set up for you, so nothing is sent here. Add it under Ways we reach you.',
   cellPlatformOff: 'Not set up on this platform, so nothing can be sent here.',
-  // oxlint-disable-next-line garden/own-gap-wording -- on main before this rule (HM-shell-03); its owner rewords it, and then this line goes
   cellNotConnected: 'Not connected on this platform, so nothing can be sent here.',
   catLockedWrite: 'That choice is fixed on, so it stayed on.',
   quietTitle: 'Quiet hours and summaries',

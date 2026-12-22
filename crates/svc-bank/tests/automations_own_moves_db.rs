@@ -24,7 +24,7 @@ use svc_bank::automations::Wiring as AutomationsWiring;
 use svc_bank::automations::own_moves::delivery::{Delivery, DepositReader};
 use svc_bank::automations::own_moves::wallet::{own_move_message, personal_message_hash};
 use svc_bank::automations::own_moves::{
-    self, STEP_UP_ACTION, ToWallet, own_move_key, partner_chain_out_account,
+    self, Direction, STEP_UP_ACTION, ToWallet, own_move_key, partner_chain_out_account,
 };
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::errors::Refusal;
@@ -75,14 +75,20 @@ fn personal_sign(message: &str, key_hex: &str) -> String {
 
 #[derive(Clone)]
 struct Ask {
+    direction: Direction,
     move_id: String,
     amount: String,
     signature: String,
 }
 
 fn ask_with(amount: &str, move_id: &str, key: &str) -> Ask {
-    let message = own_move_message(move_id, WALLET, "USDC", amount);
+    ask_to(Direction::In, amount, move_id, key)
+}
+
+fn ask_to(direction: Direction, amount: &str, move_id: &str, key: &str) -> Ask {
+    let message = own_move_message(direction, move_id, WALLET, "USDC", amount);
     Ask {
+        direction,
         move_id: move_id.to_owned(),
         amount: amount.to_owned(),
         signature: personal_sign(&message, key),
@@ -452,6 +458,9 @@ fn to_wallet_input(a: &Ask, approval: Option<&str>) -> String {
         ("wallet".to_owned(), Json::str(WALLET)),
         ("walletSignature".to_owned(), Json::str(a.signature.clone())),
     ];
+    if a.direction == Direction::Out {
+        f.push(("direction".to_owned(), Json::str("out")));
+    }
     if let Some(id) = approval {
         f.push(("stepUpApprovalId".to_owned(), Json::str(id)));
     }
@@ -577,6 +586,7 @@ fn above_what_the_partner_reports_free_refuses_naming_its_figure_nothing_kept_no
             d,
             ADA,
             &ToWallet {
+                direction: Direction::In,
                 move_id: &a.move_id,
                 asset_id: "USDC",
                 amount: &a.amount,
@@ -904,10 +914,81 @@ fn with_the_approval_sends_once_and_answers_the_move() {
     assert_eq!(
         field(&words, "message"),
         Json::str(own_move_message(
+            Direction::In,
             field(&m, "id").compact().trim_matches('"'),
             WALLET,
             "USDC",
             "600"
         ))
     );
+}
+
+#[test]
+fn a_withdrawal_ends_in_the_wallet_once_and_can_never_take_a_deposit_or_be_sent_as_the_other_direction()
+ {
+    let Some(db) = db() else { return };
+    let b = wired(
+        &db,
+        Options {
+            fails_once: true,
+            ..Options::default()
+        },
+    );
+    let id = uuid();
+    let out = ask_to(Direction::Out, "100", &id, KEY);
+    let signed_as_in = Ask {
+        direction: Direction::Out,
+        ..ask_with("100", &id, KEY)
+    };
+    assert_eq!(
+        to_wallet(&b, ADA, &signed_as_in).code(),
+        "bank.wallet_delivery_unproven"
+    );
+    assert_eq!(rows(&db), 0);
+
+    // The partner took the money and its answer was lost: asked again under the same id, it is sent once.
+    assert_eq!(to_wallet(&b, ADA, &out).code(), "opaque");
+    let done = to_wallet(&b, ADA, &out).ok();
+    assert_eq!(field(&done, "direction"), Json::str("out"));
+    assert_eq!(field(&done, "status"), Json::str("sent"));
+    assert_eq!(to_wallet(&b, ADA, &out).ok(), done);
+    assert_eq!(
+        b.sends.all(),
+        vec![(own_move_key(&id), WALLET.to_owned(), "100".to_owned())]
+    );
+    assert_eq!(balance(&b), Some(amt("900")));
+
+    assert_eq!(
+        to_wallet(&b, ADA, &ask_with("100", &id, KEY)).code(),
+        "bank.own_move_conflict"
+    );
+    assert_eq!(
+        record_deposit(&b, ADA, &id, &tx(0xd1)).code(),
+        "bank.own_move_conflict"
+    );
+    assert_eq!(field(&get(&b, ADA, &id), "depositTx"), Json::Null);
+
+    let approved: BTreeMap<String, usize> =
+        b.identity
+            .asked
+            .lock()
+            .unwrap()
+            .iter()
+            .fold(BTreeMap::new(), |mut m, (_, _, hash, _)| {
+                *m.entry(hash.clone()).or_default() += 1;
+                m
+            });
+    let out_fields: Vec<(String, String)> = [
+        ("actor", ADA),
+        ("moveId", id.as_str()),
+        ("assetId", "USDC"),
+        ("amount", "100"),
+        ("wallet", WALLET),
+        ("direction", "out"),
+    ]
+    .iter()
+    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+    .collect();
+    assert!(approved.contains_key(&payload_hash(STEP_UP_ACTION, &out_fields)));
+    assert_eq!(b.ledger.asked(), 0);
 }

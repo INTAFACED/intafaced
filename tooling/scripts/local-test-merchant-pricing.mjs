@@ -65,7 +65,7 @@ function journeyPricingRules(kind) {
   return kind === 'priced' ? [JOURNEY_PRICING_RULE] : [];
 }
 
-export function journeyTier(merchantId, kind, payoutNotCharged) {
+function journeyTier(merchantId, kind, payoutNotCharged) {
   const short = merchantId.replace(/-/g, '').slice(0, 8).toLowerCase();
   const assets = kind === 'open' ? JOURNEY_OPEN_ASSETS : ['USDT'];
   return {
@@ -99,7 +99,7 @@ const sameSet = (a, b, key) => {
   return left.length === right.length && left.every((v, i) => v === right[i]);
 };
 
-export function planTierUpsert({ listed, tier }) {
+function planTierUpsert({ listed, tier }) {
   const have = (listed ?? []).find((t) => t.id === tier.id) ?? null;
   if (!have) return { kind: 'upsert', expectedVersion: '0' };
   const same =

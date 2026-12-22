@@ -8,13 +8,13 @@ import { pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { profileEnvFor } from './owner-settings.mjs';
 
-export const CX8_SMOKE_ENV = {
+const CX8_SMOKE_ENV = {
   DATABASE_POOL_MAX: '10',
   RECONCILE_CRON_MINUTES: '60',
   MATCHING_SNAPSHOT_EVERY: '500',
 };
 
-export function cx8RoleEnv(role) {
+function cx8RoleEnv(role) {
   if (role === 'matching') return { MATCHING_SNAPSHOT_EVERY: CX8_SMOKE_ENV.MATCHING_SNAPSHOT_EVERY };
   if (role === 'ledger') {
     return {

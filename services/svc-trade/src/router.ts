@@ -1,5 +1,6 @@
 import { TRADE_COIN_FACTS } from '@intafaced/contracts/trade-coin-facts-procedures';
 import { TRADE_HEADLINES } from '@intafaced/contracts/trade-headlines-procedures';
+import { TRADE_DAY_LINES } from '@intafaced/contracts/trade-day-lines-procedures';
 import { TRADE_OPTIONS_DAY_VOLUME } from '@intafaced/contracts/trade-options-volume-procedures';
 import { unsetOptionsVolume, type OptionsVolumeReader } from './spot/options-outside-quotes.js';
 import { unsetHeadlines, type HeadlinesReader } from './market-facts/headlines.js';
@@ -9,6 +10,7 @@ import type { VenueGrid } from './grid/venue-grid.js';
 import type { RecurringBuys } from './recurring/recurring-buys.js';
 import { recurringRouter } from './recurring/router.js';
 import type { VenueAutoTopUp } from './venue/auto-top-up.js';
+import { NO_DAY_LINES, type DayLinesReader } from './venue/venue-day-lines.js';
 import { autoTopUpRouter } from './venue/auto-top-up-router.js';
 import type { VenueRiskAlerts } from './venue/risk-alerts.js';
 import { riskAlertsRouter } from './venue/risk-alerts-router.js';
@@ -736,6 +738,7 @@ export interface DeskFacts {
   readonly coins: CoinFactsReader;
   readonly headlines: HeadlinesReader;
   readonly optionsVolume: OptionsVolumeReader;
+  readonly dayLines: DayLinesReader;
 }
 
 const inlineSchema1 = z.object({ kind: z.enum(['lead', 'bot_type', 'symbol']), value: z.string().trim().min(1).max(80) }).strict();
@@ -1516,6 +1519,7 @@ export function createTradeRouter(
         ({ input }) => asFactsTrpc(() => (facts?.optionsVolume ?? unsetOptionsVolume).dayVolume(input.asset)),
         tradeRefusal,
       ),
+      dayLines: mountRecord(TRADE_DAY_LINES, () => (facts?.dayLines ?? NO_DAY_LINES).answer(), tradeRefusal),
     }),
 
     options: router({

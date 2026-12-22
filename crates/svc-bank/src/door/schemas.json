@@ -5790,7 +5790,8 @@
         ["moveId", 1381],
         ["assetId", 1385],
         ["amount", 97],
-        ["wallet", 1386]
+        ["wallet", 1386],
+        ["direction", 27]
       ],
       "catchall": "strict"
     },
@@ -5813,6 +5814,7 @@
         ["amount", 97],
         ["wallet", 1386],
         ["walletSignature", 1390],
+        ["direction", 27],
         ["stepUpApprovalId", 228]
       ],
       "catchall": "strict"

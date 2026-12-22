@@ -106,63 +106,6 @@ export interface RateLimitReadiness {
   readonly note: string;
 }
 
-export interface SharedBudgetTake {
-  readonly ok: true;
-}
-
-export interface SharedBudgetRefuse {
-  readonly ok: false;
-  readonly retryAfterSeconds: number;
-}
-
-export interface SharedRequestBudget {
-  take(callerKey: string, nowMs: number): SharedBudgetTake | SharedBudgetRefuse | null;
-}
-
-export class MemorySharedRequestBudget implements SharedRequestBudget {
-  private readonly buckets = new Map<string, { count: number; resetAt: number }>();
-  private readsFail = false;
-
-  constructor(
-    private readonly max: number,
-    private readonly windowMs: number,
-  ) {}
-
-  failReads(fail: boolean): void {
-    this.readsFail = fail;
-  }
-
-  take(callerKey: string, nowMs: number): SharedBudgetTake | SharedBudgetRefuse | null {
-    if (this.readsFail) return null;
-    const existing = this.buckets.get(callerKey);
-    if (!existing || existing.resetAt <= nowMs) {
-      this.buckets.set(callerKey, { count: 1, resetAt: nowMs + this.windowMs });
-      return { ok: true };
-    }
-    if (existing.count >= this.max) {
-      return { ok: false, retryAfterSeconds: Math.max(1, Math.ceil((existing.resetAt - nowMs) / 1000)) };
-    }
-    existing.count += 1;
-    return { ok: true };
-  }
-}
-
-export function admitCountedOrder(input: {
-  readonly budget: SharedRequestBudget;
-  readonly callerKey: string;
-  readonly nowMs: number;
-  readonly place: () => void;
-}):
-  | { admitted: true }
-  | { admitted: false; code: 'edge.rate_limited'; retryAfterSeconds: number }
-  | { admitted: false; code: 'edge.rate_unreadable' } {
-  const taken = input.budget.take(input.callerKey, input.nowMs);
-  if (taken === null) return { admitted: false, code: 'edge.rate_unreadable' };
-  if (!taken.ok) return { admitted: false, code: 'edge.rate_limited', retryAfterSeconds: taken.retryAfterSeconds };
-  input.place();
-  return { admitted: true };
-}
-
 export function rateLimitReadiness(config: RateLimitConfig): RateLimitReadiness {
   const shared = config.enabled && config.sharedBudget === true;
   if (!config.enabled) {

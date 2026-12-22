@@ -167,7 +167,8 @@ export class HyperliquidMarketStream {
   private stopTicks: (() => void) | null = null;
   private stopReconnect: (() => void) | null = null;
   private closed = false;
-  private closedAtMs = Number.NEGATIVE_INFINITY;
+  /** The venue ends every connection after about 10 minutes, so the wait between two runs from when the last one opened. */
+  private triedAtMs = Number.NEGATIVE_INFINITY;
   private readonly subs = new Map<string, Subscription>();
   private readonly watchers = {
     l2: new Map<string, Set<BookStreamWatcher>>(),
@@ -297,7 +298,7 @@ export class HyperliquidMarketStream {
       this.makeRoom(now);
       if (this.subs.size >= MAX_SUBSCRIPTIONS) {
         watcher.onRefusal('venue market stream subscription limit reached');
-      } else if (this.socket === null && now - this.closedAtMs < this.reconnectMs) {
+      } else if (this.socket === null && now - this.triedAtMs < this.reconnectMs) {
         if (type === 'l2') this.droppedCoins.add(coin);
         watcher.onRefusal('venue market stream is reconnecting');
         this.scheduleReconnect(now);
@@ -327,7 +328,7 @@ export class HyperliquidMarketStream {
         if (this.socket?.open) this.send({ method: 'unsubscribe', subscription: sub.subscription });
         if (this.subs.size === 0 && !this.hasAnyWatchers()) {
           this.drop('venue market stream idle', false);
-          this.closedAtMs = Number.NEGATIVE_INFINITY;
+          this.triedAtMs = Number.NEGATIVE_INFINITY;
         }
       }
     };
@@ -387,7 +388,7 @@ export class HyperliquidMarketStream {
 
   private scheduleReconnect(now: number): void {
     if (this.closed || this.stopReconnect !== null || this.socket !== null || !this.hasAnyWatchers()) return;
-    const wait = Math.max(0, this.reconnectMs - (now - this.closedAtMs));
+    const wait = Math.max(0, this.reconnectMs - (now - this.triedAtMs));
     this.stopReconnect = this.after(wait, () => {
       this.stopReconnect = null;
       if (this.closed || this.socket !== null || !this.hasAnyWatchers()) return;
@@ -404,7 +405,7 @@ export class HyperliquidMarketStream {
     this.makeRoom(now);
     if (this.subs.size >= MAX_SUBSCRIPTIONS) return null;
     if (this.socket === null) {
-      if (now - this.closedAtMs < this.reconnectMs) return null;
+      if (now - this.triedAtMs < this.reconnectMs) return null;
       this.open(now);
       if (this.socket === null) return null;
     }
@@ -417,11 +418,11 @@ export class HyperliquidMarketStream {
   private open(now: number): void {
     this.stopReconnect?.();
     this.stopReconnect = null;
+    this.triedAtMs = now;
     let ws: MarketStreamSocket;
     try {
       ws = this.connect(this.url);
     } catch (error) {
-      this.closedAtMs = now;
       const reason = `venue market stream: could not open ${this.url}: ${messageOf(error)}`;
       this.warn(reason);
       this.notifyAllWatchers(reason);
@@ -473,7 +474,7 @@ export class HyperliquidMarketStream {
     }
     if (this.subs.size === 0 && !this.hasAnyWatchers()) {
       this.drop('venue market stream idle', false);
-      this.closedAtMs = Number.NEGATIVE_INFINITY;
+      this.triedAtMs = Number.NEGATIVE_INFINITY;
       return;
     }
     if (this.socket.open) this.send({ method: 'ping' });
@@ -583,7 +584,6 @@ export class HyperliquidMarketStream {
     for (const key of Array.from(this.waiting.keys())) this.release(key);
     this.stopTicks?.();
     this.stopTicks = null;
-    this.closedAtMs = this.now();
     if (socket !== null) {
       socket.ws.onopen = socket.ws.onmessage = socket.ws.onclose = socket.ws.onerror = null;
       try {
@@ -591,7 +591,7 @@ export class HyperliquidMarketStream {
       } catch {}
     }
     if (notify) this.notifyAllWatchers(reason);
-    if (!this.closed && this.hasAnyWatchers()) this.scheduleReconnect(this.closedAtMs);
+    if (!this.closed && this.hasAnyWatchers()) this.scheduleReconnect(this.now());
   }
 
   private send(message: { [key: string]: Json | Subscription['subscription'] }): void {

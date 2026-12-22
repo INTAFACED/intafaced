@@ -34,6 +34,7 @@ import { marketCoin } from '../data/market-name';
 import type { Decimal, Loadable, MarketRow } from '../data/types';
 import { useVenueDays } from '../data/venue-day';
 import { useVenueMarketStates } from '../data/venue-market-states';
+import { OffReference } from '../shared/OffReference';
 import { detailHref } from '../features/money/screen/activity-detail';
 import { groupActivity } from '../features/money/screen/activity-view';
 import { assetName, homeCopy } from '../features/home/screen/copy';
@@ -1520,6 +1521,7 @@ function SearchPanel({
                   onOpen={() => openPath(href)}
                 >
                   <strong className="app-num">{market.last ? num.priceIn(market.last, market.quote) : UNKNOWN}</strong>
+                  <OffReference off={market.off} />
                   <small className={trend === 'gain' ? 'app-gain' : trend === 'loss' ? 'app-down' : undefined}>
                     {changeText(market.change)}
                     {history && history.length > 1 && history.every((p) => p.trim() && Number.isFinite(Number(p))) && (
@@ -1741,6 +1743,7 @@ function MarketLine({
         <span className="app-row__value app-num" data-money>
           {market.last ? num.priceIn(market.last, market.quote) : UNKNOWN}
         </span>
+        <OffReference off={market.off} />
         <span className={`app-row__note app-num${trend === 'gain' ? ' app-gain' : trend === 'loss' ? ' app-down' : ''}`}>
           {changeText(market.change)}
         </span>
