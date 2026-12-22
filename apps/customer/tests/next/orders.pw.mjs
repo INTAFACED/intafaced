@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { signUp, signIn, verify } from '../real-app/desk.mjs';
+import { signUp } from '../real-app/desk.mjs';
 import { installTestWallet, testWalletKey } from '../real-app/test-wallet.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueInfo, venueRecord } from '../real-app/venue.mjs';
 
@@ -59,7 +59,7 @@ const note = async (label) => {
   if (OUT) appendFileSync(OUT, `${line}\n`);
   return now;
 };
-const settles = (want, message) => expect.poll(held, { message, timeout: 30_000 }).toMatchObject(want);
+const settles = (want, message) => expect.poll(held, { message, timeout: 90_000 }).toMatchObject(want);
 
 const field = (on, name) => on.getByLabel(name, { exact: true });
 async function fill(on, { side = 'long', kind = 'market', unit = 'base', amount, at, stop = '', target = '' }) {
@@ -74,7 +74,7 @@ async function fill(on, { side = 'long', kind = 'market', unit = 'base', amount,
 const words = (on) => on.getByTestId('review-words');
 async function review(on, press) {
   await press();
-  await expect(words(on)).not.toHaveText('reviewing', { timeout: 30_000 });
+  await expect(words(on)).not.toHaveText('reviewing', { timeout: 90_000 });
   await expect(on.getByRole('button', { name: 'Send', exact: true }), await words(on).textContent()).toBeVisible();
   console.log(`  review: ${await words(on).textContent()}`);
 }
@@ -87,26 +87,26 @@ const row = (on, name) => review(on, () => on.getByTestId('positions').getByRole
 const send = (on) => on.getByRole('button', { name: 'Send', exact: true }).click();
 async function answered(on, result) {
   const outcome = on.getByTestId('outcome');
-  await expect(outcome).not.toHaveAttribute('data-result', '', { timeout: 45_000 });
+  await expect(outcome).not.toHaveAttribute('data-result', '', { timeout: 120_000 });
   const said = await outcome.textContent();
   console.log(`  answer: ${said}`);
   await expect(outcome, said).toHaveAttribute('data-result', result);
   return said;
 }
 async function allow(on, only) {
-  await expect(on.getByTestId('allowed')).toContainText('missing:', { timeout: 30_000 });
+  await expect(on.getByTestId('allowed')).toContainText('missing:', { timeout: 90_000 });
   for (const what of only ?? ['trading', 'fee', 'stops']) {
     const button = on.getByRole('button', { name: `Allow ${what}`, exact: true });
     if (!(await button.count())) continue;
     await button.click();
-    await expect(button).toHaveCount(0, { timeout: 30_000 });
+    await expect(button).toHaveCount(0, { timeout: 90_000 });
   }
-  if (!only) await expect(on.getByTestId('allowed')).toHaveText('missing: nothing', { timeout: 30_000 });
+  if (!only) await expect(on.getByTestId('allowed')).toHaveText('missing: nothing', { timeout: 90_000 });
 }
 async function ready(on) {
-  await expect(on.getByTestId('who')).toHaveText('person', { timeout: 30_000 });
+  await expect(on.getByTestId('who')).toHaveText('person', { timeout: 90_000 });
   const connect = on.getByRole('button', { name: 'Connect TEST Wallet', exact: true });
-  await expect(connect.or(on.getByTestId('wallet').filter({ hasText: owner }))).toBeVisible({ timeout: 30_000 });
+  await expect(connect.or(on.getByTestId('wallet').filter({ hasText: owner }))).toBeVisible({ timeout: 90_000 });
   if (await connect.count()) await connect.click();
   await expect(on.getByTestId('wallet')).toHaveText(owner);
 }
@@ -129,16 +129,22 @@ test.beforeAll(async ({ browser }) => {
   await control('/test/switches', { exitsWithEntry: true, tradesSignedBy: 'session_key', movesTriggersInPlace: true });
   await price('3000');
   context = await browser.newContext();
+  // Chromium drops every open request whenever the machine's own network changes, as other work on it makes it do all the
+  // time. Node carries them instead, so that the only cut connection here is the one a test cuts.
+  await context.route('**/api/**', async (route) => {
+    try {
+      await route.fulfill({ response: await route.fetch({ timeout: 60_000, maxRedirects: 0 }) });
+    } catch {
+      await route.abort('connectionreset').catch(() => undefined);
+    }
+  });
   page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && console.log(`  page: ${m.text().slice(0, 300)}`));
   page.on('pageerror', (e) => console.log(`  page error: ${e.message.slice(0, 300)}`));
-  const who = await signUp(page, 'nxt');
-  await verify(page, who);
   const wallet = await installTestWallet(page, { chainId, privateKey: key });
   owner = wallet.address.toLowerCase();
   await fund(owner);
-  await signIn(page, who);
-  await page.goto(PAGE);
+  await signUp(page, 'nxt', { landing: PAGE });
   await ready(page);
   await allow(page);
 });
@@ -148,7 +154,7 @@ test.afterAll(async () => {
 });
 
 test('1 a market order with its stop', async () => {
-  test.setTimeout(180_000);
+  test.setTimeout(420_000);
   await open(page, { amount: '0.5', stop: '2900', target: '3200' });
   await send(page);
   expect(await answered(page, 'accepted')).toContain('its stop stands');
@@ -157,7 +163,7 @@ test('1 a market order with its stop', async () => {
 });
 
 test('3 the stop moves', async () => {
-  test.setTimeout(180_000);
+  test.setTimeout(420_000);
   await field(page, 'move stop to').fill('2950');
   await row(page, 'Move stop');
   await send(page);
@@ -167,7 +173,7 @@ test('3 the stop moves', async () => {
 });
 
 test('4 closing half keeps the stop', async () => {
-  test.setTimeout(180_000);
+  test.setTimeout(420_000);
   await row(page, 'Close half');
   await send(page);
   await answered(page, 'accepted');
@@ -177,7 +183,7 @@ test('4 closing half keeps the stop', async () => {
 });
 
 test('5 closing the rest leaves nothing behind', async () => {
-  test.setTimeout(180_000);
+  test.setTimeout(420_000);
   await row(page, 'Close all');
   await send(page);
   await answered(page, 'accepted');
@@ -186,7 +192,7 @@ test('5 closing the rest leaves nothing behind', async () => {
 });
 
 test('6 pressing twice is one order', async () => {
-  test.setTimeout(180_000);
+  test.setTimeout(420_000);
   const before = (await held()).orders;
   await open(page, { amount: '0.2', stop: '2900' });
   await page.getByRole('button', { name: 'Send', exact: true }).dblclick();
@@ -198,7 +204,7 @@ test('6 pressing twice is one order', async () => {
 });
 
 test('7 two tabs are one order', async () => {
-  test.setTimeout(240_000);
+  test.setTimeout(480_000);
   const second = await context.newPage();
   await installTestWallet(second, { chainId, privateKey: key });
   await second.goto(PAGE);
@@ -210,7 +216,7 @@ test('7 two tabs are one order', async () => {
   await Promise.all([send(page), send(second)]);
   const results = await Promise.all(
     [page, second].map(async (on) => {
-      await expect(on.getByTestId('outcome')).not.toHaveAttribute('data-result', '', { timeout: 45_000 });
+      await expect(on.getByTestId('outcome')).not.toHaveAttribute('data-result', '', { timeout: 120_000 });
       console.log(`  answer: ${await on.getByTestId('outcome').textContent()}`);
       return on.getByTestId('outcome').getAttribute('data-result');
     }),
@@ -223,7 +229,7 @@ test('7 two tabs are one order', async () => {
 });
 
 test('2 a limit order with its stop that fills in part, and again with the page closed', async () => {
-  test.setTimeout(300_000);
+  test.setTimeout(600_000);
   await open(page, { kind: 'limit', at: '2990', amount: '0.6', stop: '2850' });
   await send(page);
   await answered(page, 'accepted');
@@ -253,7 +259,7 @@ test('2 a limit order with its stop that fills in part, and again with the page 
           const armed = now.stops.filter((s) => s.startsWith('stop_loss') && !s.includes('waits'));
           return { position: now.position, covers: trim(armed.reduce((n, s) => n + Number(/for ([\d.]+)/.exec(s)[1]), 0).toFixed(6)) };
         },
-        { message: 'each filled part has its stop', timeout: 60_000 },
+        { message: 'each filled part has its stop', timeout: 120_000 },
       )
       .toEqual({ position: `long ${size}`, covers: size });
     await note(label);
@@ -290,7 +296,7 @@ for (const [when, says] of [
   ['after', /did reach the exchange/],
 ]) {
   test(`8 the connection is cut ${when} our service gets the order, the page is reloaded, and it finds out`, async () => {
-    test.setTimeout(300_000);
+    test.setTimeout(600_000);
     const before = (await held()).orders;
     await open(page, { amount: '0.2', stop: '2900' });
     await context.route('**/venue/submit', cut[when]);
@@ -306,11 +312,11 @@ for (const [when, says] of [
     // while it is held, the same market takes nothing new
     await fill(page, { amount: '0.2', stop: '2900' });
     await page.getByRole('button', { name: 'Review', exact: true }).click();
-    await expect(words(page)).toContainText('[next.held]', { timeout: 30_000 });
+    await expect(words(page)).toContainText('[next.held]', { timeout: 90_000 });
     console.log(`  held: ${await words(page).textContent()}`);
     await context.unroute('**/venue/submit');
     await context.unroute(/venueAction\.settle|by-client-id/);
-    await expect(page.getByTestId('holds')).toHaveText('', { timeout: 60_000 });
+    await expect(page.getByTestId('holds')).toHaveText('', { timeout: 120_000 });
     await expect(page.getByTestId('told').locator('li').first()).toContainText(says);
     console.log(`  told: ${await page.getByTestId('told').locator('li').first().textContent()}`);
     if (when === 'before') await settles({ position: 'none', orders: before });

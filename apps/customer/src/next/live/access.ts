@@ -121,7 +121,15 @@ export function createAccess(person: Person, wallet: Wallet) {
     }
   }
 
-  async function allow(what: Allow): Promise<Refused | null> {
+  const asking = new Map<Allow, Promise<Refused | null>>();
+  /** Two presses ask the wallet once: a second session would end the first. */
+  function allow(what: Allow): Promise<Refused | null> {
+    const now = asking.get(what) ?? ask(what).finally(() => asking.delete(what));
+    asking.set(what, now);
+    return now;
+  }
+
+  async function ask(what: Allow): Promise<Refused | null> {
     const mine = owner();
     const userId = person.userId();
     const on = status();
