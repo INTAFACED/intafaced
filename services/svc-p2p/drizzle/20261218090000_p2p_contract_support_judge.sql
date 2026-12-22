@@ -1111,19 +1111,19 @@ ALTER TABLE ONLY p2p.block_quotes
     ADD CONSTRAINT block_quotes_pkey PRIMARY KEY (quote_id);
 
 ALTER TABLE ONLY p2p.chat_messages
-    ADD CONSTRAINT chat_messages_client_uq UNIQUE (trade_id, sender_id, client_id);
+    ADD CONSTRAINT chat_messages_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY p2p.chat_messages
-    ADD CONSTRAINT chat_messages_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT chat_messages_client_uq UNIQUE (trade_id, sender_id, client_id);
 
 ALTER TABLE ONLY p2p.chat_reads
     ADD CONSTRAINT chat_reads_pkey PRIMARY KEY (trade_id, user_id);
 
 ALTER TABLE ONLY p2p.completion_appeals
-    ADD CONSTRAINT completion_appeals_one_per_user UNIQUE (user_id);
+    ADD CONSTRAINT completion_appeals_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY p2p.completion_appeals
-    ADD CONSTRAINT completion_appeals_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT completion_appeals_one_per_user UNIQUE (user_id);
 
 ALTER TABLE ONLY p2p.contacts
     ADD CONSTRAINT contacts_pkey PRIMARY KEY (owner_id, peer_id, kind);
@@ -1168,10 +1168,10 @@ ALTER TABLE ONLY p2p.order_review_audit
     ADD CONSTRAINT order_review_audit_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY p2p.order_reviews
-    ADD CONSTRAINT order_reviews_one_per_party UNIQUE (trade_id, author_id);
+    ADD CONSTRAINT order_reviews_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY p2p.order_reviews
-    ADD CONSTRAINT order_reviews_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT order_reviews_one_per_party UNIQUE (trade_id, author_id);
 
 ALTER TABLE ONLY p2p.p2p_disputes
     ADD CONSTRAINT p2p_disputes_pkey PRIMARY KEY (id);
@@ -1201,10 +1201,10 @@ ALTER TABLE ONLY p2p.release_step_ups
     ADD CONSTRAINT release_step_ups_pkey PRIMARY KEY (approval_id);
 
 ALTER TABLE ONLY p2p.remark_cases
-    ADD CONSTRAINT remark_cases_one_per_reporter UNIQUE (trade_id, reporter_id);
+    ADD CONSTRAINT remark_cases_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY p2p.remark_cases
-    ADD CONSTRAINT remark_cases_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT remark_cases_one_per_reporter UNIQUE (trade_id, reporter_id);
 
 ALTER TABLE ONLY p2p.risk_acceptances
     ADD CONSTRAINT risk_acceptances_pk PRIMARY KEY (user_id, version);
@@ -1245,9 +1245,9 @@ CREATE INDEX follower_notices_trader_idx ON p2p.follower_notices USING btree (tr
 
 CREATE INDEX instrument_access_log_owner_idx ON p2p.instrument_access_log USING btree (owner_id, at DESC);
 
-CREATE INDEX instrument_access_log_trade_idx ON p2p.instrument_access_log USING btree (trade_id);
-
 CREATE INDEX instrument_access_log_viewer_idx ON p2p.instrument_access_log USING btree (viewer_id, at DESC);
+
+CREATE INDEX instrument_access_log_trade_idx ON p2p.instrument_access_log USING btree (trade_id);
 
 CREATE INDEX method_removal_pauses_owed_idx ON p2p.method_removal_pauses USING btree (removed_at) WHERE (handed_at IS NULL);
 
@@ -1265,9 +1265,9 @@ CREATE INDEX order_reviews_subject_idx ON p2p.order_reviews USING btree (subject
 
 CREATE INDEX p2p_affiliate_accruals_owed_idx ON p2p.affiliate_accruals USING btree (created_at, fee_event_id) WHERE (accrued_at IS NULL);
 
-CREATE INDEX p2p_disputes_open_idx ON p2p.p2p_disputes USING btree (status, deadline_at);
-
 CREATE UNIQUE INDEX p2p_disputes_trade_idx ON p2p.p2p_disputes USING btree (trade_id);
+
+CREATE INDEX p2p_disputes_open_idx ON p2p.p2p_disputes USING btree (status, deadline_at);
 
 CREATE UNIQUE INDEX p2p_merchant_events_seq_idx ON p2p.p2p_merchant_events USING btree (seq);
 
@@ -1277,17 +1277,17 @@ CREATE INDEX p2p_merchants_status_idx ON p2p.p2p_merchants USING btree (status);
 
 CREATE INDEX p2p_reputation_completed_idx ON p2p.p2p_reputation USING btree (completed);
 
-CREATE INDEX p2p_trades_buyer_idx ON p2p.p2p_trades USING btree (buyer_id, status);
-
-CREATE UNIQUE INDEX p2p_trades_contract_deal_uq ON p2p.p2p_trades USING btree (contract_chain_id, lower(COALESCE(contract_escrow, ''::text)), contract_deal_id) WHERE (contract_deal_id IS NOT NULL);
-
 CREATE INDEX p2p_trades_deadline_idx ON p2p.p2p_trades USING btree (deadline_at);
+
+CREATE INDEX p2p_trades_unsettled_idx ON p2p.p2p_trades USING btree (resolved_at, settled_at);
 
 CREATE INDEX p2p_trades_offer_idx ON p2p.p2p_trades USING btree (offer_id);
 
 CREATE INDEX p2p_trades_seller_idx ON p2p.p2p_trades USING btree (seller_id, status);
 
-CREATE INDEX p2p_trades_unsettled_idx ON p2p.p2p_trades USING btree (resolved_at, settled_at);
+CREATE INDEX p2p_trades_buyer_idx ON p2p.p2p_trades USING btree (buyer_id, status);
+
+CREATE UNIQUE INDEX p2p_trades_contract_deal_uq ON p2p.p2p_trades USING btree (contract_chain_id, lower(COALESCE(contract_escrow, ''::text)), contract_deal_id) WHERE (contract_deal_id IS NOT NULL);
 
 CREATE UNIQUE INDEX payment_instruments_active_slot_idx ON p2p.payment_instruments USING btree (owner_id, method_id, fiat_currency) WHERE (status = 'active'::text);
 
@@ -1295,9 +1295,9 @@ CREATE INDEX payment_instruments_owner_idx ON p2p.payment_instruments USING btre
 
 CREATE INDEX release_step_ups_session_idx ON p2p.release_step_ups USING btree (user_id, session_id, expires_at DESC);
 
-CREATE INDEX remark_cases_open_idx ON p2p.remark_cases USING btree (opened_at) WHERE (status = 'open'::text);
-
 CREATE INDEX remark_cases_owed_idx ON p2p.remark_cases USING btree (opened_at) WHERE (handed_at IS NULL);
+
+CREATE INDEX remark_cases_open_idx ON p2p.remark_cases USING btree (opened_at) WHERE (status = 'open'::text);
 
 CREATE INDEX take_quotes_taker_idx ON p2p.take_quotes USING btree (taker_id, created_at);
 
@@ -1335,8 +1335,26 @@ CREATE TRIGGER p2p_trades_shared_from_fixed_trg BEFORE UPDATE OF shared_from ON 
 
 CREATE TRIGGER trade_payment_instruments_destination_frozen_trg BEFORE DELETE OR UPDATE ON p2p.trade_payment_instruments FOR EACH ROW EXECUTE FUNCTION p2p.trade_payment_instruments_destination_is_frozen();
 
-ALTER TABLE ONLY p2p.affiliate_accruals
-    ADD CONSTRAINT affiliate_accruals_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);
+ALTER TABLE ONLY p2p.p2p_trades
+    ADD CONSTRAINT p2p_trades_offer_id_fkey FOREIGN KEY (offer_id) REFERENCES p2p.offers(id);
+
+ALTER TABLE ONLY p2p.p2p_disputes
+    ADD CONSTRAINT p2p_disputes_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);
+
+ALTER TABLE ONLY p2p.trade_payment_instruments
+    ADD CONSTRAINT trade_payment_instruments_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);
+
+ALTER TABLE ONLY p2p.trade_payment_instruments
+    ADD CONSTRAINT trade_payment_instruments_instrument_id_fkey FOREIGN KEY (instrument_id) REFERENCES p2p.payment_instruments(id);
+
+ALTER TABLE ONLY p2p.instrument_access_log
+    ADD CONSTRAINT instrument_access_log_instrument_id_fkey FOREIGN KEY (instrument_id) REFERENCES p2p.payment_instruments(id);
+
+ALTER TABLE ONLY p2p.instrument_access_log
+    ADD CONSTRAINT instrument_access_log_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);
+
+ALTER TABLE ONLY p2p.p2p_merchant_events
+    ADD CONSTRAINT p2p_merchant_events_user_id_fkey FOREIGN KEY (user_id) REFERENCES p2p.p2p_merchants(user_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY p2p.chat_messages
     ADD CONSTRAINT chat_messages_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);
@@ -1350,17 +1368,29 @@ ALTER TABLE ONLY p2p.completion_appeals
 ALTER TABLE ONLY p2p.fiat_sent_notices
     ADD CONSTRAINT fiat_sent_notices_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);
 
-ALTER TABLE ONLY p2p.follower_notices
-    ADD CONSTRAINT follower_notices_offer_id_fkey FOREIGN KEY (offer_id) REFERENCES p2p.offers(id) ON DELETE CASCADE;
+ALTER TABLE ONLY p2p.order_reviews
+    ADD CONSTRAINT order_reviews_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);
 
-ALTER TABLE ONLY p2p.instrument_access_log
-    ADD CONSTRAINT instrument_access_log_instrument_id_fkey FOREIGN KEY (instrument_id) REFERENCES p2p.payment_instruments(id);
+ALTER TABLE ONLY p2p.order_review_audit
+    ADD CONSTRAINT order_review_audit_review_id_fkey FOREIGN KEY (review_id) REFERENCES p2p.order_reviews(id);
 
-ALTER TABLE ONLY p2p.instrument_access_log
-    ADD CONSTRAINT instrument_access_log_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);
+ALTER TABLE ONLY p2p.trade_reminders
+    ADD CONSTRAINT trade_reminders_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);
+
+ALTER TABLE ONLY p2p.trade_mismatches
+    ADD CONSTRAINT trade_mismatches_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);
+
+ALTER TABLE ONLY p2p.rail_exceptions
+    ADD CONSTRAINT rail_exceptions_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);
 
 ALTER TABLE ONLY p2p.method_removal_pauses
     ADD CONSTRAINT method_removal_pauses_instrument_id_fkey FOREIGN KEY (instrument_id) REFERENCES p2p.payment_instruments(id);
+
+ALTER TABLE ONLY p2p.remark_cases
+    ADD CONSTRAINT remark_cases_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);
+
+ALTER TABLE ONLY p2p.offers
+    ADD CONSTRAINT offers_relisted_from_fkey FOREIGN KEY (relisted_from) REFERENCES p2p.offers(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY p2p.offer_edits
     ADD CONSTRAINT offer_edits_offer_id_fkey FOREIGN KEY (offer_id) REFERENCES p2p.offers(id) ON DELETE CASCADE;
@@ -1368,38 +1398,8 @@ ALTER TABLE ONLY p2p.offer_edits
 ALTER TABLE ONLY p2p.offer_share_links
     ADD CONSTRAINT offer_share_links_offer_id_fkey FOREIGN KEY (offer_id) REFERENCES p2p.offers(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY p2p.offers
-    ADD CONSTRAINT offers_relisted_from_fkey FOREIGN KEY (relisted_from) REFERENCES p2p.offers(id) ON DELETE SET NULL;
+ALTER TABLE ONLY p2p.follower_notices
+    ADD CONSTRAINT follower_notices_offer_id_fkey FOREIGN KEY (offer_id) REFERENCES p2p.offers(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY p2p.order_review_audit
-    ADD CONSTRAINT order_review_audit_review_id_fkey FOREIGN KEY (review_id) REFERENCES p2p.order_reviews(id);
-
-ALTER TABLE ONLY p2p.order_reviews
-    ADD CONSTRAINT order_reviews_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);
-
-ALTER TABLE ONLY p2p.p2p_disputes
-    ADD CONSTRAINT p2p_disputes_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);
-
-ALTER TABLE ONLY p2p.p2p_merchant_events
-    ADD CONSTRAINT p2p_merchant_events_user_id_fkey FOREIGN KEY (user_id) REFERENCES p2p.p2p_merchants(user_id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY p2p.p2p_trades
-    ADD CONSTRAINT p2p_trades_offer_id_fkey FOREIGN KEY (offer_id) REFERENCES p2p.offers(id);
-
-ALTER TABLE ONLY p2p.rail_exceptions
-    ADD CONSTRAINT rail_exceptions_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);
-
-ALTER TABLE ONLY p2p.remark_cases
-    ADD CONSTRAINT remark_cases_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);
-
-ALTER TABLE ONLY p2p.trade_mismatches
-    ADD CONSTRAINT trade_mismatches_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);
-
-ALTER TABLE ONLY p2p.trade_payment_instruments
-    ADD CONSTRAINT trade_payment_instruments_instrument_id_fkey FOREIGN KEY (instrument_id) REFERENCES p2p.payment_instruments(id);
-
-ALTER TABLE ONLY p2p.trade_payment_instruments
-    ADD CONSTRAINT trade_payment_instruments_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);
-
-ALTER TABLE ONLY p2p.trade_reminders
-    ADD CONSTRAINT trade_reminders_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);
+ALTER TABLE ONLY p2p.affiliate_accruals
+    ADD CONSTRAINT affiliate_accruals_trade_id_fkey FOREIGN KEY (trade_id) REFERENCES p2p.p2p_trades(id);

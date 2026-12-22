@@ -5384,10 +5384,10 @@ ALTER TABLE ONLY pay.catalog_product_images
     ADD CONSTRAINT catalog_product_images_request_once UNIQUE (merchant_id, request_id);
 
 ALTER TABLE ONLY pay.catalog_product_imports
-    ADD CONSTRAINT catalog_product_imports_file_once UNIQUE (merchant_id, mode, file_sha256);
+    ADD CONSTRAINT catalog_product_imports_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY pay.catalog_product_imports
-    ADD CONSTRAINT catalog_product_imports_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT catalog_product_imports_file_once UNIQUE (merchant_id, mode, file_sha256);
 
 ALTER TABLE ONLY pay.catalog_product_tombstones
     ADD CONSTRAINT catalog_product_tombstones_pkey PRIMARY KEY (merchant_id, request_id);
@@ -5396,10 +5396,10 @@ ALTER TABLE ONLY pay.catalog_product_unavailable
     ADD CONSTRAINT catalog_product_unavailable_pkey PRIMARY KEY (product_id, store_id, channel);
 
 ALTER TABLE ONLY pay.catalog_products
-    ADD CONSTRAINT catalog_products_key_once UNIQUE (merchant_id, mode, product_key);
+    ADD CONSTRAINT catalog_products_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY pay.catalog_products
-    ADD CONSTRAINT catalog_products_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT catalog_products_key_once UNIQUE (merchant_id, mode, product_key);
 
 ALTER TABLE ONLY pay.catalog_products
     ADD CONSTRAINT catalog_products_request_once UNIQUE (merchant_id, request_id);
@@ -5426,10 +5426,10 @@ ALTER TABLE ONLY pay.checkout_sessions
     ADD CONSTRAINT checkout_sessions_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY pay.confirmation_override_approvals
-    ADD CONSTRAINT confirmation_override_approval_uq UNIQUE (request_id, approver);
+    ADD CONSTRAINT confirmation_override_approvals_pkey PRIMARY KEY (seq);
 
 ALTER TABLE ONLY pay.confirmation_override_approvals
-    ADD CONSTRAINT confirmation_override_approvals_pkey PRIMARY KEY (seq);
+    ADD CONSTRAINT confirmation_override_approval_uq UNIQUE (request_id, approver);
 
 ALTER TABLE ONLY pay.confirmation_override_requests
     ADD CONSTRAINT confirmation_override_requests_pkey PRIMARY KEY (id);
@@ -5503,8 +5503,7 @@ ALTER TABLE ONLY pay.custody_approver_events
 ALTER TABLE ONLY pay.custody_deposit_address_freezes
     ADD CONSTRAINT custody_deposit_address_freezes_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY pay.custody_deposit_addresses
-    ADD CONSTRAINT custody_deposit_addresses_pkey PRIMARY KEY (user_id, asset_id, network_id, address_index);
+CREATE UNIQUE INDEX custody_deposit_addresses_network_address_uq ON pay.custody_deposit_addresses USING btree (network_id, lower(address));
 
 ALTER TABLE ONLY pay.custody_deposit_reorgs
     ADD CONSTRAINT custody_deposit_reorgs_pkey PRIMARY KEY (network_id, address, tx_hash, output_index);
@@ -5537,10 +5536,10 @@ ALTER TABLE ONLY pay.custody_policy_versions
     ADD CONSTRAINT custody_policy_versions_pkey PRIMARY KEY (version);
 
 ALTER TABLE ONLY pay.custody_reverse_approvals
-    ADD CONSTRAINT custody_reverse_approval_uq UNIQUE (request_id, approver);
+    ADD CONSTRAINT custody_reverse_approvals_pkey PRIMARY KEY (seq);
 
 ALTER TABLE ONLY pay.custody_reverse_approvals
-    ADD CONSTRAINT custody_reverse_approvals_pkey PRIMARY KEY (seq);
+    ADD CONSTRAINT custody_reverse_approval_uq UNIQUE (request_id, approver);
 
 ALTER TABLE ONLY pay.custody_reverse_outcomes
     ADD CONSTRAINT custody_reverse_outcomes_pkey PRIMARY KEY (request_id);
@@ -5573,10 +5572,10 @@ ALTER TABLE ONLY pay.custody_tasks
     ADD CONSTRAINT custody_tasks_ref_uq UNIQUE (client_ref);
 
 ALTER TABLE ONLY pay.custody_tx_action_outcomes
-    ADD CONSTRAINT custody_tx_action_outcome_uq UNIQUE (action_id, outcome);
+    ADD CONSTRAINT custody_tx_action_outcomes_pkey PRIMARY KEY (seq);
 
 ALTER TABLE ONLY pay.custody_tx_action_outcomes
-    ADD CONSTRAINT custody_tx_action_outcomes_pkey PRIMARY KEY (seq);
+    ADD CONSTRAINT custody_tx_action_outcome_uq UNIQUE (action_id, outcome);
 
 ALTER TABLE ONLY pay.custody_tx_actions
     ADD CONSTRAINT custody_tx_actions_pkey PRIMARY KEY (id);
@@ -5588,10 +5587,10 @@ ALTER TABLE ONLY pay.custody_tx_wallet_links
     ADD CONSTRAINT custody_tx_wallet_links_pk PRIMARY KEY (withdrawal_id, attempt);
 
 ALTER TABLE ONLY pay.custody_vaults
-    ADD CONSTRAINT custody_vaults_entity_ref_uq UNIQUE (entity_id, client_ref);
+    ADD CONSTRAINT custody_vaults_pkey PRIMARY KEY (vault_id);
 
 ALTER TABLE ONLY pay.custody_vaults
-    ADD CONSTRAINT custody_vaults_pkey PRIMARY KEY (vault_id);
+    ADD CONSTRAINT custody_vaults_entity_ref_uq UNIQUE (entity_id, client_ref);
 
 ALTER TABLE ONLY pay.custody_wallets
     ADD CONSTRAINT custody_wallets_pkey PRIMARY KEY (wallet_id);
@@ -5762,22 +5761,21 @@ ALTER TABLE ONLY pay.merchant_watch_metrics
     ADD CONSTRAINT merchant_watch_metrics_pkey PRIMARY KEY (rail_id);
 
 ALTER TABLE ONLY pay.merchant_webhook_attempts
-    ADD CONSTRAINT merchant_webhook_attempts_no_uq UNIQUE (delivery_id, attempt_no);
-
-ALTER TABLE ONLY pay.merchant_webhook_attempts
     ADD CONSTRAINT merchant_webhook_attempts_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY pay.merchant_webhook_deliveries
-    ADD CONSTRAINT merchant_webhook_deliveries_endpoint_event_uq UNIQUE (endpoint_id, event_id);
+ALTER TABLE ONLY pay.merchant_webhook_attempts
+    ADD CONSTRAINT merchant_webhook_attempts_no_uq UNIQUE (delivery_id, attempt_no);
 
 ALTER TABLE ONLY pay.merchant_webhook_deliveries
     ADD CONSTRAINT merchant_webhook_deliveries_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY pay.merchant_webhook_endpoints
-    ADD CONSTRAINT merchant_webhook_endpoints_id_merchant_uq UNIQUE (id, merchant_id);
+ALTER TABLE ONLY pay.merchant_webhook_deliveries
+    ADD CONSTRAINT merchant_webhook_deliveries_endpoint_event_uq UNIQUE (endpoint_id, event_id);
 
 ALTER TABLE ONLY pay.merchant_webhook_endpoints
     ADD CONSTRAINT merchant_webhook_endpoints_pkey PRIMARY KEY (id);
+
+CREATE INDEX merchant_webhook_endpoints_merchant_idx ON pay.merchant_webhook_endpoints USING btree (merchant_id);
 
 ALTER TABLE ONLY pay.merchant_webhook_recoveries
     ADD CONSTRAINT merchant_webhook_recoveries_pkey PRIMARY KEY (id);
@@ -5828,10 +5826,10 @@ ALTER TABLE ONLY pay.payer_names
     ADD CONSTRAINT payer_names_pkey PRIMARY KEY (payment_id);
 
 ALTER TABLE ONLY pay.payment_admission_outcomes
-    ADD CONSTRAINT payment_admission_outcomes_business_id_kind_key UNIQUE (business_id, kind);
+    ADD CONSTRAINT payment_admission_outcomes_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY pay.payment_admission_outcomes
-    ADD CONSTRAINT payment_admission_outcomes_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT payment_admission_outcomes_business_id_kind_key UNIQUE (business_id, kind);
 
 ALTER TABLE ONLY pay.payment_admissions
     ADD CONSTRAINT payment_admissions_pkey PRIMARY KEY (business_id);
@@ -5864,34 +5862,34 @@ ALTER TABLE ONLY pay.payments
     ADD CONSTRAINT payments_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY pay.payout_admissions
-    ADD CONSTRAINT payout_admissions_business_id_key UNIQUE (business_id);
+    ADD CONSTRAINT payout_admissions_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY pay.payout_admissions
-    ADD CONSTRAINT payout_admissions_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT payout_admissions_business_id_key UNIQUE (business_id);
 
 ALTER TABLE ONLY pay.payout_admissions
     ADD CONSTRAINT payout_admissions_settlement_id_attempt_key UNIQUE (settlement_id, attempt);
 
 ALTER TABLE ONLY pay.payout_late_sends
-    ADD CONSTRAINT payout_late_sends_admission_uq UNIQUE (admission_id);
-
-ALTER TABLE ONLY pay.payout_late_sends
     ADD CONSTRAINT payout_late_sends_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY pay.payout_outcomes
-    ADD CONSTRAINT payout_outcomes_admission_id_kind_key UNIQUE (admission_id, kind);
+ALTER TABLE ONLY pay.payout_late_sends
+    ADD CONSTRAINT payout_late_sends_admission_uq UNIQUE (admission_id);
 
 ALTER TABLE ONLY pay.payout_outcomes
     ADD CONSTRAINT payout_outcomes_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY pay.payout_outcomes
+    ADD CONSTRAINT payout_outcomes_admission_id_kind_key UNIQUE (admission_id, kind);
 
 ALTER TABLE ONLY pay.provider_fee_lines
     ADD CONSTRAINT provider_fee_lines_pkey PRIMARY KEY (provider_id, version, asset_code);
 
 ALTER TABLE ONLY pay.provider_terms_events
-    ADD CONSTRAINT provider_terms_events_one_per_version UNIQUE (provider_id, version);
+    ADD CONSTRAINT provider_terms_events_pkey PRIMARY KEY (seq);
 
 ALTER TABLE ONLY pay.provider_terms_events
-    ADD CONSTRAINT provider_terms_events_pkey PRIMARY KEY (seq);
+    ADD CONSTRAINT provider_terms_events_one_per_version UNIQUE (provider_id, version);
 
 ALTER TABLE ONLY pay.provider_terms
     ADD CONSTRAINT provider_terms_pkey PRIMARY KEY (provider_id);
@@ -5951,10 +5949,9 @@ ALTER TABLE ONLY pay.subscription_executions
     ADD CONSTRAINT subscription_executions_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY pay.subscription_mandates
-    ADD CONSTRAINT subscription_mandates_id_merchant_customer_uq UNIQUE (id, merchant_id, customer_id);
-
-ALTER TABLE ONLY pay.subscription_mandates
     ADD CONSTRAINT subscription_mandates_pkey PRIMARY KEY (id);
+
+CREATE INDEX subscription_mandates_merchant_idx ON pay.subscription_mandates USING btree (merchant_id);
 
 ALTER TABLE ONLY pay.subscriptions
     ADD CONSTRAINT subscriptions_pkey PRIMARY KEY (id);
@@ -5987,10 +5984,10 @@ ALTER TABLE ONLY pay.utxo_label_events
     ADD CONSTRAINT utxo_label_events_pkey PRIMARY KEY (seq);
 
 ALTER TABLE ONLY pay.utxo_records
-    ADD CONSTRAINT utxo_records_outpoint_uq UNIQUE (wallet_id, txid, vout);
+    ADD CONSTRAINT utxo_records_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY pay.utxo_records
-    ADD CONSTRAINT utxo_records_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT utxo_records_outpoint_uq UNIQUE (wallet_id, txid, vout);
 
 ALTER TABLE ONLY pay.utxo_trigger_events
     ADD CONSTRAINT utxo_trigger_events_pkey PRIMARY KEY (seq);
@@ -5999,10 +5996,10 @@ ALTER TABLE ONLY pay.venue_registry
     ADD CONSTRAINT venue_registry_pkey PRIMARY KEY (venue_id);
 
 ALTER TABLE ONLY pay.wallet_routes
-    ADD CONSTRAINT wallet_routes_asset_network_unique UNIQUE (asset_code, network_id);
+    ADD CONSTRAINT wallet_routes_pkey PRIMARY KEY (route_id);
 
 ALTER TABLE ONLY pay.wallet_routes
-    ADD CONSTRAINT wallet_routes_pkey PRIMARY KEY (route_id);
+    ADD CONSTRAINT wallet_routes_asset_network_unique UNIQUE (asset_code, network_id);
 
 ALTER TABLE ONLY pay.withdrawal_approval_decisions
     ADD CONSTRAINT withdrawal_approval_decisions_pkey PRIMARY KEY (request_id, approver_id);
@@ -6080,13 +6077,11 @@ CREATE UNIQUE INDEX b2b_ramp_bank_lines_line_id_idx ON pay.b2b_ramp_bank_lines U
 
 CREATE INDEX b2b_ramp_bank_lines_merchant_idx ON pay.b2b_ramp_bank_lines USING btree (merchant_id);
 
-CREATE INDEX b2b_ramp_credits_merchant_idx ON pay.b2b_ramp_credits USING btree (merchant_id);
-
 CREATE UNIQUE INDEX b2b_ramp_credits_one_line_idx ON pay.b2b_ramp_credits USING btree (bank_line_pk);
 
-CREATE INDEX business_category_events_key_idx ON pay.business_category_events USING btree (key, seq DESC);
+CREATE INDEX b2b_ramp_credits_merchant_idx ON pay.b2b_ramp_credits USING btree (merchant_id);
 
-CREATE INDEX catalog_prices_choices_idx ON pay.catalog_prices USING btree (merchant_id, created_at DESC, id DESC) WHERE (status = 'active'::text);
+CREATE INDEX business_category_events_key_idx ON pay.business_category_events USING btree (key, seq DESC);
 
 CREATE UNIQUE INDEX catalog_prices_one_default ON pay.catalog_prices USING btree (product_id) WHERE is_default;
 
@@ -6094,47 +6089,49 @@ CREATE INDEX catalog_prices_product_idx ON pay.catalog_prices USING btree (produ
 
 CREATE UNIQUE INDEX catalog_prices_replaced_once ON pay.catalog_prices USING btree (replaces_id) WHERE (replaces_id IS NOT NULL);
 
-CREATE INDEX catalog_product_unavailable_store_idx ON pay.catalog_product_unavailable USING btree (store_id);
+CREATE INDEX catalog_prices_choices_idx ON pay.catalog_prices USING btree (merchant_id, created_at DESC, id DESC) WHERE (status = 'active'::text);
 
-CREATE UNIQUE INDEX catalog_products_copied_once ON pay.catalog_products USING btree (merchant_id, mode, copied_from) WHERE (copied_from IS NOT NULL);
+CREATE INDEX catalog_product_unavailable_store_idx ON pay.catalog_product_unavailable USING btree (store_id);
 
 CREATE INDEX catalog_products_list_idx ON pay.catalog_products USING btree (merchant_id, mode, created_at DESC, id DESC);
 
-CREATE INDEX checkout_sessions_expiry_idx ON pay.checkout_sessions USING btree (status, expires_at);
+CREATE UNIQUE INDEX catalog_products_copied_once ON pay.catalog_products USING btree (merchant_id, mode, copied_from) WHERE (copied_from IS NOT NULL);
 
-CREATE INDEX checkout_sessions_link_status_idx ON pay.checkout_sessions USING btree (link_id, status);
+CREATE UNIQUE INDEX checkout_sessions_token_hash_idx ON pay.checkout_sessions USING btree (token_hash);
 
 CREATE UNIQUE INDEX checkout_sessions_payment_idx ON pay.checkout_sessions USING btree (payment_id) WHERE (payment_id IS NOT NULL);
 
-CREATE UNIQUE INDEX checkout_sessions_token_hash_idx ON pay.checkout_sessions USING btree (token_hash);
+CREATE INDEX checkout_sessions_link_status_idx ON pay.checkout_sessions USING btree (link_id, status);
+
+CREATE INDEX checkout_sessions_expiry_idx ON pay.checkout_sessions USING btree (status, expires_at);
 
 CREATE INDEX confirmation_override_network_idx ON pay.confirmation_override_requests USING btree (network_id, requested_at DESC);
 
 CREATE INDEX confirmation_override_withdrawal_idx ON pay.confirmation_override_requests USING btree (withdrawal_id, requested_at DESC);
 
-CREATE UNIQUE INDEX control_approvals_live_payload_idx ON pay.control_payout_approvals USING btree (settlement_id, payload_hash) WHERE (status = ANY (ARRAY['pending'::text, 'approved'::text]));
+CREATE UNIQUE INDEX control_approvals_seq_idx ON pay.control_payout_approvals USING btree (seq);
 
 CREATE INDEX control_approvals_merchant_idx ON pay.control_payout_approvals USING btree (merchant_id, seq DESC);
 
-CREATE UNIQUE INDEX control_approvals_seq_idx ON pay.control_payout_approvals USING btree (seq);
-
 CREATE INDEX control_approvals_settlement_idx ON pay.control_payout_approvals USING btree (settlement_id);
+
+CREATE UNIQUE INDEX control_approvals_live_payload_idx ON pay.control_payout_approvals USING btree (settlement_id, payload_hash) WHERE (status = ANY (ARRAY['pending'::text, 'approved'::text]));
+
+CREATE UNIQUE INDEX control_audit_seq_idx ON pay.control_audit USING btree (seq);
 
 CREATE INDEX control_audit_merchant_idx ON pay.control_audit USING btree (merchant_id, seq DESC);
 
 CREATE INDEX control_audit_scope_idx ON pay.control_audit USING btree (scope, scope_id, seq DESC);
 
-CREATE UNIQUE INDEX control_audit_seq_idx ON pay.control_audit USING btree (seq);
-
 CREATE INDEX control_cap_events_merchant_idx ON pay.control_cap_events USING btree (merchant_id, created_at DESC);
-
-CREATE INDEX control_changes_pending_idx ON pay.control_changes USING btree (status, seq);
 
 CREATE UNIQUE INDEX control_changes_seq_idx ON pay.control_changes USING btree (seq);
 
-CREATE UNIQUE INDEX control_limit_requests_one_open_idx ON pay.control_limit_requests USING btree (merchant_id) WHERE (status = 'pending'::text);
+CREATE INDEX control_changes_pending_idx ON pay.control_changes USING btree (status, seq);
 
 CREATE UNIQUE INDEX control_limit_requests_seq_idx ON pay.control_limit_requests USING btree (seq);
+
+CREATE UNIQUE INDEX control_limit_requests_one_open_idx ON pay.control_limit_requests USING btree (merchant_id) WHERE (status = 'pending'::text);
 
 CREATE INDEX control_merchant_profiles_tier_idx ON pay.control_merchant_profiles USING btree (tier_id);
 
@@ -6142,35 +6139,35 @@ CREATE UNIQUE INDEX control_pricing_live_idx ON pay.control_pricing_rules USING 
 
 CREATE INDEX control_pricing_scope_idx ON pay.control_pricing_rules USING btree (layer, scope_id, version DESC);
 
-CREATE INDEX control_snapshots_merchant_idx ON pay.control_pricing_snapshots USING btree (merchant_id, created_at DESC);
-
 CREATE UNIQUE INDEX control_snapshots_subject_idx ON pay.control_pricing_snapshots USING btree (subject_kind, subject_id);
 
-CREATE INDEX conversion_audit_late_fill_idx ON pay.conversion_audit USING btree (id) WHERE (action = 'pay.conversion_late_fill'::text);
+CREATE INDEX control_snapshots_merchant_idx ON pay.control_pricing_snapshots USING btree (merchant_id, created_at DESC);
 
 CREATE INDEX conversion_audit_order_idx ON pay.conversion_audit USING btree (conversion_id, created_at DESC);
+
+CREATE INDEX conversion_audit_late_fill_idx ON pay.conversion_audit USING btree (id) WHERE (action = 'pay.conversion_late_fill'::text);
 
 CREATE UNIQUE INDEX conversion_late_fill_acks_open_idx ON pay.conversion_late_fill_acks USING btree (audit_id) WHERE (status = ANY (ARRAY['pending'::text, 'confirmed'::text]));
 
 CREATE UNIQUE INDEX conversion_late_fill_books_open_idx ON pay.conversion_late_fill_books USING btree (audit_id) WHERE (status = ANY (ARRAY['pending'::text, 'confirmed'::text]));
 
-CREATE UNIQUE INDEX conversion_orders_attempt_idx ON pay.conversion_orders USING btree (settlement_id, attempt);
+CREATE UNIQUE INDEX conversion_orders_request_idx ON pay.conversion_orders USING btree (request_id);
+
+CREATE UNIQUE INDEX conversion_orders_quote_idx ON pay.conversion_orders USING btree (quote_id);
 
 CREATE UNIQUE INDEX conversion_orders_client_idx ON pay.conversion_orders USING btree (client_order_id);
 
-CREATE INDEX conversion_orders_late_fill_due_idx ON pay.conversion_orders USING btree (late_fill_next_check_at NULLS FIRST, id) WHERE ((failure_code = 'pay.conversion_resolve_absent'::text) AND (late_fill_check_final_at IS NULL));
-
-CREATE INDEX conversion_orders_merchant_idx ON pay.conversion_orders USING btree (merchant_id, created_at DESC, id DESC);
+CREATE UNIQUE INDEX conversion_orders_attempt_idx ON pay.conversion_orders USING btree (settlement_id, attempt);
 
 CREATE UNIQUE INDEX conversion_orders_one_live_idx ON pay.conversion_orders USING btree (settlement_id) WHERE (status = ANY (ARRAY['intent_committed'::text, 'placing'::text, 'placed'::text]));
 
 CREATE INDEX conversion_orders_open_idx ON pay.conversion_orders USING btree (from_asset, status);
 
-CREATE UNIQUE INDEX conversion_orders_quote_idx ON pay.conversion_orders USING btree (quote_id);
-
-CREATE UNIQUE INDEX conversion_orders_request_idx ON pay.conversion_orders USING btree (request_id);
+CREATE INDEX conversion_orders_merchant_idx ON pay.conversion_orders USING btree (merchant_id, created_at DESC, id DESC);
 
 CREATE INDEX conversion_orders_resolve_absent_idx ON pay.conversion_orders USING btree (last_checked_at NULLS FIRST, id) WHERE (failure_code = 'pay.conversion_resolve_absent'::text);
+
+CREATE INDEX conversion_orders_late_fill_due_idx ON pay.conversion_orders USING btree (late_fill_next_check_at NULLS FIRST, id) WHERE ((failure_code = 'pay.conversion_resolve_absent'::text) AND (late_fill_check_final_at IS NULL));
 
 CREATE INDEX conversion_quotes_merchant_idx ON pay.conversion_quotes USING btree (merchant_id, created_at DESC);
 
@@ -6188,9 +6185,10 @@ CREATE UNIQUE INDEX custody_deposit_address_freezes_open_uq ON pay.custody_depos
 
 CREATE INDEX custody_deposit_address_freezes_user_idx ON pay.custody_deposit_address_freezes USING btree (user_id, frozen_at DESC);
 
-CREATE INDEX custody_deposit_addresses_address_lookup_idx ON pay.custody_deposit_addresses USING btree (lower(address));
+ALTER TABLE ONLY pay.custody_deposit_addresses
+    ADD CONSTRAINT custody_deposit_addresses_pkey PRIMARY KEY (user_id, asset_id, network_id, address_index);
 
-CREATE UNIQUE INDEX custody_deposit_addresses_network_address_uq ON pay.custody_deposit_addresses USING btree (network_id, lower(address));
+CREATE INDEX custody_deposit_addresses_address_lookup_idx ON pay.custody_deposit_addresses USING btree (lower(address));
 
 CREATE INDEX custody_deposit_setting_events_pair_idx ON pay.custody_deposit_setting_events USING btree (asset_id, network_id, seq DESC);
 
@@ -6200,13 +6198,13 @@ CREATE INDEX custody_deposit_travel_rule_user_idx ON pay.custody_deposit_travel_
 
 CREATE UNIQUE INDEX custody_deposits_chain_uq ON pay.custody_deposits USING btree (asset_id, network_id, tx_hash, output_index);
 
-CREATE INDEX custody_deposits_on_hold_idx ON pay.custody_deposits USING btree (network_id, lower(address)) WHERE (status = 'on_hold'::text);
+CREATE INDEX custody_deposits_user_idx ON pay.custody_deposits USING btree (user_id, detected_at DESC);
 
 CREATE INDEX custody_deposits_open_idx ON pay.custody_deposits USING btree (status) WHERE (status = ANY (ARRAY['detected'::text, 'confirming'::text]));
 
 CREATE INDEX custody_deposits_unannounced_idx ON pay.custody_deposits USING btree (credited_at) WHERE ((status = 'credited'::text) AND (credit_notified_at IS NULL));
 
-CREATE INDEX custody_deposits_user_idx ON pay.custody_deposits USING btree (user_id, detected_at DESC);
+CREATE INDEX custody_deposits_on_hold_idx ON pay.custody_deposits USING btree (network_id, lower(address)) WHERE (status = 'on_hold'::text);
 
 CREATE UNIQUE INDEX custody_entities_customer_env_uq ON pay.custody_entities USING btree (customer_ref, environment) WHERE (customer_ref IS NOT NULL);
 
@@ -6222,13 +6220,13 @@ CREATE UNIQUE INDEX custody_reverse_withdrawal_attempt_uq ON pay.custody_reverse
 
 CREATE INDEX custody_stuck_threshold_network_idx ON pay.custody_stuck_threshold_events USING btree (network_id, seq DESC);
 
-CREATE INDEX custody_sweep_policy_pair_idx ON pay.custody_sweep_policy_events USING btree (network_id, asset_id, seq DESC);
-
 CREATE UNIQUE INDEX custody_sweep_policy_task_uq ON pay.custody_sweep_policy_events USING btree (approval_task_id);
 
-CREATE UNIQUE INDEX custody_sweeps_intent_uq ON pay.custody_sweeps USING btree (deposit_id, tier, intent_no);
+CREATE INDEX custody_sweep_policy_pair_idx ON pay.custody_sweep_policy_events USING btree (network_id, asset_id, seq DESC);
 
 CREATE UNIQUE INDEX custody_sweeps_key_uq ON pay.custody_sweeps USING btree (idempotency_key);
+
+CREATE UNIQUE INDEX custody_sweeps_intent_uq ON pay.custody_sweeps USING btree (deposit_id, tier, intent_no);
 
 CREATE UNIQUE INDEX custody_sweeps_live_uq ON pay.custody_sweeps USING btree (deposit_id, tier) WHERE (status <> ALL (ARRAY['failed'::text, 'canceled'::text]));
 
@@ -6238,9 +6236,9 @@ CREATE INDEX custody_task_events_task_idx ON pay.custody_task_events USING btree
 
 CREATE INDEX custody_task_quorum_latest_idx ON pay.custody_task_quorum_events USING btree (kind, seq DESC);
 
-CREATE INDEX custody_tasks_due_idx ON pay.custody_tasks USING btree (status, expires_at);
-
 CREATE INDEX custody_tasks_status_idx ON pay.custody_tasks USING btree (status, created_at DESC);
+
+CREATE INDEX custody_tasks_due_idx ON pay.custody_tasks USING btree (status, expires_at);
 
 CREATE UNIQUE INDEX custody_tx_actions_key_uq ON pay.custody_tx_actions USING btree (action_key);
 
@@ -6250,17 +6248,17 @@ CREATE INDEX custody_tx_notes_subject_idx ON pay.custody_tx_notes USING btree (w
 
 CREATE INDEX custody_tx_wallet_links_wallet_idx ON pay.custody_tx_wallet_links USING btree (wallet_id, nonce);
 
-CREATE INDEX custody_vaults_entity_idx ON pay.custody_vaults USING btree (entity_id, vault_id);
-
 CREATE UNIQUE INDEX custody_vaults_entity_name_uq ON pay.custody_vaults USING btree (entity_id, lower(btrim(name)));
+
+CREATE INDEX custody_vaults_entity_idx ON pay.custody_vaults USING btree (entity_id, vault_id);
 
 CREATE UNIQUE INDEX custody_wallets_address_uq ON pay.custody_wallets USING btree (network_id, address) WHERE (address IS NOT NULL);
 
 CREATE UNIQUE INDEX deposits_rail_ref_idx ON pay.deposits USING btree (rail, rail_ref);
 
-CREATE INDEX deposits_status_idx ON pay.deposits USING btree (status);
-
 CREATE INDEX deposits_user_idx ON pay.deposits USING btree (user_id, created_at);
+
+CREATE INDEX deposits_status_idx ON pay.deposits USING btree (status);
 
 CREATE INDEX dispute_case_rail_events_dispute_idx ON pay.dispute_case_rail_events USING btree (dispute_id, applied_at);
 
@@ -6270,21 +6268,21 @@ CREATE INDEX dispute_cases_payment_idx ON pay.dispute_cases USING btree (payment
 
 CREATE INDEX dispute_response_deadlines_due_idx ON pay.dispute_response_deadlines USING btree (merchant_id, response_due_at) WHERE (response_due_at IS NOT NULL);
 
-CREATE INDEX fraud_review_cases_open_idx ON pay.fraud_review_cases USING btree (created_at, id) WHERE (status = ANY (ARRAY['open'::text, 'claimed'::text]));
-
 CREATE UNIQUE INDEX fraud_review_cases_source_payment_ref_uidx ON pay.fraud_review_cases USING btree (source, payment_ref) WHERE (payment_ref IS NOT NULL);
+
+CREATE INDEX fraud_review_cases_open_idx ON pay.fraud_review_cases USING btree (created_at, id) WHERE (status = ANY (ARRAY['open'::text, 'claimed'::text]));
 
 CREATE INDEX fraud_review_decisions_case_idx ON pay.fraud_review_decisions USING btree (case_id, decision_id);
 
 CREATE INDEX gas_policy_network_idx ON pay.gas_policy_events USING btree (network_id, seq DESC);
 
-CREATE INDEX gas_refuels_network_idx ON pay.gas_refuels USING btree (network_id, seq DESC);
-
 CREATE UNIQUE INDEX gas_refuels_ref_uq ON pay.gas_refuels USING btree (refuel_ref);
 
-CREATE INDEX kyb_application_events_application_idx ON pay.kyb_application_events USING btree (application_id, seq DESC);
+CREATE INDEX gas_refuels_network_idx ON pay.gas_refuels USING btree (network_id, seq DESC);
 
 CREATE UNIQUE INDEX kyb_application_events_seq_idx ON pay.kyb_application_events USING btree (seq);
+
+CREATE INDEX kyb_application_events_application_idx ON pay.kyb_application_events USING btree (application_id, seq DESC);
 
 CREATE UNIQUE INDEX kyb_applications_one_draft_idx ON pay.kyb_applications USING btree (merchant_id) WHERE (state = 'draft'::text);
 
@@ -6292,9 +6290,9 @@ CREATE INDEX kyb_document_reads_document_idx ON pay.kyb_document_reads USING btr
 
 CREATE UNIQUE INDEX kyb_document_reviews_once_idx ON pay.kyb_document_reviews USING btree (document_id);
 
-CREATE INDEX kyb_documents_application_key_idx ON pay.kyb_documents USING btree (application_id, document_key, seq DESC);
-
 CREATE UNIQUE INDEX kyb_documents_seq_idx ON pay.kyb_documents USING btree (seq);
+
+CREATE INDEX kyb_documents_application_key_idx ON pay.kyb_documents USING btree (application_id, document_key, seq DESC);
 
 CREATE UNIQUE INDEX kyb_information_requests_key_idx ON pay.kyb_information_requests USING btree (request_key);
 
@@ -6310,89 +6308,90 @@ CREATE INDEX merchant_dispute_evidence_content_merchant_idx ON pay.merchant_disp
 
 CREATE INDEX merchant_dispute_evidence_dispute_idx ON pay.merchant_dispute_evidence USING btree (merchant_id, dispute_id, created_at, id);
 
+CREATE UNIQUE INDEX merchant_dispute_responses_request_idx ON pay.merchant_dispute_responses USING btree (merchant_id, request_id);
+
 CREATE INDEX merchant_dispute_responses_dispute_idx ON pay.merchant_dispute_responses USING btree (merchant_id, dispute_id, created_at);
 
-CREATE UNIQUE INDEX merchant_dispute_responses_request_idx ON pay.merchant_dispute_responses USING btree (merchant_id, request_id);
+CREATE UNIQUE INDEX merchant_export_jobs_request_idx ON pay.merchant_export_jobs USING btree (merchant_id, request_id);
 
 CREATE INDEX merchant_export_jobs_merchant_idx ON pay.merchant_export_jobs USING btree (merchant_id, created_at DESC, id DESC);
 
 CREATE INDEX merchant_export_jobs_queue_idx ON pay.merchant_export_jobs USING btree (status, created_at) WHERE (status = ANY (ARRAY['queued'::text, 'running'::text]));
 
-CREATE UNIQUE INDEX merchant_export_jobs_request_idx ON pay.merchant_export_jobs USING btree (merchant_id, request_id);
-
 CREATE INDEX merchant_invoice_actions_invoice_idx ON pay.merchant_invoice_actions USING btree (merchant_id, invoice_id);
-
-CREATE INDEX merchant_invoices_list_idx ON pay.merchant_invoices USING btree (merchant_id, created_at DESC, id DESC);
 
 CREATE UNIQUE INDEX merchant_invoices_payment_uq ON pay.merchant_invoices USING btree (payment_id) WHERE (payment_id IS NOT NULL);
 
-CREATE INDEX merchant_kyb_events_merchant_idx ON pay.merchant_kyb_events USING btree (merchant_id, seq DESC);
+CREATE INDEX merchant_invoices_list_idx ON pay.merchant_invoices USING btree (merchant_id, created_at DESC, id DESC);
 
 CREATE UNIQUE INDEX merchant_kyb_events_seq_idx ON pay.merchant_kyb_events USING btree (seq);
 
-CREATE INDEX merchant_notification_preference_events_actor_idx ON pay.merchant_notification_preference_events USING btree (merchant_id, actor_id, seq DESC);
+CREATE INDEX merchant_kyb_events_merchant_idx ON pay.merchant_kyb_events USING btree (merchant_id, seq DESC);
+
+CREATE UNIQUE INDEX merchant_notification_preference_events_seq_idx ON pay.merchant_notification_preference_events USING btree (seq);
 
 CREATE INDEX merchant_notification_preference_events_merchant_idx ON pay.merchant_notification_preference_events USING btree (merchant_id, seq DESC);
 
-CREATE UNIQUE INDEX merchant_notification_preference_events_seq_idx ON pay.merchant_notification_preference_events USING btree (seq);
+CREATE INDEX merchant_notification_preference_events_actor_idx ON pay.merchant_notification_preference_events USING btree (merchant_id, actor_id, seq DESC);
 
 CREATE UNIQUE INDEX merchant_notifications_dedupe_idx ON pay.merchant_notifications USING btree (merchant_id, dedupe_key) WHERE (dedupe_key IS NOT NULL);
 
 CREATE INDEX merchant_notifications_feed_idx ON pay.merchant_notifications USING btree (merchant_id, created_at DESC, id DESC);
 
-CREATE UNIQUE INDEX merchant_payout_destinations_id_idx ON pay.merchant_payout_destinations USING btree (id);
-
 CREATE INDEX merchant_payout_destinations_merchant_idx ON pay.merchant_payout_destinations USING btree (merchant_id);
+
+CREATE UNIQUE INDEX merchant_payout_destinations_id_idx ON pay.merchant_payout_destinations USING btree (id);
 
 CREATE UNIQUE INDEX merchant_payout_destinations_one_default_idx ON pay.merchant_payout_destinations USING btree (merchant_id) WHERE is_default;
 
 CREATE UNIQUE INDEX merchant_permission_events_seq_idx ON pay.merchant_permission_events USING btree (seq);
 
+CREATE INDEX merchant_permission_events_triple_idx ON pay.merchant_permission_events USING btree (grantee_merchant_id, subject_merchant_id, area, seq DESC);
+
 CREATE INDEX merchant_permission_events_subject_idx ON pay.merchant_permission_events USING btree (subject_merchant_id, seq DESC);
 
-CREATE INDEX merchant_permission_events_triple_idx ON pay.merchant_permission_events USING btree (grantee_merchant_id, subject_merchant_id, area, seq DESC);
+CREATE UNIQUE INDEX merchant_pricing_events_seq_idx ON pay.merchant_pricing_events USING btree (seq);
 
 CREATE INDEX merchant_pricing_events_merchant_idx ON pay.merchant_pricing_events USING btree (merchant_id, seq DESC);
 
-CREATE UNIQUE INDEX merchant_pricing_events_seq_idx ON pay.merchant_pricing_events USING btree (seq);
+CREATE UNIQUE INDEX merchant_profile_changes_seq_idx ON pay.merchant_profile_changes USING btree (seq);
 
 CREATE INDEX merchant_profile_changes_merchant_idx ON pay.merchant_profile_changes USING btree (merchant_id, created_at DESC, request_id DESC);
 
 CREATE UNIQUE INDEX merchant_profile_changes_one_open ON pay.merchant_profile_changes USING btree (merchant_id) WHERE (status = ANY (ARRAY['pending'::text, 'pending_review'::text]));
 
-CREATE UNIQUE INDEX merchant_profile_changes_seq_idx ON pay.merchant_profile_changes USING btree (seq);
-
 CREATE UNIQUE INDEX merchant_receive_addresses_address_idx ON pay.merchant_receive_addresses USING btree (lower(address));
-
-CREATE INDEX merchant_receive_addresses_merchant_idx ON pay.merchant_receive_addresses USING btree (merchant_id);
 
 CREATE UNIQUE INDEX merchant_receive_addresses_payment_idx ON pay.merchant_receive_addresses USING btree (payment_id);
 
-CREATE INDEX merchant_status_events_merchant_idx ON pay.merchant_status_events USING btree (merchant_id, seq DESC);
+CREATE INDEX merchant_receive_addresses_merchant_idx ON pay.merchant_receive_addresses USING btree (merchant_id);
 
 CREATE UNIQUE INDEX merchant_status_events_seq_idx ON pay.merchant_status_events USING btree (seq);
 
-CREATE INDEX merchant_team_events_merchant_idx ON pay.merchant_team_events USING btree (merchant_id, seq DESC);
+CREATE INDEX merchant_status_events_merchant_idx ON pay.merchant_status_events USING btree (merchant_id, seq DESC);
 
 CREATE UNIQUE INDEX merchant_team_events_seq_idx ON pay.merchant_team_events USING btree (seq);
 
-CREATE INDEX merchant_team_members_merchant_idx ON pay.merchant_team_members USING btree (merchant_id, created_at, id);
+CREATE INDEX merchant_team_events_merchant_idx ON pay.merchant_team_events USING btree (merchant_id, seq DESC);
 
 CREATE UNIQUE INDEX merchant_team_members_merchant_user_idx ON pay.merchant_team_members USING btree (merchant_id, user_id);
 
 CREATE UNIQUE INDEX merchant_team_members_one_active_idx ON pay.merchant_team_members USING btree (user_id) WHERE (status = 'active'::text);
 
+CREATE INDEX merchant_team_members_merchant_idx ON pay.merchant_team_members USING btree (merchant_id, created_at, id);
+
 CREATE UNIQUE INDEX merchant_terms_acceptances_once_idx ON pay.merchant_terms_acceptances USING btree (merchant_id, version);
 
-CREATE INDEX merchant_webhook_attempts_merchant_idx ON pay.merchant_webhook_attempts USING btree (merchant_id, delivery_id);
-
 CREATE UNIQUE INDEX merchant_webhook_attempts_resend_uq ON pay.merchant_webhook_attempts USING btree (delivery_id, resend_request_id) WHERE (resend_request_id IS NOT NULL);
+
+CREATE INDEX merchant_webhook_attempts_merchant_idx ON pay.merchant_webhook_attempts USING btree (merchant_id, delivery_id);
 
 CREATE INDEX merchant_webhook_deliveries_due_idx ON pay.merchant_webhook_deliveries USING btree (status, next_attempt_at);
 
 CREATE INDEX merchant_webhook_deliveries_merchant_idx ON pay.merchant_webhook_deliveries USING btree (merchant_id, created_at);
 
-CREATE INDEX merchant_webhook_endpoints_merchant_idx ON pay.merchant_webhook_endpoints USING btree (merchant_id);
+ALTER TABLE ONLY pay.merchant_webhook_endpoints
+    ADD CONSTRAINT merchant_webhook_endpoints_id_merchant_uq UNIQUE (id, merchant_id);
 
 CREATE INDEX merchant_webhook_recoveries_window_idx ON pay.merchant_webhook_recoveries USING btree (merchant_id, created_at DESC);
 
@@ -6400,11 +6399,11 @@ CREATE INDEX merchant_webhook_retries_window_idx ON pay.merchant_webhook_retries
 
 CREATE INDEX merchant_webhook_rotations_endpoint_idx ON pay.merchant_webhook_rotations USING btree (merchant_id, endpoint_id);
 
-CREATE INDEX merchants_parent_idx ON pay.merchants USING btree (parent_merchant_id);
+CREATE UNIQUE INDEX merchants_user_idx ON pay.merchants USING btree (user_id);
 
 CREATE INDEX merchants_status_idx ON pay.merchants USING btree (status);
 
-CREATE UNIQUE INDEX merchants_user_idx ON pay.merchants USING btree (user_id);
+CREATE INDEX merchants_parent_idx ON pay.merchants USING btree (parent_merchant_id);
 
 CREATE INDEX metrics_dirty_key_idx ON pay.metrics_dirty USING btree (merchant_id, day);
 
@@ -6414,9 +6413,9 @@ CREATE INDEX metrics_merchant_day_day_idx ON pay.metrics_merchant_day USING btre
 
 CREATE INDEX network_fee_settings_network_idx ON pay.network_fee_settings_events USING btree (network_id, seq DESC);
 
-CREATE INDEX operator_merchant_notes_merchant_idx ON pay.operator_merchant_notes USING btree (merchant_id, seq DESC);
-
 CREATE UNIQUE INDEX operator_merchant_notes_seq_idx ON pay.operator_merchant_notes USING btree (seq);
+
+CREATE INDEX operator_merchant_notes_merchant_idx ON pay.operator_merchant_notes USING btree (merchant_id, seq DESC);
 
 CREATE INDEX pay_account_control_history ON pay.account_control_audit USING btree (merchant_id, sequence DESC);
 
@@ -6442,41 +6441,41 @@ CREATE UNIQUE INDEX pay_payout_rail_terminal ON pay.payout_outcomes USING btree 
 
 CREATE INDEX payer_name_holds_queue_idx ON pay.payer_name_holds USING btree (status, held_at);
 
-CREATE INDEX payment_events_kind_idx ON pay.payment_events USING btree (payment_id, event);
-
-CREATE INDEX payment_events_metrics_ts_idx ON pay.payment_events USING btree (ts) WHERE (event = ANY (ARRAY['captured'::text, 'refunded'::text]));
+CREATE UNIQUE INDEX payment_events_seq_idx ON pay.payment_events USING btree (seq);
 
 CREATE INDEX payment_events_payment_idx ON pay.payment_events USING btree (payment_id, seq);
 
+CREATE INDEX payment_events_kind_idx ON pay.payment_events USING btree (payment_id, event);
+
 CREATE UNIQUE INDEX payment_events_rail_event_idx ON pay.payment_events USING btree (rail_event_id) WHERE (rail_event_id IS NOT NULL);
 
-CREATE UNIQUE INDEX payment_events_seq_idx ON pay.payment_events USING btree (seq);
+CREATE INDEX payment_events_metrics_ts_idx ON pay.payment_events USING btree (ts) WHERE (event = ANY (ARRAY['captured'::text, 'refunded'::text]));
 
 CREATE INDEX payment_events_settlement_included_idx ON pay.payment_events USING btree (((payload ->> 'settlementId'::text))) WHERE (event = 'settlement.included'::text);
 
-CREATE UNIQUE INDEX payment_links_checkout_token_uq ON pay.payment_links USING btree (checkout_token) WHERE (checkout_token IS NOT NULL);
+CREATE UNIQUE INDEX payment_links_token_hash_idx ON pay.payment_links USING btree (token_hash);
 
 CREATE INDEX payment_links_merchant_idx ON pay.payment_links USING btree (merchant_id);
 
-CREATE INDEX payment_links_price_idx ON pay.payment_links USING btree (price_id) WHERE (price_id IS NOT NULL);
+CREATE UNIQUE INDEX payment_links_checkout_token_uq ON pay.payment_links USING btree (checkout_token) WHERE (checkout_token IS NOT NULL);
 
-CREATE UNIQUE INDEX payment_links_token_hash_idx ON pay.payment_links USING btree (token_hash);
+CREATE INDEX payment_links_price_idx ON pay.payment_links USING btree (price_id) WHERE (price_id IS NOT NULL);
 
 CREATE INDEX payment_profiles_merchant_idx ON pay.payment_profiles USING btree (merchant_id);
 
 CREATE INDEX payment_unmask_reads_merchant ON pay.payment_unmask_reads USING btree (merchant_id, created_at DESC, id DESC);
 
-CREATE INDEX payment_views_merchant ON pay.payment_views USING btree (merchant_id, visibility, created_at DESC);
-
 CREATE UNIQUE INDEX payment_views_owner_name ON pay.payment_views USING btree (merchant_id, owner_user_id, lower(name));
 
-CREATE INDEX payments_merchant_created_idx ON pay.payments USING btree (merchant_id, created_at);
-
-CREATE INDEX payments_merchant_list_idx ON pay.payments USING btree (merchant_id, created_at DESC, id DESC);
+CREATE INDEX payment_views_merchant ON pay.payment_views USING btree (merchant_id, visibility, created_at DESC);
 
 CREATE INDEX payments_merchant_status_idx ON pay.payments USING btree (merchant_id, status);
 
+CREATE INDEX payments_merchant_created_idx ON pay.payments USING btree (merchant_id, created_at);
+
 CREATE UNIQUE INDEX payments_rail_ref_idx ON pay.payments USING btree (rail_adapter, rail_ref);
+
+CREATE INDEX payments_merchant_list_idx ON pay.payments USING btree (merchant_id, created_at DESC, id DESC);
 
 CREATE INDEX payout_late_sends_settlement_idx ON pay.payout_late_sends USING btree (settlement_id, attempt);
 
@@ -6492,11 +6491,11 @@ CREATE UNIQUE INDEX receipt_template_requests_merchant_idx ON pay.receipt_templa
 
 CREATE UNIQUE INDEX receipt_template_requests_ops_idx ON pay.receipt_template_requests USING btree (request_id) WHERE (merchant_id IS NULL);
 
-CREATE INDEX receipt_template_versions_latest_idx ON pay.receipt_template_versions USING btree (merchant_id, version DESC);
-
 CREATE UNIQUE INDEX receipt_template_versions_merchant_version_idx ON pay.receipt_template_versions USING btree (merchant_id, version) WHERE (merchant_id IS NOT NULL);
 
 CREATE UNIQUE INDEX receipt_template_versions_ops_version_idx ON pay.receipt_template_versions USING btree (version) WHERE (merchant_id IS NULL);
+
+CREATE INDEX receipt_template_versions_latest_idx ON pay.receipt_template_versions USING btree (merchant_id, version DESC);
 
 CREATE INDEX registry_events_entry_idx ON pay.registry_events USING btree (registry, entry_key, seq DESC);
 
@@ -6512,49 +6511,50 @@ CREATE INDEX screening_cases_grant_idx ON pay.screening_cases USING btree (subje
 
 CREATE UNIQUE INDEX screening_cases_spent_for_uq ON pay.screening_cases USING btree (release_spent_for) WHERE (release_spent_for IS NOT NULL);
 
-CREATE INDEX settlements_merchant_list_idx ON pay.settlements USING btree (merchant_id, created_at DESC, id DESC);
-
-CREATE INDEX settlements_metrics_created_idx ON pay.settlements USING btree (created_at);
+CREATE UNIQUE INDEX settlements_window_idx ON pay.settlements USING btree (merchant_id, "window", asset_id);
 
 CREATE INDEX settlements_status_idx ON pay.settlements USING btree (status);
 
-CREATE UNIQUE INDEX settlements_window_idx ON pay.settlements USING btree (merchant_id, "window", asset_id);
+CREATE INDEX settlements_metrics_created_idx ON pay.settlements USING btree (created_at);
 
-CREATE INDEX stores_merchant_idx ON pay.stores USING btree (merchant_id, status, created_at, id);
+CREATE INDEX settlements_merchant_list_idx ON pay.settlements USING btree (merchant_id, created_at DESC, id DESC);
 
 CREATE UNIQUE INDEX stores_name_once ON pay.stores USING btree (merchant_id, lower(name));
 
+CREATE INDEX stores_merchant_idx ON pay.stores USING btree (merchant_id, status, created_at, id);
+
 CREATE UNIQUE INDEX subscription_create_idempotency_subscription_uq ON pay.subscription_create_idempotency USING btree (subscription_id) WHERE (subscription_id IS NOT NULL);
-
-CREATE UNIQUE INDEX subscription_executions_idempotency_key_idx ON pay.subscription_executions USING btree (idempotency_key) WHERE (idempotency_key IS NOT NULL);
-
-CREATE UNIQUE INDEX subscription_executions_ledger_tx_id_uq ON pay.subscription_executions USING btree (ledger_tx_id) WHERE (ledger_tx_id IS NOT NULL);
 
 CREATE UNIQUE INDEX subscription_executions_occurrence_idx ON pay.subscription_executions USING btree (subscription_id, occurrence);
 
-CREATE UNIQUE INDEX subscription_executions_payment_id_uq ON pay.subscription_executions USING btree (payment_id) WHERE (payment_id IS NOT NULL);
+CREATE INDEX subscription_executions_status_idx ON pay.subscription_executions USING btree (status);
 
 CREATE INDEX subscription_executions_payment_idx ON pay.subscription_executions USING btree (payment_id) WHERE (payment_id IS NOT NULL);
 
+CREATE UNIQUE INDEX subscription_executions_idempotency_key_idx ON pay.subscription_executions USING btree (idempotency_key) WHERE (idempotency_key IS NOT NULL);
+
 CREATE INDEX subscription_executions_retry_idx ON pay.subscription_executions USING btree (status, last_attempt_at) WHERE (exhausted_at IS NULL);
 
-CREATE INDEX subscription_executions_status_idx ON pay.subscription_executions USING btree (status);
+CREATE UNIQUE INDEX subscription_executions_payment_id_uq ON pay.subscription_executions USING btree (payment_id) WHERE (payment_id IS NOT NULL);
+
+CREATE UNIQUE INDEX subscription_executions_ledger_tx_id_uq ON pay.subscription_executions USING btree (ledger_tx_id) WHERE (ledger_tx_id IS NOT NULL);
 
 CREATE INDEX subscription_mandates_customer_idx ON pay.subscription_mandates USING btree (customer_id);
 
-CREATE INDEX subscription_mandates_merchant_idx ON pay.subscription_mandates USING btree (merchant_id);
+ALTER TABLE ONLY pay.subscription_mandates
+    ADD CONSTRAINT subscription_mandates_id_merchant_customer_uq UNIQUE (id, merchant_id, customer_id);
 
 CREATE INDEX subscriptions_due_idx ON pay.subscriptions USING btree (status, next_run_at);
 
+CREATE INDEX subscriptions_merchant_idx ON pay.subscriptions USING btree (merchant_id);
+
 CREATE INDEX subscriptions_mandate_idx ON pay.subscriptions USING btree (mandate_id);
 
-CREATE INDEX subscriptions_merchant_idx ON pay.subscriptions USING btree (merchant_id);
+CREATE INDEX subscriptions_stalled_idx ON pay.subscriptions USING btree (stall_reason) WHERE (stall_reason IS NOT NULL);
 
 CREATE UNIQUE INDEX subscriptions_one_open_per_mandate_uq ON pay.subscriptions USING btree (mandate_id) WHERE (status = ANY (ARRAY['active'::pay.subscription_status, 'paused'::pay.subscription_status]));
 
 CREATE INDEX subscriptions_price_idx ON pay.subscriptions USING btree (price_id) WHERE (price_id IS NOT NULL);
-
-CREATE INDEX subscriptions_stalled_idx ON pay.subscriptions USING btree (stall_reason) WHERE (stall_reason IS NOT NULL);
 
 CREATE INDEX travel_rule_inbound_rule_asset_idx ON pay.travel_rule_inbound_rule_events USING btree (asset_id, seq DESC);
 
@@ -6576,9 +6576,9 @@ CREATE INDEX withdrawal_approval_events_request_idx ON pay.withdrawal_approval_e
 
 CREATE INDEX withdrawal_approval_policy_latest_idx ON pay.withdrawal_approval_policy_events USING btree (user_id, asset_id, seq DESC);
 
-CREATE INDEX withdrawal_approval_requests_due_idx ON pay.withdrawal_approval_requests USING btree (status, expires_at);
-
 CREATE INDEX withdrawal_approval_requests_team_idx ON pay.withdrawal_approval_requests USING btree (team_account_id, status, created_at DESC);
+
+CREATE INDEX withdrawal_approval_requests_due_idx ON pay.withdrawal_approval_requests USING btree (status, expires_at);
 
 CREATE INDEX withdrawal_limit_events_entry_idx ON pay.withdrawal_limit_events USING btree (tier, asset_id, seq DESC);
 
@@ -6590,17 +6590,17 @@ CREATE UNIQUE INDEX withdrawal_quotes_user_ref_uq ON pay.withdrawal_quotes USING
 
 CREATE INDEX withdrawal_return_events_subject_idx ON pay.withdrawal_return_events USING btree (withdrawal_id, seq DESC);
 
-CREATE INDEX withdrawal_returns_recorded_idx ON pay.withdrawal_returns USING btree (recorded_at DESC, withdrawal_id DESC);
-
 CREATE UNIQUE INDEX withdrawal_returns_ref_uq ON pay.withdrawal_returns USING btree (return_ref);
+
+CREATE INDEX withdrawal_returns_recorded_idx ON pay.withdrawal_returns USING btree (recorded_at DESC, withdrawal_id DESC);
 
 CREATE UNIQUE INDEX withdrawals_client_ref_idx ON pay.withdrawals USING btree (user_id, client_ref);
 
-CREATE UNIQUE INDEX withdrawals_quote_ref_idx ON pay.withdrawals USING btree (user_id, quote_ref) WHERE (quote_ref IS NOT NULL);
+CREATE INDEX withdrawals_user_idx ON pay.withdrawals USING btree (user_id, created_at);
 
 CREATE INDEX withdrawals_status_idx ON pay.withdrawals USING btree (status);
 
-CREATE INDEX withdrawals_user_idx ON pay.withdrawals USING btree (user_id, created_at);
+CREATE UNIQUE INDEX withdrawals_quote_ref_idx ON pay.withdrawals USING btree (user_id, quote_ref) WHERE (quote_ref IS NOT NULL);
 
 CREATE TRIGGER allowlist_decisions_append_only_trg BEFORE DELETE OR UPDATE ON pay.allowlist_decisions FOR EACH ROW EXECUTE FUNCTION pay.allowlist_append_only();
 
@@ -6876,74 +6876,26 @@ CREATE TRIGGER withdrawal_returns_append_only_trg BEFORE DELETE OR UPDATE ON pay
 
 CREATE TRIGGER withdrawal_terms_frozen_trg BEFORE UPDATE ON pay.withdrawals FOR EACH ROW EXECUTE FUNCTION pay.withdrawal_terms_frozen();
 
-ALTER TABLE ONLY pay.affiliate_accruals
-    ADD CONSTRAINT affiliate_accruals_settlement_id_fkey FOREIGN KEY (settlement_id) REFERENCES pay.settlements(id);
+ALTER TABLE ONLY pay.payment_profiles
+    ADD CONSTRAINT payment_profiles_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.allowlist_decisions
-    ADD CONSTRAINT allowlist_decisions_change_id_fkey FOREIGN KEY (change_id) REFERENCES pay.allowlist_changes(id);
+ALTER TABLE ONLY pay.payments
+    ADD CONSTRAINT payments_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.allowlist_entries
-    ADD CONSTRAINT allowlist_entries_change_id_fkey FOREIGN KEY (change_id) REFERENCES pay.allowlist_changes(id);
+ALTER TABLE ONLY pay.payments
+    ADD CONSTRAINT payments_profile_id_fkey FOREIGN KEY (profile_id) REFERENCES pay.payment_profiles(id);
 
-ALTER TABLE ONLY pay.allowlist_events
-    ADD CONSTRAINT allowlist_events_change_id_fkey FOREIGN KEY (change_id) REFERENCES pay.allowlist_changes(id);
+ALTER TABLE ONLY pay.payment_events
+    ADD CONSTRAINT payment_events_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES pay.payments(id);
 
-ALTER TABLE ONLY pay.allowlist_events
-    ADD CONSTRAINT allowlist_events_entry_id_fkey FOREIGN KEY (entry_id) REFERENCES pay.allowlist_entries(id);
+ALTER TABLE ONLY pay.settlements
+    ADD CONSTRAINT settlements_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.b2b_ramp_bank_lines
-    ADD CONSTRAINT b2b_ramp_bank_lines_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+ALTER TABLE ONLY pay.payment_links
+    ADD CONSTRAINT payment_links_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.b2b_ramp_credits
-    ADD CONSTRAINT b2b_ramp_credits_bank_line_pk_fkey FOREIGN KEY (bank_line_pk) REFERENCES pay.b2b_ramp_bank_lines(id);
-
-ALTER TABLE ONLY pay.b2b_ramp_credits
-    ADD CONSTRAINT b2b_ramp_credits_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.business_category_events
-    ADD CONSTRAINT business_category_events_key_fkey FOREIGN KEY (key) REFERENCES pay.business_categories(key);
-
-ALTER TABLE ONLY pay.catalog_prices
-    ADD CONSTRAINT catalog_prices_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.catalog_prices
-    ADD CONSTRAINT catalog_prices_product_id_fkey FOREIGN KEY (product_id) REFERENCES pay.catalog_products(id);
-
-ALTER TABLE ONLY pay.catalog_prices
-    ADD CONSTRAINT catalog_prices_replaces_id_fkey FOREIGN KEY (replaces_id) REFERENCES pay.catalog_prices(id);
-
-ALTER TABLE ONLY pay.catalog_product_images
-    ADD CONSTRAINT catalog_product_images_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.catalog_product_imports
-    ADD CONSTRAINT catalog_product_imports_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.catalog_product_tombstones
-    ADD CONSTRAINT catalog_product_tombstones_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.catalog_product_unavailable
-    ADD CONSTRAINT catalog_product_unavailable_product_id_fkey FOREIGN KEY (product_id) REFERENCES pay.catalog_products(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY pay.catalog_product_unavailable
-    ADD CONSTRAINT catalog_product_unavailable_store_id_fkey FOREIGN KEY (store_id) REFERENCES pay.stores(id);
-
-ALTER TABLE ONLY pay.catalog_products
-    ADD CONSTRAINT catalog_products_image_id_fkey FOREIGN KEY (image_id) REFERENCES pay.catalog_product_images(id);
-
-ALTER TABLE ONLY pay.catalog_products
-    ADD CONSTRAINT catalog_products_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.checkout_branding
-    ADD CONSTRAINT checkout_branding_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.checkout_branding_saves
-    ADD CONSTRAINT checkout_branding_saves_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.checkout_method_saves
-    ADD CONSTRAINT checkout_method_saves_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.checkout_methods
-    ADD CONSTRAINT checkout_methods_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+ALTER TABLE ONLY pay.payment_links
+    ADD CONSTRAINT payment_links_profile_id_fkey FOREIGN KEY (profile_id) REFERENCES pay.payment_profiles(id);
 
 ALTER TABLE ONLY pay.checkout_sessions
     ADD CONSTRAINT checkout_sessions_link_id_fkey FOREIGN KEY (link_id) REFERENCES pay.payment_links(id);
@@ -6954,23 +6906,77 @@ ALTER TABLE ONLY pay.checkout_sessions
 ALTER TABLE ONLY pay.checkout_sessions
     ADD CONSTRAINT checkout_sessions_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES pay.payments(id);
 
-ALTER TABLE ONLY pay.confirmation_override_approvals
-    ADD CONSTRAINT confirmation_override_approvals_request_id_fkey FOREIGN KEY (request_id) REFERENCES pay.confirmation_override_requests(id);
+ALTER TABLE ONLY pay.merchant_status_events
+    ADD CONSTRAINT merchant_status_events_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.confirmation_override_requests
-    ADD CONSTRAINT confirmation_override_requests_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES pay.withdrawals(id);
+ALTER TABLE ONLY pay.merchant_webhook_endpoints
+    ADD CONSTRAINT merchant_webhook_endpoints_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.control_beneficiaries
-    ADD CONSTRAINT control_beneficiaries_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+ALTER TABLE ONLY pay.merchant_webhook_deliveries
+    ADD CONSTRAINT merchant_webhook_deliveries_endpoint_id_fkey FOREIGN KEY (endpoint_id) REFERENCES pay.merchant_webhook_endpoints(id);
 
-ALTER TABLE ONLY pay.control_cap_events
-    ADD CONSTRAINT control_cap_events_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+ALTER TABLE ONLY pay.merchant_webhook_deliveries
+    ADD CONSTRAINT merchant_webhook_deliveries_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.control_cap_usage
-    ADD CONSTRAINT control_cap_usage_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+ALTER TABLE ONLY pay.merchants
+    ADD CONSTRAINT merchants_parent_merchant_id_fkey FOREIGN KEY (parent_merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.control_limit_requests
-    ADD CONSTRAINT control_limit_requests_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+ALTER TABLE ONLY pay.merchant_permission_events
+    ADD CONSTRAINT merchant_permission_events_grantee_merchant_id_fkey FOREIGN KEY (grantee_merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.merchant_permission_events
+    ADD CONSTRAINT merchant_permission_events_subject_merchant_id_fkey FOREIGN KEY (subject_merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.merchant_permission_events
+    ADD CONSTRAINT merchant_permission_events_actor_merchant_id_fkey FOREIGN KEY (actor_merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.subscription_mandates
+    ADD CONSTRAINT subscription_mandates_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.subscriptions
+    ADD CONSTRAINT subscriptions_mandate_id_fkey FOREIGN KEY (mandate_id) REFERENCES pay.subscription_mandates(id);
+
+ALTER TABLE ONLY pay.subscriptions
+    ADD CONSTRAINT subscriptions_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.subscription_executions
+    ADD CONSTRAINT subscription_executions_subscription_id_fkey FOREIGN KEY (subscription_id) REFERENCES pay.subscriptions(id);
+
+ALTER TABLE ONLY pay.subscription_executions
+    ADD CONSTRAINT subscription_executions_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES pay.payments(id);
+
+ALTER TABLE ONLY pay.merchant_kyb_events
+    ADD CONSTRAINT merchant_kyb_events_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.merchant_pricing_events
+    ADD CONSTRAINT merchant_pricing_events_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.merchant_payout_destinations
+    ADD CONSTRAINT merchant_payout_destinations_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.payout_admissions
+    ADD CONSTRAINT payout_admissions_settlement_id_fkey FOREIGN KEY (settlement_id) REFERENCES pay.settlements(id);
+
+ALTER TABLE ONLY pay.payout_admissions
+    ADD CONSTRAINT payout_admissions_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.payout_outcomes
+    ADD CONSTRAINT payout_outcomes_admission_id_fkey FOREIGN KEY (admission_id) REFERENCES pay.payout_admissions(id);
+
+ALTER TABLE ONLY pay.payment_admissions
+    ADD CONSTRAINT payment_admissions_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.payment_admission_outcomes
+    ADD CONSTRAINT payment_admission_outcomes_business_id_fkey FOREIGN KEY (business_id) REFERENCES pay.payment_admissions(business_id);
+
+ALTER TABLE ONLY pay.merchant_webhook_deliveries
+    ADD CONSTRAINT merchant_webhook_deliveries_endpoint_merchant_fk FOREIGN KEY (endpoint_id, merchant_id) REFERENCES pay.merchant_webhook_endpoints(id, merchant_id);
+
+ALTER TABLE ONLY pay.subscriptions
+    ADD CONSTRAINT subscriptions_mandate_merchant_customer_fk FOREIGN KEY (mandate_id, merchant_id, customer_id) REFERENCES pay.subscription_mandates(id, merchant_id, customer_id);
+
+ALTER TABLE ONLY pay.withdrawal_rail_attempts
+    ADD CONSTRAINT withdrawal_rail_attempts_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES pay.withdrawals(id);
 
 ALTER TABLE ONLY pay.control_merchant_profiles
     ADD CONSTRAINT control_merchant_profiles_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
@@ -6978,170 +6984,41 @@ ALTER TABLE ONLY pay.control_merchant_profiles
 ALTER TABLE ONLY pay.control_merchant_profiles
     ADD CONSTRAINT control_merchant_profiles_tier_id_fkey FOREIGN KEY (tier_id) REFERENCES pay.control_tiers(id);
 
-ALTER TABLE ONLY pay.control_payout_approvals
-    ADD CONSTRAINT control_payout_approvals_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.control_payout_approvals
-    ADD CONSTRAINT control_payout_approvals_settlement_id_fkey FOREIGN KEY (settlement_id) REFERENCES pay.settlements(id);
-
 ALTER TABLE ONLY pay.control_pricing_snapshots
     ADD CONSTRAINT control_pricing_snapshots_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
 ALTER TABLE ONLY pay.control_pricing_snapshots
     ADD CONSTRAINT control_pricing_snapshots_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES pay.control_pricing_rules(id);
 
-ALTER TABLE ONLY pay.conversion_late_fill_acks
-    ADD CONSTRAINT conversion_late_fill_acks_audit_id_fkey FOREIGN KEY (audit_id) REFERENCES pay.conversion_audit(id);
+ALTER TABLE ONLY pay.control_cap_usage
+    ADD CONSTRAINT control_cap_usage_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.conversion_late_fill_acks
-    ADD CONSTRAINT conversion_late_fill_acks_conversion_id_fkey FOREIGN KEY (conversion_id) REFERENCES pay.conversion_orders(id);
+ALTER TABLE ONLY pay.control_cap_events
+    ADD CONSTRAINT control_cap_events_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.conversion_late_fill_books
-    ADD CONSTRAINT conversion_late_fill_books_audit_id_fkey FOREIGN KEY (audit_id) REFERENCES pay.conversion_audit(id);
+ALTER TABLE ONLY pay.control_beneficiaries
+    ADD CONSTRAINT control_beneficiaries_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.conversion_late_fill_books
-    ADD CONSTRAINT conversion_late_fill_books_conversion_id_fkey FOREIGN KEY (conversion_id) REFERENCES pay.conversion_orders(id);
+ALTER TABLE ONLY pay.control_payout_approvals
+    ADD CONSTRAINT control_payout_approvals_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.conversion_orders
-    ADD CONSTRAINT conversion_orders_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+ALTER TABLE ONLY pay.control_payout_approvals
+    ADD CONSTRAINT control_payout_approvals_settlement_id_fkey FOREIGN KEY (settlement_id) REFERENCES pay.settlements(id);
 
-ALTER TABLE ONLY pay.conversion_orders
-    ADD CONSTRAINT conversion_orders_quote_id_fkey FOREIGN KEY (quote_id) REFERENCES pay.conversion_quotes(id);
+ALTER TABLE ONLY pay.metrics_merchant_day
+    ADD CONSTRAINT metrics_merchant_day_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.conversion_orders
-    ADD CONSTRAINT conversion_orders_settlement_id_fkey FOREIGN KEY (settlement_id) REFERENCES pay.settlements(id);
+ALTER TABLE ONLY pay.metrics_merchant_day_status
+    ADD CONSTRAINT metrics_merchant_day_status_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.conversion_quotes
-    ADD CONSTRAINT conversion_quotes_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+ALTER TABLE ONLY pay.metrics_merchant_day_link
+    ADD CONSTRAINT metrics_merchant_day_link_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.conversion_quotes
-    ADD CONSTRAINT conversion_quotes_settlement_id_fkey FOREIGN KEY (settlement_id) REFERENCES pay.settlements(id);
+ALTER TABLE ONLY pay.merchant_team_members
+    ADD CONSTRAINT merchant_team_members_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.conversion_resolve_proposals
-    ADD CONSTRAINT conversion_resolve_proposals_conversion_id_fkey FOREIGN KEY (conversion_id) REFERENCES pay.conversion_orders(id);
-
-ALTER TABLE ONLY pay.custody_deposit_travel_rule
-    ADD CONSTRAINT custody_deposit_travel_rule_deposit_id_fkey FOREIGN KEY (deposit_id) REFERENCES pay.custody_deposits(id);
-
-ALTER TABLE ONLY pay.custody_deposit_travel_rule_events
-    ADD CONSTRAINT custody_deposit_travel_rule_events_deposit_id_fkey FOREIGN KEY (deposit_id) REFERENCES pay.custody_deposit_travel_rule(deposit_id);
-
-ALTER TABLE ONLY pay.custody_deposit_travel_rule
-    ADD CONSTRAINT custody_deposit_travel_rule_rule_seq_fkey FOREIGN KEY (rule_seq) REFERENCES pay.travel_rule_inbound_rule_events(seq);
-
-ALTER TABLE ONLY pay.custody_reverse_approvals
-    ADD CONSTRAINT custody_reverse_approvals_request_id_fkey FOREIGN KEY (request_id) REFERENCES pay.custody_reverse_requests(id);
-
-ALTER TABLE ONLY pay.custody_reverse_outcomes
-    ADD CONSTRAINT custody_reverse_outcomes_request_id_fkey FOREIGN KEY (request_id) REFERENCES pay.custody_reverse_requests(id);
-
-ALTER TABLE ONLY pay.custody_reverse_requests
-    ADD CONSTRAINT custody_reverse_requests_action_id_fkey FOREIGN KEY (action_id) REFERENCES pay.custody_tx_actions(id);
-
-ALTER TABLE ONLY pay.custody_reverse_requests
-    ADD CONSTRAINT custody_reverse_requests_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES pay.withdrawals(id);
-
-ALTER TABLE ONLY pay.custody_task_decisions
-    ADD CONSTRAINT custody_task_decisions_task_id_fkey FOREIGN KEY (task_id) REFERENCES pay.custody_tasks(id);
-
-ALTER TABLE ONLY pay.custody_task_events
-    ADD CONSTRAINT custody_task_events_task_id_fkey FOREIGN KEY (task_id) REFERENCES pay.custody_tasks(id);
-
-ALTER TABLE ONLY pay.custody_tx_action_outcomes
-    ADD CONSTRAINT custody_tx_action_outcomes_action_id_fkey FOREIGN KEY (action_id) REFERENCES pay.custody_tx_actions(id);
-
-ALTER TABLE ONLY pay.custody_tx_actions
-    ADD CONSTRAINT custody_tx_actions_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES pay.withdrawals(id);
-
-ALTER TABLE ONLY pay.custody_tx_notes
-    ADD CONSTRAINT custody_tx_notes_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES pay.withdrawals(id);
-
-ALTER TABLE ONLY pay.custody_tx_wallet_links
-    ADD CONSTRAINT custody_tx_wallet_links_wallet_id_fkey FOREIGN KEY (wallet_id) REFERENCES pay.custody_wallets(wallet_id);
-
-ALTER TABLE ONLY pay.custody_tx_wallet_links
-    ADD CONSTRAINT custody_tx_wallet_links_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES pay.withdrawals(id);
-
-ALTER TABLE ONLY pay.custody_vaults
-    ADD CONSTRAINT custody_vaults_entity_id_fkey FOREIGN KEY (entity_id) REFERENCES pay.custody_entities(entity_id);
-
-ALTER TABLE ONLY pay.custody_wallets
-    ADD CONSTRAINT custody_wallets_network_id_fkey FOREIGN KEY (network_id) REFERENCES pay.network_registry(network_id);
-
-ALTER TABLE ONLY pay.custody_wallets
-    ADD CONSTRAINT custody_wallets_vault_id_fkey FOREIGN KEY (vault_id) REFERENCES pay.custody_vaults(vault_id);
-
-ALTER TABLE ONLY pay.dispute_case_rail_events
-    ADD CONSTRAINT dispute_case_rail_events_dispute_id_fkey FOREIGN KEY (dispute_id) REFERENCES pay.dispute_cases(dispute_id);
-
-ALTER TABLE ONLY pay.dispute_cases
-    ADD CONSTRAINT dispute_cases_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.dispute_response_deadlines
-    ADD CONSTRAINT dispute_response_deadlines_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.fraud_review_decisions
-    ADD CONSTRAINT fraud_review_decisions_case_id_fkey FOREIGN KEY (case_id) REFERENCES pay.fraud_review_cases(id);
-
-ALTER TABLE ONLY pay.kyb_application_events
-    ADD CONSTRAINT kyb_application_events_application_id_fkey FOREIGN KEY (application_id) REFERENCES pay.kyb_applications(id);
-
-ALTER TABLE ONLY pay.kyb_application_sections
-    ADD CONSTRAINT kyb_application_sections_application_id_fkey FOREIGN KEY (application_id) REFERENCES pay.kyb_applications(id);
-
-ALTER TABLE ONLY pay.kyb_applications
-    ADD CONSTRAINT kyb_applications_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.kyb_document_reads
-    ADD CONSTRAINT kyb_document_reads_document_id_fkey FOREIGN KEY (document_id) REFERENCES pay.kyb_documents(id);
-
-ALTER TABLE ONLY pay.kyb_document_reviews
-    ADD CONSTRAINT kyb_document_reviews_application_id_fkey FOREIGN KEY (application_id) REFERENCES pay.kyb_applications(id);
-
-ALTER TABLE ONLY pay.kyb_document_reviews
-    ADD CONSTRAINT kyb_document_reviews_document_id_fkey FOREIGN KEY (document_id) REFERENCES pay.kyb_documents(id);
-
-ALTER TABLE ONLY pay.kyb_documents
-    ADD CONSTRAINT kyb_documents_application_id_fkey FOREIGN KEY (application_id) REFERENCES pay.kyb_applications(id);
-
-ALTER TABLE ONLY pay.kyb_information_requests
-    ADD CONSTRAINT kyb_information_requests_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.kyb_request_answers
-    ADD CONSTRAINT kyb_request_answers_request_id_fkey FOREIGN KEY (request_id) REFERENCES pay.kyb_information_requests(id);
-
-ALTER TABLE ONLY pay.kyb_request_events
-    ADD CONSTRAINT kyb_request_events_request_id_fkey FOREIGN KEY (request_id) REFERENCES pay.kyb_information_requests(id);
-
-ALTER TABLE ONLY pay.link_overpayments
-    ADD CONSTRAINT link_overpayments_link_id_fkey FOREIGN KEY (link_id) REFERENCES pay.payment_links(id);
-
-ALTER TABLE ONLY pay.link_overpayments
-    ADD CONSTRAINT link_overpayments_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.link_overpayments
-    ADD CONSTRAINT link_overpayments_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES pay.payments(id);
-
-ALTER TABLE ONLY pay.merchant_categories
-    ADD CONSTRAINT merchant_categories_category_key_fkey FOREIGN KEY (category_key) REFERENCES pay.business_categories(key);
-
-ALTER TABLE ONLY pay.merchant_categories
-    ADD CONSTRAINT merchant_categories_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_category_events
-    ADD CONSTRAINT merchant_category_events_category_key_fkey FOREIGN KEY (category_key) REFERENCES pay.business_categories(key);
-
-ALTER TABLE ONLY pay.merchant_category_events
-    ADD CONSTRAINT merchant_category_events_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_customer_email_settings
-    ADD CONSTRAINT merchant_customer_email_settings_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_dispute_evidence_content
-    ADD CONSTRAINT merchant_dispute_evidence_content_evidence_id_fkey FOREIGN KEY (evidence_id) REFERENCES pay.merchant_dispute_evidence(id);
-
-ALTER TABLE ONLY pay.merchant_dispute_evidence_content
-    ADD CONSTRAINT merchant_dispute_evidence_content_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+ALTER TABLE ONLY pay.merchant_team_events
+    ADD CONSTRAINT merchant_team_events_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
 ALTER TABLE ONLY pay.merchant_dispute_evidence
     ADD CONSTRAINT merchant_dispute_evidence_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
@@ -7152,221 +7029,56 @@ ALTER TABLE ONLY pay.merchant_dispute_responses
 ALTER TABLE ONLY pay.merchant_export_jobs
     ADD CONSTRAINT merchant_export_jobs_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.merchant_invoice_actions
-    ADD CONSTRAINT merchant_invoice_actions_invoice_id_fkey FOREIGN KEY (invoice_id) REFERENCES pay.merchant_invoices(id);
-
-ALTER TABLE ONLY pay.merchant_invoice_actions
-    ADD CONSTRAINT merchant_invoice_actions_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_invoice_lines
-    ADD CONSTRAINT merchant_invoice_lines_invoice_id_fkey FOREIGN KEY (invoice_id) REFERENCES pay.merchant_invoices(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY pay.merchant_invoices
-    ADD CONSTRAINT merchant_invoices_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_invoices
-    ADD CONSTRAINT merchant_invoices_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES pay.payments(id);
-
-ALTER TABLE ONLY pay.merchant_invoices
-    ADD CONSTRAINT merchant_invoices_payment_link_id_fkey FOREIGN KEY (payment_link_id) REFERENCES pay.payment_links(id);
-
-ALTER TABLE ONLY pay.merchant_kyb_events
-    ADD CONSTRAINT merchant_kyb_events_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_notification_preference_events
-    ADD CONSTRAINT merchant_notification_preference_events_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+ALTER TABLE ONLY pay.merchant_notifications
+    ADD CONSTRAINT merchant_notifications_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
 ALTER TABLE ONLY pay.merchant_notification_preferences
     ADD CONSTRAINT merchant_notification_preferences_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.merchant_notifications
-    ADD CONSTRAINT merchant_notifications_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_payout_destinations
-    ADD CONSTRAINT merchant_payout_destinations_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_permission_events
-    ADD CONSTRAINT merchant_permission_events_actor_merchant_id_fkey FOREIGN KEY (actor_merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_permission_events
-    ADD CONSTRAINT merchant_permission_events_grantee_merchant_id_fkey FOREIGN KEY (grantee_merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_permission_events
-    ADD CONSTRAINT merchant_permission_events_subject_merchant_id_fkey FOREIGN KEY (subject_merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_pricing_events
-    ADD CONSTRAINT merchant_pricing_events_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_profile_changes
-    ADD CONSTRAINT merchant_profile_changes_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_receive_addresses
-    ADD CONSTRAINT merchant_receive_addresses_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_receive_addresses
-    ADD CONSTRAINT merchant_receive_addresses_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES pay.payments(id);
-
-ALTER TABLE ONLY pay.merchant_receiving_wallets
-    ADD CONSTRAINT merchant_receiving_wallets_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_statement_leases
-    ADD CONSTRAINT merchant_statement_leases_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY pay.merchant_status_email_settings
-    ADD CONSTRAINT merchant_status_email_settings_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_status_events
-    ADD CONSTRAINT merchant_status_events_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_team_events
-    ADD CONSTRAINT merchant_team_events_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_team_members
-    ADD CONSTRAINT merchant_team_members_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_terms_acceptances
-    ADD CONSTRAINT merchant_terms_acceptances_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_webhook_attempts
-    ADD CONSTRAINT merchant_webhook_attempts_delivery_id_fkey FOREIGN KEY (delivery_id) REFERENCES pay.merchant_webhook_deliveries(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY pay.merchant_webhook_attempts
-    ADD CONSTRAINT merchant_webhook_attempts_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_webhook_deliveries
-    ADD CONSTRAINT merchant_webhook_deliveries_endpoint_id_fkey FOREIGN KEY (endpoint_id) REFERENCES pay.merchant_webhook_endpoints(id);
-
-ALTER TABLE ONLY pay.merchant_webhook_deliveries
-    ADD CONSTRAINT merchant_webhook_deliveries_endpoint_merchant_fk FOREIGN KEY (endpoint_id, merchant_id) REFERENCES pay.merchant_webhook_endpoints(id, merchant_id);
-
-ALTER TABLE ONLY pay.merchant_webhook_deliveries
-    ADD CONSTRAINT merchant_webhook_deliveries_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_webhook_endpoints
-    ADD CONSTRAINT merchant_webhook_endpoints_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_webhook_recoveries
-    ADD CONSTRAINT merchant_webhook_recoveries_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_webhook_retries
-    ADD CONSTRAINT merchant_webhook_retries_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchant_webhook_rotations
-    ADD CONSTRAINT merchant_webhook_rotations_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.merchants
-    ADD CONSTRAINT merchants_parent_merchant_id_fkey FOREIGN KEY (parent_merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.metrics_merchant_day_link
-    ADD CONSTRAINT metrics_merchant_day_link_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.metrics_merchant_day
-    ADD CONSTRAINT metrics_merchant_day_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.metrics_merchant_day_status
-    ADD CONSTRAINT metrics_merchant_day_status_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
 ALTER TABLE ONLY pay.operator_merchant_notes
     ADD CONSTRAINT operator_merchant_notes_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.payer_name_holds
-    ADD CONSTRAINT payer_name_holds_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+ALTER TABLE ONLY pay.wallet_routes
+    ADD CONSTRAINT wallet_routes_network_id_fkey FOREIGN KEY (network_id) REFERENCES pay.network_registry(network_id);
 
-ALTER TABLE ONLY pay.payer_name_holds
-    ADD CONSTRAINT payer_name_holds_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES pay.payments(id);
+ALTER TABLE ONLY pay.control_limit_requests
+    ADD CONSTRAINT control_limit_requests_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.payer_names
-    ADD CONSTRAINT payer_names_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES pay.payments(id);
+ALTER TABLE ONLY pay.conversion_quotes
+    ADD CONSTRAINT conversion_quotes_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.payment_admission_outcomes
-    ADD CONSTRAINT payment_admission_outcomes_business_id_fkey FOREIGN KEY (business_id) REFERENCES pay.payment_admissions(business_id);
+ALTER TABLE ONLY pay.conversion_quotes
+    ADD CONSTRAINT conversion_quotes_settlement_id_fkey FOREIGN KEY (settlement_id) REFERENCES pay.settlements(id);
 
-ALTER TABLE ONLY pay.payment_admissions
-    ADD CONSTRAINT payment_admissions_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+ALTER TABLE ONLY pay.conversion_orders
+    ADD CONSTRAINT conversion_orders_quote_id_fkey FOREIGN KEY (quote_id) REFERENCES pay.conversion_quotes(id);
 
-ALTER TABLE ONLY pay.payment_events
-    ADD CONSTRAINT payment_events_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES pay.payments(id);
+ALTER TABLE ONLY pay.conversion_orders
+    ADD CONSTRAINT conversion_orders_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.payment_link_create_idempotency
-    ADD CONSTRAINT payment_link_create_idempotency_link_id_fkey FOREIGN KEY (link_id) REFERENCES pay.payment_links(id);
+ALTER TABLE ONLY pay.conversion_orders
+    ADD CONSTRAINT conversion_orders_settlement_id_fkey FOREIGN KEY (settlement_id) REFERENCES pay.settlements(id);
 
-ALTER TABLE ONLY pay.payment_link_create_idempotency
-    ADD CONSTRAINT payment_link_create_idempotency_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+ALTER TABLE ONLY pay.conversion_resolve_proposals
+    ADD CONSTRAINT conversion_resolve_proposals_conversion_id_fkey FOREIGN KEY (conversion_id) REFERENCES pay.conversion_orders(id);
 
-ALTER TABLE ONLY pay.payment_links
-    ADD CONSTRAINT payment_links_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+ALTER TABLE ONLY pay.conversion_late_fill_acks
+    ADD CONSTRAINT conversion_late_fill_acks_audit_id_fkey FOREIGN KEY (audit_id) REFERENCES pay.conversion_audit(id);
 
-ALTER TABLE ONLY pay.payment_links
-    ADD CONSTRAINT payment_links_price_id_fkey FOREIGN KEY (price_id) REFERENCES pay.catalog_prices(id);
+ALTER TABLE ONLY pay.conversion_late_fill_acks
+    ADD CONSTRAINT conversion_late_fill_acks_conversion_id_fkey FOREIGN KEY (conversion_id) REFERENCES pay.conversion_orders(id);
 
-ALTER TABLE ONLY pay.payment_links
-    ADD CONSTRAINT payment_links_profile_id_fkey FOREIGN KEY (profile_id) REFERENCES pay.payment_profiles(id);
+ALTER TABLE ONLY pay.b2b_ramp_bank_lines
+    ADD CONSTRAINT b2b_ramp_bank_lines_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.payment_profiles
-    ADD CONSTRAINT payment_profiles_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+ALTER TABLE ONLY pay.b2b_ramp_credits
+    ADD CONSTRAINT b2b_ramp_credits_bank_line_pk_fkey FOREIGN KEY (bank_line_pk) REFERENCES pay.b2b_ramp_bank_lines(id);
 
-ALTER TABLE ONLY pay.payment_status_email_queue
-    ADD CONSTRAINT payment_status_email_queue_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+ALTER TABLE ONLY pay.b2b_ramp_credits
+    ADD CONSTRAINT b2b_ramp_credits_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.payment_status_email_queue
-    ADD CONSTRAINT payment_status_email_queue_template_version_id_fkey FOREIGN KEY (template_version_id) REFERENCES pay.receipt_template_versions(id);
-
-ALTER TABLE ONLY pay.payment_unmask_reads
-    ADD CONSTRAINT payment_unmask_reads_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.payment_unmask_reads
-    ADD CONSTRAINT payment_unmask_reads_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES pay.payments(id);
-
-ALTER TABLE ONLY pay.payment_views
-    ADD CONSTRAINT payment_views_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.payments
-    ADD CONSTRAINT payments_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.payments
-    ADD CONSTRAINT payments_profile_id_fkey FOREIGN KEY (profile_id) REFERENCES pay.payment_profiles(id);
-
-ALTER TABLE ONLY pay.payout_admissions
-    ADD CONSTRAINT payout_admissions_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.payout_admissions
-    ADD CONSTRAINT payout_admissions_settlement_id_fkey FOREIGN KEY (settlement_id) REFERENCES pay.settlements(id);
-
-ALTER TABLE ONLY pay.payout_late_sends
-    ADD CONSTRAINT payout_late_sends_admission_id_fkey FOREIGN KEY (admission_id) REFERENCES pay.payout_admissions(id);
-
-ALTER TABLE ONLY pay.payout_outcomes
-    ADD CONSTRAINT payout_outcomes_admission_id_fkey FOREIGN KEY (admission_id) REFERENCES pay.payout_admissions(id);
-
-ALTER TABLE ONLY pay.provider_fee_lines
-    ADD CONSTRAINT provider_fee_lines_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES pay.provider_terms(provider_id);
-
-ALTER TABLE ONLY pay.provider_terms_events
-    ADD CONSTRAINT provider_terms_events_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES pay.provider_terms(provider_id);
-
-ALTER TABLE ONLY pay.purchase_hold_releases
-    ADD CONSTRAINT purchase_hold_releases_hold_id_fkey FOREIGN KEY (hold_id) REFERENCES pay.purchase_holds(id);
-
-ALTER TABLE ONLY pay.receipt_issues
-    ADD CONSTRAINT receipt_issues_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.receipt_issues
-    ADD CONSTRAINT receipt_issues_template_version_id_fkey FOREIGN KEY (template_version_id) REFERENCES pay.receipt_template_versions(id);
-
-ALTER TABLE ONLY pay.receipt_template_requests
-    ADD CONSTRAINT receipt_template_requests_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.receipt_template_requests
-    ADD CONSTRAINT receipt_template_requests_version_id_fkey FOREIGN KEY (version_id) REFERENCES pay.receipt_template_versions(id);
-
-ALTER TABLE ONLY pay.receipt_template_versions
-    ADD CONSTRAINT receipt_template_versions_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.settlements
-    ADD CONSTRAINT settlements_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
-
-ALTER TABLE ONLY pay.stores
-    ADD CONSTRAINT stores_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+ALTER TABLE ONLY pay.merchant_statement_leases
+    ADD CONSTRAINT merchant_statement_leases_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY pay.subscription_create_idempotency
     ADD CONSTRAINT subscription_create_idempotency_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
@@ -7374,56 +7086,155 @@ ALTER TABLE ONLY pay.subscription_create_idempotency
 ALTER TABLE ONLY pay.subscription_create_idempotency
     ADD CONSTRAINT subscription_create_idempotency_subscription_id_fkey FOREIGN KEY (subscription_id) REFERENCES pay.subscriptions(id);
 
-ALTER TABLE ONLY pay.subscription_executions
-    ADD CONSTRAINT subscription_executions_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES pay.payments(id);
+ALTER TABLE ONLY pay.merchant_profile_changes
+    ADD CONSTRAINT merchant_profile_changes_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.subscription_executions
-    ADD CONSTRAINT subscription_executions_subscription_id_fkey FOREIGN KEY (subscription_id) REFERENCES pay.subscriptions(id);
+ALTER TABLE ONLY pay.dispute_response_deadlines
+    ADD CONSTRAINT dispute_response_deadlines_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.subscription_mandates
-    ADD CONSTRAINT subscription_mandates_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+ALTER TABLE ONLY pay.merchant_dispute_evidence_content
+    ADD CONSTRAINT merchant_dispute_evidence_content_evidence_id_fkey FOREIGN KEY (evidence_id) REFERENCES pay.merchant_dispute_evidence(id);
 
-ALTER TABLE ONLY pay.subscriptions
-    ADD CONSTRAINT subscriptions_mandate_id_fkey FOREIGN KEY (mandate_id) REFERENCES pay.subscription_mandates(id);
+ALTER TABLE ONLY pay.merchant_dispute_evidence_content
+    ADD CONSTRAINT merchant_dispute_evidence_content_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.subscriptions
-    ADD CONSTRAINT subscriptions_mandate_merchant_customer_fk FOREIGN KEY (mandate_id, merchant_id, customer_id) REFERENCES pay.subscription_mandates(id, merchant_id, customer_id);
+ALTER TABLE ONLY pay.dispute_cases
+    ADD CONSTRAINT dispute_cases_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.subscriptions
-    ADD CONSTRAINT subscriptions_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+ALTER TABLE ONLY pay.dispute_case_rail_events
+    ADD CONSTRAINT dispute_case_rail_events_dispute_id_fkey FOREIGN KEY (dispute_id) REFERENCES pay.dispute_cases(dispute_id);
 
-ALTER TABLE ONLY pay.subscriptions
-    ADD CONSTRAINT subscriptions_price_id_fkey FOREIGN KEY (price_id) REFERENCES pay.catalog_prices(id);
+ALTER TABLE ONLY pay.merchant_invoices
+    ADD CONSTRAINT merchant_invoices_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
-ALTER TABLE ONLY pay.travel_rule_messages
-    ADD CONSTRAINT travel_rule_messages_transfer_id_fkey FOREIGN KEY (transfer_id) REFERENCES pay.travel_rule_transfers(id);
+ALTER TABLE ONLY pay.merchant_invoices
+    ADD CONSTRAINT merchant_invoices_payment_link_id_fkey FOREIGN KEY (payment_link_id) REFERENCES pay.payment_links(id);
 
-ALTER TABLE ONLY pay.travel_rule_transfers
-    ADD CONSTRAINT travel_rule_transfers_rule_seq_fkey FOREIGN KEY (rule_seq) REFERENCES pay.travel_rule_rule_events(seq);
+ALTER TABLE ONLY pay.merchant_invoices
+    ADD CONSTRAINT merchant_invoices_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES pay.payments(id);
+
+ALTER TABLE ONLY pay.merchant_invoice_actions
+    ADD CONSTRAINT merchant_invoice_actions_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.merchant_invoice_actions
+    ADD CONSTRAINT merchant_invoice_actions_invoice_id_fkey FOREIGN KEY (invoice_id) REFERENCES pay.merchant_invoices(id);
+
+ALTER TABLE ONLY pay.merchant_webhook_retries
+    ADD CONSTRAINT merchant_webhook_retries_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.merchant_webhook_rotations
+    ADD CONSTRAINT merchant_webhook_rotations_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.conversion_late_fill_books
+    ADD CONSTRAINT conversion_late_fill_books_audit_id_fkey FOREIGN KEY (audit_id) REFERENCES pay.conversion_audit(id);
+
+ALTER TABLE ONLY pay.conversion_late_fill_books
+    ADD CONSTRAINT conversion_late_fill_books_conversion_id_fkey FOREIGN KEY (conversion_id) REFERENCES pay.conversion_orders(id);
+
+ALTER TABLE ONLY pay.payment_link_create_idempotency
+    ADD CONSTRAINT payment_link_create_idempotency_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.payment_link_create_idempotency
+    ADD CONSTRAINT payment_link_create_idempotency_link_id_fkey FOREIGN KEY (link_id) REFERENCES pay.payment_links(id);
+
+ALTER TABLE ONLY pay.merchant_invoice_lines
+    ADD CONSTRAINT merchant_invoice_lines_invoice_id_fkey FOREIGN KEY (invoice_id) REFERENCES pay.merchant_invoices(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY pay.fraud_review_decisions
+    ADD CONSTRAINT fraud_review_decisions_case_id_fkey FOREIGN KEY (case_id) REFERENCES pay.fraud_review_cases(id);
+
+ALTER TABLE ONLY pay.kyb_applications
+    ADD CONSTRAINT kyb_applications_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.kyb_application_sections
+    ADD CONSTRAINT kyb_application_sections_application_id_fkey FOREIGN KEY (application_id) REFERENCES pay.kyb_applications(id);
+
+ALTER TABLE ONLY pay.kyb_application_events
+    ADD CONSTRAINT kyb_application_events_application_id_fkey FOREIGN KEY (application_id) REFERENCES pay.kyb_applications(id);
+
+ALTER TABLE ONLY pay.custody_vaults
+    ADD CONSTRAINT custody_vaults_entity_id_fkey FOREIGN KEY (entity_id) REFERENCES pay.custody_entities(entity_id);
+
+ALTER TABLE ONLY pay.custody_wallets
+    ADD CONSTRAINT custody_wallets_vault_id_fkey FOREIGN KEY (vault_id) REFERENCES pay.custody_vaults(vault_id);
+
+ALTER TABLE ONLY pay.custody_wallets
+    ADD CONSTRAINT custody_wallets_network_id_fkey FOREIGN KEY (network_id) REFERENCES pay.network_registry(network_id);
+
+ALTER TABLE ONLY pay.withdrawal_returns
+    ADD CONSTRAINT withdrawal_returns_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES pay.withdrawals(id);
+
+ALTER TABLE ONLY pay.withdrawal_return_events
+    ADD CONSTRAINT withdrawal_return_events_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES pay.withdrawals(id);
+
+ALTER TABLE ONLY pay.purchase_hold_releases
+    ADD CONSTRAINT purchase_hold_releases_hold_id_fkey FOREIGN KEY (hold_id) REFERENCES pay.purchase_holds(id);
 
 ALTER TABLE ONLY pay.travel_rule_transfers
     ADD CONSTRAINT travel_rule_transfers_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES pay.withdrawals(id);
 
+ALTER TABLE ONLY pay.travel_rule_transfers
+    ADD CONSTRAINT travel_rule_transfers_rule_seq_fkey FOREIGN KEY (rule_seq) REFERENCES pay.travel_rule_rule_events(seq);
+
 ALTER TABLE ONLY pay.travel_rule_transitions
     ADD CONSTRAINT travel_rule_transitions_transfer_id_fkey FOREIGN KEY (transfer_id) REFERENCES pay.travel_rule_transfers(id);
 
-ALTER TABLE ONLY pay.utxo_consolidation_outcomes
-    ADD CONSTRAINT utxo_consolidation_outcomes_consolidation_id_fkey FOREIGN KEY (consolidation_id) REFERENCES pay.utxo_consolidations(id);
+ALTER TABLE ONLY pay.travel_rule_messages
+    ADD CONSTRAINT travel_rule_messages_transfer_id_fkey FOREIGN KEY (transfer_id) REFERENCES pay.travel_rule_transfers(id);
 
-ALTER TABLE ONLY pay.utxo_consolidations
-    ADD CONSTRAINT utxo_consolidations_wallet_id_fkey FOREIGN KEY (wallet_id) REFERENCES pay.custody_wallets(wallet_id);
+ALTER TABLE ONLY pay.withdrawal_quotes
+    ADD CONSTRAINT withdrawal_quotes_network_id_fkey FOREIGN KEY (network_id) REFERENCES pay.network_registry(network_id);
 
-ALTER TABLE ONLY pay.utxo_label_events
-    ADD CONSTRAINT utxo_label_events_utxo_id_fkey FOREIGN KEY (utxo_id) REFERENCES pay.utxo_records(id);
+ALTER TABLE ONLY pay.withdrawal_quote_acceptances
+    ADD CONSTRAINT withdrawal_quote_acceptances_quote_id_fkey FOREIGN KEY (quote_id) REFERENCES pay.withdrawal_quotes(id);
 
 ALTER TABLE ONLY pay.utxo_records
     ADD CONSTRAINT utxo_records_wallet_id_fkey FOREIGN KEY (wallet_id) REFERENCES pay.custody_wallets(wallet_id);
 
+ALTER TABLE ONLY pay.utxo_label_events
+    ADD CONSTRAINT utxo_label_events_utxo_id_fkey FOREIGN KEY (utxo_id) REFERENCES pay.utxo_records(id);
+
 ALTER TABLE ONLY pay.utxo_trigger_events
     ADD CONSTRAINT utxo_trigger_events_network_id_fkey FOREIGN KEY (network_id) REFERENCES pay.network_registry(network_id);
 
-ALTER TABLE ONLY pay.wallet_routes
-    ADD CONSTRAINT wallet_routes_network_id_fkey FOREIGN KEY (network_id) REFERENCES pay.network_registry(network_id);
+ALTER TABLE ONLY pay.utxo_consolidations
+    ADD CONSTRAINT utxo_consolidations_wallet_id_fkey FOREIGN KEY (wallet_id) REFERENCES pay.custody_wallets(wallet_id);
+
+ALTER TABLE ONLY pay.utxo_consolidation_outcomes
+    ADD CONSTRAINT utxo_consolidation_outcomes_consolidation_id_fkey FOREIGN KEY (consolidation_id) REFERENCES pay.utxo_consolidations(id);
+
+ALTER TABLE ONLY pay.custody_tx_notes
+    ADD CONSTRAINT custody_tx_notes_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES pay.withdrawals(id);
+
+ALTER TABLE ONLY pay.confirmation_override_requests
+    ADD CONSTRAINT confirmation_override_requests_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES pay.withdrawals(id);
+
+ALTER TABLE ONLY pay.confirmation_override_approvals
+    ADD CONSTRAINT confirmation_override_approvals_request_id_fkey FOREIGN KEY (request_id) REFERENCES pay.confirmation_override_requests(id);
+
+ALTER TABLE ONLY pay.custody_tx_wallet_links
+    ADD CONSTRAINT custody_tx_wallet_links_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES pay.withdrawals(id);
+
+ALTER TABLE ONLY pay.custody_tx_wallet_links
+    ADD CONSTRAINT custody_tx_wallet_links_wallet_id_fkey FOREIGN KEY (wallet_id) REFERENCES pay.custody_wallets(wallet_id);
+
+ALTER TABLE ONLY pay.custody_tx_actions
+    ADD CONSTRAINT custody_tx_actions_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES pay.withdrawals(id);
+
+ALTER TABLE ONLY pay.custody_tx_action_outcomes
+    ADD CONSTRAINT custody_tx_action_outcomes_action_id_fkey FOREIGN KEY (action_id) REFERENCES pay.custody_tx_actions(id);
+
+ALTER TABLE ONLY pay.custody_reverse_requests
+    ADD CONSTRAINT custody_reverse_requests_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES pay.withdrawals(id);
+
+ALTER TABLE ONLY pay.custody_reverse_requests
+    ADD CONSTRAINT custody_reverse_requests_action_id_fkey FOREIGN KEY (action_id) REFERENCES pay.custody_tx_actions(id);
+
+ALTER TABLE ONLY pay.custody_reverse_approvals
+    ADD CONSTRAINT custody_reverse_approvals_request_id_fkey FOREIGN KEY (request_id) REFERENCES pay.custody_reverse_requests(id);
+
+ALTER TABLE ONLY pay.custody_reverse_outcomes
+    ADD CONSTRAINT custody_reverse_outcomes_request_id_fkey FOREIGN KEY (request_id) REFERENCES pay.custody_reverse_requests(id);
 
 ALTER TABLE ONLY pay.withdrawal_approval_decisions
     ADD CONSTRAINT withdrawal_approval_decisions_request_id_fkey FOREIGN KEY (request_id) REFERENCES pay.withdrawal_approval_requests(id);
@@ -7431,23 +7242,212 @@ ALTER TABLE ONLY pay.withdrawal_approval_decisions
 ALTER TABLE ONLY pay.withdrawal_approval_events
     ADD CONSTRAINT withdrawal_approval_events_request_id_fkey FOREIGN KEY (request_id) REFERENCES pay.withdrawal_approval_requests(id);
 
-ALTER TABLE ONLY pay.withdrawal_quote_acceptances
-    ADD CONSTRAINT withdrawal_quote_acceptances_quote_id_fkey FOREIGN KEY (quote_id) REFERENCES pay.withdrawal_quotes(id);
+ALTER TABLE ONLY pay.allowlist_entries
+    ADD CONSTRAINT allowlist_entries_change_id_fkey FOREIGN KEY (change_id) REFERENCES pay.allowlist_changes(id);
 
-ALTER TABLE ONLY pay.withdrawal_quotes
-    ADD CONSTRAINT withdrawal_quotes_network_id_fkey FOREIGN KEY (network_id) REFERENCES pay.network_registry(network_id);
+ALTER TABLE ONLY pay.allowlist_decisions
+    ADD CONSTRAINT allowlist_decisions_change_id_fkey FOREIGN KEY (change_id) REFERENCES pay.allowlist_changes(id);
 
-ALTER TABLE ONLY pay.withdrawal_rail_attempts
-    ADD CONSTRAINT withdrawal_rail_attempts_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES pay.withdrawals(id);
+ALTER TABLE ONLY pay.allowlist_events
+    ADD CONSTRAINT allowlist_events_change_id_fkey FOREIGN KEY (change_id) REFERENCES pay.allowlist_changes(id);
+
+ALTER TABLE ONLY pay.allowlist_events
+    ADD CONSTRAINT allowlist_events_entry_id_fkey FOREIGN KEY (entry_id) REFERENCES pay.allowlist_entries(id);
+
+ALTER TABLE ONLY pay.custody_task_decisions
+    ADD CONSTRAINT custody_task_decisions_task_id_fkey FOREIGN KEY (task_id) REFERENCES pay.custody_tasks(id);
+
+ALTER TABLE ONLY pay.custody_task_events
+    ADD CONSTRAINT custody_task_events_task_id_fkey FOREIGN KEY (task_id) REFERENCES pay.custody_tasks(id);
+
+ALTER TABLE ONLY pay.kyb_documents
+    ADD CONSTRAINT kyb_documents_application_id_fkey FOREIGN KEY (application_id) REFERENCES pay.kyb_applications(id);
+
+ALTER TABLE ONLY pay.merchant_notification_preference_events
+    ADD CONSTRAINT merchant_notification_preference_events_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.merchant_customer_email_settings
+    ADD CONSTRAINT merchant_customer_email_settings_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.receipt_template_versions
+    ADD CONSTRAINT receipt_template_versions_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.receipt_template_requests
+    ADD CONSTRAINT receipt_template_requests_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.receipt_template_requests
+    ADD CONSTRAINT receipt_template_requests_version_id_fkey FOREIGN KEY (version_id) REFERENCES pay.receipt_template_versions(id);
+
+ALTER TABLE ONLY pay.receipt_issues
+    ADD CONSTRAINT receipt_issues_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.receipt_issues
+    ADD CONSTRAINT receipt_issues_template_version_id_fkey FOREIGN KEY (template_version_id) REFERENCES pay.receipt_template_versions(id);
+
+ALTER TABLE ONLY pay.merchant_status_email_settings
+    ADD CONSTRAINT merchant_status_email_settings_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.payment_status_email_queue
+    ADD CONSTRAINT payment_status_email_queue_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.payment_status_email_queue
+    ADD CONSTRAINT payment_status_email_queue_template_version_id_fkey FOREIGN KEY (template_version_id) REFERENCES pay.receipt_template_versions(id);
+
+ALTER TABLE ONLY pay.merchant_terms_acceptances
+    ADD CONSTRAINT merchant_terms_acceptances_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.kyb_document_reviews
+    ADD CONSTRAINT kyb_document_reviews_document_id_fkey FOREIGN KEY (document_id) REFERENCES pay.kyb_documents(id);
+
+ALTER TABLE ONLY pay.kyb_document_reviews
+    ADD CONSTRAINT kyb_document_reviews_application_id_fkey FOREIGN KEY (application_id) REFERENCES pay.kyb_applications(id);
+
+ALTER TABLE ONLY pay.kyb_document_reads
+    ADD CONSTRAINT kyb_document_reads_document_id_fkey FOREIGN KEY (document_id) REFERENCES pay.kyb_documents(id);
+
+ALTER TABLE ONLY pay.kyb_information_requests
+    ADD CONSTRAINT kyb_information_requests_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.kyb_request_answers
+    ADD CONSTRAINT kyb_request_answers_request_id_fkey FOREIGN KEY (request_id) REFERENCES pay.kyb_information_requests(id);
+
+ALTER TABLE ONLY pay.kyb_request_events
+    ADD CONSTRAINT kyb_request_events_request_id_fkey FOREIGN KEY (request_id) REFERENCES pay.kyb_information_requests(id);
+
+ALTER TABLE ONLY pay.business_category_events
+    ADD CONSTRAINT business_category_events_key_fkey FOREIGN KEY (key) REFERENCES pay.business_categories(key);
+
+ALTER TABLE ONLY pay.merchant_categories
+    ADD CONSTRAINT merchant_categories_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.merchant_categories
+    ADD CONSTRAINT merchant_categories_category_key_fkey FOREIGN KEY (category_key) REFERENCES pay.business_categories(key);
+
+ALTER TABLE ONLY pay.merchant_category_events
+    ADD CONSTRAINT merchant_category_events_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.merchant_category_events
+    ADD CONSTRAINT merchant_category_events_category_key_fkey FOREIGN KEY (category_key) REFERENCES pay.business_categories(key);
+
+ALTER TABLE ONLY pay.catalog_product_images
+    ADD CONSTRAINT catalog_product_images_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.catalog_products
+    ADD CONSTRAINT catalog_products_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.catalog_products
+    ADD CONSTRAINT catalog_products_image_id_fkey FOREIGN KEY (image_id) REFERENCES pay.catalog_product_images(id);
+
+ALTER TABLE ONLY pay.catalog_prices
+    ADD CONSTRAINT catalog_prices_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.catalog_prices
+    ADD CONSTRAINT catalog_prices_product_id_fkey FOREIGN KEY (product_id) REFERENCES pay.catalog_products(id);
+
+ALTER TABLE ONLY pay.catalog_prices
+    ADD CONSTRAINT catalog_prices_replaces_id_fkey FOREIGN KEY (replaces_id) REFERENCES pay.catalog_prices(id);
+
+ALTER TABLE ONLY pay.catalog_product_tombstones
+    ADD CONSTRAINT catalog_product_tombstones_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.subscriptions
+    ADD CONSTRAINT subscriptions_price_id_fkey FOREIGN KEY (price_id) REFERENCES pay.catalog_prices(id);
+
+ALTER TABLE ONLY pay.catalog_product_imports
+    ADD CONSTRAINT catalog_product_imports_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.stores
+    ADD CONSTRAINT stores_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.catalog_product_unavailable
+    ADD CONSTRAINT catalog_product_unavailable_product_id_fkey FOREIGN KEY (product_id) REFERENCES pay.catalog_products(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY pay.catalog_product_unavailable
+    ADD CONSTRAINT catalog_product_unavailable_store_id_fkey FOREIGN KEY (store_id) REFERENCES pay.stores(id);
+
+ALTER TABLE ONLY pay.checkout_branding
+    ADD CONSTRAINT checkout_branding_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.checkout_branding_saves
+    ADD CONSTRAINT checkout_branding_saves_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.custody_deposit_travel_rule
+    ADD CONSTRAINT custody_deposit_travel_rule_deposit_id_fkey FOREIGN KEY (deposit_id) REFERENCES pay.custody_deposits(id);
+
+ALTER TABLE ONLY pay.custody_deposit_travel_rule
+    ADD CONSTRAINT custody_deposit_travel_rule_rule_seq_fkey FOREIGN KEY (rule_seq) REFERENCES pay.travel_rule_inbound_rule_events(seq);
+
+ALTER TABLE ONLY pay.custody_deposit_travel_rule_events
+    ADD CONSTRAINT custody_deposit_travel_rule_events_deposit_id_fkey FOREIGN KEY (deposit_id) REFERENCES pay.custody_deposit_travel_rule(deposit_id);
+
+ALTER TABLE ONLY pay.payment_links
+    ADD CONSTRAINT payment_links_price_id_fkey FOREIGN KEY (price_id) REFERENCES pay.catalog_prices(id);
+
+ALTER TABLE ONLY pay.checkout_methods
+    ADD CONSTRAINT checkout_methods_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.checkout_method_saves
+    ADD CONSTRAINT checkout_method_saves_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.payer_names
+    ADD CONSTRAINT payer_names_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES pay.payments(id);
+
+ALTER TABLE ONLY pay.payer_name_holds
+    ADD CONSTRAINT payer_name_holds_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES pay.payments(id);
+
+ALTER TABLE ONLY pay.payer_name_holds
+    ADD CONSTRAINT payer_name_holds_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
 
 ALTER TABLE ONLY pay.withdrawal_return_credits
     ADD CONSTRAINT withdrawal_return_credits_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES pay.withdrawal_returns(withdrawal_id);
 
-ALTER TABLE ONLY pay.withdrawal_return_events
-    ADD CONSTRAINT withdrawal_return_events_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES pay.withdrawals(id);
-
 ALTER TABLE ONLY pay.withdrawal_return_postings
     ADD CONSTRAINT withdrawal_return_postings_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES pay.withdrawal_return_credits(withdrawal_id);
 
-ALTER TABLE ONLY pay.withdrawal_returns
-    ADD CONSTRAINT withdrawal_returns_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES pay.withdrawals(id);
+ALTER TABLE ONLY pay.payment_views
+    ADD CONSTRAINT payment_views_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.payment_unmask_reads
+    ADD CONSTRAINT payment_unmask_reads_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.payment_unmask_reads
+    ADD CONSTRAINT payment_unmask_reads_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES pay.payments(id);
+
+ALTER TABLE ONLY pay.merchant_webhook_attempts
+    ADD CONSTRAINT merchant_webhook_attempts_delivery_id_fkey FOREIGN KEY (delivery_id) REFERENCES pay.merchant_webhook_deliveries(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY pay.merchant_webhook_attempts
+    ADD CONSTRAINT merchant_webhook_attempts_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.merchant_webhook_recoveries
+    ADD CONSTRAINT merchant_webhook_recoveries_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.merchant_receiving_wallets
+    ADD CONSTRAINT merchant_receiving_wallets_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.merchant_receive_addresses
+    ADD CONSTRAINT merchant_receive_addresses_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.merchant_receive_addresses
+    ADD CONSTRAINT merchant_receive_addresses_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES pay.payments(id);
+
+ALTER TABLE ONLY pay.affiliate_accruals
+    ADD CONSTRAINT affiliate_accruals_settlement_id_fkey FOREIGN KEY (settlement_id) REFERENCES pay.settlements(id);
+
+ALTER TABLE ONLY pay.link_overpayments
+    ADD CONSTRAINT link_overpayments_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES pay.payments(id);
+
+ALTER TABLE ONLY pay.link_overpayments
+    ADD CONSTRAINT link_overpayments_link_id_fkey FOREIGN KEY (link_id) REFERENCES pay.payment_links(id);
+
+ALTER TABLE ONLY pay.link_overpayments
+    ADD CONSTRAINT link_overpayments_merchant_id_fkey FOREIGN KEY (merchant_id) REFERENCES pay.merchants(id);
+
+ALTER TABLE ONLY pay.payout_late_sends
+    ADD CONSTRAINT payout_late_sends_admission_id_fkey FOREIGN KEY (admission_id) REFERENCES pay.payout_admissions(id);
+
+ALTER TABLE ONLY pay.provider_fee_lines
+    ADD CONSTRAINT provider_fee_lines_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES pay.provider_terms(provider_id);
+
+ALTER TABLE ONLY pay.provider_terms_events
+    ADD CONSTRAINT provider_terms_events_provider_id_fkey FOREIGN KEY (provider_id) REFERENCES pay.provider_terms(provider_id);

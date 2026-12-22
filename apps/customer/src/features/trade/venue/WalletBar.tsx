@@ -43,7 +43,7 @@ export function WalletBar({ drawKey }: { drawKey?: (key: WalletKey) => ReactNode
           <dl className="lt-kv">
             <div>
               <dt className="app-label">{t('Connected address')}</dt>
-              <dd className="lt-mono lt-wrap app-label" data-testid="venue-wallet-address">
+              <dd className="lt-mono lt-wrap app-label" title={wallet.address.toLowerCase()} data-testid="venue-wallet-address">
                 {wallet.address.toLowerCase()}
               </dd>
             </div>

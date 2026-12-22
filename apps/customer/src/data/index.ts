@@ -11,6 +11,8 @@ export { classOf } from './derive';
 export { defaultPoller, type Poller, type PollStats } from './poll';
 export * from './activity';
 export {
+  moveSince,
+  tellVenueMarks,
   useVenueMarketStates,
   useVenueSparklines,
   useVenueTickers,
@@ -18,6 +20,7 @@ export {
   venueDoorOff,
   venueListingStatuses,
   venueMarketRow,
+  type VenueMarks,
   type VenueModeKey,
   type VenueMarketState,
   type VenueMarketStates,
