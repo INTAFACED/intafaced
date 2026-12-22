@@ -1,13 +1,13 @@
 import { useSummit } from '../summit/summit-context';
-import { useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { useAppProduct } from '@intafaced/ui/product';
-import { Search } from 'lucide-react';
-import { Button, Menu, PortalContainer, SearchField, type MenuItemSpec } from '@intafaced/ui/lit';
+import { Button, Menu, PortalContainer, type MenuItemSpec } from '@intafaced/ui/lit';
 import { TableKeyAtProvider, TableViewsProvider, type TableViews } from '../../venue/table-view';
 import type { VenueMarket } from '../../venue-api';
 import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import type { ResetState } from './layouts';
+import { HeadMarketSearch } from './market-search-field';
 import { PanelMarketProvider, PanelRowsProvider, pickListed, type PanelRows } from './panel-market';
 import { RowScopeSwitch, type RowScopeHead } from './link-rows';
 
@@ -204,7 +204,7 @@ export function Panel({
         {account ? null : <LinkKey head={head} />}
         {account || type === 'watchlist' || type === 'scanner' ? null : (
           <span className="pd-head-cell pd-head-search">
-            <MarketSearch head={head} narrow={narrows ? setNarrowed : undefined} />
+            <HeadMarketSearch markets={head.perps} shown={head.market} choose={head.choose} narrow={narrows ? setNarrowed : undefined} />
             {narrowed ? (
               <Button
                 tone="bare"
@@ -262,67 +262,5 @@ export function Panel({
         </PanelMarketProvider>
       </div>
     </section>
-  );
-}
-
-function MarketSearch({ head, narrow }: { head: PanelHead; narrow?: (market: VenueMarket) => void }) {
-  const { t } = perpsCopy.useCopy();
-  const list = useId();
-  const field = useId();
-  const wrap = useRef<HTMLDivElement>(null);
-  const [draft, setDraft] = useState<string | null>(null);
-  const missing = draft !== null && draft.trim() !== '' && chooseTyped(head.perps, draft) === null;
-  return (
-    <div className="pd-head-search-wrap" ref={wrap}>
-      <Button
-        tone="bare"
-        className="pd-head-search-key"
-        data-part="before"
-        data-testid="perps-market-search-open"
-        aria-label={t('Search markets')}
-        onClick={() => wrap.current?.querySelector('input')?.focus()}
-      >
-        <Search aria-hidden="true" />
-      </Button>
-      <SearchField
-        className="pd-panel-search"
-        label={t('Search markets')}
-        id={field}
-        list={list}
-        autoComplete="off"
-        spellCheck={false}
-        value={draft ?? head.market.symbol}
-        aria-invalid={missing || undefined}
-        onChange={(e) => setDraft(e.target.value)}
-        onFocus={(e) => e.currentTarget.select()}
-        onBlur={() => setDraft(null)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') setDraft(null);
-          if (e.key !== 'Enter' || draft === null) return;
-          const found = chooseTyped(head.perps, draft);
-          if (!found) return;
-          setDraft(null);
-          if (!narrow) return head.choose(found.symbol);
-          narrow(found);
-          e.currentTarget.blur();
-        }}
-      />
-      <datalist id={list}>
-        {head.perps.map((m) => (
-          <option key={m.symbol} value={m.symbol} />
-        ))}
-      </datalist>
-    </div>
-  );
-}
-
-function chooseTyped(perps: readonly VenueMarket[], typed: string): VenueMarket | null {
-  const q = typed.trim().toUpperCase();
-  if (!q) return null;
-  return (
-    perps.find((m) => m.symbol.toUpperCase() === q) ??
-    perps.find((m) => m.baseAsset.toUpperCase() === q) ??
-    perps.find((m) => m.symbol.toUpperCase().startsWith(q)) ??
-    null
   );
 }
