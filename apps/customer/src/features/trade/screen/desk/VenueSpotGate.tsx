@@ -8,6 +8,7 @@ import type { VenueMode } from '../../use-venue-mode';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { DeskTemplate } from '@intafaced/ui/lit/templates';
 import { VenueFrame, useOwner, useVenueApi } from '../../venue/VenueKit';
+import { useLiveListing } from '../../venue/live-listing';
 import { DeskSessionProvider } from '../../venue/VenueSession';
 import { venueCopy } from '../../venue/venue-copy';
 import { deskCopy } from './copy';
@@ -69,6 +70,15 @@ function SpotDeskSession({ status, children }: { status: VenueUp; children: Reac
       {children}
     </DeskSessionProvider>
   );
+}
+
+function LiveSpotDesk({ status, opened, listing }: { status: VenueUp; opened: VenueMarket; listing: readonly VenueMarket[] }) {
+  const markets = useLiveListing().listing ?? listing;
+  const market = venueMarketNamed(
+    markets.filter((m) => m.kind === 'spot'),
+    opened.symbol,
+  );
+  return <VenueSpotDesk status={status} market={market ?? opened} markets={markets} frame={summitDeskFrame} />;
 }
 
 export function VenueSpotGate({
@@ -164,9 +174,7 @@ export function VenueSpotGate({
     <VenueFrame mode={mode}>
       <SpotDeskSession status={up}>
         <DeskShell list="spot">
-          {() => (
-            <VenueSpotDesk status={up} market={market} markets={r.status === 'ready' ? r.data.value : [market]} frame={summitDeskFrame} />
-          )}
+          {() => <LiveSpotDesk status={up} opened={market} listing={r.status === 'ready' ? r.data.value : [market]} />}
         </DeskShell>
       </SpotDeskSession>
     </VenueFrame>
