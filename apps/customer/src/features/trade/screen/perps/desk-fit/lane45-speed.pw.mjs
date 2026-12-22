@@ -48,8 +48,8 @@ async function fakeVenue(page) {
           } else if (c.ch === 'book') {
             const side = (s) => Array.from({ length: 20 }, (_, i) => [(Number(p) + s * (i + 1)).toFixed(1), String(1 + ((V.n + i) % 9))]);
             this.push({ ch: 'book', market: c.market, data: { type: 'snapshot', marketId: c.market, sequence: V.n + 1, bids: side(-1), asks: side(1) } });
-          } else if (c.ch === 'prices') {
-            this.push({ ch: 'prices', data: { type: first ? 'snapshot' : 'update', at: DEMO_NOW + V.n, prices: Object.fromEntries(all.map((m) => [m, [priceOf(m), priceOf(m)]])) } });
+          } else if (c.ch === 'marks') {
+            this.push({ ch: 'marks', data: { type: first ? 'snapshot' : 'update', at: DEMO_NOW + V.n, marks: Object.fromEntries(all.map((m) => [m, priceOf(m)])) } });
           }
         }
         close() { this.readyState = 3; V.sockets.delete(this); this.emit('close', new CloseEvent('close', { code: 1000, wasClean: true })); }
@@ -59,7 +59,7 @@ async function fakeVenue(page) {
       setInterval(() => {
         if (!V.fast) return;
         V.n += 1;
-        for (const s of V.sockets) for (const c of s.subs) if (c.ch !== 'prices' || V.n % 20 === 0) s.tick(c, false);
+        for (const s of V.sockets) for (const c of s.subs) if (c.ch !== 'marks' || V.n % 20 === 0) s.tick(c, false);
       }, 50);
       V.presses = [];
       new PerformanceObserver((list) => { for (const e of list.getEntries()) if (e.name === 'keydown') V.presses.push(e.duration); }).observe({ type: 'event', durationThreshold: 16 });

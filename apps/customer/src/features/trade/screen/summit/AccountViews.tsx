@@ -2,6 +2,7 @@ import { displayAmount } from '../../../../shared/money';
 import { usePreferences } from '../../../../shared/preferences';
 import { useVenueAccount } from '../../venue/VenueKit';
 import { usePublicStep } from '../../venue/public-reads';
+import { AtMark } from '../futures/at-mark';
 import { perpsCopy } from '../perps/copy';
 import { linkCopy } from '../perps/link-copy';
 import { usePanelRows } from '../perps/panel-market';
@@ -93,7 +94,9 @@ function Figures({ owner, stops }: { owner: string; stops: boolean }) {
           <PickRow key={i} symbol={p.symbol}>
             <td>{t(p.side === 'long' ? 'Long' : 'Short')}</td>
             <td>{displayAmount(p.size)}</td>
-            <td>{displayAmount(p.markPrice)}</td>
+            <td>
+              <AtMark position={p}>{(at) => displayAmount(at.markPrice)}</AtMark>
+            </td>
           </PickRow>
         ))}
       </tbody>

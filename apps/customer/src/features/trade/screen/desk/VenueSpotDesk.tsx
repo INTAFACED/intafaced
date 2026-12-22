@@ -39,6 +39,7 @@ import {
 import { useTradeAccess } from './venue-access';
 import { usePublicStep } from '../../venue/public-reads';
 import { useSpotDefaults } from './use-spot-defaults';
+import { useStandingOrder } from '../perps/ticket-defaults';
 import { FeeCurrencyRow } from './VenueReviewRows';
 import { DepositDialog, VenueAccountPanel, WithdrawalTracker, WithdrawDialog, flattenable } from './VenueAccountPanel';
 import { CONDITIONAL_SIZE_ID } from './VenueConditionalOrders';
@@ -81,7 +82,11 @@ export function VenueSpotDesk({
   const access = held ?? known;
   const desktop = useAppProduct() === 'desktop';
   const [ticketNow, setTicketNow] = useState<SpotTicketState>({ side: 'buy', type: 'limit', conditional: null });
-  const { side: ticketSide, type } = ticketNow;
+  const [typeChosenOn, setTypeChosenOn] = useState<string | null>(null);
+  const standing = useStandingOrder('spot', market.symbol, market.orderTypes);
+  const standingType = desktop && typeChosenOn !== market.symbol ? standing.type : null;
+  const { side: ticketSide } = ticketNow;
+  const type = standingType ?? ticketNow.type;
   const defaults = useSpotDefaults(market);
   const [tab, setTab] = useState<'open' | 'history' | 'positions'>('open');
   const [lastResult, setLastResult] = useState<ActionResult | null>(null);
@@ -162,6 +167,11 @@ export function VenueSpotDesk({
     account.reload();
     return cancelOutcome(answer);
   }
+  const keepTypeShown = () => {
+    if (standingType === null) return;
+    setTypeChosenOn(market.symbol);
+    setTicketNow((now) => ({ ...now, type: activeType }));
+  };
   const drop = useOrderDrop({ owner, markets, send: cancel });
   const { timeZone, quickSizes } = usePreferences();
   const [dom, setDom] = useDeviceSetting<DomSetting>('trade-desk-dom', DEFAULT_DOM, isDomSetting);
@@ -188,7 +198,10 @@ export function VenueSpotDesk({
   const worstOf = (side: VenueSide) => (cap?.known ? slippageLimit(side, best.data?.value ?? null, cap.value, market.tickSize) : null);
   const handles = { buy: buyHandle, sell: sellHandle };
   const ticketOn = (side: VenueSide, kind: VenueOrderType = activeType): TicketHandle | null => {
-    flushSync(() => setTicketNow({ side, type: kind, conditional: null }));
+    flushSync(() => {
+      setTicketNow({ side, type: kind, conditional: null });
+      if (kind !== activeType) setTypeChosenOn(market.symbol);
+    });
     return handles[side].current;
   };
   const pick = (side: VenueSide, kind: VenueOrderType, price: string, amount: string, atOnce: AtOnce | null = null): boolean => {
@@ -277,7 +290,10 @@ export function VenueSpotDesk({
       setLastResult(answer);
     }
     account.reload();
-    if (answer.kind === 'outcome' && answer.outcome.accepted) setTab('open');
+    if (answer.kind === 'outcome' && answer.outcome.accepted) {
+      setTab('open');
+      setTypeChosenOn(null);
+    }
   };
   const onFound = (entry: PendingOrder, order: VenueOrder) => {
     pendingStore?.remove(entry.clientOrderId);
@@ -377,11 +393,16 @@ export function VenueSpotDesk({
       status={status}
       owner={owner}
       state={{ ...ticketNow, type: activeType }}
-      onState={(change) => setTicketNow((now) => ({ ...now, ...change }))}
+      onState={(change) => {
+        if (change.type) setTypeChosenOn(market.symbol);
+        setTicketNow((now) => ({ ...now, ...change }));
+      }}
       offered={offeredTypes}
       marketOff={marketDisabledReason}
       free={{ buy: freeOf(market.quoteAsset), sell: freeBase }}
       defaults={defaults}
+      standing={standing}
+      onTyped={keepTypeShown}
       worstOf={worstOf}
       handles={handles}
       maintenance={maintenanceNote}
@@ -505,6 +526,7 @@ export function VenueSpotDesk({
         bestAsk,
         worstOf,
         fill: fillTicket,
+        size: (at) => handles[ticketSide].current?.sizeKey(at),
         focus: () => (ticketNow.conditional ? document.getElementById(CONDITIONAL_SIZE_ID)?.focus() : handles[ticketSide].current?.focus()),
       }}
       feeLine={feeLine}
