@@ -58,7 +58,7 @@ export type EntryView = {
   onNote: (id: string, text: string) => void;
 };
 
-export const bankId = (entry: Entry): string | null => entry.line?.entry?.id ?? entry.group?.id ?? null;
+const bankId = (entry: Entry): string | null => entry.line?.entry?.id ?? entry.group?.id ?? null;
 const noteId = (entry: Entry): string => entry.line?.entry?.id ?? entry.group?.main.id ?? entry.id;
 
 export function wherefrom({ entry }: EntryView, t: T): string {
@@ -111,7 +111,7 @@ export function EntryAmount({ entry, hidden }: { entry: Entry; hidden: boolean }
   );
 }
 
-export function Tail({ view, t, desktop = false }: { view: EntryView; t: T; desktop?: boolean }) {
+function Tail({ view, t, desktop = false }: { view: EntryView; t: T; desktop?: boolean }) {
   const { entry, onNote } = view;
   return (
     <>

@@ -36,7 +36,6 @@ export interface CoinInputs {
 
 const abs = (value: Scaled) => (value < 0n ? -value : value);
 
-/** Each coin's realised and unrealised result, spot and perpetuals together; a coin with any unknown part has no total and no rank. */
 export function coinResults({ assets, sales, perpsOpen, perpsClosed }: CoinInputs): CoinResult[] {
   const rows = new Map<string, { realised: Part; unrealised: Part }>();
   const at = (coin: string) => {
@@ -92,7 +91,6 @@ export function coinResults({ assets, sales, perpsOpen, perpsClosed }: CoinInput
     });
 }
 
-/** Funding paid and received in dollars: positive was received. Unknown when any payment is in another asset. */
 export function fundingTotal(payments: readonly { amount: Decimal; asset: string }[]): Part {
   if (payments.length === 0) return NONE;
   let sum = 0n;

@@ -1,6 +1,7 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
-import { Icon, LinkKey, Pick, PickSelect, RowName, Stats, Tag, Workspace, type Stat, Press } from '@intafaced/ui/app';
+import { useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { Icon, LinkKey, Pick, PickSelect, RowName, SearchInput, Stats, Tag, Workspace, type Stat, Press } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/activity.css';
+import { useSearchField } from '../../../shared/search-entry';
 import { dayIn } from '../../../shared/time';
 import { dec, str } from '../../../data/decimal';
 import { AmountText, KindMark } from './activity-app';
@@ -28,23 +29,13 @@ type Option = { readonly value: string; readonly label: string; readonly disable
 const CHIP_WORD = { all: 'All', trades: 'Trades', orders: 'Orders', deposits: 'Deposits', transfers: 'Transfers', fees: 'Fees' } as const;
 const BAR_KIND = { trades: 'trade', orders: 'trade', deposits: 'move', transfers: 'pay', fees: 'fee' } as const;
 
-const typing = (target: EventTarget | null) =>
-  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-
 export function useSlashSearch(field: { current: HTMLInputElement | null }) {
-  useEffect(() => {
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || typing(event.target)) return;
-      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
-      event.preventDefault();
-      field.current?.focus();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [field]);
+  useSearchField((by) => (by === 'slash' ? field.current : null));
 }
 
-export function orderOf(entry: Entry): string | null {
+const intoView = (row: HTMLTableRowElement | null) => row?.scrollIntoView({ block: 'center' });
+
+function orderOf(entry: Entry): string | null {
   const detail = entry.line?.detail;
   return (detail?.kind === 'trade' || detail?.kind === 'order' ? detail.order : entry.group?.main.orderId) ?? null;
 }
@@ -249,16 +240,14 @@ export function DeskFilters({
       <form role="search" aria-label={t('Search activity')} onSubmit={(event) => event.preventDefault()}>
         <label className="act-search">
           <Icon name="search" small />
-          <input
+          <SearchInput
             ref={(input) => {
               field.current = input;
             }}
-            type="search"
             aria-label={t('Search activity')}
             aria-keyshortcuts="/"
             value={filters.q}
             placeholder={t('Search activity')}
-            autoComplete="off"
             onChange={(event) => set({ q: event.target.value })}
             onKeyDown={(event) => {
               if (event.key === 'Escape' && filters.q) {
@@ -507,10 +496,6 @@ function DeskRow({
 }) {
   const { t } = activityPageCopy.useCopy();
   const { t: d } = activityDeskCopy.useCopy();
-  const at = useRef<HTMLTableRowElement>(null);
-  useEffect(() => {
-    if (show) at.current?.scrollIntoView({ block: 'center' });
-  }, [show]);
   const tail = ` ${unit}`;
   const settled = entry.state === 'completed' || entry.state === 'pending';
   const amount = settled && entry.said.endsWith(tail) ? entry.said.slice(0, -tail.length) : entry.said;
@@ -518,7 +503,7 @@ function DeskRow({
   const fee = feeText(entry, unit, d);
   return (
     <tr
-      ref={at}
+      ref={show ? intoView : undefined}
       data-testid="money-act"
       data-entry={entry.id}
       data-kind={entry.kind}
@@ -575,7 +560,7 @@ function DeskRow({
         ) : null}
       </td>
       <td className="act-ref">
-        <code title={entry.ref}>{entry.ref.length > 12 ? `${entry.ref.slice(0, 5)}…${entry.ref.slice(-4)}` : entry.ref}</code>
+        <code>{entry.ref.length > 12 ? `${entry.ref.slice(0, 5)}…${entry.ref.slice(-4)}` : entry.ref}</code>
       </td>
     </tr>
   );
