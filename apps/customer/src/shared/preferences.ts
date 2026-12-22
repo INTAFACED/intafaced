@@ -4,6 +4,7 @@ import { UI_ACTIVE_PROFILE_PATTERN, UI_DISPLAY_CURRENCIES } from '@intafaced/con
 import { setDisplayLocale } from '@intafaced/i18n/display';
 import { canonicalUiLocale } from './locale';
 import { setShownZone, validTimeZone } from './time';
+import { ALERT_SOUND_NAMES } from './tone';
 
 const fields = z.object({
   theme: z.enum(['dark', 'light', 'system']).default('dark'),
@@ -20,6 +21,7 @@ const fields = z.object({
   accessibleColours: z.boolean().default(false),
   soundLoading: z.boolean().default(true),
   soundTrading: z.boolean().default(false),
+  alertSound: z.enum(ALERT_SOUND_NAMES).catch('chime').default('chime'),
   deskKeys: z.boolean().default(true),
   displayCurrency: z.enum(UI_DISPLAY_CURRENCIES).default('USD'),
   phoneChart: z.enum(['top', 'bottom', 'hidden']).default('top'),

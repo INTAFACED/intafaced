@@ -8,6 +8,7 @@ import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { DeskViewProvider } from './desk-view';
 import { ExitLines } from './ExitLines';
+import { acceptedMoves } from './accepted-moves';
 import { feeBasis, type FeeBasis } from './exit-figures';
 import { dec, str } from '../../../../data/decimal';
 import { fakeHost } from './exit-lines-host.test-util';
@@ -88,6 +89,7 @@ let host: HTMLDivElement;
 let root: Root;
 let chart = fakeHost();
 beforeEach(async () => {
+  acceptedMoves.clear();
   vi.useFakeTimers({ now: new Date(asOf) });
   const recorded = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
   position = { ...recorded.positions[0]!, size: '0.5', entryPrice: '3000', markPrice: '3100' };
