@@ -1,5 +1,4 @@
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
-import { chartValue } from '../../../../shared/chart-value';
 import { stamp } from '../../../../shared/time';
 import { fractionDigits } from '../../../../data/decimal';
 import type { Candle, Loadable } from '../../../../data/types';

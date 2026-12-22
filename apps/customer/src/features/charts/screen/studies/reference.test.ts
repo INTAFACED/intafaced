@@ -5,7 +5,7 @@ import type { StudyKind } from './catalogue';
 import { computeStudy, holdStudies, type StudyContext } from './compute';
 import { defaultInputs, type StudyInstance } from './model';
 import { planOf } from './plans';
-import reference from './reference-values.json';
+import reference from './__fixtures__/indicator-values.json';
 
 const STEP = 900_000;
 const candles: Candle[] = reference.candles.map(([o, h, l, c, v], i) => ({
@@ -47,13 +47,15 @@ describe('indicators against values worked out apart from this code', () => {
     expected.forEach(({ missing, at }, n) => {
       const values = rows.map((row) => row[plan.lines[n]!.column] ?? null);
       expect(values.filter((value) => value === null)).toHaveLength(missing);
-      for (const [i, value] of at) {
+      for (const [i, value = null] of at) {
         if (value === null) expect(values[i!]).toBeNull();
         else expect(Math.abs(values[i!]! - value)).toBeLessThan(1e-7 * Math.max(1, Math.abs(value)));
       }
     });
-    if (plan.needs !== undefined)
-      expect(rows.findIndex((row) => plan.lines.some((line) => row[line.column] !== null))).toBe(plan.needs - 1);
+    if (plan.needs === undefined) return;
+    const short = computeStudy(study(kind), context(candles.slice(0, plan.needs - 1)));
+    expect(short).toEqual({ status: 'refused', reason: 'needsBars', params: { count: String(plan.needs) } });
+    expect(rows[plan.needs - 1]!.some((value) => value !== null)).toBe(true);
   });
 
   // Catches: a live candle counted twice or a line left behind after ticks, which a check on finished candles never meets
