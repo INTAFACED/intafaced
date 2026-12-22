@@ -466,7 +466,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(available().textContent).toBe(`Margin available ${HIDDEN_MASK}`);
     expect(marginRow()?.textContent).toBe(`Margin at 10x${HIDDEN_MASK}`);
     expect(cost().textContent).toBe(HIDDEN_MASK);
-    expect(ticket().querySelector('[data-testid="venue-ticket-summary"]')?.textContent).toContain('6,000 USDC');
+    expect(ticket().querySelector('[data-testid="venue-ticket-summary"]')?.textContent).toContain('6,000.00 USDC');
     act(() => root!.unmount());
     mockState.positions = [];
     render(perps());
