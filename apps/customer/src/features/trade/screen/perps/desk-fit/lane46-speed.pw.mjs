@@ -123,7 +123,7 @@ const FOUR = {
   studies: [
     study('ema', { period: '20', source: 'close' }, 'ma-1'),
     study('bollinger', { period: '20', multiplier: '2' }, 'ma-2'),
-    study('rsi', { period: '14', source: 'close' }, 'accent'),
+    study('rsi', { period: '14' }, 'ma-3'),
     study('macd', { fast: '12', slow: '26', signal: '9' }, 'ma-1'),
   ],
   remembered: { volume: { inputs: {}, color: 'ma-1' } },
@@ -158,5 +158,6 @@ for (const [name, studies] of [['four indicators each', FOUR], ['no indicators',
     await measure(page, name);
     const drawn = await page.evaluate(() => window.__charts.map((c) => { try { return c.series.map((s) => { try { return s.data().length; } catch { return -1; } }); } catch { return []; } }));
     say(name + ' check', { machine: Math.round(machine * 100) / 100, charts: drawn.length, series: drawn.slice(0, 40).map((s) => s.join('/')) });
+    if (studies.studies.length > 0) expect(Math.min(...drawn.map((s) => s.length)), 'every chart draws its indicators').toBeGreaterThanOrEqual(9);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: process.env.PERPS_FIT_SHOTS + '/speed-' + studies.studies.length + '.png' });
   });
