@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
-import { TextField } from '@intafaced/ui/lit/templates';
+import { useAppProduct } from '@intafaced/ui/product';
 import { useResource } from '../../shared/resource';
 import { useWhenSet } from '../../shared/outside';
 import { isHiddenPath } from '../../app/feature-registry';
@@ -14,6 +13,8 @@ import { HIDDEN_FEATURE_ARTICLES, KB_CATEGORIES, inKbCategory, kbCategoryCounts,
 import type { KbArticle } from './support-schemas';
 import { SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
 import { readRelated, sendArticleFeedback } from './support-calls';
+import { useSupportFields } from './support-fields';
+import { SupportAnswers } from './SupportDesk';
 
 const CATEGORY_KEY = {
   all: 'categoryAll',
@@ -48,6 +49,7 @@ function keepDeskSearch(userId: string | null, q: string) {
 
 export function SupportHelpArticles({ action, onStartRequest }: { action: KitAction; onStartRequest: () => void }) {
   const copy = deskCopy.useCopy();
+  const F = useSupportFields();
   const api = useApi(),
     { userId } = useSession();
   const depositsHidden = isHiddenPath('/uc/recharge');
@@ -57,6 +59,23 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
     [category, setCategory] = useState<KbCategory>('all');
   const kb = useResource((signal) => api.call(SUPPORT_SEARCH_KB, { q: search, limit: 50 }, { signal }), `kb:${search}`);
   useWhenSet(carried, (q) => keepDeskSearch(userId, q));
+  const desktop = useAppProduct() === 'desktop';
+  if (desktop)
+    return (
+      <SupportAnswers
+        draft={draft}
+        onDraft={setDraft}
+        onSearch={() => {
+          setSearch(clip(draft));
+          keepDeskSearch(userId, clip(draft));
+        }}
+        searched={search !== ''}
+        read={kb.resource}
+        retry={kb.reload}
+        hidden={depositsHidden ? HIDDEN_FEATURE_ARTICLES : EMPTY}
+        onStartRequest={onStartRequest}
+      />
+    );
   return (
     <section className="lt-stack" aria-label={copy.t('tabHelp')}>
       <p className="lt-hint">{copy.t('helpIntro')}</p>
@@ -70,10 +89,10 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
           setCategory('all');
         }}
       >
-        <TextField label={copy.t('searchHelp')} value={draft} onChange={setDraft} maxLength={200} />
-        <Button type="submit" tone="secondary">
+        <F.Text label={copy.t('searchHelp')} value={draft} onChange={setDraft} maxLength={200} />
+        <F.Press type="submit" tone="secondary">
           {copy.t('search')}
-        </Button>
+        </F.Press>
       </form>
       <KitRead resource={kb.resource} retry={kb.reload}>
         {(rows) => {
@@ -83,9 +102,9 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
               <EmptyNote
                 title={copy.t(search ? 'noArticlesTitle' : 'noPublishedTitle')}
                 action={
-                  <Button tone="secondary" onClick={onStartRequest}>
+                  <F.Press tone="secondary" onClick={onStartRequest}>
                     {copy.t('startRequestFromHelp')}
-                  </Button>
+                  </F.Press>
                 }
               >
                 {copy.t(search ? 'noArticlesBody' : 'noPublishedBody')}
@@ -98,14 +117,14 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
             <>
               <div className="lt-actions" role="group" aria-label={copy.t('categoriesLabel')}>
                 {chips.map((id) => (
-                  <Button
+                  <F.Press
                     key={id}
                     tone={category === id ? 'primary' : 'secondary'}
                     aria-pressed={category === id}
                     onClick={() => setCategory(id)}
                   >
                     {copy.t(CATEGORY_KEY[id])} <span aria-hidden="true">{counts[id]}</span>
-                  </Button>
+                  </F.Press>
                 ))}
               </div>
               <p className="lt-hint" role="status">
@@ -116,9 +135,9 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
                   <Article key={row.id} row={row} action={action} hiddenIds={depositsHidden ? HIDDEN_FEATURE_ARTICLES : EMPTY} />
                 ))}
               </div>
-              <Button tone="quiet" onClick={onStartRequest}>
+              <F.Press tone="quiet" onClick={onStartRequest}>
                 {copy.t('startRequestFromHelp')}
-              </Button>
+              </F.Press>
             </>
           );
         }}
@@ -153,6 +172,7 @@ function Article({ row, action, hiddenIds }: { row: KbArticle; action: KitAction
 
 function ArticleFeedback({ row, title, action }: { row: KbArticle; title: string; action: KitAction }) {
   const copy = deskCopy.useCopy();
+  const F = useSupportFields();
   const api = useApi(),
     { userId } = useSession();
   const send = (helpful: boolean) => {
@@ -181,12 +201,12 @@ function ArticleFeedback({ row, title, action }: { row: KbArticle; title: string
   return (
     <div className="lt-actions" role="group" aria-label={copy.t('feedbackQuestion')}>
       <small>{copy.t('feedbackQuestion')}</small>
-      <Button tone="secondary" disabled={action.disabled} onClick={() => send(true)}>
+      <F.Press tone="secondary" disabled={action.disabled} onClick={() => send(true)}>
         {copy.t('feedbackYes')}
-      </Button>
-      <Button tone="secondary" disabled={action.disabled} onClick={() => send(false)}>
+      </F.Press>
+      <F.Press tone="secondary" disabled={action.disabled} onClick={() => send(false)}>
         {copy.t('feedbackNo')}
-      </Button>
+      </F.Press>
       <small className="lt-hint">{copy.t('feedbackOne')}</small>
     </div>
   );

@@ -4,6 +4,7 @@ import { SUPPORT_GUEST_THREAD } from '@intafaced/contracts/support-guest-thread-
 import { SUPPORT_GUEST_REQUEST_PATH } from '@intafaced/contracts/support-guest';
 import { Button, Field, Tag } from '@intafaced/ui/lit';
 import { ReadingTemplate, ServiceOffNotice, TextAreaField } from '@intafaced/ui/lit/templates';
+import { useAppProduct } from '@intafaced/ui/product';
 import { useDataEnv } from '../../../data/hooks';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { ApiResult } from '../../../shared/api';
@@ -12,6 +13,7 @@ import { held, useResource } from '../../../shared/resource';
 import { canReply, customerStatus } from '../support-desk';
 import { deskCopy } from '../support-desk-copy';
 import { guestCopy } from '../support-guest-copy';
+import { GuestLinkDead } from '../GuestVerify';
 import { guestRefusalWords, keptToken, refusalCode } from '../support-guest';
 import { supportRefusalKey, type RefusalKey } from '../support-refusal';
 
@@ -135,7 +137,9 @@ export function GuestRequestRoom() {
     </p>
   ) : null;
 
+  const desktop = useAppProduct() === 'desktop';
   const code = refusal ? refusalCode(refusal) : null;
+  if (desktop && (!access || (code && LINK_DEAD.has(code)))) return <GuestLinkDead code={code} testId="support-guest-request" />;
   if (!access || (code && LINK_DEAD.has(code)))
     return (
       <div data-testid="support-guest-request">

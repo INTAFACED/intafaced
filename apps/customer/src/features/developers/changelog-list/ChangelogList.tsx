@@ -2,6 +2,7 @@ import type { ChangelogEntry, UpcomingChanges } from '../../../shared/notify-rea
 import { FirstState } from '@intafaced/ui/lit/templates';
 import { BookOpen, CalendarClock } from 'lucide-react';
 import { liveCopy } from '../developers-live-copy';
+import { DocTable } from '../DocTable';
 
 function Items({ title, items }: { title: string; items: readonly string[] }) {
   if (items.length === 0) return null;
@@ -131,7 +132,7 @@ export function UpcomingView({ data, language, level = 2 }: { data: UpcomingChan
         {data.retired.length === 0 ? (
           <p>{t('retiredListNone')}</p>
         ) : (
-          <table className="lt-table">
+          <DocTable>
             <thead>
               <tr>
                 <th scope="col">{t('colEndpoint')}</th>
@@ -150,7 +151,7 @@ export function UpcomingView({ data, language, level = 2 }: { data: UpcomingChan
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DocTable>
         )}
       </section>
     </>
