@@ -111,7 +111,7 @@ async function restElsewhere(walletKey, tag) {
 }
 
 const ticket = (page) => page.getByTestId('venue-ticket');
-const blotter = (page) => page.getByTestId('venue-blotter');
+const blotter = (page) => page.getByTestId('perps-blotter');
 /** A figure the page shows (`1,234.5 USDC`), in scaled units. */
 const shownUnits = (text) => toUnits(text.replace(/,/g, '').trim().split(/\s+/)[0]);
 const rowOf = (page, cloid) => page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${cloid}"]`);
