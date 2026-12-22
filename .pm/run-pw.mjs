@@ -17,13 +17,26 @@ const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function walk(config, files, titles = []) {
   const t = Date.now();
   const out = join(OUT, 'pw.json');
-  const r = spawnSync('pnpm', ['exec', 'playwright', 'test', '--config', config, '--reporter=json', ...(titles.length ? ['-g', titles.map(esc).join('|')] : []), ...files], {
-    encoding: 'utf8',
-    maxBuffer: 1 << 29,
-    timeout: 25 * 60000,
-    killSignal: 'SIGKILL',
-    env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_NAME: out },
-  });
+  const r = spawnSync(
+    'pnpm',
+    [
+      'exec',
+      'playwright',
+      'test',
+      '--config',
+      config,
+      '--reporter=json',
+      ...(titles.length ? ['-g', titles.map(esc).join('|')] : []),
+      ...files,
+    ],
+    {
+      encoding: 'utf8',
+      maxBuffer: 1 << 29,
+      timeout: 25 * 60000,
+      killSignal: 'SIGKILL',
+      env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_NAME: out },
+    },
+  );
   const sec = Math.round((Date.now() - t) / 1000);
   const bad = new Map();
   let total = 0;
