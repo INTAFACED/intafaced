@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { localeNumber } from '@intafaced/i18n/display';
 import { Button, Segmented, Select } from '@intafaced/ui/lit';
 import { displayAmount, displayCents } from '../../../../shared/money';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
@@ -11,6 +12,7 @@ import { VENUE_FILLS_KEPT } from '../perps/day-results';
 import { RowsNote } from '../perps/link-rows';
 import { usePanelMarket, useRowsMarket } from '../perps/panel-market';
 import { useBalance, useDeskView } from './desk-view';
+import { Explained } from './explained';
 import { historyCopy } from './history-copy';
 import { downloadCsv } from './history-csv';
 import {
@@ -45,7 +47,7 @@ export interface HistoryChoice extends HistoryFilter {
 }
 export const OPENING_HISTORY: HistoryChoice = { list: 'trades', range: '7D', market: null, side: null };
 
-export const historyFile = (what: string, { range, market, side }: HistoryFilter) =>
+const historyFile = (what: string, { range, market, side }: HistoryFilter) =>
   `${[what, market, side, range].filter(Boolean).join('-').toLowerCase()}.csv`;
 
 export function HistoryBar({
@@ -164,7 +166,7 @@ export function PastOrdersNote({ past, filter, at }: { past: PastOrders; filter:
   );
 }
 
-export function ExportKey({ label, name, rows, text }: { label: string; name: string; rows: number; text: () => string }) {
+function ExportKey({ label, name, rows, text }: { label: string; name: string; rows: number; text: () => string }) {
   const { t } = historyCopy.useCopy();
   return (
     <Button tone="quiet" size="sm" disabled={rows === 0} title={t('Export name')} onClick={() => downloadCsv(name, text())}>
@@ -179,12 +181,12 @@ function SumLine({ sum, count, place }: { sum: HistorySum; count: number; place:
   const { hideBalances } = useDeskView();
   const figure = (name: string, value: string | null, signed: boolean) =>
     value === null ? null : (
-      <span title={hideBalances ? undefined : displayAmount(value)}>
+      <Explained words={hideBalances ? null : displayAmount(value)}>
         {name}{' '}
         <b className="lt-num" {...(signed && !hideBalances ? signOf(value) : {})}>
           {shown(displayCents(value))}
         </b>
-      </span>
+      </Explained>
     );
   return (
     <p className="pd-tabs-sum" data-place={place} data-testid={`venue-history-sum-${place}`}>
@@ -290,7 +292,7 @@ export function HistoryTrades({
           {t('Unread', { detail: older.failure.message })}
         </p>
       ) : null}
-      {full ? <p className="lt-note">{t('Fills kept', { count: VENUE_FILLS_KEPT.toLocaleString('en-US') })}</p> : null}
+      {full ? <p className="lt-note">{t('Fills kept', { count: localeNumber(VENUE_FILLS_KEPT) })}</p> : null}
       <div data-testid="venue-history">
         <RowsNote total={rowsIn(everywhere)} shown={rowsIn(seen)} />
         {seen === null ? null : seen.trades.length === 0 && seen.fills.length === 0 ? (

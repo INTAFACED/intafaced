@@ -19,7 +19,7 @@ export interface OffRangeHost {
 }
 
 type SameObjectForOneLineAtEachCall = { price: number; axisLabelVisible: boolean; lineVisible?: boolean };
-interface DrawnLine {
+export interface DrawnLine {
   options(): SameObjectForOneLineAtEachCall;
   applyOptions?(options: { lineVisible: boolean; axisLabelVisible: boolean }): void;
 }
@@ -60,7 +60,7 @@ export function tagPlaces(edge: Edge, count: number, band: Band, taken: readonly
   return places;
 }
 
-function clearTopOf(el: HTMLElement): number {
+export function clearTopOf(el: HTMLElement): number {
   const value = getComputedStyle(el).getPropertyValue('--pc-clear-top').trim();
   if (!value.endsWith('rem')) return 0;
   const px = parseFloat(value) * parseFloat(getComputedStyle(el.ownerDocument.documentElement).getPropertyValue('font-size'));

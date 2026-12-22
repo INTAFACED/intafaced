@@ -123,7 +123,7 @@ export function withMarkets(desk: DeskWorkspaceV2, { groups, symbols }: WindowMa
   return same(next, desk) || !drawable(next) ? desk : next;
 }
 
-export const LAYOUT_ICONS = [
+const LAYOUT_ICONS = [
   'layout',
   'grid',
   'market',

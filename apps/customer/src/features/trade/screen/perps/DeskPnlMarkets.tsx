@@ -1,13 +1,14 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { localeNumber } from '@intafaced/i18n/display';
 import { Segmented } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
 import type { VenueUp } from '../../venue-api';
 import { ReadProblem, useVenueApi, VENUE_POLL_MS } from '../../venue/VenueKit';
 import { useVenueRead } from '../../venue/shared-read';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
-import { displayAmount } from '../../../../shared/money';
-import { fmtPrice } from '../../../../data';
+import { fmtPrice, UNKNOWN } from '../../../../data';
 import { useBalance, useDeskView } from '../futures/desk-view';
+import { Explained } from '../futures/explained';
 import { historyCopy } from '../futures/history-copy';
 import { HISTORY_RANGES, rangeStart, type HistoryRange } from '../futures/history-model';
 import { signOf } from '../futures/history-tables';
@@ -65,12 +66,12 @@ export function MarketResults({
   );
   const rows = seen?.rows ?? [];
   const sorting = useDeskTable('pnl-markets', rows, SORT, true, { columnId: 'net', direction: 'desc' });
-  const money = (value: string | null) => (value === null ? '—' : shown(fmtPrice(value, '0.01')));
+  const money = (value: string | null) => (value === null ? UNKNOWN : shown(fmtPrice(value, '0.01')));
   const sum = (key: 'realised' | 'fees' | 'funding' | 'net', label: string, signed: boolean): Column<MarketPnl> => ({
     key,
     label,
     align: 'end',
-    cell: (r) => <span title={r[key] === null ? t('Day unknown') : hideBalances ? undefined : displayAmount(r[key])}>{money(r[key])}</span>,
+    cell: (r) => <Explained words={r[key] === null ? t('Day unknown') : null}>{money(r[key])}</Explained>,
     cellMarks: (r) => ({ 'data-cell': key, ...(signed && !hideBalances ? signOf(r[key]) : {}) }),
   });
   const total = seen?.total;
@@ -110,7 +111,7 @@ export function MarketResults({
             columns={sorting.columns([
               { key: 'market', label: t('Market'), cell: (r) => r.symbol },
               { key: 'trades', label: t('Markets trades'), align: 'end', cell: (r) => String(r.trades) },
-              { key: 'won', label: t('Markets won'), align: 'end', cell: (r) => (r.won === null ? '—' : String(r.won)) },
+              { key: 'won', label: t('Markets won'), align: 'end', cell: (r) => (r.won === null ? UNKNOWN : String(r.won)) },
               sum('realised', t('Markets realised'), true),
               sum('fees', h('Sum fees'), false),
               sum('funding', h('Funding'), true),
@@ -124,11 +125,11 @@ export function MarketResults({
         </div>
       ) : null}
       {fills && fills.value.length >= VENUE_FILLS_KEPT ? (
-        <p className="pdl-note">{h('Fills kept', { count: VENUE_FILLS_KEPT.toLocaleString('en-US') })}</p>
+        <p className="pdl-note">{h('Fills kept', { count: localeNumber(VENUE_FILLS_KEPT) })}</p>
       ) : null}
       {seen ? (
         <p className="pdl-note">
-          {t('Markets note', { asset: asset ?? '—' })} {paid === null ? h('Funding unread') : null}
+          {t('Markets note', { asset: asset ?? UNKNOWN })} {paid === null ? h('Funding unread') : null}
         </p>
       ) : null}
     </div>

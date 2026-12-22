@@ -15,8 +15,6 @@ export interface LeverageDraft {
   readonly mode: VenueMarginMode | null;
 }
 
-export const NO_LEVERAGE_DRAFT: LeverageDraft = { times: null, mode: null };
-
 export interface UnsignedLeverage {
   readonly leverageBps: number;
   readonly marginMode: VenueMarginMode;
