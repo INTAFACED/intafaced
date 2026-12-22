@@ -9,7 +9,8 @@ import { mailedCodes, nextMailedCode } from './stack.mjs';
 import { staffSignIn } from './staff.mjs';
 
 // J-ops-console-01: a founder signs in to the console and sees how every module is doing.
-// Steps covered here: #1 (sign in as a founder) and #5 (the same eight sections on each desk).
+// Steps covered here: #1 (sign in as a founder) and #6 (the search palette). The test of the bank and pay desks' eight
+// sections proves no step.
 const SECTIONS = ['overview', 'items', 'failures', 'limits', 'halt', 'approvals', 'audit', 'exports'];
 const DESKS = [
   { path: '/bank-ops', title: 'Bank operations' },
@@ -64,7 +65,9 @@ test('J-ops-console-01 #1 a founder follows the runbook on a clean browser and s
   }
 });
 
-test('J-ops-console-01 #5 each desk shows all eight common sections, and a section with no source names its blocker', async ({ page }) => {
+test('J-ops-console-01 the bank and pay desks each show all eight common sections, and a section with no source names its blocker', async ({
+  page,
+}) => {
   await founderSignIn(page, 'a');
   for (const desk of DESKS) {
     await page.goto(`${ADMIN}${desk.path}`);

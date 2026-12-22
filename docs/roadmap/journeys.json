@@ -2575,10 +2575,6 @@
     "tier": "core",
     "order": 2,
     "steps": [
-      { "n": 1, "slices": ["C-ops-01"], "noSlice": false, "money": false },
-      { "n": 2, "slices": ["C-embed-feed-ops-03"], "noSlice": false, "money": false },
-      { "n": 3, "slices": ["C-ops-01"], "noSlice": false, "money": false },
-      { "n": 4, "slices": ["C-ops-01"], "noSlice": false, "money": false },
       { "n": 5, "slices": ["C-ops-04"], "noSlice": false, "money": false },
       { "n": 6, "slices": ["C-ops-04", "C-alerts-scan-03"], "noSlice": false, "money": false }
     ]
@@ -6480,8 +6476,6 @@
       { "n": 1, "slices": ["OPS-ORD-01"], "noSlice": false, "money": false },
       { "n": 2, "slices": ["OPS-ORD-01"], "noSlice": false, "money": false },
       { "n": 3, "slices": ["OPS-ORD-01"], "noSlice": false, "money": false },
-      { "n": 4, "slices": ["OPS-service-health-01"], "noSlice": false, "money": false },
-      { "n": 5, "slices": ["OPS-founder-01"], "noSlice": false, "money": false },
       { "n": 6, "slices": ["OPS-admin-access-08"], "noSlice": false, "money": false },
       { "n": 7, "slices": ["OPS-payments-desk-01"], "noSlice": false, "money": false },
       { "n": 9, "slices": ["OPS-admin-access-08"], "noSlice": false, "money": false }
