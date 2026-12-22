@@ -11,10 +11,10 @@ import { verificationLadderCopy } from '../verification-ladder-copy';
 import { verificationPageCopy } from '../verification-page-copy';
 import type { VerificationRecord, VerificationStatus } from '../verification-guards';
 import type { Resource } from '../../../shared/resource';
-import { AccountDesk } from './AccountDesk';
+import { AccountDesk, levelWord } from './AccountDesk';
 import { deskCopy } from './copy';
 import { useAccountFacts } from './facts';
-import { newly, rank } from './ladder';
+import { asCleared, newly, rank } from './ladder';
 
 type Words = ReturnType<typeof verificationLadderCopy.useCopy>['t'];
 
@@ -50,11 +50,13 @@ function Cell({ f, held, owned, here, words }: { f: KycLadderFeatureState; held:
 
 function LevelMatrix({
   reads,
+  tradingOnly,
   offered,
   verifyDisabled,
   onVerify,
 }: {
   reads: LadderReads;
+  tradingOnly: boolean | undefined;
   offered: readonly KycLadderLevel[];
   verifyDisabled: boolean;
   onVerify: (level: KycLadderLevel) => void;
@@ -80,7 +82,7 @@ function LevelMatrix({
         ) : null}
       </Pane>
     );
-  const ladder = resource.data;
+  const ladder = asCleared(resource.data, tradingOnly);
   const features = ladder.levels[0]!.features.map((f) => f.feature);
   const heldRung = ladder.levels.find((rung) => rung.level === ladder.held);
   const owns = (feature: string) => heldRung?.features.some((f) => f.feature === feature && f.state === 'allowed') ?? false;
@@ -280,7 +282,7 @@ export function VerificationDesk({
   const facts = useAccountFacts(status);
   const ready = status.resource.status === 'ready' ? status.resource.data : null;
   const reads = useLadderReads(ready ? ready.tier : null);
-  const ladder = reads.ladder.resource.status === 'ready' ? reads.ladder.resource.data : null;
+  const ladder = reads.ladder.resource.status === 'ready' ? asCleared(reads.ladder.resource.data, ready?.tradingOnly) : null;
   const next = ladder?.levels.find((rung) => rank(rung.level) > rank(ladder.held));
   const pending = ready?.records.find((row) => row.status === 'pending') ?? null;
   const adds = ladder && next ? newly(ladder, next.level, ladderWords) : null;
@@ -295,7 +297,7 @@ export function VerificationDesk({
     {
       key: 'level',
       label: page('yourLevel'),
-      value: ready ? ladderWords(ready.tier) : unknown,
+      value: ready ? (levelWord(facts.level.resource, t) ?? ladderWords(ready.tier)) : unknown,
       sub: pending ? page('underReview') : ready && ready.tier !== 'none' ? page('verified') : undefined,
     },
     {
@@ -357,7 +359,13 @@ export function VerificationDesk({
             {documents}
           </div>
           <PaneStack>
-            <LevelMatrix reads={reads} offered={offered} verifyDisabled={verifyDisabled} onVerify={onVerify} />
+            <LevelMatrix
+              reads={reads}
+              tradingOnly={ready?.tradingOnly}
+              offered={offered}
+              verifyDisabled={verifyDisabled}
+              onVerify={onVerify}
+            />
             <PaneRow cols="minmax(0, 1.25fr) minmax(0, 1fr)">
               <div className="acc-old">{guided}</div>
               <LatestRequest latest={ready?.records[0] ?? null} unknown={ready ? null : unknown} onRequests={onRequests} />

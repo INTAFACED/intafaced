@@ -479,7 +479,7 @@ export function Verification() {
     ready === null ? null : pending ? (
       <StatusWord tone="waiting">{page.t('underReview')}</StatusWord>
     ) : ready.tier !== 'none' ? (
-      <StatusWord tone="done">{page.t('verified')}</StatusWord>
+      <StatusWord tone="done">{page.t(ready.tradingOnly ? 'verifiedTrading' : 'verified')}</StatusWord>
     ) : rejected ? (
       <StatusWord>{page.t('notApproved')}</StatusWord>
     ) : null;
@@ -696,6 +696,7 @@ export function Verification() {
             <ChooseField
               label={t('tier')}
               name={t('tier')}
+              chevron={product === 'desktop'}
               value={privateVisible ? chosenTier : (offeredTiers[0] ?? 'basic')}
               disabled={blocked}
               onChange={(value) => {

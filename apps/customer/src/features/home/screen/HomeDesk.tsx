@@ -459,7 +459,7 @@ function DeskContents({
     [launch, valuation, bank],
   );
   const positions = countedPositions(open.status === 'ready' ? open.data : null, { owner: Boolean(owner), launch: Boolean(launch) });
-  const partial = standing && (standing.reading || standing.unread.length > 0 || standing.parts.some((x) => x.missing.length > 0));
+  const partial = !!valued?.partial;
   const complete = launch ? !!valuation && !partial && !!valued?.wallet : !!bank || portfolio.status === 'empty';
   const rows = useMemo(() => deskRows(holdings, positions, complete), [holdings, positions, complete]);
   const exposure = view !== 'holdings';
@@ -543,16 +543,17 @@ function DeskContents({
     <TradeLinks asset={pick} listing={listing} />
   ) : null;
 
+  const yours = selected && !complete ? { ...selected, amount: null, usdChange24h: null } : selected;
   const pane = pick ? (
     <AssetPane
       asset={pick}
-      row={selected}
+      row={yours}
       listing={listing}
       quote={quote}
       mark={mark}
       source={source}
       hidden={hidden}
-      known={heldState(selected, {
+      known={heldState(yours, {
         wallet: Boolean(launch && !valued?.wallet),
         complete: complete && positions !== null,
         reading: reading || open.status === 'loading',
@@ -572,10 +573,10 @@ function DeskContents({
     <nav className="hd-tabs" aria-label={t('Portfolio')}>
       <div>
         <Press aria-pressed={view === 'exposure'} onClick={() => setView('exposure')}>
-          {t('Exposure')} <small>{rows.length || null}</small>
+          {t('Exposure')} <small>{complete && positions !== null ? rows.length || null : null}</small>
         </Press>
         <Press aria-pressed={view === 'holdings'} onClick={() => setView('holdings')}>
-          {t('Holdings')} <small>{rows.filter((r) => r.held).length || null}</small>
+          {t('Holdings')} <small>{complete ? rows.filter((r) => r.held).length || null : null}</small>
         </Press>
         <Press data-testid="portfolio-positions" aria-pressed={view === 'positions'} onClick={() => setView('positions')}>
           {t('Positions')} <small>{open.status === 'ready' && !hidden ? (positions ?? open.data.positions).length : null}</small>
@@ -705,9 +706,10 @@ function DeskContents({
             <div className="hd-actions">
               {actions}
               {!hidden && exclusions.length > 0 && (
-                <p className="hd-note">{t('Not counted • {assets}', { assets: exclusions.join(', ') })}</p>
+                <p className="hd-note">{t('Not counted • {assets}', { assets: shortList(exclusions) })}</p>
               )}
               {!hidden && partial && <p className="hd-note">{t('Some balances are unavailable and excluded.')}</p>}
+              {!hidden && !partial && valued?.verify && <p className="hd-note">{t('Spending needs verification')}</p>}
             </div>
           </div>
           <div className="hd-plot">{chart}</div>
@@ -737,12 +739,15 @@ function DeskContents({
         </section>
         <Movers rows={rows} hidden={hidden} onChoose={choose} chosen={pick ?? undefined} />
       </div>
-      <Allocation shares={shares} hidden={hidden} sources={balances} wallet={!launch || !!valued?.wallet} unread={!!partial} />
+      <Allocation shares={shares} hidden={hidden} sources={balances} wallet={!launch || !!valued?.wallet} unread={partial} />
       {tabs}
       {region}
     </Workspace>
   );
 }
+
+const shortList = (assets: readonly string[]) =>
+  assets.length > 4 ? `${assets.slice(0, 3).join(', ')} +${num.count(assets.length - 3)}` : assets.join(', ');
 
 function emptyRow(asset: string): DeskRow {
   return {

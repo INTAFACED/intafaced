@@ -11,6 +11,7 @@ const messages = {
   'Day high': '24h high',
   'Bid price': 'Bid',
   'Ask price': 'Ask',
+  Spread: 'Spread',
   'Price unit': 'Pair',
   'Price basis': 'Spot price or perp mark · USD',
 
@@ -72,6 +73,7 @@ const messages = {
   'Positions preview': 'Shows here after your first trade.',
   'Nothing here yet': 'Nothing here yet.',
   'Funds on the way': 'First funds on the way.',
+  'Wallet not counted': 'Not known until your wallet connects.',
   Arriving: 'Arriving',
   'Arriving title': '{amount} {asset} is on its way',
   'Arriving waiting': 'On {network}, awaiting confirmation.',
@@ -174,6 +176,7 @@ const messages = {
   More: 'More',
   'Not counted • {assets}': 'Not counted • {assets}',
   'Some balances are unavailable and excluded.': 'Some balances are unavailable and excluded.',
+  'Spending needs verification': 'Your spending account opens once you’re verified, so it isn’t counted.',
   'Holdings by value': 'Holdings by value',
   'Price history': 'Price history',
   'Buy {asset}': 'Buy {asset}',

@@ -1,4 +1,4 @@
-import { ArrivalCard, Fail, Key, Lines, Panel, PanelLink, StatusWord, Tag, type ArrivalStage } from '@intafaced/ui/app';
+import { ArrivalCard, Fail, Key, Lines, Panel, PanelLink, StatusWord, Tag, useAppProduct, type ArrivalStage } from '@intafaced/ui/app';
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { useSession } from '../../session';
 import { useResource } from '../../../shared/resource';
@@ -55,6 +55,7 @@ function stagesOf(labels: readonly [string, string, string], current: number): r
 }
 
 export function MovingNow({ deposits, withdrawals, t }: { deposits: DepositsRead; withdrawals: OutRead; t: T }) {
+  const desktop = useAppProduct() === 'desktop';
   const moving = deposits.status === 'ready' ? deposits.data.value.filter((d) => d.status === 'confirming') : [];
   const outgoing = pendingWithdrawals(withdrawals);
   const outSteps = [t('Moving out signed'), t('Moving out paying'), t('Moving out arrived')] as const;
@@ -72,6 +73,7 @@ export function MovingNow({ deposits, withdrawals, t }: { deposits: DepositsRead
         {deposits.status === 'ready' && withdrawals.data && !withdrawals.failure && moving.length === 0 && outgoing.length === 0 ? (
           <p className="app-pline">{t('Moving none')}</p>
         ) : null}
+        {recent.length > 0 && desktop ? <h3 className="money-desk__latest">{t('Moving latest')}</h3> : null}
         {recent.length > 0 ? (
           <Lines
             lines={recent.map((d) => ({

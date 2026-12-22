@@ -6,7 +6,7 @@ import { usePreferences } from '../../../../shared/preferences';
 import { dates } from '../../../../data/dates';
 import { num } from '../../../../data/figures';
 import { useSession } from '../../../session';
-import { assetName, marketsCopy } from './copy';
+import { marketsCopy, phoneAssetName } from './copy';
 import { direction, isHiddenPath, marketName } from './deps';
 import { readsVenueDay, useDayLines, withDayRange, type DayLines } from './day-lines';
 import { Pct } from './parts';
@@ -136,7 +136,7 @@ function FeaturedMarket({
           <strong>{pair}</strong>
           <Tag>{isPerp(hero) ? (leverageText(perp) ?? t('Perp')) : t('Spot')}</Tag>
         </div>
-        <span className="app-label app-t2">{assetName(marketName(market.base), copy) ?? base}</span>
+        <span className="app-label app-t2">{phoneAssetName(marketName(market.base), copy) ?? base}</span>
       </div>
       {details && <Icon name="chev" small />}
     </>

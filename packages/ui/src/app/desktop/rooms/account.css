@@ -113,6 +113,16 @@
     font-size: var(--app-t-label);
     font-weight: var(--app-w-label);
   }
+  .acc-rail a[data-away] > svg:last-child {
+    flex: none;
+    color: var(--app-text-3);
+  }
+  .acc-rail a[data-away]:hover > svg:last-child {
+    color: var(--app-text-1);
+  }
+  .acc-rail__group[data-away] .acc-rail__head {
+    color: var(--app-text-3);
+  }
 
   /* ── a room's head: who or what, then its figures ── */
   .acc-head {
@@ -801,7 +811,6 @@
   }
   .acc-settings .app-optrow .app-seg {
     inline-size: auto;
-    margin-inline-start: auto;
   }
   .acc-settings .app-optrow .app-seg button {
     block-size: var(--app-chip-h);
@@ -826,6 +835,24 @@
     font-size: var(--app-t-label);
   }
 
+  .acc-desk .app-selbox {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .acc-desk .app-selbox > select.app-field__in {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    padding-inline-end: var(--app-sp-6);
+    text-overflow: ellipsis;
+  }
+  .acc-desk .app-selbox > .app-ic {
+    position: absolute;
+    inset-inline-end: var(--app-sp-3);
+    color: var(--app-text-2);
+    pointer-events: none;
+  }
+
   /* ── under 1440: a pane's tools go under its title before the title wraps ── */
   @media (max-width: 1439px) {
     .acc-desk .ws-head {
@@ -840,17 +867,29 @@
     }
   }
 
-  /* ── narrower desktops: one column of panes, the side under the main ── */
-  @media (max-width: 1279px) {
+  /* ── under 1440: a narrower rail, each small state under its name ── */
+  @media (max-width: 1439px) {
     .acc-desk {
       --acc-rail: calc(var(--app-sp-7) * 4);
     }
-    .acc-rail__value {
-      display: none;
+    .acc-rail a:has(.acc-rail__value) {
+      flex-wrap: wrap;
+      align-content: center;
+      row-gap: 0;
+      min-block-size: var(--app-row-2);
     }
     .acc-rail__name {
       white-space: normal;
     }
+    .acc-rail__value {
+      flex: 1 0 100%;
+      max-inline-size: none;
+      padding-inline-start: calc(var(--app-ic-s) + var(--app-sp-2));
+    }
+  }
+
+  /* ── narrower desktops: one column of panes beside the side ── */
+  @media (max-width: 1279px) {
     .acc-desk .ws-row {
       grid-template-columns: minmax(0, 1fr);
     }

@@ -59,7 +59,7 @@ export function WalletBar({ drawKey }: { drawKey?: (key: WalletKey) => ReactNode
           </dl>
           {wallet.guard && !wallet.guard.ok ? (
             <p role="alert">
-              {t('Wrong network', { observed: String(wallet.guard.observed ?? ''), configured: String(wallet.guard.configured) })}{' '}
+              {t('Wrong network', { observed: networkWords(wallet.guard.observed), configured: networkWords(wallet.guard.configured) })}{' '}
               <Button tone="primary" onClick={() => void wallet.switchNetwork()}>
                 {t('Switch network')}
               </Button>

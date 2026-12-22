@@ -63,7 +63,26 @@
   /* docked: the side pane is its frame, so it draws no box of its own */
   .tk--dock {
     gap: 0;
+    max-block-size: calc(100dvh - var(--app-topbar-laptop));
     padding: 0;
+  }
+  .tk--dock > .tk-scroll {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-block-size: 0;
+    padding-inline: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--app-line-2) transparent;
+  }
+  .tk--dock > .tk-scroll > * {
+    flex: none;
+    padding-inline: var(--app-pad);
+  }
+  .tk--dock > :is(.tk-head, .app-seg, .app-sheet__foot) {
+    flex: none;
   }
   .tk--dock > :not(dialog) {
     padding-inline: var(--app-pad);
@@ -136,6 +155,9 @@
     color: var(--app-text-3);
     font-size: var(--app-t-portfolio-detail);
   }
+  :is(.tk--dock, .tk--own) .app-entry__note .app-textkey {
+    min-block-size: 0;
+  }
   :is(.tk--dock, .tk--own) .app-chips--quick {
     justify-content: flex-start;
     gap: var(--app-sp-1);
@@ -197,7 +219,14 @@
     gap: var(--app-sp-3);
     padding-block: var(--app-sp-3);
   }
-  .tk.tk--dock > :is(.tk-model, .app-sheet__foot) {
+  .tk--dock .tk-body {
+    gap: var(--app-sp-2);
+  }
+  :is(.tk--dock, .tk--own) .app-box .app-lines > div {
+    min-block-size: var(--app-portfolio-row);
+  }
+  .tk.tk--dock > .tk-scroll > .tk-model,
+  .tk.tk--dock > .app-sheet__foot {
     margin: 0;
     padding: var(--app-sp-3) var(--app-pad);
     border-block-start: var(--app-hairline) solid var(--app-line);
@@ -335,6 +364,15 @@
     cursor: default;
   }
 
+  /* inline: what you get and the review key stay in view while the ticket above them scrolls */
+  .tk--ticket > :is(.trace-review, .app-sheet__foot) {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    padding-block: var(--app-sp-2);
+    background: var(--app-portfolio-panel);
+  }
+
   /* the simulation: now, then after the previewed trade */
   .tk .tk-model {
     display: grid;
@@ -445,6 +483,22 @@
   .tk.tk--own {
     padding: 0;
   }
+  .tk-side {
+    display: flex;
+    flex-direction: column;
+    max-block-size: calc(100dvh - var(--app-topbar-laptop));
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--app-line-2) transparent;
+  }
+  .tk-side > * {
+    flex: none;
+  }
+  .tk-side > * + *,
+  .tk-aside > * + * {
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
   .tk--own > :not(dialog) {
     max-inline-size: none;
     inline-size: 100%;
@@ -475,15 +529,6 @@
   /* the Trade room's main panes */
   .tk-strip {
     padding-block: var(--app-sp-3) 0;
-  }
-  .tk-strip .ws-stats {
-    flex-wrap: nowrap;
-  }
-  .tk-strip .ws-stats > div {
-    min-inline-size: 0;
-  }
-  .tk-strip .ws-stats dd {
-    white-space: nowrap;
   }
   .tk-table {
     inline-size: 100%;
@@ -547,7 +592,12 @@
     font-size: var(--app-t-label);
   }
   .tk-spark {
-    inline-size: 12%;
+    inline-size: 30%;
+  }
+  @media (max-width: 1999px) {
+    .tk-spark {
+      inline-size: 12%;
+    }
   }
   .tk-spark svg {
     display: block;
@@ -577,6 +627,20 @@
     color: var(--app-text-3);
     font-size: var(--app-t-label);
   }
+  .tk-stays {
+    margin: 0;
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .tk--dock > .tk-stays {
+    flex: none;
+    padding-block: var(--app-sp-2) 0;
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .tk.tk--dock > .tk-stays + .app-sheet__foot {
+    border-block-start: 0;
+  }
   .tk-said {
     margin: 0;
     padding: var(--app-sp-2) var(--app-portfolio-pad);
@@ -585,19 +649,15 @@
   }
 
   @media (max-width: 1250px) {
-    .tk-strip .ws-stats {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-    .tk-strip .ws-stats > div:nth-child(3n + 1) {
-      padding-inline-start: 0;
-      border: 0;
-    }
     .tk-table--prices :is(th, td):is(:nth-child(4), :nth-child(5), :nth-child(6)) {
       display: none;
     }
     [data-testid='trade-orders'] .app-table :is(th, td):not(:first-child, :last-child) {
       padding-inline: var(--app-sp-2);
+    }
+    :is(.tk--dock, .tk--own) .app-chips--quick .app-chip {
+      min-inline-size: 0;
+      padding-inline: var(--app-sp-1);
     }
   }
 }

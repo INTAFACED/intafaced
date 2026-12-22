@@ -8,9 +8,46 @@ import { wayInDeskCopy } from './way-in-desk-copy';
 const WayInDay = lazy(() => import('./WayInDay'));
 
 /** External: The desktop way in: the task and its facts in the rail, where every desktop room keeps its action, beside the live markets. */
-export function WayInDesk({ task, label, room, facts }: { task: ReactNode; label: string; room?: string; facts?: ReactNode }) {
+export function WayInDesk({
+  task,
+  label,
+  room,
+  facts,
+  rail = false,
+}: {
+  task: ReactNode;
+  label: string;
+  room?: string;
+  facts?: ReactNode;
+  rail?: boolean;
+}) {
   const live = useLiveMarkets();
   const lead = live.lines.find((line) => line.mode === 'OPEN' && line.ticker) ?? null;
+  const day = lead ? (
+    <Suspense fallback={<span />}>
+      <WayInDay symbol={lead.market.symbol} quote={lead.market.quoteAsset} tickSize={lead.market.tickSize} fill={!rail} />
+    </Suspense>
+  ) : null;
+  if (rail)
+    return (
+      <Workspace
+        side={
+          <>
+            <div className="wy-task" data-system="app" data-room={room}>
+              {task}
+            </div>
+            {facts}
+            {day}
+            <MarketStates live={live} />
+            <BeforeYouSignIn />
+          </>
+        }
+        sideLabel={label}
+      >
+        <MarketsTape live={live} />
+        <MarketsTable live={live} />
+      </Workspace>
+    );
   return (
     <Workspace
       side={
@@ -26,13 +63,7 @@ export function WayInDesk({ task, label, room, facts }: { task: ReactNode; label
       <MarketsTape live={live} />
       <MarketsTable live={live} fill={false} />
       <PaneRow cols="minmax(0, 1.5fr) minmax(0, 1fr)" fill>
-        {lead ? (
-          <Suspense fallback={<span />}>
-            <WayInDay symbol={lead.market.symbol} quote={lead.market.quoteAsset} tickSize={lead.market.tickSize} />
-          </Suspense>
-        ) : (
-          <span />
-        )}
+        {day ?? <span />}
         <PaneStack>
           <MarketStates live={live} />
           <BeforeYouSignIn />
