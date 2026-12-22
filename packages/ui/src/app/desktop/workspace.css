@@ -213,7 +213,7 @@
 
 /* ── figures side by side: one row when they all fit, else two even rows, never one figure left over ── */
 .ws-stats {
-  --ws-stat-gap: calc(var(--app-sp-4) * 2);
+  --ws-stat-gap: calc(var(--app-sp-3) * 2);
   --ws-stat-width: var(--ws-stat-min, calc(var(--app-sp-7) * 2.5));
   --ws-stat-row: var(--in-one-row);
   --ws-stat-half: var(--in-two-rows);
@@ -225,7 +225,7 @@
     minmax(min(100%, max(var(--app-sp-7) * 1.75, min(var(--ws-stat-share), max(var(--ws-stat-width), var(--ws-stat-over))))), 1fr)
   );
   gap: var(--app-sp-1) var(--ws-stat-gap);
-  margin: 0 0 calc(var(--app-sp-1) * -1);
+  margin: 0 0 calc(var(--app-sp-2) * -1);
   overflow-x: clip;
   overflow-clip-margin: var(--app-sp-1);
 }
@@ -234,13 +234,13 @@
   display: grid;
   grid-row: span 3;
   grid-template-rows: subgrid;
-  padding-block-end: var(--app-sp-1);
+  padding-block-end: var(--app-sp-2);
   min-inline-size: 0;
 }
 .ws-stats > div::before {
   content: '';
   position: absolute;
-  inset-block: 0 var(--app-sp-1);
+  inset-block: 0 var(--app-sp-2);
   inset-inline-start: calc(var(--ws-stat-gap) / -2);
   border-inline-start: var(--app-hairline) solid var(--app-line);
 }
@@ -252,6 +252,7 @@
 .ws-stats dd {
   margin: 0;
   overflow-wrap: anywhere;
+  white-space: normal;
 }
 .ws-stats dd.app-num {
   font-size: var(--app-t-head);
@@ -429,9 +430,6 @@
   box-shadow: var(--app-chosen-row);
 }
 @media (max-width: 1250px) {
-  .ws-stats {
-    --ws-stat-gap: calc(var(--app-sp-3) * 2);
-  }
   .ws-shares ul {
     column-gap: var(--app-sp-3);
   }

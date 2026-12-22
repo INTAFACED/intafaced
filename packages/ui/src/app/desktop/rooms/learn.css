@@ -981,6 +981,18 @@
   .ln-learn-head :is(h2, p) {
     margin: 0;
   }
+  .ln-learn-head h2 {
+    font-size: var(--app-t-title);
+    line-height: var(--app-lh-title);
+  }
+  .ln-learn .ws-main > .ws-pane:first-child {
+    padding-block-end: 0;
+  }
+  .ln-learn .ws-main > .ws-pane:first-child h1 {
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    color: var(--app-text-2);
+  }
   .ln-learn-head h2:focus {
     outline: none;
     box-shadow: none;

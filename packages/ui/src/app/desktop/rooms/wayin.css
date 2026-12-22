@@ -155,6 +155,23 @@
     background: var(--app-veil-light);
   }
 
+  /* ── a short task: its words, then its keys ── */
+  .wy-words {
+    display: grid;
+    gap: var(--app-sp-3);
+    padding-block: var(--app-sp-1) var(--app-sp-4);
+    color: var(--app-text-2);
+  }
+  .wy-words p {
+    margin: 0;
+  }
+  .wy-keys {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-sp-2);
+  }
+
   /* ── the markets at a glance: one strip of figures ── */
   .wy-tape {
     flex: none;

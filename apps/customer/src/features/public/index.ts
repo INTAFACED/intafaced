@@ -13,5 +13,5 @@ export {
 } from './notices-api';
 export { type ShareSurface } from '../../shared/share-visit';
 export { countryOptions } from './sign-up';
-export { OfficialChannels } from './loaders';
+export { OfficialChannels, WayInNote } from './loaders';
 export { VenueTierView } from './VenueFees';

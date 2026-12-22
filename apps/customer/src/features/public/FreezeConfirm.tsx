@@ -3,12 +3,14 @@ import { useMounted } from '../../shared/outside';
 import { useLinkToken } from '../../shared/link-token';
 import { usePreferences } from '../../shared/preferences';
 import { dates } from '../../data';
+import { Key, useAppProduct } from '@intafaced/ui/app';
 import { Button } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { FailureNote } from '../../shared/failure-note';
 import { freezeConfirmCopy } from './freeze-confirm-copy';
+import { WayInNote } from './way-in-desk/WayInNote';
 import { IDENTITY_FREEZE_LINK_REDEEM } from '@intafaced/contracts/identity-freeze-link-procedures';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -36,9 +38,62 @@ export function FreezeConfirm() {
   }
 
   const dead = !token || refusal?.code === 'identity.freeze_link_invalid';
+  const title = done ? (done.firstUse ? t('doneTitle') : t('usedTitle')) : dead ? t('deadTitle') : t('title');
+  const desktop = useAppProduct() === 'desktop';
+  if (desktop && done)
+    return (
+      <WayInNote
+        title={title}
+        room="freeze-confirm"
+        keys={
+          <Key variant="lime" href="/login">
+            {t('signIn')}
+          </Key>
+        }
+      >
+        <p role="status" data-testid="freeze-link-result" data-first-use={String(done.firstUse)} data-frozen-now={String(done.frozenNow)}>
+          {done.firstUse ? t('doneBody') : t('usedBody')} <time dateTime={done.since}>{dates.stamp(done.since, timeZone)}</time>.{' '}
+          {done.frozenNow ? null : t('liftedNow')}
+        </p>
+      </WayInNote>
+    );
+  if (desktop && dead)
+    return (
+      <WayInNote
+        title={title}
+        room="freeze-confirm"
+        keys={
+          <>
+            <Key variant="lime" href="/login">
+              {t('signIn')}
+            </Key>
+            <Key variant="line" href="/cannot-sign-in">
+              {t('help')}
+            </Key>
+          </>
+        }
+      >
+        <p role="alert">{t('deadBody')}</p>
+      </WayInNote>
+    );
+  if (desktop)
+    return (
+      <WayInNote
+        title={title}
+        room="freeze-confirm"
+        keys={
+          <Key variant="lime" onPress={() => void freeze()} disabled={busy}>
+            {busy ? t('freezing') : t('freeze')}
+          </Key>
+        }
+      >
+        <p>{t('intro')}</p>
+        {refusal && <FailureNote result={refusal} />}
+      </WayInNote>
+    );
   return (
     <FlowTemplate
-      title={done ? (done.firstUse ? t('doneTitle') : t('usedTitle')) : dead ? t('deadTitle') : t('title')}
+      title={title}
       description={t('eyebrow')}
       state={{ kind: 'ready' }}
       step={
