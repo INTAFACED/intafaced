@@ -1,71 +1,76 @@
 [
-  {
-    "ts": false,
-    "rust": true,
-    "evm": false,
-    "java": false,
-    "svcs": "",
-    "cache": "svc-bank-1",
-    "script": "lines.mjs",
-    "set": "old",
-    "ref": "4259f15335328a4ca6b1ba7bbf1859d4241d41b0",
-    "name": "lines-bank",
-    "items": [
-      {
-        "svc": "svc-bank"
-      }
+ {
+  "ts": false,
+  "rust": true,
+  "evm": false,
+  "java": false,
+  "svcs": "",
+  "cache": "svc-ledger-1",
+  "set": "kept",
+  "ref": "ef798f0cd0a589dd45f85b97f861b74cd757bbc1",
+  "name": "m-ledger-1",
+  "items": [
+   {
+    "svc": "svc-ledger",
+    "ids": [
+     "L01",
+     "L03",
+     "L05",
+     "L07",
+     "Z01"
     ]
-  },
-  {
-    "ts": false,
-    "rust": true,
-    "evm": false,
-    "java": false,
-    "svcs": "",
-    "cache": "svc-ledger-1",
-    "script": "lines.mjs",
-    "set": "old",
-    "ref": "4259f15335328a4ca6b1ba7bbf1859d4241d41b0",
-    "name": "lines-ledger",
-    "items": [
-      {
-        "svc": "trade-signer"
-      },
-      {
-        "svc": "service-kit"
-      },
-      {
-        "svc": "svc-ledger"
-      }
+   }
+  ]
+ },
+ {
+  "ts": false,
+  "rust": true,
+  "evm": false,
+  "java": false,
+  "svcs": "",
+  "cache": "svc-ledger-1",
+  "set": "kept",
+  "ref": "ef798f0cd0a589dd45f85b97f861b74cd757bbc1",
+  "name": "m-ledger-2",
+  "items": [
+   {
+    "svc": "svc-ledger",
+    "ids": [
+     "L02",
+     "L04",
+     "L06",
+     "F12629",
+     "Z02"
     ]
-  },
-  {
-    "ts": false,
-    "rust": true,
-    "evm": false,
-    "java": false,
-    "svcs": "",
-    "cache": "svc-agents-1",
-    "script": "lines.mjs",
-    "set": "old",
-    "ref": "4259f15335328a4ca6b1ba7bbf1859d4241d41b0",
-    "name": "lines-agents",
-    "items": [
-      {
-        "svc": "svc-tax"
-      },
-      {
-        "svc": "svc-matching"
-      },
-      {
-        "svc": "svc-dex"
-      },
-      {
-        "svc": "svc-agents"
-      },
-      {
-        "svc": "svc-academy"
-      }
+   },
+   {
+    "svc": "service-kit",
+    "ids": [
+     "K01",
+     "K02",
+     "K03",
+     "K04",
+     "K05",
+     "F12935"
     ]
-  }
+   }
+  ]
+ },
+ {
+  "ts": false,
+  "rust": true,
+  "evm": false,
+  "java": false,
+  "svcs": "",
+  "cache": "svc-ledger-1",
+  "set": "kept",
+  "ref": "ef798f0cd0a589dd45f85b97f861b74cd757bbc1",
+  "name": "d-ledger",
+  "items": [
+   {
+    "svc": "svc-ledger"
+   }
+  ],
+  "script": "doors.mjs"
+ }
 ]
