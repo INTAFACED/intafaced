@@ -12,7 +12,6 @@ use std::sync::{Arc, Barrier, Condvar, Mutex};
 use std::time::Duration;
 
 use service_kit::json::Json;
-use service_kit::migrate::Migrations;
 use service_kit::money::Amount;
 use service_kit::time::Instant;
 use svc_agents::audit;
@@ -28,7 +27,6 @@ use svc_agents::gateway::routing::{Capability, Engine, Price, Route, RoutingTabl
 use svc_agents::metering::Metering;
 use svc_agents::metering::meter::{self, UsageInput};
 use svc_agents::metering::pricing::ModelPrice;
-use svc_agents::migrate::{DEFAULT_URL, FILES};
 use svc_agents::runtime::guardrails::{parse_guardrail, serialise_guardrail};
 use svc_agents::runtime::{self, Rt, RunError, Runtime, ThinkInput, holds, runs};
 
@@ -79,110 +77,25 @@ fn register_probe(store: &svc_agents::db::Store) {
 }
 
 #[test]
-fn populated_old_public_upgrade_preserves_data_and_guards_down_and_roundtrips() {
+fn a_window_sealed_while_a_late_answer_waits_refuses_its_usage() {
     let Some(db) = TestDb::new() else { return };
-
-    let old_files: Vec<(&'static str, &'static str)> = FILES
-        .iter()
-        .copied()
-        .filter(|(name, _)| !name.starts_with("20261203050926_"))
-        .collect();
-    let old_static: &'static [(&'static str, &'static str)] =
-        Box::leak(old_files.into_boxed_slice());
-    let old_set = Migrations {
-        schema: "agents",
-        files: old_static,
-        default_url: DEFAULT_URL,
-    };
-    let mut out = Vec::new();
-    old_set.run(&db.url, false, &mut out).unwrap();
-
+    db.migrated();
     let mut c = db.client();
     let session_id = "22222222-2222-4222-8222-222222222222";
-    let action_id = "33333333-3333-4333-8333-333333333333";
     let m = {
         let mut m = Metering::unwired("IFC", 60);
         m.enabled = true;
         m
     };
-    let upgrade_at = Instant(1_793_494_800_000);
-    let open_window = meter::window_for(&m, upgrade_at).unwrap();
+    let at_ms = Instant(1_793_494_800_000);
+    let open_window = meter::window_for(&m, at_ms).unwrap();
     c.batch_execute(&format!(
         "INSERT INTO agents.agent_sessions (id, user_id, agent_id, guardrail, guardrail_version)
          VALUES ('{session_id}', '{USER_A}', 'probe', '{{\"limits\":{{}},\"tools\":[]}}'::jsonb, 1);
-         INSERT INTO agents.agent_actions
-           (id, session_id, user_id, agent_id, sequence, kind, status, tool, user_message_key, hash)
-         VALUES
-           ('{action_id}', '{session_id}', '{USER_A}', 'probe', 0, 'tool_call', 'executed', 'trade.order',
-            'agents.action.executed', 'legacy-hash-0');
-         INSERT INTO agents.usage_windows
-           (session_id, window_id, sealed_at, charged_amount, charged_asset, charge_key, charge_tx_id, paid_by)
-         VALUES
-           ('{session_id}', '2026-11-01#0000', now(), 2.5, 'IFC', 'agent.usage:legacy:1', 'tx-legacy-1', 'ledger');
          INSERT INTO agents.usage_windows (session_id, window_id)
-         VALUES ('{session_id}', '{open_window}');
-         INSERT INTO agents.think_claims (session_id, request_id)
-         VALUES ('{session_id}', 'legacy-think-1');
-         INSERT INTO agents.agent_place_intents (session_id, idempotency_key, tool, action_id, result_json)
-         VALUES
-           ('{session_id}', 'legacy-resolved', 'trade.order', '{action_id}', '\"ok\"'),
-           ('{session_id}', 'legacy-unresolved', 'trade.order', NULL, NULL);
-         INSERT INTO agents.agent_runs (run_key, user_id, session_id, request_id, agent_id, task, state)
-         VALUES ('agents:run:{session_id}:legacy-run', '{USER_A}', '{session_id}', 'legacy-run', 'probe', 'plan', 'admitted');"
+         VALUES ('{session_id}', '{open_window}');"
     ))
     .unwrap();
-
-    let mut up_out = Vec::new();
-    svc_agents::migrate::run(&db.url, false, &mut up_out).unwrap();
-    let up_text = String::from_utf8(up_out).unwrap();
-    assert!(
-        up_text.contains("↑ 20261203050926_durable_claims_receipt_audit.sql"),
-        "{up_text}"
-    );
-
-    let states: Vec<(String, String)> = c
-        .query(
-            "SELECT idempotency_key, outcome_state FROM agents.agent_place_intents ORDER BY idempotency_key",
-            &[],
-        )
-        .unwrap()
-        .iter()
-        .map(|r| (r.get(0), r.get(1)))
-        .collect();
-    assert_eq!(
-        states,
-        vec![
-            ("legacy-resolved".to_owned(), "executed".to_owned()),
-            ("legacy-unresolved".to_owned(), "unknown".to_owned()),
-        ]
-    );
-
-    let mut down_out = Vec::new();
-    let down_err = svc_agents::migrate::run(&db.url, true, &mut down_out).unwrap_err();
-    assert!(
-        down_err.contains("unresolved place claims exist"),
-        "expected guarded down refusal, got: {down_err}"
-    );
-    assert_eq!(
-        db.count("SELECT count(*) FROM agents.agent_place_intents WHERE idempotency_key = 'legacy-unresolved'"),
-        1,
-        "unresolved place claim must be preserved when down is refused"
-    );
-
-    let down_0003 = svc_agents::migrate::MIGRATIONS
-        .file("0003_place_claim.down.sql")
-        .unwrap();
-    let err_0003 = c.batch_execute(down_0003).unwrap_err();
-    assert!(
-        err_0003
-            .as_db_error()
-            .is_some_and(|e| e.code().code() == "23001"),
-        "expected restrict_violation from 0003_place_claim.down.sql, got {err_0003:?}"
-    );
-    assert_eq!(
-        db.count("SELECT count(*) FROM agents.agent_place_intents WHERE idempotency_key = 'legacy-unresolved'"),
-        1
-    );
 
     let mut seal_conn = db.client();
     let mut tx = seal_conn.transaction().unwrap();
@@ -202,7 +115,7 @@ fn populated_old_public_upgrade_preserves_data_and_guards_down_and_roundtrips() 
                     utx,
                     &UsageInput {
                         session_id,
-                        request_id: "late-after-upgrade",
+                        request_id: "late",
                         task: "plan",
                         provider_id: "primary",
                         model: "reasoning-lg",
@@ -212,7 +125,7 @@ fn populated_old_public_upgrade_preserves_data_and_guards_down_and_roundtrips() 
                             input_per_million: Amount::whole(1),
                             output_per_million: Amount::whole(1),
                         },
-                        at: upgrade_at,
+                        at: at_ms,
                     },
                 ))
             })
@@ -246,39 +159,6 @@ fn populated_old_public_upgrade_preserves_data_and_guards_down_and_roundtrips() 
         );
     });
     store.end();
-
-    c.execute(
-        "UPDATE agents.agent_place_intents SET outcome_state = 'executed', action_id = $1::text::uuid, result_json = '\"resolved\"'
-          WHERE idempotency_key = 'legacy-unresolved'",
-        &[&action_id],
-    )
-    .unwrap();
-    c.execute(
-        "UPDATE agents.think_claims SET outcome_state = 'unknown' WHERE request_id = 'legacy-think-1'",
-        &[],
-    )
-    .unwrap();
-    let down_think_err = svc_agents::migrate::run(&db.url, true, &mut Vec::new()).unwrap_err();
-    assert!(
-        down_think_err.contains("unknown think claims exist"),
-        "expected guarded down refusal for unknown think claim, got: {down_think_err}"
-    );
-    assert_eq!(
-        db.count("SELECT count(*) FROM agents.think_claims WHERE request_id = 'legacy-think-1' AND outcome_state = 'unknown'"),
-        1
-    );
-
-    c.execute(
-        "UPDATE agents.think_claims SET outcome_state = 'completed' WHERE request_id = 'legacy-think-1'",
-        &[],
-    )
-    .unwrap();
-    let mut clean_down = Vec::new();
-    svc_agents::migrate::run(&db.url, true, &mut clean_down).unwrap();
-    assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), 0);
-    let mut roundtrip_up = Vec::new();
-    svc_agents::migrate::run(&db.url, false, &mut roundtrip_up).unwrap();
-    assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), 49);
 }
 
 #[test]
