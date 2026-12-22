@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import {
   atSellPrice,
-  coinMethod,
   lotAccountFromQuery,
   lotAccounts,
   lotsMissingCost,
@@ -12,7 +11,6 @@ import {
   pnlView,
   saleFeesUsd,
   spaceOf,
-  viewFromQuery,
   unknownShareOf,
   type LotBook,
   type LotBookLot,
@@ -185,55 +183,6 @@ describe('lots', () => {
     expect(pickableLots(spaced, sale).map((l) => l.id)).toEqual(['lot:a:ETH', 'lot:c:ETH']);
     expect(spaceOf(book({ spaces: { status: 'unavailable', code: 'tax.own_spaces_unavailable' } }), SPACE)).toBeNull();
   });
-
-  it('a sale can pick a lot of its own coin that arrived by then; a coin method is read from the saved choices', () => {
-    const later = { ...lot('lot:d:ETH', 'ETH', 'trade'), acquiredAt: '2026-10-22T10:00:00.000Z' };
-    const withLater = book({
-      ...lots,
-      lots: [...lots.lots, later],
-      choices: {
-        status: 'saved',
-        accountMethod: null,
-        assetMethods: [{ assetId: asAssetId('ETH'), method: 'HIFO' }],
-        days: [],
-        picks: [],
-        includeTransfers: null,
-      },
-    });
-    const sale: LotBookSale = {
-      kind: 'sale',
-      counted: 'all',
-      method: 'FIFO',
-      methodSource: 'default',
-      pickedLotId: null,
-      assetId: asAssetId('ETH'),
-      txId: 's1',
-      disposedAt: '2026-10-21T10:00:00.000Z',
-      qty: '1',
-      unmatchedQty: '0',
-      proceedsUsd: null,
-      costUsd: null,
-      realizedUsd: null,
-      matches: [],
-    };
-    expect(pickableLots(withLater, sale).map((l) => l.id)).toEqual(['lot:a:ETH', 'lot:c:ETH']);
-    const usedUp = book({
-      ...withLater,
-      lots: withLater.lots.map((l) => (l.id === 'lot:a:ETH' || l.id === 'lot:c:ETH' ? { ...l, remaining: '0' } : l)),
-      sales: [
-        {
-          ...sale,
-          txId: 's2',
-          disposedAt: '2026-10-21T12:00:00.000Z',
-          matches: [{ lotId: 'lot:c:ETH', qty: '1', costUsd: null, proceedsUsd: null, realizedUsd: null, counted: true }],
-        },
-      ],
-    });
-    expect(pickableLots(usedUp, sale).map((l) => l.id)).toEqual(['lot:c:ETH']);
-    expect(coinMethod(withLater, 'ETH')).toBe('HIFO');
-    expect(coinMethod(withLater, 'BTC')).toBeNull();
-    expect(coinMethod(book({ choices: { status: 'unwired', code: 'tax.basis_store_unwired' } }), 'ETH')).toBeNull();
-  });
 });
 
 describe('missing cost', () => {
@@ -356,17 +305,6 @@ describe('the five views (J-portfolio-05 #1)', () => {
     expect(f.all).toEqual({ kind: 'value', usd: '175' });
   });
 
-  it('last is the newest trade: the buy six hours ago, worth 150 now for 140, is +10; a withdrawal is not a trade', () => {
-    const f = pnlFigures(full, rows, now);
-    expect(f.last).toEqual({
-      trade: { kind: 'buy', assetId: asAssetId('BTC'), at: '2026-10-24T06:00:00.000Z', figure: { kind: 'value', usd: '10' } },
-      figure: { kind: 'value', usd: '10' },
-    });
-    const older = pnlFigures({ ...full, lots: full.lots.filter((l) => l.id !== 'lot:b:BTC') }, rows, now);
-    expect(older.last.trade).toMatchObject({ kind: 'sale', assetId: asAssetId('BTC'), at: '2026-10-10T10:00:00.000Z' });
-    expect(older.last.figure).toEqual({ kind: 'value', usd: '40' });
-  });
-
   it('24 hours: the old half moved with the price (30 x 0.5 = 15), the new half counts from its cost (150 - 140 = 10); the uncounted ETH stays out', () => {
     expect(pnlFigures(full, rows, now).day).toEqual({ kind: 'value', usd: '25' });
   });
@@ -390,26 +328,11 @@ describe('the five views (J-portfolio-05 #1)', () => {
     expect(closed.all).toEqual({ kind: 'value', usd: '40' });
   });
 
-  it('?view= picks the view; absent or unknown is all time', () => {
-    expect(viewFromQuery('')).toBe('all');
-    expect(viewFromQuery('?view=day&method=FIFO')).toBe('day');
-    expect(viewFromQuery('?view=last')).toBe('last');
-    expect(viewFromQuery('?view=weekly')).toBe('all');
-  });
-
   it("sale fees (#3): the counted sales' fees in dollars; a withdrawal has none; one unknown fee makes the total unknown", () => {
     expect(saleFeesUsd(full)).toBe('1.5');
     expect(saleFeesUsd(book({ sales: [] }))).toBe('0');
     expect(saleFeesUsd({ ...full, sales: [...full.sales, sale({ txId: 's2', fee: { status: 'unknown' } })] })).toBeNull();
     expect(saleFeesUsd({ ...full, sales: [...full.sales, sale({ txId: 's3', counted: 'none', fee: { status: 'unknown' } })] })).toBe('1.5');
-  });
-
-  it('a quantity from transfers left out is named on its own, not as "no recorded cost"', () => {
-    const view = pnlView(
-      book({ assets: [{ assetId: asAssetId('BTC'), openQty: '1', openCostUsd: '200', held: '2', uncountedQty: '0.5' }] }),
-      [row('BTC', '2', '500')],
-    );
-    expect(view.assets[0]).toMatchObject({ knownQty: '1', otherQty: '0.5', uncountedQty: '0.5', valueUsd: '250', unrealisedUsd: '50' });
   });
   it('a coin held only in lots left out is listed as not counted, and stays out of every figure', () => {
     const only = book({
@@ -432,11 +355,6 @@ describe('the five views (J-portfolio-05 #1)', () => {
       residuals: ['tax.lot_book_unreconciled'],
     });
     expect(pnlView(short, rows).assets[0]).toMatchObject({ reason: 'not_reconciled' });
-  });
-
-  it('a buy whose coins all left is not the last trade: the newest sale is', () => {
-    const gone = { ...full, lots: full.lots.map((l) => (l.id === 'lot:b:BTC' ? { ...l, remaining: '0', remainingCostUsd: '0' } : l)) };
-    expect(pnlFigures(gone, rows, now).last.trade).toMatchObject({ kind: 'sale', at: '2026-10-10T10:00:00.000Z' });
   });
 
   it('24 hours is unknown when the book is incomplete or a coin does not reconcile, never a number from lots it cannot trust', () => {

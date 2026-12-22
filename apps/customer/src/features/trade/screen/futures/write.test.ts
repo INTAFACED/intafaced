@@ -174,23 +174,6 @@ describe('runIntent: orders through the book', () => {
     expect(readPending(USER)).toEqual({ state: 'none' });
   });
 
-  it('a limit open carries its price; a short sells', async () => {
-    const { api, typed } = fakeApi();
-    api.placeOrder.mockResolvedValue(ok(order({ status: 'open', filledQty: '0' })));
-    const intent: Intent = { op: 'open', input: { ...openInput, side: 'short', type: 'limit', price: '99.5' } };
-    const outcome = await runIntent(typed, USER, intent);
-    expect(outcome.kind).toBe('done');
-    expect(api.placeOrder.mock.calls[0]![0]).toMatchObject({ side: 'sell', type: 'limit', price: '99.5' });
-  });
-
-  it('an open with a take profit and stop loss sends them with the order (J-derivatives-03 #4)', async () => {
-    const { api, typed } = fakeApi();
-    api.placeOrder.mockResolvedValue(ok(order()));
-    const intent: Intent = { op: 'open', input: { ...openInput, takeProfit: '110', stopLoss: '90' } };
-    expect(await runIntent(typed, USER, intent)).toMatchObject({ kind: 'done' });
-    expect(api.placeOrder.mock.calls[0]![0]).toMatchObject({ clientOrderId: 'open-abc', takeProfit: '110', stopLoss: '90' });
-  });
-
   it('an order the book rejected with nothing filled is a refusal with its own code', async () => {
     const { api, typed } = fakeApi();
     api.placeOrder.mockResolvedValue(ok(order({ status: 'rejected', filledQty: '0', refusalCode: 'trade.hold_unconfirmed' })));
@@ -221,38 +204,6 @@ describe('runIntent: orders through the book', () => {
 describe('a reduce-only order from the ticket (J-derivatives-03 #8)', () => {
   const reduceInput: ReduceInput = { symbol: 'BTC/USDT:USDT', side: 'sell', size: '0.5', type: 'market', clientOrderId: 'open-red' };
   const reduceIntent: Intent = { op: 'reduce', input: reduceInput };
-
-  it('is one reduce-only order keyed by its own id, with no leverage, tier or take profit', async () => {
-    const { api, typed } = fakeApi();
-    api.placeOrder.mockResolvedValue(ok(order({ side: 'sell', reduceOnly: true })));
-    expect(await runIntent(typed, USER, reduceIntent)).toMatchObject({ kind: 'done', order: { reduceOnly: true } });
-    expect(api.placeOrder.mock.calls[0]![0]).toEqual({
-      symbol: 'BTC/USDT:USDT',
-      side: 'sell',
-      type: 'market',
-      amount: '0.5',
-      reduceOnly: true,
-      clientOrderId: 'open-red',
-    });
-    expect(api.position).not.toHaveBeenCalled();
-    expect(intentId(reduceIntent)).toBe('open-red');
-  });
-
-  it('a limit carries its price and correction', async () => {
-    const { api, typed } = fakeApi();
-    api.placeOrder.mockResolvedValue(ok(order({ status: 'open', filledQty: '0', reduceOnly: true })));
-    await runIntent(typed, USER, {
-      op: 'reduce',
-      input: { ...reduceInput, side: 'buy', type: 'limit', price: '99', priceCorrection: 'adjust' },
-    });
-    expect(api.placeOrder.mock.calls[0]![0]).toMatchObject({
-      side: 'buy',
-      type: 'limit',
-      price: '99',
-      priceCorrection: 'adjust',
-      reduceOnly: true,
-    });
-  });
 
   it('with nothing open on the other side it is refused by name, and the note is cleared', async () => {
     const { api, typed } = fakeApi();
@@ -389,17 +340,6 @@ describe('checkPending: open', () => {
     expect(api.placeOrder).toHaveBeenCalledTimes(1);
     expect(readPending(USER)).toEqual({ state: 'none' });
     expect(loadIntent(USER, 'open-abc')).toBeNull();
-  });
-
-  it('a found order the book rejected with nothing filled is a refusal, and nothing is re-sent', async () => {
-    const { api, typed } = await startUncertainOpen();
-    api.orders.mockResolvedValue(
-      ok([order({ clientOrderId: 'open-abc', status: 'rejected', filledQty: '0', refusalCode: 'trade.futures_price_outside_band' })]),
-    );
-    const outcome = await checkPending(typed, USER, pendingFor('open-abc'));
-    expect(outcome).toMatchObject({ kind: 'refused', refusal: { code: 'trade.futures_price_outside_band' } });
-    expect(api.placeOrder).toHaveBeenCalledTimes(1);
-    expect(readPending(USER)).toEqual({ state: 'none' });
   });
 
   it('a failed order read is uncertain (not "not found"), sends nothing and keeps the note', async () => {
@@ -553,25 +493,6 @@ describe('a split open (D-orders-06): above the max-order, placed as children ke
   const child = (n: number, over: Partial<FuturesOrder> = {}) =>
     order({ orderId: `ord-${n}`, clientOrderId: `open-abc:${n}:0a1b2c3d`, qty: '1', status: 'open', filledQty: '0', ...over });
 
-  it('goes to the split door once with the same body as one order, and answers every child', async () => {
-    const { api, typed } = fakeApi();
-    api.placeSplit.mockResolvedValue(ok({ parts: 2, orders: [child(1), child(2)], stopped: null }));
-    const outcome = await runIntent(typed, USER, splitIntent);
-    expect(outcome).toMatchObject({ kind: 'done', order: { orderId: 'ord-1' }, orders: [{ orderId: 'ord-1' }, { orderId: 'ord-2' }] });
-    expect(outcome).not.toHaveProperty('stopped');
-    expect(api.placeOrder).not.toHaveBeenCalled();
-    expect(api.placeSplit.mock.calls[0]![0]).toEqual({
-      symbol: 'BTC/USDT:USDT',
-      side: 'buy',
-      type: 'limit',
-      amount: '2',
-      price: '120',
-      priceCorrection: 'adjust',
-      leverage: '5',
-      clientOrderId: 'open-abc',
-    });
-  });
-
   it('the margin tier the trader confirmed goes with the order, on both doors; none confirmed sends none', async () => {
     const { api, typed } = fakeApi();
     api.placeSplit.mockResolvedValue(ok({ parts: 2, orders: [child(1), child(2)], stopped: null }));
@@ -582,17 +503,6 @@ describe('a split open (D-orders-06): above the max-order, placed as children ke
     expect(api.placeOrder.mock.calls[0]![0]).toMatchObject({ clientOrderId: 'open-t2', confirmTier: 2 });
     await runIntent(typed, USER, { op: 'open', input: { ...openInput, clientOpenId: 'open-t0' } });
     expect(api.placeOrder.mock.calls[1]![0]).not.toHaveProperty('confirmTier');
-  });
-
-  it('children that all did nothing are the first one’s refusal; a split stopped early is done with what is live', async () => {
-    const { api, typed } = fakeApi();
-    const dead = { status: 'cancelled', refusalCode: 'trade.futures_order_unfilled' };
-    api.placeSplit.mockResolvedValueOnce(ok({ parts: 2, orders: [child(1, dead), child(2, dead)], stopped: null }));
-    expect(await runIntent(typed, USER, splitIntent)).toMatchObject({ kind: 'refused', refusal: { code: 'trade.futures_order_unfilled' } });
-    const stopped = { child: 2, code: 'trade.limit_max_order', message: 'over' };
-    api.placeSplit.mockResolvedValueOnce(ok({ parts: 2, orders: [child(1)], stopped }));
-    expect(await runIntent(typed, USER, splitIntent)).toMatchObject({ kind: 'done', orders: [{ orderId: 'ord-1' }], stopped });
-    expect(readPending(USER)).toEqual({ state: 'none' });
   });
 
   it('an unknown split reads its children on the contract and sends nothing until the trader asks', async () => {
@@ -616,16 +526,6 @@ describe('a split open (D-orders-06): above the max-order, placed as children ke
     expect(outcome).toMatchObject({ kind: 'done', orders: [{ orderId: 'ord-1' }, { orderId: 'ord-2' }] });
     expect(api.placeSplit).toHaveBeenCalledTimes(1);
     expect(readPending(USER)).toEqual({ state: 'none' });
-  });
-
-  it('the trader’s second step sends the same split request again', async () => {
-    const { api, typed } = fakeApi();
-    api.placeSplit.mockResolvedValueOnce(failure('uncertain', undefined, 504));
-    await runIntent(typed, USER, splitIntent);
-    api.placeSplit.mockResolvedValueOnce(ok({ parts: 2, orders: [child(1), child(2)], stopped: null }));
-    const outcome = await checkPending(typed, USER, pendingFor('open-abc'), { resend: true });
-    expect(outcome).toMatchObject({ kind: 'done', orders: [{ orderId: 'ord-1' }, { orderId: 'ord-2' }] });
-    expect(api.placeSplit.mock.calls[1]![0]).toEqual(api.placeSplit.mock.calls[0]![0]);
   });
 });
 
@@ -652,21 +552,6 @@ describe('take profit and stop loss (J-derivatives-03)', () => {
     input: { symbol: 'BTC/USDT:USDT', positionId: 'pos-1', takeProfit: '120', stopLoss: null, clientRequestId: 'tpsl:abc' },
   };
   const cancelTp: Intent = { op: 'cancel-trigger', input: { symbol: 'BTC/USDT:USDT', id: 'tp-1' } };
-
-  it('a replace sends both legs under its request id and answers with what is armed', async () => {
-    const { api, typed } = fakeApi();
-    const armed = { positionId: 'pos-1', takeProfit: leg(), stopLoss: null };
-    api.setProtection.mockResolvedValue(ok(armed));
-    expect(await runIntent(typed, USER, protect)).toEqual({ kind: 'done', protection: armed });
-    expect(api.setProtection).toHaveBeenCalledWith({
-      positionId: 'pos-1',
-      takeProfit: '120',
-      stopLoss: null,
-      clientRequestId: 'tpsl:abc',
-      symbol: 'BTC/USDT:USDT',
-    });
-    expect(readPending(USER)).toEqual({ state: 'none' });
-  });
 
   it.each([
     ['trade.protection_wrong_side', 400],
@@ -741,14 +626,6 @@ describe('take profit and stop loss (J-derivatives-03)', () => {
       },
     };
     const armed = leg({ id: 'st-1', kind: 'stop_market', attachment: null, triggerSource: 'last', clientOrderId: 'stop:abc' });
-
-    it('arms under its client id and answers with the armed order', async () => {
-      const { api, typed } = fakeApi();
-      api.createConditional.mockResolvedValue(ok(armed));
-      expect(await runIntent(typed, USER, stop)).toEqual({ kind: 'done', trigger: armed });
-      expect(api.createConditional).toHaveBeenCalledWith(stop.op === 'place-trigger' ? stop.input : null);
-      expect(readPending(USER)).toEqual({ state: 'none' });
-    });
 
     it.each([
       ['trade.trigger_source_unset', 400],

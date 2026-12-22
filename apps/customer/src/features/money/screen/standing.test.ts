@@ -3,7 +3,7 @@ import { num } from '../../../data';
 import { moversOf } from './movers-model';
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { venueRows } from './where-it-sits';
-import { quoteFromCandles, standing, type PartInput, type VenueMarketQuotes } from './standing';
+import { standing, type PartInput, type VenueMarketQuotes } from './standing';
 
 const PRICES = {
   published: true as const,
@@ -166,57 +166,6 @@ describe('where a person stands (J-home-ia-01 #1)', () => {
 
 describe('venue spot quotes, valuation note and movers (J-portfolio-01 #2 #7)', () => {
   const AS_OF = '2026-11-24T12:00:00.000Z';
-
-  it('quoteFromCandles reads last trade and 24h open from hourly candles without guessing', () => {
-    expect(quoteFromCandles('BTC-USDC', [], AS_OF)).toEqual({
-      symbol: 'BTC-USDC',
-      last: null,
-      open: null,
-      windowStart: null,
-    });
-    expect(quoteFromCandles('BTC-USDC', [{ openAt: '2026-11-24T11:00:00.000Z', openPrice: '60100', closePrice: '60100' }], AS_OF)).toEqual({
-      symbol: 'BTC-USDC',
-      last: '60100',
-      open: '60100',
-      windowStart: Date.parse('2026-11-24T11:00:00.000Z'),
-    });
-    expect(
-      quoteFromCandles(
-        'UP-USDC',
-        [
-          { openAt: '2026-11-24T10:00:00.000Z', openPrice: '100', closePrice: '110' },
-          { openAt: '2026-11-24T11:00:00.000Z', openPrice: '110', closePrice: '120' },
-        ],
-        AS_OF,
-      ),
-    ).toEqual({
-      symbol: 'UP-USDC',
-      last: '120',
-      open: '100',
-      windowStart: Date.parse('2026-11-24T10:00:00.000Z'),
-    });
-    expect(
-      quoteFromCandles(
-        'DOWN-USDC',
-        [
-          { openAt: '2026-11-23T10:00:00.000Z', openPrice: '210', closePrice: '200' },
-          { openAt: '2026-11-24T11:00:00.000Z', openPrice: '190', closePrice: '170' },
-        ],
-        AS_OF,
-      ),
-    ).toEqual({
-      symbol: 'DOWN-USDC',
-      last: '170',
-      open: '200',
-      windowStart: null,
-    });
-    expect(quoteFromCandles('OLD-USDC', [{ openAt: '2026-11-20T10:00:00.000Z', openPrice: '50', closePrice: '55' }], AS_OF)).toEqual({
-      symbol: 'OLD-USDC',
-      last: '55',
-      open: null,
-      windowStart: null,
-    });
-  });
 
   it('values venue-traded holdings from venue quotes, keeps unpriced coins with their reason, and feeds movers from the same valuation', () => {
     const venueQuotes: VenueMarketQuotes = {

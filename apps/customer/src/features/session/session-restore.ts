@@ -50,7 +50,7 @@ export type RefreshOutcome =
 
 export type LockManagerLike = { request: <T>(name: string, callback: () => Promise<T>) => Promise<T> };
 
-export function mapRefreshResult(result: ApiResult<Session>): RefreshOutcome {
+function mapRefreshResult(result: ApiResult<Session>): RefreshOutcome {
   if (result.ok)
     return Number.isFinite(Date.parse(result.data.expiresAt)) ? { kind: 'session', session: result.data } : { kind: 'unavailable' };
   if (result.reason === 'unauthorized' || result.reason === 'forbidden')
@@ -144,7 +144,7 @@ async function requestSubAccountSession(
   return { ok: true, data: { ...rest, subAccountLabel: label } };
 }
 
-export function requestLogout(options: { fetch?: typeof fetch } = {}) {
+function requestLogout(options: { fetch?: typeof fetch } = {}) {
   return createApiClient({ credentials: 'include', ...(options.fetch ? { fetch: options.fetch } : {}) }).call(IDENTITY_AUTH_LOGOUT, {});
 }
 
