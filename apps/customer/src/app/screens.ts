@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import { lazyRoom } from '../shared/lazy-room';
-import { loadDesk, withChartEngine } from './desk-early';
+import { loadDesk, withChartEngine } from './desk-loader';
 import type { ScreenId, ScreenProps } from './screen-types';
 
 export type ScreenComponent = ComponentType<ScreenProps>;
