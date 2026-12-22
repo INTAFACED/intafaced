@@ -236,7 +236,8 @@ export function withdrawKit(J, run) {
     await page.getByTestId('address-use').getByRole('button', { name: 'Email me an approval link' }).click();
     const link = await approvalLink(who.email, seen);
     const other = signedIn ?? (await browser.newContext());
-    const known = (await other.cookies()).length > 0;
+    // Its sign-in cookie, by name: every browser here starts with the TEST device's own cookies.
+    const known = (await other.cookies()).some((cookie) => cookie.name === 'ifc_rt');
     try {
       const away = await other.newPage();
       await away.goto(link);
