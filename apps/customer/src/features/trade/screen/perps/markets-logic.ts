@@ -4,7 +4,8 @@ import type { MarketRow } from '@intafaced/ui/lit';
 import type { TickerRow } from '../../../../data';
 import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
 import type { VenueMarket } from '../../venue-api';
-import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
+import { formatAmount, parseAmount } from '../../../../shared/money';
+import { priceAtTick } from '../../venue/own-step';
 import { percentOf } from '../futures/venue-risk-logic';
 import type { QuoteRow } from './quotes/desk-quotes-state';
 import type { DeskColumnKeys } from '../../venue/table-view';
@@ -114,7 +115,7 @@ export function rowOf(symbol: string, listing: readonly VenueMarket[], tickers: 
     id: symbol,
     symbol: market?.baseAsset ?? symbol,
     name: symbol,
-    price: mark === null ? null : displayAmount(mark),
+    price: mark === null ? null : priceAtTick(mark, market?.tickSize),
     change: null,
     market,
     kind: market ? market.kind : 'unlisted',
