@@ -28,11 +28,16 @@ test('desk at 1440x900: an order review shows its worst price without a scroll, 
 
   const reviewed = (await review.locator('[data-line="liquidation"]').innerText()).match(PRICE)?.[0];
   expect(reviewed).toBeTruthy();
+  // The review shows the venue's figure whole and the ticket at the market's price step, so the ticket's must be where the review's starts.
   const onTicket = ticket
     .getByTestId('venue-ticket-summary')
     .locator('[data-slot="key-value-row"]')
     .filter({ hasText: 'Liquidation, est.' });
-  await expect(onTicket).toContainText(reviewed);
+  const shown = (await onTicket.innerText()).match(PRICE)?.[0];
+  expect(shown?.length, 'a price on the ticket').toBeGreaterThan(4);
+  const step = 10 ** -(shown.split('.')[1]?.length ?? 0);
+  const amount = (text) => Number(text.replaceAll(',', ''));
+  expect(Math.abs(amount(shown) - amount(reviewed)), `${shown} on the ticket, ${reviewed} in the review`).toBeLessThan(step);
 
   await expect(confirm).toBeEnabled();
   const live = await look(confirm);
