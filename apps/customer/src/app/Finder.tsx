@@ -141,7 +141,8 @@ const finderCopy = defineCopy('customer.finder', {
   'Tell me at a price': 'Tell me at a price',
   'Narrow this list': 'Type to narrow this list',
   'No such action': 'No action here has those words.',
-  'These work': 'These work:',
+  'Try a market': 'Try a market or action',
+  'Use example': 'Use example',
 });
 
 type OwnGroup = 'Understood' | 'Price' | 'Other markets' | 'Suggestions' | 'Try';
