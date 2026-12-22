@@ -409,6 +409,7 @@ describe('useVenueRead with a live channel', () => {
     await act(async () => root.render(<LivePanel name="book" load={load} />));
     await act(async () => answer({ ok: true, data: 1 }));
     act(() => watchers[0]!.watcher.update(book('7')));
+    await quietly(2_500);
     vi.setSystemTime(Date.now() + 3_600_000);
     await quietly(5_000);
     expect(seen.get('book')?.data).toBeNull();
