@@ -13,7 +13,7 @@ export function AboutPage() {
   return (
     <ReadingTemplate
       title={t('A connected view of your money.')}
-      description={t('Intafaced brings money, trading, payments and product tools into one account.')}
+      description={t('INTAFACED brings money, trading, payments and product tools into one account.')}
       state={{ kind: 'ready' }}
       body={
         <section>

@@ -36,7 +36,7 @@ export function AboutDesk() {
       <Pane
         level={1}
         title={t('A connected view of your money.')}
-        sub={t('Intafaced brings money, trading, payments and product tools into one account.')}
+        sub={t('INTAFACED brings money, trading, payments and product tools into one account.')}
         flush
       />
       <EveryRoom />
