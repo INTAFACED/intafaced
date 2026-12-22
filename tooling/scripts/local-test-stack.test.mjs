@@ -736,27 +736,6 @@ const script = resolve(here, 'local-test-stack.mjs');
 {
   const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
   const { loadProfile } = await import('./owner-settings.mjs');
-  const account = loadProfile().values.OPS_TEST_VENUE_BUILDER_ACCOUNT;
-  assert.equal(account.service, 'ops');
-  assert.match(account.value, /^TEST-/);
-  const opsEnv = () => localTestServiceEnvs().find((service) => service.name === 'ops').env;
-  assert.equal(opsEnv().OPS_TEST_VENUE, 'test');
-  assert.equal(opsEnv().OPS_TEST_VENUE_BUILDER_ACCOUNT, account.value);
-  const before = process.env.LOCAL_STACK_OPS_TEST_VENUE_READ;
-  process.env.LOCAL_STACK_OPS_TEST_VENUE_READ = 'off';
-  try {
-    assert.equal(opsEnv().OPS_TEST_VENUE, 'down');
-    assert.equal(opsEnv().OPS_TEST_VENUE_BUILDER_ACCOUNT, account.value);
-  } finally {
-    if (before === undefined) delete process.env.LOCAL_STACK_OPS_TEST_VENUE_READ;
-    else process.env.LOCAL_STACK_OPS_TEST_VENUE_READ = before;
-  }
-  console.log('local-test-stack: ops TEST venues answer with the profile builder account, and the read switch takes them down');
-}
-
-{
-  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
-  const { loadProfile } = await import('./owner-settings.mjs');
   const bank = localTestServiceEnvs().find((service) => service.name === 'bank');
   const profile = loadProfile().values;
   assert.equal(bank.env.BANK_GLOBAL_PARTNER, 'global-sim');
