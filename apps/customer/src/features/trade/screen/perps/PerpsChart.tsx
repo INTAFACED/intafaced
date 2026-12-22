@@ -7,7 +7,7 @@ import { BookLadder, Button, HIDDEN_MASK, StateBlock, TradeTape, moveFocusByArro
 import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { chartValue } from '../../../../shared/chart-value';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
-import { moneyAtCent, priceAtTick } from '../../venue/own-step';
+import { moneyAtStep, priceAtTick } from '../../venue/own-step';
 import { usePreferences } from '../../../../shared/preferences';
 import { useUnverified } from '../../venue/public-reads';
 import { readAhead, useFreshAsOf, useFreshStep, useVenueRead } from '../../venue/shared-read';
@@ -1069,7 +1069,7 @@ function PnlHead({
   const day = dayPnl(history.data?.value.pnl ?? null);
   const quote = perpUnit(history.data?.value?.asset ?? market.quoteAsset);
   const masked = hideBalances || hidePnl;
-  const money = (v: string) => (masked ? HIDDEN_MASK : `${v.startsWith('-') ? '−' : '+'}${moneyAtCent(v.replace(/^-/, ''))} ${quote}`);
+  const money = (v: string) => (masked ? HIDDEN_MASK : `${v.startsWith('-') ? '−' : '+'}${moneyAtStep(v.replace(/^-/, ''))} ${quote}`);
   const direction = (v: string) => (masked ? undefined : v.startsWith('-') ? 'down' : /[1-9]/.test(v) ? 'up' : 'flat');
   const open = layers.position?.unrealisedPnl ?? null;
   return (

@@ -38,6 +38,7 @@ import {
   venueLeverageChangeSchema,
   venueIsolatedMarginSchema,
   venueAccountSummarySchema,
+  venueRiskLimitsSchema,
   venueAccountHistorySchema,
   type VenueHistoryRange,
   venueAccountModeSchema,
@@ -89,11 +90,6 @@ import {
 } from '@intafaced/contracts/trade-venue-door';
 
 export * from '@intafaced/contracts/trade-venue-door';
-
-const marginTiersSchema = z.array(
-  z.object({ fromNotional: decimalSchema, maxLeverageBps: z.number().int().positive(), maintenanceRate: decimalSchema }),
-);
-const venueRiskLimitsSchema = z.object({ symbol: z.string(), tiers: marginTiersSchema.nullable() });
 
 export interface KeptSignature {
   digest: string;

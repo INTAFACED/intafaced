@@ -1,4 +1,4 @@
-import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
+import { displayAmount as written, formatAmount, parseAmount } from '../../../shared/money';
 
 const MILLIONTH = 10n ** 12n;
 const HUNDRED_MILLIONTH = 10n ** 10n;
@@ -17,17 +17,19 @@ function nearest(value: string, step: bigint): string {
 }
 
 export const priceAtTick = (price: string, tick: string | null | undefined): string =>
-  displayAmount(tick ? nearest(price, parseAmount(tick)) : price);
+  written(tick ? nearest(price, parseAmount(tick)) : price);
 
 export function averageAtStep(average: string, prices: readonly string[]): string {
   const places = Math.max(0, ...prices.map(placesOf));
-  return displayAmount(nearest(average, 10n ** BigInt(18 - Math.min(18, places))));
+  return written(nearest(average, 10n ** BigInt(18 - Math.min(18, places))));
 }
 
 export const amountAtStep = (amount: string, asset: string): string =>
-  displayAmount(nearest(amount, asset.startsWith('USD') ? MILLIONTH : HUNDRED_MILLIONTH));
+  written(nearest(amount, asset.startsWith('USD') ? MILLIONTH : HUNDRED_MILLIONTH));
 
 export function moneyAtCent(money: string): string {
   const cents = nearest(money, CENT);
-  return displayAmount(cents === money ? nearest(money, MILLIONTH) : cents, 2);
+  return written(cents === money ? nearest(money, MILLIONTH) : cents, 2);
 }
+
+export const moneyAtStep = (money: string): string => written(nearest(money, MILLIONTH), 2);

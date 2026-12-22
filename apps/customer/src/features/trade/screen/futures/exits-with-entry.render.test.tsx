@@ -320,6 +320,7 @@ describe('an entry with exits, on a venue that takes them as one action', () => 
     expect(sentKinds()).toEqual(['place_orders']);
   });
 
+  // Catches: the approval asked again of someone who gave it, or a part said to be bare that our engine covers; both states have a valid shape.
   it('a resting entry of someone who lets our engine sign is covered part by part, with nothing to press', async () => {
     protectionAgent.mockResolvedValue({ ok: true, data: { approved: true } });
     run.mockImplementation(answers(RESTS));
@@ -346,6 +347,7 @@ describe('an entry with exits, on a venue that takes them as one action', () => 
     expect(shown('venue-attached')?.textContent).toBe('Take profit and stop loss set on the 0.8 this order filled');
   });
 
+  // Catches: an action the venue accepted read as a placed order when its entry was refused, with exits read back that never existed.
   it('an entry the venue refused is refused once, with no word on exits', async () => {
     run.mockImplementation(answers(() => [refusedLeg, refusedLeg]));
     await reviewLong('Market');
@@ -363,11 +365,11 @@ describe('an entry with exits, on a venue that takes them as one action', () => 
   // Catches: a lost answer that leads to a second position or a second stop, or to a stop nobody confirmed being shown as set.
   it('a lost answer is read back by the ids it was signed with, and never sent again', async () => {
     vi.useFakeTimers({ now: new Date(ASOF) });
-    const wait = () => act(() => vi.advanceTimersByTimeAsync(20_000));
+    const readBackEnds = () => act(() => vi.advanceTimersByTimeAsync(20_000));
     run.mockImplementation(LOST);
     await reviewLong('Market');
     await confirm();
-    await wait();
+    await readBackEnds();
     const unsaid = shown('venue-attached-unsaid')!;
     expect(unsaid.dataset.what).toBe('order');
     expect(unsaid.textContent).toContain('The venue has not said whether it took this order.');
@@ -379,7 +381,7 @@ describe('an entry with exits, on a venue that takes them as one action', () => 
       data: { asOf: ASOF, value: onVenue.get(id) ?? null },
     }));
     await press(button(unsaid, 'Read it again'));
-    await wait();
+    await readBackEnds();
     expect(shown('venue-attached')?.textContent).toBe('Stop loss set on the 0.8 this order filled');
     expect(new Set(orderByClientId.mock.calls.map(([, id]) => id))).toEqual(new Set(orders.map(idOf)));
     expect(run).toHaveBeenCalledTimes(1);
