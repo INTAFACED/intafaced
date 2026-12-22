@@ -221,7 +221,7 @@ function parseShard(argv = process.argv.slice(2)) {
   return { index, total };
 }
 
-function shardFiles(files, index, total, { alone = [], first = [] } = {}) {
+export function shardFiles(files, index, total, { alone = [], first = [] } = {}) {
   const aloneSet = new Set(alone);
   const firstSet = new Set(first);
   const firstOnly = files.filter((f) => firstSet.has(f) && !aloneSet.has(f));

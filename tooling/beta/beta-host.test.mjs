@@ -21,6 +21,7 @@ import {
   serveMailbox,
   statusLine,
   betaPaths,
+  decide,
   recordLimits,
   environEntries,
   fundsCheck,
@@ -715,4 +716,18 @@ test("#15815: the venue's Connect message names the venue's wallet chain, the ch
     assert.equal(protocolEnvFor({ LOCAL_STACK_USER_VENUE: kind }).PROTOCOL_VENUE_CHAIN_ID, '421614', kind);
   const journey = protocolEnvFor({ LOCAL_STACK_USER_VENUE: 'on' });
   assert.equal(journey.PROTOCOL_VENUE_CHAIN_ID, undefined, "the TEST venue takes wallets on the stack's TEST chain, the protocol's");
+});
+
+test('without a sanctions file the beta builds nothing', () => {
+  assert.equal(decide({ screening: false, head: 'a', target: 'b' }), 'blocked');
+  assert.equal(decide({ screening: true, head: 'a', target: 'b' }), 'update');
+});
+
+test('a backup that was never made is a warning in the limits (#11063)', async () => {
+  const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-limits-host-')));
+  fs.mkdirSync(paths.root, { recursive: true });
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: 'abc' }));
+  const limits = await recordLimits(paths, { spotFree: async () => '68', seatLimit: '', walletProvider: 'test', paidCeiling: null });
+  assert.equal(limits.find((l) => l.name === 'backup')?.state, 'warn');
+  assert.match(fs.readFileSync(paths.log, 'utf8'), /limit: warn.*backup: none yet/);
 });

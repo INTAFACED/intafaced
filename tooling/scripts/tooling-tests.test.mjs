@@ -7,7 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { buildFilters, classify, readEdges } from '../ci/ci-affected.mjs';
-import { NEEDS_BUILD, RUN_CONTEXT, runFiles, testFiles } from './tooling-tests.mjs';
+import { NEEDS_BUILD, RUN_CONTEXT, runFiles, shardFiles, testFiles } from './tooling-tests.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling/scripts/tooling-tests.mjs');
@@ -97,4 +97,11 @@ test('each NEEDS_BUILD file names a built output, and a change to it or what it 
       assert.ok(builds, `a change to ${changed} does not build ${ws}, so CI never runs ${file} on it`);
     }
   }
+});
+
+test('every test file is in exactly one of the parts a run is split into', () => {
+  const all = testFiles();
+  const parts = [1, 2, 3, 4].map((i) => shardFiles(all, i, 4, { first: all.slice(0, 3), alone: all.slice(3, 5) }));
+  assert.deepEqual(parts.flat().sort(), [...all].sort());
+  assert.throws(() => shardFiles(all, 0, 4));
 });

@@ -77,3 +77,8 @@ test('a walk shows each stage it reached, and a refused order under the tester w
     /venue refused .*x2.*"Order must have minimum value of \$10. asset=3"/,
   );
 });
+
+test('a server error marks the tester stuck', () => {
+  const [r] = view([...walk.slice(0, 2), call(4, 'GET', '/api/v1/venue/balances', 503, { code: 'ExchangeNotAvailable' })]);
+  assert.match(r.stuck, /503/);
+});

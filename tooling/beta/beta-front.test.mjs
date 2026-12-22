@@ -1325,3 +1325,23 @@ test("the tour's code is the viewer's own newest, never another's; no Access tok
     for (const s of [front, mailbox, stack]) s.close();
   }
 });
+
+test('while the beta updates, or after it was refused, a page load gets the hold page and never the app', async () => {
+  const fs = await import('node:fs');
+  for (const [state, title] of [
+    ['updating', 'Updating the beta'],
+    ['refused', 'The beta is resting'],
+  ]) {
+    const statusFile = join(ownBetaDir(), 'status.json');
+    fs.writeFileSync(statusFile, JSON.stringify({ state, since: '2026-12-12T06:35:00Z' }));
+    const h = await frontHarness({ statusFile, cacheMs: 0 });
+    try {
+      const page = await h.ask('/money', { method: 'GET', headers: { accept: 'text/html', ...accessCookie('alice@gmail.com') } });
+      assert.equal(page.status, 503, state);
+      assert.ok(page.text.includes(title), state);
+      assert.equal(h.seen.length, 0, state);
+    } finally {
+      h.close();
+    }
+  }
+});

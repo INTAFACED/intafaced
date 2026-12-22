@@ -719,7 +719,7 @@ function moveDue({ testers, invited = testers, now, updatedAt, at = BETA_MOVE_AT
   return { due: false, why: `${who}: main waits for the daily slot at ${at} UTC (beta-host.mjs move moves it now)` };
 }
 
-function decide({ screening, head, target, due = true, refused = null }) {
+export function decide({ screening, head, target, due = true, refused = null }) {
   if (!screening) return 'blocked';
   if (head === target || !due || target === refused) return 'launch';
   return 'update';

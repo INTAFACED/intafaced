@@ -648,3 +648,65 @@ try {
       else process.env[key] = value;
   }
 }
+
+{
+  const {
+    apiCacheControl,
+    bannerSiteDecision,
+    buildStillFresh,
+    cspReportRows,
+    customerSecurityHeaders,
+    forgetOldChain,
+    healthAllOk,
+    portDecision,
+    restartReason,
+    serviceHealthRow,
+    settingsMark,
+    stopThenMigrate,
+    testVenueEnv,
+  } = await import('./local-test-stack.mjs');
+  const policy = customerSecurityHeaders({ LOCAL_STACK_USER_VENUE: 'hl-testnet' })['Content-Security-Policy'];
+  assert.match(policy, /connect-src [^;]*https:\/\/api\.hyperliquid-testnet\.xyz[ ;]/);
+  assert.doesNotMatch(policy, /api\.hyperliquid\.xyz/, 'the page never reaches the network with real money');
+  assert.equal(apiCacheControl('/api/trade/trpc/orders.list', 'public, max-age=120'), 'no-store', "one person's answer is never kept");
+  const blocked = { 'csp-report': { 'blocked-uri': 'inline', 'document-uri': 'http://127.0.0.1:3210/home?token=x#y' } };
+  assert.equal(cspReportRows(JSON.stringify(blocked))[0].page, 'http://127.0.0.1:3210/home', "the log keeps no page's question");
+
+  const rec = { pid: 1, build: 'b1', settings: settingsMark({ LEDGER_CUSTODY_LAYER: 'on' }) };
+  assert.equal(restartReason(rec, 'b1', settingsMark({ LEDGER_CUSTODY_LAYER: 'on' })), null);
+  assert.equal(restartReason(rec, 'b1', settingsMark({ LEDGER_CUSTODY_LAYER: 'off' })), 'new settings');
+  assert.equal(restartReason(rec, 'b2', rec.settings), 'the new build');
+  const stamp = { stampRepo: '/r', stampHead: 'h1', stampEdits: '' };
+  assert.equal(
+    buildStillFresh(stamp, { repo: '/r', head: 'h2', edits: '' }, () => false),
+    false,
+    'changed source is built again',
+  );
+  const migrated = [];
+  await stopThenMigrate({
+    wanted: [{ name: 'trade' }],
+    procs: {},
+    build: 'b2',
+    secrets: 'S',
+    alive: () => false,
+    stop: async () => {},
+    migrateSchemas: async (_, schemas) => migrated.push(...schemas),
+  });
+  assert.deepEqual(migrated, ['trade'], 'a service starts on its own new tables');
+  const emptied = [];
+  const io = { procs: {}, alive: () => false, stop: async () => {}, run: (_, sql) => emptied.push(sql) };
+  await forgetOldChain('S', io);
+  assert.equal(emptied.length, 1, 'a new TEST chain empties one service');
+  assert.match(emptied[0], /schemaname = 'indexer'/, "and never a person's wallets");
+
+  const down = await serviceHealthRow('ledger', { procs: {}, chain: null, read: async () => ({ status: 0 }), off: () => false });
+  assert.equal(down[3], 'DOWN (0)');
+  const last = ['market-maker', '-', '-', 'ok'];
+  assert.equal(healthAllOk([['svc-ledger', 1, 1, 'ok'], last]), true);
+  for (const state of [down[3], 'HALTED (x)']) assert.equal(healthAllOk([['svc-ledger', 1, 1, state], last]), false, state);
+  assert.equal(portDecision({ owned: false, healthy: false, portInUse: true }), 'refuse', 'a stranger on the port is never ours');
+  assert.equal(bannerSiteDecision({ owned: true, status: 200, text: '<body></body>' }), 'restart', 'a page without the TEST banner');
+  const venue = (layer) =>
+    testVenueEnv({ kind: 'sim', hl: {}, venueId: '', chain: null, env: { LOCAL_STACK_CUSTODY_LAYER: layer } }).TEST_VENUE_STRICT;
+  assert.deepEqual([venue('off'), venue('on')], ['on', 'off'], 'with custody off the TEST venue refuses what the real one refuses');
+}

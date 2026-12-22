@@ -904,7 +904,7 @@ function backendDecision({ rebuild = false, stamp, repo, head, edits, customerOk
   return fresh && customerOk ? (missing.length === 0 ? 'none' : 'missing') : 'full';
 }
 
-function settingsMark(env) {
+export function settingsMark(env) {
   const entries = Object.entries(env ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return crypto.createHash('sha256').update(JSON.stringify(entries)).digest('hex');
 }
@@ -915,7 +915,7 @@ function onCurrentSettings(rec, settings) {
 
 const restartsOnSettings = (env = process.env) => env.LOCAL_STACK_RESTART_ON_SETTINGS === 'on';
 
-function restartReason(rec, build, settings) {
+export function restartReason(rec, build, settings) {
   if (!onCurrentBuild(rec, build)) return 'the new build';
   if (settings !== undefined && !onCurrentSettings(rec, settings)) return 'new settings';
   return null;
@@ -1626,7 +1626,7 @@ DO $$ DECLARE t text; BEGIN
 END $$;`;
 }
 
-async function forgetOldChain(secrets, { procs = readProcs(), alive = ownedAlive, stop = stopProc, run = psql } = {}) {
+export async function forgetOldChain(secrets, { procs = readProcs(), alive = ownedAlive, stop = stopProc, run = psql } = {}) {
   const stopped = [];
   for (const { service, schema } of CHAIN_DERIVED) {
     if (alive(procs[service])) {
@@ -1772,7 +1772,7 @@ function opsOutreachEnv() {
   };
 }
 
-function portDecision({ owned, healthy, portInUse }) {
+export function portDecision({ owned, healthy, portInUse }) {
   if (owned) return healthy ? 'ready' : 'wait';
   return portInUse ? 'refuse' : 'start';
 }
@@ -1918,7 +1918,7 @@ async function pinOpsFounders() {
   await startNodeService(serviceDefs(readJson(P.secrets)).find((d) => d.name === 'ops'));
 }
 
-function bannerSiteDecision({ owned, status, text }, banner = BANNER_HTML) {
+export function bannerSiteDecision({ owned, status, text }, banner = BANNER_HTML) {
   if (!owned || status !== 200) return 'start';
   return text.includes(banner) ? 'ready' : 'restart';
 }
@@ -2012,7 +2012,7 @@ function userVenueOn(env = process.env) {
   }
 }
 
-function testVenueEnv({ kind, hl, venueId, chain, strict, env = process.env }) {
+export function testVenueEnv({ kind, hl, venueId, chain, strict, env = process.env }) {
   const strictOn =
     typeof strict === 'boolean' ? strict : venueSimStrictOn(env.LOCAL_STACK_VENUE_SIM_STRICT, startCustodyLayer(env) === 'off');
   return {
@@ -2350,7 +2350,7 @@ async function natsHealthRow({
   return ['nats', `${PORTS.nats}/${PORTS.natsMonitor}`, procs.nats?.pid ?? '-', r.status === 200 ? 'ok' : 'DOWN'];
 }
 
-async function serviceHealthRow(
+export async function serviceHealthRow(
   n,
   {
     procs,
@@ -2398,11 +2398,19 @@ function consoleRows({ adminWanted, admin, teamTls }) {
   ];
 }
 
-function healthAllOk(rows, { gateMarket = false, marketBad = false } = {}) {
+export function healthAllOk(rows, { gateMarket = false, marketBad = false } = {}) {
   return rows.slice(0, -1).every((r) => /^(ok|absent|off)\b/.test(String(r[3]))) && !(gateMarket && marketBad);
 }
 
-async function stopThenMigrate({ wanted, procs, build, secrets, alive = ownedAlive, stop = stopForNewBuild, migrateSchemas = migrate }) {
+export async function stopThenMigrate({
+  wanted,
+  procs,
+  build,
+  secrets,
+  alive = ownedAlive,
+  stop = stopForNewBuild,
+  migrateSchemas = migrate,
+}) {
   const toStart = wanted.filter((d) => !alive(procs[d.name]) || !onCurrentBuild(procs[d.name], build));
   for (const d of toStart) await stop(d.name, procs[d.name], build, PORTS[d.name]);
   await migrateSchemas(
@@ -3076,7 +3084,7 @@ const SITES = {
   apex: { label: 'apex', origin: APEX_ORIGIN, dist: () => ({ dir: P.apexDist, error: null }), headers: () => ({}), noApi: true },
 };
 
-function cspReportRows(body, at = new Date().toISOString()) {
+export function cspReportRows(body, at = new Date().toISOString()) {
   let parsed;
   try {
     parsed = JSON.parse(body);
@@ -3102,7 +3110,7 @@ function cspReportRows(body, at = new Date().toISOString()) {
 }
 
 const STATUS_BADGE_PATH = '/api/notify/status/badge.svg';
-function apiCacheControl(pathname, upstream) {
+export function apiCacheControl(pathname, upstream) {
   return pathname === STATUS_BADGE_PATH && typeof upstream === 'string' && upstream.length > 0 ? upstream : 'no-store';
 }
 
