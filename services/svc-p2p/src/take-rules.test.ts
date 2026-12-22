@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
+import { partial } from '@intafaced/service-kit/testing';
 import { createTakeGate, TakeGateError, type TakeGateContext } from './take-eligibility.js';
 import { parseVerificationLimits, verificationBuyRefusal } from './verification-limits.js';
 
-const ctx = { principal: { userId: 'u-1', tier: 'basic' }, region: 'DE' } as unknown as TakeGateContext;
+const ctx = partial<TakeGateContext>({ principal: { userId: 'u-1', tier: 'basic' }, region: 'DE' });
 
 // Catches: someone taking an ad with an email address they never confirmed, or while nobody could say whether they did; only a browser walk tried it.
 it('an ad is taken only with a confirmed email address', async () => {

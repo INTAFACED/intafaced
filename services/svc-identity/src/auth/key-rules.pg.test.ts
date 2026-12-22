@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
+import { partial } from '@intafaced/service-kit/testing';
 import { createTestDatabase } from '../fixture-truncate.testkit.js';
 import { createLimitRequest, parseRatePolicy, reviewLimitRequest } from './api-rate-limits.js';
 import { createDeveloperKey, parseApiKeyCapByTier, type DeveloperKeysDeps } from './developer-keys.js';
@@ -77,7 +78,7 @@ it('a key for a sub-account needs an own sub-account and a published number of k
   };
   const make = (accountId: string, portfolioKeyCap: number | null) =>
     createDeveloperKey(
-      {
+      partial<DeveloperKeysDeps>({
         sql: db.sql,
         kycTier: async () => 'none',
         capByTier: parseApiKeyCapByTier('none=3'),
@@ -86,7 +87,7 @@ it('a key for a sub-account needs an own sub-account and a published number of k
         mayMint: async () => {
           throw new Error('every check passed');
         },
-      } as unknown as DeveloperKeysDeps,
+      }),
       { userId: owner, sid: randomUUID(), scopes: ['trade:read'] },
       { requestId: randomUUID(), name: 'TEST desk key', scopes: ['trade:read'], accountId } as never,
     );

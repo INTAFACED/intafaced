@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { ActionApproval, ActionApprovalConsumeInput, RestoreService } from '@intafaced/contracts';
 import { asAssetId } from '@intafaced/contracts/asset-id';
+import type { LedgerTx } from '@intafaced/ledger-client';
 import { ConsoleModeDesk } from './console-mode/desk.js';
 import type { ConsoleModeStore, ModeState } from './console-mode/store.js';
 import { LedgerReversalDesk } from './ledger-reversals/desk.js';
@@ -8,7 +9,7 @@ import { MemoryReversalStore } from './ledger-reversals/store.js';
 import { createRestoreDesk } from './restore/desk.js';
 import { createMemoryRestoreRunStore } from './restore/run-store.js';
 import { createMemoryRestoreStore } from './restore-store.js';
-import { StaffHoldDesk, type StaffHoldDeskDeps } from './staff-holds/desk.js';
+import { StaffHoldDesk, type StaffHoldLedger } from './staff-holds/desk.js';
 import { MemoryStaffHoldStore } from './staff-holds/store.js';
 
 const [FOUNDER, SECOND, CLERK] = ['11111111-1111-4111-8111-111111111111', '44444444-4444-4444-8444-444444444444', 'clerk'];
@@ -145,11 +146,10 @@ async function reversalDesk(approver: string) {
 
 async function staffHold(approver: string) {
   let posts = 0;
-  const ledger = {
-    postRecipe: async () => ({ id: `tx-${(posts += 1)}` }),
+  const ledger: StaffHoldLedger = {
+    postRecipe: async () => ({ id: `tx-${(posts += 1)}` }) as LedgerTx,
     findByKey: async () => null,
-    balance: async () => '100',
-  } as unknown as NonNullable<StaffHoldDeskDeps['ledger']>;
+  };
   const store = new MemoryStaffHoldStore();
   const desk = (actionType: string) =>
     new StaffHoldDesk({

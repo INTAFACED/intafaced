@@ -3,7 +3,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import type { GuestVerificationReceipt, SupportTicket } from '@intafaced/contracts';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import { partial } from '@intafaced/service-kit/testing';
 import { GuestRequests, type GuestTicketDesk } from './guest-requests.js';
 import type { GuestVerificationDoor } from './guest-verification-client.js';
 
@@ -26,22 +28,22 @@ it('the link of a guest opens only their own request, and only for the published
   let now = new Date('2026-12-01T00:00:00Z');
   const links: string[] = [];
   const opened: string[] = [];
-  const desk = {
+  const desk = partial<GuestTicketDesk>({
     categories: async () => ({ categories: [] }),
-    createTicket: async ({ userId }: { userId: string }) => ({ id: userId }),
-    getTicket: async ({ userId, ticketId }: { userId: string; ticketId: string }) => {
+    createTicket: async ({ userId }) => partial<SupportTicket>({ id: userId }),
+    getTicket: async ({ userId, ticketId }) => {
       opened.push(`${userId}:${ticketId}`);
-      return { id: ticketId };
+      return partial<SupportTicket>({ id: ticketId });
     },
     listComments: async () => [],
-  } as unknown as GuestTicketDesk;
-  const door = {
+  });
+  const door = partial<GuestVerificationDoor>({
     configured: true,
-    send: async (mail: { link: string }) => {
+    send: async (mail) => {
       links.push(mail.link.split('#token=')[1]!);
-      return { status: 'accepted' };
+      return partial<GuestVerificationReceipt>({ status: 'accepted' });
     },
-  } as unknown as GuestVerificationDoor;
+  });
   const guests = new GuestRequests(
     db!.sql,
     desk,

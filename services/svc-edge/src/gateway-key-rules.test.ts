@@ -5,15 +5,21 @@ import { decideGateway } from './gateway-plane.js';
 import { KeyBuckets } from './rate-bucket.js';
 
 const HOST = 'sandbox.example';
+const PERSON = '11111111-1111-4111-8111-111111111111';
 const limit: KeyRateLimit = { tier: 'base', burst: 5, refillPerMinute: 60, user: { burst: 5, refillPerMinute: 60 } };
 
 function call(keyEnv: 'live' | 'sandbox', host: string, keyRateLimit: KeyRateLimit | null = limit) {
-  const principal = {
-    userId: '11111111-1111-4111-8111-111111111111',
+  const principal: Principal = {
+    userId: PERSON,
+    sub: PERSON,
+    sid: PERSON,
     kid: 'key-1',
     scopes: ['pay:read'],
     key_env: keyEnv,
-  } as unknown as Principal;
+    tier: 'none',
+    mfa: false,
+    expiresAt: new Date(2_000_000),
+  };
   return decideGateway({
     pathname: '/api/pay/payments',
     method: 'GET',
