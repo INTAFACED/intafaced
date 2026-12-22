@@ -150,7 +150,9 @@ async function traced(page) {
   const events = [];
   cdp.on('Tracing.dataCollected', ({ value }) => { for (const e of value) if (/UpdateLayoutTree|^Layout$|Invalidation|FunctionCall|FireAnimationFrame/.test(e.name)) events.push(e); });
   await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.stack', 'disabled-by-default-devtools.timeline.invalidationTracking', 'v8.execute'] } });
-  await later(3_000);
+  const box = await page.getByTestId('pc-host').first().boundingBox();
+  const until = Date.now() + 3_000;
+  for (let i = 0; Date.now() < until; i += 1) { await page.mouse.move(box.x + 60 + (i * 7) % (box.width - 160), box.y + 40 + (i * 3) % (box.height - 90)); await later(12); }
   const done = new Promise((ok) => cdp.once('Tracing.tracingComplete', ok));
   await cdp.send('Tracing.end');
   await done;
