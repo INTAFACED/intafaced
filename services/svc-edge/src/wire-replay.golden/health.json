@@ -23,12 +23,6 @@
   ],
   "bodies": ["{\"ok\":true,\"service\":\"svc-edge\"}"],
   "answers": {
-    "GET /health": {
-      "absent anon": [200, 0, 0],
-      "absent bad-token": [200, 0, 0],
-      "absent api-key": [200, 0, 0],
-      "absent no-scope": [200, 0, 0],
-      "absent all": [200, 1, 0]
-    }
+    "GET /health": { "200 0 0": "absent anon | absent bad-token | absent api-key | absent no-scope", "200 1 0": "absent all" }
   }
 }

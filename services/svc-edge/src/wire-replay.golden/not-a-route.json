@@ -9,12 +9,6 @@
   ],
   "bodies": ["{\"message\":\"Route GET:/not-a-route not found\",\"error\":\"Not Found\",\"statusCode\":404}"],
   "answers": {
-    "GET /not-a-route": {
-      "absent anon": [404, 0, 0],
-      "absent bad-token": [404, 0, 0],
-      "absent api-key": [404, 0, 0],
-      "absent no-scope": [404, 0, 0],
-      "absent all": [404, 0, 0]
-    }
+    "GET /not-a-route": { "404 0 0": "absent anon | absent bad-token | absent api-key | absent no-scope | absent all" }
   }
 }

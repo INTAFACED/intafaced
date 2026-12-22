@@ -8,30 +8,8 @@
   ],
   "answers": {
     "me": {
-      "absent anon": [401, 0],
-      "absent no-scope": [500, 1],
-      "absent all": [500, 1],
-      "absent all-US": [500, 1],
-      "null anon": [401, 0],
-      "null no-scope": [500, 1],
-      "null all": [500, 1],
-      "null all-US": [500, 1],
-      "wrong-type anon": [401, 0],
-      "wrong-type no-scope": [500, 1],
-      "wrong-type all": [500, 1],
-      "wrong-type all-US": [500, 1],
-      "empty anon": [401, 0],
-      "empty no-scope": [500, 1],
-      "empty all": [500, 1],
-      "empty all-US": [500, 1],
-      "sample anon": [401, 0],
-      "sample no-scope": [500, 1],
-      "sample all": [500, 1],
-      "sample all-US": [500, 1],
-      "sample-nulls anon": [401, 0],
-      "sample-nulls no-scope": [500, 1],
-      "sample-nulls all": [500, 1],
-      "sample-nulls all-US": [500, 1]
+      "401 0": "absent anon | null anon | wrong-type anon | empty anon | sample anon | sample-nulls anon",
+      "500 1": "absent no-scope | absent all | absent all-US | null no-scope | null all | null all-US | wrong-type no-scope | wrong-type all | wrong-type all-US | empty no-scope | empty all | empty all-US | sample no-scope | sample all | sample all-US | sample-nulls no-scope | sample-nulls all | sample-nulls all-US"
     }
   }
 }

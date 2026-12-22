@@ -9,30 +9,9 @@
   ],
   "answers": {
     "membership.offer": {
-      "absent anon": [401, 0],
-      "absent no-scope": [403, 1],
-      "absent all": [200, 2],
-      "absent all-US": [200, 2],
-      "null anon": [401, 0],
-      "null no-scope": [403, 1],
-      "null all": [200, 2],
-      "null all-US": [200, 2],
-      "wrong-type anon": [401, 0],
-      "wrong-type no-scope": [403, 1],
-      "wrong-type all": [200, 2],
-      "wrong-type all-US": [200, 2],
-      "empty anon": [401, 0],
-      "empty no-scope": [403, 1],
-      "empty all": [200, 2],
-      "empty all-US": [200, 2],
-      "sample anon": [401, 0],
-      "sample no-scope": [403, 1],
-      "sample all": [200, 2],
-      "sample all-US": [200, 2],
-      "sample-nulls anon": [401, 0],
-      "sample-nulls no-scope": [403, 1],
-      "sample-nulls all": [200, 2],
-      "sample-nulls all-US": [200, 2]
+      "401 0": "absent anon | null anon | wrong-type anon | empty anon | sample anon | sample-nulls anon",
+      "403 1": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
+      "200 2": "absent all | absent all-US | null all | null all-US | wrong-type all | wrong-type all-US | empty all | empty all-US | sample all | sample all-US | sample-nulls all | sample-nulls all-US"
     }
   }
 }
