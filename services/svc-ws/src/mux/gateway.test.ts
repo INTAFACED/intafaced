@@ -13,6 +13,7 @@ import { createMuxGateway, type MuxGateway } from './gateway.js';
 import { MUX_MAX_PAYLOAD_BYTES } from './protocol.js';
 import { HubMarketResolver } from './resolver.js';
 import type { MarketDirectory } from './sources.js';
+import { MarkHub } from './mark-hub.js';
 import { TickerHub } from './ticker-hub.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -160,6 +161,7 @@ describe('the multiplexed door, over a real socket', () => {
         trades: tradeHub,
         tickers: tickerHub,
         candles: candleHub,
+        marks: new MarkHub({ highWaterBytes: 1_000_000, maxLagTicks: 5, maxConnections: muxSeats, onWatched: () => undefined }),
         resolver: new HubMarketResolver(hub, directory),
         maxSubscriptions: 'maxSubs' in opts ? opts.maxSubs : 6,
         maxOpsPerSecond: 'maxOps' in opts ? opts.maxOps : 50,
