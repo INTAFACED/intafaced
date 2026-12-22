@@ -51,6 +51,7 @@ import {
 import { assertSigningAgrees, SigningCrossCheckError } from './cross-check.js';
 import type { MsgpackValue } from './msgpack.js';
 import { NOT_OFFERED, isBuiltIntent } from './not-offered.js';
+import { HyperliquidMarketStream } from './market-stream.js';
 import { BUILDER_FEE_CAP_BPS } from './market-terms.js';
 import { HyperliquidReads, marginAccountOf } from './reads.js';
 import {
@@ -476,7 +477,7 @@ function entryIdOf(venueId: string, orders: readonly PlaceUserOrderIntent[]): st
 
 export class HyperliquidTestnetUserVenue extends HyperliquidReads implements UserVenue {
   constructor(options: HyperliquidTestnetOptions) {
-    super(options);
+    super(options, (stream) => new HyperliquidMarketStream(stream));
   }
 
   async preview(account: UserVenueAccount, intent: PlaceUserOrderIntent): Promise<AsOf<VenueOrderPreview>> {

@@ -6,12 +6,12 @@ import { MINUTE, utcMinuteOf } from './clock.mjs';
 // The TEST tape the algo journeys backtest on: closed 1m bars of BTC/USDT from the local TEST market maker.
 
 /** A UTC minute as a datetime-local value, `minutesAgo` before the current minute. */
-export function utcMinute(minutesAgo) {
+function utcMinute(minutesAgo) {
   return utcMinuteOf(Date.now() - minutesAgo * MINUTE);
 }
 
 /** The TEST market maker's closed 1m bars of BTC/USDT since a datetime-local UTC minute, read from Edge's public route. */
-export async function closedBarsSince(minute) {
+async function closedBarsSince(minute) {
   const since = Date.parse(`${minute}:00Z`);
   const res = await fetch(`${EDGE}/api/v1/ohlcv/${encodeURIComponent('BTC/USDT')}?timeframe=1m&since=${since}&limit=720`);
   if (!res.ok) return [];
