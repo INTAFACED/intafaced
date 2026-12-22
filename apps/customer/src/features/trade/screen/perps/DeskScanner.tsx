@@ -389,7 +389,7 @@ export function DeskScanner({
         </PopoverContent>
       </Popover>
       <div className="scan-head">
-        <Popover>
+        <Popover onOpenChange={(open) => (open ? saves.fresh() : undefined)}>
           <PopoverTrigger
             ref={head}
             render={<Button tone="bare" className="scan-title" />}

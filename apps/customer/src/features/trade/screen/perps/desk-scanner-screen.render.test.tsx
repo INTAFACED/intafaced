@@ -391,7 +391,7 @@ const measured = () => {
       disconnect() {}
     },
   );
-  onTestFinished(() => vi.unstubAllGlobals());
+  onTestFinished(() => void vi.unstubAllGlobals());
   remount();
   return (width: number) => {
     const scan = host.querySelector('[data-testid="perps-scan"]')!;
@@ -429,4 +429,21 @@ it('a scan saved on a narrow panel keeps its columns, and is not edited, on a wi
   resize(1700);
   expect(headers()).toEqual(FOUR);
   expect(host.textContent).not.toContain('Edited');
+});
+
+// Catches: “Saved” or a half-answered “Delete?” still in the menu when it is opened again; both are valid states of the menu.
+it('the saved scans menu opens without the last visit’s answer or question', async () => {
+  const says = (words: string) => document.body.textContent?.includes(words);
+  await press('Every market');
+  await press('Untitled scan');
+  fill('Screen name', 'Everything');
+  await press('Save screen');
+  expect(says('Saved Everything')).toBe(true);
+  await press('Delete Everything');
+  expect(says('Delete it')).toBe(true);
+  const title = host.querySelector<HTMLElement>('[data-testid="perps-scan-saved"]')!;
+  await act(async () => title.click());
+  await act(async () => title.click());
+  expect(says('Saved Everything')).toBe(false);
+  expect(says('Delete it')).toBe(false);
 });
