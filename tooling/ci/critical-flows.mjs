@@ -9,6 +9,7 @@ const wallet = (p) => app(`features/protocol/${p}`);
 // A whole service but the rooms named, so a new file in it counts until someone says it can't break the flow.
 const service = (name, rooms) => `services/${name}/(src/(?!(${rooms})/)|drizzle/)`;
 const contracts = (p) => `packages/contracts/src/${p}`;
+export const STACK = 'the stack every walk runs on';
 
 export const CRITICAL = [
   {
@@ -94,7 +95,7 @@ export const CRITICAL = [
     journeys: ['J-derivatives-01', 'J-derivatives-04', 'J-portfolio-01', 'J-wallet-01'],
   },
   {
-    flow: 'the stack every walk runs on',
+    flow: STACK,
     paths: [
       'tooling/scripts/(local-stack-|local-test-|journey-(world|shards|market-past))',
       'tooling/ci/journey-shard\\.sh$',
