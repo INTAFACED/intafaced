@@ -127,6 +127,38 @@
     color: var(--app-text-3);
     font-variant-numeric: tabular-nums;
   }
+  .lf-more:empty {
+    display: none;
+  }
+  .lf-more {
+    padding: var(--app-sp-3) var(--app-portfolio-pad);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+
+  /* ── set-up: the step you are on in the main pane, the three steps with their state beside it ── */
+  .lf-setup .lt-stack:has(> nav) {
+    display: grid;
+    grid-template-columns: var(--app-portfolio-split);
+    grid-auto-rows: max-content;
+    column-gap: var(--app-sp-4);
+    align-items: start;
+  }
+  .lf-setup .lt-stack:has(> nav) > * {
+    grid-column: 1;
+    min-inline-size: 0;
+  }
+  .lf-setup .lt-stack > nav {
+    grid-column: 2;
+    grid-row: 1 / span 20;
+  }
+  .lf-setup nav .lt-panel[aria-current] {
+    background: var(--app-portfolio-mark);
+    box-shadow: var(--app-chosen-row);
+  }
+  .lf-setup nav .lt-panel.lt-panel {
+    margin: 0;
+    padding: var(--app-sp-2);
+  }
   .lf-quiet {
     margin: 0;
     padding-block: var(--app-sp-2);

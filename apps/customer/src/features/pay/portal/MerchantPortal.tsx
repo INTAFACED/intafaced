@@ -64,14 +64,16 @@ function PortalPage({ route, ctx, pay = null }: { route: PortalRoute; ctx: RoomC
   const room = rooms[route.room];
   const desk = useAppProduct() === 'desktop';
   const noBusiness = ctx.access.access.status === 'none' && room.withoutBusiness !== 'render';
-  const deskStart = desk && noBusiness && typeof room.withoutBusiness !== 'function';
+  const deskStart = desk && noBusiness;
   const header = deskStart ? room.header(route) : null;
   const body = !noBusiness ? (
     room.render(route, ctx)
+  ) : header ? (
+    <NoBusinessDesk room={route.room} title={header.title} purpose={header.purpose} action={actionWords(header.action)}>
+      {room.deskStart?.(ctx)}
+    </NoBusinessDesk>
   ) : typeof room.withoutBusiness === 'function' ? (
     room.withoutBusiness(ctx)
-  ) : header ? (
-    <NoBusinessDesk room={route.room} title={header.title} purpose={header.purpose} action={actionWords(header.action)} />
   ) : (
     <NoBusiness />
   );
