@@ -3,6 +3,7 @@ import test from 'node:test';
 import { SHARD_COUNT } from './ci-affected.mjs';
 import {
   areas,
+  editedEntries,
   judgeCi,
   judgeJourneys,
   judgeReview,
@@ -11,6 +12,7 @@ import {
   needsReviewPass,
   post,
   pureRevert,
+  redsOnMain,
 } from './merge-seal.mjs';
 import { repairs } from './seal-repair.mjs';
 
@@ -106,16 +108,28 @@ test('the journeys: no step it breaks, none left out, and each step the title cl
   assert.equal(judged({ claimed: ['J-wallet-01#2'], report: report({ 'J-wallet-01#2': 'failed' }) }), 'fail');
   assert.equal(judged({ claimed: ['J-wallet-01#2'], report: report({ 'J-wallet-01#2': 'passed' }) }), 'pass');
   assert.equal(judged({ red: [red('J-wallet-01#1')] }), 'fail');
-  const main = (state) => ({ states: state ? { 'J-wallet-01#1': state } : {} });
-  assert.equal(judged({ red: [red('J-wallet-01#1')], main: main('failed') }), 'pass', 'main has it red the same way');
-  const gone = [red('J-wallet-01#1', { kind: 'missing', money: true })];
-  assert.equal(judged({ red: gone, main: main(null) }), 'fail', 'a step main never reported is not red on main');
-  assert.equal(judged({ red: [red('J-wallet-01#1')], main: main('passed') }), 'fail');
-  assert.equal(judged({ red: [{ ...red('(input)'), money: true }], main: main('failed') }), 'fail', 'an unreadable list');
+  const one = red('J-wallet-01#1');
+  const main = (kind) => redsOnMain([{ ...one, kind }]);
+  assert.equal(judged({ red: [one], mainRed: main('failed') }), 'pass', 'main has it red the same way');
+  assert.equal(judged({ red: [one], mainRed: main('skipped') }), 'fail');
+  assert.equal(judged({ red: [one], mainRed: redsOnMain([]) }), 'fail', 'main passes it');
+  for (const kind of ['missing', 'passed', 'flaky'])
+    assert.equal(judged({ red: [{ ...one, kind }], mainRed: main(kind) }), 'fail', `${kind} on main is no red to share`);
+  assert.equal(judged({ red: [{ step: '(input)', why: 'x', money: true }], mainRed: main('failed') }), 'fail', 'an unreadable list');
   const aside = new Set(['J-wallet-01#1']);
   assert.equal(judged({ red: [red('J-wallet-01#1')], aside }), 'pass');
   assert.equal(judged({ red: [red('J-wallet-01#1', { money: true })], aside }), 'fail', 'a money step is never set aside');
   assert.equal(judged({ red: [red('J-wallet-01#1')], aside, changed: new Set(picked) }), 'fail', 'it changes that very test');
+  const entry = { step: 'J-wallet-01#1', state: 'unbuilt', money: false };
+  for (const [mine, theirs] of [
+    [[entry], []],
+    [[], [entry]],
+    [[{ ...entry, money: true }], [entry]],
+  ]) {
+    const edited = editedEntries({ steps: mine }, { steps: theirs });
+    assert.equal(judged({ red: [one], edited, aside, mainRed: main('failed') }), 'fail', 'it edits the entry of that very step');
+  }
+  assert.equal(editedEntries({ steps: [entry] }, { steps: [{ ...entry }] }).size, 0);
 });
 
 // Catches: a pull request that breaks a step merging because a later main broke it too, or because main lost a shard.

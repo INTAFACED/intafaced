@@ -180,6 +180,28 @@ test('scoped local demo exemption has no whole-file loophole and fails if <TestT
   assert.ok(strippedKit.length > 0, 'dedicated /kit surface without visible TEST/DEMO label must fail');
 });
 
+test('fails when production code imports a test fixture, mock, or KitParts outside /kit/', async () => {
+  const { scanSource } = await loadScan();
+
+  const fixtureImport = scanSource(
+    `import tickers from '../data/__fixtures__/tickers.json'; export const x = tickers;`,
+    'apps/customer/src/features/home/Bad.tsx',
+  );
+  assert.ok(fixtureImport.length > 0, 'importing __fixtures__ must fail');
+
+  const mockImport = scanSource(
+    `import { mock } from './trade.mock.mjs'; export const x = mock;`,
+    'apps/customer/src/features/trade/screen/buy/Bad.tsx',
+  );
+  assert.ok(mockImport.length > 0, 'importing *.mock.mjs must fail');
+
+  const kitPartsImport = scanSource(
+    `import { HeroCard } from '../../app/kit/KitParts'; export const x = HeroCard;`,
+    'apps/customer/src/features/home/Bad.tsx',
+  );
+  assert.ok(kitPartsImport.length > 0, 'importing KitParts outside /kit/ must fail');
+});
+
 test('fails on invented money increments and money-times-money JSX arithmetic', async () => {
   const { scanSource } = await loadScan();
 

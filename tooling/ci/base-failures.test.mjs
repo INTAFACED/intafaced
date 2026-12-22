@@ -10,6 +10,7 @@ import {
   mainState,
   nearestRecord,
   protectedWhy,
+  recordOf,
   verdictText,
 } from './base-failures.mjs';
 import { REPORT_VERSION } from './test-results-reporter.mjs';
@@ -109,6 +110,73 @@ test('(b) a failure only the pull request has fails, beside one main has', () =>
   );
   const alone = compare({ pr: prRecord(pkg, dir, [other]), main: mainState(mainWith([])) });
   assert.equal(alone.pass, false);
+});
+
+// Catches: a crashed or cut-off test run passing as a failure main already has.
+test('a package whose red is not read test by test is held, whatever main has', () => {
+  const main = mainState(mainWith([REGISTRY]));
+  const held = (label, rec) => {
+    const v = compare({ pr: rec, main });
+    assert.equal(v.pass, false, label);
+    assert.match(v.held[0].why, /^its failure is not read test by test/, label);
+  };
+  const r = report(pkg, [[file, name, reason]]);
+  held('an unhandled error beside the shared failure', prRecord(pkg, dir, [], { reports: [{ ...r, dir, unhandled: ['Error: leaked'] }] }));
+  held('an interrupted run', prRecord(pkg, dir, [], { reports: [{ ...r, dir, reason: 'interrupted' }] }));
+  held(
+    'one of two vitest runs never reported',
+    prRecord(pkg, dir, [], { script: 'vitest run && vitest run --config x.config.ts', reports: [{ ...r, dir }] }),
+  );
+  held(
+    'a command after vitest that a red run skipped',
+    prRecord(pkg, dir, [], { script: 'vitest run && node scripts/linked-roundtrip.mjs', reports: [{ ...r, dir }] }),
+  );
+  held('no report at all (vitest crashed)', prRecord(pkg, dir, [], { reports: [] }));
+  held(
+    'a file failed with nothing recorded',
+    prRecord(pkg, dir, [], { reports: [{ ...r, dir, failed: [{ file, state: 'failed', errors: [], suites: [], tests: [] }] }] }),
+  );
+  held('a report of another version', prRecord(pkg, dir, [], { reports: [{ ...r, dir, v: REPORT_VERSION + 1 }] }));
+  const rec = recordOf({
+    summary: {
+      tasks: [
+        { taskId: '@intafaced/db#build', task: 'build', package: '@intafaced/db', directory: 'packages/db', execution: { exitCode: 1 } },
+      ],
+    },
+    reports: new Map(),
+    scriptOf: () => 'vitest run',
+    outcome: 'failure',
+    sha: 'x',
+    event: 'pull_request',
+    shard: 'changed',
+    attempt: '1',
+  });
+  assert.deepEqual(rec.problems, ['@intafaced/db#build failed (exit 1): not a test run']);
+  assert.equal(compare({ pr: rec, main }).pass, false);
+  const none = recordOf({
+    summary: null,
+    reports: new Map(),
+    scriptOf: () => '',
+    outcome: 'failure',
+    sha: 'x',
+    event: 'pull_request',
+    shard: 'changed',
+    attempt: 1,
+  });
+  assert.equal(compare({ pr: none, main }).pass, false);
+  assert.deepEqual(
+    recordOf({
+      summary: null,
+      reports: new Map(),
+      scriptOf: () => '',
+      outcome: 'success',
+      sha: 'x',
+      event: 'push',
+      shard: '1/16',
+      attempt: 1,
+    }).packages,
+    [],
+  );
 });
 
 test('(c) a shared failure in a journey test still fails; a money, sign-in or permission test is read like any other', () => {

@@ -105,9 +105,20 @@ export function judgeReview({ attempts, files }) {
 // 3. The journeys
 
 // A step red here that main's own run has red in the same way is main's: this change adds no failure of its own
-// (project-state decision PR #4578). A step main's report doesn't name proves nothing about main. A step main set aside
-// as flaky holds nobody else either, money steps excepted (decision PR #5008).
-export function judgeJourneys({ picked, claimed, run, report, red, main = null, aside = new Set(), changed = new Set() }) {
+// (project-state decision PR #4578). `mainRed`: main's own reds, step to state. A step main set aside as flaky holds
+// nobody else either, money steps excepted (decision PR #5008). Neither excuses a step whose entry in the list of
+// unbuilt steps this change edits.
+export function judgeJourneys({
+  picked,
+  claimed,
+  run,
+  report,
+  red,
+  mainRed = new Map(),
+  edited = new Set(),
+  aside = new Set(),
+  changed = new Set(),
+}) {
   if (!picked.length) return pass('it reaches no critical journey, so its journeys run on main after the merge');
   if (!run) return waiting('the journeys have not started on this commit');
   if (run.status !== 'completed') return waiting('the journeys are still running');
@@ -120,9 +131,9 @@ export function judgeJourneys({ picked, claimed, run, report, red, main = null, 
     return fail(
       `the title says ${list(unproven)} work, and they don't pass here: fix them, or name them on a \`Left-or-replaced:\` line of the body`,
     );
-  const onMain = (x) => x.step !== '(input)' && main?.states[x.step] === x.kind;
+  const onMain = (x) => mainRed.has(x.step) && mainRed.get(x.step) === x.kind;
   const flaky = (x) => !x.money && x.kind === 'failed' && aside.has(x.step) && !changed.has(journeyOf(x.step));
-  const own = red.filter((x) => !onMain(x) && !flaky(x));
+  const own = red.filter((x) => edited.has(x.step) || !(onMain(x) || flaky(x)));
   if (own.length) return fail(`journey steps it breaks: ${list(own.map((x) => `${x.step} (${x.why})`))}`);
   return pass(`its ${picked.length} journeys add no failure${red.length ? `; ${red.length} red step(s) are main's own` : ''}`);
 }
@@ -242,6 +253,16 @@ export async function mainReference({ repo, head, journeys, io, download = downl
   return { main, aside };
 }
 
+// The reds of main's own run that a change can share: a step that failed or was skipped there. One its report doesn't
+// name proves nothing about main.
+export const redsOnMain = (red) => new Map(red.filter((x) => ['failed', 'skipped'].includes(x.kind)).map((x) => [x.step, x.kind]));
+
+// The steps whose entry one list of unbuilt steps has and the other hasn't, or has in other words.
+export function editedEntries(mine, theirs) {
+  const [a, b] = [mine, theirs].map((l) => new Map(l.steps.map((e) => [e.step, JSON.stringify(e)])));
+  return new Set([...a.keys(), ...b.keys()].filter((step) => a.get(step) !== b.get(step)));
+}
+
 async function readJourneys({ repo, pull, files, io, inputs = rootInputs(ROOT) }) {
   const picked = pickJourneys({ files: files ?? [], title: pull.title, body: pull.body });
   const claimed = claimedSteps(pull);
@@ -256,23 +277,19 @@ async function readJourneys({ repo, pull, files, io, inputs = rootInputs(ROOT) }
   const changesList = files === null || files.some((f) => f === BASELINE_PATH || f === JOURNEYS_PATH);
   const at = async (path) => JSON.parse(await io.text(path, pull.head.sha));
   const head = changesList ? { headMoney: moneySteps(await at(JOURNEYS_PATH)), headBaseline: await at(BASELINE_PATH) } : {};
-  const { red } = judgeOwn({
-    newest: report,
-    proven: provenAt(ROOT),
-    money,
-    baseline,
-    target: new Set(report.ran),
-    listed: Object.keys(head.headMoney ?? money),
-    issues: fetchInputs({ repo, baseline, issuesOnly: true }).issues,
-    ...head,
-  });
+  const shared = { proven: provenAt(ROOT), money, baseline, issues: fetchInputs({ repo, baseline, issuesOnly: true }).issues };
+  const judged = (newest, over = {}) =>
+    judgeOwn({ ...shared, newest, target: new Set(newest.ran), listed: Object.keys(over.headMoney ?? money), ...over }).red;
+  const red = judged(report, head);
   const journeys = new Set(red.map((x) => journeyOf(x.step)).filter((j) => j !== '(input)'));
   const { main, aside: list } = journeys.size
     ? await mainReference({ repo, head: pull.head.sha, journeys, io })
     : { main: null, aside: [] };
   const aside = new Set(list.filter((e) => e.active && Date.parse(e.until) > Date.now()).map((e) => e.step));
   const changed = new Set((files ?? []).map((f) => JOURNEY_TEST.exec(f)?.[1]).filter(Boolean));
-  return judgeJourneys({ picked, claimed, run, report, red, main, aside, changed });
+  const mainRed = main ? redsOnMain(judged(main)) : new Map();
+  const edited = head.headBaseline ? editedEntries(head.headBaseline, baseline) : new Set();
+  return judgeJourneys({ picked, claimed, run, report, red, mainRed, edited, aside, changed });
 }
 
 export async function judgePull({ repo, pull, io, token }) {
@@ -307,16 +324,17 @@ export async function judgePull({ repo, pull, io, token }) {
       return fail('a workflow file on it asks for the right to write checks or statuses, or could not be read (the log names it)');
     }
   };
-  const parts = [ci, review, factory, workflows];
+  const parts = [ci, review, workflows];
   if (revert) parts.push(async () => revert);
   else
     parts.push(
       () => readJourneys({ repo, pull, files, io }),
       () => judgeStaleMain({ head: sha, files, compare: io.compare }),
     );
-  const out = await Promise.all(
-    parts.map((judge) => judge().catch((e) => fail(`it could not be judged, so it does not pass (${e.message})`))),
-  );
+  const ask = (judge) => judge().catch((e) => fail(`it could not be judged, so it does not pass (${e.message})`));
+  const out = await Promise.all(parts.map(ask));
+  // Read last: a pause that comes while the rest is judged still holds.
+  out.push(await ask(factory));
   return { state: ['fail', 'wait'].find((s) => out.some((v) => v.state === s)) ?? 'pass', parts: out };
 }
 
