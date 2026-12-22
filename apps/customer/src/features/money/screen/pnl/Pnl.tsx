@@ -422,8 +422,8 @@ function OpenRows({
   const shared = sharedNames(perps.map((p) => p.symbol));
   return (
     <Rows label={t('Open')}>
-      {perps.map((p) => (
-        <li key={p.symbol}>
+      {perps.map((p, i) => (
+        <li key={`${p.symbol}:${i}`}>
           <Row
             href={deskHref(p.symbol)}
             lead={<Coin asset={p.symbol} />}
@@ -549,8 +549,8 @@ function OpenCard({
                 </tr>
               </thead>
               <tbody>
-                {perps.map((p) => (
-                  <tr key={p.symbol} data-perp={p.symbol} data-side={p.side}>
+                {perps.map((p, i) => (
+                  <tr key={`${p.symbol}:${i}`} data-perp={p.symbol} data-side={p.side}>
                     <th scope="row">
                       <a className="app-pnl-desk" href={deskHref(p.symbol)}>
                         {marketName(p.symbol)}
