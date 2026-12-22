@@ -6,8 +6,6 @@ def load(f):
 
 PLANTS = [p for f in ('checker/plants.py', 'checker/plants_bank.py', 'checker/plants_ledger.py') for p in load(f)]
 ids = sys.argv[1].split(',')
-# Tests that fail on this commit without any planted mistake: the owner's to repair. Their files run on their own, and only a new failure counts.
-RED = [l.strip() for l in open('checker/baseline-fail.txt') if l.strip()] if os.path.exists('checker/baseline-fail.txt') else []
 
 
 def sh(c, cwd='.', t=1500):
@@ -49,9 +47,8 @@ for i, f, a, b, w in PLANTS:
         new = got - (base[crate] or set())
     else:
         pkg = '/'.join(f.split('/')[:2]); rel = '/'.join(f.split('/')[2:])
-        red = [r for r in RED if os.path.exists(pkg + '/' + r)]; ex = ' '.join(f"--exclude '{r}'" for r in red)
-        if red and pkg not in base: base[pkg] = ts(pkg, 'run ' + ' '.join(red))[0]; print('BASE', pkg, sorted(base[pkg]), flush=True)
-        open(f, 'w').write(s.replace(a, b)); new, n = ts(pkg, f'related --run {rel} --bail=1 {ex}'); ran = f'{n} tests'
-        if not new and red: new = ts(pkg, 'run ' + ' '.join(red))[0] - base[pkg]
-        open(f, 'w').write(s)
+        if pkg not in base: base[pkg], n = ts(pkg, 'run'); print('BASE', pkg, n, 'tests', sorted(base[pkg]), flush=True)
+        t = time.time()
+        open(f, 'w').write(s.replace(a, b)); got, n = ts(pkg, f'related --run {rel}'); ran = f'{n} tests'
+        open(f, 'w').write(s); new = got - base[pkg]
     print(f"PLANT {i} | {'caught' if new else 'NOT CAUGHT'} | {w} | {round(time.time()-t)}s {ran} | {' ;; '.join(sorted(new)[:4])[:600]}", flush=True)
