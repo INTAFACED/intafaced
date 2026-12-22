@@ -363,7 +363,7 @@ export function DeskChartTools({
           </div>
         </div>
 
-        <div {...fly('drawings', t('Drawing tools title'), 'lo-drawing-menu')}>
+        <div {...fly('drawings', t('Drawing tools title'), 'lo-drawing-menu')} data-drawing-keys="">
           {record.status === 'loading' ? (
             <p role="status" className="lt-note pdc-fly-more">
               {t('Reading your drawings')}
