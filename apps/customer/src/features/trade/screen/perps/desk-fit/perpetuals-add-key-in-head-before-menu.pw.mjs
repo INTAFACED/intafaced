@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { boxOf, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
 for (const { width, height } of [
   { width: 1710, height: 985 },
   { width: 1440, height: 900 },
+  { width: 2560, height: 1440 },
 ])
   test(`desk at ${width}x${height}: the Perpetuals list's + sits in its head, before ⋮, and adds to the list`, async ({ page }) => {
     await openDesk(page, width, height);
@@ -38,6 +39,22 @@ for (const { width, height } of [
     await expect(page.locator('.pdm-search')).toHaveCount(0);
 
     const foot = panel.locator('.pd-panel-body').getByTestId('perps-watchlist-add-foot');
+    const name = head.getByTestId('perps-watchlist-switch');
+    const box = await boxOf(panel);
+    if (box.height < 256) {
+      await expect(foot, 'a short panel gives its height to markets: one +').toHaveCount(0);
+      if (box.width < 232) return expect(name).toHaveCount(0);
+      const [word, key] = [await boxOf(name.locator('[data-panel-title]')), await boxOf(add)];
+      expect(word.top + word.height / 2, 'on the line of the keys beside it').toBeCloseTo(key.top + key.height / 2, 0);
+      const type = (el) => [getComputedStyle(el).fontSize, getComputedStyle(el).fontWeight, el.scrollWidth <= el.clientWidth];
+      const ladder = await page.getByTestId('perps-depth').locator('.sm-heading').evaluate(type);
+      expect(await name.locator('[data-panel-title]').evaluate(type), "whole, in the type of the Ladder's name").toEqual([
+        ...ladder.slice(0, 2),
+        true,
+      ]);
+      return;
+    }
+    await expect(name).toHaveCount(0);
     await expect(foot).toHaveCount(1);
     expect(
       await foot.evaluate((e) => ({
