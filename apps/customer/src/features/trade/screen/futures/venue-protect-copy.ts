@@ -116,7 +116,7 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Cancel leaves no stop': 'This leaves your {side} position of {size} with no stop.',
   'Cancel leaves part stop': 'This leaves your {side} position of {size} with a stop on only {covers} of it.',
   'Earlier waits':
-    'The venue has not said whether your {kind} at {price} rests, so nothing new was sent. Ask for that same one again, or wait a minute: it cannot rest twice.',
+    'The venue has not said whether your {kind} at {price} rests, so nothing new was sent. Ask for that same one again: the venue then answers, and it cannot rest twice.',
   'Earlier rests': 'Your earlier {kind} at {price} rests on the venue after all, so nothing new was sent.',
   'Arm unknown':
     'No answer came back, so your {kind} may be armed. It shows in the list below once it is read there; asking for the same one again cannot arm it twice.',
