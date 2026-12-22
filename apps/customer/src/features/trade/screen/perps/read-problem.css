@@ -15,5 +15,24 @@
   inset-block-end: 0;
   margin: 0;
   padding: var(--lit-gap-item) var(--lit-pad-panel);
+  z-index: 2;
   background: var(--lit-solid-bg-raised);
+}
+.vr-missing:has(+ .chart-body) {
+  position: relative;
+  inset-block-start: 2.25rem;
+  z-index: 2;
+  block-size: 0;
+  margin: 0;
+  padding-inline: 0.625rem;
+}
+.dp > .vr-missing {
+  position: absolute;
+  inset-block-start: 0.25rem;
+  inset-inline-end: 4.75rem;
+  margin: 0;
+  line-height: 1.75rem;
+}
+.dp:has(> .vr-missing) .dp-state {
+  visibility: hidden;
 }

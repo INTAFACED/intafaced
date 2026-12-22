@@ -12,11 +12,18 @@ export function useSteady<A extends unknown[], R>(run: (...args: A) => R): (...a
   return steady;
 }
 
-export function useInTurn<A extends unknown[]>(run: (...args: A) => Promise<unknown>): (...args: A) => void {
+export function useFurthestBack(run: (time: number) => Promise<unknown>): (time: number) => void {
   const now = useSteady(run);
-  const before = useRef<Promise<unknown>>(Promise.resolve());
-  return useSteady((...args: A) => {
-    before.current = before.current.then(() => now(...args));
+  const wanted = useRef<number | null>(null);
+  return useSteady((time: number) => {
+    const asked = wanted.current;
+    wanted.current = Math.min(time, asked ?? time);
+    if (asked !== null) return;
+    queueMicrotask(() => {
+      const furthest = wanted.current ?? time;
+      wanted.current = null;
+      void now(furthest);
+    });
   });
 }
 
