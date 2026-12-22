@@ -91,7 +91,8 @@ describe('the free-form layout contract', () => {
     const at = (grid: { x: number; y: number; w: number; h: number }) => ({ ...TEN_PANELS, panels: [{ ...TEN_PANELS.panels[0]!, grid }] });
     expect(deskWorkspaceV2Schema.safeParse(at({ x: 20, y: 0, w: 6, h: 4 })).success).toBe(false);
     expect(deskWorkspaceV2Schema.safeParse(at({ x: 0, y: 0, w: 0, h: 4 })).success).toBe(false);
-    expect(deskWorkspaceV2Schema.safeParse(at({ x: 0.5, y: 0, w: 4, h: 4 })).success).toBe(false);
+    expect(deskWorkspaceV2Schema.safeParse(at({ x: 0.3, y: 0, w: 4, h: 4 })).success).toBe(false);
+    expect(deskWorkspaceV2Schema.safeParse(at({ x: 0.5, y: 0, w: 4.015625, h: 4 })).success).toBe(true);
     const overlap = { ...TEN_PANELS, panels: [TEN_PANELS.panels[0]!, { ...TEN_PANELS.panels[1]!, grid: { x: 11, y: 0, w: 6, h: 4 } }] };
     expect(deskWorkspaceV2Schema.safeParse(overlap).success).toBe(false);
     const twice = { ...TEN_PANELS, panels: [TEN_PANELS.panels[0]!, { ...TEN_PANELS.panels[1]!, id: 'chart-1' }] };

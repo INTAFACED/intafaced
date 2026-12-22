@@ -1,17 +1,27 @@
 import { displayAmount } from '../../../../shared/money';
 import { usePreferences } from '../../../../shared/preferences';
 import { useVenueAccount } from '../../venue/VenueKit';
-import { useUnverified } from '../../venue/public-reads';
+import { usePublicStep } from '../../venue/public-reads';
 import { perpsCopy } from '../perps/copy';
 import { linkCopy } from '../perps/link-copy';
 import { usePanelRows } from '../perps/panel-market';
 import { Button } from '@intafaced/ui/lit';
+import { SignInLink } from '../futures/NextStep';
+import { pnlCopy } from '../perps/pnl-copy';
 
 export function AccountViews({ owner, stops }: { owner: string | null; stops: boolean }) {
   const { t } = perpsCopy.useCopy();
   const { hideBalances } = usePreferences();
-  const unverified = useUnverified();
-  if (hideBalances || !owner || unverified) return <p className="lt-note">{t(hideBalances ? 'Figures hidden' : 'Account unavailable')}</p>;
+  const signIn = pnlCopy.useCopy().t;
+  const step = usePublicStep();
+  if (hideBalances) return <p className="lt-note">{t('Figures hidden')}</p>;
+  if (!owner || step !== null)
+    return (
+      <div className="lt-stack-tight" data-waits="">
+        <p className="lt-note">{t(`${stops ? 'Exits' : 'Exposure'} ${step === 'sign-in' ? 'signed out' : 'no wallet'}`)}</p>
+        {step === 'sign-in' ? <SignInLink tone="secondary">{signIn('Sign in')}</SignInLink> : null}
+      </div>
+    );
   return <Figures owner={owner} stops={stops} />;
 }
 
