@@ -257,7 +257,7 @@ const messages = {
   'Figure no price': 'Not known: no price now',
   'Figure spot unread': 'Not known: your coins couldn’t be read',
   'Figure perps unread': 'Not known: your positions couldn’t be read',
-  'Figure perps reading': 'Not known yet: your positions are being read',
+  'Figure perps reading': 'Not known: your positions are still being read',
   'Figure perps left out': 'Not known: this view covers coins, not perpetuals',
   'Left out': 'Left out of this figure: {what}.',
   'Left coin': '{asset} (no known cost or price)',
