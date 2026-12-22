@@ -36,4 +36,4 @@ export {
 export type { VenueUp } from '../../trade';
 export { useStanding } from '../../money';
 export { APP_CHAIN_ID, networkLabel } from '../../protocol';
-export { useFavorites, useVenueSparklines } from '../../../data';
+export { useFavorites } from '../../../data';

@@ -2,11 +2,10 @@ import { Suspense, useMemo, useState, type ReactNode } from 'react';
 import type { VenueFill, VenueOrder } from '@intafaced/contracts/trade-venue-door';
 import { Coin, Fail, Icon, Key, Pane, PaneEmpty, PaneRow, PaneTabs, Skel, Stats, Workspace, type Stat } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/coin.css';
-import { MarketSpark } from '../../../shared/MarketSpark';
 import { exposure, moveCase, moveWords, MOVES, tone, useWorkspace, type TicketView, type TradePreview } from '../../../shared/trace';
 import type { Resource } from '../../../shared/resource';
 import { aboutFor } from './about';
-import { DayLine } from './AlsoMoving';
+import { MoverLine, SparkScope } from './AlsoMoving';
 import { SHOWN, useActivity } from './CoinActivity';
 import type { CoinAccount } from './coin-account';
 import { equityAtRisk, holdingLines, nearestLiquidation, RETURN_DAYS, returnSince, type HoldingLine } from './coin-desk';
@@ -39,7 +38,6 @@ import {
   useTradingAddress,
   useVenueChartMarkets,
   useVenueMode,
-  useVenueSparklines,
   VenueFrame,
   WalletBar,
   type Holding,
@@ -1115,7 +1113,7 @@ function JumpList({
     size(a) !== size(b) ? (size(a) > size(b) ? -1 : 1) : volume(a) === volume(b) ? 0 : volume(a) > volume(b) ? -1 : 1;
   const movers = prices
     ? picks
-        .flatMap((m) => prices[m.symbol] ?? [])
+        .flatMap((m) => (m.base === asset ? [] : (prices[m.symbol] ?? [])))
         .sort(order)
         .slice(0, MOVERS_SHOWN)
     : null;
@@ -1129,8 +1127,6 @@ function JumpList({
       : tab === 'movers'
         ? (movers ?? []).flatMap((row) => listed.get(row.symbol) ?? [])
         : [...new Set(held)].flatMap((base) => marketOf(base) ?? []);
-  const symbols = rows.map((m) => m.symbol);
-  const lines = useVenueSparklines(venue ? symbols : []);
   return (
     <section className="cn-jump" aria-label={t('Jump list')} data-testid="coin-movers">
       <PaneTabs<JumpTab>
@@ -1157,37 +1153,34 @@ function JumpList({
               : t(prices ? 'Nothing else moved' : 'Reading the markets')}
         </PaneEmpty>
       ) : (
-        <ul className="cn-jumplist">
-          {rows.map((m) => {
-            const ticker = prices?.[m.symbol] ?? null;
-            const change = ticker?.changePct24h ?? null;
-            const trend = num.trend(change);
-            const line = lines.status === 'ready' ? lines.data[m.symbol] : undefined;
-            const named = coinName(m.base, copy);
-            return (
-              <li key={m.symbol}>
-                <a href={`/coin/${encodeURIComponent(m.base)}`} aria-current={m.base === asset ? 'page' : undefined}>
-                  <span className="cn-jumplist__coin">
-                    <Coin asset={m.base} />
-                    <b>{marketName(m.base)}</b>
-                    {named ? <small>{named}</small> : null}
-                  </span>
-                  <span className="cn-jumplist__spark" aria-hidden="true">
-                    {line ? (
-                      <MarketSpark points={line.closes} times={line.times} opening={line.opening} trend={trend} />
-                    ) : venue ? null : (
-                      <DayLine symbol={m.symbol} trend={trend} />
-                    )}
-                  </span>
-                  <span className="app-num">{ticker?.last ? num.price(ticker.last) : UNKNOWN}</span>
-                  <span className="app-num" data-trend={trend === 'flat' ? undefined : trend}>
-                    {change === null ? UNKNOWN : num.percent(change)}
-                  </span>
-                </a>
-              </li>
-            );
-          })}
-        </ul>
+        <SparkScope venue={venue}>
+          <ul className="cn-jumplist">
+            {rows.map((m) => {
+              const ticker = prices?.[m.symbol] ?? null;
+              const change = ticker?.changePct24h ?? null;
+              const trend = num.trend(change);
+              const named = coinName(m.base, copy);
+              return (
+                <li key={m.symbol}>
+                  <a href={`/coin/${encodeURIComponent(m.base)}`} aria-current={m.base === asset ? 'page' : undefined}>
+                    <span className="cn-jumplist__coin">
+                      <Coin asset={m.base} />
+                      <b>{marketName(m.base)}</b>
+                      {named ? <small>{named}</small> : null}
+                    </span>
+                    <span className="cn-jumplist__spark" aria-hidden="true">
+                      <MoverLine symbol={m.symbol} trend={trend} />
+                    </span>
+                    <span className="app-num">{ticker?.last ? num.price(ticker.last) : UNKNOWN}</span>
+                    <span className="app-num" data-trend={trend === 'flat' ? undefined : trend}>
+                      {change === null ? UNKNOWN : num.percent(change)}
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </SparkScope>
       )}
     </section>
   );

@@ -205,7 +205,7 @@ function DeskPrices({
   if (coins.length === 0) return null;
   return (
     <Pane flush title={t('Prices')} count={t('Against USDC', { asset: PAY })} sub={t('Pick a coin to trade it')} testId="trade-prices">
-      <table className="tk-table" aria-label={t('Prices')}>
+      <table className="tk-table tk-table--prices" aria-label={t('Prices')}>
         <thead>
           <tr>
             <th scope="col">{t('Coin')}</th>

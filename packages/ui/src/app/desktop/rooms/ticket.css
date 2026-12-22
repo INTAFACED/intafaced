@@ -26,16 +26,16 @@
     gap: var(--app-sp-2);
     min-block-size: var(--app-row-1);
   }
-  .tk .app-seg {
+  :is(.tk, .tk-otc) .app-seg {
     display: flex;
-    inline-size: auto;
+    inline-size: fit-content;
     padding: 0;
     gap: 0;
     background: var(--app-portfolio-line);
     border-radius: var(--app-r-action);
     box-shadow: none;
   }
-  .tk .app-seg button {
+  :is(.tk, .tk-otc) .app-seg button {
     min-inline-size: max-content;
     block-size: var(--app-portfolio-row);
     min-block-size: var(--app-portfolio-row);
@@ -48,7 +48,7 @@
     font-size: var(--app-t-label);
     white-space: nowrap;
   }
-  .tk .app-seg button[aria-selected='true'] {
+  :is(.tk, .tk-otc) .app-seg button[aria-selected='true'] {
     background: var(--app-portfolio-mark);
     color: var(--app-portfolio-accent);
     font-weight: var(--app-w-strong);
@@ -76,13 +76,13 @@
     margin-inline: var(--app-pad);
     padding-inline: 0;
   }
-  .tk--dock .app-entry {
+  :is(.tk--dock, .tk--own) .app-entry {
     justify-items: stretch;
     gap: var(--app-sp-1);
     padding: 0;
     text-align: start;
   }
-  .tk--dock .app-entry__amount {
+  :is(.tk--dock, .tk--own) .app-entry__amount {
     display: flex;
     align-items: center;
     gap: var(--app-sp-2);
@@ -98,46 +98,50 @@
     outline: var(--app-focus-ring);
     outline-offset: var(--app-focus-gap);
   }
-  .tk--dock .app-tradeentry .app-field {
+  :is(.tk--dock, .tk--own) .app-tradeentry .app-field {
     flex: 1;
     flex-direction: column;
     align-items: stretch;
     gap: 0;
     min-inline-size: 0;
   }
-  .tk--dock .app-tradeentry .app-field__k {
+  :is(.tk--dock, .tk--own) .app-tradeentry .app-field__k {
     color: var(--app-text-3);
     font-size: var(--app-t-portfolio-detail);
   }
-  .tk--dock .app-tradeentry .app-field__in,
-  .tk--dock .app-tradeentry .app-field__in[data-size] {
+  :is(.tk--dock, .tk--own) .app-tradeentry .app-field__in,
+  :is(.tk--dock, .tk--own) .app-tradeentry .app-field__in[data-size] {
     field-sizing: fixed;
     inline-size: 100%;
     font-size: inherit;
     text-align: start;
   }
+  .tk--own .app-tradeentry .app-field__in:is(:hover, :focus) {
+    box-shadow: none;
+  }
   .tk--dock .app-tradeentry .app-field__in:is(:hover, :focus, :focus-visible) {
     outline: none;
     box-shadow: none;
   }
-  .tk--dock .app-tradeentry .app-field__in::placeholder {
+  :is(.tk--dock, .tk--own, .tk-otc) .app-field__in::placeholder {
     box-shadow: none;
     color: var(--app-text-3);
   }
-  .tk--dock .app-entry__cur {
+  :is(.tk--dock, .tk--own) .app-entry__cur {
     padding: 0;
     color: var(--app-text-3);
     font-size: var(--app-t-label);
   }
-  .tk--dock .app-entry__note {
+  :is(.tk--dock, .tk--own) .app-entry__note {
     color: var(--app-text-3);
     font-size: var(--app-t-portfolio-detail);
   }
-  .tk--dock .app-chips--quick {
+  :is(.tk--dock, .tk--own) .app-chips--quick {
     justify-content: flex-start;
     gap: var(--app-sp-1);
   }
-  .tk--dock .app-chips--quick .app-chip {
+  :is(.tk--dock, .tk--own) .app-chips--quick .app-chip {
+    flex: 0 0 auto;
     min-block-size: var(--app-portfolio-row);
     block-size: var(--app-portfolio-row);
     padding: 0 var(--app-sp-2);
@@ -146,7 +150,7 @@
     box-shadow: none;
     font-size: var(--app-t-label);
   }
-  .tk--dock .app-chips:not(.app-chips--quick) {
+  :is(.tk--dock, .tk--own) .app-chips:not(.app-chips--quick) {
     display: inline-flex;
     justify-self: start;
     gap: 0;
@@ -155,7 +159,7 @@
     border-radius: var(--app-r-action);
     background: var(--app-portfolio-line);
   }
-  .tk--dock .app-chips:not(.app-chips--quick) .app-chip {
+  :is(.tk--dock, .tk--own) .app-chips:not(.app-chips--quick) .app-chip {
     flex: 0 0 auto;
     min-block-size: var(--app-portfolio-row);
     block-size: var(--app-portfolio-row);
@@ -167,12 +171,12 @@
     color: var(--app-text-2);
     font-size: var(--app-t-label);
   }
-  .tk--dock .app-chips:not(.app-chips--quick) .app-chip[aria-pressed='true'] {
+  :is(.tk--dock, .tk--own) .app-chips:not(.app-chips--quick) .app-chip[aria-pressed='true'] {
     background: var(--app-portfolio-mark);
     color: var(--app-portfolio-accent);
     font-weight: var(--app-w-strong);
   }
-  .tk--dock .app-box {
+  :is(.tk--dock, .tk--own) .app-box {
     padding: 0;
     border: 0;
     border-block: var(--app-hairline) solid var(--app-line);
@@ -180,12 +184,20 @@
     background: none;
     box-shadow: none;
   }
+  .tk--dock .app-note--center {
+    justify-items: start;
+    padding: var(--app-sp-3) 0;
+    text-align: start;
+  }
+  .tk--dock .app-note--center :is(.app-head, p) {
+    max-inline-size: none;
+  }
   .tk-body {
     display: grid;
     gap: var(--app-sp-3);
     padding-block: var(--app-sp-3);
   }
-  .tk--dock > :is(.tk-model, .app-sheet__foot) {
+  .tk.tk--dock > :is(.tk-model, .app-sheet__foot) {
     margin: 0;
     padding: var(--app-sp-3) var(--app-pad);
     border-block-start: var(--app-hairline) solid var(--app-line);
@@ -430,6 +442,15 @@
     max-inline-size: none;
     inline-size: 100%;
     margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  .tk-otc .app-seg {
+    justify-self: start;
+    align-self: flex-start;
   }
 
   /* the side when the ticket is put away */
@@ -546,5 +567,20 @@
     padding: var(--app-sp-2) var(--app-portfolio-pad);
     color: var(--app-text-2);
     font-size: var(--app-t-label);
+  }
+
+  @media (max-width: 1250px) {
+    .tk-strip .ws-stats {
+      flex-wrap: wrap;
+    }
+    .tk-strip .ws-stats > div {
+      min-inline-size: max-content;
+    }
+    .tk-table--prices :is(th, td):is(:nth-child(4), :nth-child(5), :nth-child(6)) {
+      display: none;
+    }
+    [data-testid='trade-orders'] .app-table :is(th, td):not(:first-child, :last-child) {
+      padding-inline: var(--app-sp-2);
+    }
   }
 }
