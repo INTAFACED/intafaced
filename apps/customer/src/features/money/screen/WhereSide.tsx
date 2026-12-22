@@ -7,8 +7,11 @@ import { useWallet, WalletAccountLink } from '../../protocol';
 import { shortAddress } from '../../protocol';
 import { WalletBar } from '../../trade';
 import type { Resource } from '../../../shared/resource';
+import { useProduct } from '../../../shared/product';
 import { isHiddenPath } from './deps';
 import { whereCopy } from './where-it-sits-copy';
+import { num } from '../../../data';
+import { coinOf } from './activity-sources';
 import { pendingWithdrawals, type WithdrawalsRead } from './standing-data';
 
 type T = ReturnType<typeof whereCopy.useCopy>['t'];
@@ -72,7 +75,7 @@ export function MovingNow({ deposits, withdrawals, t }: { deposits: DepositsRead
         {recent.length > 0 ? (
           <Lines
             lines={recent.map((d) => ({
-              label: `${d.amount} ${d.asset}`,
+              label: `${num.coin(d.amount)} ${coinOf(d.asset)}`,
               value: d.status === 'credited' ? t('Moving done') : t('Moving not credited'),
             }))}
           />
@@ -102,7 +105,7 @@ export function MovingNow({ deposits, withdrawals, t }: { deposits: DepositsRead
   );
 }
 
-function WithdrawTo({ owner, t }: { owner: string; t: T }) {
+export function WithdrawTo({ owner, t }: { owner: string; t: T }) {
   return (
     <section aria-labelledby="where-withdraw-title" data-testid="assets-withdraw-to">
       <Panel
@@ -124,7 +127,7 @@ function WithdrawTo({ owner, t }: { owner: string; t: T }) {
   );
 }
 
-function OwnWallet({ owner, t }: { owner: string | null; t: T }) {
+export function OwnWallet({ owner, t }: { owner: string | null; t: T }) {
   const wallet = useWallet();
   const onVenueNetwork = !wallet.guard || wallet.guard.ok;
   if (wallet.status !== 'connected' || !onVenueNetwork) return <WalletBar />;
@@ -164,12 +167,24 @@ function OwnWallet({ owner, t }: { owner: string | null; t: T }) {
   );
 }
 
-function Emergency({ t }: { t: T }) {
+export function Emergency({ t }: { t: T }) {
   const room = isHiddenPath('/uc/safe') ? null : '/uc/safe';
+  const desk = useProduct() === 'desktop';
+  const note = <p className="app-pline">{t('Emergency note')}</p>;
   return (
     <section aria-labelledby="where-emergency-title" data-testid="assets-emergency">
       <Panel title={<span id="where-emergency-title">{t('Emergency title')}</span>}>
-        <p className="app-pline">{t('Emergency note')}</p>
+        {desk ? (
+          <>
+            <p className="app-pline">{t('Emergency short')}</p>
+            <details className="app-moneyfold">
+              <summary>{t('Emergency more')}</summary>
+              <div>{note}</div>
+            </details>
+          </>
+        ) : (
+          note
+        )}
         {room ? (
           <div className="app-panelkeys">
             <Key variant="grey" href={room} data-testid="assets-freeze">
@@ -191,7 +206,7 @@ const LEVEL_SENTENCE = {
   institutional: 'Level institutional sentence',
 } as const;
 
-function YourLevel({ t }: { t: T }) {
+export function YourLevel({ t }: { t: T }) {
   const { api, userId } = useSession();
   const { resource } = useResource((signal) => api.call(IDENTITY_KYC_STATUS, { limit: 1 }, { signal }), `where-level:${userId ?? ''}`);
   const room = isHiddenPath('/verification') ? null : '/verification';

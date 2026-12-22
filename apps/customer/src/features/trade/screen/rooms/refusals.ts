@@ -237,7 +237,10 @@ export function roomWords(input: RefusalInput): Words {
       return { title: shared.title, body: message, code: refusalSupportCode(code) };
     return { title: shared.title, body: shared.body, code: refusalSupportCode(code) };
   }
-  if (input.reason === 'unauthorized') return { title: 'Sign in again', body: 'Your session ended. Sign in to carry on.' };
+  if (input.reason === 'unauthorized') {
+    const { title, body } = refusalCopy('auth.required');
+    return { title, body };
+  }
   if (input.reason === 'unreachable' || input.reason === 'uncertain')
     return {
       title: "We couldn't confirm that",

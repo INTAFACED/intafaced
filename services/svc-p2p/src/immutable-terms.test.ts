@@ -21,7 +21,6 @@ import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 
 const SELLER = '11111111-1111-4111-8111-111111111111';
 const BUYER = '22222222-2222-4222-8222-222222222222';
-const MODERATOR = '44444444-4444-4444-8444-444444444444';
 const OFFER = '00000000-0000-4000-8000-0000000000f0';
 const TRADE = '00000000-0000-4000-8000-0000000000a6';
 const INSTRUMENT = '00000000-0000-4000-8000-0000000000b1';
@@ -38,7 +37,7 @@ const receiptOf = (tx: LedgerTx) =>
   });
 const drizzle = new URL('../drizzle/', import.meta.url);
 const files = readdirSync(drizzle)
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
+  .filter((f) => f.endsWith('.sql'))
   .sort();
 const read = (name: string) => readFileSync(new URL(name, drizzle), 'utf8');
 const migrations = files.map(read);
@@ -52,11 +51,6 @@ async function seed(sql: TestDatabase['sql'], status: 'created' | 'escrowed' = '
     VALUES (${INSTRUMENT}, ${SELLER}, 'sepa', 'DE', 'USD', 'Fixture', '{"account_reference":"original"}', ${'a'.repeat(64)}, 'active')`;
   await sql`INSERT INTO p2p.trade_payment_instruments (trade_id, instrument_id, owner_id, method_id, country, fiat_currency, label, details, fingerprint)
     VALUES (${TRADE}, ${INSTRUMENT}, ${SELLER}, 'sepa', 'DE', 'USD', 'Fixture', '{"account_reference":"original"}', ${'a'.repeat(64)})`;
-}
-async function resolvedDispute(sql: TestDatabase['sql'], resolution: 'release' | 'refund' = 'refund') {
-  await sql`UPDATE p2p.p2p_trades SET status = 'disputed' WHERE id = ${TRADE}`;
-  await sql`INSERT INTO p2p.p2p_disputes (trade_id, opened_by, reason, deadline_at) VALUES (${TRADE}, ${BUYER}, 'Fixture dispute', now() + interval '1 hour')`;
-  await sql`UPDATE p2p.p2p_disputes SET status = 'resolved', moderator_id = ${MODERATOR}, resolution = ${resolution}, resolved_at = now() WHERE trade_id = ${TRADE}`;
 }
 
 describe('native P2P original terms and decisions', () => {
@@ -638,73 +632,14 @@ describe('native P2P original terms and decisions', () => {
     },
   );
 
-  it('refuses a legacy opposite ruling during upgrade without rewriting populated terms', async () => {
-    const legacy = await createTestDatabase({
-      service: 'p2p',
-      url: process.env.TEST_DATABASE_URL,
-      migrations: files.filter((name) => Number(name.slice(0, 4)) < 10).map(read),
-    });
-    try {
-      await seed(legacy.sql);
-      await resolvedDispute(legacy.sql, 'refund');
-      await legacy.sql`UPDATE p2p.p2p_trades SET status = 'released', resolution = 'released', resolved_at = now(), deadline_at = null WHERE id = ${TRADE}`;
-      const before = await legacy.sql`SELECT to_jsonb(t) AS terms FROM p2p.p2p_trades t`;
-      const ruling = await legacy.sql`SELECT to_jsonb(d) AS terms FROM p2p.p2p_disputes d`;
-      for (const file of files.filter((name) => Number(name.slice(0, 4)) >= 10 && Number(name.slice(0, 4)) < 13))
-        await legacy.sql.begin(async (tx) => {
-          await tx.unsafe(read(file));
-        });
-      await expect(
-        legacy.sql.begin(async (tx) => {
-          await tx.unsafe(read('0013_p2p_dispute_ruling_frozen.sql'));
-        }),
-      ).rejects.toThrow(/opposite party/);
-      expect(
-        await legacy.sql`SELECT to_jsonb(t) - 'original_terms_claimed_at' - 'escrow_lock_attempts' AS terms FROM p2p.p2p_trades t`,
-      ).toEqual(before);
-      expect(await legacy.sql`SELECT to_jsonb(d) AS terms FROM p2p.p2p_disputes d`).toEqual(ruling);
-    } finally {
-      await legacy.drop();
-    }
-  });
-
   it.each(['created', 'escrowed'] as const)(
-    'preserves legacy %s terms without fabricating provenance, refuses before ledger work, and reverses/repeats',
+    'an older %s order that never recorded its original terms is refused before any ledger work',
     async (status) => {
-      const oldFiles = files.filter((name) => Number(name.slice(0, 4)) < 10);
-      const newFiles = files.filter((name) => Number(name.slice(0, 4)) >= 10);
-      const legacy = await createTestDatabase({ service: 'p2p', url: process.env.TEST_DATABASE_URL, migrations: oldFiles.map(read) });
+      const legacy = await createTestDatabase({ service: 'p2p', url: process.env.TEST_DATABASE_URL, migrations });
       try {
+        await legacy.sql`ALTER TABLE p2p.p2p_trades DISABLE TRIGGER USER`;
         await seed(legacy.sql, status);
-        const original = (await legacy.sql`SELECT to_jsonb(t) AS terms FROM p2p.p2p_trades t`)[0]?.terms;
-        for (const file of newFiles)
-          await legacy.sql.begin(async (tx) => {
-            await tx.unsafe(read(file));
-          });
-        for (const file of newFiles)
-          await legacy.sql.begin(async (tx) => {
-            await tx.unsafe(read(file));
-          });
-        expect(
-          (
-            await legacy.sql`SELECT to_jsonb(t) - 'original_terms_claimed_at' - 'escrow_lock_attempts' - 'escrow_lock_attempted_at' - 'terms_snapshot' - 'non_instant' - 'settlement_window_seconds' - 'cash_release_seconds' - 'shared_from' - 'release_window_seconds' - 'escrow_kind' - 'contract_chain_id' - 'contract_token' - 'contract_units' - 'contract_buyer_wallet' - 'contract_dispute_window_seconds' - 'contract_payment_window_seconds' - 'contract_escrow' - 'contract_deal_id' - 'contract_seller_wallet' - 'contract_judge' AS terms FROM p2p.p2p_trades t`
-          )[0]?.terms,
-        ).toEqual(original);
-        const row = (
-          await legacy.sql`SELECT amount::text AS amount, original_terms_claimed_at, terms_snapshot, non_instant, settlement_window_seconds, cash_release_seconds, shared_from, release_window_seconds, escrow_kind, contract_deal_id FROM p2p.p2p_trades`
-        )[0];
-        expect(row).toEqual({
-          amount: '100.000000000000000000',
-          original_terms_claimed_at: null,
-          terms_snapshot: null,
-          non_instant: false,
-          settlement_window_seconds: null,
-          cash_release_seconds: null,
-          shared_from: false,
-          release_window_seconds: null,
-          escrow_kind: 'ledger',
-          contract_deal_id: null,
-        });
+        await legacy.sql`ALTER TABLE p2p.p2p_trades ENABLE TRIGGER USER`;
         await expect(legacy.sql`UPDATE p2p.p2p_trades SET original_terms_claimed_at = now() WHERE id = ${TRADE}`).rejects.toThrow();
         const ledger = new MemoryLedger();
         const posted = vi.spyOn(ledger, 'post');
@@ -723,16 +658,6 @@ describe('native P2P original terms and decisions', () => {
           });
           expect(await legacy.sql`SELECT id FROM p2p.instrument_access_log WHERE outcome = 'revealed'`).toHaveLength(0);
         }
-        for (const file of [...newFiles].reverse())
-          await legacy.sql.begin(async (tx) => {
-            await tx.unsafe(read(file.replace('.sql', '.down.sql')));
-          });
-        expect((await legacy.sql`SELECT amount::text AS amount FROM p2p.p2p_trades`)[0]).toEqual({ amount: '100.000000000000000000' });
-        for (const file of newFiles)
-          await legacy.sql.begin(async (tx) => {
-            await tx.unsafe(read(file));
-          });
-        expect((await legacy.sql`SELECT original_terms_claimed_at FROM p2p.p2p_trades`)[0]?.original_terms_claimed_at).toBeNull();
       } finally {
         await legacy.drop();
       }

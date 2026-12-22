@@ -5,7 +5,7 @@ export const FEE_SCHEDULE_TARGET_SERVICE = 'svc-trade';
 export const FEE_SCHEDULE_TARGET_ID = 'spot-fee-schedule';
 export const FEE_SCHEDULE_POLICY_VERSION = 'trade-fee-schedule-set-v1';
 
-export function canonicalJson(value: unknown): string {
+function canonicalJson(value: unknown): string {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value);
   if (typeof value === 'number' && Number.isFinite(value)) return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;

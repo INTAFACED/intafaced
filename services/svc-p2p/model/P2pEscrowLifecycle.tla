@@ -1,7 +1,7 @@
 ----------------------- MODULE P2pEscrowLifecycle -----------------------
 \* Models P2P escrow state transitions including concurrent seller confirm read/commit
 \* racing with openDispute, timeout sweeps, and DB ruling trigger enforcement.
-\* Code: services/svc-p2p/src/{p2p-service.ts,state.ts}, services/svc-p2p/drizzle/0000_p2p_init.sql
+\* Code: services/svc-p2p/src/{p2p-service.ts,state.ts}, services/svc-p2p/drizzle/20261218090000_p2p_contract_support_judge.sql
 EXTENDS Integers
 CONSTANTS AllowCancelAfterFiatSent, AllowReleaseOverDispute
 

@@ -1,21 +1,18 @@
-import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import postgres from 'postgres';
 import type { Principal } from '@intafaced/auth';
-import { assertTestDatabase } from '@intafaced/db';
+import { applyMigrations, assertTestDatabase } from '@intafaced/db';
 import { afterAll, describe, expect, it } from 'vitest';
 import { AlertOwnerValues } from './owner-values.js';
 
 const URL = process.env.TEST_DATABASE_URL_NOTIFY ?? 'postgres://svc_notify:svc_notify@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
-const migration = (f: string) => readFileSync(join(here, '..', '..', 'drizzle', f), 'utf8');
 
 const sql = postgres(URL, { max: 3, onnotice: () => undefined });
 await assertTestDatabase(sql, 'svc-notify owner-values.pg.test');
-await sql`CREATE SCHEMA IF NOT EXISTS notify`.catch(() => undefined);
-await sql.unsafe(migration('20261107093559_alert_owner_values.sql')).catch(() => undefined);
+await applyMigrations(sql, { schema: 'notify', dir: join(here, '..', '..', 'drizzle'), log: () => undefined });
 await sql`SELECT 1 FROM notify.alert_owner_values LIMIT 1`;
 
 const PLAN = `t${randomBytes(6).toString('hex')}`;

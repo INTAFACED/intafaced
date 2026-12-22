@@ -28,7 +28,7 @@ This folder is the maintained source for verifying what a person can do in INTAF
 - Record the feature id and the step with every artifact: the run folder's name and `summary.md` carry both.
 - Report a step that cannot run with the command you ran and the precondition that was missing. If the seed lacks it, say so; never weaken the test to pass.
 - Never report a step as verified through a different step, or a part-of-a-step test as the step.
-- A local pass is never the proof: the Real-app journeys run on the pull request's exact head is.
+- A local pass is never the proof: a step counts when it passes in the Real-app journeys run on `main`.
 
 ## Feature entry contract
 

@@ -157,7 +157,7 @@ export function PqMoneyIn(props: {
             </div>
           ) : held ? (
             <>
-              <UsdcFigure figure={plainDecimal(usdc?.total ?? '0')} test={ready.test} marks={{ 'data-pq-balance': true }} />
+              <UsdcFigure figure={num.exact(plainDecimal(usdc?.total ?? '0'))} test={ready.test} marks={{ 'data-pq-balance': true }} />
               <PLine>{t('asReported', { when: when(new Date(held.asOf)) })}</PLine>
             </>
           ) : (

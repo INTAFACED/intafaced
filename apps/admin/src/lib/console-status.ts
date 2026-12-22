@@ -12,11 +12,6 @@ const AUTHORITY_REACH_KEY: Readonly<Record<Authority, string>> = {
   treasury: 'admin.console.transport.reach.treasury',
 };
 
-export const AUTHORITY_REACH: Readonly<Record<Authority, string>> = {
-  module: consoleCopy(AUTHORITY_REACH_KEY.module),
-  treasury: consoleCopy(AUTHORITY_REACH_KEY.treasury),
-};
-
 export interface AuthorityStatus {
   readonly authority: Authority;
   readonly tokenVar: 'ADMIN_OPERATOR_TOKEN' | 'ADMIN_TREASURY_TOKEN';

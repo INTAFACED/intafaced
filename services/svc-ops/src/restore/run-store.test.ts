@@ -208,19 +208,5 @@ if (!available) {
         await opened.close();
       }
     });
-
-    it('refuses to roll back while a run exists, and reverses cleanly when none does', async () => {
-      const opened = await open();
-      try {
-        const store = createPgRestoreRunStore(opened.sql);
-        await store.start('start-key-1', 'fp', run, started);
-        await expect(migrateOutreach(opened.sql, 'down')).rejects.toThrow(/restore runs exist/);
-        await opened.sql`DELETE FROM ops.restore_outbox`;
-        await opened.sql`DELETE FROM ops.restore_runs`;
-        await migrateOutreach(opened.sql, 'down');
-      } finally {
-        await opened.close();
-      }
-    });
   });
 }

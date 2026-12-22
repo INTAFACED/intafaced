@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
@@ -9,7 +9,9 @@ import { createCopyLeaderFixturesStore } from './copy-leader-fixtures-store.js';
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 
-const MIGRATIONS = ['0021_copy_mirrored_fills.sql', '0030_copy_leader_fixtures.sql'] as const;
+const MIGRATIONS = readdirSync(drizzle)
+  .filter((f) => f.endsWith('.sql'))
+  .sort();
 
 const PUBLISHED_PNL = '12.50';
 const REPUBLISHED_PNL = '-3.25';

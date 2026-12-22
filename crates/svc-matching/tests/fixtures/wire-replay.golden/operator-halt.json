@@ -9,11 +9,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
   },
-  "blank POST /operator/halt valid svc-execution": {
-    "status": 503,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
-  },
   "blank POST /operator/halt valid svc-ledger": {
     "status": 503,
     "type": "application/json; charset=utf-8",
@@ -50,11 +45,6 @@
     "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
   },
   "blank POST /operator/halt replay-same-key svc-trade": {
-    "status": 503,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
-  },
-  "blank POST /operator/halt replay-same-key svc-execution": {
     "status": 503,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
@@ -99,11 +89,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
   },
-  "blank POST /operator/halt same-key-other-request svc-execution": {
-    "status": 503,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
-  },
   "blank POST /operator/halt same-key-other-request svc-ledger": {
     "status": 503,
     "type": "application/json; charset=utf-8",
@@ -140,11 +125,6 @@
     "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
   },
   "blank POST /operator/halt short-key svc-trade": {
-    "status": 503,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
-  },
-  "blank POST /operator/halt short-key svc-execution": {
     "status": 503,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
@@ -189,11 +169,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
   },
-  "blank POST /operator/halt no-market svc-execution": {
-    "status": 503,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
-  },
   "blank POST /operator/halt no-market svc-ledger": {
     "status": 503,
     "type": "application/json; charset=utf-8",
@@ -230,11 +205,6 @@
     "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
   },
   "blank POST /operator/halt absent svc-trade": {
-    "status": 503,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
-  },
-  "blank POST /operator/halt absent svc-execution": {
     "status": 503,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
@@ -279,11 +249,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
   },
-  "blank POST /operator/halt null svc-execution": {
-    "status": 503,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
-  },
   "blank POST /operator/halt null svc-ledger": {
     "status": 503,
     "type": "application/json; charset=utf-8",
@@ -320,11 +285,6 @@
     "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
   },
   "blank POST /operator/halt wrong-type svc-trade": {
-    "status": 503,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
-  },
-  "blank POST /operator/halt wrong-type svc-execution": {
     "status": 503,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
@@ -369,11 +329,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
   },
-  "blank POST /operator/halt empty svc-execution": {
-    "status": 503,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
-  },
   "blank POST /operator/halt empty svc-ledger": {
     "status": 503,
     "type": "application/json; charset=utf-8",
@@ -410,11 +365,6 @@
     "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
   },
   "blank POST /operator/halt extra-key svc-trade": {
-    "status": 503,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
-  },
-  "blank POST /operator/halt extra-key svc-execution": {
     "status": 503,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
@@ -459,11 +409,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
   },
-  "blank POST /operator/halt all-null svc-execution": {
-    "status": 503,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.operator_auth_unconfigured\",\"message\":\"EDGE_PRINCIPAL_SECRET is unpublished. The founder door does not read the book and does not halt.\"}"
-  },
   "blank POST /operator/halt all-null svc-ledger": {
     "status": 503,
     "type": "application/json; charset=utf-8",
@@ -500,11 +445,6 @@
     "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
   },
   "set POST /operator/halt valid svc-trade": {
-    "status": 401,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
-  },
-  "set POST /operator/halt valid svc-execution": {
     "status": 401,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
@@ -549,11 +489,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
   },
-  "set POST /operator/halt replay-same-key svc-execution": {
-    "status": 401,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
-  },
   "set POST /operator/halt replay-same-key svc-ledger": {
     "status": 401,
     "type": "application/json; charset=utf-8",
@@ -590,11 +525,6 @@
     "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
   },
   "set POST /operator/halt same-key-other-request svc-trade": {
-    "status": 401,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
-  },
-  "set POST /operator/halt same-key-other-request svc-execution": {
     "status": 401,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
@@ -639,11 +569,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
   },
-  "set POST /operator/halt short-key svc-execution": {
-    "status": 401,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
-  },
   "set POST /operator/halt short-key svc-ledger": {
     "status": 401,
     "type": "application/json; charset=utf-8",
@@ -680,11 +605,6 @@
     "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
   },
   "set POST /operator/halt no-market svc-trade": {
-    "status": 401,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
-  },
-  "set POST /operator/halt no-market svc-execution": {
     "status": 401,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
@@ -729,11 +649,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
   },
-  "set POST /operator/halt absent svc-execution": {
-    "status": 401,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
-  },
   "set POST /operator/halt absent svc-ledger": {
     "status": 401,
     "type": "application/json; charset=utf-8",
@@ -770,11 +685,6 @@
     "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
   },
   "set POST /operator/halt null svc-trade": {
-    "status": 401,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
-  },
-  "set POST /operator/halt null svc-execution": {
     "status": 401,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
@@ -819,11 +729,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
   },
-  "set POST /operator/halt wrong-type svc-execution": {
-    "status": 401,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
-  },
   "set POST /operator/halt wrong-type svc-ledger": {
     "status": 401,
     "type": "application/json; charset=utf-8",
@@ -860,11 +765,6 @@
     "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
   },
   "set POST /operator/halt empty svc-trade": {
-    "status": 401,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
-  },
-  "set POST /operator/halt empty svc-execution": {
     "status": 401,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
@@ -909,11 +809,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
   },
-  "set POST /operator/halt extra-key svc-execution": {
-    "status": 401,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
-  },
   "set POST /operator/halt extra-key svc-ledger": {
     "status": 401,
     "type": "application/json; charset=utf-8",
@@ -950,11 +845,6 @@
     "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
   },
   "set POST /operator/halt all-null svc-trade": {
-    "status": 401,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"
-  },
-  "set POST /operator/halt all-null svc-execution": {
     "status": 401,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"token.invalid\",\"message\":\"An edge-signed principal is required.\",\"rejected\":null}"

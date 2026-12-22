@@ -43,7 +43,7 @@ test('convert 10 USDT to ETH: quote, countdown, review, convert, receipt, new ba
 
   const ticket = await box(card(page));
   const side = await box(page.getByTestId('cvt-faq'));
-  expect(side.x).toBeGreaterThanOrEqual(ticket.x + ticket.width);
+  expect(ticket.x).toBeGreaterThanOrEqual(side.x + side.width);
   await expect(page.getByTestId('cvt-hero').locator('h1')).toHaveText('Convert');
   await expect(page.getByTestId('headline-pair')).toHaveText('USDT to ETH');
   await expect(page.getByTestId('cvt-hero')).toContainText('Quoted price · No order book needed · Instant');

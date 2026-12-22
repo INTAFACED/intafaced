@@ -129,7 +129,7 @@ export const developerKeys = () => ({
       revokeReason: 'Leaked in a log',
     }),
   ],
-  cap: { limit: 3, live: 3 },
+  cap: { limit: 3, live: 2 },
 });
 export const developerKeyCalls = ({ keyId }) => ({
   keyId,
