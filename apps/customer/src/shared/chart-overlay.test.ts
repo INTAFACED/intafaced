@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pointerIn, scaleWidthOf, takingIn } from './chart-overlay';
+import { takingIn } from './chart-overlay';
 
 describe('takingIn: the price scale takes in the lines as well as the bars', () => {
   it('widens the bars’ range to every line', () => {
@@ -26,29 +26,4 @@ describe('takingIn over the chart’s own answer: a band the chart keeps clear a
       margins: { above: 44, below: 0 },
     });
   });
-});
-
-// Catches: a chart that asks how wide its price scale is just after the scale was switched on, before the library drew it: the library throws, and every panel of the desk went with it while one was dragged; the type says a number always comes back.
-it('a price scale that is switched on and not drawn yet has no width, and is no error', () => {
-  const undrawn = {
-    priceScale: () => ({
-      width: (): number => {
-        throw new Error('Value is null');
-      },
-    }),
-  };
-  expect(scaleWidthOf(undrawn)).toBe(0);
-  expect(scaleWidthOf({ priceScale: () => ({ width: () => 57 }) })).toBe(57);
-  expect(scaleWidthOf({})).toBe(0);
-});
-
-// Catches: linked charts that each write a price and a bell while the pointer is in only one of them; the library reports a mirrored crosshair and a real one alike.
-it('a chart knows the pointer is in it, through its own redraws too, and a mirrored crosshair is not that', () => {
-  const isHere = pointerIn();
-  const point = { x: 10, y: 10 };
-  expect(isHere({ point })).toBe(false);
-  expect(isHere({ point, sourceEvent: {} })).toBe(true);
-  expect(isHere({ point })).toBe(true);
-  expect(isHere({})).toBe(false);
-  expect(isHere({ point })).toBe(false);
 });

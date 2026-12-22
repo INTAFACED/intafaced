@@ -247,7 +247,7 @@ describe('the ticket enters on a breakout or a touch', () => {
     expect(shown('venue-ticket')!.textContent).toContain('The mark price is 88,990, already at or below 89,000');
     expect(shown('venue-review')).toBeNull();
     desk.fresh = '90000';
-    await press(key(shown('venue-waiting-entry')!, 'Limit'));
+    await press(key(shown('venue-ticket')!, 'Limit'));
     await press(key(shown('venue-ticket')!, 'Review long'));
     expect(preview.mock.calls[0]![1]).toMatchObject({
       type: 'limit',

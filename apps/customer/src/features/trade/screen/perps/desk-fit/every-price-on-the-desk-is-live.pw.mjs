@@ -108,7 +108,6 @@ for (const [width, height] of [
     for (const price of ['60001.5', '60012.5', '59980.5', '60123.5']) {
       await venueSays(page, { 'BTC-PERP': price, 'ETH-PERP': '2950' });
       await expect(strip).toHaveAttribute('data-value', price);
-      await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
     }
     const frames = await page.evaluate(() => window.__frames);
     expect(new Set(frames.map((one) => one.strip)).size).toBe(5);

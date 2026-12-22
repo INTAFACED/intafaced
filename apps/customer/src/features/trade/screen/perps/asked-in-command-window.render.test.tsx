@@ -10,6 +10,9 @@ import type { DeskKeys as DeskKeyBindings } from '@intafaced/contracts/desk-sett
 import type { VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
 import type { RunAction } from '../../venue/VenueKit';
 import { TestVenueProvider } from '../../venue/venue.testkit';
+import { slippageLimit } from '../desk/venue-desk';
+import { readOrder } from '../futures/asked-order';
+import { ticketFigures } from '../futures/ticket-figures';
 import { ticketField } from '../futures/ticket.test-util';
 import { VenueFuturesDesk, type DeskParts } from '../futures/VenueFuturesDesk';
 import { useAlertFormAsked, type AlertDialogState } from './alerts-open';
@@ -68,7 +71,7 @@ beforeAll(async () => {
   await import('../futures/position-asked');
 });
 
-const venue = { market: BTC, positions: [] as VenuePosition[], orders: [] as VenueOrder[] };
+const venue = { market: BTC, positions: [] as VenuePosition[], orders: [] as VenueOrder[], status: STATUS };
 const listed = <T,>(value: T) => ({ asOf: ASOF, value });
 const preview = vi.fn();
 const createProtection = vi.fn();
@@ -98,7 +101,7 @@ let root: Root;
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(ASOF) });
   sessionStorage.clear();
-  Object.assign(venue, { market: BTC, positions: [LONG], orders: ORDERS });
+  Object.assign(venue, { market: BTC, positions: [LONG], orders: ORDERS, status: STATUS });
   for (const sent of [run, submit, createProtection, sign, alertForm]) sent.mockReset();
   preview.mockReset().mockResolvedValue({
     ok: true,
@@ -168,7 +171,7 @@ function desk(bound?: DeskKeyBindings, owner: string | null = OWNER) {
         <TestSessionProvider value={{ api: {}, userId: owner === null ? 'u1' : null }}>
           <AlertForm />
           <VenueFuturesDesk
-            mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+            mode={{ mode: 'on', status: venue.status, reload: vi.fn() }}
             symbol="BTC-PERP"
             frame={(parts) => (
               <>
@@ -290,6 +293,60 @@ describe('what ⌘K hands to the desk opens the desk’s own review, filled in',
     expect(sent()).toEqual(NOTHING);
   });
 
+  // Catches: the box promising one size, stop or target and the ticket sending another, or an exit lost on the way; both are valid orders.
+  it.each([
+    ['with the wallet connected', OWNER],
+    ['before the wallet connects', null],
+  ])('a whole order opens one review with the size, stop and target the box showed, %s', async (_name, owner) => {
+    venue.status = { ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '1' } };
+    venue.positions = [];
+    desk(undefined, owner);
+    const bound = (side: 'buy' | 'sell') => slippageLimit(side, quote, '50', BTC.tickSize);
+    const read = readOrder(
+      {
+        side: 'buy',
+        amount: null,
+        limit: null,
+        risk: { in: 'dollars', amount: '200' },
+        stop: { in: 'price', price: '59000' },
+        target: { in: 'r', times: '2' },
+      },
+      {
+        market: BTC,
+        quotes: quote,
+        bound: { buy: bound('buy'), sell: bound('sell') },
+        equity: null,
+        leverage: null,
+        leverageNow: null,
+        connected: true,
+        figures: ticketFigures({
+          market: BTC,
+          quotes: quote,
+          builderFeeBps: '1',
+          feeUnread: false,
+          held: undefined,
+          inUse: undefined,
+          crossAvailable: null,
+          free: null,
+          reduceOnly: false,
+        }),
+      },
+    );
+    if (!read.ok) throw new Error(read.refused.why);
+    await ask(read.order.ask);
+    if (owner === null) {
+      expect(open('venue-review')).toBeNull();
+      desk();
+      await pass(10);
+    }
+    const shown = open('venue-review')!.closest('dialog')!;
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'buy', type: 'market', amount: read.order.size, reduceOnly: false });
+    expect(shown.querySelector('[data-line="stop_loss"]')?.getAttribute('data-price')).toBe('59000');
+    expect(shown.querySelector('[data-line="take_profit"]')?.getAttribute('data-price')).toBe(read.order.target?.price);
+    expect(sent()).toEqual(NOTHING);
+  });
+
   // Catches: half of a position worked out by the search box from an old reading instead of by the close review.
   it('closes the share asked for, and can only shrink the position', async () => {
     await ask(HALF);
@@ -364,7 +421,7 @@ describe('what changed while a review from ⌘K was open is caught before anythi
     await ask(STOP);
     expect(line('protect-arm-review', 'trigger')).toBe('55000');
     venue.positions = [{ ...LONG, size: '0.1' }];
-    await press('protect-arm-review', 'Confirm stop loss');
+    await press('protect-arm-review', 'Confirm exit order');
     expect(sent()).toEqual(NOTHING);
     expect(changed()).toBe(true);
     expect(line('protect-arm-review', 'position')).toBe('0.1');

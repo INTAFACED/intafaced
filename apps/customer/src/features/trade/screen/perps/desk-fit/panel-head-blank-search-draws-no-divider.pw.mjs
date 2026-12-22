@@ -26,9 +26,7 @@ for (const [width, height] of [
   [1710, 985],
   [1440, 900],
 ]) {
-  test(`desk at ${width}x${height}: no head draws a divider after its search, whether it shows a market or not (#12921)`, async ({
-    page,
-  }) => {
+  test(`desk at ${width}x${height}: a head's search cell is closed by a divider only when it shows a market (#12921)`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await prepareDemoPage(page, {
       signedIn: true,
@@ -46,7 +44,7 @@ for (const [width, height] of [
       await expect(page.getByTestId('perps-chart').locator('.pd-head-search')).toBeVisible();
       for (const c of await cells(page)) {
         seen.add(`${showsMarket(c) ? 'market' : 'blank'}:${c.type}`);
-        expect(c.divider, `${tab}: ${JSON.stringify(c)}`).toBe(false);
+        expect(c.divider, `${tab}: ${JSON.stringify(c)}`).toBe(showsMarket(c));
       }
     }
     expect([...seen], 'the layouts hold both kinds of head').toEqual(
@@ -62,8 +60,8 @@ for (const [width, height] of [
     await expect(positions.locator('.pd-narrowed')).toBeVisible();
     const after = (await cells(page)).filter((c) => c.type === 'positions');
     expect(
-      after.filter((c) => c.narrowed !== null).map((c) => c.divider),
+      after.some((c) => c.narrowed !== null && c.divider),
       JSON.stringify(after),
-    ).toEqual([false]);
+    ).toBe(true);
   });
 }

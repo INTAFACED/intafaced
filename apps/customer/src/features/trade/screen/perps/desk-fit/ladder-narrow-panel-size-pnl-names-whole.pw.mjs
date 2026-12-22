@@ -49,21 +49,18 @@ const ladderFits = (panel) =>
       return r.left >= body.left - 0.5 && r.right <= body.right + 0.5;
     };
     const input = root.querySelector('[data-testid="perps-book-size"] input');
-    const said = ['perps-book-position', 'perps-book-open-pnl', 'perps-book-as-of'].map((id) =>
-      root.querySelector(`[data-testid="${id}"]`),
-    );
-    const head = root.querySelector('[data-testid="perps-book-orders"]');
+    const names = [...root.querySelectorAll('.pdc-pnl dt')];
+    const head = root.querySelector('[data-testid="perps-book-pnl"]');
     const keys = ['perps-book-long', 'perps-book-size', 'perps-book-short'].map((id) => root.querySelector(`[data-testid="${id}"]`));
     return {
       size: { value: input.value, width: input.clientWidth, cut: input.scrollWidth > input.clientWidth + 1 },
-      said: said.map((el) => ({ words: el.textContent, lines: lines(el), cut: el.scrollWidth > el.clientWidth + 1, inside: inside(el) })),
-      name: said[1].getAttribute('aria-label'),
+      names: names.map((dt) => ({ name: dt.textContent, lines: lines(dt), cut: dt.scrollWidth > dt.clientWidth + 1, inside: inside(dt) })),
       headInside: [...head.querySelectorAll('*')].filter((el) => el.getClientRects().length).every(inside),
       keysWhole: keys.every((key) => inside(key) && key.scrollWidth <= key.clientWidth + 1),
     };
   });
 
-test('desk at 1440x900 in a 3- and a 6-column ladder: the size shows whole and the position, its P&L and the read state each keep one line inside the panel; the 24h range row scrolls whole into its panel (#15281)', async ({
+test('desk at 1440x900 in a 3- and a 6-column ladder: the size shows whole and each P&L name keeps one line inside the panel; the 24h range row scrolls whole into its panel (#15281)', async ({
   page,
 }) => {
   await openDesk(page, 1440, 900, () => routeDeskSettings(page, 'trade.desk.layouts', LAYOUTS));
@@ -77,9 +74,11 @@ test('desk at 1440x900 in a 3- and a 6-column ladder: the size shows whole and t
     const at = `${name}: ${JSON.stringify(seen)}`;
     expect(seen.size.width, at).toBeGreaterThan(0);
     expect(seen.size.cut, at).toBe(false);
-    expect(seen.name, at).toBe('Open P&L before fees');
-    expect(seen.said[1].words, at).toMatch(/\d/);
-    for (const one of seen.said) expect([one.lines, one.cut, one.inside], at).toEqual([1, false, true]);
+    expect(
+      seen.names.map((one) => one.name),
+      at,
+    ).toEqual(['Open P&L before fees', 'Account day P&L']);
+    for (const one of seen.names) expect([one.lines, one.cut, one.inside], at).toEqual([1, false, true]);
     expect(seen.headInside, at).toBe(true);
     expect(seen.keysWhole, at).toBe(true);
   }

@@ -2,8 +2,6 @@ import { num } from '../../../../data/figures';
 import type { ProtectionRequest, ProtectionView, VenueMarket, VenuePosition } from '../../venue-api';
 import { SendReviewSheet } from '../desk/SendReviewSheet';
 import type { SendReview } from '../../venue/use-send-review';
-import { venueCopy } from '../../venue/venue-copy';
-import { useOnDesk } from '../summit/on-desk';
 import { LostStops } from './LostStops';
 import type { CancelTerms, StopLost } from './stop-cover';
 import { venueProtectCopy } from './venue-protect-copy';
@@ -60,9 +58,6 @@ export type ReviewedMarket = Pick<VenueMarket, 'symbol' | 'baseAsset' | 'quoteAs
 
 function useWords(market: ReviewedMarket) {
   const { t } = venueProtectCopy.useCopy();
-  const v = venueCopy.useCopy().t;
-  const desktop = useOnDesk();
-  const back = desktop ? v('Close review') : undefined;
   const price = (value: string) => `${num.exact(value)} ${market.quoteAsset}`.trim();
   const size = (value: string) => `${num.exact(value)} ${market.baseAsset}`;
   const order = (side: 'buy' | 'sell', quantity: string) =>
@@ -73,9 +68,7 @@ function useWords(market: ReviewedMarket) {
       : ['position', t('Review position'), t('Review no position'), ''];
   const mark = (position: VenuePosition | null): ReviewRow[] =>
     position ? [['mark', t('Review mark'), price(position.markPrice), position.markPrice]] : [];
-  const kind = t(desktop ? 'Review order type' : 'Review kind');
-  const judged = t(desktop ? 'Review trigger uses' : 'Trigger source');
-  return { t, price, size, order, held, mark, kind, judged, back, desktop };
+  return { t, price, size, order, held, mark };
 }
 
 const sideWords = (t: PT, side: 'long' | 'short') => t(`side_${side}`);
@@ -92,25 +85,25 @@ export function ArmReview<A>({
   market: ReviewedMarket;
   note?: string;
 }) {
-  const { t, price, order, held, mark, kind, judged, back, desktop } = useWords(market);
+  const { t, price, order, held, mark } = useWords(market);
   const { request, position, where } = shown;
   const covers = position ? coverage(request.quantity, position.size) : null;
   const rows: ReviewRow[] = [
-    ['kind', kind, t(`kind_${request.kind}`), request.kind],
+    ['kind', t('Review kind'), t(`kind_${request.kind}`), request.kind],
     ['order', t('Review order'), order(request.side, request.quantity), request.quantity],
     ...(request.triggerPrice ? [['trigger', t('Trigger price'), price(request.triggerPrice), request.triggerPrice] as const] : []),
     ...(request.limitPrice ? [['limit', t('Limit price'), price(request.limitPrice), request.limitPrice] as const] : []),
     ...(request.trailingDistance
       ? [['trailing', t('Trailing distance'), price(request.trailingDistance), request.trailingDistance] as const]
       : []),
-    ['judged', judged, t(`judged_${request.triggerSource}`), request.triggerSource],
+    ['judged', t('Trigger source'), t(`judged_${request.triggerSource}`), request.triggerSource],
     ['rests', t('Review rests'), t(`where_${where}`), where],
     held(position),
     ...(covers
       ? [
           [
             'covers',
-            t(desktop ? 'Review if filled' : 'Review covers'),
+            t('Review covers'),
             covers.whole ? t('Covers whole') : t('Covers part', { covers: covers.covers, of: covers.of, rest: covers.rest }),
             covers.whole ? 'whole' : 'part',
           ] as const,
@@ -122,12 +115,8 @@ export function ArmReview<A>({
     <SendReviewSheet
       review={review}
       testId="protect-arm-review"
-      title={t(desktop ? 'Arm review short title' : 'Arm review title', {
-        kind: desktop ? t(`kind_${request.kind}`).toLowerCase() : t(`kind_${request.kind}`),
-        symbol: market.symbol,
-      })}
-      confirmLabel={desktop ? t('Arm confirm kind', { kind: t(`kind_${request.kind}`).toLowerCase() }) : t('Arm confirm')}
-      backLabel={back}
+      title={t('Arm review title', { kind: t(`kind_${request.kind}`), symbol: market.symbol })}
+      confirmLabel={t('Arm confirm')}
       asOf={shown.readAt}
       note={note}
       signedBy={signerWhere(where)}
@@ -138,16 +127,16 @@ export function ArmReview<A>({
 }
 
 export function MoveReview<A>({ review, shown, market }: { review: SendReview<A, MoveFacts>; shown: MoveFacts; market: VenueMarket }) {
-  const { t, price, order, held, mark, kind, judged, back } = useWords(market);
+  const { t, price, order, held, mark } = useWords(market);
   const { protection: p, request, position } = shown;
   const { triggerPrice: to, limitPrice: limit, quantity: size } = request;
   const rows: ReviewRow[] = [
-    ['kind', kind, t(`kind_${p.kind}`), p.kind],
+    ['kind', t('Review kind'), t(`kind_${p.kind}`), p.kind],
     ...(p.triggerPrice ? [['from', t('Review trigger now'), price(p.triggerPrice), p.triggerPrice] as const] : []),
     ['to', t('Move to'), price(to), to],
     ...(limit ? [['limit', t('Review new limit'), price(limit), limit] as const] : []),
     ['order', t('Review order'), order(p.side, size), size],
-    ['judged', judged, t(`judged_${p.triggerSource}`), p.triggerSource],
+    ['judged', t('Trigger source'), t(`judged_${p.triggerSource}`), p.triggerSource],
     held(position),
     ...mark(position),
   ];
@@ -157,7 +146,6 @@ export function MoveReview<A>({ review, shown, market }: { review: SendReview<A,
       testId="protect-move-review"
       title={t('Move review title', { kind: t(`kind_${p.kind}`), symbol: market.symbol })}
       confirmLabel={t('Move confirm')}
-      backLabel={back}
       asOf={shown.readAt}
       note={t('Move review note')}
     >
@@ -167,11 +155,11 @@ export function MoveReview<A>({ review, shown, market }: { review: SendReview<A,
 }
 
 export function DropReview<A>({ review, shown, market }: { review: SendReview<A, DropFacts>; shown: DropFacts; market: ReviewedMarket }) {
-  const { t, price, order, held, mark, kind } = useWords(market);
+  const { t, price, order, held, mark } = useWords(market);
   const { protection: p, position, lost } = shown;
   const trigger = p.currentTrigger ?? p.triggerPrice;
   const rows: ReviewRow[] = [
-    ['kind', kind, t(`kind_${p.kind}`), p.kind],
+    ['kind', t('Review kind'), t(`kind_${p.kind}`), p.kind],
     ...(trigger ? [['trigger', t('Review trigger now'), price(trigger), trigger] as const] : []),
     ['order', t('Review order'), order(p.side, p.quantity), p.quantity],
     held(position),

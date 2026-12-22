@@ -28,7 +28,6 @@ export function pnlByMarket(
   payments: readonly VenueFundingPayment[] | null,
   asset: string,
   from: number,
-  settledIn: (symbol: string) => string | null,
 ): { rows: MarketPnl[]; total: MarketTotals } {
   const sums = new Map<string, Sums>();
   const of = (symbol: string): Sums => {
@@ -48,7 +47,7 @@ export function pnlByMarket(
     const held = of(p.symbol);
     held.funding = held.funding === null || moneyUnit(p.asset) !== asset ? null : add(held.funding, parseAmount(p.amount));
   }
-  const closed = closedTradesOf(fills, settledIn).filter((t) => Date.parse(t.closedAt) >= from);
+  const closed = closedTradesOf(fills, () => asset).filter((t) => Date.parse(t.closedAt) >= from);
   const rows = [...sums].map(([symbol, s]): MarketPnl => {
     const trades = closed.filter((t) => t.symbol === symbol);
     return {

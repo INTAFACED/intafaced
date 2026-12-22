@@ -5,8 +5,6 @@ export interface ToastOptions {
   title: string;
   description?: string;
   timeout?: number;
-  kind?: 'alert';
-  signed?: { words: string; direction: 'up' | 'down' | 'flat' };
 }
 
 interface Shown extends ToastOptions {
@@ -23,20 +21,6 @@ const ToastContext = React.createContext<ToastApi | null>(null);
 
 function placeStyle(place: number): React.CSSProperties & { '--toast-place': number } {
   return { '--toast-place': place };
-}
-
-function BodyWords({ description = '', signed }: Pick<ToastOptions, 'description' | 'signed'>) {
-  const at = signed ? description.indexOf(signed.words) : -1;
-  if (!signed || at < 0) return description;
-  return (
-    <>
-      {description.slice(0, at)}
-      <span className="lt-signed" data-direction={signed.direction}>
-        {signed.words}
-      </span>
-      {description.slice(at + signed.words.length)}
-    </>
-  );
 }
 
 function ToastItem({
@@ -69,7 +53,6 @@ function ToastItem({
     <div
       className="lit-toast"
       data-slot="toast"
-      data-kind={toast.kind}
       data-leaving={toast.leaving ? true : undefined}
       onAnimationEnd={(e) => {
         if (e.animationName === 'lit-toast-stack-out') onGone?.(id);
@@ -78,11 +61,7 @@ function ToastItem({
     >
       <div data-part="text">
         <p data-part="title">{toast.title}</p>
-        {toast.description ? (
-          <p data-part="body">
-            <BodyWords description={toast.description} signed={toast.signed} />
-          </p>
-        ) : null}
+        {toast.description ? <p data-part="body">{toast.description}</p> : null}
       </div>
       <button type="button" data-part="close" aria-label={closeLabel} onClick={() => onClose(id)}>
         <svg

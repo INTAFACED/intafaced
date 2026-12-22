@@ -12,7 +12,6 @@ import { chartsCopy } from './copy';
 import { stackLabels } from './label-stack';
 import { LABEL_PX, latestPlace } from './latest-label';
 import { axisLabelHeight, COUNTDOWN_UNDER_PX } from './tick-clearance';
-import { scaleWidthOf } from '../../../shared/chart-overlay';
 import { pricePane, type PricePaneHost } from './trading/ChartTrading';
 import './candle-countdown.css';
 
@@ -73,7 +72,7 @@ function pricePlace(host: CountdownHost, pin: Pin | null): { y: number; off: boo
 const DEFAULT_PRICE_SCALE = 'right';
 
 function labelPlace(host: CountdownHost, pin: Pin | null): { top: number; width: number } | null {
-  const width = scaleWidthOf(host.main);
+  const width = host.main.priceScale().width();
   const pane = pricePane(host);
   const price = pricePlace(host, pin);
   if (width === 0 || price === null || (price.off && !pin)) return null;

@@ -2,7 +2,7 @@ import { useSummit } from '../summit/summit-context';
 import { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useSeriesPrimitive, type AttachableSeries } from '../../../../shared/chart-drawing';
-import { clearTopOf, scaleWidthOf } from '../../../../shared/chart-overlay';
+import { clearTopOf } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
 import { priceAtTick } from '../../venue/own-step';
 import type { ChartSeries } from '../../../charts';
@@ -72,16 +72,16 @@ const OVER_THE_PLOT = '.lt-chart-mark, .price-bell, .volume-line > *, #tv-attr-l
 const WIDEST_TAG_PX = 280;
 const EDGE_ROWS = 2;
 
-const inOrderTag = (node: Node) => Boolean((node instanceof Element ? node : node.parentElement)?.closest('.lt-chart-mark'));
+const isOrderTag = (node: Node) => node instanceof Element && node.matches('.lt-chart-mark');
 
 export function whenOrderTagsMove(plot: HTMLElement, run: () => void): (() => void) | null {
   const body = plot.closest('.chart-body');
   if (!body) return null;
   const watch = new MutationObserver((changes) => {
-    const moved = changes.some(({ target, addedNodes, removedNodes }) => [target, ...addedNodes, ...removedNodes].some(inOrderTag));
+    const moved = changes.some(({ target, addedNodes, removedNodes }) => [target, ...addedNodes, ...removedNodes].some(isOrderTag));
     if (moved && clearTopOf(plot) > 0) run();
   });
-  watch.observe(body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['style'] });
+  watch.observe(body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
   return () => watch.disconnect();
 }
 
@@ -116,7 +116,7 @@ export function OffRangeLines({
   };
   const place = () => {
     if (!host) return;
-    const width = scaleWidthOf(host.main);
+    const width = host.main.priceScale().width();
     const pane = pricePane(host);
     const chartBox = host.element.getBoundingClientRect();
     const bar = openBarOver(host.element);

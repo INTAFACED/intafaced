@@ -14,10 +14,9 @@ test('desk at 1440x900: the bookâ€™s tabs, side keys and foot, and the marketsâ€
     const cut = await tab.evaluate((el) => el.parentElement.clientHeight < el.offsetHeight);
     expect(cut, `${name} is cut`).toBe(false);
   }
-  await expect(column.getByTestId('perps-book-said')).toBeInViewport({ ratio: 1 });
-  await expect(column.getByTestId('perps-book-long-limit')).toBeInViewport({ ratio: 1 });
+  await expect(column.getByTestId('perps-book-zoom-in')).toBeInViewport({ ratio: 1 });
 
-  for (const id of ['perps-book-long', 'perps-book-short', 'perps-book-flatten']) {
+  for (const id of ['perps-book-long', 'perps-book-short']) {
     const room = await column.getByTestId(id).evaluate((el) => {
       const range = document.createRange();
       range.selectNodeContents(el);

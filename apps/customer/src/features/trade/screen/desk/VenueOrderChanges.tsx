@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { marketName, num } from '../../../../data';
 import { displayAmount, parseAmount } from '../../../../shared/money';
+import { amountAtStep } from '../../venue/own-step';
 import { useWhenSet } from '../../../../shared/outside';
 import {
   draftId,
@@ -21,30 +22,28 @@ import { Button, Field } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
 import { placesOf } from './text';
 import { cancelBatches } from '../../risk/risk-model';
-import { Fold } from '../futures/Fold';
 import { LostStops } from '../futures/LostStops';
 import { leavingNow, losesTheSame, type Leaving } from '../futures/order-drop';
 import { TriggerEdit } from '../futures/TriggerEdit';
 import { canonical } from '../futures/venue-protect-logic';
-import { cancelThenPlace } from './cancel-then-place';
-import { cancelledThenPlaced, moneyWords, notDone, replaced, type ChangeNote } from './order-change-words';
+import { cancelThenPlace, type CancelThenPlace } from './cancel-then-place';
 import { spotVenueCopy } from './venue-copy';
 
-type Note = ChangeNote | null;
+type Note = { tone: 'good' | 'bad'; text: string; code?: string } | null;
 
 const NOTE_CLASS = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
 
 export function useAsk(run: RunAction): [RunAction, boolean] {
-  const [asking, setAsking] = useState(0);
+  const [signing, setSigning] = useState(false);
   const ask: RunAction = async (...args) => {
-    setAsking((n) => n + 1);
+    setSigning(true);
     try {
       return await run(...args);
     } finally {
-      setAsking((n) => n - 1);
+      setSigning(false);
     }
   };
-  return [ask, asking > 0];
+  return [ask, signing];
 }
 
 type T = ReturnType<typeof spotVenueCopy.useCopy>['t'];
@@ -55,6 +54,80 @@ const cmp = (a: string, b: string) => {
   const y = parseAmount(b);
   return x < y ? -1 : x > y ? 1 : 0;
 };
+
+function notDone(t: T, answer: ActionResult): Note {
+  switch (answer.kind) {
+    case 'rejected':
+      return { tone: 'bad', text: t('Change wallet rejected') };
+    case 'waiting':
+      return { tone: 'bad', text: t('Change waiting') };
+    case 'wallet_failed':
+      return { tone: 'bad', text: t('Change wallet failed', { message: answer.message }) };
+    case 'unknown':
+      return { tone: 'bad', text: t('Change unknown') };
+    case 'refused':
+      return { tone: 'bad', text: t('Change refused', { detail: answer.message }), ...(answer.code ? { code: answer.code } : {}) };
+    case 'outcome':
+      return answer.outcome.accepted
+        ? null
+        : { tone: 'bad', text: t('Change refused', { detail: answer.outcome.refusal.detail }), code: answer.outcome.refusal.code };
+  }
+}
+
+function replaced(t: T, answer: ActionResult, newId: string): Note {
+  const first = notDone(t, answer);
+  if (first || answer.kind !== 'outcome' || !answer.outcome.accepted) return first;
+  const [cancel, placed] = answer.outcome.legs ?? [];
+  if (!cancel?.accepted) return { tone: 'bad', text: t('Replace nothing changed', { detail: cancel ? cancel.refusal.detail : '' }) };
+  if (!placed?.accepted) return { tone: 'bad', text: t('Replace refused after cancel', { detail: placed ? placed.refusal.detail : '' }) };
+  const order = placed.order;
+  return {
+    tone: 'good',
+    text: t('Replace done', {
+      id: order?.venueClientOrderId ?? newId,
+      price: displayAmount(order?.price ?? ''),
+      lock: `${displayAmount(order?.locked ?? '')} ${order?.lockedAsset ?? ''}`,
+    }),
+  };
+}
+
+function cancelledThenPlaced(t: T, result: CancelThenPlace, reviewed: { id: string; price: string; lock: string }): Note {
+  switch (result.kind) {
+    case 'not_cancelled': {
+      const bad = notDone(t, result.answer);
+      return result.detail !== null || !bad ? { tone: 'bad', text: t('Replace nothing changed', { detail: result.detail ?? '' }) } : bad;
+    }
+    case 'gone':
+      return { tone: 'bad', text: t('Replace gone') };
+    case 'filled':
+      return { tone: 'bad', text: t('Replace filled', { filled: displayAmount(result.filled) }) };
+    case 'unsure':
+      return { tone: 'bad', text: t('Replace cancel unsure') };
+    case 'placed': {
+      const answer = result.answer;
+      if (answer.kind === 'unknown') return { tone: 'bad', text: t('Replace placed unknown') };
+      const bad = notDone(t, answer);
+      if (bad) {
+        const detail =
+          answer.kind === 'refused'
+            ? answer.message
+            : answer.kind === 'outcome' && !answer.outcome.accepted
+              ? answer.outcome.refusal.detail
+              : bad.text;
+        return { ...bad, text: t('Replace refused after cancel', { detail }) };
+      }
+      const order = answer.kind === 'outcome' && answer.outcome.accepted ? answer.outcome.order : null;
+      return {
+        tone: 'good',
+        text: t('Replace done', {
+          id: order?.venueClientOrderId ?? reviewed.id,
+          price: displayAmount(order?.price ?? reviewed.price),
+          lock: order ? `${displayAmount(order.locked)} ${order.lockedAsset}` : reviewed.lock,
+        }),
+      };
+    }
+  }
+}
 
 type EditProps = {
   order: VenueOrder;
@@ -139,7 +212,7 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
         builderFee: null,
       };
       const answer = await venue.preview(owner, intent);
-      if (!answer.ok) return { ok: false, why: t(answer.code ? 'Change not sent' : 'Change not checked', { detail: answer.message }) };
+      if (!answer.ok) return { ok: false, why: t('Change refused', { detail: answer.message }) };
       return {
         ok: true,
         value: { ask: terms, order, replacement: { intent, key: keys.replace(owner, terms.draft), preview: answer.data.value } },
@@ -188,7 +261,7 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
         tone: 'good',
         text: t('Amend done', {
           amount: displayAmount(after?.remaining ?? terms.amount),
-          lock: moneyWords({ amount: after?.locked ?? '', asset: after?.lockedAsset ?? '' }),
+          lock: `${displayAmount(after?.locked ?? '')} ${after?.lockedAsset ?? ''}`,
         }),
       },
       next,
@@ -211,8 +284,9 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
         },
       });
       const note = cancelledThenPlaced(t, result, {
+        id: intent.clientOrderKey,
         price: intent.price,
-        lock: moneyWords(preview.lock),
+        lock: `${amountAtStep(preview.lock.amount, preview.lock.asset)} ${preview.lock.asset}`,
       });
       if (result.kind === 'not_cancelled') return { note, next: nextAfter(result.answer, false) };
       if (result.kind === 'unsure' || (result.kind === 'placed' && result.answer.kind !== 'outcome')) return { note, next: 'send again' };
@@ -223,7 +297,7 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
     const answer = await ask({ kind: 'replace_order', symbol: order.symbol, venueClientOrderId: cloid, order: intent }, { actionKey: key });
     const [cancelled, placed] = answer.kind === 'outcome' && answer.outcome.accepted ? (answer.outcome.legs ?? []) : [];
     if (placed?.accepted) placedUnder(placed.order?.venueClientOrderId);
-    return { note: replaced(t, answer), next: nextAfter(answer, cancelled?.accepted === true) };
+    return { note: replaced(t, answer, intent.clientOrderKey), next: nextAfter(answer, cancelled?.accepted === true) };
   }
 
   function startReview() {
@@ -246,7 +320,7 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
       open
       role="alertdialog"
       title={t('Edit title', { side: opened.side, symbol: opened.symbol })}
-      description={t('Edit intro', { amount: displayAmount(opened.remaining), price: displayAmount(opened.price) })}
+      description={t('Edit intro', { amount: displayAmount(opened.remaining), price: displayAmount(opened.price), id: cloid })}
       testId="venue-edit"
       onClose={() => {
         if (!busy) onClose();
@@ -291,15 +365,12 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
               price: displayAmount(shown.replacement.intent.price),
             })}
           </p>
+          <p data-testid="venue-replace-id">{t('Replace id', { id: shown.replacement.intent.clientOrderKey })}</p>
           <p data-testid="venue-replace-lock">
             {t('Replace lock', {
-              lock: moneyWords(shown.replacement.preview.lock),
+              lock: `${amountAtStep(shown.replacement.preview.lock.amount, shown.replacement.preview.lock.asset)} ${shown.replacement.preview.lock.asset}`,
             })}
           </p>
-          <Fold name={t('Order ids')} data-testid="venue-order-ids">
-            <p>{t('Replace id old', { id: cloid })}</p>
-            <p data-testid="venue-replace-id">{t('Replace id', { id: shown.replacement.intent.clientOrderKey })}</p>
-          </Fold>
         </div>
       ) : shown ? (
         <p data-testid="venue-amend-review">
@@ -482,7 +553,7 @@ export function VenueCancelMany({
         break;
       }
       const legs = answer.kind === 'outcome' && answer.outcome.accepted ? (answer.outcome.legs ?? []) : [];
-      done.push(...part.map((o, n) => cancelLine(t, o, legs[n])));
+      done.push(...sent.map((o, n) => cancelLine(t, o, legs[n])));
     }
     sending.current = false;
     setBusy(false);
@@ -553,9 +624,9 @@ export function VenueCancelMany({
         <Sheet
           open
           role="alertdialog"
-          title={finished ? cancelledTitle(t, lines) : cancelTitle(t, scope)}
+          title={cancelTitle(t, scope)}
           description={
-            !facts || finished
+            !facts
               ? undefined
               : count > most && most > 0
                 ? t('Cancel many intro parts', { count, most, venue: status.venue.displayName })
@@ -616,7 +687,14 @@ export function VenueCancelMany({
           {asked && !finished ? (
             <ul data-testid="venue-cancel-asked">
               {facts?.orders.map((o) => (
-                <li key={o.venueClientOrderId}>{orderSaid(t, o)}</li>
+                <li key={o.venueClientOrderId}>
+                  {t('Cancel asked one', {
+                    side: t(o.side === 'buy' ? 'Buy' : 'Sell'),
+                    amount: num.exact(o.remaining),
+                    symbol: marketName(o.symbol),
+                    price: num.exact(o.trigger?.price ?? o.price),
+                  })}
+                </li>
               ))}
             </ul>
           ) : null}
@@ -679,24 +757,13 @@ function cancelIntro(t: T, scope: Scope, count: number): string {
   return t('Cancel many intro', { count });
 }
 
-const orderSaid = (t: T, o: VenueOrder): string =>
-  t('Cancel asked one', {
-    side: t(o.side === 'buy' ? 'Buy' : 'Sell'),
-    amount: num.exact(o.remaining),
-    symbol: marketName(o.symbol),
-    price: num.exact(o.trigger?.price ?? o.price),
-  });
-
-function cancelledTitle(t: T, lines: readonly CancelLine[]): string {
-  const done = lines.filter((line) => line.ok).length;
-  return done === lines.length ? t('Cancelled title', { count: done }) : t('Cancelled some title', { done, count: lines.length });
-}
-
-function cancelLine(t: T, cancelled: VenueOrder, leg: VenueLegOutcome | undefined): CancelLine {
-  const id = cancelled.venueClientOrderId ?? '';
-  const order = orderSaid(t, cancelled);
-  if (leg?.accepted) return { id, ok: true, text: t('Cancel line done', { order }) };
+function cancelLine(
+  t: T,
+  { symbol, venueClientOrderId: id }: { symbol: string; venueClientOrderId: string },
+  leg: VenueLegOutcome | undefined,
+): CancelLine {
+  if (leg?.accepted) return { id, ok: true, text: t('Cancel line done', { symbol, id }) };
   const refusal = leg?.refusal;
-  if (refusal?.code === 'unknown_order') return { id, ok: false, text: t('Cancel line unknown', { order }) };
-  return { id, ok: false, text: t('Cancel line refused', { order, detail: refusal?.detail ?? '' }) };
+  if (refusal?.code === 'unknown_order') return { id, ok: false, text: t('Cancel line unknown', { symbol, id }) };
+  return { id, ok: false, text: t('Cancel line refused', { symbol, id, detail: refusal?.detail ?? '' }) };
 }

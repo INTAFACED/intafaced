@@ -16,8 +16,6 @@ type T = ReturnType<typeof futuresVenueCopy.useCopy>['t'];
 const LIVE_ORDER = new Set(['open', 'partially_filled']);
 
 const exitTone = (role: string): ChartOrderLine['tone'] => (role === 'take_profit' ? 'up' : role === 'stop_loss' ? 'down' : undefined);
-const exitKind = (role: string): Pick<ChartOrderLine, 'kind'> =>
-  role === 'take_profit' ? { kind: 'target' } : role === 'stop_loss' ? { kind: 'stop' } : {};
 
 export function openOrderLines(
   symbol: string,
@@ -36,22 +34,18 @@ export function openOrderLines(
     const price = order.trigger?.price ?? order.price;
     const entry = entryKindOf(order);
     if (!drawsOrderKind(look, kind) || parseAmount(price) <= 0n) return [];
-    const title = t('Line order', {
-      kind: entry
-        ? venueCopy.t(`type_${entry}`)
-        : t(order.reduceOnly && order.trigger.role === 'take_profit' ? 'Order kind takeProfit' : `Order kind ${kind}`),
-      side: t(order.side === 'buy' ? 'Line buy' : 'Line sell'),
-      size: displayAmount(order.remaining),
-    });
     return [
       {
         price,
         side: order.side,
         tone: order.reduceOnly ? exitTone(order.trigger.role) : undefined,
-        ...(order.reduceOnly ? exitKind(order.trigger.role) : {}),
-        size: order.remaining,
-        full: title,
-        title,
+        title: t('Line order', {
+          kind: entry
+            ? venueCopy.t(`type_${entry}`)
+            : t(order.reduceOnly && order.trigger.role === 'take_profit' ? 'Order kind takeProfit' : `Order kind ${kind}`),
+          side: t(order.side === 'buy' ? 'Line buy' : 'Line sell'),
+          size: displayAmount(order.remaining),
+        }),
       },
     ];
   });
@@ -73,12 +67,18 @@ export function engineProtectionLines(
     if (one.symbol !== symbol || one.restsOn !== 'engine' || one.status !== 'armed' || price === null) return [];
     if (position?.symbol !== symbol || position.side !== (one.side === 'sell' ? 'long' : 'short')) return [];
     if (!drawsOrderKind(look, kind) || parseAmount(price) <= 0n) return [];
-    const title = t('Line order', {
-      kind: t(one.role === 'take_profit' ? 'Order kind takeProfit' : `Order kind ${kind}`),
-      side: t(one.side === 'buy' ? 'Line buy' : 'Line sell'),
-      size: displayAmount(one.quantity),
-    });
-    return [{ price, side: one.side, tone: exitTone(one.role), ...exitKind(one.role), size: one.quantity, full: title, title }];
+    return [
+      {
+        price,
+        side: one.side,
+        tone: exitTone(one.role),
+        title: t('Line order', {
+          kind: t(one.role === 'take_profit' ? 'Order kind takeProfit' : `Order kind ${kind}`),
+          side: t(one.side === 'buy' ? 'Line buy' : 'Line sell'),
+          size: displayAmount(one.quantity),
+        }),
+      },
+    ];
   });
 }
 
@@ -88,7 +88,7 @@ export function asLastKnown(line: ChartOrderLine, t: T): ChartOrderLine {
   return {
     ...line,
     ...(title === undefined ? {} : { title: known(title) }),
-    ...(entry ? { entry: { ...entry, words: known(`${entry.side} ${entry.size}`), result: '' } } : {}),
+    ...(entry ? { entry: { ...entry, size: known(entry.size), result: '' } } : {}),
   };
 }
 

@@ -39,7 +39,6 @@ const STATUS: VenueUp = {
 };
 
 const PERPS = [{ symbol: 'BTC-PERP', quoteAsset: 'USDC' } as VenueMarket];
-const DAYS = { group: 'test', listed: true };
 const listed = (value: unknown[]) => ({ ok: true, data: { asOf: AT, value } });
 const filled = (side: 'buy' | 'sell', hour: string, over: Partial<VenueFill>): VenueFill => ({
   fillId: `f-${hour}`,
@@ -107,7 +106,7 @@ const render = (node: React.ReactElement, hideBalances = false) =>
   );
 const byId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const pnl = (owner: string | null = OWNER, view: PnlView | null = 'lines', showView: (next: PnlView) => void = () => undefined) => (
-  <AccountPnl status={STATUS} owner={owner} asset="USDC" perps={PERPS} days={DAYS} view={view} showView={showView} />
+  <AccountPnl status={STATUS} owner={owner} asset="USDC" view={view} showView={showView} />
 );
 
 describe("the account's value and P&L", () => {
@@ -209,11 +208,7 @@ describe('without an account to show', () => {
 
   it.each([
     ['value and P&L', () => pnl(null), 'Sign in to see your account value and P&L.'],
-    [
-      'closed trades',
-      () => <ClosedTrades status={STATUS} owner={null} asset="USDC" perps={PERPS} days={DAYS} />,
-      'Sign in to see your closed trades.',
-    ],
+    ['closed trades', () => <ClosedTrades status={STATUS} owner={null} perps={PERPS} />, 'Sign in to see your closed trades.'],
   ])('%s asks a signed-out visitor to sign in, and the key does it', async (_name, node, words) => {
     state.userId = null;
     await render(signedOut(node()));
@@ -226,7 +221,7 @@ describe('without an account to show', () => {
   // Catches: a signed-in trader with no wallet told to connect one, over a widget with nothing to press; another branch than signing in.
   it.each([
     ['value and P&L', () => pnl(null)],
-    ['closed trades', () => <ClosedTrades status={STATUS} owner={null} asset="USDC" perps={PERPS} days={DAYS} />],
+    ['closed trades', () => <ClosedTrades status={STATUS} owner={null} perps={PERPS} />],
   ])('%s gives a signed-in trader with no wallet the key that gets one', async (_name, node) => {
     await render(noWallet(node()));
     expect(host.querySelector('p')?.textContent).toContain('Connect the wallet you trade with');
@@ -245,7 +240,7 @@ describe('closed trades', () => {
         'The journal reads only a venue account your own wallet has signed for here; sign one action with that wallet on the desk first',
     };
     state.fills = listed([]);
-    await render(<ClosedTrades status={STATUS} owner={OWNER} asset="USDC" perps={PERPS} days={DAYS} />);
+    await render(<ClosedTrades status={STATUS} owner={OWNER} perps={PERPS} />);
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.textContent).not.toContain("Couldn't read");
     expect(host.textContent).not.toContain('signed for here');
@@ -264,7 +259,7 @@ describe('closed trades', () => {
     state.journal = JOURNAL_DOWN;
     state.fills = listed(LONG_THEN_SHORT);
     state.funding = listed([{ symbol: 'BTC-PERP', side: 'long', amount: '-0.4', asset: 'USDC', periodAt: '2026-12-01T08:30:00.000Z' }]);
-    await render(<ClosedTrades status={STATUS} owner={OWNER} asset="USDC" perps={PERPS} days={DAYS} />);
+    await render(<ClosedTrades status={STATUS} owner={OWNER} perps={PERPS} />);
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(cells('net')).toEqual(['−86.16 USDC', '+209.00 USDC']);
     expect(headings().at(-1)).toContain('Net result');
@@ -276,7 +271,7 @@ describe('closed trades', () => {
     state.journal = JOURNAL_DOWN;
     state.fills = listed(LONG_THEN_SHORT);
     state.funding = { ok: false, reason: 'unavailable', code: 'trade.venue.unavailable', message: 'down' };
-    await render(<ClosedTrades status={STATUS} owner={OWNER} asset="USDC" perps={PERPS} days={DAYS} />);
+    await render(<ClosedTrades status={STATUS} owner={OWNER} perps={PERPS} />);
     expect(cells('net')).toEqual(['−86.16 USDC', '+209.40 USDC']);
     expect(headings().at(-1)).toContain('After fees');
     expect(host.textContent).toContain('Funding couldn’t be read, so these results leave it out.');

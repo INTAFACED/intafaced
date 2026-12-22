@@ -32,9 +32,7 @@ function arrowFocusIn({
 export function moveFocusByArrow(event: React.KeyboardEvent<HTMLElement>): void {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   const row = event.currentTarget;
-  const buttons = Array.from(row.querySelectorAll<HTMLButtonElement>(':scope > button:not(:disabled)')).filter(
-    (button) => button.style.display !== 'none',
-  );
+  const buttons = Array.from(row.querySelectorAll<HTMLButtonElement>(':scope > button:not(:disabled)'));
   const rtl = row.ownerDocument.defaultView?.getComputedStyle(row).direction === 'rtl';
   if (arrowFocusIn({ buttons, from: event.target, key: event.key, rtl })) event.preventDefault();
 }

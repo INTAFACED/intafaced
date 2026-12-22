@@ -16,6 +16,7 @@ import {
   isVenueList,
   listOfTab,
   marketHits,
+  marketsToCompare,
   LOSERS_LIST,
   moversOf,
   PERPS_LIST,
@@ -260,7 +261,7 @@ describe('search', () => {
     expect(searchGroups(LISTING, ' eth ', 'all', ['BTC-PERP'])).toEqual({
       recent: [],
       popular: [],
-      matches: [{ symbol: 'ETH-PERP', base: 'ETH', kind: 'perpetual' }],
+      matches: [{ symbol: 'ETH-PERP', base: 'ETH', kind: 'perpetual', name: 'Ethereum' }],
     });
     expect(searchGroups(LISTING, 'usdc', 'perpetual', []).matches).toEqual([]);
     expect(searchGroups(LISTING, 'zzz', 'all', []).matches).toEqual([]);
@@ -270,7 +271,7 @@ describe('search', () => {
     const listing = [market('BTC-PERP', 'perpetual'), market('POPCAT-PERP', 'perpetual'), market('OP-PERP', 'perpetual')];
     listing.push(market('PAXGOLD-PERP', 'perpetual'), market('xyz:GOLD-PERP', 'perpetual'), market('OPEN-USDC', 'spot'));
     const found = (query: string) =>
-      searchGroups(listing, query, 'all', [], (base) => (base === 'BTC' ? 'Bitcoin' : null)).matches.map((h) => h.symbol);
+      searchGroups(listing, query, 'all', [], { nameOf: (base) => (base === 'BTC' ? 'Bitcoin' : null) }).matches.map((h) => h.symbol);
     expect(found('op')).toEqual(['OP-PERP', 'OPEN-USDC', 'POPCAT-PERP']);
     expect(found('gold')).toEqual(['xyz:GOLD-PERP', 'PAXGOLD-PERP']);
     expect(found('Bitcoin')).toEqual(['BTC-PERP']);
@@ -345,6 +346,54 @@ describe('finding any market in a few keys', () => {
     expect(find('ethusdc')[1]).toBe('ETH-USDC');
     expect(find('eth spot')).toEqual(['exact', 'ETH-USDC']);
     expect(find('eth')).toEqual(['exact', 'ETH-PERP', 'ETH-USDC', 'ETHFI-PERP']);
+  });
+
+  // Catches: the busiest of several markets with one name listed under a dead one; the venue's own order is by listing date.
+  it('several markets with the name asked for come busiest first', () => {
+    const korea = (symbol: string) => ({ ...pair(symbol, 'perpetual'), names: { display: null, words: ['korea'] } });
+    const listing = [korea('xyz:KR200-PERP'), korea('xyz:EWY-PERP'), ...VENUE];
+    const found = marketHits(listing, {
+      query: 'korea',
+      filter: 'all',
+      recent: [],
+      busiest: ['BTC-PERP', 'xyz:EWY-PERP', 'xyz:KR200-PERP'],
+    });
+    expect(found.matches.map(({ symbol, name }) => [symbol, name])).toEqual([
+      ['xyz:EWY-PERP', null],
+      ['xyz:KR200-PERP', 'Korea 200'],
+    ]);
+  });
+
+  // Catches: a name the computer's search learns moving or renaming the phone's rows, since one function finds for both.
+  it('on the phone a newer name only adds markets under the ones it always listed, with nothing beside them', () => {
+    const listing = [
+      pair('PAXGOLD-PERP', 'perpetual'),
+      { ...pair('xyz:GLD-PERP', 'perpetual'), names: { display: null, words: ['gold'] } },
+      pair('xyz:GOLD-PERP', 'perpetual'),
+    ];
+    const found = (phone: boolean) =>
+      marketHits(listing, { query: 'gold', filter: 'all', recent: [], phone }).matches.map(({ symbol, name }) => [symbol, name]);
+    expect(found(true)).toEqual([
+      ['xyz:GOLD-PERP', null],
+      ['PAXGOLD-PERP', null],
+      ['xyz:GLD-PERP', null],
+    ]);
+    expect(found(false)).toEqual([
+      ['xyz:GOLD-PERP', null],
+      ['xyz:GLD-PERP', 'Gold'],
+      ['PAXGOLD-PERP', null],
+    ]);
+  });
+
+  // Catches: the chart comparing a market nobody asked for after a slip, or losing one the desk's own list doesn't hold.
+  it('a market to compare is found by its name among the ones still free, and a slip finds none', () => {
+    const free = ['ETH-PERP', 'SOL-PERP', 'NEW-PERP'].map((symbol) => ({ symbol }));
+    const compare = (typed: string) => marketsToCompare(free, typed, VENUE).map(({ symbol, name }) => [symbol, name]);
+    expect(compare('solana')).toEqual([['SOL-PERP', 'Solana']]);
+    expect(compare('new')).toEqual([['NEW-PERP', null]]);
+    expect(compare('bitcoin')).toEqual([]);
+    expect(compare('solona')).toEqual([]);
+    expect(compare('').map(([symbol]) => symbol)).toEqual(['ETH-PERP', 'SOL-PERP', 'NEW-PERP']);
   });
 
   // Catches: a guess at a misspelled market shown as an exact find, so a trader opens and trades another coin.

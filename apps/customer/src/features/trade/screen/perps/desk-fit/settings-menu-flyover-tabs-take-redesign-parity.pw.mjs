@@ -52,14 +52,14 @@ test('desk settings: the menu, the flyover and the shortcuts tabs take the redes
   const display = page.getByTestId('perps-settings-display');
   await expect(display).toBeVisible();
 
-  expect(Math.round((await boxOf(page.getByTestId('perps-settings-tab-display'))).height)).toBe(26);
+  expect(Math.round((await boxOf(page.getByTestId('perps-settings-tab-display'))).height)).toBe(24);
   const orders = page.getByTestId('perps-settings-tab-orders');
-  expect(Math.round((await boxOf(orders)).height)).toBe(26);
+  expect(Math.round((await boxOf(orders)).height)).toBe(24);
   expect(await reactions(page, orders)).toEqual({ over: ['fill'], held: ['fill'] });
   await expect(display).toBeVisible();
 
   const accessible = page.getByTestId('perps-settings-accessible').locator('.lo-row-label');
-  expect(await sized(accessible, 'font-size', 'font-weight')).toEqual({ 'font-size': '13px', 'font-weight': '520' });
+  expect(await sized(accessible, 'font-size', 'font-weight')).toEqual({ 'font-size': '13px', 'font-weight': '400' });
 
   const tick = page.getByTestId('perps-settings-sound-loading');
   const box = await boxOf(tick);
@@ -67,13 +67,13 @@ test('desk settings: the menu, the flyover and the shortcuts tabs take the redes
   expect(await reactions(page, tick)).toEqual({ over: ['edge'], held: ['edge'] });
 
   const reset = page.getByTestId('perps-settings-display-reset');
-  expect(Math.round((await boxOf(reset)).height)).toBe(28);
-  expect(await sized(reset, 'font-size', 'font-weight')).toEqual({ 'font-size': '12px', 'font-weight': '560' });
+  expect(Math.round((await boxOf(reset)).height)).toBe(32);
+  expect(await sized(reset, 'font-size', 'font-weight')).toEqual({ 'font-size': '13px', 'font-weight': '700' });
 
   await page.keyboard.press('Escape');
   await page.getByTestId('perps-settings-key').click();
   await page.getByTestId('perps-menu-shortcuts').click();
   const group = page.getByTestId('perps-shortcuts-tab-general');
   await expect(group).toBeVisible();
-  expect(await sized(group, 'padding-left', 'padding-right')).toEqual({ 'padding-left': '8px', 'padding-right': '8px' });
+  expect(await sized(group, 'padding-left', 'padding-right')).toEqual({ 'padding-left': '12px', 'padding-right': '4px' });
 });

@@ -389,7 +389,7 @@ test(`${J} #4 attaches a take profit and a stop loss to an entry order: the entr
   ]);
 
   // The person cancels the 0.3 still resting from Open orders; the exits stay armed on the 0.5 it filled.
-  await page.getByTestId('perps-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
+  await page.getByTestId('venue-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
   const entryRow = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${entryCloid}"]`);
   await expect(entryRow).toBeVisible({ timeout: 20_000 });
   await entryRow.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -403,7 +403,7 @@ test(`${J} #4 attaches a take profit and a stop loss to an entry order: the entr
   ]);
 
   // The position's row reads the filled size, and its exit orders show both armed on the filled 0.5.
-  await page.getByTestId('perps-blotter').getByRole('button', { name: 'Positions', exact: true }).click();
+  await page.getByTestId('venue-blotter').getByRole('button', { name: 'Positions', exact: true }).click();
   await expect
     .poll(
       async () => sameDecimal(await row(page).locator('[data-cell="size"]').innerText(), fromUnits(toUnits(before.size) + toUnits('0.5'))),
@@ -807,7 +807,7 @@ test(`${J} #9 presses one-tap reverse: one reviewed close and open in the opposi
   const opened = await openLong(page, '1');
   await opened.getByRole('button', { name: 'Back', exact: true }).click();
   await row(page)
-    .getByRole('button', { name: `Reverse ${SYMBOL}` })
+    .getByRole('button', { name: `Flip ${SYMBOL} long to short`, exact: true })
     .click();
   const review = page.getByRole('dialog', { name: `Reverse ${SYMBOL}` });
   // Reviewed: the close and the open, in the opposite direction, before anything is signed.

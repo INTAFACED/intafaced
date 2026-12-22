@@ -1,9 +1,11 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Button, Field, Radio } from '@intafaced/ui/lit';
 import { useAppProduct } from '@intafaced/ui/product';
+import { useWhenSet } from '../../../../shared/outside';
 import { useReveal } from '../../../../shared/reveal';
+import { leverageDraftOf, type LeverageDraft } from './leverage-draft';
 import { leverageFieldId } from './leverage-field';
-import { draftId, keys, leverageBpsOf, leverageTimes, type VenueMarginMode, type VenueMarket } from '../../venue-api';
+import { draftId, keys, leverageTimes, type VenueMarginMode, type VenueMarket } from '../../venue-api';
 import { OutcomeLine, VENUE_POLL_MS, keepsDraft, useVenueApi, type ActionResult, type RunAction } from '../../venue/VenueKit';
 import { useVenueRead } from '../../venue/shared-read';
 import { amountAtStep } from '../../venue/own-step';
@@ -12,32 +14,6 @@ import { useLeverageReview, type LeverageAsk } from './leverage-review';
 import { futuresVenueCopy } from './venue-copy';
 
 const MODES: readonly VenueMarginMode[] = ['isolated', 'cross'];
-
-export interface LeverageDraft {
-  readonly times: string | null;
-  readonly mode: VenueMarginMode | null;
-}
-
-export interface UnsignedLeverage {
-  readonly leverageBps: number;
-  readonly marginMode: VenueMarginMode;
-}
-
-type SetLeverage = { readonly leverageBps: number; readonly marginMode: VenueMarginMode };
-
-export function leverageDraftOf(market: VenueMarket, set: SetLeverage | null, read: boolean, draft: LeverageDraft) {
-  const mode = draft.mode ?? (set && market.marginModes.includes(set.marginMode) ? set.marginMode : (market.marginModes[0] ?? 'isolated'));
-  const times = draft.times ?? (set ? String(leverageTimes(set.leverageBps)) : '10');
-  const typed = Number(times);
-  const typedBps = Number.isInteger(typed) && typed >= 1 ? leverageBpsOf(typed) : null;
-  const cap = market.maxLeverageBps;
-  const withinCap = typedBps !== null && (cap === null || typedBps <= cap);
-  const unsigned = set !== null && typedBps !== null && (typedBps !== set.leverageBps || mode !== set.marginMode);
-  const touched = draft.times !== null || draft.mode !== null;
-  const unsignedSetting: UnsignedLeverage | null =
-    touched && withinCap && typedBps !== null && read && (set === null || unsigned) ? { leverageBps: typedBps, marginMode: mode } : null;
-  return { mode, times, typedBps, cap, withinCap, unsigned, unsignedSetting };
-}
 
 function BroughtIntoView({ news, children }: { news: string; children: ReactNode }) {
   const reveal = useReveal<HTMLDivElement>(news, { onMount: true });
@@ -57,6 +33,7 @@ export function MarginStep({
   draft,
   onDraft,
   round,
+  asked = null,
 }: {
   market: VenueMarket;
   owner: string;
@@ -66,6 +43,7 @@ export function MarginStep({
   draft: LeverageDraft;
   onDraft: (draft: LeverageDraft) => void;
   round: number;
+  asked?: object | null;
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -81,7 +59,7 @@ export function MarginStep({
   const setProblem = (text: string | null) => setRefusal(text === null ? null : { text, round });
   const actionDraft = useRef(draftId());
 
-  const review = useLeverageReview({ owner, symbol: market.symbol, mayHold: held, sign });
+  const review = useLeverageReview({ owner, symbol: market.symbol, mayHold: held, alwaysAsks: asked !== null, sign });
   const desktop = useAppProduct() === 'desktop';
   const refused = problem ?? review.problem;
   const news = refused ?? result?.kind ?? null;
@@ -97,6 +75,8 @@ export function MarginStep({
       );
     review.ask({ leverageBps: bps, marginMode: mode });
   }
+
+  useWhenSet(asked, press);
 
   async function sign({ leverageBps, marginMode }: LeverageAsk) {
     const answer = await run(
