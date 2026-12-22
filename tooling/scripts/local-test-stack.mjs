@@ -2136,7 +2136,9 @@ const TREASURY_RENEW_MS = 60 * 60 * 1000;
 
 async function consoleTreasuryEnv() {
   try {
-    const minted = await consoleTreasuryToken(await makeContext({ log: () => {} }), { ttlSeconds: TREASURY_TTL_SECONDS });
+    const minted = await consoleTreasuryToken(await makeContext({ log: () => {}, keepSignIns: true }), {
+      ttlSeconds: TREASURY_TTL_SECONDS,
+    });
     if (minted) return { env: { ADMIN_TREASURY_TOKEN: minted.token }, expiresAt: minted.expiresAt.toISOString() };
     say('  admin: the founder pair is not enrolled, so the console keeps its treasury doors parked');
   } catch (err) {

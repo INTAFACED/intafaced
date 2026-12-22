@@ -117,7 +117,11 @@ export function WhereTiles({
     withdrawable: [
       tiles.withdrawable.any
         ? t('Tile withdrawable sentence', { assets: joined(free, t) })
-        : t((tiles.withdrawable.missing ?? []).length > 0 ? 'Tile withdrawable none answered' : 'Tile withdrawable none'),
+        : t(
+            (tiles.withdrawable.missing ?? []).length + walletMissing.length > 0
+              ? 'Tile withdrawable none answered'
+              : 'Tile withdrawable none',
+          ),
       ...(tiles.withdrawable.missing ?? []).map((source) =>
         source === 'partner'
           ? partnerName !== null

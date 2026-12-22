@@ -122,20 +122,24 @@ test(`${J} #1 the agent directory shows availability and groups; an agent goes b
 
   // With a TEST window of 5 seconds, an agent set online who sends no heartbeat reads offline once it passes.
   await ownDesk('5');
+  // The agent, still set online, has their console open on a page that is not the support desk: that alone reports them.
+  const listed = async (id) => (await desk('lead', 'query', 'staffList')).find((m) => m.userId === id)?.availability;
+  expect(await listed(people.b), 'nothing has reported the agent yet').toBe('offline');
+  const { page: agentPage } = await founders.console('b');
+  await agentPage.goto(`${ADMIN}/health`);
+  await expect.poll(() => listed(people.b), { timeout: 15_000 }).toBe('online');
   await setAvailability('lead', people.c, 'online', `TEST ${J} #1 start a shift`);
   await page.reload();
   await expect(staff.getByTestId('staff-policy')).toContainText('5 seconds');
   await expect(availability(people.c)).toHaveText('online');
   // svc-support's directory reads C offline once the 5 s window has passed (allowed 6.5 s, as before); the page then shows
   // it on one refresh.
-  await expect
-    .poll(async () => (await desk('lead', 'query', 'staffList')).find((m) => m.userId === people.c)?.availability, {
-      timeout: 6_500,
-      intervals: [500],
-    })
-    .toBe('offline');
+  await expect.poll(() => listed(people.c), { timeout: 6_500, intervals: [500] }).toBe('offline');
   await page.getByRole('button', { name: 'Refresh staff', exact: true }).click();
   await expect(availability(people.c)).toHaveText('offline');
+  // The same window has passed for the working agent too, and they are still online.
+  // Catches: the console never sends the heartbeat (#16450); types, lint and the service's own tests cannot see a missing caller.
+  await expect(availability(people.b)).toHaveText('online');
   await ownDesk(undefined);
   await page.reload();
   await expect(staff.getByTestId('staff-policy')).toContainText('Automatic offline is not set');
