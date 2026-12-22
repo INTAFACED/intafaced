@@ -30,5 +30,5 @@ export const tradedCopy = defineCopy('trade.perps.traded', {
   'Back to calendar': 'Back to the calendar',
   'Day empty': 'No trade closed on this day. Its result comes from fees, or from a position closed in part.',
   'Day unknown': 'The venue’s history doesn’t cover this day, so its trades aren’t known.',
-  'Day differs': 'The day’s result counts only that day’s fills. A trade counts all of its own, from open to close.',
+  'Day differs': 'The day’s own result is {result}: it counts only that day’s fills. A trade counts all of its own, from open to close.',
 });

@@ -2,8 +2,8 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { localeNumber } from '@intafaced/i18n/display';
 import { Button } from '@intafaced/ui/lit';
 import { utcDay } from '../../../../shared/time';
+import type { ClosedTrade } from '../futures/venue-history-logic';
 import type { DayResult } from './day-results';
-import { closedOn, type ClosedByDay } from './how-traded';
 import { tradedCopy } from './traded-copy';
 
 const DAY_MS = 86_400_000;
@@ -47,7 +47,7 @@ export function DayKey({
   one,
   name,
   result,
-  closed,
+  trades,
   today,
   picked,
   keys,
@@ -56,7 +56,7 @@ export function DayKey({
   one: DayResult;
   name: string;
   result: React.ReactNode;
-  closed: ClosedByDay | null;
+  trades: readonly ClosedTrade[] | null;
   today: string;
   picked: string | null;
   keys: DayKeys;
@@ -64,7 +64,6 @@ export function DayKey({
 }) {
   const { t } = tradedCopy.useCopy();
   const { day } = one;
-  const trades = closed && closedOn(closed, day);
   const count = trades?.length ?? 0;
   const opens = trades !== null && (count > 0 || one.state === 'result');
   return (
@@ -72,7 +71,7 @@ export function DayKey({
       ref={(key) => keys.holds(day, key)}
       tone="bare"
       className="pdl-day-key"
-      aria-label={count > 0 ? t('Day name', { day: name, count }) : name}
+      aria-label={name}
       aria-pressed={opens ? day === picked : undefined}
       aria-disabled={!opens}
       tabIndex={keys.at(day) ? 0 : -1}

@@ -73,7 +73,7 @@ for (const [width, height] of [
     await pnl.getByRole('button', { name: 'The month before', exact: true }).click();
     const figures = pnl.getByTestId('perps-traded').locator('dd');
     await expect(figures).toHaveText(['+7.60 USDC', '60% of 5', '+1.52 USDC', '1.81'], { timeout: 30_000 });
-    await expect(day('08')).toHaveAccessibleName(/2 trades closed$/);
+    await expect(day('08')).toHaveAccessibleName(/^8 .+, 2 trades closed: \+3\.40 USDC$/);
     await expect(day('09')).not.toHaveAccessibleName(/closed/);
     await expect.poll(() => closedAt(trades)).toEqual(every);
     await shot('traded');
