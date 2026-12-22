@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import { useVenueRead } from '../../venue/shared-read';
 import {
@@ -19,7 +19,11 @@ import { samePrice } from '../futures/exit-figures';
 import { refusalOf, useExitSigner, useSignPrepared, type Refusal } from '../futures/VenueProtect';
 import { canonical } from '../futures/venue-protect-logic';
 import { useBalance } from '../futures/desk-view';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Button, Field, Segmented } from '@intafaced/ui/lit';
+import { DecimalInput } from '@intafaced/ui/lit/templates';
+import { futuresVenueCopy } from '../futures/venue-copy';
+import { priceStepOf } from '../perps/price-step';
+import { SpotAvailable, SpotTicketFields } from './SpotTicketParts';
 import { spotConditionalCopy } from './spot-conditional-copy';
 import { ENTRY_KINDS, SPOT_FIELDS, legsOutOfOrder, optionalField, spotClientId, type SpotField } from './spot-conditional-logic';
 import { stamp } from '../../../../shared/time';
@@ -27,9 +31,35 @@ import { usePreferences } from '../../../../shared/preferences';
 
 type CT = ReturnType<typeof spotConditionalCopy.useCopy>['t'];
 
-export function VenueConditionalOrders({ market, owner, venueName }: { market: VenueMarket; owner: string | null; venueName: string }) {
+export const CONDITIONAL_SIZE_ID = 'spot-conditional-size';
+const DECIMALS = 18;
+
+interface DeskConditional {
+  head: ReactNode;
+  kind: SpotConditionalKind;
+  side: 'buy' | 'sell';
+  free: string | null;
+}
+
+export function VenueConditionalOrders({
+  market,
+  owner,
+  venueName,
+  desk,
+}: {
+  market: VenueMarket;
+  owner: string | null;
+  venueName: string;
+  desk?: DeskConditional;
+}) {
   const { t } = spotConditionalCopy.useCopy();
   if (!owner) return null;
+  if (desk)
+    return (
+      <section aria-label={t('Title')} data-testid="spot-conditional">
+        <ConditionalForm market={market} owner={owner} venueName={venueName} desk={desk} />
+      </section>
+    );
   return (
     <section className="lt-panel" aria-label={t('Title')} data-testid="spot-conditional">
       <h2 className="lt-panel-title">{t('Title')}</h2>
@@ -61,34 +91,57 @@ function RefusalAlert({ refusal }: { refusal: Refusal | null }) {
   );
 }
 
-function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; owner: string; venueName: string }) {
+function ConditionalForm({
+  market,
+  owner,
+  venueName,
+  desk,
+}: {
+  market: VenueMarket;
+  owner: string;
+  venueName: string;
+  desk?: DeskConditional;
+}) {
   const { t } = spotConditionalCopy.useCopy();
   const v = venueCopy.useCopy().t;
+  const perp = futuresVenueCopy.useCopy().t;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
   const connected = useWhenConnected(owner);
   const personSigner = useExitSigner(owner);
-  const [kind, setKind] = useState<SpotConditionalKind>('stop_limit');
-  const [side, setSide] = useState<'buy' | 'sell'>('sell');
+  const [ownKind, setKind] = useState<SpotConditionalKind>('stop_limit');
+  const [ownSide, setSide] = useState<'buy' | 'sell'>('sell');
+  const kind = desk?.kind ?? ownKind;
+  const side = desk?.side ?? ownSide;
   const [tif, setTif] = useState<'GTC' | 'IOC'>('GTC');
   const [size, setSize] = useState('');
   const [fields, setFields] = useState<Partial<Record<SpotField, string>>>({});
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const counter = useRef(0);
-  const [clientId, setClientId] = useState(() => spotClientId(Date.now(), 0));
+  const counter = useRef(1);
+  const [clientIds, setClientIds] = useState(() => ({ buy: spotClientId(Date.now(), 0), sell: spotClientId(Date.now(), 1) }));
+  const clientId = clientIds[side];
   const list = useVenueRead((signal) => venue.spotOrders(owner, signal), `spot-orders:${owner}`, VENUE_POLL_MS);
   const mine = (list.data?.orders ?? []).filter((o) => o.symbol === market.symbol);
   const engine = (market.triggerSources ?? []).includes('last') && (kind === 'stop_limit' || kind === 'stop_market') ? 'venue' : 'engine';
   const shown = SPOT_FIELDS[kind];
 
-  const newDraft = () => setClientId(spotClientId(Date.now(), (counter.current += 1)));
+  const newDraft = () => {
+    const next = spotClientId(Date.now(), (counter.current += 1));
+    setClientIds((now) => ({ ...now, [side]: next }));
+  };
   const redraft = () => {
     setOutcome(null);
     setRefusal(null);
     newDraft();
   };
+  const [draftSide, setDraftSide] = useState(side);
+  if (desk && draftSide !== side) {
+    setDraftSide(side);
+    setOutcome(null);
+    setRefusal(null);
+  }
 
   function request(): SpotConditionalRequest | Refusal {
     if (!positive(size)) return { message: t('Size invalid'), code: null };
@@ -175,6 +228,92 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
     setOutcome(made.restsOn !== 'venue' && made.reused ? t('Placed same') : t('Placed engine'));
   }
 
+  const said = (
+    <>
+      <RefusalAlert refusal={refusal ?? (review.problem && !review.shown ? { message: review.problem, code: null } : null)} />
+      {outcome ? (
+        <p role="status" data-testid="spot-conditional-outcome">
+          {outcome}
+        </p>
+      ) : null}
+    </>
+  );
+  if (desk) {
+    const waits = sending || review.stage !== 'idle';
+    return (
+      <form
+        className="lt-panel"
+        data-lit-part="ticket"
+        data-testid="spot-conditional-form"
+        data-client-order-id={clientId}
+        data-side={side}
+        data-market-held={waits || size !== '' || Object.values(fields).some(Boolean) ? 'true' : undefined}
+        aria-label={t(`kind_${kind}`)}
+        onSubmit={(event) => {
+          event.preventDefault();
+          askPlace();
+        }}
+      >
+        {desk.head}
+        <SpotTicketFields type={kind}>
+          <DecimalInput
+            id={CONDITIONAL_SIZE_ID}
+            label={t('Size', { base: market.baseAsset })}
+            value={size}
+            onValueChange={setSize}
+            precision={DECIMALS}
+            tick={market.lotSize}
+            steppers={false}
+          />
+          {shown.map((f) => (
+            <DecimalInput
+              key={f}
+              label={fieldLabel(t, kind, f)}
+              value={fields[f] ?? ''}
+              onValueChange={(x) => setFields((now) => ({ ...now, [f]: x }))}
+              precision={DECIMALS}
+              tick={priceStepOf(market, fields[f] ?? '')}
+              steppers={false}
+            />
+          ))}
+          {ENTRY_KINDS.has(kind) ? (
+            <div className="pdt-exit-unit">
+              <span aria-hidden="true">{t('Entry tif')}</span>
+              <Segmented
+                label={t('Entry tif')}
+                options={(['GTC', 'IOC'] as const).map((x) => ({ value: x, label: x, name: t(`tif_${x}`) }))}
+                value={tif}
+                onChange={setTif}
+              />
+            </div>
+          ) : null}
+          <WhereItRuns engine={engine} owner={owner} venueName={venueName} />
+        </SpotTicketFields>
+        <div className="xd-ticket-go" data-lit-part="go">
+          <SpotAvailable asset={side === 'buy' ? market.quoteAsset : market.baseAsset} free={desk.free} />
+          {said}
+          <div className="pdt-keys">
+            <Button
+              type="button"
+              tone="secondary"
+              data-testid="perps-ticket-clear"
+              onClick={() => {
+                setSize('');
+                setFields({});
+                redraft();
+              }}
+            >
+              {perp('Clear ticket')}
+            </Button>
+            <Button type="submit" tone="primary" data-lit-order-side={side} busy={sending || review.stage === 'reading'} disabled={waits}>
+              {t('Review')}
+            </Button>
+          </div>
+        </div>
+        {review.shown ? <PlaceReview review={review} shown={review.shown} market={market} /> : null}
+      </form>
+    );
+  }
   return (
     <div className="lt-stack" data-testid="spot-conditional-form" data-client-order-id={clientId}>
       <div role="group" aria-label={t('Kind')} className="lt-row">
@@ -244,12 +383,7 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
         </Button>
       </div>
       {review.shown ? <PlaceReview review={review} shown={review.shown} market={market} /> : null}
-      <RefusalAlert refusal={refusal ?? (review.problem && !review.shown ? { message: review.problem, code: null } : null)} />
-      {outcome ? (
-        <p role="status" data-testid="spot-conditional-outcome">
-          {outcome}
-        </p>
-      ) : null}
+      {said}
       <PendingList
         owner={owner}
         orders={mine}
@@ -260,6 +394,37 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
       />
     </div>
   );
+}
+
+function WhereItRuns({ engine, owner, venueName }: { engine: 'venue' | 'engine'; owner: string; venueName: string }) {
+  const { t } = spotConditionalCopy.useCopy();
+  const agent = useSpotAgent(owner);
+  const [open, setOpen] = useState<boolean | null>(null);
+  if (engine === 'venue')
+    return (
+      <p className="lt-note" data-testid="spot-conditional-where" data-where={engine}>
+        {t('where_venue')}
+      </p>
+    );
+  return (
+    <details
+      className="sm-leverage spot-where"
+      open={open ?? (agent.data !== null && !agent.data.approved)}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary data-testid="spot-conditional-where" data-where={engine}>
+        {t('where_engine')}
+      </summary>
+      <p className="lt-note">{t('Note')}</p>
+      <p className="lt-note">{t('where_engine_note', { venue: venueName })}</p>
+      <AgentPermission owner={owner} />
+    </details>
+  );
+}
+
+function useSpotAgent(owner: string) {
+  const venue = useVenueApi();
+  return useVenueRead((signal) => venue.spotAgent(owner, signal), `spot-agent:${owner}`, VENUE_POLL_MS);
 }
 
 interface PlaceAsk {
@@ -274,7 +439,7 @@ interface PlaceFacts extends PlaceAsk {
 }
 
 const LEG_TERMS = ['role', 'side', 'price', 'quantity', 'venueFeeBps', 'builderFeeBps', 'estimatedFee'] as const;
-const sameLegs = (was: readonly SpotFeeLeg[], now: readonly SpotFeeLeg[]) =>
+export const sameLegs = (was: readonly SpotFeeLeg[], now: readonly SpotFeeLeg[]) =>
   was.length === now.length && was.every((leg, i) => LEG_TERMS.every((term) => leg[term] === now[i]![term]));
 
 const sizeLine = (t: CT, order: { side: 'buy' | 'sell'; quantity: string }, market: VenueMarket | null) =>
@@ -363,7 +528,7 @@ function ChangeReview({
   );
 }
 
-function LegFees({ legs }: { legs: readonly SpotFeeLeg[] }) {
+export function LegFees({ legs }: { legs: readonly SpotFeeLeg[] }) {
   const { t } = spotConditionalCopy.useCopy();
   return (
     <section aria-label={t('Review title')} data-testid="spot-conditional-review" className="lt-stack">
@@ -406,7 +571,7 @@ export function AgentPermission({ owner }: { owner: string }) {
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
   const connected = useWhenConnected(owner);
-  const agent = useVenueRead((signal) => venue.spotAgent(owner, signal), `spot-agent:${owner}`, VENUE_POLL_MS);
+  const agent = useSpotAgent(owner);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [revokedNote, setRevokedNote] = useState(false);
@@ -529,6 +694,24 @@ export function AgentPermission({ owner }: { owner: string }) {
   );
 }
 
+export function SpotPendingOrders({ owner, market }: { owner: string; market: VenueMarket }) {
+  const venue = useVenueApi();
+  const list = useVenueRead((signal) => venue.spotOrders(owner, signal), `spot-orders:${owner}`, VENUE_POLL_MS);
+  const orders = (list.data?.orders ?? []).filter((o) => o.symbol === market.symbol);
+  if (orders.length === 0 && !list.failure) return null;
+  return (
+    <PendingList
+      owner={owner}
+      orders={orders}
+      market={market}
+      loaded={list.data !== null}
+      failure={list.failure?.message ?? null}
+      onChanged={list.reload}
+      rows
+    />
+  );
+}
+
 function PendingList({
   owner,
   orders,
@@ -536,6 +719,7 @@ function PendingList({
   loaded,
   failure,
   onChanged,
+  rows = false,
 }: {
   owner: string;
   orders: SpotConditionalView[];
@@ -543,6 +727,7 @@ function PendingList({
   loaded: boolean;
   failure: string | null;
   onChanged: () => void;
+  rows?: boolean;
 }) {
   const { t } = spotConditionalCopy.useCopy();
   return (
@@ -555,7 +740,7 @@ function PendingList({
           <p className="lt-note">{t('Pending empty')}</p>
         ) : null
       ) : (
-        <table className="lt-table" data-stack="always">
+        <table className="lt-table" data-stack={rows ? undefined : 'always'}>
           <thead>
             <tr>
               {(['kind', 'side', 'size', 'trigger', 'reference', 'status', 'where', 'legs', 'actions'] as const).map((c) => (
