@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../../shared/money';
+import { amountAtStep, priceAtTick } from '../../venue/own-step';
 import { uiCopy } from '../../../../shared/ui-copy';
 import {
   draftId,
@@ -18,6 +19,7 @@ import { AsOfLine, Known, OutcomeLine, type ActionResult, type RunAction, type V
 import { builderApprovalLine, builderApproved, carriesBuilderFee, fillsNothing } from '../../venue/VenueReview';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
+import { orderWords, type PositionEffect } from './position-effect';
 import { venueRiskCopy } from './venue-risk-copy';
 import { bpsToPercent, percentOf, type ProjectedVenueTier } from './venue-risk-logic';
 import { useChecklistHold } from './PreTradeChecklist';
@@ -44,6 +46,7 @@ export interface SplitReviewData {
 }
 
 export function VenueSplitReview({
+  effect,
   expiryNotice,
   data,
   size,
@@ -61,6 +64,7 @@ export function VenueSplitReview({
   onClose,
 }: {
   data: SplitReviewData;
+  effect: PositionEffect;
   expiryNotice?: string | null;
   size?: ReactNode;
   market: VenueMarket;
@@ -113,6 +117,7 @@ export function VenueSplitReview({
     tradeLimit,
   });
   const band = market.priceBand?.known ? market.priceBand.value : null;
+  const money = (value: string) => amountAtStep(value, market.quoteAsset);
 
   async function approve() {
     if (!status.builder || busy) return;
@@ -133,16 +138,15 @@ export function VenueSplitReview({
   const ladder = new Set(data.orders.map((o) => o.price)).size > 1;
   const type = data.orders[0]!.type;
   const lossRefused = result?.kind === 'refused' ? dailyLossRefusal(result.code) : null;
-  const sideWord = side === 'buy' ? f('Long').toLowerCase() : f('Short').toLowerCase();
-  const confirmLabel = side === 'buy' ? f('Open long') : f('Open short');
+  const { does, confirm: confirmLabel } = orderWords(f, effect, side, market.symbol);
 
   return (
     <Sheet
       open
       title={
         ladder
-          ? l('Ladder review title', { count: String(data.orders.length), side: sideWord })
-          : t('Split review title', { count: String(data.orders.length), side: sideWord })
+          ? l('Ladder review title', { count: String(data.orders.length), does })
+          : t('Split review title', { count: String(data.orders.length), does })
       }
       onClose={onClose}
       closeLabel={ui('closeDialog')}
@@ -211,8 +215,8 @@ export function VenueSplitReview({
               <dt>{t('Price band')}</dt>
               <dd className="lt-num" data-line="price-band">
                 {t('Price band range', {
-                  low: displayAmount(band.bandLow),
-                  high: displayAmount(band.bandHigh),
+                  low: priceAtTick(band.bandLow, market.tickSize),
+                  high: priceAtTick(band.bandHigh, market.tickSize),
                   quote: market.quoteAsset,
                   width: bpsToPercent(band.widthBps),
                 })}
@@ -222,19 +226,21 @@ export function VenueSplitReview({
           <div>
             <dt>{v('Venue locks')}</dt>
             <dd className="lt-num" data-line="lock">
-              {displayAmount(lockTotal)} {first.value.lock.asset}
+              {money(lockTotal)} {first.value.lock.asset}
             </dd>
           </div>
           <div>
             <dt>{f('Initial margin')}</dt>
             <dd className="lt-num" data-line="initial-margin">
-              <Known value={marginTotal === null ? { known: false } : { known: true, value: marginTotal }} /> {market.quoteAsset}
+              <Known value={marginTotal === null ? { known: false } : { known: true, value: marginTotal }} render={money} />{' '}
+              {market.quoteAsset}
             </dd>
           </div>
           <div>
             <dt>{v('Venue fee')}</dt>
             <dd className="lt-num" data-line="venue-fee">
-              <Known value={venueFeeTotal === null ? { known: false } : { known: true, value: venueFeeTotal }} /> {market.quoteAsset}
+              <Known value={venueFeeTotal === null ? { known: false } : { known: true, value: venueFeeTotal }} render={money} />{' '}
+              {market.quoteAsset}
             </dd>
           </div>
           <div>
@@ -244,7 +250,7 @@ export function VenueSplitReview({
                 v('Builder none no fill')
               ) : (
                 <>
-                  <Known value={builderFeeTotal === null ? { known: false } : { known: true, value: builderFeeTotal }} />{' '}
+                  <Known value={builderFeeTotal === null ? { known: false } : { known: true, value: builderFeeTotal }} render={money} />{' '}
                   {market.quoteAsset}
                 </>
               )}
