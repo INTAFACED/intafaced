@@ -1,16 +1,16 @@
 import type { CommandValues } from '../shared/command-values';
 import { lazy, Suspense, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { Search } from 'lucide-react';
-import { CommandBuy } from '../features/trade';
-import { Button } from '@intafaced/ui/lit';
+import { CommandBuy } from '../features/trade/PortfolioTicket';
 import { SearchKey } from '@intafaced/ui/app';
 import { useLocation } from './location';
+import { DeskSearchKey } from './products/desk/DeskSearchKey';
 import { shellCopy } from './shell-copy';
 import { useEventListener, useWhenSet } from '../shared/outside';
 import { openSearch, useSearchBox } from '../shared/search-entry';
 
 const Finder = lazy(() => import('./Finder'));
+const HELD_WHILE_LOADING = new Set('Backspace Delete Enter Tab ArrowUp ArrowDown ArrowLeft ArrowRight Home End PageUp PageDown'.split(' '));
 
 export type Kind = 'all' | 'markets' | 'screens' | 'help' | 'activity';
 
@@ -70,8 +70,10 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
       setKind('all');
       typedEarly.current = false;
     }
-    setUsed(true);
-    setOpen(true);
+    flushSync(() => {
+      setUsed(true);
+      setOpen(true);
+    });
     inputRef.current?.focus();
     if (startText === undefined) return inputRef.current?.select();
     setQuery(startText);
@@ -79,13 +81,14 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
     setKind('all');
   }
   function holdEarlyKey(event: globalThis.KeyboardEvent) {
-    const erase = event.key === 'Backspace';
-    if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing || (!erase && event.key.length !== 1)) return false;
+    const letter = event.key.length === 1;
+    if (event.isComposing || (letter ? event.metaKey || event.ctrlKey || event.altKey : !HELD_WHILE_LOADING.has(event.key))) return false;
     event.preventDefault();
     event.stopPropagation();
+    if (!letter && event.key !== 'Backspace') return true;
     const first = !typedEarly.current;
     typedEarly.current = true;
-    setQuery((text) => (erase ? (first ? '' : text.slice(0, -1)) : (first ? '' : text) + event.key));
+    setQuery((text) => (letter ? (first ? '' : text) + event.key : first ? '' : text.slice(0, -1)));
     return true;
   }
   function close(restoreFocus = false) {
@@ -128,18 +131,7 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
   return (
     <>
       {desk ? (
-        <Button
-          tone="bare"
-          className="topbar-icon"
-          aria-expanded={open}
-          aria-haspopup="dialog"
-          ref={triggerRef}
-          aria-label={words}
-          aria-keyshortcuts="Meta+K Control+K"
-          onClick={() => openSearch()}
-        >
-          <Search size={18} aria-hidden="true" />
-        </Button>
+        <DeskSearchKey ref={triggerRef} words={words} expanded={open} onPress={() => openSearch()} />
       ) : (
         <div className="tb-search-host">
           <SearchKey
