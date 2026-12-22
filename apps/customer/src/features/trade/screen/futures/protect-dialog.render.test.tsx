@@ -2,14 +2,16 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ProtectionView, VenueMarket, VenuePosition } from '../../venue-api';
+import type { ProtectionView, VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import type { ActionResult, RunAction } from '../../venue/VenueKit';
+import { exitSignatures } from './unanswered-exits';
 import { ProtectDialog } from './VenueProtect';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const OWNER = '0x1111111111111111111111111111111111111111';
+let turn = 0;
+let OWNER = '';
 
 const createProtection = vi.fn();
 const markets = vi.fn();
@@ -17,6 +19,22 @@ const submit = vi.fn();
 const walletSign = vi.fn();
 const reloadProtections = vi.fn();
 const mockProtections = { list: [] as ProtectionView[] };
+const asOf = '2026-12-04T00:00:00.000Z';
+const held = { position: null as VenuePosition | null, orders: [] as VenueOrder[], back: null as VenueOrder | null };
+const read = <T,>(value: T) => Promise.resolve({ ok: true, data: { asOf, value } });
+const cancelProtection = vi.fn();
+const revokeProtectionAgent = vi.fn();
+const api = {
+  createProtection,
+  submit,
+  markets,
+  cancelProtection,
+  revokeProtectionAgent,
+  positions: () => read(held.position ? [held.position] : []),
+  openOrders: () => read(held.orders),
+  orderByClientId: () => read(held.back),
+  protections: () => Promise.resolve({ ok: true, data: { protections: mockProtections.list } }),
+};
 
 const MARKET: VenueMarket = {
   symbol: 'ETH-PERP',
@@ -83,6 +101,25 @@ const ARMED_STOP: ProtectionView = {
   placedAt: '2026-12-05T10:40:16.000Z',
 };
 
+const stopOrder = (remaining: string, id = '0x01', price = '2300'): VenueOrder => ({
+  venueOrderId: `ord-${id}`,
+  venueClientOrderId: id,
+  symbol: 'ETH-PERP',
+  side: 'sell',
+  type: 'market',
+  timeInForce: 'IOC',
+  price: '2200',
+  amount: remaining,
+  filled: '0',
+  remaining,
+  averagePrice: null,
+  status: 'open',
+  locked: '0',
+  lockedAsset: 'USDC',
+  reduceOnly: true,
+  trigger: { price, source: 'mark', role: 'stop_loss', state: 'waiting', triggeredAt: null, failure: null },
+});
+
 const preparedVenueProtection = (actionKey: string) => ({
   ok: true as const,
   data: {
@@ -122,21 +159,29 @@ function setInput(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-const flush = async () => {
-  await act(async () => {
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-  });
+const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const flush = () => pass(10);
+const confirm = async (name: string) => {
+  await flush();
+  await pass(700);
+  await act(async () => buttonByText(name).click());
+  await flush();
 };
 
 let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date(asOf) });
+  exitSignatures.clear();
+  turn += 1;
+  OWNER = `0x${String(turn).padStart(40, '1')}`;
   mockProtections.list = [ARMED_STOP];
+  Object.assign(held, { position: POSITION, orders: [stopOrder('0.3')], back: null });
   createProtection.mockReset();
   submit.mockReset();
+  cancelProtection.mockReset();
+  revokeProtectionAgent.mockReset();
   markets.mockReset().mockResolvedValue({ ok: true, data: { venueId: 'test', value: [MARKET], asOf: '2026-12-04T00:00:00Z' } });
   walletSign.mockReset().mockResolvedValue({ status: 'signed', signature: '0xsig' });
   reloadProtections.mockReset();
@@ -148,6 +193,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  vi.useRealTimers();
 });
 
 const buttonByText = (text: string) => {
@@ -180,7 +226,7 @@ describe('ProtectDialog busy state while moving or arming exit orders', () => {
     act(() => {
       root.render(
         <TestVenueProvider
-          api={{ createProtection, submit, markets }}
+          api={api}
           wallet={{ sign: walletSign }}
           read={() => ({
             data: { protections: mockProtections.list },
@@ -212,7 +258,7 @@ describe('ProtectDialog busy state while moving or arming exit orders', () => {
     act(() => {
       moveButton.click();
     });
-    await flush();
+    await confirm('Confirm move');
 
     expect(createProtection).toHaveBeenCalledTimes(1);
     expect(submit).toHaveBeenCalledTimes(1);
@@ -239,7 +285,7 @@ describe('ProtectDialog busy state while moving or arming exit orders', () => {
     await act(async () => {
       armButton.click();
     });
-    await flush();
+    await confirm('Confirm exit order');
 
     expect(createProtection).toHaveBeenCalledTimes(2);
     expect(createProtection.mock.calls[1]?.[0]).toMatchObject({ kind: 'take_profit', triggerPrice: '3000', quantity: '0.3' });
@@ -254,7 +300,7 @@ describe('ProtectDialog busy state while moving or arming exit orders', () => {
     act(() => {
       root.render(
         <TestVenueProvider
-          api={{ createProtection, submit, markets }}
+          api={api}
           wallet={{ sign: walletSign }}
           read={() => ({
             data: { protections: mockProtections.list },
@@ -282,7 +328,7 @@ describe('ProtectDialog busy state while moving or arming exit orders', () => {
     act(() => {
       armButton.click();
     });
-    await flush();
+    await confirm('Confirm exit order');
 
     expect(armButton.disabled).toBe(true);
     expect(armButton.getAttribute('aria-busy')).toBe('true');
@@ -304,7 +350,7 @@ describe('ProtectDialog moving a stop to the wrong side of the mark', () => {
     act(() => {
       root.render(
         <TestVenueProvider
-          api={{ createProtection, submit, markets }}
+          api={api}
           wallet={{ sign: walletSign }}
           read={() => ({
             data: { protections: mockProtections.list },
@@ -445,11 +491,12 @@ describe('ProtectDialog moving a stop places the new one before cancelling the o
     nonce: '1',
   });
 
-  function renderAndMove(run: RunAction, to: string, position: VenuePosition = POSITION) {
+  async function renderAndMove(run: RunAction, to: string, position: VenuePosition = POSITION) {
+    held.position = position;
     act(() => {
       root.render(
         <TestVenueProvider
-          api={{ createProtection, submit, markets }}
+          api={api}
           wallet={{ sign: walletSign }}
           read={() => ({
             data: { protections: mockProtections.list },
@@ -472,9 +519,10 @@ describe('ProtectDialog moving a stop places the new one before cancelling the o
     act(() => {
       setInput(inputByLabel('New trigger price'), to);
     });
-    return act(async () => {
+    await act(async () => {
       buttonByText('Move').click();
     });
+    await confirm('Confirm move');
   }
 
   it('submits the new stop before it cancels the old one', async () => {
@@ -627,7 +675,7 @@ describe('Exit orders on a position that lost its stop', () => {
     act(() => {
       root.render(
         <TestVenueProvider
-          api={{ createProtection, submit, markets }}
+          api={api}
           wallet={{ sign: walletSign }}
           read={() => ({
             data: { protections: mockProtections.list },
@@ -685,7 +733,7 @@ describe('ProtectDialog reading back a trigger order the venue gave no definite 
 
   const dialog = () => (
     <TestVenueProvider
-      api={{ createProtection, submit, markets }}
+      api={api}
       wallet={{ sign: walletSign }}
       read={() => ({
         data: { protections: mockProtections.list },
@@ -717,7 +765,7 @@ describe('ProtectDialog reading back a trigger order the venue gave no definite 
     await act(async () => {
       buttonByText('Arm exit order').click();
     });
-    await flush();
+    await confirm('Confirm exit order');
   }
   const outcome = () => host.querySelector('[data-testid="protection-outcome"]')?.textContent ?? null;
   const refusal = () => host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? null;
@@ -746,5 +794,208 @@ describe('ProtectDialog reading back a trigger order the venue gave no definite 
     venueLists([ARMED_STOP, takeProfit('cancelled')]);
     expect(outcome()).toBeNull();
     expect(refusal()).toContain('Not known: the venue gave no definite answer.');
+  });
+});
+
+describe('nothing on Exit orders is sent before its one review', () => {
+  const accepted: ActionResult = {
+    kind: 'outcome',
+    outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf },
+    reused: false,
+    clientOrderId: null,
+    nonce: '1',
+  };
+  const run = vi.fn<RunAction>();
+  const show = () =>
+    act(() =>
+      root.render(
+        <TestVenueProvider
+          api={api}
+          wallet={{ sign: walletSign }}
+          read={(_load: unknown, key: string) => ({
+            data: key.startsWith('protection-agent:')
+              ? { owner: OWNER, agentAddress: null, approved: true, validUntil: null }
+              : { protections: mockProtections.list },
+            failure: null,
+            reload: reloadProtections,
+          })}
+        >
+          <ProtectDialog
+            market={MARKET}
+            position={POSITION}
+            side="long"
+            owner={OWNER}
+            venueName="TEST Venue"
+            run={run}
+            onClose={() => undefined}
+          />
+        </TestVenueProvider>,
+      ),
+    );
+  const press = (name: string) => act(async () => buttonByText(name).click());
+  const type = (label: string, value: string) => act(() => setInput(inputByLabel(label), value));
+  const line = (review: string, name: string) =>
+    host.querySelector(`[data-testid="${review}"] [data-line="${name}"]`)?.getAttribute('data-value');
+  const refusals = () => [...host.querySelectorAll('[data-testid="protection-refusal"]')].map((el) => el.textContent);
+  const armStop = async (price: string) => {
+    await press('Stop loss');
+    type('Trigger price', price);
+    await press('Arm exit order');
+    await flush();
+  };
+  const ids = () => createProtection.mock.calls.map(([asked]) => (asked as { clientOrderId: string }).clientOrderId);
+
+  beforeEach(() => {
+    run.mockReset().mockResolvedValue(accepted);
+    submit.mockResolvedValue(acceptedSubmit());
+    createProtection.mockImplementation((asked: { clientOrderId: string }) =>
+      Promise.resolve(preparedVenueProtection(`protection:${asked.clientOrderId}`)),
+    );
+  });
+
+  // Catches: Arm, Move or Cancel signing on the press itself.
+  it('Arm, Move and Cancel each open a review and send nothing; Cancel there sends nothing either', async () => {
+    show();
+    await armStop('2400');
+    await pass(5_000);
+    expect(['order', 'trigger', 'rests', 'covers'].map((name) => line('protect-arm-review', name))).toEqual([
+      '0.3',
+      '2400',
+      'venue',
+      'whole',
+    ]);
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="protect-arm-review"] [data-autofocus]')!.click());
+    type('New trigger price', '2400');
+    await press('Move');
+    await flush();
+    expect(['from', 'to', 'order'].map((name) => line('protect-move-review', name))).toEqual(['2300', '2400', '0.3']);
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="protect-move-review"] [data-autofocus]')!.click());
+    await press('Cancel');
+    await flush();
+    expect(line('protect-cancel-review', 'trigger')).toBe('2300');
+    expect([createProtection, submit, walletSign, run].map((sent) => sent.mock.calls.length)).toEqual([0, 0, 0, 0]);
+  });
+
+  // Catches: a stop armed for the size that was reviewed after the position was partly closed.
+  it('a position that changed since the review is shown again, and only the second Confirm sends', async () => {
+    show();
+    await armStop('2400');
+    held.position = { ...POSITION, size: '0.1' };
+    await confirm('Confirm exit order');
+    expect(createProtection).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="send-review-changed"]')).not.toBeNull();
+    expect(line('protect-arm-review', 'position')).toBe('0.1');
+    await confirm('Confirm exit order');
+    expect(createProtection).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches: the last stop of an open position cancelled with nothing saying so, and the service told to allow that when no review said it.
+  it('cancelling a stop says plainly when the position is left with no stop, or with one on only part of it', async () => {
+    const warning = () => host.querySelector<HTMLElement>('[data-testid="leaves-less-stop"]');
+    const cancel = async () => {
+      show();
+      await press('Cancel');
+      await flush();
+    };
+    await cancel();
+    expect(warning()?.textContent).toBe('This leaves your long position of 0.3 ETH with no stop.');
+    expect(warning()?.getAttribute('role')).toBe('alert');
+    held.orders = [stopOrder('0.3'), stopOrder('0.1', '0x02', '2200')];
+    await confirm('Confirm cancel');
+    expect(run).not.toHaveBeenCalled();
+    expect(warning()?.textContent).toBe('This leaves your long position of 0.3 ETH with a stop on only 0.1 ETH of it.');
+    await confirm('Confirm cancel');
+    expect(run).toHaveBeenLastCalledWith(
+      { kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: 'protection:stop-2300' },
+      { removesStop: true },
+    );
+
+    held.orders = [stopOrder('0.3'), stopOrder('0.3', '0x02', '2200')];
+    await cancel();
+    expect(warning()).toBeNull();
+    await confirm('Confirm cancel');
+    expect(run).toHaveBeenLastCalledWith({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: 'protection:stop-2300' }, {});
+  });
+
+  // Catches: a second stop placed under a new id because the first got no answer.
+  it('a stop with no answer is asked for again under the same id, and another stop waits until the venue has answered', async () => {
+    submit.mockResolvedValue({ ok: false, reason: 'uncertain', message: 'TEST no answer' });
+    show();
+    await armStop('2400');
+    await confirm('Confirm exit order');
+    await armStop('2410');
+    expect(host.querySelector('[data-testid="protect-arm-review"]')).toBeNull();
+    expect(refusals()[0]).toContain('The venue has not said whether your stop loss at 2,400 rests, so nothing new was sent.');
+    await armStop('2400');
+    await confirm('Confirm exit order');
+    expect(new Set(ids()).size).toBe(1);
+    expect(walletSign).toHaveBeenCalledTimes(1);
+
+    held.back = stopOrder('0.3', '0x02', '2400');
+    await armStop('2410');
+    expect(refusals()[0]).toContain('Your earlier stop loss at 2,400 rests on the venue after all, so nothing new was sent.');
+    submit.mockResolvedValue(acceptedSubmit());
+    await armStop('2410');
+    await confirm('Confirm exit order');
+    expect(new Set(ids()).size).toBe(2);
+  });
+
+  // Catches: a stop the venue says it never got, a minute later, still blocking every other stop on that position.
+  it('a stop the venue still holds no record of a minute later no longer blocks another one', async () => {
+    submit.mockResolvedValueOnce({ ok: false, reason: 'uncertain', message: 'TEST no answer' });
+    show();
+    await armStop('2400');
+    await confirm('Confirm exit order');
+    await pass(60_001);
+    await armStop('2410');
+    await confirm('Confirm exit order');
+    expect(new Set(ids()).size).toBe(2);
+    expect(createProtection.mock.calls.at(-1)?.[0]).toMatchObject({ triggerPrice: '2410' });
+  });
+
+  // Catches: a move with no answer worded "not placed", and the old stop cancelled while nobody knows whether the new one rests.
+  it('a move with no answer is said to be unknown and cancels nothing', async () => {
+    submit.mockResolvedValue({ ok: false, reason: 'uncertain', message: 'TEST no answer' });
+    show();
+    type('New trigger price', '2400');
+    await press('Move');
+    await confirm('Confirm move');
+    expect(refusals()[0]).toContain('The venue has not said whether the new stop loss at 2400 rests. Nothing was cancelled');
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  // Catches: the old stop called kept or cancelled when nobody knows, so a trader may hold two or think there is one.
+  it('a finished move says where the stop is now, and an unanswered cancel of the old one is not called kept', async () => {
+    show();
+    type('New trigger price', '2400');
+    await press('Move');
+    await confirm('Confirm move');
+    expect(host.querySelector('[data-testid="protection-moved"]')?.textContent).toBe(
+      'The venue holds your stop loss at 2400, and the one at 2300 is cancelled.',
+    );
+    run.mockResolvedValue({ kind: 'unknown', clientOrderId: null, nonce: '1' });
+    await press('Move');
+    await confirm('Confirm move');
+    expect(refusals()[0]).toContain('The venue has not said whether the old one at 2300 was cancelled');
+    expect(host.querySelector('[data-testid="protection-moved"]')).toBeNull();
+  });
+
+  // Catches: taking back the engine's permission cancelling every stop it runs, on one press and without a word.
+  it('revoking the agent permission names the stops it ends before anything is revoked', async () => {
+    mockProtections.list = [
+      { ...ARMED_STOP, id: 'eng-1', kind: 'trailing_stop', restsOn: 'engine', actionKey: null, venueClientOrderId: null },
+    ];
+    held.orders = [];
+    revokeProtectionAgent.mockResolvedValue({ ok: true, data: { revoke: null } });
+    show();
+    await press('Trailing stop');
+    await press('Revoke the agent permission');
+    await flush();
+    const review = host.querySelector<HTMLElement>('[data-testid="protect-revoke-review"]');
+    expect(review?.textContent).toContain('Our engine runs 1 exit order under this permission. Revoking cancels it.');
+    expect(review?.textContent).toContain('This leaves your long position of 0.3 ETH-PERP with no stop.');
+    expect(revokeProtectionAgent).not.toHaveBeenCalled();
+    await confirm('Confirm revoke');
+    expect(revokeProtectionAgent).toHaveBeenCalledTimes(1);
   });
 });
