@@ -294,6 +294,7 @@ export function SpotDeskFrame({
       <RecentOrders
         owner={owner}
         fills={orders.account.fills.data?.value ?? null}
+        markets={markets}
         panel={{ venueName: status.venue.displayName, asset: market.baseAsset, onTrade: () => toTicket(ticketKeys.side) }}
       />
     ) : null,

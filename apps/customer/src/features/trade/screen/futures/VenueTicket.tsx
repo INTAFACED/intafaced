@@ -12,6 +12,7 @@ import { Button, ButtonLink, Checkbox, Field, Segmented, Select, Switch, useToas
 import { useLocation } from '../../../../app/location';
 import { accountSheetHref } from '../perps/account-sheet-address';
 import { displayAmount, displayCents, formatAmount, parseAmount } from '../../../../shared/money';
+import { amountAtStep, priceAtTick } from '../../venue/own-step';
 import { useTimeout, useWhenSet } from '../../../../shared/outside';
 import { STALE_AFTER_MS } from './data';
 import { UNKNOWN, fmtPrice } from '../../../../data/format';
@@ -575,7 +576,7 @@ export function Ticket({
     if (reduces || (kind === 'limit' && at !== undefined && limitRests(on, timeInForce, at, crosses))) return null;
     const mark = market.mark.value;
     const passed = legs.find(([leg, price]) => exitWrongSide(on, leg, price, mark));
-    return passed ? t(`exit_wrong_side_${on}_${passed[0]}`, { price: displayAmount(mark), asset: market.quoteAsset }) : null;
+    return passed ? t(`exit_wrong_side_${on}_${passed[0]}`, { price: priceAtTick(mark, market.tickSize), asset: market.quoteAsset }) : null;
   }
   const exitPassed = exitThatWouldFireNow();
   const exitPassedNow = useRef(exitPassed);
@@ -847,8 +848,8 @@ export function Ticket({
             price: askedPrice,
             quote: market.quoteAsset,
             venue: status.venue.displayName,
-            low: displayAmount(band.bandLow),
-            high: displayAmount(band.bandHigh),
+            low: priceAtTick(band.bandLow, market.tickSize),
+            high: priceAtTick(band.bandHigh, market.tickSize),
             width: bpsToPercent(band.widthBps),
           });
           setBandRefusal(outsideBand);
@@ -906,7 +907,10 @@ export function Ticket({
       if (wrong && against !== null) {
         return refuseAt(
           wrong[0],
-          t(`exit_wrong_${rests ? 'entry' : 'side'}_${side}_${wrong[0]}`, { price: displayAmount(against), asset: market.quoteAsset }),
+          t(`exit_wrong_${rests ? 'entry' : 'side'}_${side}_${wrong[0]}`, {
+            price: priceAtTick(against, market.tickSize),
+            asset: market.quoteAsset,
+          }),
           'trade.protection_wrong_side',
         );
       }
@@ -1116,8 +1120,8 @@ export function Ticket({
           price: displayAmount(outside.price),
           quote: market.quoteAsset,
           venue: status.venue.displayName,
-          low: displayAmount(band.bandLow),
-          high: displayAmount(band.bandHigh),
+          low: priceAtTick(band.bandLow, market.tickSize),
+          high: priceAtTick(band.bandHigh, market.tickSize),
         }),
       );
     }
@@ -1237,8 +1241,8 @@ export function Ticket({
   }
 
   async function readTogether(asked: TogetherAsked, order: SignedOrder) {
-    const { answer } = asked;
-    if (answer.kind !== 'unknown' && !(answer.kind === 'outcome' && answer.outcome.accepted)) return;
+    const said = entryAnswer(asked.answer);
+    if (said.kind !== 'unknown' && !(said.kind === 'outcome' && said.outcome.accepted)) return;
     setAttached({ state: 'reading' });
     const now = await readExitsNow(asked, (id) => venue.orderByClientId(owner, id));
     if (now.is === 'nothing') return setAttached({ state: 'nothing' });
@@ -2007,8 +2011,8 @@ export function Ticket({
               <strong>{r('Price band')}:</strong>{' '}
               {band
                 ? r('Price band range', {
-                    low: displayAmount(band.bandLow),
-                    high: displayAmount(band.bandHigh),
+                    low: priceAtTick(band.bandLow, market.tickSize),
+                    high: priceAtTick(band.bandHigh, market.tickSize),
                     quote: market.quoteAsset,
                     width: bpsToPercent(band.widthBps),
                   })
@@ -2079,7 +2083,7 @@ export function Ticket({
           <p className="lt-note" data-testid="perps-ticket-available" data-value={free === null ? undefined : balance(free)}>
             {free === null
               ? t(balances === null ? 'Margin available unread' : 'Margin available unnamed')
-              : t('Margin available', { amount: balance(`${displayAmount(free)} ${marginAsset}`) })}
+              : t('Margin available', { amount: balance(`${amountAtStep(free, marginAsset)} ${marginAsset}`) })}
           </p>
         </div>
         {short !== null ? (
@@ -2202,6 +2206,7 @@ export function Ticket({
                   size: routed.intent.amount,
                   position: elsewhere === null ? heldPosition : undefined,
                 }}
+                market={market}
               />
             ) : null
           }
@@ -2327,7 +2332,7 @@ export function Ticket({
               ) : null}
             </>
           }
-          figures={perp && reviewOpens ? <PerpCommitRows preview={review.preview.value} opens={reviewOpens} /> : null}
+          figures={perp && reviewOpens ? <PerpCommitRows preview={review.preview.value} opens={reviewOpens} market={market} /> : null}
           extra={
             <>
               <OrderRows intent={review.intent} exits={review.exits} together={review.together} market={market} />
@@ -2351,8 +2356,8 @@ export function Ticket({
                       <dt>{r('Price band')}</dt>
                       <dd className="lt-num" data-line="price-band">
                         {r('Price band range', {
-                          low: displayAmount(band.bandLow),
-                          high: displayAmount(band.bandHigh),
+                          low: priceAtTick(band.bandLow, market.tickSize),
+                          high: priceAtTick(band.bandHigh, market.tickSize),
                           quote: market.quoteAsset,
                           width: bpsToPercent(band.widthBps),
                         })}
@@ -2497,7 +2502,7 @@ function SizeRows({ size, worth, market }: { size: string; worth: string | null;
       <div>
         <dt>{t('Order value')}</dt>
         <dd className="lt-num" data-line="order-value" data-value={worth}>
-          {displayAmount(worth)} {market.quoteAsset}
+          {amountAtStep(worth, market.quoteAsset)} {market.quoteAsset}
         </dd>
       </div>
     </>
@@ -2535,7 +2540,7 @@ function riskSizeText(
   const base = market.baseAsset;
   switch (sized.reason) {
     case 'stop_wrong_side':
-      return t(`risk_size_stop_${side}_${sized.against}`, { price: displayAmount(sized.price), asset });
+      return t(`risk_size_stop_${side}_${sized.against}`, { price: priceAtTick(sized.price, market.tickSize), asset });
     case 'below_minimum':
       return sized.minNotional === null
         ? t('risk_size_below_lot', { size: sized.size, base, minSize: sized.minSize, minLoss: displayCents(centsUp(sized.minLoss)), asset })
@@ -2734,24 +2739,25 @@ function commitBreakdown(p: VenuePreview, opens?: OpeningOrder): CommitBreakdown
   return { marginAndFees, total: marginAndFees, extraLock: null };
 }
 
-function PerpCommitRows({ preview, opens }: { preview: VenuePreview; opens: OpeningOrder }) {
+function PerpCommitRows({ preview, opens, market }: { preview: VenuePreview; opens: OpeningOrder; market: VenueMarket }) {
   const { t } = futuresVenueCopy.useCopy();
   const perp = preview.perpetual;
   if (!perp) return null;
   const commit = commitBreakdown(preview, opens);
   const total = commit?.total ?? null;
+  const money = (value: string) => amountAtStep(value, preview.lock.asset);
   return (
     <>
       <div>
         <dt>{t('Initial margin')}</dt>
         <dd className="lt-num" data-line="initial-margin">
-          <Known value={openingMarginOf(perp.initialMargin, opens)} />
+          <Known value={openingMarginOf(perp.initialMargin, opens)} render={money} />
         </dd>
       </div>
       <div>
         <dt>{t('Liquidation price')}</dt>
         <dd className="lt-num" data-line="liquidation">
-          <Known value={perp.liquidationPrice} />
+          <Known value={perp.liquidationPrice} render={(price) => priceAtTick(price, market.tickSize)} />
         </dd>
       </div>
       <div>
@@ -2764,13 +2770,13 @@ function PerpCommitRows({ preview, opens }: { preview: VenuePreview; opens: Open
         <dt>{t('Total to commit')}</dt>
         <dd className="lt-num">
           <span data-line="total">
-            <Known value={total === null ? { known: false } : { known: true, value: total }} /> {preview.lock.asset}
+            <Known value={total === null ? { known: false } : { known: true, value: total }} render={money} /> {preview.lock.asset}
           </span>
           {commit?.extraLock ? (
             <span className="lt-kv-note" data-line="total-note">
               {t('Total lock note', {
-                extra: displayAmount(commit.extraLock),
-                marginAndFees: displayAmount(commit.marginAndFees),
+                extra: money(commit.extraLock),
+                marginAndFees: money(commit.marginAndFees),
                 asset: preview.lock.asset,
               })}
             </span>
