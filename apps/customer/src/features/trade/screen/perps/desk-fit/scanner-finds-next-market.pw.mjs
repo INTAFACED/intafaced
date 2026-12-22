@@ -97,6 +97,15 @@ for (const [width, height] of [
     await expect(preview).toHaveText(/^\d+ markets match these filters$/);
     const promised = parseInt(await preview.innerText(), 10);
     await shot(page, `scan-form-${width}`);
+    for (const [from, to] of [
+      ['Change 24h above (%)', 'Change 24h below (%)'],
+      ['Last price from', 'Last price to'],
+      ['Funding 1h above (%)', 'Funding 1h below (%)'],
+    ]) {
+      const low = await form.getByRole('textbox', { name: from }).boundingBox();
+      const high = await form.getByRole('textbox', { name: to }).boundingBox();
+      expect(Math.abs(low.y - high.y), `${from} and ${to} share a line`).toBeLessThan(1);
+    }
     await page.keyboard.press('Enter');
     await expect(form).toBeHidden();
     await expect(scan.getByTestId('perps-scan-applied').getByRole('listitem')).toHaveText(['Volume 24h above 20M', 'Funding 1h above 0%']);
@@ -105,11 +114,32 @@ for (const [width, height] of [
 
     await scan.getByRole('button', { name: 'Clear filters', exact: true }).click();
     const scroller = scan.locator('.lt-table-scroll');
+    const ground = (at) =>
+      scan
+        .locator(at)
+        .first()
+        .evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(await ground('tbody tr[data-symbol] td:first-child'), 'a name lies on the panel’s own light').toBe('rgba(0, 0, 0, 0)');
+    expect(await ground('thead th'), 'and so does the header until rows pass under it').toBe('rgba(0, 0, 0, 0)');
     await scroller.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+    await expect.poll(() => ground('thead th'), 'rows never show through the header').not.toBe('rgba(0, 0, 0, 0)');
+    await shot(page.getByTestId('perps-scanner'), `scan-scrolled-${width}`);
+    await expect(scan.locator('tbody .lit-asset:visible'), 'the desk draws no coin logos').toHaveCount(0);
     const head = await scan.getByRole('button', { name: '24h', exact: true }).boundingBox();
     const box = await scroller.boundingBox();
     expect(Math.abs(head.y - box.y), 'the header stays at the top of the scrolled rows').toBeLessThan(24);
     const panel = await page.getByTestId('perps-scanner').boundingBox();
+    const bar = page.getByTestId('perps-scanner').locator('.chrome-actions');
+    const tops = await bar.getByRole('button').evaluateAll((keys) =>
+      keys.map((key) => {
+        const at = key.getBoundingClientRect();
+        return Math.round(at.top + at.height / 2);
+      }),
+    );
+    expect(tops.length, 'the bar holds the table key, the filter key and the menu').toBeGreaterThanOrEqual(3);
+    expect(Math.max(...tops) - Math.min(...tops), 'the bar’s keys share one line').toBeLessThanOrEqual(1);
+    const named = await scan.locator('tbody tr[data-symbol] td:first-child').last().boundingBox();
+    expect(named.width, 'figures start beside their market').toBeLessThan(400);
     for (const key of ['perps-scan-columns', 'screener-count', 'perps-scan-as-of', 'perps-scan-saved']) {
       const at = await scan.getByTestId(key).boundingBox();
       expect(at.x, `${key} starts inside`).toBeGreaterThanOrEqual(panel.x - 0.5);
