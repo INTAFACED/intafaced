@@ -29,7 +29,7 @@ export function ExitLineReview<A>({
   review: SendReview<A, ExitReview>;
   shown: ExitReview;
   market: VenueMarket;
-  figures: { net: string | null; r: string | null };
+  figures: { net: string | null; r: string | null } | null;
 }) {
   const { t } = exitLinesCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -92,12 +92,14 @@ export function ExitLineReview<A>({
             {displayAmount(position.markPrice)} {market.quoteAsset}
           </dd>
         </div>
-        <div>
-          <dt>{t('Exit review result')}</dt>
-          <dd className="lt-num" data-line="result" data-value={figures.net ?? ''}>
-            {resultWords(t, figures.net, market.quoteAsset)} · {rWords(t, figures.r)}
-          </dd>
-        </div>
+        {figures !== null ? (
+          <div>
+            <dt>{t('Exit review result')}</dt>
+            <dd className="lt-num" data-line="result" data-value={figures.net ?? ''}>
+              {resultWords(t, figures.net, market.quoteAsset)} · {rWords(t, figures.r)}
+            </dd>
+          </div>
+        ) : null}
       </dl>
     </SendReviewSheet>
   );

@@ -28,6 +28,7 @@ import { futuresVenueCopy } from './venue-copy';
 import { VenueTiers } from './VenueRisk';
 import { withOwnRates, type FeeWait } from './own-rates';
 import { useBreakeven } from './use-breakeven';
+import { BreakevenReview } from './BreakevenReview';
 import { NextStep, SignInStep } from './NextStep';
 import { deskCopy } from './desk-copy';
 import { TicketPreview } from './TicketPreview';
@@ -52,7 +53,7 @@ import {
   type AccountRowBase,
   preloadBlotter,
 } from './desk-reads';
-import { MarketMarginStep } from './VenueFuturesDesk';
+import { MarketMarginStep } from './MarketMarginStep';
 
 const AllVenuesPositions = lazyPart(() => import('../../positions/AllVenuesPositions').then((m) => ({ default: m.AllVenuesPositions })));
 const VenueAccountPanel = lazyPart(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount })));
@@ -142,7 +143,7 @@ export function Contracts({
   const resend: typeof actions.resend = (intent, opts) => tellAnswer(events, intent, actions.resend(intent, opts));
   const needsSession = session.on && session.signing.live === null;
   const flattenKeys = useMemo(() => (owner ? heldKeys(owner) : null), [owner]);
-  const breakeven = useBreakeven(owner ?? '', reloadAccount, session.signing);
+  const breakeven = useBreakeven(owner ?? '', reloadAccount, session.signing, (symbol) => perps.find((m) => m.symbol === symbol));
   const { side, setSide, ticketRef, openTicket, takeTicket, flattenHold, keys, toTicketOn, toTicketField, waitsWhy } = useTicketKeys(
     market,
     choose,
@@ -294,6 +295,7 @@ export function Contracts({
         }}
       />
       {fillSounds}
+      {breakeven.review.shown ? <BreakevenReview review={breakeven.review} shown={breakeven.review.shown} /> : null}
     </DeskSessionScope>
   );
 }
