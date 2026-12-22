@@ -58,7 +58,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-function scaleWith(openOrders: VenueOrder[], openPositions = true) {
+function scaleWith(openOrders: VenueOrder[], openPositions = true, held = position) {
   const applied: Record<string, unknown>[] = [];
   act(() =>
     root.render(
@@ -70,7 +70,7 @@ function scaleWith(openOrders: VenueOrder[], openPositions = true) {
                 host={fakeHost(applied)}
                 market={market}
                 owner="0x1111111111111111111111111111111111111111"
-                position={position}
+                position={held}
                 openOrders={openOrders}
                 basis={basis}
                 breakeven={vi.fn()}
@@ -115,4 +115,15 @@ describe('the perp desk chart’s price scale with a far liquidation price', () 
   it('with Show open positions off, the bars’ range alone', () => {
     expect(scaleWith([], false)).toEqual({ minValue: 51500, maxValue: 57000 });
   });
+});
+
+// Catches: Breakeven drawn over the chart's Long key when the entry is above or below the prices shown, as it was after a market change; no type or other test sees where a key lands without its line.
+it('the Breakeven key is on the chart while its entry is, and gone while the entry is off the scale', () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900);
+  const key = () => [...document.querySelectorAll('button')].filter((one) => one.textContent === 'Breakeven');
+  scaleWith([], true, { ...position, entryPrice: '3000' });
+  expect(key()).toHaveLength(1);
+  scaleWith([], true, { ...position, entryPrice: '52648' });
+  expect(key()).toHaveLength(0);
+  vi.restoreAllMocks();
 });

@@ -21,7 +21,9 @@ export interface LiveRead<T> {
 }
 
 type Load<T> = (signal: AbortSignal) => Promise<ApiResult<T> | null>;
-type Subscriber = { current: { load: Load<unknown>; everyMs: number; retryMs: number; live: LiveRead<unknown> | undefined } };
+type Subscriber = {
+  current: { load: Load<unknown>; everyMs: number; retryMs: number; live: LiveRead<unknown> | undefined; keepsLastAnswer: boolean };
+};
 type Entry = {
   subscribers: Set<Subscriber>;
   listeners: Set<() => void>;
@@ -44,11 +46,62 @@ const STALE_INTERVALS = 3;
 const MIN_STALE_MS = 30_000;
 const NOT_OFFERED_RETRY_MS = 60_000;
 const QUIET_LIVE_MS = 15_000;
+const KEPT_MOST = 40;
+const AHEAD_AT_ONCE = 4;
 export { READ_STALE };
 
 const entries = new Map<string, Entry>();
 const answers = new WeakMap<object, Entry>();
 const NOTHING_YET: SharedRead<never> = { data: null, failure: null, reload: () => undefined, live: false };
+
+type Kept = { readonly goodAt: number; readonly snapshot: SharedRead<unknown> };
+const lastAnswers = new Map<string, Kept>();
+const readingAhead = new Map<string, AbortController>();
+
+function keepLastAnswer(key: string, data: unknown, goodAt: number) {
+  lastAnswers.delete(key);
+  lastAnswers.set(key, { goodAt, snapshot: { ...NOTHING_YET, data } });
+  for (const oldest of lastAnswers.keys()) {
+    if (lastAnswers.size <= KEPT_MOST) return;
+    lastAnswers.delete(oldest);
+  }
+}
+
+function lastAnswerOf(key: string): Kept | null {
+  const kept = lastAnswers.get(key);
+  return kept && Date.now() - kept.goodAt <= MIN_STALE_MS ? kept : null;
+}
+
+export function forgetLastAnswers() {
+  lastAnswers.clear();
+  for (const asked of readingAhead.values()) asked.abort();
+  readingAhead.clear();
+}
+
+export function readAhead<T>(key: string, load: Load<T>): void {
+  if (entries.has(key) || readingAhead.has(key) || lastAnswerOf(key) !== null) return;
+  for (const [older, asked] of readingAhead) {
+    if (readingAhead.size < AHEAD_AT_ONCE) break;
+    asked.abort();
+    readingAhead.delete(older);
+  }
+  const controller = new AbortController();
+  readingAhead.set(key, controller);
+  void load(controller.signal)
+    .then((result) => {
+      if (controller.signal.aborted || result === null || !result.ok) return;
+      const entry = entries.get(key);
+      if (!entry) return keepLastAnswer(key, result.data, Date.now());
+      if (entry.goodAt !== null || entry.snapshot.failure !== null) return;
+      entry.goodAt = Date.now();
+      arm(entry);
+      publish(entry, result.data, null);
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      if (readingAhead.get(key) === controller) readingAhead.delete(key);
+    });
+}
 let market: LiveMarket = liveMarket;
 
 export function setLiveMarketForTests(next: LiveMarket): LiveMarket {
@@ -60,19 +113,28 @@ export function setLiveMarketForTests(next: LiveMarket): LiveMarket {
 export type VenueReadOverride = (load: Load<unknown>, key: string) => SharedRead<unknown>;
 export const VenueReadContext = createContext<VenueReadOverride | null>(null);
 
-export function useVenueRead<T>(load: Load<T>, key: string | null, everyMs: number, live?: LiveRead<T>, retryMs = everyMs): SharedRead<T> {
+export function useVenueRead<T>(
+  load: Load<T>,
+  key: string | null,
+  everyMs: number,
+  live?: LiveRead<T>,
+  retryMs = everyMs,
+  keepsLastAnswer = false,
+): SharedRead<T> {
   const override = useContext(VenueReadContext);
   const activeKey = override ? null : key;
-  const latest = useRef({ load: load as Load<unknown>, everyMs, retryMs, live: live as LiveRead<unknown> | undefined });
-  latest.current = { load: load as Load<unknown>, everyMs, retryMs, live: live as LiveRead<unknown> | undefined };
+  const now = { load: load as Load<unknown>, everyMs, retryMs, live: live as LiveRead<unknown> | undefined, keepsLastAnswer };
+  const latest = useRef(now);
+  latest.current = now;
   const subscribe = useCallback(
     (listener: () => void) => (activeKey === null ? () => undefined : attach(activeKey, latest, listener)),
     [activeKey],
   );
-  const snapshot = useCallback(
-    () => ((activeKey === null ? undefined : entries.get(activeKey)?.snapshot) ?? NOTHING_YET) as SharedRead<T>,
-    [activeKey],
-  );
+  const snapshot = useCallback(() => {
+    if (activeKey === null) return NOTHING_YET as SharedRead<T>;
+    const shared = entries.get(activeKey)?.snapshot ?? (keepsLastAnswer ? lastAnswerOf(activeKey)?.snapshot : undefined);
+    return (shared ?? NOTHING_YET) as SharedRead<T>;
+  }, [activeKey, keepsLastAnswer]);
   const liveResult = useSyncExternalStore(subscribe, snapshot, snapshot);
   return (override && key !== null ? override(load as Load<unknown>, key) : liveResult) as SharedRead<T>;
 }
@@ -96,8 +158,16 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
       parked: false,
       again: () => undefined,
     };
-    created.snapshot = { data: null, failure: null, reload: () => restart(created), live: false };
+    const kept = subscriber.current.keepsLastAnswer ? lastAnswerOf(key) : null;
+    const data = kept?.snapshot.data ?? null;
+    created.snapshot = { data, failure: null, reload: () => restart(created), live: false };
     entries.set(key, created);
+    if (kept) {
+      created.goodAt = kept.goodAt;
+      created.asOf = stampOf(data);
+      if (typeof data === 'object' && data !== null) answers.set(data, created);
+      arm(created);
+    }
     entry = created;
   }
   const own = entry;
@@ -111,6 +181,8 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
     own.subscribers.delete(subscriber);
     own.listeners.delete(listener);
     if (own.subscribers.size > 0) return;
+    const newest = newestOf(own);
+    if (subscriber.current.keepsLastAnswer && newest !== null && own.goodAt !== null) keepLastAnswer(key, newest, own.goodAt);
     stop(own);
     clearTimeout(own.expiry);
     own.live?.stop();

@@ -107,6 +107,7 @@ describe('older candles on the desk chart', () => {
     expect(asked).toHaveLength(reads);
   });
 
+  // Catches: trade-price candles joined on the left of a chart that draws the mark price, a jump that never happened; both are well-formed candles.
   it('a chart drawing another price than these candles reads none of them to fill its view', async () => {
     fillsView = false;
     await draw(bars(1760, 2000));

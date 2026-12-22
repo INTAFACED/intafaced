@@ -37,6 +37,7 @@ function desk() {
   return { draw, text: () => host.textContent, table: () => host.querySelector('p')!, set: (next: typeof kept) => void (kept = next) };
 }
 
+// Catches: a table that keeps its own sort after a layout reset, or after the arrangement made on another computer arrived.
 it('a table sorted here follows a layout reset, and an arrangement made on another computer', () => {
   const { draw, text, set } = desk();
   draw(<Sizes />);
@@ -50,6 +51,7 @@ it('a table sorted here follows a layout reset, and an arrangement made on anoth
   expect(text()).toBe('123');
 });
 
+// Catches: a second list sorted by a choice made on the first; both arrangements are valid.
 it('a list nobody arranged takes its columns from the first list, never its sort', () => {
   const { draw, text, table, set } = desk();
   set({ first: { hide: ['volume'], sort: ['size'] } });

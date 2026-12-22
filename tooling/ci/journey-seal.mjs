@@ -813,6 +813,12 @@ export function makeIo(repo, token) {
       }
     },
     compare: (base, head) => api(`/repos/${repo}/compare/${base}...${head}?per_page=250`, token),
+    treeFiles: async (ref) => {
+      const t = await api(`/repos/${repo}/git/trees/${ref}?recursive=1`, token);
+      return t?.truncated === false && Array.isArray(t.tree)
+        ? new Map(t.tree.filter((e) => e.type === 'blob').map((e) => [e.path, e.sha]))
+        : null;
+    },
     blobText: async (path, ref) => {
       const [owner, name] = repo.split('/');
       const res = await getTried('/graphql', {
@@ -1671,7 +1677,14 @@ export function staleCrossing(prFiles, mainFiles, uses = (usesHere ??= usesAt(BA
   return reasons;
 }
 
-export async function judgeStaleMain({ head, mainRef, paths, compare, reverting }) {
+async function changedSinceByWholeTrees(base, mainRef, treeFiles) {
+  if (!base || !treeFiles) return null;
+  const [was, is] = await Promise.all([treeFiles(base), treeFiles(mainRef)]).catch(() => []);
+  if (!was || !is) return null;
+  return [...new Set([...was.keys(), ...is.keys()])].filter((p) => was.get(p) !== is.get(p));
+}
+
+export async function judgeStaleMain({ head, mainRef, paths, compare, treeFiles, reverting }) {
   if (reverting || !compare || !mainRef) return { ok: true, lines: [], kinds: [] };
   const pr = staleScope(paths);
   if (!pr.rt.size) return { ok: true, lines: [], kinds: [] };
@@ -1702,7 +1715,11 @@ export async function judgeStaleMain({ head, mainRef, paths, compare, reverting 
       kinds: ['runner'],
       lines: [`stale main: changed files on ${printable(mainRef)} could not be read`],
     };
-  if (rawFiles.length >= COMPARE_FILES_MAX)
+  const onMain =
+    rawFiles.length < COMPARE_FILES_MAX
+      ? pullFilePaths(rawFiles)
+      : await changedSinceByWholeTrees(cmp.merge_base_commit?.sha, mainRef, treeFiles);
+  if (!onMain)
     return {
       ok: false,
       kinds: ['yours'],
@@ -1710,7 +1727,7 @@ export async function judgeStaleMain({ head, mainRef, paths, compare, reverting 
         `stale main: ${printable(mainRef)} moved ${ahead} commit(s) ahead (${rawFiles.length}+ changed files, past GitHub's ${COMPARE_FILES_MAX}-file compare limit); merge origin/${printable(mainRef)} and push so CI and Real-app journeys prove the code that lands`,
       ],
     };
-  const reasons = staleCrossing(paths, pullFilePaths(rawFiles));
+  const reasons = staleCrossing(paths, onMain);
   if (!reasons.length)
     return {
       ok: true,
@@ -1944,6 +1961,7 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
     mainRef: mainAt ?? pull?.base?.ref,
     paths,
     compare: io.compare,
+    treeFiles: io.treeFiles,
     reverting: reverting || Boolean(auto?.ok),
   });
   const culprit = pure?.ok ? pure.sha : auto?.ok ? auto.sha : null;

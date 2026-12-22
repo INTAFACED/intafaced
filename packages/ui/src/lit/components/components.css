@@ -1058,7 +1058,7 @@
   }
 }
 .lit-button[data-size='sm'][data-flush] {
-  margin-inline-start: -12px;
+  margin-inline-start: calc(-1 * var(--lit-key-pad, 12px));
 }
 .lit-button[data-tone='up']:disabled,
 .lit-button[data-tone='down']:disabled {

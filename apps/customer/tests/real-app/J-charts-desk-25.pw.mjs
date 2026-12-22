@@ -178,7 +178,9 @@ async function marketLong(size) {
   await ticket().getByRole('button', { name: 'Review long', exact: true }).click();
   await expect(review()).toBeVisible();
   await builderFeeIfAsked(review());
-  await review().getByRole('button', { name: 'Open long', exact: true }).click();
+  await review()
+    .getByRole('button', { name: /^Open long$|^Add to long$/ })
+    .click();
   await continueInWallet(page);
   await expect(review().getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
   await review().getByRole('button', { name: 'Back', exact: true }).click();
@@ -501,7 +503,9 @@ test(`${J} #4 types an order size in dollars and opens the review: the size in d
 
   // Sent: the venue holds exactly the base size the review showed, at the price typed.
   await builderFeeIfAsked(review());
-  await review().getByRole('button', { name: 'Open long', exact: true }).click();
+  await review()
+    .getByRole('button', { name: /^Open long$|^Add to long$/ })
+    .click();
   await continueInWallet(page);
   await expect(review().getByTestId('venue-outcome').last()).toContainText('Open on the venue.', { timeout: 15_000 });
   const placed = await until(
@@ -592,7 +596,9 @@ test(`${J} #6 places a resting entry with a stop and a target, opens another mar
   await ticket().getByRole('button', { name: 'Review long', exact: true }).click();
   await expect(review()).toBeVisible();
   await builderFeeIfAsked(review());
-  await review().getByRole('button', { name: 'Open long', exact: true }).click();
+  await review()
+    .getByRole('button', { name: /^Open long$|^Add to long$/ })
+    .click();
   await continueInWallet(page);
   await expect(review().getByTestId('venue-outcome').last()).toContainText('Open on the venue.', { timeout: 15_000 });
   // The take profit and stop loss attached to the resting entry, signed in the wallet.

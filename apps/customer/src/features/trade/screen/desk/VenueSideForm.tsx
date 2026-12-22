@@ -853,6 +853,7 @@ export function VenueSideForm({
             typed={unit === 'share' ? share : unit === 'quote' ? value : amount}
             shown={{ base: sizedAmount, quote: comes === null ? '' : toCents(comes), share: shareNow ?? '' }}
             share={unit === 'share' ? share : shareNow}
+            sharesReady={largest !== null}
             reduceOnly={false}
             readOnly={false}
             errorId={shareProblem ? `${amountId}-problem` : undefined}
