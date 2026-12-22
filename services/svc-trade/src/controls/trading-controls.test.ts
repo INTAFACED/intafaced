@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
@@ -58,6 +58,8 @@ class Identity implements IdentityOperationDecisionPort {
   }
 }
 
+const drizzle = new URL('../../drizzle/', import.meta.url);
+
 describe('Owned trading restrictions and identity decision handshake (real PostgreSQL)', () => {
   let db: TestDatabase;
   let identity: Identity;
@@ -67,7 +69,10 @@ describe('Owned trading restrictions and identity decision handshake (real Postg
   beforeAll(async () => {
     db = await createTestDatabase({
       service: 'trade',
-      migrations: [readFileSync(new URL('../../drizzle/0048_account_controls.sql', import.meta.url), 'utf8')],
+      migrations: readdirSync(drizzle)
+        .filter((f) => f.endsWith('.sql'))
+        .sort()
+        .map((f) => readFileSync(new URL(f, drizzle), 'utf8')),
     });
   }, 30_000);
   afterAll(async () => {

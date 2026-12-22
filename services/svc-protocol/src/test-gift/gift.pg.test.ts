@@ -1,15 +1,14 @@
-import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { assertTestDatabase, createDb, postgresAvailable } from '@intafaced/db';
+import { applyMigrations, assertTestDatabase, createDb, postgresAvailable } from '@intafaced/db';
 import { PostgresTestGiftStore } from './gift.pg.js';
 import type { TestGiftRow } from './gift.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
-const migration = join(here, '..', '..', 'drizzle', '20261213090000_protocol_test_gifts.sql');
+const drizzle = join(here, '..', '..', 'drizzle');
 if (!(await postgresAvailable(URL))) throw new Error('postgres unavailable');
 const db = createDb({ url: URL, schema: 'protocol', max: 8 }, {});
 const sql: Sql = db.sql;
@@ -26,8 +25,7 @@ describe('TEST gift store (Postgres)', () => {
   const cleanup = () => sql`DELETE FROM protocol.test_gifts WHERE user_id = ${PERSON}`;
   beforeAll(async () => {
     await assertTestDatabase(sql, 'svc-protocol gift.pg.test');
-    await sql`CREATE SCHEMA IF NOT EXISTS protocol`;
-    await sql.unsafe(readFileSync(migration, 'utf8'));
+    await applyMigrations(sql, { schema: 'protocol', dir: drizzle, log: () => undefined });
     await cleanup();
   });
   afterAll(async () => {

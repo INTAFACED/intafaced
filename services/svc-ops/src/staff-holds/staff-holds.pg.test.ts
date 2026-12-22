@@ -141,7 +141,6 @@ describe('staff holds on real PostgreSQL', () => {
       await expect(sql`UPDATE ops.staff_hold_movements SET status = 'settling' WHERE kind = 'place'`).rejects.toThrow(/never changes/);
       await expect(sql`DELETE FROM ops.staff_hold_movements`).rejects.toThrow(/never deleted/);
       await expect(sql`UPDATE ops.staff_holds SET remaining = 41 WHERE hold_no = ${holdNo}`).rejects.toThrow(/check/i);
-      await migrateOutreach(sql, 'down');
     } finally {
       await sql.end();
       await database.drop();
@@ -204,7 +203,6 @@ describe('staff holds on real PostgreSQL', () => {
       expect(holds.find((h) => h.holdNo === first)).toMatchObject({ state: 'active', remaining: '40' });
       expect(holds.find((h) => h.holdNo === second)).toMatchObject({ state: 'expired', remaining: '0' });
       expect(formatAmount((await book.balance(userAvailable(CUSTOMER, 'USD'))).amount)).toBe('60');
-      await migrateOutreach(sql, 'down');
     } finally {
       await sql.end();
       await database.drop();
@@ -313,7 +311,6 @@ describe('staff holds on real PostgreSQL', () => {
       ).hold.holdNo;
       expect(await store.unsettled(new Date(clock + 4_999).toISOString(), 10)).toEqual([]);
       expect(await store.unsettled(new Date(clock + 5_000).toISOString(), 10)).toEqual([third]);
-      await migrateOutreach(sql, 'down');
     } finally {
       await sql.end();
       await database.drop();

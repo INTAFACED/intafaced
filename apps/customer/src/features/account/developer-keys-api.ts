@@ -51,6 +51,11 @@ export function readDeveloperKeys(api: ApiClient, signal: AbortSignal): Promise<
   return api.call(IDENTITY_DEVELOPER_KEYS_LIST, { limit: LIST_LIMIT }, { signal });
 }
 
+/** External: The keys the service counts toward the cap: neither revoked nor past their end. */
+export function liveKeysOf(keys: ApiKeyList['keys'], now: number): ApiKeyList['keys'] {
+  return keys.filter((key) => !key.revoked && (key.expiresAt === null || Date.parse(key.expiresAt) > now));
+}
+
 export function capRefusal(cap: ApiKeyList['cap']): 'capUnset' | 'capFull' | null {
   if (cap.limit === null) return 'capUnset';
   return cap.live >= cap.limit ? 'capFull' : null;

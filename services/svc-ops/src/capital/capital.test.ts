@@ -372,7 +372,6 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('capital monitor on real 
       expect((await new SqlCapitalStore(sql).thresholds()).get('USDT')).toMatchObject({ version: 2, minimum: null });
       await expect(sql`DELETE FROM ops.capital_breach_alerts`).rejects.toThrow(/ops.capital_record_immutable/);
       await expect(sql`UPDATE ops.capital_thresholds SET contact = 'x'`).rejects.toThrow(/ops.capital_record_immutable/);
-      await migrateOutreach(sql, 'down');
     } finally {
       await sql.end();
       await database.drop();

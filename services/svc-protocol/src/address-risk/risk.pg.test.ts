@@ -1,10 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getAddress } from 'viem';
-import { assertTestDatabase, createDb, postgresAvailable } from '@intafaced/db';
+import { applyMigrations, assertTestDatabase, createDb, postgresAvailable } from '@intafaced/db';
 import { PostgresComplianceStore } from './compliance.pg.js';
 import { PostgresAddressRiskStore } from './risk.pg.js';
 import { readAddressRisk, submitReport } from './risk.js';
@@ -12,16 +11,7 @@ import { PostgresTrustDeskStore } from './trust-desk.pg.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
-const migrations = [
-  '20261029070000_protocol_listing_ownership.sql',
-  '20261030193000_protocol_listing_spent_expiry.sql',
-  '20261031001738_protocol_listing_chain_identity.sql',
-  '20261107073648_protocol_address_risk.sql',
-  '20261112090000_protocol_compliance_queue.sql',
-  '20261113040000_protocol_trust_desk.sql',
-  '20261114150000_protocol_name_tags.sql',
-  '20261122090000_protocol_token_blocklist.sql',
-].map((f) => join(here, '..', '..', 'drizzle', f));
+const drizzle = join(here, '..', '..', 'drizzle');
 if (!(await postgresAvailable(URL))) throw new Error('postgres unavailable');
 const db = createDb({ url: URL, schema: 'protocol', max: 2 }, {});
 const sql: Sql = db.sql;
@@ -49,8 +39,7 @@ describe('address risk store (Postgres)', () => {
   };
   beforeAll(async () => {
     await assertTestDatabase(sql, 'svc-protocol risk.pg.test');
-    await sql`CREATE SCHEMA IF NOT EXISTS protocol`;
-    for (const m of migrations) await sql.unsafe(readFileSync(m, 'utf8'));
+    await applyMigrations(sql, { schema: 'protocol', dir: drizzle, log: () => undefined });
     await cleanup();
   });
   afterAll(async () => {
