@@ -276,6 +276,7 @@ export function seededAccount(calls, { now, venueId }) {
     },
     '/api/v1/venue/account-mode': asOf({ mode: 'standard', spot, perps: null, actions: null }),
     '/api/v1/venue/spot-orders': { status: 200, json: { orders: [] } },
+    '/api/v1/venue/protections': { status: 200, json: { protections: [] } },
     '/api/v1/venue/builder-fee-approval': asOf('0.01'),
     ...accountOnSecondTier(calls['GET /api/v1/venue/fee-tier']),
     ...ownBookOff(calls['GET /api/v1/fees/published']),
