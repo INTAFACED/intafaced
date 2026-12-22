@@ -80,7 +80,9 @@ const words = (page) =>
 
 async function look(page, name) {
   if (dir) await page.screenshot({ path: `${dir}/18-${name}.png` });
-  console.log(`LOOK ${name}\n${(await words(page)).join('\n')}`);
+  console.log(
+    `LOOK ${name}\n${(await words(page)).join('\n')}\nDIALOGS ${(await page.locator('dialog,[role=dialog],[role=status],[role=alert]').allTextContents()).join(' ## ').slice(0, 1500)}`,
+  );
 }
 
 const failing = {
@@ -106,7 +108,7 @@ async function world(page, start = null) {
   return state;
 }
 
-for (const mode of ['offline', 'broken', 'refused'])
+for (const mode of ['offline'])
   test(`lane18 look ${mode}`, async ({ page }) => {
     const state = await world(page);
     await look(page, `${mode}-0`);
@@ -121,7 +123,7 @@ for (const mode of ['offline', 'broken', 'refused'])
     await look(page, `${mode}-3`);
   });
 
-for (const mode of ['offline'])
+for (const mode of [])
   test(`lane18 look opens ${mode}`, async ({ page }) => {
     const state = await world(page, mode);
     await look(page, `open-${mode}-1`);
@@ -143,7 +145,7 @@ test('lane18 look confirm lost', async ({ page }) => {
   const review = page.getByTestId('venue-review');
   await review.getByRole('button', { name: 'Open long', exact: true }).click();
   const wallet = page.getByRole('dialog', { name: 'Check before you sign' }).getByRole('button', { name: 'Continue in wallet' });
-  if (await wallet.isVisible({ timeout: 3_000 }).catch(() => false)) await wallet.click();
+  await wallet.click({ timeout: 8_000 });
   await page.waitForTimeout(3000);
   await look(page, 'confirm-lost-1');
   console.log('OUTCOME', await page.getByTestId('venue-outcome').allTextContents());

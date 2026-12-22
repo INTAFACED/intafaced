@@ -85,17 +85,16 @@ export const boxOfGrid = (grid: Grid, desk: Box, gap: number, rtl: boolean): Box
   return { x: desk.x + (rtl ? desk.w - x - w : x), y: desk.y + grid.y * cell.h, w, h: grid.h * cell.h - gap };
 };
 
-const SPLIT_LINE = 1;
-export function boxInSplits(tree: Tree, id: string, desk: Box, rtl: boolean): Box | null {
+export function boxInSplits(tree: Tree, id: string, desk: Box, line: number, rtl: boolean): Box | null {
   if (tree.kind === 'panel') return tree.panel.id === id ? desk : null;
   const [a, b] = sharesOf(tree);
   const cols = tree.axis === 'cols';
-  const room = (cols ? desk.w : desk.h) - SPLIT_LINE;
+  const room = (cols ? desk.w : desk.h) - line;
   const [one, two] = [(room * a) / (a + b), (room * b) / (a + b)];
-  const after = one + SPLIT_LINE;
-  const first = cols ? { ...desk, x: rtl ? desk.x + two + SPLIT_LINE : desk.x, w: one } : { ...desk, h: one };
+  const after = one + line;
+  const first = cols ? { ...desk, x: rtl ? desk.x + two + line : desk.x, w: one } : { ...desk, h: one };
   const second = cols ? { ...desk, x: rtl ? desk.x : desk.x + after, w: two } : { ...desk, y: desk.y + after, h: two };
-  return boxInSplits(tree.a, id, first, rtl) ?? boxInSplits(tree.b, id, second, rtl);
+  return boxInSplits(tree.a, id, first, line, rtl) ?? boxInSplits(tree.b, id, second, line, rtl);
 }
 
 const middle = (box: Box) => ({ x: box.x + box.w / 2, y: box.y + box.h / 2 });
