@@ -6,7 +6,7 @@ import { useSession } from '../session';
 import { venueApi, type VenueStatus } from './venue-api';
 
 export type VenueMode =
-  | { mode: 'off' }
+  | { mode: 'off'; unread?: true }
   | { mode: 'checking'; retrying?: true }
   | { mode: 'on'; status: Exclude<VenueStatus, { enabled: false }>; reload: () => void; retrying?: true };
 
@@ -17,10 +17,15 @@ const isShut = (status: VenueStatus | null): boolean => status !== null && statu
 const isTransient = (result: ApiResult<VenueStatus>): boolean =>
   !result.ok && (result.reason === 'unreachable' || result.status === 429) && !isServiceNotConnected(result.code);
 
+const isAbsent = (result: ApiResult<VenueStatus>): boolean =>
+  result.ok || result.reason === 'not_mounted' || result.reason === 'not_supported' || isServiceNotConnected(result.code);
+
 export function useVenueMode(skip = false): VenueMode {
   const { api, userId } = useSession();
   const venue = useMemo(() => venueApi(api), [api]);
-  const [state, setState] = useState<{ key: string; read: string; status: VenueStatus | null; retrying?: true } | null>(null);
+  const [state, setState] = useState<{ key: string; read: string; status: VenueStatus | null; retrying?: true; unread?: true } | null>(
+    null,
+  );
   const [revision, setRevision] = useState(0);
   const key = `${userId ?? ''}:${revision}`;
   const active = Boolean(userId) && !skip;
@@ -47,14 +52,14 @@ export function useVenueMode(skip = false): VenueMode {
       }
       const status = result.ok ? result.data : null;
       if (isShut(status)) misses.current.count += 1;
-      setState({ key, read, status });
+      setState({ key, read, status, ...(isAbsent(result) ? {} : { unread: true as const }) });
     },
     () => RETRY_DELAYS_MS[Math.min(Math.max(misses.current.count - 1, 0), RETRY_DELAYS_MS.length - 1)]!,
   );
   if (!userId || skip) return { mode: 'off' };
   if (!state || state.key !== key) return revision > 0 && state?.status?.enabled ? onOf(state.status, setRevision) : { mode: 'checking' };
   if (state.retrying) return state.status?.enabled ? onOf(state.status, setRevision, true) : { mode: 'checking', retrying: true };
-  if (!state.status || !state.status.enabled) return { mode: 'off' };
+  if (!state.status || !state.status.enabled) return state.unread ? { mode: 'off', unread: true } : { mode: 'off' };
   return onOf(state.status, setRevision);
 }
 
