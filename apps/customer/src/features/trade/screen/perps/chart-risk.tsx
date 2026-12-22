@@ -71,7 +71,7 @@ function OnChart({ host, market }: { host: ChartHost; market: VenueMarket }) {
   });
 
   const pointed = () => {
-    const under = document.querySelector('.lt-canvas:hover');
+    const under = document.querySelector('.chart-body:hover');
     return under ? under.contains(plot) : document.activeElement === plot;
   };
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (event) => {

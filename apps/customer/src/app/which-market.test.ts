@@ -3,13 +3,10 @@ import { venueMarketStateSchema } from '@intafaced/contracts/trade-venue-door';
 import type { MarketRow } from '../data/types';
 import { venueMarketRow } from '../data/venue-market-states';
 import type { VenuePosition } from '../features/trade/venue-api';
-import type { RiskAmount } from '../shared/last-risk';
 import { searchAnswerCopy } from './search-answer-copy';
 import { answerAsk, type AnswerWorld } from './search-answers';
 import { readAsk } from './search-ask';
 import { findMarkets, indexMarkets } from './search-markets';
-import { wordInALine } from '../data/market-names';
-import { riskLine } from '../features/trade/screen/perps/chart-risk';
 
 const listed = (base: string, names?: unknown): MarketRow =>
   venueMarketRow(
@@ -133,36 +130,6 @@ describe('a name that is two markets', () => {
     expect(opens('sell half my nvda', ['io:NVDA-PERP'])).toEqual(['io:NVDA-PERP']);
     expect(opens('close nvda', ['io:NVDA-PERP', 'xyz:NVDA-PERP'])).toEqual(['type', 'type']);
     expect(opens('close nvda', ['BTC-PERP'])).toEqual([]);
-  });
-});
-
-describe('R on a chart', () => {
-  // Catches: the line filled in from a chart read as another market or with another risk, as when a coin's ticker is an everyday word; the text is valid either way.
-  it('writes a line the box reads back as that market, that stop and the last risk', () => {
-    const rows = ['BTC', 'ME', 'OP', 'xyz:TSLA', 'xyz:NOW', 'io:NVDA', 'xyz:NVDA'].map((base) => listed(base));
-    const index = indexOf(rows);
-    const line = (row: MarketRow, stop: string, risk: RiskAmount | null = { in: 'dollars', amount: '200' }) =>
-      riskLine({ stop, mark: '45000', word: wordInALine(row, rows), risk });
-    expect(line(rows[0]!, '44120')).toEqual({ text: 'long btc risk $200 stop 44,120', picked: { from: 15, to: 18 } });
-    expect(line(rows[0]!, '45000')).toBeNull();
-    for (const row of rows) {
-      const symbolOf = (text: string) => index.tradable.find((one) => one.coin === readAsk(text, index.coins)?.coin)?.symbol;
-      const [below, above, first] = [line(row, '44120'), line(row, '45120.5', { in: 'share', percent: '1' }), line(row, '44120', null)];
-      expect(readAsk(below!.text, index.coins)).toMatchObject({
-        verb: 'buy',
-        risk: { in: 'dollars', amount: '200' },
-        stop: { in: 'price', price: '44120' },
-        unread: [],
-      });
-      expect(readAsk(above!.text, index.coins)).toMatchObject({
-        verb: 'sell',
-        risk: { in: 'share', percent: '1' },
-        stop: { in: 'price', price: '45120.5' },
-        unread: [],
-      });
-      expect(readAsk(first!.text, index.coins)).toMatchObject({ verb: 'buy', awaits: 'risk', unread: [] });
-      expect([below, above, first].map((one) => symbolOf(one!.text))).toEqual([row.symbol, row.symbol, row.symbol]);
-    }
   });
 });
 

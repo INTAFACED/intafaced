@@ -64,7 +64,7 @@ test('a name that is two markets is asked about with nothing chosen, and the ans
   await expect(input).toHaveValue('long nvda $200');
   await input.press('ArrowDown');
   await input.press('ArrowDown');
-  await expect(row(page, 'NVDA · Nvidia on io')).toHaveAttribute('aria-selected', 'true');
+  await expect(row(page, 'NVDA on io')).toHaveAttribute('aria-selected', 'true');
   await picture(page, 'which-nvda-1440');
   await input.press('Enter');
   await expect(input).toHaveValue('long io:nvda-perp $200');
@@ -75,6 +75,8 @@ test('a name that is two markets is asked about with nothing chosen, and the ans
 
 // Catches: R taking the price of another place on the chart, the wrong side, or a key typed into a field; only a drawn chart has a price under the pointer.
 test('R over the chart writes a trade with that price as its stop, the last risk ready to type over', async ({ page }) => {
+  page.on('console', (m) => m.type() === 'error' && console.log('CONSOLE', m.text().slice(0, 1500)));
+  page.on('pageerror', (e) => console.log('PAGEERROR', String(e.stack).slice(0, 1500)));
   const { input, sent } = await openWindow(page);
   await input.press('Escape');
   await expect(input).toHaveCount(0);
@@ -86,6 +88,7 @@ test('R over the chart writes a trade with that price as its stop, the last risk
 
   await point(0.7);
   await page.keyboard.press('r');
+  console.log('AT R', await page.evaluate(() => ({ product: document.querySelector('[data-product]')?.dataset.product, hover: [...document.querySelectorAll(':hover')].map((e) => e.className || e.tagName).slice(-6), active: document.activeElement?.outerHTML.slice(0, 200), said: [...document.querySelectorAll('.chart-panel .sr-only[role=status]')].map((e) => e.textContent), dialogs: [...document.querySelectorAll('dialog[open], [role=dialog], [aria-modal=true]')].map((e) => e.outerHTML.slice(0, 160)) })));
   await expect(input).toBeFocused();
   await expect(input).toHaveValue(/^long btc risk {2}stop [\d,]+$/);
   const below = await stopIn();
@@ -97,8 +100,11 @@ test('R over the chart writes a trade with that price as its stop, the last risk
   await picture(page, 'r-on-chart-1440');
   await input.press('Enter');
   await expect(input).toHaveCount(0);
-  await expect(plot).not.toHaveAttribute('data-price-lines', /Draft stop/);
+  await expect(page.getByTestId('venue-review')).toBeVisible();
+  await expect(plot, 'one line, now drawn for the ticket').toHaveAttribute('data-price-lines', /Draft stop/);
+  await picture(page, 'r-on-chart-review-1440');
   await page.keyboard.press('Escape');
+  await expect(page.getByTestId('venue-review')).toHaveCount(0);
 
   await point(0.04);
   await page.keyboard.press('r');
