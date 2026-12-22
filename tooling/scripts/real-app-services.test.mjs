@@ -159,7 +159,7 @@ const BLANK = { code: 0, timedOut: false, stdout: '{"agents":["LOCAL_STACK_AGENT
   try {
     pids.push(start('customer', ['LOCAL_STACK_WS_UPSTREAM', 'LOCAL_STACK_HOSTS']));
     pids.push(start('invitation', []));
-    pids.push(start('apex', ['LOCAL_STACK_CUSTODY_LAYER', 'LOCAL_STACK_TEST_MARKETS']));
+    pids.push(start('apex', ['LOCAL_STACK_CUSTODY_LAYER', 'LOCAL_STACK_TEST_MARKETS', 'LOCAL_STACK_CODE_REACH']));
     const r = spawnSync(process.execPath, [fileURLToPath(stackUrl), 'overrides'], {
       env: { ...clean, LOCAL_STACK_STATE: state },
       encoding: 'utf8',

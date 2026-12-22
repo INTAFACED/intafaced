@@ -1137,12 +1137,12 @@ try {
 }
 assert.match(
   source,
-  /if \(!override\) \{\s*say\('  build: customer app…'\);\s*buildBeside\('customer', P\.customerDist, \{\s*VITE_TEAM_URL: TEAM_TLS_ORIGIN,\s*\.\.\.\(betaVoltBuild\(\) \? \{ INTAFACED_BETA_VOLT_ONLY: '1' \} : \{\}\),\s*\}/,
+  /if \(!override\) \{\s*say\('  build: customer app…'\);\s*let maps;\s*buildBeside\(\s*'customer',\s*P\.customerDist,\s*\{\s*VITE_TEAM_URL: TEAM_TLS_ORIGIN,\s*INTAFACED_SOURCEMAP: 'hidden',\s*(\/\/[^\n]*\s*)*\.\.\.\(betaVoltBuild\(\) \? \{ INTAFACED_BETA_VOLT_ONLY: '1' \} : \{\}\),\s*\},/,
 );
 {
   const { ownCustomerDistOk } = await import('./local-test-stack.mjs');
   const teamUrl = 'https://127.0.0.1:1';
-  const built = { customerTeamUrl: teamUrl };
+  const built = { customerTeamUrl: teamUrl, customerPositions: true };
   const ok = (stamp, betaVolt) => ownCustomerDistOk(stamp, { indexExists: true, teamUrl, betaVolt });
   assert.equal(ok(built, false), true, 'a plain stack keeps a build from before the rule');
   assert.equal(ok(built, true), false, 'the beta rebuilds a build that has no switch recorded');
