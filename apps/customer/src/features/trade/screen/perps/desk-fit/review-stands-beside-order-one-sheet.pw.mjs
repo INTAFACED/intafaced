@@ -80,6 +80,54 @@ for (const [width, height, wide] of [
     expect(asked.sent).toEqual([]);
   });
 
+// Catches: one review whose way back stands where another's sending key does, so a hurried press sends instead of stepping back, or reviews in two sizes of title and key; a render test has no layout.
+test('desk at 1440x900: the order, close and stop reviews put the way back first and the key that sends last, at one edge and in one size', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const asked = venueAsks(page);
+  await openDesk(page, 1440, 900, () => venueAnswers(page));
+  const sheet = page.locator('dialog[open]:visible');
+  const drawn = async (back, sends) => {
+    await expect(sheet.getByRole('button', { name: sends, exact: true })).toBeEnabled({ timeout: 20_000 });
+    const [box, first, last] = await Promise.all(
+      [sheet, sheet.getByRole('button', { name: back, exact: true }), sheet.getByRole('button', { name: sends, exact: true })].map(boxOf),
+    );
+    return {
+      title: await sized(sheet.getByRole('heading').first(), 'font-size', 'font-weight'),
+      sendsFromEdge: Math.round(box.right - last.right),
+      backFirst: first.right <= last.x,
+      tall: [Math.round(first.height), Math.round(last.height)],
+    };
+  };
+  const ONE = { title: { 'font-size': '16px', 'font-weight': '580' }, sendsFromEdge: 17, backFirst: true, tall: [28, 28] };
+  const row = page.getByTestId('venue-positions').locator('tr[data-symbol="BTC-PERP"]').first();
+
+  const ticket = page.getByTestId('perps-ticket');
+  await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.01');
+  await ticket.getByRole('button', { name: 'Review long' }).click();
+  await expect(page.getByTestId('venue-review')).toBeVisible({ timeout: 20_000 });
+  await shot(page, 'order-review-1440');
+  expect(await drawn('Back', 'Add to long'), 'order').toEqual(ONE);
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+
+  await row.getByRole('button', { name: /^Close \d+%$/ }).click();
+  await expect(page.getByTestId('venue-close-review')).toBeVisible({ timeout: 20_000 });
+  expect(await drawn('Cancel', 'Confirm close'), 'close').toEqual(ONE);
+  await shot(page, 'close-review-1440');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+
+  await row.getByRole('button', { name: 'Exit orders BTC-PERP', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Stop loss', exact: true }).click();
+  await sheet.getByRole('textbox', { name: 'Trigger price', exact: true }).fill('55000');
+  await sheet.getByRole('button', { name: 'Arm exit order', exact: true }).click();
+  await expect(page.getByTestId('protect-arm-review')).toBeVisible({ timeout: 20_000 });
+  expect(await drawn('Back', 'Confirm stop loss'), 'stop').toEqual(ONE);
+  expect(asked.sent).toEqual([]);
+});
+
 // Catches: the keys that cancel several orders scrolled out of reach under the list, or a confirm that waits drawn in green as if losing a stop went well; only a browser lays out a panel and paints a key.
 test('desk at 1440x900: cancelling several orders keeps one line at the foot of the list, and its confirm is never green', async ({ page }) => {
   await openDesk(page, 1440, 900, async () => {

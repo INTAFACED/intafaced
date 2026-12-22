@@ -78,8 +78,19 @@
     overflow-y: auto;
     scrollbar-width: thin;
   }
-  & [data-order-first] > .lt-row > button:first-child {
-    flex: 1;
+  /* The way back, then the key that sends, at the same end of every review. */
+  & :is(.lt-sheet-body > .lt-actions, .lt-sheet-body > * > .lt-actions):last-child,
+  & [data-order-first] > .lt-row {
+    justify-content: flex-end;
+    margin-block-start: 0.125rem;
+    padding-block-start: 0.75rem;
+    border-block-start: 1px solid var(--ds-summit-line);
+  }
+  & :is(.lt-sheet-foot, .lt-sheet-body > * > .lt-actions, [data-order-first] > .lt-row) > button {
+    min-block-size: 1.75rem;
+    padding-inline: 0.75rem;
+    font-size: var(--lit-type-label-size);
+    font-weight: 560;
   }
 }
 /* A review takes the place of the form it came from. The form keeps what was typed and draws nothing until Back. */

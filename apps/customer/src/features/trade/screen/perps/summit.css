@@ -296,7 +296,7 @@
   & .pd-slot .pd-panel-body {
     font-size: var(--lit-type-label-size);
   }
-  & .pd-slot .pd-panel-body :is(h1, h2, h3) {
+  & .pd-slot .pd-panel-body :is(h1, h2, h3):where(:not(.lt-sheet-title)) {
     font-size: var(--lit-type-menu-size);
     line-height: 1.3;
     font-weight: 540;

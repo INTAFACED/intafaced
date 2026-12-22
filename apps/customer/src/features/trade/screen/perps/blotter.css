@@ -933,6 +933,24 @@
   align-items: center;
   gap: 0.25rem 0.5rem;
 }
+.pd[data-summit-surface] .pd-history-bar {
+  --lit-control-h: 1.5rem;
+  & > .lt-field {
+    gap: 0;
+  }
+  & > .lt-field select {
+    font-size: var(--lit-type-label-size);
+  }
+}
+/* A heading stands over its figures: its key takes no room of its own at either end, nor for an arrow it doesn't show. */
+.pd[data-summit-surface] .pd-blotter {
+  & [data-testid='venue-history'] .lt-table thead .lt-sort {
+    padding-inline: 0;
+  }
+  & .lt-sort:not(:has(.lt-arrow)) {
+    gap: 0;
+  }
+}
 .pd-history-none {
   padding-block: 1.3125rem;
   text-align: center;

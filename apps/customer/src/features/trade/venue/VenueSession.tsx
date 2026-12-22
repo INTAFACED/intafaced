@@ -102,8 +102,6 @@ export function DeskSessionLine({ folded = false }: { folded?: boolean }) {
   return desk?.owner ? <VenueSessionPanel session={desk.session} owner={desk.owner} status={desk.status} folded={folded} /> : null;
 }
 
-export const useDeskStatus = (): VenueUp | null => useContext(DeskSessionContext)?.status ?? null;
-
 export function useSessionWanted(code: string | undefined): boolean {
   const desk = useContext(DeskSessionContext);
   return code === SESSION_NEEDED && Boolean(desk?.owner) && desk?.session.on === true && desk.session.signing.live === null;
