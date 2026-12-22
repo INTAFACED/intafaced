@@ -30,8 +30,17 @@ export interface GuestTag {
   held: boolean;
 }
 
+export interface TagBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 export interface TagRail {
   exits: ExitTags | null;
+  quoteLeft: ((y: number) => number | null) | null;
+  boxes: (() => readonly TagBox[]) | null;
   readonly guests: ReadonlyMap<string, GuestTag>;
   holdExits(exits: ExitTags): () => void;
   holdGuest(id: string, guest: GuestTag): () => void;
@@ -57,6 +66,8 @@ export function createTagRail(): TagRail {
   };
   const rail: TagRail = {
     exits: null,
+    quoteLeft: null,
+    boxes: null,
     guests,
     holdExits: (exits) => {
       rail.exits = exits;

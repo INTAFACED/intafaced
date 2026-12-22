@@ -14,6 +14,7 @@ import { Button, moveFocusByArrow } from '@intafaced/ui/lit';
 import { useSeriesPrimitive } from '../../../../shared/chart-drawing';
 import { displayAmount } from '../../../../shared/money';
 import { usePreferences } from '../../../../shared/preferences';
+import { stamp } from '../../../../shared/time';
 import {
   ChartLookContext,
   chartsCopy,
@@ -31,6 +32,7 @@ import { chartValue } from '../../../../shared/chart-value';
 import type { ChartTier } from './chart-air';
 import { countOf, tagsOf, type ChartTag } from './chart-tags';
 import { chartTagsCopy } from './chart-tags-copy';
+import { CrosshairQuote } from './CrosshairQuote';
 import { createTagLayer, type LayerPart, type TagLayer } from './tag-layer';
 import type { SceneItem } from './tag-scene';
 import './chart-tags.css';
@@ -67,7 +69,7 @@ export function ChartTags(props: Props) {
 
 function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, showsRange }: Props & { host: ChartHost }) {
   const { t } = chartTagsCopy.useCopy();
-  const { accessibleColours, language, upColor } = usePreferences();
+  const { accessibleColours, language, timeZone, upColor } = usePreferences();
   const look = useContext(ChartLookContext);
   const said = useSyncExternalStore(rail.subscribe, rail.said, rail.said);
   const [, setShape] = useState(0);
@@ -181,6 +183,7 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
         name={look.mainMarkers && look.mainName ? host.symbol : null}
       />
       {clock ? <Clock layer={layer} clock={clock} /> : null}
+      <CrosshairQuote host={host} layer={layer} rail={rail} clock={(seconds) => stamp(seconds * 1000, timeZone)} />
     </>,
     stage,
   );
@@ -211,7 +214,7 @@ const Tag = memo(function Tag({
       className="chart-tag"
       data-testid="chart-tag"
       data-at={item.at}
-      data-tone={item.tone}
+      data-ink={item.tone}
       data-kind={item.tags[0]?.kind ?? 'draft'}
       data-price={item.tags.length === 1 ? item.tags[0]!.price : undefined}
       data-count={item.tags.length}
@@ -248,7 +251,7 @@ function Detail({ item, scene, words }: { item: SceneItem; scene: TagLayer; word
       {item.tags.map((tag) => {
         const [name, price] = words(tag);
         return (
-          <div key={tag.id} data-tone={tag.tone}>
+          <div key={tag.id} data-ink={tag.tone}>
             <span>{name}</span>
             <b>{price}</b>
           </div>

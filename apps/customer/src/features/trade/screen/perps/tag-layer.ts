@@ -1,7 +1,7 @@
 import { boxColours } from '../../../../shared/box-colours';
 import { clearTopOf, pricePane } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
-import type { ChartHost, ChartSeries, GuestTag } from '../../../charts';
+import type { ChartHost, ChartSeries, GuestTag, TagBox } from '../../../charts';
 import { airFor, giveAir, type ChartTier } from './chart-air';
 import { inkOn, type ChartTag, type ForeignLine } from './chart-tags';
 import { CLOCK_PX, LAST_PX, TAG_PX, type Span } from './tag-rows';
@@ -33,18 +33,23 @@ const LAST_SIDES_PX = 14;
 const SMALL_LAST_SIDES_PX = 10;
 const SCALE_LEAST_PX = 64;
 const OBSTACLES_KEEP_MS = 500;
-const OBSTACLES = '.volume-line, .st-price-labels, .db-bar, #tv-attr-logo';
+const OBSTACLES = '.volume-line, .st-price-labels, #tv-attr-logo';
+const BAR = '.db-bar';
 const LAST_UP_PX = (LAST_PX - 1) / 2;
 const CLOCK_FROM_TIER = 2;
+const QUOTE_GAP_PX = 4;
+const QUOTE_CLEAR_OF_LAST_PX = 22;
+const QUOTE_CLEAR_OF_TAG_PX = 19;
 const LINEAR_OR_LOG = 1;
 
-const TYPE: Readonly<Record<Letters | 'last' | 'smallLast' | 'tick', string>> = {
+const TYPE: Readonly<Record<Letters | 'last' | 'smallLast' | 'tick' | 'quote', string>> = {
   word: '540 11px',
   price: '510 11px',
   chip: '495 11px',
   last: '620 13px',
   smallLast: '550 12px',
   tick: '470 11.5px',
+  quote: '550 12px',
 };
 
 export interface LayerLast {
@@ -102,9 +107,11 @@ export function createTagLayer(onShape: () => void) {
   let shape = '';
   let drawn: Drawn | null = null;
   let ticks: readonly number[] = [];
+  let tickRows: readonly number[] = [];
+  let pointed: number | null = null;
   let scaleWide = { symbol: '', px: 0, given: -1 };
   let air = { plot: -1, tier: -1 };
-  let obstacles: { at: number; key: string; above: Span[]; below: Span[] } | null = null;
+  let obstacles: { at: number; key: string; above: Span[]; below: Span[]; bar: (Span & { bottom: number }) | null } | null = null;
   let inks: { key: string; host: ChartHost; is: TagInks } | null = null;
   let family = { host: null as ChartHost | null, name: '' };
   let clear = { key: '', px: 0 };
@@ -165,7 +172,14 @@ export function createTagLayer(onShape: () => void) {
       boxes
         .filter((one) => one.width > 0 && one.bottom - box.top > from && one.top - box.top < from + TAG_PX)
         .map((one) => ({ left: one.left - box.left, right: one.right - box.left }));
-    obstacles = { at: now, key: said, above: over(room.top), below: over(room.height - TAG_PX) };
+    const bar = host.element.closest('.chart-body')?.querySelector(BAR)?.getBoundingClientRect();
+    obstacles = {
+      at: now,
+      key: said,
+      above: over(room.top),
+      below: over(room.height - TAG_PX),
+      bar: bar ? { left: bar.left - box.left, right: bar.right - box.left, bottom: bar.bottom - box.top } : null,
+    };
     return obstacles;
   };
   const adopt = (host: ChartHost): ForeignLine[] =>
@@ -255,7 +269,7 @@ export function createTagLayer(onShape: () => void) {
           }
         : null;
     const guests = now.guests.map((one): GuestLevel => ({ ...one, price: one.shownPrice, y: yOf(chartValue(one.price)) }));
-    const taken = tags.length > 0 ? obstaclesIn(now, { top, height: pane.height, wide }) : { above: [], below: [] };
+    const taken = tags.length > 0 ? obstaclesIn(now, { top, height: pane.height, wide }) : { above: [], below: [], bar: null };
     const scene = sceneOf(
       tags,
       yOf,
@@ -343,8 +357,10 @@ export function createTagLayer(onShape: () => void) {
           return y === null ? [] : [{ y, text: host.main.priceFormatter().format(price) }];
         })
       : [];
+    tickRows = said.map(({ y }) => y);
+    const under = pointed === null ? [] : [{ from: pointed - QUOTE_CLEAR_OF_TAG_PX, to: pointed + QUOTE_CLEAR_OF_TAG_PX }];
     target.useBitmapCoordinateSpace((scope) => {
-      paintTicks(scope, said, now.scene.covered, now.wide - now.plot, fontOf('tick', host), inkNow.muted);
+      paintTicks(scope, said, [...now.scene.covered, ...under], now.wide - now.plot, fontOf('tick', host), inkNow.muted);
       const { last, plot } = now;
       if (last?.price)
         paintLastPrice(
@@ -357,6 +373,7 @@ export function createTagLayer(onShape: () => void) {
     });
   };
 
+  const ticksUnder = (y: number | null) => (y === null ? '' : tickRows.filter((row) => Math.abs(row - y) < QUOTE_CLEAR_OF_TAG_PX).join());
   const keepTicks = (prices: number[]): string[] => {
     ticks = [...prices];
     return prices.map(() => '');
@@ -394,8 +411,52 @@ export function createTagLayer(onShape: () => void) {
       parts.set(part, el);
       if (drawn) place(part, el, drawn);
       else el.hidden = true;
+      redraw();
     },
     now: () => drawn,
+    boxes: (): readonly TagBox[] => {
+      const now = lay();
+      if (!now) return [];
+      const { last, scene, wide } = now;
+      const rows = [...scene.items.filter((item) => item.at !== 'edge'), ...scene.guests.values()].map(({ left, y, wide: across }) => ({
+        left,
+        right: left + across,
+        top: y - TAG_PX / 2,
+        bottom: y + TAG_PX / 2,
+      }));
+      if (last?.price || last?.clock)
+        rows.push({
+          left: last.left,
+          right: wide,
+          top: last.y - LAST_UP_PX,
+          bottom: last.y + LAST_UP_PX + 1 + (last.clock ? CLOCK_PX : 0),
+        });
+      return rows;
+    },
+    point: (y: number | null) => {
+      if (y === pointed) return;
+      const before = ticksUnder(pointed);
+      pointed = y;
+      if (ticksUnder(y) !== before) redraw();
+    },
+    letters: (text: string, letters: keyof typeof TYPE) => (inputs ? measure(inputs.host)(text, letters) : 0),
+    quoteSpot: (y: number, needs: number): { left: number; wide: number } | null => {
+      if (!drawn) return null;
+      const { last, scene, wide: across } = drawn;
+      if (across === drawn.plot) return { left: across - QUOTE_GAP_PX - needs, wide: needs };
+      const wide = Math.max(needs, last?.wide ?? 0);
+      const rows = [...scene.items.filter((item) => item.at === 'view' || item.at === 'draft'), ...scene.guests.values()];
+      const clear = [
+        across - FROM_EDGE_PX,
+        ...rows.filter((row) => Math.abs(row.y - y) < QUOTE_CLEAR_OF_TAG_PX).map((row) => row.left - QUOTE_GAP_PX),
+      ];
+      const nearLast =
+        last !== null &&
+        ((last.price && Math.abs(last.y - y) < QUOTE_CLEAR_OF_LAST_PX) ||
+          (last.clock && Math.abs(last.y + LAST_UP_PX + CLOCK_PX / 2 - y) < QUOTE_CLEAR_OF_LAST_PX));
+      if (nearLast) clear.push(last.left - QUOTE_GAP_PX);
+      return { left: Math.min(...clear) - wide, wide };
+    },
   };
 }
 

@@ -276,7 +276,9 @@ export function PriceChart({
         secondsVisible: false,
         ensureEdgeTickMarksVisible: true,
         rightOffset: RIGHT_OFFSET,
-        ...(opening.current.summit ? { rightOffsetPixels: tagged ? airFor(element.clientWidth - SCALE_ROOM_PX, FULL_CHART) : RIGHT_ROOM_PX } : {}),
+        ...(opening.current.summit
+          ? { rightOffsetPixels: tagged ? airFor(element.clientWidth - SCALE_ROOM_PX, FULL_CHART) : RIGHT_ROOM_PX }
+          : {}),
         tickMarkFormatter: (seconds: number, kind: number) => tickMark(seconds, kind, zone.current),
       },
       crosshair: { mode: 0 },
@@ -473,8 +475,10 @@ export function PriceChart({
     chart,
     ready > 0 && summit,
     () => {
-      const labelBackgroundColor = boxColours(host.current)('--lit-solid-bg-raised');
-      return { crosshair: { vertLine: { labelBackgroundColor }, horzLine: { labelBackgroundColor } } };
+      const colour = boxColours(host.current);
+      const labelBackgroundColor = colour('--lit-solid-bg-raised');
+      const line = drawsOwnTags() ? { labelVisible: false, style: 2, color: colour('--pc-crosshair') } : {};
+      return { crosshair: { vertLine: { labelBackgroundColor, ...line }, horzLine: { labelBackgroundColor, ...line } } };
     },
     String(ready > 0),
   );

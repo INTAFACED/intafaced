@@ -17,9 +17,23 @@
   .pdc-main {
     container-type: size;
   }
-  .chart-header > .chart-price {
+  .pd .rd .chart-header > .chart-price {
     flex: none;
+    font-size: var(--lit-type-body-size);
+    font-weight: 560;
     white-space: nowrap;
+  }
+  @container chart (width >= 37.5rem) {
+    .pd .rd .chart-header > .chart-price {
+      font-size: var(--lit-type-quote-size);
+      font-weight: 570;
+    }
+  }
+  @container chart (width < 18.75rem) {
+    .pd .rd .chart-header > .chart-price {
+      font-size: var(--lit-type-label-size);
+      font-weight: 550;
+    }
   }
   /* The name never gives way to its magnifier: with no room for all of it, it ends in an ellipsis. */
   .chart-header .pd-panel-search {
@@ -117,8 +131,26 @@
     }
   }
 
+  /* The readout says open, high, low and close first; with room for more, the candle's change leads them. */
+  .chart-panel .ohlc [data-testid='pc-legend'] > span:not([data-testid]) {
+    order: 2;
+  }
+  .chart-panel .ohlc [data-testid='pc-legend'] > [data-testid='pc-volume'] {
+    order: 1;
+  }
+  @container pdc (width < 40rem) {
+    .chart-panel .ohlc [data-testid='pc-legend'] > span.lt-signed {
+      order: 0;
+    }
+  }
+
   .chart-body {
     --pc-tier: 0;
+  }
+  @container pdc (width < 18.75rem) or (height < 11.75rem) {
+    .chart-body {
+      --pc-scale-inline: 0px;
+    }
   }
   @container pdc (width >= 18.75rem) and (height >= 11.75rem) {
     .chart-body {

@@ -41,8 +41,8 @@ async function manyOrders(page) {
 }
 
 const channel = (value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-const light = (hex) => {
-  const [r, g, b] = [1, 3, 5].map((at) => channel(parseInt(hex.slice(at, at + 2), 16) / 255));
+const light = (rgb) => {
+  const [r, g, b] = rgb.match(/[\d.]+/g).map((one) => channel(Number(one) / 255));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 const contrast = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
@@ -73,13 +73,15 @@ for (const [width, height] of [
     const read = () => readChart(plot);
     const measured = [];
     const newestIsClear = async (when) => {
-      const covering = ({ newest, tags, edge }) => [...tags, ...edge].filter((tag) => tag.left < newest - 0.5).map((tag) => tag.text);
+      const covering = ({ newest, tags }) => tags.filter((tag) => tag.left < newest - 0.5).map((tag) => tag.text);
       await expect.poll(async () => covering(await read()), { message: `tags over the newest candle ${when}` }).toEqual([]);
-      const { newest, tags, edge, bell, width: across } = await read();
+      const { newest, tags, edge, last, clock, width: across } = await read();
       expect(tags.length + edge.length, `tags drawn ${when}`).toBeGreaterThan(4);
-      const nearest = Math.min(...[...tags, ...edge].map((tag) => tag.left));
-      expect(across - newest, `the room ${when}`).toBeLessThan(200);
-      const beside = [...edge, ...bell, ...tags.map((tag) => ({ ...tag, right: across, top: tag.y - 8, bottom: tag.y + 8 }))];
+      const nearest = Math.min(...tags.map((tag) => tag.left));
+      expect(across - newest, `the room ${when}`).toBeGreaterThan(40);
+      expect(across - newest, `the room ${when}`).toBeLessThan(88);
+      expect(last && clock, `the last price and its clock ${when}`).toBeTruthy();
+      const beside = [...edge, ...tags, { ...last, text: 'the last price' }, { ...clock, text: 'its clock' }];
       const covered = beside.flatMap((one, n) =>
         beside
           .slice(n + 1)
@@ -100,32 +102,44 @@ for (const [width, height] of [
     await newestIsClear('on opening');
     const { edge: beyond, paneHeight } = await read();
     for (const tag of beyond) {
-      const fromEdge = tag.text.includes('below') ? paneHeight - tag.bottom : tag.top;
+      const fromEdge = Math.min(paneHeight - tag.bottom, tag.top);
       expect(fromEdge, `${tag.text}, from the edge it lies past`).toBeLessThan(110);
     }
     await shot('open');
-    const { lines, tags, crosshair } = await read();
-    const order = lines.find((line) => line.title === 'Buy 0.1');
-    for (const [title, price] of [
-      ['Stop', STOP],
-      ['Target', TARGET],
+    const { lines, tags, edge, crosshair } = await read();
+    for (const [title, price, figure] of [
+      ['Stop', STOP, '57,900'],
+      ['Target', TARGET, '59,700'],
     ]) {
-      const line = lines.find((one) => one.title === title);
-      expect(line, title).toMatchObject({ price: Number(price), lineStyle: order.lineStyle, lineVisible: true, axisLabelVisible: true });
-      expect(tags.map((tag) => tag.text)).toContain(title);
+      expect(lines.map((one) => one.price)).toContain(Number(price));
+      expect([...tags, ...edge].map((tag) => tag.text).join('|')).toMatch(new RegExp(`${title} ${figure}(\\.0+)?(\\||$)`));
     }
     await expect(chart.getByTestId('chart-account-line').filter({ hasText: /^Stop at 57,900$/ })).toHaveCount(1);
     await expect(chart.getByTestId('chart-account-line').filter({ hasText: /^Target at 59,700$/ })).toHaveCount(1);
-    for (const tag of tags) {
-      const { color } = lines.find((line) => line.title === tag.text);
-      if (/^(Buy|Sell|Stop|Target)/.test(tag.text))
-        expect(contrast(color, tag.ink), `${tag.text}, ${tag.ink} on ${color}`).toBeGreaterThan(4.5);
-    }
-    expect(crosshair).toBe('#191b1d#191b1d');
-    await expect(chart.getByRole('timer')).toHaveText(/^\dm \d{1,2}s$/);
+    for (const tag of [...tags, ...edge])
+      expect(contrast(tag.ground, tag.ink), `${tag.text}, ${tag.ink} on ${tag.ground}`).toBeGreaterThan(4.5);
+    expect(tags.filter((tag) => /^(Buy|Sell|\d+ (buys|sells))/.test(tag.text)).map((tag) => tag.ink)).not.toContain(
+      tags.find((tag) => tag.kind === 'entry')?.ink,
+    );
+    expect(crosshair, 'the library writes no price of its own at the pointer').toEqual([false, false]);
+    await expect(chart.getByRole('timer')).toHaveText(/^\d\d:\d\d$/);
     const box = await plot.boundingBox();
-    await page.mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.55);
+    const beforeLast = async (fy) => {
+      await page.mouse.move(box.x + box.width * 0.35, box.y + fy, { steps: 3 });
+      await expect(chart.getByTestId('chart-quote-price')).toBeVisible();
+      const { quote, last, clock, tags: named } = await read();
+      expect(quote.map((one) => one.text)).toEqual([expect.stringMatching(/^\d\d,\d{3}/), expect.stringMatching(/\d\d:\d\d/)]);
+      expect(quote.map((one) => Math.round(one.bottom - one.top))).toEqual([20, 20]);
+      expect(Math.abs((quote[0].top + quote[0].bottom) / 2 - fy), 'the price stays at the pointer’s height').toBeLessThan(1.5);
+      expect([last, clock, ...named].filter((one) => over(one, quote[0])).map((one) => one.text)).toEqual([]);
+      const bell = await chart.getByTestId('perps-alert-at-pointer').boundingBox();
+      expect(Math.abs(quote[0].left - 4 - (bell.x + bell.width - box.x)), 'one bell, just outside it').toBeLessThan(1.5);
+    };
+    await beforeLast(Math.round(box.height * 0.55));
     await shot('crosshair');
+    const live = (await read()).last;
+    await beforeLast(Math.round((live.top + live.bottom) / 2) + 6);
+    await shot('crosshair-at-the-last-price');
 
     for (const id of ['15m', '1h', '4h', '5m']) {
       await pickInterval(id);
@@ -147,12 +161,10 @@ for (const [width, height] of [
     const bar = chart.getByTestId('perps-drawing-bar');
     await expect(bar.getByRole('button', { name: 'Green' })).toBeVisible();
     const hiddenOrders = ({ bar: open, edge, tags: named, handles }) =>
-      [...edge, ...handles, ...named.map((tag) => ({ ...tag, right: tag.left + 40, top: tag.y - 8, bottom: tag.y + 8 }))]
-        .filter((label) => over(label, open))
-        .map((label) => label.text);
+      [...edge, ...handles, ...named].filter((label) => over(label, open)).map((label) => label.text);
     const shown = (all) => all.edge.map((tag) => tag.text).join();
     await expect.poll(async () => hiddenOrders(await read())).toEqual([]);
-    expect(shown(await read())).toContain('Sell 0.02 · 66,000');
+    expect(shown(await read())).toContain('↑ Sell 0.02 66,000');
     await shot('drawing-bar-open');
     await chart.evaluate((el) => Object.assign(el.style, { inlineSize: '430px' }));
     await expect.poll(async () => (await read()).width).toBeLessThan(400);
@@ -161,7 +173,7 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
     await expect(bar).toHaveCount(0);
     await chart.evaluate((el) => el.style.removeProperty('inline-size'));
-    await expect.poll(async () => shown(await read())).toContain('Sell 0.02 · 66,000');
+    await expect.poll(async () => shown(await read())).toContain('↑ Sell 0.02 66,000');
     test.info().annotations.push({ type: 'room', description: measured.join('\n') });
     console.log(measured.join('\n'));
   });
@@ -187,4 +199,27 @@ test('desk at 1440: dragging the time axis of a chart scrolled back keeps the ti
   const after = await readChart(plot);
   expect(Math.abs(after.barSpacing - before.barSpacing)).toBeGreaterThan(1);
   expect(Math.abs(after.until - before.until)).toBeLessThanOrEqual(2 * 300);
+});
+
+// Catches: orders that push the candles left again, so the newest one jumps each time an order opens or closes; where the last candle lands is known only to the painted chart.
+test('desk at 1440: the newest candle stands in the same place with many orders and with none', async ({ page }) => {
+  await watchCharts(page);
+  await openDesk(page, 1440, 900, async () => {
+    await routeDeskSettings(page);
+    await manyOrders(page);
+  });
+  const plot = page.getByTestId('perps-chart').first().getByTestId('pc-host');
+  await expect(plot.locator('canvas').first()).toBeAttached({ timeout: 60_000 });
+  await expect(page.getByTestId('chart-tag').first()).toBeVisible();
+  const many = await readChart(plot);
+  await page.route(/\/api\/v1\/venue\/orders\/open/, (route) => {
+    const answer = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    return route.fulfill({ status: 200, json: { ...answer.json, value: [] } });
+  });
+  await page.reload();
+  await expect(page.getByTestId('chart-tag').filter({ hasText: /^(Buy|Sell)/ })).toHaveCount(0);
+  await expect(page.getByTestId('chart-tag').first()).toBeVisible();
+  const none = await readChart(plot);
+  expect(Math.abs(none.newest - many.newest)).toBeLessThan(0.5);
+  expect(none.barSpacing).toBeCloseTo(many.barSpacing, 3);
 });

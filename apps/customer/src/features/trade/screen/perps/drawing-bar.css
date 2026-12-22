@@ -79,6 +79,12 @@
   inline-size: 1.75rem;
   block-size: 1.75rem;
 }
+.db-extra {
+  display: contents;
+}
+.db-more {
+  display: none;
+}
 /* The quick tools' keys, at the end of their rows in the drawing menu. */
 .db-hot {
   margin-inline-start: auto;
@@ -86,4 +92,80 @@
   font: inherit;
   font-size: var(--lit-type-micro-size);
   white-space: nowrap;
+}
+
+/*
+ * Summit: the bar has a row of its own, 32 tall, under the readout and centred on the plot without its scale. It takes no
+ * candle's room: the legend and the tags of prices above the view step 36 down only where it stands over them. A narrow
+ * chart first loses the hint, then shortens the name, then puts the colours and the lock behind More; the chosen tool, its
+ * way out and its bin always show.
+ */
+@container room (min-width: 1024px) {
+  .pd[data-summit-surface] .db-bar {
+    inset-block-start: max(0.25rem, var(--pc-clear-top, 0rem) - 0.625rem);
+    max-inline-size: calc(100% - var(--pc-scale-inline, 0px) - 1rem);
+    min-block-size: 0;
+    block-size: 2rem;
+    box-sizing: border-box;
+    padding: 0 0.1875rem 0 0.625rem;
+    border-color: var(--ds-summit-rim);
+    border-radius: 0.25rem;
+  }
+  .pd[data-summit-surface] .db-bar[data-more] {
+    overflow: visible;
+  }
+  .pd[data-summit-surface] .db-name {
+    overflow: hidden;
+    margin-inline-end: 0.25rem;
+    font-weight: 530;
+    text-overflow: ellipsis;
+  }
+  .pd[data-summit-surface] .db-bar :is(.db-tone, .db-key) {
+    flex: none;
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    border-radius: 0.1875rem;
+  }
+  .pd[data-summit-surface] .db-tone::before {
+    inline-size: 0.75rem;
+    block-size: 0.75rem;
+  }
+  .pd[data-summit-surface] .chart-body[data-bar-over-legend] > .volume-line {
+    translate: 0 2.25rem;
+  }
+  .pd[data-summit-surface] .chart-body[data-bar-over-legend] .st-price-labels {
+    translate: 0 2.25rem;
+  }
+  @container pdc (width < 30rem) {
+    .pd[data-summit-surface] .db-bar[data-placing] .db-hint {
+      display: none;
+    }
+    .pd[data-summit-surface] .db-name {
+      max-inline-size: 7rem;
+    }
+    .pd[data-summit-surface] .db-text {
+      inline-size: 7rem;
+    }
+  }
+  @container pdc (width < 22.5rem) {
+    .pd[data-summit-surface] .db-more {
+      display: grid;
+    }
+    .pd[data-summit-surface] .db-bar:not([data-more]) > .db-extra {
+      display: none;
+    }
+    .pd[data-summit-surface] .db-bar[data-more] > .db-extra {
+      position: absolute;
+      inset-block-start: calc(100% + 0.25rem);
+      inset-inline-end: -1px;
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      block-size: 2rem;
+      padding-inline: 0.25rem;
+      border: 1px solid var(--ds-summit-rim);
+      border-radius: 0.25rem;
+      background: var(--lit-solid-bg-raised);
+    }
+  }
 }
