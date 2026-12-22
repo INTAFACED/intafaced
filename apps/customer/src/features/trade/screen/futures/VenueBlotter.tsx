@@ -60,7 +60,7 @@ import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { SessionFirst, useSessionFirst, useSessionRefused } from '../../venue/VenueSession';
-import { underSmallestOrder, type UnderSmallest } from './smallest-order';
+import { smallestWords, underSmallestOrder, type UnderSmallest } from './smallest-order';
 import { closeMarketPrice, closeWorstPrice } from './close-prices';
 import { VenueCancelMany, VenueEditOrder } from '../desk/VenueOrderChanges';
 import { VenueDeadMan } from '../desk/VenueDeadMan';
@@ -879,7 +879,7 @@ export function CloseControl({
     };
   }
   const facts = review.shown ?? review.leaving;
-  const tooSmall = facts?.small ? { ...facts.small, part: facts.part } : null;
+  const tooSmall = facts?.small ? { ...smallestWords(facts.small), part: facts.part } : null;
   const wholeOnly = tooSmall !== null && tooSmall.part < 100;
   useWhenSet(asked?.percent ?? null, reviewClose);
   const dismiss = () => {
@@ -986,8 +986,8 @@ export function CloseControl({
               size: shown(displayAmount(facts.intent.amount)),
               whole: shown(displayAmount(facts.position.size)),
               base: facts.asset,
-              worth: shown(fmtPrice(tooSmall.worth, '0.01')),
-              least: displayAmount(tooSmall.least),
+              worth: shown(tooSmall.worth),
+              least: tooSmall.least,
               quote: facts.quote,
             })}
           </p>

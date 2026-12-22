@@ -52,16 +52,18 @@ const show = async (step: ReactNode) => {
         <TestVenueProvider
           owner={OWNER}
           api={{ leverageChange, marketMargin }}
-          read={(_load: unknown, key: string | null) => ({
-            ...(watched(key) as undefined),
-            data: key?.startsWith('mm:')
-              ? { asOf: ASOF, value: { free: '50', locked: '0', total: '50' } }
-              : key?.startsWith('lev:')
-                ? { asOf: ASOF, value: { leverageBps: 100_000, marginMode: market.marginModes[0] } }
-                : null,
-            failure: null,
-            reload: vi.fn(),
-          })}
+          read={(_load: unknown, key: string | null) => {
+            watched(key);
+            return {
+              data: key?.startsWith('mm:')
+                ? { asOf: ASOF, value: { free: '50', locked: '0', total: '50' } }
+                : key?.startsWith('lev:')
+                  ? { asOf: ASOF, value: { leverageBps: 100_000, marginMode: market.marginModes[0] } }
+                  : null,
+              failure: null,
+              reload: vi.fn(),
+            };
+          }}
         >
           {step}
         </TestVenueProvider>

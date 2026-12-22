@@ -209,6 +209,6 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Reverse done': 'Reversed: now {size} {base} {side}.',
   'Reverse done part':
     'Reversed in part: now {size} {base} {side}, not the {asked} {base} asked for. The rest did not fill and is cancelled.',
-  'Reverse no stop yet': 'This {side} has no stop yet.',
+  'Reverse now bare': 'This {side} has no stop.',
   'Reverse set stop': 'Set a stop for the {side}',
 });
