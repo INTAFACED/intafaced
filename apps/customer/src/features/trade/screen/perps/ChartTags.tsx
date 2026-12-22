@@ -12,7 +12,6 @@ import {
 import { createPortal } from 'react-dom';
 import { Button, moveFocusByArrow } from '@intafaced/ui/lit';
 import { useSeriesPrimitive } from '../../../../shared/chart-drawing';
-import { displayAmount } from '../../../../shared/money';
 import { usePreferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
 import {
@@ -26,6 +25,7 @@ import {
   type GripKind,
   type TagRail,
 } from '../../../charts';
+import { priceAtTick } from '../../venue/own-step';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import { priceFormat } from '../chart/chart-data';
 import { chartValue } from '../../../../shared/chart-value';
@@ -78,11 +78,7 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
   const [hands] = useState(() => ({ stop: reach(rail, 'stop'), target: reach(rail, 'target'), entry: reach(rail, 'entry') }));
   const format = useMemo(() => priceFormat(host.tickSize, language).formatter, [host.tickSize, language]);
   const tags = useMemo(() => tagsOf(lines, [], base, t), [lines, base, t]);
-  const full = (tag: Pick<ChartTag, 'price'>) => {
-    const decimals = (text: string) => text.split('.')[1]?.length ?? 0;
-    const onTick = format(chartValue(tag.price));
-    return decimals(tag.price) > decimals(host.tickSize) ? displayAmount(tag.price) : onTick;
-  };
+  const full = (tag: Pick<ChartTag, 'price'>) => format(chartValue(tag.price));
   const held = rail.exits?.draft ?? null;
   const gripOf = (tag: ChartTag | undefined) => {
     const kind = GRIPS.find((one) => one === tag?.id);
@@ -109,7 +105,7 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
     guests: [...rail.guests].map(([id, one]) => ({ id, ...one })),
     text: {
       full,
-      brief: (tag) => displayAmount(tag.price),
+      brief: (tag) => priceAtTick(tag.price, host.tickSize),
       count: (tag, count) => countOf(tag.kind, count, t),
       more: (count) => t('Count more', { count }),
     },
