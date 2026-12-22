@@ -82,6 +82,13 @@ export function engineProtectionLines(
   });
 }
 
+export function asLastKnown(line: ChartOrderLine, t: T): ChartOrderLine {
+  const known = (words: string) => t('Line last known', { words });
+  if (!line.entry) return { ...line, title: known(line.title) };
+  const { size, ...entry } = line.entry;
+  return { ...line, title: known(line.title), entry: { ...entry, ...(size === undefined ? {} : { size: known(size) }), result: '' } };
+}
+
 export function chartLineOf(line: PositionLine, t: T, position: VenuePosition | undefined, pnlUnit: PnlUnit = 'amount'): ChartOrderLine {
   const tagged = (v: string) => `${v.startsWith('-') ? '' : '+'}${v}`;
   const signed = (v: string | null) => (v === null ? '' : tagged(onDesk(moneyAtCent(v), displayAmount(v, 2))));

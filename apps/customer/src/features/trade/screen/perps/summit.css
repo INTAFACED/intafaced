@@ -259,6 +259,30 @@
     box-shadow: inset 0 1px var(--ds-summit-edge);
     border-radius: var(--lit-radius-control);
   }
+  & .sm-market {
+    position: relative;
+  }
+  & .sm-outage {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    max-inline-size: 60%;
+    background: var(--ds-summit-panel);
+    border-radius: var(--lit-radius-control);
+  }
+  & .sm-outage:empty {
+    display: none;
+  }
+  & .sm-outage > .vr-problem {
+    flex-wrap: nowrap;
+    margin: 0;
+    padding-block: 0;
+    border: 0;
+    background: none;
+  }
   & .sm-market > section {
     display: flex;
     flex-direction: row;
