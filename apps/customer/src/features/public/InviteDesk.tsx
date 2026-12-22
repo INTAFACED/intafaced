@@ -5,9 +5,6 @@ import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
 import { NO_FIGURE } from '../../shared/money';
 import { useSession } from '../session';
-import { LinkList, shownLinks } from './desk-parts';
-
-const OWN_LINK = { href: '/uc/promotion', name: '' };
 import { inviteTimeText } from './invite-time';
 import { publicDeskCopy } from './public-desk-copy';
 
@@ -69,11 +66,6 @@ export function InviteDesk({
           <>
             <Pane title={t('invRail')}>{meta}</Pane>
             {rail ? <div className="lf-rail">{rail}</div> : null}
-            {signedIn && shownLinks([OWN_LINK]).length > 0 ? (
-              <Pane title={t('invAccount')}>
-                <LinkList links={[{ ...OWN_LINK, name: t('invAccount'), sub: t('invAccountSub') }]} />
-              </Pane>
-            ) : null}
           </>
         }
       >

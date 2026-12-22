@@ -81,12 +81,10 @@ const keepSellerPasskey = (saved) => run.write({ sellerPasskey: saved });
 const sellerId = async (client, offerId) => (await client.query('offers.get', { offerId })).makerId;
 
 const eligibility = (page) => page.getByRole('region', { name: 'Before you trade' });
-/** Trading access, as a trader reaches it: the board's Verification row, then its link. */
-async function openTradingAccess(page) {
+/** What a trader needs, as they reach it: the board's Verification row. */
+async function openRequirements(page) {
   await page.goto('/p2p');
   await page.getByTestId('p2p-verification').click();
-  await page.getByRole('dialog').getByRole('link', { name: 'Trading access', exact: true }).click();
-  await expect(page).toHaveURL(/\/p2p\/access$/);
 }
 const check = (page, id) => eligibility(page).locator(`li[data-check="${id}"]`);
 
@@ -137,27 +135,23 @@ test('J-p2p-01 #1 the P2P hub opens from More, lists every requirement, and a ta
     .first()
     .click();
   await expect(page).toHaveURL(/\/p2p$/);
-  // The board shows one Verification row; its sheet leads to Trading access, with every room and requirement.
-  await page.getByTestId('p2p-verification').click();
-  await page.getByRole('dialog').getByRole('link', { name: 'Trading access', exact: true }).click();
-  await expect(page).toHaveURL(/\/p2p\/access$/);
-  // Every room by a real path.
+  // Every room by a real path, from the orders room, which draws them side by side.
+  await page.goto('/uc/order');
   const rooms = page.getByRole('navigation', { name: 'P2P rooms' });
   for (const [name, href] of [
     ['Offers', '/p2p'],
     ['Your orders', '/uc/order'],
-    ['Your offers', '/uc/ad'],
-    ['Payment methods', '/p2p/methods'],
-    ['Trading access', '/p2p/access'],
   ])
     await expect(rooms.getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
+  await rooms.getByRole('link', { name: 'Offers', exact: true }).click();
+  await expect(page).toHaveURL(/\/p2p$/);
 
-  // Each requirement, met or not, with the fix where the app has one.
-  await expect(eligibility(page)).toContainText('Taking an ad is refused until every requirement below is met.');
+  // The board's Verification row lists each requirement, met or not, with the fix where the app has one.
+  await page.getByTestId('p2p-verification').click();
   await expect(check(page, 'verification')).toHaveAttribute('data-state', 'met');
   await expect(check(page, 'verification')).toContainText('Verified at the full level.');
   await expect(check(page, 'contact')).toHaveAttribute('data-state', 'not_met');
-  await expect(check(page, 'contact').getByRole('link', { name: 'Confirm your email' })).toHaveAttribute('href', '/uc/account');
+  await expect(check(page, 'contact').getByRole('link')).toHaveAttribute('href', '/uc/account');
   await expect(check(page, 'jurisdiction')).toHaveAttribute('data-state', 'met');
   await expect(check(page, 'deposit')).toHaveAttribute('data-state', 'met');
   await expect(check(page, 'deposit')).toContainText('Takers post no deposit.');
@@ -173,15 +167,15 @@ test('J-p2p-01 #1 the P2P hub opens from More, lists every requirement, and a ta
   expect((await b.query('offers.get', { offerId: offer.id })).remainingAmount).toBe(before);
 
   // The fix link leads to the confirmation; once confirmed the check is met.
-  await check(page, 'contact').getByRole('link', { name: 'Confirm your email' }).click();
+  await check(page, 'contact').getByRole('link').click();
   await expect(page).toHaveURL(/\/uc\/account$/);
   await expect(page.getByRole('region', { name: 'Verify your email address' })).toBeVisible();
   await confirmEmail(await api(buyer), buyer);
-  await openTradingAccess(page);
+  await openRequirements(page);
   await expect(check(page, 'contact')).toHaveAttribute('data-state', 'met');
   await expect(check(page, 'contact')).toContainText('Your email address is confirmed.');
   await expect(check(page, 'risk')).toHaveCount(0);
-  await expect(eligibility(page)).toContainText('You meet every requirement to take an ad.');
+  await expect(eligibility(page).locator('li[data-state]:not([data-state="met"])')).toHaveCount(0);
 });
 
 test('J-p2p-01 #2 the ad board shows each ad’s price, limits, method and maker, searches by coin, fiat, method and amount, sorts and pages every row once, and a floating ad with no reference says it needs a market feed', async ({
@@ -356,9 +350,8 @@ test('J-p2p-01 #3 an ad shows the seller’s record and terms, and its requireme
   await expect(safe).toContainText('Never cancel an order after you paid.');
   await expect(safe.getByRole('button')).toHaveCount(0);
   await expect(safe.getByRole('checkbox')).toHaveCount(0);
-  // The take panel lists only what is unmet, so it is empty here; Trading access shows each requirement as met.
-  await openTradingAccess(page);
-  await expect(eligibility(page)).toContainText('You meet every requirement to take an ad.');
+  // The take panel lists only what is unmet, so it is empty here; the board's Verification row shows each requirement as met.
+  await openRequirements(page);
   for (const id of ['verification', 'contact', 'jurisdiction', 'deposit'])
     await expect(check(page, id)).toHaveAttribute('data-state', 'met');
   await expect(eligibility(page).locator('li[data-state]:not([data-state="met"])')).toHaveCount(0);

@@ -29,15 +29,7 @@ function PayRooms({ path }: { path: string }) {
   );
   if (current === '/pay/checkout' && (query.has('token') || query.has('session')))
     return <Checkout key={path + query.toString()} path={path} />;
-  if (
-    current.startsWith('/p2p') ||
-    current === '/ctc' ||
-    current === '/chat' ||
-    current === '/checkuser' ||
-    current === '/uc/order' ||
-    current.startsWith('/uc/ad')
-  )
-    return <P2P key={path} path={path} />;
+  if (current.startsWith('/p2p') || current === '/ctc' || current === '/uc/order') return <P2P key={path} path={path} />;
   const redirect = portalRedirect(path);
   if (redirect && landingOf(redirect) !== redirect) return <PortalEntry key={path} path={redirect} />;
   if (redirect) return <Redirect to={redirect} />;

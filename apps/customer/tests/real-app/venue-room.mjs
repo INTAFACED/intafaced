@@ -32,38 +32,13 @@ export async function connections(who) {
 }
 
 /** The wallet's sign sheet. */
-export const sheet = (page) => page.locator('[data-sheet="sign"]');
-
-/** The room has read the connection back: Connected, Connection expired, or Connect. */
-async function roomSettled(page) {
-  await expect(
-    page
-      .getByRole('heading', { name: 'Connected' })
-      .or(page.getByRole('heading', { name: 'Connection expired' }))
-      .or(page.getByRole('button', { name: 'Connect to my account' })),
-  ).toBeVisible();
-}
+const sheet = (page) => page.locator('[data-sheet="sign"]');
 
 /** Connects (or signs again) through the room's own button and the wallet's sign sheet. */
 export async function connectAndSign(page, button = 'Connect to my account') {
   await page.getByRole('button', { name: button }).click();
   await sheet(page).getByRole('button', { name: 'Continue in wallet' }).click();
   await expect(page.getByRole('heading', { name: 'Connected' })).toBeVisible();
-}
-
-/** The stack's TEST connection lasts 60 s: a signed action needs this much of it left. */
-const CONNECTION_MARGIN_MS = 45_000;
-
-/** The room is Connected with enough of the connection left for a signed action, signing again when it is not. */
-export async function connectedNow(page) {
-  await roomSettled(page);
-  if (await page.getByRole('heading', { name: 'Connected' }).isVisible()) {
-    const expiresAt = Date.parse(await page.getByTestId('venue-connection-expires').getAttribute('datetime'));
-    if (expiresAt - Date.now() > CONNECTION_MARGIN_MS) return;
-    await expect(page.getByRole('heading', { name: 'Connection expired' })).toBeVisible({ timeout: CONNECTION_MARGIN_MS + 15_000 });
-  }
-  if (await page.getByRole('button', { name: 'Sign again' }).isVisible()) await connectAndSign(page, 'Sign again');
-  if (await page.getByRole('button', { name: 'Connect to my account' }).isVisible()) await connectAndSign(page);
 }
 
 /** One action through svc-trade's user-venue door as `who`, signed by the journey's own TEST trader key (a viem account). */

@@ -3,10 +3,7 @@ import { payCopy } from './copy';
 
 const P2P_ROOMS = [
   { href: '/p2p', key: 'offers' },
-  { href: '/uc/order', key: 'yourOrders', match: ['/p2p/orders', '/chat'] },
-  { href: '/uc/ad', key: 'yourOffers', match: ['/p2p/offers'] },
-  { href: '/p2p/methods', key: 'paymentMethods' },
-  { href: '/p2p/access', key: 'tradingAccess' },
+  { href: '/uc/order', key: 'yourOrders', match: ['/p2p/orders'] },
 ] as const;
 
 function roomOf(path: string): string | undefined {

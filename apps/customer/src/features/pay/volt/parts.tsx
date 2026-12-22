@@ -49,7 +49,7 @@ export function PayFailure({ result, retry }: { result: Failed; retry?: () => vo
   );
 }
 
-export function EmptyState({ title, children, action }: { title: ReactNode; children?: ReactNode; action?: ReactNode }) {
+function EmptyState({ title, children, action }: { title: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
     <div data-slot="empty-state" className="lt-empty">
       <h3 className="lt-empty-title">{title}</h3>

@@ -964,10 +964,7 @@ function LockedRewards({ asset, hidden, shown }: { asset: string; hidden: boolea
       data-amount={hidden ? undefined : line.amount}
       data-asset={asset}
     >
-      {t('fLocked', { amount: shown(line.amount), asset })}{' '}
-      <a className="lt-link" href="/uc/promotion">
-        {t('fLockedLink')}
-      </a>
+      {t('fLocked', { amount: shown(line.amount), asset })}
     </p>
   );
 }

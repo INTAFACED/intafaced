@@ -54,11 +54,6 @@ const SWEEP = {
   'pay-terms': { at: '/pay/send/limits', shows: 'No limits are published, so none is shown.' },
   'pay-scan': { at: '/pay/scan', shows: 'A payment code or link from this app opens Send' },
   'pay-bill-detail': { at: '/pay/bills/invoices/TEST-not-a-record', shows: 'there is no biller network behind INTAFACED' },
-  'oauth-apps': {
-    proof:
-      'a bare /oauth/authorize names the missing request fields; a well-formed request is refused with oauth.lifetime_unset while the lifetimes are blank (svc-identity oauth.pg.test.ts), and the page shows that refusal in words',
-  },
-  p2p: { at: '/uc/ad', waitsFor: true },
   // NOTIFY_SECURITY_PAGE_ON is off on the TEST stack until the owner approves the page's public text.
   'security-page': { at: '/security', shows: 'This page is not published' },
   // Status components and support hours are set by other journeys on the shared stack; no journey publishes a rulebook.
@@ -66,7 +61,6 @@ const SWEEP = {
   quant: { proof: 'its reason is that it is not a first-release customer path' },
   // This TEST stack runs the pool; the beta's launch-desk profile does not (tooling/scripts/local-stack-profile.mjs).
   mining: { proof: 'its reason is that the beta, where it is hidden, does not run the mining pool service' },
-  'promotions-dividends': { proof: 'its reason is that the room is not redesigned' },
   'strategy-subaccounts': { noRoute: true },
   'public-extras': { at: '/lab', shows: 'No Lab entry is published' },
 };

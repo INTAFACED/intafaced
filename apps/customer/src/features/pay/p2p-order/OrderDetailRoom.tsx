@@ -36,7 +36,7 @@ export function OrderDetailRoom({ pay, tradeId, userId }: { pay: PersonalPayApi;
   );
 }
 
-export function OrderDetail({ pay, tradeId, userId }: { pay: PersonalPayApi; tradeId: string; userId: string | null }) {
+function OrderDetail({ pay, tradeId, userId }: { pay: PersonalPayApi; tradeId: string; userId: string | null }) {
   return (
     <P2POrder
       pay={pay}
