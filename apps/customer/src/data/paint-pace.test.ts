@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { PAINT_GAP_MS, UNSEEN_PAINT_GAP_MS, pacedPaint } from './paint-pace';
+import { PAINT_GAP_MS, UNSEEN_PAINT_GAP_MS, paceStartsAfresh, pacedPaint } from './paint-pace';
 
 const seeing = (state: 'visible' | 'hidden') => {
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
@@ -10,6 +10,7 @@ beforeEach(() => void vi.useFakeTimers({ now: 0 }));
 afterEach(() => {
   seeing('visible');
   vi.runOnlyPendingTimers();
+  paceStartsAfresh();
   vi.useRealTimers();
 });
 

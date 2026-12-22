@@ -326,7 +326,6 @@ export async function countDeskWork(page) {
             const addSeries = chart.addSeries.bind(chart);
             chart.addSeries = (...args) => {
               const series = addSeries(...args);
-              entry.main ??= series;
               counted(series, 'update', () => (counts.chartUpdate += 1));
               counted(series, 'createPriceLine', () => (counts.priceLinesMade += 1));
               counted(series, 'setData', (rows) => {
