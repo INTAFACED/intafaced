@@ -7,6 +7,7 @@ import { stamp } from '../../../../shared/time';
 import { Failure } from '../../../../shared/ui';
 import { useTicker } from '../../../../data';
 import type { VenueMarket } from '../../venue-api';
+import { useVenueTape } from '../../venue/live-reads';
 import {
   ALERT_CONDITIONS,
   ALERT_SOURCES,
@@ -21,6 +22,7 @@ import {
   type OwnMarket,
   type OwnMarketsState,
 } from '../../../notifications';
+import { TAPE_ROWS } from '../desk/VenueMarketData';
 import { deskAlertsCopy } from './alerts-copy';
 import {
   alreadyThere,
@@ -54,11 +56,11 @@ export function useMarketWords() {
         : t(watched.why);
 }
 
-function MarkKey({ mark, use }: { mark: string; use: (mark: string) => void }) {
+function PriceKey({ price, as, use }: { price: string; as: 'Mark' | 'Last trade'; use: (price: string) => void }) {
   const { t } = deskAlertsCopy.useCopy();
   return (
-    <Button tone="bare" className="pda-mark" title={t('Use mark')} data-testid="perps-alert-mark" onClick={() => use(mark)}>
-      {t('Mark', { price: mark })}
+    <Button tone="bare" className="pda-mark" title={t('Use mark')} data-testid="perps-alert-mark" onClick={() => use(price)}>
+      {t(as, { price })}
     </Button>
   );
 }
@@ -66,7 +68,7 @@ function MarkKey({ mark, use }: { mark: string; use: (mark: string) => void }) {
 function OwnMarkHint({ market, use }: { market: OwnMarket; use: (mark: string) => void }) {
   const { t } = deskAlertsCopy.useCopy();
   const mark = ownMarkOf(useTicker(market.symbol));
-  if (mark.kind === 'known') return <MarkKey mark={mark.price} use={use} />;
+  if (mark.kind === 'known') return <PriceKey price={mark.price} as="Mark" use={use} />;
   return t(mark.kind === 'loading' ? 'Mark loading' : mark.kind === 'unread' ? 'Mark unread' : 'Mark unpriced');
 }
 
@@ -162,7 +164,8 @@ export function AlertDialog({
   const [searching, setSearching] = useState(false);
   const marketKey = useRef<HTMLButtonElement | null>(null);
   const mark = watched.kind === 'venue' ? markOf(watched.symbol) : null;
-  const wanted = triggerPicked ? fields.condition : triggerToward(fields.price, mark, fields.condition);
+  const lastTrade = useVenueTape(chosen, TAPE_ROWS, watched.kind === 'venue' && mark === null).data?.value[0]?.price ?? null;
+  const wanted = triggerPicked ? fields.condition : triggerToward(fields.price, mark ?? lastTrade, fields.condition);
   const repeats = fields.frequency === 'every_crossing';
   const now: AlertFields = { ...fields, condition: repeats ? asCrossing(wanted) : wanted };
   const offer = offerOf(quota);
@@ -297,7 +300,9 @@ export function AlertDialog({
             watched.kind === 'ours' ? (
               <OwnMarkHint market={watched.market} use={targetMark} />
             ) : mark ? (
-              <MarkKey mark={mark} use={targetMark} />
+              <PriceKey price={mark} as="Mark" use={targetMark} />
+            ) : lastTrade ? (
+              <PriceKey price={lastTrade} as="Last trade" use={targetMark} />
             ) : (
               t('Mark unknown')
             )

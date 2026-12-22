@@ -1,4 +1,4 @@
-import { openDesk, routeDeskAlerts, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { cutIn, openDesk, routeDeskAlerts, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW } from '../../../../../../tests/demo-world/index.mjs';
 
@@ -11,6 +11,7 @@ const DAY = 86_400_000;
 for (const [width, height] of [
   [1440, 900],
   [2560, 1440],
+  [5120, 1440],
 ]) {
   test(`desk at ${width}x${height}: a price clicked on the chart becomes an alert, and its line is carried to a new price`, async ({
     page,
@@ -39,8 +40,24 @@ for (const [width, height] of [
     expect(price).toMatch(/^\d+(\.\d+)?$/);
     await dialog.getByRole('combobox', { name: 'Until' }).selectOption('30');
     await dialog.getByRole('textbox', { name: 'Note' }).fill('Sell half here');
+    await expect(dialog.getByRole('combobox', { name: 'Trigger' })).toHaveValue('greater_than');
+    const save = dialog.getByRole('button', { name: 'Save alert' });
+    const [words, key] = await save.evaluate((el) => {
+      const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const light = (colour) => {
+        paint.fillStyle = colour;
+        paint.fillRect(0, 0, 1, 1);
+        const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].map((one) =>
+          one / 255 <= 0.03928 ? one / 255 / 12.92 : ((one / 255 + 0.055) / 1.055) ** 2.4,
+        );
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const { color, backgroundColor } = getComputedStyle(el);
+      return [light(color), light(backgroundColor)];
+    });
+    expect((Math.max(words, key) + 0.05) / (Math.min(words, key) + 0.05), 'Save can be read').toBeGreaterThan(4.5);
     await shot(page, `alert-form-${width}`);
-    await dialog.getByRole('button', { name: 'Save alert' }).click();
+    await save.click();
     await expect(dialog).toHaveCount(0);
     expect(store.writes).toHaveLength(1);
     expect(store.writes[0].body).toMatchObject({ targetPrice: price, message: 'Sell half here' });
@@ -55,6 +72,7 @@ for (const [width, height] of [
     await page.mouse.down();
     await page.mouse.move(x, line + 60, { steps: 6 });
     await expect(label).not.toContainText(price);
+    await expect(bell, 'the bell steps aside while a line is carried').toBeHidden();
     await shot(page, `alert-line-carried-${width}`);
     await page.mouse.up();
     await expect.poll(() => store.writes.length).toBe(2);
@@ -114,4 +132,43 @@ test('desk at 1440x900: the bell counts what fired unseen, and Manage pauses, tu
   const copy = page.getByRole('dialog', { name: 'Add price alert' });
   await expect(copy.getByRole('textbox', { name: 'Note' })).toHaveValue('Sell half');
   await expect(copy.getByRole('textbox', { name: 'Target price' })).toHaveValue('61000');
+});
+
+test('desk at 390x844: an alert takes an end, a note and the price it watches, and Manage shows them with its state', async ({ page }) => {
+  let store;
+  await openDesk(page, 390, 844, async () => {
+    store = await routeDeskAlerts(page);
+  });
+  const bell = page.getByTestId('perps-alerts-bell');
+  const openAlerts = async () => {
+    if (!(await bell.isVisible())) await page.getByTestId('perps-bar-more').click();
+    await bell.click();
+  };
+  await openAlerts();
+  const panel = page.getByRole('dialog', { name: 'Alerts' });
+  await page.getByTestId('perps-alerts-new').click();
+  const dialog = page.getByRole('dialog', { name: 'Add price alert' });
+  await dialog.getByRole('textbox', { name: 'Target price' }).fill('61000');
+  await dialog.getByRole('combobox', { name: 'Until' }).selectOption('30');
+  await dialog.getByRole('combobox', { name: 'Price watched' }).selectOption('bid');
+  await dialog.getByRole('textbox', { name: 'Note' }).fill('Sell half here');
+  expect(await cutIn(dialog)).toEqual([]);
+  await shot(page, 'alert-form-390');
+  await dialog.getByRole('button', { name: 'Save alert' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(store.writes[0].body).toMatchObject({ targetPrice: '61000', source: 'bid', message: 'Sell half here' });
+  const row = panel.getByTestId('perps-alert-row');
+  await expect(row.getByTestId('perps-alert-state')).toHaveText('On');
+  await expect(row.getByTestId('perps-alert-note')).toHaveText('Sell half here');
+  await expect(row.getByTestId('perps-alert-when')).toHaveText(/^Until .+ · Changed /);
+  await expect(row).toContainText('by the bid price');
+  store.fire(store.items[0].id, '61000.5', new Date(DEMO_NOW).toISOString());
+  await page.reload();
+  await openAlerts();
+  await panel.getByRole('tab', { name: 'Manage' }).click();
+  await expect(row.getByTestId('perps-alert-state')).toHaveText('Fired');
+  await expect(row.getByTestId('perps-alert-last-fired')).toContainText('61000.5');
+  await shot(page, 'alert-manage-390');
+  await row.getByRole('button', { name: /back on$/ }).click();
+  await expect(row.getByTestId('perps-alert-state')).toHaveText('On');
 });
