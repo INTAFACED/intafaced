@@ -19,6 +19,7 @@ import {
   venueRecord,
   walletDoorAct,
 } from './venue.mjs';
+import { confirmBreakeven } from './venue-exits.mjs';
 
 // J-derivatives-32 "I set and move my stop and target by dragging them on the chart, and move my stop to breakeven in one
 // press", in the running app (docs/roadmap/journeys.json), on the futures desk under the launch money model
@@ -436,11 +437,13 @@ test(`${J} #1 opens the futures desk: the chart first with the long's entry, sto
   await expect(page.getByTestId('venue-positions').locator(`tr[data-symbol="${LONG}"]`)).toBeVisible();
   await expect(page.getByTestId('venue-positions').locator(`tr[data-symbol="${SHORT}"]`)).toBeVisible();
 
-  // The top strip, after fees from the venue's figures: the short has no stop, so it is named in place of a loss total.
-  await expect(strip().getByTestId('venue-risk-stops')).toHaveText(`No stop on ${SHORT}`);
+  // The account's totals, after fees from the venue's figures: the short has no stop, so there is no loss total and it is named.
+  await expect(strip().getByTestId('venue-risk-stops')).toHaveText('Incomplete');
   await expect(strip().getByTestId('venue-risk-targets')).toHaveAttribute('data-value', fromUnits(netAt(basis, TARGET)));
-  await expect(strip()).toContainText('After the venue’s fee and ours, in and out');
-  await expect(strip().getByTestId('venue-risk-no-stop')).toHaveText(`no stop on ${SHORT}`);
+  await expect(strip()).toContainText('Open P&L after fees');
+  await expect(strip().getByTestId('venue-risk-no-stop').locator('summary')).toHaveText('1 position without a stop');
+  await expect(strip().getByTestId('venue-risk-no-stop').locator('li')).toHaveCount(1);
+  await expect(strip().getByTestId('venue-risk-no-stop')).toContainText(SHORT);
   run.write({ riskAtStop: String(atStop) });
   await stepPicture(page);
 });
@@ -594,6 +597,7 @@ test(`${J} #5 presses Breakeven on the long's position row with the mark past br
     .locator(`tr[data-symbol="${LONG}"]`)
     .getByRole('button', { name: `Breakeven ${LONG}`, exact: true })
     .click();
+  await confirmBreakeven(page);
   // The new stop, then the old stop's cancel: each signed by the person.
   await continueInWallet(page);
   await continueInWallet(page);
@@ -635,7 +639,8 @@ test(`${J} #7 switches the chart to the short and drags a new stop out from its 
   await expect(page.getByTestId('venue-contract-strip').getByRole('heading')).toContainText(SHORT, { timeout: 20_000 });
   await expect(line('entry')).toBeVisible({ timeout: 20_000 });
   await expect(line('stop')).toHaveCount(0);
-  await bringOnScale('104.18');
+  // Well inside the pane: the desk draws no line under the chart's own toggles, and the new stop must be seen resting.
+  await bringOnScale('104.18', 0.1);
   const writes = doorWrites();
   const letGo = await holdAt('entry', '104.18');
   const entry = line('entry');
@@ -644,7 +649,7 @@ test(`${J} #7 switches the chart to the short and drags a new stop out from its 
   const loss = netAt(basis, at);
   expect(loss < 0n).toBe(true);
   await expect(entry).toHaveAttribute('data-net', fromUnits(loss));
-  await expect(entry).toContainText(`New stop ${at} · -`);
+  await expect(entry).toContainText(`New stop ${at} · −`);
   await expect(entry).toContainText('not sent');
   expect(writes).toEqual([]);
   await letGoAndConfirm(letGo, 'entry', at, 'Confirm stop');
