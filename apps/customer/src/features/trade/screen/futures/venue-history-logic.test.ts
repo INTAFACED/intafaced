@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueFill } from '../../venue-api';
-import { closedPositionsOf } from './venue-history-logic';
+import { closedPositionsOf, closedTradesOf } from './venue-history-logic';
 
 let n = 0;
 const fill = (over: Partial<VenueFill>): VenueFill => ({
@@ -92,6 +92,36 @@ describe('closedPositionsOf (J-derivatives-01 #11)', () => {
   it('keeps closes whose opening fell before the read in one row of their own, apart from the next position', () => {
     expect(closedPositionsOf([close40, closeRest, open2])).toEqual([
       { symbol: 'ETH-PERP', closedAt: closeRest.filledAt, realised: '-0.106', venueFee: '0.0716', builderFee: '0.008' },
+    ]);
+  });
+
+  const at = (minute: string) => `2026-11-30T11:${minute}:00.000Z`;
+  const leg = (side: 'buy' | 'sell', amount: string, positionBefore: string, minute: string, realisedPnl: string | null = null) =>
+    fill({ side, amount, positionBefore, realisedPnl, filledAt: at(minute), venueFee: '0.1', builderFee: '0' });
+
+  // Catches: "Not reported" in place of the result of any trade whose order filled in parts at one moment; the lists hand the fills over newest first, so the last part looked like the first, and no other test gives two fills one time.
+  it('knows the result of a trade opened and closed by orders that filled in parts at one moment, in whatever order the fills come', () => {
+    const parts = [
+      leg('buy', '1', '0', '01'),
+      leg('buy', '2', '1', '01'),
+      leg('buy', '3', '3', '01'),
+      leg('sell', '4', '6', '02', '8'),
+      leg('sell', '2', '2', '02', '4'),
+    ];
+    for (const fills of [parts, parts.toReversed()])
+      expect(closedTradesOf(fills, () => 'USDC')).toMatchObject([
+        { side: 'long', size: '6', openedAt: at('01'), closedAt: at('02'), afterFees: '11.5' },
+      ]);
+  });
+
+  // Catches: a position older than the read counted as two trades, one of them made up, once it is added to and closed; the venue's own position before each fill says otherwise, and the case above it has no such figure.
+  it('counts a position opened before the read once, when it is closed, and never gives it a result', () => {
+    const older = [leg('buy', '1', '5', '01'), leg('sell', '2', '6', '02', '3')];
+    expect(closedTradesOf(older, () => 'USDC')).toEqual([]);
+    const next = [leg('sell', '4', '4', '03', '6'), leg('buy', '2', '0', '04'), leg('sell', '2', '2', '05', '1')];
+    expect(closedTradesOf([...older, ...next], () => 'USDC')).toMatchObject([
+      { closedAt: at('05'), openedAt: at('04'), afterFees: '0.8' },
+      { closedAt: at('03'), openedAt: null, afterFees: null },
     ]);
   });
 });

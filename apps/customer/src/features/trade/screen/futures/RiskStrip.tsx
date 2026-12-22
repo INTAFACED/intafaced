@@ -1,7 +1,9 @@
-import { useSummit } from '../summit/summit-context';
+import { useOnDesk } from '../summit/on-desk';
 import { displayCents } from '../../../../shared/money';
+import { DeskRisk } from './DeskRisk';
 import { useBalance, useDeskView } from './desk-view';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
+import { onDesk, signedText } from './signed';
 import { futuresVenueCopy } from './venue-copy';
 import { riskOf, type NetAt, type Uncovered, type Unknown, type WhyUnknown } from './risk-strip';
 
@@ -12,28 +14,33 @@ const UNKNOWN_WORDS = {
   overlap: 'Exits overlap',
 } as const;
 
-export function RiskStrip({
-  positions,
-  orders,
-  ordersFailed = false,
-  quote,
-  netAt,
-  whyUnknown,
-}: {
+interface RiskStripProps {
   positions: readonly VenuePosition[];
   orders: readonly VenueOrder[] | null;
   ordersFailed?: boolean;
   quote: string;
   netAt: NetAt;
   whyUnknown?: WhyUnknown;
-}) {
+}
+
+export function RiskStrip({ quote, ordersFailed = false, ...rest }: RiskStripProps) {
+  return useOnDesk() ? (
+    <DeskRisk {...rest} ordersFailed={ordersFailed} />
+  ) : (
+    <PhoneRisk {...rest} quote={quote} ordersFailed={ordersFailed} />
+  );
+}
+
+function PhoneRisk({ positions, orders, ordersFailed, quote, netAt, whyUnknown }: RiskStripProps) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
-  const summit = useSummit();
   const { hideBalances } = useDeskView();
   if (positions.length === 0) return null;
   const r = riskOf(positions, orders, netAt, whyUnknown);
-  const money = (value: string) => shown(`${value.startsWith('-') || value === '0' ? '' : '+'}${displayCents(value)} ${quote}`);
+  const money = (value: string) => {
+    const cents = displayCents(value);
+    return shown(`${onDesk(signedText(cents), `${value.startsWith('-') || value === '0' ? '' : '+'}${cents}`)} ${quote}`);
+  };
   const figure = (value: string, testid: string, part: readonly Uncovered[] = []) => (
     <dd
       data-testid={testid}
@@ -82,7 +89,7 @@ export function RiskStrip({
           {r.open === null ? unknown('venue-risk-open', r.unknownBecause.open) : figure(r.open, 'venue-risk-open')}
         </div>
         <div>
-          <dt aria-label={summit ? t('If every stop hits') : undefined}>{t(summit ? 'Stops compact' : 'If every stop hits')}</dt>
+          <dt>{t('If every stop hits')}</dt>
           {r.noStop.length > 0 ? (
             <dd data-testid="venue-risk-stops" data-value="">
               {r.noStop.length === r.count ? t('None set') : t('No stop named', { symbols: r.noStop.join(', ') })}
@@ -94,7 +101,7 @@ export function RiskStrip({
           )}
         </div>
         <div>
-          <dt aria-label={summit ? t('If every target hits') : undefined}>{t(summit ? 'Targets compact' : 'If every target hits')}</dt>
+          <dt>{t('If every target hits')}</dt>
           {orders !== null && r.noTarget.length === r.count ? (
             <dd data-testid="venue-risk-targets" data-value="">
               {t('None set')}
@@ -106,16 +113,7 @@ export function RiskStrip({
           )}
         </div>
       </dl>
-      {summit ? (
-        <details className="sm-risk-info">
-          <summary data-unprotected={r.noStop.length > 0 || undefined}>
-            {r.noStop.length > 0 ? t('Missing stops', { count: r.noStop.length }) : t('Positions open', { count: String(r.count) })}
-          </summary>
-          {note}
-        </details>
-      ) : (
-        note
-      )}
+      {note}
     </section>
   );
 }
