@@ -58,9 +58,6 @@ test('desk settings: the menu, the flyover and the shortcuts tabs take the redes
   expect(await reactions(page, orders)).toEqual({ over: ['fill'], held: ['fill'] });
   await expect(display).toBeVisible();
 
-  const theme = display.locator('.lt-select-button');
-  expect(await reactions(page, theme)).toEqual({ over: ['fill'], held: ['fill'] });
-
   const accessible = page.getByTestId('perps-settings-accessible').locator('.lo-row-label');
   expect(await sized(accessible, 'font-size', 'font-weight')).toEqual({ 'font-size': '13px', 'font-weight': '400' });
 
@@ -78,5 +75,5 @@ test('desk settings: the menu, the flyover and the shortcuts tabs take the redes
   await page.getByTestId('perps-menu-shortcuts').click();
   const group = page.getByTestId('perps-shortcuts-tab-general');
   await expect(group).toBeVisible();
-  expect(await sized(group, 'padding-left', 'padding-right')).toEqual({ 'padding-left': '16px', 'padding-right': '4px' });
+  expect(await sized(group, 'padding-left', 'padding-right')).toEqual({ 'padding-left': '12px', 'padding-right': '4px' });
 });

@@ -1,8 +1,12 @@
 import { useRef, useState } from 'react';
-import { useTimeout, useWhenSet } from '../../../shared/outside';
+import { pageShown, useInterval, useTimeout, useWhenSet } from '../../../shared/outside';
+import { venueCopy } from './venue-copy';
 
 const REVIEW_MAX_AGE_MS = 30_000;
 const REVIEW_SETTLE_MS = 700;
+const REVIEW_RETRY_MS = 5_000;
+const REVIEW_SAYS_IT_READS_MS = 4_000;
+const REVIEW_LOOK_MS = 250;
 
 export type ReviewRead<T> = { readonly ok: true; readonly value: T | null } | { readonly ok: false; readonly why: string };
 export type ReviewCheck = 'same' | 'changed' | { readonly why: string };
@@ -13,10 +17,22 @@ export interface ReviewDoor<A, T> {
   readonly check: (reviewed: T) => Promise<ReviewCheck>;
   readonly send: (reviewed: T) => Promise<void>;
   readonly noAnswer: string;
+  readonly differs?: (reviewed: T, now: T) => boolean;
+  readonly movesNothing?: (facts: T) => boolean;
 }
 
 type Stage = 'idle' | 'reading' | 'checking' | 'sending';
-type Shown<A, T> = { readonly ask: A; readonly value: T; readonly readAt: number; readonly changed: boolean };
+type Shown<A, T> = {
+  readonly ask: A;
+  readonly value: T;
+  readonly readAt: number;
+  readonly changed: boolean;
+  readonly unreadAt: number | null;
+};
+
+const dueAt = ({ readAt, unreadAt }: Shown<unknown, unknown>) =>
+  unreadAt === null ? readAt + REVIEW_MAX_AGE_MS : unreadAt + REVIEW_RETRY_MS;
+const tooOld = ({ readAt }: Shown<unknown, unknown>) => Date.now() - readAt >= REVIEW_MAX_AGE_MS;
 
 export interface SendReview<A, T> {
   readonly shown: T | null;
@@ -30,7 +46,8 @@ export interface SendReview<A, T> {
   readonly close: () => void;
 }
 
-export function useSendReview<A, T>({ scope, read, check, send, noAnswer }: ReviewDoor<A, T>): SendReview<A, T> {
+export function useSendReview<A, T>({ scope, read, check, send, noAnswer, differs, movesNothing }: ReviewDoor<A, T>): SendReview<A, T> {
+  const { t } = venueCopy.useCopy();
   const [openedIn, setOpenedIn] = useState<string | null>(null);
   const [held, setShown] = useState<Shown<A, T> | null>(null);
   const shown = openedIn === scope ? held : null;
@@ -40,6 +57,7 @@ export function useSendReview<A, T>({ scope, read, check, send, noAnswer }: Revi
   const [problem, setProblem] = useState<string | null>(null);
   const shownNow = useRef<Shown<A, T> | null>(null);
   const stageNow = useRef<Stage>('idle');
+  const armedNow = useRef<Shown<A, T> | null>(null);
   const turn = useRef(0);
   const put = (next: Shown<A, T> | null) => {
     shownNow.current = next;
@@ -49,46 +67,90 @@ export function useSendReview<A, T>({ scope, read, check, send, noAnswer }: Revi
     stageNow.current = next;
     setStage(next);
   };
-  useTimeout(() => setArmedFor(shown), shown && armedFor !== shown ? REVIEW_SETTLE_MS : null, shown);
+  const arm = () => {
+    armedNow.current = shown;
+    setArmedFor(shown);
+    if (stageNow.current === 'checking') to('idle');
+  };
+  useTimeout(arm, shown?.unreadAt === null && armedFor !== shown ? REVIEW_SETTLE_MS : null, shown);
+  useInterval(() => void refresh(), shown ? REVIEW_LOOK_MS : null);
+  useTimeout(() => setProblem(t('Review reads again')), shown && stage === 'checking' ? REVIEW_SAYS_IT_READS_MS : null, shown);
 
-  async function readFor(ask: A, changed: boolean) {
-    const mine = turn.current;
-    const readAt = Date.now();
-    const facts = await read(ask).catch((): ReviewRead<T> => ({ ok: false, why: noAnswer }));
-    if (turn.current !== mine) return;
-    to('idle');
-    setProblem(facts.ok ? null : facts.why);
-    put(facts.ok && facts.value !== null ? { ask, value: facts.value, readAt, changed } : null);
-  }
+  const checked = (review: Shown<A, T>) => check(review.value).catch((): ReviewCheck => ({ why: noAnswer }));
 
   async function open(ask: A) {
     if (stageNow.current !== 'idle' || shownNow.current) return;
     turn.current += 1;
+    const mine = turn.current;
     setOpenedIn(scope);
     to('reading');
     setProblem(null);
-    await readFor(ask, false);
+    const readAt = Date.now();
+    const facts = await read(ask).catch((): ReviewRead<T> => ({ ok: false, why: noAnswer }));
+    if (turn.current !== mine) return;
+    setProblem(facts.ok ? null : facts.why);
+    if (!facts.ok || facts.value === null) return to('idle');
+    if (movesNothing?.(facts.value)) return sendNow(facts.value);
+    to('idle');
+    put({ ask, value: facts.value, readAt, changed: false, unreadAt: null });
+  }
+
+  function notRead(review: Shown<A, T>, why: string) {
+    to('idle');
+    setProblem(`${why} ${t('Review waits for a read')}`);
+    put({ ...review, unreadAt: Date.now() });
+  }
+
+  async function readAgain(review: Shown<A, T>, found: ReviewCheck, pressed: boolean) {
+    if (typeof found === 'object') return notRead(review, found.why);
+    const mine = turn.current;
+    const readAt = Date.now();
+    const facts = await read(review.ask).catch((): ReviewRead<T> => ({ ok: false, why: noAnswer }));
+    if (turn.current !== mine) return;
+    if (!facts.ok) return notRead(review, facts.why);
+    if (facts.value === null) {
+      to('idle');
+      setProblem(null);
+      return put(null);
+    }
+    const changed = found === 'changed' || (differs?.(review.value, facts.value) ?? false);
+    setProblem(pressed && !changed ? t('Review read again') : null);
+    put({ ask: review.ask, value: facts.value, readAt, changed: changed || review.changed, unreadAt: null });
+  }
+
+  async function refresh() {
+    const review = shownNow.current;
+    if (!review || openedIn !== scope || stageNow.current !== 'idle' || !pageShown() || Date.now() < dueAt(review)) return;
+    if (review.unreadAt === null && armedNow.current !== review) return;
+    const mine = turn.current;
+    to('checking');
+    const found = await checked(review);
+    if (turn.current === mine) await readAgain(review, found, false);
   }
 
   async function confirm() {
     const review = shownNow.current;
     if (!review || openedIn !== scope || armedFor !== review || stageNow.current !== 'idle') return;
-    const tooOld = () => Date.now() - review.readAt > REVIEW_MAX_AGE_MS;
     const mine = turn.current;
     to('checking');
     setProblem(null);
-    const found = tooOld() ? 'changed' : await check(review.value).catch((): ReviewCheck => ({ why: noAnswer }));
+    const found = await checked(review);
     if (turn.current !== mine) return;
-    if (found === 'changed' || tooOld()) return readFor(review.ask, true);
+    if (found === 'changed' || tooOld(review)) return readAgain(review, found, true);
     if (found !== 'same') {
       to('idle');
       return setProblem(found.why);
     }
-    to('sending');
+    setProblem(null);
     put(null);
-    setLeaving(review.value);
+    await sendNow(review.value);
+  }
+
+  async function sendNow(value: T) {
+    to('sending');
+    setLeaving(value);
     try {
-      await send(review.value);
+      await send(value);
     } finally {
       setLeaving(null);
       to('idle');
