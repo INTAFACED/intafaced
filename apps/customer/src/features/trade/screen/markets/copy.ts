@@ -186,7 +186,7 @@ const messages = {
   'Nothing held in these markets.': 'You hold nothing in these markets.',
   'Move of {asset}': '{asset} {move} in 24h',
   'Held in your account': 'Held in your account',
-  'Largest of {count} coins': { one: 'The largest moves of {count} coin', other: 'The largest moves of {count} coins' },
+  'Largest moves': { one: 'The largest moves of {count} coin', other: 'The largest moves of {count} coins' },
   'Each coin once, its busiest market': 'Each coin once, from its busiest market',
   'Your 24h impact': 'Your 24h impact',
   'Other assets': { one: '{count} other asset', other: '{count} other assets' },

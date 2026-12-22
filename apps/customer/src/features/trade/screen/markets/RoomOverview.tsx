@@ -106,9 +106,7 @@ export function MovesPane({
             <i className="mk-dot" aria-hidden="true" /> {t('Held in your account')}
           </span>
         ) : null}
-        <span>
-          {all.length > shown.length ? t('Largest of {count} coins', { count: all.length }) : t('Each coin once, its busiest market')}
-        </span>
+        <span>{all.length > shown.length ? t('Largest moves', { count: all.length }) : t('Each coin once, its busiest market')}</span>
       </footer>
     </section>
   );
