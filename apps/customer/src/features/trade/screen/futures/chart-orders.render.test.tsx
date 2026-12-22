@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { createTagRail, TagRailContext, type ChartHost, type TagRail } from '../../../charts';
 import { TestSessionProvider } from '../../../session';
-import type { OrderIntent, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
+import type { VenueIntent, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
 import type { ActionResult } from '../../venue/VenueKit';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { ChartOrders } from './ChartOrders';
@@ -32,7 +32,7 @@ const orderByClientId = vi.fn();
 const toTicket = vi.fn();
 const focusSize = vi.fn();
 const read = <T,>(value: T) => ({ ok: true, data: { value, asOf: null } });
-const preview = async (_owner: string, intent: OrderIntent) =>
+const preview = async (_owner: string, intent: VenueIntent) =>
   read({
     lock: { amount: intent.amount, asset: 'USDC' },
     role: 'maker',
@@ -76,7 +76,7 @@ beforeEach(async () => {
     reduceOnly: true,
     venueClientOrderId: CLIENT_ID,
   };
-  run.mockReset().mockImplementation(async (intent: OrderIntent) => (intent.kind === 'cancel_orders' ? cancelled() : placedAt('2920')));
+  run.mockReset().mockImplementation(async (intent: VenueIntent) => (intent.kind === 'cancel_orders' ? cancelled() : placedAt('2920')));
   toTicket.mockReset().mockReturnValue(true);
   focusSize.mockReset();
   rests(resting);
@@ -153,7 +153,7 @@ const dragTo = async (price: number) => {
   await at('pointerup', price);
   await pass(10);
 };
-const sent = () => run.mock.calls.map(([intent]) => intent as OrderIntent);
+const sent = () => run.mock.calls.map(([intent]) => intent as VenueIntent);
 
 // Catches: a moved order placed at its first size after part of it filled, without its reduce-only mark, or before the old one is known to be cancelled: each would leave more on the venue than the trader reviewed.
 it('a dragged order is reviewed, cancelled, read back, then placed once at what is left of it', async () => {
@@ -185,7 +185,7 @@ it.each([
 
 // Catches: a move whose new order was never answered sent again under a new key, which would place it twice.
 it('asking again after a lost answer sends the same order under the same key', async () => {
-  run.mockImplementation(async (intent: OrderIntent) =>
+  run.mockImplementation(async (intent: VenueIntent) =>
     intent.kind === 'cancel_orders' ? cancelled() : ({ kind: 'unknown', clientOrderId: CLIENT_ID, nonce: null } as ActionResult),
   );
   await show();
@@ -195,7 +195,7 @@ it('asking again after a lost answer sends the same order under the same key', a
   const placed = sent().filter((intent) => intent.kind === 'place_order');
   expect(placed).toHaveLength(2);
   expect(placed[1]).toEqual(placed[0]);
-  const keys = run.mock.calls.filter(([intent]) => (intent as OrderIntent).kind === 'cancel_orders').map(([, opts]) => opts.actionKey);
+  const keys = run.mock.calls.filter(([intent]) => (intent as VenueIntent).kind === 'cancel_orders').map(([, opts]) => opts.actionKey);
   expect(new Set(keys).size).toBe(1);
 });
 

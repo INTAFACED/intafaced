@@ -38,7 +38,7 @@ describe('The keys on an order that still rests in Recent orders', () => {
 
   // Catches: a resting order that a trader reads in Recent orders and must look up in a second table to cancel, or a cancel there that goes out twice; the wiring from a row to the one cancel is not typed.
   it('cancels an ordinary order on the first press, once, and holds the key while it is on its way', async () => {
-    expect(keyOf(RESTING, 'Cancel')!.getAttribute('aria-label')).toBe('Cancel Buy 0.06 BTC-PERP at 55000');
+    expect(keyOf(RESTING, 'Cancel')!.getAttribute('aria-label')).toBe('Cancel Buy 0.06 BTC-PERP at 55,000');
     await press(RESTING, 'Cancel');
     expect(signed.mock.calls.map(([intent]) => intent)).toEqual([
       { kind: 'cancel_orders', orders: [{ symbol: 'BTC-PERP', venueClientOrderId: RESTING }] },
