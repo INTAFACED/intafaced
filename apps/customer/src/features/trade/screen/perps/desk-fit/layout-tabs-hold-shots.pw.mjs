@@ -15,7 +15,9 @@ for (const [width, height] of [
     const names = await strip.locator('.tab-main > span').allTextContents();
     await page.getByTestId('perps-layout-add').click();
     await page.getByTestId('perps-presets').waitFor();
-    await page.waitForFunction(() => document.getAnimations().every((one) => one.playState !== 'running' || one.effect?.getComputedTiming().iterations === Infinity));
+    await page.waitForFunction(() =>
+      document.getAnimations().every((one) => one.playState !== 'running' || one.effect?.getComputedTiming().iterations === Infinity),
+    );
     await shot('chooser');
     await page.getByTestId('perps-preset-scalping').click();
     await shot('scalping');
@@ -41,9 +43,9 @@ for (const [width, height] of [
     await shot('removed');
     await page.keyboard.press('Escape');
     const box = await strip.locator('.tab-main').nth(0).boundingBox();
-    await page.mouse.move(box.x + 30, box.y + box.height / 2);
+    await page.mouse.move(box.x + 70, box.y + box.height / 2);
     await page.mouse.down();
-    await page.mouse.move(box.x + 150, box.y + box.height / 2, { steps: 6 });
+    await page.mouse.move(box.x + 190, box.y + box.height / 2, { steps: 6 });
     await shot('drag');
     await page.mouse.up();
   });
