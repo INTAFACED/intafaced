@@ -236,3 +236,53 @@ describe('TwapEngine: a slow queued save never leaves the store behind the engin
     expect(stored.misses).toHaveLength(engine.misses.length);
   });
 });
+
+describe('a chase follows the book only as far as its maximum distance', () => {
+  // Catches: the distance check dropped or turned round, so a chase orders past the price the person allowed.
+  it.each([
+    { side: 'buy' as const, start: '100', follows: '101', past: '102.01' },
+    { side: 'sell' as const, start: '100', follows: '99', past: '97.99' },
+  ])('$side: re-prices inside it, and past it cancels its one open order once and stops', async ({ side, start, follows, past }) => {
+    let best = parseAmount(start);
+    const prices: bigint[] = [];
+    const open = new Set<string>();
+    const cancelled: string[] = [];
+    const ports = makePorts({
+      bestOpposingPrice: async () => best,
+      placeChild: async (req) => {
+        prices.push(req.limitPrice!);
+        open.add(`order-${req.sliceIndex}`);
+        return { orderId: `order-${req.sliceIndex}` };
+      },
+      cancelChild: async (orderId) => {
+        cancelled.push(orderId);
+        open.delete(orderId);
+      },
+      chaseChildState: async () => ({ filledQty: 0n, openOrderIds: new Set(open), unaccountedOrderIds: new Set() }),
+    });
+    const engine = new TwapEngine(ports);
+    const { id } = engine.create(
+      USER,
+      baseInput({
+        kind: 'chase',
+        side,
+        limitPrice: null,
+        durationMs: 600_000,
+        chaseMaxDistanceBps: 200,
+        chaseStartPrice: parseAmount(start),
+      }),
+      LOT,
+    );
+    expect((await engine.tick(id)).kind).toBe('placed');
+    best = parseAmount(follows);
+    expect((await engine.tick(id)).kind).toBe('placed');
+    expect(cancelled).toEqual(['order-0']);
+
+    best = parseAmount(past);
+    await engine.tick(id);
+    await engine.tick(id);
+    expect(engine.get(id)).toMatchObject({ status: 'halted', haltReason: 'chase_max_distance' });
+    expect(cancelled).toEqual(['order-0', 'order-1']);
+    expect(prices).toEqual([parseAmount(start), parseAmount(follows)]);
+  });
+});

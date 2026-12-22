@@ -126,15 +126,6 @@ async function consoleSignIn(page, founder, code) {
   }
 }
 
-/**
- * A fresh authenticator code for founder `key`, for a same-person step-up in the console (a governance role change).
- * founderTotp records the step, so it never hands out a code the sign-in or another step already spent.
- */
-export async function founderCode(key = 'a') {
-  const { ctx, founder } = await founderEntry(key);
-  return founderTotp(ctx, key, founder.totpSecret);
-}
-
 /** Founder `key`'s entry in the stack's founder vault, with a confirmed second factor. */
 async function founderEntry(key) {
   const ctx = await makeContext({ log: () => {} });

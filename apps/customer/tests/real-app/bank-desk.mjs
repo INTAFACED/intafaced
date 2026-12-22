@@ -113,52 +113,6 @@ export function stepUpRuleOf(kept) {
   };
 }
 
-/**
- * The bank restarted with no deposit custody, or back on the stack's svc-pay. "Off" is written to the file's own state
- * (`custody`) before the restart, so a step that fails or a run cancelled while custody is off is put back by the file's
- * hooks (`putCustodyBack`), and cleared only once the bank is connected again.
- */
-export function depositCustody(custody) {
-  function bankDepositCustody(on) {
-    const before = process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY;
-    if (on) delete process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY;
-    else process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY = 'off';
-    if (!on) custody.write({ off: true });
-    try {
-      tool('local-test-stack.mjs', 'restart', 'bank');
-      if (on) custody.reset({});
-    } finally {
-      if (before === undefined) delete process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY;
-      else process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY = before;
-    }
-  }
-  const putCustodyBack = () => {
-    if (custody.read().off) bankDepositCustody(true);
-  };
-  return { bankDepositCustody, putCustodyBack };
-}
-
-/** The TEST pay-in partner says a payment was paid, through its signed job door, as the partner would. */
-export function partnerPayIn(stackCtx) {
-  return async function partnerPaid(body) {
-    const ctx = await stackCtx();
-    const raw = JSON.stringify(body);
-    const res = await fetch(`${ctx.url('bank')}/internal/jobs/payin-sim/paid`, {
-      method: 'POST',
-      redirect: 'error',
-      headers: {
-        'content-type': 'application/json',
-        ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
-      },
-      body: raw,
-      signal: AbortSignal.timeout(30_000),
-    });
-    const answer = await res.json().catch(() => null);
-    if (res.status !== 200) throw new Error(`payin-sim/paid refused: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
-    return answer;
-  };
-}
-
 /** A `datetime-local` value, in the browser's (and this process's) local time. */
 export function local(at) {
   const pad = (n) => String(n).padStart(2, '0');
