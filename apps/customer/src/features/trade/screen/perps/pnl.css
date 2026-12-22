@@ -6,6 +6,13 @@
   align-items: stretch;
   gap: 0.4375rem;
 }
+.pd[data-summit-surface] [data-testid='perps-closed-trades'] .pdl {
+  padding-block-start: 0.5rem;
+}
+.pdl[data-waits] {
+  align-items: flex-start;
+  gap: 0.75rem;
+}
 .pdl-bar {
   display: flex;
   align-items: center;
@@ -68,8 +75,64 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+/* The month's own total beside its name, and the by-market list under its total. */
+.pdl-month-sum {
+  flex: 1 1 auto;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  text-align: end;
+}
+.pdl-figure > small {
+  font-weight: 400;
+}
+.pdl > .pd-blotter {
+  padding: 0;
+  border: 0;
+}
 @container (max-width: 24.5rem) {
   .pdl-lines {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+/* The rules behind a total: one quiet key under it, opened by the trader. */
+.pdl-basis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 0.75rem;
+}
+.pdl-basis > .pdl-note {
+  display: flex;
+  align-items: center;
+  min-block-size: 1.5rem;
+}
+.pdl-how > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-block-size: 1.5rem;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  cursor: pointer;
+  list-style: none;
+}
+.pdl-how > summary::-webkit-details-marker {
+  display: none;
+}
+.pdl-how > summary:hover {
+  color: var(--lit-text-1);
+}
+.pdl-how > summary:focus-visible {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: 1px;
+}
+.pdl-how[open] > summary > svg {
+  rotate: 90deg;
+}
+.pdl-how[open] {
+  flex-basis: 100%;
+}
+.pdl-how > .pdl-note {
+  max-inline-size: 72ch;
+  padding-block: 0.25rem 0.5rem;
 }
