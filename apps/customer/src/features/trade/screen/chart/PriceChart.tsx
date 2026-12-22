@@ -106,6 +106,7 @@ export interface ChartOrderLine {
   tone?: 'up' | 'down' | 'neutral';
   dashed?: boolean;
   entry?: { side: string; size: string; result: string };
+  kind?: 'entry' | 'stop' | 'target' | 'liquidation';
   axisOnly?: boolean;
 }
 

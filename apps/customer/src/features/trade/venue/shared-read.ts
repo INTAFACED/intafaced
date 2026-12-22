@@ -291,11 +291,21 @@ function watchTheLink(): () => void {
   const shown = () => void (document.visibilityState !== 'hidden' && catchUp());
   const page = typeof document === 'undefined' ? null : document;
   page?.addEventListener('visibilitychange', shown);
-  const stopLink = watchLink((event) => void ((event === 'woke' || event === 'online') && catchUp()));
+  const stopLink = watchLink((event) => {
+    if (event === 'answered') retryUnreachable();
+    else if (event !== 'offline') catchUp();
+  });
   return () => {
     page?.removeEventListener('visibilitychange', shown);
     stopLink();
   };
+}
+
+function retryUnreachable() {
+  for (const entry of entries.values()) {
+    const { failure } = entry.snapshot;
+    if (failure?.reason === 'unreachable' && failure.retryAfterSeconds === undefined) restart(entry);
+  }
 }
 
 function catchUp() {

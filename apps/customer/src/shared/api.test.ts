@@ -18,6 +18,7 @@ describe('customer transport boundary', () => {
     expect(seen[0]!.headers['content-type']).toBeUndefined();
     expect(seen[1]!.headers['content-type']).toBe('application/json');
   });
+  // Catches: a panel left waiting for ever, or the same read sent once per panel, when the first of several that wait for one early answer closes.
   it('gives an early answer still on its way to everyone who asks for it, even when the first of them leaves', async () => {
     let sent = 0;
     let arrive = () => {};
@@ -42,6 +43,7 @@ describe('customer transport boundary', () => {
     arrive();
     expect(await later).toEqual({ ok: true, data: { round: 2 } });
   });
+  // Catches: an old answer handed out again to a later reader as if it were new; it has the right shape either way.
   it('gives an early answer that arrived before anyone asked to the first reader only', async () => {
     let sent = 0;
     const api = createApiClient({ token: () => 'TEST-arrived', fetch: async () => Response.json({ round: (sent += 1) }) });

@@ -237,6 +237,7 @@ export function ExitLines({
   const onCancel = () => setDrag(null);
 
   const dragged = drag ? priceAt(drag.y) : null;
+  const beyondView = (y: number, pull: unknown) => !pressBoxes && !pull && (y < pane.top || y > pane.top + pane.height);
   const pulled = (kind: LineKind): { y: number | null; price: string | null } | null =>
     drag?.kind === kind ? { y: drag.y, price: dragged } : kept?.kind === kind ? { y: yOf(kept.to), price: kept.to } : null;
   const draftWords = review.stage === 'sending' ? t('Sending') : t('Not sent');
@@ -254,7 +255,7 @@ export function ExitLines({
     const pull = pulled(kind);
     const at = pull?.price ?? held;
     const y = pull ? pull.y : yOf(held);
-    if (y === null) return null;
+    if (y === null || beyondView(y, pull)) return null;
     const f = figures(at, order);
     const words = t(kind === 'stop' ? 'Stop line' : 'Target line', {
       price: displayAmount(at),
@@ -341,7 +342,7 @@ export function ExitLines({
           >
             {exitLine('stop', shownStop, stopX)}
             {exitLine('target', shownTarget, targetX)}
-            {entryY !== null && look.openPositions && (
+            {entryY !== null && look.openPositions && !beyondView(entryY, entryPull) && (
               <ChartMark
                 as="button"
                 kind="line"
@@ -375,7 +376,7 @@ export function ExitLines({
                 )}
               </ChartMark>
             )}
-            {entryY !== null && look.openPositions && drag === null && kept === null && (
+            {entryY !== null && look.openPositions && drag === null && kept === null && (actionsAt.free || pressBoxes) && (
               <ChartMark
                 kind="menu"
                 y={actionsAt.y - actions.h / 2}
