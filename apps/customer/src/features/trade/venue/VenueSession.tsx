@@ -23,7 +23,7 @@ import { venueCopy } from './venue-copy';
 import { VENUE_POLL_MS } from './poll';
 import { useVenueApi } from './venue-words';
 import { DeskSigningContext, SESSION_KEY_GONE, SESSION_NEEDED, type ActionResult } from './VenueKit';
-import { sessionLine, startSession, type SessionSigning, type SessionStartResult } from './session-signer';
+import { sessionLine, startSession, type SessionLine, type SessionSigning, type SessionStartResult } from './session-signer';
 import { preparedAnswerSchema, walletTypedData, type VenueUp } from '../venue-api';
 
 export function useDeskSession(owner: string | null, status: VenueUp) {
@@ -96,8 +96,11 @@ export function DeskSessionScope({
   );
 }
 
-export function DeskSessionLine({ whyFolded = false }: { whyFolded?: boolean }) {
+export const useDeskSessionHere = () => useContext(DeskSessionContext);
+
+export function DeskSessionLine({ whyFolded = false, runningOnly = false }: { whyFolded?: boolean; runningOnly?: boolean }) {
   const desk = useContext(DeskSessionContext);
+  if (runningOnly && desk?.session.signing.live === null) return null;
   return desk?.owner ? <VenueSessionPanel session={desk.session} owner={desk.owner} status={desk.status} whyFolded={whyFolded} /> : null;
 }
 
@@ -179,25 +182,8 @@ export function SessionStartHere({ code, onLive }: { code: string | undefined; o
   );
 }
 
-export function VenueSessionPanel({
-  session,
-  owner,
-  status,
-  startOnly = false,
-  standing = false,
-  whyFolded = false,
-  onStart,
-}: {
-  session: DeskSession;
-  owner: string;
-  status: VenueUp;
-  startOnly?: boolean;
-  standing?: boolean;
-  whyFolded?: boolean;
-  onStart?: (result: SessionStartResult) => void;
-}) {
+export function useSessionStart(session: DeskSession, owner: string, onStart?: (result: SessionStartResult) => void) {
   const { t } = venueCopy.useCopy();
-  const { timeZone } = usePreferences();
   const wallet = useWallet();
   const connect = useConnectWallet(wallet.sign);
   const venue = useVenueApi();
@@ -205,30 +191,6 @@ export function VenueSessionPanel({
   const [unconnected, setUnconnected] = useState(false);
   const [busy, setBusy] = useState<'start' | 'end' | null>(null);
   const inFlight = useRef(false);
-  if (!session.on || !session.userId) return null;
-  const userId = session.userId;
-  const line = session.read ? sessionLine(session.current, session.held) : null;
-
-  const at = (iso: string) => stamp(iso, timeZone);
-  const replaces = line?.offer === 'start' ? session.replaces : null;
-
-  const until = (iso: string | null) => {
-    if (!iso) return t('Session line live open');
-    return t('Session line live', { time: stamp(iso, timeZone) });
-  };
-  const lineText = (): string | null => {
-    if (!line) return null;
-    switch (line.line) {
-      case 'live':
-        return until(line.validUntil);
-      case 'refused': {
-        const detail = session.current?.refusal?.detail;
-        return detail ? t('Session line refused', { detail }) : t('Session refused no detail');
-      }
-      default:
-        return t(`Session line ${line.line}`);
-    }
-  };
 
   async function once(kind: 'start' | 'end', work: () => Promise<void>) {
     if (inFlight.current) return;
@@ -249,12 +211,13 @@ export function VenueSessionPanel({
 
   const start = () =>
     once('start', async () => {
+      if (!session.userId) return;
       const result = await startSession({
         sessions: session.sessions,
         submit: venue.submit,
         sign: (typedData) => wallet.sign({ kind: 'typedData', typedData }),
         connect,
-        userId,
+        userId: session.userId,
         owner,
         current: session.current,
         held: session.held,
@@ -265,6 +228,41 @@ export function VenueSessionPanel({
       setUnconnected(result.kind === 'unconnected');
       onStart?.(result);
     });
+
+  return { wallet, venue, once, start, busy, said, setSaid, unconnected };
+}
+
+export function VenueSessionPanel({
+  session,
+  owner,
+  status,
+  startOnly = false,
+  standing = false,
+  whyFolded = false,
+  onStart,
+}: {
+  session: DeskSession;
+  owner: string;
+  status: VenueUp;
+  startOnly?: boolean;
+  standing?: boolean;
+  whyFolded?: boolean;
+  onStart?: (result: SessionStartResult) => void;
+}) {
+  const { t } = venueCopy.useCopy();
+  const { timeZone } = usePreferences();
+  const { wallet, venue, once, start, busy, said, setSaid, unconnected } = useSessionStart(session, owner, onStart);
+  if (!session.on || !session.userId) return null;
+  const line = session.read ? sessionLine(session.current, session.held) : null;
+
+  const at = (iso: string) => stamp(iso, timeZone);
+  const replaces = line?.offer === 'start' ? session.replaces : null;
+
+  const lineText = (): string | null => {
+    if (!line) return null;
+    if (line.line !== 'live') return notRunningText(line.line, session.current, t);
+    return line.validUntil ? t('Session line live', { time: at(line.validUntil) }) : t('Session line live open');
+  };
 
   const end = () =>
     once('end', async () => {
@@ -362,6 +360,16 @@ export function ApproveDeskSheet({ onClose, ...panel }: { session: DeskSession; 
       <VenueSessionPanel {...panel} />
     </Sheet>
   );
+}
+
+export function notRunningText(
+  line: Exclude<SessionLine['line'], 'live'>,
+  current: DeskSession['current'],
+  t: ReturnType<typeof venueCopy.useCopy>['t'],
+): string {
+  if (line !== 'refused') return t(`Session line ${line}`);
+  const detail = current?.refusal?.detail;
+  return detail ? t('Session line refused', { detail }) : t('Session refused no detail');
 }
 
 function startWords(

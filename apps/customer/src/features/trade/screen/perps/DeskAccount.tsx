@@ -7,6 +7,8 @@ import { navigate, useLocation } from '../../../../app/location';
 import { useUnverified } from '../../venue/public-reads';
 import { useAccountHistoryOf } from '../../venue/account-history';
 import { useVenueRead } from '../../venue/shared-read';
+import { saidBy } from '../../venue/last-said';
+import { LastSaidLine } from '../../venue/LastSaidLine';
 import type { VenueUp } from '../../venue-api';
 import { ReadProblem, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { displayAmount } from '../../../../shared/money';
@@ -125,7 +127,8 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
   const shown = useBalance();
   const [range, setRange] = useState<AccountRange>('1D');
   const summary = useAccountSummary(owner);
-  const equity = summary.data?.value ?? null;
+  const said = saidBy(summary);
+  const equity = said.data?.value ?? null;
   const day = useAccountHistory(owner, 'day');
   const all = useAccountHistory(owner, 'all');
   const ranged = useAccountHistory(owner, READ_OF[range]);
@@ -221,7 +224,9 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
         failure={summary.failure}
         venueName={status.venue.displayName}
         fallback={unavailable(t('Summary unavailable'), summary.reload)}
+        kept={said.data !== null}
       />
+      {said.quiet ? <LastSaidLine of={said.data} /> : null}
       {!(dayFailed && READ_OF[range] === 'day') && (
         <ReadProblem
           failure={ranged.failure?.code === NOT_OFFERED ? null : ranged.failure}
