@@ -58,6 +58,7 @@ import { slippageLimit, valueOf, valuedAt } from '../desk/venue-desk';
 import { betaRooms } from '../../../../app/beta-volt';
 import { useEmbeddedWalletAddress } from '../../../protocol';
 import { priceStepOf } from '../perps/price-step';
+import { NO_STANDING, useStandingOrder } from '../perps/ticket-defaults';
 import { useReveal } from '../../../../shared/reveal';
 import { keepRowsInRoom } from '../../../../shared/rows-in-room';
 import {
@@ -96,7 +97,10 @@ import {
   EXIT_UNITS,
   NOTHING_ASKED,
   NO_EXIT,
+  TYPED_AS,
   blankDraft,
+  standingSize,
+  useHeldWhile,
   useTicketDraft,
   type ExitEntry,
   type SizeUnit,
@@ -182,6 +186,7 @@ export interface TicketHandle {
   key(side: 'buy' | 'sell', type: 'market' | 'limit'): void;
   focusSize(): void;
   sayMissing?(): void;
+  sizeKey(at: number): void;
 }
 
 type TicketPart = 'size' | 'price' | 'trigger' | ExitKind;
@@ -249,12 +254,23 @@ export function Ticket({
   const routedAsked = useRef<TogetherAsked | null>(null);
   const desktop = useAppProduct() === 'desktop';
   const offersLimit = market.orderTypes.includes('limit');
-  const { draft, edit, sent, touched } = useTicketDraft(
+  const [typingAt, setTypingAt] = useState<TicketPart | null>(null);
+  const saved = useStandingOrder('perpetual', market.symbol, market.orderTypes);
+  const standing = useHeldWhile(typingAt === 'size', desktop ? saved : NO_STANDING);
+  const {
+    draft,
+    typed: ownDraft,
+    edit,
+    sent,
+    touched,
+  } = useTicketDraft({
     owner,
-    `${status.venue.id}:${market.symbol}`,
-    blankDraft(offersLimit || !market.orderTypes.includes('market') ? 'limit' : 'market', market.quoteAsset),
-    (kept) => market.orderTypes.includes(kept.type) && (!kept.ladder || offersLimit) && (kept.entersOn === null || desktop),
-  );
+    market: `${status.venue.id}:${market.symbol}`,
+    blank: blankDraft(offersLimit || !market.orderTypes.includes('market') ? 'limit' : 'market', market.quoteAsset),
+    offers: (kept) => market.orderTypes.includes(kept.type) && (!kept.ladder || offersLimit) && (kept.entersOn === null || desktop),
+    standing,
+  });
+  const defaultSize = standingSize(ownDraft, standing);
   const { type, ladder, ladderDraft, fromRisk, risk, priceTyped, adjustPrice, marginAsset, reduceOnly, label, typedIn, exitUnit } = draft;
   const typedSize = draft.size;
   const typedPrice = draft.price;
@@ -285,7 +301,6 @@ export function Ticket({
   const [problem, setProblem] = useState<string | null>(null);
   const [problemCode, setProblemCode] = useState<string | null>(null);
   const [problemAt, setProblemAt] = useState<TicketPart | null>(null);
-  const [typingAt, setTypingAt] = useState<TicketPart | null>(null);
   const [clears, setClears] = useState(0);
   const exitTyped = useRef<Record<ExitKind, string>>({ take_profit: '', stop_loss: '' });
   const [bandRefusal, setBandRefusal] = useState<string | null>(null);
@@ -538,7 +553,8 @@ export function Ticket({
     const next = x === 'ladder' ? 'limit' : x;
     if (next !== type || waiting) resetPrice('');
     edit({ type: next, ladder: x === 'ladder', entersOn: null });
-    if (x === 'ladder') edit({ unit: 'base', typedIn: 'base', size, fromRisk: false, takeProfit: NO_EXIT, stopLoss: NO_EXIT });
+    if (x === 'ladder')
+      edit({ unit: 'base', typedIn: 'base', size: defaultSize ? '' : size, fromRisk: false, takeProfit: NO_EXIT, stopLoss: NO_EXIT });
     clearChecks();
   }
 
@@ -556,7 +572,6 @@ export function Ticket({
     clearChecks();
   }
 
-  const TYPED_AS = { base: 'size', quote: 'value', share: 'share' } as const satisfies Record<SizeUnit, keyof TicketDraft>;
   function typeSize(as: SizeUnit, text: string) {
     edit({ typedIn: as, [TYPED_AS[as]]: text });
     clearChecks();
@@ -569,15 +584,13 @@ export function Ticket({
 
   const onTicket = { side, type, price, size, sized, value, share, follows: type === 'market' && untouched, waits: waiting };
 
-  const { unit: _shownUnit, exitUnit: _shownExitUnit, leverage: _unsignedLeverage, ...asked } = draft;
-  const ticketNow = JSON.stringify([
-    side,
-    { ...asked, price: priceTyped ? typedPrice : '', priceTyped: priceTyped && typedPrice !== '' },
-    limitTif,
-  ]);
+  const termsOf = ({ unit: _shownUnit, exitUnit: _shownExitUnit, leverage: _unsignedLeverage, ...asked }: TicketDraft) =>
+    JSON.stringify([side, { ...asked, price: priceTyped ? typedPrice : '', priceTyped: priceTyped && typedPrice !== '' }, limitTif]);
+  const ticketNow = termsOf(draft);
+  const ownTicketNow = termsOf(ownDraft);
   const request = useRef(0);
   const heldEmpty = useRef(false);
-  const initialTicket = useRef(ticketNow);
+  const initialTicket = useRef(ownTicketNow);
   const ticketSeen = useRef(ticketNow);
   const writesOfThePress = useRef(false);
   if (writesOfThePress.current) {
@@ -716,7 +729,13 @@ export function Ticket({
       const reviewWhole = whole && (given || whole.value) ? {} : null;
       const typedIn = whole?.value ? 'quote' : 'base';
       setSide(on);
-      edit({ ladder: false, entersOn: null, fromRisk: false, unit: typedIn, typedIn, value: whole?.value ?? '', size: given });
+      const keepsSize = given === '' && !whole;
+      edit({
+        ladder: false,
+        entersOn: null,
+        fromRisk: false,
+        ...(keepsSize ? {} : { unit: typedIn, typedIn, value: whole?.value ?? '', size: given }),
+      });
       clearChecks();
       if (at === undefined) {
         if (offered.includes('market')) {
@@ -735,7 +754,8 @@ export function Ticket({
         if (reviewWhole) setWholeOrder(reviewWhole);
         return;
       }
-      if (opens) void openReview({ side: on, type: 'limit', price: at, size: given, sized: null, value: null, share: null });
+      const sizing = keepsSize ? { size: typedSize, value, share } : { size: given, value: null, share: null };
+      if (opens) void openReview({ side: on, type: 'limit', price: at, sized: null, ...sizing });
     },
     key(on, kind) {
       setSide(on);
@@ -768,6 +788,11 @@ export function Ticket({
       if (!(box instanceof HTMLInputElement)) return;
       box.focus();
       box.select();
+    },
+    sizeKey(at) {
+      const amount = standing.keys.amounts[at];
+      if (amount === undefined || fromRisk || ladder || (standing.keys.unit === 'share' && largest === null)) return;
+      typeSize(standing.keys.unit, amount);
     },
   }));
 
@@ -1510,7 +1535,8 @@ export function Ticket({
       if (fromRisk) return null;
       if (typedIn === 'base' && isAbove(size, '0') && !onStep(size, market.lotSize))
         return e('Size off step', { base: market.baseAsset, lot: market.lotSize, near: nearestStep(size, market.lotSize, 'down') });
-      if (shared && !shared.ok && shared.reason !== 'no_share') return shareText(shared);
+      const waitsForReads = defaultSize !== null && shared?.ok === false && (shared.reason === 'unread' || shared.reason === 'none');
+      if (shared && !shared.ok && shared.reason !== 'no_share' && !waitsForReads) return shareText(shared);
       if (overPosition) return e('Size over position', { held: largest ?? '', base: market.baseAsset });
       return tierBelow && inUse
         ? e('Tier leverage', {
@@ -1560,6 +1586,7 @@ export function Ticket({
         : room === null
           ? shareText({ ok: false, reason: 'none' })
           : e(reduceOnly ? 'Size blank position' : 'Size blank', room);
+  const saysId = `${sizeId}-says`;
   const reviewWithEnter = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const box = event.target;
     if (!desktop || event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing || event.repeat) return;
@@ -1606,9 +1633,9 @@ export function Ticket({
     (desktop || !betaRooms()) &&
     emptyAccount &&
     heldPosition === undefined &&
-    typedSize.trim() === '' &&
-    draft.value.trim() === '' &&
-    draft.share.trim() === '' &&
+    ownDraft.size.trim() === '' &&
+    ownDraft.value.trim() === '' &&
+    ownDraft.share.trim() === '' &&
     risk.trim() === '';
   const reviewKey = addFunds ? (
     <ButtonLink
@@ -1740,7 +1767,7 @@ export function Ticket({
       data-testid="venue-ticket"
       data-lit-part="ticket"
       data-market-held={
-        ticketNow !== initialTicket.current || touched || review || routed || splitOffer || splitReview || attached || exitType
+        ownTicketNow !== initialTicket.current || touched || review || routed || splitOffer || splitReview || attached || exitType
           ? 'true'
           : undefined
       }
@@ -1865,10 +1892,13 @@ export function Ticket({
                 typed={draft[TYPED_AS[typedIn]]}
                 shown={sizeShown}
                 share={share}
+                keys={standing.keys}
+                standing={defaultSize !== null}
                 sharesReady={largest !== null}
                 reduceOnly={reduceOnly}
                 readOnly={fromRisk}
                 errorId={errorAt('size')}
+                saysId={saysId}
                 onUnit={chooseUnit}
                 onType={typeSize}
                 onFocusChange={(inside) => setTypingAt(inside ? 'size' : null)}
@@ -1906,9 +1936,17 @@ export function Ticket({
             {desktop && !fromRisk ? (
               <p
                 className="lt-note pdt-size-says"
+                id={saysId}
                 data-testid={bought?.ok ? 'perps-ticket-value-size' : 'perps-ticket-size-says'}
                 data-size={size || undefined}
+                data-default={defaultSize ? '' : undefined}
               >
+                {defaultSize ? (
+                  <>
+                    <strong>{e('Size is default')}</strong>
+                    {' · '}
+                  </>
+                ) : null}
                 {sizeSays}
               </p>
             ) : null}

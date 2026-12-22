@@ -5,6 +5,7 @@ import type { SpotConditionalKind, VenueMarket, VenueUp } from '../../venue-api'
 import { deskCopy } from './copy';
 import { SpotTicketHead } from './SpotTicketParts';
 import { expiryIsFuture, expiryOf } from './tif';
+import type { StandingOrder } from '../perps/ticket-defaults';
 import type { useSpotDefaults } from './use-spot-defaults';
 import { spotVenueCopy } from './venue-copy';
 import type { VenueOrderType, VenueSide } from './venue-desk';
@@ -34,6 +35,8 @@ export function SpotTicket({
   marketOff,
   free,
   defaults: { tif, setTif, sizeUnit },
+  standing,
+  onTyped,
   worstOf,
   handles,
   maintenance,
@@ -49,6 +52,8 @@ export function SpotTicket({
   marketOff: string | null;
   free: Record<VenueSide, string | null>;
   defaults: ReturnType<typeof useSpotDefaults>;
+  standing: StandingOrder;
+  onTyped: () => void;
   worstOf: (side: VenueSide) => string | null;
   handles: Record<VenueSide, Ref<TicketHandle>>;
   maintenance: ReactNode;
@@ -134,6 +139,8 @@ export function SpotTicket({
                   <NotOfferedLine market={market} />
                 </>
               ),
+              standing,
+              onTyped,
             }}
           />
         )}

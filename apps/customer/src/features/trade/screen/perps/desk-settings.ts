@@ -7,8 +7,9 @@ import {
   type DeskSettingsValue,
 } from '@intafaced/contracts/desk-settings-preferences';
 import { createContext, useCallback, useContext, useRef } from 'react';
-import { z } from 'zod';
-import { REPLY_UNKNOWN, useAccountRecord, type AccountRecord, type RecordWrite } from '../../../preferences';
+import { z, type ZodType } from 'zod';
+import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
+import { REPLY_UNKNOWN, useAccountRecord, type AccountRecord, type AccountRecordKind, type RecordWrite } from '../../../preferences';
 import { useSession } from '../../../session';
 import type { ChartSettings } from '../../../charts';
 import { useDeviceSetting } from '../../hooks';
@@ -18,32 +19,34 @@ export type { DeskSettingsValue };
 const storedSchema = deskSettingsPreferenceSchema.extend({ outcome: z.literal('stored') });
 const EMPTY: DeskSettingsValue = {};
 const DEVICE_KEY = 'trade-desk-settings:guest';
-const isDeskSettings = (value: unknown): value is DeskSettingsValue => deskSettingsValueSchema.safeParse(value).success;
 
-export type DeskRecord =
-  Exclude<AccountRecord<DeskSettingsValue>, { status: 'signed-out' }> | { status: 'signed-out'; value?: DeskSettingsValue };
+export type KeptRecord<T> = Exclude<AccountRecord<T>, { status: 'signed-out' }> | { status: 'signed-out'; value?: T };
+export interface Kept<T> {
+  record: KeptRecord<T>;
+  change: (update: (value: T) => T) => Promise<RecordWrite>;
+}
+export type DeskRecord = KeptRecord<DeskSettingsValue>;
 
 export const keptSettings = (record: DeskRecord): DeskSettingsValue => ('value' in record ? record.value : undefined) ?? EMPTY;
 
-export function useDeskSettings(): {
-  record: DeskRecord;
-  change: (update: (value: DeskSettingsValue) => DeskSettingsValue) => Promise<RecordWrite>;
-} {
+export function useKeptRecord<T extends JsonValue>({
+  value: valueSchema,
+  deviceKey,
+  ...kind
+}: AccountRecordKind<T> & { value: ZodType<T>; deviceKey: string }): Kept<T> {
   const { userId } = useSession();
-  const [device, setDevice] = useDeviceSetting<DeskSettingsValue>(DEVICE_KEY, EMPTY, isDeskSettings);
-  const account = useAccountRecord<DeskSettingsValue>({
-    namespace: DESK_SETTINGS_NAMESPACE,
-    schema: deskSettingsPreferenceSchema,
-    stored: storedSchema,
-    empty: EMPTY,
-    requestId: deskSettingsRequestId,
-  });
+  const [device, setDevice] = useDeviceSetting<T>(
+    deviceKey,
+    kind.empty,
+    (value: unknown): value is T => valueSchema.safeParse(value).success,
+  );
+  const account = useAccountRecord<T>(kind);
   const person = useRef(userId);
   person.current = userId;
   const last = useRef<Promise<unknown>>(Promise.resolve());
   const write = account.change;
   const change = useCallback(
-    (update: (value: DeskSettingsValue) => DeskSettingsValue): Promise<RecordWrite> => {
+    (update: (value: T) => T): Promise<RecordWrite> => {
       if (!userId) {
         setDevice(update);
         return Promise.resolve({ ok: true });
@@ -56,6 +59,18 @@ export function useDeskSettings(): {
   );
   return { record: account.record.status === 'signed-out' ? { status: 'signed-out', value: device } : account.record, change };
 }
+
+const DESK_SETTINGS = {
+  namespace: DESK_SETTINGS_NAMESPACE,
+  schema: deskSettingsPreferenceSchema,
+  stored: storedSchema,
+  value: deskSettingsValueSchema,
+  empty: EMPTY,
+  requestId: deskSettingsRequestId,
+  deviceKey: DEVICE_KEY,
+};
+
+export const useDeskSettings = (): Kept<DeskSettingsValue> => useKeptRecord<DeskSettingsValue>(DESK_SETTINGS);
 
 export type NotSavedKey = 'Not saved' | 'Not saved elsewhere' | 'Not saved unheard' | 'Not saved signed out' | 'Not saved full';
 

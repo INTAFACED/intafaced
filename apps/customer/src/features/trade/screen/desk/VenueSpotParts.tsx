@@ -236,10 +236,11 @@ interface SpotTicketKeys {
   fill: (side: VenueSide, fill: TicketFill) => boolean;
   focus: () => void;
   sayMissing: () => void;
+  size: (at: number) => void;
 }
 
 function spotKeys(
-  { openTicket, on, offeredTypes, bestBid, bestAsk, worstOf, fill: fillTicket, focus, sayMissing }: SpotTicketKeys,
+  { openTicket, on, offeredTypes, bestBid, bestAsk, worstOf, fill: fillTicket, focus, sayMissing, size }: SpotTicketKeys,
   cancelOrders: ((only?: string) => void) | null,
 ): {
   keys: DeskKeys;
@@ -261,6 +262,10 @@ function spotKeys(
     focusSize: () => {
       needTicket();
       focus();
+    },
+    sizeKey: (at) => {
+      needTicket();
+      size(at);
     },
     holdFlatten: () => undefined,
     letGoFlatten: () => undefined,
