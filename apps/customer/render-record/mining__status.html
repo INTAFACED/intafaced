@@ -77,35 +77,70 @@
 <div class="app-room">
 <div class="desk-room">
 <div lang="en" class="more-density">
-<div class="lt-room" data-template="monitor" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Mining status</h1>
-<p class="lt-description">Your workers, shares and mining credits</p>
-</div>
+<div class="ws" data-side="true" aria-label="Mining status">
+<div class="ws-main">
+<section class="ws-pane" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h1 class="app-title" id="_r_2_">Mining status</h1>
+<span class="ws-sub">
+<span>Your workers, shares and mining credits</span>
+</span>
 </header>
-<div class="lt-body">
-<section class="lt-region" data-region="figures" aria-label="Key figures">
-<div class="lt-figures" data-count="1">
-<div class="lt-figure-cell">
+</section>
+<div class="ws-tabs">
+<nav aria-label="Mining sections">
+<a href="/mining">Overview</a>
+<a href="/mining/workers">Workers</a>
+<a href="/mining/shares">Shares</a>
+<a href="/mining/rewards">Rewards</a>
+<a href="/mining/status" aria-current="page">Pool status</a>
+</nav>
+</div>
+<section class="ws-pane" aria-label="Overview">
+<div class="ws-body">
+<dl class="ws-stats" data-lead="true" aria-label="Workers">
+<div>
+<dt>Share weight, last hour</dt>
+<dd class="app-num">—</dd>
+<dd class="ws-sub">Accepted shares, not hashes a second</dd>
+</div>
+<div>
+<dt>Workers</dt>
+<dd class="app-num">—</dd>
+</div>
+<div>
+<dt>Waiting, estimated</dt>
+<dd class="app-num">—</dd>
+<dd class="ws-sub">Open windows, before the fee</dd>
+</div>
+<div>
+<dt>Paid to you</dt>
+<dd class="app-num">—</dd>
+<dd class="ws-sub">In the payouts shown below</dd>
+</div>
+<div>
+<dt>Pool fee</dt>
+<dd class="app-num">—</dd>
+</div>
+<div>
+<dt>Window</dt>
+<dd class="app-num">—</dd>
+</div>
+</dl>
+</div>
+</section>
+<section class="ws-pane" data-flush="true" aria-label="Mining status">
+<div class="ws-body">
+<div class="mn-body">
 <div aria-label="Live check">
 <span>Live check</span> <strong data-testid="mining-pool-status" data-state="silent">Not answering</strong>
 </div>
 </div>
 </div>
 </section>
-<section class="lt-region" data-region="actions" aria-label="Actions">
-<div class="lt-tabs" role="group" aria-label="Mining sections">
-<button type="button" class="lt-tab" aria-pressed="false">Overview</button>
-<button type="button" class="lt-tab" aria-pressed="false">Workers</button>
-<button type="button" class="lt-tab" aria-pressed="false">Shares</button>
-<button type="button" class="lt-tab" aria-pressed="false">Rewards</button>
-<button type="button" class="lt-tab" aria-pressed="true">Pool status</button>
-</div>
-</section>
-<div class="lt-grid lt-grid-main-side">
-<div class="lt-col-main">
-<section class="lt-region" data-region="panels" aria-label="Details">
+<section class="ws-pane" data-flush="true" aria-label="Mining status">
+<div class="ws-body">
+<div class="mn-body">
 <div class="lt-grid">
 <section aria-label="Reachability">
 <h2 class="lt-heading">Reachability</h2>
@@ -159,13 +194,15 @@
 </dl>
 </section>
 </div>
+</div>
+</div>
 </section>
 </div>
-<div class="lt-col-side">
-<section class="lt-region" data-region="explain" aria-label="What this means">
+<aside class="ws-side" aria-label="Pool status">
+<div class="mn-side">
 <p>Answering means the pool process replied when this room last checked. It is not proof that shares are being paid.</p>
-</section>
-<section class="lt-region" data-region="related" aria-label="Related">
+</div>
+<div class="mn-side">
 <div lang="en" dir="ltr">
 <details>
 <summary>
@@ -189,10 +226,8 @@
 <span lang="en" dir="ltr" data-i18n="more.mining.availability.more">Explore More →</span>
 </a>
 </div>
-</section>
 </div>
-</div>
-</div>
+</aside>
 </div>
 </div>
 </div>
@@ -224,10 +259,56 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_3_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 126 -->
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 45 -->
+<div class="lt-room" data-template="monitor" data-state="ready" data-mode="simple">
+<header class="lt-title-row">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 4 -->
+<h1 class="lt-title">Mining status</h1>
+<p class="lt-description">Your workers, shares and mining credits</p>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 4 -->
+</header>
+<div class="lt-body">
+<section class="lt-region" data-region="figures" aria-label="Key figures">
+<div class="lt-figures" data-count="1">
+<div class="lt-figure-cell">
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 3 -->
+<section class="lt-region" data-region="actions" aria-label="Actions">
+<div class="lt-tabs" role="group" aria-label="Mining sections">
+<button type="button" class="lt-tab" aria-pressed="false">Overview</button>
+<button type="button" class="lt-tab" aria-pressed="false">Workers</button>
+<button type="button" class="lt-tab" aria-pressed="false">Shares</button>
+<button type="button" class="lt-tab" aria-pressed="false">Rewards</button>
+<button type="button" class="lt-tab" aria-pressed="true">Pool status</button>
+</div>
+</section>
+<div class="lt-grid lt-grid-main-side">
+<div class="lt-col-main">
+<section class="lt-region" data-region="panels" aria-label="Details">
+<!-- as on the desktop: 53 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+<div class="lt-col-side">
+<section class="lt-region" data-region="explain" aria-label="What this means">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+</section>
+<section class="lt-region" data-region="related" aria-label="Related">
+<!-- as on the desktop: 23 -->
+</section>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 4 -->
+</div>
+</div>
+<!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

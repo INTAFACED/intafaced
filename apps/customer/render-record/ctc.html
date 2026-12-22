@@ -77,12 +77,19 @@
 <div class="app-room">
 <div lang="en" style="display: contents;">
 <div data-system="app" class="app-shell app-scope">
-<div class="app-grid">
-<div class="app-c12 app-pagehead">
-<h1 class="app-title">Person-to-person</h1>
-<span class="app-label app-t2">Peer-to-peer crypto with escrow protection.</span>
-</div>
-<div class="app-c8 app-stack app-stack--col">
+<div class="ws" data-side="true" aria-label="Person-to-person">
+<div class="ws-main">
+<section class="ws-pane" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h1 class="app-title" id="_r_2_">Person-to-person</h1>
+<span class="ws-sub">
+<span>Peer-to-peer crypto with escrow protection.</span>
+</span>
+</header>
+</section>
+<section class="ws-pane" data-flush="true" aria-label="Offers">
+<div class="ws-body">
+<div class="pp-board">
 <div tabindex="-1" aria-label="P2P offers" role="group">
 <section class="app-ledger-list">
 <div class="app-panel__head">
@@ -405,6 +412,12 @@
 </p>
 </section>
 </div>
+</div>
+</div>
+</section>
+<div class="ws-row" data-fill="true" style="--ws-cols: minmax(0,1.5fr) minmax(0,1fr);">
+<section class="ws-pane" data-flush="true">
+<div class="ws-body">
 <div>
 <section class="app-panel">
 <div class="app-panel__head">
@@ -457,6 +470,10 @@
 </ul>
 </section>
 </div>
+</div>
+</section>
+<section class="ws-pane" data-flush="true">
+<div class="ws-body">
 <section class="app-panel" aria-label="Verification">
 <button data-testid="p2p-verification" type="button" class="app-row app-row--one">
 <span class="app-row__lead">
@@ -478,7 +495,10 @@
 </button>
 </section>
 </div>
-<div class="app-c4 app-stack app-stack--col">
+</section>
+</div>
+</div>
+<aside class="ws-side" aria-label="Your orders">
 <section class="app-panel">
 <div class="app-panel__head">
 <h2 class="app-head">Your orders</h2>
@@ -599,12 +619,12 @@
 <div class="app-pfig">
 <div class="app-fields app-fields--two">
 <div class="app-field">
-<label class="app-field__k" for="_r_2_">From</label>
-<input autocomplete="off" required="" id="_r_2_" class="app-field__in" value="1 Sep 2026">
+<label class="app-field__k" for="_r_3_">From</label>
+<input autocomplete="off" required="" id="_r_3_" class="app-field__in" value="1 Sep 2026">
 </div>
 <div class="app-field">
-<label class="app-field__k" for="_r_3_">To</label>
-<input autocomplete="off" required="" id="_r_3_" class="app-field__in" value="21 Oct 2026">
+<label class="app-field__k" for="_r_4_">To</label>
+<input autocomplete="off" required="" id="_r_4_" class="app-field__in" value="21 Oct 2026">
 </div>
 </div>
 </div>
@@ -617,7 +637,7 @@
 </div>
 </form>
 </section>
-</div>
+</aside>
 </div>
 </div>
 </div>
@@ -649,21 +669,23 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_4_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_5_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 6 -->
-<!-- not on the phone: 3 -->
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 13 -->
+<div class="app-grid">
 <p class="app-lede">Peer-to-peer crypto with escrow protection.</p>
 <div class="app-c12">
 <div data-testid="p2p-phone-tabs">
 <div class="app-seg app-seg--n2 app-seg--inpage" role="tablist" aria-label="Offers · Your orders">
 <button type="button" role="tab" aria-selected="true">Offers</button>
 <button type="button" role="tab" aria-selected="false">Your orders</button>
-<!-- as on the desktop: 1 -->
 </div>
 </div>
-<!-- as on the desktop: 37 -->
+</div>
+<div class="app-c8 app-stack app-stack--col">
+<!-- as on the desktop: 36 -->
 <!-- not on the phone: 14 -->
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 16 -->
@@ -856,7 +878,7 @@
 <span class="app-row__note app-num">
 <span class="app-t2">
 <!-- as on the desktop: 2 -->
-<!-- not on the phone: 32 -->
+<!-- not on the phone: 38 -->
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 3 -->
 <!-- as on the desktop: 1 -->
@@ -871,10 +893,24 @@
 <!-- as on the desktop: 2 -->
 <p class="app-pline">Showing open offers. <a class="app-link" href="/uc/ad/create">Post your own offer</a>
 </p>
-<!-- as on the desktop: 23 -->
-<!-- not on the phone: 1 -->
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 4 -->
+<!-- as on the desktop: 21 -->
+<!-- not on the phone: 4 -->
 <div class="app-c4 app-stack app-stack--col" hidden="">
-<!-- as on the desktop: 144 -->
+<!-- as on the desktop: 120 -->
+<!-- not on the phone: 2 -->
+<label class="app-field__k" for="_r_6_">From</label>
+<input autocomplete="off" required="" id="_r_6_" class="app-field__in" value="1 Sep 2026">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+<label class="app-field__k" for="_r_7_">To</label>
+<input autocomplete="off" required="" id="_r_7_" class="app-field__in" value="21 Oct 2026">
+<!-- as on the desktop: 12 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 4 -->
+</div>
+<!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
