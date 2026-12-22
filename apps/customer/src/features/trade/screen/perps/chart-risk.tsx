@@ -83,7 +83,7 @@ function OnChart({ host, market, last }: ChartRiskProps & { host: ChartHost }) {
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (event) => {
     if (event.code !== 'KeyR' || event.shiftKey || event.altKey || event.repeat) return;
     if (keysBlocked(event, document) || keyActionOf(event, bound) || !pointed()) return;
-    const stop = priceAt(crosshairAt.current);
+    const stop = priceAt(keyedTo.current ?? crosshairAt.current);
     if (!stop || !mark) return setSaid(t('Pick a stop price'));
     const all = states.status === 'ready' ? states.data.value.markets.map(venueMarketRow) : [];
     const word = wordInALine({ symbol: market.symbol, base: market.baseAsset }, all);

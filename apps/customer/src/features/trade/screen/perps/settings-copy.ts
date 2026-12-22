@@ -45,8 +45,6 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Kind perpetual': 'Perpetuals',
   'Kind spot': 'Spot',
   'Kind option': 'Options',
-  'Hold to close': 'Hold to close without review',
-  'Hold to close note': 'Close or Half only. Hold for 0.65 s. A click opens review.',
   'Time in force': 'Time in force',
   'Amount type': 'Size in',
   'Unit base': 'Coins',

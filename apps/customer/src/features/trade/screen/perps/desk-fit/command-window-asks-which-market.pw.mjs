@@ -41,15 +41,42 @@ async function severalLists(page) {
     for (const [base, { last, volume }] of Object.entries(ON_OTHER_LISTS))
       value[`${base}-PERP`] = {
         ...Object.fromEntries(['high', 'low', 'baseVolume', 'bid', 'ask', 'spread'].map((name) => [name, null])),
-        ...{ symbol: `${base}-PERP`, last, open: last, change: '0', changePct: '0', quoteVolume: volume },
+        symbol: `${base}-PERP`,
+        last,
+        open: last,
+        change: '0',
+        changePct: '0',
+        quoteVolume: volume,
       };
     return route.fulfill({ json: { ...json, value } });
+  });
+}
+
+async function pricedLikeEth(page) {
+  await page.route(/\/api\/v1\/venue\/.*io(:|%3A)NVDA-PERP/i, (route) => {
+    const { status = 200, json } = demoAnswer(
+      route
+        .request()
+        .url()
+        .replace(/io(:|%3A)NVDA-PERP/gi, 'ETH-PERP'),
+      'GET',
+      null,
+      {
+        signedIn: true,
+        now: DEMO_NOW,
+      },
+    );
+    return route.fulfill({
+      status,
+      json: JSON.parse(JSON.stringify(json).replaceAll('"ETH-PERP"', '"io:NVDA-PERP"').replaceAll('"ETH"', '"io:NVDA"')),
+    });
   });
 }
 
 // Catches: ↵ on "long nvda" trading whichever NVDA was listed first; only the drawn window shows that neither is chosen and which list each is on.
 test('a name that is two markets is asked about with nothing chosen, and the answer keeps the rest of the line', async ({ page }) => {
   const { input, rows, sent } = await openWindow(page, { answers: severalLists });
+  await pricedLikeEth(page);
   await input.fill('korea');
   const korea = page.locator('.finder-dialog [data-market="xyz:KR200-PERP"]');
   await expect(korea).toContainText('Korea 200');
@@ -71,6 +98,7 @@ test('a name that is two markets is asked about with nothing chosen, and the ans
   await expect(rows.first()).toContainText('(io)');
   await picture(page, 'which-nvda-answered-1440');
   await input.press('Enter');
+  await expect(input).toHaveCount(0);
   await expect(page.getByTestId('venue-review')).toContainText('io:NVDA');
   await picture(page, 'which-nvda-review-1440');
   expect(sent).toEqual([]);
@@ -95,7 +123,6 @@ test('R over the chart writes a trade with that price as its stop, the last risk
   expect(below).toBeLessThan(last);
   await page.keyboard.type('$150');
   await expect(input).toHaveValue(/^long btc risk \$150 stop [\d,.]+$/);
-  await expect(page.getByTestId('chart-account-line').or(plot)).not.toHaveCount(0);
   await expect(plot).toHaveAttribute('data-price-lines', /Draft stop/);
   await picture(page, 'r-on-chart-1440');
   await input.press('Enter');
