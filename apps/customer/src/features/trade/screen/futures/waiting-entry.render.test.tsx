@@ -275,7 +275,7 @@ describe('the ticket enters on a breakout or a touch', () => {
     const before = chosenType();
     await act(async () => shown('venue-order-types')!.querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
     const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent?.startsWith('Breakout entry'))!;
-    expect(option.textContent).toBe('Breakout entry: not offered by this venue');
+    expect(option.getAttribute('aria-description')).toBe('Breakout entry: not offered by this venue');
     await act(async () => option.click());
     expect(shown('venue-ticket')!.textContent).toContain('Breakout entry: not offered by this venue (TEST Venue).');
     expect([chosenType(), shown('venue-waiting-entry')]).toEqual([before, null]);

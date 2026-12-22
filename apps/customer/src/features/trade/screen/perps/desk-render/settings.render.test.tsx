@@ -12,8 +12,7 @@ describe('/trade/perps, its settings on the desk', () => {
 
   const limit = () => {
     const types = host.querySelector('[data-testid="venue-ticket"] [data-testid="venue-order-types"]')!;
-    act(() => types.querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
-    act(() => [...types.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === 'Limit')!.click());
+    act(() => [...types.querySelectorAll<HTMLElement>('.sm-switch')].find((o) => o.textContent === 'Limit')!.click());
   };
 
   it('privacy mode masks the positions’ profit or loss and margin on this desk', () => {
