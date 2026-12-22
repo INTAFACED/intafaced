@@ -46,7 +46,6 @@ export interface TicketFields {
   price: string;
   amount: string;
   tif?: VenueTimeInForce;
-  exits?: string;
 }
 
 export const TIME_IN_FORCE_NAMES = ['GTC', 'IOC', 'FOK', 'ALO', 'GTD'] as const;
@@ -64,12 +63,10 @@ export function deskTif(market: Pick<VenueMarket, 'timeInForce'>, name: TimeInFo
 
 export const venueTifOf = (tif: DeskTif): VenueTimeInForce => (tif === 'GTD' ? 'GTC' : tif);
 
-function engineClientId(kind: 'gtd' | 'exits', orderKey: string): string {
+export function gtdClientId(orderKey: string): string {
   const tail = orderKey.replace(/[^A-Za-z0-9_-]+/g, '-').slice(-56);
-  return `${kind}-${tail}`.replace(/-+/g, '-');
+  return `gtd-${tail}`.replace(/-+/g, '-');
 }
-export const gtdClientId = (orderKey: string): string => engineClientId('gtd', orderKey);
-export const exitsClientId = (orderKey: string): string => engineClientId('exits', orderKey);
 
 export const OTHER_ORDER_TYPES = VENUE_SPOT_OTHER_ORDER_TYPES;
 
@@ -209,14 +206,7 @@ export function intentOf(
 export function draftSignature(fields: TicketFields): string {
   const tidy = (v: string) => (isDecimal(v) ? canonicalDecimal(v) : v.trim());
   const limit = fields.type === 'limit';
-  return [
-    fields.side,
-    fields.type,
-    limit ? tidy(fields.price) : '',
-    tidy(fields.amount),
-    limit ? (fields.tif ?? 'GTC') : '',
-    ...(fields.exits ? [fields.exits] : []),
-  ].join('|');
+  return [fields.side, fields.type, limit ? tidy(fields.price) : '', tidy(fields.amount), limit ? (fields.tif ?? 'GTC') : ''].join('|');
 }
 
 export class HeldDraft {

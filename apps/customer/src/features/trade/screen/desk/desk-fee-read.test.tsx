@@ -105,7 +105,7 @@ afterEach(() => {
 });
 
 describe('the spot desk reads the venue’s fee page once', () => {
-  it('one read states the rates in the header and behind the ticket’s more options', async () => {
+  it('one read states the rates in the header and on both tickets', async () => {
     if (!STATUS.enabled || !STATUS.available) throw new Error('the TEST status is an enabled venue');
     const status = STATUS;
     root = createRoot(host);
@@ -120,28 +120,17 @@ describe('the spot desk reads the venue’s fee page once', () => {
                 change: async () => ({ ok: true }),
               }}
             >
-              <VenueSpotDesk
-                status={status}
-                market={MARKET}
-                frame={(parts) => (
-                  <>
-                    {parts.header}
-                    {parts.ticket}
-                  </>
-                )}
-              />
+              <VenueSpotDesk status={status} market={MARKET} />
             </DeskSettingsProvider>
           </TestSessionProvider>
         </TestVenueProvider>,
       ),
     );
     const line = 'Venue fees: maker 0.04%, taker 0.07%, a new account’s rate. Your own tier’s rate shows at review.';
-    await vi.waitFor(() => expect(host.querySelectorAll('[data-testid="dk-form"]')).toHaveLength(1));
-    const more = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="dk-form"] button')].find(
-      (key) => key.textContent === 'More order options',
-    )!;
-    await act(async () => more.click());
-    await vi.waitFor(() => expect(host.querySelector('[data-testid="venue-ticket-more"]')?.textContent).toContain(line));
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-testid="dk-form"]')).toHaveLength(2));
+    await vi.waitFor(() => {
+      for (const form of host.querySelectorAll('[data-testid="dk-form"]')) expect(form.textContent).toContain(line);
+    });
     expect(host.textContent).toContain(
       'Fees on PURR-USDC: maker 4 bps, taker 7 bps (the venue’s); our builder fee on a sell: not published, so no sell can be placed',
     );

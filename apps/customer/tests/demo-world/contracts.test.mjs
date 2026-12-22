@@ -62,7 +62,6 @@ const REST = {
   'venue/positions': asOf(z.array(door.venuePositionSchema)),
   'venue/public-book': door.venueBookReadSchema,
   'venue/session': tradingSessionStatusSchema,
-  'venue/spot-orders': door.spotConditionalListSchema,
   'venue/spreads': door.venueSpreadsReadSchema,
   'venue/staking': asOf(door.venueStakingSchema),
   'venue/staking-account': asOf(door.venueStakingAccountSchema),

@@ -389,7 +389,6 @@ test(`${J} #5 sends the same client id with a different price: refused with a ty
   };
   // The person names the order themselves, in the ticket's client order id field (cex-spot-order-entry-023).
   const ownId = `js2-${randomBytes(4).toString('hex')}`;
-  await form.getByRole('button', { name: /^More order options/ }).click();
   const ownField = form.getByRole('textbox', { name: 'Your client order id (optional)', exact: true });
   await ownField.fill(ownId);
   // The first order under that id: placed, signed once, open on the venue.
