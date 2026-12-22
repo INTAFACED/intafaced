@@ -40,6 +40,11 @@ export const commandLight: readonly AppToken[] = [
 ];
 
 export const commandParts: readonly AppToken[] = [
+  [
+    'cmd-face-desk',
+    "'Inter Desk', 'Inter Variable', Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
+    "the window over the desk: the desk's own face",
+  ],
   ['cmd-h', '475px', 'the window'],
   ['cmd-menu-h', '320px', 'the menu at its tallest'],
   ['cmd-menu-rows', '216px', 'six whole lines of the menu'],
@@ -50,6 +55,8 @@ export const commandParts: readonly AppToken[] = [
   ['cmd-ic-search', '18px', 'the search icon'],
   ['cmd-facts-h', '60px', 'the four facts'],
   ['cmd-w-fact', '550', 'a fact'],
+  ['cmd-lh-fact', '19px', 'a fact'],
+  ['cmd-lh-note', '14px', "a fact's name and note"],
   ['cmd-sp-13', '13px', 'above the facts, and between an icon and its row'],
   ['cmd-sp-30', '30px', 'under the facts'],
   ['cmd-ic', '17px', "a row's icon"],

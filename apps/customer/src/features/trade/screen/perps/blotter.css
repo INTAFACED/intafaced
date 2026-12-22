@@ -789,7 +789,7 @@
   [data-tier]:is([data-tier='narrow'], [data-tier='stack'])
   .lt-table {
   & :is([data-cell='liquidation'], [data-cell='stop'])::before {
-    content: attr(data-label) / '';
+    content: attr(data-label);
     margin-inline-end: 0.375rem;
     color: var(--ds-summit-secondary);
     font-size: var(--lit-type-micro-size);
@@ -805,7 +805,7 @@
     display: flex;
   }
 }
-:root[data-product] .pd[data-summit-surface] .pd-room .pd-slot .pd-blotter [data-tier='narrow'] .lt-table {
+:root[data-product] .pd[data-summit-surface] .pd-room .pd-slot .pd-blotter [data-tier][data-tier='narrow'] .lt-table {
   grid-template-columns: max-content minmax(max-content, 1fr) max-content minmax(max-content, 1fr);
   & > * > tr > :is([data-col-key='market'], td:first-child) {
     grid-column: 1;
@@ -841,14 +841,10 @@
     }
   }
 }
-:root[data-product] .pd[data-summit-surface] .pd-room .pd-slot .pd-blotter [data-tier='stack'] .lt-table {
+:root[data-product] .pd[data-summit-surface] .pd-room .pd-slot .pd-blotter [data-tier][data-tier='stack'] .lt-table {
   grid-template-columns: minmax(0, 1fr) max-content;
   & > thead {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+    display: none;
   }
   & > tbody > tr {
     grid-template-rows: 1.625rem;
@@ -861,7 +857,7 @@
       justify-content: space-between;
       padding-inline: 0.75rem;
       &::before {
-        content: attr(data-label) / '';
+        content: attr(data-label);
         color: var(--ds-summit-secondary);
         font-size: var(--lit-type-micro-size);
         font-weight: 470;

@@ -75,7 +75,7 @@ describe('Recent orders and History name a stop loss and a take profit by their 
     const recent = host.querySelector('[data-testid="perps-recent-orders"]')!;
     for (const [id, words] of Object.entries(expected)) expect(typeOf(recent, id), id).toBe(words);
     ordersInHistory();
-    const history = blotter().querySelector('[data-testid="venue-recent-orders"]')!;
+    const history = blotter().querySelector('[data-testid="perps-recent-orders"]')!;
     for (const [id, words] of Object.entries(expected)) expect(typeOf(history, id), id).toBe(words);
   });
 

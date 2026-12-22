@@ -27,7 +27,7 @@ describe('An order filled only in part in Recent orders', () => {
     expect(status(panel, '0xa2')).toBe('Part filled: 0.0003 not filled, cancelled');
     expect(status(panel, '0xa3')).toBe('Filled');
     ordersInHistory();
-    const history = blotter().querySelector('[data-testid="venue-recent-orders"]');
+    const history = blotter().querySelector('[data-testid="perps-recent-orders"]');
     expect(status(history, '0xa1')).toBe('Part filled: 0.0003 not filled, cancelled');
   });
 
