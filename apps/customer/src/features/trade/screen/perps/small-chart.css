@@ -1,0 +1,237 @@
+/*
+ * A chart drawn small (computer widths only: a phone keeps its own rules in chart.css). Its own size decides, never the
+ * window's: `chart` is the panel's width, for its head and the book beside it; `pdc` is the box its candles stand in, under
+ * the head and, while the book is open, beside the book. A chart takes the largest of five tiers whose width and height it
+ * has both of, and says so on its body in --pc-tier, which small-chart.ts reads:
+ *   4  600 x 400  the whole desk treatment
+ *   3  520 x 360  Long and Short, the readout, the indicators' names, every order tag, the ranges in a menu
+ *   2  424 x 288  the clock, the Volume figure when tall enough, three order tags and a count
+ *   1  300 x 220  a sparse scale, volume bars, one protective tag and a count
+ *   0  smaller    the candles and the time under them; every order keeps its tick at the edge
+ * The heights here are of the box under the 32px head.
+ */
+@container room (min-width: 1024px) {
+  .chart-panel {
+    container: chart / inline-size;
+  }
+  .pdc-main {
+    container-type: size;
+  }
+  .pd .rd .chart-header > .chart-price {
+    flex: none;
+    font-size: var(--lit-type-body-size);
+    font-weight: 560;
+    white-space: nowrap;
+  }
+  @container chart (width >= 37.5rem) {
+    .pd .rd .chart-header > .chart-price {
+      font-size: var(--lit-type-quote-size);
+      font-weight: 570;
+    }
+  }
+  @container chart (width < 18.75rem) {
+    .pd .rd .chart-header > .chart-price {
+      font-size: var(--lit-type-label-size);
+      font-weight: 550;
+    }
+  }
+  /* The name never gives way to its magnifier: with no room for all of it, it ends in an ellipsis. */
+  .chart-header .pd-panel-search {
+    flex-wrap: nowrap;
+    min-inline-size: 0;
+  }
+  .chart-header .chart-symbol {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    text-overflow: ellipsis;
+  }
+
+  @container chart (width < 55rem) {
+    .chart-body {
+      --pc-amount: out;
+    }
+    .chart-change > .chart-since,
+    .chart-panel .ohlc [data-testid='pc-legend'] > span:not([data-testid], .lt-signed) {
+      display: none;
+    }
+  }
+  /* The book stands beside the candles only while they keep 480 of width. In a narrower chart its key lays it over them. */
+  @container chart (width < 44rem) {
+    .chart-body {
+      --pc-book: out;
+    }
+    .chart-panel .pdc[data-book='open'] {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .chart-panel .pdc[data-book='open'] > .pdc-book {
+      position: absolute;
+      z-index: 5;
+      inset-block: 0;
+      inset-inline-end: 0;
+      inline-size: 14rem;
+      background: var(--ds-summit-raised, var(--lit-solid-bg-raised));
+    }
+  }
+  @container chart (width < 32.5rem) {
+    .chart-body {
+      --pc-compare: out;
+    }
+    .chart-header .chart-search {
+      display: none;
+    }
+    .chart-header > .chart-tools {
+      flex: none;
+      min-inline-size: 0;
+    }
+    .chart-header .chart-tool {
+      flex: none;
+      inline-size: 1.5rem;
+    }
+    .chart-tools > .chart-tool:is([data-testid='perps-chart-compare'], [data-testid='venue-book-tape-toggle']) {
+      display: none;
+    }
+  }
+  @container chart (width < 26.5rem) {
+    .chart-body {
+      --pc-tools: out;
+    }
+    .chart-header {
+      gap: 0.375rem;
+      padding-inline-end: 0.25rem;
+    }
+    .chart-tools > .chart-tool:not(:last-child) {
+      display: none;
+    }
+    .chart-header > .pd-head-link {
+      inline-size: 1.75rem;
+      padding-inline-start: 0.5rem;
+    }
+    .chart-header > .pd-head-link .pd-link-key {
+      inline-size: 1.6875rem;
+      padding-inline-start: 0.5rem;
+    }
+    .chart-header > .pd-head-link[data-key] {
+      padding-inline-start: 0;
+    }
+    .pd-panel-head.chart-header > .pd-head-search {
+      margin-inline-start: -0.375rem;
+      padding-inline-start: 0;
+    }
+    .chart-header .chart-symbol {
+      padding-inline-end: 0.5rem;
+    }
+    .chart-header > :is(.chart-figures, .chart-grip) {
+      margin-inline-start: -0.375rem;
+    }
+    .chart-header > .chart-grip {
+      min-inline-size: 0;
+    }
+    .chart-header > .chart-figures {
+      gap: 0.375rem;
+    }
+  }
+
+  /* The readout says open, high, low and close first, then the candle's change, its volume and its time, as room permits. */
+  .chart-panel .ohlc [data-testid='pc-legend'] > span:not([data-testid]) {
+    order: 3;
+  }
+  .chart-panel .ohlc [data-testid='pc-legend'] > [data-testid='pc-volume'] {
+    order: 2;
+  }
+  .chart-panel .ohlc [data-testid='pc-legend'] > span.lt-signed {
+    order: 1;
+  }
+
+  .chart-body {
+    --pc-tier: 0;
+  }
+  @container pdc (width < 18.75rem) or (height < 11.75rem) {
+    .chart-body {
+      --pc-scale-inline: 0px;
+    }
+  }
+  @container pdc (width >= 18.75rem) and (height >= 11.75rem) {
+    .chart-body {
+      --pc-tier: 1;
+    }
+  }
+  @container pdc (width >= 26.5rem) and (height >= 16rem) {
+    .chart-body {
+      --pc-tier: 2;
+    }
+  }
+  @container pdc (width >= 32.5rem) and (height >= 20.5rem) {
+    .chart-body {
+      --pc-tier: 3;
+    }
+  }
+  @container pdc (width >= 37.5rem) and (height >= 23rem) {
+    .chart-body {
+      --pc-tier: 4;
+    }
+  }
+
+  /* Under the full tier the ranges are one menu; with no room for the foot at all, the panel's menu holds them. */
+  @container pdc (width < 37.5rem) or (height < 23rem) {
+    .chart-footer > .chart-timeframes {
+      display: none;
+    }
+    .chart-footer > .range-menu {
+      display: flex;
+    }
+    .chart-body .lt-chart-mark:is([data-testid='exit-line-stop'], [data-testid='exit-line-target']) {
+      display: none;
+    }
+  }
+  @container pdc (width < 26.5rem) or (height < 20.5rem) or ((width < 32.5rem) and (height < 21rem)) {
+    .chart-body {
+      --pc-foot: out;
+    }
+    .pdc-main > .chart-footer {
+      display: none;
+    }
+    .chart-body .lt-canvas {
+      min-block-size: 0;
+    }
+  }
+  /* Under the third tier the order keys and the readout go together, and the candles take their row. */
+  @container pdc (width < 32.5rem) or (height < 20.5rem) {
+    .chart-body {
+      --pc-tags: out;
+    }
+    .chart-panel .pdc-main > .order-bar,
+    .chart-body .st-price-labels,
+    .chart-body .lt-chart-mark:not(.chart-guest) {
+      display: none;
+    }
+    .pdc-main > .chart-body {
+      --pc-clear-top: 0rem;
+    }
+    .chart-panel .pdc-main > :not(.chart-body, .chart-footer),
+    .chart-panel .pdc-main > .chart-body > :is(.lt-state, .lt-note):first-child {
+      margin-block-start: 0;
+    }
+    .chart-body > .chart-reading {
+      inset-block-start: 0.375rem;
+    }
+    .chart-panel .chart-body > .volume-line {
+      inset-block-start: 0.375rem;
+    }
+    .chart-body > .older-note {
+      inset-inline: 0.5rem calc(var(--pc-scale-inline, 3.0625rem) + 0.5rem);
+    }
+  }
+  @container pdc (width < 26.5rem) or (height < 18rem) {
+    .chart-panel .chart-body > .volume-line {
+      display: none;
+    }
+  }
+}
+/* On a phone the price keeps its place in the row, after the interval. */
+@container room (max-width: 1023px) {
+  .chart-header > .chart-price,
+  .chart-figures > :is(.chart-change, .cw-status),
+  .chart-header > .chart-tools {
+    order: 1;
+  }
+}

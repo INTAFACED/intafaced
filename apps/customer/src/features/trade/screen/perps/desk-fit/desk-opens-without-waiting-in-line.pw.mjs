@@ -33,8 +33,14 @@ for (const [who, saved, chart] of [
       await answered;
       await route.fallback();
     });
+    await page.goto('about:blank');
     const asked = [];
-    page.on('request', (r) => asked.push(new URL(r.url())));
+    const candlesAskedAt = [];
+    page.on('request', (r) => {
+      const url = new URL(r.url());
+      asked.push(url);
+      if (url.pathname.endsWith('/venue/candles')) candlesAskedAt.push(Date.now());
+    });
     const named = (name) => asked.filter((u) => u.pathname.endsWith(`/venue/${name}`)).map((u) => u.search);
     await page.goto('/trade/futures');
     await expect.poll(() => named('markets')).toHaveLength(1);
@@ -51,7 +57,8 @@ for (const [who, saved, chart] of [
     await expect(page.getByTestId('perps-ticket')).toBeVisible();
     expect(beforeAnswers, 'one status read serves everyone who waits for it').toBe(1);
     await expect(canvas(page)).toBeVisible();
-    expect(named('candles'), 'the candles asked for early are the ones drawn').toHaveLength(1);
+    const later = candlesAskedAt.map((at) => `${at - candlesAskedAt[0]} ms`).join(', ');
+    expect(named('candles'), `the candles asked for early are the ones drawn; asked at ${later}`).toHaveLength(1);
   });
 
 test('desk at 1440x900: reached from another screen, it asks for its status, markets and last chart together', async ({ page }) => {
