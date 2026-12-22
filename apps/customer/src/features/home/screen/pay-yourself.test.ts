@@ -100,6 +100,8 @@ describe('Spendable now (J-bank-31)', () => {
     expect([one.total, one.unreadNetworks]).toEqual(['5', ['TEST two']]);
     const none = spendableFrom({ ...reads, networks: [on(1, 'TEST one', '0'), on(2, 'TEST two', null)] });
     expect(none.total, 'nothing read, one network not known').toBeNull();
+    expect(none.parts.find((p) => p.id === 'wallet')?.state, 'never 0 USD for the wallet').toBe('unread');
+    expect(none.unreadNetworks).toEqual(['TEST two']);
   });
 
   // Catches: Home showing "Spendable now $0.00" while the venue's balance could not be read; both are plain decimal strings.

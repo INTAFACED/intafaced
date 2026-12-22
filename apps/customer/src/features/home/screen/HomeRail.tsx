@@ -96,7 +96,7 @@ export function ActiveOrders({ owner }: { owner: string }) {
         <ul>
           {orders.map((order, i) => (
             <li key={order.venueOrderId ?? order.venueClientOrderId ?? i}>
-              <Coin asset={marketCoin(order.symbol)} />
+              <Coin asset={order.symbol} />
               {marketName(order.symbol)}
               <span data-trend={order.side === 'buy' ? 'gain' : 'loss'}>
                 {t(order.side === 'buy' ? 'Buy' : 'Sell order')} {num.coin(order.remaining)}
@@ -207,7 +207,7 @@ export function PositionsRead({ hidden, open, trace }: { hidden: boolean; open: 
                   <li key={row.id} data-row="position">
                     <Row
                       href={deskOf(row.symbol)}
-                      lead={<Coin asset={marketCoin(row.symbol)} />}
+                      lead={<Coin asset={row.symbol} />}
                       name={row.name}
                       sub={
                         <>
@@ -235,7 +235,7 @@ export function PositionsRead({ hidden, open, trace }: { hidden: boolean; open: 
                   onPress: () => navigate(deskOf(row.symbol)),
                   cells: {
                     market: (
-                      <TableMark mark={<Coin asset={marketCoin(row.symbol)} />}>
+                      <TableMark mark={<Coin asset={row.symbol} />}>
                         <a href={deskOf(row.symbol)} onClick={(event) => event.stopPropagation()}>
                           {row.name}
                         </a>

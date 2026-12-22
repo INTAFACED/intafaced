@@ -327,6 +327,10 @@
     min-block-size: var(--app-row-1);
     border-block-end: var(--app-hairline) solid var(--app-line);
   }
+  /* tabs over words alone: the words keep clear of the tabs' line, as a table's own head does */
+  .rec-fill .lt-tabs:has(+ [role='tabpanel']):not(:has(+ [role='tabpanel'] :is(table, .rec-body))) {
+    margin-block-end: var(--app-sp-3);
+  }
   .rec-fill .lt-tabs [role='tab'] {
     padding: 0;
     border: 0;
@@ -363,6 +367,14 @@
     margin-inline: var(--rec-pad);
     border-inline-start-color: var(--app-down);
     background: var(--app-down-wash);
+  }
+  .ws[data-testid='records-room'] .lt-refusal > :is(h2, h3, p):not(.rec-body *) {
+    margin-inline: 0;
+  }
+  /* being asked to verify is a next step, not a failure, so it is not drawn as one */
+  .ws[data-testid='records-room'] .lt-refusal[data-refusal='verify'] {
+    border-inline-start-color: var(--app-line-2);
+    background: none;
   }
   .ws[data-testid='records-room'] summary {
     list-style: none;
@@ -431,9 +443,31 @@
   .rec-switches {
     display: flex;
     align-items: center;
-    gap: var(--app-sp-6);
+    gap: var(--app-sp-4);
     padding-inline: var(--rec-pad);
     border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+  /* ── the account the list reads is a choice of chips; the list itself is the tabs after the rule ── */
+  .ws[data-testid='records-room'] .rec-switches > .lit-segmented:first-child {
+    gap: 0;
+    padding: var(--app-hairline);
+    border-radius: var(--app-r-field);
+    box-shadow: inset 0 0 0 var(--app-hairline) var(--app-control-edge);
+  }
+  .ws[data-testid='records-room'] .rec-switches > .lit-segmented:first-child button {
+    min-block-size: var(--app-row-receipt);
+    padding-inline: var(--app-sp-3);
+    border-radius: var(--app-r-field);
+  }
+  .ws[data-testid='records-room'] .rec-switches > .lit-segmented:first-child button[aria-pressed='true'] {
+    background: var(--app-portfolio-mark);
+    box-shadow: none;
+  }
+  .rec-switches > .lit-segmented + .lit-segmented {
+    align-self: stretch;
+    align-items: center;
+    padding-inline-start: var(--app-sp-4);
+    border-inline-start: var(--app-hairline) solid var(--app-line);
   }
 
   /* ── fields: one rim, never a box inside a box ── */
@@ -452,10 +486,13 @@
     padding-inline: var(--app-sp-2);
     border: 0;
     border-radius: var(--app-r-field);
-    background: transparent;
+    background-color: transparent;
     box-shadow: inset 0 0 0 var(--app-hairline) var(--app-control-edge);
     color: var(--app-text-1);
     font-size: var(--app-t-body);
+  }
+  .ws[data-testid='records-room'] .lt-field select:not([multiple], [size]) {
+    padding-inline-end: calc(var(--app-sp-2) + var(--app-ic-s));
   }
   .ws[data-testid='records-room'] .lit-field-control [data-part='box'] {
     display: flex;
@@ -487,6 +524,13 @@
   .rec-orders .orders-panel > section > p:first-child,
   .rec-journal [data-testid='journal-summary'] {
     padding-block-start: var(--app-sp-3);
+  }
+  /* an answer that stands alone under the filters or the tabs, with a rule on both sides */
+  .rec-orders .orders-panel > section > p:not(:first-child):last-child {
+    padding-block: var(--app-sp-3);
+  }
+  .rec-orders .orders-panel > .lt-empty {
+    padding-inline: var(--rec-pad);
   }
   .rec-orders .orders-filters :is(select, input) {
     min-inline-size: calc(var(--app-key-h) * 2.75);
@@ -789,7 +833,7 @@
     margin-inline: 0;
   }
   .rec-body .lt-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--app-sp-7) * 5)), 1fr));
   }
   .rec-body dl:not(.lt-kv) {
     display: grid;
@@ -907,8 +951,21 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .rec-rule {
+    display: flex;
+    flex-direction: column;
     min-inline-size: 0;
     padding-block: var(--app-sp-3);
+  }
+  .rec-rule > section,
+  .rec-rule > section > .lt-stack,
+  .rec-rule > section > .lt-stack > form.lt-stack {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .rec-rule > section > .lt-stack > .lt-row:last-child,
+  .rec-rule > section > .lt-stack > form.lt-stack > .lt-row:last-child {
+    margin-block-start: auto;
   }
   .rec-rule + .rec-rule {
     border-inline-start: var(--app-hairline) solid var(--app-line);

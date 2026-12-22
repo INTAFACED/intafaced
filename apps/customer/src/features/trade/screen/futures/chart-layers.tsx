@@ -1,9 +1,11 @@
 import { parseAmount } from '../../../../shared/money';
 import { dec, fractionDigits, roundScaled, toFixedString } from '../../../../data/decimal';
 import type { VenueMarket, VenueUp } from '../../venue-api';
+import type { ChartOrderLine } from '../chart/PriceChart';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import { drawsOrderKind, orderKindOf, type ChartLookContext } from '../../../charts';
 import { ExitLines } from './ExitLines';
+import { withAcceptedMoves } from './accepted-moves';
 import { positionLines, restingLines } from './risk-strip';
 import { chartLineOf, openOrderLines } from './chart-lines';
 import type { useBreakeven } from './use-breakeven';
@@ -36,17 +38,19 @@ function atMarketDecimals(price: string, tickSize: string): string {
 
 export function chartLayersOf(
   shown: VenueMarket,
-  { positions: positionsNow, positionsAnswered, orders: ordersNow, fills: fillsNow }: AccountNow,
+  { positions: positionsNow, positionsAnswered, orders: listed, fills: fillsNow }: AccountNow,
   { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys, side, limitTifOn }: LayersDesk,
 ): ChartLayers {
+  const ordersNow = withAcceptedMoves(listed);
   const heldThere = positionsNow.find((p) => p.symbol === shown.symbol && parseAmount(p.size) > 0n) ?? null;
   const position = positionsNow.find((p) => p.symbol === shown.symbol);
-  const lines = positionLines(position, ordersNow)
-    .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
+  const drawn = positionLines(position, ordersNow)
     .filter((line) => (line.order ? drawsOrderKind(look, orderKindOf(line.order)) : look.openPositions))
     .map((line) =>
       chartLineOf(line.order ? line : { ...line, price: atMarketDecimals(line.price, shown.tickSize) }, t, position, look.pnlUnit),
     );
+  const hasHandles = (line: ChartOrderLine) => !!owner && (line.kind === 'stop' || line.kind === 'target');
+  const lines = drawn.filter((line) => !hasHandles(line));
   return {
     orders: owner
       ? (host) => (
@@ -75,6 +79,7 @@ export function chartLayersOf(
         title: t(o.side === 'buy' ? 'Line order buy' : 'Line order sell', { size: o.size }),
       })),
     ),
+    exits: drawn.filter(hasHandles),
     orderLines: openOrderLines(shown.symbol, position, ordersNow, look, t),
     owner,
     position: heldThere,

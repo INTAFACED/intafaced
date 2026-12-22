@@ -28,6 +28,7 @@ afterEach(() => {
 });
 
 const OWNER = '0x1111111111111111111111111111111111111111';
+const ACCOUNT_WIDE = /^(assets:|standing:|0x[0-9a-f]{40}:)/;
 const world = vi.hoisted(() => ({ balances: [] as Array<{ asset: string; free: string }> }));
 const PAIRS = {
   venueId: 'test-hl',
@@ -134,7 +135,7 @@ describe('Convert: the amount is edited while its price is asked', () => {
       root.render(
         <TestPolledProvider
           value={(_load, key) => ({
-            data: (key.startsWith('account-mode:')
+            data: (ACCOUNT_WIDE.test(key) || key.startsWith('account-mode:')
               ? null
               : key.endsWith('venue-pairs')
                 ? PAIRS

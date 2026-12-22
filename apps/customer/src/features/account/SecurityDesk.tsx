@@ -288,6 +288,19 @@ export function SecurityDesk({
   );
 }
 
+const METHOD_KINDS = 7;
+function methodsOn(methods: ProcedureOutput<typeof IDENTITY_SIGNIN_METHODS>, authenticator: boolean): number {
+  return [
+    methods.passkeys > 0,
+    authenticator,
+    methods.password,
+    methods.emailCode.on,
+    Boolean(methods.phone),
+    methods.wallets.length > 0,
+    methods.providers.length > 0,
+  ].filter(Boolean).length;
+}
+
 function protections(factors: Factors, phishing: Phishing) {
   return [
     ['passkey', factors.passkeys.count > 0],
@@ -349,14 +362,10 @@ function Standing({
       <span className="app-sr"> {d('unknown')}</span>
     </span>
   );
-  const ways = methods.data
-    ? methods.data.passkeys +
-      (methods.data.password ? 1 : 0) +
-      (methods.data.emailCode.on ? 1 : 0) +
-      (methods.data.phone ? 1 : 0) +
-      methods.data.wallets.length +
-      methods.data.providers.length
-    : null;
+  const ways =
+    methods.data && factors.data
+      ? d('protections', { done: methodsOn(methods.data, factors.data.authenticator.on), total: METHOD_KINDS })
+      : null;
   const now = Date.now();
   const liveKeys = keys.data ? keys.data.keys.filter((key) => stateOf(key, now) === 'stateActive').length : null;
   const signIn = log.data?.events.find((event) => event.kind === 'signed_in') ?? null;
@@ -674,19 +683,9 @@ function MethodsPane({
       </Lines>
     );
   };
-  const count = methods.data
-    ? [
-        methods.data.passkeys > 0,
-        totp.data?.enabled === true,
-        methods.data.password,
-        methods.data.emailCode.on,
-        Boolean(methods.data.phone),
-        methods.data.wallets.length > 0,
-        methods.data.providers.length > 0,
-      ].filter(Boolean).length
-    : undefined;
+  const count = methods.data ? methodsOn(methods.data, totp.data?.enabled === true) : undefined;
   return (
-    <DeskPane title={p('methods')} count={count === undefined ? undefined : d('protections', { done: count, total: 7 })}>
+    <DeskPane title={p('methods')} count={count === undefined ? undefined : d('protections', { done: count, total: METHOD_KINDS })}>
       {body()}
     </DeskPane>
   );

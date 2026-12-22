@@ -560,31 +560,30 @@ INSERT INTO ledger.reconciliation_controls (id, builtin, builtin_key, template, 
 	('33333333-3333-4333-8333-333333333333', true, 'netting', 'ledger_invariant', 'netting', 'active', 'Built-in per-asset netting. It cannot be removed.', '[]', '{"minute": 0, "cadence": "hourly"}', 'critical', 'hour', '{"byAsset": {}, "default": "0"}', '0', '{"mode": "all"}', NULL, 1, 'reconciliation', 'built-in ledger invariant', now(), now(), NULL);
 
 ALTER TABLE ONLY ledger.account_metadata_changes
-    ADD CONSTRAINT account_metadata_changes_approval_uq UNIQUE (approval_id);
-
-ALTER TABLE ONLY ledger.account_metadata_changes
     ADD CONSTRAINT account_metadata_changes_pkey PRIMARY KEY (seq);
 
 ALTER TABLE ONLY ledger.account_metadata_changes
     ADD CONSTRAINT account_metadata_changes_revision_uq UNIQUE (account_id, key, revision);
 
+ALTER TABLE ONLY ledger.account_metadata_changes
+    ADD CONSTRAINT account_metadata_changes_approval_uq UNIQUE (approval_id);
+
 ALTER TABLE ONLY ledger.account_metadata
     ADD CONSTRAINT account_metadata_pk PRIMARY KEY (account_id, key);
 
 ALTER TABLE ONLY ledger.accounts
-    ADD CONSTRAINT accounts_id_asset_uq UNIQUE (id, asset_id);
-
-ALTER TABLE ONLY ledger.accounts
     ADD CONSTRAINT accounts_pkey PRIMARY KEY (id);
+
+CREATE INDEX accounts_owner_idx ON ledger.accounts USING btree (owner_type, owner_id);
+
+ALTER TABLE ONLY ledger.asset_edits
+    ADD CONSTRAINT asset_edits_pkey PRIMARY KEY (operation_id);
 
 ALTER TABLE ONLY ledger.asset_edits
     ADD CONSTRAINT asset_edits_approval_uq UNIQUE (approval_id);
 
 ALTER TABLE ONLY ledger.asset_edits
     ADD CONSTRAINT asset_edits_asset_revision_uq UNIQUE (asset_id, revision);
-
-ALTER TABLE ONLY ledger.asset_edits
-    ADD CONSTRAINT asset_edits_pkey PRIMARY KEY (operation_id);
 
 ALTER TABLE ONLY ledger.assets
     ADD CONSTRAINT assets_pkey PRIMARY KEY (id);
@@ -630,23 +629,24 @@ ALTER TABLE ONLY ledger.reconciliation_controls
 
 CREATE INDEX account_metadata_changes_account_idx ON ledger.account_metadata_changes USING btree (account_id, seq);
 
-CREATE INDEX accounts_asset_id_idx ON ledger.accounts USING btree (asset_id);
+CREATE UNIQUE INDEX accounts_identity_purpose_idx ON ledger.accounts USING btree (owner_type, owner_id, asset_id, kind, purpose);
 
 CREATE INDEX accounts_hold_purpose_idx ON ledger.accounts USING btree (owner_id, asset_id, purpose) WHERE (kind = 'hold'::ledger.account_kind);
 
-CREATE UNIQUE INDEX accounts_identity_purpose_idx ON ledger.accounts USING btree (owner_type, owner_id, asset_id, kind, purpose);
+CREATE INDEX accounts_asset_id_idx ON ledger.accounts USING btree (asset_id);
 
-CREATE INDEX accounts_owner_idx ON ledger.accounts USING btree (owner_type, owner_id);
+ALTER TABLE ONLY ledger.accounts
+    ADD CONSTRAINT accounts_id_asset_uq UNIQUE (id, asset_id);
 
 CREATE INDEX balance_snapshots_account_idx ON ledger.balance_snapshots USING btree (account_id, as_of);
 
-CREATE INDEX ledger_entries_account_idx ON ledger.ledger_entries USING btree (account_id, id);
-
 CREATE INDEX ledger_entries_tx_idx ON ledger.ledger_entries USING btree (tx_id);
 
-CREATE UNIQUE INDEX ledger_freeze_outbox_key_idx ON ledger.ledger_freeze_outbox USING btree (idempotency_key);
+CREATE INDEX ledger_entries_account_idx ON ledger.ledger_entries USING btree (account_id, id);
 
 CREATE UNIQUE INDEX ledger_freeze_outbox_switch_idx ON ledger.ledger_freeze_outbox USING btree (switch_seq);
+
+CREATE UNIQUE INDEX ledger_freeze_outbox_key_idx ON ledger.ledger_freeze_outbox USING btree (idempotency_key);
 
 CREATE INDEX ledger_freeze_outbox_unpublished_idx ON ledger.ledger_freeze_outbox USING btree (switch_seq) WHERE (published_at IS NULL);
 
@@ -654,15 +654,15 @@ CREATE UNIQUE INDEX ledger_posted_keys_tx_idx ON ledger.ledger_posted_keys USING
 
 CREATE UNIQUE INDEX ledger_tx_idempotency_idx ON ledger.ledger_tx USING btree (idempotency_key);
 
-CREATE INDEX ledger_tx_module_idx ON ledger.ledger_tx USING btree (module, posted_at);
+CREATE INDEX ledger_tx_seq_idx ON ledger.ledger_tx USING btree (seq);
 
-CREATE UNIQUE INDEX ledger_tx_one_operator_reversal_idx ON ledger.ledger_tx USING btree (((meta ->> 'reverses'::text))) WHERE ((module = 'ops'::text) AND (reason = 'operator.reversal'::text));
+CREATE INDEX ledger_tx_module_idx ON ledger.ledger_tx USING btree (module, posted_at);
 
 CREATE UNIQUE INDEX ledger_tx_outbox_tx_idx ON ledger.ledger_tx_outbox USING btree (tx_id);
 
 CREATE INDEX ledger_tx_outbox_unpublished_idx ON ledger.ledger_tx_outbox USING btree (created_at) WHERE (published_at IS NULL);
 
-CREATE INDEX ledger_tx_seq_idx ON ledger.ledger_tx USING btree (seq);
+CREATE UNIQUE INDEX ledger_tx_one_operator_reversal_idx ON ledger.ledger_tx USING btree (((meta ->> 'reverses'::text))) WHERE ((module = 'ops'::text) AND (reason = 'operator.reversal'::text));
 
 CREATE INDEX operator_access_log_target_idx ON ledger.operator_access_log USING btree (target_owner_type, target_owner_id, accessed_at);
 
@@ -670,11 +670,11 @@ CREATE INDEX reconcile_runs_ok_idx ON ledger.reconcile_runs USING btree (through
 
 CREATE INDEX reconciliation_control_audit_control_idx ON ledger.reconciliation_control_audit USING btree (control_id, recorded_at);
 
+CREATE UNIQUE INDEX reconciliation_control_runs_operation_uq ON ledger.reconciliation_control_runs USING btree (operation_id) WHERE (operation_id IS NOT NULL);
+
 CREATE INDEX reconciliation_control_runs_control_idx ON ledger.reconciliation_control_runs USING btree (control_id, period_start);
 
 CREATE INDEX reconciliation_control_runs_finished_idx ON ledger.reconciliation_control_runs USING btree (finished_at, id) WHERE (finished_at IS NOT NULL);
-
-CREATE UNIQUE INDEX reconciliation_control_runs_operation_uq ON ledger.reconciliation_control_runs USING btree (operation_id) WHERE (operation_id IS NOT NULL);
 
 CREATE UNIQUE INDEX reconciliation_controls_builtin_key_uq ON ledger.reconciliation_controls USING btree (builtin_key) WHERE (builtin_key IS NOT NULL);
 
@@ -716,41 +716,41 @@ CREATE TRIGGER reconciliation_controls_no_delete BEFORE DELETE OR UPDATE ON ledg
 
 CREATE TRIGGER reconciliation_controls_no_truncate BEFORE TRUNCATE ON ledger.reconciliation_controls FOR EACH STATEMENT EXECUTE FUNCTION ledger.reconciliation_controls_no_delete();
 
-ALTER TABLE ONLY ledger.account_metadata
-    ADD CONSTRAINT account_metadata_account_fk FOREIGN KEY (account_id) REFERENCES ledger.accounts(id) ON DELETE RESTRICT;
+ALTER TABLE ONLY ledger.ledger_entries
+    ADD CONSTRAINT ledger_entries_tx_id_fkey FOREIGN KEY (tx_id) REFERENCES ledger.ledger_tx(id);
 
-ALTER TABLE ONLY ledger.account_metadata_changes
-    ADD CONSTRAINT account_metadata_changes_account_fk FOREIGN KEY (account_id) REFERENCES ledger.accounts(id) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY ledger.accounts
-    ADD CONSTRAINT accounts_asset_id_fk FOREIGN KEY (asset_id) REFERENCES ledger.assets(id) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY ledger.asset_edits
-    ADD CONSTRAINT asset_edits_asset_id_fk FOREIGN KEY (asset_id) REFERENCES ledger.assets(id) ON DELETE RESTRICT;
+ALTER TABLE ONLY ledger.ledger_entries
+    ADD CONSTRAINT ledger_entries_account_id_fkey FOREIGN KEY (account_id) REFERENCES ledger.accounts(id);
 
 ALTER TABLE ONLY ledger.balance_snapshots
     ADD CONSTRAINT balance_snapshots_account_id_fkey FOREIGN KEY (account_id) REFERENCES ledger.accounts(id);
 
-ALTER TABLE ONLY ledger.ledger_entries
-    ADD CONSTRAINT ledger_entries_account_asset_fk FOREIGN KEY (account_id, asset_id) REFERENCES ledger.accounts(id, asset_id) ON UPDATE RESTRICT ON DELETE RESTRICT;
-
-ALTER TABLE ONLY ledger.ledger_entries
-    ADD CONSTRAINT ledger_entries_account_id_fkey FOREIGN KEY (account_id) REFERENCES ledger.accounts(id);
+ALTER TABLE ONLY ledger.accounts
+    ADD CONSTRAINT accounts_asset_id_fk FOREIGN KEY (asset_id) REFERENCES ledger.assets(id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY ledger.ledger_entries
     ADD CONSTRAINT ledger_entries_asset_id_fk FOREIGN KEY (asset_id) REFERENCES ledger.assets(id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY ledger.ledger_entries
-    ADD CONSTRAINT ledger_entries_tx_id_fkey FOREIGN KEY (tx_id) REFERENCES ledger.ledger_tx(id);
+    ADD CONSTRAINT ledger_entries_account_asset_fk FOREIGN KEY (account_id, asset_id) REFERENCES ledger.accounts(id, asset_id) ON UPDATE RESTRICT ON DELETE RESTRICT;
+
+ALTER TABLE ONLY ledger.ledger_tx_outbox
+    ADD CONSTRAINT ledger_tx_outbox_tx_id_fkey FOREIGN KEY (tx_id) REFERENCES ledger.ledger_tx(id);
 
 ALTER TABLE ONLY ledger.ledger_posted_keys
     ADD CONSTRAINT ledger_posted_keys_tx_id_fkey FOREIGN KEY (tx_id) REFERENCES ledger.ledger_tx(id);
 
-ALTER TABLE ONLY ledger.ledger_tx_outbox
-    ADD CONSTRAINT ledger_tx_outbox_tx_id_fkey FOREIGN KEY (tx_id) REFERENCES ledger.ledger_tx(id);
+ALTER TABLE ONLY ledger.asset_edits
+    ADD CONSTRAINT asset_edits_asset_id_fk FOREIGN KEY (asset_id) REFERENCES ledger.assets(id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY ledger.reconciliation_control_audit
     ADD CONSTRAINT reconciliation_control_audit_control_id_fkey FOREIGN KEY (control_id) REFERENCES ledger.reconciliation_controls(id);
 
 ALTER TABLE ONLY ledger.reconciliation_control_runs
     ADD CONSTRAINT reconciliation_control_runs_control_id_fkey FOREIGN KEY (control_id) REFERENCES ledger.reconciliation_controls(id);
+
+ALTER TABLE ONLY ledger.account_metadata
+    ADD CONSTRAINT account_metadata_account_fk FOREIGN KEY (account_id) REFERENCES ledger.accounts(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY ledger.account_metadata_changes
+    ADD CONSTRAINT account_metadata_changes_account_fk FOREIGN KEY (account_id) REFERENCES ledger.accounts(id) ON DELETE RESTRICT;

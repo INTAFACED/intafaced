@@ -610,7 +610,7 @@ function decodeJwtPayload(token) {
   return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
 }
 
-export async function makeContext({ home = os.homedir(), log = say, shareSessions = false } = {}) {
+export async function makeContext({ home = os.homedir(), log = say, shareSessions = false, keepSignIns = false } = {}) {
   const { paths, marker } = assertLocalTarget({ home });
   assertActiveLocalStack({ stateDir: paths.stateDir });
   const p = gatePaths(home);
@@ -630,6 +630,7 @@ export async function makeContext({ home = os.homedir(), log = say, shareSession
     edge: new Edge(url('edge'), `http://${HOST}:${marker.ports.customer ?? STACK_PORTS.customer}`),
     guard: paths,
     sessionCache: shareSessions ? {} : null,
+    keepSignIns,
   };
 }
 
@@ -803,11 +804,39 @@ async function founderSession(ctx, key) {
   });
 }
 
+// A code works once and a new one comes every 30 seconds, so the commands that set a stack up (`keepSignIns`) share a
+// founder's sign-in: each new one would wait for a code. It is kept beside the used steps, in the stack's private folder,
+// and taken up only while identity still answers for it. A journey signs in for itself.
+const FOUNDER_SESSION_MS = 5 * 60_000;
+
+export async function founderSignIn(ctx, key, op) {
+  const stepsFile = path.join(ctx.paths.stateDir, FOUNDER_STEPS_NAME);
+  const kept = ctx.keepSignIns ? readJson(stepsFile, {}).sessions?.[key] : undefined;
+  if (kept?.handle === op.handle && Date.now() - kept.at < FOUNDER_SESSION_MS) {
+    const me = data(await ctx.edge.query('identity', 'me', undefined, kept.token));
+    if (me?.userId && me.userId === decodeJwtPayload(kept.token).sub) {
+      op.userId = me.userId;
+      op.sessionId = decodeJwtPayload(kept.token).sid;
+      return kept.token;
+    }
+  }
+  op.lastStep = Number(readJson(stepsFile, {})[key] ?? 0);
+  let token = null;
+  try {
+    token = await operatorLogin(ctx, op);
+    return token;
+  } finally {
+    const all = readJson(stepsFile, {});
+    const sessions = { ...all.sessions, ...(token && ctx.keepSignIns ? { [key]: { handle: op.handle, token, at: Date.now() } } : {}) };
+    writePrivate(stepsFile, { ...all, [key]: op.lastStep, sessions });
+  }
+}
+
 function founderOps(ctx, pair) {
   const stepsFile = path.join(ctx.paths.stateDir, FOUNDER_STEPS_NAME);
   const steps = readJson(stepsFile, {});
   const ops = {};
-  for (const { key, ...f } of pair) ops[key] = { ...f, lastStep: Number(steps[key] ?? 0) };
+  for (const { key, ...f } of pair) ops[key] = { ...f, founder: key, lastStep: Number(steps[key] ?? 0) };
   const saveSteps = () => writePrivate(stepsFile, { ...readJson(stepsFile, {}), a: ops.a.lastStep, b: ops.b.lastStep });
   return { ops, saveSteps };
 }
@@ -815,13 +844,8 @@ function founderOps(ctx, pair) {
 export async function consoleTreasuryToken(ctx, { ttlSeconds }) {
   const a = founderSignIns(readJson(path.join(ctx.paths.stateDir, FOUNDER_VAULT_NAME), null)).find((f) => f.key === 'a');
   if (!a) return null;
-  const stepsFile = path.join(ctx.paths.stateDir, FOUNDER_STEPS_NAME);
-  const op = { ...a, lastStep: Number(readJson(stepsFile, {}).a ?? 0) };
-  try {
-    await operatorLogin(ctx, op);
-  } finally {
-    writePrivate(stepsFile, { ...readJson(stepsFile, {}), a: op.lastStep });
-  }
+  const op = { ...a };
+  await founderSignIn(ctx, 'a', op);
   return mintSessionToken(ctx, op, ['admin:treasury'], ttlSeconds);
 }
 
@@ -852,7 +876,7 @@ async function signInPair(ctx, ops, saveSteps) {
 async function signInOne(ctx, op, saveSteps) {
   let loginToken;
   try {
-    loginToken = await operatorLogin(ctx, op);
+    loginToken = await (op.founder ? founderSignIn(ctx, op.founder, op) : operatorLogin(ctx, op));
   } finally {
     saveSteps();
   }
@@ -3041,7 +3065,7 @@ async function main() {
   }
   let ctx;
   try {
-    ctx = await makeContext({ shareSessions: true });
+    ctx = await makeContext({ shareSessions: true, keepSignIns: true });
   } catch (err) {
     die(String(err.message ?? err));
   }

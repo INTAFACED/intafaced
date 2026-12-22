@@ -12,7 +12,6 @@ import {
   Lines,
   OnlyOn,
   PaneRow,
-  PaneStack,
   Row,
   Rows,
   Skel,
@@ -47,7 +46,6 @@ import {
   viewFromQuery,
   PNL_VIEWS,
   type AssetPnl,
-  type PnlFigure,
   type PnlFigures,
   type PnlViewName,
   type LotBook,
@@ -73,9 +71,11 @@ import { firstActivity } from '../pnl-time-model';
 import { ChangeInValueCard, ValueOverTimeCard, useValueTime } from './ValueOverTime';
 import { PERP_WINDOW_DAYS, plusKnown, plusPerps, type PerpBook, type PerpClosed, type PerpOpen } from '../pnl-perps';
 import { useVenueFunding, useVenuePerps } from '../pnl-perps-source';
-import { NONE, UNKNOWN, coinResults, fundingTotal, partOf, plus, type Part } from '../pnl-desk-model';
+import { NONE, UNKNOWN, coinResults, fundingTotal, orKnown, partOf, plus, type Part } from '../pnl-desk-model';
 import { ByCoin, PaneNote, PnlDeskFrame, ResultStatement, type StatementParts } from './PnlDesk';
 import { pnlDeskCopy } from './pnl-desk-copy';
+import { DeskResult } from './DeskResult';
+import { FigureText, VIEW_COPY, VIEW_RULE, showView } from './result-words';
 import { useMoneyPortfolio } from '../portfolio-source';
 import { stamp, utcDay } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
@@ -150,33 +150,6 @@ const RESIDUAL_COPY: Record<
   'tax.price_at_time_unavailable': 'Residual price at time',
 };
 
-const VIEW_COPY: Record<PnlViewName, 'View all' | 'View realised' | 'View unrealised' | 'View last' | 'View day'> = {
-  all: 'View all',
-  realised: 'View realised',
-  unrealised: 'View unrealised',
-  last: 'View last',
-  day: 'View day',
-};
-
-const VIEW_RULE: Record<PnlViewName, 'View all rule' | 'View realised rule' | 'View unrealised rule' | 'View last rule' | 'View day rule'> =
-  {
-    all: 'View all rule',
-    realised: 'View realised rule',
-    unrealised: 'View unrealised rule',
-    last: 'View last rule',
-    day: 'View day rule',
-  };
-
-const FIGURE_COPY: Record<
-  Exclude<PnlFigure, { kind: 'value' }>['reason'],
-  'Figure cost unknown' | 'Figure no price' | 'Figure no trades' | 'Figure no open lots'
-> = {
-  cost_unknown: 'Figure cost unknown',
-  no_price: 'Figure no price',
-  no_trades: 'Figure no trades',
-  no_open_lots: 'Figure no open lots',
-};
-
 type Save = (choice: LotChoice) => Promise<boolean>;
 
 const CHOICE_REFUSAL: Record<string, 'Pick refused' | 'Choices not saved here' | 'Method not offered'> = {
@@ -238,14 +211,6 @@ function MethodSwitch({ method, onChange, copy }: { method: LotMethod | null; on
   );
 }
 
-function FigureText({ figure, hidden, copy }: { figure: PnlFigure; hidden: boolean; copy: Copy }) {
-  return figure.kind === 'value' ? (
-    <Amount value={num.moneyChange(figure.usd)} hidden={hidden} />
-  ) : (
-    <span data-reason={figure.reason}>{copy.t(FIGURE_COPY[figure.reason])}</span>
-  );
-}
-
 type Tip = 'realised' | 'unrealised' | null;
 
 function TipKey({ tip, open, label, onToggle }: { tip: Exclude<Tip, null>; open: Tip; label: string; onToggle: (tip: Tip) => void }) {
@@ -285,13 +250,6 @@ function ResultHero({
 }) {
   const { t } = copy;
   const { timeZone } = usePreferences();
-  const choose = (next: PnlViewName) => {
-    const params = new URLSearchParams(search);
-    if (next === 'all') params.delete('view');
-    else params.set('view', next);
-    const query = params.toString();
-    navigate(`/money/pnl${query === '' ? '' : `?${query}`}`, true);
-  };
   const figure = figures === null ? null : view === 'last' ? figures.last.figure : figures[view];
   const trade = figures === null ? null : figures.last.trade;
   return (
@@ -317,7 +275,7 @@ function ResultHero({
         options={PNL_VIEWS}
         value={view}
         words={(option) => t(VIEW_COPY[option])}
-        onChoose={choose}
+        onChoose={(next) => showView(search, next)}
         scroll
       />
       {keyFigures}
@@ -419,7 +377,7 @@ function OpenRows({
         <li key={p.symbol}>
           <Row
             href={deskHref(p.symbol)}
-            lead={<Coin asset={marketCoin(p.symbol)} />}
+            lead={<Coin asset={p.symbol} />}
             name={
               <>
                 {marketName(p.symbol)} <span className="app-pnl-side">{perpSide(p, copy)}</span>
@@ -751,7 +709,20 @@ type EmptyParts = { state: ReactNode; open: ReactNode; closed: ReactNode; measur
 
 function EmptyPage({ copy, side, desk }: { copy: Copy; side: ReactNode; desk?: (parts: EmptyParts) => ReactNode }) {
   const { t } = copy;
-  const state = (
+  const state = desk ? (
+    <section className="ws-pane pnl-state" aria-label={t('Profit and loss')}>
+      <div className="ws-body" data-testid="money-state" data-kind="empty">
+        <p>
+          <span className="app-head">{t('No trades to measure yet')}</span>
+          <span className="app-label app-t2">{t('No trades to measure body')}</span>
+        </p>
+        <Key variant="lime" href="/trade">
+          <Icon name="trade" small />
+          {t('Place a trade')}
+        </Key>
+      </div>
+    </section>
+  ) : (
     <section className="app-panel" aria-label={t('Profit and loss')}>
       <div data-testid="money-state" data-kind="empty">
         <EmptyPreview
@@ -1447,13 +1418,13 @@ export default function Pnl({ search = '' }: { search?: string }) {
     () => atSellPrice(portfolio.status === 'ready' ? portfolio.data.rows : null, tickers.status === 'ready' ? tickers.data : null),
     [portfolio, tickers],
   );
-  const venuePrices = useVenuePrices(
+  const { prices: venuePrices, dayMoves } = useVenuePrices(
     book.status === 'ready' ? book.data.assets.filter((a) => a.venueAccount !== undefined).map((a) => a.assetId) : [],
   );
   const view = useMemo(() => (book.status === 'ready' ? pnlView(book.data, rows, venuePrices) : null), [book, rows, venuePrices]);
   const bookFigures = useMemo(
-    () => (book.status === 'ready' ? pnlFigures(book.data, rows, Date.now(), venuePrices) : null),
-    [book, rows, venuePrices],
+    () => (book.status === 'ready' ? pnlFigures(book.data, rows, Date.now(), venuePrices, dayMoves) : null),
+    [book, rows, venuePrices, dayMoves],
   );
   const first = book.status === 'ready' ? firstActivity(book.data) : null;
   const time = usePnlTime(first, search);
@@ -1556,6 +1527,15 @@ export default function Pnl({ search = '' }: { search?: string }) {
       </a>
     </p>
   );
+  const besideValue = (statement: ReactNode) =>
+    value.read.status === 'verify' ? (
+      statement
+    ) : (
+      <PaneRow cols={perpsState === 'absent' ? 'minmax(0, 1fr) minmax(0, 1.35fr)' : 'minmax(0, 1.1fr) minmax(0, 1fr)'}>
+        {statement}
+        <ValueOverTimeCard value={value} search={search} picker hidden={hideBalances} />
+      </PaneRow>
+    );
   const frame = (inside: ReactNode) => (
     <AppScope label={t('Profit and loss')}>
       <div data-testid="if-money">
@@ -1588,16 +1568,13 @@ export default function Pnl({ search = '' }: { search?: string }) {
     });
     return deskFrame(
       <>
-        <PaneRow cols="minmax(0, 1.2fr) minmax(0, 1fr)">
-          <section className="ws-pane pnl-state" aria-label={t('Profit and loss')}>
-            <div className="ws-body">{state}</div>
-          </section>
-          {loading ? null : <ResultStatement parts={perpsOnly(UNKNOWN, d('Unknown'), true)} hidden={hideBalances} />}
-        </PaneRow>
+        <section className="ws-pane pnl-state" aria-label={t('Profit and loss')}>
+          <div className="ws-body">{state}</div>
+        </section>
         {loading ? null : (
           <>
             <PaneNote label={d('Statement')}>{d('Book unread words')}</PaneNote>
-            <ValueOverTimeCard value={value} search={search} picker hidden={hideBalances} />
+            {besideValue(<ResultStatement parts={perpsOnly(UNKNOWN, d('Unknown'), true)} hidden={hideBalances} />)}
             {hasPerps ? (
               <>
                 <ByCoin coins={perpCoins} hidden={hideBalances} />
@@ -1655,11 +1632,8 @@ export default function Pnl({ search = '' }: { search?: string }) {
         desk={(parts) =>
           deskFrame(
             <>
-              <PaneRow cols="minmax(0, 1.2fr) minmax(0, 1fr)">
-                {parts.state}
-                <ResultStatement parts={perpsOnly(NONE, d('None'), false)} hidden={hideBalances} />
-              </PaneRow>
-              <ByCoin coins={[]} hidden={hideBalances} />
+              {parts.state}
+              {besideValue(<ResultStatement parts={perpsOnly(NONE, d('None'), false)} hidden={hideBalances} />)}
               <PaneRow cols="minmax(0, 1fr) minmax(0, 1fr)">
                 {parts.open}
                 {parts.closed}
@@ -1668,7 +1642,6 @@ export default function Pnl({ search = '' }: { search?: string }) {
             <>
               {parts.next}
               <ChangeInValueCard value={value} hidden={hideBalances} tie={tie} />
-              <ValueOverTimeCard value={value} search={search} picker hidden={hideBalances} />
               {parts.measured}
               {parts.method}
             </>,
@@ -1730,6 +1703,13 @@ export default function Pnl({ search = '' }: { search?: string }) {
   const reasons = data === null ? [] : data.residuals.flatMap((code) => (RESIDUAL_COPY[code] ? [RESIDUAL_COPY[code]!] : []));
   const canChoose = data !== null && !data.preview && data.choices.status === 'saved';
   const save = canChoose ? saver.save : null;
+  const realisedText =
+    realisedShown === null && (data === null || data.sales.length === 0) ? (
+      t('Figure no sales')
+    ) : (
+      <Amount value={usd(realisedShown, copy, true)} hidden={hideBalances} />
+    );
+  const unrealisedText = <Amount value={usd(unrealisedShown, copy, true)} hidden={hideBalances} />;
   const keyFigures = (
     <dl className="app-figs" style={{ '--app-n': 3 } as CSSProperties}>
       <div>
@@ -1737,11 +1717,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
           <span>{t('Realised')}</span> <TipKey tip="realised" open={tip} label={t('How realised is worked out')} onToggle={setTip} />
         </dt>
         <dd data-testid="money-total" className={`app-num${trendOf(realisedShown, hideBalances)}`} data-figure="realised">
-          {realisedShown === null && (data === null || data.sales.length === 0) ? (
-            t('Figure no sales')
-          ) : (
-            <Amount value={usd(realisedShown, copy, true)} hidden={hideBalances} />
-          )}
+          {realisedText}
         </dd>
       </div>
       <div>
@@ -1749,7 +1725,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
           <span>{t('Unrealised')}</span> <TipKey tip="unrealised" open={tip} label={t('How unrealised is worked out')} onToggle={setTip} />
         </dt>
         <dd data-testid="money-total" className={`app-num${trendOf(unrealisedShown, hideBalances)}`} data-figure="unrealised">
-          <Amount value={usd(unrealisedShown, copy, true)} hidden={hideBalances} />
+          {unrealisedText}
         </dd>
       </div>
       <div>
@@ -1762,13 +1738,8 @@ export default function Pnl({ search = '' }: { search?: string }) {
       </div>
     </dl>
   );
-  const notes = (
+  const deskNotes = (
     <>
-      {tip !== null ? (
-        <p className="app-pline" role="note">
-          {t(tip === 'realised' ? 'Realised rule' : 'Unrealised rule')}
-        </p>
-      ) : null}
       {shownView !== null && shownView.unrealisedUsd === null && missingData && missingData.items.length > 0 ? (
         <p className="app-pline" data-testid="unrealised-why">
           {t('Unrealised cost missing')}{' '}
@@ -1792,38 +1763,50 @@ export default function Pnl({ search = '' }: { search?: string }) {
     </>
   );
 
+  const notes = (
+    <>
+      {tip !== null ? (
+        <p className="app-pline" role="note">
+          {t(tip === 'realised' ? 'Realised rule' : 'Unrealised rule')}
+        </p>
+      ) : null}
+      {deskNotes}
+    </>
+  );
+
+  const previewNote = data?.preview ? (
+    <div data-testid="money-note" className="app-panel" role="note" aria-label={t('Preview')}>
+      <p className="app-pline app-pline--top">{t('Preview note', { method: t(METHOD_COPY[data.method]) })}</p>
+      <div className="app-pnl-row">
+        {data.choices.status === 'saved' ? (
+          <Key
+            variant="line"
+            disabled={saver.busy}
+            onClick={() =>
+              void saver.save({ choice: 'lotMethod', input: { assetId: null, method: data.method } }).then((saved) => {
+                if (saved) navigate('/money/pnl', true);
+              })
+            }
+          >
+            {t('Save method for all coins', { method: t(METHOD_COPY[data.method]) })}
+          </Key>
+        ) : null}{' '}
+        <a
+          className="app-link"
+          href="/money/pnl"
+          onClick={(event) => {
+            event.preventDefault();
+            navigate('/money/pnl', true);
+          }}
+        >
+          {t('Back to my choices')}
+        </a>
+      </div>
+    </div>
+  ) : null;
   const hero = (
     <>
-      {data?.preview ? (
-        <div data-testid="money-note" className="app-panel" role="note" aria-label={t('Preview')}>
-          <p className="app-pline app-pline--top">{t('Preview note', { method: t(METHOD_COPY[data.method]) })}</p>
-          <div className="app-pnl-row">
-            {data.choices.status === 'saved' ? (
-              <Key
-                variant="line"
-                disabled={saver.busy}
-                onClick={() =>
-                  void saver.save({ choice: 'lotMethod', input: { assetId: null, method: data.method } }).then((saved) => {
-                    if (saved) navigate('/money/pnl', true);
-                  })
-                }
-              >
-                {t('Save method for all coins', { method: t(METHOD_COPY[data.method]) })}
-              </Key>
-            ) : null}{' '}
-            <a
-              className="app-link"
-              href="/money/pnl"
-              onClick={(event) => {
-                event.preventDefault();
-                navigate('/money/pnl', true);
-              }}
-            >
-              {t('Back to my choices')}
-            </a>
-          </div>
-        </div>
-      ) : null}
+      {previewNote}
       <ResultHero
         figures={figures}
         view={viewName}
@@ -1873,14 +1856,65 @@ export default function Pnl({ search = '' }: { search?: string }) {
       perpsOpen: (perps?.open ?? []).map((p) => ({ coin: marketCoin(p.symbol), unrealisedUsd: p.unrealisedUsd })),
       perpsClosed: (perps?.closed ?? []).map((c) => ({ coin: marketCoin(c.symbol), realisedUsd: c.realisedUsd })),
     });
+    const spotParts = (shownView?.assets ?? []).filter((a) => a.reason !== 'not_counted').map((a) => partOf(a.unrealisedUsd, true));
+    const statement: StatementParts = {
+      ...parts,
+      sofar: {
+        spot: orKnown(spotUnrealised, spotParts),
+        unrealised: orKnown(
+          parts.unrealised.total,
+          coins.map((coin) => coin.unrealised),
+        ),
+        result:
+          figures.all.kind === 'unknown'
+            ? orKnown(
+                UNKNOWN,
+                coins.map((coin) => coin.total),
+              )
+            : null,
+      },
+    };
+    const timed = time.result.status === 'ready' && time.ask.kind !== 'invalid' && time.range !== null;
+    const breakdown = <PnlBreakdownCard key="breakdown" time={time} search={search} hidden={hideBalances} />;
+    const closedCard = (
+      <ClosedCard
+        key="closed"
+        sales={data?.sales ?? []}
+        perps={perps?.closed ?? []}
+        realised={realisedShown}
+        hidden={hideBalances}
+        copy={copy}
+      />
+    );
     return deskFrame(
       <>
-        <PaneRow cols="minmax(0, 1.2fr) minmax(0, 1fr)">
-          <PaneStack>{hero}</PaneStack>
-          <PaneStack>
-            <ResultStatement parts={parts} hidden={hideBalances} />
-            <ByCoin coins={coins} hidden={hideBalances} />
-          </PaneStack>
+        {previewNote}
+        <DeskResult
+          figures={figures}
+          view={viewName}
+          search={search}
+          coins={coins}
+          shown={{ realised: realisedText, unrealised: unrealisedText }}
+          fees={feesShown}
+          saleFees={data === null ? null : saleFeesUsd(data)}
+          hidden={hideBalances}
+          notes={deskNotes}
+        />
+        <PnlTimePart
+          time={time}
+          search={search}
+          hidden={hideBalances}
+          pane={
+            viewName === 'realised'
+              ? { title: d('Realised over time'), line: 'realised' }
+              : viewName === 'unrealised'
+                ? { title: d('Unrealised over time'), line: 'unrealised' }
+                : { title: d('Over time'), line: 'total' }
+          }
+        />
+        <PaneRow cols={perpsState === 'absent' ? 'minmax(0, 1fr) minmax(0, 1.2fr)' : 'minmax(0, 1.1fr) minmax(0, 1fr)'}>
+          <ResultStatement parts={statement} hidden={hideBalances} />
+          <ByCoin coins={coins} hidden={hideBalances} />
         </PaneRow>
         <OpenCard
           assets={shownView?.assets ?? []}
@@ -1898,10 +1932,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
             </ul>
           </section>
         ) : null}
-        <PaneRow cols="minmax(0, 1fr) minmax(0, 1fr)">
-          <PnlBreakdownCard time={time} search={search} hidden={hideBalances} />
-          <ClosedCard sales={data?.sales ?? []} perps={perps?.closed ?? []} realised={realisedShown} hidden={hideBalances} copy={copy} />
-        </PaneRow>
+        {timed ? <PaneRow cols="minmax(0, 1fr) minmax(0, 1.2fr)">{[breakdown, closedCard]}</PaneRow> : closedCard}
         {data !== null ? (
           <>
             <SaleRows book={data} missing={missingData} hidden={hideBalances} copy={copy} save={save} busy={saver.busy} />
@@ -1914,8 +1945,8 @@ export default function Pnl({ search = '' }: { search?: string }) {
         )}
       </>,
       <>
-        {methodCard}
         <ChangeInValueCard value={value} hidden={hideBalances} tie={tie} />
+        {methodCard}
         {notices}
         {data !== null ? (
           <>

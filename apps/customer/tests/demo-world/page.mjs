@@ -57,6 +57,7 @@ export function startDemoNode() {
 }
 
 export async function prepareDemoPage(page, { signedIn, node, refusal, onUnanswered = () => {} }) {
+  codeOnItsWay(page);
   await page.clock.setFixedTime(new Date(DEMO_NOW));
   const preferences = demoPreferences();
   await page.route('**/api/**', (route) => {
@@ -122,12 +123,27 @@ async function connectWallet(page) {
   if (!pressed && (await firstDrawn(page, connect))) await connectShown(page, connect);
 }
 
+const CODE = new Set(['document', 'script', 'stylesheet']);
+const watched = new WeakMap();
+
+// The files of code this page has asked for and not received yet. Its data doesn't count: a trading desk asks for prices as
+// long as it is open, so its network never falls silent.
+function codeOnItsWay(page) {
+  if (watched.has(page)) return watched.get(page);
+  const files = new Set();
+  page.on('request', (r) => {
+    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) files.clear();
+    if (CODE.has(r.resourceType())) files.add(r);
+  });
+  for (const end of ['requestfinished', 'requestfailed']) page.on(end, (r) => files.delete(r));
+  watched.set(page, files);
+  return files;
+}
+
 // The first of these the room draws, or null once it has been at rest without them for five seconds. On a busy runner a
-// room can take longer than that to load, so the five seconds count only while nothing loads any more.
+// room can take longer than that to load, so the five seconds count only once its code is here and nothing shows as loading.
 async function firstDrawn(page, ...wanted) {
-  let loaded = false;
-  const end = () => (loaded = true);
-  page.waitForLoadState('networkidle', { timeout: 30_000 }).then(end, end);
+  const code = codeOnItsWay(page);
   const any = wanted.reduce((all, one) => all.or(one)).first();
   const until = Date.now() + 45_000;
   for (let rest = 0; rest < 10 && Date.now() < until;) {
@@ -136,7 +152,7 @@ async function firstDrawn(page, ...wanted) {
       () => false,
     );
     for (const one of wanted) if (drawn && (await one.isVisible())) return one;
-    rest = !drawn && loaded && !(await page.locator(LOADING).count()) ? rest + 1 : 0;
+    rest = !drawn && !code.size && !(await page.locator(LOADING).count()) ? rest + 1 : 0;
   }
   return null;
 }

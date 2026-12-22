@@ -424,14 +424,27 @@ export function measure({ maxText }) {
 
 export const ROOM_LOADER = '.room-loading, .loading--room';
 
-export async function roomLoaded(page, row, timeout = 8_000) {
-  await page
-    .waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout })
-    .catch(() => row.notes.push(`still loading after ${timeout / 1000} s`));
-  const loader = await page.evaluate((sels) => sels.find((s) => document.querySelector(s)) ?? null, ROOM_LOADER.split(', '));
+/** External: A room still opening after `timeout` gets until `roomTimeout`: /trade/account hands over to the futures desk, 122 files in two rounds, and takes more than 8 s now and then on either build. */
+export async function roomLoaded(page, row, timeout = 8_000, roomTimeout = 25_000) {
+  const quiet = (ms) =>
+    page
+      .waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: ms })
+      .then(() => true)
+      .catch(() => false);
+  const loaderNow = () => page.evaluate((sels) => sels.find((s) => document.querySelector(s)) ?? null, ROOM_LOADER.split(', '));
+  let waited = timeout;
+  let loaded = await quiet(timeout);
+  if (!loaded && roomTimeout > timeout && (await loaderNow())) {
+    waited = roomTimeout;
+    loaded = await quiet(roomTimeout - timeout);
+  }
+  // The room can open between the end of a wait and this look.
+  loaded ||= !(await page.locator(LOADING).count());
+  if (!loaded) row.notes.push(`still loading after ${waited / 1000} s`);
+  const loader = await loaderNow();
   if (!loader) return true;
   row.findings.settled = [
-    `not settled: the room's loader (${loader}) still drawn after ${timeout / 1000} s, so its picture shows the loader, not the room`,
+    `not settled: the room's loader (${loader}) still drawn after ${waited / 1000} s, so its picture shows the loader, not the room`,
   ];
   return false;
 }
@@ -1043,7 +1056,8 @@ async function picture(browser, origin, target, vpName, side = null, { captureHe
     await page.waitForLoadState('load', { timeout: 10_000 }).catch(() => {});
     await landed(page, target);
     await page.addStyleTag({ content: FREEZE_CSS });
-    if (!(await roomLoaded(page, { findings: {}, notes: [] }))) throw new Error("still behind the room's loader after 8 s");
+    const opened = { findings: {}, notes: [] };
+    if (!(await roomLoaded(page, opened))) throw new Error(opened.findings.settled[0]);
     await page.evaluate(() => document.fonts.ready);
     await fitToPage(page);
     const png = await page.screenshot({ animations: 'disabled', caret: 'hide', timeout: 30_000 });

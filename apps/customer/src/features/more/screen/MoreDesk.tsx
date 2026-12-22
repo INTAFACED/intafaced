@@ -144,7 +144,9 @@ export function MoreDesk({ states }: { states: Record<string, RoomState> }) {
             <h2 data-testid="more-h2" className="ln-more-areahead" id="more-all-services">
               {t('All services')}
             </h2>
-            <span className="ws-sub">{t('Every page in the app, by area')}</span>
+            <span className="ws-sub">
+              {d('Pages count', { count: pages })} · {t('Every page in the app, by area')}
+            </span>
           </header>
           <div className="ln-more-indexgroups">
             {services.map(({ id, rooms }) => (

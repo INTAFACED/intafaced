@@ -62,6 +62,7 @@ export function PqActivity(props: { api: ApiClient; userId: string; account: Pro
     `pq-activity-out:${owner}:${ready ? 'on' : 'off'}:${moved}`,
   );
   const mark = (figure: string) => `${plainDecimal(figure)} USDC`;
+  const sign = (direction: string, figure: string) => (dec(plainDecimal(figure)) === ZERO ? '' : direction);
   const at = (iso: string) => when(new Date(iso));
   const done = (iso: string) => `${at(iso)} · ${t('doneWord')}`;
 
@@ -73,7 +74,7 @@ export function PqActivity(props: { api: ApiClient; userId: string; account: Pro
       icon: 'deposit',
       name: t('movedIn'),
       sub: done(credit.arrivedAt),
-      sign: PLUS,
+      sign: sign(PLUS, credit.amount),
       value: mark(credit.amount),
       marks: { 'data-pq-arrival': credit.kind },
       valueMarks: { 'data-pq-arrived': true },
@@ -85,7 +86,7 @@ export function PqActivity(props: { api: ApiClient; userId: string; account: Pro
         icon: 'fees',
         name: t('openingFeeAt', { when: at(credit.arrivedAt) }),
         sub: t('accountFee'),
-        sign: MINUS,
+        sign: sign(MINUS, credit.accountFee),
         value: mark(credit.accountFee),
         marks: { 'data-pq-arrival-fee': credit.arrivalId },
         valueMarks: { 'data-pq-account-fee': true },
@@ -99,7 +100,7 @@ export function PqActivity(props: { api: ApiClient; userId: string; account: Pro
       icon: 'withdraw',
       name: toEvm ? t('movedToEvm') : t('withdrawnTo', { to: short(send.destination) }),
       sub: done(send.leftAt),
-      sign: MINUS,
+      sign: sign(MINUS, send.amount),
       value: mark(send.amount),
       note: send.accountFee ? (
         <>
