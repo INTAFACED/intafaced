@@ -63,8 +63,8 @@ x-service-env: &service-env
   # which sets APP_ENV=dev); the shell environment still wins over `.env`.
   NODE_ENV: production
   APP_ENV: ${APP_ENV:?APP_ENV must be set to dev, test, staging or prod}
-  # The beta posture's switch (packages/config/src/beta-posture.ts): empty is off. The staging deploy sets it
-  # to test-networks for a beta; every service then refuses to boot with a mainnet, real bank or card route.
+  # The beta posture's switch (packages/config/src/beta-posture.ts): empty is off. With
+  # test-networks, for a beta, every service refuses to boot with a mainnet, real bank or card route.
   INTAFACED_BETA_POSTURE: ${INTAFACED_BETA_POSTURE:-}
   # The owner's screening list (packages/config/src/jurisdiction.ts checkAccess). Every service that screens reads it
   # from its own environment (identity, bank, trade, pay, p2p, protocol, indexer), so it is passed to all, not only the

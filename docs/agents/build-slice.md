@@ -22,6 +22,6 @@ Be fast where a change is cheap later: wording, speed, tidiness inside one modul
 
 ## Finish
 
-- **The proof** is the journey's steps passing in the Real-app journeys run on `main`, after the merge. On a pull request CI runs only the critical journeys the change reaches. If no run can prove a step, say exactly why. Any other test you keep passes the [keep bar](testing.md).
+- **The proof** is the journey's steps passing in the Real-app journeys run on `main`, after the merge. On a pull request CI runs only the journeys of the critical flows it touches, those it changes and those its title names (`tooling/ci/journey-pick.mjs`). If no run can prove a step, say exactly why. Any other test you keep passes the [keep bar](testing.md).
 - **The title** is `<service>: <journey> <what a person gets> (<steps>)`.
 - **Prefer new files** that the area's own routes or router picks up, so that a shared file changes by one line.
