@@ -63,7 +63,7 @@ test('desk at 1710x985: the book last price is a 24px round key that puts the pr
   await expect(side('Long')).toHaveAttribute('aria-pressed', 'true');
   await expect(ticket.getByTestId('perps-ticket-price')).toHaveValue(last.replace(/,/g, ''));
 
-  await page.waitForLoadState('networkidle').catch(() => {});
+  await page.waitForResponse((r) => new URL(r.url()).pathname.startsWith('/api/v1/venue/'));
   expect(sent, 'no press sends an order').toEqual([]);
 });
 
