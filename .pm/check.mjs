@@ -5,7 +5,10 @@ for (const f of readdirSync('.pm').filter((f) => /^exam-.*\.mjs$/.test(f))) all.
 let bad = 0;
 const ids = new Set();
 for (const m of all) {
-  if (ids.has(m.id)) (bad++, console.log(m.id, 'twice'));
+  if (ids.has(m.id)) {
+    bad++;
+    console.log(m.id, 'twice');
+  }
   ids.add(m.id);
   if (!existsSync(m.file)) {
     bad++;
