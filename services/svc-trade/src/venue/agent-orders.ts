@@ -720,6 +720,7 @@ export class AgentOrders {
     try {
       ({ signature } = await signer.sign(prepared, cap));
     } catch (error) {
+      await this.deps.door.abandon(principal, key);
       throw this.signRefusal(error, venue, key);
     }
     return this.send(principal, a, keyId, clientOrderId, key, signature, venue, false);
@@ -837,6 +838,7 @@ export class AgentOrders {
     try {
       ({ signature } = await signer.sign(prepared, cap));
     } catch (error) {
+      await this.deps.door.abandon(principal, key);
       throw this.signRefusal(error, venue, key);
     }
     return this.send(principal, account, tag, key, key, signature, venue, false);

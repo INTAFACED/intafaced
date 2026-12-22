@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -86,6 +86,7 @@ function closeServer(server: http.Server) {
 describe('UserVenueDoor: one whole take profit and one whole stop loss (J-derivatives-04 #6)', { timeout: 60_000 }, () => {
   let venue: { server: http.Server; sim: TestVenueSimulator; url: string };
   let d: UserVenueDoor;
+  let clock = TEST_NOW_MS;
   const store = new InMemoryPreparedActionStore();
   const account = () => ({ venueId: venue.sim.venue.id, owner, subAccount: null });
 
@@ -106,7 +107,7 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
       store,
       stepUp: noStepUp,
       builder: BUILDER,
-      now: () => new Date(TEST_NOW_MS),
+      now: () => new Date(clock),
       listings: new StoreVenueRoutingGate(listedTestStore(['ETH-PERP'])),
       slippageCapBps: 50,
       closeSlippageBps: 1000,
@@ -137,6 +138,9 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
     return null;
   }
   const resting = async () => (await venue.sim.openOrders(account())).value.filter((o) => o.symbol === 'ETH-PERP');
+  beforeEach(() => {
+    clock += 15_000;
+  });
 
   it('in one place_orders batch, each order is judged with its earlier siblings as resting; nothing is stored when refused', async () => {
     const batch = (name: string, orders: (k: string) => PlaceUserOrderIntent[]) => {
