@@ -51,10 +51,17 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
     {
       title: 'Section widgets',
       keys: [
-        { what: 'Key switch panel', ways: [['Shift', '↑'], ['↓'], ['←'], ['→']] },
+        { what: 'Key switch panel', ways: [['Shift', '↑ ↓ ← →']] },
         { what: 'Key select row', ways: [['↑'], ['↓']] },
-        { what: 'Key move handle', ways: [['←'], ['→'], ['↑'], ['↓']] },
+        { what: 'Key move handle', ways: [['↑ ↓ ← →']] },
         { what: 'Key search', ways: [['/'], [MOD, 'K']] },
+      ],
+    },
+    {
+      title: 'Section watchlist',
+      keys: [
+        { what: 'Key list move', ways: [[ALT, '↑ ↓']] },
+        { what: 'Key list remove', ways: [['Delete'], ['Backspace']] },
       ],
     },
     {
@@ -76,6 +83,14 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
         { what: 'Key sell limit', ways: [], action: 'sellLimit' },
         { what: 'Key size', ways: [], action: 'focusSize' },
         { what: 'Key flatten', ways: [], action: 'flatten' },
+      ],
+    },
+    {
+      title: 'Section book',
+      keys: [
+        { what: 'Key book step', ways: [['↑'], ['↓']] },
+        { what: 'Key book side', ways: [['←'], ['→']] },
+        { what: 'Key book centre', ways: [['Home']] },
       ],
     },
   ],

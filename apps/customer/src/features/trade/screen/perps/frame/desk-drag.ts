@@ -76,6 +76,7 @@ const overOf = (target: Target): DragView['over'] => {
   return target.beside.length === 1 ? { id: target.beside[0]!, to: target.side } : null;
 };
 
+const SPLIT_BORDER = 1;
 type Landing = { desk: DeskWorkspaceV2; box: Box; moves: boolean };
 
 function begin(lift: Lift, by: DragView['by']) {
@@ -94,6 +95,8 @@ function begin(lift: Lift, by: DragView['by']) {
   const docked = map.groups.find((group) => group.ids.length > 0)?.ids ?? [];
   const area = canvas ? boxOfRect(canvas.getBoundingClientRect()) : around(docked.flatMap((id) => boxes.get(id) ?? []));
   const arrange = (act: (rules: Rules) => DeskWorkspaceV2 | null) => (canvas ? inRoom(base, space, act) : act(WHOLE_CELLS));
+  const splits = canvas ? null : room.querySelector('.pd-frame.lt-split');
+  const line = SPLIT_BORDER + 2 * (splits ? parseFloat(getComputedStyle(splits).columnGap) || 0 : 0);
   const landings = new Map<string, Landing | null>();
 
   function land(target: Target): Landing | null {
@@ -106,7 +109,7 @@ function begin(lift: Lift, by: DragView['by']) {
     const own = next?.panels.find((p) => p.id === panel.id);
     const under = 'swap' in target && !docked.includes(target.swap) ? boxes.get(target.swap) : undefined;
     const split = next && !canvas ? treeOf(next) : null;
-    const box = under ?? (split ? boxInSplits(split, panel.id, area, rtl) : own && boxOfGrid(own.grid, area, ROOM_GAP, rtl));
+    const box = under ?? (split ? boxInSplits(split, panel.id, area, line, rtl) : own && boxOfGrid(own.grid, area, ROOM_GAP, rtl));
     const made = next && box ? { desk: next, box, moves: !sameDesk(next, base) } : null;
     landings.set(key, made);
     return made;
