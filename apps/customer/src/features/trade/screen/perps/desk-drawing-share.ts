@@ -74,14 +74,14 @@ const textOf = (doc: DrawingDoc | null): string | null => (doc ? JSON.stringify(
 
 export type SharedTurn = { text: string | null; turn: number; sent: readonly string[] };
 
-export function seeShared(seen: SharedTurn, text: string | null, sharing: boolean): SharedTurn {
+function seeShared(seen: SharedTurn, text: string | null, sharing: boolean): SharedTurn {
   if (text === seen.text) return seen;
   const own = text === null ? -1 : seen.sent.indexOf(text);
   if (own >= 0) return { text, turn: seen.turn, sent: seen.sent.slice(own + 1) };
   return { text, turn: sharing && text !== null ? seen.turn + 1 : seen.turn, sent: seen.sent };
 }
 
-export function sendShared(seen: SharedTurn, text: string | null): SharedTurn {
+function sendShared(seen: SharedTurn, text: string | null): SharedTurn {
   return text === null || text === seen.text ? seen : { ...seen, sent: [...seen.sent, text] };
 }
 

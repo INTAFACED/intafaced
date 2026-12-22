@@ -178,7 +178,7 @@ function Workers() {
   return <WorkersView {...state} />;
 }
 
-export function WorkersView({
+function WorkersView({
   read,
   minutes,
   onMinutes,
@@ -485,7 +485,7 @@ function Shares() {
   return <SharesView read={read} />;
 }
 
-export function SharesView({ read }: { read: Read<MinerShares> }) {
+function SharesView({ read }: { read: Read<MinerShares> }) {
   const { Copy, t } = miningDepthCopy.useCopy();
   const { timeZone } = usePreferences();
   return (
@@ -576,7 +576,7 @@ function Rewards() {
   return <RewardsView {...state} />;
 }
 
-export function RewardsView({
+function RewardsView({
   terms,
   pending,
   payouts,

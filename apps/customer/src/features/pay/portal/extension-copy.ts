@@ -82,4 +82,3 @@ const en = {
   copyFailed: 'Copy failed. Select the reference and copy it manually.',
 } as const;
 export const extensionCopy = defineCopy('pay.portal.w3c2', en);
-export const extensionMessages: Record<string, string> = en;

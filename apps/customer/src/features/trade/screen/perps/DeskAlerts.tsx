@@ -13,8 +13,6 @@ import './alerts.css';
 
 const SignedIn = lazyPart(() => import('./DeskAlertsHub'));
 
-export const preloadAlertsPanel = () => SignedIn.preload();
-
 export type AlertDialogState = { mode: 'create'; symbol?: string; price?: string } | { mode: 'edit'; alert: PriceAlert };
 
 export function DeskAlerts({

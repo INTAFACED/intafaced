@@ -187,7 +187,7 @@ function parseRun(raw: unknown): MatchingRunResult | null {
   };
 }
 
-export async function runMatchingControl(
+async function runMatchingControl(
   ctx: TradeCtx,
   action: MatchingActionSpec,
   marketId: string | null,

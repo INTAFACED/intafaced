@@ -1,7 +1,7 @@
 import type { QuantModerationEntry, QuantModerationQueue } from '@intafaced/contracts';
 import type { Part } from '@/lib/part';
 
-export const LIBRARY_DESK_OPS = ['hide', 'unhide', 'remove', 'dispute-open', 'dispute-resolve'] as const;
+const LIBRARY_DESK_OPS = ['hide', 'unhide', 'remove', 'dispute-open', 'dispute-resolve'] as const;
 export type LibraryDeskOp = (typeof LIBRARY_DESK_OPS)[number];
 export const isLibraryDeskOp = (op: unknown): op is LibraryDeskOp => (LIBRARY_DESK_OPS as readonly unknown[]).includes(op);
 

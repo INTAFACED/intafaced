@@ -343,6 +343,5 @@ const en = {
 } as const;
 
 export const portalCopy = defineCopy('pay.portal', en);
-export const portalMessages: Record<string, string> = en;
 export type PortalKey = keyof typeof en;
 export type PlainKey = { [K in PortalKey]: (typeof en)[K] extends `${string}{${string}` ? never : K }[PortalKey];

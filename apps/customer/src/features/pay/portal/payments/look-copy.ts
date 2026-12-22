@@ -41,4 +41,3 @@ const en = {
 } as const;
 
 export const lookCopy = defineCopy('pay.portal.checkoutLook', en);
-export const lookMessages: Record<string, string> = en;

@@ -7,14 +7,12 @@ import { Button, EmptyState, Page } from '../shared/ui';
 import { appCopy } from './app-copy';
 import './team-desk.css';
 
-export { teamConsoleHref } from './team-console-href';
-
 export type FounderCheck =
   { kind: 'signed_out' } | { kind: 'checking' } | { kind: 'unread'; retry: () => void } | { kind: AccountOperatorEntitlement['status'] };
 
 const sameUser = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-export function ownAnswer(result: ApiResult<AccountOperatorEntitlement>, userId: string): ApiResult<AccountOperatorEntitlement> {
+function ownAnswer(result: ApiResult<AccountOperatorEntitlement>, userId: string): ApiResult<AccountOperatorEntitlement> {
   return result.ok && !sameUser(result.data.userId, userId) ? authoredRefusal('invalid_response', { key: 'loadFailed' }) : result;
 }
 
@@ -41,7 +39,7 @@ function SignedInTeamDesk({ href, userId, mode }: { href: string | undefined; us
   return <TeamDeskView href={href} check={check} mode={mode} />;
 }
 
-export function TeamDeskView({ href, check, mode }: { href: string | undefined; check: FounderCheck; mode: 'Personal' | 'Business' }) {
+function TeamDeskView({ href, check, mode }: { href: string | undefined; check: FounderCheck; mode: 'Personal' | 'Business' }) {
   const { t } = appCopy.useCopy();
   return (
     <div className="team-desk">

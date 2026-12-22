@@ -19,7 +19,7 @@ type ListingRow = z.infer<typeof listingStatusSchema>;
 
 const STATUS_INTERVAL_MS = 300_000;
 
-export function toStatusMap(rows: readonly ListingRow[]): ListingStatusMap {
+function toStatusMap(rows: readonly ListingRow[]): ListingStatusMap {
   const map: Record<string, ListingStatus> = {};
   for (const row of rows) {
     const change = row.nextSessionChange;

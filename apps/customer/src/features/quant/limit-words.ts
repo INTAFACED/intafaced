@@ -1,6 +1,6 @@
 import { stamp } from '../../shared/time';
 
-export function grouped(value: string): string {
+function grouped(value: string): string {
   return /^\d+$/.test(value) ? value.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : value;
 }
 

@@ -302,7 +302,7 @@ function dayChangeRatio(history: { pnl: PnlSeries; accountValue: PnlSeries } | n
   return start === null || change === null ? null : decOrNull(ratio(change, start));
 }
 
-export function todayChange(pnl: PnlSeries | null): string | null {
+function todayChange(pnl: PnlSeries | null): string | null {
   const change = dayPnl(pnl);
   return change === null ? null : displayAmount(change);
 }

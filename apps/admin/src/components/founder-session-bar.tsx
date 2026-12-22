@@ -7,7 +7,7 @@ import { enquiryIdFromSearch, signInHref } from '@/lib/crm-return';
 import { founderName, useFounderOwners } from './founder-names';
 
 const WARN_MS = 10 * 60_000;
-export function sessionStatus(expiresAt: string, now: number | null): { text: string; warning: boolean; expired?: boolean } | null {
+function sessionStatus(expiresAt: string, now: number | null): { text: string; warning: boolean; expired?: boolean } | null {
   if (now === null) return null;
   const left = Date.parse(expiresAt) - now;
   if (!Number.isFinite(left)) return null;

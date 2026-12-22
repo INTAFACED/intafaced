@@ -52,7 +52,7 @@ export type MarketsState =
 
 type ListedMarket = z.infer<typeof marketRow>;
 
-export function tradableAlertMarkets(rows: readonly ListedMarket[]): AlertMarket[] {
+function tradableAlertMarkets(rows: readonly ListedMarket[]): AlertMarket[] {
   return listedAlertMarkets(
     rows.filter(
       (row) => row.orderable === true && (row.lifecycle ? row.lifecycle.state === 'OPEN' : true) && (row.listing ?? 'open') === 'open',

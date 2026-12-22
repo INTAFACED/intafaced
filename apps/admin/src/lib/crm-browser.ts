@@ -7,7 +7,7 @@ export function resolveFetchTime(input: Record<string, unknown>, now = new Date(
   return Object.fromEntries(Object.entries(input).map(([key, value]) => [key, value === AT_FETCH_TIME ? now : value]));
 }
 export const readFailureKeepsValue = (shownUrl: string | null, url: string) => shownUrl !== null && shownUrl === url;
-export class CrmBrowserError extends Error {
+class CrmBrowserError extends Error {
   constructor(
     message: string,
     readonly kind: CrmRefusalKind,
@@ -69,13 +69,6 @@ export function crmRelative(value: string, now = Date.now()): string {
   for (const [unit, size] of units)
     if (Math.abs(seconds) >= size || unit === 'minute') return RELATIVE.format(Math.round(seconds / size), unit);
   return RELATIVE.format(0, 'minute');
-}
-export function crmOverdueCalendarDays(value: string, now = Date.now()): number {
-  const startOfDay = (time: number) => {
-    const day = new Date(time);
-    return new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
-  };
-  return Math.max(0, Math.round((startOfDay(now) - startOfDay(Date.parse(value))) / 86400000));
 }
 export const crmLocalDate = (value: string) =>
   new Date(Date.parse(value) - new Date(value).getTimezoneOffset() * 60000).toISOString().slice(0, 16);

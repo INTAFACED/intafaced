@@ -21,8 +21,6 @@ import { createSubscriptionWithRecovery, replaySubscriptionCreate } from './subs
 import { cadenceLabel, pathLabel } from './subscription-words';
 import { SubscriptionPriceFact, SubscriptionPricePicker, subscriptionPriceLabel } from '../catalog/SubscriptionPrice';
 
-export { NextRun } from './SubscriptionList';
-
 type Subscription = z.infer<typeof subscriptionSchema>;
 type Mandate = z.infer<typeof mandateSchema>;
 

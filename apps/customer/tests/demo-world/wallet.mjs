@@ -3,7 +3,7 @@ import { demoWalletKey } from './seed.mjs';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
-export const DEMO_WALLET = privateKeyToAccount(demoWalletKey()).address;
+const DEMO_WALLET = privateKeyToAccount(demoWalletKey()).address;
 export const DEMO_USDC = `0x${'5dc'.padStart(40, '0')}`;
 export const DEMO_WALLET_USDC = 4_210_000_000n;
 const OTHER_WALLET = '0x41d0c0de00000000000000000000000000007e2c';
@@ -210,8 +210,6 @@ const rest = {
     asOf: at(0),
   }),
 };
-
-export const WALLET_READS = [...Object.keys(trpc), ...Object.keys(rest)];
 
 export function walletAnswer(href, method, { now, status }) {
   const url = new URL(href, 'http://x');

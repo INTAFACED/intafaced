@@ -329,4 +329,3 @@ const en = {
 } as const;
 
 export const catalogCopy = defineCopy('pay.portal.catalog', en);
-export const catalogMessages: Record<string, string> = en;

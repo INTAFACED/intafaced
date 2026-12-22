@@ -143,7 +143,6 @@ const en = {
 } as const;
 
 export const applicationCopy = defineCopy('pay.portal.settings.application', en);
-export const applicationMessages: Record<string, string> = en;
 
 export function keyWords(key: string): string {
   const words = key.replace(/_/g, ' ').trim();

@@ -31,13 +31,6 @@ const ClosedTrades = lazyPart(() => import('../DeskPnl').then((m) => ({ default:
 const VenueOrdersPanel = lazyPart(() => import('../../../orders/VenueOrders').then((m) => ({ default: m.VenueOrdersPanel })));
 export const ContractChart = lazyPart(() => import('../ContractChart').then((m) => ({ default: m.ContractChart })));
 
-export const preloadPanelBodies = () =>
-  Promise.all(
-    [DeskScanner, DeskAsset, OptionChain, OptionPayoff, AccountPnl, ClosedTrades, VenueOrdersPanel, ContractChart].map((part) =>
-      part.preload(),
-    ),
-  );
-
 export function PanelBody({
   parts,
   options,

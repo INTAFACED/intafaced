@@ -40,7 +40,7 @@ export function HomePanels({
   );
 }
 
-export function HomePanelsView({
+function HomePanelsView({
   merchant,
   role,
   rails,

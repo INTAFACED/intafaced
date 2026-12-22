@@ -354,7 +354,7 @@ function PayoutDetailPage({
   );
 }
 
-export function PayoutDetailView({
+function PayoutDetailView({
   portal,
   settlement,
   lifecycle,

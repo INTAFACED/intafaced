@@ -1,9 +1,4 @@
 export const owner = '00000000-0000-4000-8000-000000000001';
-export const trpc = (data) => ({ result: { data } });
-export const failure = {
-  status: 503,
-  json: { error: { message: 'Isolated read failed', code: -32603, data: { code: 'SERVICE_UNAVAILABLE', httpStatus: 503 } } },
-};
 
 export const rank = () => ({
   userId: owner,
@@ -25,15 +20,6 @@ export const perks = () => ({
 export const passkeys = () => [
   { credentialId: 'dGVzdC1rZXktMQ', publicKey: 'x', counter: 0, createdAt: '2026-10-09T10:00:00.000Z', transports: ['internal'] },
 ];
-export const recentSessions = () => ({
-  userId: owner,
-  sessions: [
-    seat('11111111-1111-4111-8111-111111111111', new Date(Date.now() - 5 * 60_000).toISOString()),
-    seat('22222222-2222-4222-8222-222222222222', new Date(Date.now() - 10 * 60_000).toISOString()),
-  ],
-  nextCursor: null,
-});
-export const noSessions = () => ({ userId: owner, sessions: [], nextCursor: null });
 function seat(id, createdAt) {
   return {
     id,
@@ -181,7 +167,6 @@ export const developerKeyCalls = ({ keyId }) => ({
       ],
     }[keyId] ?? [],
 });
-export const attempts = () => ({ limit: null, denialsInWindow: null, lockedUntil: null });
 
 const at = '2026-10-08T12:00:00.000Z';
 const actions = [

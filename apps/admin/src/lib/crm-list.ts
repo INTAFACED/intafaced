@@ -40,7 +40,7 @@ function grouped(value: string): string {
 
 const STATED_FRACTION_DIGITS = 18;
 
-export function formatIndicativeAmount(value: { amount: string; currency: string } | null): string {
+function formatIndicativeAmount(value: { amount: string; currency: string } | null): string {
   if (!value) return '—';
   try {
     return new Intl.NumberFormat('en-GB', {

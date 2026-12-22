@@ -6,7 +6,7 @@ import type { PersonalPayApi } from '../pay-api';
 import { OrderHistory } from '../personal/OrderHistory';
 import { OrderDetailRoom } from './OrderDetailRoom';
 
-export { destinationRows, OrderActions, OrderDetail, OrderPaymentDetails } from './OrderDetailRoom';
+export { OrderActions, OrderDetail } from './OrderDetailRoom';
 
 export function OrderRoom({ pay, tradeId, userId }: { pay: PersonalPayApi; tradeId: string | null; userId: string | null }) {
   if (tradeId) return <OrderDetailRoom pay={pay} tradeId={tradeId} userId={userId} />;

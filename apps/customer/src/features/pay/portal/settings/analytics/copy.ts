@@ -1,4 +1,4 @@
-import { defineCopy, type CopyMessage } from '../../../../../shared/i18n';
+import { defineCopy } from '../../../../../shared/i18n';
 
 const en = {
   volumeTitle: 'Volume',
@@ -87,4 +87,3 @@ const en = {
     'The fee summary for your account has not been switched on. Your settlements list already shows the fees on each settlement.',
 } as const;
 export const analyticsCopy = defineCopy('pay.portal.settings.analytics', en);
-export const analyticsMessages: Record<string, CopyMessage> = en;

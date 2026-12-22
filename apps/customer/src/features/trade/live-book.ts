@@ -4,8 +4,8 @@ import type { Loadable } from '../../data/types';
 import { useLiveSocket, useRestartingClock, type OpenSocket } from '../../shared/live-socket';
 import { LinkedDepth } from './depth';
 
-export const BOOK_RECONNECT_MS = 2_000;
-export const BOOK_QUIET_RESYNC_MS = 10_000;
+const BOOK_RECONNECT_MS = 2_000;
+const BOOK_QUIET_RESYNC_MS = 10_000;
 const BOOK_KEEPALIVE_CHECK_MS = 5_000;
 
 const bookStreamUrl = (): string => `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/stream`;
@@ -25,7 +25,7 @@ export type BookIncoming =
   | { readonly kind: 'status'; readonly market: string; readonly code: string }
   | { readonly kind: 'other' };
 
-export function parseBookIncoming(text: string): BookIncoming {
+function parseBookIncoming(text: string): BookIncoming {
   let body: unknown;
   try {
     body = JSON.parse(text);

@@ -353,9 +353,6 @@ export function reachTests(graph, changedFiles, { crossReads = [], ignoreFiles =
     }
     touchedPkgs.add(pkg);
     seen.add(f);
-    if (f.startsWith(`${REAL_APP_DIR}/`) && (f.endsWith('.pw.mjs') || /\/(?:futures-desk|venue(?:-[a-z-]+)?)\.mjs$/.test(f))) {
-      seen.add('apps/customer/scripts/futures-selectors.test.mjs');
-    }
     if (!TEST_FILE.test(f)) {
       for (const r of graph.readers) {
         if (f.startsWith(`${r.scopeDir}/`)) seen.add(r.file);

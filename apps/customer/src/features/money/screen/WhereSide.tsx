@@ -51,7 +51,7 @@ function stagesOf(labels: readonly [string, string, string], current: number): r
   return [at(0), at(1), at(2)];
 }
 
-export function MovingNow({ deposits, withdrawals, t }: { deposits: DepositsRead; withdrawals: OutRead; t: T }) {
+function MovingNow({ deposits, withdrawals, t }: { deposits: DepositsRead; withdrawals: OutRead; t: T }) {
   const moving = deposits.status === 'ready' ? deposits.data.value.filter((d) => d.status === 'confirming') : [];
   const outgoing = pendingWithdrawals(withdrawals);
   const outSteps = [t('Moving out signed'), t('Moving out paying'), t('Moving out arrived')] as const;

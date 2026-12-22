@@ -36,7 +36,7 @@ function load() {
   return { label: beta.label, at: beta.at, source: beta.source, calls, trpc: beta.calls.trpc ?? {} };
 }
 
-export const RECORDING = load();
+const RECORDING = load();
 
 export const DEMO_NOW = Date.parse(RECORDING.at);
 
@@ -46,7 +46,7 @@ function callKey(method, href) {
   return `${method} ${u.pathname}${q.length ? `?${new URLSearchParams(q)}` : ''}`;
 }
 
-export function recordedAnswer(href, method, { signedIn }) {
+function recordedAnswer(href, method, { signedIn }) {
   if (method !== 'GET') return null;
   const calls = signedIn ? { ...RECORDING.calls.signedOut, ...RECORDING.calls.signedIn } : RECORDING.calls.signedOut;
   const key = callKey(method, href);
@@ -78,8 +78,6 @@ function demoTotal() {
   const wallet = Number(DEMO_WALLET_USDC) / 10 ** DEMO_DEPOSIT_ROUTE.tokenDecimals + DEMO_GAS_ETH * ETH_USD;
   return held.USDC + held['USDC-PERP'] + held.PURR * purr + wallet;
 }
-
-export const SEEDED_READS = Object.keys(SEEDED);
 
 const PREFERENCES_GET = '/api/identity/trpc/preferences.get';
 const PREFERENCES_SET = '/api/identity/trpc/preferences.set';

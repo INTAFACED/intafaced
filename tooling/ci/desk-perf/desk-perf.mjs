@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { BUSY_PATHS, busyAnswer } from './busy-feed.mjs';
 import { assertHeadlessBrowserAllowed } from '../../uiproof/playwright-browsers.mjs';
 
-export const BOOK_ROW = 'perps-book-row';
+const BOOK_ROW = 'perps-book-row';
 
 const TRIALS = 5;
 const RATIO = 1.5;

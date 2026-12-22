@@ -11,7 +11,6 @@ import { BANK_ASSETS_LIST } from '@intafaced/contracts/bank-assets-procedures';
 import { BANK_ACTIVITY_LIST } from '@intafaced/contracts/bank-activity-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 
-export { bankSupportedAssetsSchema as supportedAssetsSchema } from '@intafaced/contracts/bank-money-room';
 export type SupportedAsset = z.infer<typeof bankSupportedAssetSchema>;
 export type SupportedAssetAction = (typeof BANK_SUPPORTED_ASSET_ACTIONS)[number];
 export type SupportedAssetState = (typeof BANK_SUPPORTED_ASSET_STATES)[number];

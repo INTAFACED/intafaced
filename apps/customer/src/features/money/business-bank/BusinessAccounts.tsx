@@ -52,7 +52,7 @@ type OwnSpace = { id: string; name: string; assetId: string; balance: string };
 const verifyApproval = (key: 'approvalId') => (data: unknown, input: Record<string, unknown>) =>
   !!data && typeof data === 'object' && typeof input[key] === 'string';
 
-export function ApprovalRow({
+function ApprovalRow({
   approval,
   me,
   myHandle,

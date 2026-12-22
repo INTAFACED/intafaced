@@ -2571,8 +2571,6 @@ export const DESKS: Readonly<Record<OpsDeskId, DeskSpec>> = {
   },
 };
 
-export const DESK_IDS = Object.keys(DESKS) as OpsDeskId[];
-
 export const MINING_DESK: DeskSpec = {
   ...DESKS.more,
   title: 'Mining operations',

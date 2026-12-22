@@ -13,8 +13,6 @@ import { decodeFreezeState, freezeUnavailable, type FreezeState } from '@/lib/le
 import { ledgerCopy, type LedgerLocale } from '@/lib/ledger-ops-copy';
 import './ledger-ops.css';
 
-export const FREEZE_CONFIRM_PHRASE = 'FREEZE LEDGER';
-export const UNFREEZE_CONFIRM_PHRASE = 'UNFREEZE LEDGER';
 export interface LedgerOpsProps {
   treasury: AuthorityStatus;
   initialFreeze: FreezeResult;
@@ -60,7 +58,7 @@ export interface LedgerOpsViewProps {
   locale?: LedgerLocale;
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export function LedgerOpsView({ treasury, freeze, readAt, userId, owners = [], onRead, locale = 'en' }: LedgerOpsViewProps) {
+function LedgerOpsView({ treasury, freeze, readAt, userId, owners = [], onRead, locale = 'en' }: LedgerOpsViewProps) {
   const c = ledgerCopy(locale);
   const actorText = (actor: string): string => {
     if (!UUID.test(actor)) return actor;

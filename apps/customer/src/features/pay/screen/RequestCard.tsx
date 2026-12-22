@@ -33,7 +33,7 @@ import { useReadFor } from '../../../shared/read-for';
 
 const DOLLAR_COINS = ['USDT', 'USDC', 'USD'];
 
-export function receivableAssets(spaces: readonly { assetId: string; kind: 'primary' | 'named' }[]): string[] {
+function receivableAssets(spaces: readonly { assetId: string; kind: 'primary' | 'named' }[]): string[] {
   const codes = [...new Set(spaces.filter((space) => space.kind === 'primary').map((space) => space.assetId))];
   return codes.sort((a, b) => Number(DOLLAR_COINS.includes(b)) - Number(DOLLAR_COINS.includes(a)) || a.localeCompare(b));
 }

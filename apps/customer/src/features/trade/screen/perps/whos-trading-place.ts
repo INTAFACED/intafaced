@@ -1,7 +1,7 @@
 import { DESK_GRID_COLUMNS, DESK_PERP_ROWS, type DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 import { createLayout, withDesk, type Markets, type PerpLayouts } from './layouts';
 
-export function whosTradingDesk(markets: Markets): DeskWorkspaceV2 {
+function whosTradingDesk(markets: Markets): DeskWorkspaceV2 {
   return {
     v: 2,
     columns: DESK_GRID_COLUMNS,

@@ -1,16 +1,10 @@
 const USER = '00000000-0000-4000-8000-000000000001';
-export const BTC_MARKET = '0f7bf12e-3e49-4ad6-920f-25dc5c39e860';
-const ETH_MARKET = '5a0c9b1e-7d44-4c0b-9d1f-2f6a3c1b8e77';
-
-export const markets = [
-  { id: BTC_MARKET, symbol: 'BTC/USDT', base: 'BTC', quote: 'USDT', spot: true, paper: false },
-  { id: ETH_MARKET, symbol: 'ETH/USDT', base: 'ETH', quote: 'USDT', spot: true, paper: false },
-];
+const BTC_MARKET = '0f7bf12e-3e49-4ad6-920f-25dc5c39e860';
 
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
 
-export const fill = (n, minutes, readAt = null) => ({
+const fill = (n, minutes, readAt = null) => ({
   id: uuid(100 + n),
   userId: USER,
   kind: 'trade.fill',
@@ -27,7 +21,7 @@ export const fill = (n, minutes, readAt = null) => ({
   createdAt: ago(minutes),
 });
 
-export const cancelled = (n, minutes, readAt = null) => ({
+const cancelled = (n, minutes, readAt = null) => ({
   id: uuid(400 + n),
   userId: USER,
   kind: 'trade.order.terminal',
@@ -82,13 +76,13 @@ export function inbox() {
   ];
 }
 
-export const channelsOff = [
+const channelsOff = [
   { channel: 'inapp', configured: true, available: true, reason: null, requires: [], socket: null },
   { channel: 'email', configured: false, available: false, reason: 'channel.not_configured', requires: [], socket: 'socket.notify-email' },
   { channel: 'push', configured: false, available: false, reason: 'channel.not_configured', requires: [], socket: 'socket.notify-push' },
   { channel: 'sms', configured: false, available: false, reason: 'channel.not_configured', requires: [], socket: 'socket.notify-sms' },
 ];
-export const channelsEmail = channelsOff.map((row) =>
+const channelsEmail = channelsOff.map((row) =>
   row.channel === 'email' ? { ...row, configured: true, available: true, reason: null } : row,
 );
 

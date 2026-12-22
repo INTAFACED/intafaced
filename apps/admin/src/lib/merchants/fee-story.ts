@@ -1,7 +1,7 @@
 import type { FounderMerchantDrilldown } from '@intafaced/contracts';
 import { formatAmount } from '@/lib/money';
 
-export function percentText(bps: number): string {
+function percentText(bps: number): string {
   const whole = Math.floor(bps / 100);
   const frac = String(bps % 100)
     .padStart(2, '0')

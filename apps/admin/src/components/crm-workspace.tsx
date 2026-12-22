@@ -60,10 +60,10 @@ const DETAIL_TABS = ['overview', 'answers', 'activity', 'messages'] as const;
 type DetailTab = (typeof DETAIL_TABS)[number];
 const label = (value: string) => value.replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
 const plural = (count: number, one: string, many: string) => `${count.toLocaleString('en-GB')} ${count === 1 ? one : many}`;
-export function overdueLabel(dueAt: string, now = Date.now()): string | null {
+function overdueLabel(dueAt: string, now = Date.now()): string | null {
   return overdueText(dueAt, now);
 }
-export function activityTitle(
+function activityTitle(
   activity: Pick<CrmActivity, 'kind' | 'note' | 'referenceId'>,
   owners: Array<{ userId: string; displayName: string }>,
 ): { title: string; note: string | null } {
@@ -95,15 +95,11 @@ export function activityTitle(
       return { title: label(String(activity.kind)), note: activity.note };
   }
 }
-export function sourceValue(first: string | null | undefined, latest: string | null | undefined): string | null {
+function sourceValue(first: string | null | undefined, latest: string | null | undefined): string | null {
   if (first && latest && first !== latest) return `${first} · latest ${latest}`;
   return first ?? latest ?? null;
 }
-export function sourceLine(first: string | null | undefined, latest: string | null | undefined): string | null {
-  const value = sourceValue(first, latest);
-  return value ? `Source: ${value}` : null;
-}
-export function deliveryText(delivery: { status: string; errorCode: string | null }): string {
+function deliveryText(delivery: { status: string; errorCode: string | null }): string {
   if (delivery.status === 'unconfigured' || /unconfigured/.test(delivery.errorCode ?? '')) return 'Not set up yet';
   switch (delivery.status) {
     case 'pending':
@@ -135,29 +131,29 @@ function groupedAmount(value: string): string {
   return fraction === undefined ? grouped : `${grouped}.${fraction}`;
 }
 
-export function aliasNamesOf(page: Pick<CrmOpportunityPage, 'aliasMatches'> | null): Map<string, string> {
+function aliasNamesOf(page: Pick<CrmOpportunityPage, 'aliasMatches'> | null): Map<string, string> {
   return new Map(page?.aliasMatches?.map((match) => [match.opportunityId, match.name]) ?? []);
 }
-export function AliasNote({ name }: { name: string | undefined }) {
+function AliasNote({ name }: { name: string | undefined }) {
   return name ? <small className="adm-crm-also">also: {name}</small> : null;
 }
-export const NEXT_ACTION_CHIPS = [
+const NEXT_ACTION_CHIPS = [
   { label: 'Tomorrow', days: 1 },
   { label: '+3 days', days: 3 },
   { label: 'Next week', days: 7 },
 ] as const;
-export function quickDue(days: number, now = Date.now()): string {
+function quickDue(days: number, now = Date.now()): string {
   const day = new Date(now);
   day.setDate(day.getDate() + days);
   day.setHours(9, 0, 0, 0);
   return crmLocalDate(day.toISOString());
 }
-export function pastDueWarning(due: string, now = Date.now()): string | null {
+function pastDueWarning(due: string, now = Date.now()): string | null {
   const time = due ? new Date(due).getTime() : Number.NaN;
   if (Number.isNaN(time) || time >= now) return null;
   return 'That time has already passed, so this will show as overdue straight away.';
 }
-export function NextActionEditor({
+function NextActionEditor({
   description,
   due,
   unchanged,
@@ -288,7 +284,7 @@ function syncEnquiryUrl(enquiryId: string | null) {
       window.history.replaceState(window.history.state, '', enquiryId ? `/crm?enquiry=${enquiryId}` : '/crm');
   } catch {}
 }
-export function StaleDraftWarning({
+function StaleDraftWarning({
   busy,
   onDiscard,
   role = 'alert',
@@ -318,7 +314,7 @@ export function StaleDraftWarning({
   );
 }
 
-export function DiscardBar({ prompt, onKeep, onDiscard }: { prompt: string; onKeep: () => void; onDiscard: () => void }) {
+function DiscardBar({ prompt, onKeep, onDiscard }: { prompt: string; onKeep: () => void; onDiscard: () => void }) {
   const keep = useRef<HTMLButtonElement>(null);
   useFocusOnChange(keep, prompt);
   return (

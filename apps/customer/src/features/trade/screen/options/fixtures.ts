@@ -1,4 +1,4 @@
-import type { ListedMarket, OptionsPolicy } from '../rooms/api';
+import type { ListedMarket } from '../rooms/api';
 
 type Row = Partial<ListedMarket> & Pick<ListedMarket, 'symbol' | 'optionType' | 'strike' | 'expiryDatetime'>;
 
@@ -69,22 +69,3 @@ export const testChain: ListedMarket[] = [
     orderable: false,
   }),
 ];
-
-export const testPolicyPaper: OptionsPolicy = {
-  settlementAssetLawStamped: false,
-  settlementFixingConfigured: false,
-  blockers: ['settlement asset law', 'fixing source'],
-  residual: 'TEST policy: paper options allowed, live blocked.',
-  statusLine: 'TEST',
-  allowed: { optionsOrders: true, paperOptionsOrders: true, liveOptionsOrders: false },
-  europeanOnly: true,
-  fullCollateralV1: true,
-};
-
-export const testPolicyLive: OptionsPolicy = {
-  ...testPolicyPaper,
-  settlementAssetLawStamped: true,
-  settlementFixingConfigured: true,
-  blockers: [],
-  allowed: { optionsOrders: true, paperOptionsOrders: true, liveOptionsOrders: true },
-};

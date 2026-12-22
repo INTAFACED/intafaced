@@ -30,7 +30,7 @@ function dayOf(read: VenueChartCandlesRead): VenueDay | null {
   return { candles: rows, closes: rows.map((row) => row.closePrice), opensAt: rows.map((row) => row.openAt), high, low };
 }
 
-export function venueDaysSource(env: DataEnv, symbols: readonly string[]): Source<Record<string, VenueDay>> {
+function venueDaysSource(env: DataEnv, symbols: readonly string[]): Source<Record<string, VenueDay>> {
   const wanted = [...new Set(symbols)];
   if (wanted.length === 0) return constantSource<Record<string, VenueDay>>({ status: 'empty' });
   const reads = wanted.map((symbol) => {

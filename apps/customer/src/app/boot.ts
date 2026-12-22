@@ -4,7 +4,7 @@ import type { Plugin } from 'vite';
 const HOME_PATHS = ['/', '/home', '/home/'];
 const FRAME_CAP_MS = 8000;
 
-export const BOOT_SCRIPT = `(function () {
+const BOOT_SCRIPT = `(function () {
   var html = document.documentElement;
   // the product whose colours and sizes the frame is drawn in, until the app follows it (shared/product.ts)
   html.setAttribute('data-product', matchMedia('(min-width: 1024px)').matches ? 'desktop' : 'phone');

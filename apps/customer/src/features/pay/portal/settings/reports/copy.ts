@@ -1,4 +1,4 @@
-import { defineCopy, type CopyMessage } from '../../../../../shared/i18n';
+import { defineCopy } from '../../../../../shared/i18n';
 import { registerRefusals } from '../../refusal';
 
 const en = {
@@ -109,7 +109,6 @@ const en = {
   deleteReview: 'The file is deleted and can no longer be downloaded. The report itself can be requested again.',
 } as const;
 export const reportsCopy = defineCopy('pay.portal.settings.reports', en);
-export const reportsMessages: Record<string, CopyMessage> = en;
 
 registerRefusals({
   'pay.export_ledger_unconfigured': () => 'Balance reports are not set up for this account. Nothing was requested.',

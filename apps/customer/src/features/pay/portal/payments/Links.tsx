@@ -23,10 +23,6 @@ import { definite } from './not-available';
 import { afterWords } from './link-model';
 import { PAY_MERCHANT_CREATE_LINK } from '@intafaced/contracts/pay-merchant-procedures';
 
-export { addressOf };
-export { settleDeactivate } from './link-model';
-export { LinksView } from './LinkList';
-
 function isHttpsPage(value: string): boolean {
   try {
     const parsed = new URL(value);
@@ -36,7 +32,7 @@ function isHttpsPage(value: string): boolean {
   }
 }
 
-export function expiryIso(local: string): string {
+function expiryIso(local: string): string {
   const at = new Date(local);
   return Number.isFinite(at.getTime()) ? at.toISOString() : local;
 }

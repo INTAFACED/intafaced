@@ -430,7 +430,7 @@ const CONFLICTS: ReadonlySet<string> = new Set([
   'bank.ramp_conflict',
 ]);
 
-export const REFUSAL_CHECKED_WRITES: ReadonlySet<string> = new Set([
+const REFUSAL_CHECKED_WRITES: ReadonlySet<string> = new Set([
   'cards.setLimits',
   'cards.setChannels',
   'cards.issue',

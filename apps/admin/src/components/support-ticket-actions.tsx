@@ -48,7 +48,7 @@ export interface ActionForm {
   readonly nameDraft: string | null;
 }
 
-export const emptyForm = (ticket: { status: string }): ActionForm => ({
+const emptyForm = (ticket: { status: string }): ActionForm => ({
   replyBody: '',
   compose: 'reply',
   noteBody: '',
@@ -179,7 +179,7 @@ function Gated({ gate, label, onClick }: { gate: ActionGate; label: string; onCl
   );
 }
 
-export function TicketActionsView(p: TicketActionsViewProps) {
+function TicketActionsView(p: TicketActionsViewProps) {
   const { ticket, form } = p;
   const next = allowedNextStatuses(ticket.status);
   const signed = signatureOf(p.macros);

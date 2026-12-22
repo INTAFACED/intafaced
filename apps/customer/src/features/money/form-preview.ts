@@ -15,7 +15,7 @@ export function availableRow(asset: string, holdings: readonly Holding[] | null,
 
 export type EarnPool = { name: string; assetId: string; kind: 'flexible' | 'fixed'; aprBps: number; termDays: number | null };
 
-export function maturityDate(termDays: number, now: Date): string {
+function maturityDate(termDays: number, now: Date): string {
   const at = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + termDays));
   return dayDate(utcDay(at), undefined, now.getTime(), { year: true });
 }

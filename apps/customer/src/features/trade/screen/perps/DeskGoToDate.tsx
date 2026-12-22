@@ -10,12 +10,12 @@ import type { Reach } from './older-candles';
 import { RdMark } from './redesign/icons';
 import { stamp } from '../../../../shared/time';
 
-export function pickedDate(raw: FormDataEntryValue | null): number | null {
+function pickedDate(raw: FormDataEntryValue | null): number | null {
   const target = typeof raw === 'string' && raw !== '' ? new Date(raw).getTime() : NaN;
   return Number.isFinite(target) ? target : null;
 }
 
-export function candleAt(bars: readonly Candle[], target: number): Candle | null {
+function candleAt(bars: readonly Candle[], target: number): Candle | null {
   const spot = locateDate(bars, target, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY);
   return spot.kind === 'show' ? (bars[spot.index] ?? null) : null;
 }

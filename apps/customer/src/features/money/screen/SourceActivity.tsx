@@ -33,7 +33,7 @@ import { sourceCsv, sourceCsvCount } from './activity-csv';
 
 type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
 
-export const lineAmount = (line: SourceLine, t: T, sign = '') => {
+const lineAmount = (line: SourceLine, t: T, sign = '') => {
   const perp = perpFillOf(line);
   if (perp) {
     if (!perp.shown) return t('Perp amount not known');
@@ -269,7 +269,7 @@ function RefusedBlock({ code }: { code: string }) {
     <StateNote kind="refused" testId="money-state" title={words.title} body={words.body} code={words.reference} action={words.action} />
   );
 }
-export function SourceNote({
+function SourceNote({
   kind,
   part,
   words,

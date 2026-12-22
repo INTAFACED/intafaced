@@ -61,7 +61,7 @@ function amountOk(value: string) {
   return decimalSchema.safeParse(value.trim()).success && parseAmount(value.trim()) > 0n;
 }
 
-export function Method({ row, chosen, onChoose }: { row: AddMoneyOption; chosen: boolean; onChoose: () => void }) {
+function Method({ row, chosen, onChoose }: { row: AddMoneyOption; chosen: boolean; onChoose: () => void }) {
   const { t } = addMoneyCopy.useCopy();
   const quote = row.quote;
   const feeUnknown = row.blocker === FEE_NOT_KNOWN;
@@ -134,7 +134,7 @@ function Answer({ outcome }: { outcome: AddMoneyRequest | Refusal }) {
   );
 }
 
-export function Outcome({ request }: { request: AddMoneyRequest }) {
+function Outcome({ request }: { request: AddMoneyRequest }) {
   const { t } = addMoneyCopy.useCopy();
   if (request.status === 'refused') {
     const expired = request.refusalCode === EXPIRED;

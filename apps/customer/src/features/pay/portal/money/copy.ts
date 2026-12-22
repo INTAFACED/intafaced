@@ -838,6 +838,5 @@ const en = {
 } as const;
 
 const moneyCopy = defineCopy('pay.portal.money', en);
-export const moneyMessages: Record<string, string> = en;
 
 export const mc = mergeCopy(sharedPortalCopy, moneyCopy, en);

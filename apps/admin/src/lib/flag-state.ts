@@ -137,7 +137,7 @@ export function modulesWithoutKillSwitch(): ModuleId[] {
   return MODULE_IDS.filter((id) => !covered.has(id));
 }
 
-export const EDGE_PERIMETER_MODULES: ReadonlySet<ModuleId> = new Set([
+const EDGE_PERIMETER_MODULES: ReadonlySet<ModuleId> = new Set([
   'identity',
   'trade',
   'token',

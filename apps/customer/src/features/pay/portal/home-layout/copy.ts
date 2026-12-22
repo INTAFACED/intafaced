@@ -66,4 +66,3 @@ const en = {
   openBusiness: 'Open a business account',
 } as const;
 export const layoutCopy = defineCopy('pay.portal.layouts', en);
-export const layoutMessages: Record<string, string> = en;

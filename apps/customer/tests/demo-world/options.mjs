@@ -2,7 +2,7 @@ import { testChain } from '../../src/features/trade/screen/options/fixtures.ts';
 
 const OPTION_MARKETS = testChain;
 
-export const OPTIONS_POLICY = {
+const OPTIONS_POLICY = {
   socket: 'socket.options-settlement-asset-law',
   settlementLawUnsetCode: 'trade.options_settlement_law_unset',
   fixingUnconfiguredCode: 'trade.options_fixing_unconfigured',
@@ -29,7 +29,7 @@ export const OPTIONS_POLICY = {
   paperEngine: true,
 };
 
-export const OPTIONS_CATALOGUE = {
+const OPTIONS_CATALOGUE = {
   rows: testChain
     .filter((m) => m.strike)
     .map((m) => ({

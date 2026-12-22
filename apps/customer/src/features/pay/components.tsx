@@ -14,7 +14,7 @@ import { StepUpNote } from './portal/access/step-up';
 import { useReviewedAction } from './reviewed-action';
 
 export { useReviewedAction } from './reviewed-action';
-export { PayTime, payTimeText } from './pay-time';
+export { PayTime } from './pay-time';
 
 function Failure({ result, retry }: { result: Extract<ApiResult<unknown>, { ok: false }>; retry?: () => void }) {
   const { t, languageFor, requestedLocale } = uiCopy.useCopy();

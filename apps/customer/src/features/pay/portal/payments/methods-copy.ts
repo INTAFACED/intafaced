@@ -55,4 +55,3 @@ const en = {
 } as const;
 
 export const methodsCopy = defineCopy('pay.portal.checkoutMethods', en);
-export const methodsMessages: Record<string, string> = en;

@@ -6,7 +6,7 @@ import { navigationCopy } from './navigation-copy';
 
 type BellPanel = ComponentType<{ path?: string; parts?: BarParts; openAtStart?: boolean }>;
 
-export function lazyBell(load: () => Promise<{ default: BellPanel }>) {
+function lazyBell(load: () => Promise<{ default: BellPanel }>) {
   const Panel = lazy(load);
   return function LazyBell({ path, parts = 'tb' }: { path?: string; parts?: BarParts }) {
     const { t } = navigationCopy.useCopy();

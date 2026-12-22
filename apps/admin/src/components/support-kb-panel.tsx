@@ -19,7 +19,7 @@ export interface KbForm {
   readonly tags: string;
 }
 
-export const emptyKbForm: KbForm = { id: '', titleKey: '', bodyKey: '', baseRevision: '0', category: '', tags: '' };
+const emptyKbForm: KbForm = { id: '', titleKey: '', bodyKey: '', baseRevision: '0', category: '', tags: '' };
 
 export type KbStep =
   | { readonly kind: 'publish' }
@@ -62,7 +62,7 @@ function kbPublishWhy(form: KbForm, busy: boolean): string | null {
   return kbPublishRequest(form) ? null : 'Use at most 20 tags.';
 }
 
-export function kbEnglishText(key: string): string | null {
+function kbEnglishText(key: string): string | null {
   if (!Object.prototype.hasOwnProperty.call(en, key)) return null;
   const text: unknown = (en as Record<string, unknown>)[key];
   return typeof text === 'string' && text.trim() !== '' ? text : null;
@@ -82,7 +82,7 @@ export interface KbPanelViewProps {
   readonly onSend: () => void;
 }
 
-export function KbPanelView(p: KbPanelViewProps) {
+function KbPanelView(p: KbPanelViewProps) {
   const why = kbPublishWhy(p.form, p.busy);
   const articles = p.kb?.articles;
   const editing = p.step !== null;

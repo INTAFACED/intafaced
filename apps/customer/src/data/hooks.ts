@@ -2,9 +2,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import { useSession } from '../features/session/session';
 import { defaultPoller } from './poll';
 import {
-  candlesSource,
   marketsSource,
-  moversSource,
   portfolioSource,
   sparklinesSource,
   tickersSource,
@@ -13,7 +11,7 @@ import {
   type IntervalOption,
 } from './queries';
 import type { Source } from './source';
-import type { Candle, Decimal, Loadable, MarketRow, Movers, PortfolioSummary, TickerRow, Timeframe } from './types';
+import type { Decimal, Loadable, MarketRow, PortfolioSummary, TickerRow } from './types';
 
 export function useSource<T>(source: Source<T>): Loadable<T> {
   return useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot);
@@ -42,23 +40,10 @@ export function useTicker(symbol: string, options: IntervalOption = {}): Loadabl
   return useSource(useMemo(() => tickerSource(env, symbol, { intervalMs }), [env, symbol, intervalMs]));
 }
 
-export function useCandles(symbol: string, timeframe: Timeframe, limit: number, options: IntervalOption = {}): Loadable<Candle[]> {
-  const env = useDataEnv();
-  const intervalMs = options.intervalMs;
-  return useSource(
-    useMemo(() => candlesSource(env, symbol, timeframe, limit, { intervalMs }), [env, symbol, timeframe, limit, intervalMs]),
-  );
-}
-
 export function useSparklines(symbols: readonly string[]): Loadable<Record<string, Decimal[]>> {
   const env = useDataEnv();
   const key = [...new Set(symbols)].join(',');
   return useSource(useMemo(() => sparklinesSource(env, key ? key.split(',') : []), [env, key]));
-}
-
-export function useMovers(limit: number): Loadable<Movers> {
-  const env = useDataEnv();
-  return useSource(useMemo(() => moversSource(env, limit), [env, limit]));
 }
 
 export function usePortfolio(): Loadable<PortfolioSummary> {

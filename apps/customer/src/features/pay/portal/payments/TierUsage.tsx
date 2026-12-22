@@ -7,7 +7,7 @@ import type { UsageRow } from '../schemas';
 import { DateTime } from '../ui/DateTime';
 import { layoutCopy as c, portalCopy } from './copy';
 
-export function usagePercent(used: string | null, limit: string): number | null {
+function usagePercent(used: string | null, limit: string): number | null {
   if (used === null) return null;
   const cap = parseAmount(limit);
   if (cap <= 0n) return null;

@@ -168,7 +168,7 @@ function OverviewView({ read }: { read: Read<PoolOverview> }) {
   );
 }
 
-export function ConnectView({ read }: { read: Read<PoolConnection> }) {
+function ConnectView({ read }: { read: Read<PoolConnection> }) {
   const { t } = miningPoolCopy.useCopy();
   const [rig, setRig] = useState('');
   const { resource } = read;

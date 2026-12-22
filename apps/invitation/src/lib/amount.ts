@@ -64,7 +64,7 @@ const below1000 = (n: number): string => {
   return parts.join(' ');
 };
 
-export function spellAmount(n: number): string | null {
+function spellAmount(n: number): string | null {
   if (!Number.isInteger(n) || n < 1 || n > 999_999_999) return null;
   const parts: string[] = [];
   for (const [size, name] of [

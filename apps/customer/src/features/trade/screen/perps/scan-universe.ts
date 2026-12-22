@@ -48,7 +48,7 @@ const UNPRICED: Omit<TickerRow, 'symbol'> = {
   source: 'server',
 };
 
-export function atMark(market: VenueMarket, read: TickerRow | undefined): TickerRow {
+function atMark(market: VenueMarket, read: TickerRow | undefined): TickerRow {
   const ticker = read ?? { symbol: market.symbol, ...UNPRICED };
   if (!market.mark.known) return ticker;
   const last = market.mark.value;

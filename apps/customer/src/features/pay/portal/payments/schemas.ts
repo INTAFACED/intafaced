@@ -38,7 +38,7 @@ export type EvidenceFile = z.infer<typeof evidenceFileSchema>;
 
 export type CustomerSeries = z.infer<typeof customerSeriesSchema>;
 
-export const linkRowSchema = linkSchema.extend({
+const linkRowSchema = linkSchema.extend({
   token: z.string().min(1).nullish(),
   checkoutUrl: z.string().max(2048).nullish(),
   priceId: z.string().nullish(),
@@ -50,4 +50,3 @@ export const linkRowSchema = linkSchema.extend({
 export type LinkRow = z.infer<typeof linkRowSchema>;
 
 export type CheckoutSettings = z.infer<typeof checkoutSettingsSchema>;
-export { invoiceSchema };

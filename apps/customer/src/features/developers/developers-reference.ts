@@ -9,7 +9,7 @@ export type Scope = MethodScope | 'admin:read' | 'copy:lead';
 export type Access = 'public' | 'private' | 'internal';
 
 export type SignedOut = { status: 401; field: 'intafacedCode' | 'error' | 'code'; code: string };
-export const AUTH_REQUIRED: SignedOut = { status: 401, field: 'intafacedCode', code: 'auth.required' };
+const AUTH_REQUIRED: SignedOut = { status: 401, field: 'intafacedCode', code: 'auth.required' };
 const TRADE_UNAUTHENTICATED: SignedOut = { status: 401, field: 'error', code: 'trade.unauthenticated' };
 const TRADE_UNAUTHENTICATED_CODE: SignedOut = { status: 401, field: 'code', code: 'trade.unauthenticated' };
 const SERVICE_CREDENTIALS_REQUIRED: SignedOut = TRADE_UNAUTHENTICATED;
@@ -40,16 +40,14 @@ export const CALL_COST = 1;
 export const withinWindow = (offsetMs: number, roundTripMs: number, windowSeconds: number) =>
   Math.abs(offsetMs) + roundTripMs / 2 <= windowSeconds * 1000;
 
-export const scopeFor = (method: Method): MethodScope => (method === 'GET' ? 'trade:read' : 'trade:write');
-
-export const scopesOf = (route: Pick<RestRoute, 'scopes'>): readonly Scope[] => route.scopes;
+const scopesOf = (route: Pick<RestRoute, 'scopes'>): readonly Scope[] => route.scopes;
 
 export const scopeText = (route: RestRoute) => scopesOf(route).join(' + ');
 
-export const signedOutOf = (route: Pick<RestRoute, 'access' | 'signedOut'>): SignedOut | null =>
+const signedOutOf = (route: Pick<RestRoute, 'access' | 'signedOut'>): SignedOut | null =>
   route.access === 'public' ? null : (route.signedOut ?? AUTH_REQUIRED);
 
-export const ROUTE_WORDS: readonly RouteWords[] = [
+const ROUTE_WORDS: readonly RouteWords[] = [
   {
     name: 'fetchTime',
     method: 'GET',

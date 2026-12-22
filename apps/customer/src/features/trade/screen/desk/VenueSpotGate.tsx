@@ -26,7 +26,7 @@ function venueSpotOpen(market: Pick<VenueMarket, 'status' | 'listing'>): boolean
   return market.status == null || market.status === 'trading' || market.status === 'limit_only';
 }
 
-export function pickVenueSpotMarket<M extends Pick<VenueMarket, 'kind' | 'symbol' | 'baseAsset' | 'status' | 'listing'>>(
+function pickVenueSpotMarket<M extends Pick<VenueMarket, 'kind' | 'symbol' | 'baseAsset' | 'status' | 'listing'>>(
   markets: readonly M[],
   symbol: string,
   fromMenu = false,
@@ -40,16 +40,11 @@ export function pickVenueSpotMarket<M extends Pick<VenueMarket, 'kind' | 'symbol
   return pick(open) ?? pick(spot);
 }
 
-export function settledAddress(
-  market: Pick<VenueMarket, 'symbol'> | undefined,
-  symbol: string,
-  search: string,
-  bare = false,
-): string | null {
+function settledAddress(market: Pick<VenueMarket, 'symbol'> | undefined, symbol: string, search: string, bare = false): string | null {
   return market && (bare || market.symbol.toUpperCase() !== symbol.toUpperCase()) ? `/trade/spot/${market.symbol}${search}` : null;
 }
 
-export function spotGateChoice(
+function spotGateChoice(
   available: boolean,
   markets: { status: 'loading' } | { status: 'failed'; code?: string } | { status: 'ready'; listed: boolean },
 ): 'loading' | 'today' | 'down' | 'verify' | 'venue' {

@@ -26,7 +26,7 @@ import { RefusalReference } from '../../../shared/refusal-reference';
 type CardRecord = z.infer<typeof cardSchema>;
 type CardDecision = ProcedureOutput<typeof BANK_CARDS_AUTHORIZATIONS>[number];
 
-export function CardReference({ id }: { id: string }) {
+function CardReference({ id }: { id: string }) {
   const { Copy } = cardCopy.useCopy();
   return (
     <details>
@@ -131,7 +131,7 @@ function CardConfiguration({ card, expanded = false }: { card: CardRecord; expan
   );
 }
 
-export function CardActions({
+function CardActions({
   card,
   programme,
   disabled,

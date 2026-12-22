@@ -119,7 +119,7 @@ export interface OperatorQueuesViewProps {
   readonly onOpenTool: (toolId: string, fields: Record<string, string>, context: QueueActionContext) => void;
 }
 
-export function OperatorQueuesView(props: OperatorQueuesViewProps) {
+function OperatorQueuesView(props: OperatorQueuesViewProps) {
   const rows = useMemo(
     () => visibleRows(props.snapshot, props.filter, props.tier, props.sort),
     [props.snapshot, props.filter, props.tier, props.sort],

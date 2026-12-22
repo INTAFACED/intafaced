@@ -55,7 +55,7 @@ export function ChartsLookupPanel({ ticketId }: { ticketId: string }) {
   );
 }
 
-export function ChartsLookupResult({ view }: { view: SupportChartsLookupView | null }) {
+function ChartsLookupResult({ view }: { view: SupportChartsLookupView | null }) {
   if (!view) {
     return (
       <div className="adm-callout" role="alert" data-testid="charts-lookup-error">

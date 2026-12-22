@@ -85,7 +85,7 @@ const payoffQuoteSchema = z.object({
 });
 export type PayoffQuote = z.infer<typeof payoffQuoteSchema>;
 
-export const loanStatementSchema = z.object({
+const loanStatementSchema = z.object({
   format: z.literal('csv'),
   filename: z.string(),
   contentType: z.string(),

@@ -16,11 +16,6 @@ export function sendWrite(
 }
 
 export const wire = (data: unknown) => new Response(JSON.stringify({ result: { data } }));
-export const refusal = (status: number, code: string, message = 'operator text') =>
-  new Response(JSON.stringify({ error: { message, code: -32603, data: { code: 'BAD_REQUEST', httpStatus: status, cause: { code } } } }), {
-    status,
-  });
-
 export async function sendReviewed(
   spec: ActionSpec,
   values: Record<string, string>,

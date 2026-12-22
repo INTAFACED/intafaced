@@ -7,12 +7,10 @@ import { encodeVenueWire, type UserVenueAccount } from '@intafaced/venue-contrac
 import {
   feeRatesSchema,
   venueBalanceSchema,
-  venueBestPricesSchema,
   venueMarketSchema,
   venueOrderSchema,
   venuePositionSchema,
   type VenueBalance,
-  type VenueBestPrices,
   type VenueFeeRates,
   type VenueMarket,
   type VenuePosition,
@@ -37,7 +35,7 @@ export interface RecordedVenueAccount {
   readonly perpetualRates: VenueFeeRates;
 }
 
-export const RECORDED_OWNER = '0x1111111111111111111111111111111111111111';
+const RECORDED_OWNER = '0x1111111111111111111111111111111111111111';
 
 function momentOf(recording: HlRecording, afterWrites: number | undefined): HlRecording {
   const calls: HlRecording['calls'][number][] = [];
@@ -58,7 +56,7 @@ function wire<T>(schema: ZodType<T>, value: unknown): T {
   return schema.parse(JSON.parse(JSON.stringify(encodeVenueWire(value))));
 }
 
-export function recordedVenueFetch(run: RecordedVenueRun, opts: { afterWrites?: number } = {}): ReplayFetch {
+function recordedVenueFetch(run: RecordedVenueRun, opts: { afterWrites?: number } = {}): ReplayFetch {
   const path = join(process.cwd(), '..', '..', 'packages', 'venue-hyperliquid', 'recordings', FROZEN[run]);
   const recording = parseRecording(JSON.parse(readFileSync(path, 'utf8')));
   return replayRecording(momentOf(recording, opts.afterWrites), { trader: RECORDED_OWNER });
@@ -66,15 +64,6 @@ export function recordedVenueFetch(run: RecordedVenueRun, opts: { afterWrites?: 
 
 function readsAt(run: RecordedVenueRun, afterWrites: number | undefined): HyperliquidWalletReads {
   return new HyperliquidWalletReads({ fetch: recordedVenueFetch(run, { afterWrites }), warn: () => undefined });
-}
-
-export async function recordedBestPrices(
-  run: RecordedVenueRun,
-  symbol: string,
-  opts: { afterWrites?: number } = {},
-): Promise<VenueBestPrices> {
-  const best = await readsAt(run, opts.afterWrites).bestPrices(symbol);
-  return wire(venueBestPricesSchema, best.value);
 }
 
 export async function recordedVenueAccount(run: RecordedVenueRun, opts: { afterWrites?: number } = {}): Promise<RecordedVenueAccount> {

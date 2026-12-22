@@ -135,7 +135,7 @@ const fr: LedgerCopy = {
   freezeReasonLabel: 'Motif (enregistré avec le gel, de 12 à 500 caractères)',
   thawReasonLabel: 'Inutile : la reprise efface le motif enregistré',
 };
-export const LEDGER_COPY: Readonly<Record<LedgerLocale, LedgerCopy>> = { en, es, fr };
+const LEDGER_COPY: Readonly<Record<LedgerLocale, LedgerCopy>> = { en, es, fr };
 export function ledgerCopy(locale: LedgerLocale = 'en'): LedgerCopy {
   return LEDGER_COPY[locale];
 }

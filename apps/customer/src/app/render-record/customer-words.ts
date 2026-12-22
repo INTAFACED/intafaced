@@ -8,7 +8,7 @@ const NAMED_BY_STEPS: Record<string, string> = {
 };
 const OWN_UID = { value: '00000000-0000-4000-8000-000000000001', rooms: new Set(['/uc', '/account', '/uc/account']) };
 
-export function visibleText(html: string): string {
+function visibleText(html: string): string {
   return html
     .replace(/<(svg|style|script)\b[\s\S]*?<\/\1>/gi, ' ')
     .replace(/<(\w+)\b[^>]*\bclass="[^"]*\blt-sr\b[^"]*"[^>]*>[\s\S]*?<\/\1>/gi, ' ')

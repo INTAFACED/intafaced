@@ -25,7 +25,7 @@ export function accountLinkOf(
   return 'live';
 }
 
-export function AccountLinkNote({ link, href, t }: { link: AccountLink | 'unread'; href: string | null; t: T }) {
+function AccountLinkNote({ link, href, t }: { link: AccountLink | 'unread'; href: string | null; t: T }) {
   if (link === 'live')
     return (
       <p className="lt-hint" data-account-link="live">

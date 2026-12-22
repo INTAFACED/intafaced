@@ -134,16 +134,16 @@ function useTaskBriefs(opportunityIds: string[]) {
 }
 
 type TaskItem = Result<'listTasks'>['items'][number];
-export function sortTasks<T extends { task: { status: string; dueAt: string } }>(items: T[], now = Date.now()): T[] {
+function sortTasks<T extends { task: { status: string; dueAt: string } }>(items: T[], now = Date.now()): T[] {
   const rank = (item: T) => (item.task.status !== 'pending' ? 2 : Date.parse(item.task.dueAt) < now ? 0 : 1);
   return [...items].sort((a, b) => rank(a) - rank(b) || Date.parse(a.task.dueAt) - Date.parse(b.task.dueAt));
 }
-export function dueText(task: { status: string; dueAt: string }, now = Date.now()): { text: string; overdue: boolean } | null {
+function dueText(task: { status: string; dueAt: string }, now = Date.now()): { text: string; overdue: boolean } | null {
   if (task.status !== 'pending') return null;
   const due = describeDue(task.dueAt, now);
   return due.overdue ? { text: due.overdue, overdue: true } : { text: due.when, overdue: false };
 }
-export function PastDateWarning({ value, now = Date.now() }: { value: string; now?: number }) {
+function PastDateWarning({ value, now = Date.now() }: { value: string; now?: number }) {
   if (!value || Number.isNaN(Date.parse(value)) || Date.parse(value) >= now) return null;
   return (
     <small className="crm-wf-warn" role="status">
@@ -217,7 +217,7 @@ function useRead<K extends keyof CrmWorkflowsContract>(view: K, input: Record<st
   }, `${url}:${version}`);
   return { value, error, staleError, loading, refresh };
 }
-export function StaleNote({ error }: { error: string }) {
+function StaleNote({ error }: { error: string }) {
   if (!error) return null;
   return (
     <small className="adm-subtle" role="status" title={error}>
@@ -388,7 +388,7 @@ export function CrmMetrics({
     </section>
   );
 }
-export function TaskRow({
+function TaskRow({
   item,
   brief,
   loading,
@@ -1194,7 +1194,7 @@ export function CrmCampaigns({ csrf, owners, version = 0 }: { csrf: string; owne
   );
 }
 type DuplicateItem = Result<'listDuplicates'>['items'][number];
-export function groupDuplicates<T extends { contact: { email: string } }>(items: T[]): T[][] {
+function groupDuplicates<T extends { contact: { email: string } }>(items: T[]): T[][] {
   const groups = new Map<string, T[]>();
   for (const item of items) {
     const key = item.contact.email.trim().toLowerCase();
@@ -1208,7 +1208,7 @@ function recordSummary(contact: { createdAt: string; interests: readonly string[
     ? `received ${dayOnly(first.receivedAt)}, ${label(first.audience)}, ${label(first.stage)}`
     : `received ${dayOnly(contact.createdAt)}${contact.interests.length ? `, ${contact.interests.map(label).join(' / ')}` : ''}`;
 }
-export function mergeSummary(
+function mergeSummary(
   keep: DuplicateItem['contact'],
   keepBriefs: EnquiryBrief[],
   fold: DuplicateItem['contact'],
@@ -1219,7 +1219,7 @@ export function mergeSummary(
     : `${fold.name}'s enquiries will move to ${keep.name}`;
   return `Keep ${keep.name} (${recordSummary(keep, keepBriefs)}). Fold in ${fold.name} (${recordSummary(fold, foldBriefs)}). ${moved}. Both original sign-ups and all answers stay saved. This can't be undone.`;
 }
-export function MergeCard({
+function MergeCard({
   contact,
   briefs,
   owners,
@@ -1288,14 +1288,11 @@ export function MergeCard({
     </button>
   );
 }
-export function chooseKeep(
-  group: Array<{ contact: { id: string } }>,
-  clicked: { contact: { id: string } },
-): { target: string; source: string } {
+function chooseKeep(group: Array<{ contact: { id: string } }>, clicked: { contact: { id: string } }): { target: string; source: string } {
   const others = group.filter((other) => other.contact.id !== clicked.contact.id);
   return { target: clicked.contact.id, source: others.length === 1 ? (others[0]?.contact.id ?? '') : '' };
 }
-export function mergeInput(source: string, target: string, sourceRevision: number, targetRevision: number, reason: string) {
+function mergeInput(source: string, target: string, sourceRevision: number, targetRevision: number, reason: string) {
   return {
     sourceContactId: source,
     targetContactId: target,
@@ -1489,7 +1486,7 @@ export function CrmDuplicates({
     </section>
   );
 }
-export function csvCell(value: unknown): string {
+function csvCell(value: unknown): string {
   let text = value === null || value === undefined ? '' : String(value);
   if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
@@ -1512,7 +1509,7 @@ const CSV_COLUMNS = [
   'source_hint',
   'answers_json',
 ] as const;
-export function submissionsToCsv(page: Pick<Result<'exportSubmissions'>, 'items'>): string {
+function submissionsToCsv(page: Pick<Result<'exportSubmissions'>, 'items'>): string {
   const lines = page.items.map(({ submission, initialContact, firstCompletedAt, canonicalContact, attribution }) =>
     [
       submission.submissionId,

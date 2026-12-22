@@ -265,7 +265,7 @@ function CopiedOrders({ follow, api }: { follow: Follow; api: RoomApi }) {
 
 const takeFocus = (form: HTMLElement | null) => form?.focus({ preventScroll: true });
 
-export function EditLimits({
+function EditLimits({
   follow,
   api,
   guard,

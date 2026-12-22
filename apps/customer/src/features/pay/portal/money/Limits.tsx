@@ -150,7 +150,7 @@ function UsageBar({ pct, label }: { pct: number; label: string }) {
   return <Meter label={label} value={pct} text={pct >= 100 ? t('usageFull') : t('usagePct', { pct: Math.round(pct) })} />;
 }
 
-export function TierLadder({ tiers, retry, test }: { tiers: Resource<TierList>; retry: () => void; test: boolean }) {
+function TierLadder({ tiers, retry, test }: { tiers: Resource<TierList>; retry: () => void; test: boolean }) {
   const { t } = mc.useCopy();
   return (
     <Section id={SECTION.ladder} title={t('tierLadderTitle')} description={t('tierLadderBody')}>

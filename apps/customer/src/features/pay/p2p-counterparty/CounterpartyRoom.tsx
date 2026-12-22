@@ -83,7 +83,7 @@ export function CounterpartyName({ resource }: { resource: ReturnType<typeof use
   );
 }
 
-export function CounterpartyMetrics({ data }: { data: Reputation }) {
+function CounterpartyMetrics({ data }: { data: Reputation }) {
   const { Copy, requestedLocale } = counterpartyCopy.useCopy();
   const count = numberFormatter({ maximumFractionDigits: 0 }, requestedLocale);
   const percent = numberFormatter({ style: 'percent', maximumFractionDigits: 2 }, requestedLocale);

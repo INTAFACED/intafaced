@@ -101,7 +101,7 @@ type AccountReads = {
 
 const NOTHING: ApiResult<null> = { ok: true, data: null };
 
-export function WithVenueTier({ mode, children }: { mode: VenueMode; children: (reads: AccountReads) => ReactNode }) {
+function WithVenueTier({ mode, children }: { mode: VenueMode; children: (reads: AccountReads) => ReactNode }) {
   const api = useVenueApi();
   const { timeZone } = usePreferences();
   const wallet = useTradingWallet();
@@ -170,7 +170,7 @@ function chargesOf(load: Loadable<PublicFeeSchedule | null>): boolean {
   return load.status === 'ready' && load.data ? scheduleCharges(load.data) : true;
 }
 
-export function FeesView({
+function FeesView({
   load,
   fees = { status: 'loading' },
   tier = { state: 'signed-out', signIn: '/login' },

@@ -8,7 +8,7 @@ import type { PerpLayouts } from '../layouts';
 
 type CopyProblem = 'Copy failed' | 'Copy changed' | 'Copy storage full' | 'Layout limit' | 'Panel limit';
 
-export function copyCharts(source: DeskWorkspaceV2, settings: DeskSettingsValue, now: number, only?: string) {
+function copyCharts(source: DeskWorkspaceV2, settings: DeskSettingsValue, now: number, only?: string) {
   const saved = settings.chart?.panels ?? {};
   const records: Record<string, DeskChartPanel> = {};
   const panels = source.panels.map((panel) => {

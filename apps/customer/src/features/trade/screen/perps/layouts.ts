@@ -18,7 +18,7 @@ import {
 } from '@intafaced/contracts/desk-layouts-preferences';
 import { createLinkGroups, joinGroup, leaveGroup, type DeskLinks, type PanelId } from '../desk/link-groups';
 
-export { DESK_PERP_PRESET_IDS, type DeskPerpPresetId };
+export { type DeskPerpPresetId };
 
 export const PERP_PANEL_TYPES = [
   'chart',
@@ -38,7 +38,7 @@ export const PERP_PANEL_TYPES = [
   'social',
 ] as const;
 export type PerpPanelType = (typeof PERP_PANEL_TYPES)[number];
-export const SPOT_PANEL_TYPES = [
+const SPOT_PANEL_TYPES = [
   'chart',
   'order-entry',
   'positions',
@@ -48,7 +48,7 @@ export const SPOT_PANEL_TYPES = [
   'account',
   'social',
 ] as const satisfies readonly PerpPanelType[];
-export const DESK_SPOT_PRESET_IDS = ['trade', 'chart-focus'] as const satisfies readonly DeskPerpPresetId[];
+const DESK_SPOT_PRESET_IDS = ['trade', 'chart-focus'] as const satisfies readonly DeskPerpPresetId[];
 
 export type DeskKind = 'perpetual' | 'spot';
 export const panelTypesOf = (kind: DeskKind): readonly PerpPanelType[] => (kind === 'spot' ? SPOT_PANEL_TYPES : PERP_PANEL_TYPES);
@@ -212,7 +212,7 @@ export const belowOf = (desk: DeskWorkspaceV2): DeskPanel | null => desk.panels.
 
 const STACKED_AFTER = ['orders', 'order-entry', 'account', 'watchlist'];
 
-export function stackOf(desk: DeskWorkspaceV2, stepFirst = false): DeskPanel[] {
+function stackOf(desk: DeskWorkspaceV2, stepFirst = false): DeskPanel[] {
   const chart = desk.panels.find((panel) => panel.type === 'chart');
   const account = desk.panels.find((panel) => panel.type === 'account');
   const ahead = stepFirst && chart && account ? [chart, account] : [];
@@ -258,7 +258,7 @@ const LEAD_TAB: Partial<Record<DeskPerpPresetId, PhoneTab>> = { scanner: 'market
 
 type TabsOfDesk = readonly { tab: PhoneTab; panels: readonly DeskPanel[] }[];
 
-export const firstTab = (tabs: TabsOfDesk, desk?: DeskWorkspaceV2): PhoneTab => {
+const firstTab = (tabs: TabsOfDesk, desk?: DeskWorkspaceV2): PhoneTab => {
   const lead = desk ? LEAD_TAB[presetOf(desk) ?? 'trade'] : undefined;
   if (lead && tabs.some((one) => one.tab === lead)) return lead;
   return (
@@ -595,7 +595,7 @@ function groupCharts(desk: DeskWorkspaceV2, panelId: PanelId): DeskPanel[] {
   return desk.panels.filter((one) => one.id !== panelId && one.type === 'chart' && desk.links?.members[one.id] === colour);
 }
 
-export function chartFollowers(desk: DeskWorkspaceV2, panelId: PanelId, part: ChartSyncPart): DeskPanel[] {
+function chartFollowers(desk: DeskWorkspaceV2, panelId: PanelId, part: ChartSyncPart): DeskPanel[] {
   const panel = desk.panels.find((one) => one.id === panelId);
   if (!panel || panel.type !== 'chart' || !chartSyncOf(panel)[part]) return [];
   return groupCharts(desk, panelId).filter((one) => chartSyncOf(one)[part]);

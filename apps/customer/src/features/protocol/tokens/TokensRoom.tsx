@@ -20,8 +20,8 @@ import { readWindow, saveWindow, TOKEN_WINDOWS, type TokenWindow } from './stora
 
 export type TokensTab = 'trending' | 'top' | 'new' | 'brief' | 'stablecoins' | 'leaderboard' | 'stocks';
 const TABS: readonly TokensTab[] = ['trending', 'top', 'new', 'brief', 'stablecoins', 'leaderboard', 'stocks'];
-export const STABLECOINS_UNSET = 'indexer.stablecoins_unset';
-export const STOCKS_BLOCKER = 'licence';
+const STABLECOINS_UNSET = 'indexer.stablecoins_unset';
+const STOCKS_BLOCKER = 'licence';
 
 type ListTab = 'trending' | 'top' | 'new';
 

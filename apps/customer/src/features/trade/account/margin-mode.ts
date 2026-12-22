@@ -16,7 +16,7 @@ export interface CrossTarget {
   readonly leverageBps: number;
 }
 
-export function crossTargets(
+function crossTargets(
   markets: readonly Pick<VenueMarket, 'symbol' | 'kind' | 'marginModes'>[],
   settings: ReadonlyMap<string, Pick<VenueLeverage, 'leverageBps' | 'marginMode'> | null>,
 ): CrossTarget[] {

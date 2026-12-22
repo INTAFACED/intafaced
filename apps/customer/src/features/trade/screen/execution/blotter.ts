@@ -41,7 +41,7 @@ function stateOf(order: Order): RowState {
   return order.status === 'closed' ? 'filled' : order.status === 'canceled' ? 'cancelled' : order.status;
 }
 
-export function inAlgoWindow(row: { symbol: string; side: Side; time: number }, windows: readonly AlgoWindow[]): boolean {
+function inAlgoWindow(row: { symbol: string; side: Side; time: number }, windows: readonly AlgoWindow[]): boolean {
   return windows.some((w) => w.symbol === row.symbol && w.side === row.side && row.time >= w.fromMs && row.time <= w.toMs);
 }
 

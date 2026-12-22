@@ -281,7 +281,7 @@ function basisOf(row: Component, t: T): ReactNode {
   );
 }
 
-export function ComponentDetail({ row, uptimeDays }: { row: Component; uptimeDays: number | null }) {
+function ComponentDetail({ row, uptimeDays }: { row: Component; uptimeDays: number | null }) {
   const copy = statusCopy.useCopy();
   return (
     <>

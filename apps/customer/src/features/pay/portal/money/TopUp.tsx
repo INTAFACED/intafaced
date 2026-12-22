@@ -18,7 +18,7 @@ function TopUp({ portal, merchantId }: { portal: PortalApi; merchantId: string }
   return <TopUpView resource={options.resource} retry={options.reload} />;
 }
 
-export function TopUpView({ resource: r, retry }: { resource: Resource<unknown>; retry: () => void }) {
+function TopUpView({ resource: r, retry }: { resource: Resource<unknown>; retry: () => void }) {
   const { t } = mc.useCopy();
   const whyId = useId();
   const [amount, setAmount] = useState('');

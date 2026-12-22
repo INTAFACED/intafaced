@@ -64,18 +64,10 @@ export function readConsoleStatus(env: NodeJS.ProcessEnv = process.env): Console
   };
 }
 
-export function consoleLooksFullyGreen(status: ConsoleStatus): boolean {
-  return status.moduleActionAvailable;
-}
-
 export function describeUnconfigured(status: AuthorityStatus): string {
   const reach = consoleCopy(AUTHORITY_REACH_KEY[status.authority]);
   if (status.missing.length === 1) {
     return consoleCopy('admin.console.unconfigured.one', { reach, name: status.missing[0]! });
   }
   return consoleCopy('admin.console.unconfigured.many', { reach, names: status.missing.join(' and ') });
-}
-
-export function haltBlockedReason(status: AuthorityStatus): string | null {
-  return status.configured ? null : describeUnconfigured(status);
 }

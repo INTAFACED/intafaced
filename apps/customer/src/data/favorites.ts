@@ -45,7 +45,7 @@ function notify(): void {
   for (const listener of listeners) listener();
 }
 
-export function readFavorites(userId: string | null | undefined, storage: StorageLike | null = defaultStorage()): string[] {
+function readFavorites(userId: string | null | undefined, storage: StorageLike | null = defaultStorage()): string[] {
   const key = favoritesKey(userId);
   try {
     const raw = storage?.getItem(key);
@@ -56,7 +56,7 @@ export function readFavorites(userId: string | null | undefined, storage: Storag
   return [...(memory.get(key) ?? [])];
 }
 
-export function writeFavorites(
+function writeFavorites(
   userId: string | null | undefined,
   symbols: readonly string[],
   storage: StorageLike | null = defaultStorage(),
@@ -90,13 +90,6 @@ function snapshotFor(userId: string | null | undefined): readonly string[] {
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
-}
-
-export function resetFavoritesCache(): void {
-  snapshots.clear();
-  memory.clear();
-  accounts.clear();
-  notify();
 }
 
 type Api = Pick<ApiClient, 'call'>;
@@ -142,7 +135,7 @@ async function writeAccount(api: Api, userId: string, state: AccountState, updat
   return false;
 }
 
-export function syncAccount(api: Api, userId: string): AccountState {
+function syncAccount(api: Api, userId: string): AccountState {
   const known = accounts.get(userId);
   if (known) return known;
   const state: AccountState = { record: null, chain: Promise.resolve() };
@@ -161,7 +154,7 @@ export function syncAccount(api: Api, userId: string): AccountState {
   return state;
 }
 
-export async function toggleOnAccount(api: Api, userId: string, symbol: string): Promise<void> {
+async function toggleOnAccount(api: Api, userId: string, symbol: string): Promise<void> {
   const state = syncAccount(api, userId);
   toggleFavorite(userId, symbol);
   const on = readFavorites(userId).includes(symbol);

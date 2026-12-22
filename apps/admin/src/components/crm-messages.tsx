@@ -10,14 +10,14 @@ import { submitProps } from '@/lib/crm-form-state';
 type Page = (typeof crmMessagePageSchema)['_output'];
 type Receipt = (typeof crmQueueMessageReceiptSchema)['_output'];
 type Message = (typeof crmMessageSchema)['_output'];
-export const statusText: Record<Message['status'], string> = {
+const statusText: Record<Message['status'], string> = {
   pending: 'Saved, not emailed yet',
   unconfigured: 'Saved, but email sending is not set up yet',
   accepted: 'Handed to the email service. We cannot confirm it arrived',
   failed: 'Sending failed',
   unresolved: 'Unclear whether it was sent. It will not be resent automatically',
 };
-export function MessageItem({ message, owners }: { message: Message; owners: FounderOwner[] }) {
+function MessageItem({ message, owners }: { message: Message; owners: FounderOwner[] }) {
   return (
     <li>
       <strong>{kindLabel(message.kind)}</strong>

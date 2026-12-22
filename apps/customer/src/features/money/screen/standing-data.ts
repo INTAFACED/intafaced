@@ -111,7 +111,7 @@ export function pendingWithdrawals({ data, failure }: WithdrawalSnapshot): Venue
   return (data?.value ?? []).filter((w) => w.status === 'pending');
 }
 
-export function movingPart(snapshot: WithdrawalSnapshot): PartRead | null {
+function movingPart(snapshot: WithdrawalSnapshot): PartRead | null {
   const { data: read, failure } = snapshot;
   if (!read) return failure ? null : { state: 'reading' };
   if (failure) return { state: 'unread' };

@@ -43,7 +43,7 @@ function CheckoutSettingsPage({
   );
 }
 
-export function CheckoutSettingsView({
+function CheckoutSettingsView({
   settings,
   retry,
   merchantId,

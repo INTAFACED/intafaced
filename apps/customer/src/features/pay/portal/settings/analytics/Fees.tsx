@@ -78,7 +78,7 @@ function Fees({
   return <FeesView state={state} resource={w ? data.resource : null} reload={data.reload} test={test} />;
 }
 
-export function FeesView({
+function FeesView({
   state,
   resource,
   reload,

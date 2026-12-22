@@ -1,4 +1,4 @@
-import { defineCopy, type CopyMessage } from '../../../../../shared/i18n';
+import { defineCopy } from '../../../../../shared/i18n';
 import { registerRefusals } from '../../refusal';
 
 const en = {
@@ -411,7 +411,6 @@ const en = {
     'Official libraries for TypeScript and Python exist but are not published. Until INTAFACED decides to publish them, call the API directly using the steps above.',
 } as const;
 export const developersCopy = defineCopy('pay.portal.settings.developers', en);
-export const developersMessages: Record<string, CopyMessage> = en;
 
 registerRefusals({
   'pay.webhook_url_invalid': () => 'That address was refused. Use a public https:// address that is not private or internal.',

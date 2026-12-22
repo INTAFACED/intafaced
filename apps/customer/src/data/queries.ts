@@ -3,12 +3,10 @@ import { balancesFetcher, marketsFetcher, ohlcvFetcher, tickerFetcher, tickersFe
 import {
   classOf,
   closesOf,
-  computeMovers,
   DENSE_SPARKLINE_POINTS,
   DERIVATION_MARKET_CAP,
   derive24h,
   FINE_SPARKLINE,
-  forwardFill,
   mergeTicker,
   PAR_ASSETS,
   sparklineFor,
@@ -22,7 +20,7 @@ import {
 import { dec } from './decimal';
 import type { Poller } from './poll';
 import { blockingState, combine, constantSource, newestAsOf, switchMap, type Source } from './source';
-import type { Candle, Decimal, Loadable, MarketRow, Movers, PortfolioSummary, TickerRow, Timeframe } from './types';
+import type { Decimal, Loadable, MarketRow, PortfolioSummary, TickerRow } from './types';
 
 export interface DataEnv {
   poller: Poller;
@@ -203,41 +201,6 @@ function needFineSparkline(raw: Readonly<Record<string, RawTicker>>, wanted: rea
       return open.has(symbol) && points >= 2 && points < DENSE_SPARKLINE_POINTS;
     })
     .sort();
-}
-
-export function moversSource(env: DataEnv, limit: number): Source<Movers> {
-  return combine([tickersSource(env), allMarketsSource(env)] as const, ([tickers, markets]) => {
-    const blocked = blockingState([tickers, markets]);
-    if (blocked) return blocked;
-    if (tickers.status !== 'ready' || markets.status !== 'ready') return { status: 'loading' };
-    const movers = computeMovers(
-      tickers.data,
-      markets.data.filter((m) => m.orderable),
-      limit,
-    );
-    if (movers.gainers.length === 0 && movers.losers.length === 0) return { status: 'empty' };
-    return { status: 'ready', data: movers, asOf: newestAsOf([tickers, markets]) };
-  });
-}
-
-export function candlesSource(
-  env: DataEnv,
-  symbol: string,
-  timeframe: Timeframe,
-  limit: number,
-  options: IntervalOption = {},
-): Source<Candle[]> {
-  const rows = env.poller.source(`ohlcv:${symbol}:${timeframe}:${limit}`, ohlcvFetcher(env.api, symbol, timeframe, limit), {
-    intervalMs: options.intervalMs ?? INTERVALS.candles,
-  });
-  const stepMs = TIMEFRAME_MS[timeframe];
-  return combine([rows], ([snap]) => {
-    if (snap.status !== 'ready') return snap as Loadable<never>;
-    const nowMs = nowOf(env);
-    const fromMs = Math.floor(nowMs / stepMs) * stepMs - (limit - 1) * stepMs;
-    const candles = forwardFill(snap.data, { stepMs, nowMs, fromMs }).slice(-limit);
-    return candles.length === 0 ? { status: 'empty' } : { status: 'ready', data: candles, asOf: snap.asOf };
-  });
 }
 
 function balancesSource(env: DataEnv): Source<Record<string, BalanceEntry>> {

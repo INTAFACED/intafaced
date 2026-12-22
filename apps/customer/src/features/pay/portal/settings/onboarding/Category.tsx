@@ -23,7 +23,7 @@ export function BusinessCategory({ portal, merchantId, role }: { portal: PortalA
   );
 }
 
-export function BusinessCategoryView({
+function BusinessCategoryView({
   resource,
   reload,
   canChoose,

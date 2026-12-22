@@ -20,8 +20,6 @@ import './desk-settings.css';
 const SettingsDialog = lazyPart(() => import('./DeskSettingsDialog'));
 const ShortcutsDialog = lazyPart(() => import('./DeskShortcuts').then((m) => ({ default: m.ShortcutsDialog })));
 
-export const preloadSettingsDialogs = () => Promise.all([SettingsDialog.preload(), ShortcutsDialog.preload()]);
-
 const SETTINGS_MENU_LOOK = { list: 'lt-menu lo-settings-menu', item: 'lt-menu-item', knob: 'lo-switch-knob' };
 
 export function DeskSettingsKey({

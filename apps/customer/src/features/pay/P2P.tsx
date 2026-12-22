@@ -14,7 +14,7 @@ import { OfferRoom } from './p2p-offer/OfferRoom';
 import { OrderDetail, OrderRoom } from './p2p-order/OrderRoom';
 import './pay-rooms.css';
 
-export { destinationRows, OrderActions, OrderPaymentDetails } from './p2p-order/OrderRoom';
+export { OrderActions } from './p2p-order/OrderRoom';
 
 export function P2P({ path }: { path: string }) {
   const view = useP2PView();

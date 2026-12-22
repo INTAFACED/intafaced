@@ -37,7 +37,7 @@ export function liveBook(symbol: string, depth: number): LiveRead<VenueBookRead>
   };
 }
 
-export function liveBest(symbol: string): LiveRead<BestRead> {
+function liveBest(symbol: string): LiveRead<BestRead> {
   return {
     channel: { ch: 'book', market: symbol },
     apply: (read, update) =>
@@ -51,7 +51,7 @@ export function liveBest(symbol: string): LiveRead<BestRead> {
   };
 }
 
-export function withLiveCandle(rows: readonly VenueCandle[], update: LiveUpdate, limit: number): VenueCandle[] | undefined {
+function withLiveCandle(rows: readonly VenueCandle[], update: LiveUpdate, limit: number): VenueCandle[] | undefined {
   if (update.ch !== 'candles') return undefined;
   const { t, o, h, l, c, v } = update.candle;
   const row: VenueCandle = { openAt: new Date(t).toISOString(), openPrice: o, highPrice: h, lowPrice: l, closePrice: c, baseVolume: v };
@@ -87,7 +87,7 @@ export function useVenueBook(symbol: string, depth: number) {
   return useVenueRead((signal) => venue.book(symbol, depth, signal), `venue-book:${symbol}`, VENUE_POLL_MS, liveBook(symbol, depth));
 }
 
-export function mergePrints(rows: readonly VenuePrint[], live: readonly LivePrint[], symbol: string, limit: number): VenuePrint[] {
+function mergePrints(rows: readonly VenuePrint[], live: readonly LivePrint[], symbol: string, limit: number): VenuePrint[] {
   const known = new Set(rows.map((p) => p.tradeId));
   const fresh: VenuePrint[] = [];
   for (const p of live) {

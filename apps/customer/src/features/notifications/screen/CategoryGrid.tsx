@@ -52,7 +52,7 @@ export function CategoryGrid() {
   );
 }
 
-export function CategoryTable({
+function CategoryTable({
   rows,
   onSet,
 }: {

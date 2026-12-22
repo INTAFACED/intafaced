@@ -120,19 +120,7 @@ export const balances = (extra = {}) => {
     balances: { USDT: entry('4100.00'), BTC: entry('0.1'), ETH: entry('0.5'), ...extra },
   };
 };
-export const emptyBalances = () => ({ ...balances(), balances: {} });
 
-export const holdings = [
-  { asset: 'USDT', usdValue: '4100.00' },
-  { asset: 'BTC', usdValue: '6781.24' },
-  { asset: 'ETH', usdValue: '1600.05' },
-];
-
-export const trpc = (data) => ({ result: { data } });
-
-export const kycAnswer = (tier = 'basic', records = []) => ({ tier, records });
-export const passkeyList = (count = 1) =>
-  Array.from({ length: count }, (_, index) => ({ credentialId: `cred${index}`, createdAt: '2026-10-13T11:00:00Z' }));
 const priceAlertRow = (over = {}) => ({
   id: '00000000-0000-4000-8000-0000000000b1',
   userId: '00000000-0000-4000-8000-000000000001',
@@ -159,21 +147,3 @@ const priceAlertRow = (over = {}) => ({
   ...over,
 });
 export const alertList = (items = [priceAlertRow()]) => ({ items, evaluation: { markSource: 'live', canFire: true, code: null } });
-export const activityRow = (kind, direction, amount, asset = 'USDT', at = '2026-10-13T11:29:44Z') => ({
-  id: `${kind}-${direction}-${amount}-${at}`,
-  kind,
-  direction,
-  asset,
-  amount,
-  postedAt: at,
-  txId: `tx-${kind}-${amount}`,
-  counterparty: null,
-  spaceName: null,
-});
-export const activityPage = (items, nextCursor = null) => ({ items, nextCursor });
-export const establishedActivity = () =>
-  activityPage([
-    activityRow('trade', 'in', '0.1', 'BTC', '2026-10-13T12:00:00Z'),
-    activityRow('trade', 'out', '6700', 'USDT', '2026-10-13T12:00:00Z'),
-    activityRow('deposit', 'in', '10000', 'USDT', '2026-10-12T09:15:00Z'),
-  ]);

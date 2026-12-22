@@ -30,7 +30,7 @@ export interface MoreRoute {
     | 'worker';
 }
 
-export const MORE_ROUTES: readonly MoreRoute[] = [
+const MORE_ROUTES: readonly MoreRoute[] = [
   { pattern: '/predict/positions', room: 'predict', kind: 'part', title: 'positions' },
   { pattern: '/predict/settings', room: 'predict', kind: 'part', title: 'predictSettings' },
   { pattern: '/predict/:marketId', room: 'predict', kind: 'detail', title: 'predict' },

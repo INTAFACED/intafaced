@@ -67,7 +67,7 @@ function openingMarket(listing: unknown, requested: string | null): string | nul
 type Prime = Pick<ApiClient, 'prime'>;
 type Arrival = { userId: string | null; search: string; firstTime: boolean };
 
-export function primeOpeningReads(api: Prime, { userId, search, firstTime }: Arrival): Promise<void> {
+function primeOpeningReads(api: Prime, { userId, search, firstTime }: Arrival): Promise<void> {
   const requested = new URLSearchParams(search).get('symbol');
   const kept = keptOpening(userId);
   const guess = requested ?? kept?.symbol ?? null;

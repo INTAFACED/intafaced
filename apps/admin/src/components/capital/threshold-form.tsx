@@ -6,7 +6,7 @@ import { OPS_CAPITAL_ASSET, OPS_CAPITAL_CONTACT_MAX, OPS_CAPITAL_MINIMUM } from 
 import { ControlDesk, type ControlAction } from '@/components/control-desk';
 import '../desk.css';
 
-export function thresholdProblem(assetId: string, minimum: string, contact: string): string | null {
+function thresholdProblem(assetId: string, minimum: string, contact: string): string | null {
   if (!OPS_CAPITAL_ASSET.test(assetId)) return 'Enter the asset as an upper-case code, such as USDT.';
   if (minimum !== '' && !OPS_CAPITAL_MINIMUM.test(minimum))
     return 'Enter the minimum as a plain decimal such as 2500 or 2500.50, or leave it blank to clear it.';

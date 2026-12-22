@@ -16,7 +16,7 @@ export function windowFor(preset: Preset, now: number, custom: { from: string; t
   return { from: `${custom.from}T00:00:00.000Z`, to: dayStart(Date.parse(`${custom.to}T00:00:00.000Z`) + DAY) };
 }
 
-export const MAX_PAGES = 6;
+const MAX_PAGES = 6;
 export async function readAll<T>(
   read: (
     cursor: string | undefined,

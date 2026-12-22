@@ -9,7 +9,7 @@ export type { DeskLinkContext as LinkContext };
 export type DeskLinks = DeskPanelLinks;
 export type PanelId = string;
 
-export const NO_LINKS: DeskLinks = { members: {}, groups: {} };
+const NO_LINKS: DeskLinks = { members: {}, groups: {} };
 
 function groupOf(links: DeskLinks, panel: PanelId): DeskLinkColour | undefined {
   return Object.hasOwn(links.members, panel) ? links.members[panel] : undefined;
@@ -17,11 +17,6 @@ function groupOf(links: DeskLinks, panel: PanelId): DeskLinkColour | undefined {
 
 function membersOf(links: DeskLinks, colour: DeskLinkColour): PanelId[] {
   return Object.keys(links.members).filter((panel) => links.members[panel] === colour);
-}
-
-export function contextOf(links: DeskLinks, panel: PanelId, own: DeskLinkContext): DeskLinkContext {
-  const colour = groupOf(links, panel);
-  return (colour && links.groups[colour]) ?? own;
 }
 
 function prune(members: DeskLinks['members'], groups: DeskLinks['groups']): DeskLinks {
@@ -45,7 +40,7 @@ export function leaveGroup(links: DeskLinks, panel: PanelId): DeskLinks {
   return prune(members, links.groups);
 }
 
-export function changeSymbol(links: DeskLinks, panel: PanelId, next: DeskLinkContext): { links: DeskLinks; reached: PanelId[] } {
+function changeSymbol(links: DeskLinks, panel: PanelId, next: DeskLinkContext): { links: DeskLinks; reached: PanelId[] } {
   const colour = groupOf(links, panel);
   if (colour === undefined) return { links, reached: [panel] };
   return { links: { ...links, groups: { ...links.groups, [colour]: { ...next } } }, reached: membersOf(links, colour) };

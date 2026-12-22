@@ -450,7 +450,7 @@ function fieldsOf(fields: Readonly<Record<string, string>>): string {
     .join('; ');
 }
 
-export function ProtectionCheck({ agent }: { agent: OwnAgent }) {
+function ProtectionCheck({ agent }: { agent: OwnAgent }) {
   const { t } = agentBuilderCopy.useCopy();
   return (
     <Panel title={t('checkTitle')} role="region" aria-label={t('checkTitle')}>

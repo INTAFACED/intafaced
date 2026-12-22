@@ -44,7 +44,7 @@ export interface FraudRow {
   claimedBy: string | null;
   claimedAt: string | null;
 }
-export function parseFraud(raw: unknown): FraudRow[] | null {
+function parseFraud(raw: unknown): FraudRow[] | null {
   if (!Array.isArray(raw) || raw.length > 100) return null;
   const out: FraudRow[] = [];
   for (const value of raw) {

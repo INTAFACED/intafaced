@@ -76,6 +76,19 @@
       ],
       "project": ["**/*.{ts,tsx,mjs,js,cjs}"],
     },
+    "services/svc-trade": {
+      // tooling/ci/published-routes.mjs loads the route reader by path.
+      "entry": [
+        "**/*.{test,spec,node-test}.{ts,tsx,mjs,js,cjs}",
+        "**/*.pw.{mjs,ts}",
+        "**/*.config.{ts,mjs,js,cjs}",
+        "**/harness/main.tsx",
+        "src/{index,main,server,worker}.{ts,tsx}",
+        "src/db/schema.ts",
+        "src/route-declarations.test-harness.ts",
+      ],
+      "project": ["**/*.{ts,tsx,mjs,js,cjs}"],
+    },
     "packages/venue-sim": {
       // The TEST instruments are loaded by a scan of their folder (src/instruments.ts); knip reads no folder scans.
       "entry": [
@@ -99,9 +112,10 @@
         "tests/real-app/fail-fast-once.mjs",
         // copy.ts names gen-copy.mjs as the generator it is written by.
         "src/features/trade/screen/copybots/gen-copy.mjs",
-        // Run by hand against a dev server (P2P_COPY_BASE_URL): a money test of the pay checkout and P2P offer pages'
-        // not-found copy and that Try again sends no payment mutation; kept under the test rule (project-state d76).
-        "tests/p2p-checkout-copy.node-browser.mjs",
+        // Run by hand: it writes src/app/beta-screens.json, the rooms the beta shows.
+        "scripts/beta-screens.mjs",
+        // The browser starts it by address (PUSH_WORKER in push-device.ts): the push notification worker.
+        "public/push-sw.js",
       ],
       "project": ["**/*.{ts,tsx,mjs,js,cjs}"],
     },

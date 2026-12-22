@@ -58,7 +58,7 @@ export interface Tile {
   web3?: ProtocolSlug;
 }
 
-export const TILES: readonly Tile[] = [
+const TILES: readonly Tile[] = [
   { id: 'markets', href: '/trade', icon: ChartNoAxesColumn, title: 'Markets tile', line: 'Markets line', section: 'Your trading' },
   {
     id: 'spot',
@@ -149,7 +149,7 @@ export const TILES: readonly Tile[] = [
   },
 ];
 
-export const SECTIONS: readonly Section[] = [
+const SECTIONS: readonly Section[] = [
   'Your trading',
   'Learn and build',
   'Markets and assets',

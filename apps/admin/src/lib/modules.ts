@@ -1,4 +1,4 @@
-export const MODULE_IDS = [
+const MODULE_IDS = [
   'crm',
   'accounts',
   'killswitches',

@@ -41,18 +41,11 @@ const STALE_INTERVALS = 3;
 const MIN_STALE_MS = 30_000;
 const NOT_OFFERED_RETRY_MS = 60_000;
 const QUIET_LIVE_MS = 15_000;
-export { READ_STALE };
 
 const entries = new Map<string, Entry>();
 const answers = new WeakMap<object, Entry>();
 const NOTHING_YET: SharedRead<never> = { data: null, failure: null, reload: () => undefined, live: false };
 let market: LiveMarket = liveMarket;
-
-export function setLiveMarketForTests(next: LiveMarket): LiveMarket {
-  const was = market;
-  market = next;
-  return was;
-}
 
 export type VenueReadOverride = (load: Load<unknown>, key: string) => SharedRead<unknown>;
 export const VenueReadContext = createContext<VenueReadOverride | null>(null);

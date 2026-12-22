@@ -1,4 +1,4 @@
-import { defineCopy, type CopyMessage } from '../../../../shared/i18n';
+import { defineCopy } from '../../../../shared/i18n';
 
 const en = {
   reference: 'Reference',
@@ -97,4 +97,3 @@ const en = {
   tipKey_revoked: 'This key no longer works.',
 } as const;
 export const uiCopy = defineCopy('pay.portal.ui', en);
-export const uiMessages: Record<string, CopyMessage> = en;

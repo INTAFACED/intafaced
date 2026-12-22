@@ -177,7 +177,7 @@ function requirementText(t: CopyT, limit: { check?: string; current?: string; re
   return null;
 }
 
-export function TakeFailureNote({ failure, context }: { failure: Extract<ApiResult<unknown>, { ok: false }>; context: 'quote' | 'take' }) {
+function TakeFailureNote({ failure, context }: { failure: Extract<ApiResult<unknown>, { ok: false }>; context: 'quote' | 'take' }) {
   const { t, requestedLocale } = p2pDepth.useCopy();
   const kind = takeFailureKind(failure);
   const limitTime = (iso: string) => formatDateTime(iso, requestedLocale)?.short ?? iso;
@@ -225,7 +225,7 @@ export function TakeFailureNote({ failure, context }: { failure: Extract<ApiResu
   );
 }
 
-export function TakeQuoteDetails({
+function TakeQuoteDetails({
   offer,
   quote,
   inSheet = false,
@@ -267,7 +267,7 @@ export function TakeQuoteDetails({
   );
 }
 
-export function TakeAvailable({ state, asset }: { state: ApiResult<string> | 'loading' | null; asset: string }) {
+function TakeAvailable({ state, asset }: { state: ApiResult<string> | 'loading' | null; asset: string }) {
   const { t } = p2pDepth.useCopy();
   if (state === null || state === 'loading') return null;
   return (
@@ -277,7 +277,7 @@ export function TakeAvailable({ state, asset }: { state: ApiResult<string> | 'lo
   );
 }
 
-export function TakeReviewDetails({
+function TakeReviewDetails({
   offer,
   quote,
   methodLabel,

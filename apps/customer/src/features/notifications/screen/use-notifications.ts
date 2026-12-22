@@ -107,7 +107,7 @@ export interface Inbox {
   readAll: () => Promise<void>;
 }
 
-export const inboxKey = (read: { userId: string | null; limit: number; unreadOnly: boolean; enabled: boolean; cycle: number }) =>
+const inboxKey = (read: { userId: string | null; limit: number; unreadOnly: boolean; enabled: boolean; cycle: number }) =>
   `notify-inbox:${keyOf(read.userId, read.limit, read.unreadOnly, read.enabled, read.cycle)}`;
 
 export function useInbox({ limit, unreadOnly, enabled = true }: { limit: number; unreadOnly: boolean; enabled?: boolean }): Inbox {

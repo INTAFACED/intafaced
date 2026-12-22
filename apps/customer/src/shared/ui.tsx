@@ -20,7 +20,6 @@ export function Panel({
     </section>
   );
 }
-export { canTryAgain };
 
 const KIT_TONE: Record<ButtonVariant, NonNullable<KitButtonProps['tone']>> = {
   primary: 'primary',

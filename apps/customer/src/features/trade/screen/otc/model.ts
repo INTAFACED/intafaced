@@ -130,7 +130,7 @@ const CSV_CELLS: readonly [string, (q: RfqQuote) => string | null | undefined, b
 ];
 export const CSV_COLUMNS = [...CSV_CELLS.map(([name]) => name), 'readAt'];
 
-export function csvCell(value: string | null | undefined, text = false): string {
+function csvCell(value: string | null | undefined, text = false): string {
   if (value === null || value === undefined) return '';
   const safe = text && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;

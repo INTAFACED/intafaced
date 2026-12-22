@@ -48,7 +48,7 @@ export function ownsNote(room: 'scaled' | 'iceberg' | 'algo' | 'execCancel', pen
   return pending.kind === 'cancel';
 }
 
-export const MAX_SLICES = 500;
+const MAX_SLICES = 500;
 const MIN_DURATION_MS = 1_000;
 const MAX_DURATION_MS = 86_400_000;
 export const DURATION_PRESETS: ReadonlyArray<{ id: '5m' | '15m' | '1h' | '4h'; ms: number }> = [
@@ -349,7 +349,7 @@ export function wholeNumber(text: string): number | null {
   return /^\d{1,7}$/.test(text.trim()) ? parseInt(text.trim(), 10) : null;
 }
 
-export const MAX_SEED = 4_294_967_295;
+const MAX_SEED = 4_294_967_295;
 
 export function parseSeed(text: string): number | null {
   const trimmed = text.trim();

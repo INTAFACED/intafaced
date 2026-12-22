@@ -161,7 +161,6 @@ export function plan({
   toolingTests = [],
   readSource = () => '',
   jobs = null,
-  changesFuturesList = () => false,
 }) {
   const checks = [];
   const fmt = new RegExp(`\\.(?:${formatExts.join('|')})$`);
@@ -338,15 +337,6 @@ export function plan({
         '@intafaced/admin',
         'src/lib/ops-desk/catalog.test.ts',
         "point each read named above at a query its service's router has, or add the query",
-      ),
-    );
-  if (tests && changed.some(changesFuturesList) && has('apps/customer/scripts/futures-selectors.test.mjs'))
-    checks.push(
-      vitest(
-        'futures selectors',
-        '@intafaced/customer',
-        'scripts/futures-selectors.test.mjs',
-        'node apps/customer/scripts/futures-selectors.mjs --write, then commit the list it writes',
       ),
     );
   if (
@@ -889,9 +879,6 @@ async function main() {
       }
     },
     jobs: localJobs(),
-    changesFuturesList: has('apps/customer/scripts/futures-selectors-reads.mjs')
-      ? (await import('../../apps/customer/scripts/futures-selectors-reads.mjs')).changesTheList
-      : undefined,
   });
   const bug = await bugCheck({ git, has, from: base, changedStatus, branches: flag('--branches') });
   if (bug) checks.push(bug);

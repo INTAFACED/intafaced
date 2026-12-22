@@ -1,7 +1,6 @@
 import type { StepUpBegin } from './security-step-up';
-export { deleteResult } from '@intafaced/contracts/customer-account-sub-account-delete';
 
-export { closureCheck as deleteCheck, BLOCKER_KEYS, isSixDigits } from './close-account';
+export { BLOCKER_KEYS, isSixDigits } from './close-account';
 
 const SUB_ACCOUNT_DELETE_SCOPE = 'identity.step_up.sub_account_delete';
 

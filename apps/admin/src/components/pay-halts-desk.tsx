@@ -215,7 +215,7 @@ export interface PayHaltsViewProps {
   readonly onPick: (p: PayHaltPendingClear | null) => void;
 }
 
-export function PayHaltsDeskView(p: PayHaltsViewProps) {
+function PayHaltsDeskView(p: PayHaltsViewProps) {
   const { read } = p;
   const states = read && read.status.kind === 'ok' ? read.status.data.states : null;
   const readable = read && read.status.kind === 'ok' ? read.status.data.readable : false;

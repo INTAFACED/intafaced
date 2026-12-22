@@ -8,7 +8,7 @@ export type CategoryLoad = { status: 'loading' } | { status: 'failed' } | { stat
 
 export type CategoryWrite = 'saved' | 'locked' | 'failed';
 
-export function mergeRows(current: readonly CategoryPrefRow[], returned: readonly CategoryPrefRow[]): CategoryPrefRow[] {
+function mergeRows(current: readonly CategoryPrefRow[], returned: readonly CategoryPrefRow[]): CategoryPrefRow[] {
   return current.map((row) => returned.find((next) => next.category === row.category && next.channel === row.channel) ?? row);
 }
 

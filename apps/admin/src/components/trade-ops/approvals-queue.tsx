@@ -273,7 +273,7 @@ function PendingList({ onPick }: { onPick: (a: ActionApproval) => void }) {
   return <PendingListView out={out} busy={busy} onLoad={load} onPick={onPick} />;
 }
 
-export function PendingListView({
+function PendingListView({
   out,
   busy,
   onLoad,

@@ -47,7 +47,7 @@ function fileRows(csv: string): Record<string, string>[] {
 
 const MOVES_READ = 100;
 
-export function venueEntries(rows: readonly Record<string, string>[], venue: string): StatementEntry[] {
+function venueEntries(rows: readonly Record<string, string>[], venue: string): StatementEntry[] {
   return rows
     .filter((r) => r.record && r.record !== 'order')
     .map((r, i) => ({

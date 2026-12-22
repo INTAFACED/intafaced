@@ -1,6 +1,6 @@
 import { useRef, useState, type FocusEvent, type PointerEvent } from 'react';
 
-export function steadyOrder(shown: readonly string[], live: readonly string[], listed: { has(id: string): boolean }): string[] {
+function steadyOrder(shown: readonly string[], live: readonly string[], listed: { has(id: string): boolean }): string[] {
   const kept = shown.filter((id) => listed.has(id));
   const placed = new Set(kept);
   return [...kept, ...live.filter((id) => !placed.has(id))];

@@ -26,7 +26,7 @@ function ruleParts(resource: Resource<AccountTerms>): { words: string; code: str
   };
 }
 
-export function planRuleLine(resource: Resource<AccountTerms>): string | null {
+function planRuleLine(resource: Resource<AccountTerms>): string | null {
   const parts = ruleParts(resource);
   if (!parts) return null;
   return withCode(parts.words, parts.code, (code) => planRuleCopy.t('reference', { code }));
@@ -51,7 +51,7 @@ export function overBalanceProblem(resource: Resource<AccountTerms>, from: { bal
   return rule ? `${over} ${rule}` : over;
 }
 
-export function PlanRuleText({ resource, reload }: { resource: Resource<AccountTerms>; reload?: () => void }) {
+function PlanRuleText({ resource, reload }: { resource: Resource<AccountTerms>; reload?: () => void }) {
   planRuleCopy.useCopy();
   if (resource.status === 'loading') return <Loading />;
   const parts = ruleParts(resource);

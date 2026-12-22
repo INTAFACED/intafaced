@@ -11,7 +11,7 @@ import { dayDate } from '../../../../shared/time';
 
 const NONE: readonly ChartOrderLine[] = [];
 
-export function optionOrderLines(
+function optionOrderLines(
   baseAsset: string,
   orders: readonly Order[],
   markets: readonly ListedMarket[],
@@ -49,7 +49,7 @@ export function usePaperPositionName() {
   };
 }
 
-export function optionPositionLines(
+function optionPositionLines(
   baseAsset: string,
   positions: readonly PaperOptionPosition[],
   name: (position: PaperOptionPosition) => string,

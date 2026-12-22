@@ -66,7 +66,7 @@ function withVenueRoute(assets: readonly SupportedAsset[], route: VenueDepositRo
   );
 }
 
-export function SupportedAssetsView({
+function SupportedAssetsView({
   resource,
   reload,
   sourceRecords = false,

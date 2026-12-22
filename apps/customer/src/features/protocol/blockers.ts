@@ -1,12 +1,9 @@
 import {
   blockersFor,
   chainReasonWords,
-  INTACHAIN_P1_GO,
   isServiceNotConnected,
   KNOWN_NETWORKS,
   networkLabel,
-  plainReason,
-  PROTOCOL_ACTIONS,
   standingBlockers,
   type Blocker,
   type BlockerCode,
@@ -15,16 +12,7 @@ import {
   type ProtocolSnapshot,
 } from '@intafaced/contracts/protocol-blockers';
 
-export {
-  blockersFor,
-  chainReasonWords,
-  INTACHAIN_P1_GO,
-  isServiceNotConnected,
-  KNOWN_NETWORKS,
-  networkLabel,
-  plainReason,
-  PROTOCOL_ACTIONS,
-};
+export { blockersFor, chainReasonWords, isServiceNotConnected, KNOWN_NETWORKS, networkLabel };
 export type { Blocker, BlockerCode, ProtocolAction, ProtocolSnapshot, Source };
 
 export type Slug = 'chain' | 'dex' | 'protocol';

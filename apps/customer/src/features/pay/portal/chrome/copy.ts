@@ -58,7 +58,6 @@ const en = {
   notFoundAction: 'Go to Overview',
 } as const;
 export const chromeCopy = defineCopy('pay.portal.chrome', en);
-export const chromeMessages: Record<string, string> = en;
 
 export type ReasonKey = Extract<keyof typeof en, `reason${string}`>;
 export const reason = (key: ReasonKey): string => chromeCopy.t(key);

@@ -60,7 +60,7 @@ export function symbolHasAsset(symbol: string, asset: string): boolean {
   return symbol.replace('-', '/').split('/').includes(asset);
 }
 
-export function inTab(item: ActivityItem, tab: LedgerTab): boolean {
+function inTab(item: ActivityItem, tab: LedgerTab): boolean {
   return tab === 'all' || tab === 'ledger' || KINDS[tab].has(item.kind);
 }
 

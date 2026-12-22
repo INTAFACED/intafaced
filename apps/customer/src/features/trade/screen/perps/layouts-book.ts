@@ -29,8 +29,8 @@ import {
   type PerpLayouts,
 } from './layouts';
 
-export const LAYOUTS_KEY = 'intafaced.trade.perps.layouts';
-export const SPOT_LAYOUTS_KEY = 'intafaced.trade.spot.layouts';
+const LAYOUTS_KEY = 'intafaced.trade.perps.layouts';
+const SPOT_LAYOUTS_KEY = 'intafaced.trade.spot.layouts';
 
 const LAYOUT_LISTS = {
   perps: { field: 'perps', key: LAYOUTS_KEY, presets: DESK_PERP_PRESET_IDS },
@@ -38,7 +38,7 @@ const LAYOUT_LISTS = {
 } as const satisfies Record<string, { field: keyof DeskLayoutsValue; key: string; presets: readonly DeskPerpPresetId[] }>;
 export type LayoutsList = keyof typeof LAYOUT_LISTS;
 const SETTLE_MS = 500;
-export const OPEN_WAIT_MS = 3_000;
+const OPEN_WAIT_MS = 3_000;
 
 const pendingSchema = z.record(z.string(), z.object({ op: z.enum(['seed', 'new', 'edit', 'gone']), at: z.string().datetime() }).strict());
 type Pending = z.infer<typeof pendingSchema>;
@@ -127,7 +127,7 @@ export interface LayoutsBook {
   retry(): void;
 }
 
-export function createLayoutsBook({
+function createLayoutsBook({
   userId,
   io,
   storage,

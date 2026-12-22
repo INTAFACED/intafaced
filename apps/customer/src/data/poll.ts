@@ -138,7 +138,7 @@ export function documentVisibility(): VisibilitySource {
   };
 }
 
-export function createPoller(options: PollerOptions = {}): Poller {
+function createPoller(options: PollerOptions = {}): Poller {
   const wall = options.now ?? (() => Date.now());
   const now = options.elapsed ?? options.now ?? (() => performance.now());
   const setTimer = options.setTimer ?? ((callback, ms) => setTimeout(callback, ms));

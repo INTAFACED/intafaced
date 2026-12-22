@@ -29,7 +29,7 @@ import {
   type TypedDataDocument,
 } from './eip1193';
 
-export const RESTORE_TIMEOUT_MS = 5_000;
+const RESTORE_TIMEOUT_MS = 5_000;
 const REMEMBER_KEY = 'if.web3.wallet';
 let rememberedInPageForBlockedStorage: string | null = null;
 function remembered(store: Pick<Storage, 'getItem'> | undefined): string | null {

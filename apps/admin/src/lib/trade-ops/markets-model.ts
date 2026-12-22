@@ -84,11 +84,6 @@ export function sumTallies(orders: readonly AdminOrderRow[]): OrderTally {
   return t;
 }
 
-export function seededPercent(t: OrderTally | null): number | null {
-  if (!t || t.open === 0) return null;
-  return Math.round((t.seeded * 100) / t.open);
-}
-
 const SCALE_DIGITS = 18;
 
 function scaledQty(v: string): bigint | null {

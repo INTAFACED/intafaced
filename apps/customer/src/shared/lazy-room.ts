@@ -4,7 +4,7 @@ import { currentPreferences } from './preferences';
 
 const LAZY_RETRY_DELAYS_MS: readonly number[] = [300, 1_200];
 
-export const BUILD_RELOAD_KEY = 'ifc-build-reload';
+const BUILD_RELOAD_KEY = 'ifc-build-reload';
 
 export type LazyRoomOptions = {
   delays?: readonly number[];
@@ -19,7 +19,7 @@ type PropsOf<C> = C extends ComponentType<infer P> ? P : never;
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-export async function loadWithRetry<T>(
+async function loadWithRetry<T>(
   load: () => Promise<T>,
   delays: readonly number[] = LAZY_RETRY_DELAYS_MS,
   wait: (ms: number) => Promise<void> = pause,
@@ -62,7 +62,7 @@ function writeMark(entry: string): boolean {
   }
 }
 
-export async function reloadIntoNewBuild(
+async function reloadIntoNewBuild(
   servedEntry: () => Promise<string | null> = readServedEntry,
   reload: () => void = () => location.reload(),
   running: () => string = runningEntry,

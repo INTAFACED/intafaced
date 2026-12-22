@@ -86,7 +86,7 @@ export function Payments({ portal, merchantId }: { portal: PortalApi; merchantId
   );
 }
 
-export function PaymentsView({
+function PaymentsView({
   portal,
   merchantId,
   filters,
@@ -338,7 +338,7 @@ export function PaymentDetailPage({ portal, paymentId, merchantId }: { portal: P
 type Loaded<T> = T | Resource<never>;
 const isResource = <T,>(value: Loaded<T[]>): value is Resource<never> => !Array.isArray(value);
 
-export function PaymentDetailView({
+function PaymentDetailView({
   payment,
   history,
   refunds,

@@ -419,7 +419,7 @@ export interface OpsDeskViewProps {
   readonly stale?: boolean;
 }
 
-export function OpsDeskView({ spec, view, loading, userId, openKey, onOpen, onRefresh, stale = false }: OpsDeskViewProps) {
+function OpsDeskView({ spec, view, loading, userId, openKey, onOpen, onRefresh, stale = false }: OpsDeskViewProps) {
   const ctx: RowActionContext = { userId, onChanged: onRefresh };
   const counts = view ? spec.sections.flatMap((s) => s.reads.map((r) => view.reads[r.id])).filter((o) => o !== undefined) : [];
   const failed = counts.filter((o) => o.part.kind === 'failed').length;

@@ -104,15 +104,6 @@ export function resolveChromiumExecutablePath(browsersPath, { listDir = defaultL
   return undefined;
 }
 
-export function applyPlaywrightBrowsersEnv({ env = process.env, repoRoot, home, listDir = defaultListDir, isFile = defaultIsFile } = {}) {
-  const browsersPath = resolvePlaywrightBrowsersPath({ env, repoRoot, home, listDir });
-  if (browsersPath) env.PLAYWRIGHT_BROWSERS_PATH = browsersPath;
-  return {
-    browsersPath,
-    executablePath: resolveChromiumExecutablePath(browsersPath, { listDir, isFile }),
-  };
-}
-
 export function headlessBrowserGate({ env = process.env, platform = process.platform, headed = false } = {}) {
   const agent = env.CLAUDECODE === '1' || Boolean(env.T3CODE_THREAD_ID);
   if (!agent || env.CI === 'true' || headed || env.INTAFACED_ALLOW_MAC_BROWSER === '1') return null;

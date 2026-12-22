@@ -67,7 +67,7 @@ export function SubscriptionsRoom({
   );
 }
 
-export function NextRun({ status, nextRunAt }: { status: string; nextRunAt: string }) {
+function NextRun({ status, nextRunAt }: { status: string; nextRunAt: string }) {
   const now = useNow(30_000);
   const { requestedLocale } = uiCopy.useCopy();
   if (status !== 'active') return <>{c.t('noNextRun')}</>;

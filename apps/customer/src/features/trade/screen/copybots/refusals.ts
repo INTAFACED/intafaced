@@ -724,10 +724,3 @@ export function roomRefusal(failure: Extract<ApiResult<unknown>, { ok: false }>)
   if (failure.reason === 'unauthorized') return { ...refusalCopy('auth.unauthorized'), code };
   return { ...refusalCopy(code ?? 'unknown'), code };
 }
-
-export const KNOWN_ROOM_CODES: readonly string[] = [
-  ...Object.keys(COPY),
-  ...Object.keys(BOTS),
-  ...Object.keys(GRID),
-  ...Object.keys(SIGNALS),
-];

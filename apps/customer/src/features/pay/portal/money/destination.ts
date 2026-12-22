@@ -10,7 +10,7 @@ export function describeDestination(t: Words, kind: string, masked: string, rail
   return railId ? t('destLine', { what, masked, rail: railWords(t, railId) }) : t('destLineBare', { what, masked });
 }
 
-export function maskedLike(kind: string, ref: string): string {
+function maskedLike(kind: string, ref: string): string {
   const compact = ref.trim().replace(/\s+/g, '');
   const address = kind.trim().toLowerCase() === 'crypto' || /^0x[0-9a-fA-F]{40}$/.test(compact);
   if (address) return compact.length < 20 ? '••••' : `${compact.slice(0, 6)}…${compact.slice(-4)}`.toLowerCase();

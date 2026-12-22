@@ -19,7 +19,7 @@ export function MyTier({ ownBook }: { ownBook: boolean }) {
   return <MyTierView load={useSource(source)} ownBook={ownBook} />;
 }
 
-export function MyTierView({ load, ownBook = true }: { load: Loadable<FeeTier | null>; ownBook?: boolean }) {
+function MyTierView({ load, ownBook = true }: { load: Loadable<FeeTier | null>; ownBook?: boolean }) {
   return (
     <>
       <TierLoad load={load} ownBook={ownBook} />

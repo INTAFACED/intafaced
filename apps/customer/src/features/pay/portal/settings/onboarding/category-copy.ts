@@ -43,4 +43,3 @@ const en = {
 } as const;
 
 export const categoryCopy = defineCopy('pay.portal.settings.category', en);
-export const categoryMessages: Record<string, string> = en;

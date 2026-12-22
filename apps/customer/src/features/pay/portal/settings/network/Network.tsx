@@ -26,7 +26,7 @@ function Network({ portal, merchantId, mode }: { portal: PortalApi; merchantId: 
   return <NetworkView portal={portal} merchantId={merchantId} subs={subs.resource} reload={subs.reload} mayCreate={canOwnerWrite} />;
 }
 
-export function NetworkView({
+function NetworkView({
   portal,
   merchantId,
   subs,

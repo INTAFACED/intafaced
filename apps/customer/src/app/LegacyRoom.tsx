@@ -15,7 +15,7 @@ const isAlgoRoom = (path: string) => /^\/quant(?:[/?#]|$)/.test(path);
 
 export type LegacyArea = 'money' | 'trade' | 'pay' | 'more' | 'person';
 
-export function isBankRoom(path: string): boolean {
+function isBankRoom(path: string): boolean {
   const pathname = path.split(/[?#]/)[0] ?? path;
   if (pathname !== '/bank' && !pathname.startsWith('/bank/')) return false;
   return !/^\/bank\/(?:business|ramps)(?:\/|$)/.test(pathname);

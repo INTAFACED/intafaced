@@ -82,7 +82,7 @@ export function PublicRelated({ slug }: { slug: string }) {
   return related.resource.status === 'ready' ? <RelatedItems rows={related.resource.data} /> : null;
 }
 
-export function RelatedItems({ rows }: { rows: readonly { slug: string; title: string }[] }) {
+function RelatedItems({ rows }: { rows: readonly { slug: string; title: string }[] }) {
   const { t } = copy.useCopy();
   if (rows.length === 0) return null;
   return (

@@ -39,7 +39,7 @@ const browserStorage = (): DraftStorage | null => {
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value.length <= MAX_TEXT ? value : null);
 
-export function parseDraft(raw: string | null): StudioDraft | null {
+function parseDraft(raw: string | null): StudioDraft | null {
   if (!raw) return null;
   try {
     const value: unknown = JSON.parse(raw);

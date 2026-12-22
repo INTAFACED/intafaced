@@ -17,7 +17,7 @@ export function SecurityRoom() {
   return <SecurityView load={useSource(source)} />;
 }
 
-export function SecurityView({ load }: { load: Loadable<SecurityPage> }) {
+function SecurityView({ load }: { load: Loadable<SecurityPage> }) {
   const { t } = securityCopy.useCopy();
   const protections = load.status === 'ready' ? load.data.protections : [];
 

@@ -12,5 +12,3 @@ export async function chooseType(name: 'Limit' | 'Market' | 'Ladder') {
   await act(async () => types().querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
   await act(async () => [...types().querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === name)!.click());
 }
-
-export const chosenType = () => types().dataset.value;

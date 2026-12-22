@@ -36,7 +36,7 @@ export interface WhereAllocation {
 
 const SCALE: Amount = 10n ** 18n;
 
-export function classOf(asset: string, kinds: ReadonlyMap<string, string>): WhereAllocationClass {
+function classOf(asset: string, kinds: ReadonlyMap<string, string>): WhereAllocationClass {
   const code = asset.toUpperCase();
   if (code === 'USDT' || code === 'USDC') return 'stablecoin';
   if (code === 'USD') return 'fiat';

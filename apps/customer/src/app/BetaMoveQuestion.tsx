@@ -4,7 +4,7 @@ import { TextAreaField } from '@intafaced/ui/lit/templates';
 import { useResource } from '../shared/resource';
 import { betaMoveQuestionCopy as copy } from './beta-move-question-copy';
 
-export const ANSWER_PATH = '/__beta/answer';
+const ANSWER_PATH = '/__beta/answer';
 const MOVE_ANSWERS = ['yes', 'not-yet', 'no'] as const;
 export type MoveAnswer = (typeof MOVE_ANSWERS)[number];
 const WHY_MAX = 1000;

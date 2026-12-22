@@ -16,13 +16,6 @@ const PARKED_ROOMS: Readonly<Record<'predict' | 'mining' | 'blueprint', ParkedBl
   blueprint: 'after.launch',
 };
 
-export function liveRoomHealthModules(): ('market' | 'token')[] {
-  const out: ('market' | 'token')[] = [];
-  if (!isHiddenPath('/market')) out.push('market');
-  if (!isHiddenPath('/token') || !isHiddenPath('/launch')) out.push('token');
-  return out;
-}
-
 export function useRoomStates(): Record<string, RoomState> {
   const api = useApi();
   const market = useResource(

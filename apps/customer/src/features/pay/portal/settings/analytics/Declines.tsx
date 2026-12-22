@@ -29,7 +29,7 @@ export function Declines({
   return <DeclinesView resource={data.resource} reload={data.reload} state={state} test={test} />;
 }
 
-export function DeclinesView({
+function DeclinesView({
   resource,
   reload,
   state,

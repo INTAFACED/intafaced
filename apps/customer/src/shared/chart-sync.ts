@@ -27,7 +27,7 @@ export interface SyncedChart {
   range: boolean;
 }
 
-export function syncFollowers(charts: readonly SyncedChart[], from: string, part: 'crosshair' | 'range'): SyncedChart[] {
+function syncFollowers(charts: readonly SyncedChart[], from: string, part: 'crosshair' | 'range'): SyncedChart[] {
   const leader = charts.find((one) => one.id === from);
   if (!leader || leader.group === null || !leader[part]) return [];
   return charts.filter((one) => one.id !== from && one.group === leader.group && one[part]);

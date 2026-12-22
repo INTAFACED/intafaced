@@ -126,7 +126,7 @@ export function formatDuration(seconds: number): string {
   return `${s} s`;
 }
 
-export function formatBps(bps: number): string {
+function formatBps(bps: number): string {
   const sign = bps < 0 ? '-' : '';
   const abs = Math.abs(bps);
   return `${sign}${Math.trunc(abs / 100)}.${String(abs % 100).padStart(2, '0')}%`;

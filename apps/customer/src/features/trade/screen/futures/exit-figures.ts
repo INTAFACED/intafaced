@@ -2,7 +2,7 @@ import { netIfClosedAt, openingOf } from '@intafaced/venue-contracts';
 import { add, compare, dec, str, ZERO, type Scaled } from '../../../../data/decimal';
 import type { VenueFill, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
 
-export function closeFeeBpsOf(market: Pick<VenueMarket, 'takerFeeBps'> | undefined, status: Pick<VenueUp, 'builder'>): Scaled | null {
+function closeFeeBpsOf(market: Pick<VenueMarket, 'takerFeeBps'> | undefined, status: Pick<VenueUp, 'builder'>): Scaled | null {
   if (!market?.takerFeeBps.known || !status.builder) return null;
   const taker = dec(market.takerFeeBps.value);
   const ours = dec(status.builder.feeBps);

@@ -62,7 +62,7 @@ function Analytics({
   );
 }
 
-export function AnalyticsView({
+function AnalyticsView({
   state,
   resource,
   reload,

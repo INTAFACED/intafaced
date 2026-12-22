@@ -7,7 +7,7 @@ import { createMoneyClient, type Holding, type Space } from './client';
 
 export type HeldAsset = { assetId: string; available: string };
 
-export function heldAssets(holdings: readonly Holding[], spaces: readonly Pick<Space, 'assetId' | 'balance'>[] = []): HeldAsset[] {
+function heldAssets(holdings: readonly Holding[], spaces: readonly Pick<Space, 'assetId' | 'balance'>[] = []): HeldAsset[] {
   const byAsset = new Map<string, bigint>();
   const add = (assetId: string, value: string | null) => {
     if (!assetId || value === null) return;

@@ -35,12 +35,12 @@ type Lookup = { hash: string; status: 'pending' | 'success' | 'failed' | 'droppe
 
 const same = (a: string | null | undefined, b: string | null | undefined) => Boolean(a && b && a.toLowerCase() === b.toLowerCase());
 
-export function isSpam(row: IndexedRow, me: string, listed: ReadonlySet<string> | null): boolean {
+function isSpam(row: IndexedRow, me: string, listed: ReadonlySet<string> | null): boolean {
   if (listed === null || same(row.from, me) || row.transfers.length === 0) return false;
   return row.transfers.every((transfer) => transfer.direction === 'in' && !listed.has(transfer.token.address.toLowerCase()));
 }
 
-export function activityRows(
+function activityRows(
   indexed: readonly IndexedRow[],
   sent: readonly SentRecord[],
   lookups: readonly Lookup[],
@@ -98,7 +98,7 @@ export function activityRows(
   return rows.sort((a, b) => b.time - a.time);
 }
 
-export function activityCsv(rows: readonly ActivityRow[], statusWords: (row: ActivityRow) => string): string {
+function activityCsv(rows: readonly ActivityRow[], statusWords: (row: ActivityRow) => string): string {
   const quote = (value: string) => `"${(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`;
   const lines = [['Transaction', 'Time (UTC)', 'What', 'Status'].map(quote).join(',')];
   for (const row of rows) lines.push([row.hash, new Date(row.time * 1000).toISOString(), row.what, statusWords(row)].map(quote).join(','));

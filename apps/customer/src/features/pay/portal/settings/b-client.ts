@@ -10,7 +10,7 @@ import { reportsApi } from './reports/client';
 
 type IdentityRecord = AppProcedure & { readonly module: 'identity' };
 
-export function settingsBTools(api: ApiClient, userId: string | null) {
+function settingsBTools(api: ApiClient, userId: string | null) {
   const pay = portalTools(api, userId);
   const denied = () => (userId ? null : portalRefusal('signInRequired', 'unauthorized'));
   async function identityQueryRecord<R extends IdentityRecord>(
@@ -33,7 +33,7 @@ export function settingsBTools(api: ApiClient, userId: string | null) {
 }
 export type SettingsBTools = ReturnType<typeof settingsBTools>;
 
-export function settingsBApi(api: ApiClient, userId: string | null) {
+function settingsBApi(api: ApiClient, userId: string | null) {
   const tools = settingsBTools(api, userId);
   return { ...developersApi(tools), ...reportsApi(tools), ...analyticsApi(tools) };
 }

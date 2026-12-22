@@ -8,14 +8,14 @@ const PAYMENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 export type PaymentState =
   { status: 'idle' } | { status: 'loading' } | { status: 'ready'; payment: Payment } | { status: 'none' } | { status: 'failed' };
 
-export const paymentId = (query: string): string | null => {
+const paymentId = (query: string): string | null => {
   const q = query.trim();
   return PAYMENT_ID.test(q) ? q.toLowerCase() : null;
 };
 
 export const paymentHref = (id: string) => `/pay/payments/${encodeURIComponent(id)}`;
 
-export async function findPayment(api: Pick<ApiClient, 'call'>, id: string, signal: AbortSignal): Promise<PaymentState> {
+async function findPayment(api: Pick<ApiClient, 'call'>, id: string, signal: AbortSignal): Promise<PaymentState> {
   const { PAY_PAYMENT_GET } = await import('@intafaced/contracts/pay-payment-procedures');
   const answer = await api.call(PAY_PAYMENT_GET, { paymentId: id }, { signal });
   if (answer.ok) return answer.data.id.toLowerCase() === id ? { status: 'ready', payment: answer.data } : { status: 'none' };

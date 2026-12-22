@@ -27,7 +27,7 @@ export const SCHEME_TOKENS: Readonly<Record<ColourScheme, { up: string; down: st
   mono: { up: '--lit-text-1', down: '--lit-text-3', line: '--lit-text-1' },
 };
 
-export function heikinAshi(candles: readonly Candle[]): Array<{ time: number; open: number; high: number; low: number; close: number }> {
+function heikinAshi(candles: readonly Candle[]): Array<{ time: number; open: number; high: number; low: number; close: number }> {
   const out: Array<{ time: number; open: number; high: number; low: number; close: number }> = [];
   let prev: { open: number; close: number } | null = null;
   for (const c of candles) {

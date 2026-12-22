@@ -54,7 +54,7 @@ function Permissions({ portal, merchantId, mode }: { portal: PortalApi; merchant
   );
 }
 
-export function PermissionsView(props: {
+function PermissionsView(props: {
   portal: PortalApi;
   subs: Resource<SubMerchant[]>;
   areas: Resource<string[]>;

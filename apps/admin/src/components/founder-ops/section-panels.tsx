@@ -53,7 +53,7 @@ const dash = <span className="mp-muted">—</span>;
 const when = (iso: string | null): ReactNode => (iso === null ? dash : <time dateTime={iso}>{formatUtc(iso)}</time>);
 const whenText = (iso: string | null): string => iso ?? '';
 const orDash = (value: string | null | undefined): ReactNode => (value === null || value === undefined || value === '' ? dash : value);
-export function NoFee({ status }: { status: string }) {
+function NoFee({ status }: { status: string }) {
   if (status === 'failed') {
     return (
       <span className="mp-muted" title="The payment failed, so no pricing snapshot was written.">

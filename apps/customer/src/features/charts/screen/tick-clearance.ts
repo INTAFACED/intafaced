@@ -2,9 +2,9 @@ import type { ChartSeries } from './chart-host';
 import { stackLabels, type StackedLabel } from './label-stack';
 
 export const PRICE_AXIS_TYPE = 13;
-export const tagHeight = (fontSize: number) => fontSize + 2 * ((2.5 / 12) * fontSize);
+const tagHeight = (fontSize: number) => fontSize + 2 * ((2.5 / 12) * fontSize);
 
-export function ticksUnderTags(ticks: readonly (number | null)[], tags: readonly number[], fontSize: number): boolean[] {
+function ticksUnderTags(ticks: readonly (number | null)[], tags: readonly number[], fontSize: number): boolean[] {
   const reach = tagHeight(fontSize) / 2 + fontSize / 2;
   return ticks.map((tick) => tick !== null && tags.some((tag) => Math.abs(tick - tag) < reach));
 }

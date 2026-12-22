@@ -32,4 +32,3 @@ const en = {
   suNoteOne: 'Confirmed for the next minute.',
 } as const;
 export const stepUpCopy = defineCopy('pay.portal.stepup', en);
-export const stepUpMessages: Record<string, string> = en;

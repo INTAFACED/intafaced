@@ -74,7 +74,7 @@ function Notifications({ portal, preferencesOnly = false }: { portal: PortalApi;
   );
 }
 
-export function NotificationsView({
+function NotificationsView({
   portal,
   hideTabs = false,
   view,

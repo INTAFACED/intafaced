@@ -78,7 +78,7 @@ export function progress(steps: readonly Step[]): Progress {
   };
 }
 
-export const dismissKey = (userId: string): string => `intafaced.customer.home.started.v1:${userId}`;
+const dismissKey = (userId: string): string => `intafaced.customer.home.started.v1:${userId}`;
 
 export function readDismissed(userId: string | null, storage: Pick<Storage, 'getItem'> | null = safeStorage()): boolean {
   if (!userId || !storage) return false;
@@ -96,7 +96,7 @@ export function writeDismissed(userId: string | null, storage: Pick<Storage, 'se
   } catch {}
 }
 
-export const lastOpenKey = (userId: string): string => `intafaced.customer.home.started.open.v1:${userId}`;
+const lastOpenKey = (userId: string): string => `intafaced.customer.home.started.open.v1:${userId}`;
 
 export function readLastOpen(userId: string | null, storage: Pick<Storage, 'getItem'> | null = safeStorage()): boolean {
   if (!userId || !storage) return true;

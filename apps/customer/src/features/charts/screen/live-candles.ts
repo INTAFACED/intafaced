@@ -25,7 +25,7 @@ export type Incoming =
 const DECIMAL = /^-?\d+(\.\d+)?$/;
 const isDecimal = (value: unknown): value is string => typeof value === 'string' && DECIMAL.test(value);
 
-export function parseIncoming(text: string): Incoming {
+function parseIncoming(text: string): Incoming {
   let body: unknown;
   try {
     body = JSON.parse(text);

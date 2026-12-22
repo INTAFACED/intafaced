@@ -13,7 +13,7 @@ export interface ChannelView {
 
 export type CentreLoad = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; channels: Record<OutOfApp, ChannelView> };
 
-export function buildChannels(
+function buildChannels(
   statuses: readonly { channel: string; configured: boolean; available: boolean }[],
   prefs: readonly MutePref[],
   rows: readonly TargetRow[],

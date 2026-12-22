@@ -1,6 +1,6 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-export const MARKET_RULE_WORDS = {
+const MARKET_RULE_WORDS = {
   'Market rules': 'Rules the venue publishes for {symbol}',
   'Listed by': 'Listed by',
   listing_venue: 'The venue itself ({name})',

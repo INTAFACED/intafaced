@@ -132,7 +132,7 @@ export function PersonFinder({
 
 type BusinessCopy = ReturnType<typeof businessCopy.forLocale>;
 
-export function personPaymentSpec(copy: BusinessCopy, account: Business, own: readonly OwnSpace[], person: FoundPerson): ActionSpec {
+function personPaymentSpec(copy: BusinessCopy, account: Business, own: readonly OwnSpace[], person: FoundPerson): ActionSpec {
   const { t } = copy;
   return {
     title: t('sendPersonTitle'),
@@ -213,7 +213,7 @@ export function PayPerson({
 
 type Member = { userId: string; handle: string; role: Role };
 
-export function TeamList({
+function TeamList({
   members,
   me,
   onChangeRole,
@@ -265,7 +265,7 @@ export function TeamList({
   );
 }
 
-export function changeRoleSpec(copy: BusinessCopy, account: Business, member: Member): ActionSpec {
+function changeRoleSpec(copy: BusinessCopy, account: Business, member: Member): ActionSpec {
   const { t } = copy;
   return {
     title: t('changeRoleTitle', { handle: member.handle }),
@@ -292,7 +292,7 @@ export function changeRoleSpec(copy: BusinessCopy, account: Business, member: Me
   };
 }
 
-export function removeMemberSpec(copy: BusinessCopy, account: Business, member: Member): ActionSpec {
+function removeMemberSpec(copy: BusinessCopy, account: Business, member: Member): ActionSpec {
   const { t } = copy;
   return {
     title: t('removeMemberTitle', { handle: member.handle }),

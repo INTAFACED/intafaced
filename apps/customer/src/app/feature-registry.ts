@@ -724,9 +724,6 @@ export const features: readonly Feature[] = [
 export function featureById(id: string): Feature | undefined {
   return features.find((feature) => feature.id === id);
 }
-export function isFeatureLive(id: string): boolean {
-  return featureById(id)?.status === 'live';
-}
 
 function splitHref(href: string): [path: string, search: string] {
   const [path = '', search = ''] = href.split('#')[0]!.split('?');
@@ -756,7 +753,7 @@ export function hiddenFeatureFor(path: string, search = ''): Feature | undefined
         })),
   );
 }
-export function betaOffFeatureFor(href: string, access = betaAccess()): Feature | undefined {
+function betaOffFeatureFor(href: string, access = betaAccess()): Feature | undefined {
   if (!betaRooms()) return undefined;
   const off = (feature: Feature) => feature.status === 'blocked' || (feature.needs !== undefined && !access[feature.needs]);
   const byQuery = features.find(
@@ -794,19 +791,6 @@ export function betaAddressRedirect(path: string): string | undefined {
 export function isHiddenPath(href: string): boolean {
   const [path, search] = splitHref(href);
   return hiddenFeatureFor(path, search) !== undefined || betaHidden(href);
-}
-
-const tabHomes: Record<FeatureTab, string> = {
-  home: '/home',
-  money: '/money',
-  trade: '/trade',
-  pay: '/pay',
-  more: '/more',
-  person: '/more',
-  public: '/',
-};
-export function tabHome(feature: Feature): string {
-  return tabHomes[feature.tab];
 }
 
 export function isDevBuild(): boolean {

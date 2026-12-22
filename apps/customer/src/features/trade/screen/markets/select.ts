@@ -175,7 +175,7 @@ export interface Card {
   entries: Entry[];
 }
 
-export function marketTarget(market: MarketData, mode: Mode, isHidden: (path: string) => boolean, signedIn = true): string | null {
+function marketTarget(market: MarketData, mode: Mode, isHidden: (path: string) => boolean, signedIn = true): string | null {
   const desk = `/trade/spot/${normalizePair(market.symbol)}`;
   const simpleBuys = !market.venue || (market.quote === 'USDC' && !market.limitOnly);
   if (!simpleBuys) return isHidden(desk) ? null : desk;

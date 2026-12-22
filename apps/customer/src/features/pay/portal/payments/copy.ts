@@ -731,7 +731,6 @@ const en = {
 } as const;
 
 export const paymentsCopy = defineCopy('pay.portal.payments', en);
-export const paymentsMessages: Record<string, string> = en;
 
 export const portalCopy = mergeCopy(sharedPortalCopy, paymentsCopy, en);
 export const w3cCopy = mergeCopy(sharedW3cCopy, paymentsCopy, en);

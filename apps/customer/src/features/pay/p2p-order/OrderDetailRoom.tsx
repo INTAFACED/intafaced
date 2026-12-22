@@ -63,7 +63,7 @@ export function OrderDetail({ pay, tradeId, userId }: { pay: PersonalPayApi; tra
   );
 }
 
-export function destinationRows(data: Pick<TradeDestination, 'details' | 'fields'>): [string, string][] {
+function destinationRows(data: Pick<TradeDestination, 'details' | 'fields'>): [string, string][] {
   const named = data.fields.filter((field) => Object.hasOwn(data.details, field.key));
   const known = new Set(named.map((field) => field.key));
   const rest = Object.keys(data.details).filter((key) => !known.has(key));
@@ -73,7 +73,7 @@ export function destinationRows(data: Pick<TradeDestination, 'details' | 'fields
   ];
 }
 
-export function OrderPaymentDetails({ trade, pay, userId }: { trade: Trade; pay: PersonalPayApi; userId: string | null }) {
+function OrderPaymentDetails({ trade, pay, userId }: { trade: Trade; pay: PersonalPayApi; userId: string | null }) {
   const order = orderCopy.useCopy();
   const isBuyer = userId !== null && userId !== trade.sellerId;
   const [requested, setRequested] = useState(false);

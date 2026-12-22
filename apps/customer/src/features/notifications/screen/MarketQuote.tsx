@@ -7,7 +7,7 @@ export function MarketQuote({ market }: { market: AlertMarket }) {
   return <MarketQuoteView read={read} quote={market.quote} tickSize={market.tickSize} />;
 }
 
-export function MarketQuoteView({ read, quote, tickSize }: { read: Loadable<TickerRow>; quote: string; tickSize: string | null }) {
+function MarketQuoteView({ read, quote, tickSize }: { read: Loadable<TickerRow>; quote: string; tickSize: string | null }) {
   const copy = alertsCopy.useCopy();
   if (read.status !== 'ready') {
     const words =

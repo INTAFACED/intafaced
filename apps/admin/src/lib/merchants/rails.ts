@@ -8,7 +8,7 @@ export function railName(railId: string): string {
   return RAIL_NAMES[railId] ?? railId;
 }
 
-export const RAIL_NO_REASON = 'The rail did not report a reason.';
+const RAIL_NO_REASON = 'The rail did not report a reason.';
 
 const STALE_AFTER_SECONDS = 30;
 

@@ -1,7 +1,3 @@
-export { balances, emptyBalances, hourlyCandles, markets, tickers } from '../../../shared/wire.fixtures.mjs';
-
-export const trpc = (data) => ({ result: { data } });
-
 export const summary = ({ unpriced = true, windowStart = null } = {}) => ({
   totalUsd: '12481.91',
   change24hUsd: '206.26',
@@ -16,28 +12,6 @@ export const summary = ({ unpriced = true, windowStart = null } = {}) => ({
   unpriced: unpriced ? [{ asset: 'ZED', amount: '12', reason: 'no_market' }] : [],
   asOf: Date.now(),
   windowStart,
-});
-
-export const cashOnlySummary = () => ({
-  totalUsd: '250.00',
-  change24hUsd: '0.00',
-  cashUsd: '250.00',
-  cryptoUsd: '0.00',
-  priced: [{ asset: 'USDT', amount: '250', priceUsd: '1', valueUsd: '250', change24hUsd: '0', pair: null }],
-  unpriced: [],
-  asOf: Date.now(),
-  windowStart: null,
-});
-
-export const emptySummary = () => ({
-  totalUsd: '0.00',
-  change24hUsd: '0.00',
-  cashUsd: '0.00',
-  cryptoUsd: '0.00',
-  priced: [],
-  unpriced: [],
-  asOf: Date.now(),
-  windowStart: null,
 });
 
 export const spaces = () => [
@@ -151,18 +125,3 @@ export const closedOrders = () => [
   order('o2', '2026-10-14T08:01:00.000Z', 'buy', '65100.00', '0.00015', 'closed', '0.00015'),
   order('o3', '2026-10-13T17:00:00.000Z', 'buy', '60000.00', '0.0001', 'canceled', '0'),
 ];
-
-export const buyLines = () => [
-  row('h3', 'order_release', 'in', 'USDT', '0.032542', '2026-10-14T09:30:00.115Z', { orderId: 'ord-buy' }),
-  row('h2', 'trade', 'in', 'BTC', '0.0000999', '2026-10-14T09:30:00.093Z', { orderId: 'ord-buy' }),
-  row('h1', 'order_hold', 'out', 'USDT', '6.540908', '2026-10-14T09:30:00.072Z', { orderId: 'ord-buy' }),
-];
-export const holdLines = () => [
-  row('r2', 'order_release', 'in', 'USDT', '5', '2026-10-14T09:10:00.000Z', { orderId: 'ord-cancel' }),
-  row('r1', 'order_hold', 'out', 'USDT', '5', '2026-10-14T09:05:00.000Z', { orderId: 'ord-cancel' }),
-];
-export const olderServerLines = () =>
-  [...holdLines(), ...buyLines()].map(({ orderId: _orderId, ...line }) => ({
-    ...line,
-    kind: line.kind === 'order_hold' || line.kind === 'order_release' ? 'other' : line.kind,
-  }));

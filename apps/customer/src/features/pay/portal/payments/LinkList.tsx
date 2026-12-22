@@ -90,20 +90,6 @@ type LinksViewProps = {
   portal?: PortalApi;
 };
 
-export function LinksView(props: LinksViewProps) {
-  const slots = useLinkSlots(props);
-  return (
-    <div className="lt-stack">
-      {slots.tools}
-      {slots.filters}
-      {slots.summary}
-      {slots.list}
-      {slots.export}
-      {slots.detail}
-    </div>
-  );
-}
-
 function useLinkSlots({ resource, retry, loadedAt, limit, more, pay, merchantId, linkId, portal }: LinksViewProps): RecordListSlots {
   const { t } = w3cCopy.useCopy();
   const [q, setQ] = useUrlParam('q', '');

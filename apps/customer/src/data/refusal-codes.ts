@@ -113,7 +113,7 @@ export type RefusalKind =
   | 'agentNameUnset'
   | 'unknown';
 
-export const EXACT: Readonly<Record<string, RefusalKind>> = {
+const EXACT: Readonly<Record<string, RefusalKind>> = {
   'trade.convert_spread_unset': 'convertSpreadUnset',
   'trade.slippage_cap_unset': 'slippageCapUnset',
   'trade.spread_limit_unset': 'slippageCapUnset',
@@ -346,7 +346,7 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'agents.own.name_unset': 'agentNameUnset',
 };
 
-export const PREFIXES: ReadonlyArray<readonly [prefix: string, kind: RefusalKind]> = [
+const PREFIXES: ReadonlyArray<readonly [prefix: string, kind: RefusalKind]> = [
   ['denied.kyc', 'verify'],
   ['denied.region', 'region'],
   ['denied.screening', 'screening'],
@@ -368,7 +368,7 @@ export const PREFIXES: ReadonlyArray<readonly [prefix: string, kind: RefusalKind
   ['trade.fx_', 'marketNotOpen'],
 ];
 
-export const SUFFIXES: ReadonlyArray<readonly [suffix: string, kind: RefusalKind]> = [
+const SUFFIXES: ReadonlyArray<readonly [suffix: string, kind: RefusalKind]> = [
   ['_outcome_unknown', 'outcomeUnknown'],
   ['.tier_required', 'verify'],
   ['_unset', 'notSetUp'],

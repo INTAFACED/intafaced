@@ -130,6 +130,5 @@ export type Approval = PayoutApproval;
 
 export type HaltScope = PayHaltScope;
 export type HaltStatus = PayHaltStatus;
-export { teamRoles, evidenceKinds, customerSummarySchema, kybCurrentSchema, notificationKinds, preferenceSchema };
-export { preferenceChangeSchema };
+export { teamRoles, evidenceKinds, customerSummarySchema, kybCurrentSchema, notificationKinds };
 export { disputeSummarySchema, disputeStatuses };

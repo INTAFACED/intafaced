@@ -237,7 +237,7 @@ export function testProviderClient(
   };
 }
 
-export const OWNER_PROVIDER_API = 'https://api.turnkey.com';
+const OWNER_PROVIDER_API = 'https://api.turnkey.com';
 const SIGN_RAW_PAYLOAD = 'ACTIVITY_TYPE_SIGN_RAW_PAYLOAD_V2';
 
 export interface OwnerProviderWallet {
@@ -250,12 +250,12 @@ type Fetcher = (url: string, init: { method: 'POST'; headers: Record<string, str
 const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /** External: The provider checks a passkey stamp against the UTF-8 bytes of the hex SHA-256 of the exact request body (its `webauthn-stamper`). */
-export async function stampChallenge(body: string): Promise<string> {
+async function stampChallenge(body: string): Promise<string> {
   const digest = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body)));
   return base64url(new TextEncoder().encode(digest).buffer);
 }
 
-export function joinSignature(result: unknown): `0x${string}` | null {
+function joinSignature(result: unknown): `0x${string}` | null {
   if (!result || typeof result !== 'object') return null;
   const { r, s, v } = result as Record<string, unknown>;
   if (typeof r !== 'string' || typeof s !== 'string' || typeof v !== 'string') return null;
@@ -263,7 +263,7 @@ export function joinSignature(result: unknown): `0x${string}` | null {
   return `0x${r.padStart(64, '0')}${s.padStart(64, '0')}${v.endsWith('1') ? '1c' : '1b'}`.toLowerCase() as `0x${string}`;
 }
 
-export function ownerProviderClient(
+function ownerProviderClient(
   deps: {
     wallet?: OwnerProviderWallet | null;
     create?: typeof createWalletPasskey;

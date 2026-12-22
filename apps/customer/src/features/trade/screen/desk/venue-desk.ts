@@ -120,14 +120,6 @@ export type TicketProblem = 'amount' | 'price' | 'amount_step' | 'price_step' | 
 
 export type VenueRule = 'min' | 'band' | 'cap';
 
-export function unpublishedRules(market: VenueMarket): VenueRule[] {
-  const out: VenueRule[] = [];
-  if (market.minOrderNotional == null) out.push('min');
-  if (market.priceBandBps == null) out.push('band');
-  if (market.maxOpenOrders == null) out.push('cap');
-  return out;
-}
-
 export function bpsAsPercent(bps: string): string {
   return formatAmount(parseAmount(bps) / 100n);
 }

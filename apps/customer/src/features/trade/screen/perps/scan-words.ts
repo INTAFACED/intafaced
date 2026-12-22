@@ -9,7 +9,7 @@ const UNITS = [
   ['K', 3],
 ] as const;
 
-export function shortAmount(value: string): string {
+function shortAmount(value: string): string {
   const [int = '', fraction = ''] = value.split('.');
   if (/[1-9]/.test(fraction)) return fmtAmount(value);
   for (const [unit, zeros] of UNITS) {

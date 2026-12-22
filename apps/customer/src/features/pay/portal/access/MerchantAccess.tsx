@@ -32,7 +32,6 @@ export type MerchantAccessValue = {
 };
 
 const Context = createContext<MerchantAccessValue | null>(null);
-export const MerchantAccessContext = Context;
 
 export function MerchantAccessProvider({ children }: { children: ReactNode }) {
   const { api, userId, session } = useSession();

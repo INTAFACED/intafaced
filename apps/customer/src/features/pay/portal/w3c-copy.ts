@@ -38,4 +38,3 @@ const en = {
   unsaved: 'Leave this page? Your unsaved entries will be lost.',
 } as const;
 export const w3cCopy = defineCopy('pay.portal.w3c', en);
-export const w3cMessages: Record<string, string> = en;

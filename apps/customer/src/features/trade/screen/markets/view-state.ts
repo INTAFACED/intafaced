@@ -27,7 +27,7 @@ export interface ViewState {
   density: Density | null;
 }
 
-export const DEFAULT_VIEW: ViewState = { tab: 'spot', chip: 'all', quote: null, status: 'open', sort: null, density: null };
+const DEFAULT_VIEW: ViewState = { tab: 'spot', chip: 'all', quote: null, status: 'open', sort: null, density: null };
 
 export type ViewStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -52,7 +52,7 @@ function sortOf(value: unknown): ViewSort | null {
   return id && dir ? { columnId: id, direction: dir } : null;
 }
 
-export function parseView(raw: unknown): ViewState {
+function parseView(raw: unknown): ViewState {
   if (typeof raw !== 'object' || raw === null) return { ...DEFAULT_VIEW };
   const value = raw as Record<string, unknown>;
   return {
@@ -82,12 +82,6 @@ export function writeView(storage: ViewStorage | null, key: string, view: ViewSt
   } catch {
     return false;
   }
-}
-
-export function clearView(storage: ViewStorage | null, key: string): void {
-  try {
-    storage?.removeItem(key);
-  } catch {}
 }
 
 export function applyAddress(view: ViewState, search: string): ViewState {

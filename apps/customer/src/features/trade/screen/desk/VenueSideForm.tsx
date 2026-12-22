@@ -773,13 +773,13 @@ export function VenueSideForm({
   );
 }
 
-export function useNotEnoughFree(): (short: { asset: string; lock: string; free: string }) => string {
+function useNotEnoughFree(): (short: { asset: string; lock: string; free: string }) => string {
   const { t } = spotVenueCopy.useCopy();
   const balance = useBalance();
   return (short) => t('Not enough free', { asset: short.asset, lock: displayAmount(short.lock), free: balance(displayAmount(short.free)) });
 }
 
-export function TicketOutcome({
+function TicketOutcome({
   result,
   sent,
   base,

@@ -99,16 +99,6 @@ function framesFromLive(symbol: string, update: LiveUpdate, interval?: string): 
   return frames.map((f) => marketDataFrameSchema.parse(f));
 }
 
-export async function readDeskQuotes(
-  backend: DeskQuotesBackend,
-  symbols: readonly string[],
-  signal?: AbortSignal,
-): Promise<ApiResult<DeskQuotes>> {
-  const [tickers, states] = await Promise.all([backend.tickers(signal), backend.marketStates(signal)]);
-  if (!tickers.ok) return tickers;
-  return { ok: true, data: quotesFromVenue(tickers.data, states.ok ? states.data : null, symbols) };
-}
-
 export function watchDeskQuotes(
   backend: DeskQuotesBackend,
   symbols: readonly string[],

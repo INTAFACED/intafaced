@@ -243,7 +243,7 @@ export function CustomerRoom({ portal, customerRef }: { portal: PortalApi; custo
   );
 }
 
-export function CustomerDetailView({
+function CustomerDetailView({
   customer,
   series,
   today,

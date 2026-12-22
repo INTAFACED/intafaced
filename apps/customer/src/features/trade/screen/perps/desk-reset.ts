@@ -5,14 +5,14 @@ import { withChartSwitches, withStudies } from './desk-chart-record';
 
 type Fate = 'reset' | 'kept' | 'inside';
 
-export const DESK_RESET_PLAN = {
+const DESK_RESET_PLAN = {
   orders: 'reset',
   sorts: 'reset',
   keys: 'reset',
   chart: 'inside',
 } as const satisfies Record<keyof DeskSettingsValue, Fate>;
 
-export const CHART_RESET_PLAN = {
+const CHART_RESET_PLAN = {
   showName: 'reset',
   showTime: 'reset',
   showChange: 'reset',
@@ -63,7 +63,7 @@ export const CHART_RESET_PLAN = {
   panels: 'inside',
 } as const satisfies Record<keyof DeskChartSettings, Fate>;
 
-export const PANEL_RESET_PLAN = {
+const PANEL_RESET_PLAN = {
   studies: 'reset',
   compare: 'reset',
   drawings: 'kept',

@@ -24,13 +24,7 @@ type OwnSpace = { id: string; name: string; assetId: string; balance: string };
 
 type BusinessCopy = ReturnType<typeof businessCopy.forLocale>;
 
-export function payrollSpec(
-  copy: BusinessCopy,
-  account: Business,
-  source: OwnSpace,
-  sent: readonly PayrollLine[],
-  total: bigint,
-): ActionSpec {
+function payrollSpec(copy: BusinessCopy, account: Business, source: OwnSpace, sent: readonly PayrollLine[], total: bigint): ActionSpec {
   const { t } = copy;
   const exact = (value: string | null) => exactAmount(value, account.assetId);
   return {

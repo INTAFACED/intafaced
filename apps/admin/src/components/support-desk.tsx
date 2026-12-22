@@ -299,7 +299,7 @@ function TicketHistory({ rows, anyFailed }: { rows: readonly HistoryRow[]; anyFa
   );
 }
 
-export function SupportDeskView(p: DeskViewProps) {
+function SupportDeskView(p: DeskViewProps) {
   const q = p.queue;
   const showsDue = q?.queue.kind === 'ok' && q.queue.data.entries.some((e) => e.responseDue !== null);
   return (

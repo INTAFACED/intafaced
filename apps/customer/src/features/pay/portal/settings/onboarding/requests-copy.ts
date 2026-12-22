@@ -39,4 +39,3 @@ const en = {
 } as const;
 
 export const requestsCopy = defineCopy('pay.portal.settings.requests', en);
-export const requestsMessages: Record<string, string> = en;

@@ -52,4 +52,3 @@ const en = {
 } as const;
 
 export const walletCopy = defineCopy('pay.portal.receivingWallet', en);
-export const walletMessages: Record<string, string> = en;

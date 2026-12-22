@@ -57,13 +57,6 @@ function totalPnl(legs: readonly Leg[], spot: Scaled, multiplier: Scaled): Scale
   return legs.reduce((sum, leg) => add(sum, legPnl(leg, spot, multiplier)), ZERO);
 }
 
-export function pnlAt(legs: readonly Leg[], spot: string, multiplier = '1'): string | null {
-  const s = dec(spot.trim());
-  const m = positive(multiplier);
-  if (s === null || s < ZERO || m === null || !legsReady(legs)) return null;
-  return str(totalPnl(legs, s, m));
-}
-
 export interface PayoffRow {
   spot: string;
   pnl: string;

@@ -15,7 +15,7 @@ function What({ line }: { line: IncomingLine }) {
   return <>{t('kind_deposit')}</>;
 }
 
-export function IncomingRows({ lines, more = false }: { lines: readonly IncomingLine[]; more?: boolean }) {
+function IncomingRows({ lines, more = false }: { lines: readonly IncomingLine[]; more?: boolean }) {
   const { t } = incomingCopy.useCopy();
   const older = more && (
     <p className="lt-muted">
