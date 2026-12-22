@@ -1,0 +1,73 @@
+{
+ "name": "Desk lab",
+ "on": {
+  "push": {
+   "branches": [
+    "proto/desk-90-types"
+   ]
+  }
+ },
+ "permissions": {
+  "contents": "read"
+ },
+ "defaults": {
+  "run": {
+   "shell": "bash"
+  }
+ },
+ "jobs": {
+  "types": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {},
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer && node ../../tooling/scripts/tsc.mjs --noEmit > ../../lab/types.log 2>&1"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-1",
+      "path": "lab",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  }
+ }
+}
