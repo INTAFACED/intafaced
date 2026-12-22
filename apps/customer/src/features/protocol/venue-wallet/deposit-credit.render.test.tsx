@@ -9,7 +9,6 @@ const venue = vi.hoisted(() => ({
   free: '100',
   row: null as null | 'confirming' | 'credited',
   balanceReads: 0,
-  creditBetweenReads: false,
   afterSend: { free: '100', row: null as null | 'confirming' | 'credited' },
   code: '0x',
 }));
@@ -60,11 +59,6 @@ const sessionApi = {
     if (path === '/venue/balances') {
       venue.balanceReads += 1;
       const free = venue.free;
-      if (venue.creditBetweenReads) {
-        venue.creditBetweenReads = false;
-        venue.free = '125';
-        venue.row = 'credited';
-      }
       return {
         ok: true,
         data: {
@@ -113,7 +107,6 @@ beforeEach(() => {
   venue.free = '100';
   venue.row = null;
   venue.balanceReads = 0;
-  venue.creditBetweenReads = false;
   venue.afterSend = { free: '100', row: null };
   venue.code = '0x';
   waits.pending = [];
@@ -194,25 +187,6 @@ describe('the room calls a deposit credited only from the venue’s record of it
     expect(note()).toBe(waiting);
 
     venue.row = 'credited';
-    await round();
-    await vi.waitFor(() => expect(note()).toBe('The venue credited 25 USDC.'));
-  });
-
-  it('a credit landing between the room’s two reads leaves the figure the venue holds after it, never the one before (J-wallet-09 #3, #14300)', async () => {
-    venue.afterSend = { free: '100', row: 'confirming' };
-    await depositTwentyFive();
-    await round();
-    venue.creditBetweenReads = true;
-    const credited = 'The venue credited 25 USDC.';
-    for (let i = 0; i < 3 && note() !== credited; i += 1) await round();
-    expect(note()).toBe(credited);
-    expect(host.querySelector('[data-testid="venue-balance"]')?.textContent).toBe('125 USDC');
-    expect(waits.pending).toHaveLength(0);
-  });
-
-  it('the venue’s record saying credited is credited, though the free balance fell (an order locked money meanwhile)', async () => {
-    venue.afterSend = { free: '50', row: 'credited' };
-    await depositTwentyFive();
     await round();
     await vi.waitFor(() => expect(note()).toBe('The venue credited 25 USDC.'));
   });

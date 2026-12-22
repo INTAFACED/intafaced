@@ -138,6 +138,23 @@ describe('operator matching controls', () => {
     ]);
   });
 
+  // Catches: one operator stopping a market alone, or running an approval that somebody else asked for.
+  it.each([
+    ['given by the same person', { approverId: OPERATOR }, 'action_approval.same_person'],
+    ['asked for by somebody else', { requesterId: '33333333-3333-4333-8333-333333333333' }, 'action_approval.not_requester'],
+  ])('refuses an approval %s and does not call matching', async (_which, over, code) => {
+    const { calls, matching } = recording(async () => ({ kind: 'answered', status: 200, body: { accepted: true, halted: true } }));
+    const app = mount({ matching, read: async () => row(over) });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/admin/trade-ops/matching/markets/BTC-USDT/halt',
+      headers: { authorization: await bearer(['admin:write']) },
+      payload: haltBody,
+    });
+    expect(res.json()).toMatchObject({ outcome: 'refused', code });
+    expect(calls).toEqual([]);
+  });
+
   it('refuses a reused approval and does not call matching again', async () => {
     const { calls, matching } = recording(async () => ({ kind: 'answered', status: 200, body: { accepted: true, halted: true } }));
     const app = mount({ matching });

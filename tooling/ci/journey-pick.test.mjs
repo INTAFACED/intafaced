@@ -51,7 +51,7 @@ test('a listed journey exists and runs whole', () => {
 });
 
 test('a change runs the walks it edits, their recordings too, and those of the steps its title claims', () => {
-  assert.deepEqual(pick([`${JOURNEY_DIR}rooms-fit.pw.mjs`]), ['rooms-fit.pw.mjs']);
+  assert.deepEqual(pick([`${JOURNEY_DIR}chart-settings-trading.pw.mjs`]), ['chart-settings-trading.pw.mjs']);
   assert.deepEqual(pick([`${JOURNEY_DIR}J-bank-13.pw.mjs`]), ['J-bank-13.pw.mjs']);
   assert.deepEqual(pick([`${JOURNEY_DIR}J-gone-01.pw.mjs`]), [], 'a walk it deletes cannot run');
   assert.deepEqual(journeys(['packages/venue-hyperliquid/recordings/J-derivatives-01-hl-venue.json']), ['J-derivatives-01']);

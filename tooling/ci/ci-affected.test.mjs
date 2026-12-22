@@ -184,7 +184,7 @@ test('base and trigger: merge-base, run-everything events, edges', () => {
     ]),
     'declared and detected edges merge without duplicates',
   );
-  assert(detectedEdges()['apps/customer']?.includes('services/svc-trade'), 'a read the scan finds becomes an edge with no declaration');
+  assert(detectedEdges()['apps/admin']?.includes('services/svc-trade'), 'a read the scan finds becomes an edge with no declaration');
 });
 
 test('reachesLook: a change a Customer room or the kit draws, or the gate itself (#9325)', () => {
