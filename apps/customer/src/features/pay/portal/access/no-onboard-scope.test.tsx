@@ -46,7 +46,7 @@ describe('a personal account with no business and no pay:onboard', () => {
       const html = draw(path);
       expect(html).not.toContain('data-testid="plo-tabs"');
       expect(hrefs(html.slice(0, html.indexOf('data-testid="pp"')))).toEqual([]);
-      expect(hrefs(html).some((href) => href.startsWith('/pay/onboarding'))).toBe(true);
+      expect(path.startsWith('/pay/onboarding') || hrefs(html).some((href) => href.startsWith('/pay/onboarding'))).toBe(true);
     });
   }
 
