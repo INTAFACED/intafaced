@@ -120,11 +120,11 @@
   }
   .ws-pane:has(> .ws-body > .vm-table) > .ws-body {
     min-inline-size: 0;
-    overflow-x: auto;
+    overflow: hidden;
   }
   @media (max-width: 1279px) {
     .vm-below > .ws-row {
-      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
     .vm-below [data-testid='visitor-futures'] {
       display: none;

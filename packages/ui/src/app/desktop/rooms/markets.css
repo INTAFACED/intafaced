@@ -70,7 +70,7 @@
   }
   .mk-room .vm-below .ws-pane {
     min-block-size: 0;
-    overflow: auto;
+    overflow: hidden;
   }
 
   .app-room .app-scope:has(> .mk-room),

@@ -69,7 +69,7 @@ export function VisitorDesk({
         <PriceHistory key={market.symbol} market={market} />
         <PublicBook market={market} />
       </PaneRow>
-      <PaneRow cols="minmax(0, 1fr) minmax(0, 1.25fr)">
+      <PaneRow cols="minmax(0, 1.2fr) minmax(0, 1fr)">
         <CostLadder market={market} side={side} />
         <FuturesPane base={market.base} />
       </PaneRow>
