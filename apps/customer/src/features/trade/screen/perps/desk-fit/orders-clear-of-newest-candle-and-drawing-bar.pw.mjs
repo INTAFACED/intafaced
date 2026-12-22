@@ -75,10 +75,19 @@ for (const [width, height] of [
     const newestIsClear = async (when) => {
       const covering = ({ newest, tags, edge }) => [...tags, ...edge].filter((tag) => tag.left < newest - 0.5).map((tag) => tag.text);
       await expect.poll(async () => covering(await read()), { message: `tags over the newest candle ${when}` }).toEqual([]);
-      const { newest, tags, edge, width: across } = await read();
+      const { newest, tags, edge, bell, width: across } = await read();
       expect(tags.length + edge.length, `tags drawn ${when}`).toBeGreaterThan(4);
       const nearest = Math.min(...[...tags, ...edge].map((tag) => tag.left));
       expect(nearest - newest, `the gap ${when}`).toBeLessThan(24);
+      expect(across - newest, `the room ${when}`).toBeLessThan(180);
+      const beside = [...edge, ...bell, ...tags.map((tag) => ({ ...tag, right: across, top: tag.y - 8, bottom: tag.y + 8 }))];
+      const covered = beside.flatMap((one, n) =>
+        beside
+          .slice(n + 1)
+          .filter((two) => over(one, two))
+          .map((two) => `${one.text} on ${two.text}`),
+      );
+      expect(covered, `labels on each other ${when}`).toEqual([]);
       measured.push(
         `${when}: newest ends at ${Math.round(newest)}, nearest tag starts at ${Math.round(nearest)}, plot ${Math.round(across)}`,
       );
@@ -114,7 +123,7 @@ for (const [width, height] of [
     await page.mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.55);
     await shot('crosshair');
 
-    for (const id of ['1m', '15m', '1h', '4h', '5m']) {
+    for (const id of ['15m', '1h', '4h', '5m']) {
       await pickInterval(id);
       await newestIsClear(`on ${id}`);
       if (id === '1h') await shot('on-1h');

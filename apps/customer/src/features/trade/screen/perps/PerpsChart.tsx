@@ -660,7 +660,7 @@ export function PerpsChart({
                 </p>
               ) : null}
               <PriceScaleEdge host={host} />
-              <OffRangeLines host={host} lines={ownLines} />
+              <OffRangeLines host={host} lines={ownLines} countsDown={!replaying} />
               {inSummit ? <TagRoom host={host} lines={ownLines} showsRange={range !== null} /> : null}
               {replaying ? null : (
                 <CandleCountdown

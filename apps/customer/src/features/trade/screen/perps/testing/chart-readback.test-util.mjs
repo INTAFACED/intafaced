@@ -58,7 +58,7 @@ export const readChart = (plot) =>
     );
     const tags = [...painted.values()].map((one) => {
       const canvas = document.createElement('canvas').getContext('2d');
-      canvas.font = `13px ${getComputedStyle(el).fontFamily}`;
+      canvas.font = `${chart.options().layout.fontSize}px ${getComputedStyle(el).fontFamily}`;
       return { text: one.text, ink: one.ink, y: one.y, left: one.end - canvas.measureText(one.text).width - pad };
     });
     const plot = el.getBoundingClientRect();
