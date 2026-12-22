@@ -573,7 +573,8 @@ function SearchPanel({
     if (act.ask.kind === 'cancel') return fc.t('Review');
     if (act.ask.kind === 'close') return fc.t('Review');
     if (act.ask.kind === 'stop') return fc.t(act.ask.price ? 'Review' : 'Go on');
-    return fc.t(act.ask.size || act.ask.value ? 'Review' : 'Fill the ticket');
+    if (act.ask.kind === 'steps' || act.ask.kind === 'close-all') return fc.t('Review');
+    return fc.t(act.ask.size || act.ask.value || act.ask.risk ? 'Review' : 'Fill the ticket');
   };
   const rowOf = (answer: AnswerRow, group: Group): Row => ({
     ...answer,
