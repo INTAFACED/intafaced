@@ -124,6 +124,7 @@ test(`${J} #1 the agent directory shows availability and groups; an agent goes b
   await ownDesk('5');
   // The agent, still set online, has their console open on a page that is not the support desk: that alone reports them.
   const listed = async (id) => (await desk('lead', 'query', 'staffList')).find((m) => m.userId === id)?.availability;
+  expect(await listed(people.b), 'nothing has reported the agent yet').toBe('offline');
   const { page: agentPage } = await founders.console('b');
   await agentPage.goto(`${ADMIN}/health`);
   await expect.poll(() => listed(people.b), { timeout: 15_000 }).toBe('online');
