@@ -2185,5 +2185,293 @@
     "repl": "const nameOf = (owner: string) => `if.venue.ticket.${owner.length}`;",
     "why": "the next wallet opens with the order the last one typed",
     "origin": "own3"
+  },
+  {
+    "id": "s-freeze-sessions",
+    "group": "sign-in",
+    "file": "services/svc-identity/src/auth/freeze-link.ts",
+    "find": "SET revoked = true WHERE user_id = ${userId} AND revoked = false RETURNING id`",
+    "repl": "SET revoked = true WHERE false AND user_id = ${userId} AND revoked = false RETURNING id`",
+    "why": "freezing the account leaves every device signed in",
+    "origin": "own4"
+  },
+  {
+    "id": "s-freeze-keys",
+    "group": "sign-in",
+    "file": "services/svc-identity/src/auth/freeze-link.ts",
+    "find": "revoked_cause = 'account_freeze'\n    WHERE user_id",
+    "repl": "revoked_cause = 'account_freeze'\n    WHERE false AND user_id",
+    "why": "freezing the account leaves its API keys working",
+    "origin": "own4"
+  },
+  {
+    "id": "s-freeze-apps",
+    "group": "permissions",
+    "file": "services/svc-identity/src/auth/freeze-link.ts",
+    "find": "UPDATE oauth_tokens SET revoked_at = now() WHERE user_id",
+    "repl": "UPDATE oauth_tokens SET revoked_at = now() WHERE false AND user_id",
+    "why": "freezing the account leaves connected apps working",
+    "origin": "own4"
+  },
+  {
+    "id": "s-freeze-again",
+    "group": "sign-in",
+    "file": "services/svc-identity/src/auth/freeze-link.ts",
+    "find": "if (link.used_at && link.frozen_since) {",
+    "repl": "if (!link.id) {",
+    "why": "a used freeze link freezes a second time",
+    "origin": "own4"
+  },
+  {
+    "id": "s-lift-soon",
+    "group": "sign-in",
+    "file": "services/svc-identity/src/auth/self-freeze-lift.ts",
+    "find": "if (!row.due) throw",
+    "repl": "if (row.due === null) throw",
+    "why": "a frozen account opens before the wait is over",
+    "origin": "own4"
+  },
+  {
+    "id": "s-appeal-self",
+    "group": "permissions",
+    "file": "services/svc-identity/src/account/appeals.ts",
+    "find": "deciderId === row.user_id || setters.includes(deciderId)",
+    "repl": "deciderId === row.user_id",
+    "why": "the person who restricted an account decides its appeal",
+    "origin": "own4"
+  },
+  {
+    "id": "s-appeal-two",
+    "group": "permissions",
+    "file": "services/svc-identity/src/account/appeals.ts",
+    "find": "if (open) throw new AppealError('identity.appeal_open');",
+    "repl": "",
+    "why": "a second appeal opens beside the first",
+    "origin": "own4"
+  },
+  {
+    "id": "s-sub-cap",
+    "group": "permissions",
+    "file": "services/svc-identity/src/auth/auth-service.ts",
+    "find": "if (count >= cap) {",
+    "repl": "if (count > cap) {",
+    "why": "one more sub-account than the limit",
+    "origin": "own4"
+  },
+  {
+    "id": "s-lock-open",
+    "group": "sign-in",
+    "file": "services/svc-identity/src/auth/security-lock.ts",
+    "find": "if (row?.holds) throw new SecurityLockError('identity.security_locked', row.unlocks_at);",
+    "repl": "if (row?.holds && row.unlocks_at) throw new SecurityLockError('identity.security_locked', row.unlocks_at);",
+    "why": "the security lock stops nothing",
+    "origin": "own4"
+  },
+  {
+    "id": "s-lock-nowait",
+    "group": "sign-in",
+    "file": "services/svc-identity/src/auth/security-lock.ts",
+    "find": "unlocks_at = asked.at + make_interval(secs => ${wait})",
+    "repl": "unlocks_at = asked.at + make_interval(secs => 0 * ${wait})",
+    "why": "the security lock opens at once instead of after the wait",
+    "origin": "own4"
+  },
+  {
+    "id": "s-rotate-lives",
+    "group": "permissions",
+    "file": "services/svc-identity/src/auth/rotate-api-key.ts",
+    "find": "UPDATE api_keys SET expires_at = LEAST(COALESCE(expires_at, ${endsAt}), ${endsAt})",
+    "repl": "UPDATE api_keys SET expires_at = COALESCE(expires_at, NULLIF(${endsAt}::timestamptz, ${endsAt}::timestamptz))",
+    "why": "the old key works for ever after a rotation with an overlap",
+    "origin": "own4"
+  },
+  {
+    "id": "s-rotate-self",
+    "group": "permissions",
+    "file": "services/svc-identity/src/auth/key-rotation-requests.ts",
+    "find": "if (caller.kid || caller.sub_account) {",
+    "repl": "if (caller.sub_account) {",
+    "why": "a key approves its own rotation",
+    "origin": "own4"
+  },
+  {
+    "id": "s-revoke-some",
+    "group": "sign-in",
+    "file": "services/svc-identity/src/auth/revoke-all-api-keys.ts",
+    "find": "revoked_cause = 'owner'\n          WHERE user_id = ${named} AND revoked = false",
+    "repl": "revoked_cause = 'owner'\n          WHERE user_id = ${named} AND revoked = false AND expires_at IS NULL",
+    "why": "revoke all keys leaves the ones with an end date",
+    "origin": "own4"
+  },
+  {
+    "id": "s-revoke-shown",
+    "group": "sign-in",
+    "file": "services/svc-identity/src/auth/developer-keys.ts",
+    "find": "SET revoked = true, revoked_at = now(), revoked_cause = 'owner', revoke_reason",
+    "repl": "SET revoked_at = now(), revoked_cause = 'owner', revoke_reason",
+    "why": "a revoked key keeps working",
+    "origin": "own4"
+  },
+  {
+    "id": "s-leak-tells",
+    "group": "permissions",
+    "file": "services/svc-identity/src/ops/leaked-api-key.ts",
+    "find": "if (!found || found.revoked) return;",
+    "repl": "if (!found) throw new LeakedKeyError('no such key', 'operator.denied');\n    if (found.revoked) return;",
+    "why": "a leaked-key report tells whether a key exists",
+    "origin": "own4"
+  },
+  {
+    "id": "s-org-noaccount",
+    "group": "permissions",
+    "file": "services/svc-identity/src/auth/developer-keys.ts",
+    "find": "if (orgId !== null && accountId === null) {",
+    "repl": "if (orgId === '' && accountId === null) {",
+    "why": "an organisation key that reaches every account",
+    "origin": "own4"
+  },
+  {
+    "id": "s-agent-scope",
+    "group": "permissions",
+    "file": "services/svc-identity/src/auth/developer-keys.ts",
+    "find": "if (kind === 'agent' && scopes.some((scope)",
+    "repl": "if (kind === 'agent' && scopes.every((scope)",
+    "why": "an agent key may hold a payout permission beside another",
+    "origin": "own4"
+  },
+  {
+    "id": "s-key-other",
+    "group": "permissions",
+    "file": "services/svc-identity/src/auth/developer-keys.ts",
+    "find": "if (!owned[0] || owned[0].parent_user_id !== userId || owned[0].revoked) {",
+    "repl": "if (!owned[0] || owned[0].revoked) {",
+    "why": "a key for another person's sub-account",
+    "origin": "own4"
+  },
+  {
+    "id": "s-note-shown",
+    "group": "permissions",
+    "file": "services/svc-support/src/store.ts",
+    "find": "WHERE ticket_id = ${ticketId} AND (visibility = 'public' OR ${withInternal})\n            ORDER BY created_at ASC\n            LIMIT",
+    "repl": "WHERE ticket_id = ${ticketId} AND (visibility = 'public' OR ${withInternal} OR visibility = 'internal')\n            ORDER BY created_at ASC\n            LIMIT",
+    "why": "the customer reads the staff-only notes",
+    "origin": "own4"
+  },
+  {
+    "id": "s-file-other",
+    "group": "permissions",
+    "file": "services/svc-support/src/store.ts",
+    "find": "if (row.owner_id === input.userId) return { status: 'ok', attachment: attachmentFromPg(row) };\n    if (input.asOperator && row.assignee_id",
+    "repl": "if (row.owner_id) return { status: 'ok', attachment: attachmentFromPg(row) };\n    if (input.asOperator && row.assignee_id",
+    "why": "another customer's file opens",
+    "origin": "own4"
+  },
+  {
+    "id": "s-guest-old",
+    "group": "sign-in",
+    "file": "services/svc-support/src/guest-requests.ts",
+    "find": "if (found.token_expires_at === null || found.token_expires_at.getTime() <= this.now().getTime()) throw linkExpired();",
+    "repl": "if (found.token_expires_at === null) throw linkExpired();",
+    "why": "an emailed support link never expires",
+    "origin": "own4"
+  },
+  {
+    "id": "s-guest-any",
+    "group": "permissions",
+    "file": "services/svc-support/src/guest-requests.ts",
+    "find": "row.ticket_id === null || !hashMatches(secret, row.access_hash)",
+    "repl": "row.ticket_id === null || secret === ''",
+    "why": "a guest's request opens without its secret",
+    "origin": "own4"
+  },
+  {
+    "id": "s-p2p-take-other",
+    "group": "money",
+    "file": "services/svc-p2p/src/take-step-up.ts",
+    "find": "used.payload_hash === payloadHash &&",
+    "repl": "",
+    "why": "a confirmation of one order confirms a changed one",
+    "origin": "own4"
+  },
+  {
+    "id": "s-p2p-take-none",
+    "group": "money",
+    "file": "services/svc-p2p/src/take-step-up.ts",
+    "find": "if (last === null) return refuseRequired('confirm this order with your authenticator code or passkey');",
+    "repl": "if (last === null) return;",
+    "why": "a P2P order is taken without a confirmation",
+    "origin": "own4"
+  },
+  {
+    "id": "s-p2p-release-none",
+    "group": "money",
+    "file": "services/svc-p2p/src/release-step-up.ts",
+    "find": "if (last === null) return refuseRequired('confirm this release with your authenticator code or passkey');",
+    "repl": "if (last === null) return;",
+    "why": "coins are released without a confirmation",
+    "origin": "own4"
+  },
+  {
+    "id": "s-p2p-cancel-paid",
+    "group": "money",
+    "file": "services/svc-p2p/src/p2p-service.ts",
+    "find": "if (current.sellerId !== actorId && current.buyerId !== actorId) throw unknownTrade(tradeId);\n      if (current.status === 'fiat_sent') {",
+    "repl": "if (current.sellerId !== actorId && current.buyerId !== actorId) throw unknownTrade(tradeId);\n      if (current.status === 'fiat_sent' && reasonCode === undefined) {",
+    "why": "the seller cancels after the buyer has paid",
+    "origin": "own4"
+  },
+  {
+    "id": "s-p2p-timeout",
+    "group": "money",
+    "file": "services/svc-p2p/src/state.ts",
+    "find": "return 'open_dispute';",
+    "repl": "return 'refund';",
+    "why": "a paid order that times out goes back to the seller",
+    "origin": "own4"
+  },
+  {
+    "id": "s-p2p-quote-old",
+    "group": "money",
+    "file": "services/svc-p2p/src/p2p-service.ts",
+    "find": "if (Number(row.expires_in_ms) <= 0) {",
+    "repl": "if (Number.isNaN(Number(row.expires_in_ms))) {",
+    "why": "an order at a price that ended",
+    "origin": "own4"
+  },
+  {
+    "id": "s-pay-self",
+    "group": "money",
+    "file": "services/svc-pay/src/user-money-service.ts",
+    "find": "if (place.kind === 'self') {",
+    "repl": "if (place.kind === 'self' && asked) {",
+    "why": "a withdrawal to your own address on the platform",
+    "origin": "own4"
+  },
+  {
+    "id": "s-pay-frozen",
+    "group": "money",
+    "file": "services/svc-pay/src/withdrawals/internal.ts",
+    "find": "if (owner.frozen) return",
+    "repl": "if (owner.frozen && owner.expired) return",
+    "why": "money goes to a frozen address",
+    "origin": "own4"
+  },
+  {
+    "id": "s-pay-twice",
+    "group": "money",
+    "file": "services/svc-pay/src/user-money-service.ts",
+    "find": "transferId: internalWithdrawalTransferId(claimed.id),\n              fromUserId",
+    "repl": "transferId: internalWithdrawalTransferId(crypto.randomUUID()),\n              fromUserId",
+    "why": "a retry after a lost answer sends the money twice",
+    "origin": "own4"
+  },
+  {
+    "id": "s-list-paused",
+    "group": "money",
+    "file": "services/svc-pay/src/withdrawals/allowlist/service.ts",
+    "find": "AND address_norm = ${norm} AND state = 'active'`",
+    "repl": "AND address_norm = ${norm} AND state <> 'removed'`",
+    "why": "a withdrawal to an address that was suspended",
+    "origin": "own4"
   }
 ]

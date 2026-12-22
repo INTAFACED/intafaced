@@ -57,7 +57,7 @@ const tests = (dir) =>
 function near(m, dir) {
   const stem = basename(m.file).replace(/\.tsx?$/, '');
   const own = tests(dir);
-  const name = new RegExp(`/${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"]`);
+  const name = new RegExp(`/${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\.js)?['"]`);
   const naming = own.filter((f) => name.test(readFileSync(f, 'utf8')));
   const beside = own.filter((f) => dirname(f) === dirname(m.file));
   return [...new Set([...naming, ...beside])].slice(0, 90).map((f) => relative(dir, f));

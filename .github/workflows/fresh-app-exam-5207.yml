@@ -28,6 +28,21 @@ jobs:
       max-parallel: 9
       matrix:
         job: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    services:
+      postgres:
+        image: ${{ startsWith(matrix.job.name, 'svc') && 'postgres:16-alpine' || '' }}
+        env:
+          POSTGRES_USER: intafaced
+          POSTGRES_PASSWORD: intafaced
+          POSTGRES_DB: intafaced
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced" --health-interval 1s --health-timeout 5s --health-retries 20
+      redis:
+        image: ${{ startsWith(matrix.job.name, 'svc') && 'redis:7-alpine' || '' }}
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 1s --health-timeout 3s --health-retries 20
     env:
       PM_DIR: /tmp/pm/.pm
       PM_OUT: /tmp/pm-out
@@ -46,12 +61,19 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/test-infra
+        if: startsWith(matrix.job.name, 'svc')
+        with:
+          evm: 'false'
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
-      - run: pnpm turbo run build --filter=@intafaced/customer^... --filter=@intafaced/admin^... --output-logs=errors-only
+      - if: ${{ !startsWith(matrix.job.name, 'svc') }}
+        run: pnpm turbo run build --filter=@intafaced/customer^... --filter=@intafaced/admin^... --output-logs=errors-only
+      - if: startsWith(matrix.job.name, 'svc')
+        run: pnpm turbo run build --filter=@intafaced/svc-identity^... --filter=@intafaced/svc-support^... --filter=@intafaced/svc-p2p^... --filter=@intafaced/svc-pay^... --output-logs=errors-only
       - name: Plant and test
         run: node /tmp/pm/.pm/run.mjs
       - if: always()

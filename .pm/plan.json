@@ -5,15 +5,19 @@
     "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
     "ids": [
       "b-guard-block",
-      "b-deal-funding",
-      "b-global-unknown",
+      "b-deal-address",
+      "b-take-net",
+      "b-send-locked",
       "b-device-done",
-      "b-sub-key",
-      "b-cond-modify",
+      "b-margin-dir",
+      "b-chart-lost",
+      "w-again-side",
       "b-risk-sign",
-      "w-hidden-select",
-      "b-route-wait",
-      "w-book-side"
+      "w-key-market",
+      "w-unread-kept",
+      "w-draft-market",
+      "w-book-side",
+      "b-sess-wanted"
     ]
   },
   {
@@ -22,15 +26,19 @@
     "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
     "ids": [
       "b-trust-stepup",
-      "b-deal-kept",
-      "b-global-stepup",
+      "b-deal-judge",
+      "b-payout-unknown",
+      "b-wallet-second",
       "b-device-final",
-      "b-sub-negative",
-      "w-again-market",
+      "b-lev-cap",
+      "b-chart-far",
+      "w-ticket-key",
       "b-risk-side",
-      "w-silent-empty",
-      "b-route-approve",
-      "w-letgo"
+      "w-again-close",
+      "w-unread-desk",
+      "w-tif-default",
+      "w-letgo",
+      "b-pw-match"
     ]
   },
   {
@@ -39,14 +47,17 @@
     "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
     "ids": [
       "b-dep-ack",
-      "b-deal-pay",
-      "b-send-locked",
+      "b-deal-funding",
+      "b-payout-rejected",
+      "b-claim-proof",
       "b-all-side",
-      "b-chart-reduce",
-      "w-again-side",
+      "b-sub-key",
+      "b-cond-twice",
+      "b-exit-fee",
       "b-risk-nostop",
-      "w-flat-scope",
-      "w-draft-market",
+      "w-hidden-select",
+      "b-route-venue",
+      "w-key-price",
       "w-stale"
     ]
   },
@@ -56,14 +67,17 @@
     "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
     "ids": [
       "b-dep-halt",
-      "b-take-role",
-      "b-wallet-second",
+      "b-deal-kept",
+      "b-global-rate",
+      "b-claim-gate",
       "b-all-reduce",
-      "b-chart-size",
-      "w-ticket-key",
+      "b-sub-negative",
+      "b-cond-refused",
+      "b-exit-size",
       "b-risk-round",
-      "w-flat-hold",
-      "w-tif-default",
+      "w-silent-empty",
+      "b-route-price",
+      "w-type-key",
       "w-hide"
     ]
   },
@@ -73,14 +87,17 @@
     "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
     "ids": [
       "b-dep-memo",
-      "b-take-net",
-      "b-claim-proof",
+      "b-deal-pay",
+      "b-global-unknown",
+      "b-permit-gate",
       "b-all-venue",
-      "b-chart-lost",
-      "b-exit-fee",
+      "b-chart-reduce",
+      "b-cond-modify",
+      "b-exit-side",
       "w-kept-draft-owner",
-      "w-unread-kept",
-      "w-key-price",
+      "w-flat-scope",
+      "b-route-wait",
+      "w-dialog-key",
       "b-sess-unknown"
     ]
   },
@@ -90,49 +107,18 @@
     "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
     "ids": [
       "b-wa-own",
-      "b-payout-unknown",
-      "b-claim-gate",
-      "b-all-refused",
-      "b-chart-far",
-      "b-exit-size",
-      "w-book-send",
-      "w-unread-desk",
-      "w-type-key",
-      "b-sess-end"
-    ]
-  },
-  {
-    "set": "old2",
-    "name": "app-7",
-    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
-    "ids": [
-      "b-deal-address",
-      "b-payout-rejected",
-      "b-permit-gate",
-      "b-margin-dir",
-      "b-cond-twice",
-      "b-exit-side",
-      "w-key-market",
-      "b-route-venue",
-      "w-dialog-key",
-      "b-sess-wanted"
-    ]
-  },
-  {
-    "set": "old2",
-    "name": "app-8",
-    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
-    "ids": [
-      "b-deal-judge",
-      "b-global-rate",
+      "b-take-role",
+      "b-global-stepup",
       "b-device-valid",
-      "b-lev-cap",
-      "b-cond-refused",
+      "b-all-refused",
+      "b-chart-size",
+      "w-again-market",
       "b-exit-r",
-      "w-again-close",
-      "b-route-price",
+      "w-book-send",
+      "w-flat-hold",
+      "b-route-approve",
       "w-repeat-key",
-      "b-pw-match"
+      "b-sess-end"
     ]
   },
   {
@@ -149,6 +135,52 @@
       "b-st-support-post",
       "b-st-fee-now",
       "b-st-bps"
+    ]
+  },
+  {
+    "set": "old2",
+    "name": "svc-1",
+    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
+    "ids": [
+      "s-freeze-sessions",
+      "s-freeze-apps",
+      "s-lift-soon",
+      "s-appeal-two",
+      "s-lock-open",
+      "s-rotate-lives",
+      "s-revoke-some",
+      "s-leak-tells",
+      "s-agent-scope",
+      "s-note-shown",
+      "s-guest-old",
+      "s-p2p-take-other",
+      "s-p2p-release-none",
+      "s-p2p-timeout",
+      "s-pay-self",
+      "s-pay-twice"
+    ]
+  },
+  {
+    "set": "old2",
+    "name": "svc-2",
+    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
+    "ids": [
+      "s-freeze-keys",
+      "s-freeze-again",
+      "s-appeal-self",
+      "s-sub-cap",
+      "s-lock-nowait",
+      "s-rotate-self",
+      "s-revoke-shown",
+      "s-org-noaccount",
+      "s-key-other",
+      "s-file-other",
+      "s-guest-any",
+      "s-p2p-take-none",
+      "s-p2p-cancel-paid",
+      "s-p2p-quote-old",
+      "s-pay-frozen",
+      "s-list-paused"
     ]
   }
 ]

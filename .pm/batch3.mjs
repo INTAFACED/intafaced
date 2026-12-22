@@ -1,5 +1,5 @@
 // Temporary: the third batch, aimed at what the browser walks that leave with the cut check with real presses.
-export const batch3 = (m, F, S) => {
+export const batch3 = (m, F) => {
   const own = (id, group, file, find, repl, why) => m(id, group, file, find, repl, why, 'own3');
   const T = F + 'trade/';
   own(
