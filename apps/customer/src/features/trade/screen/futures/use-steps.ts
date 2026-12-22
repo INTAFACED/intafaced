@@ -83,7 +83,7 @@ export function useSteps({
     answerWords: (answer) => outcomeText(v, answer),
     breakeven: async (clientOrderId) => {
       const chosen = exitSigner();
-      if ('refusal' in chosen) return { ok: false, reason: 'refused', message: chosen.refusal.message };
+      if ('refusal' in chosen) return { ok: false, reason: 'forbidden', message: chosen.refusal.message };
       return connected(() => venue.breakeven({ owner, symbol: market.symbol, clientOrderId, signer: chosen.signer }));
     },
     place,

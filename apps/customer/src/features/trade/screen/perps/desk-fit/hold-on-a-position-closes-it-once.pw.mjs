@@ -17,7 +17,7 @@ for (const [width, height] of [
     page,
   }) => {
     test.setTimeout(120_000);
-    const world = { ...sessionWorld(), lost: 0 };
+    const world = { ...sessionWorld(), lost: 0, closeSlippageBps: 1_000 };
     await openDesk(page, width, height, async () => {
       await publishLiveFigures(page);
       await routeBusyAccount(page);
@@ -61,6 +61,7 @@ for (const [width, height] of [
     await expect(hint).toHaveText(`Press to review. Hold to close ${HALF} BTC without review.`);
     await shot('row-hint');
 
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.evaluate(() => {
       const wait = window.setTimeout;
       window.TEST_wait = wait;

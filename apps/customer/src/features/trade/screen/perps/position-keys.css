@@ -146,7 +146,7 @@
 }
 
 /* In a panel narrower than one line for all of it, the figures stand over the keys: 24 high, so a position keeps its height. */
-@container blotter (width < 81.375rem) {
+@container blotter (width < 90rem) {
   .pd[data-summit-surface]
     .pd-blotter
     [data-testid='venue-positions']
@@ -157,7 +157,7 @@
     --pd-key-h: 1.5rem;
   }
 }
-@container blotter (50rem <= width < 81.375rem) {
+@container blotter (50rem <= width < 90rem) {
   .pd[data-summit-surface] .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td[data-cell='actions'] {
     position: sticky;
     inset-inline-end: 0.75rem;
@@ -176,9 +176,22 @@
     text-align: end;
   }
 }
-@container blotter (width >= 81.375rem) {
+@container blotter (width >= 97rem) {
   .pd[data-summit-surface] .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td[data-cell='keys'] {
     padding-inline-end: 1.125rem;
+  }
+}
+/* One line for all of it still fits a little narrower when the figures and the first three keys stand closer. */
+@container blotter (90rem <= width < 97rem) {
+  .pd[data-summit-surface] .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table :is(th, td) {
+    padding-inline-end: 0.4375rem;
+  }
+  .pd[data-summit-surface] .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td[data-cell='keys'] {
+    & .pd-row-key,
+    & .pd-row-key:first-child {
+      min-inline-size: 0;
+      padding-inline: 0.375rem;
+    }
   }
 }
 

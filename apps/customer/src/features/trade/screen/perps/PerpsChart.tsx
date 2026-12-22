@@ -82,6 +82,7 @@ import type { ChartOwn } from './desk-chart-record';
 import { useDeskChartSwitches } from './desk-chart-switches';
 import { OLDER_PAGE, useOlderCandles } from './older-candles';
 import { DeskChartAlerts } from './DeskChartAlerts';
+import { ChartRisk } from './chart-risk';
 import { DeskGoToDate } from './DeskGoToDate';
 import { DeskBarReplay, useDeskReplay } from './DeskBarReplay';
 import { BASIS_UNPUBLISHED, useDeskPriceSource } from './desk-price-source';
@@ -101,6 +102,7 @@ import './redesign/chart-menus.css';
 import './chart.css';
 import './small-chart.css';
 import { clockTime, stamp } from '../../../../shared/time';
+import { useDraftStop } from '../../../../shared/draft-stop';
 
 const candleKeyOf = (symbol: string, interval: ListedInterval, limit: number) =>
   `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
@@ -399,17 +401,22 @@ export function PerpsChart({
           ],
     [hideBalances, exits, layers.lines, layers.orderLines, symbol, protections.data, held, look, ft],
   );
+  const draftStop = useDraftStop(symbol);
+  const shownLines = useMemo<readonly ChartOrderLine[]>(
+    () => (draftStop ? [...ownLines, { price: draftStop, side: 'sell', dashed: true, title: t('Draft stop') }] : ownLines),
+    [ownLines, draftStop, t],
+  );
   const entryHandle = inSummit && !replaying && !!layers.orders && !!held && !leftOut.tags;
   const chartLines = useMemo(
     () =>
-      [...ownLines, ...(hideBalances ? NO_LINES : [...optionLines, ...optionHeld])]
+      [...shownLines, ...(hideBalances ? NO_LINES : [...optionLines, ...optionHeld])]
         .map((line) => {
           if (!leftOut.tags) return entryHandle && line.entry ? { ...line, axisOnly: true } : line;
           const side = t(line.side === 'buy' ? 'Side buy' : 'Side sell');
           return { ...line, title: line.entry?.side ?? (line.kind && line.kind !== 'entry' ? t(MARK_WORDS[line.kind]) : side) };
         })
         .concat(extremeLines),
-    [ownLines, hideBalances, optionLines, optionHeld, extremeLines, entryHandle, leftOut.tags, t],
+    [shownLines, hideBalances, optionLines, optionHeld, extremeLines, entryHandle, leftOut.tags, t],
   );
   const tickerRead = useVenueTickers();
   const tickers = useMemo(() => venuePrices(tickerRead), [tickerRead]);
@@ -627,9 +634,9 @@ export function PerpsChart({
                 </p>
               ) : null}
               <PriceScaleEdge host={host} />
-              {leftOut.tags ? null : <OffRangeLines host={host} lines={ownLines} tick={priceStep} countsDown={!replaying} />}
+              {leftOut.tags ? null : <OffRangeLines host={host} lines={shownLines} tick={priceStep} countsDown={!replaying} />}
               <AxisMarks host={host} on={leftOut.tags} last={latest?.c} countsDown={!replaying} />
-              {inSummit ? <TagRoom host={host} lines={ownLines} showsRange={range !== null} /> : null}
+              {inSummit ? <TagRoom host={host} lines={shownLines} showsRange={range !== null} /> : null}
               {replaying ? null : (
                 <CandleCountdown
                   host={host}
@@ -705,6 +712,12 @@ export function PerpsChart({
               host={chart !== null && chart.length > 0 && !replaying ? host : null}
               market={market}
               levels={switches.alertLevels}
+            />
+            <ChartRisk
+              key={`risk:${symbol}`}
+              host={chart !== null && chart.length > 0 && !replaying ? host : null}
+              market={market}
+              last={latest?.c}
             />
             <ChartFoot
               symbol={symbol}
