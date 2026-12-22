@@ -43,7 +43,7 @@ beforeEach(() => {
     options: () => ({ barSpacing: view.barSpacing, rightOffsetPixels: view.room }),
     scrollPosition: () => view.position,
     scrollToPosition: (position) => void (view.position = position),
-    getVisibleLogicalRange: () => ({ from: 200, to: 290 }),
+    getVisibleLogicalRange: () => ({ from: 0, to: 90 }),
     fitContent: () => void (view.fits += 1),
     applyOptions: ({ rightOffsetPixels }) => {
       view.room = rightOffsetPixels as number;
@@ -67,7 +67,7 @@ afterEach(() => {
 });
 
 const LINES: ChartOrderLine[] = [{ price: '58640', side: 'buy', title: 'Buy 0.1' }];
-const draw = (lines = LINES) => act(() => root.render(<TagRoom host={host} lines={lines} />));
+const draw = (showsRange = false) => act(() => root.render(<TagRoom host={host} lines={LINES} showsRange={showsRange} />));
 const paint = () => act(() => painted[0]!.paneViews()[0]!.renderer().draw(target));
 
 describe('the room kept right of the newest candle for the order tags', () => {
@@ -88,6 +88,18 @@ describe('the room kept right of the newest candle for the order tags', () => {
     expect(view.room).toBe(130);
     expect(view.position * view.barSpacing).toBe(130);
     expect(box.querySelector<HTMLElement>('div')!.style.getPropertyValue('--pc-tag-room')).toBe('130px');
+  });
+
+  // Catches: a picked range losing its first candles to the room, or a chart opened on an interval whose candles all fit squeezed to other widths; both show their first candle, so only the pick tells them apart.
+  it('fits a picked range again, and leaves an interval’s candles as wide as they opened', () => {
+    titles = ['Take profit'];
+    draw();
+    paint();
+    expect(view).toMatchObject({ room: 130, fits: 0 });
+    titles = ['Take profit sell'];
+    draw(true);
+    paint();
+    expect(view).toMatchObject({ room: 180, fits: 1 });
   });
 
   // Catches: a chart the trader scrolled back thrown to the newest candle when an order is placed or filled; the library's option moves the view by itself.

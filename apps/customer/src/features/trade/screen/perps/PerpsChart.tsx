@@ -91,6 +91,7 @@ import { clockTime, stamp } from '../../../../shared/time';
 
 const NO_MARKETS: readonly DeskMarket[] = [];
 const NO_BARS: readonly never[] = [];
+const NO_LINES: readonly ChartOrderLine[] = [];
 
 function useKeptCandles<B extends readonly unknown[]>(
   read: B | null,
@@ -660,7 +661,7 @@ export function PerpsChart({
               ) : null}
               <PriceScaleEdge host={host} />
               <OffRangeLines host={host} lines={ownLines} />
-              {inSummit ? <TagRoom host={host} lines={ownLines} /> : null}
+              {inSummit ? <TagRoom host={host} lines={ownLines} showsRange={range !== null} /> : null}
               {replaying ? null : (
                 <CandleCountdown
                   host={host}

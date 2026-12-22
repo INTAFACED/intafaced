@@ -16,20 +16,20 @@ export function roomFor(tags: readonly number[], plot: number): number {
   return Math.floor(Math.min(widest > 0 ? Math.max(RIGHT_ROOM_PX, Math.ceil(widest) + GAP_PX) : RIGHT_ROOM_PX, plot / 2));
 }
 
-function giveRoom({ chart, element }: ChartHost, room: number): void {
+function giveRoom({ chart, element }: ChartHost, room: number, showsRange: boolean): void {
   const time = chart.timeScale();
   const { barSpacing, rightOffsetPixels = RIGHT_ROOM_PX } = time.options();
   if (room === rightOffsetPixels) return;
   const at = time.scrollPosition();
   const atRest = Math.abs(at * barSpacing - rightOffsetPixels) < AT_REST_PX;
-  const fitted = Math.abs(time.getVisibleLogicalRange()?.from ?? 1) < 1;
+  const whole = showsRange && Math.abs(time.getVisibleLogicalRange()?.from ?? 1) < 1;
   element.parentElement?.style.setProperty('--pc-tag-room', `${room}px`);
   time.applyOptions({ rightOffsetPixels: room });
   if (!atRest) time.scrollToPosition(at, false);
-  else if (fitted) time.fitContent();
+  else if (whole) time.fitContent();
 }
 
-export function TagRoom({ host, lines }: { host: ChartHost | null; lines: readonly ChartOrderLine[] }) {
+export function TagRoom({ host, lines, showsRange }: { host: ChartHost | null; lines: readonly ChartOrderLine[]; showsRange: boolean }) {
   const titles = useRef(new Map<string, number>());
   const atEdge = useRef({ lines: '', widest: 0 });
   const given = useRef<{ host: ChartHost; room: number } | null>(null);
@@ -63,7 +63,7 @@ export function TagRoom({ host, lines }: { host: ChartHost | null; lines: readon
       const room = roomFor([atEdge.current.widest, ...drawn.map((title) => widthOf(title, context, host.element))], plot);
       if (given.current?.host === host && given.current.room === room) return;
       given.current = { host, room };
-      giveRoom(host, room);
+      giveRoom(host, room, showsRange);
     });
   };
   const latest = useRef(measure);
