@@ -46,7 +46,7 @@ function world(kept: Partial<Asked>[] = []) {
     'identity.factorStatus': () => ({ authenticator: { on: true }, passkeys: { count: 0 } }),
     'identity.stepUp.begin': (input) => {
       server.approved.push(input);
-      return { challengeId: 'c1', totp: true, webauthn: null };
+      return { challengeId: '00000000-0000-4000-8000-0000000000c1', totp: true, webauthn: null };
     },
     'identity.stepUp.complete': () => ({ stepUpApprovalId: `approval-${server.approved.length}` }),
   };
@@ -123,6 +123,7 @@ it('withdraws what is in Spending when trading holds nothing, and a lost answer 
   const w = world();
   const sheet = await open(w);
   expect(sheet.says()).toContain('1,000.00 available in your spending account');
+  expect(sheet.says()).toContain('0x1111…1111');
   await sheet.press(/^100$/);
   await sheet.press(/^Withdraw 100(\.00)? USDC$/);
   await sheet.confirm();
@@ -130,6 +131,7 @@ it('withdraws what is in Spending when trading holds nothing, and a lost answer 
   expect(sheet.says()).toContain('the same withdrawal is never sent twice');
   await sheet.press(/^Check again$/);
   expect(sheet.says()).toContain('Sent to your wallet');
+  expect(sheet.says()).toContain('0x1111…1111');
   expect(w.server.asked).toHaveLength(2);
   expect(w.server.asked[1]).toEqual(w.server.asked[0]);
   expect(w.server.asked[0]).toMatchObject({ amount: '100', wallet: OWNER, direction: 'out', stepUpApprovalId: 'approval-1' });

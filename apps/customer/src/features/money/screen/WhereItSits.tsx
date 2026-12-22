@@ -347,7 +347,7 @@ function Read({
   const { api } = useSession();
   const account = useMemo(() => createVenueAccountApi(api), [api]);
   const { resource: deposits } = useResource((signal) => account.deposits(owner, signal), `where-moving:${owner}`);
-  const partnerWithdrawable = usePartnerWithdrawable();
+  const partnerWithdrawable = usePartnerWithdrawable(partner.state === 'read' ? JSON.stringify(partner.rows) : null);
   const part = (id: ValuedPart['id']) => standing.parts.find((p) => p.id === id);
   function reveal(id: ValuedPart['id']) {
     const section = targets.current[id];

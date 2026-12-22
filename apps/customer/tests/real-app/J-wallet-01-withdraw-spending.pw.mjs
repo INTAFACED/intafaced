@@ -46,6 +46,7 @@ test('Withdraw takes what Money says is free: TEST 100 of 1,000 USDC in Spending
   const { secret, step } = await addAuthenticator(page, totp);
   run.write({ secret, step });
   resetSession();
+  const shortOwner = `${owner.slice(0, 6)}…${owner.slice(-4)}`;
   const { token, tokenDecimals } = (await testVenue('/venue')).body.deposit;
   const walletBefore = await chainBalance(token, owner);
 
@@ -61,6 +62,7 @@ test('Withdraw takes what Money says is free: TEST 100 of 1,000 USDC in Spending
     await expect(sheet.getByText('1,000.00 available in your spending account', { exact: true })).toBeVisible({ timeout: 30_000 });
     await sheet.getByRole('button', { name: '100', exact: true }).click();
     await expect(sheet.getByText('Partner fee', { exact: true })).toBeVisible();
+    await expect(sheet).toContainText(shortOwner);
     await expect(go).toBeInViewport({ ratio: 1 });
     await test.info().attach(`withdraw from spending at ${size.width}`, { body: await page.screenshot(), contentType: 'image/png' });
     if (size === PHONE) await sheet.getByRole('button', { name: 'Close', exact: true }).click();
@@ -76,6 +78,9 @@ test('Withdraw takes what Money says is free: TEST 100 of 1,000 USDC in Spending
   const receipt = page.getByTestId('move-receipt');
   await expect(receipt).toHaveAttribute('data-status', 'done', { timeout: 60_000 });
   await expect(receipt).toContainText('Sent to your wallet');
+  await expect(receipt).toContainText(shortOwner);
+  const ready = page.getByText('From your spending account', { exact: true }).locator('xpath=..');
+  await expect(ready, 'Money asks the partner again once the money has left').toContainText('900 USDC', { timeout: 20_000 });
   await test.info().attach('withdrawn to the wallet', { body: await page.screenshot(), contentType: 'image/png' });
   expect(wallet.requests.length - asked, 'the wallet signs one proof that it is the person’s').toBe(1);
   expect(wallet.sends.length - sends, 'and sends nothing itself').toBe(0);

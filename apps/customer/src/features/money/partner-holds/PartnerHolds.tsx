@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { defineCopy } from '../../../shared/i18n';
 import { date, funds, useBankRecord } from '../components';
 import type { PartnerHolds as Holds } from '../contracts';
@@ -27,8 +28,16 @@ export type PartnerWithdrawable =
   | { state: 'none' }
   | { state: 'read'; label: string; rows: Array<{ asset: string; amount: string | null }> };
 
-export function usePartnerWithdrawable(): PartnerWithdrawable {
+/** `balances` names what the partner holds now, null while it is read: when that changes, what is free to withdraw is asked again. */
+export function usePartnerWithdrawable(balances: string | null): PartnerWithdrawable {
   const read = useBankRecord(BANK_PARTNER_HOLDS, undefined);
+  const seen = useRef(balances);
+  const { reload } = read;
+  useEffect(() => {
+    if (balances === null || balances === seen.current) return;
+    if (seen.current !== null) reload();
+    seen.current = balances;
+  }, [balances, reload]);
   if (read.resource.status === 'loading') return { state: 'reading' };
   if (read.resource.status === 'failed') return { state: 'unread' };
   const data = read.resource.data;

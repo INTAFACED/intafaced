@@ -1062,6 +1062,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
         from={spendingPlace}
         to={places.wallet}
         lines={[
+          ...(owner ? [{ label: t('Place wallet'), value: hide ? '••••' : shortAddress(owner) }] : []),
           { label: t('Line network'), value: networkLabel(APP_CHAIN_ID).name },
           { label: t('Line partner fee'), value: summary?.partnerFee ? `${summary.partnerFee} ${SPENDING_COIN}` : t('Line not known') },
         ]}
@@ -1452,7 +1453,7 @@ function MoveReceipt({
     status = t('Status done', { time: clockTime(Date.parse(at), zone) });
     lines = [
       { label: t('Line from'), value: t('Place spending') },
-      { label: t('Line to'), value: t('Place wallet') },
+      { label: t('Line to'), value: hideBalances ? t('Place wallet') : `${t('Place wallet')}, ${shortAddress(done.move.wallet)}` },
       { label: t('Line amount'), value: `${num.exactPrice(amount)} ${asset}` },
       { label: t('Line network'), value: networkLabel(APP_CHAIN_ID).name },
       { label: t('Line partner fee'), value: done.move.partnerFee ? `${done.move.partnerFee} ${asset}` : t('Line not known') },
