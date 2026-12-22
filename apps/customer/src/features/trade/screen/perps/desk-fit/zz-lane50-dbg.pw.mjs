@@ -3,9 +3,11 @@ import { openDesk, publishLiveFigures, routeOwnerSignedReview, useDemoNode } fro
 import { routeBusyAccount } from '../testing/busy-account.test-util.mjs';
 import { settled } from '../testing/link-desk.test-util.mjs';
 useDemoNode();
+const hear = (page) => { page.on('pageerror', (e) => console.log('DBG pageerror', String(e.stack ?? e).slice(0, 1500).replace(/\n/g, ' | '))); page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load|ERR_/.test(m.text())) console.log('DBG console', m.text().slice(0, 2500).replace(/\n/g, ' | ')); }); };
 const said = (page) => page.evaluate(() => ({ on: navigator.onLine, all: [...document.querySelectorAll('[data-testid^="venue-read"]')].map((e) => [e.dataset.testid, e.dataset.kind, e.textContent.slice(0, 60), e.checkVisibility(), e.closest('[data-type]')?.dataset.type]) }));
 test('dbg offline', async ({ page }) => {
   test.setTimeout(120_000);
+  hear(page);
   let gone = false;
   await openDesk(page, 1440, 900, async () => {
     await page.route(/\/api\//, (route) => (gone ? route.abort('internetdisconnected') : route.fallback()));
@@ -19,6 +21,7 @@ test('dbg offline', async ({ page }) => {
 });
 test('dbg silent', async ({ page }) => {
   test.setTimeout(120_000);
+  hear(page);
   let silent = false;
   await openDesk(page, 1440, 900, async () => {
     await page.route(/\/api\/v1\/venue\/(?!status(\?|$))/, (route) => (silent && route.request().method() === 'GET' ? route.fulfill({ status: 503, json: { code: 'ExchangeNotAvailable', message: 'TEST: the venue is not answering', intafacedCode: 'trade.venue.venue_down' } }) : route.fallback()));
