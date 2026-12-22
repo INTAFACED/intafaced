@@ -360,7 +360,7 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     mockState.bookRead = false;
     render();
     expect(limitKey().disabled).toBe(true);
-    expect(limitKey().title).toBe('No limit price: the book is not read from the venue');
+    expect(limitKey().title).toBe('No limit price until the order book loads');
     await act(async () => limitKey().click());
     expect(preview).not.toHaveBeenCalled();
     expect(review()).toBeNull();
