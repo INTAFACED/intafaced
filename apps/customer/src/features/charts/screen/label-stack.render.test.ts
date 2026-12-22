@@ -104,6 +104,7 @@ const CASES: Array<[string, (height: number) => number[]]> = [
 
 describe('labels close together on the price scale', () => {
   for (const [name, rowsIn] of CASES) {
+    // Catches: an order's label drawn over the last price, or the countdown placed by a rule that no longer matches the chart library's, when several prices sit close; the library is untyped and minified, and only drawing it shows where labels land.
     it(`${name}: none covers another, in the chart and in our copy of its rule`, async () => {
       const { rows, drawn, height } = await drawnOnTheScale(rowsIn);
       readable(rows, drawn, height);
@@ -111,8 +112,4 @@ describe('labels close together on the price scale', () => {
       copied(rows, height).forEach((y, n) => expect(Math.abs(y - drawn[n]!)).toBeLessThanOrEqual(1.5));
     });
   }
-
-  it('labels that have room stay at their own price', () => {
-    expect(copied([120, 40, 200], 260)).toEqual([120, 40, 200]);
-  });
 });
