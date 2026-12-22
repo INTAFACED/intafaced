@@ -1,6 +1,6 @@
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { DEMO_NOW } from '../../../../../../tests/demo-world/index.mjs';
-import { closedWholeInPanel } from '../../../../../../tests/real-app/closed-in-view.mjs';
+import { closedWholeInPanel, openHistoryInPnlLayout } from '../../../../../../tests/real-app/closed-in-view.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -120,10 +120,8 @@ for (const [parts, older] of [
         }),
       ),
     );
-    await page.getByTestId('perps-layout-add').click();
-    await page.getByTestId('perps-preset-pnl').click();
+    await openHistoryInPnlLayout(page);
     const blotter = page.getByTestId('perps-blotter');
-    await blotter.getByRole('button', { name: 'History', exact: true }).click();
     const closed = blotter.locator(`tr[data-closed="BTC-PERP"][data-closed-at="${closes.at(-1).filledAt}"]`);
     const closing = closes.map(({ fillId }) => ({ fillId, line: blotter.locator(`tr[data-fill="${fillId}"]`) }));
     for (const { line } of closing) await expect(line).toHaveCount(1);

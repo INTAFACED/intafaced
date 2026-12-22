@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { StepUpCheckError, type StepUpCheck } from '@intafaced/contracts/step-up-check';
 import { parseAmount as amt } from '@intafaced/ledger-client';
 import { STAKE_TIERS } from './economics/staking.js';
 import { ActionApprovalConsumeError, stubApprovalConsumer, type ActionApprovalConsumer } from './action-approval-consume.js';
@@ -312,6 +313,31 @@ describe('svc-token mount — yield + buyback', () => {
     expect(presentedHash).not.toBe('');
     expect(presentedHash).not.toBe(shownHash);
     expect(otherToken.distributeRevenue).not.toHaveBeenCalled();
+  });
+});
+
+describe('svc-token mount — governance roles', () => {
+  // Catches: a governance role handed out without the founder's own step-up, or on their own approval; wire-replay.test.ts wires no step-up.
+  it('gives no role without the step-up and a second founder', async () => {
+    const setGovernanceRole = vi.fn(async () => ({ userId: 'u-2', role: 'admin' as const, revision: 1 }));
+    const token = stubToken({ precheckGovernanceRole: vi.fn(async () => undefined), setGovernanceRole });
+    const admin = signed(principal({ scopes: ['admin:read', 'admin:write'], mfa: true }));
+    const passed: StepUpCheck = { require: async () => ({ stepUpEventId: 'TEST', consumedAt: null, replayed: false }) };
+    const refused: StepUpCheck = {
+      require: async () => {
+        throw new StepUpCheckError('TEST not confirmed', 'identity.step_up_required');
+      },
+    };
+    const ask = (stepUp: StepUpCheck | null, approver = CONFIRM) =>
+      createTokenRouter(token, { approvals: stubApprovalConsumer(approver), stepUp })
+        .createCaller(admin)
+        .governance.setRole({ userId: 'u-2', role: 'admin', expectedRevision: 0, stepUpApprovalId: 'step-1', ...APPROVAL });
+
+    await expect(ask(null)).rejects.toMatchObject({ cause: { code: 'identity.step_up_unavailable' } });
+    await expect(ask(refused)).rejects.toMatchObject({ cause: { code: 'identity.step_up_required' } });
+    await expect(ask(passed, USER)).rejects.toThrow();
+    expect(setGovernanceRole).not.toHaveBeenCalled();
+    expect(await ask(passed)).toMatchObject({ role: 'admin', confirmOperatorId: CONFIRM });
   });
 });
 

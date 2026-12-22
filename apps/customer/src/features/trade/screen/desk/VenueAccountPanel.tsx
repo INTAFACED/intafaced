@@ -48,6 +48,7 @@ import {
 import { DeskSessionLine } from '../../venue/VenueSession';
 import { Fold } from '../futures/Fold';
 import { MoveFromSpending } from '../../account/MoveFromSpending';
+import { routeBlock } from '../../account/move-route';
 import { useSpendingHolds } from '../../account/spending-spaces';
 import { stamp } from '../../../../shared/time';
 
@@ -295,7 +296,7 @@ export function DepositDialog({
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState<{ good: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const spendingHolds = useSpendingHolds();
+  const spendingHolds = useSpendingHolds() && routeBlock(route) === null;
   const [fromSpending, setFromSpending] = useState(false);
   const asset = route ? depositCoin(route) : '';
   const listed = useListed(asset, 'deposit', route?.tokenDecimals ?? 0);
