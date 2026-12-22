@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Which browser walks a pull request runs before it merges: those of the critical flows it touches (critical-flows.mjs),
 // the ones it changes, and those of the steps its title says it makes work. Everything else runs on main after the
-// merge, which reverts what breaks (project-state#5091). The repository variable PR_JOURNEYS=all brings every walk back
+// merge (project-state#5091). The repository variable PR_JOURNEYS=all brings every walk back
 // on pull requests.
 import { readdirSync, readFileSync } from 'node:fs';
 import { CRITICAL, flowsOf } from './critical-flows.mjs';

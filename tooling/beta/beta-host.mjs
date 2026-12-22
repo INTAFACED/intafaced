@@ -155,7 +155,6 @@ export const stackEnv = (paths, env = process.env, hasAnvil = fs.existsSync(path
   ...(hasAnvil && !env.LOCAL_STACK_ANVIL_BIN ? { LOCAL_STACK_ANVIL_BIN: paths.anvil } : {}),
   LOCAL_STACK_SLOT: String(BETA_SLOT),
   LOCAL_STACK_STATE: paths.state,
-  LOCAL_STACK_CODE_REACH: 'off',
   LOCAL_STACK_RESTART_ON_SETTINGS: 'on',
   LOCAL_STACK_PG_DURABLE: '1',
   LOCAL_STACK_MARKET_INTERVAL: String(BETA_CADENCE_SECONDS),

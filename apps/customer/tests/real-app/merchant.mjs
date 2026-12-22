@@ -5,7 +5,6 @@ import { promisify } from 'node:util';
 import { expect, test } from './journey.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
 import { settledAction } from './header-action.mjs';
-import { FAIL_FAST } from '../../../../tooling/scripts/journey-fail-fast.mjs';
 import { DEVICE_KEY, EDGE, ORIGIN, ROOT, pause } from './stack.mjs';
 import { untilBalanceRead } from './pay-read-retry.mjs';
 import { signUp, verify } from './desk.mjs';
@@ -66,9 +65,8 @@ const MERCHANT_TIER_BUDGET_MS = 300_000;
 export async function foundersScript(script, args) {
   // The founders' sign-in can wait out TOTP steps: the test calling this gets that time on top of its own limit, so a slow
   // sign-in ends with the script's own error (its refusal, or this bound), never as the test's timeout (review of #7066).
-  // A step on the run's fail-fast plan keeps its short limit (journey.mjs failFastStep): it is expected to fail.
   const info = test.info();
-  if (info.timeout > FAIL_FAST.testMs) info.setTimeout(info.timeout + MERCHANT_TIER_BUDGET_MS);
+  if (info.timeout > 0) info.setTimeout(info.timeout + MERCHANT_TIER_BUDGET_MS);
   const { stdout } = await promisify(execFile)(process.execPath, [path.join(ROOT, 'tooling/scripts', script), ...args], {
     cwd: ROOT,
     encoding: 'utf8',
