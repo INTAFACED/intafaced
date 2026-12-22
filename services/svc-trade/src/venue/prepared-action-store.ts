@@ -17,6 +17,7 @@ export interface StoredVenueAction {
   readonly createdAt: Date;
   readonly prepared: PreparedVenueAction;
   readonly signature: VenueSignature | null;
+  readonly sentAt?: Date | null;
   readonly lastOutcome: VenueSubmitOutcome | null;
   readonly builderFeeBases?: Readonly<Record<string, Amount>> | null;
 }
@@ -34,13 +35,14 @@ export interface PreparedActionStore {
   recordOutcome(userId: string, businessKey: string, outcome: VenueSubmitOutcome, at: Date): Promise<VenueSubmitOutcome>;
   listByPrefix(userId: string, prefix: string): Promise<readonly StoredVenueAction[]>;
   agentApprovals(userId: string, agentAddress: string): Promise<readonly StoredVenueAction[]>;
-  claimSend(userId: string, businessKey: string, at: Date, until: Date): Promise<boolean>;
+  claimSend(userId: string, businessKey: string, claim: SendClaim): Promise<boolean>;
   releaseSend(userId: string, businessKey: string): Promise<void>;
   listSignedOrders(
     userId: string,
     account: { venueId: string; owner: string },
     after: { createdAt: Date; businessKey: string } | null,
     limit: number,
+    kind?: 'place_order' | 'place_orders',
   ): Promise<StoredVenueAction[]>;
   routedOrders(until: Date, limit: number): Promise<readonly RoutedOrder[]>;
   builderFeeOrders(venueId: string, venueClientOrderIds: readonly string[]): Promise<ReadonlyMap<string, Amount>>;
@@ -70,6 +72,11 @@ export interface PreparedActionStore {
     userId: string,
     account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
   ): Promise<readonly StoredVenueAction[]>;
+}
+
+export interface SendClaim {
+  readonly at: Date;
+  readonly until: Date;
 }
 
 export interface OwnerSignedAccount {
@@ -311,22 +318,22 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     if (!row) throw new Error(`no prepared venue action under ${businessKey}`);
     if (row.signature) return row;
     this.signedAt.set(id, at);
-    const signed = { ...row, signature: wire(signature) };
+    const signed = { ...row, signature: wire(signature), sentAt: at };
     this.rows.set(id, signed);
     return signed;
   }
 
-  async recordOutcome(userId: string, businessKey: string, outcome: VenueSubmitOutcome) {
+  async recordOutcome(userId: string, businessKey: string, outcome: VenueSubmitOutcome, at?: Date) {
     const id = this.id(userId, businessKey);
     const row = this.rows.get(id);
     if (!row) throw new Error(`no prepared venue action under ${businessKey}`);
     if (row.lastOutcome?.definite && (!outcome.definite || row.lastOutcome.accepted)) return row.lastOutcome;
-    const next = { ...row, lastOutcome: wire(outcome) };
+    const next = { ...row, sentAt: at ?? row.sentAt ?? null, lastOutcome: wire(outcome) };
     this.rows.set(id, next);
     return next.lastOutcome;
   }
 
-  async claimSend(userId: string, businessKey: string, at: Date, until: Date) {
+  async claimSend(userId: string, businessKey: string, { at, until }: SendClaim) {
     const id = this.id(userId, businessKey);
     const held = this.claims.get(id);
     if (held !== undefined && held > at.getTime()) return false;
@@ -343,13 +350,14 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     account: { venueId: string; owner: string },
     after: { createdAt: Date; businessKey: string } | null,
     limit: number,
+    kind: 'place_order' | 'place_orders' = 'place_order',
   ) {
     return [...this.rows.values()]
       .filter(
         (r) =>
           r.userId === userId &&
           r.signature !== null &&
-          r.prepared.intent.kind === 'place_order' &&
+          r.prepared.intent.kind === kind &&
           r.prepared.venueId === account.venueId &&
           r.prepared.account.owner === account.owner &&
           afterCursor(r, after),
@@ -455,6 +463,7 @@ interface Row {
   created_at: Date;
   prepared: unknown;
   signature: unknown;
+  sent_at?: Date | null;
   last_outcome: unknown;
   builder_fee_bases?: unknown;
 }
@@ -466,6 +475,7 @@ function fromRow(row: Row): StoredVenueAction {
     createdAt: new Date(row.created_at),
     prepared: decodeVenueWire<PreparedVenueAction>(row.prepared),
     signature: row.signature ? decodeVenueWire<VenueSignature>(row.signature) : null,
+    sentAt: row.sent_at ? new Date(row.sent_at) : null,
     lastOutcome: row.last_outcome ? decodeVenueWire<VenueSubmitOutcome>(row.last_outcome) : null,
     builderFeeBases: row.builder_fee_bases ? builderFeeBasesOf(row.builder_fee_bases) : null,
   };
@@ -538,7 +548,8 @@ export class SqlPreparedActionStore implements PreparedActionStore {
 
   async find(userId: string, businessKey: string) {
     const rows = await this.sql<Row[]>`
-      SELECT user_id, business_key, created_at, prepared, signature, last_outcome, builder_fee_bases
+      SELECT user_id, business_key, created_at, prepared, signature, GREATEST(signed_at, submitted_at) AS sent_at, last_outcome,
+        builder_fee_bases
       FROM trade.user_venue_actions
       WHERE user_id = ${userId} AND business_key = ${businessKey}`;
     return rows[0] ? fromRow(rows[0]) : null;
@@ -584,7 +595,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     return stored.lastOutcome;
   }
 
-  async claimSend(userId: string, businessKey: string, at: Date, until: Date) {
+  async claimSend(userId: string, businessKey: string, { at, until }: SendClaim) {
     const rows = await this.sql`
       UPDATE trade.user_venue_actions SET sending_until = ${until}
       WHERE user_id = ${userId} AND business_key = ${businessKey} AND (sending_until IS NULL OR sending_until <= ${at})
@@ -602,10 +613,11 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     account: { venueId: string; owner: string },
     after: { createdAt: Date; businessKey: string } | null,
     limit: number,
+    kind: 'place_order' | 'place_orders' = 'place_order',
   ) {
     const rows = await this.sql<Row[]>`
       SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
-      WHERE user_id = ${userId} AND kind = 'place_order' AND signature IS NOT NULL AND venue_id = ${account.venueId}
+      WHERE user_id = ${userId} AND kind = ${kind} AND signature IS NOT NULL AND venue_id = ${account.venueId}
         AND prepared->'account'->>'owner' = ${account.owner}
         AND (${after === null} OR (created_at, business_key) > (${after?.createdAt ?? new Date(0)}, ${after?.businessKey ?? ''}))
       ORDER BY created_at, business_key

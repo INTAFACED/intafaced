@@ -9,11 +9,15 @@ import {
   type AsOf,
   type UserVenue,
   type UserVenueAccount,
+  type UserVenueFill,
+  type UserVenueMarket,
+  type UserVenueOrderRecord,
   type VenueIntent,
 } from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, seedTestVenue, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { InMemoryBalanceWatchStore } from './balance-watch-store.js';
-import { VenueBalanceWatch, type VenueBalanceChange, type VenueFillNotice } from './balance-watch.js';
+import { VenueBalanceWatch, type VenueBalanceChange } from './balance-watch.js';
+import type { VenueFillNotice } from './fill-notices.js';
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c9';
@@ -305,6 +309,36 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     expect(balanceCalls).toBe(5);
   });
 
+  // Catches: the notice of a stop that fired coming minutes late to a person at their desk, because refusals of other reads doubled one shared wait; the test above pins only the shared wait.
+  it('keeps reading a person at their desk every 30 s while the venue refuses the rest', async () => {
+    let now = Date.UTC(2026, 11, 22, 3, 0, 0);
+    const owners = ['0x00000000000000000000000000000000000000d1', '0x00000000000000000000000000000000000000d2'];
+    const [atDesk, away] = owners as [string, string];
+    const reads: string[] = [];
+    const venue = partial<UserVenue>({
+      venue: partial<UserVenue['venue']>({ id: 'hyperliquid-testnet' }),
+      balances: async ({ owner }) => {
+        reads.push(owner);
+        throw new VenueRefusalError({ venueId: 'hyperliquid-testnet', code: 'venue_down', detail: 'info answered HTTP 429' });
+      },
+    });
+    const watch = new VenueBalanceWatch({
+      venue: async () => venue,
+      accounts: async () => [{ userId: OTHER_USER, owner: away, subAccount: null }],
+      onDesk: { users: () => new Map([[USER, now]]), accountsOf: async () => [{ owner: atDesk, subAccount: null }] },
+      store: new InMemoryBalanceWatchStore(),
+      publish: async () => {},
+      now: () => new Date(now),
+    });
+    for (let tick = 0; tick < 6; tick++) {
+      await watch.tick();
+      now += 15_000;
+      await watch.tick();
+      now += 15_000;
+    }
+    expect(reads).toEqual(Array.from({ length: 6 }, () => atDesk));
+  });
+
   it('a read the venue budget refused is no reading: nothing is published and the cursor stays as it was (#13672)', async () => {
     let now = Date.UTC(2026, 11, 5, 8, 0, 0);
     const clock = () => new Date(now);
@@ -365,6 +399,119 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     refuse = null;
     expect(await watch.tick()).toMatchObject({ read: 1, failed: 0, published: 1 });
     expect(published).toMatchObject([{ asset: 'USDC', source: 'other', change: '25', total: '125' }]);
+  });
+
+  describe('a fill that made a position smaller', () => {
+    const NOW = Date.UTC(2026, 11, 22, 2, 56, 58);
+    const account: UserVenueAccount = { venueId: 'test-venue', owner: '0x00000000000000000000000000000000000000e1', subAccount: null };
+    const asOf = <T>(value: T): AsOf<T> => ({ venueId: account.venueId, value, asOf: new Date(NOW) });
+    const part = (over: Partial<UserVenueFill>): UserVenueFill => ({
+      fillId: 'f-1',
+      venueClientOrderId: '0xaa',
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      price: a('45109'),
+      amount: a('0.001'),
+      role: 'taker',
+      venueFee: a('0.02'),
+      builderFee: a('0.01'),
+      feeAsset: 'USDC',
+      realisedPnl: a('-0.2'),
+      filledAt: new Date(NOW),
+      positionBefore: a('0.003'),
+      ...over,
+    });
+    const stop = partial<UserVenueOrderRecord>({
+      placedAt: new Date(NOW - 3_600_000),
+      order: partial<UserVenueOrderRecord['order']>({
+        venueClientOrderId: '0xaa',
+        symbol: 'BTC-PERP',
+        side: 'sell',
+        trigger: { price: a('45115'), source: 'mark', role: 'stop_loss', state: 'triggered', triggeredAt: new Date(NOW), failure: null },
+      }),
+    });
+    async function told(fills: UserVenueFill[], orderHistory: NonNullable<UserVenue['orderHistory']>, later = 0) {
+      let total = a('100');
+      let now = NOW;
+      const notices: VenueFillNotice[] = [];
+      const watch = new VenueBalanceWatch({
+        venue: async () =>
+          partial<UserVenue>({
+            venue: partial<UserVenue['venue']>({ id: account.venueId }),
+            markets: async () => asOf([partial<UserVenueMarket>({ symbol: 'BTC-PERP', kind: 'perpetual' })]),
+            fills: async () => asOf(total === a('100') ? [] : fills),
+            balances: async () => asOf([{ asset: 'USDC', free: total, locked: a('0'), total }]),
+            orderHistory,
+          }),
+        accounts: async () => [{ userId: USER, owner: account.owner, subAccount: null }],
+        store: new InMemoryBalanceWatchStore(),
+        publish: async () => {},
+        publishFill: async (_userId, notice) => void notices.push(notice),
+        now: () => new Date(now),
+      });
+      await watch.tick();
+      total = a('99');
+      const second = await watch.tick();
+      const atOnce = notices.length;
+      if (later > 0) {
+        now += later;
+        await watch.tick();
+      }
+      return { notices, atOnce, second };
+    }
+
+    // Catches: a stop that fired told as an ordinary sale, once per piece the venue filled it in, or called closed while part is open; every field is optional to the schema.
+    it('says the stop fired, once for all its pieces, with what it made or cost and what is still open', async () => {
+      const second = part({ fillId: 'f-2', price: a('45107'), positionBefore: a('0.002'), filledAt: new Date(NOW + 1) });
+      const { notices } = await told([part({}), second], async () => asOf([stop]));
+      expect(notices).toHaveLength(1);
+      expect(notices[0]).toMatchObject({
+        symbol: 'BTC-PERP',
+        side: 'sell',
+        amount: '0.002',
+        price: '45108',
+        exit: { as: 'stop_loss', trigger: '45115' },
+        result: '-0.4',
+        fee: '0.06',
+        asset: 'USDC',
+        stillOpen: '0.001',
+      });
+    });
+
+    // Catches: the person's own breakout entry told as a stop because it sold into a long they held; the venue gives both the same trigger role.
+    it('gives a breakout entry’s fill without calling it a stop', async () => {
+      const entry = { ...stop, order: { ...stop.order, origin: 'user' as const } };
+      const { notices } = await told([part({})], async () => asOf([entry]));
+      expect(notices).toMatchObject([{ amount: '0.001', result: '-0.2', stillOpen: '0.002' }]);
+      expect(notices[0]!.exit).toBeUndefined();
+    });
+
+    // Catches: the second stop of a crash told as an ordinary sale, because the orders kept from the first still list it as waiting.
+    it('asks again when the kept orders still list the stop as waiting, and waits while the venue does too', async () => {
+      const waiting = {
+        ...stop,
+        order: { ...stop.order, trigger: { ...stop.order.trigger!, state: 'waiting' as const, triggeredAt: null } },
+      };
+      const kept = await told([part({})], async (_account, opts) => asOf([opts?.fresh ? stop : waiting]));
+      expect(kept.notices).toMatchObject([{ exit: { as: 'stop_loss', trigger: '45115' } }]);
+      let reads = 0;
+      const trails = await told([part({})], async () => asOf([(reads += 1) > 2 ? stop : waiting]), 5_000);
+      expect(trails.atOnce).toBe(0);
+      expect(trails.notices).toMatchObject([{ exit: { as: 'stop_loss', trigger: '45115' } }]);
+    });
+
+    // Catches: a fill lost, or a reason made up, when the venue does not give its orders; and one told without its reason when asking again in a moment would give it.
+    it('without the venue’s orders gives the fill and no reason after a minute, and waits when the venue only asks to slow down', async () => {
+      const closing = part({ amount: a('0.003') });
+      const { notices, atOnce } = await told([closing], async () => Promise.reject(new Error('TEST no history')), 61_000);
+      expect(atOnce).toBe(0);
+      expect(notices).toHaveLength(1);
+      expect(notices[0]).toMatchObject({ amount: '0.003', result: '-0.2', stillOpen: '0' });
+      expect(notices[0]!.exit).toBeUndefined();
+      const slow = await told([closing], async () => Promise.reject(new Error('info historicalOrders answered HTTP 429')));
+      expect(slow.notices).toEqual([]);
+      expect(slow.second).toMatchObject({ failed: 1 });
+    });
   });
 
   it('tells each person whose wallet signed for the account, and no one else', async () => {
