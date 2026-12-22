@@ -5,7 +5,7 @@ import { useVenueMode, type VenueMode } from '../../use-venue-mode';
 import { VenueReconnecting } from '../../venue-loading';
 import type { VenueMarketStates } from '../../../../data';
 import { SignedOutVenueDesk, VenueFuturesDesk } from '../futures/VenueFuturesDesk';
-import { PerpsFrame } from './PerpsFrame';
+import { summitDeskFrame, tradeDeskFrame } from '../desk/MixedDesk';
 import type { DeskFrame } from '../futures/desk-parts';
 import { DeskShell } from './DeskShell';
 import { perpsCopy } from './copy';
@@ -19,7 +19,7 @@ const frameOf =
   (parts) => (
     <>
       <KeptForNextOpening symbol={parts.market.symbol} />
-      <PerpsFrame {...parts} starter={starter} />
+      {(starter === 'summit' ? summitDeskFrame : tradeDeskFrame)(parts)}
     </>
   );
 const FRAMES = { summit: frameOf('summit'), trade: frameOf('trade') } as const;

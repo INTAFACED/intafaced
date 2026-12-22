@@ -163,7 +163,8 @@ export function PanelBody({
     <WithLayers parts={parts} shown={shown}>
       {(layers) => {
         const column = { id: bookId, market: shown, venueName: parts.status.venue.displayName, layers };
-        if (!summit) return <BookColumn {...column} only={panel.type === 'depth' ? 'book' : 'tape'} />;
+        if (!summit)
+          return <BookColumn {...column} only={panel.type === 'depth' ? 'book' : 'tape'} spot={shown.kind === 'spot' ? {} : undefined} />;
         return (
           <PortalContainer container={layer}>
             {panel.type === 'depth' ? (
