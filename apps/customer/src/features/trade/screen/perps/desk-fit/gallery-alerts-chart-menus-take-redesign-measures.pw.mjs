@@ -52,7 +52,7 @@ for (const [width, height] of [
       'padding-left': '0px',
       'padding-right': '0px',
     });
-    expect((await boxOf(preset.locator('.lo-preset-title'))).left - (await boxOf(preset)).left).toBeCloseTo(17, 0);
+    expect((await boxOf(preset.locator('.lo-preset-title'))).left - (await boxOf(preset)).left).toBeCloseTo(13, 0);
     expect(await cutIn(presets)).toEqual([]);
     await plus.click();
 

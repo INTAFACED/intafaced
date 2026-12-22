@@ -55,10 +55,6 @@ for (const [width, height] of [
     await menu.getByRole('menuitemradio', { name: 'Majors' }).click();
     await expect.poll(order).toEqual(SYMBOLS);
     await expect(key).toBeFocused();
-    console.log('WL', width, JSON.stringify(await panel.evaluate((el) => { const out = []; for (let at = el.querySelector('tbody tr'); at && at !== el.parentElement; at = at.parentElement) { const b = at.getBoundingClientRect(); const c = getComputedStyle(at); out.push([at.tagName, at.className, Math.round(b.top), Math.round(b.bottom), at.scrollHeight, c.flex, c.minHeight, c.height, c.overflowY, c.display]); } return [out, [...el.querySelector('.pdm').children].map((k) => [k.className, k.getBoundingClientRect().top, k.getBoundingClientRect().height])]; })));
-    await shoot('picked');
-    await page.waitForTimeout(1500);
-    console.log('WL2', width, JSON.stringify([await boxOf(rows.last()), await boxOf(panel.getByTestId('venue-contract-list'))]));
     const [first, last4, list4] = [
       await boxOf(rows.first()),
       await boxOf(rows.last()),
