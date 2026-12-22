@@ -1,4 +1,5 @@
 import type { KeyValueRow } from '@intafaced/ui/lit/templates';
+import { UNKNOWN } from '../../../../data';
 import { useNow } from '../../../../shared/outside';
 import type { VenueMarket } from '../../venue-api';
 import { countdown } from './ContractStrip';
@@ -14,7 +15,10 @@ function NextFunding({ at }: { at: string }) {
 
 export function useTicketFundingRow(market: VenueMarket, side: 'buy' | 'sell'): KeyValueRow {
   const { t } = venueFundingCopy.useCopy();
-  if (!market.funding.known) return { label: t('Ticket funding'), value: t('Ticket funding unpublished'), unset: true };
+  if (!market.funding.known) {
+    const unread = !market.mark.known;
+    return { label: t('Ticket funding'), value: unread ? UNKNOWN : t('Ticket funding unpublished'), unset: true };
+  }
   const funding = market.funding.value;
   const direction = fundingDirection(funding.rate, side);
   return {
