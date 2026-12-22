@@ -20,12 +20,11 @@
 }
 .vr-missing:has(+ .chart-body) {
   position: relative;
-  inset-block-start: 2.25rem;
+  inset-block-start: 1.875rem;
   z-index: 2;
   block-size: 1rem;
   margin: 0 0 -1rem;
-  padding-inline: 0.625rem 5rem;
-  text-align: center;
+  padding-inline: 0.625rem;
 }
 .dp > .vr-missing {
   position: absolute;

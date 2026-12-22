@@ -1,5 +1,5 @@
 import type { Payload } from '@intafaced/events';
-import { abs, add, compare, div, formatAmount, isNegative, isZero, mul, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { abs, add, compare, div, formatAmount, isNegative, isZero, max, mul, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   isTestVenue,
   type UserVenue,
@@ -60,14 +60,9 @@ const totalOf = (fills: readonly UserVenueFill[], of: (fill: UserVenueFill) => A
 function outcomeOf(fills: readonly UserVenueFill[]): Pick<VenueFillNotice, 'result' | 'fee' | 'asset' | 'stillOpen'> {
   const first = fills[0]!;
   if (!fills.every(reduces) || fills.some((fill) => fill.feeAsset !== first.feeAsset)) return {};
-  const before = first.positionBefore;
-  const left =
-    before === undefined
-      ? null
-      : sub(
-          abs(before),
-          totalOf(fills, (fill) => fill.amount),
-        );
+  const before = fills.flatMap((fill) => (fill.positionBefore === undefined ? [] : [abs(fill.positionBefore)]));
+  const amount = totalOf(fills, (fill) => fill.amount);
+  const left = before.length < fills.length ? null : sub(before.reduce(max, ZERO), amount);
   return {
     ...(fills.every((fill) => fill.realisedPnl !== null)
       ? { result: formatAmount(totalOf(fills, (fill) => fill.realisedPnl ?? ZERO)) }
