@@ -1093,7 +1093,7 @@ function SearchPanel({
   const [standing, setStanding] = useState<{ stage: string; keys: readonly string[] }>({ stage, keys: listedKeys });
   const unpicked = answer?.choose === true && pickedFor !== trimmed;
   const settles = desktop && words.length > 0 && !isSlash && standing.stage === stage;
-  const keys = settles ? settle(standing.keys, listedKeys, unpicked ? -1 : active) : listedKeys;
+  const keys = settles ? settle(standing.keys, listedKeys, unpicked ? -1 : active - tries.length) : listedKeys;
   if (standing.stage !== stage || !sameKeys(standing.keys, keys)) setStanding({ stage, keys });
   const byKey = new Map(listed.map((row) => [row.key, row]));
   const visible = settles ? keys.flatMap((key) => byKey.get(key) ?? []) : listed;
@@ -1128,7 +1128,10 @@ function SearchPanel({
     setWatchPage((currentWatchPage + delta + pageCount) % pageCount);
   }
 
-  const at = unpicked ? -1 : Math.min(active, Math.max(0, visible.length - 1));
+  const stopCount = tries.length + visible.length;
+  const cursor = unpicked ? -1 : Math.min(active, Math.max(0, stopCount - 1));
+  const example = tries[cursor];
+  const at = cursor - tries.length;
   function moveTo(position: number) {
     if (unpicked) setPickedFor(trimmed);
     setActive(position);
@@ -1144,7 +1147,7 @@ function SearchPanel({
       ? () => doAct({ do: 'desk', desk: selectedMarket.desk, ask: { kind: 'order', symbol: selectedMarket.symbol, side: 'buy' } })
       : null;
   const primary = () => (spotBuy ?? futuresBuy ?? (() => choose(selected, true)))();
-  const cursorId = selected ? `${id}-${at}` : null;
+  const cursorId = example ? `${id}-try-${cursor}` : selected ? `${id}-${at}` : null;
   useWhenSet(cursorId, (row) => {
     document.getElementById(row)?.scrollIntoView?.({ block: 'nearest' });
   });
@@ -1157,7 +1160,7 @@ function SearchPanel({
     if (list.current) list.current.scrollTop = 0;
   });
   function showActions(position: number) {
-    if (position !== at) flushSync(() => moveTo(position));
+    if (position !== at) flushSync(() => moveTo(tries.length + position));
     if (!actions.current) return;
     actions.current.open = true;
     actions.current.querySelector<HTMLElement>('input, button, a[href]')?.focus();
@@ -1207,7 +1210,7 @@ function SearchPanel({
       ],
     };
   })();
-  const completion = isSlash && visible[at]?.label !== trimmed ? visible[at]?.label : selected?.completes;
+  const completion = example ?? (isSlash && selected?.label !== trimmed ? selected?.label : selected?.completes);
   function complete() {
     if (completion) return type(completion);
     const input = inputRef.current;
@@ -1216,7 +1219,7 @@ function SearchPanel({
   }
   function stepOn() {
     if (holdsBack) setShowsMore(true);
-    moveTo(holdsBack ? at + 1 : visible.length ? (at + 1) % visible.length : 0);
+    moveTo(holdsBack ? cursor + 1 : stopCount ? (cursor + 1) % stopCount : 0);
   }
   function onKeyDown(event: KeyboardEvent) {
     if (event.nativeEvent.isComposing) return;
@@ -1265,7 +1268,7 @@ function SearchPanel({
       stepOn();
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
-      moveTo(visible.length ? (Math.max(at, 0) - 1 + visible.length) % visible.length : 0);
+      moveTo(stopCount ? (Math.max(cursor, 0) - 1 + stopCount) % stopCount : 0);
     } else if (event.key === 'Enter') {
       event.preventDefault();
       if (event.repeat) return;
@@ -1275,7 +1278,8 @@ function SearchPanel({
         return;
       }
       if (missed) countMiss();
-      choose(selected);
+      if (example) type(example);
+      else choose(selected);
     }
   }
   useCommittedRef(keysRef, onKeyDown);
@@ -1316,7 +1320,7 @@ function SearchPanel({
         const all = words.length && kindEntry ? counts[kindEntry.id] : 0;
         return (
           <li key={key} role="presentation">
-            {said && order === 0 ? null : (
+            {(said || tries.length) && order === 0 ? null : (
               <div className="tb-group-title finder-group" role="presentation">
                 {labelOf(group)}
                 {chosen === 'all' && kindEntry && all > inAll && (
@@ -1349,7 +1353,7 @@ function SearchPanel({
                     className={`tb-option finder-option app-row${row.card ? ' finder-card' : row.market ? '' : row.estimate ? ' app-row--one finder-choice' : ' app-row--one'}`}
                     data-market={row.market ? row.market.symbol : undefined}
                     onMouseMove={() => {
-                      if (at !== position && !unpicked && !actions.current?.open) setActive(position);
+                      if (at !== position && !unpicked && !actions.current?.open) setActive(tries.length + position);
                     }}
                     onPointerDown={(event) => event.preventDefault()}
                     onClick={(event) => {
@@ -1400,7 +1404,7 @@ function SearchPanel({
                           <span className="finder-value finder-tag app-num" id={`${id}-${position}-tag`}>
                             {row.estimate ?? row.tag}
                           </span>
-                        ) : (
+                        ) : tries.length || row.icon === 'arrow' ? null : (
                           <span className="app-row__chev" aria-hidden="true">
                             <Icon name={'run' in row ? 'arrow' : 'chev'} small />
                           </span>
@@ -1676,19 +1680,27 @@ function SearchPanel({
           )}
           {(said || tries.length > 0) && (
             <div className="finder-say" role="status" data-testid="finder-say">
-              <p>{said ?? `${t('No results for "{query}"', { query })} ${fc.t('These work')}`}</p>
-              {answer?.about ? <p className="finder-say__about">{answer.about}</p> : null}
+              <p>{said ?? t('No results for "{query}"', { query })}</p>
+              {!said || answer?.about ? <p className="finder-say__about">{answer?.about ?? fc.t('Try a market')}</p> : null}
             </div>
           )}
           {tries.length > 0 && (
-            <div className="finder-chips">
-              <ChipGroup
-                quick
-                label={fc.t('Try')}
-                chosen={null}
-                onChoose={type}
-                options={tries.map((sentence) => ({ id: sentence, label: sentence.endsWith(' ') ? `${sentence}…` : sentence }))}
-              />
+            <div className="finder-tries" role="group" aria-label={fc.t('Try')}>
+              {tries.map((sentence, position) => (
+                <Key
+                  key={sentence}
+                  id={`${id}-try-${position}`}
+                  variant="quiet"
+                  data-on={position === cursor || undefined}
+                  onMouseMove={() => {
+                    if (position !== cursor) setActive(position);
+                  }}
+                  onClick={() => type(sentence)}
+                >
+                  <Icon name="arrow" small />
+                  {sentence.endsWith(' ') ? `${sentence}…` : sentence}
+                </Key>
+              ))}
             </div>
           )}
           {results}
@@ -1744,8 +1756,12 @@ function SearchPanel({
           </Key>
           <div className="finder-capsule">
             <span className="finder-foot__go" aria-hidden="true">
-              {unpicked ? fc.t('Choose') : (selected?.go ?? (selected && 'run' in selected ? fc.t('Run') : t('Open')))}
-              <Keys of={[unpicked ? '↑↓' : '↵']} />
+              {example
+                ? fc.t('Use example')
+                : unpicked
+                  ? fc.t('Choose')
+                  : (selected?.go ?? (selected && 'run' in selected ? fc.t('Run') : t('Open')))}
+              <Keys of={unpicked ? ['↑', '↓'] : ['↵']} />
             </span>
             {menu && (
               <ActionMenu

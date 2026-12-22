@@ -671,8 +671,21 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
       'Open Help',
     ]);
     const buy = [...works()!.querySelectorAll('button')].find((key) => key.textContent?.startsWith('buy '))!;
-    await act(async () => buy.click());
-    expect(searchInput().value).toBe(buy.textContent);
+    const press = (key: string) =>
+      act(async () => {
+        searchInput().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      });
+    expect(searchInput().getAttribute('aria-activedescendant'), 'the first example is the one ↵ uses').toBe(
+      works()!.querySelector('button')!.id,
+    );
+    await press('ArrowUp');
+    expect(document.getElementById(searchInput().getAttribute('aria-activedescendant')!)?.getAttribute('aria-label')).toBe('Open Help');
+    await press('ArrowDown');
+    await press('ArrowDown');
+    expect(searchInput().getAttribute('aria-activedescendant')).toBe(buy.id);
+    await press('Enter');
+    expect(searchInput().value, 'an example is filled in, never run').toBe(buy.textContent);
+    expect(window.location.pathname).toBe('/home');
   });
 
   // Catches: losing units, links or keyboard access when the market strip changes.
