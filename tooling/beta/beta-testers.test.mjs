@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
-import { ACCOUNT_CALL_MSG, parseCallLine, testerView, viewText } from './beta-testers.mjs';
+import { ACCOUNT_CALL_MSG, parseCallLine, readCallsSince, testerView, viewText } from './beta-testers.mjs';
 
 const TOKEN = 'walker-0123456789';
 const tokens = new Set([TOKEN]);
@@ -81,4 +83,17 @@ test('a walk shows each stage it reached, and a refused order under the tester w
 test('a server error marks the tester stuck', () => {
   const [r] = view([...walk.slice(0, 2), call(4, 'GET', '/api/v1/venue/balances', 503, { code: 'ExchangeNotAvailable' })]);
   assert.match(r.stuck, /503/);
+});
+
+test('what happened to testers just before the log was cut is still read', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-testers-')), 'edge.log');
+  const add = (lines) => fs.appendFileSync(file, lines.map((l) => `${JSON.stringify(l)}\n`).join(''));
+  const accountIds = new Set([walker.id]);
+  add(walk.slice(0, 2));
+  const { cursor } = readCallsSince({ file, accountIds });
+  add(walk.slice(2, 3));
+  fs.copyFileSync(file, `${file}.1`);
+  fs.truncateSync(file, 0);
+  add(walk.slice(3));
+  assert.equal(readCallsSince({ file, cursor, accountIds }).read, walk.length - 2);
 });

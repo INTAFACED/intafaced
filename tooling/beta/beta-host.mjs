@@ -630,7 +630,7 @@ export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA
   return server;
 }
 
-function testersOn(paths, now = Date.now()) {
+export function testersOn(paths, now = Date.now()) {
   return [...readInvited(paths.invited, { seenSince: now - INVITED_RECENT_MS, seen: paths.seen })].filter((t) => !agentsInvite(t)).length;
 }
 
@@ -695,29 +695,27 @@ function run(paths, cmd, args, { cwd, env }) {
   });
 }
 
-const BETA_MOVE_AT = '20:00';
+const MOVE_EVERY_MS = 60 * 60_000;
 
-function slotStart(now, at = BETA_MOVE_AT) {
-  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(at));
-  if (!m) throw new Error(`beta: BETA_MOVE_AT must be HH:MM in UTC, not "${at}"`);
-  const d = new Date(now);
-  const slot = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), Number(m[1]), Number(m[2]));
-  return slot > now ? slot - 86_400_000 : slot;
-}
-
-function moveDue({ testers, invited = testers, now, updatedAt, at = BETA_MOVE_AT, asked = false }) {
-  const last = slotStart(now, at);
+/** A move closes the beta for a few minutes, so it waits until nobody is using the app, but never longer than an hour after the last one. */
+function moveDue({ testers, invited = testers, now, updatedAt, asked = false }) {
   if (asked) return { due: true, why: 'on demand (beta-host.mjs move)' };
   if (!testers)
     return {
       due: true,
-      why: invited ? `with each merge: ${invited} invited, none used the app in the last hour` : 'with each merge: nobody is invited yet',
+      why: invited ? `with each merge: ${invited} invited, none is using the app` : 'with each merge: nobody is invited yet',
     };
+  const who = `${testers} invited tester${testers === 1 ? ' is' : 's are'} using the app`;
   const moved = Date.parse(updatedAt ?? '');
-  if (!Number.isFinite(moved) || moved < last) return { due: true, why: `at the daily slot, ${at} UTC` };
-  const who = `${testers} invited tester${testers === 1 ? '' : 's'} used the app in the last hour`;
-  return { due: false, why: `${who}: main waits for the daily slot at ${at} UTC (beta-host.mjs move moves it now)` };
+  if (!Number.isFinite(moved) || now - moved >= MOVE_EVERY_MS) return { due: true, why: `an hour after the last move: ${who}` };
+  return {
+    due: false,
+    why: `${who}: main waits for a quiet moment, at most an hour after the last move (beta-host.mjs move moves it now)`,
+  };
 }
+
+const moveNow = (paths, { updatedAt, asked = false, now = Date.now() }) =>
+  moveDue({ testers: testersOn(paths, now), invited: readInvited(paths.invited).size, now, updatedAt, asked });
 
 export function decide({ screening, head, target, due = true, refused = null }) {
   if (!screening) return 'blocked';
@@ -875,6 +873,54 @@ function ensureCheckout(paths) {
   return add.status === 0 ? null : `could not make the checkout: ${add.stderr.trim()}`;
 }
 
+const walksNow = (sha) => JSON.parse(ghApi(mainRuns(JUDGES[0], `head_sha=${sha}&per_page=20`))).workflow_runs;
+const BUILT_PARTS = ['packages', 'services', 'crates'];
+const BUILT_FROM = [...BUILT_PARTS, 'pnpm-lock.yaml', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml'];
+
+// The walks passed on this very build, so the beta runs those files instead of compiling them again.
+export async function takeTestedBuild(paths, sha, { runWith = run, walksOf = walksNow, gitWith = git } = {}) {
+  const short = sha.slice(0, 9);
+  const noteFile = path.join(paths.state, 'build-stamp.json');
+  const note = readJson(noteFile, {}) ?? {};
+  // About half of main's changes leave these sources alone. Their build already lies there, and the services go on running.
+  if (note.head && gitWith(paths.checkout, 'diff', '--quiet', note.head, sha, '--', ...BUILT_FROM).status === 0) return true;
+  const from = path.join(paths.root, 'tested-build');
+  const step = async (what, cmd, ...args) => {
+    if ((await runWith(paths, cmd, args, { cwd: paths.root, env: process.env })) !== 0) throw new Error(`${what} failed (round.log)`);
+  };
+  try {
+    fs.rmSync(from, { recursive: true, force: true });
+    const passed = newestFirst(walksOf(sha)).find((r) => r.event === 'push' && r.conclusion === 'success');
+    if (!passed) throw new Error('no passed walks of main hold one');
+    const get = ['run', 'download', String(passed.id), '-n', 'real-app-journeys-build', '-R', REPORT_REPO, '-D', from];
+    await step('its download', 'timeout', '300', 'gh', ...get);
+    if (readJson(path.join(from, 'build-stamp.json'), {})?.head !== sha) throw new Error('it is of another version');
+    const inside = BUILT_PARTS.map((part) => `${part}/*/dist`);
+    await step('unpacking it', 'tar', '-xf', path.join(from, 'outputs.tar'), '-C', from, '--wildcards', ...inside);
+    const distsIn = (root) =>
+      BUILT_PARTS.flatMap((part) => fs.readdirSync(path.join(root, part)).map((name) => path.join(part, name, 'dist'))).filter((dist) =>
+        fs.existsSync(path.join(root, dist)),
+      );
+    const tested = distsIn(from);
+    // From here the folders no longer hold what the note says, so a way back takes or builds its own files again.
+    fs.writeFileSync(noteFile, JSON.stringify({ ...note, head: null }, null, 2), { mode: 0o600 });
+    // The old version may still serve from these folders: each is gone for a moment only, and the deleting comes last.
+    for (const old of distsIn(paths.checkout)) {
+      fs.mkdirSync(path.join(from, 'old', path.dirname(old)), { recursive: true });
+      fs.renameSync(path.join(paths.checkout, old), path.join(from, 'old', old));
+      if (tested.includes(old)) fs.renameSync(path.join(from, old), path.join(paths.checkout, old));
+    }
+    for (const dist of distsIn(from)) fs.renameSync(path.join(from, dist), path.join(paths.checkout, dist));
+    log(paths, `build: ${short} runs the build its walks passed on (run ${passed.run_number}, ${tested.length} parts)`);
+    return true;
+  } catch (err) {
+    log(paths, `build: ${short} is built here, because the tested build can't be taken: ${err.message}`);
+    return false;
+  } finally {
+    fs.rmSync(from, { recursive: true, force: true });
+  }
+}
+
 const roundIo = {
   git,
   run,
@@ -884,6 +930,7 @@ const roundIo = {
   gate: passedNow,
   anvil: ensureAnvil,
   reapAnvil: stopLeftoverAnvils,
+  takeBuild: takeTestedBuild,
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   now: () => Date.now(),
   paidCeiling: BETA_PAID_SIGNATURES_PER_MONTH,
@@ -900,6 +947,7 @@ export async function round(paths = betaPaths(), io = {}) {
     gate: gateWith,
     anvil,
     reapAnvil,
+    takeBuild,
     sleep,
     now,
     newer,
@@ -951,16 +999,10 @@ export async function round(paths = betaPaths(), io = {}) {
   const heldWhy = held
     ? `held on ${held.sha.slice(0, 9)} (beta-host.mjs back)${held.bad ? `: ${held.bad.slice(0, 9)} broke testers` : ''}; main waits until it moves past ${held.mainAt.slice(0, 9)} (beta-host.mjs move ends the hold now)`
     : null;
-  const due = moveDue({
-    testers: testersOn(paths, now()),
-    invited: readInvited(paths.invited).size,
-    now: now(),
-    updatedAt: prev.updatedAt,
-    at: process.env.BETA_MOVE_AT ?? BETA_MOVE_AT,
-    asked,
-  });
+  const due = moveNow(paths, { updatedAt: prev.updatedAt, asked, now: now() });
   const slot = held ? { due: true, why: heldWhy } : kept ? { due: head !== kept.sha, why: keptWhy } : due;
   const step = decide({ screening, head, target, due: slot.due, refused: held ? null : refused?.sha });
+  const waits = head !== target && !slot.due && target !== refused?.sha ? target : null;
   log(paths, `round: ${step} (checkout ${head.slice(0, 9)}, main ${target.slice(0, 9)})`);
   if (step === 'blocked')
     return finish(paths, {
@@ -989,7 +1031,13 @@ export async function round(paths = betaPaths(), io = {}) {
       `${JSON.stringify({ good, refused, ...(held ? { held } : {}), ...(handover ? { handover } : {}) }, null, 2)}\n`,
     );
   let underway = null;
-  const end = (status) => {
+  const end = async (ended) => {
+    let status = ended;
+    // Whatever failed, the old version was never stopped: the beta stays open on it, and the next round builds its files again.
+    if (ended.state !== 'up' && serving() && (await stillServes())) {
+      status = { state: 'up', sha: prev.sha, updatedAt: prev.updatedAt, mainAt, upSince: prev.upSince, check: prev.check };
+      why = `${why}; ${prev.sha.slice(0, 9)} still serves (${ended.reason})`;
+    }
     if (status.state === 'up') good = status.sha;
     record();
     const started = underway ? Date.parse(underway.since) : NaN;
@@ -1000,6 +1048,7 @@ export async function round(paths = betaPaths(), io = {}) {
       ...(refused ? { refused } : {}),
       ...(held ? { held } : {}),
       ...(kept ? { kept } : {}),
+      ...(waits ? { waits } : {}),
       ...(Number.isFinite(took) ? { took } : {}),
     });
   };
@@ -1008,13 +1057,23 @@ export async function round(paths = betaPaths(), io = {}) {
   const settingsNew = settingsChanged(paths, paidCeiling);
   const otherCustody = bookOnOtherCustody(paths);
   const env = stackEnv(paths, process.env, fs.existsSync(paths.anvil), paidCeiling);
-  const before =
-    !chain.fresh && !settingsNew && !otherCustody && step === 'launch' && prev.state === 'up' ? await readiedWith(BETA_LINK) : null;
-  const warm = Boolean(before && (before.ok || before.answered));
-  const updating = (reason, from, to) => {
+  const whole = chain.fresh || settingsNew || Boolean(otherCustody);
+  const halfBuilt = readJson(path.join(paths.state, 'build-stamp.json'), {})?.head === null;
+  const moves = step === 'update' || resumed || (prev.state === 'up' && (prev.sha !== head || halfBuilt));
+  // While the next version is installed and built, the one that serves goes on serving: the beta closes only for the switch.
+  // It closes at once when testers were hurt by the version it leaves (held), or when its TEST chain was just replaced.
+  const mayServe = prev.state === 'up' && (moves ? !held && !chain.fresh : !whole);
+  const stillServes = async () => {
+    const seen = await readiedWith(BETA_LINK);
+    return Boolean(seen.ok || seen.answered);
+  };
+  const serves = mayServe && (await stillServes());
+  const warm = serves && !moves;
+  const beside = serves && moves;
+  const updating = (reason, from, to, phase = 'building') => {
     underway = {
       state: 'updating',
-      phase: 'building',
+      phase,
       reason,
       sha: from,
       target: to,
@@ -1025,30 +1084,46 @@ export async function round(paths = betaPaths(), io = {}) {
     };
     writeStatus(paths, underway, provider);
   };
-  const goingLive = () => {
+  const next = step === 'update' ? target : head;
+  let moving = !moves ? 'starting what is down' : held ? `going back to ${next.slice(0, 9)}` : `moving to main ${next.slice(0, 9)}`;
+  const serving = () => beside && !underway;
+  const goingLive = (sha) => {
     if (underway?.phase === 'building') writeStatus(paths, (underway = { ...underway, phase: 'going-live' }), provider);
+    else if (serving()) updating(moving, prev.sha, sha, 'going-live');
   };
-  if (!warm)
-    updating(
-      step !== 'update' ? 'starting what is down' : held ? `going back to ${target.slice(0, 9)}` : `moving to main ${target.slice(0, 9)}`,
-      head,
-      step === 'update' ? target : head,
-    );
+  // Before the first launch on new settings the stack stops whole, and a book of the other custody goes aside.
+  let settled = !whole;
+  const settle = async () => {
+    if (settled) return;
+    settled = true;
+    await stopStack(paths, run, reapAnvil);
+    if (otherCustody) log(paths, moveBookAside(paths, otherCustody, new Date(now())));
+  };
+  if (beside) {
+    const why = `${next.slice(0, 9)} is built beside it, then the beta switches`;
+    writeStatus(paths, { ...prev, at: new Date(now()).toISOString(), mainAt, waits: undefined, why }, provider);
+  } else if (!warm) updating(moving, head, next);
 
   const bring = async (sha, { move, updatedAt }) => {
     const base = { sha, updatedAt, mainAt };
+    const stackCli = path.join(paths.checkout, 'tooling', 'scripts', 'local-test-stack.mjs');
     if (move) {
       const co = git(paths.checkout, 'checkout', '--quiet', '--detach', sha);
-      if (co.status !== 0)
-        return { state: 'down', reason: `checkout of ${sha} failed: ${co.stderr.trim()}`, sha: target, updatedAt, mainAt };
+      if (co.status !== 0) return { state: 'down', reason: `checkout of ${sha} failed: ${co.stderr.trim()}`, ...base };
       if ((await run(paths, 'pnpm', ['install', '--frozen-lockfile'], { cwd: paths.checkout, env })) !== 0)
         return { state: 'down', reason: 'pnpm install failed (round.log)', ...base };
     }
+    const buildEnv = { ...env, ...((await takeBuild(paths, sha)) ? { LOCAL_STACK_BACKEND_PREBUILT: '1' } : {}) };
+    if (serving()) {
+      // Exit 2: a version from before `--beside` refuses to build next to a running stack, so it builds in its launch.
+      const built = await run(paths, 'node', [stackCli, 'build', '--beside'], { cwd: paths.checkout, env: buildEnv });
+      if (built !== 0 && built !== 2) return { state: 'down', reason: `the build exited ${built} (round.log)`, ...base };
+    }
+    goingLive(sha);
+    await settle();
     const reaped = reapAnvil(paths);
     if (reaped?.line) log(paths, reaped.line);
-    const stackCli = path.join(paths.checkout, 'tooling', 'scripts', 'local-test-stack.mjs');
-    goingLive();
-    const launched = await run(paths, 'node', [stackCli, 'start', 'verify', 'launch'], { cwd: paths.checkout, env });
+    const launched = await run(paths, 'node', [stackCli, 'start', 'verify', 'launch'], { cwd: paths.checkout, env: buildEnv });
     if (launched === 0) fs.writeFileSync(paths.settings, `${settingsLine(paths, paidCeiling)}\n`);
     const check = await checkWith(paths.state, BETA_LINK);
     for (const l of check.lines) log(paths, `check: ${l}`);
@@ -1084,7 +1159,6 @@ export async function round(paths = betaPaths(), io = {}) {
   if (chain.fresh) log(paths, 'anvil: new or changed, so the stack is stopped and started whole on its TEST chain');
   else if (settingsNew || otherCustody)
     log(paths, `settings: ${settingsLine(paths, paidCeiling)} are new, so the stack is stopped and started whole on them`);
-  const whole = chain.fresh || settingsNew || Boolean(otherCustody);
   if (step === 'update') {
     const co = git(paths.checkout, 'checkout', '--quiet', '--detach', target);
     if (co.status !== 0) {
@@ -1105,31 +1179,34 @@ export async function round(paths = betaPaths(), io = {}) {
       log(paths, `serve: main ${target.slice(0, 9)} changes beta-host.mjs; the new copy launches it with its own settings`);
       return { state: 'updating', sha: target, handover: true };
     }
-    if (whole) await stopStack(paths, run, reapAnvil);
-    if (otherCustody) log(paths, moveBookAside(paths, otherCustody, new Date(now())));
     return end(await goBack(await bring(target, { move: false, updatedAt }), updatedAt));
   }
-  if (whole) await stopStack(paths, run, reapAnvil);
-  if (otherCustody) log(paths, moveBookAside(paths, otherCustody, new Date(now())));
-  if (resumed && head === target) {
+  // An update that was cut off left a version here that never proved itself: it gets the same way back.
+  if (head !== good) {
     const updatedAt = new Date(now()).toISOString();
-    return end(await goBack(await bring(head, { move: false, updatedAt }), updatedAt));
+    const known = !held && good && refused?.sha === head;
+    const tried = known ? { state: 'down', reason: refused.reason } : await bring(head, { move: false, updatedAt });
+    return end(await goBack(tried, updatedAt));
   }
   return end(await bring(head, { move: false, updatedAt: prev.updatedAt }));
 
   async function goBack(failed, updatedAt) {
-    if (failed.state === 'up' || held || !good || good === target) return failed;
+    if (failed.state === 'up' || held || !good || good === next) return failed;
     const findings = (failed.check ?? []).filter((l) => l.startsWith('FAIL'));
-    refused = { sha: target, reason: failed.reason, at: new Date(now()).toISOString(), ...(findings.length ? { findings } : {}) };
+    refused = { sha: next, reason: failed.reason, at: new Date(now()).toISOString(), ...(findings.length ? { findings } : {}) };
     record();
-    log(paths, `back: main ${target.slice(0, 9)} did not come up (${failed.reason}); back to the last good commit ${good.slice(0, 9)}`);
-    updating(`main ${target.slice(0, 9)} failed its check; going back to ${good.slice(0, 9)}`, target, good);
-    await stopStack(paths, run, reapAnvil);
+    log(paths, `back: main ${next.slice(0, 9)} did not come up (${failed.reason}); back to the last good commit ${good.slice(0, 9)}`);
+    moving = `main ${next.slice(0, 9)} failed its check; going back to ${good.slice(0, 9)}`;
+    // Never launched: the version before it still serves, while its own files are built again.
+    if (!serving()) {
+      updating(moving, next, good);
+      await stopStack(paths, run, reapAnvil);
+    }
     const back = await bring(good, { move: true, updatedAt });
     why =
       back.state === 'up'
-        ? `back on the last good commit ${good.slice(0, 9)}: main ${target.slice(0, 9)} failed its check (${failed.reason}) and is refused until main moves past it`
-        : `main ${target.slice(0, 9)} failed its check (${failed.reason}), and going back to ${good.slice(0, 9)} failed too`;
+        ? `back on the last good commit ${good.slice(0, 9)}: main ${next.slice(0, 9)} failed its check (${failed.reason}) and is refused until main moves past it`
+        : `main ${next.slice(0, 9)} failed its check (${failed.reason}), and going back to ${good.slice(0, 9)} failed too`;
     return back;
   }
 }
@@ -1151,7 +1228,7 @@ const LOADED = selfHash();
 
 const LOG_ROTATE_BYTES = 100 * 1024 * 1024;
 
-function rotateLogs(dir, { maxBytes = LOG_ROTATE_BYTES } = {}) {
+export function rotateLogs(dir, { maxBytes = LOG_ROTATE_BYTES } = {}) {
   let names;
   try {
     names = fs.readdirSync(dir).filter((n) => n.endsWith('.log'));
@@ -1211,7 +1288,11 @@ function passLoop(paths, { script, args, every }) {
 
 export const DOWN_RETRY_MS = 60_000;
 
-export const nextRoundIn = (status, everyMin) => (status?.state === 'down' ? DOWN_RETRY_MS : everyMin * 60_000);
+export const nextRoundIn = (status, everyMin, now = Date.now()) => {
+  if (status?.state === 'down') return DOWN_RETRY_MS;
+  const keptMs = Date.parse(status?.kept?.until ?? '') - now;
+  return keptMs > 0 ? Math.min(everyMin * 60_000, keptMs + 1000) : everyMin * 60_000;
+};
 
 const DOWN_PASS_EVERY_MS = 60_000;
 
@@ -1300,6 +1381,12 @@ function askWaiting(paths, since) {
   }
 }
 
+/** A version that waited for testers moves as soon as nobody is using the app. */
+export function quietNow(paths, now = Date.now()) {
+  const status = readJson(paths.status, null);
+  return Boolean(status?.waits) && moveNow(paths, { updatedAt: status.updatedAt, now }).due;
+}
+
 async function waitForRound(
   paths,
   { ms, since, finished = async () => false, clock = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)) },
@@ -1370,7 +1457,11 @@ async function serve(paths) {
       } else log(paths, 'serve: beta-host.mjs or launch-custody.mjs changed on main; exiting so the new copy starts');
       process.exit(0);
     }
-    await waitForRound(paths, { ms: nextRoundIn(readJson(paths.status, null), everyMin), since: roundStart, finished: proven.finished });
+    await waitForRound(paths, {
+      ms: nextRoundIn(readJson(paths.status, null), everyMin),
+      since: roundStart,
+      finished: async () => quietNow(paths) || proven.finished(),
+    });
   }
 }
 
@@ -1443,7 +1534,7 @@ function frontAction({ unitOnDisk, unitWanted, startedOn, fileHash: now }) {
   return startedOn === now ? 'keep' : 'restart';
 }
 
-function syncFront(paths, systemctl = (...args) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8' })) {
+export function syncFront(paths, systemctl = (...args) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8' })) {
   let unitOnDisk = null;
   try {
     unitOnDisk = fs.readFileSync(paths.frontUnit, 'utf8');

@@ -6,7 +6,8 @@ import { WalletBar, type VenueUp } from '../../trade';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { moneyCopy, assetName } from './copy';
 import { VALUATION_REFRESH_MS, vaultsUnavailable, type PartnerRead, type VenueRead } from './standing-data';
-import { wholeTotal, type PartId, type Standing, type ValuedPart } from './standing';
+import { noPartner, partlyRead } from './partner-read';
+import { type PartId, type Standing, type ValuedPart } from './standing';
 import type { MoneyView } from './portfolio-source';
 import { StandingTotal } from './StandingTotal';
 import { Shown } from './money-parts';
@@ -69,17 +70,16 @@ export function MoneyDesk(props: DeskProps) {
   const homeChain = props.networks[0]?.chainId;
   const { displayCurrency, hideBalances: hidden, timeZone } = usePreferences();
   const money = moneyCopy.useCopy();
+  const partial = partlyRead(props);
   const holdings = useMemo(
-    () => deskHoldings(standing, venue.data?.rows ?? null, valuation, homeChain),
-    [standing, venue.data, valuation, homeChain],
+    () => deskHoldings(standing, venue.data?.rows ?? null, valuation, homeChain, partial ? null : standing.totalUsd),
+    [standing, venue.data, valuation, homeChain, partial],
   );
   const register = (id: ValuedPart['id']) => (node: HTMLElement | null) => {
     props.targets.current[id] = node;
   };
   const deskHref = venueDeskHref();
-  const listKnown =
-    standing.unread.length === 0 &&
-    standing.parts.every((p) => p.missing.length === 0 && (p.elsewhere.length === 0 || holdings.rows.length > 0));
+  const listKnown = !partial && standing.parts.every((p) => p.elsewhere.length === 0 || holdings.rows.length > 0);
   return (
     <Workspace label={t('Desk label')} side={<DeskSide {...props} holdings={holdings} hidden={hidden} />} sideLabel={t('Desk side')}>
       <StandingTotal
@@ -118,10 +118,12 @@ export function MoneyDesk(props: DeskProps) {
                   {!hidden && standing.unpriced.length > 0 ? (
                     <p className="money-desk__note">{t('Excluded assets', { assets: standing.unpriced.join(', ') })}</p>
                   ) : null}
-                  {vaultsUnavailable(venue.data) || standing.unread.length > 0 || standing.parts.some((p) => p.missing.length > 0) ? (
+                  {vaultsUnavailable(venue.data) || partial ? (
                     <p role="status" className="money-desk__note">
                       {t('Incomplete')}
                     </p>
+                  ) : props.partner.state === 'unread' && !hidden ? (
+                    <p className="money-desk__note">{t('Spending not opened')}</p>
                   ) : null}
                   {standing.parts
                     .filter((p) => !hidden && p.elsewhere.length > 0)
@@ -132,7 +134,7 @@ export function MoneyDesk(props: DeskProps) {
                     ))}
                 </div>
                 {props.pricesFailed ? <PricesRefused /> : null}
-                <Places standing={standing} hidden={hidden} t={t} onReveal={props.onReveal} />
+                <Places standing={standing} partner={props.partner} hidden={hidden} t={t} onReveal={props.onReveal} />
               </Pane>
               <div className="money-desk__tiles">
                 <WhereTiles
@@ -285,10 +287,10 @@ export function MoneyDesk(props: DeskProps) {
   );
 }
 
-function placeValue(part: ValuedPart, hidden: boolean, t: T): ReactNode {
+function placeValue(part: ValuedPart, unopened: boolean, hidden: boolean, t: T): ReactNode {
   if (hidden) return <Shown text={null} hidden />;
   if (part.state === 'reading') return t('Reading');
-  if (part.state === 'unread') return t('Unavailable');
+  if (part.state === 'unread') return t(unopened && part.id === 'partner' ? 'Not opened' : 'Unavailable');
   if (part.valueUsd !== null) return <Shown text={num.money(part.valueUsd)} hidden={false} />;
   if (part.rows.length === 0)
     return part.missing.length + part.elsewhere.length > 0 ? t('Unavailable') : <Shown text={num.money('0')} hidden={false} />;
@@ -298,16 +300,18 @@ function placeValue(part: ValuedPart, hidden: boolean, t: T): ReactNode {
 
 function Places({
   standing,
+  partner,
   hidden,
   t,
   onReveal,
 }: {
   standing: Standing;
+  partner: PartnerRead;
   hidden: boolean;
   t: T;
   onReveal: (id: ValuedPart['id']) => void;
 }) {
-  const whole = wholeTotal(standing);
+  const whole = partlyRead({ standing, partner }) ? null : standing.totalUsd;
   const total = whole === null ? 0n : parseAmount(whole);
   const shareOf = (part: ValuedPart) =>
     !hidden && part.valueUsd !== null && total > 0n ? formatAmount(div(parseAmount(part.valueUsd), total, 'half-up')) : null;
@@ -326,7 +330,7 @@ function Places({
               ) : (
                 <LinkKey onPress={() => onReveal(part.id)}>{t(SPLIT_NAME[part.id])}</LinkKey>
               )}
-              <b className="app-num">{placeValue(part, hidden, t)}</b>
+              <b className="app-num">{placeValue(part, noPartner(partner), hidden, t)}</b>
               {share !== null ? <small className="app-num">{num.share(share)}</small> : null}
             </li>
           );
@@ -381,14 +385,14 @@ function HoldingsTable({
     new Set(
       places
         .filter((p) => p.id !== 'wallet' || (!row.perp && !row.vault))
-        .filter((p) => p.state !== 'read' || p.anyMissing || tokenUnread(p.missing, row.asset))
+        .filter((p) => !p.unopened && (p.state !== 'read' || p.anyMissing || tokenUnread(p.missing, row.asset)))
         .map((p) => p.id),
     );
   const elsewhere = places.flatMap((p) => p.elsewhere);
   if (holdings.rows.length === 0)
     return standing.reading ? (
       <PaneEmpty>{t('Desk holdings reading')}</PaneEmpty>
-    ) : places.some((p) => p.state !== 'read' || p.missing.length > 0) ? (
+    ) : places.some((p) => !p.unopened && (p.state !== 'read' || p.missing.length > 0)) ? (
       <PaneEmpty>{t('Desk holdings unread')}</PaneEmpty>
     ) : elsewhere.length > 0 ? (
       <PaneEmpty>{t('Desk holdings elsewhere', { networks: elsewhere.join(', ') })}</PaneEmpty>
@@ -563,12 +567,14 @@ function Ready({
   holdings,
   standing,
   partner,
+  unopened,
   hidden,
   t,
 }: {
   holdings: DeskHoldings;
   standing: Standing;
   partner: PartnerWithdrawable;
+  unopened: boolean;
   hidden: boolean;
   t: T;
 }) {
@@ -596,7 +602,7 @@ function Ready({
   const items: Pair[] = [
     { key: 'wallet', label: t('Desk ready wallet'), value: figure('wallet') },
     { key: 'venue', label: t('Desk ready venue'), value: figure('venue') },
-    ...(partner.state === 'none' ? [] : [{ key: 'partner', label: t('Desk ready partner'), value: partnerFigure() }]),
+    ...(unopened || partner.state === 'none' ? [] : [{ key: 'partner', label: t('Desk ready partner'), value: partnerFigure() }]),
   ];
   return (
     <div className="money-desk__ready">
@@ -632,7 +638,14 @@ function DeskSide(props: DeskProps & { holdings: DeskHoldings; hidden: boolean }
         <div className="money-desk__move">
           <MoveKeys t={t} onMove={props.onMove} pay={props.partner.state !== 'none'} />
         </div>
-        <Ready holdings={props.holdings} standing={props.standing} partner={props.partnerWithdrawable} hidden={hidden} t={t} />
+        <Ready
+          holdings={props.holdings}
+          standing={props.standing}
+          partner={props.partnerWithdrawable}
+          unopened={noPartner(props.partner)}
+          hidden={hidden}
+          t={t}
+        />
         <DeskLinks t={t} />
       </Pane>
       {props.connected ? null : (

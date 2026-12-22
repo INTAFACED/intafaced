@@ -28,6 +28,7 @@ import {
 import { isSeparateFromSpot, useListingStatus } from './listing-status';
 import { ImpactPane, MovesPane, RiskPane } from './RoomOverview';
 import { RoomSide } from './RoomSide';
+import { CostLadder, FuturesPane, HourTable } from '../venue-trade/VisitorMarket';
 import { RoomTable } from './RoomTable';
 import { accountFacts, firstChoice, leadMarkets } from './room-model';
 import { entriesFor, isAnnounced, isPaused, visibleEntries, type Entry, type FavoriteControl } from './select';
@@ -75,7 +76,7 @@ function Room({ path, search, find }: ScreenProps & { find: Find }) {
   const [filter, setFilter] = useState<Filter>(() => {
     if (/[?&]tab=favorites\b/.test(search)) return 'favorites';
     if (view.chip === 'gainers' || view.chip === 'losers') return view.chip;
-    if (!userId || /[?&]tab=/.test(search)) return view.tab;
+    if (/[?&]tab=/.test(search)) return view.tab;
     try {
       return browserStorage()?.getItem(storageKey) ? view.tab : 'all';
     } catch {
@@ -249,6 +250,15 @@ function Room({ path, search, find }: ScreenProps & { find: Find }) {
       signedIn={signedIn}
       signIn={signIn}
       onClose={() => close(true)}
+      below={
+        account.state === 'guest' && current ? (
+          <div className="vm-side" data-testid="mkt-visitor-below">
+            <HourTable compact market={current.market} />
+            <CostLadder compact market={current.market} side="buy" />
+            <FuturesPane compact base={current.market.base} />
+          </div>
+        ) : undefined
+      }
     />
   );
 

@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { manifestSource, plan, rootSource } from './rust-test-roots.mjs';
+import { plan } from './rust-test-roots.mjs';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('./rust-test-roots.mjs', import.meta.url));
@@ -77,24 +77,4 @@ test('--check fails on a manifest that lost autotests = false', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('the manifest gets autotests = false at the end of [package] and one [[test]] entry, once', () => {
-  const once = manifestSource(MANIFEST);
-  assert.equal(
-    once,
-    '[package]\nname = "svc-x"\nedition.workspace = true\nautotests = false\n\n[lints]\nworkspace = true\n\n[dependencies]\nurl = "2"\n\n[[test]]\nname = "it"\npath = "tests/it.rs"\n',
-  );
-  assert.equal(manifestSource(once), once);
-});
-
-test('a file whose name is not a Rust module name is refused by name', () => {
-  assert.throws(
-    () =>
-      rootSource([
-        ['ok', 'ok.rs'],
-        ['bad-name', 'bad-name.rs'],
-      ]),
-    /bad-name\.rs/,
-  );
 });

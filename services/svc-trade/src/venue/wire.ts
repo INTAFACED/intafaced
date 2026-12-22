@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { isExplicitDevOrTest } from '@intafaced/config';
 import { createPaidSignatureGate } from './paid-signatures.js';
 import { createUnconfiguredWalletConnectionGate, createVenueWalletConnectionGate } from './wallet-connection.js';
@@ -48,6 +49,8 @@ import {
   TestListingSeed,
 } from './venue-listing.js';
 import { UserVenueRouter, parseUserVenueUrls } from './venue-router.js';
+import { ActionGuards } from './action-guard.js';
+import { SqlPositionOpenings } from './position-openings.js';
 import { parseVenueEligibilityLevel } from './venue-eligibility.js';
 import { signerRecoveryThreads } from './signer-recovery.js';
 import { SqlVenueSellQuoteStore, VenueSellQuotes } from './venue-sell-quotes.js';
@@ -164,6 +167,7 @@ export function wireUserVenue(deps: {
         ...(protocolUrl ? { paidSignatures: createPaidSignatureGate(protocolUrl, env.INTERNAL_SERVICE_SECRET, { s2s: outS2s }) } : {}),
         ...(walletConnection ? { walletConnection } : {}),
         ...(pqAccounts ? { pqAccounts } : {}),
+        guards: new ActionGuards({ seed: env.TRADE_AGENT_KEY_SEED, openings: new SqlPositionOpenings(sql) }),
         appEnv: process.env.APP_ENV,
         betaPosture: process.env.INTAFACED_BETA_POSTURE,
         agentKeySeed: env.TRADE_AGENT_KEY_SEED,
@@ -242,7 +246,7 @@ export function wireUserVenue(deps: {
     for (const door of userVenueDoors) {
       try {
         const venue = await door.venue();
-        if (venue.venue.proofLevel !== 'simulator') await auditPublicTestAgentKeys(sql, venue);
+        if (venue.venue.proofLevel !== 'simulator') void auditPublicTestAgentKeys(sql, venue);
       } catch (err) {
         if (err instanceof VenueRefusalError && err.refusal.code === 'test_venue_outside_test') throw err;
         if (err instanceof UserVenueDoorError && err.code === 'trade.public_agent_key_seed') throw err;
@@ -300,6 +304,8 @@ async function auditPublicTestAgentKeys(sql: Sql, venue: Awaited<ReturnType<User
     }> = [];
     for (const r of rows) {
       if (!r.owner || !r.agent_address) continue;
+      // One row is about 75 ms of key derivation, so other work gets its turn between rows.
+      await nextTurn();
       const kind = publicTestAgentApprovalKind({
         userId: r.user_id,
         owner: r.owner,

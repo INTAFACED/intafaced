@@ -337,8 +337,7 @@ INSERT INTO token.token_params (id, total_supply, emission_curve, halving_interv
 ALTER TABLE ONLY token.buyback_runs
     ADD CONSTRAINT buyback_runs_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY token.buyback_runs
-    ADD CONSTRAINT buyback_runs_window_no_overlap_ex EXCLUDE USING gist (tstzrange(revenue_window_from, revenue_window_to, '[)'::text) WITH &&);
+CREATE INDEX buyback_runs_executed_idx ON token.buyback_runs USING btree (executed_at);
 
 ALTER TABLE ONLY token.emission_epochs
     ADD CONSTRAINT emission_epochs_pkey PRIMARY KEY (epoch);
@@ -385,8 +384,7 @@ ALTER TABLE ONLY token.launch_issuers
 ALTER TABLE ONLY token.launch_snapshots
     ADD CONSTRAINT launch_snapshots_pkey PRIMARY KEY (event_id, user_id);
 
-ALTER TABLE ONLY token.proposals
-    ADD CONSTRAINT proposals_pkey PRIMARY KEY (id);
+CREATE INDEX proposals_status_closes_idx ON token.proposals USING btree (status, closes_at);
 
 ALTER TABLE ONLY token.stakes
     ADD CONSTRAINT stakes_pkey PRIMARY KEY (id);
@@ -394,61 +392,63 @@ ALTER TABLE ONLY token.stakes
 ALTER TABLE ONLY token.token_params
     ADD CONSTRAINT token_params_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY token.yield_payouts
-    ADD CONSTRAINT yield_payouts_pkey PRIMARY KEY (window_id, user_id);
+CREATE INDEX yield_payouts_unpaid_idx ON token.yield_payouts USING btree (window_id) WHERE (paid_at IS NULL);
 
 ALTER TABLE ONLY token.yield_windows
     ADD CONSTRAINT yield_windows_pkey PRIMARY KEY (window_id);
 
-CREATE INDEX buyback_runs_executed_idx ON token.buyback_runs USING btree (executed_at);
+ALTER TABLE ONLY token.buyback_runs
+    ADD CONSTRAINT buyback_runs_window_no_overlap_ex EXCLUDE USING gist (tstzrange(revenue_window_from, revenue_window_to, '[)'::text) WITH &&);
 
 CREATE INDEX buyback_runs_status_idx ON token.buyback_runs USING btree (status);
 
 CREATE INDEX governance_snapshots_user_idx ON token.governance_snapshots USING btree (user_id, taken_at DESC);
 
-CREATE UNIQUE INDEX governance_votes_one_per_user_idx ON token.governance_votes USING btree (proposal_id, user_id);
-
 CREATE INDEX governance_votes_proposal_idx ON token.governance_votes USING btree (proposal_id);
+
+CREATE UNIQUE INDEX governance_votes_one_per_user_idx ON token.governance_votes USING btree (proposal_id, user_id);
 
 CREATE INDEX launch_events_status_open_idx ON token.launch_events USING btree (status, open_at);
 
-CREATE INDEX proposals_author_created_idx ON token.proposals USING btree (author_id, created_at);
+CREATE INDEX proposals_kind_idx ON token.proposals USING btree (kind);
 
 CREATE UNIQUE INDEX proposals_business_key_idx ON token.proposals USING btree (business_key) WHERE (business_key IS NOT NULL);
 
-CREATE INDEX proposals_kind_idx ON token.proposals USING btree (kind);
+CREATE UNIQUE INDEX proposals_request_handle_idx ON token.proposals USING btree (space_id, author_id, request_handle) WHERE (request_handle IS NOT NULL);
 
 CREATE UNIQUE INDEX proposals_ordinal_idx ON token.proposals USING btree (space_id, author_id, ordinal) WHERE (ordinal IS NOT NULL);
 
-CREATE UNIQUE INDEX proposals_request_handle_idx ON token.proposals USING btree (space_id, author_id, request_handle) WHERE (request_handle IS NOT NULL);
+CREATE INDEX proposals_author_created_idx ON token.proposals USING btree (author_id, created_at);
 
-CREATE INDEX proposals_status_closes_idx ON token.proposals USING btree (status, closes_at);
+ALTER TABLE ONLY token.proposals
+    ADD CONSTRAINT proposals_pkey PRIMARY KEY (id);
+
+CREATE INDEX stakes_user_status_idx ON token.stakes USING btree (user_id, status);
 
 CREATE INDEX stakes_status_idx ON token.stakes USING btree (status);
 
 CREATE INDEX stakes_unlocks_idx ON token.stakes USING btree (unlocks_at);
 
-CREATE INDEX stakes_user_status_idx ON token.stakes USING btree (user_id, status);
-
-CREATE INDEX yield_payouts_unpaid_idx ON token.yield_payouts USING btree (window_id) WHERE (paid_at IS NULL);
+ALTER TABLE ONLY token.yield_payouts
+    ADD CONSTRAINT yield_payouts_pkey PRIMARY KEY (window_id, user_id);
 
 ALTER TABLE ONLY token.governance_follows
     ADD CONSTRAINT governance_follows_space_id_fkey FOREIGN KEY (space_id) REFERENCES token.governance_spaces(id);
 
-ALTER TABLE ONLY token.governance_snapshots
-    ADD CONSTRAINT governance_snapshots_proposal_id_fkey FOREIGN KEY (proposal_id) REFERENCES token.proposals(id);
-
 ALTER TABLE ONLY token.governance_votes
     ADD CONSTRAINT governance_votes_proposal_id_fkey FOREIGN KEY (proposal_id) REFERENCES token.proposals(id);
 
-ALTER TABLE ONLY token.launch_event_moves
-    ADD CONSTRAINT launch_event_moves_event_id_fkey FOREIGN KEY (event_id) REFERENCES token.launch_events(id);
+ALTER TABLE ONLY token.governance_snapshots
+    ADD CONSTRAINT governance_snapshots_proposal_id_fkey FOREIGN KEY (proposal_id) REFERENCES token.proposals(id);
+
+ALTER TABLE ONLY token.launch_issuer_moves
+    ADD CONSTRAINT launch_issuer_moves_issuer_id_fkey FOREIGN KEY (issuer_id) REFERENCES token.launch_issuers(id);
 
 ALTER TABLE ONLY token.launch_events
     ADD CONSTRAINT launch_events_issuer_id_fkey FOREIGN KEY (issuer_id) REFERENCES token.launch_issuers(id);
 
-ALTER TABLE ONLY token.launch_issuer_moves
-    ADD CONSTRAINT launch_issuer_moves_issuer_id_fkey FOREIGN KEY (issuer_id) REFERENCES token.launch_issuers(id);
+ALTER TABLE ONLY token.launch_event_moves
+    ADD CONSTRAINT launch_event_moves_event_id_fkey FOREIGN KEY (event_id) REFERENCES token.launch_events(id);
 
 ALTER TABLE ONLY token.launch_snapshots
     ADD CONSTRAINT launch_snapshots_event_id_fkey FOREIGN KEY (event_id) REFERENCES token.launch_events(id);

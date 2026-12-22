@@ -561,7 +561,7 @@ try {
       for (let i = 0; i < 50; i++) {
         try {
           const res = await fetch(`http://127.0.0.1:${port}${path}`);
-          return { status: res.status, text: await res.text() };
+          return { status: res.status, text: await res.text(), policy: res.headers.get('content-security-policy') };
         } catch {
           await new Promise((r) => setTimeout(r, 100));
         }
@@ -569,7 +569,9 @@ try {
       throw new Error('throwaway server did not answer');
     };
     assert.equal((await get('/app.js')).text, 'console.log(1)');
-    assert.match((await get('/some/route')).text, /redesign/, 'unknown route falls back to the override index.html');
+    const page = await get('/some/route');
+    assert.match(page.text, /redesign/, 'unknown route falls back to the override index.html');
+    assert.match(page.policy, /script-src 'self'/, 'the page goes out with its security headers');
     for (const bad of ['/leak.txt', '/leakdir/passwd.txt', '/.env', '/.git/config']) {
       const res = await get(bad);
       assert.equal(res.status, 404, bad);
@@ -709,4 +711,15 @@ try {
   const venue = (layer) =>
     testVenueEnv({ kind: 'sim', hl: {}, venueId: '', chain: null, env: { LOCAL_STACK_CUSTODY_LAYER: layer } }).TEST_VENUE_STRICT;
   assert.deepEqual([venue('off'), venue('on')], ['on', 'off'], 'with custody off the TEST venue refuses what the real one refuses');
+}
+
+{
+  const { ownerGone } = await import('./local-test-stack.mjs');
+  const claim = { repo: '/a/removed/checkout', pid: 400, owner: { pid: 700, startedAt: 1000 } };
+  const gone = (alive, startedAt) => ownerGone(claim, { alive: () => alive, identity: () => ({ startedAt }) });
+  assert.deepEqual(
+    [gone(true, 9e5), gone(false, 1500), gone(false, 9e5)],
+    [false, false, true],
+    'a stack is stopped only once its owner is gone',
+  );
 }

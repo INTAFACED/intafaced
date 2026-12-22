@@ -38,7 +38,7 @@ function stuckFacts(row) {
 
 const READ_ON_BOX = "Read the tester's whole record on the box: `node tooling/beta/beta-host.mjs testers`.";
 
-const REPORTS_PER_DAY = 10;
+export const REPORTS_PER_DAY = 10;
 const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 const idleLine = (row) => `- \`${row.accountId}\` at "${stageOf(row)}": ${row.stuck}`;
 

@@ -52,7 +52,7 @@ export function customerTab(raw: string | string[] | undefined): CustomerTab | n
 export const RISK_CARD = {
   title: 'No risk level',
   reason:
-    'No risk ruleset exists: svc-pay holds no risk rulesets or risk scale (OPS-rules-monitoring-02), so no account can be scored. When one is published, this card shows the level and the rules behind it.',
+    'No risk ruleset exists: no service holds risk rulesets or a risk scale (OPS-rules-monitoring-02), so no account can be scored. When one is published, this card shows the level and the rules behind it.',
 } as const;
 
 export const INDICATOR_STRIP = {

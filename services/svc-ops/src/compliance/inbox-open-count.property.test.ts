@@ -8,7 +8,6 @@ import {
   type ComplianceCase,
   type ComplianceInboxFilter,
 } from '@intafaced/contracts';
-import { OpsService } from '../ops-service.js';
 import { createOpsRouter } from '../router.js';
 import { createMemoryComplianceStore, type ComplianceStore } from './store.js';
 
@@ -80,7 +79,7 @@ describe('compliance inbox openCount, as a property (#10174)', () => {
   it("equals compliance.cases.list's total for every inbox, whatever its filter and its cases", async () => {
     let store: ComplianceStore = createMemoryComplianceStore();
     const current = new Proxy({} as ComplianceStore, { get: (_, key) => store[key as keyof ComplianceStore] });
-    const caller = createOpsRouter(new OpsService(), undefined, { now: () => NOW, compliance: current }).createCaller(await signed());
+    const caller = createOpsRouter(undefined, { now: () => NOW, compliance: current }).createCaller(await signed());
     await fc.assert(
       fc.asyncProperty(
         fc.array(filter, { minLength: 1, maxLength: 3 }),

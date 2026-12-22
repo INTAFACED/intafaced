@@ -28,7 +28,7 @@ const testPoller: Poller = {
 };
 beforeEach(() => {
   setDefaultPoller(testPoller);
-  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   vi.setSystemTime(TEST_NOW_MS);
 });
 afterEach(() => {
@@ -37,6 +37,7 @@ afterEach(() => {
 });
 
 const OWNER = '0x1111111111111111111111111111111111111111';
+const ACCOUNT_WIDE = /^(assets:|standing:|0x[0-9a-f]{40}:)/;
 const world = vi.hoisted(() => ({
   balances: [] as Array<{ asset: string; free: string; locked: string; total: string }>,
   venue: 'on' as 'on' | 'off',
@@ -117,19 +118,21 @@ const render = (search = '', conversions: unknown[] = [], Screen = TradeBuyScree
     root.render(
       <TestPolledProvider
         value={(_load, key) => ({
-          data: (key.startsWith('account-mode:')
-            ? { value: { mode: 'standard', spot: null, perps: null }, asOf: new Date(TEST_NOW_MS).toISOString() }
-            : key.endsWith('venue-pairs')
-              ? PAIRS
-              : key.includes('-price:')
-                ? { value: { symbol: 'BTC/USDC', bid: '0.999', ask: '1.002' }, slippageCapBps: { known: true, value: '100' } }
-                : key.includes('-orders:')
-                  ? { orders: [], value: [] }
-                  : key.includes('-balances:')
-                    ? { value: world.balances }
-                    : key.startsWith('trade-wallet-cash:')
-                      ? null
-                      : { conversions }) as never,
+          data: (ACCOUNT_WIDE.test(key)
+            ? null
+            : key.startsWith('account-mode:')
+              ? { value: { mode: 'standard', spot: null, perps: null }, asOf: new Date(TEST_NOW_MS).toISOString() }
+              : key.endsWith('venue-pairs')
+                ? PAIRS
+                : key.includes('-price:')
+                  ? { value: { symbol: 'BTC/USDC', bid: '0.999', ask: '1.002' }, slippageCapBps: { known: true, value: '100' } }
+                  : key.includes('-orders:')
+                    ? { orders: [], value: [] }
+                    : key.includes('-balances:')
+                      ? { value: world.balances }
+                      : key.startsWith('trade-wallet-cash:')
+                        ? null
+                        : { conversions }) as never,
           failure: null,
           reload: () => undefined,
         })}
@@ -190,10 +193,14 @@ const quote = (quoteKey: string) => ({
   cashLeg: null,
 });
 
-describe('a visitor who never signed in, where only the venue lists coins (#16477)', () => {
+describe('a visitor on a phone who never signed in, where only the venue lists coins (#16477)', () => {
+  const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void };
+  const laptop = { width: window.innerWidth, height: window.innerHeight };
+  afterEach(() => page.setViewport(laptop));
   const listing = { opensAt: '2026-11-24T09:00:00.000Z', delistsAt: null, routing: 'show', open: true, delisted: false };
   const purr = { symbol: 'PURR-USDC', kind: 'spot', baseAsset: 'PURR', quoteAsset: 'USDC', tickSize: '0.0001', lotSize: '1' };
   beforeEach(() => {
+    page.setViewport({ width: 390, height: 844 });
     world.signedIn = false;
     snapshots.set('markets', { status: 'empty' });
     const brent = { symbol: 'BRENT/USD', base: 'BRENT', quote: 'USD', lot: '1' };
@@ -292,12 +299,66 @@ describe('/trade/buy on the venue (the beta)', () => {
     expect(sheet().textContent).toContain('Not enough USDC. You have 5.00 available.');
     expect(button('Review buy')).toBeNull();
     await act(async () => button('Move 13.00 USDC')!.click());
+    expect(world.move).not.toHaveBeenCalled();
+    expect(sheet().textContent).toContain('From futures to spot · 7.00 USDC stays in futures');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(700)));
+    await act(async () => {
+      button('Confirm move')!.click();
+      button('Confirm move')!.click();
+    });
     expect(world.move.mock.calls.map((call) => call[0])).toMatchObject([
       { kind: 'spot_perps_transfer', direction: 'perps_to_spot', asset: 'USDC', amount: '13' },
     ]);
     world.balances = [balance('USDC', '0')];
     await render();
     expect(button('Deposit USDC')).not.toBeNull();
+  });
+
+  // Catches: a review that sends as it closes, or a move that stays half done after Cancel.
+  it('a move left at its review moves nothing', async () => {
+    world.balances = [balance('USDC', '5'), balance('USDC-PERP', '20')];
+    world.move.mockReset();
+    await render();
+    await act(async () => type('18'));
+    await act(async () => button('Move 13.00 USDC')!.click());
+    await act(async () => button('Cancel')!.click());
+    expect(button('Confirm move')).toBeNull();
+    expect(button('Move 13.00 USDC')).not.toBeNull();
+    expect(world.move).not.toHaveBeenCalled();
+  });
+
+  // Catches: a move whose answer was lost leaving a dead key, or being sent again as a new move.
+  it('a move whose answer is lost is unknown, and the next press asks about the same move', async () => {
+    world.balances = [balance('USDC', '5'), balance('USDC-PERP', '20')];
+    world.move
+      .mockReset()
+      .mockRejectedValueOnce(new Error('TEST gone'))
+      .mockResolvedValue({ kind: 'outcome', outcome: { accepted: true } });
+    await render();
+    await act(async () => type('18'));
+    await act(async () => button('Move 13.00 USDC')!.click());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(700)));
+    await act(async () => button('Confirm move')!.click());
+    expect(sheet().textContent).toContain('We couldn’t confirm the move');
+    await act(async () => button('Check the move')!.click());
+    expect(world.move).toHaveBeenCalledTimes(2);
+    const [first, second] = world.move.mock.calls.map(([action]) => (action as { moveKey: string }).moveKey);
+    expect(first).toBeTruthy();
+    expect(second).toBe(first);
+  });
+
+  // Catches: the desk's review arriving on the phone too, where the same component draws the key.
+  it('the phone keeps its one press', async () => {
+    vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
+    try {
+      world.balances = [balance('USDC', '0'), balance('USDC-PERP', '25')];
+      world.move.mockReset().mockResolvedValue({ kind: 'outcome', outcome: { accepted: true } });
+      await render();
+      await act(async () => button('Move 25.00 USDC')!.click());
+      expect(world.move).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   // Catches: an error before anything is typed, in place of where the customer's USDC is and what moves it.

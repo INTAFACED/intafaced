@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { frontTrouble, testerView } from './beta-testers.mjs';
-import { marker, planReports, runReports } from './beta-reports.mjs';
+import { REPORTS_PER_DAY, marker, planReports, runReports } from './beta-reports.mjs';
 
 const TOKEN = 'walker-0123456789';
 const AGENTS = 'zenyoda-0123456789';
@@ -148,4 +148,19 @@ test('#12399: a failed sign-up and an app crash the front logged reach a builder
   }
   const filed = Object.fromEntries(actions.map((a, i) => [a.key, { issue: 200 + i }]));
   assert.deepEqual(planReports({ rows: [], front, filed }).actions, [], 'filed once');
+});
+
+test('one bad day files at most its cap of public issues; the rest wait for the next day', () => {
+  const many = Array.from({ length: REPORTS_PER_DAY + 5 }, (_, i) => ({
+    ...tester,
+    id: `t${i}`,
+    email: `${TOKEN}.m${i}@local-test.invalid`,
+  }));
+  const calls = new Map(many.map((p) => [p.id, stuckCalls(p.id)]));
+  const [gh, file] = [fakeGh(), tmpFile()];
+  const filed = (now) => {
+    runReports({ rows: testerView({ users: many, tokens, granted: {}, testnet: [], calls, now }), file, deps: gh, now });
+    return gh.made.length;
+  };
+  assert.deepEqual([filed(min(10)), filed(min(20)), filed(min(10 + 24 * 60))], [REPORTS_PER_DAY, REPORTS_PER_DAY, REPORTS_PER_DAY + 5]);
 });

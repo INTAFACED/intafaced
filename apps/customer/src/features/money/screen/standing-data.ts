@@ -1,5 +1,5 @@
 import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { OPS_VALUATION_PRICES } from '@intafaced/contracts/ops-public-procedures';
 import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
 import { useApi, useSession } from '../../session';
@@ -43,7 +43,14 @@ function usePoolTokens() {
   ).resource;
 }
 
-function useWalletRead(
+const UNREAD: WalletRead = { ok: false };
+
+/**
+ * One network of the wallet. A coin list that arrives late changes what is asked, and the asking starts over. A wallet
+ * that could not be read keeps saying so until the new answer, instead of falling back to its loading rows. Balances
+ * are not kept: they were read without the new coins.
+ */
+export function useWalletRead(
   owner: string,
   chainId: number,
   deposit: VenueDepositRoute | null,
@@ -63,7 +70,12 @@ function useWalletRead(
     everyMs,
     'foreground',
   );
-  return { read, canAsk: reader?.via !== 'none' };
+  const of = `${owner}:${chainId}`;
+  const [unreadOf, setUnreadOf] = useState<string | null>(null);
+  const answered = read.data ? (read.data.ok ? null : of) : unreadOf;
+  if (answered !== unreadOf) setUnreadOf(answered);
+  const data = read.data ?? (unreadOf === of ? UNREAD : null);
+  return { read: useMemo(() => ({ ...read, data }), [read, data]), canAsk: reader?.via !== 'none' };
 }
 
 /** The wallet on the venue's network, and on the app's own network, the one Receive gives, when the two differ. */

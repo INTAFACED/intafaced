@@ -42,8 +42,8 @@
  *     `auth.register` door (REFUSED_CALLS), so every sign-up takes the mailed code.
  * Only the public name and this front's own loopback names are served (DNS rebinding stays closed).
  *
- * While the beta updates (beta-host.mjs writes `updating` to its status file from before the checkout moves until the new
- * stack is readied) or is down, a page load gets a short "updating" page instead of the app, and an open app tab, which
+ * While the beta switches to a new version (beta-host.mjs writes `updating` to its status file once that version is built,
+ * until its stack is readied) or is down, a page load gets a short "updating" page instead of the app, and an open app tab, which
  * reads /__beta/state every 15 s through a script this front adds to the app's page, reloads onto it (#10299). The same
  * read names when the viewer's account was last approved or funded (`changed`), and the tab reloads once when that
  * moves and edited fields have left the page, so a tester sees their new level and TEST funds with no sign-out (#11217).
@@ -55,7 +55,7 @@
  * address in them blanked) and the room it happened in. beta-testers.mjs reads that file and beta-reports.mjs files
  * what a builder must fix. A touch of the page (tap, key, wheel) goes along with the tab's next look and marks the viewer
  * seen in seen.json, which the round counts. The look alone does not: it runs every 15 s in a tab nobody is using too, and a
- * forgotten tab would keep every fix waiting for the daily slot.
+ * forgotten tab would hold every fix back for an hour.
  *
  * The tour (#14350): a viewer who only wants to click through the beta turns it on for their own browser with
  * TOUR_ON_PATH (a first-party cookie, TOUR_COOKIE) and off with TOUR_OFF_PATH. With it on, the app's page also gets
@@ -326,7 +326,7 @@ const ANSWERS_FILE = path.join(LIVE_DIR, 'answers.json');
 export const MOVE_ANSWERS = Object.freeze(['yes', 'not-yet', 'no']);
 const WHY_MAX = 1000;
 export const FRONT_EVENT = Object.freeze({ identity: 'front.identity_failure', client: 'front.client_error' });
-const SEEN_EVERY_MS = 10 * 60_000;
+const SEEN_EVERY_MS = 60_000;
 const EVENTS_MAX_BYTES = 5 * 1024 * 1024;
 const BEACON_MAX_BYTES = 4 * 1024;
 const BEACONS_PER_MINUTE = 20;

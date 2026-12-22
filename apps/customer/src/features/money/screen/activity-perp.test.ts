@@ -89,6 +89,14 @@ describe('perpFillOf', () => {
     expect(move('buy')).toEqual({ side: 'short', turn: 'closed' });
     expect(move('sell', '0.0090')).toEqual({ side: 'short', turn: 'turned' });
   });
+  // Catches: a position the venue didn't report taken as none, so the first buy it answers with reads "short reduced" or its close loses its result.
+  it('names no position change when the venue didn’t say what was held before, and still counts a result it reports', () => {
+    const { positionBefore: _, ...unsaid } = close('1.2');
+    const later: VenueFillRead = { ...unsaid, fillId: 'c9', side: 'buy', realisedPnl: null, filledAt: '2026-11-15T00:00:00.000Z' };
+    const fills = venueLines([later, unsaid], [], 'TEST venue').map(perpFillOf);
+    expect(fills.map((fill) => fill?.move)).toEqual([null, null]);
+    expect(fills.map((fill) => fill?.result)).toEqual([null, '1.2']);
+  });
   // Catches: an order whose fills straddle another order's fill called "closed" while the position is still open.
   it('names no position change when another order moved the position between the fills, and keeps the result and fees', () => {
     const leg = (fillId: string, order: string, side: 'sell' | 'buy', minute: number, positionBefore?: string): VenueFillRead => ({

@@ -64,7 +64,10 @@ fn the_binary_makes_the_whole_database_once_then_skips_it() {
     let mut want: Vec<String> = ups.iter().map(|n| format!("↑ {n}")).collect();
     want.push("✓ migrations up to date".to_owned());
     assert_eq!(out.lines().collect::<Vec<_>>(), want);
-    assert_eq!(db.count("SELECT count(*) FROM bank.__migrations"), 1);
+    assert_eq!(
+        db.count("SELECT count(*) FROM bank.__migrations"),
+        ups.len() as i64
+    );
     assert_eq!(
         db.count("SELECT count(*) FROM pg_tables WHERE schemaname = 'bank' AND tablename <> '__migrations'"),
         193
@@ -132,7 +135,8 @@ fn the_watermark_is_svc_ops_alone_and_counts_every_bank_row() {
 
     let (status, empty) = post(&d, "/internal/restore/watermark", Some("svc-ops"));
     assert_eq!(status, 200, "{}", empty.compact());
-    assert_eq!(empty.get("position"), Some(&Json::str("1")));
+    let steps = MIGRATIONS.ups().len();
+    assert_eq!(empty.get("position"), Some(&Json::str(steps.to_string())));
     assert_eq!(empty.get("lastWriteAt"), Some(&Json::Null));
     assert_eq!(empty.get("kind"), Some(&Json::str("bank.rows")));
 
@@ -145,7 +149,10 @@ fn the_watermark_is_svc_ops_alone_and_counts_every_bank_row() {
     .unwrap();
     let (status, read) = post(&d, "/internal/restore/watermark", Some("svc-ops"));
     assert_eq!(status, 200, "{}", read.compact());
-    assert_eq!(read.get("position"), Some(&Json::str("3")));
+    assert_eq!(
+        read.get("position"),
+        Some(&Json::str((steps + 2).to_string()))
+    );
     assert_ne!(read.get("integrity"), empty.get("integrity"));
     assert_eq!(
         read.get("lastWriteAt"),
@@ -167,7 +174,7 @@ fn the_watermark_is_svc_ops_alone_and_counts_every_bank_row() {
         .map(|t| {
             let n = match t.as_str() {
                 "spaces" => 2,
-                "__migrations" => 1,
+                "__migrations" => steps as u64,
                 _ => 0,
             };
             (t, n)

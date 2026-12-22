@@ -18,6 +18,7 @@ export type RoomDef = {
   render(route: PortalRoute, ctx: RoomContext): ReactNode;
   here?: string | ((route: PortalRoute) => string);
   withoutBusiness?: 'render' | ((ctx: RoomContext) => ReactNode);
+  deskStart?: (ctx: RoomContext) => ReactNode;
   ownTitle?: true;
 };
 export type RoomTable = Partial<Record<PortalRoom, RoomDef>>;

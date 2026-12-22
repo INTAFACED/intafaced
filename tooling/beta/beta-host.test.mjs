@@ -3,7 +3,8 @@ import { HL_TESTNET_WALLET_NODE, userVenueKind, walletProviderNodes } from '../s
 
 import identityService from '../scripts/local-stack-services/identity.mjs';
 import protocolService, { venueConnectionTtl } from '../scripts/local-stack-services/protocol.mjs';
-import { AGENTS_INVITE_PREFIX } from './beta-invited.mjs';
+import tradeService from '../scripts/local-stack-services/trade.mjs';
+import { AGENTS_INVITE_PREFIX, recordInvited } from './beta-invited.mjs';
 import { paidSignaturesLimit } from './beta-limits.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -34,8 +35,10 @@ import {
   mailboxRows,
   outsideAddresses,
   reservedHost,
+  rotateLogs,
   selfRestart,
   stackEnv,
+  testersOn,
 } from './beta-host.mjs';
 
 import { pgDurable, pgServerFlags } from '../scripts/local-test-db-state.mjs';
@@ -622,6 +625,47 @@ test("#12399: a viewer's own code stays on their mailbox page however many other
   } finally {
     server.close();
     fs.rmSync(dir, { recursive: true });
+  }
+});
+
+test("#13948: only a tester using the app holds the beta, never the agents' own walks", () => {
+  const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-testers-on-')));
+  const now = Date.parse('2026-12-06T00:32:00Z');
+  const using = (token) => {
+    recordInvited(paths.invited, token, new Date(now - 3 * 24 * 3_600_000));
+    fs.writeFileSync(paths.seen, JSON.stringify({ tokens: { [token]: new Date(now - 60_000).toISOString() } }));
+    return testersOn(paths, now);
+  };
+  assert.deepEqual([using(`${AGENTS_INVITE_PREFIX}-walk-1a2b3c4d5e`), using('alice-0123456789')], [0, 1]);
+});
+
+test("the stack's logs are cut before they fill the disk, and the last copy is kept", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-logs-'));
+  fs.writeFileSync(path.join(dir, 'edge.log'), 'x'.repeat(2048));
+  assert.deepEqual(rotateLogs(dir, { maxBytes: 1024 }), ['edge.log']);
+  assert.deepEqual(
+    ['edge.log', 'edge.log.1'].map((f) => fs.statSync(path.join(dir, f)).size),
+    [0, 2048],
+  );
+});
+
+test("the beta's balance watch stays inside the test network's 1200 weight a minute for its one address", () => {
+  const prev = process.env.LOCAL_STACK_USER_VENUE;
+  try {
+    process.env.LOCAL_STACK_USER_VENUE = stackEnv(betaPaths('/home/x'), {}).LOCAL_STACK_USER_VENUE;
+    const env = tradeService({
+      c: () => ({}),
+      secrets: {},
+      dbUrl: () => 'postgres://127.0.0.1/db',
+      urlOf: (n) => `http://127.0.0.1/${n}`,
+      PORTS: { trade: 1 },
+      P: { data: '/tmp/beta-data', root: '/tmp/beta', state: '/tmp/beta-state' },
+      TEST_FUTURES_LADDER_POLICY: '',
+    }).env();
+    assert.deepEqual([env.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE], ['15000', '24']);
+  } finally {
+    if (prev === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
+    else process.env.LOCAL_STACK_USER_VENUE = prev;
   }
 });
 

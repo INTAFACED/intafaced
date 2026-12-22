@@ -176,7 +176,7 @@ export function WaysPanel({
                 channel === 'push' ? (
                   <span data-testid="nf-push__state">{copy.t(PERMISSION[allow.permission])}</span>
                 ) : state === 'platformOff' || state === 'noTarget' ? (
-                  copy.t(state === 'platformOff' ? 'statePlatformOff' : 'stateNoTarget')
+                  copy.t(state === 'platformOff' ? 'statePlatformOff' : channel === 'sms' ? 'stateNoNumber' : 'stateNoTarget')
                 ) : (
                   copy.t('addressLine', { address: view.address ?? '', state: copy.t(view.verifiedAt ? 'confirmed' : 'notConfirmed') })
                 );
@@ -187,7 +187,7 @@ export function WaysPanel({
                   <StatusWord>{copy.t('statePausedShort')}</StatusWord>
                 ) : channel !== 'push' && (state === 'noTarget' || state === 'unverified') ? (
                   <Key variant="quiet" onPress={() => onAddress(channel, state === 'noTarget' ? 'address' : 'code')}>
-                    {copy.t(state === 'noTarget' ? 'addAddress' : 'confirmAddress')}
+                    {copy.t(state !== 'noTarget' ? 'confirmAddress' : channel === 'sms' ? 'addNumber' : 'addAddress')}
                   </Key>
                 ) : null;
               return (

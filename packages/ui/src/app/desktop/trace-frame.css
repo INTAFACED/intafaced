@@ -159,7 +159,8 @@
     gap: var(--app-sp-2);
   }
   .app-topbar-l[data-trace-bar] .app-search {
-    inline-size: 22vw;
+    flex: 1 1 22vw;
+    min-inline-size: 0;
     overflow: hidden;
   }
 }

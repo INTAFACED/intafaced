@@ -5,7 +5,6 @@ import { createTestDatabase, postgresAvailable } from '@intafaced/db';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import type { ReconciliationEvaluation, ReconciliationEvaluationFeed } from '@intafaced/contracts/ledger-reconciliation';
 import { migrateOutreach } from '../db/migrate.js';
-import { OpsService } from '../ops-service.js';
 import { createOpsRouter } from '../router.js';
 import type { EvaluationFeedPort, EvaluationFeedRead } from './feed-client.js';
 import { ingestReconciliationEvaluations } from './ingest.js';
@@ -108,7 +107,7 @@ if (!pg) {
       try {
         await migrateOutreach(sql);
         const store = new ReconciliationAlertStore(sql, { repeatSeconds: 90, now: () => clock });
-        const router = createOpsRouter(new OpsService(), undefined, { reconciliationAlerts: store });
+        const router = createOpsRouter(undefined, { reconciliationAlerts: store });
         const a = await caller(router, A);
         const b = await caller(router, B);
         const rows: ReconciliationEvaluation[] = [];
@@ -294,7 +293,7 @@ if (!pg) {
       try {
         await migrateOutreach(sql);
         const store = new ReconciliationAlertStore(sql, { repeatSeconds: 90, now: () => new Date('2026-10-29T10:01:00.000Z') });
-        const router = createOpsRouter(new OpsService(), undefined, { reconciliationAlerts: store });
+        const router = createOpsRouter(undefined, { reconciliationAlerts: store });
         const a = await caller(router, A);
         const missing = evaluation(2, CONTROL, 'FAIL', {});
         const withMissing: ReconciliationEvaluation = {
@@ -325,7 +324,7 @@ if (!pg) {
       try {
         await migrateOutreach(sql);
         const store = new ReconciliationAlertStore(sql, { repeatSeconds: 90, now: () => new Date('2026-10-29T10:01:00.000Z') });
-        const router = createOpsRouter(new OpsService(), undefined, { reconciliationAlerts: store });
+        const router = createOpsRouter(undefined, { reconciliationAlerts: store });
         const a = await caller(router, A);
         const rows = [evaluation(1, CONTROL, 'ERROR', {}), evaluation(2, PASSING, 'UNSET', {})];
         expect(await ingestReconciliationEvaluations(store, fakeFeed(rows))).toBe(2);

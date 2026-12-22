@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 export const LAUNCH_CUSTODY_LAYER = 'off';
 export const FROZEN_CUSTODY_LAYER = 'on';
-export const LAUNCH_ORDER = 1;
+const LAUNCH_ORDER = 1;
 
 export const NOT_YET_OFF = new Set([]);
 

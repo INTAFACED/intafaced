@@ -118,7 +118,7 @@ function compactCalls(calls) {
   return calls.filter((_, i) => keep.has(i));
 }
 
-function readCallsSince({ file, cursor, accountIds }) {
+export function readCallsSince({ file, cursor, accountIds }) {
   const calls = new Map(Object.entries(cursor?.calls ?? {}).map(([id, list]) => [id, [...list]]));
   let read = 0;
   const each = (text) => {

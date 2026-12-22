@@ -276,8 +276,7 @@ function StandingStrip({ hidden, onSpendable, inline }: { hidden: boolean; onSpe
   const split =
     !hidden &&
     !standing.reading &&
-    !standing.unread.length &&
-    standing.parts.every((part) => part.missing.length === 0) &&
+    standing.parts.every((part) => (part.state !== 'unread' || part.unopened) && part.missing.length === 0) &&
     wallet !== null &&
     venue !== null &&
     wallet >= 0n &&
@@ -607,7 +606,9 @@ function HomeFace({
       )}
       {fresh && launch && (arriving || !networkUnread) ? (
         <p className="app-balance__change" data-testid="home-new-line">
-          <span className="app-balance__when">{command.t(arriving ? 'Funds on the way' : 'Nothing here yet')}</span>
+          <span className="app-balance__when">
+            {command.t(arriving ? 'Funds on the way' : start.connect ? 'Wallet not counted' : 'Nothing here yet')}
+          </span>
         </p>
       ) : null}
     </div>

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Pane, PaneRow } from '@intafaced/ui/app';
+import { Key, Pairs, Pane, PaneRow } from '@intafaced/ui/app';
+import { walletRestCopy } from '../wallet/wallet-rest-copy';
 import { FlowDesk, type FlowState, type FlowSteps } from '../wallet/FlowDesk';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
 import { venueDepositCopy } from './venue-deposit-copy';
@@ -10,37 +11,57 @@ type Props = {
   provider: string;
   made: boolean;
   summary: readonly string[];
+  offer: { export: boolean; recovery: boolean } | null;
 } & Record<'create' | 'opening' | 'facts' | 'venue' | 'session' | 'own' | 'deposit', ReactNode>;
 
 export function EmbeddedWalletDesk(props: Props) {
-  const { state, steps, provider, made, summary, create, opening, facts, venue, session, own, deposit } = props;
+  const { state, steps, provider, made, summary, offer, create, opening, facts, venue, session, own, deposit } = props;
   const { t } = embeddedWalletCopy.useCopy();
   const depositWords = venueDepositCopy.useCopy().t;
+  const rest = walletRestCopy.useCopy().t;
   return (
     <div className="wl-flow" data-route="wallet">
       <FlowDesk
         title={t('title')}
         description={t('description')}
-        back={
-          <a className="wl-link" href="/wallet">
-            {t('backToWallet')}
-          </a>
-        }
         state={state}
         steps={steps}
         sideLabel={t('summaryTitle')}
         side={
-          <Pane title={t('summaryTitle')} testId="embedded-desk-summary">
-            {summary.map((line) => (
-              <p key={line} className="wl-note">
-                {line}
-              </p>
-            ))}
-          </Pane>
+          <>
+            <Pane
+              title={t('summaryTitle')}
+              testId="embedded-desk-summary"
+              foot={
+                <Key variant="line" href="/wallet">
+                  {rest('allWallets')}
+                </Key>
+              }
+            >
+              {summary.map((line) => (
+                <p key={line} className="wl-note">
+                  {line}
+                </p>
+              ))}
+            </Pane>
+            {offer ? (
+              <Pane title={t('offerTitle')} testId="embedded-desk-offer">
+                <Pairs
+                  label={t('offerTitle')}
+                  items={[
+                    { key: 'kept', label: t('offerKeptBy'), value: provider },
+                    { key: 'export', label: t('offerExport'), value: t(offer.export ? 'offered' : 'notOffered') },
+                    { key: 'recovery', label: t('offerRecovery'), value: t(offer.recovery ? 'offered' : 'notOffered') },
+                  ]}
+                />
+              </Pane>
+            ) : null}
+            {made && own ? <Pane testId="embedded-desk-own">{own}</Pane> : null}
+          </>
         }
         testId="embedded-desk"
       >
-        <PaneRow cols={made ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)'}>
+        <PaneRow cols={made && venue ? 'minmax(0, 3fr) minmax(0, 2fr)' : 'minmax(0, 1fr)'}>
           <Pane
             testId="embedded-desk-wallet"
             foot={
@@ -86,13 +107,28 @@ export function EmbeddedWalletDesk(props: Props) {
             </table>
           </Pane>
         )}
+        {made ? null : (
+          <Pane title={rest('madeTitle')} sub={rest('madeWhy')} flush fill testId="embedded-desk-after">
+            <table className="wl-table wl-table--side wl-table--checks" aria-label={rest('madeTitle')}>
+              <tbody>
+                {(
+                  [
+                    [t('walletAddress'), rest('afterCreate')],
+                    [t('walletProvider'), provider],
+                    [t('venueTitle'), rest('afterCreate')],
+                  ] as const
+                ).map(([what, now]) => (
+                  <tr key={what}>
+                    <th scope="row">{what}</th>
+                    <td>{now}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Pane>
+        )}
         {session ? <Pane testId="embedded-desk-session">{session}</Pane> : null}
-        {made ? (
-          <PaneRow cols="minmax(0, 1fr) minmax(0, 1fr)">
-            <Pane testId="embedded-desk-own">{own}</Pane>
-            <Pane testId="embedded-desk-deposit">{deposit}</Pane>
-          </PaneRow>
-        ) : null}
+        {made ? <Pane testId="embedded-desk-deposit">{deposit}</Pane> : null}
       </FlowDesk>
     </div>
   );
