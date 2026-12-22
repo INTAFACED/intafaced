@@ -55,22 +55,6 @@ impl ResidencyApplication {
     }
 }
 
-pub fn assert_residency_page_limit(limit: Option<f64>) -> Result<usize, AcademyError> {
-    let refuse = || {
-        AcademyError::new(
-            "Residency list limit is unset — pass limit (never invent all.length)",
-            "academy.residency_list_limit_unset",
-        )
-    };
-    let n = limit.filter(|n| n.is_finite()).ok_or_else(refuse)?.floor();
-    if n < 1.0 {
-        return Err(refuse());
-    }
-    service_kit::json::whole(n.min(200.0))
-        .and_then(|w| usize::try_from(w).ok())
-        .ok_or_else(refuse)
-}
-
 pub fn assert_cohort_slug(slug: &str) -> Result<String, AcademyError> {
     let s = js_trim(slug).to_lowercase();
     let b = s.as_bytes();

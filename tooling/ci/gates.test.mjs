@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { GATES, NOT_GATES, gateAnnotation, gatesToRun, changedSinceMain, runGates } from './gates.mjs';
+import { GATES, gateAnnotation, gatesToRun, changedSinceMain, runGates } from './gates.mjs';
 
 const ids = (gates) => gates.map((g) => g.id);
 const allButTooling = ids(GATES).filter((id) => id !== 'tooling-tests');
@@ -101,7 +101,6 @@ function stubRoot(stub) {
   const dir = mkdtempSync(join(tmpdir(), 'gates-stub-'));
   mkdirSync(join(dir, 'tooling', 'ci'), { recursive: true });
   copyFileSync(join(dirname(fileURLToPath(import.meta.url)), 'gates.mjs'), join(dir, 'tooling', 'ci', 'gates.mjs'));
-  for (const file of Object.keys(NOT_GATES)) if (file !== 'gates.mjs') writeFileSync(join(dir, 'tooling', 'ci', file), '');
   for (const gate of GATES) {
     mkdirSync(dirname(join(dir, gate.script)), { recursive: true });
     writeFileSync(join(dir, gate.script), stub(gate.id));

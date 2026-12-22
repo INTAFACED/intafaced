@@ -1,9 +1,17 @@
-import type { ComponentProps } from 'react';
-import { DesktopBar, Icon, Key } from '@intafaced/ui/app';
+import type { ComponentProps, ReactNode } from 'react';
+import { BrandBar, DesktopBar, Icon, Key } from '@intafaced/ui/app';
+import '@intafaced/ui/app/rooms/states.css';
 import { DESK_PATH } from '../../way-in';
 import { isHiddenPath } from '../../feature-registry';
 import { shellCopy } from '../../shell-copy';
-import { appStage, type FrameParts } from '../ProductFrame';
+import { APP_LINKS } from '../../app-links';
+import { appStage, ProductFrame, type FrameParts } from '../ProductFrame';
+
+const PUBLIC_DOORS = [
+  ['/trade', 'Markets', 'trade'],
+  ['/fees', 'Fees', 'fees'],
+  ['/help', 'Help', 'help'],
+] as const;
 
 type Bar = ComponentProps<typeof DesktopBar>;
 
@@ -36,6 +44,16 @@ function WorkspaceBar({ brand, links, tab, widgets, search, bell, account, guest
               {t('Widgets')}
             </Key>
           )}
+        </nav>
+      )}
+      {guest && (
+        <nav aria-label={t('Public navigation')}>
+          {PUBLIC_DOORS.filter(([href]) => !isHiddenPath(href)).map(([href, label, icon]) => (
+            <a key={href} href={href}>
+              <Icon name={icon} small />
+              {t(label)}
+            </a>
+          ))}
         </nav>
       )}
       {search}
@@ -82,4 +100,25 @@ export function desktopFrame({ tiles, ...bar }: Bar & { tiles: boolean }): Frame
     room: { className: 'app-room', 'data-panels': tiles ? 'tiles' : undefined },
     foot: null,
   };
+}
+
+/** External: The frame a room that could not open keeps: the bar alone, built from nothing that can fail, so a person can go elsewhere. */
+export function DesktopRescue({ skip, children }: { skip: string; children: ReactNode }) {
+  const parts = desktopFrame({
+    brand: (
+      <a className="tb-brand" href={APP_LINKS.home} aria-label="INTAFACED">
+        <BrandBar />
+      </a>
+    ),
+    links: APP_LINKS,
+    search: null,
+    bell: null,
+    account: null,
+    tiles: false,
+  });
+  return (
+    <ProductFrame skip={skip} parts={parts}>
+      {children}
+    </ProductFrame>
+  );
 }

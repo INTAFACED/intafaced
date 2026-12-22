@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tsImport } from 'tsx/esm/api';
+import { contractRecords } from './contract-records.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 function homeEnv(home, extra = {}) {
@@ -965,12 +966,8 @@ try {
       )
       .join('_');
   const recordModule = new Map();
-  const published = join(repo, 'packages', 'contracts', 'procedures');
-  for (const f of readdirSync(published).filter((x) => x.endsWith('.schema.json'))) {
-    const { procedures } = JSON.parse(readFileSync(join(published, f), 'utf8'));
-    for (const r of Object.values(procedures)) if (r.module && r.path) recordModule.set(recordName(r.module, r.path), r.module);
-  }
-  assert.ok(recordModule.size >= 100, `could not read contracts' published records (${recordModule.size})`);
+  for (const r of (await contractRecords()).records) if (r.module && r.path) recordModule.set(recordName(r.module, r.path), r.module);
+  assert.ok(recordModule.size >= 100, `could not read contracts' records (${recordModule.size})`);
   const used = new Set();
   for (const f of walk(join(repo, 'apps', 'customer', 'src'))) {
     const src = readFileSync(f, 'utf8');
@@ -1140,7 +1137,7 @@ try {
 }
 assert.match(
   source,
-  /if \(!override\) \{\s*say\('  build: customer app…'\);\s*runPnpm\(\['--filter', '@intafaced\/customer\.\.\.', 'build'\], 'build-customer', \{\s*VITE_TEAM_URL: TEAM_TLS_ORIGIN,\s*INTAFACED_SOURCEMAP: 'hidden',\s*(\/\/[^\n]*\s*)*\.\.\.\(betaVoltBuild\(\) \? \{ INTAFACED_BETA_VOLT_ONLY: '1' \} : \{\}\),\s*\}\);/,
+  /if \(!override\) \{\s*say\('  build: customer app…'\);\s*let maps;\s*buildBeside\(\s*'customer',\s*P\.customerDist,\s*\{\s*VITE_TEAM_URL: TEAM_TLS_ORIGIN,\s*INTAFACED_SOURCEMAP: 'hidden',\s*(\/\/[^\n]*\s*)*\.\.\.\(betaVoltBuild\(\) \? \{ INTAFACED_BETA_VOLT_ONLY: '1' \} : \{\}\),\s*\},/,
 );
 {
   const { ownCustomerDistOk } = await import('./local-test-stack.mjs');
@@ -1158,7 +1155,8 @@ assert.match(
 }
 assert.match(source, /const TEAM_TLS_ORIGIN = `https:\/\/\$\{HOST\}:\$\{PORTS\['team-tls'\]\}`;/);
 assert.match(source, /serveTeamTls\(\{ host: HOST, port: PORTS\['team-tls'\], target: ADMIN_ORIGIN, \.\.\.ensureTestCert\(P\.tls\) \}\)/);
-assert.equal(source.split("'build-customer'").length - 1, 1, 'one place builds the Customer app');
+assert.equal(source.split(/buildBeside\(\s*'customer'/).length - 1, 1, 'one place builds the Customer app');
+assert.doesNotMatch(source, /'@intafaced\/(?:customer|invitation)\.{3}', 'build'/, 'no app is built inside the folder it is served from');
 console.log('local-test-stack: customer folder override checks passed');
 
 {
@@ -2753,11 +2751,7 @@ console.log('local-test-stack: customer folder override checks passed');
   };
 
   const recordModule = new Map();
-  const procDir = join(repo, 'packages', 'contracts', 'procedures');
-  for (const f of readdirSync(procDir).filter((x) => x.endsWith('.schema.json'))) {
-    const { procedures } = JSON.parse(readTextFile(join(procDir, f)));
-    for (const r of Object.values(procedures)) if (r.module && r.path) recordModule.set(recordName(r.module, r.path), r.module);
-  }
+  for (const r of (await contractRecords()).records) if (r.module && r.path) recordModule.set(recordName(r.module, r.path), r.module);
 
   const moduleToService = new Map([
     ['v1', 'trade'],
