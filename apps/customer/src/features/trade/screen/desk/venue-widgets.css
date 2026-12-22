@@ -363,6 +363,11 @@
   .pd .pd-panel[data-type='positions'] [data-testid='venue-bottom'] > .xd-bottom-tools {
     grid-area: 1 / 2;
   }
+  /* The list starts as close under its tabs as the perpetual one, and the keys that act on it follow close. */
+  .pd .pd-panel[data-type='positions'] [data-testid='venue-bottom'] > .lt-tab-panel {
+    gap: 0.5rem;
+    padding-block-start: 0;
+  }
 
   /* The door to an order drawn on the chart is one quiet word at the chart's start, not a bar across every chart. */
   .pd .pd-panel[data-type='chart'] [data-testid='chart-trading'] > :is(form, .lt-note) {
