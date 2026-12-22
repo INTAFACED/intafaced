@@ -101,6 +101,8 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
   let p: VenueProtections;
   let exits: VenueEntryExits;
   let exitStore: InMemoryEntryExitStore;
+  let told: string[] = [];
+  let busDown = false;
   let ahead = 0;
   let n = 0;
   const id = (tag: string) => `${tag}-${(n += 1)}`;
@@ -138,6 +140,12 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       door,
       store: exitStore,
       keys: new ServerAgentKeys({ store: keys, keySeed, now }),
+      notices: {
+        failed: async (e) => {
+          if (busDown) throw new Error('TEST: the bus is down');
+          told.push(`${e.kind} ${formatAmount(e.triggerPrice)}: ${formatAmount(e.unprotected)} of ${e.symbol}`);
+        },
+      },
       closeSlippageBps: CLOSE_BPS,
       liveTier,
       freeze,
@@ -148,6 +156,8 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
 
   beforeEach(async () => {
     ahead = 0;
+    told = [];
+    busDown = false;
     sim.setMark(ETH, a('3000'));
     sim.setIndex(ETH, a('3000'));
     await seedTestVenue(sim);
@@ -1638,16 +1648,182 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       ]);
     });
 
-    it('a price already past the stop when the entry fills is said in words, and no order is sent', async () => {
-      await restWithExits();
-      await approve();
-      await fill('0.5');
-      sim.setMark(ETH, a('2840'));
-      await pass();
-      expect((await exits.list(person, owner)).exits.find((e) => e.kind === 'stop_loss')).toMatchObject({
-        status: 'failed',
-        unprotected: '0.5',
-        failure: 'the mark price (2840) had already passed 2850 when the order filled',
+    describe('#16490: the mark is already past the stop or target when the entry fills', () => {
+      type Step = 'land_then_lose' | 'refuse' | 'half';
+      let plan: Step[] = [];
+      let closes: { amount: string; reduceOnly: boolean }[] = [];
+      const size = async () =>
+        formatAmount((await (await door.venue()).positions(await door.account(owner))).value.find((x) => x.symbol === ETH)?.size ?? a('0'));
+
+      beforeEach(() => {
+        plan = [];
+        closes = [];
+        const inner = door;
+        const connect = async () => {
+          const venue = await inner.venue();
+          return new Proxy(venue, {
+            get(target, prop) {
+              const v = Reflect.get(target, prop, target) as unknown;
+              if (prop !== 'submit') return typeof v === 'function' ? (v as (...args: unknown[]) => unknown).bind(target) : v;
+              return async (prepared: PreparedVenueAction, signature: Parameters<UserVenue['submit']>[1]) => {
+                const { intent } = prepared;
+                if (intent.kind !== 'place_order' || !intent.clientOrderKey.startsWith('protection:') || intent.trigger)
+                  return target.submit(prepared, signature);
+                closes.push({ amount: formatAmount(intent.amount), reduceOnly: intent.reduceOnly });
+                const step = plan.shift();
+                if (step === 'refuse')
+                  return {
+                    definite: true as const,
+                    accepted: false as const,
+                    refusal: { venueId: target.venue.id, code: 'venue_rejected' as const, detail: 'TEST: no match' },
+                    asOf: new Date(testNowMs),
+                  };
+                if (step === 'half') {
+                  const half = intent.amount / 2n;
+                  sim.testApplyUnsigned(
+                    prepared.account,
+                    { role: 'owner', address: owner },
+                    { ...intent, amount: half, clientOrderKey: `order:${owner}:${id('half')}` },
+                  );
+                  const order = {
+                    venueOrderId: 'half',
+                    venueClientOrderId: prepared.venueClientOrderId,
+                    symbol: intent.symbol,
+                    side: intent.side,
+                    type: intent.type,
+                    timeInForce: intent.timeInForce,
+                    price: intent.price,
+                    amount: intent.amount,
+                    filled: half,
+                    remaining: intent.amount - half,
+                    averagePrice: intent.price,
+                    status: 'canceled' as const,
+                    locked: a('0'),
+                    lockedAsset: 'USDC',
+                    reduceOnly: true,
+                  };
+                  return { definite: true as const, accepted: true as const, venueRef: 'half', order, asOf: new Date(testNowMs) };
+                }
+                const answer = await target.submit(prepared, signature);
+                return step === 'land_then_lose' ? { definite: false as const, reason: 'connection_lost' as const } : answer;
+              };
+            },
+          });
+        };
+        door = doorOn(connect);
+        build(id('intafaced unit TEST passed exits seed'));
+      });
+
+      it('closes the part that filled once, reduce-only', async () => {
+        await restWithExits();
+        await approve();
+        await fill('0.5');
+        sim.setMark(ETH, a('2840'));
+        for (let i = 0; i < 3; i += 1) await pass();
+        expect(closes).toEqual([{ amount: '0.5', reduceOnly: true }]);
+        expect(await size()).toBe('0');
+        expect([...exitStore.rows.values()].map((r) => [r.kind, r.status])).toEqual([
+          ['stop_loss', 'set'],
+          ['take_profit', 'cancelled'],
+        ]);
+        expect(told).toEqual([]);
+      });
+
+      it('closes only the later part when a stop already rests on the first', async () => {
+        await restWithExits();
+        await approve();
+        await fill('0.5');
+        await pass();
+        expect(closes).toEqual([]);
+        await fill('0.3');
+        sim.setMark(ETH, a('2840'));
+        for (let i = 0; i < 3; i += 1) await pass();
+        expect(closes).toEqual([{ amount: '0.3', reduceOnly: true }]);
+        expect(await size()).toBe('0');
+        expect(told).toEqual([]);
+      });
+
+      it('takes the better price when the target has passed, and leaves what the person already held alone', async () => {
+        await restWithExits();
+        await long('0.4');
+        await approve();
+        await fill('0.8');
+        sim.setMark(ETH, a('3300'));
+        for (let i = 0; i < 3; i += 1) await pass();
+        expect(closes).toEqual([{ amount: '0.8', reduceOnly: true }]);
+        expect(await size()).toBe('0.4');
+        expect(await armed()).toEqual([]);
+        expect(told).toEqual([]);
+      });
+
+      it('a close whose answer was lost is not sent as a second order', async () => {
+        await restWithExits();
+        await long('0.4');
+        await approve();
+        await fill('0.5');
+        sim.setMark(ETH, a('2840'));
+        plan = ['land_then_lose'];
+        for (let i = 0; i < 3; i += 1) await pass();
+        expect(await size()).toBe('0.4');
+        expect(
+          (await door.storedByPrefix(person, `protection:${owner}:stop_loss:`)).filter((x) => x.businessKey.includes(':1:')),
+        ).toHaveLength(1);
+        expect((await door.storedByPrefix(person, `protection:${owner}:stop_loss:`)).some((x) => x.businessKey.includes(':2:'))).toBe(
+          false,
+        );
+      });
+
+      it('a close the book only half fills closes the rest, and nothing beyond it', async () => {
+        await restWithExits();
+        await long('0.4');
+        await approve();
+        await fill('0.5');
+        sim.setMark(ETH, a('2840'));
+        plan = ['half'];
+        for (let i = 0; i < 4; i += 1) await pass();
+        expect(closes.map((c) => c.amount)).toEqual(['0.5', '0.25']);
+        expect(await size()).toBe('0.4');
+        expect(await armed()).toEqual([]);
+      });
+
+      it('a refused close is said on the desk and told once, also when the bus was down', async () => {
+        await restWithExits();
+        await approve();
+        await fill('0.5');
+        sim.setMark(ETH, a('2840'));
+        plan = ['refuse'];
+        busDown = true;
+        await pass();
+        expect((await exits.list(person, owner)).exits.find((e) => e.kind === 'stop_loss')).toMatchObject({
+          status: 'failed',
+          unprotected: '0.5',
+          failure: 'the mark price had already passed 2850, and the order to close 0.5 did not go through (TEST: no match)',
+        });
+        expect(told).toEqual([]);
+        busDown = false;
+        await pass();
+        await pass();
+        expect(told).toEqual(['stop_loss 2850: 0.5 of ETH-PERP']);
+        expect(closes).toHaveLength(1);
+      });
+
+      it('a close refused because the price ran on is sent again at the new price', async () => {
+        await restWithExits();
+        await approve();
+        await fill('0.5');
+        sim.setMark(ETH, a('2840'));
+        plan = ['refuse'];
+        const submit = door.submit.bind(door);
+        const spy = vi.spyOn(door, 'submit').mockImplementation(async (...args) => {
+          const answer = await submit(...args);
+          if (closes.length === 1) sim.setMark(ETH, a('2400'));
+          return answer;
+        });
+        await pass();
+        spy.mockRestore();
+        expect(closes.map((c) => c.amount)).toEqual(['0.5', '0.5']);
+        expect(await size()).toBe('0');
+        expect(told).toEqual([]);
       });
     });
 

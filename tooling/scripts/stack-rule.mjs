@@ -26,7 +26,7 @@ export const agentStart = (env) => env.CLAUDECODE === '1' || Boolean(env.T3CODE_
 
 export function startGate({ env, platform, files, holdsClaim }) {
   if (!agentStart(env) || env.CI === 'true' || holdsClaim) return null;
-  const ci = 'CI proves it: the Real-app journeys run on your PR’s exact head (owner decision A, project-state#4160)';
+  const ci = 'CI proves it: the critical journeys on your PR, every journey on main after the merge (owner decision A, project-state#4160)';
   if (platform === 'darwin') return `refusing: an agent starts no local stack on the Mac; ${ci}`;
   if (env.LOCAL_STACK_SLOT !== undefined && !SHARED_SLOTS.includes(Number(env.LOCAL_STACK_SLOT)))
     return `refusing: slot ${env.LOCAL_STACK_SLOT} is not a shared slot (${SHARED_SLOTS.join(', ')}); ${ci}`;

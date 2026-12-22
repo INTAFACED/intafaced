@@ -23,13 +23,10 @@ async function modeOf(page) {
 async function tryWrite(page) {
   return page.evaluate(async () => {
     const session = await (await fetch('/api/session', { cache: 'no-store' })).json();
-    const res = await fetch('/api/crm', {
+    const res = await fetch('/api/notify-subscribers', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-intafaced-csrf': session.csrf },
-      body: JSON.stringify({
-        action: 'addNote',
-        input: { opportunityId: crypto.randomUUID(), note: 'TEST note', requestId: crypto.randomUUID() },
-      }),
+      body: JSON.stringify({}),
     });
     return { status: res.status, body: await res.json().catch(() => null) };
   });
@@ -74,7 +71,7 @@ test('J-ops-console-01 #9 maintenance mode with a second approver: banner, write
   await founderSignIn(b, 'b');
 
   // Found from the command palette like any page.
-  await a.goto(`${ADMIN}/crm`, { waitUntil: 'load' });
+  await a.goto(`${ADMIN}/`, { waitUntil: 'load' });
   await expect(a.getByRole('button', { name: /^Search/ })).toBeEnabled();
   await a.keyboard.press('Control+k');
   await a.keyboard.type('maintenance mode');

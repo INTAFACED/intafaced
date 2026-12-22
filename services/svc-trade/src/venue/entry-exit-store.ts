@@ -30,10 +30,13 @@ export interface EntryExitStore {
   listForOwner(scope: { userId: string; venueId: string; owner: string }, failedSince: Date): Promise<readonly EntryExit[]>;
   setUnprotected(id: string, amount: Amount, at: Date): Promise<void>;
   end(id: string, at: Date, to: EntryExitEnd): Promise<void>;
+  untoldFailures(): Promise<readonly EntryExit[]>;
+  markTold(id: string, at: Date): Promise<void>;
 }
 
 export class InMemoryEntryExitStore implements EntryExitStore {
   readonly rows = new Map<string, EntryExit>();
+  private readonly told = new Set<string>();
   async createOnce(e: EntryExit) {
     for (const r of this.rows.values()) if (r.userId === e.userId && r.clientKey === e.clientKey) return r;
     this.rows.set(e.id, e);
@@ -59,6 +62,12 @@ export class InMemoryEntryExitStore implements EntryExitStore {
     const r = this.rows.get(id);
     if (r?.status === 'waiting')
       this.rows.set(id, { ...r, status, failure: failure ?? null, unprotected: status === 'failed' ? r.unprotected : ZERO });
+  }
+  async untoldFailures() {
+    return [...this.rows.values()].filter((r) => r.status === 'failed' && !this.told.has(r.id));
+  }
+  async markTold(id: string) {
+    this.told.add(id);
   }
 }
 
@@ -146,5 +155,16 @@ export class SqlEntryExitStore implements EntryExitStore {
       SET status = ${status}, failure = ${failure ?? null}, updated_at = ${at},
           unprotected = CASE WHEN ${status} = 'failed' THEN unprotected ELSE 0 END
       WHERE id = ${id} AND status = 'waiting'`;
+  }
+
+  async untoldFailures() {
+    return Rows.parse(
+      await this.sql`
+        SELECT * FROM trade.user_venue_entry_exits WHERE status = 'failed' AND told_at IS NULL ORDER BY updated_at, id LIMIT 100`,
+    );
+  }
+
+  async markTold(id: string, at: Date) {
+    await this.sql`UPDATE trade.user_venue_entry_exits SET told_at = ${at} WHERE id = ${id} AND told_at IS NULL`;
   }
 }

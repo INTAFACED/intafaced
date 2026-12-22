@@ -3,8 +3,7 @@ import { stackFile } from './stack.mjs';
 
 /**
  * The TEST market maker as the journeys see it: the files it keeps in the stack's state folder, read as data. Journeys
- * reach the maker only through these and `tool('local-test-market.mjs', ...)`; they import none of its code
- * (docs/runbooks/harness-rewrite-plan.md, piece 1).
+ * reach the maker only through these and `tool('local-test-market.mjs', ...)`; they import none of its code.
  *
  * - `records`: the stack's one process record; the maker's is under `market-maker` (`start` writes it; only `stop` removes
  *   it), with the options it was started with.

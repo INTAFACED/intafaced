@@ -1,0 +1,61 @@
+.app-studio {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: var(--app-sp-3);
+  min-inline-size: 0;
+  overflow: hidden;
+  padding: var(--app-sp-5) var(--app-pad) var(--app-sp-4);
+  border-radius: var(--app-r-panel);
+  background-image:
+    radial-gradient(circle at 50% 0%, transparent 0%, var(--app-page) 82%), radial-gradient(var(--app-dot-matrix) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    var(--app-dot-step) var(--app-dot-step);
+  background-position: center;
+}
+.app-studio__stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  block-size: var(--app-studio-art);
+  overflow: hidden;
+}
+.app-studio__art {
+  block-size: var(--app-studio-art);
+  max-block-size: 100%;
+  max-inline-size: 100%;
+  inline-size: auto;
+  object-fit: contain;
+  display: block;
+}
+.app-studio__copy {
+  display: grid;
+  justify-items: center;
+  gap: var(--app-sp-1);
+  max-inline-size: var(--app-palette-w);
+}
+.app-studio__title {
+  letter-spacing: var(--app-track-hero);
+}
+.app-studio__sub {
+  margin: 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-studio__meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--app-sp-2);
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+.app-studio__actions {
+  inline-size: 100%;
+  max-inline-size: var(--app-sheet-w);
+  padding-block-start: var(--app-sp-1);
+}

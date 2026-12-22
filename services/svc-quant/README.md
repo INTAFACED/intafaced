@@ -1,4 +1,4 @@
-# svc-quant: sandboxed strategy runtime (§29)
+# svc-quant: sandboxed strategy runtime
 
 Runs user code against an internal paper book; fills never post to the ledger. If the isolate cannot boot, refuse `quant.sandbox_unwired`, never invent PnL.
 

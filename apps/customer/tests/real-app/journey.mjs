@@ -140,7 +140,7 @@ async function closeFounders(kept) {
   for (const held of consoles) await held.then(({ page }) => page.context().close()).catch(() => {});
 }
 
-/** The step picture's attachment name in a journey's report. */
+/** The step picture's attachment name. */
 const STEP_PICTURE = 'step-picture';
 
 const extended = base.extend({
@@ -215,11 +215,11 @@ const extended = base.extend({
     },
     { auto: true, timeout: 150_000 },
   ],
-  // The proof reader's picture of this step in the run's report: the whole page of this test's own page, taken
+  // This step's picture, kept with the run: the whole page of this test's own page, taken
   // when the test calls `await stepPicture()` (or `stepPicture(otherPage)`) at the moment the step's state is on screen,
   // else as the test ended. A test that checks the step's state and then leaves it (clicks the link the step names, closes
-  // the menu, goes on to another room) calls it before it leaves, or the end picture shows the page it went on to and the
-  // reader answers NOT SHOWN (garden/step-picture-before-leaving). The first picture taken is the step's: a later call
+  // the menu, goes on to another room) calls it before it leaves, or the end picture shows the page it went on to
+  // (garden/step-picture-before-leaving). The first picture taken is the step's: a later call
   // takes none, and one that could not be taken leaves the end picture to try. A full page, since `screenshot: 'on'` alone
   // left the reader the 900-pixel window, taken from the top with no link focused (step-picture.mjs fromTop: a picture of a
   // scrolled page drew the bar that stays at the top over the content), unless that would close what the step shows open.

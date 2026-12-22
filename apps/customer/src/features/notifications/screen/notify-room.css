@@ -82,22 +82,6 @@
 .nf-room [data-region='list'] .lt-rows > li:last-child {
   border-block-end: 0;
 }
-.nf-room [data-testid='nf-row'] .lt-record-line {
-  align-items: center;
-}
-.nf-room [data-testid='nf-row'] .lt-record-line > :first-child {
-  display: grid;
-  place-items: center;
-  flex: none;
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
-  border-radius: 50%;
-  background: var(--lit-solid-bg-sunken);
-  color: var(--lit-text-2);
-}
-.nf-room [data-testid='nf-row'][data-unread] .lt-record-line > :first-child {
-  color: var(--lit-text-1);
-}
 .nf-room [data-testid='nf-row']:not([data-unread]) [data-testid='nf-title'] {
   color: var(--lit-text-2);
 }

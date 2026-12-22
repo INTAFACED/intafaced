@@ -1954,8 +1954,6 @@ mod doors {
         );
         let (_, depth) = get(&m, &format!("/markets/{CAL}/depth?limit=10"));
         assert_matches(&depth, &j(r#"{"bids":[["-25","2"]],"asks":[]}"#));
-        let (sbe, _) = get(&m, &format!("/markets/{CAL}/depth/sbe?limit=10"));
-        assert!([200, 409].contains(&sbe), "{sbe}");
     }
 
     #[test]

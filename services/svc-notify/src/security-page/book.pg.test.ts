@@ -1,9 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres, { type Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { assertTestDatabase, postgresAvailable } from '@intafaced/db';
+import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafaced/db';
 import { SqlSecurityCheckBook } from './book.js';
 import { shownProtections } from './page.js';
 
@@ -17,11 +16,7 @@ beforeAll(async () => {
   if (!client) return;
   const name = await client<{ db: string }[]>`SELECT current_database() AS db`;
   if (name[0]?.db !== 'test') await assertTestDatabase(client, 'svc-notify security-page book.pg.test');
-  for (const file of readdirSync(migrationsDir)
-    .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-    .sort()) {
-    await client.unsafe(readFileSync(join(migrationsDir, file), 'utf8')).catch(() => undefined);
-  }
+  await applyMigrations(client, { schema: 'notify', dir: migrationsDir, log: () => undefined });
 });
 
 afterAll(async () => {

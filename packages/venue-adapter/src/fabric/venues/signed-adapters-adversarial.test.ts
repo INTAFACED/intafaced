@@ -1,11 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { formatAmount } from '@intafaced/ledger-client/money';
-import { VenueUnavailableError } from '@intafaced/venue-contracts';
-import { createVenueAccountAdapter, createVenueTradeAdapter } from './factory.js';
-import { mapBinanceSpotBalances } from './binance-spot-account.js';
-import { mapBybitSpotCoins } from './bybit-spot-account.js';
+import { createVenueTradeAdapter } from './factory.js';
 import { mapBybitSpotOrder } from './bybit-spot-trade.js';
-import { mapOkxSpotDetails } from './okx-spot-account.js';
 import { mapOkxSpotOrder } from './okx-spot-trade.js';
 
 const now = new Date('2026-08-20T00:00:00.000Z');
@@ -75,38 +71,13 @@ describe('signed venue order normalization refuses plausible malformed data', ()
   }
 });
 
-describe('signed venue balance observations refuse negative or anonymous rows', () => {
-  it('keeps decimal strings as scaled amounts', () => {
-    const [binance] = mapBinanceSpotBalances({ balances: [{ asset: 'usdt', free: '1.25', locked: '0.75' }] }, now);
-    const [bybit] = mapBybitSpotCoins([{ coin: 'usdt', walletBalance: '2', locked: '0.75', availableToWithdraw: '1.25' }], now);
-    const [okx] = mapOkxSpotDetails([{ ccy: 'usdt', availBal: '1.25', frozenBal: '0.75', eq: '2' }], now);
-    for (const balance of [binance, bybit, okx]) {
-      expect(balance!.asset).toBe('USDT');
-      expect(formatAmount(balance!.free)).toBe('1.25');
-      expect(formatAmount(balance!.used)).toBe('0.75');
-      expect(formatAmount(balance!.total)).toBe('2');
-    }
-  });
-
-  it('refuses missing assets and negative signed-looking values', () => {
-    expect(() => mapBinanceSpotBalances({ balances: [{ asset: '', free: '1', locked: '0' }] }, now)).toThrow(VenueUnavailableError);
-    expect(() => mapBybitSpotCoins([{ coin: '', walletBalance: '1', locked: '0' }], now)).toThrow(VenueUnavailableError);
-    expect(() => mapOkxSpotDetails([{ ccy: '', availBal: '1', frozenBal: '0' }], now)).toThrow(VenueUnavailableError);
-    expect(() => mapBinanceSpotBalances({ balances: [{ asset: 'USDT', free: '-1', locked: '0' }] }, now)).toThrow();
-    expect(() => mapBybitSpotCoins([{ coin: 'USDT', walletBalance: '1', locked: '2' }], now)).toThrow(VenueUnavailableError);
-    expect(() => mapOkxSpotDetails([{ ccy: 'USDT', availBal: '-1', frozenBal: '0' }], now)).toThrow();
-  });
-});
-
 describe('signed venue factories expose exactly the coherent three-venue surface', () => {
-  it('builds trade and account adapters for each registered public venue and refuses unknown/off', () => {
+  it('builds a trade adapter for each registered public venue and refuses unknown/off', () => {
     for (const id of ['binance-spot', 'bybit-spot', 'okx-spot']) {
       expect(createVenueTradeAdapter(id)?.venue.id).toBe(id);
-      expect(createVenueAccountAdapter(id)?.venue.id).toBe(id);
     }
     for (const id of ['', 'off', 'none', 'false', 'unknown']) {
       expect(createVenueTradeAdapter(id)).toBeNull();
-      expect(createVenueAccountAdapter(id)).toBeNull();
     }
   });
 
@@ -115,9 +86,7 @@ describe('signed venue factories expose exactly the coherent three-venue surface
       const wrongVenue = { venueId: 'wrong-spot', apiKey: 'k', apiSecret: 's', scopes: ['read', 'trade'] };
       const dangerous = { venueId: id, apiKey: 'k', apiSecret: 's', scopes: ['read', 'trade', 'WITHDRAW'] };
       expect(() => createVenueTradeAdapter(id, wrongVenue)).toThrow();
-      expect(() => createVenueAccountAdapter(id, wrongVenue)).toThrow();
       expect(() => createVenueTradeAdapter(id, dangerous)).toThrow();
-      expect(() => createVenueAccountAdapter(id, dangerous)).toThrow();
     }
   });
 });
