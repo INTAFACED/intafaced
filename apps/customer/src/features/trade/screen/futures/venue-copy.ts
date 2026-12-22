@@ -222,7 +222,6 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Open result': 'Open P&L after fees',
   'Stops compact': 'At stops',
   'Targets compact': 'At targets',
-  'Net compact': 'Net open P&L',
   'Liq compact': 'Liq. price',
   'Missing stops': { one: '{count} position without a stop', other: '{count} positions without stops' },
   'If every stop hits': 'If every stop hits',

@@ -477,9 +477,8 @@ test(`${J} #4 types an order size in dollars and opens the review: the size in d
   await ticket().getByRole('textbox', { name: 'Size (USDC)', exact: true }).fill(DOLLARS);
   const sized = ticket().getByTestId('perps-ticket-value-size');
   await expect(sized).toHaveAttribute('data-size', SENT);
-  await expect(sized).toHaveText(
-    `Sends ${SENT} ${BASE} at this price, rounded down to the venue’s step of 0.1 ${BASE}. The review has the final size.`,
-  );
+  // The ticket says what is sent, already rounded down to the venue's step, and what that is worth: never the 500 typed.
+  await expect(sized).toHaveText(new RegExp(`^${SENT.replace('.', '\\.')} ${BASE} · ${WORTH}\\.00 USDC( · |$)`));
   await ticket().getByRole('button', { name: 'Review long', exact: true }).click();
   await expect(review()).toBeVisible();
   // The review: the base size, and what it comes to in dollars.

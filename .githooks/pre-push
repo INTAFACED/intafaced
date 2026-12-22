@@ -1,63 +1,31 @@
 #!/bin/sh
 #
-# Refuse a direct push to main and a workflow that may write statuses or checks, and run before a push only the cheap checks whose failure would cost a CI round trip:
-# the lint ratchet on the pushed files; CI's checks on the changed files (tooling/scripts/pre-push-changed.mjs: format,
-# dead code, the typecheck of each changed package and the unit tests beside its changed files (project-state#4355), the
-# tooling tests beside the changed tooling files, a fix/<n> branch's test file and whether it loads on the code before
-# the fix, and each generated or recorded file whose inputs the push changed, re-checked: the procedure registries, the
-# Volt count, the recorded calls, the ui tokens, the ops-desk catalog and the render record of the parts the change most
-# likely redraws); the wire replay of each changed service; when the push changes a journey file, the tooling tests that
-# read every journey file and the merge seal's title rule; and the CI review's size count. Journeys run on CI only (owner
-# decision A, 28 Nov 2026, project-state#4160): no push waits on a local journey run. Formatting is also checked by
-# .githooks/pre-commit on every commit (CI has none since project-state#3912).
-#
-# The changed-file checks are t3code's `check:changed` ("Before you push, run `vp run check:changed`. It runs CI's fast
-# checks for changed files", pingdotgg/t3code@e414cfd AGENTS.md:103), on Nino's word of 23 Nov 2026 (project-state#3859):
-# after #9599 took the pre-push checks out, non-Volt first pushes passing CI fell from 81% to 59%, most of the fall stale
-# generated files and dead code (weed project-state#3754).
-#
-# Everything heavier runs on GitHub only: the Doctrine gates (CI's Doctrine gates job, which blocks the merge), the
-# cross-package read scan (the same job), the typecheck of the changed packages' dependents and the whole build (Typecheck &
-# build), the unit tests not beside a changed file (Tests) and rust:check (Rust, whose parts run format and clippy
-# in `rest` and the tests in every part). Until 22 Nov the hook ran the whole typecheck and test suites here: the box ran a typical push's checks in 7 min 15 s at load
-# 111, most of its CPU spent repeating CI (project-state #3676).
-#
-# Every refusal is named in one run: a check that fails is recorded, the rest still run, and the push is refused at the
-# end with the whole list (project-state#3035: a second push spent on a refusal the first run never reached).
-# Safety net only — --no-verify bypasses; real enforcement is branch protection.
-#
-# A push whose every branch is proto/* (a design trial that never opens a pull request or merges; its winner is rebuilt
-# in the app under every check) gets only the refusals that guard real harm: a push to main, a workflow that may write
-# statuses or checks, and the secret scan of the files it changes. The quality checks above only save a CI round trip,
-# which a proto/* branch never takes (project-state#5004). A push that sends any other branch with it runs everything.
+# Refuses what would do harm the moment it is pushed: a push to main, a workflow that may write statuses or checks, and
+# a secret (this repository is public). It also runs CI's lint ratchet, which takes seconds. Everything else is checked
+# on GitHub. --no-verify bypasses this hook; the ruleset on main is what holds.
 
 TOP=$(git rev-parse --show-toplevel)
+ZERO=0000000000000000000000000000000000000000
 
-# The checks that refused this push, one per line; refuse() records one and the hook goes on to the next check.
+if ! command -v node >/dev/null 2>&1; then
+  echo "pre-push: node is missing — refuse push." >&2
+  exit 1
+fi
+
+# The checks that refused this push, one per line: every one runs, and the push is refused at the end with the whole list.
 REFUSED=""
 refuse() {
   REFUSED="${REFUSED}$1
 "
 }
 
-# Every step below runs node.
-if ! command -v node >/dev/null 2>&1; then
-  echo "pre-push: node is missing — refuse push." >&2
-  exit 1
-fi
-
-protected="main"
-remote_ref_prefix="refs/heads/"
-
-# The refs this push sends, kept for the checks below the loop (git gives them once, on stdin).
+# The refs this push sends (git gives them once, on stdin).
 PUSHED=$(mktemp)
+trap 'rm -f "$PUSHED"' EXIT
 cat > "$PUSHED"
 
-while read -r local_ref _local_sha remote_ref _remote_sha; do
-  branch="${remote_ref#$remote_ref_prefix}"
-
-  if [ "$branch" = "$protected" ]; then
-    cat >&2 <<'MESSAGE'
+if awk '$3 == "refs/heads/main" { found = 1 } END { exit !found }' "$PUSHED"; then
+  cat >&2 <<'MESSAGE'
 
   ✖ Direct push to main refused.
 
@@ -69,240 +37,46 @@ while read -r local_ref _local_sha remote_ref _remote_sha; do
       git push -u origin feat/your-change
       gh pr create --fill
 
-    If you genuinely need to push main:
-      git push --no-verify
-
 MESSAGE
-    rm -f "$PUSHED"
-    exit 1
-  fi
-done < "$PUSHED"
-
-# A notice, never a refusal: CI still running on the head this push replaces (tooling/scripts/pre-push-ci-running.mjs,
-# project-state#3754). It runs beside the checks and prints at the end; offline or without gh it prints nothing.
-CI_NOTE=$(mktemp)
-if [ -f "$TOP/tooling/scripts/pre-push-ci-running.mjs" ]; then
-  # shellcheck disable=SC2046 # one sha per word
-  (CDPATH= cd -- "$TOP" && node tooling/scripts/pre-push-ci-running.mjs $(awk '{print $4}' "$PUSHED")) </dev/null > "$CI_NOTE" 2>/dev/null &
-  NOTE_PID=$!
-fi
-# Another notice: what CI's Test-diff guard will fail until the pull request's description names it. CI reads the
-# description live, so the line added now, or in the description the first push opens with, spends no push (#9040 and
-# #9080, project-state#3953). Check 7 (a test that failed on an earlier head) reads GitHub and stays CI's.
-GUARD_NOTE=$(mktemp)
-if [ -f "$TOP/tooling/ci/test-diff-guard.mjs" ]; then
-  (
-    CDPATH= cd -- "$TOP" || exit 0
-    branch=$(awk '$2 != "0000000000000000000000000000000000000000" { sub("^refs/heads/", "", $3); print $3; exit }' "$PUSHED")
-    body=$(gh api "repos/{owner}/{repo}/pulls?state=open&head={owner}:$branch" --jq '.[0].body // ""' 2>/dev/null)
-    out=$(PR_BODY="$body" GITHUB_BASE_REF=main GITHUB_REPOSITORY=here PR_HEAD_REPO=here node tooling/ci/test-diff-guard.mjs 2>&1) ||
-      { echo "pre-push: CI's Test-diff guard will fail this push unless the pull request's description says why. Write the line now (a notice, the push goes on):"; echo "$out" | sed -n '/FAILED/,$p'; }
-  ) </dev/null > "$GUARD_NOTE" 2>/dev/null &
-  GUARD_PID=$!
-fi
-ci_note() {
-  [ -n "${NOTE_PID:-}" ] && wait "$NOTE_PID"
-  [ -n "${GUARD_PID:-}" ] && wait "$GUARD_PID"
-  cat "$CI_NOTE" "$GUARD_NOTE"
-  rm -f "$CI_NOTE" "$GUARD_NOTE"
-}
-
-# A push that brings nothing of its own skips every check below: main's commits were judged by main's CI, and a clean
-# merge adds only them. On 22 Nov moving seven volt/* layer branches to main took over 30 minutes, every push a full run
-# of the checks (3 min 16 s for one fast-forward). Judged from git alone, commit by commit down from the pushed tip:
-# nothing new is the tip the remote already holds, or a commit on origin/main, or a two-parent merge of a commit on
-# origin/main into a commit with nothing new whose tree is exactly what git's own merge of the two gives (so no conflict
-# resolution or edit rode in on it). Anything else, on any pushed ref, runs every check.
-adds_nothing() {
-  _c=$1
-  _n=0
-  while [ "$_n" -lt 100 ]; do
-    _n=$((_n + 1))
-    [ "$_c" = "$2" ] && return 0
-    git merge-base --is-ancestor "$_c" refs/remotes/origin/main 2>/dev/null && return 0
-    # shellcheck disable=SC2046 # the commit and its parents, one word each
-    set -- $(git rev-list --parents -n 1 "$_c" 2>/dev/null) "$2"
-    [ $# -eq 4 ] || return 1
-    if git merge-base --is-ancestor "$3" refs/remotes/origin/main 2>/dev/null; then
-      _side=$2 _main=$3
-    elif git merge-base --is-ancestor "$2" refs/remotes/origin/main 2>/dev/null; then
-      _side=$3 _main=$2
-    else
-      return 1
-    fi
-    _merged=$(git merge-tree --write-tree "$_side" "$_main" 2>/dev/null) || return 1
-    [ "$(printf '%s\n' "$_merged" | head -n 1)" = "$(git rev-parse "$1^{tree}")" ] || return 1
-    _c=$_side
-    set -- "$_c" "$4"
-  done
-  return 1
-}
-NOTHING_NEW=yes
-while read -r _lref lsha _rref rsha; do
-  [ "$lsha" = "0000000000000000000000000000000000000000" ] && continue
-  adds_nothing "$lsha" "$rsha" || NOTHING_NEW=no
-done < "$PUSHED"
-if [ "$NOTHING_NEW" = yes ]; then
-  echo "pre-push: this push adds nothing beyond origin/main and what the remote already holds; the checks are skipped."
-  rm -f "$PUSHED"
-  ci_note
-  exit 0
+  exit 1
 fi
 
-# Workflows may not write commit statuses or checks (tooling/ci/workflow-writes.mjs): every workflow in each pushed tip,
-# against origin/main's copy. A branch's workflow runs as soon as it is pushed, so CI's seal alone would stop it too late.
-# shellcheck disable=SC2046 # one sha per word
-if [ -f "$TOP/tooling/ci/workflow-writes.mjs" ] && ! (CDPATH= cd -- "$TOP" && node tooling/ci/workflow-writes.mjs --pushed $(awk '$2 != "0000000000000000000000000000000000000000" { print $2 }' "$PUSHED")) </dev/null; then
+TIPS=$(awk -v zero="$ZERO" '$2 != zero { print $2 }' "$PUSHED")
+[ -n "$TIPS" ] || exit 0
+cd "$TOP" || exit 1
+
+# A branch's workflow runs as soon as it is pushed, so CI's seal alone would stop one that writes statuses too late.
+# shellcheck disable=SC2086 # one sha per word
+if [ -f tooling/ci/workflow-writes.mjs ] && ! node tooling/ci/workflow-writes.mjs --pushed $TIPS </dev/null; then
   refuse 'workflow writes'
 fi
 
-# A push whose every branch is proto/* skips the quality checks below (project-state#5004, the desktop-directions job
-# owner's call): a proto/* branch is a throwaway design trial that never opens a pull request or merges, and the winner
-# is rebuilt in the app under every check. Those checks only save a CI round trip, so on proto/* they guard nothing,
-# and refused trials whose raw values and controls are the point. What guards real harm still runs: the refusal of a
-# push to main and of a workflow that may write statuses or checks (above), and the secret scan (here). A push that
-# sends any other branch too runs every check.
-SENT=$(awk '$2 != "0000000000000000000000000000000000000000" { print $3 }' "$PUSHED")
-if [ -n "$SENT" ] && ! printf '%s\n' "$SENT" | grep -qv '^refs/heads/proto/.'; then
-  echo "pre-push: every branch this push sends is proto/*, a design trial that never merges; the quality checks are skipped (project-state#5004)."
-  # The secret scan still runs: a pushed credential is public at once on any branch.
-  PROTO_FILES=$(awk '$2 != "0000000000000000000000000000000000000000" { print $2 }' "$PUSHED" | while read -r sha; do
-    # A branch with no history shared with origin/main (an orphan trial, or main not fetched) has every file scanned.
-    if base=$(git merge-base refs/remotes/origin/main "$sha" 2>/dev/null); then
-      git diff --name-only --diff-filter=d "$base" "$sha"
-    else
-      git ls-tree -r --name-only "$sha"
-    fi
-  done | sort -u)
-  # shellcheck disable=SC2086 # one path per word, as the scan's own --files takes them
-  if [ -n "$PROTO_FILES" ] && [ -f "$TOP/tooling/ci/secret-scan.mjs" ] && ! (CDPATH= cd -- "$TOP" && node tooling/ci/secret-scan.mjs --files $PROTO_FILES) </dev/null; then
-    refuse 'secrets'
+# A branch with no history shared with origin/main has every file scanned.
+FILES=$(for sha in $TIPS; do
+  if base=$(git merge-base refs/remotes/origin/main "$sha" 2>/dev/null); then
+    git diff --name-only --diff-filter=d "$base" "$sha"
+  else
+    git ls-tree -r --name-only "$sha"
   fi
-  rm -f "$PUSHED"
-  ci_note
-  if [ -n "$REFUSED" ]; then
-    echo "  ✖ push refused by $(printf '%s' "$REFUSED" | grep -c .) check(s), each named above:" >&2
-    printf '%s' "$REFUSED" | sed 's/^/      - /' >&2
-    exit 1
-  fi
-  exit 0
+done | sort -u)
+# shellcheck disable=SC2086 # one path per word, as the scan's own --files takes them
+if [ -n "$FILES" ] && [ -f tooling/ci/secret-scan.mjs ] && ! node tooling/ci/secret-scan.mjs --files $FILES </dev/null; then
+  refuse 'secrets'
 fi
 
-# CI's checks on the changed files (tooling/scripts/pre-push-changed.mjs): format, dead code, the tooling tests beside the
-# changed tooling files, a bug fix's test file, and each generated or recorded file whose inputs changed, each refusal with the command that fixes it, under a time limit that prints TIMEOUT
-# and lets the push go. It runs beside the checks below, its output held and printed after them; its turbo build waits
-# for the wire replay's to finish (--build-after), so two builds never write the same packages at once.
-CHANGED_OUT=$(mktemp)
-CHANGED_REFUSED=$(mktemp)
-BUILD_GATE="$CHANGED_OUT.wire-replay-done"
-if [ -f "$TOP/tooling/scripts/pre-push-changed.mjs" ]; then
-  ( (CDPATH= cd -- "$TOP" && node tooling/scripts/pre-push-changed.mjs --refusals "$CHANGED_REFUSED" --build-after "$BUILD_GATE") </dev/null > "$CHANGED_OUT" 2>&1 ||
-    { [ -s "$CHANGED_REFUSED" ] || echo "changed-file checks" > "$CHANGED_REFUSED"; } ) &
-  CHANGED_PID=$!
-fi
-
-# The wire replay of each service this push changes that keeps one (tooling/scripts/pre-push-wire-replay.mjs, under a time
-# limit that prints TIMEOUT and lets the push go; skipped when the push changes a shared package, so the packages it reads
-# come from turbo's cache and nothing builds here). A new route its recording lacked was otherwise first seen as a red
-# Tests job minutes after the push, then a second push with the recording rewritten (#9297 and #9519, project-state#3682).
-if [ -f "$TOP/tooling/scripts/pre-push-wire-replay.mjs" ] && ! (CDPATH= cd -- "$TOP" && node tooling/scripts/pre-push-wire-replay.mjs) </dev/null; then
-  refuse 'wire replay'
-fi
-: > "$BUILD_GATE"
-
-# The tooling tests that read every journey file, when this push changes one. They take under a second together, and a
-# journey file that breaks one is otherwise first seen as a red Doctrine gates job minutes after the push (J-merchant-01
-# and J-algo-dev-03 on 14 Nov, each a push spent on journey-navigation.test.mjs). A test joins by its marker line;
-# the slow tooling tests stay in CI.
-JOURNEY_SCAN_MARK='^// Before a push: runs from .githooks/pre-push when the push changes a journey file'
-SCAN_BASE=$(git merge-base HEAD origin/main 2>/dev/null || true)
-if [ -n "$SCAN_BASE" ] && git diff --name-only "$SCAN_BASE" HEAD 2>/dev/null | grep -qE '^apps/[^/]+/tests/real-app/'; then
-  SCANS=$(CDPATH= cd -- "$TOP" && grep -rlE --include='*.test.mjs' --exclude-dir=node_modules "$JOURNEY_SCAN_MARK" tooling 2>/dev/null | sort)
-  if [ -n "$SCANS" ]; then
-    echo "journey-file scans: $(echo "$SCANS" | wc -l | tr -d ' ') tooling test file(s)"
-    # A push made inside a node test (pre-push-hook.test.mjs) would hand node's test context on, and `node --test`
-    # would then skip every file and pass; the scan always runs as its own test run. Nor does it get the pushing repo's
-    # GIT_DIR, which git hands a linked worktree's hook: a test that makes a repo of its own would act on this one (#11485).
-    # shellcheck disable=SC2086 # one path per word; no tooling test path holds a space
-    if ! (CDPATH= cd -- "$TOP" && env -u NODE_TEST_CONTEXT -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_PREFIX -u GIT_CONFIG_PARAMETERS node --test --test-concurrency=1 $SCANS) </dev/null; then
-      cat >&2 <<'MSG'
-
-  ✖ a tooling test that reads every journey file failed — push refused.
-
-    The failed test and its message are above. CI's Doctrine gates job runs the same test and would fail the same way.
-
-MSG
-      refuse 'journey-file scans'
-    fi
-  fi
-  # The merge seal's title rule for journey files (journey-seal.mjs titleBeforePush): the title it needs, before the push.
-  if [ -f "$TOP/tooling/ci/journey-seal.mjs" ] && ! (CDPATH= cd -- "$TOP" && node tooling/ci/journey-seal.mjs --before-push) </dev/null; then refuse 'journey seal title'; fi
-fi
-
-# CI's lint ratchet (a Doctrine gate), CI's own command: it fetches main and judges the files this push touches with
-# main's rules as they are now, never a stale origin/main. A push that raised a rule was otherwise first seen as a red
-# Doctrine gates job minutes after it (J-campaigns-03 and J-agents-01 on 14 Nov; J-cex-spot-10 and J-identity-22 on 17 Nov,
-# whose branches were cut before main gained garden/no-copied-journey-function).
-if [ -f "$TOP/tooling/ci/lint-ratchet.mjs" ] && [ ! -x "$TOP/node_modules/.bin/oxlint" ]; then
-  echo "  ✖ lint-ratchet needs this worktree's oxlint — push refused. Install it: pnpm install --frozen-lockfile --prefer-offline" >&2
-  refuse 'lint-ratchet (no oxlint)'
-elif [ -f "$TOP/tooling/ci/lint-ratchet.mjs" ]; then
-  if ! (CDPATH= cd -- "$TOP" && node tooling/ci/lint-ratchet.mjs) </dev/null; then
-    cat >&2 <<'MSG'
-
-  ✖ lint-ratchet failed — push refused.
-
-    The rule, the file and the fix are named above. CI's Doctrine gates job runs the same check and would fail the same way.
-
-MSG
+# A push whose every branch is proto/* is a design trial that never merges, so it skips the lint (project-state#5004).
+if [ -f tooling/ci/lint-ratchet.mjs ] && awk -v zero="$ZERO" '$2 != zero && $3 !~ /^refs\/heads\/proto\/./ { found = 1 } END { exit !found }' "$PUSHED"; then
+  if [ ! -x node_modules/.bin/oxlint ]; then
+    echo "  ✖ lint-ratchet needs this worktree's oxlint — push refused. Install it: pnpm install --frozen-lockfile --prefer-offline" >&2
+    refuse 'lint-ratchet (no oxlint)'
+  elif ! node tooling/ci/lint-ratchet.mjs </dev/null; then
     refuse 'lint-ratchet'
   fi
 fi
 
-if git rev-parse --verify --quiet refs/remotes/origin/main >/dev/null 2>&1; then
-  MERGE_OUT=$(git merge-tree --write-tree refs/remotes/origin/main HEAD 2>/dev/null)
-  MERGE_RC=$?
-  if [ "$MERGE_RC" -eq 1 ]; then
-    echo >&2
-    echo "  ✖ merge conflict with origin/main — push refused." >&2
-    printf '%s\n' "$MERGE_OUT" | grep '^CONFLICT ' >&2 || true
-    echo "    Merge origin/main locally, resolve conflicts, and push once." >&2
-    echo >&2
-    refuse 'merge conflict with origin/main'
-  fi
-fi
-
-if [ -n "${CHANGED_PID:-}" ]; then
-  wait "$CHANGED_PID"
-  cat "$CHANGED_OUT"
-  while read -r line; do refuse "$line"; done < "$CHANGED_REFUSED"
-fi
-# The CI review's size rule, by the review's own diff step on local git (review-before-push.mjs --size): the bytes it
-# will count and its refusal, before the push. #8463 and #8491 were each refused for size after a whole round (15 Nov).
-# It runs after the checks above, not beside them: it is about 2.5 s at 0.58 GB, and beside knip and the test checks it
-# took a push past 1.4 GB, over a builder's 1.5 GB (project-state#3674).
-SIZE_OUT=$(mktemp)
-SIZE_REFUSED=$(mktemp)
-if [ -f "$TOP/tooling/scripts/review-before-push.mjs" ]; then
-  while read -r _lref lsha rref _rsha; do
-    [ "$lsha" = "0000000000000000000000000000000000000000" ] && continue
-    if ! (CDPATH= cd -- "$TOP" && node tooling/scripts/review-before-push.mjs --size --head "$lsha" --branch "${rref#refs/heads/}") </dev/null; then
-      echo "CI review size (${rref#refs/heads/})" >> "$SIZE_REFUSED"
-    fi
-  done < "$PUSHED" > "$SIZE_OUT" 2>&1
-  cat "$SIZE_OUT"
-  while read -r line; do refuse "$line"; done < "$SIZE_REFUSED"
-fi
-
-rm -f "$PUSHED" "$SIZE_OUT" "$SIZE_REFUSED" "$CHANGED_OUT" "$CHANGED_REFUSED" "$BUILD_GATE"
-ci_note
-
 if [ -n "$REFUSED" ]; then
-  echo >&2
-  echo "  ✖ push refused by $(printf '%s' "$REFUSED" | grep -c .) check(s), each named above, all from this one run:" >&2
+  echo "  ✖ push refused by $(printf '%s' "$REFUSED" | grep -c .) check(s), each named above:" >&2
   printf '%s' "$REFUSED" | sed 's/^/      - /' >&2
-  echo "    Fix them all, then push once." >&2
   exit 1
 fi
-
 exit 0

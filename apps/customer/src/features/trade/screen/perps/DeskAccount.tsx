@@ -177,7 +177,6 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
           {equity ? <Rolling text={`${shown(displayAmount(equity.equity, 2))} ${perpUnit(equity.asset)}`} /> : '—'}
         </span>
       </p>
-      {summit && overview}
       {dayFailed ? (
         <div className="account-change" data-testid="perps-account-today">
           <ReadProblem
@@ -215,6 +214,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
           <span className="muted">{t('Today')}</span>
         </p>
       )}
+      {summit && overview}
       {!summit && risk}
       <ReadProblem
         failure={summary.failure}
