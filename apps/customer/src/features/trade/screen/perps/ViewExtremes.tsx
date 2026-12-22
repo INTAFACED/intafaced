@@ -16,7 +16,7 @@ interface Target {
 }
 type Found = ReturnType<typeof extremesIn>;
 
-const TAGS_OVER_THE_WORDS = '.lt-chart-mark, .off-range-line, .volume-line > *';
+const TAGS_OVER_THE_WORDS = '.lt-chart-mark, .off-range-line, .volume-line > *, .price-bell';
 
 function tagsOver(host: ChartHost): Box[] {
   const body = host.element.closest('.chart-body');
