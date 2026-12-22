@@ -1,6 +1,6 @@
 /* Refined Ink, shared by the desktop and the trading desk. Each layer samples its own backdrop. */
 :root[data-product='desk']:has(.pd[data-accessible-colours='on']) {
-  --ink-accessible-loss: var(--lit-link-2);
+  --ink-accessible-loss: var(--ds-summit-link-blue);
 }
 :is(.finder-portal, .finder-buy)[data-system='app'] {
   --ink-window: var(--app-cmd-window);
