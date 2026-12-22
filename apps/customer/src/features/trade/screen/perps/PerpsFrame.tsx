@@ -63,6 +63,8 @@ import {
   phoneTabs,
   unshownChart,
   presetIdsOf,
+  presetOf,
+  presetOn,
   showing,
   switchTo,
   treeOf,
@@ -114,7 +116,8 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
   const busiest = useBusiestFirst(listed);
   const others = useMemo(() => busiest.symbols.filter((one) => one !== deskMarket.symbol), [busiest.symbols, deskMarket.symbol]);
   const other = (wide ? others[0] : undefined) ?? listed.find((m) => m.symbol !== deskMarket.symbol)?.symbol ?? deskMarket.symbol;
-  const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other } };
+  const computerWidth = wide ? window.innerWidth : undefined;
+  const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other }, computerWidth };
   const names = presetNames(t);
   const presets = presetIdsOf(parts.kind);
   const { book, layouts: held, unkept, problem, hidden, drawnAs, waiting } = useLayoutsDesk();
@@ -230,6 +233,11 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
   const plan = wide ? summitPlanOf(desk) : undefined;
   const summit = plan !== undefined;
   const template = useMemo(() => (plan === undefined ? undefined : buildPlan(plan)), [plan, buildPlan]);
+  const preset = presetOf(desk);
+  const startsAs = useMemo(
+    () => (template || !preset || computerWidth === undefined ? template : presetOn(preset, computerWidth)),
+    [template, preset, computerWidth],
+  );
   const stage = useRef<HTMLDivElement>(null);
   function createSummit(plan: Plan) {
     keyed.current.back = null;
@@ -406,6 +414,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
   };
   const adder = widgetAdder({
     summit,
+    wide,
     desk,
     market: deskMarket,
     symbols: [...new Set([...busiest.symbols, ...listed.map((m) => m.symbol)])],
@@ -427,7 +436,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
   };
   const panelProps = {
     duplicateChart: summit && wide && !oneChart ? duplicateChart : undefined,
-    template,
+    template: startsAs,
     parts,
     options,
     desk,
@@ -465,7 +474,12 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
       state={{ kind: 'ready' }}
     >
       <ToastProvider stack clearOfKeys={wide} closeLabel={t('Dismiss notice')}>
-        <div className={summit ? 'pd-room rd summit-room' : 'pd-room rd'} data-desk={parts.kind} ref={fit}>
+        <div
+          className={summit ? 'pd-room rd summit-room' : 'pd-room rd'}
+          data-desk={parts.kind}
+          data-ticket-first={(wide && order?.settings.ticketFirst === true) || undefined}
+          ref={fit}
+        >
           <div className="pd-aura" aria-hidden="true">
             <div className="pd-aura-in">
               <div className="pd-aura-glow" />

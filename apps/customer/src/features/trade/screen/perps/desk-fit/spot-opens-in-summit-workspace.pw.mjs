@@ -5,6 +5,7 @@ import {
   publishSpotMarkets,
   routeChartMarkets,
   routeDeskSettings,
+  startScan,
   useDemoNode,
 } from '../testing/desk-fit.test-util.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
@@ -76,7 +77,7 @@ for (const [width, height] of [
         results.first().getByRole('row').filter({ hasText: SYMBOL }),
         'no change is made up where the venue gives none',
       ).toContainText('no history');
-      await panelOf(page, 'scanner').first().getByRole('button', { name: 'Top volume', exact: true }).click();
+      await startScan(page, 'Top volume', panelOf(page, 'scanner').first());
       await expect(results.first(), 'prices at the step the venue takes').toContainText('4.5342');
       for (const table of await results.all()) await expect(table).not.toContainText(/\d\.\d{7,}/);
     }

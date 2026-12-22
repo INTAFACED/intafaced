@@ -91,7 +91,7 @@ for (const [width, height] of [
       if (layout !== 'scanner') await expect(positions.locator('tbody tr[data-symbol]')).toHaveCount(5, { timeout: 30_000 });
       else {
         const scan = page.getByTestId('perps-scan');
-        await scan.getByRole('button', { name: 'Add filter', exact: true }).click();
+        await page.getByTestId('perps-scan-filter').click();
         const form = page.getByRole('form', { name: 'Screen filters' });
         await form.getByRole('combobox', { name: 'Market kind' }).selectOption({ label: 'Spot' });
         await form.getByRole('button', { name: 'Apply', exact: true }).press('Enter');

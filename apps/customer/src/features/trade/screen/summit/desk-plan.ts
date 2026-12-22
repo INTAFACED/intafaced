@@ -9,6 +9,7 @@ import {
 import { joinGroup } from '../desk/link-groups';
 import { freePanelId, marketOf, orderColour, type PerpPanelType } from '../perps/layouts';
 import { measureRoom, placeByPanel, placeSomewhere, startingGrid, type Room } from '../perps/layouts-room';
+import { everyMarketScan } from '../perps/scan-table';
 
 export const PLAN_CHARTS_MAX = 16;
 export const ULTRAWIDE_PX = 3840;
@@ -214,7 +215,11 @@ export function newPanel(
   const linked = removed?.linked ?? (!INDEPENDENT.includes(type) || shipped !== undefined || (!there && type !== 'chart'));
   const home = was !== undefined;
   if (linked && !copy) {
-    const settings = { ...(view ? { summitView: view } : {}), ...was?.settings };
+    const settings = {
+      ...(type === 'scanner' ? { scan: everyMarketScan() } : {}),
+      ...(view ? { summitView: view } : {}),
+      ...was?.settings,
+    };
     return { panel: { id, type, settings, grid }, colour: orderColour(desk), home };
   }
   const used = new Set(desk.panels.filter((p) => p.type === 'chart').map((p) => marketOf(desk, p, market).symbol));

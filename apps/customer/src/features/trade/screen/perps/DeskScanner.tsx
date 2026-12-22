@@ -3,8 +3,7 @@ import { createPortal } from 'react-dom';
 import { z } from 'zod';
 import { useAppProduct } from '@intafaced/ui/product';
 import { SCREEN_COLUMNS, savedScreenSchema, type SavedScreen } from '@intafaced/contracts/watchlists-preferences';
-import { ChevronDown } from 'lucide-react';
-import { Button, ButtonLink, Checkbox, Menu, Popover, PopoverContent, PopoverTrigger, Segmented, Select } from '@intafaced/ui/lit';
+import { Button, ButtonLink, Checkbox, Popover, PopoverContent, PopoverTrigger, Segmented, Select } from '@intafaced/ui/lit';
 import { decodeSort, encodeSort, type SortState, type TableView } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../../app/location';
 import { useResizeObserver } from '../../../../shared/outside';
@@ -114,6 +113,7 @@ export function DeskScanner({
   const [view, setView] = useState<ScanView>(held?.view ?? 'table');
   const [every, setEvery] = useState(held?.every ?? false);
   const [filtering, setFiltering] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const [keyAt, setKeyAt] = useState<HTMLElement | null>(null);
   const kind = kindOf(filters);
   const tf = kind === 'spot' ? pickedTf : '24h';
@@ -232,59 +232,43 @@ export function DeskScanner({
   const quotes = useMemo(() => [...new Set(perps.map((m) => m.quoteAsset))].sort(), [perps]);
   const offered = columnsFor(kind).filter((column) => desktop || column !== 'openInterest');
   const starts = STARTS.filter((one) => kind === 'perpetual' || one !== 'funding');
-  const startWords = start === null ? t('Every market') : t(`Top ${start}`);
+  const scanning =
+    desktop && start ? t(`Top ${start}`) : desktop && !idle && partsSet(filters).length === 0 ? t('Every market') : t('Untitled scan');
+  const inName = desktop && tight && !idle;
+  const from = (next: Partial<Scan>) => {
+    scan(next);
+    setChoosing(false);
+  };
+  const addFilter = (
+    <Button
+      tone="bare"
+      className="scan-chip scan-add"
+      aria-haspopup="dialog"
+      onClick={() => setFiltering(true)}
+      data-testid="perps-scan-filter"
+    >
+      {t('Add filter')}
+    </Button>
+  );
   const chips = (
     <div className="scan-chips" role="group" aria-label={t('Scan for')}>
-      {desktop && tight && !idle ? (
-        <Menu
-          size="sm"
-          tone="secondary"
-          align="start"
-          label={
-            <>
-              {startWords}
-              <ChevronDown aria-hidden="true" size={12} />
-            </>
-          }
-          triggerLabel={t('Scan for now', { scan: startWords })}
-          testId="perps-scan-starts"
-          items={[
-            ...starts.map((one) => ({
-              key: one,
-              label: t(`Top ${one}`),
-              chosen: start === one,
-              onSelect: () => scan({ sorts: [sortOfScreen(SCREEN_STARTS[one])], every: false }),
-            })),
-            { key: 'every', label: t('Every market'), chosen: start === null, onSelect: () => scan({ sorts: [], every: true }) },
-          ]}
-        />
-      ) : (
-        starts.map((one) => (
-          <Button
-            key={one}
-            tone="bare"
-            className="scan-chip"
-            aria-pressed={start === one}
-            onClick={() => scan({ sorts: start === one ? [] : [sortOfScreen(SCREEN_STARTS[one])], every: false })}
-          >
-            {t(`Top ${one}`)}
-          </Button>
-        ))
-      )}
+      {starts.map((one) => (
+        <Button
+          key={one}
+          tone="bare"
+          className="scan-chip"
+          aria-pressed={start === one}
+          onClick={() => scan({ sorts: start === one ? [] : [sortOfScreen(SCREEN_STARTS[one])], every: false })}
+        >
+          {t(`Top ${one}`)}
+        </Button>
+      ))}
       {desktop && idle ? (
         <Button tone="bare" className="scan-chip" onClick={() => scan({ every: true })}>
           {t('Every market')}
         </Button>
       ) : null}
-      <Button
-        tone="bare"
-        className="scan-chip scan-add"
-        aria-haspopup="dialog"
-        onClick={() => setFiltering(true)}
-        data-testid="perps-scan-filter"
-      >
-        {t('Add filter')}
-      </Button>
+      {desktop ? null : addFilter}
     </div>
   );
   const tools = (
@@ -370,13 +354,15 @@ export function DeskScanner({
           ? createPortal(
               <>
                 <span className="pd-head-table-key" ref={setKeyAt} hidden={idle} />
-                <PopoverTrigger
-                  render={<Button tone="bare" className="chrome-btn" />}
-                  aria-label={t('Filter menu')}
-                  title={t('Filter menu')}
-                >
-                  <DeskIcon name="filter" />
-                </PopoverTrigger>
+                {desktop ? null : (
+                  <PopoverTrigger
+                    render={<Button tone="bare" className="chrome-btn" />}
+                    aria-label={t('Filter menu')}
+                    title={t('Filter menu')}
+                  >
+                    <DeskIcon name="filter" />
+                  </PopoverTrigger>
+                )}
               </>,
               keys,
             )
@@ -424,7 +410,13 @@ export function DeskScanner({
         </PopoverContent>
       </Popover>
       <div className="scan-head">
-        <Popover onOpenChange={(open) => (open ? saves.fresh() : undefined)}>
+        <Popover
+          open={choosing}
+          onOpenChange={(open) => {
+            setChoosing(open);
+            if (open) saves.fresh();
+          }}
+        >
           <InPanelHead>
             <PopoverTrigger
               ref={head}
@@ -432,13 +424,31 @@ export function DeskScanner({
               title={s('saved')}
               data-testid="perps-scan-saved"
             >
-              <span data-panel-title="">{saves.openScreen?.name ?? (desktop && start ? t(`Top ${start}`) : t('Untitled scan'))}</span>
+              <span data-panel-title="">{saves.openScreen?.name ?? scanning}</span>
               <span className="scan-sort" aria-hidden="true">
                 <DeskIcon name={titleAt === undefined ? 'upDown' : 'chevron'} />
               </span>
             </PopoverTrigger>
+            {desktop ? addFilter : null}
           </InPanelHead>
           <PopoverContent align="start" sideOffset={4} className="pds-form" aria-label={s('saved')}>
+            {inName ? (
+              <div className="scan-ready" role="group" aria-label={t('Scan for')} data-testid="perps-scan-starts">
+                {starts.map((one) => (
+                  <Button
+                    key={one}
+                    tone="bare"
+                    aria-pressed={start === one}
+                    onClick={() => from({ sorts: [sortOfScreen(SCREEN_STARTS[one])], every: false })}
+                  >
+                    {t(`Top ${one}`)}
+                  </Button>
+                ))}
+                <Button tone="bare" aria-pressed={sorts.length === 0} onClick={() => from({ sorts: [], every: true })}>
+                  {t('Every market')}
+                </Button>
+              </div>
+            ) : null}
             {userId === null ? (
               <p>
                 {s('signInToSave')}{' '}
@@ -465,12 +475,12 @@ export function DeskScanner({
           <span className="empty-icon">
             <DeskIcon name="clipboard" />
           </span>
-          <p>{t('No scan')}</p>
+          <p>{t(desktop ? 'No scan yet' : 'No scan')}</p>
           {chips}
         </div>
       ) : (
         <>
-          {chips}
+          {inName ? null : chips}
           {kind === 'spot' ? <SpotScan {...results} /> : <PerpScan {...results} perps={perps} />}
         </>
       )}

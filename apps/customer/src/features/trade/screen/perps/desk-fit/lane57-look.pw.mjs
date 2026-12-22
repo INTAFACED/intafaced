@@ -54,10 +54,15 @@ for (const [width, height] of [...SIZES, [1920, 1080], [1280, 800]]) {
 }
 
 const study = (kind, inputs, color) => ({ id: kind + '-1', kind, inputs, color, hiddenOn: [] });
-const store = (...studies) => ({ chart: { studies: { studies, remembered: { volume: { inputs: {}, color: 'ma-1' } }, legendAlways: false } } });
+const store = (...studies) => ({
+  chart: { studies: { studies, remembered: { volume: { inputs: {}, color: 'ma-1' } }, legendAlways: false } },
+});
 const SETS = {
   profile: store(study('candle-profile', { rows: '48' }, 'ma-1'), study('keltner', { period: '20', range: '10', multiplier: '2' }, 'ma-2')),
-  cloud: store(study('ichimoku', { tenkan: '9', kijun: '26', senkou: '52' }, 'ma-1'), study('parabolic', { step: '0.02', most: '0.2' }, 'ma-2')),
+  cloud: store(
+    study('ichimoku', { tenkan: '9', kijun: '26', senkou: '52' }, 'ma-1'),
+    study('parabolic', { step: '0.02', most: '0.2' }, 'ma-2'),
+  ),
   many: store(
     study('ema', { period: '200', source: 'close' }, 'ma-1'),
     study('vwap', {}, 'ma-2'),
@@ -127,7 +132,10 @@ for (const [width, height] of SIZES)
       });
       const panel = page.getByTestId('perps-blotter');
       for (const tab of ['Positions', 'Open orders', 'History', 'Funding']) {
-        const key = panel.getByRole('tab', { name: new RegExp('^' + tab) }).or(panel.getByRole('button', { name: new RegExp('^' + tab) })).first();
+        const key = panel
+          .getByRole('tab', { name: new RegExp('^' + tab) })
+          .or(panel.getByRole('button', { name: new RegExp('^' + tab) }))
+          .first();
         await key.click({ timeout: 5000 }).catch((e) => say('no tab ' + tab, String(e).slice(0, 120)));
         await page.waitForTimeout(900);
         await shot(page, 'list-' + how + '-' + tab.toLowerCase().replace(' ', '-') + '-' + width);

@@ -272,6 +272,15 @@ export async function showPart(page, name) {
   await page.getByTestId('perps-phone-tabs').getByRole('button', { name, exact: true }).click();
 }
 
+export async function startScan(page, name, scanner = page.getByTestId('perps-scanner')) {
+  const title = scanner.getByTestId('perps-scan-saved');
+  await expect(title).toBeVisible();
+  const chips = scanner.getByRole('group', { name: 'Scan for', exact: true });
+  const onPanel = await chips.isVisible();
+  if (!onPanel) await title.click();
+  await (onPanel ? chips : page.getByTestId('perps-scan-starts')).getByRole('button', { name, exact: true }).click();
+}
+
 const MY_TWO_PAGES = {
   id: 'my-two-pages',
   name: 'My two pages',
