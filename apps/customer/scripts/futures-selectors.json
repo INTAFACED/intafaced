@@ -1403,6 +1403,7 @@
         "apps/customer/tests/real-app/J-derivatives-04-custodial.pw.mjs"
       ]
     },
+    { "kind": "role", "role": "main", "from": ["project-state:tooling/beta/tester.mjs"] },
     { "kind": "role", "role": "menu", "from": ["apps/customer/tests/real-app/J-derivatives-01-custodial.pw.mjs"] },
     { "kind": "role", "role": "menu", "name": "Order at this price", "from": ["apps/customer/tests/real-app/J-charts-desk-15.pw.mjs"] },
     { "kind": "role", "role": "menuitem", "from": ["apps/customer/tests/real-app/J-derivatives-01-custodial.pw.mjs"] },

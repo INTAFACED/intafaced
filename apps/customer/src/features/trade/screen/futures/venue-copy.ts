@@ -99,8 +99,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Line stop': 'Stop {result}',
   'Line target': 'Target {result}',
   'Line liquidation': 'Liquidation, est.',
-  'Liquidation margin alone':
-    'If only this order’s margin backs it. Cross margin draws on your whole account, so the venue’s figure differs.',
+  'Line last known': '{words} · last known',
   'Liquidation on account':
     'With your whole account behind it, as cross margin works, and your other positions as they are now. The venue’s figure can differ.',
   'Liquidation as reviewed': 'The figure in the open review of this order.',
@@ -109,6 +108,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Liquidation gap opens-nothing': 'None: this order opens no position',
   'Liquidation gap not-published': 'Not published: the venue gives no maintenance rate',
   'Liquidation gap unsigned': 'Once you sign the new leverage: it changes the margin behind your open position',
+  'Liquidation gap account': 'Not known yet: your whole account counts, and its figures aren’t read',
   'Liquidation gap none': 'None at this size: the position’s margin covers it',
   'Liquidation after adding': 'For your whole position after this order',
   'Line order buy': 'Buy {size}',
@@ -439,6 +439,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
     'The venue hasn’t answered your last close. Confirming sends that same signed order again, never a second one, so it can’t close twice.',
   'Close none': 'You have no open position on {symbol}, so there is nothing to close.',
   'Close gone': 'This position is no longer open on this side, so nothing was sent.',
+  'Close unread': 'Your position could not be read again, so nothing was sent. Try again in a moment.',
   'Close refused': 'The close was not sent: {detail}',
   'Close reading': 'Reading the venue’s prices for the close review. Nothing is sent until you confirm.',
   'Close waiting': {

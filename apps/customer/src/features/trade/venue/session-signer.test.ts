@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DEVICE_SESSION_KEY_PREFIX } from '../../../shared/device-session-key';
 import type { HeldKey, SessionView } from '../../protocol';
 import type { OrderIntent, VenueIntent } from '../venue-api';
 import {
@@ -361,6 +362,23 @@ describe('starting a trading session', () => {
     expect(d.sessions.start).toHaveBeenCalledWith(OWNER, AGENT);
     expect(d.sign).not.toHaveBeenCalled();
     expect(d.submit).toHaveBeenCalledWith('session-key:u:v:fam.1', expect.objectContaining({ signedBy: OWNER }));
+  });
+
+  // Catches: a renewal that lets go of the running key before the venue took the new one, so a declined prompt stops trading mid-position.
+  it('a new session started while one runs keeps the running key until the venue took the new approval', async () => {
+    const running = { current: view(AGENT, 'live'), held: live };
+    const declined = deps({ ...running, sign: vi.fn(async () => ({ status: 'rejected' as const })) });
+    expect(await startSession(declined)).toEqual({ kind: 'rejected' });
+    expect([declined.hold.mock.calls.length, declined.store.getItem(`${DEVICE_SESSION_KEY_PREFIX}user-1`)]).toEqual([0, null]);
+    const d = deps(running);
+    d.submit.mockImplementation(async () => {
+      expect(d.hold).not.toHaveBeenCalled();
+      return { ok: true, data: { actionKey: 'k', outcome: accepted, readBack: null } };
+    });
+    expect(await startSession(d)).toMatchObject({ kind: 'sent', answer: 'accepted' });
+    const next = d.hold.mock.calls[0]![0]!;
+    expect(next.address).not.toBe(AGENT);
+    expect(d.sessions.start).toHaveBeenCalledWith(OWNER, next.address);
   });
 
   it('a signed approval with a definite answer stands: nothing is signed or sent again', async () => {

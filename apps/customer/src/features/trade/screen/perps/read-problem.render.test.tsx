@@ -54,7 +54,9 @@ describe('what a desk says when its reads fail together', () => {
   it('while the device is offline every kind of silence is the connection, never the venue', async () => {
     setOnline(false);
     await show(DOWN, LOST, STALE);
-    expect(said()).toEqual(['You’re offline. Old figures are hidden, and everything catches up by itself when you’re back.']);
+    expect(said()).toEqual([
+      'You’re offline. Old prices are hidden, positions and orders show the last answer, and everything catches up by itself.',
+    ]);
     expect(host.textContent).not.toContain('TEST Venue');
     expect(missing()).toBe(2);
   });
@@ -62,7 +64,9 @@ describe('what a desk says when its reads fail together', () => {
   // Catches: every panel saying for itself that its figures are old, which buries the one message that matters.
   it('figures gone too old together are said once', async () => {
     await show(STALE, STALE);
-    expect(said()).toEqual(['The venue hasn’t answered for a while, so its figures are hidden until it does.']);
+    expect(said()).toEqual([
+      'The venue hasn’t answered for a while. Prices are hidden until it does; positions and orders show its last answer.',
+    ]);
     expect(missing()).toBe(1);
   });
 
