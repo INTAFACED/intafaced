@@ -52,15 +52,17 @@ export function DeskResult({
     const chosen = option === view;
     const parts = partsOf[option];
     const part = figure.kind === 'unknown' && parts !== undefined ? knownSoFar(parts) : null;
-    const whole =
-      option === 'realised' || option === 'unrealised' ? (
-        <span data-figure={option}>{shown[option]}</span>
-      ) : (
-        <FigureText figure={figure} hidden={hidden} copy={copy} />
-      );
+    const own = option === 'realised' || option === 'unrealised';
+    const whole = own ? (
+      <span data-testid="money-total" data-figure={option}>
+        {shown[option]}
+      </span>
+    ) : (
+      <FigureText figure={figure} hidden={hidden} copy={copy} />
+    );
     const official = (
       <span
-        data-testid="money-total"
+        data-testid={own ? undefined : 'money-total'}
         className={part === null ? 'pnl-tile__value' : undefined}
         data-known={figure.kind === 'value' || undefined}
         data-trend={part === null && figure.kind === 'value' ? trendOf(figure.usd, hidden) : undefined}
@@ -79,7 +81,7 @@ export function DeskResult({
         aria-describedby={`${id}-${option}-is`}
         onClick={() => showView(search, option)}
       >
-        <span className="pnl-tile__name">
+        <span className="pnl-tile__name" data-testid="money-label">
           <span id={`${id}-${option}`}>{t(VIEW_COPY[option])}</span>
           {part !== null ? <small>{d('Known coins', { known: String(part.known), of: String(part.of) })}</small> : null}
         </span>
@@ -116,7 +118,9 @@ export function DeskResult({
           {PNL_VIEWS.map(tile)}
         </div>
         <dl className="pnl-tile pnl-tile--fees">
-          <dt className="pnl-tile__name">{t('Fees paid')}</dt>
+          <dt className="pnl-tile__name" data-testid="money-label">
+            {t('Fees paid')}
+          </dt>
           <dd className="pnl-tile__value" data-testid="money-total" data-figure="fees-paid" data-known={fees !== null || undefined}>
             {fees === null ? t('Trading fees unknown') : <Amount value={num.money(fees)} hidden={hidden} />}
           </dd>
