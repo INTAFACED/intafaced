@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { localeNumber } from '@intafaced/i18n/display';
 import { Button, Segmented, Select } from '@intafaced/ui/lit';
@@ -9,6 +9,7 @@ import type { VenueOrderHistoryEntry } from '../../venue/venue-fill-groups';
 import { TableKeyAtProvider } from '../../venue/table-view';
 import { AsOfLine, useVenueApi, VENUE_POLL_MS } from '../../venue/VenueKit';
 import { useVenueRead } from '../../venue/shared-read';
+import { useOnDesk } from '../summit/on-desk';
 import { VENUE_FILLS_KEPT } from '../perps/day-results';
 import { RowsNote } from '../perps/link-rows';
 import { usePanelMarket, useRowsMarket } from '../perps/panel-market';
@@ -194,8 +195,21 @@ function SumLine({ sum, count, place }: { sum: HistorySum; count: number; place:
   );
 }
 
-const OwnKey = ({ apart, children }: { apart: boolean; children: ReactNode }) =>
-  apart ? <TableKeyAtProvider value={undefined}>{children}</TableKeyAtProvider> : children;
+function FillsUnderTrades(rows: { fills: readonly VenueFill[]; list: string }) {
+  const { t } = historyCopy.useCopy();
+  const [keyAt, setKeyAt] = useState<HTMLElement | null>(null);
+  return (
+    <>
+      <div className="pd-history-fills">
+        <h3>{t('Fills')}</h3>
+        <span ref={setKeyAt} />
+      </div>
+      <TableKeyAtProvider value={keyAt}>
+        <DeskFillsTable {...rows} />
+      </TableKeyAtProvider>
+    </>
+  );
+}
 
 export function HistoryTrades({
   owner,
@@ -216,6 +230,7 @@ export function HistoryTrades({
 }) {
   const { t } = historyCopy.useCopy();
   const v = futuresVenueCopy.useCopy().t;
+  const onDesk = useOnDesk();
   const held = usePanelMarket();
   const filter = useMemo<HistoryFilter>(
     () => ({ range: choice.range, side: choice.side, market: held?.symbol ?? choice.market }),
@@ -281,11 +296,11 @@ export function HistoryTrades({
         ) : (
           <>
             {seen.trades.length > 0 ? <ClosedTradesTable trades={seen.trades} list={list} tickOf={tickOf} /> : null}
-            {seen.fills.length > 0 ? (
-              <OwnKey apart={seen.trades.length > 0}>
-                <DeskFillsTable fills={seen.fills} list={list} />
-              </OwnKey>
-            ) : null}
+            {seen.fills.length === 0 ? null : onDesk && seen.trades.length > 0 ? (
+              <FillsUnderTrades fills={seen.fills} list={list} />
+            ) : (
+              <DeskFillsTable fills={seen.fills} list={list} />
+            )}
           </>
         )}
         {sum ? <SumLine sum={sum} count={seen!.trades.length} place="foot" /> : null}

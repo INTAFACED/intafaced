@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { pointerIn, pricePane, type CrosshairPoint } from '../../../../shared/chart-overlay';
 import { useChartPart } from '../../../../shared/chart-part';
 import type { ChartHost, TagRail } from '../../../charts';
-import { putAway, type TagLayer } from './tag-layer';
+import { AWAY, putAway, type TagLayer } from './tag-layer';
 
 const SIDES_PX = 14;
 const HALF_PX = 10;
@@ -84,8 +84,8 @@ export function CrosshairQuote({ host, layer, rail, clock }: Props) {
   });
   return (
     <>
-      <span ref={price} hidden className="chart-quote" data-testid="chart-quote-price" aria-hidden="true" />
-      <span ref={time} hidden className="chart-quote" data-testid="chart-quote-time" aria-hidden="true" />
+      <span ref={price} style={AWAY} className="chart-quote" data-testid="chart-quote-price" aria-hidden="true" />
+      <span ref={time} style={AWAY} className="chart-quote" data-testid="chart-quote-time" aria-hidden="true" />
     </>
   );
 }

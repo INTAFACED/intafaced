@@ -200,7 +200,7 @@ export function Panel({
       scope?.set('all');
     },
   };
-  const keyInHead = narrows || type === 'watchlist';
+  const keyInHead = narrows || type === 'watchlist' || type === 'closed-trades';
   const [tableKey, setTableKey] = useState<HTMLElement | null>(null);
   const [titleAt, setTitleAt] = useState<HTMLElement | null>(null);
   const namesItself = wide && NAMES_ITSELF.includes(type ?? '');
@@ -261,7 +261,7 @@ export function Panel({
           {wide ? scopeKeys : null}
           {type === 'watchlist' ? <span className="pd-head-table-key" ref={setTableKey} /> : null}
           {tools}
-          {narrows ? <span className="pd-head-table-key" ref={setTableKey} /> : null}
+          {narrows || type === 'closed-trades' ? <span className="pd-head-table-key" ref={setTableKey} /> : null}
           <Menu
             tone="bare"
             className="chrome-btn"
