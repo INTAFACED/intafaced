@@ -2,7 +2,7 @@
 
 The operator OMS: sealed house-tenancy controls plus partial OMS/SOR/EMS, external arbitrage and external market-making doors. A desk order goes svc-edge to svc-trade (venue door) to the venue; svc-execution carries no customer order.
 
-Internal house execution remains blocked by the accepted owner ruling.
+Internal house execution remains blocked by the accepted owner ruling (2026-08-12): the house desk trades outside venues only, never our own book, until he rules again.
 
 ## API
 
