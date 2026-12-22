@@ -18,6 +18,12 @@ const bestPrices = vi.fn();
 const preview = vi.fn();
 const createProtection = vi.fn();
 const emptyRead = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
+const freshReads = {
+  positions: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.positions } }),
+  openOrders: async () => ({ ok: true, data: { asOf: ASOF, value: [] } }),
+  protections: async () => ({ ok: true, data: { protections: [] } }),
+};
+const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 vi.mock('../../../../shared/resource', async (original) => {
   const real = await original<typeof import('../../../../shared/resource')>();
@@ -90,6 +96,7 @@ let host: HTMLDivElement;
 let root: Root | null = null;
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   sessionStorage.clear();
   host = document.createElement('div');
   document.body.append(host);
@@ -131,6 +138,7 @@ function confirmButton() {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   if (root) {
     const mounted = root;
     root = null;
@@ -156,7 +164,7 @@ describe('a position row closes on its own contract while the desk shows another
             fills: emptyRead,
           }}
           actions={{ run, resend: vi.fn() }}
-          api={{ preview, bestPrices, createProtection }}
+          api={{ preview, bestPrices, createProtection, ...freshReads }}
           read={(_fn: unknown, key: string) => {
             if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
             if (key === 'venue-gated-list')
@@ -213,7 +221,7 @@ describe('a position close is sent only after its review is confirmed', () => {
             fills: emptyRead,
           }}
           actions={{ run, resend: vi.fn() }}
-          api={{ preview, bestPrices, createProtection }}
+          api={{ preview, bestPrices, createProtection, ...freshReads }}
           read={(_fn: unknown, key: string) => {
             if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
             if (key === 'venue-gated-list')
@@ -283,7 +291,7 @@ describe('a position close is sent only after its review is confirmed', () => {
             fills: emptyRead,
           }}
           actions={{ run, resend: vi.fn() }}
-          api={{ preview, bestPrices, createProtection }}
+          api={{ preview, bestPrices, createProtection, ...freshReads }}
           read={(_fn: unknown, key: string) => {
             if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
             if (key === 'venue-gated-list')
@@ -344,7 +352,7 @@ describe('the Close key is off, with the reason beside it, unless the percent is
             fills: emptyRead,
           }}
           actions={{ run, resend: vi.fn() }}
-          api={{ preview, bestPrices, createProtection }}
+          api={{ preview, bestPrices, createProtection, ...freshReads }}
           read={(_fn: unknown, key: string) => {
             if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
             if (key === 'venue-gated-list')
@@ -438,7 +446,7 @@ describe('every open position offers Exit orders and Reverse, whichever contract
             fills: emptyRead,
           }}
           actions={{ run, resend: vi.fn() }}
-          api={{ preview, bestPrices, createProtection }}
+          api={{ preview, bestPrices, createProtection, ...freshReads }}
           read={(_fn: unknown, key: string) => {
             if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
             if (key === 'venue-gated-list')
@@ -469,6 +477,11 @@ describe('every open position offers Exit orders and Reverse, whichever contract
     await act(async () => button(dialog, 'Stop loss')!.click());
     await act(async () => type('Trigger price', '2800'));
     await act(async () => button(dialog, 'Arm exit order')!.click());
+    await pass(10);
+    expect(createProtection).not.toHaveBeenCalled();
+    await pass(700);
+    await act(async () => button(dialog, 'Confirm exit order')!.click());
+    await pass(10);
     expect(createProtection).toHaveBeenCalledTimes(1);
     expect(createProtection.mock.calls[0]![0]).toMatchObject({
       symbol: 'ETH-PERP',
