@@ -23,12 +23,16 @@ import {
 import { marketName, num, useVenueTickers } from '../../../../data';
 import { usePolled } from '../../../protocol';
 import { useAccountMode } from '../../account/AccountMode';
-import { keys, type VenueBalance, type VenueOrder, type VenueUp } from '../../venue-api';
+import type { VenueBalance, VenueOrder, VenueUp } from '../../venue-api';
 import type { Conversion, ConvertPair } from '../../venue-convert-api';
 import { heldKeys, orderPrice, useVenueAccount, useVenueActions, useVenueApi, word, type ActionResult } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
+import { entryKindOf } from '../../venue/waiting-entry';
 import { venueConvertCopy } from '../convert/venue-convert-copy';
 import { useConvertApi } from '../convert/venue-conversion';
+import { sendOneCancel } from '../futures/cancel-one';
+import { useOrderDrop } from '../futures/order-drop';
+import type { CancelTerms } from '../futures/stop-cover';
 import { DrawnIcon, SheetLines, SheetState } from '../sheet-parts';
 import { coinNameOf, venueTradeCopy, type TradeCopy } from './copy';
 import { Grey, inUnit, pairName, useStamp } from './figures';
@@ -132,6 +136,7 @@ export function TradePage({
             {(rows) => <Orders rows={rows} cancel={cancel} />}
           </Listed>
           {cancel.said ? <PLine>{cancel.said}</PLine> : null}
+          {cancel.review}
         </Panel>
         <OnlyOn on="desktop">
           <div>
@@ -191,11 +196,13 @@ export function merged(open: readonly VenueOrder[] | null, placed: readonly Plac
   return all.sort((a, b) => Number(isOpen(b.order)) - Number(isOpen(a.order)) || at(b) - at(a)).slice(0, ORDERS_SHOWN);
 }
 
+type Named = Pick<VenueOrder, 'symbol' | 'venueClientOrderId'>;
 export type Cancel = {
-  can: (symbol: string, id: string | null) => boolean;
-  press: (symbol: string, id: string) => void;
+  can: (id: string | null) => boolean;
+  press: (order: Named, row: VenueOrder | null) => void;
   busy: string | null;
   said: string | null;
+  review: ReactNode;
 };
 
 export function useCancel(owner: string, status: VenueUp, onDone: () => void): Cancel {
@@ -204,7 +211,7 @@ export function useCancel(owner: string, status: VenueUp, onDone: () => void): C
   const held = useMemo(() => heldKeys(owner), [owner]);
   const [busy, setBusy] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
-  const many = (status.cancelsPerAction ?? 0) >= 1;
+  const cancelsPerAction = status.cancelsPerAction ?? 0;
   const words = (result: ActionResult): string =>
     result.kind === 'outcome'
       ? result.outcome.accepted
@@ -217,27 +224,26 @@ export function useCancel(owner: string, status: VenueUp, onDone: () => void): C
           : result.kind === 'waiting'
             ? t('Move waiting')
             : t('Cancel refused', { detail: result.message });
+  async function send(order: Named, terms: CancelTerms) {
+    setBusy(order.venueClientOrderId);
+    const key = held.get(order.venueClientOrderId ?? '');
+    const answer = await sendOneCancel({ run, owner, order, key, cancelsPerAction, terms });
+    setBusy(null);
+    if (answer) setSaid(words(answer));
+    onDone();
+  }
+  const drop = useOrderDrop({ owner, send });
   return {
     busy,
     said,
-    can: (_symbol, id) => id !== null && (many || held.get(id) !== undefined),
-    press: (symbol, id) => {
+    can: (id) => id !== null && (cancelsPerAction >= 1 || held.get(id) !== undefined),
+    press: (order, row) => {
       if (busy) return;
-      setBusy(id);
       setSaid(null);
-      const key = held.get(id);
-      const sent = key
-        ? run({ kind: 'cancel_order', symbol, clientOrderKey: key }, { removesStop: true })
-        : run(
-            { kind: 'cancel_orders', orders: [{ symbol, venueClientOrderId: id }] },
-            { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`), removesStop: true },
-          );
-      void sent.then((result) => {
-        setBusy(null);
-        setSaid(words(result));
-        onDone();
-      });
+      if (row) drop.cancel(row);
+      else void send(order, {});
     },
+    review: drop.review,
   };
 }
 
@@ -287,12 +293,13 @@ export function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Canc
   const v = venueCopy.useCopy().t;
   const time = useStamp();
   const side = (o: VenueOrder) => (o.side === 'buy' ? t('Buy') : t('Sell'));
-  const exit = (o: VenueOrder) => (o.trigger ? word(v, 'type', o.trigger.role) : null);
+  const trigger = (o: VenueOrder) => (o.trigger ? word(v, 'type', entryKindOf(o) ?? o.trigger.role) : null);
+  const named = (o: VenueOrder) => (entryKindOf(o) ? `${side(o)} · ${trigger(o)}` : (trigger(o) ?? side(o)));
   const key = (o: VenueOrder) => {
-    if (!isOpen(o) || !cancel.can(o.symbol, o.venueClientOrderId)) return null;
-    const kind = exit(o);
+    if (!isOpen(o) || !cancel.can(o.venueClientOrderId)) return null;
+    const kind = entryKindOf(o) ? null : trigger(o);
     const label = kind ? t('Cancel exit', { kind }) : t('Cancel order');
-    return <CancelKey cancel={cancel} order={o} label={label} named={kind ? `${label}, ${marketName(o.symbol)}` : undefined} />;
+    return <CancelKey cancel={cancel} order={o} row={o} label={label} named={kind ? `${label}, ${marketName(o.symbol)}` : undefined} />;
   };
   return (
     <>
@@ -305,7 +312,7 @@ export function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Canc
                 <li key={idOf(o)}>
                   <Row
                     lead={<Icon name={o.side === 'buy' ? 'deposit' : 'withdraw'} />}
-                    name={`${exit(o) ?? side(o)} ${amountWords(o, t)}`}
+                    name={`${named(o)} ${amountWords(o, t)}`}
                     sub={placedAt ? `${pairName(o.symbol)} · ${time(placedAt)}` : pairName(o.symbol)}
                     note={press ? undefined : <Grey>{word(v, 'status', o.status)}</Grey>}
                     trailing={press ?? undefined}
@@ -334,7 +341,7 @@ export function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Canc
               cells: {
                 time: placedAt ? <span className="app-t2">{time(placedAt)}</span> : '—',
                 market: <TableMark mark={<Coin asset={o.symbol.split('-')[0] ?? o.symbol} />}>{pairName(o.symbol)}</TableMark>,
-                side: o.trigger ? `${side(o)} · ${exit(o)}` : side(o),
+                side: o.trigger ? `${side(o)} · ${trigger(o)}` : side(o),
                 amount: <span className="app-num">{amountWords(o, t)}</span>,
                 filled: <span className="app-num">{num.exact(o.filled)}</span>,
                 status: isOpen(o) ? (
@@ -355,11 +362,13 @@ export function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Canc
 export function CancelKey({
   cancel,
   order,
+  row,
   label,
   named,
 }: {
   cancel: Cancel;
   order: Pick<VenueOrder, 'symbol' | 'side' | 'venueClientOrderId'>;
+  row: VenueOrder | null;
   label: string;
   named?: string;
 }) {
@@ -370,7 +379,7 @@ export function CancelKey({
     <TextKey
       disabled={cancel.busy !== null}
       label={named ?? t('Cancel named', { side: order.side === 'buy' ? t('Buy') : t('Sell'), market: marketName(order.symbol) })}
-      onPress={() => cancel.press(order.symbol, id)}
+      onPress={() => cancel.press(order, row)}
     >
       {cancel.busy === id ? t('Cancelling') : label}
     </TextKey>
@@ -595,10 +604,11 @@ function Waiting({
                   name={t('Convert {amount} to {to}', { amount: held ?? marketName(c.from), to: marketName(c.to) })}
                   sub={live === null ? t('Waits for {price}', said) : t('Waits for now', { ...said, now: num.price(live) })}
                   trailing={
-                    cancel.can(c.market, c.venueClientOrderId) ? (
+                    cancel.can(c.venueClientOrderId) ? (
                       <CancelKey
                         cancel={cancel}
                         order={{ symbol: c.market, side: c.side, venueClientOrderId: c.venueClientOrderId }}
+                        row={order}
                         label={t('Cancel')}
                       />
                     ) : undefined
