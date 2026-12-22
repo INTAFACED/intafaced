@@ -1671,7 +1671,6 @@ async function startTestChain(secrets) {
   }
   renewed = await startNewAnvil(procs, bin);
   await waitForChain();
-  if ((await chainStatus()).gate !== 'open') fail('the TEST chain gate is closed; a journey left it shut (local-test-chain.mjs gate open)');
   await installTestBridge().catch((err) => fail(`installing the TEST bridge failed: ${err.message}`));
   const seeded = runSeedScript(['seed', chainRecordPath(STATE)]);
   say(`  chain: ${seeded.output.split('\n').pop()}`);
@@ -1721,7 +1720,9 @@ export async function waitForChain({
     if ((await ask()) === want) return;
     if (!alive()) return stop(`the TEST chain stopped before it answered chain id ${want} on ${GATE_URL} (see ${log})`);
     if (now() >= deadline)
-      return stop(`the TEST chain never answered chain id ${want} on ${GATE_URL} in ${budgetMs / 1000} s (see ${log})`);
+      return stop(
+        `the TEST chain never answered chain id ${want} on ${GATE_URL} in ${budgetMs / 1000} s (see ${log}); a journey may have left its gate shut (local-test-chain.mjs gate open)`,
+      );
     await pause(500);
   }
 }
