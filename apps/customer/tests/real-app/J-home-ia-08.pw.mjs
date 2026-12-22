@@ -209,14 +209,14 @@ test(`${J} #4 switching back returns the last Exchange room; a device with no hi
   await expectExchange(first);
   await first.context().close();
 
-  // Signed out, with nothing opened before: Exchange opens the start page too, which is the public desk.
+  // Signed out, with nothing opened before: Exchange opens the start page too, which is Home for a visitor.
   const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
   const fresh = await context.newPage();
   await fresh.goto('/chain');
   await expectWeb3(fresh);
   await expect(switcher(fresh).getByRole('link', { name: 'Exchange' })).toHaveAttribute('href', '/');
   await switcher(fresh).getByRole('link', { name: 'Exchange' }).click();
-  await expect(fresh).toHaveURL(/\/trade\/futures$/);
+  await expect(fresh).toHaveURL(/\/home$/);
   await stepPicture(fresh);
   await context.close();
 

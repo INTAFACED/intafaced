@@ -3,7 +3,7 @@ import { defineCopy } from '../../../shared/i18n';
 const messages = {
   title: 'Home',
   sub: 'Look around first',
-  intro: 'Prices, charts and the trading desk are open to everyone. You need an account only to hold money or place an order.',
+  intro: 'Only trading needs an account.',
   signIn: 'Sign in to trade',
   allMarkets: 'See all markets',
   places: 'Where to go',
@@ -23,8 +23,7 @@ export const visitorHomeCopy: ReturnType<typeof defineCopy<typeof messages>> = d
   es: {
     title: 'Inicio',
     sub: 'Echa un vistazo primero',
-    intro:
-      'Los precios, los gráficos y la mesa de trading están abiertos a todos. Solo necesitas una cuenta para tener dinero o enviar una orden.',
+    intro: 'Solo necesitas una cuenta para operar.',
     signIn: 'Inicia sesión para operar',
     allMarkets: 'Ver todos los mercados',
     places: 'Adónde ir',
@@ -42,8 +41,7 @@ export const visitorHomeCopy: ReturnType<typeof defineCopy<typeof messages>> = d
   fr: {
     title: 'Accueil',
     sub: 'Regardez d’abord',
-    intro:
-      'Les prix, les graphiques et le bureau de trading sont ouverts à tous. Il ne faut un compte que pour détenir de l’argent ou passer un ordre.',
+    intro: 'Il ne faut un compte que pour trader.',
     signIn: 'Se connecter pour trader',
     allMarkets: 'Voir tous les marchés',
     places: 'Où aller',
