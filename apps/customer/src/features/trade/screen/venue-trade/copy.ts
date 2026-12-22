@@ -40,7 +40,7 @@ const messages = {
   'Chart span': 'Time shown on the chart',
   '30 days': '30 days',
   '1 year': '1 year',
-  'No price history': 'No price history for {asset} yet.',
+  'No price history': 'No price history for {asset}.',
   'Price over a day': '{asset} price over the last 24 hours',
   'Price over a month': '{asset} price over the last 30 days',
   'Price over a year': '{asset} price over the last year',

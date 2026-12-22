@@ -83,7 +83,7 @@ export interface FormMarkets {
   venue: boolean;
 }
 
-export function formMarkets(signedIn: boolean, own: Markets, catalogue: MarketCatalogue): FormMarkets {
+function formMarkets(signedIn: boolean, own: Markets, catalogue: MarketCatalogue): FormMarkets {
   if (signedIn || catalogue.source === 'own') return { markets: own, venue: false };
   return { markets: openSpot(catalogue).markets, venue: true };
 }
