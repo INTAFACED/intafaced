@@ -8,6 +8,7 @@ import { HeldWhileLoading } from './HeldWhileLoading';
 import { useLocation } from './location';
 import { DeskSearchKey } from './products/desk/DeskSearchKey';
 import { shellCopy } from './shell-copy';
+import { currentPreferences } from '../shared/preferences';
 import { useEventListener, useWhenSet } from '../shared/outside';
 import { openSearch, useSearchBox } from '../shared/search-entry';
 
@@ -77,7 +78,7 @@ export function TopSearch({
   useWhenSet(path, () => setBuy(null));
 
   function show(startText?: string) {
-    if (buy) return;
+    if (buy) return backToWindow();
     if (!open) {
       returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : triggerRef.current;
       setKind('all');
@@ -126,7 +127,10 @@ export function TopSearch({
     shown: open,
     open: show,
     close: () => close(true),
-    slashText: () => (location.pathname.startsWith('/trade') ? undefined : '/'),
+    slashText: () => {
+      if (desk && !currentPreferences().deskKeys) return null;
+      return location.pathname.startsWith('/trade') ? undefined : '/';
+    },
   });
   useEventListener<globalThis.KeyboardEvent>(
     open ? document : null,

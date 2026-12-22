@@ -21,7 +21,7 @@ function HoldInput({ onType, onCancel }: { onType?: (edit: Edit) => void; onCanc
     (event) => {
       const { key, isComposing, altKey } = event;
       const command = event.metaKey || event.ctrlKey;
-      if (key === 'Escape' || (command && !altKey && key.toLowerCase() === 'k')) {
+      if (key === 'Escape') {
         stop(event);
         if (!event.repeat) onCancel();
         return;

@@ -136,7 +136,9 @@ async function openBuySheet(page) {
   return { price, search, sheet: page.locator('.finder-buy').getByRole('dialog') };
 }
 
-test('keys pressed while the buy sheet is still loading reach nothing behind it, and Escape goes back to the search', async ({ page }) => {
+test('keys pressed while the buy sheet is still loading reach nothing behind it, and Escape or the shortcut goes back to the search', async ({
+  page,
+}) => {
   let load;
   const asked = new Promise((resolve) => {
     load = resolve;
@@ -154,10 +156,12 @@ test('keys pressed while the buy sheet is still loading reach nothing behind it,
   await expect(shownLayout).toHaveText(layout);
   await expect(price).toHaveValue('58400');
   await expect(page.getByTestId('venue-review')).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  await expect(search).toHaveValue('purr');
-  await page.keyboard.press('Control+Enter');
-  await expect(search).toHaveCount(0);
+  for (const cancel of ['Escape', 'Control+k']) {
+    await page.keyboard.press(cancel);
+    await expect(search).toHaveValue('purr');
+    await page.keyboard.press('Control+Enter');
+    await expect(search).toHaveCount(0);
+  }
   load();
   await expect(sheet).toBeVisible();
   await expect(price).toHaveValue('58400');
