@@ -23,25 +23,25 @@ import { isEntry } from './is-entry.mjs';
 const FEE_PARTS_USAGE = 'usage: local-test-merchant-fee-parts.mjs <merchantId>';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export const JOURNEY_FEE_PARTS_RULE = {
+const JOURNEY_FEE_PARTS_RULE = {
   assetCode: 'USDT',
   bands: [{ fromAmount: '0', feeBps: 100, flatFee: '0.5' }],
   spreadBps: null,
   roundingBeneficiary: 'platform',
 };
 
-export function feePartsArgs(argv) {
+function feePartsArgs(argv) {
   if (argv.length !== 1 || !UUID.test(String(argv[0] ?? ''))) return null;
   return { merchantId: argv[0].toLowerCase() };
 }
 
-export function feePartsPlan({ live, profile }) {
+function feePartsPlan({ live, profile }) {
   const same = planPricingLayer({ live, wanted: [JOURNEY_FEE_PARTS_RULE] }).kind === 'exists';
   const version = String(profile?.version ?? '0');
   return same ? { kind: 'exists', version } : { kind: 'set', expectedVersion: version };
 }
 
-export const feePartsRequestId = (merchantId, expectedVersion) => populateUuid(`journey-fee-parts-${merchantId}-v${expectedVersion}`);
+const feePartsRequestId = (merchantId, expectedVersion) => populateUuid(`journey-fee-parts-${merchantId}-v${expectedVersion}`);
 
 async function founderPair(log) {
   const gates = await import('./local-test-gates.mjs');
