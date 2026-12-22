@@ -586,6 +586,8 @@ export const flatTypeMap: Record<TypeRole, string> = {
   readout: 'xs',
   notice: 'md',
   menu: 'md',
+  quote: 'lg',
+  total: 'xl',
 };
 
 const roleNameMap = new Map<string, Role>(roleNames.map((r) => [r, r]));
@@ -610,6 +612,8 @@ const typeRoleKeys: readonly TypeRole[] = [
   'readout',
   'notice',
   'menu',
+  'quote',
+  'total',
 ];
 const typeVars = (product: Product | null) => {
   const out: Record<string, string> = {};
