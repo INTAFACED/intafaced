@@ -40,5 +40,3 @@ export function otcSettleIdsFor(quoteId: string): {
 }
 
 export const HOUSE_MM_USER_UUID = 'a0000000-0000-4000-8000-000000000001';
-
-export const HOUSE_BUYBACK_USER_UUID = 'a0000000-0000-4000-8000-000000000002';

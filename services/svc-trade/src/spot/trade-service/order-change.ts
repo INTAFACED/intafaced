@@ -13,7 +13,6 @@ import {
 import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import { withMoneySpan } from '../../tracing.js';
 import { appendOrderEvent, parentIdFromClientOrder } from '../../orders/order-events.js';
-import { BUYBACK_INVALID, isBuybackUser } from '../buyback-order.js';
 import { orderIdFor } from '../ids.js';
 import { settlementOrderId } from '../oco-legs.js';
 import { holdLeft } from '../order-holds.js';
@@ -203,9 +202,6 @@ export async function amendOrder(
     const order = await svc.findOrder(orderId);
     if (!order || order.userId !== principal.userId) {
       throw new TradeError(`order ${orderId} not found`, 'trade.order_not_found');
-    }
-    if (isBuybackUser(order.userId)) {
-      return svc.amendOutcome(order, 'NOT_AMENDABLE', BUYBACK_INVALID, false, false, null);
     }
     if (order.status === 'recovery_required') {
       return svc.amendOutcome(order, 'AMEND_UNKNOWN', order.recoveryReason ?? 'AMEND_UNKNOWN', true, false, null);
@@ -487,9 +483,6 @@ export async function applyNativeAmendHold(
   sequence: number | null,
   amendContext?: NativeAmendContext,
 ): Promise<void> {
-  if (isBuybackUser(order.userId)) {
-    throw new TradeError(`buyback order ${order.id} is never amended`, BUYBACK_INVALID);
-  }
   if (order.price == null) return;
 
   await transaction(

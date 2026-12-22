@@ -1,7 +1,7 @@
 import type { Queryable } from '@intafaced/db';
 import { z } from 'zod';
 import { formatAmount, parseAmount, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
-import { holdAccountOf } from '../buyback-order.js';
+import { holdAccountOf } from '../hold-account.js';
 import { fillIdFor, HOUSE_MM_USER_UUID } from '../ids.js';
 import { TradeError, type OrderStatus } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
@@ -26,7 +26,7 @@ const ClosedOrderRow = z.object({
 });
 
 function fillPostKeys(fillId: string): readonly string[] {
-  return [`trade.fill:${fillId}`, `trade.fill.mm-maker:${fillId}`, `trade.fill.buyback:${fillId}`];
+  return [`trade.fill:${fillId}`, `trade.fill.mm-maker:${fillId}`];
 }
 
 export async function stampBooked(sql: Queryable, marketId: string, sequence: number): Promise<void> {

@@ -116,7 +116,6 @@ import * as reads from './trade-service/reads.js';
 import * as reconcile from './trade-service/reconcile.js';
 import { settlementOrderId } from './oco-legs.js';
 import * as twap from './trade-service/algo.js';
-import * as buyback from './trade-service/buyback.js';
 import { orderIdFor } from './ids.js';
 
 export {
@@ -825,10 +824,6 @@ export class TradeService {
 
   async placeOrder(principal: Principal, input: PlaceOrderInput): Promise<OrderRecord> {
     return orderPlace.placeOrder(this.internal, principal, input);
-  }
-
-  async placeBuybackIocBuy(input: buyback.BuybackIocBuyInput): Promise<buyback.BuybackIocBuyResult> {
-    return buyback.placeBuybackIocBuy(this.internal, input);
   }
 
   private async placeOrderInner(

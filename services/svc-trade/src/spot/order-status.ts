@@ -11,17 +11,6 @@ export const ORDER_STATUSES = [
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
-export const ORDER_FINAL = {
-  pending: false,
-  open: false,
-  filled: true,
-  cancelled: true,
-  rejected: true,
-  expired: true,
-  recovery_required: false,
-  hold_unknown: false,
-} as const satisfies Record<OrderStatus, boolean>;
-
 const SPOT_ORDER_STARTS = ['live', 'paper', 'house_maker'] as const;
 export type SpotOrderStart = (typeof SPOT_ORDER_STARTS)[number];
 
@@ -36,7 +25,6 @@ const SPOT_ORDER_EVENTS = [
   'hold_booked',
   'amend_landed',
   'recovery_needed',
-  'hold_mismatch',
   'fill',
   'cancel',
   'expire',
@@ -60,7 +48,6 @@ const DECIDE = {
     hold_reply_lost: 'hold_unknown',
     hold_booked: 'open',
     recovery_needed: 'recovery_required',
-    hold_mismatch: 'recovery_required',
     fill: 'filled',
     cancel: 'cancelled',
     expire: 'expired',
@@ -91,7 +78,6 @@ const DECIDE = {
   },
   hold_unknown: {
     hold_booked: 'open',
-    hold_mismatch: 'recovery_required',
     close_fully_filled: 'filled',
     booked_hold_refused: 'rejected',
     hold_absent_past_bound: 'cancelled',

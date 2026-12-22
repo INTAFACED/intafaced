@@ -24,7 +24,6 @@ import {
 import { slippageToleranceFor } from '../slippage-tolerance.js';
 import { assertMarketOpenOrders, assertOperatorRiskOnPlace, currentRisk } from '../../admin/risk.js';
 import { refusedBeforeEngine } from '../../ledger-public-code.js';
-import { BUYBACK_INVALID, isBuybackUser } from '../buyback-order.js';
 import { assertSubAccountOwned } from '../sub-account-ownership.js';
 import { assertEmailProved } from '../email-proof.js';
 import { type EngineSubmitRequest } from '../matching-client.js';
@@ -68,9 +67,6 @@ export async function placeOrderInner(
   requireScope(principal, 'trade:write');
   const attribution = attributionFromPrincipal(principal);
   const userId = principal.userId;
-  if (isBuybackUser(userId)) {
-    throw new TradeError('the token buyback places only through its service door', BUYBACK_INVALID);
-  }
 
   const door = openOrderDoor(input);
 

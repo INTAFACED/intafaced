@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { EventBus } from '@intafaced/events';
-import { formatAmount, makerRebateFor, mul, mulBps, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, makerRebateFor, mul, mulBps, parseAmount } from '@intafaced/ledger-client';
 import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { fillIdFor, fillLegIdFor } from '../ids.js';
 import { ocoLegParent, settlementOrderId } from '../oco-legs.js';
@@ -18,9 +18,8 @@ import {
   withFillCallAttribution,
   type AuthAttribution,
 } from '../auth-attribution.js';
-import { TradeError, type Market, type OrderRecord } from '../types.js';
+import { TradeError, type Market } from '../types.js';
 import { startSpotOrder } from '../order-status.js';
-import { BUYBACK_HOUSE_MAKER, BUYBACK_INVALID, buybackAttribution, isBuybackUser } from '../buyback-order.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 import { deliverFillAccruals } from './affiliate-accruals.js';
 import { isCloseWait, keepEngineLeft, stampBooked } from './fill-booking.js';
@@ -312,10 +311,6 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
       `fill ${fill.sequence} references an order this service does not know (${fill.makerOrderId} / ${fill.takerOrderId})`,
       'trade.order_not_found',
     );
-  }
-  if (isBuybackUser(taker.userId) || (maker != null && isBuybackUser(maker.userId))) {
-    await settleBuybackFill(svc, market, fill, { qty, price, quoteAmount, taker, maker, makerIsHouseMm });
-    return;
   }
   if (!maker && !makerIsHouseMm) {
     throw new TradeError(

@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { Principal } from '@intafaced/auth';
 import { formatAmount, parseAmount, type AccountRef, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
-import { holdAccountOf } from '../spot/buyback-order.js';
+import { holdAccountOf } from '../spot/hold-account.js';
 import type { ListMarketInput } from '../spot/trade-service.js';
 import type { Market, ReconcileResult } from '../spot/types.js';
 import { parseConfiguredMaxLeverage, LEVERAGE_CAP_UNSET } from '../futures/initial-margin.js';
