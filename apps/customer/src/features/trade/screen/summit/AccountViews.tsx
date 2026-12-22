@@ -4,6 +4,7 @@ import { priceAtTick } from '../../venue/own-step';
 import { usePreferences } from '../../../../shared/preferences';
 import { useVenueAccount } from '../../venue/VenueKit';
 import { usePublicStep } from '../../venue/public-reads';
+import { AtMark } from '../futures/at-mark';
 import { perpsCopy } from '../perps/copy';
 import { linkCopy } from '../perps/link-copy';
 import { usePanelRows } from '../perps/panel-market';
@@ -96,7 +97,9 @@ function Figures({ owner, stops, markets }: { owner: string; stops: boolean; mar
           <PickRow key={i} symbol={p.symbol}>
             <td>{t(p.side === 'long' ? 'Long' : 'Short')}</td>
             <td>{displayAmount(p.size)}</td>
-            <td>{priceAtTick(p.markPrice, markets.find((m) => m.symbol === p.symbol)?.tickSize)}</td>
+            <td>
+              <AtMark position={p}>{(at) => priceAtTick(at.markPrice, markets.find((m) => m.symbol === p.symbol)?.tickSize)}</AtMark>
+            </td>
           </PickRow>
         ))}
       </tbody>
