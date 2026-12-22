@@ -239,8 +239,11 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
     other: '{count} open orders are cancelled, in every market, in one request you sign once. Positions are not touched.',
   },
   'Cancel many done': { one: '{count} order cancelled.', other: '{count} orders cancelled.' },
-  'Cancel many intro parts':
-    '{count} open orders are cancelled in {requests} requests: {venue} takes at most {most} in one. Each request is signed on its own.',
+  'Cancel many intro parts': {
+    one: '{count} open order is cancelled. {venue} takes at most {most} in one request, so this goes out in parts and each part is signed on its own.',
+    other:
+      '{count} open orders are cancelled. {venue} takes at most {most} in one request, so this goes out in parts and each part is signed on its own.',
+  },
   'Keep orders': 'Keep my orders',
   'Cancel many none': 'None of these orders is open on the venue now.',
   'Cancel many reading': 'Reading your open orders and positions…',

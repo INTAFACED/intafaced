@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { venueSubAccountAssetSchema } from '@intafaced/contracts/trade-venue-door';
 import { TestResourceProvider } from '../../../shared/resource';
 import { TestPolledProvider, TestWalletProvider } from '../../protocol';
 import { TestSessionProvider } from '../../session';
@@ -33,7 +34,7 @@ const STATUS = partial<VenueUp>({
       health,
       positionModes: ['one_way', 'hedge'],
       positionMoves: true,
-      marginAsset: 'USDC',
+      marginAsset: venueSubAccountAssetSchema.parse('USDC'),
     },
   ],
 });
@@ -59,6 +60,7 @@ const MARKET = partial<VenueMarket>({
   lotSize: '0.001',
   maxLeverageBps: 400_000,
   orderTypes: ['limit', 'market'],
+  session: { known: false },
 });
 const MARGIN = {
   margin: '120',
