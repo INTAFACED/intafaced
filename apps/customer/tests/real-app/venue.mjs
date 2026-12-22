@@ -547,6 +547,15 @@ export async function expectPositionsAsOf(page, times, from) {
   await expect.poll(unmatched, { timeout: 15_000 }).toBeNull();
 }
 
+/**
+ * What the desk's cancel dialog says of `order` (the venue's own record of it, read while it rested) once the venue has
+ * cancelled it: which order it was, in words, and that its lock is released.
+ */
+export function cancelledLine({ side, remaining, symbol, price }) {
+  const exact = (value) => signedLook(fromUnits(toUnits(value))).replace(/^\+/, '');
+  return `${side === 'buy' ? 'Buy' : 'Sell'} ${exact(remaining)} ${symbol} at ${exact(price)}: cancelled on the venue; its lock is released.`;
+}
+
 export function sameDecimal(a, b) {
   const units = (x) => toUnits(String(x).replace(/,/g, '').replace('−', '-').trim());
   return units(a) === units(b);
