@@ -205,14 +205,14 @@ function marketFor(file) {
 }
 
 /** The setting the stack names its TEST venues by (local-test-stack.mjs startTestVenue; local-test-venue.mjs testVenueId). */
-export const VENUE_ID_SETTING = 'LOCAL_STACK_TEST_VENUE_ID';
+const VENUE_ID_SETTING = 'LOCAL_STACK_TEST_VENUE_ID';
 /** The stack's TEST venues (local-test-facts.mjs ports): the one every venue file uses, and J-derivatives-28's second. */
 const VENUES = ['test-venue', 'test-venue-b'];
 /** What stopping a venue may take: the stack's stop waits 10 s for it before it kills it. Within journey.mjs's 150 s. */
-export const VENUE_STOP_MS = 10_000;
+const VENUE_STOP_MS = 10_000;
 
 /** A venue id no other file has had: `test-venue-sim-` and 8 hex digits (local-test-venue.mjs testVenueId). */
-export const freshVenueId = () => `test-venue-sim-${randomBytes(4).toString('hex')}`;
+const freshVenueId = () => `test-venue-sim-${randomBytes(4).toString('hex')}`;
 
 /** Whether something listens on one of the stack's ports: a bare connect, so no file's reach records it (journey-reach.mjs). */
 function listening(name) {
@@ -254,7 +254,7 @@ const stopServices = (names) =>
  * otherwise carry earlier files' records into this file's venue (J-derivatives-17 #1 compares the venue's own all-time
  * builder-fee total with the ledger's). Returns the id and what could not be done, in words.
  */
-export async function ownVenueFor({ up = listening, stop = stopServices, newId = freshVenueId, env = process.env } = {}) {
+async function ownVenueFor({ up = listening, stop = stopServices, newId = freshVenueId, env = process.env } = {}) {
   const said = [];
   const running = [];
   for (const name of VENUES) if (await up(name)) running.push(name);

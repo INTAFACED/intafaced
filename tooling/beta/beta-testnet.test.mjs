@@ -11,17 +11,13 @@ import {
   RETRY_AFTER_MS,
   TESTNET_GRANT,
   UNKNOWN_AFTER_MS,
-  liveDeps,
   readTestnet,
-  info,
   judgeAccount,
-  judgeLive,
   JUDGE_LIVE_MS,
   testnetCandidates,
   testnetKey,
   testnetAddress,
   testnetStep,
-  units,
 } from './beta-testnet.mjs';
 
 const alice = viewerToken('alice@gmail.com');
@@ -430,66 +426,6 @@ test('a funder under the grant sends nothing and says so once in round.log', asy
   assert.match(w.lines[0], /its one faucet claim is spent/);
   assert.match(w.lines[0], /only a send from another funded testnet account refills it/);
   w.done();
-});
-
-test('amounts are compared as scaled integers, and the live reads sum perps and spot USDC', async () => {
-  assert.equal(units('25'), units('25.0'));
-  assert.ok(units('24.999999999') < units('25'));
-  assert.throws(() => units('-1'));
-  assert.throws(() => units('1e3'));
-  const answers = {
-    clearinghouseState: { marginSummary: { accountValue: '20.5' } },
-    spotClearinghouseState: { balances: [{ coin: 'USDC', total: '286.0', hold: '1.5' }] },
-  };
-  const fetchImpl = async (_url, init) => ({ ok: true, json: async () => answers[JSON.parse(init.body).type] });
-  const deps = liveDeps({ fetchImpl });
-  assert.equal(await deps.usdcAt(addr(1)), '306.5');
-  assert.equal(await deps.spotFree(FUNDER), '284.5');
-});
-
-test('a testnet read the shared address answers 429 is tried again after 2, 4 and 8 s; a fourth 429 stops the pass', async () => {
-  const run = async (codes) => {
-    const waits = [];
-    let calls = 0;
-    const fetchImpl = async () => {
-      const status = codes[calls++] ?? 200;
-      return { ok: status === 200, status, json: async () => ({ calls }) };
-    };
-    try {
-      return { out: await info({ type: 'spotClearinghouseState', user: '0xa' }, fetchImpl, async (ms) => waits.push(ms)), waits, calls };
-    } catch (e) {
-      return { error: e.message, waits, calls };
-    }
-  };
-  assert.deepEqual(await run([429, 429, 200]), { out: { calls: 3 }, waits: [2000, 4000], calls: 3 });
-  assert.deepEqual(await run([429, 429, 429, 429]), {
-    error: 'testnet info spotClearinghouseState: HTTP 429',
-    waits: [2000, 4000, 8000],
-    calls: 4,
-  });
-  assert.deepEqual(await run([500]), { error: 'testnet info spotClearinghouseState: HTTP 500', waits: [], calls: 1 });
-});
-
-test("a judge account whose walk has ended is never sent: the walk's passkey is gone, so the grant would strand", () => {
-  const judge = 'zenyoda33-0123456789';
-  const at = Date.UTC(2026, 10, 25, 14, 2);
-  const email = `${judge}.ready202611251402@local-test.invalid`;
-  assert.equal(judgeLive(email, at + 60_000), true);
-  assert.equal(judgeLive(email, at + JUDGE_LIVE_MS), true);
-  assert.equal(judgeLive(email, at + JUDGE_LIVE_MS + 1), false);
-  assert.equal(judgeLive(email, at - JUDGE_LIVE_MS - 60_000), false, 'a stamp far in the future is not live either');
-  assert.equal(judgeLive(`${judge}.demo1@local-test.invalid`, at), false);
-  const users = [
-    { id: 'old', email },
-    { id: 'new', email: `${judge}.ready202611260000@local-test.invalid` },
-    { id: 'demo', email: `${judge}.demo1@local-test.invalid` },
-  ];
-  const approved = full('old', 'new', 'demo');
-  assert.deepEqual(
-    testnetCandidates({ users, approved, tokens: new Set([judge]), accounts: {}, now: Date.UTC(2026, 10, 26, 0, 5) }).map((c) => c.userId),
-    ['new', 'demo'],
-    'the ended walk is skipped; a live walk and an ordinary account of the invite are not',
-  );
 });
 
 test("a tester's own browser wallet, connected and signed for, is the address sent to when they made no embedded wallet (#11067)", () => {

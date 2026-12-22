@@ -90,7 +90,7 @@ export function resolvePlaywrightBrowsersPath({
   return CACHE_RELATIVE.map((relative) => join(home, relative)).find((system) => hasChromiumDir(system, listDir));
 }
 
-export function resolveChromiumExecutablePath(browsersPath, { listDir = defaultListDir, isFile = defaultIsFile } = {}) {
+function resolveChromiumExecutablePath(browsersPath, { listDir = defaultListDir, isFile = defaultIsFile } = {}) {
   if (!browsersPath) return undefined;
   const names = listDir(browsersPath);
   if (names.some((name) => name.startsWith('chromium_headless_shell'))) return undefined;
