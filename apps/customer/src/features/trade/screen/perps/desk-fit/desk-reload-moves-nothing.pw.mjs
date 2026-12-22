@@ -31,6 +31,28 @@ for (const [width, height] of [
     await expect(page.getByTestId('perps-chart').locator('canvas').first()).toBeVisible();
     const left = await boxesOf(page, PANELS);
     expect(left.length).toBeGreaterThan(1);
+    const later = await page
+      .waitForFunction(
+        ([selector, first]) => {
+          const tops = [...document.querySelectorAll(selector)].map((one) => Math.round(one.getBoundingClientRect().top));
+          if (Math.min(...tops) === first) return false;
+          const words = [0.01, 0.2, 0.5, 0.8].map((at) =>
+            document
+              .elementsFromPoint(innerWidth * at, 62)
+              .slice(0, 4)
+              .map((el) => `${el.tagName}.${el.className}#${el.getAttribute('data-testid')} ${Math.round(el.getBoundingClientRect().top)}-${Math.round(el.getBoundingClientRect().bottom)} ${el.textContent.slice(0, 120)}`),
+          );
+          return JSON.stringify({ tops, words, room: document.querySelector('.pd-room').parentElement.outerHTML.slice(0, 200) });
+        },
+        [PANELS, Math.min(...left.map((one) => Number(one.split(' ')[1])))],
+        { timeout: 12_000 },
+      )
+      .then((seen) => seen.jsonValue())
+      .catch(() => null);
+    if (later) {
+      console.log('DEBUG moved', later);
+      if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/moved-${width}-${test.info().repeatEachIndex}.png` });
+    }
 
     let answer;
     const answered = new Promise((done) => (answer = done));
