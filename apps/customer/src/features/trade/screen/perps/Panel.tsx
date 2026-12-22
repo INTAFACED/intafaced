@@ -1,4 +1,3 @@
-import { useSummit } from '../summit/summit-context';
 import { useId, useState } from 'react';
 import { useAppProduct } from '@intafaced/ui/product';
 import { Button, Menu, PortalContainer, type MenuItemSpec } from '@intafaced/ui/lit';
@@ -180,7 +179,6 @@ export function Panel({
   children: React.ReactNode;
 }) {
   const { t } = perpsCopy.useCopy();
-  const summit = useSummit();
   const items = usePanelItems(head);
   const grip = head.grip;
   const [narrowed, setNarrowed] = useState<VenueMarket | null>(null);
@@ -203,7 +201,7 @@ export function Panel({
   const keyInHead = narrows || type === 'watchlist';
   const [tableKey, setTableKey] = useState<HTMLElement | null>(null);
   const [titleAt, setTitleAt] = useState<HTMLElement | null>(null);
-  const namesItself = summit && NAMES_ITSELF.includes(type ?? '');
+  const namesItself = wide && NAMES_ITSELF.includes(type ?? '');
   const scopeKeys = scope ? (
     <RowScopeSwitch head={scope} market={head.market} narrowed={narrowed !== null} onPick={() => setNarrowed(null)} />
   ) : null;
@@ -252,13 +250,13 @@ export function Panel({
             ref={setTitleAt}
           />
         ) : null}
-        {summit ? null : scopeKeys}
-        {summit && (title || !NAMED_BY_MARKET.includes(type ?? '')) ? (
+        {wide ? null : scopeKeys}
+        {wide && (title || !NAMED_BY_MARKET.includes(type ?? '')) ? (
           <PanelTitle name={title ?? name} mark={mark} market={ON_MARKET.includes(type ?? '') ? head.market : null} />
         ) : null}
         {figures}
         <span className="chrome-actions">
-          {summit ? scopeKeys : null}
+          {wide ? scopeKeys : null}
           {type === 'watchlist' ? <span className="pd-head-table-key" ref={setTableKey} /> : null}
           {tools}
           {narrows ? <span className="pd-head-table-key" ref={setTableKey} /> : null}
@@ -273,7 +271,7 @@ export function Panel({
           />
         </span>
       </header>
-      {title && !summit ? (
+      {title && !wide ? (
         <h2 className="widget-title" data-panel-title="">
           {title} {mark}
         </h2>

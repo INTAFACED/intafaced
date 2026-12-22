@@ -35,7 +35,6 @@ import { SavedScreens, useScreenSaves } from '../../screener/SavedScreens';
 import { screenerCopy } from '../../screener/screener-copy';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { pairOf } from '../desk/market';
-import { useSummit } from '../summit/summit-context';
 import { DeskIcon } from './desk-icons';
 import { InPanelHead } from './InPanelHead';
 import { useHeadTitleAt } from './panel-market';
@@ -223,7 +222,6 @@ export function DeskScanner({
     () => (drafted.universe === 'list' ? (listSymbols(lists.value, drafted.listId) ?? []) : null),
     [drafted, lists.value],
   );
-  const summit = useSummit();
   const titleAt = useHeadTitleAt();
   const idle = sorts.length === 0 && partsSet(filters).length === 0 && !every;
   const pick = (symbol: string) => (kind === 'spot' ? navigate(`/trade/spot/${encodeURIComponent(pairOf(symbol))}`) : choose(symbol));
@@ -404,7 +402,7 @@ export function DeskScanner({
               title={s('saved')}
               data-testid="perps-scan-saved"
             >
-              <span data-panel-title="">{saves.openScreen?.name ?? (summit && start ? t(`Top ${start}`) : t('Untitled scan'))}</span>
+              <span data-panel-title="">{saves.openScreen?.name ?? (desktop && start ? t(`Top ${start}`) : t('Untitled scan'))}</span>
               <span className="scan-sort" aria-hidden="true">
                 <DeskIcon name={titleAt === undefined ? 'upDown' : 'chevron'} />
               </span>
