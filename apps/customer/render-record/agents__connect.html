@@ -78,38 +78,20 @@
 <div class="desk-room">
 <div lang="en" class="more-density">
 <div class="agent-flow-room">
-<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Connect your assistant</h1>
-<p class="lt-description">Let your own AI assistant trade on a capped account of yours that you can revoke.</p>
+<div class="ws" data-side="true" data-scroll="true" aria-label="Connect your assistant">
+<div class="ws-main">
+<section class="ws-pane" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h1 class="app-title" id="_r_2_">Connect your assistant</h1>
+<span class="ws-sub">
+<span>Let your own AI assistant trade on a capped account of yours that you can revoke.</span>
+</span>
+<div class="ws-tools">
+<a class="ag-link" href="/agents">Agents</a>
 </div>
 </header>
-<div class="lt-body">
-<div class="lt-grid lt-grid-flow">
-<div class="lt-col-main">
-<section class="lt-region" data-region="step" aria-label="This step">
-<div class="lt-stack" data-testid="agent-connect">
-<a class="lt-link" href="/agents">Agents</a>
-<section class="lt-stack" data-testid="agent-connect__can">
-<h2 class="lt-heading">What your assistant can do</h2>
-<ul>
-<li>Trade spot and perps in its own agent account, a separate venue account that is yours.</li>
-<li>Place orders only inside the caps you set on that account.</li>
-</ul>
-<section data-testid="agent-connect__cannot" aria-labelledby="agent-connect-cannot">
-<h3 id="agent-connect-cannot">What it cannot do</h3>
-<ul>
-<li>Move money between your accounts</li>
-<li>Withdraw</li>
-<li>Bank</li>
-<li>Pay</li>
-<li>Use cards</li>
-</ul>
 </section>
-<p class="lt-muted">The most it can lose is what you move into its account. INTAFACED holds none of it.</p>
-<p class="lt-muted" data-testid="agent-connect__ceiling">Any agent account’s cap can be at most 1000 USDC.</p>
-</section>
+<div class="ag-flow" data-testid="agent-connect">
 <section class="lt-stack" data-testid="agent-connect__accounts">
 <h2 class="lt-heading">Your agent accounts</h2>
 <div role="region" aria-label="Your agent accounts" tabindex="0">
@@ -148,9 +130,9 @@
 <p class="lt-muted" data-testid="agent-connect__room">Room left under the cap of 200 USDC: 50 USDC.</p>
 <form class="lt-stack" novalidate="" data-testid="agent-connect__fund">
 <div class="lit-field-control">
-<label for="_r_2_">Move in (USDC)</label>
-<input inputmode="decimal" autocomplete="off" id="_r_2_" aria-describedby="_r_2_-hint" data-slot="input" name="amount">
-<span id="_r_2_-hint" data-part="hint">From your main venue account, up to the room left under the cap. Your wallet signs it.</span>
+<label for="_r_3_">Move in (USDC)</label>
+<input inputmode="decimal" autocomplete="off" id="_r_3_" aria-describedby="_r_3_-hint" data-slot="input" name="amount">
+<span id="_r_3_-hint" data-part="hint">From your main venue account, up to the room left under the cap. Your wallet signs it.</span>
 </div>
 <div class="lt-actions">
 <button type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Move in</button>
@@ -158,9 +140,9 @@
 </form>
 <form class="lt-stack" novalidate="" data-testid="agent-connect__withdraw">
 <div class="lit-field-control">
-<label for="_r_3_">Move back (USDC)</label>
-<input inputmode="decimal" autocomplete="off" id="_r_3_" aria-describedby="_r_3_-hint" data-slot="input" name="amount">
-<span id="_r_3_-hint" data-part="hint">To your main venue account. Your wallet signs it; your assistant cannot.</span>
+<label for="_r_4_">Move back (USDC)</label>
+<input inputmode="decimal" autocomplete="off" id="_r_4_" aria-describedby="_r_4_-hint" data-slot="input" name="amount">
+<span id="_r_4_-hint" data-part="hint">To your main venue account. Your wallet signs it; your assistant cannot.</span>
 </div>
 <div class="lt-actions">
 <button type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Move back</button>
@@ -168,9 +150,9 @@
 </form>
 <form class="lt-stack" novalidate="" data-testid="agent-connect__change-cap">
 <div class="lit-field-control">
-<label for="_r_4_">Change the funding cap to (USDC)</label>
-<input inputmode="decimal" autocomplete="off" id="_r_4_" aria-describedby="_r_4_-hint" data-slot="input" name="cap">
-<span id="_r_4_-hint" data-part="hint">At most the ceiling for agent accounts.</span>
+<label for="_r_5_">Change the funding cap to (USDC)</label>
+<input inputmode="decimal" autocomplete="off" id="_r_5_" aria-describedby="_r_5_-hint" data-slot="input" name="cap">
+<span id="_r_5_-hint" data-part="hint">At most the ceiling for agent accounts.</span>
 </div>
 <div class="lt-actions">
 <button type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Change cap</button>
@@ -179,16 +161,16 @@
 <form class="lt-stack" novalidate="" data-testid="agent-connect__set-limits">
 <p class="lt-muted">Caps on your assistant’s orders. One left empty stays as it is.</p>
 <div class="lit-field-control">
-<label for="_r_5_">Per-order size cap (USDC)</label>
-<input inputmode="decimal" autocomplete="off" id="_r_5_" data-slot="input" name="maxOrderNotional">
+<label for="_r_6_">Per-order size cap (USDC)</label>
+<input inputmode="decimal" autocomplete="off" id="_r_6_" data-slot="input" name="maxOrderNotional">
 </div>
 <div class="lit-field-control">
-<label for="_r_6_">Leverage cap (times)</label>
-<input inputmode="numeric" autocomplete="off" id="_r_6_" data-slot="input" name="maxLeverage">
+<label for="_r_7_">Leverage cap (times)</label>
+<input inputmode="numeric" autocomplete="off" id="_r_7_" data-slot="input" name="maxLeverage">
 </div>
 <div class="lit-field-control">
-<label for="_r_7_">Daily-loss cap (USDC)</label>
-<input inputmode="decimal" autocomplete="off" id="_r_7_" data-slot="input" name="maxDailyLoss">
+<label for="_r_8_">Daily-loss cap (USDC)</label>
+<input inputmode="decimal" autocomplete="off" id="_r_8_" data-slot="input" name="maxDailyLoss">
 </div>
 <div class="lt-actions">
 <button type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Save caps</button>
@@ -215,15 +197,15 @@
 <p class="lt-muted">Makes an API key tagged Agent and binds it to one agent account. Its secret and the MCP setup are shown once.</p>
 <form class="lt-stack" novalidate="">
 <label class="lt-field">
-<span id="_r_8_-label">Agent account</span>
-<select aria-labelledby="_r_8_-label" name="accountId">
+<span id="_r_9_-label">Agent account</span>
+<select aria-labelledby="_r_9_-label" name="accountId">
 <option value="test-agent-account-1">Agent account 1</option>
 </select>
 </label>
 <div class="lit-field-control">
-<label for="_r_9_">Key name</label>
-<input autocomplete="off" maxlength="64" id="_r_9_" aria-describedby="_r_9_-hint" data-slot="input" name="name">
-<span id="_r_9_-hint" data-part="hint">So you can tell your assistants apart.</span>
+<label for="_r_10_">Key name</label>
+<input autocomplete="off" maxlength="64" id="_r_10_" aria-describedby="_r_10_-hint" data-slot="input" name="name">
+<span id="_r_10_-hint" data-part="hint">So you can tell your assistants apart.</span>
 </div>
 <fieldset class="lt-stack">
 <legend>Permissions</legend>
@@ -241,18 +223,18 @@
 </label>
 </fieldset>
 <div class="lit-field-control">
-<label for="_r_10_">Ends on (optional)</label>
+<label for="_r_11_">Ends on (optional)</label>
 <span class="lit-date" data-empty="">
-<input id="_r_10_" aria-describedby="_r_10_-hint" type="date" name="ends">
+<input id="_r_11_" aria-describedby="_r_11_-hint" type="date" name="ends">
 <span data-part="shown" aria-hidden="true" data-shown="mo day, yr" style="inset-inline-start: calc(0px + 0px); font: 16px &quot;Times New Roman&quot;;">
 </span>
 </span>
-<span id="_r_10_-hint" data-part="hint">The key stops working after this day (UTC).</span>
+<span id="_r_11_-hint" data-part="hint">The key stops working after this day (UTC).</span>
 </div>
 <div class="lit-field-control">
-<label for="_r_11_">At (UTC, optional)</label>
-<input id="_r_11_" aria-describedby="_r_11_-hint" data-slot="input" type="time" name="endsTime">
-<span id="_r_11_-hint" data-part="hint">The key stops working at this time on that day. Empty: at the end of that day.</span>
+<label for="_r_12_">At (UTC, optional)</label>
+<input id="_r_12_" aria-describedby="_r_12_-hint" data-slot="input" type="time" name="endsTime">
+<span id="_r_12_-hint" data-part="hint">The key stops working at this time on that day. Empty: at the end of that day.</span>
 </div>
 <button type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Connect with a passkey</button>
 </form>
@@ -290,12 +272,30 @@
 </div>
 </section>
 </div>
+</div>
+<aside class="ws-side">
+<div class="ag-flowside">
+<section class="lt-stack" data-testid="agent-connect__can">
+<h2 class="lt-heading">What your assistant can do</h2>
+<ul>
+<li>Trade spot and perps in its own agent account, a separate venue account that is yours.</li>
+<li>Place orders only inside the caps you set on that account.</li>
+</ul>
+<section data-testid="agent-connect__cannot" aria-labelledby="agent-connect-cannot">
+<h3 id="agent-connect-cannot">What it cannot do</h3>
+<ul>
+<li>Move money between your accounts</li>
+<li>Withdraw</li>
+<li>Bank</li>
+<li>Pay</li>
+<li>Use cards</li>
+</ul>
+</section>
+<p class="lt-muted">The most it can lose is what you move into its account. INTAFACED holds none of it.</p>
+<p class="lt-muted" data-testid="agent-connect__ceiling">Any agent account’s cap can be at most 1000 USDC.</p>
 </section>
 </div>
-<div class="lt-col-side">
-</div>
-</div>
-</div>
+</aside>
 </div>
 </div>
 </div>
@@ -328,10 +328,105 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_12_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_13_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 230 -->
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 10 -->
+<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
+<header class="lt-title-row">
+<div>
+<h1 class="lt-title">Connect your assistant</h1>
+<p class="lt-description">Let your own AI assistant trade on a capped account of yours that you can revoke.</p>
+<!-- as on the desktop: 2 -->
+<div class="lt-body">
+<div class="lt-grid lt-grid-flow">
+<div class="lt-col-main">
+<section class="lt-region" data-region="step" aria-label="This step">
+<div class="lt-stack" data-testid="agent-connect">
+<a class="lt-link" href="/agents">Agents</a>
+<section class="lt-stack" data-testid="agent-connect__can">
+<h2 class="lt-heading">What your assistant can do</h2>
+<ul>
+<li>Trade spot and perps in its own agent account, a separate venue account that is yours.</li>
+<li>Place orders only inside the caps you set on that account.</li>
+</ul>
+<section data-testid="agent-connect__cannot" aria-labelledby="agent-connect-cannot">
+<h3 id="agent-connect-cannot">What it cannot do</h3>
+<ul>
+<li>Move money between your accounts</li>
+<li>Withdraw</li>
+<li>Bank</li>
+<li>Pay</li>
+<li>Use cards</li>
+</ul>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<p class="lt-muted">The most it can lose is what you move into its account. INTAFACED holds none of it.</p>
+<p class="lt-muted" data-testid="agent-connect__ceiling">Any agent account’s cap can be at most 1000 USDC.</p>
+</section>
+<!-- as on the desktop: 38 -->
+<!-- not on the phone: 3 -->
+<label for="_r_14_">Move in (USDC)</label>
+<input inputmode="decimal" autocomplete="off" id="_r_14_" aria-describedby="_r_14_-hint" data-slot="input" name="amount">
+<span id="_r_14_-hint" data-part="hint">From your main venue account, up to the room left under the cap. Your wallet signs it.</span>
+<!-- as on the desktop: 7 -->
+<!-- not on the phone: 3 -->
+<label for="_r_15_">Move back (USDC)</label>
+<input inputmode="decimal" autocomplete="off" id="_r_15_" aria-describedby="_r_15_-hint" data-slot="input" name="amount">
+<span id="_r_15_-hint" data-part="hint">To your main venue account. Your wallet signs it; your assistant cannot.</span>
+<!-- as on the desktop: 7 -->
+<!-- not on the phone: 3 -->
+<label for="_r_16_">Change the funding cap to (USDC)</label>
+<input inputmode="decimal" autocomplete="off" id="_r_16_" aria-describedby="_r_16_-hint" data-slot="input" name="cap">
+<span id="_r_16_-hint" data-part="hint">At most the ceiling for agent accounts.</span>
+<!-- as on the desktop: 8 -->
+<!-- not on the phone: 2 -->
+<label for="_r_17_">Per-order size cap (USDC)</label>
+<input inputmode="decimal" autocomplete="off" id="_r_17_" data-slot="input" name="maxOrderNotional">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+<label for="_r_18_">Leverage cap (times)</label>
+<input inputmode="numeric" autocomplete="off" id="_r_18_" data-slot="input" name="maxLeverage">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+<label for="_r_19_">Daily-loss cap (USDC)</label>
+<input inputmode="decimal" autocomplete="off" id="_r_19_" data-slot="input" name="maxDailyLoss">
+<!-- as on the desktop: 26 -->
+<!-- not on the phone: 2 -->
+<span id="_r_20_-label">Agent account</span>
+<select aria-labelledby="_r_20_-label" name="accountId">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 3 -->
+<label for="_r_21_">Key name</label>
+<input autocomplete="off" maxlength="64" id="_r_21_" aria-describedby="_r_21_-hint" data-slot="input" name="name">
+<span id="_r_21_-hint" data-part="hint">So you can tell your assistants apart.</span>
+<!-- as on the desktop: 17 -->
+<!-- not on the phone: 1 -->
+<label for="_r_22_">Ends on (optional)</label>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<input id="_r_22_" aria-describedby="_r_22_-hint" type="date" name="ends">
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<span id="_r_22_-hint" data-part="hint">The key stops working after this day (UTC).</span>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 3 -->
+<label for="_r_23_">At (UTC, optional)</label>
+<input id="_r_23_" aria-describedby="_r_23_-hint" data-slot="input" type="time" name="endsTime">
+<span id="_r_23_-hint" data-part="hint">The key stops working at this time on that day. Empty: at the end of that day.</span>
+<!-- as on the desktop: 37 -->
+<!-- not on the phone: 18 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<div class="lt-col-side">
+<!-- as on the desktop: 5 -->
+</div>
+</div>
+</div>
+<!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

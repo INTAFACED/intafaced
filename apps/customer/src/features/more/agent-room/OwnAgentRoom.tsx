@@ -6,10 +6,16 @@ import { agentPageCopy } from './agent-page-copy';
 import { openedOnBuilder, opensOnBuilder } from './fresh-draft';
 import { OwnAgentPage, useOwnAgentTitle } from './own-agent';
 
+const PAGES: readonly AgentSettingsPage[] = ['Build', 'Limits', 'Rules', 'Test', 'Runs', 'Allowance', 'Identity'];
+const askedPage = (): AgentSettingsPage | null => {
+  const asked = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('page');
+  return PAGES.find((page) => page === asked) ?? null;
+};
+
 export function OwnAgentRoom({ id }: { id: string }) {
   const { t } = agentPageCopy.useCopy();
   const title = useOwnAgentTitle(id);
-  const [settings, setSettings] = useState<AgentSettingsPage | null>(() => (opensOnBuilder(id) ? 'Build' : null));
+  const [settings, setSettings] = useState<AgentSettingsPage | null>(() => (opensOnBuilder(id) ? 'Build' : askedPage()));
   return (
     <AppScope label={title}>
       <ToolsPage label={title}>

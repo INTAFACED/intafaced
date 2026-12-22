@@ -78,47 +78,345 @@
 <div class="desk-room">
 <div lang="en" class="more-density">
 <div class="agent-flow-room">
-<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">New agent</h1>
-</div>
+<div data-system="app" class="app-shell app-scope" aria-label="New agent">
+<div class="ws" data-side="true" data-scroll="true" aria-label="New agent">
+<div class="ws-main">
+<section class="ws-pane" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h1 class="app-title" id="_r_2_">New agent</h1>
+<span class="ws-sub">
+<span>Pick a template to create a draft; nothing runs or charges.</span>
+</span>
 </header>
-<div class="lt-body">
-<div class="lt-grid lt-grid-flow">
-<div class="lt-col-main">
-<section class="lt-region" data-region="step" aria-label="This step">
-<div class="lt-stack">
-<section role="region" aria-label="Templates" class="lt-stack">
-<h2 data-type-role="heading" class="m-0" style="font-size: var(--lit-type-heading-size); line-height: var(--lit-type-heading-line); font-weight: var(--lit-type-heading-weight); letter-spacing: var(--lit-type-heading-tracking);">Templates</h2>
-<p class="lt-muted">Pick a template to create a draft; nothing runs or charges.</p>
-<div class="lt-actions">
-<button type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Use the service starter</button>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Start blank</button>
+</section>
+<section class="ws-pane" data-flush="true" aria-labelledby="_r_3_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_3_">Templates</h2>
+</header>
+<div class="ws-body">
+<div class="ag-scroll">
+<table class="ag-table ag-table--wrap" aria-label="Templates">
+<thead>
+<tr>
+<th scope="col">Template</th>
+<th scope="col">Tools it may use</th>
+<th scope="col">Money</th>
+<th scope="col">What it reads</th>
+<th scope="col" data-num="">
+<span class="ag-hidden">Make a draft</span>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr data-plain="">
+<th scope="row">
+<span class="ag-name">
+<span class="ag-mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7.5 8h9a3 3 0 0 1 3 3v5.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3zM12 4.5V8M9.5 13.5v1M14.5 13.5v1">
+</path>
+</svg>
+</span>
+<span class="ag-two">
+<span>Service starter</span>
+<small>2 tools to begin with; you set the cap.</small>
+</span>
+</span>
+</th>
+<td>
+<span class="ag-codes">
+<code lang="zxx">trade.quote</code>
+<code lang="zxx">support.article.read</code>
+</span>
+</td>
+<td>
+<span class="ag-money">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>—</span>
+</td>
+<td class="app-t2">—</td>
+<td data-num="">
+<button type="button" class="app-key app-key--line">Use the service starter</button>
+</td>
+</tr>
+<tr data-plain="">
+<th scope="row">
+<span class="ag-name">
+<span class="ag-mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 16.5 8 11l3.5 3L16 7.5l4 4M4 20h16">
+</path>
+</svg>
+</span>
+<span class="ag-two">
+<span>Grid trader</span>
+<small>Buys low and sells high within your range.</small>
+</span>
+</span>
+</th>
+<td>
+<span class="ag-codes">
+<code lang="zxx">trade.quote</code>
+</span>
+</td>
+<td>
+<span class="ag-money">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+</path>
+</svg>Trades from an allowance you sign</span>
+</td>
+<td class="app-t2">—</td>
+<td data-num="">
+<button type="button" class="app-key app-key--line">Make a draft from Grid trader</button>
+</td>
+</tr>
+<tr data-plain="">
+<th scope="row">
+<span class="ag-name">
+<span class="ag-mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 19.5h16M6.5 16.5v-3M10.5 16.5v-5M14.5 16.5v-7M18.5 16.5V7">
+</path>
+</svg>
+</span>
+<span class="ag-two">
+<span>DCA buyer</span>
+<small>Buys a fixed amount on schedule.</small>
+</span>
+</span>
+</th>
+<td>
+<span class="ag-codes">
+<code lang="zxx">trade.quote</code>
+</span>
+</td>
+<td>
+<span class="ag-money">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+</path>
+</svg>Trades from an allowance you sign</span>
+</td>
+<td class="app-t2">—</td>
+<td data-num="">
+<button type="button" class="app-key app-key--line">Make a draft from DCA buyer</button>
+</td>
+</tr>
+<tr data-plain="">
+<th scope="row">
+<span class="ag-name">
+<span class="ag-mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4v16M6 20h12M5 7h14M5 7l-2.5 6a2.5 2.5 0 0 0 5 0zM19 7l-2.5 6a2.5 2.5 0 0 0 5 0z">
+</path>
+</svg>
+</span>
+<span class="ag-two">
+<span>Rebalancer</span>
+<small>Restores your target allocation.</small>
+</span>
+</span>
+</th>
+<td>
+<span class="ag-codes">
+<code lang="zxx">trade.quote</code>
+</span>
+</td>
+<td>
+<span class="ag-money">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+</path>
+</svg>Trades from an allowance you sign</span>
+</td>
+<td class="app-t2">—</td>
+<td data-num="">
+<button type="button" class="app-key app-key--line">Make a draft from Rebalancer</button>
+</td>
+</tr>
+<tr data-plain="">
+<th scope="row">
+<span class="ag-name">
+<span class="ag-mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM12 8v5M12 16v.01">
+</path>
+</svg>
+</span>
+<span class="ag-two">
+<span>Stop guard</span>
+<small>Adds a stop-loss to each new position.</small>
+</span>
+</span>
+</th>
+<td>
+<span class="ag-codes">
+<code lang="zxx">trade.quote</code>
+</span>
+</td>
+<td>
+<span class="ag-money">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+</path>
+</svg>Trades from an allowance you sign</span>
+</td>
+<td class="app-t2">—</td>
+<td data-num="">
+<button type="button" class="app-key app-key--line">Make a draft from Stop guard</button>
+</td>
+</tr>
+<tr data-plain="">
+<th scope="row">
+<span class="ag-name">
+<span class="ag-mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 5v14M5 12h14">
+</path>
+</svg>
+</span>
+<span class="ag-two">
+<span>Blank draft</span>
+<small>No tools and no rules; you add each one.</small>
+</span>
+</span>
+</th>
+<td>
+<span class="app-t3">None</span>
+</td>
+<td>
+<span class="ag-money">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>Moves no money</span>
+</td>
+<td class="app-t2">Nothing</td>
+<td data-num="">
+<button type="button" class="app-key app-key--line">Start blank</button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
 </div>
 </section>
-<section role="region" aria-label="Draft with the assistant" class="lt-stack">
-<h2 data-type-role="heading" class="m-0" style="font-size: var(--lit-type-heading-size); line-height: var(--lit-type-heading-line); font-weight: var(--lit-type-heading-weight); letter-spacing: var(--lit-type-heading-tracking);">Draft with the assistant</h2>
-<div lang="und">
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+<section class="ws-pane" aria-labelledby="_r_4_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_4_">Draft with the assistant</h2>
+</header>
+<div class="ws-body">
+<div class="ag-assist">
+<div data-testid="failure">
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">Can’t connect right now</span>
+<span class="app-fail__sub">
+<span>No services run in the look gate.</span>
+</span>
+</span>
+<button type="button" class="app-key app-key--grey">Try again</button>
 </div>
 </div>
-<label class="lt-field">
-<span>Describe the agent in plain words</span>
-<textarea maxlength="4000" rows="5">
+<div class="app-field">
+<label class="app-field__k" for="_r_5_">Describe the agent in plain words</label>
+<textarea maxlength="4000" rows="3" id="_r_5_" class="app-field__in app-field__in--tall">
 </textarea>
-</label>
-<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Draft it</button>
-</section>
+</div>
+<div class="ag-sidekeys">
+<button disabled="" type="button" class="app-key app-key--lime">Draft it</button>
+</div>
+</div>
 </div>
 </section>
 </div>
-<div class="lt-col-side">
+<aside class="ws-side" aria-label="What it may do">
+<section class="ws-pane" aria-labelledby="_r_6_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_6_">What it may do</h2>
+<span class="ws-sub">
+<span>Before anything is granted</span>
+</span>
+</header>
+<div class="ws-body">
+<ul class="ag-rights">
+<li>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+<span>A draft runs nothing and costs nothing until you start it.</span>
+</li>
+<li>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+<span>It spends only from an allowance you sign, on its own sub-account.</span>
+</li>
+<li>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+<span>You set its limits: per call, per session and per month.</span>
+</li>
+<li>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+<span>You can pause it or revoke its allowance at any time.</span>
+</li>
+<li data-never="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM5.8 5.8l12.4 12.4">
+</path>
+</svg>
+<span>Never withdraws or moves money out</span>
+</li>
+</ul>
 </div>
+</section>
+<section class="ws-pane" aria-labelledby="_r_7_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_7_">What a draft starts with</h2>
+</header>
+<div class="ws-body">
+<dl class="ag-pairs ag-pairs--one">
+<div>
+<dt>Spending cap</dt>
+<dd>None until you set one</dd>
 </div>
+<div>
+<dt>Runs</dt>
+<dd>None until you start it</dd>
+</div>
+<div>
+<dt>Cost</dt>
+<dd>Nothing until it runs</dd>
+</div>
+<div>
+<dt>Allowance</dt>
+<dd>None until you sign one</dd>
+</div>
+<div>
+<dt>Pause and revoke</dt>
+<dd>One press, at any time</dd>
+</div>
+</dl>
+</div>
+</section>
+</aside>
 </div>
 </div>
 </div>
@@ -152,10 +450,58 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_8_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 54 -->
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 223 -->
+<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
+<header class="lt-title-row">
+<div>
+<h1 class="lt-title">New agent</h1>
+<!-- as on the desktop: 1 -->
+</header>
+<div class="lt-body">
+<div class="lt-grid lt-grid-flow">
+<div class="lt-col-main">
+<section class="lt-region" data-region="step" aria-label="This step">
+<div class="lt-stack">
+<section role="region" aria-label="Templates" class="lt-stack">
+<h2 data-type-role="heading" class="m-0" style="font-size: var(--lit-type-heading-size); line-height: var(--lit-type-heading-line); font-weight: var(--lit-type-heading-weight); letter-spacing: var(--lit-type-heading-tracking);">Templates</h2>
+<p class="lt-muted">Pick a template to create a draft; nothing runs or charges.</p>
+<div class="lt-actions">
+<button type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Use the service starter</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Start blank</button>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 21 -->
+<section role="region" aria-label="Draft with the assistant" class="lt-stack">
+<h2 data-type-role="heading" class="m-0" style="font-size: var(--lit-type-heading-size); line-height: var(--lit-type-heading-line); font-weight: var(--lit-type-heading-weight); letter-spacing: var(--lit-type-heading-tracking);">Draft with the assistant</h2>
+<div lang="und">
+<div data-testid="failure" class="lt-refusal" role="status">
+<h3 class="lt-refusal-title">Can’t connect right now</h3>
+<p class="lt-refusal-body">No services run in the look gate.</p>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 3 -->
+<label class="lt-field">
+<span>Describe the agent in plain words</span>
+<textarea maxlength="4000" rows="5">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 6 -->
+</label>
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Draft it</button>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 47 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 15 -->
+<div class="lt-col-side">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 7 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

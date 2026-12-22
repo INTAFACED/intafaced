@@ -1,5 +1,20 @@
 import { useState } from 'react';
-import { Col, EmptyPreview, Grid, Note, OnlyOn, PageHead, Panel, Seg, Skel } from '@intafaced/ui/app';
+import {
+  Col,
+  EmptyPreview,
+  Grid,
+  Note,
+  OnlyOn,
+  PageHead,
+  Pane,
+  PaneRow,
+  Panel,
+  Seg,
+  Skel,
+  Workspace,
+  useAppProduct,
+} from '@intafaced/ui/app';
+import '@intafaced/ui/app/rooms/agents.css';
 import { AppScope } from '../../../shared/app-system';
 import { useResource } from '../../../shared/resource';
 import { payCopy } from '../copy';
@@ -17,6 +32,7 @@ type Side = 'offers' | 'orders';
 export function P2PBoard({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
   const { t } = boardCopy.useCopy();
   const [shown, setShown] = useState<Side>('offers');
+  const desktop = useAppProduct() === 'desktop';
   const [arrival, setArrival] = useState(readArrival);
   const [visit, setVisit] = useState(0);
   const { query, makerId, offerId } = arrival;
@@ -42,6 +58,44 @@ export function P2PBoard({ pay, userId }: { pay: PersonalPayApi; userId: string 
       setVisit(visit + 1);
     },
   });
+  if (desktop)
+    return (
+      <AppScope>
+        <Workspace
+          label={payCopy.t('personToPerson')}
+          sideLabel={payCopy.t('yourOrders')}
+          side={
+            <>
+              <MyOrders pay={pay} userId={userId} />
+              {empty ? verification.row : <ExportOrders pay={pay} compact />}
+            </>
+          }
+        >
+          <Pane level={1} title={payCopy.t('personToPerson')} sub={<span>{t('words')}</span>} />
+          {empty ? (
+            <>
+              <Pane label={payCopy.t('offers')}>
+                <Note center disc="swap" name={t('noneTitle')} sub={t('noneBody')} />
+              </Pane>
+              <Pane title={payCopy.t('offers')}>
+                <EmptyPreview preview={<Skel rows={3} label={payCopy.t('offers')} />} words={t('nonePreview')} />
+              </Pane>
+            </>
+          ) : (
+            <Pane flush label={payCopy.t('offers')}>
+              <div className="pp-board">
+                <BoardOffers key={visit} pay={pay} userId={userId} arrival={arrival} first={first.resource} retry={first.reload} />
+              </div>
+            </Pane>
+          )}
+          <PaneRow cols="minmax(0,1.5fr) minmax(0,1fr)" fill>
+            <Pane flush>{how}</Pane>
+            <Pane flush>{empty ? null : verification.row}</Pane>
+          </PaneRow>
+        </Workspace>
+        {verification.sheet}
+      </AppScope>
+    );
   return (
     <AppScope>
       <Grid>

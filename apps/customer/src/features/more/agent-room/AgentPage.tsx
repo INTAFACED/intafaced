@@ -25,6 +25,11 @@ import {
   StatusWord,
   Table,
   TableMark,
+  Pane,
+  PaneRow,
+  Stats,
+  Workspace,
+  useAppProduct,
   type QuickAction,
 } from '@intafaced/ui/app';
 import type { OwnAgent, OwnAgentRunRow } from '@intafaced/contracts/agents-own';
@@ -56,6 +61,7 @@ import { agentGuardrailsCopy } from '../agent-guardrails-copy';
 import { ruleWords } from '../AgentGuardrails';
 import { AppFailure, AppRead, AgentSheet } from '../agents-room/app-parts';
 import { agentPageCopy } from './agent-page-copy';
+import '@intafaced/ui/app/rooms/agents.css';
 
 export type AgentSettingsPage = 'Build' | 'Limits' | 'Rules' | 'Test' | 'Runs' | 'Allowance' | 'Identity';
 
@@ -87,6 +93,7 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
   const api = useApi();
   const { t } = agentPageCopy.useCopy();
   const { timeZone, hideBalances } = usePreferences();
+  const desktop = useAppProduct() === 'desktop';
   const agent = useResource((signal) => api.call(AGENTS_OWN_GET, { id }, { signal }), `own-agent:${id}`);
   const status = useResource((signal) => api.call(AGENTS_OWN_STATUS, { id }, { signal }), `own-status:${id}`);
   const limits = useResource((signal) => api.call(AGENTS_OWN_LIMITS_GET, { id }, { signal }), `own-limits:${id}`);
@@ -139,7 +146,13 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
   }
 
   if (agent.resource.status === 'failed')
-    return (
+    return desktop ? (
+      <Workspace label={t('limitsTitle')}>
+        <Pane flush label={t('limitsTitle')}>
+          <AppFailure result={agent.resource.failure} retry={agent.reload} />
+        </Pane>
+      </Workspace>
+    ) : (
       <Grid>
         <Col span={12}>
           <AppFailure result={agent.resource.failure} retry={agent.reload} />
@@ -165,19 +178,227 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
     ? [named.template, `v${named.version}`, active ? `${shortAddress(active.subAccount)}` : null].filter(Boolean).join(' · ')
     : undefined;
 
+  const notice = off ? <Notice name={t('offNote')} /> : said ? <Notice icon={paused ? 'pause' : 'check'} name={said} /> : null;
+  const figures = [
+    {
+      label: active ? t('allowanceLeft', { asset: active.asset }) : t('allowanceLeftNone'),
+      value: active ? (
+        hideBalances ? (
+          '••••'
+        ) : (
+          <>
+            {num.exactPrice(active.left)} <span className="app-t3">{t('ofAmount', { amount: num.exactPrice(active.amount) })}</span>
+          </>
+        )
+      ) : allowances.resource.status === 'ready' ? (
+        t('allowanceNone')
+      ) : (
+        t('unread')
+      ),
+    },
+    {
+      label: t('ordersToday'),
+      value: result ? num.count(result.today.orders) : ordersToday ? num.count(ordersToday.length) : t('unread'),
+    },
+    { label: t('refusedToday'), value: refusedToday === null ? t('unread') : num.count(refusedToday) },
+    {
+      label: t('costMonth'),
+      value:
+        usage.resource.status === 'ready'
+          ? hideBalances
+            ? '••••'
+            : money(usage.resource.data.spent, usage.resource.data.assetId)
+          : t('unread'),
+    },
+  ];
+  const meter =
+    active && parseAmount(active.amount) > 0n ? (
+      <Held left={1 - shareOf(active.left, active.amount)} label={t('allowanceLeft', { asset: active.asset })} />
+    ) : null;
+  const keys = <ActionBar actions={actions} label={t('actionsLabel')} />;
+  const pnlKey = ran ? <Door href={desk}>{t('openDesk')}</Door> : undefined;
+  const pnlBody = <PnlPanel resource={pnl} ran={ran} hide={hideBalances} t={t} />;
+  const ordersCount = ordersToday && ordersToday.length > 0 ? t('ordersCount', { count: String(ordersToday.length) }) : undefined;
+  const ordersKey = orderRows && orderRows.length > 0 ? <Door href={desk}>{t('ordersDesk')}</Door> : undefined;
+  const ordersBody = (
+    <AppRead resource={orders.resource} retry={orders.reload}>
+      {(data) => <OrdersList orders={data.orders} t={t} />}
+    </AppRead>
+  );
+  const runsCount = runRows && runRows.length > 0 ? num.count(runRows.length) : undefined;
+  const runsKey = runRows && runRows.length > 0 ? <PanelLink onPress={() => onPage('Runs')}>{t('activity')}</PanelLink> : undefined;
+  const runsBody = (
+    <AppRead resource={runs.resource} retry={runs.reload}>
+      {(rows) => <RunsList rows={rows} t={t} />}
+    </AppRead>
+  );
+  const limitsKey = <PanelLink onPress={() => onPage('Limits')}>{t('change')}</PanelLink>;
+  const limitsBody = (
+    <AppRead resource={limits.resource} retry={limits.reload} rows={4}>
+      {(view) => {
+        const asset = view.assetId;
+        const set = (v: string | null | undefined) => (v ? money(v, asset) : t('notSet'));
+        const month = usage.resource.status === 'ready' ? usage.resource.data : null;
+        const cap = view.limits?.perPeriod ?? null;
+        return (
+          <Rows>
+            <li>
+              <Row size="one" name={t('perCall')} value={set(view.limits?.perCall)} />
+            </li>
+            <li>
+              <Row size="one" name={t('perSession')} value={set(view.limits?.perSession)} />
+            </li>
+            <li>
+              <Row
+                name={t('perMonth')}
+                sub={month && cap && parseAmount(cap) > 0n ? <Held left={shareOf(month.spent, cap)} label={t('perMonth')} /> : undefined}
+                value={
+                  cap ? (
+                    <>
+                      {month ? num.exactPrice(month.spent) : t('unread')}{' '}
+                      <span className="app-t3">{t('ofAmount', { amount: money(cap, asset) })}</span>
+                    </>
+                  ) : (
+                    t('notSet')
+                  )
+                }
+                masked={hideBalances}
+              />
+            </li>
+            <li>
+              <Row size="one" name={t('alertAt')} value={month?.alertAt ? money(month.alertAt, month.assetId) : t('notSet')} />
+            </li>
+          </Rows>
+        );
+      }}
+    </AppRead>
+  );
+  const allowanceBody = (
+    <AppRead resource={allowances.resource} retry={allowances.reload} rows={3}>
+      {(data) => <AllowanceRows allowance={active ?? data.allowances[0] ?? null} onPage={onPage} t={t} />}
+    </AppRead>
+  );
+  const rulesCount =
+    rules.resource.status === 'ready' && policy.resource.status === 'ready'
+      ? num.count(rules.resource.data.length + policy.resource.data.rules.length)
+      : undefined;
+  const rulesKey = <PanelLink onPress={() => onPage('Rules')}>{t('edit')}</PanelLink>;
+  const rulesBody = (
+    <AppRead resource={rules.resource} retry={rules.reload}>
+      {(tools) => (
+        <AppRead resource={policy.resource} retry={policy.reload}>
+          {(view) => <RulesRows tools={tools} policy={view} t={t} />}
+        </AppRead>
+      )}
+    </AppRead>
+  );
+  const identityBody = (
+    <AppRead resource={identity.resource} retry={identity.reload} rows={4}>
+      {(view) => <IdentityLines token={view.token} onPage={onPage} reload={identity.reload} t={t} />}
+    </AppRead>
+  );
+  const stopSheet =
+    sheet === 'stop' ? (
+      <AgentSheet
+        title={t('stopTitle', { name })}
+        onClose={() => setSheet(null)}
+        foot={
+          <Key
+            variant="grey"
+            aria-disabled={busy || undefined}
+            onClick={async () => {
+              const res = await switchTo('pause', t('stopped'));
+              if (res.ok) setSheet(null);
+            }}
+          >
+            <Icon name="stop" small />
+            {t('stopIt')}
+          </Key>
+        }
+      >
+        <p className="app-body">{t('stopBody')}</p>
+        <Lines
+          lines={[
+            {
+              label: t('restingOrders'),
+              value: orderRows
+                ? t('restingLeft', { count: String(orderRows.filter((o) => o.order?.status === 'open').length) })
+                : t('unread'),
+            },
+            { label: t('completedActions'), value: t('notUndone') },
+            { label: t('allowanceTitle'), value: t('allowanceStays') },
+          ]}
+        />
+      </AgentSheet>
+    ) : null;
+
+  if (desktop)
+    return (
+      <>
+        <Workspace
+          label={name}
+          sideLabel={t('limitsTitle')}
+          side={
+            <>
+              <Pane title={t('limitsTitle')} tools={limitsKey} flush>
+                {limitsBody}
+              </Pane>
+              <Pane title={t('allowanceTitle')} flush>
+                {allowanceBody}
+              </Pane>
+              <Pane title={t('rulesTitle')} count={rulesCount} tools={rulesKey} flush>
+                {rulesBody}
+              </Pane>
+              <Pane title={t('identityTitle')}>{identityBody}</Pane>
+            </>
+          }
+        >
+          <Pane
+            level={1}
+            title={name || '…'}
+            sub={
+              <>
+                <StatusWord tone={ran && !paused && !off ? 'live' : 'waiting'}>{stateWord}</StatusWord>
+                {subLine ? <span>{subLine}</span> : null}
+                <span>{t('readAt', { time: clockTime(readAt, timeZone) })}</span>
+              </>
+            }
+            tools={<div className="ag-keys">{keys}</div>}
+          />
+          {notice ? <div className="ag-notice">{notice}</div> : null}
+          <Pane label={t('heroLabel', { name })}>
+            <div className="ag-figs">
+              <div className="ag-made">
+                <MadeHero made={made} ran={ran} hide={hideBalances} t={t} />
+                {ran && results.resource.status === 'failed' ? (
+                  <AppFailure result={results.resource.failure} retry={results.reload} />
+                ) : null}
+              </div>
+              <Stats items={figures} />
+            </div>
+            {meter ? <div className="ag-meter">{meter}</div> : null}
+          </Pane>
+          <PaneRow cols="var(--ag-pair)">
+            <Pane title={t('pnlTitle')} count={t('pnlCount')} tools={pnlKey}>
+              {pnlBody}
+            </Pane>
+            <Pane title={t('runsTitle')} count={runsCount} tools={runsKey} flush>
+              {runsBody}
+            </Pane>
+          </PaneRow>
+          <Pane title={t('ordersTitle')} count={ordersCount} tools={ordersKey} flush fill>
+            {ordersBody}
+          </Pane>
+        </Workspace>
+        {stopSheet}
+      </>
+    );
+
   return (
     <>
       <Grid>
         <PageHead title={name || '…'} words={subLine} aside={t('readAt', { time: clockTime(readAt, timeZone) })} />
-        {off ? (
-          <Col span={12}>
-            <Notice name={t('offNote')} />
-          </Col>
-        ) : said ? (
-          <Col span={12}>
-            <Notice icon={paused ? 'pause' : 'check'} name={said} />
-          </Col>
-        ) : null}
+        {notice ? <Col span={12}>{notice}</Col> : null}
         <Col span={12}>
           <section className="app-panel app-agenthero app-agenthero--agent" aria-label={t('heroLabel', { name })}>
             <div className="app-balance">
@@ -198,180 +419,35 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
               {ran && results.resource.status === 'failed' ? <AppFailure result={results.resource.failure} retry={results.reload} /> : null}
             </div>
             <div className="app-agenthero__figs">
-              <Figures
-                items={[
-                  {
-                    label: active ? t('allowanceLeft', { asset: active.asset }) : t('allowanceLeftNone'),
-                    value: active ? (
-                      hideBalances ? (
-                        '••••'
-                      ) : (
-                        <>
-                          {num.exactPrice(active.left)}{' '}
-                          <span className="app-t3">{t('ofAmount', { amount: num.exactPrice(active.amount) })}</span>
-                        </>
-                      )
-                    ) : allowances.resource.status === 'ready' ? (
-                      t('allowanceNone')
-                    ) : (
-                      t('unread')
-                    ),
-                  },
-                  {
-                    label: t('ordersToday'),
-                    value: result ? num.count(result.today.orders) : ordersToday ? num.count(ordersToday.length) : t('unread'),
-                  },
-                  { label: t('refusedToday'), value: refusedToday === null ? t('unread') : num.count(refusedToday) },
-                  {
-                    label: t('costMonth'),
-                    value:
-                      usage.resource.status === 'ready'
-                        ? hideBalances
-                          ? '••••'
-                          : money(usage.resource.data.spent, usage.resource.data.assetId)
-                        : t('unread'),
-                  },
-                ]}
-              />
-              {active && parseAmount(active.amount) > 0n ? (
-                <Held left={1 - shareOf(active.left, active.amount)} label={t('allowanceLeft', { asset: active.asset })} />
-              ) : null}
+              <Figures items={figures} />
+              {meter}
             </div>
-            <div className="app-agenthero__keys">
-              <ActionBar actions={actions} label={t('actionsLabel')} />
-            </div>
+            <div className="app-agenthero__keys">{keys}</div>
           </section>
         </Col>
         <Col span={8} stack="col">
-          <Panel title={t('pnlTitle')} count={t('pnlCount')} action={ran ? <Door href={desk}>{t('openDesk')}</Door> : undefined}>
-            <PnlPanel resource={pnl} ran={ran} hide={hideBalances} t={t} />
+          <Panel title={t('pnlTitle')} count={t('pnlCount')} action={pnlKey}>
+            {pnlBody}
           </Panel>
-          <Panel
-            title={t('ordersTitle')}
-            count={ordersToday && ordersToday.length > 0 ? t('ordersCount', { count: String(ordersToday.length) }) : undefined}
-            action={orderRows && orderRows.length > 0 ? <Door href={desk}>{t('ordersDesk')}</Door> : undefined}
-          >
-            <AppRead resource={orders.resource} retry={orders.reload}>
-              {(data) => <OrdersList orders={data.orders} t={t} />}
-            </AppRead>
+          <Panel title={t('ordersTitle')} count={ordersCount} action={ordersKey}>
+            {ordersBody}
           </Panel>
-          <Panel
-            title={t('runsTitle')}
-            count={runRows && runRows.length > 0 ? num.count(runRows.length) : undefined}
-            action={runRows && runRows.length > 0 ? <PanelLink onPress={() => onPage('Runs')}>{t('activity')}</PanelLink> : undefined}
-          >
-            <AppRead resource={runs.resource} retry={runs.reload}>
-              {(rows) => <RunsList rows={rows} t={t} />}
-            </AppRead>
+          <Panel title={t('runsTitle')} count={runsCount} action={runsKey}>
+            {runsBody}
           </Panel>
         </Col>
         <Col span={4} stack="col">
-          <Panel surface="ledger" title={t('limitsTitle')} action={<PanelLink onPress={() => onPage('Limits')}>{t('change')}</PanelLink>}>
-            <AppRead resource={limits.resource} retry={limits.reload} rows={4}>
-              {(view) => {
-                const asset = view.assetId;
-                const set = (v: string | null | undefined) => (v ? money(v, asset) : t('notSet'));
-                const month = usage.resource.status === 'ready' ? usage.resource.data : null;
-                const cap = view.limits?.perPeriod ?? null;
-                return (
-                  <Rows>
-                    <li>
-                      <Row size="one" name={t('perCall')} value={set(view.limits?.perCall)} />
-                    </li>
-                    <li>
-                      <Row size="one" name={t('perSession')} value={set(view.limits?.perSession)} />
-                    </li>
-                    <li>
-                      <Row
-                        name={t('perMonth')}
-                        sub={
-                          month && cap && parseAmount(cap) > 0n ? (
-                            <Held left={shareOf(month.spent, cap)} label={t('perMonth')} />
-                          ) : undefined
-                        }
-                        value={
-                          cap ? (
-                            <>
-                              {month ? num.exactPrice(month.spent) : t('unread')}{' '}
-                              <span className="app-t3">{t('ofAmount', { amount: money(cap, asset) })}</span>
-                            </>
-                          ) : (
-                            t('notSet')
-                          )
-                        }
-                        masked={hideBalances}
-                      />
-                    </li>
-                    <li>
-                      <Row size="one" name={t('alertAt')} value={month?.alertAt ? money(month.alertAt, month.assetId) : t('notSet')} />
-                    </li>
-                  </Rows>
-                );
-              }}
-            </AppRead>
+          <Panel surface="ledger" title={t('limitsTitle')} action={limitsKey}>
+            {limitsBody}
           </Panel>
-          <Panel title={t('allowanceTitle')}>
-            <AppRead resource={allowances.resource} retry={allowances.reload} rows={3}>
-              {(data) => <AllowanceRows allowance={active ?? data.allowances[0] ?? null} onPage={onPage} t={t} />}
-            </AppRead>
+          <Panel title={t('allowanceTitle')}>{allowanceBody}</Panel>
+          <Panel title={t('rulesTitle')} count={rulesCount} action={rulesKey}>
+            {rulesBody}
           </Panel>
-          <Panel
-            title={t('rulesTitle')}
-            count={
-              rules.resource.status === 'ready' && policy.resource.status === 'ready'
-                ? num.count(rules.resource.data.length + policy.resource.data.rules.length)
-                : undefined
-            }
-            action={<PanelLink onPress={() => onPage('Rules')}>{t('edit')}</PanelLink>}
-          >
-            <AppRead resource={rules.resource} retry={rules.reload}>
-              {(tools) => (
-                <AppRead resource={policy.resource} retry={policy.reload}>
-                  {(view) => <RulesRows tools={tools} policy={view} t={t} />}
-                </AppRead>
-              )}
-            </AppRead>
-          </Panel>
-          <Panel title={t('identityTitle')}>
-            <AppRead resource={identity.resource} retry={identity.reload} rows={4}>
-              {(view) => <IdentityLines token={view.token} onPage={onPage} reload={identity.reload} t={t} />}
-            </AppRead>
-          </Panel>
+          <Panel title={t('identityTitle')}>{identityBody}</Panel>
         </Col>
       </Grid>
-      {sheet === 'stop' ? (
-        <AgentSheet
-          title={t('stopTitle', { name })}
-          onClose={() => setSheet(null)}
-          foot={
-            <Key
-              variant="grey"
-              aria-disabled={busy || undefined}
-              onClick={async () => {
-                const res = await switchTo('pause', t('stopped'));
-                if (res.ok) setSheet(null);
-              }}
-            >
-              <Icon name="stop" small />
-              {t('stopIt')}
-            </Key>
-          }
-        >
-          <p className="app-body">{t('stopBody')}</p>
-          <Lines
-            lines={[
-              {
-                label: t('restingOrders'),
-                value: orderRows
-                  ? t('restingLeft', { count: String(orderRows.filter((o) => o.order?.status === 'open').length) })
-                  : t('unread'),
-              },
-              { label: t('completedActions'), value: t('notUndone') },
-              { label: t('allowanceTitle'), value: t('allowanceStays') },
-            ]}
-          />
-        </AgentSheet>
-      ) : null}
+      {stopSheet}
     </>
   );
 }
