@@ -196,6 +196,8 @@ function spotKeys({
     },
     holdFlatten: () => undefined,
     letGoFlatten: () => undefined,
+    closePosition: () => undefined,
+    cancelOrders: () => undefined,
   };
   return { keys, toTicket };
 }

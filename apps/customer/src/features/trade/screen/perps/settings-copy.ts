@@ -179,6 +179,8 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Key sell limit': 'Sell limit at the bid',
   'Key size': 'Edit the size',
   'Key flatten': 'Hold to review closing everything on {symbol}',
+  'Key close position': 'Review closing your position on {symbol}',
+  'Key cancel orders': 'Review cancelling every order on {symbol}',
   'Section layout': 'Layout',
   'Key previous layout': 'Previous layout',
   'Key next layout': 'Next layout',
