@@ -1,15 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { SessionStartHere } from '../../venue/VenueSession';
 import { Button } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../../shared/money';
 import type { VenueMarket, VenueOrder } from '../../venue-api';
-import { useSendReview } from '../../venue/use-send-review';
 import { word } from '../../venue/VenueKit';
 import { placesOf } from '../desk/text';
-import { ExitLineReview, type ExitReview } from './ExitLineReview';
 import { exitLinesCopy } from './exit-lines-copy';
-import { useExitFacts, type ExitDraft } from './use-exit-facts';
 import { useMoveTrigger } from './use-move-trigger';
 import { useExitSigner } from './VenueProtect';
 
@@ -31,13 +28,19 @@ export function TriggerEdit({
   const { t } = exitLinesCopy.useCopy();
   const moveTrigger = useMoveTrigger(owner);
   const exitSigner = useExitSigner(owner);
-  const facts = useExitFacts(owner);
   const [price, setPrice] = useState(order.trigger.price);
   const [note, setNote] = useState<Note | null>(null);
+  const [busy, setBusy] = useState(false);
+  const working = useRef(false);
   const isStop = order.trigger.role !== 'take_profit';
   const kind = word(t, 'kind', order.trigger.role);
 
-  async function send({ to }: ExitReview) {
+  const move = async () => {
+    if (working.current) return;
+    working.current = true;
+    setBusy(true);
+    setNote(null);
+    const to = price.trim();
     try {
       const chosen = exitSigner();
       if ('refusal' in chosen) return setNote({ tone: 'bad', text: chosen.refusal.message, code: chosen.refusal.code });
@@ -75,34 +78,12 @@ export function TriggerEdit({
     } catch {
       setNote({ tone: 'bad', text: t('No answer'), code: null });
     } finally {
+      working.current = false;
+      setBusy(false);
       onDone();
     }
-  }
-
-  const review = useSendReview<ExitDraft, ExitReview>({
-    scope: `${owner}:${order.venueClientOrderId ?? ''}`,
-    read: facts.read,
-    check: facts.check,
-    send,
-    noAnswer: t('Line not read'),
-  });
-  const busy = review.stage !== 'idle';
-
-  const move = () => {
-    if (busy) return;
-    setNote(null);
-    if (!market) return setNote({ tone: 'bad', text: t('Trigger market unread', { symbol: order.symbol }), code: null });
-    void review.open({
-      symbol: order.symbol,
-      kind: isStop ? 'stop' : 'target',
-      to: price.trim(),
-      venueClientOrderId: order.venueClientOrderId,
-    });
   };
 
-  if (review.shown && market) return <ExitLineReview review={review} shown={review.shown} market={market} figures={null} />;
-  const problem = review.problem ? { tone: 'bad' as const, text: review.problem, code: null } : null;
-  const said = note ?? problem;
   return (
     <Sheet
       open
@@ -112,6 +93,7 @@ export function TriggerEdit({
         kind,
         price: displayAmount(order.trigger.price),
         source: word(t, 'judged', order.trigger.source),
+        id: order.venueClientOrderId ?? '',
       })}
       testId="trigger-edit"
       onClose={() => {
@@ -122,7 +104,7 @@ export function TriggerEdit({
           <Button tone="secondary" disabled={busy} onClick={onClose}>
             {t('Close')}
           </Button>
-          <Button tone="primary" disabled={busy || price.trim() === ''} onClick={move}>
+          <Button tone="primary" disabled={busy || price.trim() === ''} onClick={() => void move()}>
             {t('Move trigger')}
           </Button>
         </>
@@ -139,17 +121,17 @@ export function TriggerEdit({
         precision={placesOf(market?.tickSize ?? order.trigger.price)}
         aria-label={t('Trigger price')}
       />
-      {said ? (
+      {note ? (
         <p
-          className={said.tone === 'good' ? 'lt-note lt-note-good' : 'lt-note lt-note-bad'}
-          role={said.tone === 'good' ? 'status' : 'alert'}
+          className={note.tone === 'good' ? 'lt-note lt-note-good' : 'lt-note lt-note-bad'}
+          role={note.tone === 'good' ? 'status' : 'alert'}
           data-testid="trigger-edit-note"
-          data-code={said.code ?? ''}
+          data-code={note.code ?? ''}
         >
-          {said.text}
+          {note.text}
         </p>
       ) : null}
-      <SessionStartHere code={said?.code ?? undefined} />
+      <SessionStartHere code={note?.code ?? undefined} />
     </Sheet>
   );
 }

@@ -77,8 +77,7 @@ vi.mock('../../../risk/daily-loss-source', async (original) => ({
 
 vi.mock('../../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../../venue/shared-read')>()),
-  useVenueRead: (_fn: unknown, key: string | null) => {
-    if (key === null) return { data: null, failure: null, reload: vi.fn() };
+  useVenueRead: (_fn: unknown, key: string) => {
     mockState.reads.push(key);
     const own = mockState.read?.(key);
     if (own) return own;
@@ -119,7 +118,6 @@ vi.mock('../../../venue/shared-read', async (original) => ({
       };
     if (key.startsWith('lev:') && mockState.leverage && key.endsWith(`:${mockState.leverage.symbol}`))
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.leverage }, failure: null, reload: vi.fn() };
-    if (key.startsWith('past-orders:')) return { data: { orders: mockState.recent, more: false }, failure: null, reload: vi.fn() };
     if (key.startsWith('venue-recent-orders:'))
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.recent }, failure: null, reload: vi.fn() };
     if (key.startsWith('perps-account-history:') && key.endsWith(':day'))
@@ -317,7 +315,6 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   localStorage.clear();
-  sessionStorage.clear();
   signed.mockReset();
   signed.mockImplementation(() => new Promise(() => undefined));
   mockState.reads = [];

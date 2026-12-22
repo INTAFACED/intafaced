@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TriggerMoveRequest, VenueIntent, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
+import type { TriggerMoveRequest, VenueIntent, VenueOrder, VenueUp } from '../../venue-api';
 import { OrdersTable, type RunAction } from '../../venue/VenueKit';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { VenueEditOrder } from '../desk/VenueOrderChanges';
@@ -19,11 +19,7 @@ const run: RunAction = (intent) => {
   sent.push(intent);
   return Promise.resolve({ kind: 'unknown', clientOrderId: null, nonce: '1' });
 };
-const asOf = '2026-12-02T00:00:00.000Z';
-const held = { orders: [] as VenueOrder[] };
 const triggerApi = {
-  positions: () => Promise.resolve({ ok: true, data: { asOf, value: [position] } }),
-  openOrders: () => Promise.resolve({ ok: true, data: { asOf, value: held.orders } }),
   moveTrigger: (input: TriggerMoveRequest) => {
     moves.push(input);
     if (notCancelled && moves.length > 1)
@@ -76,15 +72,11 @@ const stop = {
   reduceOnly: true,
   trigger: { price: '95', source: 'mark', role: 'stop_loss', state: 'waiting', triggeredAt: null, failure: null },
 } as VenueOrder;
-const position = { symbol: 'XEXB-PERP', side: 'long', size: '0.1', entryPrice: '100', markPrice: '105' } as VenuePosition;
-const market = { symbol: 'XEXB-PERP', baseAsset: 'XEXB', quoteAsset: 'USDC', tickSize: '0.1' } as VenueMarket;
 const status = { venue: { displayName: 'TEST venue' }, test: true, movesTriggersInPlace: true } as VenueUp;
 
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
-  vi.useFakeTimers();
-  held.orders = [stop];
   moves.length = 0;
   placesAnew = false;
   unanswered = 0;
@@ -98,16 +90,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
-  vi.useRealTimers();
 });
-const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-const review = () => document.body.querySelector<HTMLElement>('[data-testid="exit-line-review"]');
-async function moveAndConfirm() {
-  await act(async () => button('Move trigger')!.click());
-  await pass(700);
-  await act(async () => button('Confirm move')!.click());
-  await pass(10);
-}
 
 const button = (name: string) =>
   [...document.body.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === name);
@@ -142,7 +125,7 @@ describe('a stop-loss resting on the venue', () => {
     await act(async () =>
       root.render(
         <TestVenueProvider api={triggerApi}>
-          <VenueEditOrder order={stop} market={market} status={status} owner={OWNER} run={run} onDone={() => done++} onClose={() => {}} />
+          <VenueEditOrder order={stop} market={null} status={status} owner={OWNER} run={run} onDone={() => done++} onClose={() => {}} />
         </TestVenueProvider>,
       ),
     );
@@ -150,13 +133,6 @@ describe('a stop-loss resting on the venue', () => {
     expect(input?.value).toBe('95');
     await type('Trigger price', '96');
     await act(async () => void button('Move trigger')?.click());
-    await pass(5_000);
-    expect(moves).toEqual([]);
-    expect(review()?.querySelector('[data-line="from"]')?.getAttribute('data-value')).toBe('95');
-    expect(review()?.querySelector('[data-line="to"]')?.getAttribute('data-value')).toBe('96');
-    expect(review()?.querySelector('[data-line="result"]')).toBeNull();
-    await act(async () => button('Confirm move')!.click());
-    await pass(10);
 
     expect(moves).toEqual([
       { owner: OWNER, symbol: 'XEXB-PERP', venueClientOrderId: STOP, triggerPrice: '96', signer: { role: 'owner', address: OWNER } },
@@ -174,7 +150,7 @@ describe('a stop-loss resting on the venue', () => {
         <TestVenueProvider api={triggerApi}>
           <VenueEditOrder
             order={stop}
-            market={market}
+            market={null}
             status={{ ...status, movesTriggersInPlace: false }}
             owner={OWNER}
             run={run}
@@ -187,7 +163,7 @@ describe('a stop-loss resting on the venue', () => {
     expect(document.body.textContent).not.toContain('doesn’t move a resting stop or target in place');
     await type('Trigger price', '96');
     expect(button('Move trigger')?.disabled).toBe(false);
-    await moveAndConfirm();
+    await act(async () => button('Move trigger')!.click());
     expect(moves).toHaveLength(2);
     expect(signed).toEqual([`trigger-move:${OWNER}:${STOP}:96`, `trigger-move:cancel:${OWNER}:${STOP}:96`]);
     expect(sent).toEqual([]);
@@ -196,22 +172,27 @@ describe('a stop-loss resting on the venue', () => {
 
   // Catches: Edit saying the order stays where it was while the venue holds both the new stop and the old one.
   it('when the old stop cannot be cancelled, Edit says that both rest', async () => {
-    {
+    vi.useFakeTimers();
+    try {
       placesAnew = notCancelled = true;
       await act(async () =>
         root.render(
           <TestVenueProvider api={triggerApi}>
-            <VenueEditOrder order={stop} market={market} status={status} owner={OWNER} run={run} onDone={() => {}} onClose={() => {}} />
+            <VenueEditOrder order={stop} market={null} status={status} owner={OWNER} run={run} onDone={() => {}} onClose={() => {}} />
           </TestVenueProvider>,
         ),
       );
       await type('Trigger price', '96');
-      await moveAndConfirm();
-      await pass(15_000);
+      await act(async () => {
+        button('Move trigger')!.click();
+        await vi.advanceTimersByTimeAsync(15_000);
+      });
       expect(signed).toEqual([`trigger-move:${OWNER}:${STOP}:96`]);
       const note = document.body.querySelector('[data-testid="trigger-edit-note"]')?.textContent;
       expect(note).toContain('Both rest now');
       expect([note?.includes('96'), note?.includes('95')]).toEqual([true, true]);
+    } finally {
+      vi.useRealTimers();
     }
   });
 
@@ -220,40 +201,21 @@ describe('a stop-loss resting on the venue', () => {
     unanswered = 2;
     await act(async () =>
       root.render(
-        <TestVenueProvider api={triggerApi}>
-          <VenueEditOrder order={stop} market={market} status={status} owner={OWNER} run={run} onDone={() => {}} onClose={() => {}} />
+        <TestVenueProvider api={{ ...triggerApi, openOrders: () => Promise.resolve({ ok: true, data: { asOf: '', value: [stop] } }) }}>
+          <VenueEditOrder order={stop} market={null} status={status} owner={OWNER} run={run} onDone={() => {}} onClose={() => {}} />
         </TestVenueProvider>,
       ),
     );
     await type('Trigger price', '96');
-    await moveAndConfirm();
+    await act(async () => button('Move trigger')!.click());
     const note = () => document.body.querySelector('[data-testid="trigger-edit-note"]')?.textContent;
     expect(note()).toContain('has not said whether your stop loss moved to 96');
     await type('Trigger price', '97');
-    await moveAndConfirm();
+    await act(async () => button('Move trigger')!.click());
     expect(moves.map((m) => m.triggerPrice)).toEqual(['96', '96']);
     expect(note()).toContain('moved to 96');
-    await moveAndConfirm();
+    await act(async () => button('Move trigger')!.click());
     expect(moves.map((m) => m.triggerPrice)).toEqual(['96', '96', '96', '97']);
     expect(note()).toBe('The venue holds your stop at 97.');
-  });
-
-  // Catches: a trigger moved while the desk holds no facts of its market, so the review could not say what it costs.
-  it('with the market not read, or the order gone since, says so and sends nothing', async () => {
-    const edit = (of: VenueMarket | null) => (
-      <TestVenueProvider api={triggerApi}>
-        <VenueEditOrder order={stop} market={of} status={status} owner={OWNER} run={run} onDone={() => {}} onClose={() => {}} />
-      </TestVenueProvider>
-    );
-    const note = () => document.body.querySelector('[data-testid="trigger-edit-note"]')?.textContent;
-    await act(async () => root.render(edit(null)));
-    await type('Trigger price', '96');
-    await act(async () => button('Move trigger')!.click());
-    expect(note()).toContain('XEXB-PERP is not among the markets read from the venue now, so nothing was sent.');
-    await act(async () => root.render(edit(market)));
-    held.orders = [];
-    await act(async () => button('Move trigger')!.click());
-    expect(note()).toBe('That order no longer waits on the venue, so nothing was sent.');
-    expect([review(), moves]).toEqual([null, []]);
   });
 });
