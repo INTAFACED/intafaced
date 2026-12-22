@@ -596,14 +596,18 @@ if (!db) {
     it('a campaign holds a copy of a rule the library knows, and every join is checked by it', async () => {
       const s = service();
       const tree: RuleGroup = { kind: 'group', op: 'and', parts: [{ kind: 'condition', field: 'accountType', is: 'individual' }] };
-      await db!.sql`
-        INSERT INTO campaigns.rule_library (name, revision, tree, created_by)
-        VALUES ('TEST individuals', 1, ${db!.sql.json(tree as never)}, ${A})`;
       const wider: RuleGroup = {
         kind: 'group',
         op: 'or',
         parts: [...tree.parts, { kind: 'condition', field: 'kycTier', atLeast: 'full' }],
       };
+      const { sql } = db!;
+      const keep = (revision: number, held: RuleGroup) => sql`
+        INSERT INTO campaigns.rule_library (name, revision, tree, created_by)
+        VALUES ('TEST individuals', ${revision}, ${sql.json(held as never)}, ${A})`;
+      await keep(1, tree);
+      // A newer revision is there too: the campaign is checked against the one it names, not the newest.
+      await keep(2, wider);
       const rule = { name: 'TEST individuals', revision: 1, tree };
       const participation = { exclusions: [], regionScope: 'platform' as const, restrictedRegions: null };
       expect(
