@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, deskState, root, render, perps, blotter, tabTo, host, ordersInHistory } from './testing/desk-render.test-util';
+import { mockState, deskState, root, render, perps, blotter, tabTo, host, ordersInHistory, tradesInHistory } from './testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { VenueOrder, VenueUp } from '../../venue-api';
@@ -113,6 +113,7 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     };
     const readable = (tab: string, figures: readonly string[]) => {
       if (tab === 'History orders') ordersInHistory();
+      else if (tab === 'History') tradesInHistory();
       else tabTo(tab);
       const markup = blotter().innerHTML.replace(/(\d),(?=\d{3})/g, '$1');
       return figures.filter((figure) => markup.includes(figure));

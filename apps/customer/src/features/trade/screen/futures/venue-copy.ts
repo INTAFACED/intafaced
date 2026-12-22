@@ -361,7 +361,6 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Position changed': 'Your position changed, so this order would no longer do what this review says. Close it and review the order again.',
   'Worst price': 'Worst price (slippage limit)',
   'Worst price short': 'Worst price',
-  'Limit price': 'Limit price',
   'Worst price wrong side buy':
     'A market buy’s worst price, {price} {quote}, is below the best ask of {best} {quote}, so it cannot fill. Raise it, or use a limit order. Nothing was sent.',
   'Worst price wrong side sell':

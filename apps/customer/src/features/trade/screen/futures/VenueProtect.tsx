@@ -606,9 +606,6 @@ export function ProtectDialog({
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   return (
     <>
-      {armReview.shown ? <ArmReview review={armReview} shown={armReview.shown} market={market} /> : null}
-      {moveReview.shown ? <MoveReview review={moveReview} shown={moveReview.shown} market={market} /> : null}
-      {dropReview.shown ? <DropReview review={dropReview} shown={dropReview.shown} market={market} /> : null}
       <Sheet
         open
         title={t('Protect title', { symbol: market.symbol })}
@@ -699,6 +696,9 @@ export function ProtectDialog({
           </section>
         </div>
       </Sheet>
+      {armReview.shown ? <ArmReview review={armReview} shown={armReview.shown} market={market} /> : null}
+      {moveReview.shown ? <MoveReview review={moveReview} shown={moveReview.shown} market={market} /> : null}
+      {dropReview.shown ? <DropReview review={dropReview} shown={dropReview.shown} market={market} /> : null}
     </>
   );
 }

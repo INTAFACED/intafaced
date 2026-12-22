@@ -9,7 +9,7 @@ const quoteDrawn = (field) =>
     const quote = el.querySelector(':scope > small');
     const range = document.createRange();
     range.selectNodeContents(quote);
-    const lines = [...range.getClientRects()].filter((r) => r.width > 0);
+    const lines = [...range.getClientRects()].filter((r) => r.width > 1);
     const text = range.getBoundingClientRect();
     const box = el.querySelector(':scope > .lt-field-row').getBoundingClientRect();
     const name = el.querySelector(':scope > label').getBoundingClientRect();

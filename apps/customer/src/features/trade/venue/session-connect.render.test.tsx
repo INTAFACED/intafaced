@@ -280,7 +280,7 @@ describe('a take profit from a wallet whose connection to the account ran out', 
     expect(sign).not.toHaveBeenCalled();
     expect(world.calls).toEqual([]);
     await pass(700);
-    await act(async () => button('Confirm exit order').click());
+    await act(async () => button('Confirm take profit').click());
     await vi.waitFor(() => expect(find('protection-outcome') ?? find('protection-refusal')).not.toBeNull());
   }
   afterEach(() => void vi.useRealTimers());

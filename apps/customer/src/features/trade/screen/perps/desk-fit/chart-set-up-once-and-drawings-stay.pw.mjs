@@ -137,7 +137,7 @@ test('desk at 1440x900: a set of indicators is saved and used again, and a line 
   await expect.poll(async () => Math.max(...(await lines())[0].map((at, i) => Math.abs(at - moved[i])))).toBeLessThanOrEqual(1);
   await shot('drawing-back-on-5m');
 
-  await drag(at(0.2, 0.85), at(0.6, 0.85));
+  await drag(at(0.45, 0.72), at(0.85, 0.72));
   const [, , before] = (await lines())[0];
   expect(before).toBeGreaterThan(moved[2] + 100);
   await pickInterval('15m');

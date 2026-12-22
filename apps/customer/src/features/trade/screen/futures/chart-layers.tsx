@@ -64,6 +64,7 @@ export function chartLayersOf(
       ).map((o) => ({
         price: o.price,
         side: o.side,
+        size: o.size,
         title: t(o.side === 'buy' ? 'Line order buy' : 'Line order sell', { size: o.size }),
       })),
     ),

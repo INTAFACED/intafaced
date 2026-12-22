@@ -980,6 +980,73 @@
 .pd[data-summit-surface] .pd-blotter:has(> .pd-tabs-side) > [role='alert'] {
   order: 1;
 }
+/* Open orders on a computer: what cancels several at once keeps one line at the panel's end while the orders scroll above it,
+   each key naming which orders it reaches and how many. */
+@container room (min-width: 1024px) {
+  .pd[data-summit-surface] [data-type='positions'] .pd-blotter[data-shows='orders'] {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 100cqb;
+  }
+}
+.pd[data-summit-surface] .pd-blotter[data-shows='orders'] > [data-testid='venue-dead-man'] {
+  align-self: flex-start;
+  margin-block: 0.25rem;
+}
+.pd[data-summit-surface] .pd-blotter[data-shows='orders'] > [data-testid='venue-cancel-many'] {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 2;
+  display: flex;
+  flex: none;
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 0.75rem;
+  min-block-size: 2rem;
+  margin-block-start: auto;
+  margin-inline: calc(-1 * var(--pd-inset));
+  padding-inline: var(--pd-inset);
+  border-block-start: 1px solid var(--ds-summit-line);
+  background: var(--ds-summit-raised);
+  &:has(> :only-child:not(p)) {
+    display: contents;
+  }
+  & > p {
+    flex-wrap: nowrap;
+    gap: 0.375rem;
+    margin: 0;
+    color: var(--ds-summit-secondary);
+    font-size: var(--lit-type-micro-size);
+    line-height: 1rem;
+  }
+  & > p > button {
+    min-block-size: 1.5rem;
+    block-size: 1.5rem;
+    padding-inline: 0.5rem;
+    font-size: var(--lit-type-micro-size);
+    font-weight: 540;
+    white-space: nowrap;
+  }
+  & > p > div {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.375rem;
+  }
+  & > p > div > label {
+    color: var(--ds-summit-secondary);
+    font-size: var(--lit-type-micro-size);
+    white-space: nowrap;
+  }
+  & > p > div > input {
+    inline-size: 7rem;
+    min-block-size: 1.5rem;
+    block-size: 1.5rem;
+    border-radius: 0.25rem;
+    font-size: var(--lit-type-micro-size);
+  }
+}
 /* An empty list: one icon, one sentence and one small key, centred in the tab. */
 .pd-empty {
   display: flex;

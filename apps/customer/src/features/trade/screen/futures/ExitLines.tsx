@@ -24,7 +24,8 @@ import { resultWords, rWords } from './exit-line-words';
 import { exitLinesCopy } from './exit-lines-copy';
 import { venuePriceAt } from './chart-price';
 import { useDeskView } from './desk-view';
-import { ChartLookContext, drawsOrderKind, orderKindOf } from '../../../charts';
+import { ChartLookContext, drawsOrderKind, orderKindOf, useTagRail, type ExitTags } from '../../../charts';
+import { chartTagsCopy } from '../perps/chart-tags-copy';
 import { clearOfBar, useOpenBar } from '../perps/drawing-bar-room';
 import { chartOwnLabel, LABEL_START_PX, placeKey, placeLabel, type PlacedLabel } from './label-rows';
 import { useExitSigner } from './VenueProtect';
@@ -44,6 +45,23 @@ const SENT_WORDS = { stop: 'Stop moved', target: 'Target moved', entry: 'Stop pl
 const ROLE = { stop: 'stop_loss', entry: 'stop_loss', target: 'take_profit' } as const;
 const KIND_WORDS = { stop: 'kind_stop_loss', target: 'kind_take_profit' } as const;
 const NOTE_CLASS = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
+
+const LABEL_TALL_PX = 18;
+
+function barsUnder({ chart, main }: ChartOrderHost, box: { left: number; right: number; top: number; bottom: number }): boolean {
+  const time = chart.timeScale();
+  const first = time.coordinateToLogical(box.left);
+  const last = time.coordinateToLogical(box.right);
+  if (first === null || last === null) return false;
+  const y = (price: number | undefined) => (price === undefined ? null : main.priceToCoordinate(price));
+  for (let n = Math.max(0, Math.floor(first)); n <= last; n += 1) {
+    const bar = main.dataByIndex(n) as { high?: number; low?: number; value?: number } | null;
+    const top = y(bar?.high ?? bar?.value);
+    const bottom = y(bar?.low ?? bar?.value);
+    if (top !== null && bottom !== null && top < box.bottom && bottom > box.top) return true;
+  }
+  return false;
+}
 
 const deviceStore = (): Storage | null => {
   try {
@@ -107,7 +125,9 @@ export function ExitLines({
     read();
     return observeResize(el, read);
   };
-  useChartOverlay(host, { onCrosshair: () => undefined, onContextMenu: () => undefined });
+  const rail = useTagRail();
+  const { t: tagWords } = chartTagsCopy.useCopy();
+  useChartOverlay(host, rail ? { onContextMenu: () => undefined } : { onCrosshair: () => undefined, onContextMenu: () => undefined });
 
   const stop = position ? exitOf(position, openOrders, 'stop_loss') : null;
   const target = position ? exitOf(position, openOrders, 'take_profit') : null;
@@ -260,6 +280,9 @@ export function ExitLines({
     onLostPointerCapture: onCancel,
   });
 
+  const underBars = (x: number, y: number, size: { w: number; h: number } | undefined) =>
+    size !== undefined &&
+    barsUnder(host, { left: x, right: x + size.w, top: y - pane.top - LABEL_TALL_PX / 2, bottom: y - pane.top + LABEL_TALL_PX / 2 });
   const exitLine = (kind: 'stop' | 'target', order: VenueOrder | null, { x, y }: { x: number; y: number | null }) => {
     const held = order?.trigger?.price ?? null;
     if (!held) return null;
@@ -274,6 +297,14 @@ export function ExitLines({
         : summit && f.r === null
           ? t(kind === 'stop' ? 'Stop line no r' : 'Target line no r', said)
           : t(kind === 'stop' ? 'Stop line' : 'Target line', { ...said, r: rWords(t, f.r) });
+    const quiet =
+      rail && !pull ? (
+        <span className="exit-label">
+          <span>{tagWords(kind === 'stop' ? 'Tag stop' : 'Tag target')}</span>
+          <b data-sign={f.net === null ? undefined : f.net.startsWith('-') ? 'down' : 'up'}>{resultWords(t, f.net, market.quoteAsset)}</b>
+          {f.r === null ? null : <span>{rWords(t, f.r)}</span>}
+        </span>
+      ) : null;
     return (
       <ChartMark
         key={kind}
@@ -290,11 +321,12 @@ export function ExitLines({
         data-r={f.r ?? ''}
         data-dragging={drag?.kind === kind ? 'true' : 'false'}
         data-draft={pull ? 'true' : undefined}
+        data-quiet={(rail && !pull && underBars(x, y, sizes[kind])) || undefined}
         disabled={busy}
         aria-label={t(kind === 'stop' ? 'Stop handle' : 'Target handle', { symbol: market.symbol, price: displayAmount(held) })}
         {...handlers(kind)}
       >
-        {words}
+        {quiet ?? words}
         {pull ? ` · ${draftWords}` : ''}
       </ChartMark>
     );
@@ -345,18 +377,38 @@ export function ExitLines({
   const besideKey = placed
     .filter((p) => p.y !== entryAt.y)
     .map((p) => (pressedRows.includes(p.y) ? { ...p, keyKeepsPx: TOUCH_APART_PX } : p));
-  const actionsAt = placeKey(
+  const entryWide = sizes.entry?.w ?? 0;
+  const besideEntry = { x: entryAt.x + entryWide, y: entryAt.y ?? 0, free: entryWide > 0 && entryAt.x + entryWide + actions.w < plotEnd };
+  const underEntry = placeKey(
     [...besideKey, ...chartLabelledRows.map((y) => chartOwnLabel(y, plotEnd))],
     { row: entryAt.y ?? 0, start: entryAt.x, apart: pressBoxes ? Math.max(touching, TOUCH_APART_PX) : touching },
     actions,
     { top: pane.top, bottom: pane.top + pane.height, end: plotEnd },
   );
+  const actionsAt = rail ? besideEntry : underEntry;
+  const entryQuiet =
+    !!rail && !entryPull && entryAt.y !== null && underBars(entryAt.x, entryAt.y, { w: entryWide + actions.w, h: LABEL_TALL_PX });
   const edges = { top: priceAt(pane.top), bottom: priceAt(pane.top + pane.height) };
+  const moving = drag && Math.abs(drag.y - drag.from) >= DRAG_MIN_PX ? drag : null;
+  const grip = (kind: LineKind, price: string | null | undefined) => (busy || !price ? {} : { [kind]: { price, hands: handlers(kind) } });
+  const exits: ExitTags = {
+    grips: {
+      ...grip('stop', shownStop?.trigger?.price),
+      ...grip('target', shownTarget?.trigger?.price),
+      ...(look.openPositions && !stop ? grip('entry', position.entryPrice) : {}),
+    },
+    draft: moving
+      ? { kind: moving.kind, price: dragged ?? '', y: moving.y, sending: false }
+      : kept
+        ? { kind: kept.kind, price: kept.to, y: null, sending: review.stage === 'sending' }
+        : null,
+  };
   const overlay =
     stage && pane.height > 0 && edges.top && edges.bottom
       ? createPortal(
           <ChartOverlay
             data-testid="exit-lines-overlay"
+            ref={rail ? (el) => (el ? rail.holdExits(exits) : undefined) : undefined}
             data-pane-top={pane.top}
             data-pane-height={pane.height}
             data-price-top={edges.top}
@@ -377,6 +429,7 @@ export function ExitLines({
                 data-net={entryFigures?.net ?? ''}
                 data-dragging={drag?.kind === 'entry' ? 'true' : 'false'}
                 data-draft={entryPull ? 'true' : undefined}
+                data-quiet={entryQuiet || undefined}
                 disabled={busy || !!stop}
                 aria-label={t(stop ? 'Entry handle' : 'Entry handle drag', {
                   symbol: market.symbol,
@@ -405,6 +458,7 @@ export function ExitLines({
                 x={actionsAt.x}
                 ref={measure('actions')}
                 data-testid="exit-line-entry-actions"
+                data-quiet={entryQuiet || undefined}
               >
                 <Button
                   tone="quiet"
