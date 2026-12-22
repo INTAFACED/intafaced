@@ -9,7 +9,7 @@ export interface HeldExit {
   readonly price: string;
 }
 
-export function useHeldExit(held: HeldExit | null, openOrders: readonly VenueOrder[] | null, onGone: () => void): void {
+export function useHeldExit(held: HeldExit | null, openOrders: readonly VenueOrder[] | null, onGone: () => void): boolean {
   const [seen, setSeen] = useState<HeldExit | null>(null);
   const rests =
     held !== null &&
@@ -22,4 +22,5 @@ export function useHeldExit(held: HeldExit | null, openOrders: readonly VenueOrd
     );
   useWhenSet(rests && seen !== held ? held : null, setSeen);
   useWhenSet(openOrders && !rests && seen === held ? held : null, onGone);
+  return rests;
 }

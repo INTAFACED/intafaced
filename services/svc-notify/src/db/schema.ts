@@ -209,6 +209,9 @@ export const priceAlerts = schema.table('price_alerts', {
   channels: jsonb('channels').$type<('email' | 'push')[]>(),
   webhookUrl: text('webhook_url'),
   marketKind: text('market_kind').$type<'ours' | 'venue'>().notNull().default('ours'),
+  checkedAt: timestamp('checked_at', { withTimezone: true, mode: 'date' }),
+  unwatchedFrom: timestamp('unwatched_from', { withTimezone: true, mode: 'date' }),
+  unwatchedTo: timestamp('unwatched_to', { withTimezone: true, mode: 'date' }),
 });
 
 export const alertWebhookDeliveries = schema.table(
@@ -255,6 +258,7 @@ export const alertTriggers = schema.table(
     condition: text('condition').notNull(),
     targetPrice: text('target_price').notNull(),
     markPrice: text('mark_price').notNull(),
+    source: text('source').$type<'mark' | 'bid' | 'ask' | 'last'>(),
     firedAt: timestamp('fired_at', { withTimezone: true, mode: 'date' }).notNull(),
     notificationId: text('notification_id'),
   },
