@@ -1,6 +1,25 @@
 [
   {
-    "script": "cover.mjs",
+    "name": "cover-ledger",
+    "set": "old",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "items": [
+      {
+        "svc": "svc-ledger"
+      },
+      {
+        "svc": "service-kit"
+      }
+    ],
+    "ts": false,
+    "rust": true,
+    "evm": false,
+    "java": false,
+    "svcs": "",
+    "cache": "svc-ledger-1",
+    "script": "cover.mjs"
+  },
+  {
     "name": "cover-ledger",
     "set": "kept",
     "ref": "02827e40ab378cfd31ca3ec0cc720f743742038b",
@@ -17,42 +36,21 @@
     "evm": false,
     "java": false,
     "svcs": "",
-    "cache": "svc-ledger-1"
+    "cache": "svc-ledger-1",
+    "script": "cover.mjs"
   },
   {
-    "script": "cover.mjs",
-    "name": "cover-bank",
-    "set": "kept",
-    "ref": "64e0dea4de9730a7b9e199ed294c0b4cc03c2b57",
-    "items": [
-      {
-        "svc": "svc-bank"
-      },
-      {
-        "svc": "svc-matching"
-      },
-      {
-        "svc": "svc-tax"
-      }
-    ],
-    "ts": false,
-    "rust": true,
-    "evm": false,
-    "java": false,
-    "svcs": "",
-    "cache": "svc-bank-1"
-  },
-  {
-    "script": "cover.mjs",
-    "name": "cover-ledger",
+    "name": "approve-ledger",
     "set": "old",
     "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
     "items": [
       {
-        "svc": "svc-ledger"
+        "svc": "svc-ledger",
+        "ids": ["K01", "K02"]
       },
       {
-        "svc": "service-kit"
+        "svc": "svc-matching",
+        "ids": ["K01", "K02"]
       }
     ],
     "ts": false,
@@ -63,19 +61,13 @@
     "cache": "svc-ledger-1"
   },
   {
-    "script": "cover.mjs",
-    "name": "cover-bank",
-    "set": "old",
-    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "name": "approve-ledger",
+    "set": "kept",
+    "ref": "02827e40ab378cfd31ca3ec0cc720f743742038b",
     "items": [
       {
-        "svc": "svc-bank"
-      },
-      {
-        "svc": "svc-matching"
-      },
-      {
-        "svc": "svc-tax"
+        "svc": "svc-ledger",
+        "ids": ["K01", "K02"]
       }
     ],
     "ts": false,
@@ -83,284 +75,6 @@
     "evm": false,
     "java": false,
     "svcs": "",
-    "cache": "svc-bank-1"
-  },
-  {
-    "script": "cover.mjs",
-    "name": "cover-trade-pay",
-    "set": "kept",
-    "ref": "07fa38c1913260b9bf26bb58e91703012c63ab5a",
-    "items": [
-      {
-        "svc": "svc-trade"
-      },
-      {
-        "svc": "svc-pay"
-      },
-      {
-        "svc": "svc-edge"
-      }
-    ],
-    "ts": true,
-    "rust": false,
-    "evm": false,
-    "java": false,
-    "svcs": "svc-trade svc-pay svc-edge",
-    "cache": "rest"
-  },
-  {
-    "script": "cover.mjs",
-    "name": "cover-rest",
-    "set": "kept",
-    "ref": "07fa38c1913260b9bf26bb58e91703012c63ab5a",
-    "items": [
-      {
-        "svc": "svc-identity"
-      },
-      {
-        "svc": "svc-p2p"
-      },
-      {
-        "svc": "svc-campaigns"
-      },
-      {
-        "svc": "svc-support"
-      },
-      {
-        "svc": "svc-ops"
-      },
-      {
-        "svc": "svc-notify"
-      },
-      {
-        "svc": "ledger-client"
-      },
-      {
-        "svc": "contracts"
-      },
-      {
-        "svc": "auth"
-      },
-      {
-        "svc": "config"
-      },
-      {
-        "svc": "db"
-      },
-      {
-        "svc": "events"
-      }
-    ],
-    "ts": true,
-    "rust": false,
-    "evm": false,
-    "java": false,
-    "svcs": "svc-identity svc-p2p svc-campaigns svc-support svc-ops svc-notify ledger-client contracts auth config db events",
-    "cache": "rest"
-  },
-  {
-    "script": "cover.mjs",
-    "name": "cover-trade",
-    "set": "old",
-    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
-    "items": [
-      {
-        "svc": "svc-trade"
-      }
-    ],
-    "ts": true,
-    "rust": false,
-    "evm": false,
-    "java": false,
-    "svcs": "svc-trade",
-    "cache": "rest"
-  },
-  {
-    "script": "cover.mjs",
-    "name": "cover-pay",
-    "set": "old",
-    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
-    "items": [
-      {
-        "svc": "svc-pay"
-      },
-      {
-        "svc": "svc-edge"
-      }
-    ],
-    "ts": true,
-    "rust": false,
-    "evm": false,
-    "java": false,
-    "svcs": "svc-pay svc-edge",
-    "cache": "rest"
-  },
-  {
-    "script": "cover.mjs",
-    "name": "cover-identity",
-    "set": "old",
-    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
-    "items": [
-      {
-        "svc": "svc-identity"
-      },
-      {
-        "svc": "ledger-client"
-      },
-      {
-        "svc": "contracts"
-      },
-      {
-        "svc": "auth"
-      },
-      {
-        "svc": "config"
-      },
-      {
-        "svc": "db"
-      },
-      {
-        "svc": "events"
-      }
-    ],
-    "ts": true,
-    "rust": false,
-    "evm": false,
-    "java": false,
-    "svcs": "svc-identity ledger-client contracts auth config db events",
-    "cache": "rest"
-  },
-  {
-    "script": "cover.mjs",
-    "name": "cover-rest",
-    "set": "old",
-    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
-    "items": [
-      {
-        "svc": "svc-p2p"
-      },
-      {
-        "svc": "svc-campaigns"
-      },
-      {
-        "svc": "svc-support"
-      },
-      {
-        "svc": "svc-ops"
-      },
-      {
-        "svc": "svc-notify"
-      }
-    ],
-    "ts": true,
-    "rust": false,
-    "evm": false,
-    "java": false,
-    "svcs": "svc-p2p svc-campaigns svc-support svc-ops svc-notify",
-    "cache": "rest"
-  },
-  {
-    "script": "cover.mjs",
-    "name": "cover-chain",
-    "set": "kept",
-    "ref": "103194d3758867ea5dbf7f63f0a1a0c88dba91ee",
-    "items": [
-      {
-        "svc": "svc-protocol"
-      },
-      {
-        "svc": "svc-token"
-      },
-      {
-        "svc": "svc-ws"
-      },
-      {
-        "svc": "svc-indexer"
-      },
-      {
-        "svc": "svc-quant"
-      },
-      {
-        "svc": "venue-contracts"
-      },
-      {
-        "svc": "exchange-contract"
-      }
-    ],
-    "ts": true,
-    "rust": false,
-    "evm": true,
-    "java": true,
-    "svcs": "svc-protocol svc-token svc-ws svc-indexer svc-quant venue-contracts exchange-contract",
-    "cache": "rest"
-  },
-  {
-    "script": "cover.mjs",
-    "name": "cover-chain",
-    "set": "old",
-    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
-    "items": [
-      {
-        "svc": "svc-protocol"
-      },
-      {
-        "svc": "svc-token"
-      },
-      {
-        "svc": "svc-ws"
-      },
-      {
-        "svc": "svc-indexer"
-      },
-      {
-        "svc": "svc-quant"
-      },
-      {
-        "svc": "venue-contracts"
-      },
-      {
-        "svc": "exchange-contract"
-      }
-    ],
-    "ts": true,
-    "rust": false,
-    "evm": true,
-    "java": true,
-    "svcs": "svc-protocol svc-token svc-ws svc-indexer svc-quant venue-contracts exchange-contract",
-    "cache": "rest"
-  },
-  {
-    "script": "cover.mjs",
-    "name": "cover-agents",
-    "set": "kept",
-    "ref": "103194d3758867ea5dbf7f63f0a1a0c88dba91ee",
-    "items": [
-      {
-        "svc": "svc-agents"
-      }
-    ],
-    "ts": false,
-    "rust": true,
-    "evm": false,
-    "java": false,
-    "svcs": "",
-    "cache": "svc-agents-1"
-  },
-  {
-    "script": "cover.mjs",
-    "name": "cover-agents",
-    "set": "old",
-    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
-    "items": [
-      {
-        "svc": "svc-agents"
-      }
-    ],
-    "ts": false,
-    "rust": true,
-    "evm": false,
-    "java": false,
-    "svcs": "",
-    "cache": "svc-agents-1"
+    "cache": "svc-ledger-1"
   }
 ]
