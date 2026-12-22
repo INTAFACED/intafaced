@@ -19,6 +19,7 @@
   --app-gain: var(--app-cmd-gain);
   /* The overlays mount outside the desk. Let the same market pair apply red-for-up here. */
   :root[data-product='desk'] & {
+    --app-font-ui: var(--app-cmd-face-desk);
     --lit-up-text: var(--ds-summit-bid);
     --lit-down-text: var(--ink-accessible-loss, var(--ds-summit-ask));
     --app-gain: var(--market-up-text);
@@ -210,7 +211,41 @@
   & .app-commandbar {
     block-size: var(--app-cmd-head-h);
     padding: 0 var(--app-cmd-sp-10);
-    gap: var(--app-cmd-sp-10);
+    gap: var(--app-cmd-sp-14);
+  }
+  & .finder-headkeys {
+    display: flex;
+    align-items: center;
+    gap: var(--app-cmd-sp-13);
+  }
+  & :is(.finder-headkeys, .finder-close, .finder-tools) > button {
+    block-size: auto;
+    min-block-size: 0;
+    padding: 0;
+    gap: var(--app-sp-2);
+    border-radius: var(--app-cmd-r-cap);
+    box-shadow: none;
+    background: transparent;
+    color: var(--app-text-2);
+    font-size: var(--app-cmd-t-row);
+    font-weight: var(--app-cmd-w-search);
+  }
+  & .finder-headkeys > button:hover {
+    color: var(--app-text-1);
+  }
+  & .finder-close {
+    position: absolute;
+    inset-block-start: calc((var(--app-cmd-head-h) - var(--app-cmd-cap-h)) / 2);
+    inset-inline-end: var(--app-cmd-sp-18);
+    display: flex;
+    opacity: 0;
+    pointer-events: none;
+  }
+  & .finder-close:focus-within {
+    opacity: 1;
+  }
+  & .finder-dialog:has(.finder-close:focus-within) .finder-headkeys {
+    visibility: hidden;
   }
   & .app-commandbar label {
     box-shadow: none;
@@ -244,9 +279,11 @@
     max-block-size: none;
   }
   & .finder-results {
-    padding-block-end: 0;
+    padding-block-end: var(--app-sp-5);
+    mask-image: linear-gradient(currentColor calc(100% - var(--app-sp-5)), transparent);
   }
   & .finder-widgets {
+    position: relative;
     max-block-size: none;
     margin-inline: calc(var(--app-cmd-sp-hair) - var(--app-cmd-sp-in));
     margin-block: var(--app-cmd-sp-13) var(--app-cmd-sp-30);
@@ -255,9 +292,12 @@
   }
   & .app-widgetgrid {
     gap: 0;
+    min-block-size: var(--app-cmd-facts-h);
+    align-items: center;
   }
   & .app-widget {
     position: relative;
+    justify-content: flex-start;
     gap: var(--app-cmd-sp-in);
     min-block-size: var(--app-cmd-facts-h);
     padding: 0 var(--app-cmd-sp-14);
@@ -277,12 +317,20 @@
   }
   & .app-widget > :is(span, small, strong) {
     font-size: var(--app-cmd-t-small);
-    line-height: normal;
+    line-height: var(--app-cmd-lh-note);
+    white-space: nowrap;
   }
   & .app-widget > strong {
     font-size: var(--app-cmd-t-figure);
     font-weight: var(--app-cmd-w-fact);
+    line-height: var(--app-cmd-lh-fact);
     letter-spacing: normal;
+  }
+  & .app-widget > span > .app-ic {
+    display: none;
+  }
+  & .app-widget .app-spark {
+    block-size: var(--app-cmd-lh-note);
   }
   & .app-widget > small:not(.app-gain, .app-down) {
     color: var(--app-text-2);
@@ -436,7 +484,7 @@
   & .finder-say {
     display: grid;
     gap: var(--app-cmd-r-tab);
-    padding: var(--app-cmd-sp-14) var(--app-cmd-sp-10) var(--app-sp-4);
+    padding: var(--app-cmd-sp-14) var(--app-cmd-sp-10) var(--app-cmd-sp-13);
     color: var(--app-text-1);
     font-size: var(--app-cmd-t-say);
     font-weight: var(--app-cmd-w-say);
@@ -451,12 +499,36 @@
     font-weight: var(--app-cmd-w-search);
     line-height: var(--app-cmd-lh-row);
   }
+  & .finder-tries {
+    display: grid;
+  }
+  & .finder-tries > button {
+    justify-content: flex-start;
+    gap: var(--app-cmd-sp-13);
+    inline-size: 100%;
+    block-size: var(--app-cmd-row-h);
+    padding: 0 var(--app-sp-3);
+    border-radius: var(--app-cmd-r-row);
+    box-shadow: none;
+    background: transparent;
+    color: var(--app-text-1);
+    font-size: var(--app-cmd-t-row);
+    font-weight: var(--app-cmd-w-row);
+  }
+  & .finder-tries > button[data-on] {
+    background: var(--app-cmd-chosen);
+  }
+  & .finder-tries > button > .app-ic {
+    inline-size: var(--app-cmd-ic);
+    block-size: var(--app-cmd-ic);
+    color: var(--app-text-2);
+  }
   & .finder-dialog .finder-choice {
     min-block-size: var(--app-cmd-choice-h);
   }
   & .finder-dialog .finder-choice .app-row__main {
     display: grid;
-    gap: var(--app-sp-1);
+    gap: var(--app-cmd-sp-hair);
   }
   & .finder-dialog .finder-choice .app-row__name {
     font-weight: var(--app-cmd-w-choice);
@@ -470,6 +542,7 @@
   }
   & .finder-choice .finder-tag {
     color: var(--app-text-1);
+    font-size: var(--app-cmd-t-small);
   }
   & .finder-choice:hover {
     background: var(--app-cmd-cap);
@@ -481,7 +554,7 @@
     border-block-start: 1px solid var(--app-line);
   }
   & .finder-choice + .finder-option:not(.finder-choice) {
-    margin-block-start: calc(2 * var(--app-cmd-sp-13));
+    margin-block-start: var(--app-cmd-sp-13);
   }
   & .finder-choice + .finder-option:not(.finder-choice)::before {
     inset: calc(-1 * var(--app-cmd-sp-13)) var(--app-cmd-sp-10) auto;
@@ -616,6 +689,14 @@
     padding: var(--app-cmd-sp-hair) 0 var(--app-sp-2);
     block-size: var(--app-cmd-foot-h);
   }
+  & .finder-tools > button {
+    font-size: var(--app-cmd-t-small);
+  }
+  & .finder-tools {
+    position: absolute;
+    inset: 100% 0 auto;
+    block-size: var(--app-cmd-sp-30);
+  }
   & .finder-tools > :only-child {
     margin-inline-start: auto;
   }
@@ -629,7 +710,8 @@
     place-items: center;
     inline-size: var(--app-cmd-key-h);
     min-inline-size: var(--app-cmd-key-h);
-    min-block-size: var(--app-cmd-key-h);
+    block-size: var(--app-cmd-key-h);
+    min-block-size: 0;
     padding: 0;
     border-radius: var(--app-r-round);
     color: var(--app-text-1);
@@ -688,14 +770,16 @@
     overflow: hidden;
   }
   & .finder-menu__title {
+    flex: none;
     padding: var(--app-sp-1) var(--app-sp-2);
     color: var(--app-text-3);
     font-size: var(--app-cmd-t-small);
   }
   & .finder-menu__scroll {
-    flex: 0 1 auto;
-    min-block-size: 0;
+    flex: none;
+    max-block-size: round(down, min(var(--app-cmd-menu-rows), 60dvh - var(--app-cmd-menu-rest)), var(--app-cmd-menu-line-h));
     overflow-y: auto;
+    scroll-snap-type: y mandatory;
   }
   & .finder-menu {
     margin: 0;
@@ -710,7 +794,9 @@
     padding: 0 var(--app-sp-2);
     border-radius: var(--app-cmd-r-line);
     color: var(--app-text-1);
+    font-size: var(--app-cmd-t-row);
     cursor: pointer;
+    scroll-snap-align: start;
   }
   & .finder-menu__row > .finder-keycaps {
     margin-inline-start: auto;
@@ -725,9 +811,12 @@
   & .finder-facts {
     display: flex;
     justify-content: space-between;
+    align-items: center;
     gap: var(--app-sp-3);
-    margin: var(--app-cmd-sp-in) 0 0;
-    padding: var(--app-sp-2) var(--app-sp-2) var(--app-cmd-sp-hair);
+    box-sizing: border-box;
+    block-size: calc(2 * var(--app-cmd-menu-line-h));
+    margin: 0;
+    padding: 0 var(--app-sp-2);
     border-block-start: 1px solid var(--app-line);
     font-size: var(--app-cmd-t-small);
     line-height: var(--app-lh-label);

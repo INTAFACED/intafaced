@@ -157,10 +157,11 @@
   --pdm-pick: var(--lit-link-4);
 }
 [data-type='watchlist'] .pdm-table .lt-table tbody tr[data-selected] {
-  background: color-mix(in srgb, var(--pdm-pick) 13%, var(--lit-solid-bg));
+  background: color-mix(in srgb, var(--pdm-pick) 8%, transparent);
+  box-shadow: inset 2px 0 var(--pdm-pick);
 }
-[data-type='watchlist']:has(.color-chip[data-group='none']) .pdm-table .lt-table tbody tr[data-selected] {
-  background: var(--lit-solid-bg-raised);
+[data-type='watchlist']:has(.color-chip[data-group='none']) {
+  --pdm-pick: var(--lit-text-1);
 }
 .pdm-table .lt-market-pick {
   min-block-size: 1.53125rem;
@@ -194,9 +195,6 @@
 /* At a computer's width, the redesign's list: one line a market, its header line lower, rules from edge to edge, the TEST
    mark beside the list's name. */
 @container room (min-width: 1024px) {
-  .pdm-head {
-    min-block-size: 1.875rem;
-  }
   /* The heads follow the list's name at once, as S01 draws them: 41 from the name's middle to theirs at 1710 (the 40px
      header row alone leaves 38.5). */
   .pdm-table {
@@ -297,7 +295,7 @@
   --pdm-said: 2.5rem;
 }
 :root[data-product] .pd[data-summit-surface] .pd-room [data-type='watchlist'] .pd-panel-body .pdm[data-short] > .pdm-table {
-  max-block-size: max(3.625rem, 1.875rem + round(down, 100% - 1.875rem - var(--pdm-said, 0rem) + 1px, var(--sm-watch-row, 1.75rem)));
+  max-block-size: max(3.25rem, 1.5rem + round(down, 100% - 1.5rem - var(--pdm-said, 0rem) + 1px, var(--sm-watch-row, 1.75rem)));
 }
 
 /* A new price tints only the digits that changed, and fades. */
@@ -404,7 +402,7 @@
   align-self: stretch;
   align-items: center;
   gap: 0.4375rem;
-  min-block-size: 2.5rem;
+  min-block-size: 1.75rem;
   border-radius: 0;
 }
 .pdm-foot-add svg {

@@ -28,6 +28,6 @@ for (const { width, height } of [
         centred: [words, mark].every((box) => Math.abs(box.top + box.height / 2 - (head.top + head.height / 2)) <= 1),
       };
     });
-    expect(drawn).toEqual({ head: 32, name: ['13px', '550'], mark: [10, 10], afterWords: 8, centred: true });
+    expect(drawn).toEqual({ head: 32, name: ['13px', '550'], mark: [10, 10], afterWords: 6, centred: true });
     await expect(page.getByTestId('perps-scanner').locator('[data-panel-title]:visible'), 'the name is drawn once').toHaveCount(1);
   });

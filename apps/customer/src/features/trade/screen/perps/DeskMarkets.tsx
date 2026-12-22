@@ -30,7 +30,6 @@ import {
   symbolsOf,
   useWatchlists,
 } from '../../../watchlists';
-import { useSummit } from '../summit/summit-context';
 import { DeskIcon } from './desk-icons';
 import { deskKeysOn } from './desk-keys';
 import { DailyFigure, shownValue, TickPrice } from './market-figures';
@@ -71,6 +70,7 @@ type Notice = { text: string; undo?: Parameters<Lists['commit']>[0]; show?: stri
 const FRAMES_EVERY_MS = 250;
 const PICK_WHILE_HELD_MS = 90;
 const NOTICE_MS = 8_000;
+const ROWS_OVER_ADD = 4;
 
 const NO_TICKERS: Tickers = {};
 function quotesOf(
@@ -111,7 +111,6 @@ export function DeskMarkets({
 }) {
   const { t } = deskMarketsCopy.useCopy();
   const wide = useAppProduct() === 'desktop';
-  const summit = useSummit();
   const titleAt = useHeadTitleAt();
   const short = useShortPanel(titleAt ?? null);
   const nameInHead = titleAt !== undefined;
@@ -345,7 +344,7 @@ export function DeskMarkets({
     });
   };
   const moveItems = (symbol: string): MenuItemSpec[] => {
-    if (!shown || !summit) return [];
+    if (!shown || !wide) return [];
     const first = symbols[0];
     const at = symbols.indexOf(symbol);
     return [
@@ -595,7 +594,7 @@ export function DeskMarkets({
               <RowKeys
                 symbol={r.id}
                 own={
-                  shown && !summit
+                  shown && !wide
                     ? {
                         list: shown.name,
                         up: ownOrder && r.id !== symbols[0],
@@ -626,7 +625,7 @@ export function DeskMarkets({
           />
           <p className="pdm-test"></p>
         </div>
-        {short && rows.length > 0 ? null : (
+        {short && rows.length > ROWS_OVER_ADD ? null : (
           <Button
             tone="bare"
             className="pdm-foot-add"
@@ -675,9 +674,9 @@ function RowKeys({
   menu: readonly MenuItemSpec[];
 }) {
   const { t } = deskMarketsCopy.useCopy();
-  const summit = useSummit();
+  const wide = useAppProduct() === 'desktop';
   return (
-    <span className="pdm-row-keys" data-lit-keys={summit ? 'watchlist' : undefined}>
+    <span className="pdm-row-keys" data-lit-keys={wide ? 'watchlist' : undefined}>
       {own ? (
         <>
           <Button tone="quiet" size="sm" disabled={!own.up} aria-label={t('Move up', { symbol })} onClick={() => own.move(-1)}>
