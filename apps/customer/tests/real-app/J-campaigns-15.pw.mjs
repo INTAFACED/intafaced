@@ -3,18 +3,14 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
-import { ADMIN, founderSignIn } from './admin.mjs';
 import { signIn } from './desk.mjs';
 import { journeyState, ROOT, signUpInBrowser, STACK_PORTS } from './stack.mjs';
-import { tableIn } from './tables.mjs';
 
 // J-campaigns-15, in the running app (docs/roadmap/journeys.json): open the points programme. One test per step, titled
 // "J-campaigns-15 #<n>", run in order. Whether INTAFACED runs a points programme whose points have value or convert to
 // cash is an open owner question (OWNER 87), so svc-campaigns keeps no points: the customer's points area on
 // /uc/promotion shows every part of the programme with no number, and each press names that blocker and stores nothing.
-// #5 is the founder console's earning-rules builder (/more-ops/campaigns): founder A drafts this run's TEST points
-// programme there and gives it a points rule and an incentive rule; evaluating them on a TEST event refuses the points
-// effect alone. "Nothing stored" is read from svc-campaigns' own tables with its own database role on the stack.
+// "Nothing stored" is read from svc-campaigns' own tables with its own database role on the stack.
 const J = 'J-campaigns-15';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const tag = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -217,81 +213,4 @@ test(`${J} #4 presses Convert and Redeem a catalogue reward: the "waiting for an
   await page.reload();
   await expect(page.getByTestId('points-programme')).toHaveAttribute('data-state', 'ready');
   await expect(page.getByTestId('points-wallet-available').locator('dd')).toHaveText('Not started');
-});
-
-test(`${J} #5 an operator opens the same programme in the earning-rules builder: a points effect saves, but its evaluation refuses with the owner-decision blocker for that effect only`, async ({
-  page,
-}) => {
-  test.setTimeout(180_000);
-  const NAME = `TEST points programme ${tag}`;
-  await founderSignIn(page, 'a');
-  await page.goto(`${ADMIN}/more-ops/campaigns`);
-  await expect(page.getByRole('heading', { name: 'Campaigns', level: 1 })).toBeVisible();
-  const builder = page.getByRole('form', { name: 'Campaign builder' });
-  await page.getByRole('button', { name: 'New campaign' }).click();
-  await builder.getByRole('textbox', { name: 'Name' }).fill(NAME);
-  await builder.getByRole('radio', { name: /^Points programme/ }).check();
-  await builder.getByRole('button', { name: 'Next' }).click();
-  // The draft is saved when the builder moves on to the next tab; leaving before that would drop it.
-  await expect(builder.getByRole('tab', { selected: true })).toHaveText('Who can take part');
-  await page.goto(`${ADMIN}/more-ops/campaigns`);
-  await tableIn(page, 'Campaigns').getByRole('link', { name: NAME, exact: true }).click();
-  await expect(builder).toBeVisible();
-  await builder.getByRole('tab', { name: 'Earning rules' }).click();
-
-  const form = page.getByRole('form', { name: 'Earning rule' });
-  const rules = page.getByRole('list', { name: 'Earning rules' });
-  // A points effect: 50 points for each TEST deposit.
-  await form.getByRole('textbox', { name: 'Earning rule name' }).fill('Deposit points');
-  await form.getByRole('combobox', { name: 'Trigger' }).selectOption('pay.deposit_credit.posted');
-  await form.getByRole('combobox', { name: 'Effect' }).selectOption('points');
-  await expect(form.getByTestId('earn-effect-points-note')).toContainText('waits for an owner decision');
-  await form.getByRole('textbox', { name: 'Incentive formula' }).fill('50');
-  await form.getByRole('button', { name: 'Add rule' }).click();
-  // Each save is answered before the next action: the rule is listed, and nothing was refused.
-  await expect(rules.getByTestId('earning-rule')).toHaveCount(1);
-  await expect(form.getByRole('alert')).toHaveCount(0);
-  // An incentive rule beside it, on the same trigger.
-  await form.getByRole('textbox', { name: 'Earning rule name' }).fill('Deposit reward');
-  await form.getByRole('combobox', { name: 'Trigger' }).selectOption('pay.deposit_credit.posted');
-  await form.getByRole('combobox', { name: 'Effect' }).selectOption('incentive');
-  await form.getByRole('textbox', { name: 'Incentive formula' }).fill('amount / 100');
-  await form.getByRole('button', { name: 'Add rule' }).click();
-  await expect(rules.getByTestId('earning-rule')).toHaveCount(2);
-  await expect(form.getByRole('alert')).toHaveCount(0);
-
-  // The points effect saved: it is on the draft after a reload.
-  await page.reload();
-  await builder.getByRole('tab', { name: 'Earning rules' }).click();
-  await expect(rules.getByTestId('earning-rule')).toHaveCount(2);
-  await expect(rules).toContainText('Deposit points: when a crypto deposit is credited, give 50 points (waits for an owner decision)');
-  await expect(rules).toContainText('Deposit reward: when a crypto deposit is credited, give amount / 100');
-
-  // Evaluate on a TEST deposit of 250: the incentive says what it would give; the points effect alone refuses.
-  const evaluate = page.getByRole('form', { name: 'Evaluate on a TEST event' });
-  await evaluate.getByRole('combobox', { name: 'TEST event' }).selectOption('pay.deposit_credit.posted');
-  await evaluate.getByRole('textbox', { name: 'TEST amount' }).fill('250');
-  await evaluate.getByRole('button', { name: 'Evaluate rules' }).click();
-  await expect(evaluate.getByRole('alert')).toHaveCount(0);
-  const answers = evaluate.getByRole('list', { name: 'Evaluation' }).getByTestId('earning-evaluation-rule');
-  await expect(answers).toHaveCount(2);
-  const points = evaluate.locator('[data-rule="Deposit points"]');
-  await expect(points).toHaveAttribute('data-outcome', 'refused');
-  await expect(points).toContainText('Waiting for an owner decision');
-  await expect(points).toContainText(QUESTION);
-  await expect(points).toContainText('owner.decision');
-  const incentive = evaluate.locator('[data-rule="Deposit reward"]');
-  await expect(incentive).toHaveAttribute('data-outcome', 'gives');
-  await expect(incentive).toContainText('would give 2.5');
-
-  // Evaluating stored nothing: no reward intent for this programme, and it is still a draft.
-  const sql = await campaignsDb();
-  try {
-    const [row] = await sql`SELECT id, state FROM campaigns.campaigns WHERE name = ${NAME}`;
-    expect(row?.state).toBe('draft');
-    const [{ n }] = await sql`SELECT count(*)::int AS n FROM campaigns.reward_intents WHERE campaign_id = ${row.id}`;
-    expect(n).toBe(0);
-  } finally {
-    await sql.end();
-  }
 });

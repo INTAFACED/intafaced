@@ -12,10 +12,15 @@ import { CHAIN_ID, TOKEN_USD } from './dex.mjs';
 import { installTestWallet, TEST_WALLET, testWalletKey } from './test-wallet.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueRecord } from './venue.mjs';
 import { bankPerson, cardsOf, staffDoors, stepUpRuleOf } from './bank-desk.mjs';
-import { data as reply } from './campaign-desk.mjs';
 import { chainTransfers, chainUsd, tokenUsdUnits as usdUnits } from './chain-node.mjs';
 import { rewardFunds } from './reward-funds.mjs';
 import { userVenue } from './venue-room.mjs';
+
+const reply = (res, what) => {
+  const row = res.json?.result?.data;
+  if (!row) throw new Error(`${what} refused (${res.status}): ${res.text.slice(0, 300)}`);
+  return row;
+};
 
 // J-bank-13, in the running app (docs/roadmap/journeys.json): I get a card. One TEST account, signed up in Germany,
 // verified and funded with TEST 100 USDT, starts on /bank/cards/new. The stack's card issuer is the simulator
