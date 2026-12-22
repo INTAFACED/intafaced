@@ -24,6 +24,7 @@ test('typing a coin shows its price and chart, then what you hold in it, an aler
   await expect(card).toHaveAttribute('aria-selected', 'true');
   await expect(card).toContainText('Bitcoin');
   await expect(card.locator('.finder-chart svg path').first()).toBeAttached();
+  await expect(card.locator('.finder-chart__prices > span').first()).toHaveText(/^\d\d,\d{3}/);
   await expect(row(page, 'Your Bitcoin long')).toContainText('0.25 BTC · 10×');
   await expect(row(page, 'Your order to buy 0.1 BTC')).toContainText('waiting at');
   await expect(row(page, 'Your order to sell 0.05 BTC')).toBeVisible();
@@ -114,6 +115,7 @@ test('the buy form stands as it was approved, and its Actions menu opens over it
   expect(Math.max(...labels) - Math.min(...labels), 'the labels end on one line').toBeLessThanOrEqual(1);
   const field = await amount.boundingBox();
   expect(field.x, 'the field stands beside its label').toBeGreaterThan(Math.max(...labels));
+  expect((await form.locator('.app-entry__amount').boundingBox()).height, 'the field is as low as approved').toBeLessThanOrEqual(46);
   await picture(page, 'form-1440');
   await page.keyboard.press('Control+k');
   const menu = form.locator('.finder-actions');
