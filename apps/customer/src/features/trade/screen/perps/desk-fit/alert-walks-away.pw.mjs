@@ -1,4 +1,4 @@
-import { cutIn, openDesk, routeDeskAlerts, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { cutIn, openDesk, routeDeskAlerts, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW } from '../../../../../../tests/demo-world/index.mjs';
 
@@ -41,6 +41,12 @@ for (const [width, height] of [
     await dialog.getByRole('combobox', { name: 'Until' }).selectOption('30');
     await dialog.getByRole('textbox', { name: 'Note' }).fill('Sell half here');
     await expect(dialog.getByRole('combobox', { name: 'Trigger' })).toHaveValue('greater_than');
+    const repeat = dialog.getByRole('combobox', { name: 'Repeat' });
+    expect((await sized(repeat, 'background-image'))['background-image'], 'one arrow').toBe('none');
+    await repeat.hover();
+    const pointed = await sized(repeat, 'background-image', 'background-size');
+    expect(pointed['background-image'], 'the select reacts to the pointer').toContain('linear-gradient');
+    expect(pointed['background-size'], 'and all of it does').toBe('auto');
     const save = dialog.getByRole('button', { name: 'Save alert' });
     const [words, key] = await save.evaluate((el) => {
       const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
