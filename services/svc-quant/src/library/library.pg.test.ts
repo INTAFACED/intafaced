@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { postgresAvailable } from '@intafaced/db/testing';
+import { postgresAvailable, rewriteSchemaSql } from '@intafaced/db/testing';
 import postgres, { type Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPostgresLibraryRepository } from './postgres-repository.js';
@@ -13,6 +13,10 @@ const OWNER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const READER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const databaseUrl = process.env.TEST_DATABASE_URL_QUANT?.trim() || process.env.TEST_DATABASE_URL?.trim();
 const ready = await postgresAvailable(databaseUrl);
+
+const schemaFiles = readdirSync(join(SERVICE, 'drizzle'))
+  .filter((f) => f.endsWith('.sql'))
+  .sort();
 
 describe.skipIf(!ready)('strategy library store on Postgres (AL-library-01, AL-library-02)', () => {
   const sql = postgres(databaseUrl!, { max: 4, onnotice: () => undefined });
@@ -38,15 +42,8 @@ describe.skipIf(!ready)('strategy library store on Postgres (AL-library-01, AL-l
     try {
       await sql.unsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
       await sql.unsafe(`CREATE SCHEMA "${SCHEMA}"`);
-      await sql.unsafe(
-        `CREATE TABLE "${SCHEMA}"."strategies" (id text PRIMARY KEY, account_id uuid NOT NULL, client_strategy_id text NOT NULL, deleted_at timestamptz, created_at timestamptz NOT NULL)`,
-      );
-      await sql.unsafe(
-        readFileSync(join(SERVICE, 'drizzle/20261115140000_quant_library.sql'), 'utf8').replaceAll('"quant"', `"${SCHEMA}"`),
-      );
-      await sql.unsafe(
-        readFileSync(join(SERVICE, 'drizzle/20261115160000_quant_library_moderation.sql'), 'utf8').replaceAll('"quant"', `"${SCHEMA}"`),
-      );
+      for (const file of schemaFiles)
+        await sql.unsafe(rewriteSchemaSql(readFileSync(join(SERVICE, 'drizzle', file), 'utf8'), 'quant', SCHEMA));
       await sql.unsafe(
         `INSERT INTO "${SCHEMA}"."strategies" (id, account_id, client_strategy_id, created_at)
          VALUES ('s1', $1, 'c1', now()), ('s2', $1, 'c2', now()), ('s3', $1, 'c3', now()), ('copy', $2, 'c4', now())`,

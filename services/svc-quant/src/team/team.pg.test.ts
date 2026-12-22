@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { postgresAvailable } from '@intafaced/db/testing';
+import { postgresAvailable, rewriteSchemaSql } from '@intafaced/db/testing';
 import postgres, { type Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { QuantError } from '../errors.js';
@@ -29,6 +29,10 @@ function oneCollaborator(seen: bigint[]): QuotaGate {
   };
 }
 
+const schemaFiles = readdirSync(join(SERVICE, 'drizzle'))
+  .filter((f) => f.endsWith('.sql'))
+  .sort();
+
 describe.skipIf(!ready)('strategy team store on Postgres (AL-team-01)', () => {
   const sql = postgres(databaseUrl!, { max: 6, onnotice: () => undefined });
   const seen: bigint[] = [];
@@ -40,10 +44,8 @@ describe.skipIf(!ready)('strategy team store on Postgres (AL-team-01)', () => {
     try {
       await sql.unsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
       await sql.unsafe(`CREATE SCHEMA "${SCHEMA}"`);
-      await sql.unsafe(
-        `CREATE TABLE "${SCHEMA}"."strategies" (id text PRIMARY KEY, account_id uuid NOT NULL, client_strategy_id text NOT NULL, deleted_at timestamptz, created_at timestamptz NOT NULL)`,
-      );
-      await sql.unsafe(readFileSync(join(SERVICE, 'drizzle/20261115120000_quant_team.sql'), 'utf8').replaceAll('"quant"', `"${SCHEMA}"`));
+      for (const file of schemaFiles)
+        await sql.unsafe(rewriteSchemaSql(readFileSync(join(SERVICE, 'drizzle', file), 'utf8'), 'quant', SCHEMA));
       await sql.unsafe(
         `INSERT INTO "${SCHEMA}"."strategies" (id, account_id, client_strategy_id, created_at) VALUES ('s1', $1, 'c1', now()), ('s2', $1, 'c2', now())`,
         [OWNER],
