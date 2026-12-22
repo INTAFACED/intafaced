@@ -554,6 +554,11 @@
   inline-size: 0.875rem;
   block-size: 0.875rem;
 }
+/* A panel whose file is still on its way says so at the inset its words will have. */
+.pd-later > .lt-quiet {
+  margin: 0;
+  padding: 0.5rem var(--pd-inset, 0.875rem);
+}
 /* The words' inset from the panel tile's edge (issue 12921): at a computer's width 17, in line with the head's link square,
    as S01, S02 and S03 start each panel's title, figures and notes; a phone's stacked panels keep 14. A list that runs to
    the panel's edges sets itself out by the same measure. */
