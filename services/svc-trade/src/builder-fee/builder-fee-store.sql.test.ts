@@ -108,13 +108,13 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
       side: 'sell' as const,
       reduceOnly: true,
       clientOrderKey: `${key}:stop`,
-      trigger: { role: 'stop_loss' as const, price: parseAmount('59000') },
+      trigger: { role: 'stop_loss' as const, price: parseAmount('59000'), source: 'mark' as const },
     };
     const together = {
       ...alone,
       venueId: 'test-venue-together',
       account: { venueId: 'test-venue-together', owner, subAccount: null },
-      intent: { kind: 'place_orders' as const, orders: [entry, stop] },
+      intent: { kind: 'place_orders' as const, orders: [entry, stop], actionKey: key },
     };
     await actions.insertOnce(USER, key, together, created);
     await actions.signOnce(USER, key, { digest: '0xdigest300', signature: '0xsig', signedBy: owner }, created);
