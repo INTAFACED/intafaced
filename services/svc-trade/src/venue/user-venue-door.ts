@@ -1710,11 +1710,13 @@ export class UserVenueDoor {
         const bid = best?.value.bid ?? null;
         const ask = best?.value.ask ?? null;
         const spread = bid !== null && ask !== null ? sub(ask, bid) : null;
-        const last = tape?.value[0]?.price ?? null;
+        const print = tape?.value[0];
+        const last = print?.price ?? null;
         const day = dayOf.get(m.symbol);
         rows[m.symbol] = {
           symbol: m.symbol,
           last: last === null ? null : formatAmount(last),
+          lastAt: print?.tradedAt.toISOString() ?? null,
           high: published(day?.highPrice),
           low: published(day?.lowPrice),
           baseVolume: published(day?.baseVolume),

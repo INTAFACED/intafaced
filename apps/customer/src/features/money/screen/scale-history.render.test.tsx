@@ -226,6 +226,7 @@ it('suppresses premature No total and no-price refusals on Money while valuation
                     if (spending === undefined) return ok([]);
                     return { ...ok([{ assetId: 'USDC', balance: spending, heldAt: { label: 'Partner', asOf } }]), failure };
                   }
+                  if (k.startsWith(`${own}:84532:`)) return ok({ ...w, rows: [] });
                   return ok(k.startsWith(`${own}:`) ? wallet : null);
                 }}
               >
