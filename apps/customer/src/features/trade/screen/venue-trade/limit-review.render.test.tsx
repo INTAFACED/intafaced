@@ -318,6 +318,7 @@ describe('A limit convert on the venue opens a review before anything is sent (p
     sentNothing();
     expect(line('price-now')).toContain('1 PURR = 0.9 USDC');
     expect(review()!.textContent).not.toContain('This changed while the review was open');
+    await pass(800);
     await press('Place limit convert');
     expect(submits).toHaveLength(1);
   });

@@ -57,6 +57,7 @@ export function useSendReview<A, T>({ scope, read, check, send, noAnswer, differ
   const [problem, setProblem] = useState<string | null>(null);
   const shownNow = useRef<Shown<A, T> | null>(null);
   const stageNow = useRef<Stage>('idle');
+  const armedNow = useRef<Shown<A, T> | null>(null);
   const turn = useRef(0);
   const put = (next: Shown<A, T> | null) => {
     shownNow.current = next;
@@ -67,6 +68,7 @@ export function useSendReview<A, T>({ scope, read, check, send, noAnswer, differ
     setStage(next);
   };
   const arm = () => {
+    armedNow.current = shown;
     setArmedFor(shown);
     if (stageNow.current === 'checking') to('idle');
   };
@@ -119,7 +121,7 @@ export function useSendReview<A, T>({ scope, read, check, send, noAnswer, differ
   async function refresh() {
     const review = shownNow.current;
     if (!review || openedIn !== scope || stageNow.current !== 'idle' || !pageShown() || Date.now() < dueAt(review)) return;
-    if (review.unreadAt === null && armedFor !== review) return;
+    if (review.unreadAt === null && armedNow.current !== review) return;
     const mine = turn.current;
     to('checking');
     const found = await checked(review);

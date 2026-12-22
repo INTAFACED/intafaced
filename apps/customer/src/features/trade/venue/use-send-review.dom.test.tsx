@@ -104,6 +104,7 @@ describe('a review left open keeps its own figures fresh', () => {
     expect(send).not.toHaveBeenCalled();
     read.mockResolvedValue({ ok: true, value: 'later figures' });
     await pass(6_000);
+    await pass(700);
     expect(words('send-review-problem')).toBeNull();
     await press('Confirm');
     expect(send.mock.calls).toEqual([['later figures']]);

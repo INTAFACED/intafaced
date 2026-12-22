@@ -147,6 +147,7 @@ describe('A limit convert of money held here opens a review before anything is s
     expect(placed).toEqual([]);
     expect(line('price-now')).toContain('2,590');
     expect(review()!.textContent).not.toContain('This changed while the review was open');
+    await pass(800);
     await press('Place limit convert');
     expect(placed).toHaveLength(1);
   });

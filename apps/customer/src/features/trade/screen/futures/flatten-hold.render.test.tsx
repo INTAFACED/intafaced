@@ -603,7 +603,8 @@ describe('one review before a flatten sends (project-state decision PR #5078)', 
     render(run, [position('BTC-PERP', 'long', '0.5')]);
     await hold();
     venueReads.silent = true;
-    await pass(61_000);
+    await pass(30_000);
+    await pass(31_000);
     expect(review()?.querySelector('[data-testid="flatten-review-last-figures"]')).not.toBeNull();
     await confirm();
     expect(closes(run)).toEqual([expect.objectContaining({ symbol: 'BTC-PERP', amount: '0.5', reduceOnly: true })]);

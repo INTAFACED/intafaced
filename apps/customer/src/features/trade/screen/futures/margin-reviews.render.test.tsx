@@ -161,6 +161,7 @@ describe('a leverage setting', () => {
     expect(run).not.toHaveBeenCalled();
     expect(words('send-review-changed')).not.toBeNull();
     expect(words('leverage-review-moves')).toBe('No margin moves.');
+    await pass(700);
     await press('Confirm leverage');
     expect(run).toHaveBeenCalledTimes(1);
   });
