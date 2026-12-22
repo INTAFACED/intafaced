@@ -131,7 +131,6 @@ export const DOCS_READ = [
 
 export const FACTORY_SCRIPTS = [
   'tooling/scripts/agent-models.test.mjs',
-  'tooling/scripts/fleet-tip-image.mjs',
   'tooling/scripts/journey-baseline-guard.test.mjs',
   'tooling/scripts/journey-fail-fast-retries.test.mjs',
   'tooling/scripts/journey-freeze-guard.test.mjs',
@@ -162,11 +161,7 @@ export const FACTORY_SCRIPTS = [
   'tooling/scripts/roadmap.test.mjs',
   'tooling/scripts/runtime-safety.test.mjs',
   'tooling/scripts/service-reach.test.mjs',
-  'tooling/scripts/services-map.mjs',
-  'tooling/scripts/services-map.test.mjs',
   'tooling/scripts/setup-github.mjs',
-  'tooling/scripts/truth-check.mjs',
-  'tooling/scripts/truth-check.test.mjs',
 ];
 
 const FULL_RULES = [
