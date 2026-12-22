@@ -1,0 +1,111 @@
+.finder-line {
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+}
+
+.finder-marks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.finder-marks > span {
+  display: inline-block;
+  min-inline-size: 100%;
+  line-height: var(--app-hit);
+  font-size: var(--app-cmd-t-search);
+  white-space: pre;
+  color: transparent;
+}
+.finder-marks u {
+  text-decoration: underline 2px var(--ds-summit-link-amber, var(--app-warn));
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+}
+
+.finder-say__more {
+  display: block;
+  color: var(--app-text-2);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+}
+
+.finder-dialog .finder-trade {
+  flex-wrap: wrap;
+}
+.finder-trade__more {
+  flex: 0 0 100%;
+  display: grid;
+  gap: var(--app-sp-2);
+  padding-block: var(--app-sp-2);
+}
+.finder-trade__facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-block: var(--app-hairline) solid var(--app-line);
+}
+.finder-trade__facts > span {
+  display: grid;
+  align-content: center;
+  min-block-size: 60px;
+  padding-inline: var(--app-sp-3);
+}
+.finder-trade__facts > span:first-child {
+  padding-inline-start: 0;
+}
+.finder-trade__facts > span + span {
+  border-inline-start: var(--app-hairline) solid var(--app-line);
+}
+.finder-trade__label,
+.finder-trade__line,
+.finder-trade__ends {
+  color: var(--app-text-2);
+  font-size: var(--app-cmd-t-small);
+  line-height: var(--app-lh-label);
+}
+.finder-trade__value {
+  font-size: var(--app-cmd-t-figure);
+  font-weight: var(--app-w-head);
+  white-space: nowrap;
+}
+.finder-trade__rule {
+  display: grid;
+  gap: var(--app-sp-1);
+}
+.finder-trade__track {
+  position: relative;
+  block-size: 10px;
+}
+.finder-trade__track > span {
+  position: absolute;
+  inset-block: 3.5px;
+  opacity: 0.65;
+}
+.finder-trade__risked {
+  background: var(--app-down);
+}
+.finder-trade__gained {
+  background: var(--app-gain);
+}
+.finder-trade__track > .finder-trade__tick {
+  inset-block: 0;
+  inline-size: 2px;
+  translate: -1px 0;
+  background: var(--app-text-1);
+  opacity: 1;
+}
+.finder-trade__ends {
+  display: flex;
+  justify-content: space-between;
+  color: var(--app-text-1);
+}
+.finder-trade__ends[data-side='end'] {
+  justify-content: flex-end;
+}
+@container (max-width: 520px) {
+  .finder-trade__facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

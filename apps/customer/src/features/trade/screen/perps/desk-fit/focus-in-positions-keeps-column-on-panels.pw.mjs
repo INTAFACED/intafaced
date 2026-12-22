@@ -1,12 +1,12 @@
-import { openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openTwoPageDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-test('desk at 1440x900: a field focused and centred in the positions keeps the last column on its panels, the field in view', async ({
+test('desk at 1440x900: in a saved layout of two pages, a field focused and centred in the positions keeps the last column on its panels, the field in view', async ({
   page,
 }) => {
-  await openTradeDesk(page, 1440, 900);
+  await openTwoPageDesk(page, 1440, 900);
   const ticket = page.getByTestId('perps-ticket');
   await expect(ticket).not.toBeInViewport();
   const field = page.getByTestId('perps-blotter').getByRole('button', { name: 'Panel menu' });
