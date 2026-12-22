@@ -60,6 +60,13 @@
     line-height: var(--app-lh-label);
     color: var(--app-text-2);
   }
+  .money-desk__latest {
+    margin: var(--app-sp-2) 0 0;
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    font-weight: var(--app-w-label);
+    color: var(--app-text-3);
+  }
   .money-desk__places {
     padding-block-start: var(--app-sp-3);
     border-block-start: var(--app-hairline) solid var(--app-line);
@@ -597,6 +604,38 @@
     line-height: var(--app-lh-label);
   }
 
+  /* ── one balance, entry by entry: the bank's own check on one line, then every entry with the balance it left ── */
+  .money-entries__check {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-sp-1) var(--app-sp-2);
+    margin: var(--app-sp-2) 0 0;
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    color: var(--app-text-2);
+  }
+  .money-entries__check .app-ic {
+    color: var(--app-gain);
+  }
+  .money-entries__check b {
+    color: var(--app-text-1);
+    font-weight: var(--app-w-head);
+  }
+  .money-entries__table [data-word] {
+    text-align: start;
+  }
+  .money-entries__table code {
+    font-family: var(--app-font-mono);
+    font-size: var(--app-t-label);
+    color: var(--app-text-2);
+  }
+  .money-entries__more {
+    display: flex;
+    align-items: center;
+    gap: var(--app-sp-3);
+  }
+
   /* ── spaces: the list, then what sorts and saves into them; what has no space at the side ── */
   .money-bank .ws-main > .money-bank__part:empty {
     display: none;
@@ -618,7 +657,11 @@
   }
   .money-bank__part section > header.lt-title-row {
     margin: 0;
-    padding-block: var(--app-sp-3) var(--app-sp-2);
+    padding: var(--app-sp-3) 0 var(--app-sp-2);
+    border-block-end: 0;
+  }
+  .money-bank__part section > header.lt-title-row + * {
+    margin-block-start: 0;
   }
   .money-bank__part section > header.lt-title-row h2 {
     margin: 0;

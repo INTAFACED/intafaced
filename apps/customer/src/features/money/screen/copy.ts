@@ -588,6 +588,13 @@ const messages = {
   'Balance entries title': '{asset} balance, entry by entry',
   'Balance entries intro':
     'Every entry that makes up what you can spend in {asset}, newest first. Amounts set aside for orders, stakes and collateral are listed below the entries.',
+  'Balance entries lead': 'Every entry behind what you can spend in {asset}, newest first',
+  'Entries figure balance': 'You can spend, {asset}',
+  'Entries figure count': 'Entries',
+  'Entries figure read': '{read} of {total} read',
+  'Entries figure newest': 'Newest entry',
+  'Entries figure first': 'First entry',
+  'Entries column after': 'Balance after',
   'Entries add up': {
     one: 'Your {count} entry adds up to your balance: {balance} {asset}.',
     other: 'All {count} entries add up to your balance: {balance} {asset}.',

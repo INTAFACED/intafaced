@@ -10,6 +10,7 @@ import { useBalanceEntries } from './balance-entries-source';
 import { useNamedAccounts } from './portfolio-source';
 import { SetAside } from './SetAside';
 import { useDesk } from './SourceEntriesDesk';
+import { BalanceEntriesDesk } from './BalanceEntriesDesk';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
@@ -156,6 +157,18 @@ export default function BalanceEntries({ rawAsset, search }: { rawAsset: string;
     );
   }
 
+  if (desktop)
+    return (
+      <BalanceEntriesDesk
+        asset={asset}
+        accountId={accountId}
+        spaces={spaces}
+        ready={asset !== '' && state.status === 'ready' && state.rows.length > 0 ? state : null}
+        instead={body}
+        accountLabel={(id) => accountLabel(id, names, copy)}
+      />
+    );
+
   return (
     <div data-testid="if-money">
       <RecordListTemplate
@@ -191,10 +204,9 @@ export default function BalanceEntries({ rawAsset, search }: { rawAsset: string;
         list={
           <div className="lt-stack">
             {body}
-            {asset !== '' && !desktop && <SetAside asset={asset} hidden={hideBalances} />}
+            {asset !== '' && <SetAside asset={asset} hidden={hideBalances} />}
           </div>
         }
-        detail={asset !== '' && desktop && <SetAside asset={asset} hidden={hideBalances} />}
       />
     </div>
   );

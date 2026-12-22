@@ -2,7 +2,7 @@ import { defineCopy } from '../../../shared/i18n';
 
 export const accountRecordsCopy = defineCopy('trade.account.records', {
   strip: 'Your trading account now',
-  equity: 'Equity',
+  equity: 'Perps equity',
   free: 'Free to trade',
   used: 'Used margin',
   usedSub: '{share} of equity',
@@ -13,7 +13,7 @@ export const accountRecordsCopy = defineCopy('trade.account.records', {
   spendingSub: 'held at {partner}',
   connectTitle: 'Connect the wallet that owns your trading account',
   reading: 'Reading',
-  valueTitle: 'Account value',
+  valueTitle: 'Perps account value',
   valueSub: '30 days',
   valueStart: '30 days ago',
   valueNow: 'Now',

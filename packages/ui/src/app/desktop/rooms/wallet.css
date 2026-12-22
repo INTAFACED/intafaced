@@ -314,6 +314,9 @@
     row-gap: var(--app-sp-1);
     padding-block: var(--app-sp-2);
   }
+  .wl-flow [data-testid$='-head'] .ws-tabs {
+    padding-inline: 0;
+  }
   .wl-flow .ws-pane:not([data-flush]) > .ws-body:first-child {
     padding-block-start: var(--app-sp-3);
   }
@@ -438,6 +441,12 @@
     font-size: var(--app-t-label);
     line-height: var(--app-lh-label);
     font-weight: var(--app-w-strong);
+  }
+  .wl-flow .ws-body :is(form, section > .lt-body) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--app-sp-3);
   }
   .wl-flow :is(.lit-field-control, .lt-field) {
     gap: var(--app-sp-1);

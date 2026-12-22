@@ -286,8 +286,8 @@ export function AssetPane({ asset, row, listing, quote, mark, source, hidden, kn
   const favorite = listing && favorites.isFavorite(listing.symbol);
   const change = row?.changeRatio ?? quote?.changePct24h ?? null;
   const day = useCandles(listing?.symbol, source);
-  const low = day.low ?? quote?.low24h ?? null,
-    high = day.high ?? quote?.high24h ?? null;
+  const low = quote?.low24h ?? day.low,
+    high = quote?.high24h ?? day.high;
   const last = listing && quote?.last != null ? quote.last : null;
   const usdLast = mark ?? (listing?.market.quote === 'USD' ? last : null);
   const price = usdLast !== null ? num.moneyExact(usdLast) : listing ? num.marketPrice(listing.market, last) : UNKNOWN;

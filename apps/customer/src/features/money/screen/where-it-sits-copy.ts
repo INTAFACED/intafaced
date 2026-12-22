@@ -108,6 +108,7 @@ export const whereCopy = defineCopy('money.where', {
   'Moving into venue': 'Into your venue account',
   'Moving confirmations': 'Confirmations',
   'Moving confirmations value': '{n} of {of}',
+  'Moving latest': 'Latest deposits',
   'Moving done': 'Done',
   'Moving not credited': 'Not credited',
   'Withdraw to title': 'Withdrawal address',
