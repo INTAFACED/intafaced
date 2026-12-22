@@ -5,7 +5,7 @@ export const decimalString = z
   .string({ error: (issue) => (issue.input === undefined ? undefined : 'JS number refused — amounts are decimal strings') })
   .regex(/^\d+(\.\d{1,18})?$/, 'amounts are positive decimal strings with at most 18 decimal places');
 
-const positiveDecimal = decimalString.refine((v) => /[1-9]/.test(v), 'must be greater than zero');
+export const positiveDecimal = decimalString.refine((v) => /[1-9]/.test(v), 'must be greater than zero');
 
 function scaledQty(value: string): bigint {
   const [whole = '0', frac = ''] = value.split('.');

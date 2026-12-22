@@ -16,7 +16,7 @@ const TIMEOUT_MS = 5 * 60_000;
 const FILE_TIMEOUT_MS = Math.min(3 * 60_000, Number(process.env.TOOLING_TESTS_FILE_TIMEOUT_MS) || Infinity);
 const AT_ONCE = Math.max(1, Math.min(4, availableParallelism()));
 export const runsAlone = (text) => text.split('\n', 12).some((l) => l.startsWith('// tooling-tests: alone.'));
-const runsFirst = (text) => text.split('\n', 12).some((l) => l.startsWith('// tooling-tests: first.'));
+export const runsFirst = (text) => text.split('\n', 12).some((l) => l.startsWith('// tooling-tests: first.'));
 const SLOW_MS = 25_000;
 
 export function testFiles(dir = DIR) {
@@ -34,7 +34,7 @@ export function testFiles(dir = DIR) {
   return found.filter((f) => !elsewhere.has(f)).sort();
 }
 
-function tapCounts(output) {
+export function tapCounts(output) {
   const n = (name) => {
     const all = [...output.matchAll(new RegExp(`^# ${name} (\\d+)$`, 'gm'))];
     return all.length ? Number(all.at(-1)[1]) : null;
@@ -54,7 +54,7 @@ const ERROR_LINES = 8;
 
 const unquote = (v) => (/^'.*'$/.test(v) ? v.slice(1, -1).replaceAll("''", "'") : v);
 
-function failedTests(output) {
+export function failedTests(output) {
   const lines = output.split('\n');
   const failed = [];
   for (let i = 0; i < lines.length; i += 1) {
@@ -94,7 +94,7 @@ function failedTests(output) {
   return failed;
 }
 
-function failureSummary(failed) {
+export function failureSummary(failed) {
   if (failed.length === 0) return 'FAILED TOOLING TESTS: no `not ok` line in the output; read the whole output below.\n';
   const out = [`FAILED TOOLING TESTS (${failed.length}), each with the first lines of its error; the whole output follows:`];
   for (const f of failed) {
@@ -210,7 +210,7 @@ const fileProblem = (r, counts) => {
   return null;
 };
 
-function parseShard(argv = process.argv.slice(2)) {
+export function parseShard(argv = process.argv.slice(2)) {
   const at = argv.indexOf('--shard');
   if (at < 0) return null;
   const raw = argv[at + 1] ?? '';
@@ -221,7 +221,7 @@ function parseShard(argv = process.argv.slice(2)) {
   return { index, total };
 }
 
-function shardFiles(files, index, total, { alone = [], first = [] } = {}) {
+export function shardFiles(files, index, total, { alone = [], first = [] } = {}) {
   const aloneSet = new Set(alone);
   const firstSet = new Set(first);
   const firstOnly = files.filter((f) => firstSet.has(f) && !aloneSet.has(f));

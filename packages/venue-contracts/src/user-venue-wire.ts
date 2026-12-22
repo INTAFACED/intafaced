@@ -138,6 +138,7 @@ const DATE_FIELDS: ReadonlySet<string> = new Set([
   'asOf',
   'reportedAt',
   'preparedAt',
+  'landBy',
   'filledAt',
   'settledAt',
   'validUntil',

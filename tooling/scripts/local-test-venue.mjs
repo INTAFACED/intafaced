@@ -191,7 +191,7 @@ async function hyperliquidNotOffered() {
 // External: a Hyperliquid account lists its arrivals only when asked, and svc-trade asks only once the account's totals move.
 const recordArrivals = (venue, owner) => venue.arrivals({ venueId: venue.venue.id, owner, subAccount: null });
 
-function liveRecorder({ hl, file, recording, trader, fetch = (url, init) => globalThis.fetch(url, init) }) {
+export function liveRecorder({ hl, file, recording, trader, fetch = (url, init) => globalThis.fetch(url, init) }) {
   const calls = [];
   const live = hl.recordingFetch(fetch, calls);
   const save = () => {

@@ -9,13 +9,17 @@ import {
   FUNDS_LABEL,
   GuardError,
   LOAN_RESERVE_AMOUNT,
+  MAX_AGE_DAYS,
   P2P_METHOD_ID,
   TEST_EARN,
   TEST_HOUSE_INVENTORY,
   TEST_LOANS,
   applyAll,
+  applyHomeContent,
+  ageEarnPosition,
   guardSeed,
   main,
+  parseArgs,
   toWire,
 } from './local-test-seed.mjs';
 
@@ -588,6 +592,44 @@ test('guard: a fixture marker on loopback passes, including localhost', () => {
   }
 });
 
+test('apply never asks for the founder pair, so it makes no Home content and leaves the notice board alone', async () => {
+  const { deps } = world();
+  let asked = 0;
+  deps.home = async () => {
+    asked += 1;
+    return null;
+  };
+  const report = await applyAll(deps);
+  assert.equal(asked, 0);
+  assert.doesNotMatch(report.lines.join('\n'), /home/);
+});
+
+test('home without an enrolled founder pair fails by name and makes nothing', async () => {
+  const { deps } = world();
+  deps.home = async () => null;
+  await assert.rejects(applyHomeContent(deps), {
+    message: 'home: no enrolled founder pair on this stack, so Home cannot be seeded (run local-founder-seed.mjs enrol)',
+  });
+});
+
+test('home takes a notice window in whole minutes, for home only, up to the 30-day default', () => {
+  assert.deepEqual(parseArgs(['home', '--notice-minutes', '6', '--state', '/x']), {
+    command: 'home',
+    operands: [],
+    noticeMinutes: 6,
+    stateDir: '/x',
+  });
+  assert.equal(parseArgs(['home', '--notice-minutes', String(30 * 24 * 60)]).noticeMinutes, 30 * 24 * 60);
+  for (const bad of ['0', '-1', '1.5', '6m', String(30 * 24 * 60 + 1)]) {
+    assert.throws(() => parseArgs(['home', '--notice-minutes', bad]), {
+      name: 'GuardError',
+      message: /--notice-minutes needs a whole number/,
+    });
+  }
+  assert.throws(() => parseArgs(['home', '--notice-minutes']), /--notice-minutes needs a whole number/);
+  assert.throws(() => parseArgs(['apply', '--notice-minutes', '6']), /--notice-minutes is for home only/);
+});
+
 test('money tables are decimal strings and the seed does not touch service trees', () => {
   for (const row of TEST_HOUSE_INVENTORY) assert.equal(typeof row.amount, 'string');
   for (const row of TEST_EARN) assert.equal(typeof row.reserve, 'string');
@@ -630,6 +672,53 @@ test('money tables are decimal strings and the seed does not touch service trees
   };
   for (const tree of ['services', 'apps', 'packages']) walk(path.join(repo, tree));
   assert.deepEqual(hits, []);
+});
+
+test('age-earn-position: a saving id and whole days up to the cap, checked against the TEST pool names, and a refusal names why', async () => {
+  const SAVING = '2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f';
+  const calls = [];
+  const deps = {
+    async ageEarnPositionRows(positionId, days, testPoolName) {
+      calls.push([positionId, days]);
+      assert.equal(testPoolName.test('TEST · flexible'), true);
+      assert.equal(testPoolName.test('Flexible'), false);
+      return { openedAt: '2026-10-27T10:00:00.000Z' };
+    },
+  };
+  for (const bad of ['0', '-1', '1.5', 'two', String(MAX_AGE_DAYS + 1)]) {
+    await assert.rejects(ageEarnPosition(deps, SAVING, bad), GuardError, `days ${bad}`);
+  }
+  await assert.rejects(ageEarnPosition(deps, 'not-a-saving', '2'), GuardError);
+  assert.equal(calls.length, 0);
+  const report = await ageEarnPosition(deps, SAVING, '2');
+  assert.deepEqual(calls, [[SAVING, 2]]);
+  assert.deepEqual(report.lines, [`saving ${SAVING}: opened 2026-10-27T10:00:00.000Z (moved back 2 days)`, FUNDS_LABEL]);
+  const refusing = {
+    ageEarnPositionRows: async () => ({ refused: 'is in a pool with a day recorded on or after its new opening' }),
+  };
+  await assert.rejects(
+    ageEarnPosition(refusing, SAVING, '2'),
+    /saving 2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f is in a pool with a day recorded/,
+  );
+});
+
+test('age-loan takes exactly its two operands; every other command still takes none', () => {
+  assert.deepEqual(parseArgs(['age-loan', 'id', '3', '--state', '/x']), { command: 'age-loan', operands: ['id', '3'], stateDir: '/x' });
+  assert.throws(() => parseArgs(['age-loan', 'id']), GuardError);
+  assert.throws(() => parseArgs(['age-loan', 'id', '3', 'extra']), /unknown argument "extra"/);
+  assert.throws(() => parseArgs(['apply', 'extra']), /unknown argument "extra"/);
+  assert.deepEqual(parseArgs(['fund-earn-pool', 'id', '25', 'ref1', '--state', '/x']), {
+    command: 'fund-earn-pool',
+    operands: ['id', '25', 'ref1'],
+    stateDir: '/x',
+  });
+  assert.throws(() => parseArgs(['fund-earn-pool', 'id', '25']), /needs <poolId> <amount> <ref>/);
+  assert.deepEqual(parseArgs(['age-earn-position', 'id', '2', '--state', '/x']), {
+    command: 'age-earn-position',
+    operands: ['id', '2'],
+    stateDir: '/x',
+  });
+  assert.throws(() => parseArgs(['age-earn-position', 'id']), /needs <positionId> <days>/);
 });
 
 function custodyOffLedger(ledger) {

@@ -375,6 +375,25 @@ export async function postSupportAction(request: SupportActionRequest): Promise<
   }
 }
 
+/** The owner's window in seconds, null when it is not set or this person is not staff, undefined when nothing is known. */
+export async function postStaffHeartbeat(): Promise<number | null | undefined> {
+  try {
+    const res = await fetch('/api/support', {
+      method: 'POST',
+      headers: await founderMutationHeaders(),
+      body: JSON.stringify({ action: 'staff_heartbeat' }),
+      cache: 'no-store',
+      credentials: 'same-origin',
+    });
+    if (!res.ok) return undefined;
+    const body: unknown = await res.json();
+    if (!isRecord(body)) return undefined;
+    return typeof body.windowSeconds === 'number' || body.windowSeconds === null ? body.windowSeconds : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function postClaimNext(): Promise<ClaimReply> {
   let headers: Record<string, string>;
   try {

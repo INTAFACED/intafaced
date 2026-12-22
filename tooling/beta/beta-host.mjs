@@ -35,7 +35,7 @@ const selfHash = () => `${fileHash(SELF)}:${fileHash(LAUNCH_CUSTODY_FILE)}`;
 
 export { BETA_SLOT };
 export const BETA_LINK = `http://localhost:${3210 + 1000 * BETA_SLOT}/`;
-const MAILBOX_PORT = 6290;
+export const MAILBOX_PORT = 6290;
 const MAILBOX_LINK = `http://localhost:${MAILBOX_PORT}/`;
 const BANNER_MARK = 'data-money-mode="test"';
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
@@ -192,13 +192,13 @@ function moveBookAside(paths, layer, now = new Date()) {
   return `custody: the database was served custody ${layer}, so it is kept at ${to} and the stack starts on a fresh one (custody ${BETA_CUSTODY})`;
 }
 
-const ANVIL_IMAGE = 'ghcr.io/foundry-rs/foundry:v1.9.0';
-const ANVIL_DIR_LABEL = 'intafaced.beta.anvil';
-const ANVIL_SLOT_LABEL = 'intafaced.beta.slot';
+export const ANVIL_IMAGE = 'ghcr.io/foundry-rs/foundry:v1.9.0';
+export const ANVIL_DIR_LABEL = 'intafaced.beta.anvil';
+export const ANVIL_SLOT_LABEL = 'intafaced.beta.slot';
 
 const shQuote = (value) => `'${String(value).replaceAll("'", "'\\''")}'`;
 
-const anvilLauncher = (paths, image = ANVIL_IMAGE, slot = BETA_SLOT) => {
+export const anvilLauncher = (paths, image = ANVIL_IMAGE, slot = BETA_SLOT) => {
   const dir = path.resolve(path.dirname(paths.anvil));
   return (
     '#!/bin/sh\n' +
@@ -220,7 +220,7 @@ export function ensureAnvil(paths, sh = (cmd, args) => spawnSync(cmd, args, { en
   return { line: `anvil: ${ANVIL_IMAGE} ${have ? 'on the box' : 'pulled'}; the stack runs its TEST chain with ${paths.anvil}`, fresh };
 }
 
-function chainAlive(paths, { readRecord = readJson, readIdentity = readProcessIdentity } = {}) {
+export function chainAlive(paths, { readRecord = readJson, readIdentity = readProcessIdentity } = {}) {
   const rec = readRecord(path.join(paths.state, 'run', 'processes.json'), null)?.chain;
   return Boolean(rec && processRecordMatches(rec, readIdentity(rec.pid)));
 }
@@ -630,7 +630,7 @@ export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA
   return server;
 }
 
-function testersOn(paths, now = Date.now()) {
+export function testersOn(paths, now = Date.now()) {
   return [...readInvited(paths.invited, { seenSince: now - INVITED_RECENT_MS, seen: paths.seen })].filter((t) => !agentsInvite(t)).length;
 }
 
@@ -698,7 +698,7 @@ function run(paths, cmd, args, { cwd, env }) {
 const MOVE_EVERY_MS = 60 * 60_000;
 
 /** A move closes the beta for a few minutes, so it waits until nobody is using the app, but never longer than an hour after the last one. */
-function moveDue({ testers, invited = testers, now, updatedAt, asked = false }) {
+export function moveDue({ testers, invited = testers, now, updatedAt, asked = false }) {
   if (asked) return { due: true, why: 'on demand (beta-host.mjs move)' };
   if (!testers)
     return {
@@ -717,7 +717,7 @@ function moveDue({ testers, invited = testers, now, updatedAt, asked = false }) 
 const moveNow = (paths, { updatedAt, asked = false, now = Date.now() }) =>
   moveDue({ testers: testersOn(paths, now), invited: readInvited(paths.invited).size, now, updatedAt, asked });
 
-function decide({ screening, head, target, due = true, refused = null }) {
+export function decide({ screening, head, target, due = true, refused = null }) {
   if (!screening) return 'blocked';
   if (head === target || !due || target === refused) return 'launch';
   return 'update';
@@ -808,7 +808,7 @@ export function askBack(paths, { sha, bad }, now = new Date()) {
   fs.writeFileSync(paths.backTo, `${JSON.stringify({ sha, bad, at: now.toISOString() })}\n`);
 }
 
-const KEEP_MAX_H = 30;
+export const KEEP_MAX_H = 30;
 
 export function askKeep(paths, { sha, until, by = null }, now = new Date()) {
   fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
@@ -840,7 +840,7 @@ function holdFor({ held = null, ask = null, asked = false, main, served }) {
   return { held, line: null };
 }
 
-function stopCommands(paths) {
+export function stopCommands(paths) {
   const scripts = path.join(paths.checkout, 'tooling', 'scripts');
   return [
     [path.join(scripts, 'local-test-market.mjs'), 'stop'],
@@ -873,6 +873,54 @@ function ensureCheckout(paths) {
   return add.status === 0 ? null : `could not make the checkout: ${add.stderr.trim()}`;
 }
 
+const walksNow = (sha) => JSON.parse(ghApi(mainRuns(JUDGES[0], `head_sha=${sha}&per_page=20`))).workflow_runs;
+const BUILT_PARTS = ['packages', 'services', 'crates'];
+const BUILT_FROM = [...BUILT_PARTS, 'pnpm-lock.yaml', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml'];
+
+// The walks passed on this very build, so the beta runs those files instead of compiling them again.
+export async function takeTestedBuild(paths, sha, { runWith = run, walksOf = walksNow, gitWith = git } = {}) {
+  const short = sha.slice(0, 9);
+  const noteFile = path.join(paths.state, 'build-stamp.json');
+  const note = readJson(noteFile, {}) ?? {};
+  // About half of main's changes leave these sources alone. Their build already lies there, and the services go on running.
+  if (note.head && gitWith(paths.checkout, 'diff', '--quiet', note.head, sha, '--', ...BUILT_FROM).status === 0) return true;
+  const from = path.join(paths.root, 'tested-build');
+  const step = async (what, cmd, ...args) => {
+    if ((await runWith(paths, cmd, args, { cwd: paths.root, env: process.env })) !== 0) throw new Error(`${what} failed (round.log)`);
+  };
+  try {
+    fs.rmSync(from, { recursive: true, force: true });
+    const passed = newestFirst(walksOf(sha)).find((r) => r.event === 'push' && r.conclusion === 'success');
+    if (!passed) throw new Error('no passed walks of main hold one');
+    const get = ['run', 'download', String(passed.id), '-n', 'real-app-journeys-build', '-R', REPORT_REPO, '-D', from];
+    await step('its download', 'timeout', '300', 'gh', ...get);
+    if (readJson(path.join(from, 'build-stamp.json'), {})?.head !== sha) throw new Error('it is of another version');
+    const inside = BUILT_PARTS.map((part) => `${part}/*/dist`);
+    await step('unpacking it', 'tar', '-xf', path.join(from, 'outputs.tar'), '-C', from, '--wildcards', ...inside);
+    const distsIn = (root) =>
+      BUILT_PARTS.flatMap((part) => fs.readdirSync(path.join(root, part)).map((name) => path.join(part, name, 'dist'))).filter((dist) =>
+        fs.existsSync(path.join(root, dist)),
+      );
+    const tested = distsIn(from);
+    // From here the folders no longer hold what the note says, so a way back takes or builds its own files again.
+    fs.writeFileSync(noteFile, JSON.stringify({ ...note, head: null }, null, 2), { mode: 0o600 });
+    // The old version may still serve from these folders: each is gone for a moment only, and the deleting comes last.
+    for (const old of distsIn(paths.checkout)) {
+      fs.mkdirSync(path.join(from, 'old', path.dirname(old)), { recursive: true });
+      fs.renameSync(path.join(paths.checkout, old), path.join(from, 'old', old));
+      if (tested.includes(old)) fs.renameSync(path.join(from, old), path.join(paths.checkout, old));
+    }
+    for (const dist of distsIn(from)) fs.renameSync(path.join(from, dist), path.join(paths.checkout, dist));
+    log(paths, `build: ${short} runs the build its walks passed on (run ${passed.run_number}, ${tested.length} parts)`);
+    return true;
+  } catch (err) {
+    log(paths, `build: ${short} is built here, because the tested build can't be taken: ${err.message}`);
+    return false;
+  } finally {
+    fs.rmSync(from, { recursive: true, force: true });
+  }
+}
+
 const roundIo = {
   git,
   run,
@@ -882,6 +930,7 @@ const roundIo = {
   gate: passedNow,
   anvil: ensureAnvil,
   reapAnvil: stopLeftoverAnvils,
+  takeBuild: takeTestedBuild,
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   now: () => Date.now(),
   paidCeiling: BETA_PAID_SIGNATURES_PER_MONTH,
@@ -898,6 +947,7 @@ export async function round(paths = betaPaths(), io = {}) {
     gate: gateWith,
     anvil,
     reapAnvil,
+    takeBuild,
     sleep,
     now,
     newer,
@@ -1054,16 +1104,17 @@ export async function round(paths = betaPaths(), io = {}) {
       if ((await run(paths, 'pnpm', ['install', '--frozen-lockfile'], { cwd: paths.checkout, env })) !== 0)
         return { state: 'down', reason: 'pnpm install failed (round.log)', ...base };
     }
+    const buildEnv = { ...env, ...((await takeBuild(paths, sha)) ? { LOCAL_STACK_BACKEND_PREBUILT: '1' } : {}) };
     if (serving()) {
       // Exit 2: a version from before `--beside` refuses to build next to a running stack, so it builds in its launch.
-      const built = await run(paths, 'node', [stackCli, 'build', '--beside'], { cwd: paths.checkout, env });
+      const built = await run(paths, 'node', [stackCli, 'build', '--beside'], { cwd: paths.checkout, env: buildEnv });
       if (built !== 0 && built !== 2 && !back) return { state: 'down', reason: `the build exited ${built} (round.log)`, ...base };
     }
     goingLive(sha);
     await settle();
     const reaped = reapAnvil(paths);
     if (reaped?.line) log(paths, reaped.line);
-    const launched = await run(paths, 'node', [stackCli, 'start', 'verify', 'launch'], { cwd: paths.checkout, env });
+    const launched = await run(paths, 'node', [stackCli, 'start', 'verify', 'launch'], { cwd: paths.checkout, env: buildEnv });
     if (launched === 0) fs.writeFileSync(paths.settings, `${settingsLine(paths, paidCeiling)}\n`);
     const check = await checkWith(paths.state, BETA_LINK);
     for (const l of check.lines) log(paths, `check: ${l}`);
@@ -1165,7 +1216,7 @@ const LOADED = selfHash();
 
 const LOG_ROTATE_BYTES = 100 * 1024 * 1024;
 
-function rotateLogs(dir, { maxBytes = LOG_ROTATE_BYTES } = {}) {
+export function rotateLogs(dir, { maxBytes = LOG_ROTATE_BYTES } = {}) {
   let names;
   try {
     names = fs.readdirSync(dir).filter((n) => n.endsWith('.log'));
@@ -1225,7 +1276,11 @@ function passLoop(paths, { script, args, every }) {
 
 export const DOWN_RETRY_MS = 60_000;
 
-export const nextRoundIn = (status, everyMin) => (status?.state === 'down' ? DOWN_RETRY_MS : everyMin * 60_000);
+export const nextRoundIn = (status, everyMin, now = Date.now()) => {
+  if (status?.state === 'down') return DOWN_RETRY_MS;
+  const keptMs = Date.parse(status?.kept?.until ?? '') - now;
+  return keptMs > 0 ? Math.min(everyMin * 60_000, keptMs + 1000) : everyMin * 60_000;
+};
 
 const DOWN_PASS_EVERY_MS = 60_000;
 
@@ -1320,7 +1375,7 @@ export function quietNow(paths, now = Date.now()) {
   return Boolean(status?.waits) && moveNow(paths, { updatedAt: status.updatedAt, now }).due;
 }
 
-async function waitForRound(
+export async function waitForRound(
   paths,
   { ms, since, finished = async () => false, clock = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)) },
 ) {
@@ -1409,20 +1464,20 @@ export function selfRestart({
   return systemctl('restart', '--no-block', BETA_SERVICE).status === 0 ? 'restart' : 'exit';
 }
 
-const BETA_PRIORITY = Object.freeze({ CPUWeight: '1000', IOWeight: '1000' });
+export const BETA_PRIORITY = Object.freeze({ CPUWeight: '1000', IOWeight: '1000' });
 const PRIORITY_LINES = Object.entries(BETA_PRIORITY)
   .map(([k, v]) => `${k}=${v}\n`)
   .join('');
 const BETA_MEMORY_LOW = '2G';
 const BETA_OOM_SCORE_ADJUST = '-500';
 
-function tunnelDropInText() {
+export function tunnelDropInText() {
   return `# Written by intafaced tooling/beta/beta-host.mjs (#11062): the beta's public door runs ahead of builders.
 [Service]
 ${PRIORITY_LINES}`;
 }
 
-function unitText(paths) {
+export function unitText(paths) {
   return `[Unit]
 Description=INTAFACED beta link: the Customer app on main, TEST funds only (intafaced tooling/beta/beta-host.mjs, #9346)
 After=network-online.target
@@ -1444,7 +1499,7 @@ WantedBy=default.target
 
 const FRONT_SERVICE = 'intafaced-beta-front.service';
 
-function frontUnitText(paths) {
+export function frontUnitText(paths) {
   return `[Unit]
 Description=INTAFACED beta public front: 127.0.0.1:6211 -> app :6210, 127.0.0.1:6291 -> TEST mailbox :6290, 127.0.0.1:6221 -> join :6220, for https://beta.intafaced.com and https://join.intafaced.com (cloudflared)
 After=intafaced-beta.service
@@ -1461,13 +1516,13 @@ WantedBy=default.target
 `;
 }
 
-function frontAction({ unitOnDisk, unitWanted, startedOn, fileHash: now }) {
+export function frontAction({ unitOnDisk, unitWanted, startedOn, fileHash: now }) {
   if (unitOnDisk == null || now == null) return 'none';
   if (unitOnDisk !== unitWanted) return 'install';
   return startedOn === now ? 'keep' : 'restart';
 }
 
-function syncFront(paths, systemctl = (...args) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8' })) {
+export function syncFront(paths, systemctl = (...args) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8' })) {
   let unitOnDisk = null;
   try {
     unitOnDisk = fs.readFileSync(paths.frontUnit, 'utf8');
@@ -1486,7 +1541,7 @@ function syncFront(paths, systemctl = (...args) => spawnSync('systemctl', ['--us
   return action;
 }
 
-function syncPriority(paths, systemctl = (...args) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8' })) {
+export function syncPriority(paths, systemctl = (...args) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8' })) {
   const read = (file) => {
     try {
       return fs.readFileSync(file, 'utf8');

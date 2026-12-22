@@ -10,7 +10,7 @@ import { readTestnet } from './beta-testnet.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 export const ACCOUNT_CALL_MSG = 'edge.account_call';
-const STUCK_AFTER_MS = 30 * 60_000;
+export const STUCK_AFTER_MS = 30 * 60_000;
 const STAGES = Object.freeze(['signedUp', 'wallet', 'funded', 'desk', 'firstOrder']);
 const STAGE_WORDS = {
   signedUp: 'signed up',
@@ -93,7 +93,7 @@ function readLinesFrom(file, from, each) {
   }
 }
 
-function compactCalls(calls) {
+export function compactCalls(calls) {
   const keep = new Set();
   const firsts = new Set();
   let previewAt = null;
@@ -118,7 +118,7 @@ function compactCalls(calls) {
   return calls.filter((_, i) => keep.has(i));
 }
 
-function readCallsSince({ file, cursor, accountIds }) {
+export function readCallsSince({ file, cursor, accountIds }) {
   const calls = new Map(Object.entries(cursor?.calls ?? {}).map(([id, list]) => [id, [...list]]));
   let read = 0;
   const each = (text) => {
@@ -270,7 +270,7 @@ function testerRow({ user, granted, testnet, calls = [], now }) {
   };
 }
 
-function moveCount(answers) {
+export function moveCount(answers) {
   const count = Object.fromEntries(MOVE_ANSWERS.map((a) => [a, 0]));
   for (const [viewer, kept] of Object.entries(answers?.viewers ?? {}))
     if (!agentsInvite(viewer) && MOVE_ANSWERS.includes(kept?.answer)) count[kept.answer]++;

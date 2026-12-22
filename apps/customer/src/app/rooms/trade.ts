@@ -350,7 +350,7 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     description: 'Your closed futures trades from the venue, and what you made beside keeping your own rules',
     door: 'Trade',
     area: 'trade',
-    screen: 'trade/futures',
+    screen: 'trade/records',
   },
   {
     path: '/trade/risk/rules',
@@ -358,7 +358,7 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     description: 'A daily loss limit on your venue account that warns you or stops new trades, and never stops an exit',
     door: 'Trade',
     area: 'trade',
-    screen: 'trade/futures',
+    screen: 'trade/records',
   },
   {
     path: '/trade/account',
@@ -366,7 +366,7 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     description: 'Your trading money on your venue accounts beside your spending money at your partner bank, and moves between them',
     door: 'Trade',
     area: 'trade',
-    alias: '/trade/futures?open=account',
+    screen: 'trade/records',
   },
   {
     path: '/trade/staking',
@@ -390,7 +390,7 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     description: 'Futures positions on every connected venue, with totals, leverage, close all and sub-accounts',
     door: 'Trade',
     area: 'trade',
-    screen: 'trade/futures',
+    screen: 'trade/records',
   },
   {
     path: '/trade/orders',

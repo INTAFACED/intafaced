@@ -38,8 +38,8 @@ export function sourceFigure(
 export function spendableNow(parts: readonly SourceFigure[]): Spendable {
   const shown = parts.filter((p) => p.state !== 'none');
   const read = shown.filter((p) => p.state === 'read');
-  const notCounted = shown.filter((p) => p.state === 'unread').map((p) => p.id);
-  const unreadNetworks = read.flatMap((p) => p.unreadNetworks ?? []);
+  const notCounted = shown.filter((p) => p.state === 'unread' && !p.unreadNetworks?.length).map((p) => p.id);
+  const unreadNetworks = shown.flatMap((p) => p.unreadNetworks ?? []);
   const sum = read.reduce((all, p) => all + parseAmount(p.amount ?? '0'), 0n);
   const known =
     read.length > 0 && !shown.some((p) => p.state === 'reading') && (sum > 0n || notCounted.length + unreadNetworks.length === 0);
@@ -54,14 +54,12 @@ function walletFigure(networks: readonly WalletNetwork[]): SourceFigure {
   const asOf = read.map(({ data }) => data.asOf).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
   if (asOf === undefined) return sourceFigure('wallet', { state: 'unread' });
   const whole = new Set(read.filter(({ unlisted }) => !unlisted).map(({ name }) => name));
-  return {
-    ...sourceFigure('wallet', {
-      state: 'read',
-      asOf,
-      rows: read.flatMap(({ data }) => data.rows.map((r) => ({ asset: r.symbol, amount: r.amount }))),
-    }),
-    unreadNetworks: networks.map(({ name }) => name).filter((name) => !whole.has(name)),
-  };
+  const unreadNetworks = networks.map(({ name }) => name).filter((name) => !whole.has(name));
+  const rows = read.flatMap(({ data }) => data.rows.map((r) => ({ asset: r.symbol, amount: r.amount })));
+  const figure = sourceFigure('wallet', { state: 'read', asOf, rows });
+  // Nothing found on the networks that answered is not a zero while another one is unread.
+  const known = unreadNetworks.length === 0 || parseAmount(figure.amount ?? '0') > 0n;
+  return { ...(known ? figure : sourceFigure('wallet', { state: 'unread' })), unreadNetworks };
 }
 
 type AssetRows = readonly { asset: string; amount: string }[];

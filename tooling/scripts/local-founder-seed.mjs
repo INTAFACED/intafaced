@@ -7,12 +7,12 @@ import { LOCAL_TEST_DEVICE_KEY } from './local-test-device.mjs';
 
 export const ENV_FILE = '.env.founder.local';
 export const FOUNDER_VAULT_PATH = '.env.founder-secrets.local';
-const LOCAL_FLAG = 'INTAFACED_LOCAL_FOUNDER';
+export const LOCAL_FLAG = 'INTAFACED_LOCAL_FOUNDER';
 export const ADMIN_ORIGIN = 'http://localhost:3100';
-const WEBAUTHN_ORIGINS = 'http://localhost:8090,http://localhost:3100';
-const DEFAULT_EDGE_URL = 'http://localhost:4000';
-const INVITE_TTL_HOURS = 72;
-const FOUNDERS = [
+export const WEBAUTHN_ORIGINS = 'http://localhost:8090,http://localhost:3100';
+export const DEFAULT_EDGE_URL = 'http://localhost:4000';
+export const INVITE_TTL_HOURS = 72;
+export const FOUNDERS = [
   { key: 'nitro', handle: 'local_nitro', email: 'local-nitro@local.invalid', idVar: 'IDENTITY_FOUNDER_NITRO_USER_ID' },
   { key: 'phantom', handle: 'local_phantom', email: 'local-phantom@local.invalid', idVar: 'IDENTITY_FOUNDER_PHANTOM_USER_ID' },
 ];
@@ -83,7 +83,7 @@ export function base32Encode(bytes) {
   return out;
 }
 
-function base32Decode(input) {
+export function base32Decode(input) {
   const clean = input.toUpperCase().replace(/=+$/, '').replace(/\s/g, '');
   let bits = 0;
   let value = 0;
@@ -124,13 +124,13 @@ export function generateInvites({ now = new Date(), rand = randomBytes } = {}) {
   };
 }
 
-const randomKeyBase64 = (rand = randomBytes) => rand(32).toString('base64');
-const randomKeyBase64url = (rand = randomBytes) => rand(32).toString('base64url');
+export const randomKeyBase64 = (rand = randomBytes) => rand(32).toString('base64');
+export const randomKeyBase64url = (rand = randomBytes) => rand(32).toString('base64url');
 export const randomPassword = (rand = randomBytes) => rand(24).toString('base64url');
 
 // External: TOTP per RFC 6238 (SHA-1, 6 digits, 30 s).
 
-function hotp(secret, counter, digits = 6) {
+export function hotp(secret, counter, digits = 6) {
   const buf = Buffer.alloc(8);
   buf.writeBigUInt64BE(BigInt(counter));
   const d = createHmac('sha1', secret).update(buf).digest();
@@ -177,7 +177,7 @@ export function buildEnvFile({ totpKey, adminSessionSecret, signinChallengeKey, 
   ].join('\n');
 }
 
-function buildSecrets({ invites, rand = randomBytes }) {
+export function buildSecrets({ invites, rand = randomBytes }) {
   return {
     note: 'LOCAL DOCKER STACK ONLY. Contains passwords and 2FA secrets. Git-ignored. Do not share.',
     founders: FOUNDERS.map((f, i) => ({
@@ -198,7 +198,7 @@ function writePrivate(path, text, { overwrite }) {
   chmodSync(path, 0o600);
 }
 
-class TrpcError extends Error {
+export class TrpcError extends Error {
   constructor(message, intafacedCode) {
     super(message);
     this.name = 'TrpcError';
@@ -234,7 +234,7 @@ function paths(root) {
 }
 const readDotenv = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : null);
 
-function backupName(file, now) {
+export function backupName(file, now) {
   const stamp = now.toISOString().replace(/[:.]/g, '-');
   return file.replace(/\.local$/, `.bak-${stamp}.local`);
 }
@@ -373,7 +373,7 @@ export async function enrol({ root, env, now = () => new Date(), fetchImpl = fet
   log('Next: recreate the stack so svc-identity pins the pair (command in docs/RUNNING.md). The pin is permanent for this database.');
 }
 
-function currentCode({ root, env, who, at = new Date() }) {
+export function currentCode({ root, env, who, at = new Date() }) {
   const p = paths(root);
   assertLocalOnly({ env, dotenvText: readDotenv(p.dotenv) });
   if (!existsSync(p.secrets)) throw new GuardError(`refusing: ${FOUNDER_VAULT_PATH} not found. Run "init" and "enrol" first.`);

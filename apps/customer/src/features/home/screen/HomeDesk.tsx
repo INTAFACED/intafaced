@@ -614,7 +614,9 @@ function DeskContents({
             ? t('Holdings need wallet')
             : (launch ? standing?.prices === null : false)
               ? t('Holdings need prices')
-              : t('No priced holdings')}
+              : partial || standing?.parts.some((x) => x.elsewhere.length > 0)
+                ? t('Some balances are unavailable and excluded.')
+                : t('No priced holdings')}
         </p>
       ) : (
         <AssetTable
