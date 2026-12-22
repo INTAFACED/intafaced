@@ -5,6 +5,7 @@ import { fractionDigits } from '../../../../data/decimal';
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import type { VenueMarket } from '../../venue-api';
 import { depthCopy } from './depth-copy';
+import { UNKNOWN, displayAmount } from './depth-reads';
 
 const typedSize = (size: string) => (/^\d+(\.\d+)?$/.test(size.trim()) ? parseAmount(size.trim()) : null);
 
@@ -14,6 +15,8 @@ export function DepthKeys({
   setSize,
   words,
   toTicket,
+  inOneRow,
+  limit,
   children,
 }: {
   market: VenueMarket;
@@ -21,6 +24,8 @@ export function DepthKeys({
   setSize: (next: string) => void;
   words: { buy: string; sell: string };
   toTicket: (side: 'buy' | 'sell') => void;
+  inOneRow: boolean;
+  limit?: { at: string | null; press: () => void };
   children: React.ReactNode;
 }) {
   const { t } = depthCopy.useCopy();
@@ -46,19 +51,19 @@ export function DepthKeys({
       {words[pick]}
     </Button>
   );
-  return (
-    <div className="dp-keys" role="group" aria-label={t('Order size', { base })} data-testid="perps-book-sides">
-      {side('buy')}
-      <span className="dp-size" data-testid="perps-book-size">
-        <Button
-          tone="quiet"
-          size="sm"
-          aria-label={t('Less size', { base })}
-          disabled={typed !== null && typed <= lot}
-          onClick={() => step(-1n)}
-        >
-          <Minus aria-hidden="true" />
-        </Button>
+  const chars: React.CSSProperties & Record<`--${string}`, number> = { '--dp-chars': Math.max(size.length, 1) };
+  const stepper = (
+    <span className="dp-size" data-testid="perps-book-size">
+      <Button
+        tone="quiet"
+        size="sm"
+        aria-label={t('Less size', { base })}
+        disabled={typed !== null && typed <= lot}
+        onClick={() => step(-1n)}
+      >
+        <Minus aria-hidden="true" size={14} />
+      </Button>
+      <span className="dp-size-value" style={chars}>
         <DecimalInput
           aria-label={t('Order size', { base })}
           value={size}
@@ -67,12 +72,48 @@ export function DepthKeys({
           tick={market.lotSize}
           min={market.lotSize}
         />
-        <Button tone="quiet" size="sm" aria-label={t('More size', { base })} onClick={() => step(1n)}>
-          <Plus aria-hidden="true" />
-        </Button>
+        <span aria-hidden="true">{base}</span>
       </span>
+      <Button tone="quiet" size="sm" aria-label={t('More size', { base })} onClick={() => step(1n)}>
+        <Plus aria-hidden="true" size={14} />
+      </Button>
+    </span>
+  );
+  return (
+    <div
+      className="dp-keys"
+      role="group"
+      aria-label={t('Order size', { base })}
+      data-in-one-row={inOneRow || undefined}
+      data-testid="perps-book-sides"
+    >
+      {inOneRow ? null : stepper}
+      {side('buy')}
+      {inOneRow ? stepper : null}
       {side('sell')}
       {children}
+      {limit ? (
+        <Button
+          tone="up"
+          size="sm"
+          className="dp-limit"
+          data-testid="perps-book-long-limit"
+          aria-label={
+            limit.at === null
+              ? undefined
+              : t(market.kind === 'spot' ? 'Ticket buy limit' : 'Ticket long limit', {
+                  symbol: market.symbol,
+                  price: displayAmount(limit.at),
+                })
+          }
+          title={limit.at === null ? t('Limit unread') : undefined}
+          disabled={limit.at === null}
+          onClick={limit.press}
+        >
+          {t(market.kind === 'spot' ? 'Buy limit key' : 'Long limit key')}
+          <span data-testid="perps-book-long-limit-price">{limit.at === null ? UNKNOWN : displayAmount(limit.at)}</span>
+        </Button>
+      ) : null}
     </div>
   );
 }

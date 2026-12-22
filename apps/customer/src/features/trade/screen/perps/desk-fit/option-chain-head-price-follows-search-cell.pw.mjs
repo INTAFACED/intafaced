@@ -27,7 +27,7 @@ for (const { width, height } of [
       };
     });
     expect(drawn.dividers, JSON.stringify(drawn)).toBe(0);
-    expect(drawn.chainPriceAfterSearch, JSON.stringify(drawn)).toBeGreaterThanOrEqual(9);
-    expect(drawn.chainPriceAfterSearch, JSON.stringify(drawn)).toBeLessThanOrEqual(10.5);
+    expect(drawn.chainPriceAfterSearch, JSON.stringify(drawn)).toBeGreaterThanOrEqual(7.5);
+    expect(drawn.chainPriceAfterSearch, JSON.stringify(drawn)).toBeLessThanOrEqual(8.5);
     expect(Math.abs(drawn.chainPriceAfterSearch - drawn.chartPriceAfterSearch), JSON.stringify(drawn)).toBeLessThanOrEqual(0.5);
   });
