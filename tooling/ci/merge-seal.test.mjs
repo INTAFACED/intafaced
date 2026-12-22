@@ -3,6 +3,7 @@ import test from 'node:test';
 import { SHARD_COUNT } from './ci-affected.mjs';
 import {
   areas,
+  changedSince,
   editedEntries,
   judgeCi,
   judgeJourneys,
@@ -153,7 +154,7 @@ test("main's run to judge against: the newest whole one the commit holds, else t
       journeys: new Set(['J-wallet-01']),
       io: {
         get: async () => ({ workflow_runs: ids.sort((a, b) => b - a).map(run) }),
-        compare: async (sha) => ({ status: held.includes(Number(sha.slice(1))) ? 'ahead' : 'diverged' }),
+        holds: async (_, sha) => held.includes(Number(sha.slice(1))),
       },
       download: (_, id, name) => (name === 'report.json' ? reports[id] : null),
     });
@@ -178,11 +179,23 @@ test('main moved: only a move in the code the change touches holds it', async ()
   assert.equal(await judged(mine, main('services/svc-pay/src/b.ts')), 'fail');
   assert.equal(await judged(mine, main('crates/svc-pay/src/b.rs')), 'fail', 'the same service in Rust');
   assert.equal(await judged(mine, main('services/svc-trade/src/b.ts')), 'pass');
-  assert.equal(
-    await judged(mine, async () => ({ ahead_by: 400, files: Array(300).fill({ filename: 'docs/a.md' }) })),
-    'fail',
-    'a cut-off compare',
-  );
+  // GitHub cuts the list at 300 files. The whole trees then say what moved, or the change is not judged at all.
+  const cut = (moved, truncated = false) => ({
+    repo: 'o/r',
+    base: 'h',
+    head: 'main',
+    get: async (path) => {
+      if (path.includes('/compare/'))
+        return { ahead_by: 2, files: Array(300).fill({ filename: 'docs/a.md' }), merge_base_commit: { sha: 'old' } };
+      const blob = (name, sha) => ({ type: 'blob', mode: '100644', path: name, sha });
+      const same = [{ type: 'tree', path: 'services', sha: path }, blob('services/svc-pay/src/a.ts', '1')];
+      return { truncated, tree: [...same, ...moved.map((name) => blob(name, path.includes('/main?') ? '2' : '1'))] };
+    },
+  });
+  const big = (...args) => judged(mine, () => changedSince(cut(...args)));
+  assert.equal(await big(['services/svc-trade/src/b.ts']), 'pass', 'a big clean-up elsewhere');
+  assert.equal(await big(['services/svc-pay/src/b.ts']), 'fail', 'a big clean-up here too');
+  await assert.rejects(big(['services/svc-trade/src/b.ts'], true), /could not be listed whole/);
   assert.equal(await judged(null, main('docs/a.md')), 'fail', 'files that could not be listed');
   assert.deepEqual([...areas(['docs/a.md', 'services/svc-pay/src/a.test.ts'])], []);
 });

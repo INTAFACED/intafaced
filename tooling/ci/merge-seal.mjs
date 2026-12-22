@@ -154,15 +154,32 @@ export function areas(files) {
 }
 
 export const COMPARE_FILES_MAX = 300;
+// What changed since two commits parted. GitHub lists at most 300 files of a comparison, so after a big clean-up the two
+// whole trees are read instead: otherwise every waiting pull request would have to start again.
+export async function changedSince({ repo, base, head, get }) {
+  const c = await get(`/repos/${repo}/compare/${base}...${head}?per_page=1`);
+  if (!Array.isArray(c?.files) || !Number.isInteger(c.ahead_by)) throw new Error(`${base}...${head} could not be compared`);
+  if (c.files.length < COMPARE_FILES_MAX) return c;
+  const tree = async (ref) => {
+    const t = await get(`/repos/${repo}/git/trees/${ref}?recursive=1`);
+    if (t?.truncated !== false || !Array.isArray(t.tree)) throw new Error(`the files at ${ref} could not be listed whole`);
+    return new Map(t.tree.filter((e) => e.type !== 'tree').map((e) => [e.path, `${e.mode} ${e.sha}`]));
+  };
+  const [was, is] = await Promise.all([tree(c.merge_base_commit.sha), tree(head)]);
+  const paths = [...new Set([...was.keys(), ...is.keys()])].filter((p) => was.get(p) !== is.get(p));
+  return { ...c, files: paths.map((filename) => ({ filename })) };
+}
+
 export async function judgeStaleMain({ head, files, compare }) {
   const mine = areas(files ?? []);
   if (files && !mine.size) return pass('it changes no code that main could have moved under');
   const since = await compare(head, 'main');
   if (since.ahead_by === 0) return pass('it holds the newest main');
-  const theirs = since.files.length < COMPARE_FILES_MAX && files ? [...areas(pathsOf(since.files))] : null;
-  const crossed = theirs?.filter((a) => mine.has(a));
+  const crossed = files && [...areas(pathsOf(since.files))].filter((a) => mine.has(a));
   if (crossed && !crossed.length) return pass(`main moved ${since.ahead_by} commit(s), none in the code this change touches`);
-  return fail(`main moved ${crossed ? `in ${list(crossed, 3)}` : 'too far to compare'} since this commit was tested: merge main and push`);
+  return fail(
+    `main moved ${crossed ? `in ${list(crossed, 3)}` : 'and the files of this change could not be listed'} since this commit was tested: merge main and push`,
+  );
 }
 
 // An automatic revert puts files back as main held them, so main's own run after the merge is its proof. It is one only
@@ -177,10 +194,7 @@ export async function pureRevert({ pull, files, repo, get, compare }) {
   if (culprit.parents.length !== 1 || !culprit.files?.length || culprit.files.length >= COMPARE_FILES_MAX) return null;
   const undone = new Set(pathsOf(culprit.files));
   if (undone.size !== new Set(files).size || files.some((f) => !undone.has(f))) return null;
-  const touched = async (from, to) => {
-    const c = await compare(from, to);
-    return c.files.length >= COMPARE_FILES_MAX || pathsOf(c.files).some((f) => undone.has(f));
-  };
+  const touched = async (from, to) => pathsOf((await compare(from, to)).files).some((f) => undone.has(f));
   if ((await touched(sha, 'main')) || (await touched(culprit.parents[0].sha, pull.head.sha))) return null;
   return pass(`it only undoes ${sha.slice(0, 10)}, so main's own journeys run after the merge judges it`);
 }
@@ -199,11 +213,9 @@ export function reader(repo, token) {
   return {
     get,
     text: async (path, ref) => (await ask(`/repos/${repo}/contents/${path}?ref=${ref}`, 'application/vnd.github.raw+json')).text(),
-    compare: async (base, head) => {
-      const c = await get(`/repos/${repo}/compare/${base}...${head}?per_page=1`);
-      if (!Array.isArray(c?.files) || !Number.isInteger(c.ahead_by)) throw new Error(`${base}...${head} could not be compared`);
-      return c;
-    },
+    compare: (base, head) => changedSince({ repo, base, head, get }),
+    holds: async (sha, ancestor) =>
+      ['ahead', 'identical'].includes((await get(`/repos/${repo}/compare/${ancestor}...${sha}?per_page=1`)).status),
     // Every changed path, or null when GitHub can't list them whole.
     files: async (number) => {
       const all = [];
@@ -240,7 +252,7 @@ export async function mainReference({ repo, head, journeys, io, download = downl
     return report && [...journeys].every((j) => ran.has(j)) ? report : null;
   };
   const inHistory = [];
-  for (const r of done) if (['ahead', 'identical'].includes((await io.compare(r.head_sha, head)).status)) inHistory.push(r);
+  for (const r of done) if (await io.holds(head, r.head_sha)) inHistory.push(r);
   let main = null;
   for (const r of [...inHistory, ...done]) if ((main = read(r))) break;
   let aside = [];
