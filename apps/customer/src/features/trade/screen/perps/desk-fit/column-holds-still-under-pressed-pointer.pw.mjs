@@ -1,11 +1,14 @@
-import { openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openTwoPageDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-test('desk at 1440x900: a press that starts before the last column comes to rest still presses its key', async ({ page }) => {
-  await openTradeDesk(page, 1440, 900);
+test('desk at 1440x900: in a saved layout of two pages, a press that starts before the last column comes to rest still presses its key', async ({
+  page,
+}) => {
+  await openTwoPageDesk(page, 1440, 900);
   const ticket = page.getByTestId('perps-ticket');
+  await expect(ticket).not.toBeInViewport();
   await ticket.scrollIntoViewIfNeeded();
   await expect(ticket).toBeInViewport({ ratio: 0.99 });
   const tab = page.getByTestId('venue-blotter').getByRole('button', { name: 'Open orders', exact: true });
