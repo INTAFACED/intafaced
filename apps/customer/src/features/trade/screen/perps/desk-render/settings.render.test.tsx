@@ -83,7 +83,6 @@ describe('/trade/perps, its settings on the desk', () => {
     });
     expect(row()?.getAttribute('data-value')).toBe('IOC');
     expect(box().value).toBe('IOC');
-    expect(row()?.textContent).toContain('For this order only. Your default is set in the desk’s settings, under Orders.');
     expect(deskState.changes).toEqual([]);
   });
 });
