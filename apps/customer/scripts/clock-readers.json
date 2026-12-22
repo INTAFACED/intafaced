@@ -253,6 +253,7 @@
     "src/features/trade/screen/perps/desk-render/desk-address.render.test.tsx",
     "src/features/trade/screen/perps/desk-render/desk-frame.render.test.tsx",
     "src/features/trade/screen/perps/desk-render/futures-venue-on.render.test.tsx",
+    "src/features/trade/screen/perps/desk-render/late-layouts.render.test.tsx",
     "src/features/trade/screen/perps/desk-render/layout-address.render.test.tsx",
     "src/features/trade/screen/perps/desk-render/layout-keys-dialog.render.test.tsx",
     "src/features/trade/screen/perps/desk-render/layout-presets.render.test.tsx",
