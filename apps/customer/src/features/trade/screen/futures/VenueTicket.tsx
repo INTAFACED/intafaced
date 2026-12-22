@@ -192,6 +192,12 @@ interface Quotes {
   readonly ask: string | null;
 }
 
+function restingOrder(answer: ActionResult) {
+  if (answer.kind !== 'outcome' || !answer.outcome.accepted) return null;
+  const { order, asOf } = answer.outcome;
+  return order?.status === 'open' ? { order, asOf } : null;
+}
+
 function fillEstimate(side: 'buy' | 'sell', price: string | null, book: Quotes | null): string | null {
   if (price === null) return null;
   return side === 'buy' ? valuedAt('buy', price, book?.ask ?? null) : sizingPrice('market', 'sell', price, book?.bid ?? null);
@@ -347,12 +353,19 @@ export function Ticket({
       noExitTyped();
     } else if (partlySent || answer.kind === 'unknown') sent(false);
     setLast(answer);
-    notices?.add({ title: outcomeText(v, answer) });
+    if (!restingOrder(answer)) notices?.add({ title: outcomeText(v, answer) });
   };
   const noExitTyped = () => {
     exitTyped.current = { take_profit: '', stop_loss: '' };
     setClears((n) => n + 1);
   };
+  const book = account.openOrders.data;
+  const placed = last && restingOrder(last);
+  const leftTheBook =
+    !!placed &&
+    !!book &&
+    Date.parse(book.asOf) > Date.parse(placed.asOf) &&
+    !book.value.some((order) => order.venueOrderId === placed.order.venueOrderId);
   const counter = useRef(0);
   const sending = useRef(false);
   const keysHeld = useMemo(() => heldKeys(owner), [owner]);
@@ -2318,7 +2331,7 @@ export function Ticket({
           </ul>
         </div>
       ) : null}
-      <OutcomeLine result={review || routed || splitReview ? null : last} owner={owner} />
+      <OutcomeLine result={review || routed || splitReview || leftTheBook ? null : last} owner={owner} />
       {asking}
       {splitReview && !asking ? (
         <VenueSplitReview
