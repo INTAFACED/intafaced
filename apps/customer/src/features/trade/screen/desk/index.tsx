@@ -40,6 +40,7 @@ import { useDeviceSetting } from '../../hooks';
 import { OrderFlow, type LadderPick } from './OrderFlow';
 import { ChartTrade, clickAmountOk, type ChartPick } from './ChartTrade';
 import { DEFAULT_DOM, isDomSetting, type DomSetting } from './order-flow';
+import { useInstantPlacement } from './instant';
 import { OneClickBar } from './OneClick';
 import { floorToLot } from './order-math';
 import type { Reference, Side } from './order-math';
@@ -141,6 +142,8 @@ function Desk({ market, markets, side }: { market: DeskMarket; markets: DeskMark
     (amount: string) => setSuggestion((previous) => ({ price: '', amount, flatten: true, nonce: (previous?.nonce ?? 0) + 1 })),
     [],
   );
+  const instant = useInstantPlacement();
+  const instantOn = instant.on;
   const onCloseAll = useCallback(
     (amount: string, price: string) =>
       setSuggestion((previous) => ({
@@ -150,8 +153,9 @@ function Desk({ market, markets, side }: { market: DeskMarket; markets: DeskMark
         review: true,
         side: 'sell',
         type: 'limit',
+        ...(instantOn ? { instant: true as const } : {}),
       })),
-    [],
+    [instantOn],
   );
   const onPickPrice = useCallback(
     (price: string) => setSuggestion((previous) => ({ price, amount: '', nonce: (previous?.nonce ?? 0) + 1 })),
@@ -171,8 +175,9 @@ function Desk({ market, markets, side }: { market: DeskMarket; markets: DeskMark
         review: true,
         side: pick.side,
         type: 'limit',
+        ...(instantOn ? { instant: true as const } : {}),
       })),
-    [clickAmount, lot],
+    [clickAmount, lot, instantOn],
   );
   const onChartTrade = useCallback(
     (pick: ChartPick) =>
@@ -183,13 +188,16 @@ function Desk({ market, markets, side }: { market: DeskMarket; markets: DeskMark
         review: true,
         side: pick.side,
         type: pick.type,
+        ...(instantOn && pick.type === 'limit' ? { instant: true as const } : {}),
       })),
-    [],
+    [instantOn],
   );
   const freeBase = balances.status === 'ready' ? floorToLot(balances.data[market.base]?.free ?? '0', market.lotSize) : null;
   const oneClick = (
     <OneClickBar
       market={market}
+      instant={instant}
+      zone={timeZone}
       presets={quickSizes}
       clickAmount={clickAmount}
       onAmount={setClickAmount}
@@ -269,6 +277,7 @@ function Desk({ market, markets, side }: { market: DeskMarket; markets: DeskMark
                 onSetting={setDom}
                 onPick={onLadderPick}
                 onClose={closeDom}
+                instant={instantOn}
                 oneClick={oneClick}
                 onCancelled={onPlaced}
               />
