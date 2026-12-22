@@ -4,7 +4,7 @@ import { displayAmount, parseAmount } from '../../../../shared/money';
 import { moneyAtCent } from '../../venue/own-step';
 import { drawsOrderKind, orderKindOf, pnlPercentOf, type ChartLook, type OrderKind, type PnlUnit } from '../../../charts';
 import type { ChartOrderLine } from '../chart/PriceChart';
-import { closableSize, exitOf } from './exit-figures';
+import { exitOf } from './exit-figures';
 import { venueCopy } from '../../venue/venue-copy';
 import { entryKindOf } from '../../venue/waiting-entry';
 import { onDesk, signedText } from './signed';
@@ -92,8 +92,6 @@ export function asLastKnown(line: ChartOrderLine, t: T): ChartOrderLine {
   };
 }
 
-const sized = (size: string | null): Pick<ChartOrderLine, 'size'> => (size === null ? {} : { size });
-
 export function chartLineOf(line: PositionLine, t: T, position: VenuePosition | undefined, pnlUnit: PnlUnit = 'amount'): ChartOrderLine {
   const tagged = (v: string) => `${v.startsWith('-') ? '' : '+'}${v}`;
   const signed = (v: string | null) => (v === null ? '' : tagged(onDesk(moneyAtCent(v), displayAmount(v, 2))));
@@ -124,6 +122,5 @@ export function chartLineOf(line: PositionLine, t: T, position: VenuePosition | 
     dashed: false,
     title: t(line.kind === 'stop' ? 'Line stop' : 'Line target', { result: written(signed(line.result)) }),
     kind: line.kind,
-    ...sized(line.order && position ? closableSize(line.order, position) : null),
   };
 }

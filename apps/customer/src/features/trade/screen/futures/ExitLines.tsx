@@ -31,11 +31,6 @@ import { clearOfBar, useOpenBar } from '../perps/drawing-bar-room';
 import { chartOwnLabel, LABEL_START_PX, placeKey, placeLabel, type PlacedLabel } from './label-rows';
 import { useExitSigner } from './VenueProtect';
 import { closingSide } from './venue-protect-logic';
-import { VENUE_POLL_MS } from '../../venue/poll';
-import { useVenueRead } from '../../venue/shared-read';
-import { useVenueApi } from '../../venue/venue-words';
-import { coverNow } from './stop-cover';
-import { useCoverWords } from './StopCover';
 
 type Draft = ExitDraft;
 type Waiting = { symbol: string; kind: LineKind; to: string };
@@ -67,7 +62,6 @@ export interface ExitLinesProps {
   owner: string;
   position: VenuePosition | null;
   openOrders: readonly VenueOrder[];
-  lastKnown?: boolean;
   basis: FeeBasis | null;
   breakeven: (symbol: string) => void;
   breakevenBusy: boolean;
@@ -82,7 +76,6 @@ export function ExitLines({
   owner,
   position,
   openOrders: listed,
-  lastKnown = false,
   basis,
   breakeven,
   breakevenBusy,
@@ -94,10 +87,6 @@ export function ExitLines({
   const { hideBalances } = useDeskView();
   const summit = useSummit();
   const tag = summit && position ? entryOf?.(position) : undefined;
-  const venue = useVenueApi();
-  const protections = useVenueRead((signal) => venue.protections(owner, signal), summit ? `protections:${owner}` : null, VENUE_POLL_MS);
-  const stopReads = { orders: openOrders, protections: protections.data?.protections ?? null };
-  const coverWords = useCoverWords(market.baseAsset);
   const bar = useOpenBar(summit ? host : null);
   const roomWidth = useContainerQueryWidth(host?.element.parentElement ?? null, 'room');
   const pressBoxes = roomWidth === null || roomWidth <= TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX;
@@ -305,7 +294,6 @@ export function ExitLines({
         data-draft={pull ? 'true' : undefined}
         disabled={busy}
         aria-label={t(kind === 'stop' ? 'Stop handle' : 'Target handle', { symbol: market.symbol, price: displayAmount(held) })}
-        title={summit && kind === 'stop' ? coverWords(coverNow(lastKnown ? 'unread' : position, stopReads)) : undefined}
         {...handlers(kind)}
       >
         {words}

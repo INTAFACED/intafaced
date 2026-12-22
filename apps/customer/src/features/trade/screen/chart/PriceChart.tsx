@@ -99,7 +99,6 @@ export interface ChartOrderLine {
   dashed?: boolean;
   entry?: { side: string; size: string; result: string };
   kind?: 'entry' | 'stop' | 'target' | 'liquidation';
-  size?: string;
   axisOnly?: boolean;
 }
 

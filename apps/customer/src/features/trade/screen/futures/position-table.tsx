@@ -1,7 +1,7 @@
 import { useState, type FocusEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { TriangleAlert } from 'lucide-react';
-import { fmtPct, fmtPrice } from '../../../../data';
+import { fmtPct, fmtPrice, UNKNOWN } from '../../../../data';
 import { dec } from '../../../../data/decimal';
 import { displayAmount, displayCents, formatAmount, parseAmount } from '../../../../shared/money';
 import type { VenueMarket, VenuePosition } from '../../venue-api';
@@ -52,7 +52,7 @@ export function StopCell({ stop, tick }: { stop: StopState; tick: string | null 
   const { t } = positionCopy.useCopy();
   const p = venueProtectCopy.useCopy().t;
   const shown = useBalance();
-  if (stop.kind === 'unread') return <Explained words={t('Stop unread')}>{t('Unknown')}</Explained>;
+  if (stop.kind === 'unread') return <Explained words={t('Stop unread')}>{UNKNOWN}</Explained>;
   if (stop.kind === 'none')
     return (
       <Explained words={t('No stop said')} as={<span className="pd-stop-none" />}>
@@ -76,9 +76,7 @@ export function StopCell({ stop, tick }: { stop: StopState; tick: string | null 
       </Explained>
     );
   }
-  const share = stop.part &&
-    stop.part !== 'unread' && { covers: shown(displayAmount(stop.part.covers)), of: shown(displayAmount(stop.part.of)) };
-  const part = share ? t('Stop part said', share) : stop.part && t('Stop part unread said');
+  const part = stop.part && t('Stop part said', { covers: shown(displayAmount(stop.part.covers)), of: shown(displayAmount(stop.part.of)) });
   return (
     <Explained words={part}>
       {shown(fmtPrice(stop.price, tick))}
@@ -87,8 +85,7 @@ export function StopCell({ stop, tick }: { stop: StopState; tick: string | null 
         <>
           <small className="pd-stop-part" aria-hidden="true">
             {' '}
-            {t(share ? 'Stop part' : 'Stop part unread')}
-            {share ? <span className="pd-stop-share"> {t('Stop part share', share)}</span> : null}
+            {t('Stop part')}
           </small>
           <span className="lit-sr">{part}</span>
         </>

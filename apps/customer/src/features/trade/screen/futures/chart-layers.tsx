@@ -53,7 +53,6 @@ export function chartLayersOf(
             owner={owner}
             position={heldThere}
             openOrders={ordersNow}
-            lastKnown={quiet}
             basis={heldThere ? basisIn(heldThere, fillsNow, perps, status) : null}
             breakeven={(symbol) => void breakeven.run(symbol, 'chart')}
             breakevenBusy={breakeven.busy}
