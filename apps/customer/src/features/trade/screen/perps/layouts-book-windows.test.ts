@@ -188,6 +188,7 @@ describe.each(WHO)('two windows on one computer, %s', (_who, signedIn) => {
     return { a, user, mac, one, two };
   };
 
+  // Catches: a second window that keeps showing, and later saves, a layout the trader already deleted or renamed.
   it('a layout made, renamed, moved or deleted in one shows in the other', async () => {
     const { one, two } = await setUp();
     press(two, make('Swing'));
@@ -203,6 +204,7 @@ describe.each(WHO)('two windows on one computer, %s', (_who, signedIn) => {
     expect(names(one)).not.toContain('Options');
   });
 
+  // Catches: one window's change to a layout silently overwritten by the other's; both saves succeed.
   it('changes to different parts of one layout are both kept, even when neither window heard the other', async () => {
     const { user, mac, one, two } = await setUp();
     press(one, goTo('Scalp'));
@@ -214,6 +216,7 @@ describe.each(WHO)('two windows on one computer, %s', (_who, signedIn) => {
     expect([border(later, 'Scalping'), intervalOf(later, 'Scalping')]).toEqual([14, '4h']);
   });
 
+  // Catches: one window's market jumping to the other's while a trader is about to order; every symbol is a valid one.
   it('each keeps its own markets on the same layout, through a change in the other and through a reload', async () => {
     const { user, mac, one, two } = await setUp();
     press(one, goTo('Scalp'));
@@ -233,6 +236,7 @@ describe.each(WHO)('two windows on one computer, %s', (_who, signedIn) => {
     expect(blue(reloaded)).toBe('SOL-PERP');
   });
 
+  // Catches: a reload that opens the other window's layout, so the trader finds another desk than the one they left.
   it('each reload opens the layout that window was on, not the other one’s', async () => {
     const { user, mac, one, two } = await setUp();
     press(one, goTo('Scanner'));
@@ -242,6 +246,7 @@ describe.each(WHO)('two windows on one computer, %s', (_who, signedIn) => {
     expect(activeLayout(reloaded.book.view().layouts!).name).toBe('Scanner');
   });
 
+  // Catches: a layout lost only when two saves cross, which no single-window check can show.
   it('writes that cross at the same instant both survive', async () => {
     const { user, mac, one, two } = await setUp();
     press(one, goTo('Trade'));
@@ -258,6 +263,7 @@ describe.each(WHO)('two windows on one computer, %s', (_who, signedIn) => {
     expect([border(later, 'Scalp'), later.book.view().layouts!.layouts[0]!.desk]).toEqual([13, named(one, 'Trade').desk]);
   });
 
+  // Catches: the layout on screen vanishing without a word, with no way back.
   it('a layout deleted in the other window while this one shows it says so and can be brought back as it was', async () => {
     const { one, two } = await setUp();
     press(two, arrange('Scalp', 15));
@@ -272,6 +278,7 @@ describe.each(WHO)('two windows on one computer, %s', (_who, signedIn) => {
     expect(activeLayout(two.book.view().layouts!).name).toBe('Scalp');
   });
 
+  // Catches: the ticket redrawn from under a half-typed order by a change made in another window.
   it('a change from another window waits while an order is being written', async () => {
     const { one, two } = await setUp();
     two.busy = true;
@@ -285,6 +292,7 @@ describe.each(WHO)('two windows on one computer, %s', (_who, signedIn) => {
 });
 
 describe('a deleted layout', () => {
+  // Catches: a restored layout that lands at the end or under a new address, so its saved links open nothing.
   it.each(WHO)('comes back in its own place with its own address, %s', async (_who, signedIn) => {
     const a = account();
     const user = signedIn ? { id: 'a', io: a.io } : null;
@@ -321,6 +329,7 @@ describe('the same account on two computers', () => {
   };
   const offline = { refuse: 'unavailable' };
 
+  // Catches: a window left open for days that saves its old copy over the newer one from another computer.
   it('coming back to a window shows what the other computer changed', async () => {
     const { one, two } = await setUp();
     press(two, make('Swing'));
@@ -330,6 +339,7 @@ describe('the same account on two computers', () => {
     expect(names(one)).toContain('Swing');
   });
 
+  // Catches: an offline change that replaces the whole layout when the connection returns, instead of its own part.
   it('changes to different parts of one layout, one made offline, are both kept', async () => {
     const { a, one, two } = await setUp();
     press(one, withInterval('Scalp', '4h'));
@@ -343,6 +353,7 @@ describe('the same account on two computers', () => {
     expect([border(third, 'Scalp'), intervalOf(third, 'Scalp')]).toEqual([15, '4h']);
   });
 
+  // Catches: the older of two arrangements thrown away without offering it back.
   it('two rearrangements of one layout: the newer opens everywhere, and the older one can be kept beside it', async () => {
     const { a, user, one, two, mac } = await setUp();
     a.held.refuse = offline.refuse;
@@ -361,6 +372,7 @@ describe('the same account on two computers', () => {
     expect(a.names()).toContain('Scalp 2');
   });
 
+  // Catches: a tab made meanwhile that is dropped or thrown to the end when the order from elsewhere arrives.
   it('an order of tabs chosen on one opens on the other, a tab made meanwhile keeping its neighbour', async () => {
     const { a, one, two } = await setUp();
     a.held.refuse = offline.refuse;
@@ -373,6 +385,7 @@ describe('the same account on two computers', () => {
     expect(a.names()).toEqual(['Scalp', 'Swing', ...Object.values(NAMES)]);
   });
 
+  // Catches: a deleted layout that comes back by itself, or an offline change to it that disappears unsaid.
   it('a layout changed offline that was deleted elsewhere stays deleted, says so and can be brought back', async () => {
     const { a, one, two } = await setUp();
     a.held.refuse = offline.refuse;
@@ -392,6 +405,7 @@ describe('the same account on two computers', () => {
 });
 
 describe('a save that fails', () => {
+  // Catches: a failed save that is never tried again, so the change is gone at the next reload.
   it('says so, then tries again by itself until it is kept', async () => {
     const a = account();
     const tab = await computer().openTab({ id: 'a', io: a.io });
@@ -405,6 +419,7 @@ describe('a save that fails', () => {
     expect(a.names()).toContain('Scalp');
   });
 
+  // Catches: a service that is down asked every few seconds by every open desk, or a desk that waits minutes after it is back.
   it('asks less and less often while the account stays away, and at once when the window comes back', async () => {
     const a = account();
     const tab = await computer().openTab({ id: 'a', io: a.io });
@@ -419,6 +434,7 @@ describe('a save that fails', () => {
     expect(a.names()).toContain('Scalp');
   });
 
+  // Catches: a change lost because the window closed before its save was answered.
   it('a window closed in the middle of a save loses nothing, and the next one finishes it', async () => {
     const a = account();
     const mac = computer();
@@ -440,6 +456,7 @@ describe('a save that fails', () => {
     expect(a.names()).toContain('Scalp');
   });
 
+  // Catches: the last change lost because it was still waiting for its moment to be sent when the trader left.
   it('leaving the window sends what is waiting at once', async () => {
     const a = account();
     const tab = await computer().openTab({ id: 'a', io: a.io });
@@ -453,6 +470,7 @@ describe('a save that fails', () => {
 describe('what the browser kept', () => {
   const keep = (mac: ReturnType<typeof computer>, value: unknown) => mac.kept.set(LAYOUTS_KEY, JSON.stringify(value));
 
+  // Catches: one damaged layout that empties the whole desk, or is wiped by the next save.
   it('one layout it can’t read hides only itself, and is still there after a change', async () => {
     const mac = computer();
     const { layouts } = ok(createLayout(first(), 'trade', 'Scalp', MARKETS));
@@ -466,6 +484,7 @@ describe('what the browser kept', () => {
     expect(names(await mac.openTab(null))).toEqual(['Trade', 'Scalping']);
   });
 
+  // Catches: a change that looks saved on a full browser and is gone after the reload.
   it('a browser with no room left says so signed out; signed in, the account keeps the change and nothing is said', async () => {
     const guest = computer();
     guest.room.most = 10;
@@ -487,6 +506,7 @@ describe('what the browser kept', () => {
     expect(tab.book.view()).toMatchObject({ unkept: false, problem: null });
   });
 
+  // Catches: a layout over the limit refused by the server and lost without a word.
   it('a hundred layouts open, save and refuse one more out loud', async () => {
     const a = account();
     const tab = await computer().openTab({ id: 'a', io: a.io });
@@ -502,6 +522,7 @@ describe('what the browser kept', () => {
 });
 
 describe('a layout’s icon', () => {
+  // Catches: an icon dropped when a panel changes, because the save rebuilt the layout from its panels alone.
   it('comes with it to another computer, and survives a panel being removed or added', async () => {
     const a = account();
     const tab = await computer().openTab({ id: 'a', io: a.io });
@@ -514,6 +535,7 @@ describe('a layout’s icon', () => {
     expect(iconOf(named(other, 'Trade').desk)).toBe('grid');
   });
 
+  // Catches: a signed-out trader's icon lost at the first sign-in, because an untouched preset counts as unchanged.
   it('a preset given only an icon joins the account at the first sign-in', async () => {
     const a = account();
     const there = await computer().openTab({ id: 'a', io: a.io });
@@ -527,6 +549,7 @@ describe('a layout’s icon', () => {
   });
 });
 
+// Catches: a new window that opens on an older market than the last one chosen.
 it('the market a layout was left on is the last one chosen in any window, for a window opened later', async () => {
   const mac = computer();
   const one = await mac.openTab(null);
@@ -535,6 +558,7 @@ it('the market a layout was left on is the last one chosen in any window, for a 
   expect(leftOn(later.book.view().layouts!)).toBe('SOL-PERP');
 });
 
+// Catches: the trader's own layout refused as somebody else's right after they sign in.
 it('the layout in the address before signing in is the one shown after, not called somebody else’s', async () => {
   const mac = computer();
   const visitor = await mac.openTab(null);
