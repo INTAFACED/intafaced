@@ -15,7 +15,18 @@ const said = (values) => values.map(Math.round).join(' ');
 const positionRow = (page, symbol) =>
   page.getByTestId('venue-positions').locator(`tbody tr[data-symbol="${symbol}"]`).locator('[data-cell="mark"]').first();
 
-function holdsOnlyTheNewMarket() {}
+function holdsOnlyTheNewMarket({ renamed }, to, how) {
+  const only = (list) => list.every((one) => one === to);
+  for (const frame of renamed) {
+    const told = `${how}: ${JSON.stringify(frame)}`;
+    expect(frame.candles === null || frame.candles === to, `candles of the market named, ${told}`).toBe(true);
+    expect(only(frame.lines), `lines of the market named, ${told}`).toBe(true);
+    expect(only(frame.marks), `position keys of the market named, ${told}`).toBe(true);
+    expect(frame.ticket, `the ticket on the market named, ${told}`).toBe(to);
+    expect(frame.covered, `Long and Short uncovered, ${told}`).toBe(false);
+    expect(frame.samePlot, `the plot stays in its place, ${told}`).toBe(true);
+  }
+}
 
 for (const [width, height] of [
   [1440, 900],
@@ -49,8 +60,10 @@ for (const [width, height] of [
       await page.reload();
       await connected(page);
       await change('row rested on', 'ETH-PERP', async () => {
-                await positionRow(page, 'ETH-PERP').hover();
-                await page.mouse.down();
+        const read = candlesOf(page, 'ETH-PERP');
+        await positionRow(page, 'ETH-PERP').hover();
+        await (await read).finished();
+        await page.mouse.down();
         await page.mouse.up();
       });
       await positionRow(page, 'BTC-PERP').click();
@@ -65,6 +78,27 @@ for (const [width, height] of [
       test.info().annotations.push({ type: 'market change', description: line });
       console.log(line);
     }
+    for (const how of ['row rested on', 'open before'])
+      for (const { renamed } of seen[how])
+        expect(renamed[0].candles, `${how}: candles in the first frame with the new name`).not.toBeNull();
   });
 
-
+// Catches: the last market's candles left on the plot, or the plot gone, while a slow venue is asked for the next one; the timed check above only sees fast answers.
+test('desk at 1440x900: while a slow venue is asked for the next market, the plot stays, empty, and says so', async ({ page }) => {
+  await spyOnCharts(page);
+  let answer;
+  const held = new Promise((done) => {
+    answer = done;
+  });
+  await openLinkedDesk(page, 1440, 900, () => venueAnswersCandlesAfter(page, (symbol) => (symbol === 'ETH-PERP' ? held : undefined)));
+  await watchMarketChange(page, PRICES);
+  await positionRow(page, 'ETH-PERP').click();
+  const chart = page.getByTestId('perps-chart');
+  await expect(chart.locator('input.chart-symbol')).toHaveValue('ETH-PERP');
+  await expect(chart.locator('.chart-reading')).toBeVisible();
+  await expect(chart.getByTestId('pc-host')).toHaveAttribute('data-bars', '0');
+  await page.mouse.move(0, 0);
+  await shot(page, 'market-change-1440-slow-venue');
+  answer();
+  holdsOnlyTheNewMarket(await marketChanged(page, 'ETH-PERP'), 'ETH-PERP', 'slow venue');
+});

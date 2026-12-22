@@ -93,6 +93,10 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Review covers': 'Closes',
   'Review trigger now': 'Trigger price now',
   'Review new limit': 'New limit price',
+  'Review fires above':
+    'The mark price is {mark} now, so a {kind} at {price} would fire at once. It has to be above the mark. Nothing was sent.',
+  'Review fires below':
+    'The mark price is {mark} now, so a {kind} at {price} would fire at once. It has to be below the mark. Nothing was sent.',
   'Review unread': 'Your positions and exit orders could not be read, so nothing was sent. Try again in a moment.',
   'Review gone': 'That exit order is no longer armed, so nothing was sent.',
   'Arm review title': 'Review your {kind} on {symbol}',
