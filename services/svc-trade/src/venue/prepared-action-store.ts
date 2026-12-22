@@ -35,7 +35,7 @@ export interface PreparedActionStore {
   recordOutcome(userId: string, businessKey: string, outcome: VenueSubmitOutcome, at: Date): Promise<VenueSubmitOutcome>;
   listByPrefix(userId: string, prefix: string): Promise<readonly StoredVenueAction[]>;
   agentApprovals(userId: string, agentAddress: string): Promise<readonly StoredVenueAction[]>;
-  claimSend(userId: string, businessKey: string, at: Date, until: Date): Promise<boolean>;
+  claimSend(userId: string, businessKey: string, claim: SendClaim): Promise<boolean>;
   releaseSend(userId: string, businessKey: string): Promise<void>;
   listSignedOrders(
     userId: string,
@@ -72,6 +72,11 @@ export interface PreparedActionStore {
     userId: string,
     account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
   ): Promise<readonly StoredVenueAction[]>;
+}
+
+export interface SendClaim {
+  readonly at: Date;
+  readonly until: Date;
 }
 
 export interface OwnerSignedAccount {
@@ -328,7 +333,7 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     return next.lastOutcome;
   }
 
-  async claimSend(userId: string, businessKey: string, at: Date, until: Date) {
+  async claimSend(userId: string, businessKey: string, { at, until }: SendClaim) {
     const id = this.id(userId, businessKey);
     const held = this.claims.get(id);
     if (held !== undefined && held > at.getTime()) return false;
@@ -590,7 +595,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     return stored.lastOutcome;
   }
 
-  async claimSend(userId: string, businessKey: string, at: Date, until: Date) {
+  async claimSend(userId: string, businessKey: string, { at, until }: SendClaim) {
     const rows = await this.sql`
       UPDATE trade.user_venue_actions SET sending_until = ${until}
       WHERE user_id = ${userId} AND business_key = ${businessKey} AND (sending_until IS NULL OR sending_until <= ${at})
