@@ -1,0 +1,32 @@
+[
+  {
+    "name": "map-svc-ledger",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "items": [
+      {
+        "svc": "svc-ledger"
+      },
+      {
+        "svc": "service-kit"
+      }
+    ],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  },
+  {
+    "name": "map-svc-ledger",
+    "set": "kept",
+    "ref": "refs/pull/16465/head",
+    "items": [
+      {
+        "svc": "svc-ledger"
+      },
+      {
+        "svc": "service-kit"
+      }
+    ],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  }
+]
