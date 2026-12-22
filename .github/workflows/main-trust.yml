@@ -1,66 +1,13 @@
+# Acts on main's finished runs: re-runs a red once, opens and closes the "Main is red" issue, starts the automatic revert,
+# and brings waiting pull requests up to date after each merge.
 name: Main trust
 
-# Runs after a CI run on main finishes. Reads results and acts on them; it never
-# checks out or runs code from a pull request (the workflow_run event runs the
-# copy of this file on the default branch, against the default branch checkout).
-#
-#   red, first attempt   re-run the failed jobs once
-#   red, second attempt  open one "Main is red" issue
-#   green after re-run   open one "Flaky on main: <test file>" issue per test that failed first
-#   green                move the `last-green` branch forward, close the "Main is red" issue it settles
-#
-# No test is skipped, disabled or quarantined. See tooling/ci/main-trust.mjs. The one set-aside is the machine's own, in
-# the Real-app journeys verdict (tooling/ci/journey-verdict.mjs): a journey step that failed, then passed on its retry, on
-# main, for a limited time, and never a money step; a money step that passes on its retry is a pass that is never
-# proven, with its own `flaky` issue (the programme lead's decision of 12 Nov 2026). No agent sets anything aside.
-#
-# After a post-merge check on main finishes (Order-path CX-8, Customer Money browser checks, Real-app journeys, and
-# PR checks, whose Dependency audit holds main to the full advisory ratchet), it
-# opens one issue naming the breaking commit when a check that passed before is broken, and closes it when the check
-# passes again. It only reads runs and writes issues: no schedule, nothing blocks a merge. See
-# tooling/ci/post-merge-trust.mjs. After a Real-app journeys run, a step that passed in the run before and failed outright
-# in this one starts the journeys revert (main-bisect.yml, tooling/ci/journeys-revert.mjs), which opens the culprit's revert;
-# the run's own early-break job usually started it already as the failing shard ended, and then this start adds nothing.
-# A red Real-app journeys run on main with no other main run queued or going starts main's next full run at once, at
-# most once per head, so a red main never waits for the next merge to be run again (tooling/ci/journeys-next.mjs).
-#
-# Every hour and after each CI run on main (`revive`): a Real-app journeys run on main that finished with no report (it died before its tests ran) has its
-# failed jobs re-run, with waits of 30 min, 1 h, 2 h and 4 h between attempts and five attempts at most, then one issue
-# names it. Every pull request's verdict reads main's reports and fails closed on one it can't read, so one dead run would
-# otherwise stop every pull request until a person re-ran it (run 4005, 11 Nov 2026). See tooling/ci/journeys-revive.mjs.
-# Then, on the hourly tick: an open pull request's journeys run that is red only because its verdict couldn't read
-# main's inputs, and main is back, has its failed jobs re-run, at most twice per head; a red of its own stays red, and a
-# refusal from GitHub stops it and opens one issue. (Failure it prevents: main's run was green at 23:50 UTC on 11 Nov
-# and the open pull requests stayed red until a person re-ran six of them.) Until 5 Dec 2026 it also ran after each
-# journeys run on main: about 240 calls an hour of the workflow token's budget for a rare outage (intafaced#13595).
-#
-# After each Real-app journeys run on main (`spent`): an open automatic revert whose failing steps main's run passed
-# outright with the culprit still in is closed, and a revert of main's CI red once main's newest CI run is green on its
-# first attempt with the culprit still in (tooling/ci/journeys-revert.mjs spent).
-#
-# After PR checks on each push to main (`back`): an automatic journeys revert, or any change landing while main's newest
-# finished journeys run is red, has the broken steps run alone on that commit (tooling/ci/journeys-revert.mjs confirm).
-# PR checks is the quickest workflow that runs on every push (about 30 seconds).
-#
-# After each Real-app journeys run on main (`held`): an open, armed pull request red only on steps main was red on and is
-# no longer red on gets its branch updated from main, once per main recovery, so it runs again on its own and merges if it
-# is otherwise green; a red of its own stays red. After each Customer Money browser checks run on main, the same for a
-# pull request red only on that check's steps main was red on and has since recovered from, and after each green CI run
-# on main, for one red only on CI test files main was red on and has since recovered from (`held-checks`).
-#
-# After each Real-app journeys run on main that finished, green or red (`map`): start the touched-journeys map's build
-# (journey-reach-map.yml) on main. The builder reads red runs already (journey-reach-map.mjs speaksFor: a run whose
-# test of a file didn't pass can't speak for that file). Started only after green ones, the map went stale whenever
-# main stayed red: 2 of 28 finished main runs on 7 Dec 2026 were green, none on 8 Dec, so from 7 Dec 08:54 UTC no map
-# was built, the one in use fell past STALE_RUNS, and every pull request ran the whole suite (project-state#4480).
-#
-# Ends: with each run of the workflows it follows (workflow_run): one run per finished run of theirs on main, so it
-# stops only when they do, and they never end on their own; `revive` runs on the hourly timer and ends never. A stop
-# disables it until the lift (project-state handover/STOP.md).
 on:
   workflow_run:
-    workflows: [CI, Customer Money browser checks, Real-app journeys, PR checks]
+    workflows: [CI, Real-app journeys]
     types: [completed]
+    branches: [main]
+  push:
     branches: [main]
   schedule:
     - cron: '17 * * * *'
@@ -68,7 +15,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: main-trust-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+  group: main-trust-${{ github.event.workflow_run.id || github.run_id }}-${{ github.event.workflow_run.run_attempt }}
   cancel-in-progress: false
 
 jobs:
@@ -92,15 +39,13 @@ jobs:
           RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          # A red waits out a spent hourly budget (tooling/ci/api-budget.mjs), so its re-run, issue and bisect still start;
-          # a green does not wait: the next green moves last-green and closes the issue.
           API_BUDGET_WAIT_MIN: ${{ (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'timed_out') && '61' || '' }}
         run: node tooling/ci/main-trust.mjs
 
   post-merge:
     name: Post-merge checks
     if: >-
-      github.event.workflow_run.name != 'CI' &&
+      github.event.workflow_run.name == 'Real-app journeys' &&
       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch' ||
       github.event.workflow_run.event == 'schedule')
     runs-on: ubuntu-24.04
@@ -125,49 +70,32 @@ jobs:
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: node tooling/ci/post-merge-trust.mjs
-      # A journey step that passed in the run before and failed outright in this one on main: start the journeys revert
-      # (main-bisect.yml), which finds the pull request that broke it and opens its revert (tooling/ci/journeys-revert.mjs).
-      # It runs even when the step above failed: the next run compares with this one, so a break this run shows first is
-      # never started again (run 4591 on 13 Nov: the step above stopped on a GitHub 403 and this one was skipped).
-      # main-trust-steps.test.mjs holds it.
       - name: Start the journeys revert on a confirmed break
-        if: ${{ !cancelled() && github.event.workflow_run.name == 'Real-app journeys' }}
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: node tooling/ci/journeys-revert.mjs trigger
-      # Main passed an open automatic revert's failing steps outright with its culprit still in: the revert would undo a
-      # change that is not the cause, so it closes (journeys-revert.mjs spent; project-state #2997: #8817 stayed armed
-      # after main went green at 02:42 UTC on 18 Nov until a person closed it).
       - name: Close an automatic revert main no longer needs
-        if: ${{ !cancelled() && github.event.workflow_run.name == 'Real-app journeys' }}
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: node tooling/ci/journeys-revert.mjs spent
-      # Main's journeys run ended red and no other main run is coming: start main's next full run now, at most once per
-      # head (tooling/ci/journeys-next.mjs). Before, the slot sat idle until the next merge or the daily schedule, while
-      # the red held the merges: 3,706 of 14,885 red minutes in the 30 days to 7 Dec 2026 (project-state#4535).
       - name: Start main's next journeys run when none is coming
-        if: ${{ !cancelled() && github.event.workflow_run.name == 'Real-app journeys' && github.event.workflow_run.conclusion == 'failure' }}
+        if: ${{ !cancelled() && github.event.workflow_run.conclusion == 'failure' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: node tooling/ci/journeys-next.mjs
 
-  # After each CI run on main (one per merge): an open automatic revert whose CI or CI review went red before this merge
-  # is rebased onto main by the App, so every check runs again on main's newer rules with no hand (journeys-revert.mjs
-  # refresh; intafaced #8138 stayed red after #8166 changed the checks that refused it). A re-run can't do it: it keeps
-  # the run's merge commit and that commit's workflow file. At most REFRESH_MAX rebases per revert; a conflict is left.
   revert-refresh:
     name: Rebase an open automatic revert whose checks are red
     if: github.event.workflow_run.name == 'CI' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 10 # healthy run: seconds
-    # An App token: a branch updated with GITHUB_TOKEN starts no workflow. The App's key is INTAFACED_APP_KEY in the
-    # `ci-review` environment, which allows main alone (as main-bisect.yml revert-open).
     environment: ci-review
     permissions:
       contents: read
@@ -187,56 +115,9 @@ jobs:
           FACTORY_APP_KEY: ${{ secrets.INTAFACED_APP_KEY }}
         run: node tooling/ci/journeys-revert.mjs refresh
 
-  # After each Real-app journeys run on main ends: an open, armed pull request whose journeys run was red only on steps main
-  # was red on, and main's newest run is no longer red on, gets its branch updated from main (a merge commit, never a
-  # force-push), so its checks, journeys and seal run on a head that holds the fix and it merges if it is otherwise green.
-  # A re-run can't: it keeps its old merge commit, which still holds the break. (Failure it prevents: main red on
-  # J-campaigns-01 from 15:45 UTC on 12 Nov held 11 armed pull requests, and each waited for a person to update it.)
-  # An App token, for the branch update alone: a branch updated with GITHUB_TOKEN starts no workflow. Its key is
-  # INTAFACED_APP_KEY in `ci-review`, which allows main alone, as main-bisect.yml's revert-open. See
-  # tooling/ci/journeys-revive.mjs heldTick. After each Customer Money browser checks run on main, the same by that check's
-  # failed steps (heldChecksTick): main red on its perp desk step on 4 Dec held two armed pull requests an hour after main
-  # recovered, until a person updated them (project-state#2548). After each green CI run on main, the same by CI's failing
-  # test files: main red on the perp desk's live book test on 5 Dec held 11 armed pull requests after main fixed it
-  # (project-state#2548). Only a green one: main recovers on a green run, and CI runs on every merge, so a red one would
-  # spend the workflow token's hourly budget, shared with the seal, on a pass with nothing to find.
-  held:
-    name: Bring pull requests held by main's lost reds onto a fresh head
-    if: >-
-      (github.event.workflow_run.name == 'Real-app journeys' ||
-      github.event.workflow_run.name == 'Customer Money browser checks' ||
-      (github.event.workflow_run.name == 'CI' && github.event.workflow_run.conclusion == 'success')) &&
-      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch' ||
-      github.event.workflow_run.event == 'schedule')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15 # healthy run: a verdict log read per armed red pull request and per red main run of the last day
-    environment: ci-review
-    permissions:
-      contents: read
-      actions: read # every read goes on this token, not the App's, whose hourly budget every agent's reads share (project-state #3718)
-      pull-requests: read # the open pull requests
-      issues: write # name a refusal; the App token, minted only for a branch update, keeps its own scope
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-      - name: Update the branches of pull requests held only by reds main has lost
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          FACTORY_APP_KEY: ${{ secrets.INTAFACED_APP_KEY }}
-          MODE: ${{ github.event.workflow_run.name == 'Real-app journeys' && 'held' || 'held-checks' }}
-          CHECK: ${{ github.event.workflow_run.name }}
-        run: node tooling/ci/journeys-revive.mjs "$MODE" "$CHECK"
-
-  # A merge that crosses an armed pull request's code makes the seal refuse it, once its checks have run for nothing: 54 of
-  # the 60 refusals of 21-22 Dec 2026 (INTAFACED/project-state#5207). Its branch takes main in now, so they restart now.
-  # `PR checks` is the first workflow to finish on a merge. The App token, as in `held`: its push starts the checks.
   refresh:
     name: Bring waiting pull requests up to date with main
-    if: github.event.workflow_run.name == 'PR checks' && github.event.workflow_run.event == 'push'
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 10 # healthy run: under a minute
     environment: ci-review
@@ -256,10 +137,6 @@ jobs:
           FACTORY_APP_KEY: ${{ secrets.INTAFACED_APP_KEY }}
         run: node tooling/ci/stale-refresh.mjs
 
-  # Also after each CI run on main (one per merge): GitHub's cron in this repository fires hours late or not at all
-  # (no `schedule` run of this file from #8010's merge at 23:47 UTC on 11 Nov to 02:33 UTC on 12 Nov, three ticks due;
-  # the nightly journeys cron `43 20` started at 00:53 and 01:59), so a dead run waited for a person again. On a merge it
-  # runs only the main pass: its waits and attempt bound decide, so a tick more often re-runs nothing sooner.
   revive:
     name: Re-run a journeys run on main that has no report
     if: >-
@@ -269,37 +146,20 @@ jobs:
     timeout-minutes: 15 # healthy run: a report read of a few seconds per red main run of the last day
     permissions:
       contents: read
-      actions: write # read runs, their jobs' logs and their journey reports, re-run failed jobs
-      issues: write # name a run still without a report after its last try, or a refusal
-      pull-requests: write # read whether a pull request is open on a head; close an automatic revert main no longer needs
+      actions: write # read runs and their journey reports, re-run failed jobs
+      issues: write # name a run still without a report after its last try
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Re-run or name a finished main run without a report, then (on the timer) pull requests red only on main's inputs
+      - name: Re-run or name a finished main run without a report
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MODE: ${{ github.event_name == 'schedule' && 'all' || 'main' }}
-        run: node tooling/ci/journeys-revive.mjs "$MODE"
+        run: node tooling/ci/journeys-revive.mjs
 
-  # When a change lands on main (Nino, 8 Dec 2026, his chat on project-state#4535: "affected journeys first on main"; "I
-  # tell you green light and you just run it"): the automatic journeys revert (main-bisect.yml, journeys-revert.mjs open)
-  # has the journeys it names run alone on that commit, and any other change landing while main's newest finished journeys
-  # run is red has the broken steps run alone on it (main-bisect.yml with `confirm`, in its own group), so the proof that
-  # the break is back waits behind no full run. Their pass is main repaired (project-state tooling/board/four.mjs). Main's
-  # full Real-app journeys run still runs to its end and must pass them; a red there reopens the break, and the break issue
-  # closes only on its pass (post-merge-trust.mjs). No main journeys run is cancelled. On a green main it reads one list
-  # and starts nothing. It follows PR checks, which runs on every push to main: a run of it replaced while waiting ends
-  # cancelled and still starts this, on its commit. The first attempt only, so Main trust's re-run of a red PR checks
-  # starts nothing twice. (Failure it prevents: plant 1 on 11 Nov 2026 waited 43 minutes after its revert merged for a
-  # full run to prove it green; a fix or a person's revert landing on a red main had no such run at all, so its break read
-  # as red until a whole full run passed: the fastest repair in the 30 days to 7 Dec 2026 took 42 minutes.)
   back:
     name: Start the journeys alone on main
-    if: >-
-      github.event.workflow_run.name == 'PR checks' && github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.run_attempt == 1
+    if: github.event_name == 'push' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 5 # healthy run: seconds
     permissions:
@@ -316,29 +176,90 @@ jobs:
       - name: Start them
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          SUBJECT: ${{ github.event.workflow_run.head_commit.message }}
+          HEAD_SHA: ${{ github.sha }}
+          SUBJECT: ${{ github.event.head_commit.message }}
         run: node tooling/ci/journeys-revert.mjs confirm
 
-  # The touched-journeys map (journey-reach-map.yml) is built after each finished journeys run on main, green or red; a
-  # cancelled or skipped one ran nothing whole. Its dispatch with this job's token runs the workflow's copy on main;
-  # journey-reach-map.mjs mapBuilds counts only such a build (started by github-actions[bot], its commit in main's
-  # history).
-  map:
-    name: Start the map build after a finished journeys run
-    if: >-
-      github.event.workflow_run.name == 'Real-app journeys' &&
-      contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion) &&
-      github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event.workflow_run.event)
+  words:
+    name: The journey list follows the words
+    if: github.event_name == 'schedule'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # healthy run: seconds
+    timeout-minutes: 10 # healthy run: under a minute
+    environment: ci-review
+    env:
+      APP_KEY_SET: ${{ secrets.INTAFACED_APP_KEY != '' }} # true or false only; the key itself is read by one step
+      TITLE: 'journey list: behind the journey words'
     permissions:
-      actions: write # start journey-reach-map.yml on main
+      contents: read
+      issues: write # the one drift issue: opened, or closed once the list follows
     steps:
-      - name: Start the map build on main
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+
+      - name: Mint a project-state read token
+        id: ps-token
+        if: env.APP_KEY_SET == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: Iv23lihKJK3UhiuiTgLa
+          private-key: ${{ secrets.INTAFACED_APP_KEY }}
+          owner: INTAFACED
+          repositories: project-state
+          permission-contents: read
+
+      - name: Read the words
+        env:
+          PS_TOKEN: ${{ steps.ps-token.outputs.token || secrets.PROJECT_STATE_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          [ -n "$PS_TOKEN" ] || { echo "::error::no project-state read token"; exit 1; }
+          basic="$(printf 'x-access-token:%s' "$PS_TOKEN" | base64 -w0)"
+          echo "::add-mask::$basic"
+          dir="$RUNNER_TEMP/project-state"
+          git -c http.extraheader="AUTHORIZATION: basic $basic" clone -q --depth 1 --filter=blob:none --sparse \
+            https://github.com/INTAFACED/project-state.git "$dir"
+          git -C "$dir" -c http.extraheader="AUTHORIZATION: basic $basic" sparse-checkout set operation-zero
+          [ -d "$dir/operation-zero/modules" ] || { echo "::error::the words were not read (no operation-zero/modules)"; exit 1; }
+
+      - name: Check the list
+        id: check
+        run: |
+          set -uo pipefail
+          code=0
+          node tooling/scripts/roadmap.mjs --check "$RUNNER_TEMP/project-state/operation-zero" > "$RUNNER_TEMP/check.txt" 2>&1 || code=$?
+          cat "$RUNNER_TEMP/check.txt"
+          case "$code" in
+            0) echo "behind=false" >> "$GITHUB_OUTPUT" ;;
+            1) grep -q '^roadmap: the journey list is behind the words' "$RUNNER_TEMP/check.txt" \
+                 || { echo "::error::roadmap.mjs --check failed for another reason"; exit 1; }
+               echo "behind=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::roadmap.mjs --check exited $code"; exit 1 ;;
+          esac
+          cat "$RUNNER_TEMP/check.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the drift issue
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-        run: gh workflow run journey-reach-map.yml --repo "$REPO" --ref main
+          BEHIND: ${{ steps.check.outputs.behind }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          open="$(gh issue list -R "$GITHUB_REPOSITORY" --state open --label bug --search "in:title \"$TITLE\"" \
+            --json number,title --jq "[.[] | select(.title == env.TITLE) | .number] | first // empty")"
+          if [ "$BEHIND" = "true" ]; then
+            if [ -n "$open" ]; then echo "still behind; #$open already says so"; exit 0; fi
+            {
+              echo "$(cat "$RUNNER_TEMP/check.txt")"
+              echo
+              echo "Found by $RUN_URL against the journey words on the project repository's main."
+              echo
+              echo "**Fix:** with the project repository checked out, run \`node tooling/scripts/roadmap.mjs --index <its operation-zero folder>\` on a branch of current main, then open a \`gate:\` pull request with only \`docs/roadmap/\`. A journey or step that leaves the list needs the \`Journey-retired:\` line the journey-list guard asks for. This issue closes itself on the first run after the list follows the words (.github/workflows/main-trust.yml)."
+            } > "$RUNNER_TEMP/body.md"
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --label bug --body-file "$RUNNER_TEMP/body.md"
+          elif [ -n "$open" ]; then
+            gh issue close "$open" -R "$GITHUB_REPOSITORY" --comment "The list follows the journey words again: $RUN_URL"
+          fi

@@ -6,21 +6,14 @@ on:
   push:
     branches: [main]
   pull_request:
-    paths:
-      - '**'
-      - '**/AGENTS.md'
-      - '**/CLAUDE.md'
-      - '**/SKILL.md'
-      - '.agents/**'
-      - '.cursor/rules/**'
   workflow_dispatch:
-
-concurrency:
-  group: ${{ (github.ref != 'refs/heads/main' || github.run_attempt == '1') && format('{0}-{1}{2}', github.workflow, github.ref, github.event_name == 'pull_request' && format(':{0}', github.event.pull_request.head.sha) || github.ref == 'refs/heads/main' && format(':{0}', github.sha) || '') || format('{0}-rerun-{1}', github.workflow, github.run_id) }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
@@ -70,7 +63,6 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-
       - name: Doctrine gates (the same list `pnpm verify` runs)
         timeout-minutes: 10 # a hung gate stops here
         run: pnpm gates --without-tooling-tests
@@ -134,10 +126,9 @@ jobs:
     timeout-minutes: 75
     permissions:
       contents: read
-      actions: read # the Test-diff guard reads earlier heads' Tests jobs; the journey baseline guard and the map rebuild read main's journeys runs
+      actions: read # the journey baseline guard reads main's journeys runs
       pull-requests: read # the guards read the pull request's current body
-      checks: read # the Test-diff guard reads a found-code replay's notices (check 8, a property test's proof)
-      issues: read # and the bug's close, whose commit's first parent is the pre-fix code
+      issues: read # the regression issues the journeys baseline names
     env:
       API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: each guard waits for its reset (tooling/ci/api-budget.mjs)
       PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
@@ -177,7 +168,6 @@ jobs:
             git worktree add --quiet --detach "$RUNNER_TEMP/pr" "$GITHUB_SHA"
             echo "judging $GITHUB_SHA"
           fi
-
       - name: Test-diff guard (rules from main)
         if: github.event_name == 'pull_request' && steps.pr.outcome == 'success'
         env:
@@ -191,15 +181,6 @@ jobs:
           echo "description: ${#PR_BODY} characters, read at $(date -u +%H:%M:%S)"
           guard=tooling/ci/test-diff-guard.mjs
           node "$GITHUB_WORKSPACE/$guard"
-
-      - name: Test keep bar (rules from main)
-        if: github.event_name == 'pull_request' && !cancelled() && steps.pr.outcome == 'success'
-        run: |
-          cd "$RUNNER_TEMP/pr"
-          guard=tooling/ci/test-delta.mjs
-          [ -f "$GITHUB_WORKSPACE/$guard" ] || { echo "main has no $guard yet: nothing to judge by"; exit 0; }
-          node "$GITHUB_WORKSPACE/$guard" guard
-
       - name: Journey baseline guard (rules from main)
         if: github.event_name == 'pull_request' && !cancelled() && steps.pr.outcome == 'success'
         env:
@@ -209,32 +190,6 @@ jobs:
           cd "$RUNNER_TEMP/pr"
           guard=tooling/ci/journey-baseline-guard.mjs
           node "$GITHUB_WORKSPACE/$guard" --repo "$REPO" --base-ref origin/main
-
-      - name: Touched-journeys map rebuild (builder from main)
-        if: ${{ !cancelled() && steps.pr.outcome == 'success' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          cd "$RUNNER_TEMP/pr"
-          map=tooling/ci/journey-reach-map.json
-          if [ "$EVENT" = workflow_dispatch ] && mb=$(git merge-base origin/main HEAD) && git diff --quiet "$mb" HEAD -- "$map"; then
-            echo "the branch leaves $map as it was on main"
-            exit 0
-          fi
-          base=origin/main
-          if [ "$EVENT" = pull_request ]; then
-            git fetch --no-tags --quiet origin "$BASE_SHA"
-            base="$BASE_SHA"
-          fi
-          if [ "$EVENT" = pull_request ] && git diff --quiet "$base" HEAD -- "$map"; then
-            echo "the pull request leaves $map alone"
-            exit 0
-          fi
-          git worktree add --quiet --detach "$RUNNER_TEMP/reach-base" "$base"
-          node "$RUNNER_TEMP/reach-base/tooling/ci/journey-reach-map.mjs" verify --map "$RUNNER_TEMP/pr/$map" --workspace "$RUNNER_TEMP/pr"
-
       - name: Journey list guard (rules from main)
         if: github.event_name == 'pull_request' && !cancelled() && steps.pr.outcome == 'success'
         env:
@@ -265,6 +220,9 @@ jobs:
       bare: ${{ steps.cls.outputs.bare }}
       evm: ${{ steps.cls.outputs.evm }}
       java: ${{ steps.cls.outputs.java }}
+      money_screens: ${{ steps.cls.outputs.money_screens }}
+      order_path: ${{ steps.cls.outputs.order_path }}
+      models: ${{ steps.models.outputs.run == 'true' && steps.models.outputs.models || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request'
@@ -297,6 +255,16 @@ jobs:
             fi
           fi
           node tooling/ci/ci-affected.mjs --github-output
+      - name: Which money models this change reaches
+        id: models
+        env:
+          MAIN_BASE: ${{ steps.base.outputs.sha }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ]; then MAIN_BASE=$(git rev-parse HEAD^1); fi
+          if [ -z "$MAIN_BASE" ]; then node tooling/ci/model-check.mjs plan --all
+          else git diff -z --no-renames --name-only "$MAIN_BASE" HEAD | tr '\0' '\n' | node tooling/ci/model-check.mjs plan; fi
 
   rust-parts:
     name: Rust (${{ matrix.part }})
@@ -650,7 +618,6 @@ jobs:
     permissions:
       contents: read
       actions: read # main's runs on and before this pull request's base: jobs and test-results artifacts (base-failures.mjs)
-
     services:
       postgres:
         image: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) && 'postgres:16-alpine' || '' }}
@@ -664,7 +631,6 @@ jobs:
           --health-interval 1s
           --health-timeout 5s
           --health-retries 20
-
       redis:
         image: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) && 'redis:7-alpine' || '' }}
         ports: ['6379:6379']
@@ -673,7 +639,6 @@ jobs:
           --health-interval 1s
           --health-timeout 3s
           --health-retries 20
-
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -690,7 +655,6 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-
       - uses: ./.github/actions/test-infra
         if: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
         with:
@@ -699,7 +663,6 @@ jobs:
       - name: Test environment, no services (this shard's tests use none)
         if: ${{ contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
         run: bash tooling/ci/test-env.sh >> "$GITHUB_ENV"
-
       - id: pick
         name: Pick this job's packages
         env:
@@ -724,21 +687,17 @@ jobs:
           fi
           echo "packages for $SHARD:"; cat "$RUNNER_TEMP/filters.txt"
           if [ ! -s "$RUNNER_TEMP/filters.txt" ]; then echo "::error::no packages for $SHARD"; exit 1; fi
-
       - name: Deploy the smart-account suite and cross-check CREATE2
         if: steps.pick.outputs.protocol == 'true'
         run: pnpm --filter @intafaced/svc-protocol chain:deploy
-
       - name: Compiled contracts match a fresh compile
         if: steps.pick.outputs.protocol == 'true'
         run: pnpm --filter @intafaced/svc-protocol --filter @intafaced/svc-indexer contracts:build --check
-
       - name: Foundry fuzz (S-A8)
         if: steps.pick.outputs.protocol == 'true'
         run: pnpm --filter @intafaced/svc-protocol test:forge
         env:
           CI: 'true'
-
       - name: Restore main's turbo cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -795,7 +754,6 @@ jobs:
           piece=()
           if [ -s "$RUNNER_TEMP/piece.txt" ]; then piece=(-- "--shard=$(cat "$RUNNER_TEMP/piece.txt")"); fi
           pnpm test --continue --concurrency=3 --summarize "${extra[@]}" "${filters[@]}" "${piece[@]}" 2>&1 | tee "$RUNNER_TEMP/test-output.log"
-
       - name: Record this job's test results
         id: record
         if: >-
@@ -832,7 +790,6 @@ jobs:
           path: ${{ runner.temp }}/test-results-record/test-record.json
           retention-days: 14
           if-no-files-found: error
-
       - name: Failures main already has
         if: (success() || failure()) && github.event_name == 'pull_request' && steps.test.outcome == 'failure'
         env:
@@ -844,7 +801,6 @@ jobs:
           fi
           if [ -z "${BASE_FAILURES:-}" ]; then echo "Verdict: red. Main has no base-failures rule yet."; exit 1; fi
           node "$BASE_FAILURES" verdict --record "$RUNNER_TEMP/test-results-record/test-record.json"
-
       - name: Collect failing tests
         if: failure()
         run: |
@@ -885,11 +841,9 @@ jobs:
       - name: 'Why: ${{ env.FAILED_ERR4 }}'
         if: failure() && env.FAILED_ERR4 != ''
         run: 'true'
-
       - name: Every infrastructure-backed suite actually ran
         if: always()
         run: node tooling/ci/infra-verdict.mjs
-
       - name: Save sbe-codec's Maven repository
         if: success() && steps.test.outcome == 'success' && hashFiles('packages/sbe-codec/target/surefire-reports/TEST-*.xml') != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -900,66 +854,6 @@ jobs:
             !packages/sbe-codec/.tools/m2/**/resolver-status.properties
           key: maven-repo-sbe-codec-${{ runner.os }}-${{ hashFiles('packages/sbe-codec/pom.xml') }}
 
-  merged:
-    name: Merged with main
-    if: github.event_name == 'pull_request' && !startsWith(github.base_ref, 'volt/')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40 # healthy run: seconds when nothing meets, else 4 to 15 min
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.run_attempt != '1'
-        with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-      - name: The head merged onto main as it is now
-        if: github.run_attempt != '1'
-        run: |
-          echo "TESTED_ON=$(git rev-parse HEAD^1)" >> "$GITHUB_ENV"
-          head=$(git rev-parse --verify HEAD^2)
-          git fetch --no-tags --quiet origin +refs/heads/main:refs/remotes/origin/main
-          git worktree add --quiet --detach "$RUNNER_TEMP/rules" refs/remotes/origin/main
-          echo "PICKS=$RUNNER_TEMP/rules/tooling/ci/merged-tests.mjs" >> "$GITHUB_ENV"
-          if [ ! -f "$RUNNER_TEMP/rules/tooling/ci/merged-tests.mjs" ]; then echo PICKS=tooling/ci/merged-tests.mjs >> "$GITHUB_ENV"; fi
-          git checkout --quiet --detach refs/remotes/origin/main
-          if ! git -c user.name=ci -c user.email=ci@invalid merge --quiet --no-ff --no-edit "$head"; then
-            echo "::error title=Merged with main::$head no longer merges with main: merge origin/main and push"
-            exit 1
-          fi
-      - name: What the change and newer main both reach
-        id: pick
-        if: github.run_attempt != '1'
-        run: node "$PICKS" pick "$TESTED_ON"
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: steps.pick.outputs.any == 'true'
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.pick.outputs.any == 'true'
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-        if: steps.pick.outputs.any == 'true'
-      - name: Restore main's turbo cache
-        if: steps.pick.outputs.any == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-main-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-main-${{ runner.os }}-
-      - name: Build what the customer app's tests load, the services they read included
-        if: steps.pick.outputs.any == 'true'
-        run: |
-          bash tooling/ci/test-env.sh >> "$GITHUB_ENV"
-          while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
-          pnpm exec turbo run build '--filter=!./apps/*' --output-logs=errors-only
-      - name: Install the browser
-        if: steps.pick.outputs.browser == 'true'
-        timeout-minutes: 15
-        uses: ./.github/actions/browser
-      - name: The change and newer main together
-        if: steps.pick.outputs.any == 'true'
-        run: node "$PICKS" run "$TESTED_ON"
-
   look:
     name: Look
     needs: [changes]
@@ -968,106 +862,315 @@ jobs:
       contents: read
     uses: ./.github/workflows/look-pr.yml
 
-  merge-seal:
-    name: CI jobs
+  gitleaks:
+    name: Gitleaks
     runs-on: ubuntu-24.04
-    timeout-minutes: 85
-    env:
-      API_BUDGET_WAIT_MIN: 61
-    if: always()
     permissions:
       contents: read
-      actions: read # the CI review's runs and their jobs on the head (ci-review.yml); no comment or status is read
-      pull-requests: read # the changed files, to tell whether this change needs the independent review or a full journeys run
-      issues: read # the journeys verdict a shared-setup change needs reads the regression issues the baseline names
-    needs: [changes, gates, tooling-tests, rules, build, test-full, rust, look]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Restore the pinned gitleaks
+        id: gitleaks-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          fetch-depth: 1
-          filter: blob:none
-          sparse-checkout: |
-            tooling/ci
-            tooling/scripts
-      - name: Require needed jobs
-        id: needed
-        continue-on-error: ${{ github.event_name == 'pull_request' }}
-        env:
-          FULL: ${{ needs.changes.outputs.full }}
-          AFFECTED: ${{ needs.changes.outputs.affected }}
-          RUST: ${{ needs.changes.outputs.rust }}
-          LOOK: ${{ needs.changes.outputs.look }}
-          CHANGES: ${{ needs.changes.result }}
-          GATES: ${{ needs.gates.result }}
-          TOOLING_TESTS: ${{ needs.tooling-tests.result }}
-          RULES: ${{ github.event_name == 'pull_request' }}
-          RULES_RESULT: ${{ needs.rules.result }}
-          BUILD: ${{ needs.build.result }}
-          T_FULL: ${{ needs.test-full.result }}
-          RUST_RESULT: ${{ needs.rust.result }}
-          LOOK_RESULT: ${{ needs.look.result }}
-        run: node tooling/ci/ci-affected.mjs --seal
-      - name: The default branch's seal scripts
-        id: base
-        if: github.event_name == 'pull_request'
-        env:
-          BASE: ${{ github.event.repository.default_branch }}
+          path: ${{ runner.temp }}/gitleaks-cache
+          key: gitleaks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/ci.yml') }}
+      - name: Install gitleaks
+        if: steps.gitleaks-cache.outputs.cache-hit != 'true'
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE"
-          git worktree add --detach "$RUNNER_TEMP/base" FETCH_HEAD
-      - name: The factory switch says run
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
+          set -euo pipefail
+          VER=8.24.3
+          SHA256=9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c # the release's checksums.txt
+          dir="$RUNNER_TEMP/gitleaks-cache"
+          rm -rf "$dir" && mkdir -p "$dir"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$dir/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_linux_x64.tar.gz"
+          echo "${SHA256}  $dir/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$dir/gitleaks.tar.gz" -C "$dir" gitleaks
+          rm "$dir/gitleaks.tar.gz"
+      - name: Keep gitleaks for the next run
+        if: steps.gitleaks-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/gitleaks-cache
+          key: ${{ steps.gitleaks-cache.outputs.cache-primary-key }}
+      - name: Put gitleaks in place
         run: |
-          switch="$RUNNER_TEMP/base/tooling/ci/factory-switch.mjs"
-          if [ ! -f "$switch" ]; then
-            switch=tooling/ci/factory-switch.mjs
-            echo "::notice::the default branch has no tooling/ci/factory-switch.mjs yet; this pull request's copy reads the switch"
-          fi
-          node "$switch"
+          install -m 0755 "$RUNNER_TEMP/gitleaks-cache/gitleaks" ./gitleaks
+          ./gitleaks version
+      - name: Gitleaks catches a planted 0x key and still allows an address
+        run: |
+          set -uo pipefail
+          plant="$RUNNER_TEMP/gitleaks-plant"
+          check() { # <label> <want exit> <line>
+            rm -rf "$plant" && mkdir -p "$plant" && printf '%s\n' "$3" > "$plant/plant.ts"
+            got=0 # Actions runs this under bash -e, so the exit code is caught here, not left to end the step
+            ./gitleaks detect --source "$plant" --no-git --config .gitleaks.toml --redact --no-banner >/dev/null 2>&1 || got=$?
+            if [ "$got" -ne "$2" ]; then echo "::error::$1: gitleaks exited $got, wanted $2"; fail=1; else echo "ok: $1"; fi
+          }
+          fail=0
+          check 'a 0x + 64-hex value named privateKey is flagged' 1 "const privateKey = \"0x$(openssl rand -hex 32)\";"
+          check 'a 0x + 64-hex value named tokenId is flagged' 1 "{ \"tokenId\": \"0x$(openssl rand -hex 32)\" }"
+          check 'a 0x + 64-hex value holding a stopword is flagged' 1 "const signerKey = \"0x$(openssl rand -hex 30)dead\";"
+          check 'a 0x + 40-hex address is still allowed' 0 "const apiToken = \"0x$(openssl rand -hex 20)\";"
+          exit "$fail"
+      - name: Gitleaks (working tree)
+        run: ./gitleaks detect --source . --no-git --config .gitleaks.toml --redact
 
-  seal-start:
-    name: Start the seal
-    needs:
-      [
-        changes,
-        gates,
-        tooling-tests,
-        rules,
-        build,
-        test-full,
-        rust-parts,
-        rust-check,
-        rust,
-        look,
-        merged,
-        merge-seal,
-      ]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.base_ref, 'volt/') }}
+  audit:
+    name: Dependency audit
     runs-on: ubuntu-24.04
-    timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset
     permissions:
       contents: read
-      actions: write # start or re-run merge-seal.yml's seal on this head through the Actions API
-      pull-requests: read # the pull requests on the head, their titles and changed files
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.repository.default_branch }}
-          persist-credentials: false
-          fetch-depth: 1
-          filter: blob:none
-          sparse-checkout: |
-            tooling/ci
-            tooling/scripts
-      - name: Start the seal
+          fetch-depth: 2 # HEAD^1 is the base side of a PR's merge commit
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: node tooling/ci/dependency-audit.mjs --self-test
+      - name: Audit dependencies against the frozen advisory list
         env:
-          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.event.pull_request.head.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          FINISHED: CI
-        run: node tooling/ci/journey-seal.mjs --recheck
+          AUDIT_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' && 'HEAD^1' || '' }}
+        run: node tooling/ci/dependency-audit.mjs ${AUDIT_BASE:+--base "$AUDIT_BASE"}
+
+  model:
+    name: ${{ matrix.model.name }} model
+    needs: [changes]
+    if: needs.changes.outputs.models != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(needs.changes.outputs.models) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Model-check ${{ matrix.model.dir }}
+        env:
+          CHECK: ${{ matrix.model.check }}
+          NAME: ${{ matrix.model.name }}
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/model.log"
+          start=$(date +%s)
+          code=0
+          JAVA="$JAVA_HOME_21_X64/bin/java" "$CHECK" 2>&1 | tee "$log" || code=$?
+          took=$(( $(date +%s) - start ))
+          { echo "### $NAME model: ${took}s, exit $code"; echo '```'; cat "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$code" -eq 0 ] || { echo "::error title=Model check::$CHECK exit $code: a rule broke, or it could not check (exit 3: re-run it); the trace is above"; exit "$code"; }
+          real=$(grep -cE '^ok +[^:]+: no error' "$log" || true)
+          broken=$(grep -cE '^ok +[^:]+: .* violated as it should be' "$log" || true)
+          echo "model check took ${took}s: $real real run(s) with no error, $broken broken version(s) failing as they should"
+          [ "$real" -ge 1 ] || { echo "::error::$CHECK ran no real version of the model that passes"; exit 1; }
+          [ "$broken" -ge 1 ] || { echo "::error::$CHECK showed no deliberately broken version failing: nothing proves the model can fail"; exit 1; }
+
+  model-check:
+    name: Model check
+    needs: [changes, model]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5 # healthy run: seconds
+    permissions: {}
+    steps:
+      - name: Every model this change reaches passed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          MODELS: ${{ needs.changes.outputs.models }}
+          RESULT: ${{ needs.model.result }}
+        run: |
+          [ "$CHANGES" = success ] || { echo "::error::the changed paths were not read ($CHANGES)"; exit 1; }
+          if [ -z "$MODELS" ]; then echo "no modelled service touched: nothing to check"; exit 0; fi
+          [ "$RESULT" = success ] || { echo "::error::a model check did not pass ($RESULT)"; exit 1; }
+
+  money-rooms:
+    name: Money rooms (${{ matrix.part }}/4)
+    needs: [changes]
+    if: needs.changes.outputs.money_screens == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Build the packages the customer app imports
+        run: pnpm exec turbo run build --filter=@intafaced/customer^...
+      - name: Install the browser
+        timeout-minutes: 15
+        uses: ./.github/actions/browser
+      - name: Money screen in the harness
+        if: ${{ matrix.part == 3 }}
+        run: pnpm exec playwright test --config apps/customer/src/features/money/screen/money.playwright.config.mjs
+      - name: Notifications room in the harness
+        if: ${{ !cancelled() && matrix.part == 4 }}
+        run: pnpm exec playwright test --config apps/customer/src/features/notifications/screen/notifications.playwright.config.mjs
+      - name: Coin room in the harness
+        if: ${{ !cancelled() && matrix.part == 3 }}
+        run: pnpm exec playwright test --config apps/customer/src/features/coin/screen/coin.playwright.config.mjs
+      - name: Buy and sell in the harness
+        if: ${{ !cancelled() && matrix.part == 2 }}
+        run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/buy/trade.playwright.config.mjs
+      - name: Account settings in the harness
+        if: ${{ !cancelled() && matrix.part == 4 }}
+        run: pnpm exec playwright test --config apps/customer/src/features/account/screen/account.playwright.config.mjs
+      - name: Way in at phone and desk size
+        if: ${{ !cancelled() && matrix.part == 4 }}
+        run: pnpm exec playwright test --config apps/customer/src/features/public/way-in.playwright.config.mjs
+      - name: Phone menus clear of the bottom dock on the demo world
+        if: ${{ !cancelled() && matrix.part == 4 }}
+        run: pnpm exec playwright test --config apps/customer/src/app/phone-dock-fit.playwright.config.mjs
+      - name: APP system screens, built
+        if: ${{ !cancelled() && matrix.part == 4 }}
+        run: pnpm exec playwright test --config packages/ui/app-screens/app-screens.playwright.config.mjs
+      - name: Beta rooms when every read fails
+        if: ${{ !cancelled() && matrix.part == 2 }}
+        run: pnpm exec playwright test --config apps/customer/src/app/failed-reads.playwright.config.mjs
+      - name: One figure, one value across rooms
+        if: ${{ !cancelled() && matrix.part == 1 }}
+        run: pnpm exec playwright test --config apps/customer/src/app/one-figure.playwright.config.mjs
+
+  desk:
+    name: Perp desk frame (${{ matrix.shard }}/5)
+    needs: [changes]
+    if: needs.changes.outputs.money_screens == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Build the packages the customer app imports
+        run: pnpm exec turbo run build --filter=@intafaced/customer^...
+      - name: Install the browser
+        timeout-minutes: 15
+        uses: ./.github/actions/browser
+      - name: Perp desk frame on the demo world
+        env:
+          PERPS_FIT_SHARD: ${{ matrix.shard }}/5
+        run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs
+      - name: Idle rooms stay still
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        run: pnpm exec playwright test --config apps/customer/src/app/idle-rooms.playwright.config.mjs
+      - name: Boot frame on Home's boxes
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        run: pnpm exec playwright test --config apps/customer/src/app/boot-frame.playwright.config.mjs
+
+  money:
+    name: Money browser checks
+    needs: [changes, money-rooms, desk]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5 # healthy run: seconds
+    permissions: {}
+    steps:
+      - name: Every part this change needs passed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          SCREENS: ${{ needs.changes.outputs.money_screens }}
+          ROOMS: ${{ needs.money-rooms.result }}
+          DESK: ${{ needs.desk.result }}
+        run: |
+          [ "$CHANGES" = success ] || { echo "::error::the changed paths were not read ($CHANGES)"; exit 1; }
+          if [ "$SCREENS" != true ]; then echo "no money screen touched: nothing to check"; exit 0; fi
+          [ "$ROOMS" = success ] && [ "$DESK" = success ] || { echo "::error::money rooms: $ROOMS; perp desk frame: $DESK"; exit 1; }
+
+  order-path:
+    name: Order path on the assembled services
+    needs: [changes]
+    if: github.event_name != 'pull_request' && needs.changes.outputs.order_path == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      INTERNAL_SERVICE_SECRET: dev-only-cx8-internal-service-secret-xx
+      EDGE_PRINCIPAL_SECRET: dev-only-cx8-edge-principal-secret-xxxx
+      JWT_ACCESS_SECRET: dev-only-cx8-jwt-access-secret-xxxxxxxx
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: intafaced
+          POSTGRES_PASSWORD: intafaced
+          POSTGRES_DB: intafaced
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced -d intafaced"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Get a nats-server binary
+        uses: ./.github/actions/nats-server
+        with:
+          path: ${{ runner.temp }}/nats-server
+      - name: Start NATS JetStream
+        run: |
+          mkdir -p "$RUNNER_TEMP/nats-js"
+          nohup "$RUNNER_TEMP/nats-server" -p 4222 --jetstream --http_port=8222 --store_dir "$RUNNER_TEMP/nats-js" \
+            > "$RUNNER_TEMP/nats.log" 2>&1 &
+          for i in $(seq 1 30); do
+            wget -q -O- http://127.0.0.1:8222/healthz && break
+            sleep 1
+          done
+      - name: Test Postgres skips crash durability
+        run: bash tooling/ci/postgres-skip-durability.sh postgres://intafaced:intafaced@127.0.0.1:5432/intafaced
+      - name: Bootstrap schemas (same as main CI Tests)
+        env:
+          POSTGRES_USER: intafaced
+          POSTGRES_DB: intafaced
+          PGPASSWORD: intafaced
+          PGHOST: 127.0.0.1
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          psql --version
+          PGPASSWORD=intafaced psql -h 127.0.0.1 -U intafaced -d intafaced \
+            -f tooling/infra/postgres-init/01-service-schemas.sql
+          PGPASSWORD=intafaced psql -h 127.0.0.1 -U intafaced -d intafaced -c \
+            "GRANT CREATE ON DATABASE intafaced TO intafaced_ops; ALTER ROLE intafaced_ops WITH CREATEDB;" || true
+          bash tooling/infra/postgres-init/02-intafaced-test-db.sh
+      - name: Build packages used by money path
+        run: pnpm exec turbo run build --filter=@intafaced/svc-trade --filter=@intafaced/svc-identity --filter=@intafaced/contracts --filter=@intafaced/ledger-client --filter=@intafaced/events --filter=@intafaced/config --filter=@intafaced/auth --filter=@intafaced/db --filter=@intafaced/exchange-contract --filter=@intafaced/svc-pay --filter=@intafaced/ui --filter=@intafaced/i18n --filter=@intafaced/money-math
+      - name: Build svc-tax, svc-ledger, svc-matching and svc-bank (Rust)
+        run: rustup toolchain install && cargo build --release --locked -p svc-tax -p svc-ledger -p svc-matching -p svc-bank
+      - name: CX-8 boot + STRICT smoke + trade journeys
+        run: pnpm journeys:trade
+        env:
+          NATS_URL: nats://127.0.0.1:4222
+          TEST_DATABASE_URL: postgres://svc_ledger:svc_ledger@127.0.0.1:5432/intafaced_test
+          TEST_DATABASE_URL_TRADE: postgres://svc_trade:svc_trade@127.0.0.1:5432/intafaced_test
+          TEST_DATABASE_URL_IDENTITY: postgres://svc_identity:svc_identity@127.0.0.1:5432/intafaced_test
+          TEST_DATABASE_URL_PAY: postgres://svc_pay:svc_pay@127.0.0.1:5432/intafaced_test
+          TEST_DATABASE_URL_BANK: postgres://svc_bank:svc_bank@127.0.0.1:5432/intafaced_test
+          LEDGER_DATABASE_URL: postgres://svc_ledger:svc_ledger@127.0.0.1:5432/intafaced_test
+          TRADE_DATABASE_URL: postgres://svc_trade:svc_trade@127.0.0.1:5432/intafaced_test
+          IDENTITY_DATABASE_URL: postgres://svc_identity:svc_identity@127.0.0.1:5432/intafaced_test

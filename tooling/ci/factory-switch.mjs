@@ -1,14 +1,11 @@
 #!/usr/bin/env node
-import { runJobs } from './run-jobs.mjs';
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { CI_WORKFLOW, recheckStep, SEAL_WORKFLOWS } from './journey-seal.mjs';
 import { httpMessage, titleFor } from './api-budget.mjs';
 import { githubFetch } from './github-fetch.mjs';
 
 export const SWITCH_BRANCH = 'factory-switch';
 export const SWITCH_FILE = 'FACTORY';
-export const SWITCH_STEPS = ['The factory switch says run', 'Require the named journey steps on this exact head'];
 
 export function judgeSwitch(text) {
   const state = typeof text === 'string' ? text.trim() : '';
@@ -38,52 +35,21 @@ export async function switchProblem(opts) {
   }
 }
 
-export function sweepWants(paused, seal) {
-  if (paused) return seal?.conclusion === 'success';
-  return seal?.conclusion === 'failure' && (seal.steps ?? []).some((s) => SWITCH_STEPS.includes(s?.name) && s?.conclusion === 'failure');
+// A new switch position counts on every open pull request once its seal is judged again.
+export async function judgeAgain({ repo, sha, get, post }) {
+  const { workflow_runs } = await get(
+    `/repos/${repo}/actions/workflows/merge-seal.yml/runs?head_sha=${sha}&event=pull_request_target&per_page=100`,
+  );
+  const run = workflow_runs.sort((a, b) => b.id - a.id)[0];
+  if (!run) throw new Error('no seal has run on this commit');
+  if (run.status !== 'completed') return 'its seal is running now';
+  const { status, message = '' } = await post(`/repos/${repo}/actions/runs/${run.id}/rerun`);
+  if (status === 403 && /already running/i.test(message)) return 'its seal is running now';
+  if (status !== 201) throw new Error(`could not re-run the seal (run ${run.id}): HTTP ${status} ${message}`);
+  return 'its seal is judged again';
 }
 
-export async function sweepHead({
-  repo,
-  sha,
-  paused,
-  get,
-  post,
-  sleep,
-  polls = 75,
-  pollMs = 20_000,
-  workflow = CI_WORKFLOW,
-  event = 'pull_request',
-}) {
-  for (let poll = 1; ; poll++) {
-    const runs = (await get(`/repos/${repo}/actions/workflows/${workflow}/runs?head_sha=${sha}&event=${event}&per_page=100`))
-      ?.workflow_runs;
-    if (!Array.isArray(runs)) throw new Error(`${workflow} runs on ${sha}: not a list`);
-    const jobsByRun = new Map();
-    let step = recheckStep(runs, jobsByRun, event);
-    while (step.act === 'jobs') {
-      const jobs = await runJobs(`/repos/${repo}/actions/runs/${step.runId}/jobs?filter=latest`, get);
-      if (!Array.isArray(jobs)) throw new Error(`run ${step.runId}'s jobs: not a list`);
-      jobsByRun.set(step.runId, jobs);
-      step = recheckStep(runs, jobsByRun, event);
-    }
-    if (step.act === 'done') return step.msg.replace('read the steps', 'read the switch');
-    if (step.act === 'start') return `no verdict yet (${step.msg}); it reads the switch when it gives one`;
-    if (step.act === 'fail') throw new Error(step.msg);
-    if (step.act === 'rerun') {
-      const seal = jobsByRun.get(step.runId).find((j) => String(j.id) === step.jobId);
-      if (!sweepWants(paused, seal)) return `the seal (${seal?.conclusion}) is left as it is`;
-      const { status, message = '' } = await post(`/repos/${repo}/actions/jobs/${step.jobId}/rerun`);
-      if (status === 403 && /already running/i.test(message)) return `run ${step.runId} is already re-running`;
-      if (status !== 201) throw new Error(`could not re-run the seal job ${step.jobId}: HTTP ${status} ${message}`);
-      return `re-ran the ${seal.conclusion} seal job ${step.jobId} of run ${step.runId}`;
-    }
-    if (poll >= polls) throw new Error(`${step.msg} after ${(polls * pollMs) / 60_000} min; push to the switch again`);
-    await sleep(pollMs);
-  }
-}
-
-export async function sweep({ repo, base, paused, get, post, sleep, log = console.log }) {
+export async function sweep({ repo, base, paused, get, post, log = console.log }) {
   const pulls = [];
   for (let page = 1; page <= 10; page++) {
     const p = await get(`/repos/${repo}/pulls?state=open&base=${base}&per_page=100&page=${page}`);
@@ -92,23 +58,17 @@ export async function sweep({ repo, base, paused, get, post, sleep, log = consol
     if (p.length < 100) break;
     if (page === 10) throw new Error('more than 1,000 open pull requests, not whole');
   }
-  const results = await Promise.allSettled(
-    pulls.map(async (p) => {
-      const out = [];
-      for (const { workflow, event } of SEAL_WORKFLOWS)
-        out.push(`${workflow}: ${await sweepHead({ repo, sha: p.head.sha, paused, get, post, sleep, workflow, event })}`);
-      return out.join('; ');
-    }),
-  );
+  const live = pulls.filter((p) => !p.draft);
+  const results = await Promise.allSettled(live.map((p) => judgeAgain({ repo, sha: p.head.sha, get, post })));
   let failed = 0;
   results.forEach((r, i) => {
-    if (r.status === 'fulfilled') log(`#${pulls[i].number}: ${r.value}`);
+    if (r.status === 'fulfilled') log(`#${live[i].number}: ${r.value}`);
     else {
       failed++;
-      console.error(`::error title=Not swept::#${pulls[i].number}: ${r.reason?.message ?? r.reason}`);
+      console.error(`::error title=Not swept::#${live[i].number}: ${r.reason?.message ?? r.reason}`);
     }
   });
-  log(`FACTORY ${paused ? 'pause' : 'run'}: ${pulls.length} open pull requests swept, ${failed} could not be`);
+  log(`FACTORY ${paused ? 'pause' : 'run'}: ${live.length} open pull requests swept, ${failed} could not be`);
   return failed === 0;
 }
 
@@ -138,8 +98,7 @@ async function main() {
   const problem = await switchProblem({ repo: REPO, token: GH_TOKEN });
   if (process.argv.includes('--sweep')) {
     const { get, post } = apiFor(GH_TOKEN);
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    if (!(await sweep({ repo: REPO, base: BASE, paused: Boolean(problem), get, post, sleep }))) process.exit(1);
+    if (!(await sweep({ repo: REPO, base: BASE, paused: Boolean(problem), get, post }))) process.exit(1);
     return;
   }
   if (problem) {

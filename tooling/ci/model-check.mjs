@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { executableInGit } from '../scripts/git-mode.mjs';
 
-export const SELF = ['.github/workflows/model-check.yml', 'tooling/ci/model-check.mjs'];
+export const SELF = ['tooling/ci/model-check.mjs'];
 const MODEL_FILE = /^((?:services|crates)\/[^/]+)\/model\/([^/]+)\.tla$/;
 const NAMED_PATH = /(?:services|packages|crates)\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+/g;
 

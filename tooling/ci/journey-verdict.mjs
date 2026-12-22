@@ -13,7 +13,6 @@ import { isEntry } from '../scripts/is-entry.mjs';
 export const BASELINE_PATH = 'docs/runbooks/journey-baseline.json';
 export const JOURNEYS_FILE = 'real-app-journeys.yml';
 export const JOURNEYS_ARTIFACT = 'real-app-journeys';
-export const LEDGER_CLIENT = '@intafaced/ledger-client';
 export const HISTORY_MAX = 150;
 export const SET_ASIDE_DAYS = 7;
 
@@ -171,29 +170,6 @@ export function notOnBeta(screens, hidden) {
 }
 export const BETA_RULE = fileURLToPath(new URL('./beta-hides.mjs', import.meta.url));
 
-export const BETA_GATE = 'lane';
-export const BETA_BRANCH = /^beta\//;
-export const TESTER_PATH = new Set(['identity', 'wallet', 'home-ia', 'cex-spot', 'derivatives', 'charts-desk', 'portfolio']);
-export const isBetaPull = ({ headRef, headRepo, repo = null }) =>
-  BETA_BRANCH.test(String(headRef ?? '')) && (repo === null || headRepo === repo);
-export const NO_LANE = { on: false, has: () => false };
-export function betaLane({ beta, guard, modules, orders, mode = BETA_GATE }) {
-  if (mode !== 'lane' || !beta || beta.unread || !Array.isArray(beta.steps)) return NO_LANE;
-  const hidden = new Set(beta.steps.map((r) => r?.step));
-  const journeyOf = (k) => String(k).split('#')[0];
-  const outside = (id) => typeof modules?.[id] === 'string' && !TESTER_PATH.has(modules[id]);
-  const stepOff = (k) => {
-    const id = journeyOf(k);
-    return guard?.[k] === false && outside(id) && (orders?.[id] !== 1 || hidden.has(k));
-  };
-  const testOff = (k) => {
-    const id = journeyOf(k);
-    if (!outside(id) || orders?.[id] === 1) return false;
-    const steps = Object.keys(guard ?? {}).filter((s) => journeyOf(s) === id);
-    return steps.length > 0 && steps.every((s) => guard[s] === false);
-  };
-  return { on: true, has: (k) => (isTestKey(k) ? testOff(k) : stepOff(k)) };
-}
 export const betaHidden = (paths, { rule = BETA_RULE, exec = execFileSync } = {}) =>
   JSON.parse(exec(process.execPath, [rule], { input: JSON.stringify(paths), encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] })).hidden;
 function specState(tests) {
@@ -206,57 +182,9 @@ function specState(tests) {
       : 'failed';
 }
 
-export const touchRoot = (t) =>
-  /^svc-[a-z0-9-]+$/.test(t)
-    ? `services/${t}`
-    : /^packages\/[a-z0-9-]+$/.test(t)
-      ? t
-      : t.startsWith('customer: ')
-        ? 'apps/customer'
-        : t.startsWith('admin: ')
-          ? 'apps/admin'
-          : null;
-export const dependsOnLedgerClient = (m) =>
-  ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'].some((k) => m?.[k] && Object.hasOwn(m[k], LEDGER_CLIENT));
-const isMoneyPackage = (m) => m?.name === LEDGER_CLIENT || dependsOnLedgerClient(m) || m?.rustService === true;
-export const moneyCodeDirs = (manifests) =>
-  new Set([
-    ...[...manifests].filter(([, m]) => isMoneyPackage(m) && !m.rustService).map(([dir]) => dir),
-    'services/svc-edge',
-    'services/svc-ops',
-    'services/svc-protocol',
-  ]);
-const ownMark = (st) => (typeof st.money === 'boolean' ? st.money : null);
-export function moneyRule({ journeys, slices, manifests }) {
-  const money = new Set([...manifests].filter(([, m]) => isMoneyPackage(m)).map(([root]) => root));
-  const bySlice = new Map(slices.map((s) => [s.id, s]));
-  const sliceMoney = (id) =>
-    (bySlice.get(id)?.touches ?? []).some((t) => {
-      const root = touchRoot(t);
-      return root === null || money.has(root) || (root.startsWith('services/') && money.has(root.replace(/^services\//, 'crates/')));
-    });
-  const steps = {};
-  for (const j of journeys) for (const st of j.steps ?? []) steps[`${j.id}#${st.n}`] = ownMark(st) ?? (st.slices ?? []).some(sliceMoney);
-  return steps;
-}
-
-export function setAsideGuard({ journeys, slices, money }) {
-  const touches = new Map(slices.map((x) => [x.id, x.touches ?? []]));
-  const out = {};
-  for (const j of journeys)
-    for (const st of j.steps ?? []) {
-      const key = `${j.id}#${st.n}`;
-      const ids = st.slices ?? [];
-      out[key] =
-        ownMark(st) ??
-        ((money[key] ?? true) ||
-          /^J-(wallet|bank|pay|p2p)-/.test(j.id) ||
-          j.id === 'J-ops-console-27' ||
-          ids.length === 0 ||
-          ids.some((id) => !(touches.get(id)?.length > 0)));
-    }
-  return out;
-}
+// Every step says itself whether it is about money; one that doesn't say counts as money.
+export const moneySteps = (journeys) =>
+  Object.fromEntries(journeys.flatMap((j) => (j.steps ?? []).map((st) => [`${j.id}#${st.n}`, st.money !== false])));
 
 export function outsideCode(body) {
   const out = [];
@@ -339,7 +267,6 @@ export function judge({
   named,
   baseline,
   money,
-  guard = money,
   passedSince = {},
   issues = {},
   target = null,
@@ -347,10 +274,9 @@ export function judge({
   onMain = false,
   headMoney = null,
   headBaseline = null,
-  offBeta = NO_LANE,
 }) {
   const inScope = (step, files) => !target || target.has(files[step]);
-  const asideNow = (step) => setAside[step]?.active && !(guard[step] ?? true);
+  const asideNow = (step) => setAside[step]?.active && !(money[step] ?? true);
   const failing = new Set(
     Object.entries(newest.states)
       .filter(([, s]) => s === 'failed')
@@ -376,7 +302,6 @@ export function judge({
   const notBaselined = new Set((baseline?.notBaselined ?? []).map((e) => e.step));
   const runNo = baseline?.run?.number;
   const red = [];
-  const hiddenRed = [];
   const kept = [];
   const moneyByHead = [];
   const headEntries = new Map();
@@ -393,7 +318,7 @@ export function judge({
     const headOff = Boolean(he && he.money !== headRuled);
     const no = (why, mark = {}) => {
       const r = { step, why, money: isMoney, ...mark };
-      (offBeta.has(step) && !r.money ? hiddenRed : red).push(r);
+      red.push(r);
     };
     if (
       asideNow(step) &&
@@ -454,9 +379,9 @@ export function judge({
     if (when === undefined) continue;
     testsFailing++;
     const r = { step: k, why: `a test with no step title: passed on main in run ${when}, ${s} now`, money: journeyMoney(k.split('#')[0]) };
-    (offBeta.has(k) && !r.money ? hiddenRed : red).push(r);
+    red.push(r);
   }
-  return { failing: failing.size, testsFailing, red, setAside: kept, flaky: flakySteps, moneyByHead, retired, offBeta: hiddenRed };
+  return { failing: failing.size, testsFailing, red, setAside: kept, flaky: flakySteps, moneyByHead, retired };
 }
 
 export const PROVEN_PATH = 'tooling/ci/proven-steps.json';
@@ -503,22 +428,20 @@ export function judgeOwn({
   baseline = null,
   target = null,
   listed = null,
-  offBeta = NO_LANE,
   headMoney = null,
   headBaseline = null,
   issues = {},
 }) {
   const red = [];
-  const hiddenRed = [];
   const states = newest?.states ?? {};
   const moneyAt = (step) => (money[step] ?? true) || (headMoney ? (headMoney[step] ?? true) : false);
   const no = (step, why, isMoney, mark = {}) => {
     const r = { step, why, money: isMoney, own: true, kind: states[step] === undefined ? 'missing' : states[step], ...mark };
-    (offBeta.has(step) && !r.money ? hiddenRed : red).push(r);
+    red.push(r);
   };
   if (!proven || proven.problem) {
     red.push({ step: '(input)', why: `the proven list couldn't be read: ${proven?.problem ?? 'none given'}`, money: true, own: true });
-    return { failing: 0, testsFailing: 0, red, setAside: [], flaky: [], moneyByHead: [], retired: [], offBeta: [] };
+    return { failing: 0, testsFailing: 0, red, setAside: [], flaky: [], moneyByHead: [], retired: [] };
   }
   const steps = proven.steps;
   const ranJourneys = new Set([...(target ?? newest?.ran ?? [])].map(journeyOfFile).filter(Boolean));
@@ -586,7 +509,6 @@ export function judgeOwn({
     flaky: [],
     moneyByHead: asBaseline.moneyByHead,
     retired,
-    offBeta: hiddenRed,
   };
 }
 
@@ -851,40 +773,14 @@ export function downloadReport(
     rmSync(dir, { recursive: true, force: true });
   }
 }
-export function manifestsAt(root) {
-  const manifests = new Map();
-  for (const parent of ['apps', 'services', 'packages', 'tooling']) {
-    const dir = join(root, parent);
-    if (!existsSync(dir)) continue;
-    for (const name of readdirSync(dir, { withFileTypes: true })) {
-      const f = join(dir, name.name, 'package.json');
-      if (name.isDirectory() && existsSync(f)) manifests.set(`${parent}/${name.name}`, json(f));
-    }
-  }
-  const crates = join(root, 'crates');
-  if (existsSync(crates))
-    for (const name of readdirSync(crates, { withFileTypes: true }))
-      if (name.isDirectory() && /^svc-[a-z0-9-]+$/.test(name.name) && existsSync(join(crates, name.name, 'Cargo.toml')))
-        manifests.set(`crates/${name.name}`, { name: name.name, rustService: true });
-  return manifests;
-}
-
-export function moneyGuardAt(root) {
-  const journeys = json(join(root, 'docs/roadmap/journeys.json'));
-  const slices = json(join(root, 'docs/roadmap/slices.json'));
-  return setAsideGuard({ journeys, slices, money: moneyRule({ journeys, slices, manifests: manifestsAt(root) }) });
-}
+export const moneyGuardAt = (root) => moneySteps(json(join(root, 'docs/roadmap/journeys.json')));
 
 export function rootInputs(root, baselineFile) {
   const journeys = json(join(root, 'docs/roadmap/journeys.json'));
-  const slices = json(join(root, 'docs/roadmap/slices.json'));
-  const money = moneyRule({ journeys, slices, manifests: manifestsAt(root) });
   return {
     baseline: json(baselineFile ?? join(root, BASELINE_PATH)),
-    money,
-    guard: setAsideGuard({ journeys, slices, money }),
+    money: moneySteps(journeys),
     owners: Object.fromEntries(journeys.map((j) => [j.id, j.module])),
-    orders: Object.fromEntries(journeys.map((j) => [j.id, j.order])),
   };
 }
 
@@ -1009,7 +905,7 @@ function main() {
   const red = [];
   const problem = (why) => red.push({ step: '(input)', why, money: true });
   const reportFile = arg('--report');
-  const { baseline, money, guard, owners, orders } = rootInputs(root, arg('--baseline'));
+  const { baseline, money, owners } = rootInputs(root, arg('--baseline'));
   const targetText = arg('--target') ?? process.env.JOURNEYS_TARGET ?? '';
   const target = targetText.trim()
     ? new Set(
@@ -1118,32 +1014,24 @@ function main() {
     writeFileSync(arg('--history-out'), `${JSON.stringify({ version: HISTORY_VERSION, run: thisRun.number, runs })}\n`);
   }
   const setAside = newest
-    ? setAsideSteps({ prior, priorIsPrevious, states: onMain ? newest.states : {}, money: guard, owners, run: thisRun })
+    ? setAsideSteps({ prior, priorIsPrevious, states: onMain ? newest.states : {}, money, owners, run: thisRun })
     : {};
   const beta = newest ? notOnBeta(newest.screens, (paths) => betaHidden(paths, { rule: arg('--beta-rule') ?? BETA_RULE })) : { steps: [] };
-  const betaPull =
-    !onMain &&
-    process.env.GITHUB_REF !== MAIN_REF &&
-    process.env.GITHUB_EVENT_NAME === 'pull_request' &&
-    isBetaPull({ headRef: process.env.GITHUB_HEAD_REF });
-  const offBeta = betaPull ? betaLane({ beta, guard, modules: owners, orders }) : NO_LANE;
   const verdict = own
-    ? judgeOwn({ newest, proven: provenAt(root), money, baseline, target, listed: Object.keys(money), offBeta, issues })
+    ? judgeOwn({ newest, proven: provenAt(root), money, baseline, target, listed: Object.keys(money), issues })
     : newest && named
       ? judge({
           newest,
           named,
           baseline,
           money,
-          guard,
           passedSince,
           issues,
           target,
           setAside: excusedSetAside({ setAside, onMain, incomplete }),
           onMain,
-          offBeta,
         })
-      : { failing: 0, testsFailing: 0, red: [], setAside: [], flaky: [], retired: [], offBeta: [] };
+      : { failing: 0, testsFailing: 0, red: [], setAside: [], flaky: [], retired: [] };
   verdict.red.unshift(...red);
   const asideRows = Object.entries(setAside)
     .sort(([a], [b]) => byStep(a, b))
@@ -1165,7 +1053,7 @@ function main() {
         step,
         file: newest?.files[step] ?? null,
         owner: owners[step.split('#')[0]] ? `the ${owners[step.split('#')[0]]} area` : null,
-        money: guard[step] ?? true,
+        money: money[step] ?? true,
         run: thisRun,
       })),
     };
@@ -1217,17 +1105,11 @@ function main() {
         )
       : ['None.']),
     '',
-    `### Outside the beta's own journeys, not holding this beta pull request: ${verdict.offBeta.length}`,
-    '',
-    `The beta lane (journey-verdict.mjs BETA_GATE, ${BETA_GATE}${offBeta.on ? '' : '; off for this run: not a beta pull request, or the beta rule unread'}): on a beta pull request (a \`beta/\` branch), a red step holds it only when it is money, on the tester path, or an Order 1 step on a screen the beta shows. The rest are listed here and don't turn this verdict red. Main runs every journey after the merge, and a red there is reverted. Every other pull request, and main, is judged as before.`,
-    '',
-    ...(verdict.offBeta.length ? verdict.offBeta.map((r) => `- ${r.step}: ${r.why}`) : ['None.']),
-    '',
     ...(showBeta
       ? [
           `### On a screen the hosted beta hides: ${beta.unread ? 'unknown' : beta.steps.length}`,
           '',
-          "A step counts as proven only when it passes on the build the hosted beta serves (owner decision, 24 Nov 2026). A step whose test showed a screen the beta hides (a room not yet in Volt, or switched off) still runs, but it is not proven from this run (set-aside.json `notOnBeta`). Being on a hidden screen doesn't turn this verdict red; its failure still does, except on a beta pull request (the beta lane above).",
+          "A step counts as proven only when it passes on the build the hosted beta serves (owner decision, 24 Nov 2026). A step whose test showed a screen the beta hides (a room not yet in Volt, or switched off) still runs, but it is not proven from this run (set-aside.json `notOnBeta`). Being on a hidden screen doesn't turn this verdict red; its failure still does.",
           '',
           ...(beta.unread
             ? [

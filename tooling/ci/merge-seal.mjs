@@ -1,0 +1,361 @@
+#!/usr/bin/env node
+// The merge seal: main's own copy of this file says whether a pull request's newest commit may merge. It passes only when
+//   1. CI ran every job the change needs, and none of its jobs is red;
+//   2. the CI review didn't fail that commit, and passed it where the change needs a PASS;
+//   3. the critical journeys it touches, and every step its title claims, are no redder than main's;
+//   4. main hasn't moved in the code it changes since it was tested;
+//   5. no workflow on it asks for the right to write checks, and the factory switch says run.
+// The verdict is a check run of the seal's own GitHub App, the only one the branch rules accept, so nothing a pull request
+// runs can post it. What can't be read fails.
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { classify, MONEY_SCREENS, reachesLook, SHARD_COUNT } from './ci-affected.mjs';
+import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './exact-revert.mjs';
+import { switchProblem } from './factory-switch.mjs';
+import { githubFetch, githubToken } from './github-fetch.mjs';
+import { claimedSteps, JOURNEY_TEST, journeyOf, journeysRun, pickJourneys } from './journey-pick.mjs';
+import {
+  BASELINE_PATH,
+  downloadReport,
+  fetchInputs,
+  isMainRun,
+  judgeOwn,
+  moneySteps,
+  provenAt,
+  readReport,
+  rootInputs,
+} from './journey-verdict.mjs';
+import { httpMessage } from './api-budget.mjs';
+import { runJobs } from './run-jobs.mjs';
+import { WORKFLOW_FILE } from './workflow-writes.mjs';
+import { gateFilesTouched } from '../scripts/gate-files.mjs';
+import { isEntry } from '../scripts/is-entry.mjs';
+
+export const SEAL = 'CI merge seal';
+export const APP_ID = 6023382;
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const JOURNEYS_PATH = 'docs/roadmap/journeys.json';
+const SHA40 = /^[0-9a-f]{40}$/;
+
+const pass = (why) => ({ state: 'pass', why });
+const wait = (why) => ({ state: 'wait', why });
+const fail = (why) => ({ state: 'fail', why });
+const list = (items, n = 6) => `${items.slice(0, n).join('; ')}${items.length > n ? `; and ${items.length - n} more` : ''}`;
+const newest = (runs) => [...(runs ?? [])].sort((a, b) => b.id - a.id)[0] ?? null;
+
+// 1. CI
+
+const GREEN = new Set(['success', 'skipped', 'neutral']);
+export const TOOLING_SHARDS = 4;
+
+export function judgeCi({ run, jobs, files }) {
+  if (!run) return wait('CI has not started on this commit');
+  if (run.status !== 'completed') return wait('CI is still running');
+  const results = new Map();
+  for (const j of [...jobs].sort((a, b) => a.id - b.id)) results.set(j.name, j.conclusion);
+  const red = [...results].filter(([, r]) => !GREEN.has(r)).map(([name, r]) => `${name} ended ${r}`);
+  if (red.length) return fail(`CI: ${list(red)}`);
+  const flags = files === null ? { full: true, rust: true } : classify(files);
+  const need = ['Affected tests', 'Doctrine gates', 'Rules from main', 'Typecheck & build', 'Gitleaks', 'Dependency audit'];
+  need.push('Model check', 'Money browser checks');
+  for (let i = 1; i <= TOOLING_SHARDS; i++) need.push(`Tooling tests (${i}/${TOOLING_SHARDS})`);
+  if (flags.rust) need.push('Rust');
+  const names = [...results.keys()];
+  const ran = (pattern) => names.some((n) => pattern.test(n) && results.get(n) === 'success');
+  const missing = need.filter((name) => results.get(name) !== 'success');
+  if (flags.full) {
+    const width = Math.max(SHARD_COUNT, ...names.map((n) => Number(/^Tests \(\d+\/(\d+)\)$/.exec(n)?.[1] ?? 0)));
+    for (let i = 1; i <= width; i++) if (results.get(`Tests (${i}/${width})`) !== 'success') missing.push(`Tests (${i}/${width})`);
+  } else if (flags.affected && !ran(/^Tests \(/)) missing.push('Tests');
+  if ((files === null || reachesLook(files)) && !ran(/^Look\b/)) missing.push('Look');
+  if ((files === null || files.some((f) => MONEY_SCREENS.test(f))) && !ran(/^Money rooms \(/)) missing.push('Money rooms');
+  if (missing.length) return fail(`CI did not run what this change needs (${list(missing)}): merge main and push`);
+  return pass('CI ran every job this change needs, all green');
+}
+
+// 2. The CI review
+
+const REVIEW_JOB = 'CI review';
+const TEST_PATH = /(^|\/)tests?\/|\.(test|spec|pw)\.[cm]?[jt]sx?$/;
+export function needsReviewPass(files) {
+  if (!files?.length) return 'its files could not be listed whole';
+  const gate = gateFilesTouched(files)[0];
+  if (gate) return `it changes ${gate.file}`;
+  const journey = files.find((f) => JOURNEY_TEST.test(f));
+  if (journey) return `it changes the journey test ${journey}`;
+  const room = files.find((f) => reachesLook([f]) && !TEST_PATH.test(f));
+  return room ? `it changes the customer screens (${room})` : null;
+}
+
+// `attempts`: the jobs of every attempt of every review run on this commit. One FAIL stands, whatever a re-run says.
+export function judgeReview({ attempts, files }) {
+  const jobs = attempts.flat().filter((j) => j?.name === REVIEW_JOB && j.conclusion !== 'skipped');
+  const verdictOf = (j) => (j.steps ?? []).find((s) => s?.name === 'Verdict')?.conclusion;
+  if (jobs.some((j) => verdictOf(j) === 'failure')) return fail('the CI review found a blocking fault: fix it and push');
+  if (jobs.some((j) => verdictOf(j) === 'success')) return pass('the CI review passed this commit');
+  if (jobs.some((j) => j.status !== 'completed')) return wait('the CI review is still running');
+  const why = needsReviewPass(files);
+  if (why) return wait(`this change needs the CI review's PASS (${why}), and it has given no verdict yet`);
+  return jobs.length ? pass('the CI review gave no verdict, and this change does not need its PASS') : wait('the CI review has not started');
+}
+
+// 3. The journeys
+
+// A step red here that main has red in the same way is main's: this change adds no failure of its own (project-state
+// decision PR #4578). A step main set aside as flaky holds nobody else either, money steps excepted (decision PR #5008).
+export function judgeJourneys({ picked, claimed, run, report, red, mains = [], aside = new Set(), changed = new Set() }) {
+  if (!picked.length) return pass('it reaches no critical journey, so its journeys run on main after the merge');
+  if (!run) return wait('the journeys have not started on this commit');
+  if (run.status !== 'completed') return wait('the journeys are still running');
+  if (!report) return fail('the journeys run ended with no report: re-run its failed jobs');
+  const ran = journeysRun(report.ran ?? []);
+  const notRun = picked.filter((j) => !ran.has(j));
+  if (notRun.length) return fail(`the journeys run left out ${list(notRun)}: re-run it`);
+  const unproven = claimed.filter((s) => !['passed', 'flaky'].includes(report.states[s]));
+  if (unproven.length)
+    return fail(
+      `the title says ${list(unproven)} work, and they don't pass here: fix them, or name them on a \`Left-or-replaced:\` line of the body`,
+    );
+  const onMain = (x) => x.step !== '(input)' && mains.some((m) => (m.states[x.step] ?? 'missing') === x.kind);
+  const flaky = (x) => !x.money && x.kind === 'failed' && aside.has(x.step) && !changed.has(journeyOf(x.step));
+  const own = red.filter((x) => !onMain(x) && !flaky(x));
+  if (own.length) return fail(`journey steps it breaks: ${list(own.map((x) => `${x.step} (${x.why})`))}`);
+  return pass(`its ${picked.length} journeys add no failure${red.length ? `; ${red.length} red step(s) are main's own` : ''}`);
+}
+
+// 4. Main since it was tested
+
+const NOT_RUN = /\.md$|\/(?:tests?|__tests__|fixtures|stories)\/|\.(?:test|spec|compare)\.[cm]?[jt]sx?$/;
+const AREA = /^(?:(?:services|crates)\/([a-z0-9-]+)|(packages\/[a-z0-9-]+)|(apps\/customer\/src\/features\/[^/]+))\//;
+export function areas(files) {
+  const out = new Set();
+  for (const f of files) {
+    if (NOT_RUN.test(f) && !JOURNEY_TEST.test(f)) continue;
+    const m = AREA.exec(f);
+    if (m) out.add(m[1] ?? m[2] ?? m[3]);
+    else if (/^apps\//.test(f)) out.add(f);
+  }
+  return out;
+}
+
+export const COMPARE_FILES_MAX = 300;
+export async function judgeStaleMain({ head, files, compare }) {
+  const mine = areas(files ?? []);
+  if (files && !mine.size) return pass('it changes no code that main could have moved under');
+  const since = await compare(head, 'main');
+  if (since.ahead_by === 0) return pass('it holds the newest main');
+  const theirs = since.files.length < COMPARE_FILES_MAX && files ? [...areas(pathsOf(since.files))] : null;
+  const crossed = theirs?.filter((a) => mine.has(a));
+  if (crossed && !crossed.length) return pass(`main moved ${since.ahead_by} commit(s), none in the code this change touches`);
+  return fail(`main moved ${crossed ? `in ${list(crossed, 3)}` : 'too far to compare'} since this commit was tested: merge main and push`);
+}
+
+// An automatic revert puts files back as main held them, so main's own run after the merge is its proof. It is one only
+// when it undoes that whole commit, nothing else, and main hasn't touched the same files since.
+export async function pureRevert({ pull, files, repo, get, compare }) {
+  const short = AUTO_REVERT_BRANCH.exec(pull.head.ref)?.[1];
+  if (!short || pull.user?.login !== AUTO_REVERT_AUTHOR || pull.user?.type !== 'Bot' || !files) return null;
+  const commits = await get(`/repos/${repo}/pulls/${pull.number}/commits?per_page=2`);
+  const sha = commits.length === 1 && /^This reverts commit ([0-9a-f]{40})\.$/m.exec(commits[0].commit.message)?.[1];
+  if (!sha || !sha.startsWith(short)) return null;
+  const culprit = await get(`/repos/${repo}/commits/${sha}?per_page=300`);
+  if (culprit.parents.length !== 1 || !culprit.files?.length || culprit.files.length >= COMPARE_FILES_MAX) return null;
+  const undone = new Set(pathsOf(culprit.files));
+  if (undone.size !== new Set(files).size || files.some((f) => !undone.has(f))) return null;
+  const touched = async (from, to) => {
+    const c = await compare(from, to);
+    return c.files.length >= COMPARE_FILES_MAX || pathsOf(c.files).some((f) => undone.has(f));
+  };
+  if ((await touched(sha, 'main')) || (await touched(culprit.parents[0].sha, pull.head.sha))) return null;
+  return pass(`it only undoes ${sha.slice(0, 10)}, so main's own journeys run after the merge judges it`);
+}
+
+// Reading GitHub
+
+export const pathsOf = (files) => files.flatMap((f) => (f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]));
+
+export function reader(repo, token) {
+  const ask = async (path, accept = 'application/vnd.github+json') => {
+    const res = await githubFetch(path, { headers: { authorization: `Bearer ${token}`, accept } });
+    if (!res.ok) throw new Error(httpMessage(path, res));
+    return res;
+  };
+  const get = async (path) => (await ask(path)).json();
+  return {
+    get,
+    text: async (path, ref) => (await ask(`/repos/${repo}/contents/${path}?ref=${ref}`, 'application/vnd.github.raw+json')).text(),
+    compare: async (base, head) => {
+      const c = await get(`/repos/${repo}/compare/${base}...${head}?per_page=1`);
+      if (!Array.isArray(c?.files) || !Number.isInteger(c.ahead_by)) throw new Error(`${base}...${head} could not be compared`);
+      return c;
+    },
+    // Every changed path, or null when GitHub can't list them whole.
+    files: async (number) => {
+      const all = [];
+      for (let page = 1; page <= 30; page++) {
+        const got = await get(`/repos/${repo}/pulls/${number}/files?per_page=100&page=${page}`);
+        all.push(...got);
+        if (got.length < 100) return pathsOf(all);
+      }
+      return null;
+    },
+    runs: async (workflow, sha, event) =>
+      (await get(`/repos/${repo}/actions/workflows/${workflow}/runs?head_sha=${sha}&event=${event}&per_page=100`)).workflow_runs,
+    jobs: async (run, attempt) => {
+      const jobs = await runJobs(`/repos/${repo}/actions/runs/${run.id}/${attempt ? `attempts/${attempt}/jobs` : 'jobs'}`, get);
+      if (!jobs) throw new Error(`run ${run.id}: its jobs could not be read`);
+      return jobs;
+    },
+  };
+}
+
+const MAIN_RUNS_READ = 6;
+// Main's newest finished journeys run, and the newest one this commit already holds.
+async function mainReports({ repo, head, io }) {
+  const { workflow_runs } = await io.get(
+    `/repos/${repo}/actions/workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=30`,
+  );
+  const done = workflow_runs.filter((r) => isMainRun(r, repo) && ['success', 'failure'].includes(r.conclusion)).slice(0, MAIN_RUNS_READ);
+  const out = [];
+  for (const r of done) {
+    const held = out.length ? (await io.compare(r.head_sha, head)).status : null;
+    if (held && !['ahead', 'identical'].includes(held)) continue;
+    const raw = downloadReport(repo, r.id, 'report.json', true);
+    if (!raw) continue;
+    const list = out.length ? null : downloadReport(repo, r.id, 'set-aside.json', true);
+    out.push({ states: readReport(raw).states, aside: list?.ref === 'refs/heads/main' && !list.incomplete ? list.steps : [] });
+    if (out.length === 2) break;
+  }
+  return out;
+}
+
+async function readJourneys({ repo, pull, files, io, inputs = rootInputs(ROOT) }) {
+  const picked = pickJourneys({ files: files ?? [], title: pull.title, body: pull.body });
+  const claimed = claimedSteps(pull);
+  if (!picked.length) return judgeJourneys({ picked, claimed });
+  const run = newest(await io.runs('real-app-journeys.yml', pull.head.sha, 'pull_request'));
+  const raw = run?.status === 'completed' ? downloadReport(repo, run.id, 'report.json', true) : null;
+  if (!raw) return judgeJourneys({ picked, claimed, run, report: null });
+  const report = readReport(raw);
+  const { baseline, money } = inputs;
+  // A change to the list of unbuilt steps, or to the steps themselves, is read at this commit too: a step that a stricter
+  // test now fails may join the list, and one that is money there is money here.
+  const changesList = files === null || files.some((f) => f === BASELINE_PATH || f === JOURNEYS_PATH);
+  const at = async (path) => JSON.parse(await io.text(path, pull.head.sha));
+  const head = changesList ? { headMoney: moneySteps(await at(JOURNEYS_PATH)), headBaseline: await at(BASELINE_PATH) } : {};
+  const { red } = judgeOwn({
+    newest: report,
+    proven: provenAt(ROOT),
+    money,
+    baseline,
+    target: new Set(report.ran),
+    listed: Object.keys(head.headMoney ?? money),
+    issues: fetchInputs({ repo, baseline, issuesOnly: true }).issues,
+    ...head,
+  });
+  const mains = red.length ? await mainReports({ repo, head: pull.head.sha, io }) : [];
+  const aside = new Set((mains[0]?.aside ?? []).filter((e) => e.active && Date.parse(e.until) > Date.now()).map((e) => e.step));
+  const changed = new Set((files ?? []).map((f) => JOURNEY_TEST.exec(f)?.[1]).filter(Boolean));
+  return judgeJourneys({ picked, claimed, run, report, red, mains, aside, changed });
+}
+
+export async function judgePull({ repo, pull, io, token }) {
+  const sha = pull.head.sha;
+  const files = await io.files(pull.number);
+  const ci = async () => {
+    const run = newest(await io.runs('ci.yml', sha, 'pull_request'));
+    return judgeCi({ run, jobs: run?.status === 'completed' ? await io.jobs(run) : [], files });
+  };
+  const review = async () => {
+    const attempts = [];
+    for (const run of await io.runs('ci-review.yml', sha, 'pull_request_target'))
+      for (let n = 1; n <= (run.run_attempt ?? 1); n++) attempts.push(await io.jobs(run, n));
+    return judgeReview({ attempts, files });
+  };
+  const factory = async () => {
+    const paused = await switchProblem({ repo, token });
+    return paused ? fail(`${paused.title}: ${paused.why}`) : pass('the factory switch says run');
+  };
+  const revert = await pureRevert({ pull, files, repo, get: io.get, compare: io.compare });
+  // A workflow that may write checks could forge the ones the branch rules read by name.
+  const workflows = async () => {
+    if (files && !files.some((f) => WORKFLOW_FILE.test(f))) return pass('it changes no workflow');
+    try {
+      execFileSync(process.execPath, [`${ROOT}tooling/ci/workflow-writes.mjs`, '--seal'], {
+        cwd: ROOT,
+        env: { ...process.env, REPO: repo, HEAD_SHA: sha, PR_NUMBER: String(pull.number) },
+        stdio: ['ignore', 'inherit', 'inherit'],
+      });
+      return pass('no workflow on it may write checks or statuses');
+    } catch {
+      return fail('a workflow file on it asks for the right to write checks or statuses, or could not be read (the log names it)');
+    }
+  };
+  const parts = [ci, review, factory, workflows];
+  if (revert) parts.push(async () => revert);
+  else parts.push(() => readJourneys({ repo, pull, files, io }), () => judgeStaleMain({ head: sha, files, compare: io.compare }));
+  const out = await Promise.all(parts.map((judge) => judge().catch((e) => fail(`it could not be judged, so it does not pass (${e.message})`))));
+  return { state: ['fail', 'wait'].find((s) => out.some((v) => v.state === s)) ?? 'pass', parts: out };
+}
+
+// Writing the verdict
+
+const MARK = { pass: '✓', wait: '…', fail: '✖' };
+export const linesOf = (verdict) => verdict.parts.map((v) => `${MARK[v.state]} ${v.why}`);
+const TITLE = { pass: 'It may merge', wait: 'Waiting', fail: 'It may not merge yet' };
+
+export async function post({ repo, sha, verdict, runUrl, call }) {
+  const body = {
+    ...(verdict.state === 'wait'
+      ? { status: 'in_progress' }
+      : { status: 'completed', conclusion: verdict.state === 'pass' ? 'success' : 'failure' }),
+    details_url: runUrl,
+    output: { title: TITLE[verdict.state], summary: linesOf(verdict).join('\n\n') },
+  };
+  const { check_runs } = await call(
+    'GET',
+    `/repos/${repo}/commits/${sha}/check-runs?check_name=${encodeURIComponent(SEAL)}&app_id=${APP_ID}&filter=latest`,
+  );
+  const open = newest(check_runs.filter((c) => c.status !== 'completed'));
+  if (open) return call('PATCH', `/repos/${repo}/check-runs/${open.id}`, body);
+  return call('POST', `/repos/${repo}/check-runs`, { name: SEAL, head_sha: sha, ...body });
+}
+
+async function main() {
+  const { GITHUB_REPOSITORY: repo, GITHUB_EVENT_PATH, APP_TOKEN, RUN_URL } = process.env;
+  const event = GITHUB_EVENT_PATH && !process.argv[2] ? JSON.parse(readFileSync(GITHUB_EVENT_PATH, 'utf8')) : {};
+  const token = githubToken();
+  const io = reader(repo, token);
+  // `merge-seal.mjs <number>` only prints the verdict.
+  const number = process.argv[2] ?? event.pull_request?.number;
+  const sha = event.workflow_run?.head_sha;
+  if (!number && !SHA40.test(sha ?? '')) throw new Error('neither a pull request nor a commit was given');
+  const pulls = number ? [{ number }] : await io.get(`/repos/${repo}/commits/${sha}/pulls?per_page=100`);
+  for (const { number } of pulls) {
+    const pull = await io.get(`/repos/${repo}/pulls/${number}`);
+    if (pull.state !== 'open' || pull.draft || pull.base.ref !== 'main' || pull.head.repo?.full_name !== repo) {
+      console.log(`#${number}: not an open pull request of this repository into main, or a draft; no seal`);
+      continue;
+    }
+    const verdict = await judgePull({ repo, pull, io, token });
+    console.log(`#${number} ${pull.head.sha.slice(0, 10)}: ${TITLE[verdict.state]}\n${linesOf(verdict).join('\n')}`);
+    if (!APP_TOKEN) continue;
+    const call = async (method, path, body) => {
+      const res = await githubFetch(path, {
+        method,
+        headers: { authorization: `Bearer ${APP_TOKEN}`, accept: 'application/vnd.github+json' },
+        body: body && JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error(`${method} ${path}: HTTP ${res.status}`);
+      return res.json();
+    };
+    await post({ repo, sha: pull.head.sha, verdict, runUrl: RUN_URL, call });
+  }
+}
+
+if (isEntry(import.meta.url))
+  main().catch((e) => {
+    console.error(`::error title=${SEAL}::${e.message}`);
+    process.exit(1);
+  });
