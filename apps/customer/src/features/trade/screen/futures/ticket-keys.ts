@@ -1,5 +1,6 @@
 import { useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
+import { askDesk } from '../../../../shared/desk-ask';
 import { holdInView } from '../../../../shared/hold-in-view';
 import type { VenueMarket } from '../../venue-api';
 import type { TicketFill, TicketHandle } from './VenueTicket';
@@ -7,7 +8,7 @@ import type { FlattenHoldHandle } from './VenueFlatten';
 import type { DeskKeys } from './desk-parts';
 import { useMarketSides } from './ticket-draft';
 
-export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => void, ordersWait = false) {
+export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => void, owner: string | null, ordersWait = false) {
   const [sideOn, setSideOn] = useMarketSides();
   const side = sideOn(market.symbol);
   const setSide = (next: 'buy' | 'sell') => setSideOn(market.symbol, next);
@@ -24,13 +25,15 @@ export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => v
     waitsWhy.current?.focus({ preventScroll: true });
   };
   const ticketHandle = useRef<TicketHandle | null>(null);
-  const pendingTicket = useRef<((h: TicketHandle) => void) | null>(null);
+  const pendingTicket = useRef<{ symbol: string; run: (h: TicketHandle) => void } | null>(null);
+  const shownMarket = useRef(market.symbol);
+  shownMarket.current = market.symbol;
   const takeTicket = useCallback((h: TicketHandle | null) => {
     ticketHandle.current = h;
     const pending = pendingTicket.current;
     if (!h || !pending) return;
     pendingTicket.current = null;
-    pending(h);
+    if (pending.symbol === shownMarket.current) pending.run(h);
   }, []);
   const toTicket = (s: 'buy' | 'sell', fill?: TicketFill): boolean => {
     if (ordersWait) {
@@ -39,18 +42,28 @@ export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => v
     }
     needTicket();
     setSide(s);
-    if (fill) ticketHandle.current?.fill(s, fill);
+    if (fill && ticketHandle.current) ticketHandle.current.fill(s, fill);
+    else if (fill) pendingTicket.current = { symbol: market.symbol, run: (h) => h.fill(s, fill) };
     holdTicket();
     return true;
   };
   const flattenHold = useRef<FlattenHoldHandle | null>(null);
+  const forOwner =
+    (act: (symbol: string) => void) =>
+    (only = market.symbol) => {
+      if (owner) return act(only);
+      if (ordersWait) return sayTicketWaits();
+      needTicket();
+      holdTicket();
+      ticketHandle.current?.sayMissing?.();
+    };
   const keys: DeskKeys = {
     trade: (s, type, on) => {
       if (ordersWait) return sayTicketWaits();
       needTicket();
       setSideOn((on ?? market).symbol, s);
       if (on && on.symbol !== market.symbol) {
-        pendingTicket.current = (h) => h.key(s, type);
+        pendingTicket.current = { symbol: on.symbol, run: (h) => h.key(s, type) };
         choose(on.symbol);
         holdTicket();
         return;
@@ -64,15 +77,23 @@ export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => v
       holdTicket();
       ticketHandle.current?.focusSize();
     },
-    holdFlatten: (only) => flattenHold.current?.start(only ?? market.symbol),
+    sizeKey: (at) => {
+      if (ordersWait) return sayTicketWaits();
+      needTicket();
+      holdTicket();
+      ticketHandle.current?.sizeKey(at);
+    },
+    holdFlatten: forOwner((symbol) => flattenHold.current?.start(symbol)),
     letGoFlatten: () => flattenHold.current?.stop(),
+    closePosition: forOwner((symbol) => void askDesk({ kind: 'close', symbol, percent: 100 })),
+    cancelOrders: forOwner((symbol) => void askDesk({ kind: 'cancel', symbol })),
   };
   const toTicketOn =
     (shown: VenueMarket) =>
     (s: 'buy' | 'sell', fill?: TicketFill): boolean => {
       if (ordersWait || shown.symbol === market.symbol) return toTicket(s, fill);
       needTicket();
-      pendingTicket.current = fill ? (h) => h.fill(s, fill) : null;
+      pendingTicket.current = fill ? { symbol: shown.symbol, run: (h) => h.fill(s, fill) } : null;
       setSideOn(shown.symbol, s);
       choose(shown.symbol);
       holdTicket();
