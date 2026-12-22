@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { FRONT_KEY } from './front';
+import { FRONT_MEMORY } from './front';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const opened = vi.fn();
@@ -29,7 +29,7 @@ function server(refresh: () => Response) {
 beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
-  localStorage.setItem(FRONT_KEY, 'next');
+  localStorage.setItem(FRONT_MEMORY, 'next');
   vi.stubGlobal('location', { ...location, reload });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -44,7 +44,7 @@ it.each([
   server(answer);
   await (await import('./next-door')).askForNext();
   expect(opened).not.toHaveBeenCalled();
-  expect(localStorage.getItem(FRONT_KEY)).toBeNull();
+  expect(localStorage.getItem(FRONT_MEMORY)).toBeNull();
   expect(reload).toHaveBeenCalledOnce();
 });
 
@@ -61,5 +61,5 @@ it('opens for an account on the list, and after a sign-out leaves only when the 
   await done;
   await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
   expect(calls).toEqual(['refresh', 'logout', 'reload']);
-  expect(localStorage.getItem(FRONT_KEY)).toBeNull();
+  expect(localStorage.getItem(FRONT_MEMORY)).toBeNull();
 });

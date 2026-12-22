@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BOOT_SCRIPT, bootScript, homeBoot } from './boot';
-import { ASKING, FRONT_KEY, frontKeeper, remembersNext } from './front';
+import { ASKING, FRONT_MEMORY, frontKeeper, remembersNext } from './front';
 import type { Session } from '../features/session/session-restore';
 import { savePreferences } from '../shared/preferences';
 import { keepProductOnRoot } from '../shared/product';
@@ -161,7 +161,7 @@ describe('the two fronts', () => {
   const open = (path: string, kept: string | null) => {
     history.replaceState(null, '', path);
     localStorage.clear();
-    if (kept) localStorage.setItem(FRONT_KEY, kept);
+    if (kept) localStorage.setItem(FRONT_MEMORY, kept);
     html.setAttribute('data-look', 'lit');
     html.removeAttribute('data-boot');
     html.removeAttribute(ASKING);

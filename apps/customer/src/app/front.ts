@@ -6,13 +6,13 @@ import type { Startable } from '../shared/running';
  * remembers that there was such an answer, so that the next page load asks again before it draws anything. Setting this by
  * hand opens nothing: the page asks, hears no, and opens the old front (`next-door.ts`).
  */
-export const FRONT_KEY = 'intafaced.front.v1';
+export const FRONT_MEMORY = 'intafaced.front.v1';
 /** The head script in `boot.ts` puts this on the page when it left the old front's styles out. */
 export const ASKING = 'data-front-asking';
 
 export function remembersNext(): boolean {
   try {
-    return localStorage.getItem(FRONT_KEY) === 'next';
+    return localStorage.getItem(FRONT_MEMORY) === 'next';
   } catch {
     return false;
   }
@@ -20,8 +20,8 @@ export function remembersNext(): boolean {
 
 export function rememberNext(yes: boolean): void {
   try {
-    if (yes) localStorage.setItem(FRONT_KEY, 'next');
-    else localStorage.removeItem(FRONT_KEY);
+    if (yes) localStorage.setItem(FRONT_MEMORY, 'next');
+    else localStorage.removeItem(FRONT_MEMORY);
   } catch {}
 }
 

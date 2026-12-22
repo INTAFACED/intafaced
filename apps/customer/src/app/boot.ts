@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Plugin, Rolldown } from 'vite';
 import { DESK_OUTLINE_KEY } from './desk-outline';
 import { DESK_PATHS } from './desk-paths';
-import { ASKING, FRONT_KEY } from './front';
+import { ASKING, FRONT_MEMORY } from './front';
 
 const HOME_PATHS = ['/', '/home', '/home/'];
 const FRAME_CAP_MS = 8000;
@@ -87,7 +87,7 @@ export const bootScript = (oldSheets: readonly string[]) => `(function () {
   // the server gave this browser's account the new front last time: the page asks again before it draws (front.ts)
   var asking = false;
   try {
-    asking = localStorage.getItem('${FRONT_KEY}') === 'next';
+    asking = localStorage.getItem('${FRONT_MEMORY}') === 'next';
   } catch (e) {}
   if (asking) {
     // no old sheet, no old look, no old picture of Home; main.tsx goes by this mark, so the two can't disagree
@@ -214,7 +214,8 @@ export function homeBoot(small: (script: string) => string = (script) => script)
     },
     generateBundle(_options, bundle) {
       const { sheets, scripts } = oldFrontFiles(bundle);
-      if (scripts.length === 0) return this.error('home-boot: no file holds the old front');
+      const isApp = Object.values(bundle).some((chunk) => chunk.type === 'chunk' && chunk.moduleIds.some((id) => PAGE.test(id)));
+      if (isApp && scripts.length === 0) return this.error('home-boot: no file holds the old front');
       const source = small(bootScript(sheets.map((name) => base + name)));
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
       this.emitFile({ type: 'asset', fileName, source });

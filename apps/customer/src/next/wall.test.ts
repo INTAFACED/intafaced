@@ -153,9 +153,9 @@ describe('the clean ground', () => {
     const src = ground({
       'shared/ui.tsx': 'export type Tone = 1;\nexport const Button = () => null;',
       'data/plain.ts': "import { useMemo } from 'react';\nexport const a = useMemo;",
-      'next/ui/desk/Desk.tsx':
-        "import './desk.css';\nexport const more = import.meta.glob('../other/index.tsx');\nimport { a } from '../../../data/plain';\nexport const Desk = () => <p>{String(a)}</p>;",
-      'next/ui/desk/desk.css': '',
+      'next/ui/Desk.tsx':
+        "import './desk.css';\nexport const more = import.meta.glob('./other/index.tsx');\nimport { a } from '../../data/plain';\nexport const Desk = () => <p>{String(a)}</p>;",
+      'next/ui/desk.css': '',
       'next/plug.ts':
         "import type { Tone } from '../shared/ui';\nimport { type Tone as T } from '../shared/ui';\nexport type P = Tone | T;",
     });
