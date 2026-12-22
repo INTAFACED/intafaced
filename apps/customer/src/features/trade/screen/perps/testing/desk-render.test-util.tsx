@@ -539,6 +539,15 @@ export const blotter = () => host.querySelector<HTMLElement>('[data-testid="perp
 export const tabTo = (name: string) =>
   act(() => [...blotter().querySelectorAll<HTMLButtonElement>('.lit-segmented > button')].find((b) => b.textContent === name)!.click());
 
+export const ordersInHistory = () => {
+  tabTo('History');
+  act(() =>
+    [...host.querySelectorAll<HTMLButtonElement>('[data-testid="venue-history-bar"] button')]
+      .find((b) => b.textContent === 'Orders')!
+      .click(),
+  );
+};
+
 export function setRoot(next: Root | null) {
   root = next;
 }

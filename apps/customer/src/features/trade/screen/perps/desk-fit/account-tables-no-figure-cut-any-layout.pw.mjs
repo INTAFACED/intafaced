@@ -114,7 +114,7 @@ for (const [width, height] of [
           }),
         );
     }
-    for (const [layout, names] of Object.entries(found)) expect(names, layout).toEqual([layout === 'summit' ? 'Open P&L' : 'P&L', 'P&L %']);
+    for (const [layout, names] of Object.entries(found)) expect(names, layout).toEqual(['Open P&L', 'P&L %']);
   });
 }
 

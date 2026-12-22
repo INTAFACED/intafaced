@@ -1,4 +1,4 @@
-import { useSummit } from '../summit/summit-context';
+import { useOnDesk } from '../summit/on-desk';
 import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../../shared/money';
@@ -10,6 +10,7 @@ import { orderPrice, outcomeText, useDeskSigning, useVenueApi, type RunAction } 
 import { useSendReview, type ReviewCheck, type ReviewRead } from '../../venue/use-send-review';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
+import { WhyKey } from './WhyKey';
 import { flattenHowWords } from './flatten-words';
 import { closeAnswered, closeStillAsked, closeUnanswered, quotesOf, readBackCloses, type ClosePlace } from './closes-asked';
 import { FlattenReviewSheet, type FlattenAsk, type FlattenReview } from './FlattenReviewSheet';
@@ -70,7 +71,7 @@ export function FlattenHold({
   handle?: Ref<FlattenHoldHandle>;
 }) {
   const { t } = futuresVenueCopy.useCopy();
-  const summit = useSummit();
+  const compact = useOnDesk();
   const v = venueCopy.useCopy().t;
   const { timeZone } = usePreferences();
   const venue = useVenueApi();
@@ -291,29 +292,58 @@ export function FlattenHold({
     stop,
   }));
   if (!anything && legs.length === 0 && !review.shown) return null;
-
+  const how = (
+    <>
+      {compact && pct === null && positions !== null && positions.length > 0 ? (
+        <>
+          {orders.length > 0
+            ? t('Flatten scope', {
+                orders: t('Flatten open orders', { count: orders.length }),
+                positions: t('Flatten positions', { count: positions.length }),
+              })
+            : t('Flatten scope positions', { positions: t('Flatten positions', { count: positions.length }) })}{' '}
+          {t('Flatten limit unknown')} {t('Flatten review nothing new')}
+        </>
+      ) : (
+        flattenHowWords({ t }, orders.length, positions?.length ?? 0, pct)
+      )}
+      {anything ? ` ${sessionSigns ? t('Flatten session signs') : t('Flatten wallet signs')}` : null}
+    </>
+  );
+  const holdKey = (
+    <Button
+      tone="secondary"
+      size={compact ? 'sm' : undefined}
+      className="xd-hold"
+      data-holding={holding || undefined}
+      aria-disabled={busy || !anything || unread || undefined}
+      aria-describedby="venue-flatten-how"
+      onPointerDown={() => beginHold(null)}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      onKeyDown={(e) => {
+        if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+          e.preventDefault();
+          beginHold(null);
+        }
+      }}
+      onKeyUp={stop}
+    >
+      {busy ? t('Flattening') : t('Flatten')}
+    </Button>
+  );
   return (
-    <div className="xd-flatten" data-testid="venue-flatten">
-      <Button
-        tone="secondary"
-        className="xd-hold"
-        data-holding={holding || undefined}
-        aria-disabled={busy || !anything || unread || undefined}
-        aria-describedby="venue-flatten-how"
-        onPointerDown={() => beginHold(null)}
-        onPointerUp={stop}
-        onPointerLeave={stop}
-        onPointerCancel={stop}
-        onKeyDown={(e) => {
-          if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
-            e.preventDefault();
-            beginHold(null);
-          }
-        }}
-        onKeyUp={stop}
-      >
-        {busy ? t('Flattening') : t('Flatten')}
-      </Button>
+    <div className={compact ? 'ac-flatten' : 'xd-flatten'} data-testid="venue-flatten">
+      {compact ? (
+        <div className="ac-flatten-line">
+          {holdKey}
+          {unread || !anything ? null : <WhyKey label={t('What flatten does')}>{how}</WhyKey>}
+        </div>
+      ) : (
+        holdKey
+      )}
+      {compact && !unread && anything ? <p className="ac-note">{t('Hold to review')}</p> : null}
       {review.shown ? (
         <FlattenReviewSheet review={review} shown={review.shown} markets={markets} sessionSigns={sessionSigns} venueName={venueName} />
       ) : null}
@@ -352,36 +382,9 @@ export function FlattenHold({
           )}
         </p>
       ) : null}
-      {summit && !unread && anything ? (
-        <details className="xd-risk-note sm-flatten-detail">
-          <summary id="venue-flatten-how">{t('Hold to review')}</summary>
-          {pct === null && positions.length > 0 ? (
-            <>
-              {orders.length > 0
-                ? t('Flatten scope', {
-                    orders: t('Flatten open orders', { count: orders.length }),
-                    positions: t('Flatten positions', { count: positions.length }),
-                  })
-                : t('Flatten scope positions', { positions: t('Flatten positions', { count: positions.length }) })}{' '}
-              {t('Flatten limit unknown')} {t('Flatten review nothing new')}
-            </>
-          ) : (
-            flattenHowWords({ t }, orders.length, positions.length, pct)
-          )}{' '}
-          {sessionSigns ? t('Flatten session signs') : t('Flatten wallet signs')}
-        </details>
-      ) : (
-        <span id="venue-flatten-how" className="xd-risk-note">
-          {unread ? (
-            t('Flatten unread')
-          ) : (
-            <>
-              {flattenHowWords({ t }, orders.length, positions.length, pct)}
-              {anything ? ` ${sessionSigns ? t('Flatten session signs') : t('Flatten wallet signs')}` : null}
-            </>
-          )}
-        </span>
-      )}
+      <span id="venue-flatten-how" className={!compact ? 'xd-risk-note' : unread || !anything ? 'ac-note' : 'lit-sr'}>
+        {unread ? t('Flatten unread') : how}
+      </span>
       {legs.length > 0 ? (
         <ol className="xd-risk-note" data-testid="venue-flatten-legs" aria-label={t('Flatten legs')}>
           {legs.map((leg) => (

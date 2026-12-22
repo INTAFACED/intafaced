@@ -35,10 +35,12 @@ export function useRowRoom(on: boolean, shape: string) {
   const [at, setAt] = useState(OPENING);
   const shown = useRef(at);
   shown.current = at;
+  const place = useRef<HTMLElement | null>(null);
   const needs = useRef<{ shape: string; widths: (number | undefined)[] }>({ shape, widths: [] });
   if (needs.current.shape !== shape) needs.current = { shape, widths: [] };
   const ref = useMemo(
     () => (box: HTMLElement | null) => {
+      place.current = box;
       const scroller = box?.querySelector<HTMLElement>('.lt-table-scroll');
       const table = scroller?.querySelector<HTMLElement>('.lt-table');
       if (!on || !scroller || !table) return;
@@ -55,7 +57,7 @@ export function useRowRoom(on: boolean, shape: string) {
     },
     [on],
   );
-  return { ref, step: ROW_STEPS[at]! };
+  return { ref, at: place, step: ROW_STEPS[at]! };
 }
 
 export function useWideEnough(least: number) {
