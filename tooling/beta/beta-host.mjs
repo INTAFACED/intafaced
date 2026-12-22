@@ -1230,7 +1230,7 @@ function rotateLogs(dir, { maxBytes = LOG_ROTATE_BYTES } = {}) {
 
 const INVITED_EVERY_MS = 15_000;
 
-const invitedPassDue = ({ state, invited, running }) => state === 'up' && invited > 0 && !running;
+export const invitedPassDue = ({ state, invited, running }) => state === 'up' && invited > 0 && !running;
 
 export function invitedLoop(paths, { script = path.join(paths.checkout, 'tooling', 'beta', 'beta-invited.mjs') } = {}) {
   return passLoop(paths, { script, args: ['pass', '--root', paths.root, '--checkout', paths.checkout], every: INVITED_EVERY_MS });

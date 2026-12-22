@@ -6,7 +6,15 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { GuardError, assertLocalTarget, fromScaled, toScaled, toScaledFloor } from './local-test-market.mjs';
+import {
+  GuardError,
+  MARKET_OFF_CUSTODY_OFF,
+  assertLocalTarget,
+  fromScaled,
+  marketStatus,
+  toScaled,
+  toScaledFloor,
+} from './local-test-market.mjs';
 
 const script = resolve(dirname(fileURLToPath(import.meta.url)), 'local-test-market.mjs');
 delete process.env.LOCAL_STACK_STATE;
@@ -114,3 +122,37 @@ assert.equal(fromScaled(toScaled('0.00001')), '0.00001');
 assert.equal(fromScaled(toScaled('65000')), '65000');
 assert.equal(fromScaled(toScaledFloor('1069912.42670961408')), '1069912.42670961');
 for (const bad of ['1e3', '-1', '0x10', '1.123456789', '']) assert.throws(() => toScaled(bad), bad);
+
+{
+  const offHome = mkdtempSync(join(tmpdir(), 'local-test-market-custody-'));
+  const offState = join(offHome, '.intafaced', 'local-test-stack');
+  const edgeUrl = 'http://127.0.0.1:9';
+  try {
+    mkdirSync(join(offState, 'run'), { recursive: true });
+    writeFileSync(join(offState, 'LOCAL-TEST-STACK.json'), JSON.stringify({ kind: 'intafaced-local-test-stack', ports: { edge: 9 } }));
+    writeFileSync(join(offState, 'run', 'processes.json'), JSON.stringify({ ledger: { pid: 1, custodyLayer: 'off' } }));
+    for (const cmd of ['start', 'check', 'history', 'ensure']) {
+      const r = spawnSync(process.execPath, [script, cmd, '--edge-url', edgeUrl], {
+        env: { ...process.env, HOME: offHome },
+        encoding: 'utf8',
+        timeout: 30_000,
+      });
+      assert.equal(r.status, 0, `${cmd}: ${r.stderr}`);
+      assert.match(r.stdout, /custody off|LEDGER_CUSTODY_LAYER off/, cmd);
+      assert.match(r.stdout, cmd === 'history' ? /no TEST chart history written/ : /TEST market maker not started/, cmd);
+    }
+    assert.equal(
+      JSON.parse(readFileSync(join(offState, 'run', 'processes.json'), 'utf8'))['market-maker'],
+      undefined,
+      'no maker was started',
+    );
+    assert.equal(existsSync(join(offState, 'market-accounts.json')), false, 'no maker account was made or funded');
+    assert.equal(existsSync(join(offState, 'logs', 'market.log')), false, 'nothing ran to log');
+    assert.deepEqual(marketStatus({ home: offHome }), { state: 'off', pid: null, ageMs: null, text: MARKET_OFF_CUSTODY_OFF });
+    writeFileSync(join(offState, 'run', 'processes.json'), JSON.stringify({ ledger: { pid: 1, custodyLayer: 'on' } }));
+    assert.equal(marketStatus({ home: offHome }).text, 'not started (pnpm local:market)');
+  } finally {
+    rmSync(offHome, { recursive: true, force: true });
+  }
+  console.log('local-test-market: with custody off nothing quotes, trades, funds or writes history');
+}

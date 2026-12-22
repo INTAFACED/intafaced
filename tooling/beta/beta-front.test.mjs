@@ -1017,13 +1017,19 @@ test("the tour's code is the viewer's own newest, never another's; no Access tok
         .get({ host: '127.0.0.1', port, path: at, headers: { host: 'beta.intafaced.com', ...headers } }, (res) => {
           const chunks = [];
           res.on('data', (c) => chunks.push(c));
-          res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+          res.on('end', () =>
+            resolve({ status: res.statusCode, location: res.headers.location, text: Buffer.concat(chunks).toString('utf8') }),
+          );
         })
         .on('error', reject);
     });
   const aliceAccess = `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}`;
   const on = 'intafaced_tour=1';
   try {
+    for (const odd of ['//evil.example/x', 'https://evil.example/', '/a/../b', '/\\evil.example']) {
+      const { status, location } = await ask(`/__tour/on?next=${encodeURIComponent(odd)}`);
+      assert.deepEqual({ status, location }, { status: 302, location: 'https://intafaced.com/' }, odd);
+    }
     const code = async (purpose, headers = {}) => {
       const r = await ask(`/__tour/code?purpose=${purpose}`, { cookie: `${aliceAccess}; ${on}`, ...headers });
       return { status: r.status, body: JSON.parse(r.text) };

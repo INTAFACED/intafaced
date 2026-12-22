@@ -441,7 +441,7 @@ export function loadOrCreateSecrets() {
   return s;
 }
 
-const S2S_SERVICES = [
+export const S2S_SERVICES = [
   'svc-academy',
   'svc-agents',
   'svc-bank',
@@ -466,7 +466,7 @@ const S2S_SERVICES = [
   'svc-ws',
 ];
 
-function newServiceKey(svc) {
+export function newServiceKey(svc) {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
   return {
     kid: `${svc}.local`,
@@ -475,7 +475,7 @@ function newServiceKey(svc) {
   };
 }
 
-function serviceKeyMatches(svc, k) {
+export function serviceKeyMatches(svc, k) {
   if (k?.kid !== `${svc}.local` || typeof k.key !== 'string' || typeof k.x !== 'string') return false;
   try {
     const priv = crypto.createPrivateKey({ key: Buffer.from(k.key, 'base64url'), format: 'der', type: 'pkcs8' });
@@ -487,7 +487,7 @@ function serviceKeyMatches(svc, k) {
 
 const keyrings = new WeakMap();
 
-function s2sEnv(secrets, name, mode = process.env.LOCAL_STACK_S2S) {
+export function s2sEnv(secrets, name, mode = process.env.LOCAL_STACK_S2S) {
   if (mode === undefined || mode === '' || mode === 'off') return {};
   if (mode !== 'dual') throw new Error(`LOCAL_STACK_S2S must be off or dual (keypair would refuse the local fund and seed scripts)`);
   const keys = secrets.s2sKeys ?? {};
@@ -1572,7 +1572,7 @@ function screeningEnv() {
 }
 const screeningSet = () => Boolean(screeningEnv().INTAFACED_SANCTIONS_REGIONS);
 
-function vendorKeys(names, file = path.join(STATE, 'vendors.local.json'), why = 'this start') {
+export function vendorKeys(names, file = path.join(STATE, 'vendors.local.json'), why = 'this start') {
   let parsed = null;
   try {
     parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
