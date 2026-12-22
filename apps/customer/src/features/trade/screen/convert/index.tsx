@@ -144,12 +144,22 @@ function CardState({ testId = 'cvt-card', busy, children }: { testId?: string; b
 }
 
 export default function TradeConvertScreen({ search }: ScreenProps) {
+  const asked = useMemo(() => readSearch(search), [search]);
+  const venue = useVenueMode();
+  if (venue.mode === 'off') return <FormPage asked={asked} />;
+  return (
+    <div data-testid="if-convert">
+      <AppScope>{venue.mode === 'on' ? <VenueConvertRoom mode={venue} asked={asked} /> : <VenueTradeChecking mode={venue} />}</AppScope>
+    </div>
+  );
+}
+
+function FormPage({ asked }: { asked: ReturnType<typeof readSearch> }) {
   const { t } = convertCopy.useCopy();
   const bt = buyCopy.useCopy().t;
   const vt = venueTradeCopy.useCopy().t;
   const { markets, venue: visiting } = useFormMarkets();
   const { session: signedIn } = useSession();
-  const asked = useMemo(() => readSearch(search), [search]);
   const all = useMemo(() => (markets.status === 'ready' ? edges(markets.data) : []), [markets]);
   const pair = useMemo(() => defaultPair(all, asked), [all, asked]);
   const [chosen, setChosen] = useState<{ from: string; to: string } | null>(null);
@@ -158,15 +168,7 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
       ? { from: asked.from, to: asked.to }
       : null;
   const shown = routeAsked ?? (chosen && edgeFor(all, chosen.from, chosen.to) ? chosen : pair);
-  const venue = useVenueMode();
   const desktop = useAppProduct() === 'desktop';
-
-  if (venue.mode !== 'off')
-    return (
-      <div data-testid="if-convert">
-        <AppScope>{venue.mode === 'on' ? <VenueConvertRoom mode={venue} asked={asked} /> : <VenueTradeChecking mode={venue} />}</AppScope>
-      </div>
-    );
 
   let card: React.ReactNode;
   if (markets.status === 'loading')

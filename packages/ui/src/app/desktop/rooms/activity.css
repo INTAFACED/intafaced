@@ -779,12 +779,12 @@
   }
   .pnl-strip {
     display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 0.72fr);
+    grid-template-columns: minmax(0, 5.6fr) minmax(0, 0.8fr);
     border-block: var(--app-hairline) solid var(--app-line);
   }
   .pnl-tiles {
     display: grid;
-    grid-template-columns: minmax(0, 1.7fr) repeat(4, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 1.4fr) repeat(2, minmax(0, 0.9fr));
   }
   .pnl-tile {
     display: grid;
@@ -862,27 +862,24 @@
     gap: 0 var(--app-sp-5);
     padding: var(--app-sp-2) var(--pnl-pad);
   }
-  .pnl-why > p {
+  .ws:has(> .ws-main > .pnl-top) .pnl-why > p {
     margin: 0;
     padding: 0;
     color: var(--app-text-2);
     font-size: var(--app-t-label);
     line-height: var(--app-lh-label);
   }
-  .pnl-time > .ws-head {
-    flex-wrap: wrap;
-  }
-  .pnl-time > .ws-head > .app-pnl-row {
+  .ws:has(> .ws-main > .pnl-top) .pnl-time > .ws-head > .app-pnl-row {
     padding: 0;
     margin: 0;
   }
-  .pnl-time > .ws-head > form.app-pnl-row {
+  .ws:has(> .ws-main > .pnl-top) .pnl-time > .ws-head > form.app-pnl-row {
     margin-inline-start: auto;
   }
   .pnl-time .app-pnl-plot {
-    padding-inline: 0;
+    padding: var(--app-sp-2) 0;
   }
-  .pnl-time :is(.app-pline, .app-pnl-list, .app-pnl-points > summary) {
+  .ws:has(> .ws-main > .pnl-top) .pnl-time :is(.app-pline, .app-pnl-list, .app-pnl-points > summary) {
     padding-inline: 0;
   }
   .pnl-connect {
@@ -1015,7 +1012,28 @@
     line-height: var(--app-lh-label);
   }
   .pnl-state > .ws-body {
-    padding-block: var(--app-sp-4);
+    padding-block: var(--app-sp-3);
+  }
+  .pnl-state > [data-kind='empty'] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--app-sp-4);
+  }
+  .pnl-state > [data-kind='empty'] > p {
+    display: grid;
+    gap: var(--app-sp-1);
+    margin: 0;
+  }
+  .pnl-sofar {
+    display: inline-grid;
+    justify-items: end;
+  }
+  .pnl-sofar small {
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    font-weight: var(--app-w-label);
   }
   .pnl-tie {
     color: var(--app-text-2);
@@ -1043,6 +1061,14 @@
     display: flex;
     align-items: center;
     gap: var(--app-sp-2);
+    margin: 0;
+  }
+  .ws:has(> .ws-main > .pnl-top) form.app-pnl-row .app-field__in {
+    block-size: var(--app-portfolio-row);
+    min-block-size: 0;
+    padding-block: 0;
+    padding-inline: var(--app-sp-2);
+    font-size: var(--app-t-label);
   }
 
   @media (max-width: 1350px) {
@@ -1068,6 +1094,10 @@
     }
     .ws:has(> .ws-main > .pnl-top) .ws-row {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .pnl-time > .ws-head {
+      flex-wrap: wrap;
+      padding-block: var(--app-sp-2);
     }
     .ws:has(> .ws-main > .pnl-top) .ws-row > * + * {
       border-inline-start: 0;

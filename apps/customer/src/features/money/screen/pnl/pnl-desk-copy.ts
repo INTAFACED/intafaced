@@ -37,7 +37,7 @@ export const pnlDeskCopy = defineCopy('money.pnl-desk', {
   'Spot none': 'No spot lots or sales yet, so only perpetuals make up this result.',
   Holdings: 'Holdings',
   'Known coins': '{known} of {of} coins',
-  'Whole result': 'Whole result:',
+  'Whole result': 'Whole result ·',
   'Over time': 'Over time',
   'Realised over time': 'Realised over time',
   'Unrealised over time': 'Unrealised over time',

@@ -4,10 +4,10 @@ import '@intafaced/ui/app/rooms/activity.css';
 import { AppScope } from '../../../../shared/app-system';
 import { dec, str } from '../../../../data/decimal';
 import { num } from '../deps';
-import { WalletBar } from '../../../trade';
+import { useVenueMode, WalletBar } from '../../../trade';
 import { viewHref } from '../activity-view';
 import { PERP_WINDOW_DAYS } from '../pnl-perps';
-import type { CoinResult, Part } from '../pnl-desk-model';
+import type { CoinResult, KnownSoFar, Part } from '../pnl-desk-model';
 import { Amount } from './parts';
 import { pnlDeskCopy } from './pnl-desk-copy';
 
@@ -29,6 +29,16 @@ function PartText({ part, hidden, d, quiet = 'None' }: { part: Part; hidden: boo
   if (part.kind === 'none') return <span className="pnl-quiet">{d(quiet)}</span>;
   if (part.kind === 'unknown') return <span className="pnl-quiet">{d(quiet === 'None' ? 'Unknown' : quiet)}</span>;
   return <Amount value={num.moneyChange(part.usd)} hidden={hidden} />;
+}
+
+function KnownText({ sofar, hidden, d }: { sofar: KnownSoFar; hidden: boolean; d: Words }) {
+  const trend = trendOf({ kind: 'value', usd: sofar.usd }, hidden);
+  return (
+    <span className="pnl-sofar" data-part="known" data-trend={trend}>
+      <Amount value={num.moneyChange(sofar.usd)} hidden={hidden} />
+      <small>{d('Known coins', { known: String(sofar.known), of: String(sofar.of) })}</small>
+    </span>
+  );
 }
 
 function Bar({ part, top, hidden }: { part: Part; top: bigint; hidden: boolean }) {
@@ -78,6 +88,7 @@ export interface StatementParts {
   readonly unrealised: { spot: Part; perps: Part; total: Part };
   readonly realised: { spot: Part; perps: Part; total: Part };
   readonly result: ReactNode;
+  readonly sofar?: { readonly spot: KnownSoFar | null; readonly unrealised: KnownSoFar | null; readonly result: KnownSoFar | null };
   readonly fees: { spot: Part; perps: Part; total: Part };
   readonly funding: Part | 'reading';
   readonly spotUnread: boolean;
@@ -86,12 +97,19 @@ export interface StatementParts {
 
 export function ResultStatement({ parts, hidden }: { parts: StatementParts; hidden: boolean }) {
   const { t: d } = pnlDeskCopy.useCopy();
+  const venue = useVenueMode();
   const split = parts.perps !== 'absent';
   const funding: Part = parts.funding === 'reading' ? { kind: 'none' } : parts.funding;
   const fees = { spot: negated(parts.fees.spot), perps: negated(parts.fees.perps), total: negated(parts.fees.total) };
   const spotQuiet = parts.spotUnread ? 'Unread' : 'None';
   const perpsQuiet = parts.perps === 'unread' ? 'Unread' : parts.perps === 'reading' ? 'Reading' : 'None';
-  const line = (key: string, name: string, sub: string, row: { spot: Part; perps: Part; total: Part }) => (
+  const line = (
+    key: string,
+    name: string,
+    sub: string,
+    row: { spot: Part; perps: Part; total: Part },
+    sofar?: { spot: KnownSoFar | null; total: KnownSoFar | null },
+  ) => (
     <tr key={key} data-part={key}>
       <th scope="row">
         <span className="pnl-partname">{name}</span>
@@ -100,7 +118,11 @@ export function ResultStatement({ parts, hidden }: { parts: StatementParts; hidd
       {split ? (
         <>
           <td data-num="" data-trend={trendOf(row.spot, hidden)}>
-            <PartText part={row.spot} hidden={hidden} d={d} quiet={spotQuiet} />
+            {sofar?.spot ? (
+              <KnownText sofar={sofar.spot} hidden={hidden} d={d} />
+            ) : (
+              <PartText part={row.spot} hidden={hidden} d={d} quiet={spotQuiet} />
+            )}
           </td>
           <td data-num="" data-trend={trendOf(row.perps, hidden)}>
             <PartText part={row.perps} hidden={hidden} d={d} quiet={perpsQuiet} />
@@ -109,7 +131,11 @@ export function ResultStatement({ parts, hidden }: { parts: StatementParts; hidd
       ) : null}
       <td data-num="" data-trend={trendOf(row.total, hidden)}>
         <b>
-          <PartText part={row.total} hidden={hidden} d={d} quiet={spotQuiet} />
+          {sofar?.total ? (
+            <KnownText sofar={sofar.total} hidden={hidden} d={d} />
+          ) : (
+            <PartText part={row.total} hidden={hidden} d={d} quiet={spotQuiet} />
+          )}
         </b>
       </td>
     </tr>
@@ -143,14 +169,17 @@ export function ResultStatement({ parts, hidden }: { parts: StatementParts; hidd
             </tr>
           </thead>
           <tbody>
-            {line('unrealised', d('Price moves'), d('Price moves sub'), parts.unrealised)}
+            {line('unrealised', d('Price moves'), d('Price moves sub'), parts.unrealised, {
+              spot: parts.sofar?.spot ?? null,
+              total: parts.sofar?.unrealised ?? null,
+            })}
             {line('realised', d('Closed trades'), d('Closed trades sub'), parts.realised)}
             <tr data-part="result" className="pnl-sum">
               <th scope="row">
                 <span className="pnl-partname">{d('Result')}</span>
               </th>
               <td colSpan={split ? 3 : 1} data-num="" className="pnl-wrap">
-                <b>{parts.result}</b>
+                <b>{parts.sofar?.result ? <KnownText sofar={parts.sofar.result} hidden={hidden} d={d} /> : parts.result}</b>
               </td>
             </tr>
             {line('fees', d('Fees'), d('Fees sub'), fees)}
@@ -181,7 +210,7 @@ export function ResultStatement({ parts, hidden }: { parts: StatementParts; hidd
             ) : null}
           </tbody>
         </table>
-        {split ? null : (
+        {split || venue.mode !== 'on' ? null : (
           <div className="pnl-connect" data-perps="absent">
             <p className="pnl-note">{d('Perps absent')}</p>
             <WalletBar />

@@ -31,6 +31,8 @@ export function knownSoFar(parts: readonly Part[]): KnownSoFar | null {
   return { usd: str(sumOf(known)), known: known.length, of: counted.length };
 }
 
+export const orKnown = (whole: Part, parts: readonly Part[]): KnownSoFar | null => (whole.kind === 'unknown' ? knownSoFar(parts) : null);
+
 export interface CoinResult {
   readonly coin: string;
   readonly realised: Part;

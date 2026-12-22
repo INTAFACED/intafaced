@@ -36,9 +36,11 @@ function venueTickersSource(env: DataEnv): Source<VenueTickersRead> {
   return env.poller.source('venue-tickers', fetcher, { intervalMs: INTERVAL_MS });
 }
 
-export function useVenueTickers(): Loadable<VenueTickersRead> {
+export function useVenueTickers(wanted = true): Loadable<VenueTickersRead> {
   const env = useDataEnv();
-  return useSource(useMemo(() => venueTickersSource(env), [env]));
+  return useSource(
+    useMemo(() => (wanted ? venueTickersSource(env) : constantSource<VenueTickersRead>({ status: 'empty' })), [env, wanted]),
+  );
 }
 
 export function venueTickerSource(env: DataEnv, symbol: string): Source<TickerRow> {
