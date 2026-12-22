@@ -154,7 +154,7 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Favourite intervals': 'Favourite intervals',
   'Favourites menu': 'Favourite intervals: choose which show as buttons here',
   'Favourites note': 'Shown as buttons under every chart on the desk, kept with your account.',
-  'Favourites not saved': 'Not saved: {code}. Your last saved favourites stand.',
+  'Favourites not saved': 'That wasn’t saved, so your last saved favourites stand. Try again.',
   'Interval 1m': '1 minute',
   'Interval 3m': '3 minutes',
   'Interval 5m': '5 minutes',

@@ -171,7 +171,7 @@ export const ChartFoot = memo(function ChartFoot({
           className="interval-btn"
           look={{ list: 'cc-interval-menu', item: 'cc-interval-option' }}
           container={menus}
-          note={favouriteRefused ? t('Favourites not saved', { code: favouriteRefused }) : t('Favourites note')}
+          note={favouriteRefused ? t('Favourites not saved') : t('Favourites note')}
           items={served.map((id) => ({
             key: id,
             label: t(`Interval ${id}`),
