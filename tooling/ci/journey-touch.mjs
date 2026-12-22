@@ -160,7 +160,6 @@ export const FACTORY_SCRIPTS = [
   'tooling/scripts/review-before-push.test.mjs',
   'tooling/scripts/roadmap.test.mjs',
   'tooling/scripts/runtime-safety.test.mjs',
-  'tooling/scripts/service-reach.test.mjs',
   'tooling/scripts/setup-github.mjs',
 ];
 
@@ -197,7 +196,7 @@ const NONE_RULES = [
   (p) => p.startsWith('sdks/'),
 ];
 
-export const LOOK_HARNESS = /^apps\/customer\/(?:render-record\/[^/]+\.html|src\/(?:[^/]+\/)*harness\/[^/]+)$/;
+export const LOOK_HARNESS = /^apps\/customer\/src\/(?:[^/]+\/)*harness\/[^/]+$/;
 
 const PRODUCT = 'product code, and no map recorded from real runs says which journeys reach it yet';
 

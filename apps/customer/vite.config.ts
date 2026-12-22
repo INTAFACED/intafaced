@@ -182,7 +182,7 @@ const SETTLE_IMPORTS = fileURLToPath(new URL('./scripts/settle-imports-setup.mjs
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ['VITE_', 'INTAFACED_']), ...process.env };
   assertLocalTestBuildAllowed(mode, env);
-  const clock = clockTests('app');
+  const clock = clockTests();
   return {
     esbuild: { jsx: 'automatic' },
     plugins: [
