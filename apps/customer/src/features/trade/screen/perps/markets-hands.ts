@@ -49,17 +49,13 @@ export function useHeldOrder<Row extends { id: string }>(rows: readonly Row[], k
 }
 
 const SHORT_PANEL_PX = 256;
-const NAME_IN_HEAD_PX = 232;
 
-type ShortPanel = 'name in head' | 'name in list' | null;
-
-const shortOf = (panel: Element | null): ShortPanel => {
-  const box = panel?.getBoundingClientRect();
-  if (!box || box.height === 0 || box.height >= SHORT_PANEL_PX) return null;
-  return box.width >= NAME_IN_HEAD_PX ? 'name in head' : 'name in list';
+const shortOf = (panel: Element | null): boolean => {
+  const height = panel?.getBoundingClientRect().height ?? 0;
+  return height > 0 && height < SHORT_PANEL_PX;
 };
 
-export function useShortPanel(inside: HTMLElement | null): ShortPanel {
+export function useShortPanel(inside: HTMLElement | null): boolean {
   const size = useMemo(() => {
     const panel = inside?.closest('.pd-panel') ?? null;
     let seen = shortOf(panel);
@@ -75,7 +71,7 @@ export function useShortPanel(inside: HTMLElement | null): ShortPanel {
       },
     };
   }, [inside]);
-  return useSyncExternalStore(size.watch, size.read, () => null);
+  return useSyncExternalStore(size.watch, size.read, () => false);
 }
 
 const DRAG_FROM_PX = 5;
