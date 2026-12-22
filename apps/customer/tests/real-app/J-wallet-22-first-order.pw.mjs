@@ -159,7 +159,7 @@ test(`${J} #8 the first Buy asks "Let the desk place your orders", then shows th
   await expect(review.locator('[data-line="builder-fee"]')).toHaveText(figure);
   const builderFee = Number((await review.locator('[data-line="builder-fee"]').textContent()).replace(/[^\d.]/g, ''));
   expect(builderFee, 'the order carries our fee').toBeGreaterThan(0);
-  const confirm = review.getByRole('button', { name: /^(Open|Place) long/ });
+  const confirm = review.getByRole('button', { name: /^(Open|Place|Add to) long/ });
   await confirm.click();
   await expect(page.getByRole('heading', { name: 'Approve our fee', exact: true })).toBeVisible({ timeout: 20_000 });
   expect(Number(await held()), 'nothing is sent before the fee is approved').toBe(0);

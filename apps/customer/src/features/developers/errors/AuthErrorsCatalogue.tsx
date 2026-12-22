@@ -22,9 +22,7 @@ export function AuthErrorsCatalogue({ level = 2 }: { level?: 2 | 3 } = {}) {
             <tr>
               <th scope="col">{t('colCode')}</th>
               <th scope="col">{t('colStatus')}</th>
-              <th scope="col" data-col="wide">
-                {t('colDetail')}
-              </th>
+              <th scope="col">{t('colDetail')}</th>
               <th scope="col" data-col="wide">
                 {cls.t('colSeverity')}
               </th>
@@ -53,9 +51,7 @@ export function AuthErrorsCatalogue({ level = 2 }: { level?: 2 | 3 } = {}) {
                   </Pick>
                 </th>
                 <td data-label={t('colStatus')}>{entry.status}</td>
-                <td data-label={t('colDetail')} data-col="wide">
-                  {entry.intafacedCode ? <code>{entry.intafacedCode}</code> : t('noDetail')}
-                </td>
+                <td data-label={t('colDetail')}>{entry.intafacedCode ? <code>{entry.intafacedCode}</code> : t('noDetail')}</td>
                 <td data-label={cls.t('colSeverity')} data-col="wide">
                   {cls.t(severityKey(entry.severity))}
                 </td>

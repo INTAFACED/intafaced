@@ -164,6 +164,12 @@
     padding-block: var(--app-sp-2);
     color: var(--app-text-3);
   }
+  .lf-start {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--app-sp-2);
+  }
   .lf-quiet b {
     color: var(--app-text-1);
     font-weight: var(--app-w-strong);

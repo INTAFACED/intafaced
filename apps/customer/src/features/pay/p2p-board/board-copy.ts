@@ -99,6 +99,7 @@ const en = {
   theSeller: 'the seller',
   theBuyer: 'the buyer',
   dateFormat: 'Write each date like {example}.',
+  pastOrders: 'Past orders',
 } as const;
 
 const es = {
@@ -200,6 +201,7 @@ const es = {
   theSeller: 'el vendedor',
   theBuyer: 'el comprador',
   dateFormat: 'Escribe cada fecha como {example}.',
+  pastOrders: 'Órdenes pasadas',
 } satisfies Record<keyof typeof en, CopyMessage>;
 
 const fr = {
@@ -301,6 +303,7 @@ const fr = {
   theSeller: 'le vendeur',
   theBuyer: 'l’acheteur',
   dateFormat: 'Écrivez chaque date comme {example}.',
+  pastOrders: 'Ordres passés',
 } satisfies Record<keyof typeof en, CopyMessage>;
 
 export const boardCopy = defineCopy('pay.p2p.board', en, { es, fr });

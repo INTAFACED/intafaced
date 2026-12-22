@@ -11,6 +11,7 @@ export type Room = {
   area: Area;
   business?: boolean;
   alias?: string;
+  phoneAlias?: string;
   searchable?: true;
   inPlace?: true;
   hidden?: boolean;

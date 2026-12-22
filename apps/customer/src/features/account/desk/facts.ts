@@ -20,15 +20,53 @@ export type AccountFacts = {
   keys: { resource: Resource<unknown>; reload: () => void; live: number | null; made: number | null };
 };
 
-export function useAccountFacts(level: ReturnType<typeof useVerificationLevel>): AccountFacts {
+export type RailFacts = {
+  level: AccountFacts['level']['resource'];
+  passkeys: number | null;
+  keys: number | null;
+};
+
+function usePasskeys() {
   const { api, userId } = useSession();
-  const passkeys = useResource(
+  return useResource(
     (signal) =>
       userId
         ? callAs(api, IDENTITY_WEBAUTHN_LIST, { limit: PASSKEY_WINDOW }, passkeysIn(PASSKEY_WINDOW), { signal })
         : Promise.resolve({ ok: true as const, data: [] }),
     `account-hub-passkeys:${userId}`,
   );
+}
+
+function useKeys() {
+  const { api, userId } = useSession();
+  return useResource(
+    (signal) =>
+      userId ? readDeveloperKeys(api, signal) : Promise.resolve({ ok: true as const, data: { keys: [], cap: { limit: null, live: 0 } } }),
+    `account-hub-keys:${userId}`,
+  );
+}
+
+const passkeyCount = (passkeys: ReturnType<typeof usePasskeys>) =>
+  passkeys.resource.status === 'ready' ? passkeys.resource.data.length : null;
+const liveKeyCount = (keys: ReturnType<typeof useKeys>) =>
+  keys.resource.status === 'ready' ? liveKeysOf(keys.resource.data.keys, Date.now()).length : null;
+
+export const railFactsOf = (facts: AccountFacts): RailFacts => ({
+  level: facts.level.resource,
+  passkeys: facts.passkeys.count,
+  keys: facts.keys.live,
+});
+
+export function useRailFacts(): RailFacts {
+  const level = useVerificationLevel();
+  const passkeys = usePasskeys();
+  const keys = useKeys();
+  return { level: level.resource, passkeys: passkeyCount(passkeys), keys: liveKeyCount(keys) };
+}
+
+export function useAccountFacts(level: ReturnType<typeof useVerificationLevel>): AccountFacts {
+  const { api, userId } = useSession();
+  const passkeys = usePasskeys();
   const sessions = useResource(
     (signal) =>
       userId
@@ -36,17 +74,13 @@ export function useAccountFacts(level: ReturnType<typeof useVerificationLevel>):
         : Promise.resolve({ ok: true as const, data: null }),
     `account-hub-sessions:${userId}`,
   );
-  const keys = useResource(
-    (signal) =>
-      userId ? readDeveloperKeys(api, signal) : Promise.resolve({ ok: true as const, data: { keys: [], cap: { limit: null, live: 0 } } }),
-    `account-hub-keys:${userId}`,
-  );
+  const keys = useKeys();
   const seats = sessions.resource.status === 'ready' && sessions.resource.data ? sessions.resource.data : null;
   const list = seats ? byFamily(seats.sessions) : null;
   const families = list ? list.length : null;
   return {
     level,
-    passkeys: { ...passkeys, count: passkeys.resource.status === 'ready' ? passkeys.resource.data.length : null },
+    passkeys: { ...passkeys, count: passkeyCount(passkeys) },
     sessions: {
       ...sessions,
       devices: families === null ? null : { count: families, more: Boolean(seats?.nextCursor) },
@@ -55,7 +89,7 @@ export function useAccountFacts(level: ReturnType<typeof useVerificationLevel>):
     },
     keys: {
       ...keys,
-      live: keys.resource.status === 'ready' ? liveKeysOf(keys.resource.data.keys, Date.now()).length : null,
+      live: liveKeyCount(keys),
       made: keys.resource.status === 'ready' ? keys.resource.data.keys.length : null,
     },
   };

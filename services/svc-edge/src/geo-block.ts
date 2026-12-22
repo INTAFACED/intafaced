@@ -227,14 +227,6 @@ export function geoBlockHttpStatus(decision: GeoBlockDecision): number {
   return 503;
 }
 
-export function geoBlockOpsHttpStatus(decision: GeoBlockDecision): number {
-  if (decision.code === GEO_BLOCK_UNSET_CODE || decision.code === GEO_BLOCK_EMPTY_CODE || decision.code === GEO_BLOCK_REGION_UNKNOWN_CODE) {
-    return 409;
-  }
-  if (decision.code === GEO_BLOCK_HIT_CODE) return 403;
-  return 200;
-}
-
 export function geoBlockPublicBody(decision: GeoBlockDecision): Record<string, unknown> {
   return {
     error: userCopy(decision.code),
@@ -245,23 +237,4 @@ export function geoBlockPublicBody(decision: GeoBlockDecision): Record<string, u
     inventedBlockedList: false,
     regionResolved: decision.regionResolved,
   };
-}
-
-export function geoBlockErrorMessage(decision: GeoBlockDecision): string {
-  if (decision.code === GEO_BLOCK_UNSET_CODE) {
-    return 'geo-block: screening list is unset — unknown, not geo-cleared. Counsel must supply list content (Class X).';
-  }
-  if (decision.code === GEO_BLOCK_EMPTY_CODE) {
-    return 'geo-block: screening list is empty — unknown, not a geo-clearance. Empty content cannot clear a region.';
-  }
-  if (decision.code === GEO_BLOCK_HIT_CODE) {
-    return `geo-block: region ${decision.region} is on the configured screening list.`;
-  }
-  if (decision.code === GEO_BLOCK_REGION_UNKNOWN_CODE) {
-    return `geo-block: caller region is unresolved (${decision.region}) — not geo-screened. Hosted access refuses under INTAFACED_REGION_FAIL_CLOSED.`;
-  }
-  if (decision.code === GEO_BLOCK_UNRESOLVED_CODE) {
-    return `geo-block: caller region is unresolved (${decision.region}) — not a listed-miss clearance.`;
-  }
-  return `geo-block: region ${decision.region} screened against a listed set.`;
 }

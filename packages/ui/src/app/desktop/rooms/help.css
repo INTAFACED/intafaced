@@ -21,6 +21,9 @@
   :is(.help-desk, .support-desk, .status-desk) :is(.ws-side, .ws-main) > :not([data-fill]) {
     flex: none;
   }
+  .status-desk .ws-main .app-note {
+    padding-inline: var(--app-portfolio-pad);
+  }
   :is(.help-desk, .support-desk, .status-desk) small {
     font-size: var(--app-t-label);
   }
@@ -652,6 +655,33 @@
   }
   .support-answers .app-helptable th[data-col='topic'] {
     inline-size: 30%;
+  }
+  .support-reach {
+    margin-block-end: var(--app-sp-3);
+  }
+  .support-reach .support-cap {
+    padding: var(--app-sp-3) var(--app-portfolio-pad) var(--app-sp-2);
+    text-align: start;
+    color: var(--app-text-1);
+    font-size: var(--app-t-head);
+    font-weight: var(--app-w-head);
+  }
+  .support-reach .support-cap a {
+    display: inline-flex;
+    float: inline-end;
+    align-items: center;
+    gap: var(--app-sp-1);
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    font-weight: var(--app-w-label);
+    text-decoration: none;
+  }
+  .support-reach .support-cap a:hover {
+    color: var(--app-text-1);
+    text-decoration: underline;
+  }
+  .support-reach th:first-child {
+    inline-size: 40%;
   }
   .support-answers__count {
     margin: 0;
