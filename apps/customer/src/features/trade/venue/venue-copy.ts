@@ -103,7 +103,7 @@ export const venueCopy = defineCopy('trade.venue', {
   type_take_profit: 'Take profit',
   type_stop_loss: 'Stop loss',
   trigger_waiting: '{kind} at {price}: armed ({source})',
-  trigger_held: '{kind} at {price}: waits for its order to fill, not armed yet ({source})',
+  trigger_held: '{kind} at {price}: not armed, waits for its order to fill ({source})',
   trigger_ended: '{kind} at {price}: no longer armed ({source})',
   trigger_triggered: '{kind} at {price}: triggered ({source})',
   trigger_failed: '{kind} at {price}: failed when it triggered ({source})',
