@@ -12,7 +12,7 @@ import {
 import { AccountFeed, type AccountMove } from './account-feed.js';
 import { WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
-import { HyperliquidMarketStream, type MarketStreamSocket } from './market-stream.js';
+import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket } from './market-stream.js';
 import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
 
 export const HL_TESTNET_VENUE_ID = 'hyperliquid-testnet';
@@ -169,7 +169,6 @@ export interface HyperliquidTestnetOptions {
         readonly after?: (ms: number, run: () => void) => () => void;
         readonly reconnectMs?: number;
       };
-  readonly inflate?: (base64: string) => string;
   readonly onAccountMoved?: (move: AccountMove) => void;
   readonly onWeightMinute?: (spent: VenueWeightMinute) => void;
   readonly onStreamed?: (body: Record<string, Json>, text: string) => void;
@@ -261,6 +260,9 @@ export function arr(value: Json | undefined, what: string): Json[] {
   return value;
 }
 
+/** The server's stream unpacks with Node's zlib; the browser's follows only the trader's own account, which comes unpacked, and never loads it. */
+export type OpenMarketStream = (options: MarketStreamOptions) => HyperliquidMarketStream;
+
 export abstract class HyperliquidCore {
   readonly venue: UserVenueDescriptor;
   protected readonly baseUrl: string;
@@ -310,7 +312,7 @@ export abstract class HyperliquidCore {
   private readonly bookSequences = new Map<string, { lastTimeMs: number; sequence: number; digest: string; dropped: boolean }>();
   readonly chainId: number;
 
-  protected constructor(options: HyperliquidTestnetOptions) {
+  protected constructor(options: HyperliquidTestnetOptions, openStream?: OpenMarketStream) {
     this.baseUrl = assertTestnetUrl(options.baseUrl ?? HL_TESTNET_API_URL);
     this.venue = {
       id: HL_TESTNET_VENUE_ID,
@@ -361,13 +363,12 @@ export abstract class HyperliquidCore {
             onAccountMoved(move);
           });
     this.marketStream =
-      this.shareReads && stream !== undefined
-        ? new HyperliquidMarketStream({
+      this.shareReads && stream !== undefined && openStream !== undefined
+        ? openStream({
             url: `${this.baseUrl.replace(/^https:/, 'wss:')}/ws`,
             clock: this.clock,
             warn: (message) => this.warn(message),
             ...(account === null ? {} : { account }),
-            ...(options.inflate ? { inflate: options.inflate } : {}),
             ...(stream === true
               ? {}
               : {
@@ -421,8 +422,11 @@ export abstract class HyperliquidCore {
         return text;
       };
       const read: Promise<string> = (live === null ? send() : live.then(onceLive))
-        .then((text) => {
-          this.marketStream?.seed(body, text, startedMs);
+        .then((answered) => {
+          this.marketStream?.seed(body, answered, startedMs);
+          const newer = type === 'l2Book' ? this.marketStream?.answer(body) : undefined;
+          const text = newer ?? answered;
+          if (text !== answered) this.streamed(body, text);
           if (epoch === this.epochOf(user, type)) this.keep(key, { text, user, type });
           return text;
         })

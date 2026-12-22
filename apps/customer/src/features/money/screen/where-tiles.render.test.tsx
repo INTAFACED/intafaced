@@ -118,4 +118,11 @@ it('says an open order holds the lock and links to the orders', () => {
   expect(html).toContain('href="/trade/orders"');
   expect(html).not.toContain('does not say');
   expect(renderToString(<Draw partner={{ state: 'none' }} rows={[{ ...row, orders: [] }]} />)).toContain('does not say by what');
+  const two = [
+    { ...row, orders: [] },
+    { ...row, asset: 'ETH', locked: '2', orders: [] },
+  ];
+  expect(renderToString(<Draw partner={{ state: 'none' }} rows={two} />)).toContain(
+    '1 USDC and 2 ETH locked; the venue does not say by what.',
+  );
 });

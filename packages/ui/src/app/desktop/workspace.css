@@ -57,7 +57,7 @@
 .ws-side[hidden] {
   display: none;
 }
-.ws[data-scroll] .ws-side > * {
+.ws[data-scroll] .ws-side > :not(dialog, .app-scope, [data-focus-sheet]) {
   position: sticky;
   inset-block-start: var(--app-topbar-laptop);
 }
@@ -116,6 +116,9 @@
 .ws-side .ws-pane:not([data-flush]) > .ws-body {
   padding-inline: var(--app-pad);
 }
+.ws-head h1 {
+  flex: none;
+}
 .ws-head :is(h1, h2, h3) {
   display: flex;
   align-items: baseline;
@@ -139,6 +142,10 @@
   margin-inline-start: auto;
   color: var(--app-text-2);
   font-size: var(--app-t-label);
+}
+/* a quiet key has no edge of its own, so its word ends where the lines under it end */
+.ws-tools > .app-key--quiet:last-child {
+  margin-inline-end: calc(var(--app-sp-3) * -1);
 }
 .ws-body {
   padding-inline: var(--app-portfolio-pad);
@@ -204,25 +211,38 @@
   outline-offset: -2px;
 }
 
-/* ── figures side by side ── */
+/* ── figures side by side: one row when they all fit, else two even rows, never one figure left over ── */
 .ws-stats {
-  display: flex;
-  flex-wrap: wrap;
-  margin: 0;
-  row-gap: var(--app-sp-3);
+  --ws-stat-gap: calc(var(--app-sp-3) * 2);
+  --ws-stat-width: var(--ws-stat-min, calc(var(--app-sp-7) * 2.5));
+  --ws-stat-row: var(--in-one-row);
+  --ws-stat-half: var(--in-two-rows);
+  --ws-stat-over: calc((var(--ws-stat-row) * (var(--ws-stat-width) + var(--ws-stat-gap)) - var(--ws-stat-gap) - 100%) * 99999);
+  --ws-stat-share: calc((100% + var(--ws-stat-gap)) / var(--ws-stat-half) - var(--ws-stat-gap) - 0.5px);
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(var(--app-sp-7) * 1.75, min(var(--ws-stat-share), max(var(--ws-stat-width), var(--ws-stat-over))))), 1fr)
+  );
+  gap: var(--app-sp-1) var(--ws-stat-gap);
+  margin: 0 0 calc(var(--app-sp-2) * -1);
+  overflow-x: clip;
+  overflow-clip-margin: var(--app-sp-1);
 }
 .ws-stats > div {
+  position: relative;
   display: grid;
-  align-content: start;
-  gap: var(--app-sp-1);
-  flex: 1 1 0;
-  min-inline-size: max-content;
-  padding-inline: var(--app-sp-4);
-  border-inline-start: var(--app-hairline) solid var(--app-line);
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  padding-block-end: var(--app-sp-2);
+  min-inline-size: 0;
 }
-.ws-stats > div:first-child {
-  padding-inline-start: 0;
-  border: 0;
+.ws-stats > div::before {
+  content: '';
+  position: absolute;
+  inset-block: 0 var(--app-sp-2);
+  inset-inline-start: calc(var(--ws-stat-gap) / -2);
+  border-inline-start: var(--app-hairline) solid var(--app-line);
 }
 .ws-stats dt {
   font-size: var(--app-t-label);
@@ -231,6 +251,8 @@
 }
 .ws-stats dd {
   margin: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .ws-stats dd.app-num {
   font-size: var(--app-t-head);
@@ -238,7 +260,7 @@
   font-weight: var(--app-w-strong);
 }
 .ws-stats[data-lead] > div:first-child {
-  flex-grow: 1.6;
+  grid-column: span 2;
 }
 .ws-stats[data-lead] > div:first-child > dd.app-num {
   font-size: var(--app-t-hero);
@@ -408,9 +430,6 @@
   box-shadow: var(--app-chosen-row);
 }
 @media (max-width: 1250px) {
-  .ws-stats > div {
-    padding-inline: var(--app-sp-3);
-  }
   .ws-shares ul {
     column-gap: var(--app-sp-3);
   }
@@ -421,25 +440,4 @@
   background: none;
   box-shadow: none;
   border-block-start: var(--app-hairline) solid var(--app-line);
-}
-.app-canvas .app-studio {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--app-sp-3) var(--app-sp-5);
-  padding: var(--app-sp-3) 0;
-  text-align: start;
-  background: none;
-}
-.app-canvas .app-studio__stage {
-  display: none;
-}
-.app-canvas .app-studio__copy {
-  justify-items: start;
-}
-.app-canvas .app-studio__actions {
-  inline-size: auto;
-  max-inline-size: none;
-  padding: 0;
 }

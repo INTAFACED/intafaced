@@ -60,6 +60,7 @@ export function VenueSplitReview({
   dailyLoss,
   coolDown = null,
   tradeLimit = null,
+  onFeeApproved,
   onConfirm,
   onClose,
 }: {
@@ -77,6 +78,7 @@ export function VenueSplitReview({
   dailyLoss: CountedDailyLoss | null;
   coolDown?: CoolDownView | null;
   tradeLimit?: TradeLimitView | null;
+  onFeeApproved?: () => void;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -132,6 +134,7 @@ export function VenueSplitReview({
     setBusy(false);
     setApproving(answer);
     account.reload();
+    if (answer.kind === 'outcome' && answer.outcome.accepted) onFeeApproved?.();
   }
 
   const side = data.orders[0]!.side;

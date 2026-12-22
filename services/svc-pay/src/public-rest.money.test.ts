@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { MemoryLedger, type MemoryLedgerBook, type PostRequest } from '@intafaced/ledger-client';
+import { truncatePayForTest } from './payment-events-test-reset.js';
 import { PayService } from './payment-service.js';
 import { registerPublicPayRest } from './public-rest.js';
 import { MemoryRestIdempotencyStore, type RestIdempotencyStore } from './rest-idempotency.js';
@@ -37,20 +38,11 @@ function httpMoneyAcquirer(options: CardSandboxOptions): RailAdapter {
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
-const MIGRATIONS = [
-  '0000_pay_init.sql',
-  '0002_pay_payment_links.sql',
-  '0003_pay_checkout_sessions.sql',
-  '0005_pay_merchant_kyb.sql',
-  '0009_pay_submerchant_tree.sql',
-  '0050_pay_control_tiers.sql',
-  '0051_pay_control_pricing.sql',
-  '0071_pay_merchant_names.sql',
-  '0073_pay_settlement_read.sql',
-  '20261024084448_pay_business_categories.sql',
-  '20261029051500_pay_business_category_standard.sql',
-  '20261114093115_pay_merchant_own_wallet_acceptance.sql',
-].map((f) => readFileSync(join(here, '..', 'drizzle', f), 'utf8'));
+const drizzle = join(here, '..', 'drizzle');
+const MIGRATIONS = readdirSync(drizzle)
+  .filter((f) => f.endsWith('.sql'))
+  .sort()
+  .map((f) => readFileSync(join(drizzle, f), 'utf8'));
 
 const EDGE_SECRET = 'a-pay-public-rest-money-edge-secret-long-enough';
 const RAIL_SECRET = 'svc-pay-money-rest-test-secret-32-characters-x';
@@ -127,7 +119,7 @@ describe('svc-pay public REST money paths PG-hard', { timeout: 30_000 }, () => {
 
   beforeEach(async () => {
     if (!db) throw new Error('H8a: svc-pay public-rest PG was not opened');
-    await db.truncateAll();
+    await truncatePayForTest(db.sql, 'pay', 'TRUNCATE pay.merchants, pay.payments, pay.payment_events RESTART IDENTITY CASCADE');
     ledger = new MemoryLedger();
     postedKeys = [];
     recording = {

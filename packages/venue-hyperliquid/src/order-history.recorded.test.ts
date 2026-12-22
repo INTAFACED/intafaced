@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { parseAmount } from '@intafaced/ledger-client/money';
 import type { FetchLike } from './core.js';
 import { parseRecording } from './recorded.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
@@ -44,4 +45,110 @@ describe('order history from the venue', () => {
       expect(placed).toEqual([...placed].sort((a, b) => b - a));
     });
   }
+});
+
+/**
+ * External: Two stops that fired, as Hyperliquid's main network answered `historicalOrders` and `orderStatus` on 22 Dec 2026: one filled,
+ * one stop limit that has sold nothing. The second isn't reduce-only: the trader opens a position with it, so its origin is the trader. The traders' addresses are left out and the client order ids are ours.
+ */
+const stop = { side: 'A', children: [], isPositionTpsl: false };
+const filledCloid = `0x${'a1'.repeat(16)}`;
+const unfilledCloid = `0x${'b2'.repeat(16)}`;
+const filled = { ...stop, coin: 'VVV', oid: 639712800517, reduceOnly: true, orderType: 'Stop Market', origSz: '0.67', cloid: filledCloid };
+const filledArmed = {
+  ...filled,
+  limitPx: '27.062',
+  sz: '0.67',
+  timestamp: 1797823005844,
+  triggerCondition: 'Price below 30.069',
+  isTrigger: true,
+  triggerPx: '30.069',
+  tif: null,
+};
+const filledLast = {
+  order: {
+    ...filled,
+    limitPx: '27.063',
+    sz: '0.0',
+    timestamp: 1797842199526,
+    triggerCondition: 'Triggered',
+    isTrigger: false,
+    triggerPx: '0.0',
+    tif: 'Gtc',
+  },
+  status: 'filled',
+  statusTimestamp: 1797842199526,
+};
+const unfilled = {
+  ...stop,
+  coin: 'SOL',
+  oid: 614957788995,
+  reduceOnly: false,
+  orderType: 'Stop Limit',
+  limitPx: '67.55',
+  sz: '10362.69',
+  origSz: '10362.69',
+  timestamp: 1795511092604,
+  triggerCondition: 'Price below 53.017',
+  isTrigger: true,
+  triggerPx: '53.017',
+  tif: null,
+  cloid: unfilledCloid,
+};
+const unfilledLast = { order: unfilled, status: 'triggered', statusTimestamp: 1796425760154 };
+const firedHistory = [
+  filledLast,
+  { order: filledArmed, status: 'triggered', statusTimestamp: 1797842199526 },
+  { order: filledArmed, status: 'open', statusTimestamp: 1797823005844 },
+  unfilledLast,
+  { order: unfilled, status: 'open', statusTimestamp: 1795511092604 },
+];
+
+const firedStops =
+  (history: 'answers' | 'fails'): FetchLike =>
+  async (_input, init) => {
+    const { type, oid } = JSON.parse(init.body) as { type: string; oid?: string };
+    const answers: Record<string, unknown> = {
+      meta: { universe: [] },
+      spotMeta: { universe: [], tokens: [] },
+      activeAssetData: { leverage: { type: 'cross', value: 10 } },
+      orderStatus: { status: 'order', order: oid === filledCloid ? filledLast : unfilledLast },
+      ...(history === 'answers' ? { historicalOrders: firedHistory } : {}),
+    };
+    const known = type in answers;
+    return { ok: known, status: known ? 200 : 500, text: async () => JSON.stringify(answers[type] ?? null) };
+  };
+const readerOf = (history: 'answers' | 'fails') => new HyperliquidWalletReads({ fetch: firedStops(history), warn: () => {} });
+
+// Catches: a stop that fired reads as one still waiting, or as an order that never had a trigger (#16546); the simulator always gives the time, and the venue drops the trigger only from its real answers.
+it('a stop that fired says so, with its trigger, the time it fired and what it sold, by its id and in the history', async () => {
+  const reader = readerOf('answers');
+  const history = (await reader.orderHistory(account)).value;
+  for (const [cloid, expected] of [
+    [
+      filledCloid,
+      {
+        status: 'filled',
+        origin: 'stop',
+        filled: parseAmount('0.67'),
+        remaining: 0n,
+        trigger: { price: parseAmount('30.069'), state: 'triggered', triggeredAt: new Date(1797842199526) },
+      },
+    ],
+    [
+      unfilledCloid,
+      {
+        status: 'open',
+        origin: 'user',
+        filled: 0n,
+        remaining: parseAmount('10362.69'),
+        trigger: { price: parseAmount('53.017'), state: 'triggered', triggeredAt: new Date(1796425760154) },
+      },
+    ],
+  ] as const) {
+    expect((await reader.orderByClientId(account, cloid)).value).toMatchObject(expected);
+    expect(history.find((r) => r.order.venueClientOrderId === cloid)!.order).toMatchObject(expected);
+  }
+  // The history only adds the trigger: an order whose history can't be read is still read, since placing and cancelling wait on it.
+  expect((await readerOf('fails').orderByClientId(account, filledCloid)).value).toMatchObject({ status: 'filled', origin: 'stop' });
 });

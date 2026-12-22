@@ -1,9 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres, { type Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { assertTestDatabase, postgresAvailable } from '@intafaced/db';
+import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafaced/db';
 import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/contracts';
 import { PostgresDeliveryStore, PostgresTargetStore } from '../channel-store.js';
 import { type NotificationChannel, type OutboundMessage } from '../channels/channel.js';
@@ -48,15 +47,9 @@ const REQUIRED_TABLES = [
   'notify.notice_approval_uses',
 ] as const;
 
-async function applyMigrations(db: Sql): Promise<void> {
+async function prepare(db: Sql): Promise<void> {
   await assertNotifyPrefsDatabase(db);
-  const files = readdirSync(migrationsDir)
-    .filter((file) => file.endsWith('.sql') && !file.endsWith('.down.sql'))
-    .sort();
-  for (const file of files) {
-    const body = readFileSync(join(migrationsDir, file), 'utf8');
-    await db.unsafe(body).catch(() => undefined);
-  }
+  await applyMigrations(db, { schema: 'notify', dir: migrationsDir, log: () => undefined });
   await assertMigratedShape(db);
 }
 
@@ -128,7 +121,7 @@ function db(): Sql {
 
 beforeAll(async () => {
   if (!client) return;
-  await applyMigrations(client);
+  await prepare(client);
   await cleanup(client);
 });
 

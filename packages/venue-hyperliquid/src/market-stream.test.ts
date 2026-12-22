@@ -1,7 +1,9 @@
+import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import type { FetchLike, Json, VenueWeightMinute } from './core.js';
 import {
   BOOK_FRESH_MS,
+  BOOK_QUIET_MS,
   CTXS_FRESH_MS,
   IDLE_MS,
   KEPT_IDLE_MS,
@@ -17,6 +19,10 @@ import { HyperliquidTestnetUserVenue } from './venue.js';
 class Probe extends HyperliquidTestnetUserVenue {
   read(body: Record<string, Json>) {
     return this.info(body);
+  }
+  get stream() {
+    if (this.marketStream === null) throw new Error('this venue has no market stream');
+    return this.marketStream;
   }
 }
 
@@ -46,6 +52,10 @@ const BOOK = (time: number, px = '60534.0') => ({
   time,
   levels: [[{ px, sz: '0.001', n: 1 }], [{ px: '60600.0', sz: '0.002', n: 1 }]],
 });
+const STREAMED = (time: number, px?: string) => {
+  const { levels, ...rest } = BOOK(time, px);
+  return { ...rest, levels: levels.map((side) => side.map(({ px, sz }) => ({ px, sz }))) };
+};
 const TRADE = (tid: number, time: number) => ({
   coin: 'BTC',
   side: 'A',
@@ -114,6 +124,7 @@ function setup({ confirms = false } = {}) {
     sockets,
     urls,
     minutes,
+    stream: () => venue.stream,
     socket: () => sockets[sockets.length - 1]!,
     tick: (ms: number) => {
       now += ms;
@@ -122,6 +133,9 @@ function setup({ confirms = false } = {}) {
     now: () => now,
   };
 }
+
+const READ_BOOK = { type: 'l2Book', coin: 'BTC' };
+const L2 = { type: 'l2', c: 'BTC' };
 
 async function live(s: ReturnType<typeof setup>, body: Record<string, Json>) {
   await s.venue.read(body);
@@ -136,21 +150,156 @@ describe('the public market stream', () => {
     expect(await s.venue.read({ type: 'l2Book', coin: 'BTC' })).toEqual(BOOK(1));
     expect(s.urls).toEqual(['wss://api.hyperliquid-testnet.xyz/ws']);
     s.socket().onopen?.();
-    expect(s.socket().sent).toEqual([{ method: 'subscribe', subscription: { type: 'l2Book', coin: 'BTC' } }]);
+    expect(s.socket().sent).toEqual([{ method: 'subscribe', subscription: { type: 'l2', c: 'BTC' } }]);
     expect(s.calls.map((c) => c.type)).toEqual(['l2Book']);
   });
 
   it("answers a book from the subscription's snapshot, with no REST read, while the newest is fresh", async () => {
     const s = setup();
     await live(s, { type: 'l2Book', coin: 'BTC' });
-    s.socket().push('l2Book', BOOK(2, '60700.0'));
-    s.tick(5_000);
-    expect(await s.venue.read({ type: 'l2Book', coin: 'BTC' })).toEqual(BOOK(2, '60700.0'));
+    s.socket().push('l2', { s: BOOK(2, '60700.0') });
+    s.tick(BOOK_FRESH_MS - 1);
+    expect(await s.venue.read(READ_BOOK)).toEqual(STREAMED(2, '60700.0'));
     expect(s.calls).toHaveLength(1);
-    s.tick(BOOK_FRESH_MS);
+    s.tick(1);
     s.restAnswers.l2Book = BOOK(3);
-    expect(await s.venue.read({ type: 'l2Book', coin: 'BTC' })).toEqual(BOOK(3));
+    expect(await s.venue.read(READ_BOOK)).toEqual(BOOK(3));
     expect(s.calls).toHaveLength(2);
+  });
+
+  // Catches: an order priced from a book older than 2 s (#16506), or a still market's reads spending the box's weight on HTTP books.
+  it('a book older than 2 s is asked for again on the stream before it answers, and costs no REST read', async () => {
+    const s = setup({ confirms: true });
+    await live(s, READ_BOOK);
+    s.socket().push('l2', { s: BOOK(2) });
+    s.tick(BOOK_FRESH_MS);
+    const read = s.venue.read(READ_BOOK);
+    expect(s.socket().sent.slice(-2)).toEqual([
+      { method: 'unsubscribe', subscription: L2 },
+      { method: 'subscribe', subscription: L2 },
+    ]);
+    s.socket().push('l2', { s: BOOK(2_000, '60700.0') });
+    expect(await read).toEqual(STREAMED(2_000, '60700.0'));
+    expect(s.calls).toHaveLength(1);
+  });
+
+  // Catches: a change applied in the wrong order or to the wrong level, so the desk shows a price nobody offers.
+  it('applies each change to the book before it: removals by place, then levels by price, plain or compressed', async () => {
+    const s = setup();
+    await live(s, READ_BOOK);
+    const level = (px: string, sz: string) => ({ px, sz, n: 1 });
+    s.socket().push('l2', {
+      s: {
+        coin: 'BTC',
+        time: 10,
+        levels: [
+          [level('100', '1'), level('99', '2'), level('98', '3')],
+          [level('101', '1'), level('102', '2')],
+        ],
+      },
+    });
+    s.socket().push('l2', {
+      u: {
+        c: 'BTC',
+        t: 20,
+        r: [[0, 2], []],
+        l: [
+          [
+            { p: '99.5', s: '7' },
+            { p: '99', s: '5' },
+          ],
+          [{ p: '100.5', s: '4' }],
+        ],
+      },
+    });
+    const second = { c: 'BTC', t: 30, r: [[], [2]], l: [[{ p: '100', s: '6' }], []] };
+    s.socket().push('l2', { c: deflateRawSync(JSON.stringify(second)).toString('base64') });
+    expect(await s.venue.read(READ_BOOK)).toEqual({
+      coin: 'BTC',
+      time: 30,
+      levels: [
+        [
+          { px: '100', sz: '6' },
+          { px: '99.5', sz: '7' },
+          { px: '99', sz: '5' },
+        ],
+        [
+          { px: '100.5', sz: '4' },
+          { px: '101', sz: '1' },
+        ],
+      ],
+    });
+    expect(s.calls).toHaveLength(1);
+  });
+
+  // Catches: a missed change left in place, so the desk shows a mix of two books.
+  it.each([
+    ['removes a level the book does not hold', { c: 'BTC', t: 30, r: [[4], []], l: [[], []] }],
+    ['is older than the book', { c: 'BTC', t: 5, r: [[], []], l: [[{ p: '60535', s: '1' }], []] }],
+    ['crosses the book', { c: 'BTC', t: 30, r: [[], []], l: [[{ p: '60601', s: '1' }], []] }],
+    [
+      'leaves more levels than the venue sends',
+      { c: 'BTC', t: 30, r: [[], []], l: [Array.from({ length: 20 }, (_, i) => ({ p: String(i + 1), s: '1' })), []] },
+    ],
+    ['cannot be read', { c: 'BTC', t: 30, r: [[], []], l: [[{ p: '60535', s: '0' }], []] }],
+  ])('a change that %s refuses the book and starts it again from a whole one', async (_why, change) => {
+    const s = setup();
+    const books: number[] = [];
+    const refusals: string[] = [];
+    s.stream().watchBook('BTC', { onBook: (b) => books.push(b.timeMs), onRefusal: (r) => refusals.push(r) });
+    s.socket().onopen?.();
+    s.socket().confirmAll();
+    s.socket().push('l2', { s: BOOK(10) });
+    s.tick(BOOK_FRESH_MS);
+    s.socket().push('l2', { u: change });
+    expect(books).toEqual([10]);
+    expect(refusals).toHaveLength(1);
+    expect(s.socket().sent.slice(-2)).toEqual([
+      { method: 'unsubscribe', subscription: L2 },
+      { method: 'subscribe', subscription: L2 },
+    ]);
+    s.restAnswers.l2Book = BOOK(35);
+    expect(await s.venue.read(READ_BOOK)).toEqual(BOOK(35));
+    s.socket().push('l2', { u: { c: 'BTC', t: 40, r: [[], []], l: [[{ p: '60535', s: '1' }], []] } });
+    expect(books).toEqual([10]);
+    s.socket().push('l2', { s: BOOK(50) });
+    s.socket().push('l2', { u: { c: 'BTC', t: 60, r: [[], []], l: [[{ p: '60535', s: '1' }], []] } });
+    expect(books).toEqual([10, 50, 60]);
+    expect(refusals).toHaveLength(1);
+  });
+
+  // Catches: a book subscription that dies on a live socket, so the desk shows an old book as current; types and the socket's own silence check miss it.
+  it('a watched book that stands still is asked for again whole, so a subscription that died cannot pass for a quiet market', async () => {
+    const s = setup();
+    s.stream().watchBook('BTC', { onBook: () => {}, onRefusal: () => {} });
+    s.socket().onopen?.();
+    s.socket().confirmAll();
+    s.socket().push('l2', { s: BOOK(10) });
+    const again = { method: 'unsubscribe', subscription: L2 };
+    s.tick(BOOK_QUIET_MS - 1);
+    s.runTicks();
+    expect(s.socket().sent).not.toContainEqual(again);
+    s.tick(1);
+    s.runTicks();
+    expect(s.socket().sent).toContainEqual(again);
+  });
+
+  // Catches: a book read over HTTP while the stream moved on, which answers an older book than the desk already shows.
+  it('a REST book that arrives behind the stream gives way to it, and a stream behind a REST book waits until it catches up', async () => {
+    const s = setup();
+    s.restAnswers.l2Book = BOOK(5);
+    const read = s.venue.read(READ_BOOK);
+    s.socket().onopen?.();
+    s.socket().confirmAll();
+    s.socket().push('l2', { s: BOOK(7) });
+    expect(await read).toEqual(STREAMED(7));
+    s.tick(BOOK_FRESH_MS);
+    s.restAnswers.l2Book = BOOK(9, '60533.0');
+    expect(await s.venue.read(READ_BOOK)).toEqual(BOOK(9, '60533.0'));
+    s.socket().push('l2', { u: { c: 'BTC', t: 8, r: [[], []], l: [[], []] } });
+    expect(await s.venue.read(READ_BOOK)).toEqual(BOOK(9, '60533.0'));
+    s.socket().push('l2', { u: { c: 'BTC', t: 9, r: [[], []], l: [[], []] } });
+    expect(await s.venue.read(READ_BOOK)).toEqual(STREAMED(9));
   });
 
   it('answers recent trades newest first, at most as many as the REST read, from the snapshot and each push', async () => {
@@ -288,7 +437,7 @@ describe('the public market stream', () => {
       s.tick(1);
     }
     await s.venue.read({ type: 'l2Book', coin: 'BTC' });
-    const book = { method: 'subscribe', subscription: { type: 'l2Book', coin: 'BTC' } };
+    const book = { method: 'subscribe', subscription: { type: 'l2', c: 'BTC' } };
     expect(s.socket().sent).not.toContainEqual(book);
     s.tick(IDLE_MS);
     s.socket().push('pong', null);
@@ -302,7 +451,7 @@ describe('the public market stream', () => {
   it('counts what it answered in the minute line, weighing nothing, with its live subscriptions', async () => {
     const s = setup();
     await live(s, { type: 'l2Book', coin: 'BTC' });
-    s.socket().push('l2Book', BOOK(2));
+    s.socket().push('l2', { s: BOOK(2) });
     await s.venue.read({ type: 'l2Book', coin: 'BTC' });
     await s.venue.read({ type: 'l2Book', coin: 'BTC' });
     s.tick(60_000);
@@ -322,7 +471,7 @@ describe('the public market stream', () => {
   it('a socket that closes drops everything: reads go to REST, and a new socket opens no sooner than 5 s after', async () => {
     const s = setup();
     await live(s, { type: 'l2Book', coin: 'BTC' });
-    s.socket().push('l2Book', BOOK(2));
+    s.socket().push('l2', { s: BOOK(2) });
     s.socket().onclose?.();
     s.tick(2_001);
     s.restAnswers.l2Book = BOOK(9);
@@ -348,7 +497,12 @@ describe('the public market stream', () => {
     s.socket().push('pong', null);
     s.runTicks();
     expect(s.socket().sent).toContainEqual({ method: 'unsubscribe', subscription: { type: 'trades', coin: 'BTC' } });
-    expect(s.socket().sent).not.toContainEqual({ method: 'unsubscribe', subscription: { type: 'l2Book', coin: 'BTC' } });
+    expect(
+      s
+        .socket()
+        .sent.filter((m) => JSON.stringify(m.subscription) === JSON.stringify(L2))
+        .at(-1)?.method,
+    ).toBe('subscribe');
     s.tick(SILENT_MS);
     s.runTicks();
     expect(s.socket().closed).toBe(true);
@@ -359,7 +513,7 @@ describe('the public market stream', () => {
   it('serves no account read and no read with options it does not subscribe to', async () => {
     const s = setup();
     await live(s, { type: 'l2Book', coin: 'BTC' });
-    s.socket().push('l2Book', BOOK(2));
+    s.socket().push('l2', { s: BOOK(2) });
     await s.venue.read({ type: 'l2Book', coin: 'BTC', nSigFigs: 3 });
     await s.venue.read({ type: 'clearinghouseState', user: '0xa' });
     expect(s.calls.map((c) => c.type)).toEqual(['l2Book', 'l2Book', 'clearinghouseState']);

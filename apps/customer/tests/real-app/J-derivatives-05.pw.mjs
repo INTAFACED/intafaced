@@ -7,16 +7,7 @@ import { signIn, signUp, verify } from './desk.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { connectWhenAsked } from './dex.mjs';
 import { doorCalls, ledgerUntouched, ledgerView } from './venue-door.mjs';
-import {
-  TEST_VENUE,
-  TEST_VENUE_B,
-  continueInWallet,
-  otherTraderKey,
-  plainOf,
-  testVenueAt,
-  venueForThisFile,
-  venueRecord,
-} from './venue.mjs';
+import { TEST_VENUE, TEST_VENUE_B, continueInWallet, otherTraderKey, testVenueAt, venueForThisFile, venueRecord } from './venue.mjs';
 import { confirmReview, displayedAmount } from './venue-exits.mjs';
 
 // J-derivatives-05, "I run my positions room", on the person's own venue accounts (the launch money model: each venue
@@ -167,10 +158,7 @@ async function framePicture(page, first, last) {
   }, other);
 }
 
-const cellText = async (row, name) => {
-  const text = (await row.locator(`[data-cell="${name}"]`).innerText()).trim();
-  return name === 'unrealised' ? plainOf(text) : text;
-};
+const cellText = async (row, name) => (await row.locator(`[data-cell="${name}"]`).innerText()).trim();
 const same = (a, b) => toUnits(String(a).trim()) === toUnits(String(b).trim());
 const sum = (values) => fromUnits(values.reduce((t, v) => t + toUnits(v), 0n));
 const SCALE = 10n ** 18n;
@@ -368,7 +356,7 @@ test(`${J} #2 opens a position's details: entry, break-even adjusted by fees to 
       expect(await value('margin-ratio')).toBe(`${pct}%`);
       expect(await line('margin-ratio-rule').innerText()).toContain(`Maintenance margin ${p.maintenanceMargin.value}`);
       // The P&L formula used, with this position's own numbers, and the venue's unrealised P&L as its result.
-      expect(same(plainOf(await value('pnl')), p.unrealisedPnl)).toBe(true);
+      expect(same(await value('pnl'), p.unrealisedPnl)).toBe(true);
       const formula = (await line('pnl-formula').innerText()).trim();
       expect(formula).toBe(
         p.side === 'long'

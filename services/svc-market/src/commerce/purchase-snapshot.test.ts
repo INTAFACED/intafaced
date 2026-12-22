@@ -190,6 +190,7 @@ describe('market.purchases payee and asset snapshot (L1230)', () => {
     const id = await insertPurchase({});
     await expectSqlState(() => sql`UPDATE market.purchases SET buyer_id = ${OTHER_USER} WHERE id = ${id}`, '23514');
     await expectSqlState(() => sql`UPDATE market.purchases SET price = 20 WHERE id = ${id}`, '23514');
+    await expectSqlState(() => sql`UPDATE market.purchases SET period_seconds = 7200 WHERE id = ${id}`, '23514');
     await expectSqlState(() => sql`UPDATE market.purchases SET commission_bps = 1000 WHERE id = ${id}`, '23514');
     await expectSqlState(() => sql`UPDATE market.purchases SET id = ${randomUUID()} WHERE id = ${id}`, '23514');
     const [row] = await sql`SELECT buyer_id, price::text, commission_bps FROM market.purchases WHERE id = ${id}`;

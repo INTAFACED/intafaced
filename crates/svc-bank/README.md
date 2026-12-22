@@ -2,7 +2,7 @@
 
 The bank: spaces, transfers, cards, earn, loans, ramps, bills, business and the partner bank's TEST stand-ins.
 
-The files its deleted recorder wrote (`src/door/calls.rs`, `src/errors_table.rs`) are the reference.
+`src/door/calls.rs` and `src/errors_table.rs` are edited by hand.
 
 - It holds no balance: it posts every recipe through svc-ledger's `postRecipe` door, which must list svc-bank (`crates/svc-ledger/src/door/callers.rs`). `DATABASE_SSL=true` refuses to start. Business team, payouts, spend and bank-api post nothing to svc-ledger: each payment is one instruction to the partner, after the operator's stop and the posting freeze.
 - Money out (send to another person, business payment, card unfreeze or issue) needs a fresh approval consumed at svc-identity. `BANK_STEP_UP_MONEY_OUT=off` only in `APP_ENV=dev` or `test`; elsewhere `required` at boot, and without `IDENTITY_URL` it refuses `bank.step_up_unavailable`.

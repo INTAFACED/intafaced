@@ -211,6 +211,12 @@ export const en = {
   'notify.trade.profit_lock.ready.title': 'Profit lock ready',
   'notify.trade.profit_lock.ready.body':
     'This week’s realised profit on your venue account is {profit} {asset}, as the venue reports it, past your target of {target} {asset}. Your {share}% share, {amount} {asset}, is ready to withdraw to your cold wallet {address}. Open it to sign, or close it and nothing moves.',
+  'notify.trade.exit_failed.stop_loss.title': 'Stop loss not working: {symbol}',
+  'notify.trade.exit_failed.stop_loss.body':
+    'Your stop loss at {price} did not go through, so {amount} of your {symbol} position has no stop loss from that order. Open the desk to see why, then close the position or set a new stop.',
+  'notify.trade.exit_failed.take_profit.title': 'Take profit not working: {symbol}',
+  'notify.trade.exit_failed.take_profit.body':
+    'Your take profit at {price} did not go through, so {amount} of your {symbol} position has no take profit from that order. Open the desk to see why, then close the position or set a new take profit.',
   'notify.agents.approval.requested.comment.title': 'Your agent wants to send a comment',
   'notify.agents.approval.requested.title': 'Your agent wants to use a tool that needs your approval',
   'notify.agents.approval.requested.body': 'It waits for your approval in the Approvals inbox. Nothing runs until you approve it.',
@@ -449,8 +455,7 @@ export const en = {
   'admin.console.banner.title.none': 'This console cannot halt anything. Every switch below is inert.',
   'admin.console.banner.title.partial': 'This console cannot reach every platform switch.',
   'admin.console.banner.item.lead': 'Cannot {reach} — set',
-  'admin.console.banner.disclaimer':
-    'Nothing here is a value: these are variable names on the admin container. See docs/OWNER-OPS-CHECKLIST-2026-07-31.md §7.',
+  'admin.console.banner.disclaimer': 'Nothing here is a value: these are variable names on the admin container.',
   'admin.console.plane.reachable': 'Control plane: reachable',
   'admin.console.plane.unconfigured': 'Control plane: not configured',
   'admin.console.plane.unreachable': 'Control plane: unreachable',

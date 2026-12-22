@@ -594,29 +594,6 @@ export function withFeeNote(route, body, res) {
 }
 
 /**
- * A signed-out read (a GET, no session) of `url`, as a visitor's browser sends it: `{ status, body }`, the body parsed
- * as JSON when it is JSON. A kept-alive socket the server closed while the test did other work (each server closes an
- * idle one after its own keep-alive timeout) fails before any answer (`UND_ERR_SOCKET`, "other side closed"); the read
- * is sent once more, and the closed socket is not reused. It moves nothing, so a second send doubles nothing. Any other
- * failure, and a second socket failure, fails the test.
- */
-export async function signedOutRead(url, init = {}) {
-  const send = () => fetch(url, { ...init, method: 'GET' });
-  const res = await send().catch((error) => {
-    if (error?.cause?.code !== 'UND_ERR_SOCKET') throw error;
-    return send();
-  });
-  const text = await res.text();
-  let body = null;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    /* not JSON: the body reads as null, as `res.json().catch(() => null)` did */
-  }
-  return { status: res.status, body };
-}
-
-/**
  * The customer's own API through Edge, signed in as `who` with a session of its own (not the browser's). An account
  * with an authenticator signs in with a fresh code from it (`totpCode`).
  */
@@ -799,12 +776,3 @@ export function fromUnits(units) {
 }
 /** price x amount, in units. */
 export const times = (a, b) => (toUnits(a) * toUnits(b)) / SCALE;
-
-/** The svc-trade market id of a listed spot symbol, from the public markets list; throws by name when it is not listed. */
-export async function marketIdOf(symbol) {
-  const res = await fetch(`${EDGE}/api/v1/markets?limit=500`);
-  if (res.status !== 200) throw new Error(`the public markets list answered ${res.status}`);
-  const market = (await res.json()).find((m) => m.symbol === symbol);
-  if (!market) throw new Error(`${symbol} is not listed on the stack`);
-  return market.id;
-}

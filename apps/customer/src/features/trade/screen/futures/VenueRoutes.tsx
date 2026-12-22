@@ -345,6 +345,7 @@ export function RoutedReview({
   coolDown = null,
   tradeLimit = null,
   tier = null,
+  onFeeApprovedLate,
   onSent,
   onClose,
   after,
@@ -368,6 +369,7 @@ export function RoutedReview({
   coolDown?: CoolDownView | null;
   tradeLimit?: TradeLimitView | null;
   tier?: ProjectedVenueTier | 'unread' | null;
+  onFeeApprovedLate?: () => void;
   onSent: (result: ActionResult) => void;
   onClose: () => void;
   after?: ReactNode;
@@ -446,6 +448,7 @@ export function RoutedReview({
       approval.reload();
       if (answer.kind === 'outcome' && answer.outcome.accepted) {
         setStep('review');
+        if (priceExpired?.()) return onFeeApprovedLate?.();
         await order();
       }
     } finally {
