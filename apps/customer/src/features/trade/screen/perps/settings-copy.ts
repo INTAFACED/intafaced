@@ -206,7 +206,7 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Key press': 'Press a key',
   'Key recording note': 'Press the new key for “{action}”. Delete leaves it with no key. Esc keeps the one it has.',
   'Keys default': 'Restore the default keys',
-  'Key refused held': '{keys} is already “{holder}”. Press it again to use it here instead.',
+  'Key refused held': '{pressed} is already “{holder}”. Press it again to use it here instead.',
   'Key refused alt needed': 'Layout keys need {alt} held down. Press {alt} and a key together.',
   'Key refused alt refused': 'Leave {alt} out. Only layout keys use it; here, press one key, with or without Shift.',
   'Key refused kept': 'The browser or another part of the desk needs that key. Press a different one.',
