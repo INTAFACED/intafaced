@@ -105,6 +105,6 @@ test('a shared stack starts only with its measured cost free over the share the 
     `MemTotal: ${Math.round(totalGiB * 2 ** 20)} kB\nMemFree: 1 kB\nMemAvailable: ${Math.round(availGiB * 2 ** 20)} kB\n`;
   const need = STACK_GIB + 29.6 * KEEP_FREE;
   assert.equal(memoryShort(info(29.6, need + 0.1)), null, 'enough: it starts');
-  assert.match(memoryShort(info(29.6, need - 0.1)), /GiB available, under the 13\.8 GiB a stack needs/);
+  assert.match(memoryShort(info(29.6, need - 0.1)), /GiB available, under the 9\.4 GiB a stack needs/);
   assert.equal(memoryShort(''), null, 'unread: the slot alone decides');
 });

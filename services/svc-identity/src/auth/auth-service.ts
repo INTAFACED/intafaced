@@ -147,6 +147,7 @@ import {
   confirmDeviceSignIn,
   deviceLabel,
   gateDevice,
+  holdsDeviceKey,
   listDevices,
   pendingAuthorisations,
   removeDevice,
@@ -1822,7 +1823,10 @@ export class AuthService {
     return { accessToken, refreshToken, expiresAt: accessExpiresAt, sessionId, userId, mfaRequired: false };
   }
 
-  async refresh(refreshToken: string, options: { device?: string; ip?: string; idle?: boolean } = {}): Promise<SessionTokens> {
+  async refresh(
+    refreshToken: string,
+    options: { deviceKey?: string | null | undefined; ip?: string; idle?: boolean } = {},
+  ): Promise<SessionTokens> {
     const hash = hashToken(refreshToken);
     const peek = this.ownerPayScopeSource
       ? UserIdRow.array().parse(await this.sql`SELECT user_id FROM sessions WHERE refresh_hash = ${hash} LIMIT 1`)
@@ -1864,7 +1868,12 @@ export class AuthService {
           }
           const grace = await this.graceTokens(tx, session, session.user_id === peekedUserId ? peekedScopes : null);
           if (grace) return { kind: 'grace', tokens: grace };
-          const recovered = await this.recoverTokens(tx, session, session.user_id === peekedUserId ? peekedScopes : null, options.device);
+          const recovered = await this.recoverTokens(
+            tx,
+            session,
+            session.user_id === peekedUserId ? peekedScopes : null,
+            options.deviceKey,
+          );
           if (recovered === 'idle') return { kind: 'idle', sessionId: session.successor_id ?? session.id };
           if (recovered) {
             return {
@@ -1900,7 +1909,7 @@ export class AuthService {
         const nextToken = generateToken(48);
         const expiresAt = new Date(Math.min(Date.now() + this.tokens.refreshTtlSeconds * 1000, session.expires_at.getTime()));
         const nextSession = IdRow.array().parse(
-          await tx`INSERT INTO sessions (user_id, family_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id, active_at, country) VALUES (${session.user_id}, ${session.family_id}, ${hashToken(nextToken)}, ${options.device ?? session.device}, ${options.ip ?? currentRequestIp() ?? session.ip}, ${currentUserAgent() ?? session.user_agent}, ${session.mfa}, ${expiresAt}, ${session.trusted_device_id}, ${options.idle === true ? session.active_since : null}, coalesce(${currentRequestRegion()}, (SELECT country FROM sessions WHERE id = ${session.id}))) RETURNING id`,
+          await tx`INSERT INTO sessions (user_id, family_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id, active_at, country) VALUES (${session.user_id}, ${session.family_id}, ${hashToken(nextToken)}, ${session.device}, ${options.ip ?? currentRequestIp() ?? session.ip}, ${currentUserAgent() ?? session.user_agent}, ${session.mfa}, ${expiresAt}, ${session.trusted_device_id}, ${options.idle === true ? session.active_since : null}, coalesce(${currentRequestRegion()}, (SELECT country FROM sessions WHERE id = ${session.id}))) RETURNING id`,
         );
         const sessionId = nextSession[0]!.id;
         await tx`UPDATE sessions SET successor_id = ${sessionId}, successor_refresh = ${sealRefreshToken(this.tokens.secret, nextToken)} WHERE id = ${session.id}`;
@@ -2035,17 +2044,17 @@ export class AuthService {
       rotated_at: Date | null;
       successor_id: string | null;
       successor_refresh: string | null;
-      device: string | null;
+      trusted_device_id: string | null;
     },
     peekedScopes: readonly Scope[] | null,
-    requestDevice: string | undefined,
+    deviceKey: string | null | undefined,
   ): Promise<{ tokens: SessionTokens; ageSeconds: number } | 'idle' | null> {
     if (this.recoveryMs <= 0) return null;
     if (session.user_status !== 'active') return null;
     if (!session.rotated_at || !session.successor_id || !session.successor_refresh) return null;
-    if (!this.deviceAllowsRecovery(session.device, requestDevice)) return null;
     const age = Date.now() - session.rotated_at.getTime();
     if (!Number.isFinite(age) || age <= this.reuseGraceMs || age > this.recoveryMs) return null;
+    if (!(await holdsDeviceKey(tx, { userId: session.user_id, deviceId: session.trusted_device_id, key: deviceKey }))) return null;
     const nextToken = this.openSealedSuccessor(session.rotated_at, session.successor_refresh);
     if (!nextToken) return null;
     const rows = RecoverSuccessorRow.array().parse(
@@ -2100,14 +2109,6 @@ export class AuthService {
     if (age > Math.max(this.reuseGraceMs, this.recoveryMs)) return null;
     if (typeof sealed !== 'string' || sealed.length === 0) return null;
     return openRefreshToken(this.tokens.secret, sealed);
-  }
-
-  private deviceAllowsRecovery(stored: string | null, presented: string | undefined): boolean {
-    if (presented !== undefined && typeof presented !== 'string') return false;
-    const storedLabel = typeof stored === 'string' && stored.length > 0 ? stored : null;
-    const presentedLabel = typeof presented === 'string' && presented.length > 0 ? presented : null;
-    if (storedLabel !== null && presentedLabel !== null && storedLabel !== presentedLabel) return false;
-    return true;
   }
 
   private async revokeSessionFamily(root: { id: string; user_id: string; family_id: string }, tx: Queryable): Promise<string[]> {
