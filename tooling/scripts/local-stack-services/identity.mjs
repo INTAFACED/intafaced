@@ -69,6 +69,9 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     ...c('svc-identity', PORTS.identity),
     DATABASE_URL: dbUrl('svc_identity', secrets),
     LEDGER_URL: urlOf('ledger'),
+    ...(process.env.LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS
+      ? { REFRESH_RECOVERY_SECONDS: process.env.LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS }
+      : {}),
     REGISTRATION_OPEN: process.env.LOCAL_STACK_IDENTITY_REGISTRATION === 'closed' ? 'false' : 'true',
     ...(process.env.LOCAL_STACK_IDENTITY_INVITED ? { REGISTRATION_EMAIL_ALLOWLIST: process.env.LOCAL_STACK_IDENTITY_INVITED } : {}),
     // External: a WebAuthn relying-party ID must be a hostname.
