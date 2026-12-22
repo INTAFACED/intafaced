@@ -63,7 +63,7 @@ async function run(userId: string, strategyId: string, state: LiveRunState) {
     permission: 'active',
     restarts: 0,
     nextSeq: 1,
-    strategyState: {},
+    strategyState: { ticks: 0 },
     heartbeatAt: NOW,
     createdAt: NOW,
     startedAt: NOW,
