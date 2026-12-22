@@ -222,6 +222,7 @@ export function Ticket({
   const typedPrice = draft.price;
   const unit = draft.unit ?? (view.orders?.sizeUnit === 'quote' ? 'quote' : 'base');
   const limitTif = ticketTimeInForce(draft.tif ?? chosenTif, view.orders, market.timeInForce);
+  const ownTif = limitTif !== ticketTimeInForce(null, view.orders, market.timeInForce);
   useWhenSet(draft.tif !== null && draft.tif !== chosenTif ? draft.tif : null, chooseTif);
   const e = ticketEntryCopy.useCopy().t;
   const [attached, setAttached] = useState<Attached | null>(null);
@@ -1645,6 +1646,7 @@ export function Ticket({
                 typed={draft[TYPED_AS[typedIn]]}
                 shown={sizeShown}
                 share={share}
+                sharesReady={largest !== null}
                 reduceOnly={reduceOnly}
                 readOnly={fromRisk}
                 errorId={errorAt('size')}
@@ -1863,7 +1865,7 @@ export function Ticket({
                 clearChecks();
               }}
             />
-            {desktop ? null : <p className="lt-note">{t('Ticket time in force default')}</p>}
+            {desktop && !ownTif ? null : <p className="lt-note">{t('Ticket time in force default')}</p>}
           </div>
         ) : null}
         {type === 'limit' && (band || !desktop) ? (
@@ -1943,7 +1945,7 @@ export function Ticket({
           </div>
           <p className="lt-note" data-testid="perps-ticket-available" data-value={free ?? undefined}>
             {free === null
-              ? t('Margin available unread')
+              ? t(balances === null ? 'Margin available unread' : 'Margin available unnamed')
               : t('Margin available', { amount: balance(`${displayAmount(free)} ${marginAsset}`) })}
           </p>
         </div>
