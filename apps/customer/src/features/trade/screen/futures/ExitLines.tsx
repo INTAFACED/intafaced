@@ -334,8 +334,10 @@ export function ExitLines({
     .map(yOf)
     .filter((y) => y !== null);
   const touching = (sizes.entry?.h ?? 0) / 2 + actions.h / 2 + 2;
+  const pressedRows = pressBoxes ? [lineY('stop', shownStop), lineY('target', shownTarget)] : [];
+  const besideKey = placed.filter((p) => p.y !== entryY).map((p) => (pressedRows.includes(p.y) ? { ...p, keyKeepsPx: TOUCH_APART_PX } : p));
   const actionsAt = placeKey(
-    [...placed.filter((p) => p.y !== entryY), ...chartLabelledRows.map((y) => chartOwnLabel(y, plotEnd))],
+    [...besideKey, ...chartLabelledRows.map((y) => chartOwnLabel(y, plotEnd))],
     { row: entryY ?? 0, start: entryX, apart: pressBoxes ? Math.max(touching, TOUCH_APART_PX) : touching },
     actions,
     { top: pane.top, bottom: pane.top + pane.height, end: plotEnd },
