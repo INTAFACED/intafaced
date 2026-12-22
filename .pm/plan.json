@@ -6,19 +6,13 @@
     "java": false,
     "svcs": "",
     "cache": "svc-bank-1",
-    "script": "doors.mjs",
+    "script": "lines.mjs",
     "set": "old",
-    "ref": "5ddca812da1bc4345f4950142854c97044a800ae",
-    "name": "doors-bank",
+    "ref": "4259f15335328a4ca6b1ba7bbf1859d4241d41b0",
+    "name": "lines-bank",
     "items": [
       {
         "svc": "svc-bank"
-      },
-      {
-        "svc": "svc-matching"
-      },
-      {
-        "svc": "svc-tax"
       }
     ]
   },
@@ -29,28 +23,17 @@
     "java": false,
     "svcs": "",
     "cache": "svc-ledger-1",
-    "script": "doors.mjs",
+    "script": "lines.mjs",
     "set": "old",
-    "ref": "5ddca812da1bc4345f4950142854c97044a800ae",
-    "name": "doors-ledger",
+    "ref": "4259f15335328a4ca6b1ba7bbf1859d4241d41b0",
+    "name": "lines-ledger",
     "items": [
       {
-        "svc": "svc-ledger"
-      }
-    ]
-  },
-  {
-    "ts": false,
-    "rust": true,
-    "evm": false,
-    "java": false,
-    "svcs": "",
-    "cache": "svc-ledger-1",
-    "script": "doors.mjs",
-    "set": "kept",
-    "ref": "efaf7ae5b09ed9e4787a0f65f875c47feae7c27f",
-    "name": "doors-ledger",
-    "items": [
+        "svc": "trade-signer"
+      },
+      {
+        "svc": "service-kit"
+      },
       {
         "svc": "svc-ledger"
       }
@@ -63,19 +46,25 @@
     "java": false,
     "svcs": "",
     "cache": "svc-agents-1",
-    "script": "doors.mjs",
+    "script": "lines.mjs",
     "set": "old",
-    "ref": "5ddca812da1bc4345f4950142854c97044a800ae",
-    "name": "doors-agents",
+    "ref": "4259f15335328a4ca6b1ba7bbf1859d4241d41b0",
+    "name": "lines-agents",
     "items": [
+      {
+        "svc": "svc-tax"
+      },
+      {
+        "svc": "svc-matching"
+      },
+      {
+        "svc": "svc-dex"
+      },
       {
         "svc": "svc-agents"
       },
       {
         "svc": "svc-academy"
-      },
-      {
-        "svc": "svc-dex"
       }
     ]
   },
@@ -84,13 +73,22 @@
     "rust": false,
     "evm": false,
     "java": false,
-    "svcs": "svc-trade",
+    "svcs": "ledger-client events config svc-trade",
     "cache": "rest",
-    "script": "doors.mjs",
+    "script": "lines.mjs",
     "set": "old",
-    "ref": "5ddca812da1bc4345f4950142854c97044a800ae",
-    "name": "doors-trade",
+    "ref": "4259f15335328a4ca6b1ba7bbf1859d4241d41b0",
+    "name": "lines-trade",
     "items": [
+      {
+        "svc": "ledger-client"
+      },
+      {
+        "svc": "events"
+      },
+      {
+        "svc": "config"
+      },
       {
         "svc": "svc-trade"
       }
@@ -101,12 +99,12 @@
     "rust": false,
     "evm": false,
     "java": false,
-    "svcs": "svc-identity svc-edge svc-p2p",
+    "svcs": "svc-identity svc-edge auth contracts",
     "cache": "rest",
-    "script": "doors.mjs",
+    "script": "lines.mjs",
     "set": "old",
-    "ref": "5ddca812da1bc4345f4950142854c97044a800ae",
-    "name": "doors-identity",
+    "ref": "4259f15335328a4ca6b1ba7bbf1859d4241d41b0",
+    "name": "lines-identity",
     "items": [
       {
         "svc": "svc-identity"
@@ -115,7 +113,10 @@
         "svc": "svc-edge"
       },
       {
-        "svc": "svc-p2p"
+        "svc": "auth"
+      },
+      {
+        "svc": "contracts"
       }
     ]
   },
@@ -124,13 +125,16 @@
     "rust": false,
     "evm": false,
     "java": false,
-    "svcs": "svc-support svc-ops svc-notify svc-campaigns",
+    "svcs": "svc-p2p svc-support svc-ops svc-notify svc-campaigns",
     "cache": "rest",
-    "script": "doors.mjs",
+    "script": "lines.mjs",
     "set": "old",
-    "ref": "5ddca812da1bc4345f4950142854c97044a800ae",
-    "name": "doors-rest",
+    "ref": "4259f15335328a4ca6b1ba7bbf1859d4241d41b0",
+    "name": "lines-rest",
     "items": [
+      {
+        "svc": "svc-p2p"
+      },
       {
         "svc": "svc-support"
       },
@@ -150,12 +154,12 @@
     "rust": false,
     "evm": true,
     "java": false,
-    "svcs": "svc-protocol svc-quant svc-market svc-token svc-indexer svc-ws svc-blueprint svc-mining-pool",
+    "svcs": "svc-protocol svc-quant svc-market svc-token svc-indexer svc-ws svc-blueprint svc-mining-pool venue-contracts venue-hyperliquid venue-adapter",
     "cache": "rest",
-    "script": "doors.mjs",
+    "script": "lines.mjs",
     "set": "old",
-    "ref": "5ddca812da1bc4345f4950142854c97044a800ae",
-    "name": "doors-venues",
+    "ref": "4259f15335328a4ca6b1ba7bbf1859d4241d41b0",
+    "name": "lines-venues",
     "items": [
       {
         "svc": "svc-protocol"
@@ -180,6 +184,15 @@
       },
       {
         "svc": "svc-mining-pool"
+      },
+      {
+        "svc": "venue-contracts"
+      },
+      {
+        "svc": "venue-hyperliquid"
+      },
+      {
+        "svc": "venue-adapter"
       }
     ]
   }
