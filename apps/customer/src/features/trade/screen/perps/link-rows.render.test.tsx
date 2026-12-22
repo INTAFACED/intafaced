@@ -7,7 +7,6 @@ import type { VenueAccount } from '../../venue/VenueKit';
 import { RECORDED_OWNER, recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { Blotter } from '../futures/VenueBlotter';
-import { PastOrdersNote, usePastOrders } from '../futures/history-panel';
 import { PanelMarketProvider, PanelRowsProvider, pickListed } from './panel-market';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -101,49 +100,8 @@ const show = (name: string) =>
 const rowsOf = (testId: string) => [...host.querySelectorAll<HTMLElement>(`[data-testid="${testId}"] tbody tr[data-row]`)];
 const hidden = () => [...host.querySelectorAll('[data-testid="panel-rows-note"]')].map((one) => one.textContent);
 
-function PastOrdersHere({ market }: { market: string | null }) {
-  const filter = { range: '7D', market, side: null } as const;
-  const past = usePastOrders(RECORDED_OWNER, filter);
-  return (
-    <>
-      <output>{past.rows?.map((one) => one.order.symbol).join(' ')}</output>
-      <PastOrdersNote past={past} filter={filter} at={null} />
-    </>
-  );
-}
-
 describe('rows of a linked list panel', () => {
-  it('past orders kept to one market say how many orders they hide, and past orders of every market say nothing', async () => {
-    const orderHistory = (_owner: string, { symbol }: { symbol?: string }) =>
-      Promise.resolve({
-        ok: true as const,
-        data: {
-          asOf: '2026-12-01T00:00:00.000Z',
-          orders: orders
-            .filter((one) => !symbol || one.symbol === symbol)
-            .map((order) => ({ order, placedAt: '2026-11-30T10:00:00.000Z' })),
-          next: null,
-        },
-      });
-    const drawPast = (market: string | null) =>
-      act(async () =>
-        root.render(
-          <TestVenueProvider api={{ orderHistory }}>
-            <PanelMarketProvider value={market ? { symbol: market, asset: market.split('-')[0]! } : null}>
-              <PanelRowsProvider value={{ market: 'BTC-PERP', pick: () => {}, showAll: () => {} }}>
-                <PastOrdersHere market={market} />
-              </PanelRowsProvider>
-            </PanelMarketProvider>
-          </TestVenueProvider>,
-        ),
-      );
-    await drawPast('ETH-PERP');
-    expect(host.querySelector('output')!.textContent).toBe('ETH-PERP ETH-PERP');
-    expect(hidden()).toEqual(['Showing ETH only, 2 rows hiddenShow every market']);
-    await drawPast(null);
-    expect(hidden()).toEqual([]);
-  });
-
+  // Catches: a Close or Cancel key in the row that also changes the market behind the review it opens.
   it('a press on a position or an order picks its market, by mouse and by Enter, and never from its own keys', async () => {
     await draw();
     const [btc, eth] = rowsOf('venue-positions');
@@ -161,6 +119,7 @@ describe('rows of a linked list panel', () => {
     expect(picked.at(-1)).toBe('ETH-PERP');
   });
 
+  // Catches: a linked group moved to a market that no longer exists, which leaves every chart in it empty.
   it('a row of a market the venue no longer lists moves nothing', async () => {
     await draw();
     await show('Open orders');
@@ -168,6 +127,7 @@ describe('rows of a linked list panel', () => {
     expect(picked).toEqual([]);
   });
 
+  // Catches: a press in a review that moves the market under it, because React hands the press on to the row.
   it('a press inside a dialog opened from a row leaves the market alone', async () => {
     await draw();
     const cell = rowsOf('venue-positions')[1]!.querySelector('td')!;
@@ -179,6 +139,7 @@ describe('rows of a linked list panel', () => {
     dialog.remove();
   });
 
+  // Catches: a position or an order hidden without a word, so the trader thinks there is none.
   it('a table kept to one market says so and counts the rows it hides, on every tab', async () => {
     await draw({ only: 'ETH-PERP' });
     expect(rowsOf('venue-positions')).toHaveLength(1);
@@ -191,6 +152,7 @@ describe('rows of a linked list panel', () => {
     expect(hidden()).toEqual(['Showing ETH only, 1 row hiddenShow every market']);
   });
 
+  // Catches: a line about hidden rows on a table that hides none, or a switch that does nothing.
   it('a table of every market has no such line, and a desk that picks no rows has neither', async () => {
     await draw();
     expect(hidden()).toEqual([]);

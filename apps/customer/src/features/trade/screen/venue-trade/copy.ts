@@ -90,7 +90,7 @@ const messages = {
   'Futures holds it': 'Your {amount} is in your futures balance. Move it to buy.',
   'Futures holds it convert': 'Your {amount} is in your futures balance. Move it to convert.',
   'Move asset': 'Move {amount}',
-  'Move leaves': 'From futures to spot · {left} stays in futures',
+  'Move leaves': 'From futures to spot · {kept} stays in futures',
   'Confirm move': 'Confirm move',
   'Cancel move': 'Cancel',
   'Move changed': 'Your futures balance changed since you looked. Check the figures and confirm again.',

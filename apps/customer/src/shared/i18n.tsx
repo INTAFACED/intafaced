@@ -34,7 +34,7 @@ type Late = Partial<Record<UiLocale, readonly string[]>>;
 type LanguageFile = Record<string, Partial<Record<string, CopyMessage>>>;
 const registered = new Map<string, Registered>();
 const late = new Map<string, Late>();
-const copies = new Map<string, Map<UiLocale, unknown>>();
+const translators = new Map<string, Map<UiLocale, ReturnType<typeof createTranslator>>>();
 const listeners = new Set<() => void>();
 let revision = 0;
 let renderingLanguages: Set<UiLocale> | undefined;
@@ -81,8 +81,8 @@ export function defineCopy<const T extends Record<string, CopyMessage>>(
   for (const [code, dictionary] of Object.entries(written)) checkWritten(namespace, en, code, dictionary ?? {});
   const messages: Registered = { en, ...written };
   registered.set(namespace, messages);
-  const kept = new Map<UiLocale, LocaleCopy<T>>();
-  copies.set(namespace, kept);
+  const cache = new Map<UiLocale, ReturnType<typeof createTranslator>>();
+  translators.set(namespace, cache);
   if (comesLater) late.set(namespace, comesLater);
   revision++;
   for (const changed of listeners) changed();
@@ -95,16 +95,16 @@ export function defineCopy<const T extends Record<string, CopyMessage>>(
   function forLocale(locale: UiLocale): LocaleCopy<T> {
     const canonical = canonicalUiLocale(locale);
     if (!canonical) throw new Error(`Unsupported interface language: ${locale}`);
-    const copy = kept.get(canonical) ?? copyIn(canonical);
-    kept.set(canonical, copy);
-    return copy;
-  }
-  function copyIn(locale: UiLocale): LocaleCopy<T> {
-    const translator = createTranslator(locale, expand(messages[locale] ?? {}) as PartialCatalog, {
-      fallback: expand(en) as unknown as Catalog,
-      mode: import.meta.env.DEV ? 'dev' : 'prod',
-      onMissing: () => {},
-    });
+    locale = canonical;
+    let translator = cache.get(locale);
+    if (!translator) {
+      translator = createTranslator(locale, expand(messages[locale] ?? {}) as PartialCatalog, {
+        fallback: expand(en) as unknown as Catalog,
+        mode: import.meta.env.DEV ? 'dev' : 'prod',
+        onMissing: () => {},
+      });
+      cache.set(locale, translator);
+    }
     const translate = translator.t as unknown as (key: string, params?: Record<string, ParamValue>) => string;
     function t<K extends keyof T & string>(key: K, ...args: Args<T[K]>): string {
       renderingLanguages?.add(languageFor(key));
@@ -178,7 +178,7 @@ function takeLanguage(namespace: string, code: UiLocale, dictionary: Partial<Rec
   if (!catalogs || !dictionary) return;
   checkWritten(namespace, catalogs.en, code, dictionary);
   (catalogs as Partial<Record<UiLocale, Partial<Record<string, CopyMessage>>>>)[code] = dictionary;
-  copies.get(namespace)?.delete(code);
+  translators.get(namespace)?.delete(code);
 }
 
 function fetchShelf(shelf: Shelf): Promise<void> {

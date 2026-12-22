@@ -39,8 +39,7 @@ export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => v
     }
     needTicket();
     setSide(s);
-    if (fill && ticketHandle.current) ticketHandle.current.fill(s, fill);
-    else if (fill) pendingTicket.current = (h) => h.fill(s, fill);
+    if (fill) ticketHandle.current?.fill(s, fill);
     holdTicket();
     return true;
   };

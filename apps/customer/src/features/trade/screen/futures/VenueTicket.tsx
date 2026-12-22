@@ -6,7 +6,7 @@ import { stopPastLiquidation } from './stop-past-liquidation';
 import { useCrossAvailable } from './use-cross-available';
 import { Fragment, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { ticketTimeInForce, useBalance, useDeskView } from './desk-view';
-import { useAppProduct } from '@intafaced/ui/app';
+import { useAppProduct } from '@intafaced/ui/product';
 import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
 import { Button, ButtonLink, Checkbox, Field, Segmented, Select, Switch, useToastIfAny } from '@intafaced/ui/lit';
 import { useLocation } from '../../../../app/location';
@@ -14,7 +14,7 @@ import { accountSheetHref } from '../perps/account-sheet-address';
 import { displayAmount, displayCents, formatAmount, parseAmount } from '../../../../shared/money';
 import { useTimeout, useWhenSet } from '../../../../shared/outside';
 import { STALE_AFTER_MS } from './data';
-import { fmtPrice } from '../../../../data/format';
+import { UNKNOWN, fmtPrice } from '../../../../data/format';
 import { useVenueRead } from '../../venue/shared-read';
 import { useVenueBest } from '../../venue/live-reads';
 import {
@@ -141,7 +141,6 @@ export interface TicketFill {
   size: string;
   price?: string;
   review?: boolean;
-  whole?: { value?: string; reduceOnly: boolean };
 }
 export interface TicketHandle {
   fill(side: 'buy' | 'sell', fill: TicketFill): void;
@@ -593,25 +592,16 @@ export function Ticket({
     setTierAccepted(false);
   }
 
-  const [wholeOrder, setWholeOrder] = useState<object | null>(null);
-  useWhenSet(wholeOrder, () => void openReview());
   useImperativeHandle(handle, () => ({
-    fill(on, { size: given, price: at, whole, review: opens = true }) {
-      if (whole) {
-        clearTicketKeepingSideAndType();
-        edit({ reduceOnly: whole.reduceOnly });
-      }
-      const reviewWhole = whole && (given || whole.value) ? {} : null;
-      const filledIn = whole?.value ? 'quote' : 'base';
+    fill(on, { size: given, price: at, review: opens = true }) {
       setSide(on);
-      edit({ ladder: false, fromRisk: false, unit: filledIn, typedIn: filledIn, value: whole?.value ?? '', size: given });
+      edit({ ladder: false, fromRisk: false, unit: 'base', typedIn: 'base', value: '', size: given });
       clearChecks();
       if (at === undefined) {
         if (offered.includes('market')) {
           edit({ type: 'market' });
           resetPrice('');
         } else if (type === 'limit') resetPrice('');
-        if (reviewWhole) setWholeOrder(reviewWhole);
         return;
       }
       if (!offered.includes('limit')) {
@@ -619,10 +609,6 @@ export function Ticket({
         return setProblem(t('Ladder price no limit', { venue: status.venue.displayName, symbol: market.symbol, price: at }));
       }
       edit({ type: 'limit', price: at, priceTyped: true });
-      if (whole) {
-        if (reviewWhole) setWholeOrder(reviewWhole);
-        return;
-      }
       if (opens) void openReview({ side: on, type: 'limit', price: at, size: given, sized: null, value: null, share: null });
     },
     key(on, kind) {
@@ -1512,11 +1498,11 @@ export function Ticket({
         <KeyValue
           rows={[
             fundingRow,
-            { label: t('Order value'), value: '—' },
-            { label: inUse ? t('Margin at', { times: String(leverageTimes(inUse.leverageBps)) }) : t('Margin'), value: '—' },
-            { label: t('Venue fee'), value: '—' },
-            { label: t('Builder fee unset'), value: '—' },
-            { label: t('Line liquidation'), value: '—' },
+            { label: t('Order value'), value: UNKNOWN },
+            { label: inUse ? t('Margin at', { times: String(leverageTimes(inUse.leverageBps)) }) : t('Margin'), value: UNKNOWN },
+            { label: t('Venue fee'), value: UNKNOWN },
+            { label: t('Builder fee unset'), value: UNKNOWN },
+            { label: t('Line liquidation'), value: UNKNOWN },
           ]}
         />
       </div>

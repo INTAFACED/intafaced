@@ -103,8 +103,8 @@ let host: HTMLDivElement;
 let root: Root | null = null;
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   sessionStorage.clear();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   host = document.createElement('div');
   document.body.append(host);
   mockState.markets = [BTC, ETH];
@@ -399,6 +399,7 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     expect(run.mock.calls[0]![0]).toMatchObject({ amount: '0.04', reduceOnly: true });
   });
 
+  // Catches: a close sent for a position a stop already closed, or a key that does nothing and doesn't say why.
   it('a position that is gone sends nothing and says so', async () => {
     mockState.venueHolds = [];
     await press();
@@ -414,6 +415,7 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     expect(run.mock.calls[0]![0]).toMatchObject({ amount: '0.021', reduceOnly: true });
   });
 
+  // Catches: a close without an answer called failed, so the trader closes twice.
   it('a close that never got an answer is said to be unknown', async () => {
     run.mockReset();
     run.mockRejectedValue(new Error('TEST gone'));

@@ -263,6 +263,7 @@ describe('a spot conditional order is placed, changed and cancelled only after i
     expect(cancelSpotOrder).toHaveBeenCalledExactlyOnceWith('TEST-1');
   });
 
+  // Catches: a cancel confirmed for a waiting order that has fired since and is now a live one.
   it('an order that fired since the review is shown again before it is cancelled', async () => {
     holds(ARMED);
     await show();

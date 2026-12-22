@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 import { P2P_TRADES_REPORT_SENSITIVE_REMARK, REMARK_MAX } from './p2p-procedures.js';
 import { CONTRACT_PROCEDURES } from './procedure-registry.js';
-import { committedProcedureSchemas, sampleDisagreements } from './procedure-sides.js';
-import type { ProcedureRecord } from './procedure.js';
+import { sampleDisagreements } from './procedure-sides.js';
+import { procedureSchemaFiles, type ProcedureRecord } from './procedure.js';
 
-const exported = committedProcedureSchemas(new URL('../procedures/', import.meta.url));
+const exported = procedureSchemaFiles(CONTRACT_PROCEDURES);
 
 it('exports the same verdict for a payment remark with surrounding spaces', () => {
   const record = {

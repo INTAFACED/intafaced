@@ -115,6 +115,7 @@ describe('a leverage setting', () => {
     expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'update_leverage', symbol: 'TEST-PERP', leverageBps: 50_000 });
   });
 
+  // Catches: a review in front of a setting that moves nothing, which teaches people to confirm without reading.
   it('with no position open moves no money, so it goes at one press', async () => {
     change('0', '0');
     await show(step(false));
@@ -132,6 +133,7 @@ describe('a leverage setting', () => {
     expect(words('leverage-review')).not.toBeNull();
   });
 
+  // Catches: a leverage change signed on figures from an older position, or on none because the venue did not answer.
   it('is shown again when the position changed since, and sends nothing when the venue cannot be read', async () => {
     change('0.01');
     await show(step(true));
@@ -149,6 +151,7 @@ describe('a leverage setting', () => {
     expect(words('send-review-problem')).toContain('nothing was sent');
   });
 
+  // Catches: a review with an empty line, or a made-up figure, where the venue gives no margin.
   it('says when the venue states no figures for an open position', async () => {
     leverageChange.mockReset().mockResolvedValue({ ok: false, reason: 'refused', code: 'trade.venue.not_offered', message: 'TEST' });
     await show(step(true));
@@ -195,6 +198,7 @@ describe('a move into or out of a market’s own margin', () => {
     expect(await move('30')).not.toBe(first);
   });
 
+  // Catches: margin taken out that a position has come to need while the review was open.
   it('refuses to move out more than is free by the time it is confirmed', async () => {
     free('50');
     await show(step());

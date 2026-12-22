@@ -10,7 +10,6 @@ import { STALE_AFTER_MS } from './data';
 import { stateOf } from './model';
 import { futuresRefusal } from './refusals';
 import { tabsCopy } from './tabs-copy';
-import { downloadCsv } from './history-csv';
 import { historyCsv, historyRows, signedAmount } from './tabs-logic';
 import { RegionNote } from './notes';
 
@@ -76,6 +75,17 @@ export function SideBadge({ side }: { side: 'long' | 'short' }) {
   return <Tag>{side === 'long' ? t('Long') : t('Short')}</Tag>;
 }
 
+function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 export function HistoryTab({ closed }: { closed: Loadable<Position[]> }) {
   const { t } = tabsCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -129,7 +139,7 @@ export function HistoryTab({ closed }: { closed: Loadable<Position[]> }) {
                   tone="secondary"
                   size="sm"
                   disabled={rows.length === 0}
-                  onClick={() => downloadCsv(t('History export file'), historyCsv(rows))}
+                  onClick={() => download(t('History export file'), historyCsv(rows))}
                 >
                   {t('History export')}
                 </Button>

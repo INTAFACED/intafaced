@@ -114,7 +114,10 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
   await expect.poll(study).toMatchObject({ line: true, label: true });
 
   await settingsAt(page, 'chart-price');
-  await expect(page.getByTestId('perps-settings-chart-showName'), 'a switch that changes nothing is not offered').toHaveCount(0);
+  const showName = page.getByTestId('perps-settings-chart-showName');
+  await expect(showName).toBeDisabled();
+  await expect(showName).toHaveAttribute('aria-checked', 'false');
+  await expect(showName.locator('.lo-order-sublabel')).not.toBeEmpty();
   await closeSettings(page);
 
   const scale = async () => {

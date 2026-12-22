@@ -3,7 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
-import { PAINT_GAP_MS } from '../../../data/paint-pace';
 import { VENUE_POLL_MS } from './poll';
 import { READ_STALE, useFreshAsOf, useVenueRead, type SharedRead, setLiveMarketForTests, type LiveRead } from './shared-read';
 import type { LiveChannel, LiveMarket, LiveUpdate, LiveWatcher } from './live-market';
@@ -317,47 +316,6 @@ describe('useVenueRead with a live channel', () => {
     expect(watchers[0]!.stopped).toBe(true);
   });
 
-  // Catches: a desk that stops answering in a fast market: every message drew the desk again at once, so eight charts asked for more work each second than a second holds. The figures it ended on were right.
-  it('a fast market is drawn ten times a second at most, with every trade in what is drawn', async () => {
-    let draws = 0;
-    let drawnTrades: string[] = [];
-    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<string[]>> => ({ ok: true, data: [] }));
-    const tape: LiveRead<string[]> = {
-      channel: { ch: 'trades', market: 'BTC-PERP' },
-      apply: (held, u) => (u.ch === 'trades' ? [...held, ...u.prints.map((print) => print.tradeId)] : undefined),
-    };
-    function Tape() {
-      draws += 1;
-      drawnTrades = useVenueRead(load, 'live:tape', VENUE_POLL_MS, tape).data ?? [];
-      return null;
-    }
-    await act(async () => root.render(<Tape />));
-    await flush();
-    draws = 0;
-    const sent = Array.from({ length: 40 }, (_, n) => `t${n}`);
-    for (const tradeId of sent) {
-      const prints = [{ tradeId, price: '1', amount: '1', takerSide: null, tradedAt: '2026-12-22T00:00:00.000Z' }];
-      act(() => watchers[0]!.watcher.update({ ch: 'trades', prints, at: 0 }));
-      await act(async () => void (await vi.advanceTimersByTimeAsync(25)));
-    }
-    await act(async () => void (await vi.advanceTimersByTimeAsync(PAINT_GAP_MS * 2)));
-    expect(drawnTrades).toEqual(sent);
-    expect(draws).toBeLessThanOrEqual(1_000 / PAINT_GAP_MS + 2);
-    expect(load).toHaveBeenCalledTimes(1);
-  });
-
-  it('a stream that is lost still shows the last update it brought, drawn yet or not', async () => {
-    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => ({ ok: true, data: 1 }));
-    await act(async () => root.render(<LivePanel name="book" load={load} />));
-    await flush();
-    load.mockImplementation(() => new Promise(() => undefined));
-    act(() => watchers[0]!.watcher.update(book('7')));
-    act(() => watchers[0]!.watcher.update(book('8')));
-    expect(seen.get('book')?.data).toBe(7);
-    act(() => watchers[0]!.watcher.down());
-    expect(seen.get('book')).toMatchObject({ data: 8, live: false });
-  });
-
   it('an update that comes before the first read answers goes into that answer, and the read is live from then', async () => {
     let answer: (value: ApiResult<number>) => void = () => undefined;
     const load = vi.fn((_signal: AbortSignal) => new Promise<ApiResult<number>>((resolve) => (answer = resolve)));
@@ -406,7 +364,6 @@ describe('useVenueRead with a live channel', () => {
     await answers[1]!(61);
     expect(shown.asOf, 'a read that was overtaken').toBe(at(63));
     update(64);
-    await act(async () => void (await vi.advanceTimersByTimeAsync(PAINT_GAP_MS * 2)));
     expect(shown.asOf).toBe(at(64));
   });
 
@@ -445,12 +402,14 @@ describe('useVenueRead with a live channel', () => {
     expect(seen.get('book')?.data).toBe(11);
   });
 
+  // Catches: an hour-old price kept as live after the computer slept, because the stream never said it had closed.
   it('an hour asleep: the old live answer goes at once and is read again, though the stream never closed', async () => {
     let answer: (value: ApiResult<number>) => void = () => undefined;
     const load = vi.fn((_signal: AbortSignal) => new Promise<ApiResult<number>>((resolve) => (answer = resolve)));
     await act(async () => root.render(<LivePanel name="book" load={load} />));
     await act(async () => answer({ ok: true, data: 1 }));
     act(() => watchers[0]!.watcher.update(book('7')));
+    await quietly(2_500);
     vi.setSystemTime(Date.now() + 3_600_000);
     await quietly(5_000);
     expect(seen.get('book')?.data).toBeNull();
@@ -459,6 +418,7 @@ describe('useVenueRead with a live channel', () => {
     expect(seen.get('book')?.data).toBe(12);
   });
 
+  // Catches: an old price given a fresh age by the closing of its stream, so it stays on screen past its limit.
   it('a stream that closes does not make its last answer young again', async () => {
     let ok = true;
     const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> =>

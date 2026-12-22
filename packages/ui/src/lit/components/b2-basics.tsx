@@ -725,7 +725,7 @@ export function ListSelect({
   const onKeyDown = (event: React.KeyboardEvent) => {
     const step = selectKey(event.key, open);
     if (step === null) return;
-    if (event.key !== 'Tab') event.preventDefault();
+    if (step !== 'close') event.preventDefault();
     if (step === 'open') show();
     else if (step === 'close') setOpen(false);
     else if (step === 'pick') pick(active);

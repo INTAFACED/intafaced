@@ -3,11 +3,11 @@ import { usePreferences } from '../../../../shared/preferences';
 import { useVenueAccount } from '../../venue/VenueKit';
 import { usePublicStep } from '../../venue/public-reads';
 import { perpsCopy } from '../perps/copy';
-import { SignInLink } from '../futures/NextStep';
-import { pnlCopy } from '../perps/pnl-copy';
 import { linkCopy } from '../perps/link-copy';
 import { usePanelRows } from '../perps/panel-market';
 import { Button } from '@intafaced/ui/lit';
+import { SignInLink } from '../futures/NextStep';
+import { pnlCopy } from '../perps/pnl-copy';
 
 export function AccountViews({ owner, stops }: { owner: string | null; stops: boolean }) {
   const { t } = perpsCopy.useCopy();

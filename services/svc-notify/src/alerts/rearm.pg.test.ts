@@ -18,9 +18,10 @@ beforeAll(async () => {
     .sort()
     .map((name) => readFileSync(join(folder, name), 'utf8'));
   db = await createTestDatabase({ service: 'notify', url, migrations });
-}, 120_000);
+});
 afterAll(() => db?.drop());
 
+// Catches: the SQL losing the count, passing the limit, or turning on somebody else's alert; the store kept in memory does none of these.
 it('Postgres turns a fired alert back on with its count kept, holds the limit, and keeps the span nobody watched', async () => {
   const store = new PostgresAlertStore(db.sql);
   const made = await store.create({ userId: USER, marketId: 'BTC-PERP', marketKind: 'venue', direction: 'above', targetPrice: '100' });
@@ -35,9 +36,9 @@ it('Postgres turns a fired alert back on with its count kept, holds the limit, a
   expect(fired).toMatchObject({ status: 'fired', fireCount: 1, lastFiredAt: at(410) });
   await store.create({ userId: USER, marketId: 'ETH-PERP', marketKind: 'venue', direction: 'above', targetPrice: '5' });
   const next = { ...fired!, condition: 'crossing_up' as const, targetPrice: '120' };
-  await expect(store.rearm(USER, made.id, next, at(420), 1)).rejects.toMatchObject({ limit: 1 });
-  expect(await store.rearm('someone-else', made.id, next, at(420), 9)).toBeNull();
-  expect(await store.rearm(USER, made.id, next, at(420), 9)).toMatchObject({
+  await expect(store.rearm(made, next, { at: at(420), maxOpen: 1 })).rejects.toMatchObject({ limit: 1 });
+  expect(await store.rearm({ ...made, userId: 'someone-else' }, next, { at: at(420), maxOpen: 9 })).toBeNull();
+  expect(await store.rearm(made, next, { at: at(420), maxOpen: 9 })).toMatchObject({
     status: 'active',
     condition: 'crossing_up',
     targetPrice: '120',
@@ -47,9 +48,10 @@ it('Postgres turns a fired alert back on with its count kept, holds the limit, a
     checkedAt: null,
     unwatched: null,
   });
-  expect(await store.rearm(USER, made.id, next, at(430), 9)).toBeNull();
+  expect(await store.rearm(made, next, { at: at(430), maxOpen: 9 })).toBeNull();
 });
 
+// Catches: an alert that still watches but is pushed off the list by newer ones that fired, in the SQL's order alone.
 it('Postgres keeps an alert that is still on in the list however many newer ones have fired', async () => {
   const store = new PostgresAlertStore(db.sql);
   const user = 'list-pg';
