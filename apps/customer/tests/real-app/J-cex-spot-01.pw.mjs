@@ -26,6 +26,7 @@ import {
   TEST_VENUE,
   VENUE_SPOT,
 } from './venue-reads.mjs';
+import { confirmDrop } from './venue-exits.mjs';
 
 // J-cex-spot-01, in the running app (docs/roadmap/journeys.json). One test per step, titled "J-cex-spot-01 #<n>", run in
 // order on one TEST account. Every number here is a TEST number on the local stack. The person's venue account (its
@@ -1086,6 +1087,7 @@ test(`${J} #10 rests a limit away from the market, cancels it, cancels it again:
   const row = page.getByTestId('venue-open-orders').locator('tr', { hasText: Number(away).toLocaleString('en-US') });
   const asked = wallet.requests.length;
   await row.getByRole('button', { name: /^Cancel/ }).click();
+  await confirmDrop(page);
   await continueInWallet(page);
   await expect.poll(async () => (await venueOrder(who, owner, order.venueClientOrderId))?.status, { timeout: 20_000 }).toBe('canceled');
   expect(wallet.requests.length).toBe(asked + 1);

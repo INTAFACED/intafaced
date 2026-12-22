@@ -19,7 +19,7 @@ import {
 import { venueBook } from './venue-reads.mjs';
 import { doorCalls, ledgerUntouched, ledgerView } from './venue-door.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
-import { confirmArm } from './venue-exits.mjs';
+import { confirmArm, confirmDrop } from './venue-exits.mjs';
 
 // J-derivatives-04's venue steps on the person's own venue account (the launch money model: the venue holds the margin
 // and the orders, the ledger posts nothing), in the running app against the stack's TEST venue simulator
@@ -249,6 +249,7 @@ test(`${J} #1 opens /trade/orders: open orders, history, user trades and executi
   // Cancel from the orders room: signed once, lock released to 0, removed from Open orders, and shown as Cancelled in
   // Order history with the same status word as on its detail page.
   await openRow.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirmDrop(page);
   await continueInWallet(page);
   await expect.poll(async () => (await venueOrder(s.owner, restingId)).status, { timeout: 20_000 }).toBe('canceled');
   expect((await venueOrder(s.owner, restingId)).locked).toBe('0');
@@ -610,6 +611,7 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
   // By id, singly: the row's Cancel, signed once; the venue cancels that order and nothing else.
   let asked = signatures(wallet);
   await rowOf(page, x1).getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirmDrop(page);
   await continueInWallet(page);
   await expect.poll(async () => (await venueOrder(s.owner, x1)).status, { timeout: 20_000 }).toBe('canceled');
   expect(signatures(wallet)).toBe(asked + 1);

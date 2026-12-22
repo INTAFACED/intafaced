@@ -54,9 +54,11 @@ export function ReviewRows({ rows }: { rows: readonly ReviewRow[] }) {
 
 type PT = ReturnType<typeof venueProtectCopy.useCopy>['t'];
 
-function useWords(market: VenueMarket) {
+export type ReviewedMarket = Pick<VenueMarket, 'symbol' | 'baseAsset' | 'quoteAsset'>;
+
+function useWords(market: ReviewedMarket) {
   const { t } = venueProtectCopy.useCopy();
-  const price = (value: string) => `${num.exact(value)} ${market.quoteAsset}`;
+  const price = (value: string) => `${num.exact(value)} ${market.quoteAsset}`.trim();
   const size = (value: string) => `${num.exact(value)} ${market.baseAsset}`;
   const order = (side: 'buy' | 'sell', quantity: string) =>
     t('Review order value', { side: t(`order_side_${side}`), size: size(quantity) });
@@ -71,7 +73,17 @@ function useWords(market: VenueMarket) {
 
 const sideWords = (t: PT, side: 'long' | 'short') => t(`side_${side}`);
 
-export function ArmReview<A>({ review, shown, market }: { review: SendReview<A, ArmFacts>; shown: ArmFacts; market: VenueMarket }) {
+export function ArmReview<A>({
+  review,
+  shown,
+  market,
+  note,
+}: {
+  review: SendReview<A, ArmFacts>;
+  shown: ArmFacts;
+  market: ReviewedMarket;
+  note?: string;
+}) {
   const { t, price, order, held, mark } = useWords(market);
   const { request, position, where } = shown;
   const covers = position ? coverage(request.quantity, position.size) : null;
@@ -105,6 +117,7 @@ export function ArmReview<A>({ review, shown, market }: { review: SendReview<A, 
       title={t('Arm review title', { kind: t(`kind_${request.kind}`), symbol: market.symbol })}
       confirmLabel={t('Arm confirm')}
       asOf={shown.readAt}
+      note={note}
     >
       <ReviewRows rows={rows} />
     </SendReviewSheet>
@@ -139,7 +152,7 @@ export function MoveReview<A>({ review, shown, market }: { review: SendReview<A,
   );
 }
 
-export function DropReview<A>({ review, shown, market }: { review: SendReview<A, DropFacts>; shown: DropFacts; market: VenueMarket }) {
+export function DropReview<A>({ review, shown, market }: { review: SendReview<A, DropFacts>; shown: DropFacts; market: ReviewedMarket }) {
   const { t, price, order, held, mark } = useWords(market);
   const { protection: p, position, lost } = shown;
   const trigger = p.currentTrigger ?? p.triggerPrice;
@@ -155,6 +168,7 @@ export function DropReview<A>({ review, shown, market }: { review: SendReview<A,
       review={review}
       testId="protect-cancel-review"
       title={t('Cancel review title', { kind: t(`kind_${p.kind}`).toLowerCase(), symbol: market.symbol })}
+      backLabel={t('Keep order')}
       confirmLabel={t('Cancel confirm')}
       asOf={shown.readAt}
     >

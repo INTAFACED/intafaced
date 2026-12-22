@@ -21,6 +21,7 @@ import {
   venueWrites,
   walletDoorAct,
 } from './venue.mjs';
+import { confirmDrop } from './venue-exits.mjs';
 
 // J-cex-spot-04 #2, #3, #5, #6 and #7, in the running app (docs/roadmap/journeys.json), on the stack's outside TEST
 // venue: at launch a pair's rules are the venue's own (CUSTODY-DELTA: "Rules now come from the venue"), so the person
@@ -305,6 +306,7 @@ test(`${J} #6 trades a pair whose rule the venue doesn't publish, or where the o
   const openRow = page.getByTestId('venue-open-orders').locator('tbody tr').first();
   await expect(openRow).toBeVisible({ timeout: 20_000 });
   await openRow.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirmDrop(page);
   await continueInWallet(page);
   await expect.poll(async () => (await venueOwn(c.owner, symbol)).open.length, { timeout: 20_000 }).toBe(0);
 

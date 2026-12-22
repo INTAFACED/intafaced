@@ -16,6 +16,7 @@ import {
   venuePace,
   venueRecord,
 } from './venue.mjs';
+import { confirmDrop } from './venue-exits.mjs';
 
 // J-cex-spot-01 #10 on Hyperliquid's own test network: a first tester's spot order after funding. They rest a TEST limit
 // buy on PURR-USDC well below the market, see it Open, cancel it, and cancel it again; each leg is read back from the
@@ -55,6 +56,7 @@ test.afterAll(async ({ browser }) => {
     const { owner } = await desk(page);
     await openOrdersTab(page);
     await listedRow(page, s.orderId).getByRole('button', { name: 'Cancel', exact: true }).click();
+    await confirmDrop(page);
     await signed(page);
     await expect
       .poll(async () => (await openOrders(owner)).length, { timeout: pace.within(30_000), message: 'the order cancelled' })
@@ -175,6 +177,7 @@ test(`${J} #10 rests a limit away from the market, cancels it, cancels it again:
   // Cancels it from Open orders: the venue cancels the order and the lock is released.
   const asked = wallet.requests.length;
   await row.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirmDrop(page);
   await signed(page);
   const outcome = page.getByTestId('venue-bottom').getByTestId('venue-outcome');
   await expect(outcome).toContainText('Cancelled on the venue; its lock is released.', { timeout: 30_000 });

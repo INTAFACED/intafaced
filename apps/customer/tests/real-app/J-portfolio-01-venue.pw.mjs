@@ -30,6 +30,7 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
+import { confirmDrop } from './venue-exits.mjs';
 
 // J-portfolio-01 #1 #2 #3 #4 #5 #6 #7 #8, in the running app (docs/roadmap/journeys.json): after I trade, I see what I hold, what is locked and what it is worth, on the launch
 // model: INTAFACED holds none of this person's money. With svc-trade's user-venue door on for this file
@@ -660,6 +661,7 @@ test(`${J} #5 cancels the order: the venue's lock returns to free and the locked
     .locator(`tr[data-client-order-id="${sold}"]`)
     .getByRole('button', { name: 'Cancel', exact: true })
     .click();
+  await confirmDrop(page);
   await continueInWallet(page);
   await expect(page.getByTestId('venue-bottom').getByTestId('venue-outcome')).toContainText(
     'Cancelled on the venue; its lock is released.',
