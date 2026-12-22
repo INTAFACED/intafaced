@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
-import { requireScope, type Principal } from '@intafaced/auth';
+import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import type { SupportTradeOrder } from '@intafaced/contracts';
 import { selectCustomerOrders, toSupportOrder } from '../support/trade-summary.js';
-import { COPY_LOOKUP_SCOPE } from './copy-bots-otc.js';
 import { requireOperator, writeOperatorAudit } from './common.js';
 
+const CUSTOMER_LOOKUP_SCOPE = 'support:lookup' satisfies Scope;
 const CUSTOMER_ORDERS_AUDIT_KIND = 'customer_orders.read' as const;
 
 function customerOrdersAuditId(input: { operatorId: string; userId: string; limit: number; readAt: string }): string {
@@ -29,7 +29,7 @@ export class CustomerOrdersAdmin {
 
   async read(principal: Principal, input: { userId: string; limit: number }): Promise<CustomerOrders> {
     requireOperator(principal);
-    requireScope(principal, COPY_LOOKUP_SCOPE);
+    requireScope(principal, CUSTOMER_LOOKUP_SCOPE);
     const readAt = this.deps.now();
     const auditId = customerOrdersAuditId({
       operatorId: principal.userId,

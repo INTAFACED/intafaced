@@ -3,7 +3,6 @@ import type { AccountRef } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
 import type { TradeService } from '../spot/trade-service.js';
 import type { OwnerFeeSchedule } from '../spot/fee-schedule.js';
-import type { OtcDeskLaw } from '../otc/desk-law.js';
 import type { ApprovalBook } from './common.js';
 import type { ConvertOwnerValues } from './fees-convert-desk.js';
 import { TradeOpsAdmin, type TradeOpsDeps, type VenueMarketsRead } from './service.js';
@@ -27,8 +26,6 @@ export function wireTradeOpsAdmin(deps: {
   approvals: ApprovalBook;
   feeSchedule?: OwnerFeeSchedule;
   vipProofKey?: Buffer | null;
-  otcLaw?: OtcDeskLaw;
-  metricsWindowSeconds?: number | null;
   sweepLimit?: number | null;
   sweepMinAgeSeconds?: number | null;
   sweepEnabled?: boolean;
@@ -41,8 +38,6 @@ export function wireTradeOpsAdmin(deps: {
 }): TradeOpsAdmin {
   return new TradeOpsAdmin({
     sql: deps.sql,
-    ...(deps.otcLaw ? { otcLaw: deps.otcLaw } : {}),
-    metricsWindowSeconds: deps.metricsWindowSeconds ?? null,
     sweepLimit: deps.sweepLimit ?? null,
     sweepMinAgeSeconds: deps.sweepMinAgeSeconds ?? null,
     sweepEnabled: deps.sweepEnabled ?? false,

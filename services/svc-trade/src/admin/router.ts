@@ -450,7 +450,6 @@ const inlineSchema55 = z
   })
   .strict();
 const inlineSchema56 = z.object({ applicationId: id, reason, approvalId, operationId: z.string().trim().min(1).max(128) }).strict();
-const inlineSchema57 = z.object({ userId: z.string().trim().min(1).max(128) }).strict();
 const inlineSchema58 = z.object({ userId: id, limit }).strict();
 const inlineSchema59 = z.object({ market: id, cursor: z.string().nullish(), limit });
 
@@ -660,11 +659,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
       grantTrial: operatorWrite
         .input(inlineSchema56)
         .mutation(({ ctx, input }) => ready().vipApplications.grantTrial(ctx.principal, input).catch(fail)),
-    }),
-    copyBotsOtc: router({
-      metrics: operator.query(({ ctx }) => ready().copyBotsOtc.metrics(ctx.principal).catch(fail)),
-      lookup: operator.input(inlineSchema57).query(({ ctx, input }) => ready().copyBotsOtc.lookup(ctx.principal, input).catch(fail)),
-      quoteDesk: operator.query(({ ctx }) => ready().copyBotsOtc.quoteDesk(ctx.principal).catch(fail)),
     }),
     customerOrders: operator.input(inlineSchema58).query(({ ctx, input }) => ready().customerOrders.read(ctx.principal, input).catch(fail)),
     markets: router({

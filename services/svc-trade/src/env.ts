@@ -71,7 +71,6 @@ const schema = serviceEnvSchema
       TRADE_USER_VENUE_TEST_LISTINGS: z.string().default(''),
       TRADE_BOTS_VERIFICATION: z.enum(['required', 'off']).optional(),
       TRADE_BOTS_VERIFICATION_LEVEL: z.string().default(''),
-      TRADE_OPS_METRICS_WINDOW_SECONDS: z.string().default(''),
       /** J-charts-desk-19 #3 (C-ops-03 (b)): the owner's fallback chart feed sources, a comma list of names (`^[a-z][a-z0-9_-]{0,31}$`, never `primary`). NO DEFAULT: blank or malformed refuses every switch to a fallback `trade.chart_feed.fallback_sources_unset` (admin/chart-feed-controls.ts). A switch back to primary needs no list. */
       TRADE_CHART_FEED_FALLBACK_SOURCES: z.string().default(''),
       /** J-charts-desk-19 #4 (C-ops-03 (c)): the most chart control changes one audit export holds, 1 to 1000000. NO DEFAULT:

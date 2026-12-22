@@ -84,9 +84,7 @@ import { VenueRefusalError, type UserVenueMarket } from '@intafaced/venue-contra
 import { VipReviewAdmin } from './vip-review.js';
 import { readMarketStatusHistory } from './status-history.js';
 import { FundingDesk } from './funding-desk.js';
-import { CopyBotsOtcAdmin } from './copy-bots-otc.js';
 import { CustomerOrdersAdmin } from './customer-orders.js';
-import type { OtcDeskLaw } from '../otc/desk-law.js';
 import { FeesConvertDesk, type ConvertOwnerValues } from './fees-convert-desk.js';
 
 export interface TradeOpsDeps {
@@ -105,8 +103,6 @@ export interface TradeOpsDeps {
   readonly listMarket?: (input: ListMarketInput) => Promise<Market>;
   readonly feeSchedule?: OwnerFeeSchedule;
   readonly vipProofKey?: Buffer | null;
-  readonly otcLaw?: OtcDeskLaw;
-  readonly metricsWindowSeconds?: number | null;
   readonly convert?: ConvertOwnerValues;
   readonly venueDesk?: {
     readonly venue: (() => Promise<UserVenue>) | null;
@@ -168,7 +164,6 @@ export class TradeOpsAdmin {
   readonly seedConfig: SeedConfigAdmin;
   readonly makerProgramme: MakerProgrammeAdmin;
   readonly vipApplications: VipReviewAdmin;
-  readonly copyBotsOtc: CopyBotsOtcAdmin;
   readonly customerOrders: CustomerOrdersAdmin;
   readonly feesConvert: FeesConvertDesk;
   readonly feedHealth: FeedHealthDesk;
@@ -177,12 +172,6 @@ export class TradeOpsAdmin {
     this.feedHealth = new FeedHealthDesk({ sql: deps.sql, now: () => nowOf(deps) });
     this.feesConvert = new FeesConvertDesk({ sql: deps.sql, ...(deps.convert ? { convert: deps.convert } : {}) });
     this.customerOrders = new CustomerOrdersAdmin({ sql: deps.sql, now: () => nowOf(deps) });
-    this.copyBotsOtc = new CopyBotsOtcAdmin({
-      sql: deps.sql,
-      otcLaw: deps.otcLaw ?? { published: false },
-      metricsWindowSeconds: deps.metricsWindowSeconds ?? null,
-      now: () => nowOf(deps),
-    });
     this.vipApplications = new VipReviewAdmin({
       sql: deps.sql,
       approvals: deps.approvals,
