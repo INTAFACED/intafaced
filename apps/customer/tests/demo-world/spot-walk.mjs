@@ -65,8 +65,17 @@ const CANDLES = /^GET \/api\/v1\/venue\/candles\?interval=(\w+)&limit=\d+&symbol
 
 export function walkSpotMarkets(calls, now) {
   const days = new Map();
+  const reads = Object.entries(calls).flatMap(([key, call]) => {
+    const five = CANDLES.exec(key)?.[1] === '15m' ? key.replace('interval=15m', 'interval=5m') : null;
+    return five && !Object.hasOwn(calls, five)
+      ? [
+          [key, call],
+          [five, call],
+        ]
+      : [[key, call]];
+  });
   const walked = Object.fromEntries(
-    Object.entries(calls).map(([key, call]) => {
+    reads.map(([key, call]) => {
       const [, interval, symbol] = CANDLES.exec(key) ?? [];
       const last = Number(call.json?.value?.at?.(-1)?.closePrice);
       if (!symbol || !STEP[interval] || !(last > 0)) return [key, call];
