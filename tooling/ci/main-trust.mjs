@@ -59,16 +59,16 @@ export function message({ red, before, failing, pull, others, repo }) {
   return [
     markOf(red),
     others.length
-      ? `**This change or ${others.map((n) => `#${n}`).join(' or ')} broke main.** They came in together: find out whether it is yours.`
-      : '**This change broke main.**',
+      ? `**Main fails since this change and ${others.map((n) => `#${n}`).join(' and ')} came in.** Find out first whether it is yours.`
+      : '**Main fails since this change came in.** Find out first whether it is yours.',
     '',
     `These fail in [${what} on \`${red.head_sha.slice(0, 9)}\`](${red.html_url}), and did not in [the run before](${before.html_url}):`,
     '',
     ...rows,
     '',
-    `Nothing takes it back for you. **Fix it in a new pull request now, or take it back:** \`gh pr revert ${pull} -R ${repo}\`. Until main passes again, the beta stays on the last version that passed everything.`,
+    `If it is yours, nothing takes it back for you. **Fix it in a new pull request now, or take it back:** \`gh pr revert ${pull} -R ${repo}\`. Until main passes again, the beta stays on the last version that passed everything.`,
     '',
-    `If it isn't yours (a machine, the network, a test that fails at random), run it again: \`gh run rerun ${red.id} -R ${repo}\`. A walk about money stays failed on this version however often it runs.`,
+    `If it isn't yours (a machine, the network, a test that fails at random), say so here and run it again: \`gh run rerun ${red.id} -R ${repo}\`. A walk about money stays failed on this version however often it runs.`,
   ].join('\n');
 }
 

@@ -54,8 +54,8 @@ test('the pull request is read from the squash commit, and never from the words 
 test('the message names the walks, both ways out, and nobody by accident', () => {
   const failing = [{ what: 'J-wallet-05.pw.mjs › J-wallet-05 #3', why: 'Error: `@someone` 1.00,\nnot 2.00' }];
   const say = (others) => message({ red: run(2, 'failure'), before: run(1, 'success'), failing, pull: 12, others, repo: 'o/r' });
-  assert.match(say([]), /^<!-- main-broke: 102 -->\n\*\*This change broke main\.\*\*/);
+  assert.match(say([]), /^<!-- main-broke: 102 -->\n\*\*Main fails since this change came in\.\*\*/);
   assert.match(say([]), /- `J-wallet-05\.pw\.mjs › J-wallet-05 #3`: `Error: {2}?@someone {1,2}1\.00, not 2\.00`/);
   assert.match(say([]), /gh pr revert 12 -R o\/r/);
-  assert.match(say([15]), /This change or #15 broke main/);
+  assert.match(say([15]), /Main fails since this change and #15 came in/);
 });
