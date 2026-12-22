@@ -44,102 +44,109 @@ export function MiningWorkersRoom({ paper }: { paper: boolean }) {
   const [name, setName] = useState('');
   const [saving, setSaving] = useState<SaveState>({ status: 'idle' });
 
+  const roster = (
+    <Section title={t('workersRoster')} className="lt-stack">
+      <div className="lt-toolbar">
+        <Select
+          label={t('rosterWindow')}
+          value={String(minutes)}
+          onChange={(value) => onMinutes(WINDOW_MINUTES.find((option) => String(option) === value) ?? 60)}
+          options={WINDOW_MINUTES.map((option) => ({ value: String(option), label: t(`window_${option}`) }))}
+        />
+        <Field
+          type="search"
+          label={w('filterWorkers')}
+          hint={w('filterHint')}
+          value={filter}
+          maxLength={64}
+          onChange={(event) => onFilter(event.target.value.replace(/[^A-Za-z0-9_-]/g, ''))}
+        />
+      </div>
+      <KitRead resource={read.resource} retry={read.reload}>
+        {(data) => (
+          <>
+            <p data-testid="mining-default-difficulty">
+              {data.defaultDifficulty !== null
+                ? w('defaultDifficulty', { n: data.defaultDifficulty })
+                : data.defaultDifficultyReason === 'mining.default_difficulty_invalid'
+                  ? w('defaultInvalid')
+                  : w('defaultUnset')}
+            </p>
+            {data.workers.length === 0 ? (
+              filter ? (
+                <EmptyNote title={w('noMatch')} />
+              ) : (
+                <EmptyNote title={<Copy k="workersEmpty" />}>
+                  <Copy k="workersEmptyBody" />
+                </EmptyNote>
+              )
+            ) : (
+              <ScrollTable
+                headers={[t('rosterName'), w('rosterMode'), t('rosterWeight'), w('rosterMinDifficulty'), t('rosterAdded')]}
+                label={t('workersRoster')}
+              >
+                {data.workers.map((worker) => (
+                  <tr key={worker.id}>
+                    <td lang="und">{worker.name}</td>
+                    <td>{w(`mode_${worker.mode}`)}</td>
+                    <td className="lt-num">{worker.hashrate === null ? t('rosterNoShares') : displayAmount(worker.hashrate)}</td>
+                    <td className="lt-num">{worker.minDifficulty === null ? w('automatic') : worker.minDifficulty}</td>
+                    <td>{stamp(worker.createdAt, timeZone)}</td>
+                  </tr>
+                ))}
+              </ScrollTable>
+            )}
+            <div className="lt-actions">
+              {paged ? (
+                <Button tone="secondary" onClick={() => onPage(null)}>
+                  {w('firstPage')}
+                </Button>
+              ) : null}
+              {data.nextCursor !== null ? (
+                <Button tone="secondary" onClick={() => onPage(data.nextCursor)}>
+                  {w('nextPage')}
+                </Button>
+              ) : null}
+            </div>
+            <p className="lt-muted">
+              <Copy k="workersNote" />
+            </p>
+            <p className="lt-muted">{t('asOf', { time: stamp(data.asOf, timeZone) })}</p>
+          </>
+        )}
+      </KitRead>
+    </Section>
+  );
+  const difficulty = (
+    <Section title={w('difficultyTitle')} className="lt-stack">
+      <KitRead resource={read.resource} retry={read.reload}>
+        {(data) =>
+          data.workers.length === 0 ? (
+            <p className="lt-muted">{w('noWorkerToSet')}</p>
+          ) : (
+            <DifficultyForm workers={data.workers} onSet={onSetDifficulty} onSaved={read.reload} state={saving} onState={setSaving} />
+          )
+        }
+      </KitRead>
+      <p role="status" className="lt-muted">
+        {saving.status === 'busy'
+          ? w('saving')
+          : saving.status === 'saved'
+            ? saving.n === null
+              ? w('savedAutomatic', { worker: saving.worker })
+              : w('savedSet', { n: saving.n, worker: saving.worker })
+            : ''}
+      </p>
+      {saving.status === 'failed' ? <FailureNote result={saving.failure} /> : null}
+      <p className="lt-muted">{w('difficultyNote')}</p>
+    </Section>
+  );
+  const mode = <ModeForm onSet={onSetMode} onSaved={read.reload} />;
   const roomList = (
     <div className="lt-stack">
-      <Section title={t('workersRoster')} className="lt-stack">
-        <div className="lt-toolbar">
-          <Select
-            label={t('rosterWindow')}
-            value={String(minutes)}
-            onChange={(value) => onMinutes(WINDOW_MINUTES.find((option) => String(option) === value) ?? 60)}
-            options={WINDOW_MINUTES.map((option) => ({ value: String(option), label: t(`window_${option}`) }))}
-          />
-          <Field
-            type="search"
-            label={w('filterWorkers')}
-            hint={w('filterHint')}
-            value={filter}
-            maxLength={64}
-            onChange={(event) => onFilter(event.target.value.replace(/[^A-Za-z0-9_-]/g, ''))}
-          />
-        </div>
-        <KitRead resource={read.resource} retry={read.reload}>
-          {(data) => (
-            <>
-              <p data-testid="mining-default-difficulty">
-                {data.defaultDifficulty !== null
-                  ? w('defaultDifficulty', { n: data.defaultDifficulty })
-                  : data.defaultDifficultyReason === 'mining.default_difficulty_invalid'
-                    ? w('defaultInvalid')
-                    : w('defaultUnset')}
-              </p>
-              {data.workers.length === 0 ? (
-                filter ? (
-                  <EmptyNote title={w('noMatch')} />
-                ) : (
-                  <EmptyNote title={<Copy k="workersEmpty" />}>
-                    <Copy k="workersEmptyBody" />
-                  </EmptyNote>
-                )
-              ) : (
-                <ScrollTable
-                  headers={[t('rosterName'), w('rosterMode'), t('rosterWeight'), w('rosterMinDifficulty'), t('rosterAdded')]}
-                  label={t('workersRoster')}
-                >
-                  {data.workers.map((worker) => (
-                    <tr key={worker.id}>
-                      <td lang="und">{worker.name}</td>
-                      <td>{w(`mode_${worker.mode}`)}</td>
-                      <td className="lt-num">{worker.hashrate === null ? t('rosterNoShares') : displayAmount(worker.hashrate)}</td>
-                      <td className="lt-num">{worker.minDifficulty === null ? w('automatic') : worker.minDifficulty}</td>
-                      <td>{stamp(worker.createdAt, timeZone)}</td>
-                    </tr>
-                  ))}
-                </ScrollTable>
-              )}
-              <div className="lt-actions">
-                {paged ? (
-                  <Button tone="secondary" onClick={() => onPage(null)}>
-                    {w('firstPage')}
-                  </Button>
-                ) : null}
-                {data.nextCursor !== null ? (
-                  <Button tone="secondary" onClick={() => onPage(data.nextCursor)}>
-                    {w('nextPage')}
-                  </Button>
-                ) : null}
-              </div>
-              <p className="lt-muted">
-                <Copy k="workersNote" />
-              </p>
-              <p className="lt-muted">{t('asOf', { time: stamp(data.asOf, timeZone) })}</p>
-            </>
-          )}
-        </KitRead>
-      </Section>
-      <Section title={w('difficultyTitle')} className="lt-stack">
-        <KitRead resource={read.resource} retry={read.reload}>
-          {(data) =>
-            data.workers.length === 0 ? (
-              <p className="lt-muted">{w('noWorkerToSet')}</p>
-            ) : (
-              <DifficultyForm workers={data.workers} onSet={onSetDifficulty} onSaved={read.reload} state={saving} onState={setSaving} />
-            )
-          }
-        </KitRead>
-        <p role="status" className="lt-muted">
-          {saving.status === 'busy'
-            ? w('saving')
-            : saving.status === 'saved'
-              ? saving.n === null
-                ? w('savedAutomatic', { worker: saving.worker })
-                : w('savedSet', { n: saving.n, worker: saving.worker })
-              : ''}
-        </p>
-        {saving.status === 'failed' ? <FailureNote result={saving.failure} /> : null}
-        <p className="lt-muted">{w('difficultyNote')}</p>
-      </Section>
-      <ModeForm onSet={onSetMode} onSaved={read.reload} />
+      {roster}
+      {difficulty}
+      {mode}
     </div>
   );
   const roomDetail = (
@@ -167,7 +174,8 @@ export function MiningWorkersRoom({ paper }: { paper: boolean }) {
     </div>
   );
   const desktop = useProduct() === 'desktop';
-  if (desktop) return <MiningDesk value="Workers" title={routes.t('workers')} paper={paper} side={[roomDetail]} main={[roomList]} />;
+  if (desktop)
+    return <MiningDesk value="Workers" title={routes.t('workers')} paper={paper} side={[difficulty, mode, roomDetail]} main={[roster]} />;
   return (
     <RecordListTemplate
       title={routes.t('workers')}
