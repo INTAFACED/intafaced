@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode, RefObject } from 'react';
 import { flushSync } from 'react-dom';
+import { useAppProduct } from '@intafaced/ui/product';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { ActionLimitWarning } from '../../account/AccountMode';
 import type { VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
@@ -23,6 +24,7 @@ import { SpotStrip } from './SpotStrip';
 import { openDeskOn } from './ticket-handoff';
 import { VenueDeskTicker } from './VenueDeskTicker';
 import { VenueStatement } from './VenueStatement';
+import { SpotPendingOrders } from './VenueConditionalOrders';
 import { spotVenueCopy } from './venue-copy';
 import type { VenueOrderType, VenueSide } from './venue-desk';
 import type { TicketHandle } from './VenueSideForm';
@@ -68,6 +70,7 @@ export function SpotTables({
   const { t } = spotVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const words = venueOrdersCopy.useCopy().t;
+  const desktop = useAppProduct() === 'desktop';
   return (
     <div className="lt-panel" data-testid="venue-bottom">
       <Tabs
@@ -109,6 +112,7 @@ export function SpotTables({
               }),
           }}
         />
+        {desktop && owner ? <SpotPendingOrders owner={owner} market={market} /> : null}
         <VenueDeadMan status={status} owner={owner} run={run} />
         <VenueCancelMany
           orders={account.openOrders.data?.value ?? []}
@@ -150,49 +154,35 @@ export function SpotTables({
 interface SpotTicketKeys {
   openTicket: RefObject<(() => void) | null>;
   side: VenueSide;
-  setSide: (side: VenueSide) => void;
-  setType: (type: VenueOrderType) => void;
+  on: (side: VenueSide, type?: VenueOrderType) => TicketHandle | null;
   offeredTypes: readonly VenueOrderType[];
   bestBid: string | null;
   bestAsk: string | null;
   worstOf: (side: VenueSide) => string | null;
-  handles: Record<VenueSide, RefObject<TicketHandle | null>>;
-  fill: (side: VenueSide, fill: TicketFill) => void;
+  fill: (side: VenueSide, fill: TicketFill) => boolean;
+  focus: () => void;
 }
 
-function spotKeys({
-  openTicket,
-  side: shown,
-  setSide,
-  setType,
-  offeredTypes,
-  bestBid,
-  bestAsk,
-  worstOf,
-  handles,
-  fill: fillTicket,
-}: SpotTicketKeys): {
+function spotKeys({ openTicket, on, offeredTypes, bestBid, bestAsk, worstOf, fill: fillTicket, focus }: SpotTicketKeys): {
   keys: DeskKeys;
-  toTicket: ChartLayers['toTicket'];
+  toTicket: (side: VenueSide, fill?: TicketFill) => boolean;
 } {
   const needTicket = () => flushSync(() => openTicket.current?.());
   const toTicket = (side: VenueSide, fill?: TicketFill) => {
     needTicket();
-    setSide(side);
-    if (fill) fillTicket(side, fill);
+    return fill ? fillTicket(side, fill) : on(side) !== null;
   };
   const keys: DeskKeys = {
     trade: (side, kind) => {
-      toTicket(side);
-      if (!offeredTypes.includes(kind)) return;
-      setType(kind);
+      needTicket();
+      const ticket = offeredTypes.includes(kind) ? on(side, kind) : (on(side), null);
       const at = kind === 'limit' ? (side === 'buy' ? bestAsk : bestBid) : '';
       if (at === null) return;
-      handles[side].current?.key(kind, at, kind === 'market' ? worstOf(side) : null);
+      ticket?.key(kind, at, kind === 'market' ? worstOf(side) : null);
     },
     focusSize: () => {
       needTicket();
-      handles[shown].current?.focus();
+      focus();
     },
     holdFlatten: () => undefined,
     letGoFlatten: () => undefined,
