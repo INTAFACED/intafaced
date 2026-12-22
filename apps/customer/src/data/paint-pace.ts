@@ -61,6 +61,10 @@ function paint(one: Waiting) {
   one.paint();
 }
 
+export function paceStartsAfresh() {
+  lastPaintAt = -Infinity;
+}
+
 export function pacedPaint(run: () => void): PacedPaint {
   const one: Waiting = { paintedAt: -Infinity, paint: run };
   return {

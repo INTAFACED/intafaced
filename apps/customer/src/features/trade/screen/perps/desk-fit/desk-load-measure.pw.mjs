@@ -209,44 +209,6 @@ async function newestShown(page, clock) {
 }
 
 const PARTS = {
-  async why(desk, save) {
-    const { page, clock } = desk;
-    await clock.pause();
-    await frames(clock, 20);
-    save(
-      'why',
-      await page.evaluate(() => {
-        const stacks = new Map();
-        const real = window.requestAnimationFrame;
-        Error.stackTraceLimit = 14;
-        window.requestAnimationFrame = (run) => {
-          const at = new Error().stack.split('\n').slice(2, 14).map((l) => l.trim().replace(/https?:.*\//, '')).join(' < ');
-          stacks.set(at, (stacks.get(at) ?? 0) + 1);
-          return real(run);
-        };
-        window.__why = stacks;
-        window.__wide = [];
-        return 0;
-      }),
-    );
-    const seen = [];
-    for (let i = 0; i < 40; i += 1) {
-      await clock.frame();
-      seen.push(
-        await page.evaluate(() =>
-          window.__work.charts
-            .filter((c) => c.element.isConnected && !c.removed)
-            .map((c) => `${c.element.clientWidth}x${c.element.clientHeight} ${c.main?.priceScale().width()} ${JSON.stringify(c.main?.priceScale().getVisibleRange?.() ?? null)} ${c.element.closest('.pdc-main')?.querySelectorAll('.off-range-line:not([hidden])').length}`),
-        ),
-      );
-    }
-    save('stacks', await page.evaluate(() => [...window.__why].sort((a, b) => b[1] - a[1]).slice(0, 12)));
-    save('seen', seen[0].map((_, n) => [...new Set(seen.map((one) => one[n]))].slice(0, 6)));
-    const paints = await counts(page);
-    await page.clock.resume();
-    await page.waitForTimeout(2000);
-    save('realClock', since(paints, await counts(page)));
-  },
   async stream(desk, save) {
     const { page, cdp, calls, clock } = desk;
     save('connections', await channelsOf(page));

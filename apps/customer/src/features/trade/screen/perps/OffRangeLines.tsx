@@ -18,8 +18,9 @@ export interface OffRangeHost {
     Pick<ChartSeries, 'priceToCoordinate' | 'priceScale'> & { priceLines(): ReadonlyArray<DrawnLine> };
 }
 
+type SameObjectForOneLineAtEachCall = { price: number; axisLabelVisible: boolean; lineVisible?: boolean };
 interface DrawnLine {
-  options(): { price: number; axisLabelVisible: boolean; lineVisible?: boolean };
+  options(): SameObjectForOneLineAtEachCall;
   applyOptions?(options: { lineVisible: boolean; axisLabelVisible: boolean }): void;
 }
 
@@ -70,7 +71,7 @@ export function OffRangeLines({ host, lines }: { host: OffRangeHost | null; line
   const { t } = perpsChartCopy.useCopy();
   const summit = useSummit();
   const tags = useRef<(HTMLSpanElement | null)[]>([]);
-  const hidden = useRef(new WeakMap<DrawnLine, { lineVisible: boolean; axisLabelVisible: boolean }>());
+  const hidden = useRef(new WeakMap<SameObjectForOneLineAtEachCall, { lineVisible: boolean; axisLabelVisible: boolean }>());
   const place = () => {
     if (!host) return;
     const width = host.main.priceScale().width();
@@ -85,17 +86,18 @@ export function OffRangeLines({ host, lines }: { host: OffRangeHost | null; line
     for (const priceLine of host.main.priceLines()) {
       const options = priceLine.options();
       const y = host.main.priceToCoordinate(options.price);
-      const was = hidden.current.get(priceLine);
+      const was = hidden.current.get(options);
       const atEdge = summit ? edgeOf(y, pane.height, clearTop) !== null : inBand(y, clearTop);
       if (width > 0 && tagged.has(options.price) && atEdge) {
-        if (!was && priceLine.applyOptions) {
-          hidden.current.set(priceLine, { lineVisible: options.lineVisible ?? true, axisLabelVisible: options.axisLabelVisible });
+        const { lineVisible = true, axisLabelVisible } = options;
+        if ((lineVisible || axisLabelVisible) && priceLine.applyOptions) {
+          hidden.current.set(options, { lineVisible, axisLabelVisible });
           priceLine.applyOptions({ lineVisible: false, axisLabelVisible: false });
         }
         continue;
       }
       if (was) {
-        hidden.current.delete(priceLine);
+        hidden.current.delete(options);
         priceLine.applyOptions?.(was);
       }
       if (y !== null && y >= 0 && y <= pane.height) taken.push(y);
