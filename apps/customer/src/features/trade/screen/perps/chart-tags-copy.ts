@@ -35,6 +35,8 @@ const en = {
   'Cancel named': 'Cancel {name}',
   'Tags name': 'Orders and exits by price',
   'Drawing more': 'Colour and lock',
+  'Indicator settings': 'Settings for {name}',
+  'Indicators more': { one: '+{count} indicator', other: '+{count} indicators' },
 } as const;
 
 const es = {
@@ -72,6 +74,8 @@ const es = {
   'Cancel named': 'Cancelar {name}',
   'Tags name': 'Órdenes y salidas por precio',
   'Drawing more': 'Color y bloqueo',
+  'Indicator settings': 'Ajustes de {name}',
+  'Indicators more': { one: '+{count} indicador', other: '+{count} indicadores' },
 } satisfies Record<keyof typeof en, CopyMessage>;
 
 const fr = {
@@ -109,6 +113,8 @@ const fr = {
   'Cancel named': 'Annuler {name}',
   'Tags name': 'Ordres et sorties par prix',
   'Drawing more': 'Couleur et verrou',
+  'Indicator settings': 'Réglages de {name}',
+  'Indicators more': { one: '+{count} indicateur', other: '+{count} indicateurs' },
 } satisfies Record<keyof typeof en, CopyMessage>;
 
 export const chartTagsCopy = defineCopy('trade.perps.chart-tags', en, { es, fr });

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { createTagRail, TagRailContext, type ChartHost, type TagRail } from '../../../charts';
 import { TestSessionProvider } from '../../../session';
-import type { VenueIntent, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
+import type { OrderIntent, VenueIntent, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
 import type { ActionResult } from '../../venue/VenueKit';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { ChartOrders } from './ChartOrders';
@@ -32,7 +32,7 @@ const orderByClientId = vi.fn();
 const toTicket = vi.fn();
 const focusSize = vi.fn();
 const read = <T,>(value: T) => ({ ok: true, data: { value, asOf: null } });
-const preview = async (_owner: string, intent: VenueIntent) =>
+const preview = async (_owner: string, intent: OrderIntent) =>
   read({
     lock: { amount: intent.amount, asset: 'USDC' },
     role: 'maker',
