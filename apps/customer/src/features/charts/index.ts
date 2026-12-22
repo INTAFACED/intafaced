@@ -26,6 +26,7 @@ export {
   drawsOrderKind,
   highLowOf,
   mainSeriesLook,
+  showsCountdown,
   ORDER_KINDS,
   type OrderKind,
   orderKindOf,

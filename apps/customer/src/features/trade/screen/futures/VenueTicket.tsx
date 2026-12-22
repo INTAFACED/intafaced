@@ -1351,7 +1351,8 @@ export function Ticket({
   const reviewWithEnter = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const box = event.target;
     if (!desktop || event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing || event.repeat) return;
-    if (!(box instanceof HTMLInputElement) || box.inputMode !== 'decimal' || box.closest('[data-lit-part="leverage-step"]')) return;
+    if (!(box instanceof HTMLInputElement) || box.getAttribute('inputmode') !== 'decimal' || box.closest('[data-lit-part="leverage-step"]'))
+      return;
     event.preventDefault();
     if (short === null && !addFunds) void (ladder ? requestReview(openLadderReview) : openReview());
   };
@@ -1766,8 +1767,9 @@ export function Ticket({
             ) : null}
             {desktop ? (
               <div className="pdt-exit-unit">
-                <span aria-hidden="true">{e('Exit unit')}</span>
+                <span aria-hidden="true">{e('Exit unit short')}</span>
                 <Segmented
+                  oneTabStop
                   label={e('Exit unit')}
                   options={EXIT_UNITS.filter((one) => one !== 'money' || !fromRisk).map((one) => ({
                     value: one,
