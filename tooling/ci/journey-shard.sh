@@ -1,23 +1,16 @@
 #!/usr/bin/env bash
 # The one setup of a Real-app journeys stack, after the runner is ready (.github/actions/journey-runner): the custody
-# switch, the stack, the TEST markets, gates, chart history and content, the first trade, then the journeys. A Real-app
-# journeys shard (.github/workflows/real-app-journeys.yml) runs it, and so does every probe, control and settle run of
-# the journeys revert (main-bisect.yml, through tooling/ci/journeys-revert-probe.sh), so a red that depends on how main's
-# run sets up its stack reproduces there too. (Failure it prevents, project-state#4151: the bisect kept its own copy of
-# this setup without the shard's custody switch, so on 27 Nov 2026 J-p2p-21 and J-wallet-01, red on main from #11129,
-# passed every probe: "No culprit … nothing reproduces", run 46009737757, and were filed as flaky.)
+# switch, the stack, the TEST markets, gates, chart history and content, the first trade, then the journeys. Each machine
+# of a Real-app journeys run (.github/workflows/real-app-journeys.yml) runs it.
 #
-# Runs from the checkout's root, with LOCAL_STACK_STATE (and the runner's other paths) set. The probe runs the copy from
-# main-bisect's own commit on an older checkout, so a subcommand works with what that checkout has.
+# Runs from the checkout's root, with LOCAL_STACK_STATE (and the runner's other paths) set.
 #
-#   journey-shard.sh custody "<journey files>"       prints the switch launch-custody.mjs gives those files (on or off)
-#   journey-shard.sh test-markets "<journey files>"  prints the test-markets switch (off for launch-desk, on before #12369)
-#   journey-shard.sh start                           starts the stack (LOCAL_STACK_CUSTODY_LAYER, LOCAL_STACK_TEST_MARKETS)
+#   journey-shard.sh custody "<journey files>"   prints the switch launch-custody.mjs gives those files (on or off)
+#   journey-shard.sh start                       starts the stack (LOCAL_STACK_CUSTODY_LAYER, LOCAL_STACK_TEST_MARKETS)
 #   journey-shard.sh markets                     opens the TEST markets; history unless the shard's files read no past
 #   journey-shard.sh content                     loads the TEST content
-#   journey-shard.sh maker                       starts the TEST market maker (on a seeded stack)
 #   journey-shard.sh first-trade                 waits for the TEST market maker's first BTC/USDT trade
-#   journey-shard.sh journeys [playwright args]  runs JOURNEY_FILES (or the args' split) in the running app
+#   journey-shard.sh journeys                    runs JOURNEY_FILES in the running app
 set -euo pipefail
 
 # Recording what each journey reached took 23 minutes of a full run, and nothing reads it.
@@ -26,23 +19,7 @@ export LOCAL_STACK_CODE_REACH=off
 custody_now() { node tooling/scripts/local-test-stack.mjs custody; }
 
 case "${1:-}" in
-  custody)
-    # A checkout from before the switch (#11077) ran every journey on the stack's default, on.
-    if [ ! -f tooling/scripts/launch-custody.mjs ]; then
-      echo on
-      exit 0
-    fi
-    node tooling/scripts/launch-custody.mjs --files "${2:?journey files}"
-    ;;
-
-  test-markets)
-    # A checkout from before the test-markets switch (#12369) ran every shard with the stack's default, on.
-    if [ ! -f .github/workflows/real-app-journeys.yml ] || ! grep -q 'LOCAL_STACK_TEST_MARKETS=' .github/workflows/real-app-journeys.yml; then
-      echo on
-      exit 0
-    fi
-    bash "${BASH_SOURCE[0]}" custody "${2:?journey files}"
-    ;;
+  custody) node tooling/scripts/launch-custody.mjs --files "${2:?journey files}" ;;
 
   start)
     df -h /
@@ -60,15 +37,9 @@ case "${1:-}" in
   # With the stack's custody switch off (the launch build's, OWNER 288), our own order book is off, so its TEST market
   # maker and its chart history are not started (local-test-market.mjs, CUSTODY_ON_ONLY): the gates still open and
   # verify, and launch journeys trade at the TEST venue.
-  # The history goes only on the markets journeys read the past of (`--markets journeys`, HISTORY_SYMBOLS in
-  # local-test-market.mjs, which local-test-market-history.test.mjs keeps whole): four of six markets, 149 s against 193 s
-  # measured on one shard on 13 Nov, a saving every shard makes (project-state #2065 row d37).
-  # A shard whose journey files provably read no market's past writes none (tooling/scripts/
-  # journey-market-past.mjs: no chart, candle, tape or backtest word in the file or the helpers it imports): the
-  # history was 208 s of this step's 297 on run 43668181917. Every planned shard asks (SHARDS and SHARD set), a full
-  # run's (main's, a pull request's) as a targeted run's: 43 of a full plan's 90 shards read none (project-state#3329:
-  # full runs held all 500 hosted runners). Any doubt writes it, and a run without a plan, a probe's included, always
-  # does. A journey that reads the past without it sees an empty chart and fails; it never passes on one.
+  # The history is half a day of 15-minute bars, on the markets journeys read the past of (`--markets journeys`,
+  # HISTORY_SYMBOLS in local-test-market.mjs), and only where the shard's files may read a past
+  # (tooling/scripts/journey-market-past.mjs). A journey that reads the past without it sees an empty chart and fails.
   markets)
     history=journeys
     if [ -n "${SHARDS:-}" ]; then
@@ -92,7 +63,7 @@ case "${1:-}" in
     if [ "$history" = none ]; then
       echo "::notice::no TEST chart history: this shard's journeys read no market's past (tooling/scripts/journey-market-past.mjs)"
     else
-      node tooling/scripts/local-test-market.mjs history --markets journeys
+      node tooling/scripts/local-test-market.mjs history --markets journeys --bars 48
     fi
     node tooling/scripts/local-test-market.mjs
     ;;
@@ -101,16 +72,6 @@ case "${1:-}" in
   # published the limits they need (docs/LOCAL-TEST-STACK.md, "Local test content"). Production stays blank.
   content)
     LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs apply --state "$LOCAL_STACK_STATE"
-    ;;
-
-  # On the seeded stack the market maker was stopped before the copy, so it starts here, as the last line of `markets`
-  # does on a stack the shard seeds itself.
-  maker)
-    if [ "$(custody_now)" = off ]; then
-      echo "custody off: no TEST market maker on our own order book"
-      exit 0
-    fi
-    node tooling/scripts/local-test-market.mjs
     ;;
 
   first-trade)
@@ -135,7 +96,7 @@ case "${1:-}" in
     ;;
 
   *)
-    echo "usage: journey-shard.sh custody|test-markets|start|markets|content|maker|first-trade|journeys" >&2
+    echo "usage: journey-shard.sh custody|start|markets|content|first-trade|journeys" >&2
     exit 2
     ;;
 esac
