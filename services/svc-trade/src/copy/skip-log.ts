@@ -139,6 +139,7 @@ const BY_ACCOUNT_CODE_TABLE: Record<AgentAccountCode | UserVenueDoorCode, CopySk
   'trade.venue_request_invalid': 'refused',
   'trade.venue_together_owner_only': 'refused',
   'trade.venue_exit_price_changed': 'refused',
+  'trade.venue_exits_protect_nothing': 'refused',
   'trade.venue_entry_fires_now': 'refused',
   'trade.venue_order_holds_exits': 'refused',
   'trade.protection_wrong_side': 'refused',
