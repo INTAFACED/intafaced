@@ -1,0 +1,134 @@
+[
+  {
+    "name": "cover-bank",
+    "set": "old",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "items": [
+      {
+        "svc": "svc-bank"
+      }
+    ],
+    "ts": false,
+    "rust": true,
+    "evm": false,
+    "java": false,
+    "svcs": "",
+    "cache": "svc-bank-1",
+    "script": "cover.mjs"
+  },
+  {
+    "name": "cover-bank",
+    "set": "kept",
+    "ref": "64e0dea4de9730a7b9e199ed294c0b4cc03c2b57",
+    "items": [
+      {
+        "svc": "svc-bank"
+      },
+      {
+        "svc": "svc-matching"
+      },
+      {
+        "svc": "svc-tax"
+      }
+    ],
+    "ts": false,
+    "rust": true,
+    "evm": false,
+    "java": false,
+    "svcs": "",
+    "cache": "svc-bank-1",
+    "script": "cover.mjs"
+  },
+  {
+    "name": "cover-matching",
+    "set": "old",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "items": [
+      {
+        "svc": "svc-matching"
+      },
+      {
+        "svc": "svc-tax"
+      }
+    ],
+    "ts": false,
+    "rust": true,
+    "evm": false,
+    "java": false,
+    "svcs": "",
+    "cache": "svc-ledger-1",
+    "script": "cover.mjs"
+  },
+  {
+    "name": "approve-bank",
+    "set": "old",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "items": [
+      {
+        "svc": "svc-bank",
+        "ids": ["K01", "K02"]
+      }
+    ],
+    "ts": false,
+    "rust": true,
+    "evm": false,
+    "java": false,
+    "svcs": "",
+    "cache": "svc-bank-1"
+  },
+  {
+    "name": "approve-bank",
+    "set": "kept",
+    "ref": "64e0dea4de9730a7b9e199ed294c0b4cc03c2b57",
+    "items": [
+      {
+        "svc": "svc-bank",
+        "ids": ["K01", "K02"]
+      },
+      {
+        "svc": "svc-matching",
+        "ids": ["K01", "K02"]
+      }
+    ],
+    "ts": false,
+    "rust": true,
+    "evm": false,
+    "java": false,
+    "svcs": "",
+    "cache": "svc-bank-1"
+  },
+  {
+    "name": "cover-agents",
+    "set": "old",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "items": [
+      {
+        "svc": "svc-agents"
+      }
+    ],
+    "ts": false,
+    "rust": true,
+    "evm": false,
+    "java": false,
+    "svcs": "",
+    "cache": "svc-agents-1",
+    "script": "cover.mjs"
+  },
+  {
+    "name": "cover-agents",
+    "set": "kept",
+    "ref": "103194d3758867ea5dbf7f63f0a1a0c88dba91ee",
+    "items": [
+      {
+        "svc": "svc-agents"
+      }
+    ],
+    "ts": false,
+    "rust": true,
+    "evm": false,
+    "java": false,
+    "svcs": "",
+    "cache": "svc-agents-1",
+    "script": "cover.mjs"
+  }
+]
