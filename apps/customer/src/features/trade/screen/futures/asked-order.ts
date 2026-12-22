@@ -33,6 +33,7 @@ export interface OrderWorld {
   readonly bound: Readonly<Record<'buy' | 'sell', string | null>>;
   readonly quotes: { readonly bid: string | null; readonly ask: string | null } | null;
   readonly equity: string | null;
+  readonly connected: boolean;
   readonly leverageNow: number | null;
   readonly leverage: number | null;
 }
@@ -168,7 +169,8 @@ function readOnce(asked: AskedOrder, world: OrderWorld): OrderReading {
     if (sized.reason === 'below_minimum')
       return refuse({ why: 'smallest', size: sized.minSize, fix: { part: 'risk', text: centsUp(sized.minLoss) } });
     if (sized.reason === 'fee_unread') return refuse({ why: 'fees_unread' });
-    return refuse({ why: sized.reason === 'fee_unpublished' ? 'fees_unpublished' : 'price_unread' });
+    if (sized.reason !== 'fee_unpublished') return refuse({ why: 'price_unread' });
+    if (world.connected) return refuse({ why: 'fees_unpublished' });
   }
   if (bought && !bought.ok && bought.reason === 'below_minimum')
     return refuse({ why: 'smallest', size: bought.minSize, fix: { part: 'amount', text: centsUp(bought.minValue) } });

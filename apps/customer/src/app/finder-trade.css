@@ -109,3 +109,40 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.finder-means b {
+  color: var(--app-text-1);
+  font-weight: var(--app-w-head);
+}
+.finder-results:has(> .finder-word) > :not(.finder-word) {
+  display: none;
+}
+.finder-word {
+  display: grid;
+  gap: var(--app-sp-3);
+  padding: var(--app-sp-4);
+  max-inline-size: calc(110 * var(--app-sp-1));
+}
+.finder-word p {
+  margin: 0;
+}
+.finder-word__line {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  overflow-wrap: anywhere;
+}
+.finder-word__line u {
+  text-underline-offset: calc(3 * var(--app-hairline));
+}
+.finder-word__note,
+.finder-word__problem {
+  color: var(--app-text-2);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+}
+.finder-word__problem {
+  color: var(--app-down);
+}
+.finder-word__problem:empty {
+  display: none;
+}

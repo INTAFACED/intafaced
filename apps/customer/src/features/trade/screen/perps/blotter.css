@@ -260,7 +260,7 @@
    the figures, so they too show without a scroll. The rows share one set of columns
    (a subgrid), so each heading stands over its figures. */
 @container room (min-width: 600px) {
-  @container blotter (width < 81.375rem) {
+  @container blotter (width < 90rem) {
     .pd-blotter [data-testid='venue-positions'] .lt-table {
       display: grid;
       grid-template-columns: repeat(12, auto);
@@ -380,7 +380,7 @@
     padding-inline-start: 0.5rem;
   }
   /* A position's line of keys starts where its market's name does. */
-  @container blotter (width < 81.375rem) {
+  @container blotter (width < 90rem) {
     .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td:is([data-cell='keys'], [data-cell='actions']) {
       padding-inline-start: calc(1rem - 1px);
     }
@@ -604,7 +604,7 @@
   order: 1;
 }
 @container room (min-width: 600px) {
-  @container blotter (width < 81.375rem) {
+  @container blotter (width < 90rem) {
     .pd .summit-room .pd-blotter [data-testid='venue-positions'] .lt-table {
       grid-template-columns: repeat(13, auto);
     }

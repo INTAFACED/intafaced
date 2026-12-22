@@ -89,6 +89,8 @@ const ALSO_PLAIN_WORDS: ReadonlySet<string> = new Set(
   ].flatMap((set) => [...set]),
 );
 
+export const isPlainWord = (word: string): boolean => ALSO_PLAIN_WORDS.has(word);
+
 export const beginsAWord = (text: string): boolean =>
   [...ALSO_PLAIN_WORDS, 'take profit'].some((word) => word.startsWith(text.toLowerCase()) && word !== text.toLowerCase());
 
