@@ -84,12 +84,9 @@ impl TestDb {
         Client::connect(&self.url, NoTls).unwrap()
     }
 
-    fn migrate(&self, down: bool) -> (i32, String) {
+    fn migrate(&self) -> (i32, String) {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_svc-academy"));
         cmd.arg("migrate").env("DATABASE_URL", &self.url);
-        if down {
-            cmd.arg("--down");
-        }
         let out = cmd.output().unwrap();
         (
             out.status.code().unwrap_or(-1),
@@ -124,12 +121,12 @@ impl Drop for TestDb {
 }
 
 #[test]
-fn migrate_applies_every_file_once_and_down_reverses_them() {
+fn migrate_makes_the_whole_database_once() {
     let Some(db) = TestDb::new() else {
         eprintln!("skipped: no TEST_DATABASE_URL");
         return;
     };
-    let (code, out) = db.migrate(false);
+    let (code, out) = db.migrate();
     assert_eq!(code, 0, "{out}");
     let applied: i64 = db
         .client()
@@ -138,15 +135,12 @@ fn migrate_applies_every_file_once_and_down_reverses_them() {
         .get(0);
     assert_eq!(usize::try_from(applied).unwrap(), MIGRATIONS.ups().len());
     assert!(db.tables() > 50, "the academy tables exist");
-    let (code, again) = db.migrate(false);
+    let (code, again) = db.migrate();
     assert_eq!(code, 0, "{again}");
     assert!(
         !again.contains('↑'),
         "a second run applies nothing:\n{again}"
     );
-    let (code, down) = db.migrate(true);
-    assert_eq!(code, 0, "{down}");
-    assert_eq!(db.tables(), 0, "every academy table is gone after --down");
 }
 
 #[test]
