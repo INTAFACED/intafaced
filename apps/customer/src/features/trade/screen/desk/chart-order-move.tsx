@@ -16,7 +16,7 @@ import { SessionStartHere } from '../../venue/VenueSession';
 import { useSendReview, type ReviewCheck } from '../../venue/use-send-review';
 import { OWNER_VALUE_UNSET, ownerValue, protectionCheck, samePrice, useChartOwnerCounts } from '../../../charts';
 import { cancelThenPlace, type CancelThenPlace } from './cancel-then-place';
-import { cancelledThenPlaced } from './order-change-words';
+import { cancelledThenPlaced, heldBy, moneyWords } from './order-change-words';
 import { SendReviewSheet } from './SendReviewSheet';
 import { chartOrdersCopy } from './venue-chart-orders-copy';
 import { spotVenueCopy } from './venue-copy';
@@ -49,8 +49,7 @@ export function chartOrderRefusal(market: VenueMarket, venueName: string, t: T):
   return null;
 }
 
-export const feeSaid = (t: T, v: MaybeKnown<{ amount: string; asset: string }>) =>
-  v.known ? `${displayAmount(v.value.amount)} ${v.value.asset}` : t('Not published');
+export const feeSaid = (t: T, v: MaybeKnown<{ amount: string; asset: string }>) => (v.known ? moneyWords(v.value) : t('Not published'));
 
 export function notPlaced(t: T, answer: ActionResult): ChartNote | null {
   switch (answer.kind) {
@@ -232,7 +231,7 @@ export function useOrderMove({ market, owner, off, run, splits, postOnly, onChan
     await (splits(facts.order) ? inTwoSteps(facts) : inOneStep(facts));
   };
 
-  const lockOf = ({ preview }: MoveFacts) => `${displayAmount(preview.lock.amount)} ${preview.lock.asset}`;
+  const lockOf = ({ preview }: MoveFacts) => moneyWords(preview.lock);
 
   const inOneStep = async (facts: MoveFacts) => {
     const { order: old, price: to, intent, actionKey } = facts;
@@ -255,7 +254,7 @@ export function useOrderMove({ market, owner, off, run, splits, postOnly, onChan
       tone: 'good',
       text: t('Moved', {
         price: displayAmount(order?.price ?? to),
-        lock: order ? `${displayAmount(order.locked)} ${order.lockedAsset}` : lockOf(facts),
+        lock: heldBy(order, lockOf(facts)),
       }),
     });
   };
@@ -376,7 +375,7 @@ function MoveReview({
         </p>
       ) : null}
       <p data-testid="chart-move-lock" data-lock={preview.lock.amount}>
-        {t('Move lock', { lock: `${displayAmount(preview.lock.amount)} ${preview.lock.asset}` })}
+        {t('Move lock', { lock: moneyWords(preview.lock) })}
         {split ? ` ${t('Move fees', { venueFee: feeSaid(t, preview.venueFee), builderFee: feeSaid(t, preview.builderFee) })}` : ''}
       </p>
     </SendReviewSheet>
