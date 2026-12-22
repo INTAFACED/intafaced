@@ -120,7 +120,8 @@ export function answerAsk(typed: SearchAsk, world: AnswerWorld): Answer {
     case 'buy':
     case 'sell':
     case 'between':
-      if (!ask.coin || !coinName) return answer(isWhole(ask) ? withCoin(world) : examples(ask, world), t('Which coin'));
+      if (!ask.coin || !coinName)
+        return isWhole(ask) ? alone(t('Which coin'), withCoin(world)) : answer(examples(ask, world), t('Which coin'));
       if (ask.awaits && !(ask.awaits === 'stop' && ask.risk)) return question(ask.awaits, t);
       return ask.verb === 'between' || isWhole(ask)
         ? whole({ ...ask, coin: ask.coin }, coinName, world)
@@ -165,14 +166,14 @@ const correction = (world: AnswerWorld): AnswerRow[] => {
   return meant ? [typeRow(meant, meant, world.t)] : [];
 };
 
-function pickCoin(ask: Extract<SearchAsk, { verb: 'buy' | 'sell' | 'alert' }>, { markets, top, t }: AnswerWorld): AnswerRow[] {
-  const { verb } = ask;
+function pickCoin(ask: AskedTrade | Extract<SearchAsk, { verb: 'alert' }>, { markets, top, t }: AnswerWorld): AnswerRow[] {
+  const sells = ask.verb === 'sell';
   return top.flatMap((coin) => {
     const name = markets.find((m) => m.coin === coin)?.coinName;
     if (!name) return [];
     const word = coin.toLowerCase();
     if (ask.verb === 'alert') return typeRow(`tell me when ${word} hits ${ask.price ?? ''}`, t('Alert open', { coin: name }), t, 'bell');
-    return typeRow(`${verb} ${word} `, t(verb === 'buy' ? 'Buy open' : 'Sell open', { coin: name }), t, 'trade');
+    return typeRow(`${sells ? 'sell' : 'buy'} ${word} `, t(sells ? 'Sell open' : 'Buy open', { coin: name }), t, 'trade');
   });
 }
 

@@ -30,7 +30,7 @@ const HIDDEN = '••••';
 const PERCENT = 100n;
 
 export const isTrade = (ask: SearchAsk): ask is TradeAsk => ask.verb === 'buy' || ask.verb === 'sell' || ask.verb === 'between';
-export const isWhole = (ask: SearchAsk): ask is TradeAsk =>
+export const isWhole = (ask: SearchAsk): boolean =>
   isTrade(ask) && (ask.verb === 'between' || Boolean(ask.risk ?? ask.stop ?? ask.target ?? ask.leverage ?? ask.off ?? ask.awaits));
 
 export function orderAsked(ask: SearchAsk | null, world: AnswerWorld): OrderAsked | null {
