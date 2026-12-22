@@ -1,7 +1,7 @@
 name: Checker (temporary)
 on:
   push:
-    branches: ['checker/**']
+    branches: ['checker/old-tests']
 permissions:
   contents: read
 concurrency:
@@ -9,16 +9,15 @@ concurrency:
   cancel-in-progress: true
 jobs:
   look:
-    name: ${{ matrix.pr }} ${{ matrix.g }}
+    name: stuck order, ${{ matrix.side }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
         include:
-          - { pr: old, k: ts, g: 'T02,T05,T06,T07,T09,T10,T14,T16' }
-          - { pr: old, k: ts, g: 'T18,T21,T22,T23,T27,T32,T36' }
+          - { side: before, ref: 23f7ccb2a887316d2151f42deab846fc8ae71ccd }
+          - { side: cut, ref: 3168ee3f959cb4eb6ec4cd5a0ffbd0f2ae1a72f2 }
     services:
       postgres:
         image: postgres:16-alpine
@@ -30,58 +29,20 @@ jobs:
         ports: ['6379:6379']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: '8d336ee1c351238c30fe9643233a8f0c92ff8fe9' }
-      - name: The cut's newest version, with the checker's own files beside it
-        run: |
-          git log -1 --format='LOOKING AT %H'
-          case "$(git rev-parse HEAD)" in e2f67b89a5*) echo 'Looked at already, or its tests do not build: run this job again on the next version'; exit 1;; esac
-          git fetch -q --depth=1 origin "$GITHUB_SHA" && git checkout -q FETCH_HEAD -- checker
+        with: { ref: '${{ matrix.ref }}' }
+      - run: git fetch -q --depth=1 origin "$GITHUB_SHA" && git checkout -q FETCH_HEAD -- checker && cp checker/stuck.pg.test.ts services/svc-trade/src/admin/checker-stuck.pg.test.ts
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: matrix.k == 'ts'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: matrix.k == 'ts'
         with: { node-version-file: .node-version, cache: pnpm }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: matrix.k == 'rust'
-        with: { node-version-file: .node-version }
-      - if: matrix.k == 'ts'
-        run: pnpm install --frozen-lockfile
-      - if: matrix.k == 'ts'
-        uses: ./.github/actions/test-infra
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/test-infra
         with: { evm: 'false' }
-      - if: matrix.k == 'ts'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
-      - if: matrix.k == 'ts'
-        run: pnpm turbo run build --filter=@intafaced/svc-trade^... --filter=@intafaced/svc-ws^...
-      - name: Replay
-        if: matrix.g == 'replay'
-        run: |
-          python3 checker/adapt_replay.py
-          cd services/svc-trade && CHECKER_OUT="$RUNNER_TEMP/replay.json" pnpm exec vitest run src/wire-replay.test.ts
-      - name: Planted mistakes, TypeScript
-        if: matrix.k == 'ts' && matrix.g != 'replay'
-        env: { G: '${{ matrix.g }}' }
-        run: python3 checker/run_old.py "$G"
-      - name: Planted mistakes, Rust
-        if: matrix.k == 'rust'
-        env:
-          G: '${{ matrix.g }}'
-          TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced_test
-          REQUIRE_POSTGRES: '1'
-        run: |
-          rustup toolchain install
-          psql postgres://intafaced:intafaced@localhost:5432/intafaced -c 'CREATE DATABASE intafaced_test'
-          bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
-          python3 checker/run_api.py "$G"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.g == 'replay' && !cancelled()
-        with:
-          {
-            name: 'replay-${{ github.run_attempt }}',
-            path: '${{ runner.temp }}/replay.json*',
-            retention-days: 3,
-          }
+      - run: pnpm turbo run build --filter=@intafaced/svc-trade^...
+      - name: Follow the stuck order
+        env: { CHECKER_SIDE: '${{ matrix.side }}' }
+        run: cd services/svc-trade && pnpm exec vitest run src/admin/checker-stuck.pg.test.ts --disable-console-intercept
