@@ -314,7 +314,7 @@ function Chain({
             </Button>
           </span>
           {CHAIN_FIGURES.map(([short, full]) => (
-            <span key={short} className="chain-cell" role="columnheader">
+            <span key={short} className="chain-cell" role="columnheader" title={t(full)}>
               <span className="pdo-head-full">{t(full)}</span>
               <span className="pdo-head-short" aria-hidden="true">
                 {t(short)}

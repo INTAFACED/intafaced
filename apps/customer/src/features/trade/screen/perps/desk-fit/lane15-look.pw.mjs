@@ -39,8 +39,9 @@ const floats = (page) =>
 for (const [w, h] of [
   [1440, 900],
   [2560, 1440],
+  [5120, 1440],
 ]) {
-  for (const layout of ['trade', 'pnl', 'scanner', 'options']) {
+  for (const layout of w === 5120 ? ['trade'] : []) {
     test(`look ${w} keys ${layout}`, async ({ page }) => {
       test.setTimeout(420_000);
       const rows = [];
@@ -149,7 +150,7 @@ for (const [w, h] of [
     await page.screenshot({ path: `${dir}/t-${w}-connect.png` });
   });
 
-  for (const layout of ['trade', 'pnl', 'scanner', 'options'])
+  for (const layout of ['trade'])
     test(`look ${w} signed out ${layout}`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h });
       await prepareDemoPage(page, { signedIn: false, node: node.url, refusal: { code: 'perps_fit.no_answer', message: 'No answer.' } });

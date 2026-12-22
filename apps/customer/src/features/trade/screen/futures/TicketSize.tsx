@@ -94,6 +94,7 @@ export function TicketSize({
       {readOnly ? null : (
         <ToggleChips
           className="pdt-shares"
+          oneTabStop
           label={e(reduceOnly ? 'Share keys reduce' : 'Share keys')}
           options={SHARES.map((one) => ({ value: one, label: one === '100' ? e('Share all') : e('Share key', { share: one }) }))}
           value={SHARES.find((one) => one === share) ?? null}
