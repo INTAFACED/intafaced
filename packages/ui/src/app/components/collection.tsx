@@ -155,7 +155,7 @@ export function WidgetCard({
     </a>
   );
 }
-export function CommandBar({ back, children }: { back: ReactNode; children: ReactNode }) {
+export function CommandBar({ back, end, children }: { back: ReactNode; end?: ReactNode; children: ReactNode }) {
   return (
     <div className="app-commandbar">
       <OnlyOn on="phone">
@@ -165,6 +165,7 @@ export function CommandBar({ back, children }: { back: ReactNode; children: Reac
         <Icon name="search" small />
         {children}
       </label>
+      {end}
     </div>
   );
 }

@@ -20,6 +20,12 @@ export function useRowsMarket() {
   return usePanelRows()?.pick ? market : null;
 }
 
+const HeadTitleAtContext = createContext<HTMLElement | null | undefined>(undefined);
+
+export const HeadTitleAtProvider = HeadTitleAtContext.Provider;
+
+export const useHeadTitleAt = () => useContext(HeadTitleAtContext);
+
 export function pickListed(perps: readonly VenueMarket[], choose: (symbol: string) => void): (symbol: string) => void {
   return (symbol) => {
     if (perps.some((one) => one.symbol === symbol)) choose(symbol);
