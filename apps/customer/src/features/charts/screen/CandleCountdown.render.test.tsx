@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CandleCountdown, type CountdownHost } from './CandleCountdown';
-import { useReadClock } from './candle-countdown';
+import { countdownWords, useReadClock } from './candle-countdown';
 import { ChartLookContext, DEFAULT_CHART_LOOK, type ChartLook } from './chart-look';
 import type { Candle } from '../../../data/types';
 
@@ -153,6 +153,17 @@ describe('the countdown under the price label', () => {
     expect(shown()!.hidden).toBe(false);
     expect(calls).toBe(before);
   });
+});
+
+describe('the countdown on the trading desk', () => {
+  // Catches: a time left written like a time of day, or one with its unit wrong past an hour or a day; every other case reads the clock form.
+  it.each([
+    [35, '0m 35s'],
+    [275, '4m 35s'],
+    [3_600, '1h 0m'],
+    [12_299, '3h 24m'],
+    [223_200, '2d 14h'],
+  ])('says %i seconds as %s', (seconds, words) => expect(countdownWords(seconds)).toBe(words));
 });
 
 describe('the clock the candles are read by', () => {

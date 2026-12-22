@@ -3,39 +3,32 @@ import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
+const drawn = (page) =>
+  page.getByTestId('perps-account').evaluate((panel) => {
+    const type = (el) => {
+      const cs = getComputedStyle(el);
+      return [cs.fontSize, cs.fontWeight, cs.color].join(' ');
+    };
+    const balance = panel.querySelector('.ac-balance');
+    return {
+      balance: balance ? type(balance) : null,
+      rows: [...panel.querySelectorAll('.ac-row dt')].map((dt) => `${dt.textContent} ${type(dt)}`),
+      heads: panel.querySelectorAll('.pd-panel-body :is(h2, h3)').length,
+    };
+  });
+
 for (const { width, height } of [
   { width: 1710, height: 985 },
   { width: 1440, height: 900 },
 ])
-  test(`desk at ${width}x${height}: the account tile's Overview is 13px medium, as every widget title, in the main text, as written`, async ({
-    page,
-  }) => {
+  // Catches: one layout drawing the account in the older look, with its own rows, sizes or an Overview title; each layout alone passes its own checks, and types measure nothing.
+  test(`desk at ${width}x${height}: the account is the same compact one in Summit and in another layout`, async ({ page }) => {
     await openDesk(page, width, height);
+    const summit = await drawn(page);
+    expect(summit.balance).not.toBeNull();
+    expect(summit.heads).toBe(0);
+    expect(summit.rows.length).toBeGreaterThanOrEqual(6);
     await page.getByTestId('perps-layout-add').first().click();
     await page.getByTestId('perps-preset-options').first().click();
-    const title = page.locator('.account-overview .overview-title').first();
-    await expect(title).toBeVisible();
-    const drawn = await title.evaluate((el) => {
-      const cs = getComputedStyle(el);
-      const value = el.parentElement.querySelector('.overview-label');
-      const main = getComputedStyle(document.querySelector('.account-balance')).color;
-      return {
-        words: el.innerText,
-        transform: cs.textTransform,
-        fontSize: parseFloat(cs.fontSize),
-        fontWeight: Number(cs.fontWeight),
-        spacing: cs.letterSpacing,
-        mainColour: cs.color === main,
-        startsWithRows: value ? Math.abs(el.getBoundingClientRect().left - value.getBoundingClientRect().left) <= 0.5 : true,
-      };
-    });
-    expect(drawn).toEqual({
-      words: 'Overview',
-      transform: 'none',
-      fontSize: 13,
-      fontWeight: 540,
-      spacing: 'normal',
-      mainColour: true,
-      startsWithRows: true,
-    });
+    await expect.poll(() => drawn(page)).toEqual(summit);
   });

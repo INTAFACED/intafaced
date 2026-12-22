@@ -640,8 +640,8 @@
  * after it; only the selected drawing opens its details.
  */
 .lo-drawing-menu:has([data-drawing-id]) {
-  inline-size: 15.3125rem;
-  margin-inline-start: -4.4375rem;
+  inline-size: 15.75rem;
+  margin-inline-start: -4.875rem;
 }
 .lo-drawing-menu .dw-row:not([data-selected]) .dw-more {
   display: none;
@@ -1040,6 +1040,13 @@
   flex: none;
   padding: 0.4375rem;
   border-block-start: 1px solid var(--lit-grid-line);
+}
+/* Which market this ladder trades, and the key that closes it, stay in sight while the ladder scrolls under them. */
+.chart-panel > .pdc-below [data-testid='of-dom'] > :first-child {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--panel);
 }
 
 /* A phone, or a narrow window: the book column goes under the chart, and the plot keeps a readable height. */

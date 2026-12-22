@@ -37,6 +37,7 @@
     "./lit/lit.css": "./src/lit/lit.css",
     "./lit/components.css": "./src/lit/components/components.css",
     "./lit/fonts.css": "./src/lit/fonts.css",
+    "./lit/fonts/desk-inter.woff2": "./src/lit/fonts/desk-inter.woff2",
     "./lit/templates": {
       "types": "./dist/lit/templates/index.d.ts",
       "default": "./dist/lit/templates/index.js"
