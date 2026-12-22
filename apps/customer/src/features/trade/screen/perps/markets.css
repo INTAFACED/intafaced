@@ -157,11 +157,20 @@
   --pdm-pick: var(--lit-link-4);
 }
 [data-type='watchlist'] .pdm-table .lt-table tbody tr[data-selected] {
-  background: color-mix(in srgb, var(--pdm-pick) 8%, transparent);
-  box-shadow: inset 0.125rem 0 var(--pdm-pick);
+  background: color-mix(in srgb, var(--pdm-pick) 13%, var(--lit-solid-bg));
 }
-[data-type='watchlist']:has(.color-chip[data-group='none']) {
-  --pdm-pick: var(--lit-text-1);
+[data-type='watchlist']:has(.color-chip[data-group='none']) .pdm-table .lt-table tbody tr[data-selected] {
+  background: var(--lit-solid-bg-raised);
+}
+/* On the desk's glass the tint is fainter and the row's edge carries the colour, white where the list is in no group. */
+.pd[data-summit-surface] [data-type='watchlist'] {
+  &:has(.color-chip[data-group='none']) {
+    --pdm-pick: var(--lit-text-1);
+  }
+  &[data-type] .pdm-table .lt-table tbody tr[data-selected] {
+    background: color-mix(in srgb, var(--pdm-pick) 8%, transparent);
+    box-shadow: inset 0.125rem 0 var(--pdm-pick);
+  }
 }
 .pdm-table .lt-market-pick {
   min-block-size: 1.53125rem;

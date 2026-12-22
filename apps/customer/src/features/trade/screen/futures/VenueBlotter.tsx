@@ -572,7 +572,7 @@ function PositionsTable({
       key: 'size',
       label: t('Quantity column'),
       align: 'end',
-      cell: (row) => shown(displayAmount(row.size)),
+      cell: (row) => shown(onDesk(displayAmount(row.size), row.size)),
       cellMarks: () => ({ 'data-cell': 'size' }),
     },
     {
@@ -1678,7 +1678,7 @@ function Settlements({ owner }: { owner: string }) {
               cell: (s) =>
                 s.side === null
                   ? t('Settlement no position')
-                  : t('Settlement position value', { side: t(`side_${s.side}`), size: shown(displayAmount(s.size)) }),
+                  : t('Settlement position value', { side: t(`side_${s.side}`), size: shown(onDesk(displayAmount(s.size), s.size)) }),
               cellMarks: () => ({ 'data-cell': 'position' }),
             },
             {
