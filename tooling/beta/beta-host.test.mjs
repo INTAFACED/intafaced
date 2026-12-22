@@ -8,7 +8,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import * as host from './beta-host.mjs';
 import {
   BETA_CUSTODY,
   BETA_OWN_HOSTS,
