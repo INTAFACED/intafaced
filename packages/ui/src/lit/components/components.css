@@ -2119,37 +2119,6 @@ button.lt-menu-item:focus-visible {
     opacity: 1;
   }
 }
-
-/* A desk's pair (market-parts.tsx MarketTile): a flat tile, the symbol and change on top, the last price under them;
-   the market the desk is on carries the strong rim. */
-.lt-market-tile {
-  display: grid;
-  align-content: start;
-  gap: 0.109375rem;
-  min-inline-size: 7rem;
-  padding: 0.546875rem 0.765625rem;
-  border: 0;
-  border-radius: var(--lit-radius-tile);
-  background: var(--lit-solid-bg);
-  box-shadow: var(--lit-solid-lip);
-  color: var(--lit-text-1);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-.lt-market-tile:hover {
-  background: var(--lit-solid-bg-raised);
-}
-.lt-market-tile[aria-pressed='true'] {
-  box-shadow: inset 0 0 0 1px var(--lit-line-strong);
-}
-.lt-market-tile-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.65625rem;
-  font-size: var(--lit-type-label-size);
-}
 .lt-market-tile-price {
   font-size: var(--lit-type-heading-size);
   font-weight: var(--lit-type-figure-weight);

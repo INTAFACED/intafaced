@@ -27,12 +27,10 @@ export { Text, type TextProps } from '../components/text.js';
 export { BrandBar, BrandIris, BrandLockup, BrandMark, BrandWordmark } from '../brand/brand.js';
 export { FreshnessTag, type FreshnessTagProps } from './components/freshness-tag.js';
 export { SearchField, type SearchFieldProps } from './components/search-field.js';
-export { CardRow, type CardRowProps } from './components/card-row.js';
 export { PageGrid, PageColumn, TileRow, PanelHead, type PageGridProps, type PageLayout } from './components/page-grid.js';
 export {
   MarketTable,
   MarketName,
-  MarketTile,
   StatStrip,
   MarketHeader,
   type StatCell,
@@ -40,7 +38,6 @@ export {
   type MarketRow,
   type MarketTableLabels,
   type MarketTableProps,
-  type MarketTileProps,
 } from './components/market-parts.js';
 export {
   ActionRow,

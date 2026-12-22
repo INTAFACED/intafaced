@@ -47,7 +47,7 @@ export { ChipGroup } from './components/chip-group.js';
 export { ActionBar, type QuickAction } from './components/quick-actions.js';
 export { Figures } from './components/figures.js';
 export { Amount } from './components/figure.js';
-export { BalanceHero, IconKey } from './components/balance-hero.js';
+export { IconKey } from './components/balance-hero.js';
 export { Chart, type ChartData, type ChartPoint } from './components/chart.js';
 export {
   Sheet,
@@ -95,7 +95,7 @@ export { Table, TableMark, type TableColumn, type TableRow } from './components/
 export { DeadEnd, CardNote, ShortAddress, DoneSoFar, HelpSearch } from './components/wayin.js';
 export { Split, type SplitPart } from './components/split.js';
 export { PickRow, SwitchRow, FixedOn, EndRow } from './components/settings-rows.js';
-export { OptRow, Secret, Matrix, Unread, Origin, LevelHead, KeyRow, type MatrixCell } from './components/account.js';
+export { OptRow, Secret, Matrix, Unread, Origin, KeyRow, type MatrixCell } from './components/account.js';
 export {
   ToolsPage,
   Column,

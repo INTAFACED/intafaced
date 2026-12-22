@@ -96,18 +96,6 @@ export function Origin({ host, words }: { host: string; words?: ReactNode }) {
   );
 }
 
-export function LevelHead({ title, mark, children }: { title: ReactNode; mark?: ReactNode; children?: ReactNode }) {
-  return (
-    <div className="app-levelhead">
-      <div className="app-levelhead__title">
-        {mark}
-        <span className="app-title">{title}</span>
-      </div>
-      {children !== undefined && <span className="app-label">{children}</span>}
-    </div>
-  );
-}
-
 export function KeyRow({ children }: { children: ReactNode }) {
   return <div className="app-keyrow">{children}</div>;
 }
