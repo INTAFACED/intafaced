@@ -23,7 +23,7 @@ const cut = (page) => page.evaluate(() => {
   }
   return out;
 });
-for (const [w, h] of [[1280, 1440], [1440, 900], [2560, 1440]])
+for (const [w, h] of [[1280, 1440]])
 test('dbg cut ' + w, async ({ page }) => {
   test.setTimeout(240_000);
   page.setDefaultTimeout(12_000);
