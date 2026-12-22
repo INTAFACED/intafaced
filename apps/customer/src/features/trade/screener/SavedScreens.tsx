@@ -56,6 +56,11 @@ export function useScreenSaves(
     replacing,
     deleting,
     notice,
+    fresh: () => {
+      setNotice(null);
+      setReplacing(null);
+      setDeleting(null);
+    },
     keep: () => setReplacing(null),
     replace: (target: SavedScreen) => {
       setReplacing(null);
@@ -206,7 +211,7 @@ export function SavedScreens({
         </div>
       ) : null}
       {replacing ? (
-        <div role="alertdialog" aria-label={t('replaceAsk', { name: replacing.name })}>
+        <div role="alertdialog" className={edit ? 'scan-ask' : undefined} aria-label={t('replaceAsk', { name: replacing.name })}>
           <p>{t('replaceAsk', { name: replacing.name })}</p>
           <Button tone="secondary" type="button" onClick={() => saves.replace(replacing)}>
             {t('replace')}
@@ -217,7 +222,7 @@ export function SavedScreens({
         </div>
       ) : null}
       {deleting ? (
-        <div role="alertdialog" aria-label={t('deleteSure', { name: deleting.name })}>
+        <div role="alertdialog" className={edit ? 'scan-ask' : undefined} aria-label={t('deleteSure', { name: deleting.name })}>
           <p>{t('deleteSure', { name: deleting.name })}</p>
           <Button tone="secondary" type="button" onClick={() => void saves.remove(deleting)}>
             {t('deleteIt')}
