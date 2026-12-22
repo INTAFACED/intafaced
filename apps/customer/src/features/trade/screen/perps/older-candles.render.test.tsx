@@ -38,8 +38,9 @@ const read = async (before: string) => {
   }));
   return { ok: true as const, data: { value } };
 };
+let fillsView: boolean;
 function Probe({ recent, chartKey }: { recent: Candle[]; chartKey: string }) {
-  seen = useOlderCandles({ host, recent, chartKey, interval: '1m', read });
+  seen = useOlderCandles({ host, recent, chartKey, interval: '1m', fillsView, read });
   drawn = seen.bars ?? [];
   return null;
 }
@@ -57,6 +58,7 @@ const whole = (from: number, to: number) => expect(minutes()).toEqual(bars(from,
 beforeEach(() => {
   asked = [];
   answer = 'ok';
+  fillsView = true;
   floor = FIRST;
   range = { from: 140, to: 246 };
   drawn = [];
@@ -88,6 +90,28 @@ describe('older candles on the desk chart', () => {
     await view(0, 246);
     expect(asked).toEqual([]);
     expect(seen).toMatchObject({ state: 'idle', readBack: false });
+  });
+
+  // Catches: a chart wider than its first candles opening with its start side blank until the person drags it.
+  it('a view that starts before the first candle fills itself, page after page, and stops where the venue ends', async () => {
+    await draw(bars(1760, 2000));
+    await view(-160, 246);
+    expect(asked.map((iso) => Date.parse(iso) / M)).toEqual([1760]);
+    whole(1040, 2000);
+    expect(seen).toMatchObject({ state: 'idle', atStart: false });
+    await view(-1000, 966);
+    whole(FIRST, 2000);
+    expect(seen).toMatchObject({ state: 'ended', atStart: false });
+    const reads = asked.length;
+    await view(-1001, 965);
+    expect(asked).toHaveLength(reads);
+  });
+
+  it('a chart drawing another price than these candles reads none of them to fill its view', async () => {
+    fillsView = false;
+    await draw(bars(1760, 2000));
+    await view(-160, 246);
+    expect(asked).toEqual([]);
   });
 
   it('a drag back reads page after page until the venue has no more, then says so and asks no more', async () => {
