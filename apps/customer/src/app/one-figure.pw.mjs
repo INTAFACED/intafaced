@@ -12,6 +12,7 @@ const venueRow = (cells, column) => ({
   row: cells,
   column,
 });
+const SUMMIT_RESULT_COLUMN = 'Open P&L';
 const deskPosition = (market, column) => ({ within: '[data-testid="venue-positions"]', row: [market], column });
 const allPositions = (market, column) => ({ within: '[data-testid="positions-all"]', row: [market], column });
 const homePosition = (market, column) => ({
@@ -71,7 +72,7 @@ const FIGURES = [
       name: `${market} open result`,
       rooms: {
         '/home': homePosition(market, 'Unrealised P&L'),
-        '/trade/futures': deskPosition(market, 'Open P&L'),
+        '/trade/futures': deskPosition(market, SUMMIT_RESULT_COLUMN),
         '/trade/positions': allPositions(market, 'Unrealised P&L'),
       },
     },

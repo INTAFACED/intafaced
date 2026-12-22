@@ -59,14 +59,14 @@ test('desk at 1440x900: Alt with →, ←, 1 or N during an order review keeps t
   await ticket.getByRole('button', { name: 'Review long' }).click({ timeout: 5_000 });
   const review = page.locator('dialog:modal');
   await expect(review).toHaveCount(1);
-  await expect(review.getByRole('button', { name: 'Open long' })).toBeVisible();
+  await expect(review.getByRole('button', { name: 'Add to long' })).toBeVisible();
 
   const whole = async (after) => {
     await expect(page.locator('dialog:modal'), `${after}: the review stays modal`).toHaveCount(1);
     const box = await review.boundingBox();
     expect(box.y, `${after}: the review starts inside the window`).toBeGreaterThanOrEqual(0);
     expect(box.y + box.height, `${after}: the review ends inside the window`).toBeLessThanOrEqual(900 + 0.5);
-    await expect(review.getByRole('button', { name: 'Open long' }), `${after}: Open long is in view`).toBeInViewport({ ratio: 1 });
+    await expect(review.getByRole('button', { name: 'Add to long' }), `${after}: Add to long is in view`).toBeInViewport({ ratio: 1 });
   };
   await whole('before a key');
   for (const press of ['Alt+ArrowRight', 'Alt+ArrowLeft', 'Alt+Digit1', 'Alt+KeyN']) {
@@ -78,7 +78,7 @@ test('desk at 1440x900: Alt with →, ←, 1 or N during an order review keeps t
 
   await page.keyboard.press('Escape');
   await expect(page.locator('dialog:modal')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Open long' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add to long' })).toHaveCount(0);
   await page.keyboard.press('Alt+Digit1');
   expect(await shown()).toBe('Trade');
 });
