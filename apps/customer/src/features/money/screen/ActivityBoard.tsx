@@ -439,7 +439,8 @@ export function ActivityBoard({
     if (document.activeElement === document.body || document.activeElement === document.getElementById('main')) link.focus();
   };
   if (wide) {
-    const counts = Object.fromEntries(CHIPS.map((id) => [id, `${inKind(id).length}${plus}`])) as Record<Chip, string>;
+    const counted = read.state === 'ready';
+    const counts = Object.fromEntries(CHIPS.map((id) => [id, counted ? `${inKind(id).length}${plus}` : NO_FIGURE])) as Record<Chip, string>;
     const before = (chip === 'fees' && read.fees ? read.fees : entries.filter((one) => inChip(one, chip))).length;
     const statement = monthName(lastFullMonth(new Date(now)));
     const deskList =
@@ -504,6 +505,7 @@ export function ActivityBoard({
             money={money}
             counts={counts}
             entries={entries}
+            counted={counted ? 'ready' : read.state === 'reading' ? 'reading' : 'unread'}
             dayOf={when}
             now={now}
             zone={timeZone}
@@ -529,8 +531,7 @@ export function ActivityBoard({
                   tools={
                     <>
                       <span className="app-num" data-testid="money-count">
-                        {rows.length}
-                        {plus}
+                        {counted ? `${rows.length}${plus}` : NO_FIGURE}
                       </span>
                       <LinkKey onPress={() => setSheet('export')}>
                         <Icon name="deposit" small />
@@ -546,7 +547,7 @@ export function ActivityBoard({
                   years={years}
                   onMore={() => setSheet('filters')}
                   field={searchField}
-                  shown={rows.length}
+                  shown={counted ? rows.length : null}
                   before={before}
                   plus={plus}
                   chosen={<FilterChips narrow={narrow} accounts={accounts} />}

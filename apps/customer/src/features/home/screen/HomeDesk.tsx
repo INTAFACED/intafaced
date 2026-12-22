@@ -291,11 +291,13 @@ function Allocation({
   hidden,
   sources,
   wallet,
+  unread,
 }: {
   shares: ReturnType<typeof allocation>;
   hidden: boolean;
   sources: ReactNode;
   wallet: boolean;
+  unread: boolean;
 }) {
   const { t } = commandCopy.useCopy();
   const label = { cash: t('Cash after margin'), spot: t('Spot holdings'), margin: t('Position margin') } as const;
@@ -327,7 +329,9 @@ function Allocation({
           )}
         </div>
       ) : (
-        <p className="hd-alloc-parts hd-quiet">{t(wallet ? 'Allocation unknown' : 'Holdings need wallet')}</p>
+        <p className="hd-alloc-parts hd-quiet">
+          {t(!wallet ? 'Holdings need wallet' : unread ? 'Allocation unread' : 'Allocation unknown')}
+        </p>
       )}
       {sources}
     </section>
@@ -510,7 +514,7 @@ function DeskContents({
     return last !== null && last > 0n && rate !== null && rate > 0n ? str(times(last, rate)) : null;
   };
   const exclusions = standing?.unpriced ?? bank?.unpriced ?? [];
-  const shares = allocation(launch ? valuation : bank, positions);
+  const shares = complete ? allocation(launch ? valuation : bank, positions) : null;
   const reading = launch ? !standing || standing.reading : portfolio.status === 'loading';
   const mark = selected ? price(selected) : listing ? price({ ...emptyRow(listing.base) }) : null;
   const total = launch ? (valuation?.totalUsd ?? null) : (bank?.totalUsd ?? null);
@@ -525,9 +529,9 @@ function DeskContents({
         view={{
           work,
           remember,
-          net: selected?.risk.net ?? (complete ? '0' : null),
+          net: selected ? selected.risk.net : complete && positions !== null ? '0' : null,
           mark,
-          spot: selected?.risk.spot ?? (complete ? '0' : null),
+          spot: selected ? selected.risk.spot : complete ? '0' : null,
           total: complete ? total : null,
           cashMark,
         }}
@@ -733,7 +737,7 @@ function DeskContents({
         </section>
         <Movers rows={rows} hidden={hidden} onChoose={choose} chosen={pick ?? undefined} />
       </div>
-      <Allocation shares={shares} hidden={hidden} sources={balances} wallet={!launch || !!valued?.wallet} />
+      <Allocation shares={shares} hidden={hidden} sources={balances} wallet={!launch || !!valued?.wallet} unread={!!partial} />
       {tabs}
       {region}
     </Workspace>
