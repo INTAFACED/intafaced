@@ -14,7 +14,7 @@ const marksOf = (listing: readonly VenueMarket[]): VenueMarks =>
 
 const DESK_MARKS = { start: () => undefined, stop: () => tellVenueMarks(null) };
 
-export function withoutFigures(market: VenueMarket): VenueMarket {
+function withoutFigures(market: VenueMarket): VenueMarket {
   return {
     ...market,
     mark: { known: false },

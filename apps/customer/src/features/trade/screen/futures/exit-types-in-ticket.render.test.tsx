@@ -37,6 +37,7 @@ const STATUS: VenueUp = {
   builder: null,
   test: true,
   routes: false,
+  entersOnTrigger: true,
 };
 
 const BTC: VenueMarket = {

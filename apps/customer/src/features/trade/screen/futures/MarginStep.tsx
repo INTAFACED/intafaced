@@ -1,5 +1,7 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Button, Field, Radio } from '@intafaced/ui/lit';
+import { useAppProduct } from '@intafaced/ui/product';
+import { useReveal } from '../../../../shared/reveal';
 import { leverageFieldId } from './leverage-field';
 import { draftId, keys, leverageBpsOf, leverageTimes, type VenueMarginMode, type VenueMarket } from '../../venue-api';
 import { OutcomeLine, VENUE_POLL_MS, keepsDraft, useVenueApi, type ActionResult, type RunAction } from '../../venue/VenueKit';
@@ -37,6 +39,15 @@ export function leverageDraftOf(market: VenueMarket, set: SetLeverage | null, re
   return { mode, times, typedBps, cap, withinCap, unsigned, unsignedSetting };
 }
 
+function BroughtIntoView({ news, children }: { news: string; children: ReactNode }) {
+  const reveal = useReveal<HTMLDivElement>(news, { onMount: true });
+  return (
+    <div ref={reveal} className="lt-stack-tight" data-testid="venue-leverage-answer">
+      {children}
+    </div>
+  );
+}
+
 export function MarginStep({
   market,
   owner,
@@ -71,6 +82,9 @@ export function MarginStep({
   const actionDraft = useRef(draftId());
 
   const review = useLeverageReview({ owner, symbol: market.symbol, mayHold: held, sign });
+  const desktop = useAppProduct() === 'desktop';
+  const refused = problem ?? review.problem;
+  const news = refused ?? result?.kind ?? null;
 
   function press() {
     setProblem(null);
@@ -93,6 +107,17 @@ export function MarginStep({
     if (!keepsDraft(answer)) actionDraft.current = draftId();
     current.reload();
   }
+
+  const answer = (
+    <>
+      {refused ? (
+        <p className="lt-callout lt-callout-bad" role="alert">
+          {refused}
+        </p>
+      ) : null}
+      <OutcomeLine result={result} owner={owner} />
+    </>
+  );
 
   return (
     <div className="lt-stack-tight" role="group" aria-label={t('Margin step')} data-testid="venue-margin" data-lit-part="leverage-step">
@@ -144,12 +169,7 @@ export function MarginStep({
         {t('Sign leverage')}
       </Button>
       {review.sheet}
-      {(problem ?? review.problem) ? (
-        <p className="lt-callout lt-callout-bad" role="alert">
-          {problem ?? review.problem}
-        </p>
-      ) : null}
-      <OutcomeLine result={result} owner={owner} />
+      {desktop && news !== null ? <BroughtIntoView news={news}>{answer}</BroughtIntoView> : answer}
     </div>
   );
 }
