@@ -5,17 +5,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { VenueTickersRead } from '../../../../data';
 import type { Loadable } from '../../../../data/types';
 import type { VenueMarket } from '../../venue-api';
-import { SummitMode } from '../summit/summit-context';
-import { PerpStrip } from './PerpStrip';
+import { FiguresStrip } from './FiguresStrip';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const NOW = Date.parse('2026-12-22T00:00:00Z');
-const answered = vi.hoisted(() => ({ tickers: null as unknown }));
-vi.mock('../../../../data', async (original) => ({
-  ...(await original<typeof import('../../../../data')>()),
-  useVenueTickers: () => answered.tickers as Loadable<VenueTickersRead>,
-}));
 
 const SILENT: VenueMarket = {
   symbol: 'BTC-PERP',
@@ -51,7 +45,7 @@ const NO_FIGURE = {
   ask: null,
   spread: null,
 };
-const day = (figures: object) => ({
+const day = (figures: object): Loadable<VenueTickersRead> => ({
   status: 'ready',
   asOf: NOW,
   data: { venueId: 'test', asOf: new Date(NOW).toISOString(), test: true, value: { 'BTC-PERP': { ...NO_FIGURE, ...figures } } },
@@ -70,34 +64,25 @@ afterEach(() => {
   host.remove();
   vi.useRealTimers();
 });
-const draw = (market: VenueMarket) =>
-  act(() =>
-    root.render(
-      <SummitMode.Provider value>
-        <PerpStrip market={market} perps={[market]} choose={() => undefined} layer={createRef()} />
-      </SummitMode.Provider>,
-    ),
-  );
+const draw = (market: VenueMarket, read: Loadable<VenueTickersRead>) =>
+  act(() => root.render(<FiguresStrip market={market} perps={[market]} choose={() => undefined} layer={createRef()} read={read} />));
 const figure = (key: string) => host.querySelector(`[data-figure="${key}"] dd`)?.textContent;
 
 // Catches: a strip of dashes and "not published by this venue" holding a row of the desk above the chart.
 it('gives its row back when the venue publishes no figure', () => {
-  answered.tickers = day({});
-  draw(SILENT);
+  draw(SILENT, day({}));
   expect(host.innerHTML).toBe('');
 });
 
 // Catches: the row vanishing and coming back while the first figures are read, which moves the whole desk.
 it('holds its row, with the market named, while the first figures are read', () => {
-  answered.tickers = { status: 'loading' };
-  draw(SILENT);
+  draw(SILENT, { status: 'loading' });
   expect(host.querySelector('[data-testid="perps-strip-symbol"]')?.textContent).toBe('BTC-PERP');
   expect(host.querySelectorAll('dd')).toHaveLength(0);
 });
 
 it('shows each figure the venue publishes and leaves the others out, with no dash and no excuse', () => {
-  answered.tickers = day({ mark: '59990', high: '64010', changePct: '-0.0598', quoteVolume: '2845123456.7' });
-  draw(SILENT);
+  draw(SILENT, day({ mark: '59990', high: '64010', changePct: '-0.0598', quoteVolume: '2845123456.7' }));
   expect([...host.querySelectorAll('[data-figure]')].map((one) => one.getAttribute('data-figure'))).toEqual([
     'mark',
     'change',
@@ -112,8 +97,7 @@ it('shows each figure the venue publishes and leaves the others out, with no das
 });
 
 it('says what holding costs: the funding rate, how often it is paid, and when it is paid next', () => {
-  answered.tickers = day({});
-  draw({
+  const paying: VenueMarket = {
     ...SILENT,
     mark: { known: true, value: '60000' },
     openInterest: { known: true, value: { size: '28412.53', capSize: null } },
@@ -121,7 +105,8 @@ it('says what holding costs: the funding rate, how often it is paid, and when it
       known: true,
       value: { rate: '0.0000125', intervalSeconds: 3600, nextFundingAt: new Date(NOW + 30 * 60_000).toISOString() },
     },
-  });
+  };
+  draw(paying, day({}));
   expect(figure('funding')).toBe('0.00125% / 1h');
   expect(figure('next-funding')).toBe('in 30m');
   expect(figure('open-interest')).toBe('28.4K BTC');

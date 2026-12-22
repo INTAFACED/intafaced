@@ -33,7 +33,7 @@ const world = {
   crossAvailable: null as string | null,
   positions: null as VenuePosition[] | null,
   builder: null as VenueUp['builder'],
-  balances: null as { asset: string; free: string; locked: string; total: string }[] | null,
+  balances: null as Awaited<ReturnType<typeof recordedVenueAccount>>['balances'] | null,
 };
 const EMPTY_READ = { data: null, failure: null, reload: vi.fn() };
 const quietApi = { call: () => new Promise(() => {}) };
@@ -434,21 +434,22 @@ describe('an order typed before any wallet', () => {
 describe('a connected wallet with no money on the beta', () => {
   afterEach(() => vi.unstubAllGlobals());
   const go = () => host.querySelector('[data-testid="venue-ticket"] .xd-ticket-go');
+  const funded = async () => (await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 })).balances;
 
   // Catches: an empty account offered Review, which it can never pass, with the way to add money nowhere in the ticket.
-  it('is offered the way to add it in the place of Review, over the desk it is on', () => {
+  it('is offered the way to add it in the place of Review, over the desk it is on', async () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', []);
     world.owner = '0x1111111111111111111111111111111111111111';
-    world.balances = [{ asset: 'USDC-PERP', free: '0', locked: '0', total: '0' }];
+    world.balances = (await funded()).map((row) => ({ ...row, free: '0', locked: '0', total: '0' }));
     render();
     expect(go()?.querySelector('[data-testid="venue-ticket-add-funds"]')?.getAttribute('href')).toMatch(/\?(.*&)?open=account$/);
     expect(go()?.textContent).not.toContain('Review');
   });
 
-  it('meets Review as soon as money is there', () => {
+  it('meets Review as soon as money is there', async () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', []);
     world.owner = '0x1111111111111111111111111111111111111111';
-    world.balances = [{ asset: 'USDC-PERP', free: '900', locked: '0', total: '900' }];
+    world.balances = await funded();
     render();
     expect(go()?.querySelector('[data-testid="venue-ticket-add-funds"]')).toBeNull();
     expect(go()?.textContent).toContain('Review long');
