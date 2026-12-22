@@ -658,6 +658,48 @@ test('#16127: a money step whose test waits for the night run is not lost, one t
   assert.deepEqual(over(['J-agents-21#1']).lost, ['J-agents-21#3']);
 });
 
+// Catches: the tests of 159 money steps leave with the hidden rooms (project-state#5207), and the beta refuses every later build,
+// the one that would teach it better included.
+test('a money step of a later journey may leave with its test; one still tested, or of a launch journey, holds the beta', () => {
+  const checkout = removedAtExit(fs.mkdtempSync(path.join(os.tmpdir(), 'steps-left-')));
+  const run = (...args) =>
+    spawnSync('git', ['-C', checkout, '-c', 'user.name=TEST', '-c', 'user.email=test@example.test', ...args], { encoding: 'utf8' });
+  const dir = path.join(checkout, 'apps/customer/tests/real-app');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'J-later-01.pw.mjs'),
+    "const J = 'J-later-01';\ntest(`${J} #1 pays`, () => {});\ntest(\n  `${J} #2 sends`,\n  () => {},\n);\n",
+  );
+  run('init', '-q');
+  run('add', '-A');
+  run('commit', '-q', '-m', 'TEST');
+  const sha = run('rev-parse', 'HEAD').stdout.trim();
+  const journeys = [
+    { id: 'J-launch-01', order: 1 },
+    { id: 'J-later-01', order: 2 },
+    { id: 'J-later-02', order: 2 },
+  ];
+  const before = ['J-launch-01#1', 'J-later-01#1', 'J-later-01#2', 'J-later-01#3', 'J-later-02#1', 'J-unlisted-01#1'];
+  const over = (passed) =>
+    host.moneyGate({
+      sha,
+      served: SHA_PASSED,
+      runOf: (s) => (s === sha ? RUN_21298 : RUN_PASSED),
+      historyOf: () =>
+        history([
+          [RUN_21298, passed],
+          [RUN_PASSED, before],
+        ]),
+      money: {},
+      left: host.stepsLeft(checkout, sha, journeys),
+    });
+  assert.equal(over(['J-launch-01#1', 'J-later-01#1', 'J-later-01#2']).ok, true, 'only steps whose test left are gone');
+  assert.deepEqual(over(['J-later-01#1', 'J-later-01#2']).lost, ['J-launch-01#1'], 'a launch step without its test');
+  assert.deepEqual(over(['J-launch-01#1', 'J-later-01#1']).lost, ['J-later-01#2'], 'a later step that is tested and fails');
+  assert.throws(() => host.stepsLeft(checkout, '0'.repeat(40), journeys), /are unread/, 'an unread build answers nothing');
+  assert.throws(() => host.stepsLeft(checkout, sha, []), /are unread/, 'an unread journey list answers nothing');
+});
+
 test('#14660: a target nothing judged is refused; a served build with no run at all is no reason to stay; unread passes refuse', () => {
   assert.match(
     gateOver(SHA_PASSED, { runsBySha: { [SHA_PASSED]: RUN_PASSED } }).gate.why,

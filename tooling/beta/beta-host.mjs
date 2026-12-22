@@ -25,6 +25,7 @@ import { downIssuePath, downPass } from './beta-down.mjs';
 import { REPORT_REPO, ghDeps } from './beta-reports.mjs';
 import { JOURNEYS_ARTIFACT, shardsWithoutReport } from '../ci/post-merge-trust.mjs';
 import { HISTORY_ARTIFACT, HISTORY_FILE, missingArtifact, moneyGuardAt } from '../ci/journey-verdict.mjs';
+import { fileSteps, JOURNEY_TEST, journeyOf } from '../ci/journey-seal.mjs';
 import { runJobsSync } from '../ci/run-jobs.mjs';
 import { LAUNCH_CUSTODY_LAYER } from '../scripts/launch-custody.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
@@ -747,7 +748,26 @@ export function moneyLost(servedPassed, targetPassed, money) {
     .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 }
 
-export function moneyGate({ sha, served, runOf, historyOf, money }) {
+const REAL_APP_TESTS = 'apps/customer/tests/real-app/*.pw.mjs';
+// project-state decision PR #5314: a journey that isn't in the launch gets its test when its turn comes, so its steps may
+// leave with their test. A launch journey keeps its test, so its money steps hold the beta even when the test is gone.
+export function stepsLeft(checkout, sha, journeys) {
+  const r = spawnSync('git', ['-C', checkout, 'grep', '-I', '--no-color', '-e', 'test', '-e', '#[0-9]', sha, '--', REAL_APP_TESTS], {
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+  });
+  const byFile = new Map();
+  for (const line of (r.status === 0 ? r.stdout : '').split('\n')) {
+    const [, file, text] = /^[^:]+:([^:]+):(.*)$/.exec(line) ?? [];
+    if (file) byFile.set(file, `${byFile.get(file) ?? ''}${text}\n`);
+  }
+  const tested = new Set([...byFile].flatMap(([file, text]) => fileSteps(JOURNEY_TEST.exec(file)?.[1] ?? '', text)));
+  const launch = new Set(journeys.filter((j) => j.order === 1).map((j) => j.id));
+  if (!tested.size || !launch.size) throw new Error(`the journeys and their tests at ${String(sha).slice(0, 9)} are unread`);
+  return (step) => !launch.has(journeyOf(step)) && !tested.has(step);
+}
+
+export function moneyGate({ sha, served, runOf, historyOf, money, left = () => false }) {
   const short = (s) => String(s).slice(0, 9);
   if (!served || sha === served) return { ok: true, why: `${short(sha)} is the build served` };
   const t = runOf(sha);
@@ -761,7 +781,7 @@ export function moneyGate({ sha, served, runOf, historyOf, money }) {
   if (!Array.isArray(before))
     return { ok: false, why: `run ${s.run_number} on the build served, ${short(served)}, stored no passes (${HISTORY_FILE})` };
   const { leftForNight = [] } = th.runs[t.id];
-  const lost = moneyLost(before, [...passed, ...leftForNight], money);
+  const lost = moneyLost(before, [...passed, ...leftForNight], money).filter((step) => !left(step));
   if (!lost.length) return { ok: true, why: `run ${t.run_number} passes every money step run ${s.run_number} on the build served passed` };
   const named = `${lost.slice(0, 5).join(', ')}${lost.length > 5 ? ` and ${lost.length - 5} more` : ''}`;
   return {
@@ -816,7 +836,8 @@ function moneyGateNow(sha, served, { checkout = betaPaths().checkout } = {}) {
     }
   };
   try {
-    return moneyGate({ sha, served, runOf, historyOf, money: moneyGuardAt(checkout) });
+    const journeys = readJson(path.join(checkout, 'docs/roadmap/journeys.json'), []);
+    return moneyGate({ sha, served, runOf, historyOf, money: moneyGuardAt(checkout), left: stepsLeft(checkout, sha, journeys) });
   } catch (e) {
     return { ok: false, why: `the money steps of ${String(sha).slice(0, 9)} are unread (${e.message})` };
   }
