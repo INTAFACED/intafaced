@@ -83,6 +83,14 @@ for (const [width, height] of SIZES)
       await page.waitForTimeout(2500);
       say('study ' + name + ' ' + width, await chart.getByTestId('study-price-labels').locator('p').allInnerTexts());
       await shot(page, 'study-' + name + '-' + width);
+      const folds = chart.locator('.st-pane-label-fold');
+      for (let n = 0; n < (await folds.count()); n += 1) {
+        await folds.nth(n).focus();
+        await page.waitForTimeout(200);
+        say('fold ' + name + ' ' + width, await chart.locator('.st-pane-label-rest').allInnerTexts());
+        await shot(page, 'study-' + name + '-fold' + n + '-' + width);
+        await folds.nth(n).blur();
+      }
     });
 
 for (const [width, height] of SIZES)
@@ -108,6 +116,16 @@ for (const [width, height] of SIZES)
     await page.mouse.move(5, 5);
     await page.waitForTimeout(600);
     await shot(page, 'vwap-rest-' + width);
+    const row = chart.getByTestId('study-price-labels').locator('p').filter({ hasText: 'Anchored VWAP' });
+    say('vwap ' + width, [await row.allInnerTexts(), await row.boundingBox()]);
+    await row.hover();
+    await page.waitForTimeout(400);
+    await shot(page, 'vwap-hover-' + width);
+    await row.getByRole('button', { name: /Anchored VWAP/ }).click();
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(500);
+    say('vwap picked ' + width, await row.allInnerTexts());
+    await shot(page, 'vwap-legend-picked-' + width);
   });
 
 const none = (page, kinds, how) =>

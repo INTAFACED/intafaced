@@ -22,6 +22,7 @@ export function DrawingsLayer({
   snap,
   toolKeys,
   needsFrom,
+  averagesNamed,
   children,
 }: {
   host: ChartHost | null;
@@ -35,6 +36,7 @@ export function DrawingsLayer({
   snap?: KeptSnap;
   toolKeys?: DrawingsOptions['toolKeys'];
   needsFrom?: DrawingsOptions['needsFrom'];
+  averagesNamed?: boolean;
   children?: (api: DrawingsApi) => ReactNode;
 }) {
   const { userId } = useSession();
@@ -53,6 +55,7 @@ export function DrawingsLayer({
       snap={snap}
       toolKeys={toolKeys}
       needsFrom={needsFrom}
+      averagesNamed={averagesNamed}
     >
       {children}
     </DrawingsTools>
@@ -72,6 +75,7 @@ function DrawingsTools({
   snap,
   toolKeys,
   needsFrom,
+  averagesNamed,
   children,
 }: {
   host: ChartHost | null;
@@ -86,9 +90,10 @@ function DrawingsTools({
   snap?: KeptSnap;
   toolKeys?: DrawingsOptions['toolKeys'];
   needsFrom?: DrawingsOptions['needsFrom'];
+  averagesNamed?: boolean;
   children?: (api: DrawingsApi) => ReactNode;
 }) {
-  const api = useDrawings(host, bars, { userId, workbench, symbol, tickSize, limits, account, snap, toolKeys, needsFrom });
+  const api = useDrawings(host, bars, { userId, workbench, symbol, tickSize, limits, account, snap, toolKeys, needsFrom, averagesNamed });
   const drawing = !isCursorTool(api.tool) || api.tool === 'eraser';
   useChartPart<ChartHost, ChartHost>(host, drawing, {
     draw: (now) => {

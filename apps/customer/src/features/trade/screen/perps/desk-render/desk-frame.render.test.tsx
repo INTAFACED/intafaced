@@ -77,7 +77,7 @@ describe('/trade/perps, the new perp desk', () => {
     expect(borders.map((b) => b.getAttribute('aria-label'))).toEqual([
       'Resize Account and Markets',
       'Resize the markets column',
-      'Resize the chart and the positions',
+      'Resize Chart and Positions and orders',
       'Resize Positions and orders and Recent orders',
       'Resize the order column',
     ]);
