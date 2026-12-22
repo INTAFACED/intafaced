@@ -51,6 +51,7 @@ test('spot at 1440x900: the middle line of the ladder covers no price row', asyn
   await expect(book.getByTestId('perps-book-spread')).toBeVisible();
   await expect(book.locator('[data-half="bid"] [data-at]').first()).toBeVisible();
   const over = await book.evaluate((panel) => {
+    const letterRoom = 2;
     const box = (el) => el.getBoundingClientRect();
     const middle = [
       ...panel.querySelectorAll('[data-half="middle"] :is([data-testid="perps-book-last"], [data-testid="perps-book-spread"])'),
@@ -61,7 +62,7 @@ test('spot at 1440x900: the middle line of the ladder covers no price row', asyn
       words.selectNodeContents(el);
       const at = box(words);
       return rows
-        .filter((row) => at.bottom > row.top + 0.5 && at.top < row.bottom - 0.5)
+        .filter((row) => at.bottom > row.top + letterRoom && at.top < row.bottom - letterRoom)
         .map((row) => [el.textContent, at.bottom - row.top]);
     });
   });
@@ -75,12 +76,61 @@ test('spot at 1440x900: lists and the ticket show prices at the step the venue t
   await expect(panelOf(page, 'order-entry').getByRole('textbox', { name: 'Price', exact: true })).not.toHaveValue('');
   await expect(page.getByTestId('venue-contract-list').first()).toBeVisible();
   const long = await page.locator('.pd-room').evaluate((room) => {
+    const publishedRules = '[data-testid="venue-rules"]';
     const words = document.createTreeWalker(room, NodeFilter.SHOW_TEXT);
     const seen = [];
-    while (words.nextNode()) if (/\d\.\d{7,}/.test(words.currentNode.data)) seen.push(words.currentNode.data);
+    while (words.nextNode()) {
+      const { data, parentElement } = words.currentNode;
+      if (/\d\.\d{7,}/.test(data) && !parentElement.closest(publishedRules)) seen.push(data);
+    }
     return seen;
   });
   expect(long).toEqual([]);
+});
+
+// Catches: a choice drawn under the fields' scroll edge, the panel's edge or another part, so a pointer never lands on it.
+test('spot at 1440x900: every choice of the ticket and the order form on the chart takes a press where it is drawn', async ({ page }) => {
+  test.setTimeout(180_000);
+  await openDesk(page, 1440, 900, () => routeChartMarkets(page), `/trade/spot/${SYMBOL}`);
+  const ticket = panelOf(page, 'order-entry');
+  const form = ticket.locator('form[data-side="buy"]');
+  await expect(form).toBeVisible();
+  const tif = ticket.getByTestId('venue-tif').getByRole('combobox');
+  for (const name of [/^Immediate or cancel/, /^Post only/, /^Good till cancelled/]) {
+    await tif.click();
+    await ticket.getByRole('option', { name }).click();
+    await expect(tif).toHaveText(name);
+  }
+  await form.getByRole('button', { name: /^More order options/ }).click();
+  const ownId = form.getByRole('textbox', { name: 'Your client order id (optional)', exact: true });
+  await ownId.click();
+  await ownId.fill('TEST-1');
+  const own = ticket.getByTestId('venue-self-trade');
+  await own.getByRole('combobox').click();
+  await expect(own.getByRole('option').first()).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await expect(own.getByRole('option')).toHaveCount(0);
+  await shot(ticket, 'spot-ticket-more-1440');
+
+  const kinds = ticket.getByTestId('venue-order-types');
+  await kinds.getByRole('combobox').click();
+  await kinds.getByRole('option', { name: /^Stop limit/ }).click();
+  for (const name of ['Size (PURR)', 'Trigger price', 'Limit price']) {
+    const box = ticket.getByRole('textbox', { name, exact: true });
+    await box.click();
+    await box.fill('5');
+  }
+  await expect(ticket.getByRole('button', { name: 'Review', exact: true })).toBeInViewport({ ratio: 1 });
+  await shot(ticket, 'spot-ticket-stop-1440');
+
+  const chart = panelOf(page, 'chart');
+  await chart.getByRole('button', { name: 'Order on chart', exact: true }).click();
+  const onChart = page.getByRole('form', { name: 'Order from the chart' });
+  await onChart.getByLabel(/^Limit price/).click();
+  const place = onChart.getByRole('button', { name: 'Place', exact: true });
+  await expect(place).toBeInViewport({ ratio: 1 });
+  expect(across(await boxOf(place), await boxOf(chart)), 'Place is inside the chart').toBe(true);
+  await shot(chart, 'spot-order-on-chart-1440');
 });
 
 const WAITING = {

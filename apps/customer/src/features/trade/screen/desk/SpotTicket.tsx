@@ -61,7 +61,7 @@ export function SpotTicket({
   const limit = type === 'limit';
   const timing = (
     <>
-      {limit ? <VenueTifSelect market={market} tif={tif} onTif={setTif} offeredOnly={desktop} /> : null}
+      {limit ? <VenueTifSelect market={market} tif={tif} onTif={setTif} /> : null}
       {limit && tif === 'GTD' ? (
         <label className="lt-field">
           <span>{t('Expires')}</span>

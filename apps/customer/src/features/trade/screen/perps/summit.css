@@ -318,6 +318,9 @@
   & .chart-header :is(.pd-panel-search, .chart-search, .chart-symbol) {
     block-size: 2rem;
   }
+  & .order-bar > :is(.buy-btn, .short-btn) {
+    justify-content: center;
+  }
   & .order-bar > .ohlc {
     margin-inline-start: 0.25rem;
     font-size: var(--lit-type-label-size);

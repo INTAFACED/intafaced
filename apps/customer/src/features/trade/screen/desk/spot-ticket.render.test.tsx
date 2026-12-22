@@ -95,6 +95,7 @@ beforeEach(() => {
         role: 'taker',
         venueFee: { known: false },
         builderFee: { known: false },
+        builderFeeBps: null,
       },
     },
   }));

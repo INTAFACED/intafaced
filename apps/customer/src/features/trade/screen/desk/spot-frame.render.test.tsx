@@ -688,7 +688,7 @@ describe('/trade/spot opens the new desk (#12918)', () => {
         `[data-testid="perps-layout-${DESK_SPOT_PRESET_IDS[0]}"] button[aria-haspopup="menu"]`,
       )!;
       await act(async () => menu.click());
-      await act(async () => document.querySelector<HTMLElement>('[data-testid="perps-window-open"]')!.click());
+      await act(async () => document.querySelector<HTMLElement>(`[data-testid="perps-window-${DESK_SPOT_PRESET_IDS[0]}"]`)!.click());
       const opened = new URL(open.mock.calls[0]![0] as string, location.origin);
       expect(opened.pathname).toBe(`/trade/spot/${market.symbol}`);
       expect(opened.searchParams.get('layout')).toBe(DESK_SPOT_PRESET_IDS[0]);
