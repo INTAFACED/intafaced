@@ -1,0 +1,3684 @@
+{
+  "config": [
+    {
+      "id": "config:0",
+      "file": "packages/config/src/beta-posture.ts",
+      "find": "if (issues.length > 0)",
+      "repl": "if (false && (issues.length > 0))",
+      "files": ["src/beta-posture.test.ts"]
+    }
+  ],
+  "contracts": [
+    {
+      "id": "contracts:3",
+      "file": "packages/contracts/src/action-approval-client.ts",
+      "find": "if (\n        approval.status !== 'CONSUMED' ||\n        approval.approvalId !== parsed.approvalId ||\n        approval.operationId !== parsed.operationId ||\n        approval.payloadHash !== parsed.payloadHash ||\n        approval.targetService !== parsed.targetService ||\n        approval.targetId !== parsed.targetId ||\n        approval.expectedVersion !== parsed.expectedVersion\n      )",
+      "repl": "if (false && (\n        approval.status !== 'CONSUMED' ||\n        approval.approvalId !== parsed.approvalId ||\n        approval.operationId !== parsed.operationId ||\n        approval.payloadHash !== parsed.payloadHash ||\n        approval.targetService !== parsed.targetService ||\n        approval.targetId !== parsed.targetId ||\n        approval.expectedVersion !== parsed.expectedVersion\n      ))",
+      "files": ["src/action-approval-client.test.ts"]
+    },
+    {
+      "id": "contracts:4",
+      "file": "packages/contracts/src/action-approval.ts",
+      "find": "if (\n    row.status !== 'CONSUMED' ||\n    !sameBinding(row.targetService, subject.targetService) ||\n    !sameBinding(row.targetId, subject.targetId) ||\n    !namesThisAction(row, subject) ||\n    !distinctParties(row)\n  )",
+      "repl": "if (false && (\n    row.status !== 'CONSUMED' ||\n    !sameBinding(row.targetService, subject.targetService) ||\n    !sameBinding(row.targetId, subject.targetId) ||\n    !namesThisAction(row, subject) ||\n    !distinctParties(row)\n  ))",
+      "files": ["src/action-approval.test.ts"]
+    },
+    {
+      "id": "contracts:5",
+      "file": "packages/contracts/src/action-approval.ts",
+      "find": "if (row.approverIsFounder === undefined && row.requesterIsFounder === undefined)",
+      "repl": "if (false && (row.approverIsFounder === undefined && row.requesterIsFounder === undefined))",
+      "files": ["src/action-approval.test.ts"]
+    },
+    {
+      "id": "contracts:6",
+      "file": "packages/contracts/src/action-approval.ts",
+      "find": "if (row.approverIsFounder !== true || row.requesterIsFounder !== true)",
+      "repl": "if (false && (row.approverIsFounder !== true || row.requesterIsFounder !== true))",
+      "files": ["src/action-approval.test.ts"]
+    },
+    {
+      "id": "contracts:21",
+      "file": "packages/contracts/src/customer-step-up.ts",
+      "find": "if (!optional[key]!(input.fields[key]!))",
+      "repl": "if (false && (!optional[key]!(input.fields[key]!)))",
+      "files": ["src/customer-step-up.test.ts"]
+    },
+    {
+      "id": "contracts:27",
+      "file": "packages/contracts/src/edge.ts",
+      "find": "if (limits === undefined || limits === null || limits.maxLifetimeSeconds === undefined || limits.clockSkewSeconds === undefined)",
+      "repl": "if (false && (limits === undefined || limits === null || limits.maxLifetimeSeconds === undefined || limits.clockSkewSeconds === undefined))",
+      "files": ["src/edge.test.ts"]
+    },
+    {
+      "id": "contracts:35",
+      "file": "packages/contracts/src/identity-staff.ts",
+      "find": "if (!named || OPEN_LINK_FIELDS.some((field) => field in body))",
+      "repl": "if (false && (!named || OPEN_LINK_FIELDS.some((field) => field in body)))",
+      "files": ["src/identity-staff.test.ts"]
+    },
+    {
+      "id": "contracts:115",
+      "file": "packages/contracts/src/service-keys.ts",
+      "find": "if (values[S2S_AUDIENCE_HEADER] !== options.self)",
+      "repl": "if (false && (values[S2S_AUDIENCE_HEADER] !== options.self))",
+      "files": ["src/action-approval-client.test.ts"]
+    },
+    {
+      "id": "contracts:118",
+      "file": "packages/contracts/src/service-keys.ts",
+      "find": "if (!ok)",
+      "repl": "if (false && (!ok))",
+      "files": ["src/action-approval-client.test.ts"]
+    },
+    {
+      "id": "contracts:120",
+      "file": "packages/contracts/src/service-keys.ts",
+      "find": "if (serviceBodyDigest(request.rawBody.bytes) !== values[S2S_BODY_HEADER])",
+      "repl": "if (false && (serviceBodyDigest(request.rawBody.bytes) !== values[S2S_BODY_HEADER]))",
+      "files": ["src/action-approval-client.test.ts"]
+    },
+    {
+      "id": "contracts:124",
+      "file": "packages/contracts/src/trpc.ts",
+      "find": "\n  if (!ctx.principal)",
+      "repl": "\n  if (false && (!ctx.principal))",
+      "files": ["src/caller-builders.test.ts"]
+    },
+    {
+      "id": "contracts:131",
+      "file": "packages/contracts/src/trpc.ts",
+      "find": "\n      if (!ctx.principal)",
+      "repl": "\n      if (false && (!ctx.principal))",
+      "files": ["src/caller-builders.test.ts"]
+    },
+    {
+      "id": "contracts:133",
+      "file": "packages/contracts/src/trpc.ts",
+      "find": "if (ctx.service || ctx.principal.kid || ctx.principal.sub_account)",
+      "repl": "if (false && (ctx.service || ctx.principal.kid || ctx.principal.sub_account))",
+      "files": ["src/caller-builders.test.ts"]
+    },
+    {
+      "id": "contracts:134",
+      "file": "packages/contracts/src/trpc.ts",
+      "find": "if (!ctx.operatorAuthority)",
+      "repl": "if (false && (!ctx.operatorAuthority))",
+      "files": ["src/caller-builders.test.ts"]
+    },
+    {
+      "id": "contracts:135",
+      "file": "packages/contracts/src/trpc.ts",
+      "find": "if (verdict === 'unavailable')",
+      "repl": "if (false && (verdict === 'unavailable'))",
+      "files": ["src/caller-builders.test.ts"]
+    },
+    {
+      "id": "contracts:136",
+      "file": "packages/contracts/src/trpc.ts",
+      "find": "if (verdict !== 'operator')",
+      "repl": "if (false && (verdict !== 'operator'))",
+      "files": ["src/caller-builders.test.ts"]
+    }
+  ],
+  "events": [
+    {
+      "id": "events:2",
+      "file": "packages/events/src/bus.ts",
+      "find": "if (envelope.subject !== def.subject)",
+      "repl": "if (false && (envelope.subject !== def.subject))",
+      "files": ["src/events.test.ts"]
+    },
+    {
+      "id": "events:4",
+      "file": "packages/events/src/bus.ts",
+      "find": "if (held.has(key))",
+      "repl": "if (false && (held.has(key)))",
+      "files": ["src/events.test.ts"]
+    }
+  ],
+  "ledger-client": [
+    {
+      "id": "ledger-client:30",
+      "file": "packages/ledger-client/src/http-client.ts",
+      "find": "\n  if (!parsed.success)",
+      "repl": "\n  if (false && (!parsed.success))",
+      "files": ["src/http-client.test.ts"]
+    },
+    {
+      "id": "ledger-client:32",
+      "file": "packages/ledger-client/src/http-client.ts",
+      "find": "if (e.txId !== ack.txId)",
+      "repl": "if (false && (e.txId !== ack.txId))",
+      "files": ["src/http-client.test.ts"]
+    },
+    {
+      "id": "ledger-client:33",
+      "file": "packages/ledger-client/src/http-client.ts",
+      "find": "if (\n    !receipt.success ||\n    receipt.data.idempotencyKey !== request.idempotencyKey ||\n    receipt.data.module !== request.module ||\n    receipt.data.reason !== request.reason\n  )",
+      "repl": "if (false && (\n    !receipt.success ||\n    receipt.data.idempotencyKey !== request.idempotencyKey ||\n    receipt.data.module !== request.module ||\n    receipt.data.reason !== request.reason\n  ))",
+      "files": ["src/http-client.test.ts"]
+    },
+    {
+      "id": "ledger-client:40",
+      "file": "packages/ledger-client/src/http-client.ts",
+      "find": "if (tx.hash !== byKey.hash)",
+      "repl": "if (false && (tx.hash !== byKey.hash))",
+      "files": ["src/http-client.test.ts"]
+    },
+    {
+      "id": "ledger-client:41",
+      "file": "packages/ledger-client/src/http-client.ts",
+      "find": "if (tx.module !== byKey.module)",
+      "repl": "if (false && (tx.module !== byKey.module))",
+      "files": ["src/http-client.test.ts"]
+    },
+    {
+      "id": "ledger-client:42",
+      "file": "packages/ledger-client/src/http-client.ts",
+      "find": "if (tx.reason !== byKey.reason)",
+      "repl": "if (false && (tx.reason !== byKey.reason))",
+      "files": ["src/http-client.test.ts"]
+    },
+    {
+      "id": "ledger-client:43",
+      "file": "packages/ledger-client/src/http-client.ts",
+      "find": "if (tx.postedAt.toISOString() !== byKey.postedAt)",
+      "repl": "if (false && (tx.postedAt.toISOString() !== byKey.postedAt))",
+      "files": ["src/http-client.test.ts"]
+    },
+    {
+      "id": "ledger-client:53",
+      "file": "packages/ledger-client/src/money.ts",
+      "find": "if (value > MAX_AMOUNT || value < -MAX_AMOUNT)",
+      "repl": "if (false && (value > MAX_AMOUNT || value < -MAX_AMOUNT))",
+      "files": ["src/money.test.ts", "src/post-recipe-client.test.ts"]
+    },
+    {
+      "id": "ledger-client:55",
+      "file": "packages/ledger-client/src/money.ts",
+      "find": "if (!m)",
+      "repl": "if (false && (!m))",
+      "files": ["src/money.test.ts", "src/http-client.test.ts"]
+    },
+    {
+      "id": "ledger-client:59",
+      "file": "packages/ledger-client/src/money.ts",
+      "find": "if (!Number.isInteger(bps) || bps < 0)",
+      "repl": "if (false && (!Number.isInteger(bps) || bps < 0))",
+      "files": ["src/money.test.ts"]
+    },
+    {
+      "id": "ledger-client:89",
+      "file": "packages/ledger-client/src/recipes/bank.ts",
+      "find": "if (input.from !== undefined && input.from.assetId !== input.assetId)",
+      "repl": "if (false && (input.from !== undefined && input.from.assetId !== input.assetId))",
+      "files": ["src/recipes/bank.test.ts"]
+    },
+    {
+      "id": "ledger-client:90",
+      "file": "packages/ledger-client/src/recipes/bank.ts",
+      "find": "if (!accrualCalendarDay(input.date))",
+      "repl": "if (false && (!accrualCalendarDay(input.date)))",
+      "files": ["src/recipes/bank.test.ts"]
+    },
+    {
+      "id": "ledger-client:189",
+      "file": "packages/ledger-client/src/recipes/loans.ts",
+      "find": "if (value <= 0n)",
+      "repl": "if (false && (value <= 0n))",
+      "files": ["src/recipes/loans.test.ts"]
+    },
+    {
+      "id": "ledger-client:192",
+      "file": "packages/ledger-client/src/recipes/loans.ts",
+      "find": "if (typeof value !== 'string' || value.trim() === '')",
+      "repl": "if (false && (typeof value !== 'string' || value.trim() === ''))",
+      "files": ["src/recipes/loans.test.ts"]
+    },
+    {
+      "id": "ledger-client:197",
+      "file": "packages/ledger-client/src/recipes/loans.ts",
+      "find": "if (input.from !== undefined && input.from.assetId !== input.debtAssetId)",
+      "repl": "if (false && (input.from !== undefined && input.from.assetId !== input.debtAssetId))",
+      "files": ["src/recipes/loans.test.ts"]
+    },
+    {
+      "id": "ledger-client:206",
+      "file": "packages/ledger-client/src/recipes/market.ts",
+      "find": "if (!trimmed)",
+      "repl": "if (false && (!trimmed))",
+      "files": ["src/recipes/market.test.ts"]
+    },
+    {
+      "id": "ledger-client:238",
+      "file": "packages/ledger-client/src/recipes/operator-reverse.ts",
+      "find": "if (typeof ordinal !== 'string' || !ORDINAL.test(ordinal))",
+      "repl": "if (false && (typeof ordinal !== 'string' || !ORDINAL.test(ordinal)))",
+      "files": ["src/recipes/operator-reverse.test.ts"]
+    }
+  ],
+  "svc-edge": [
+    {
+      "id": "svc-edge:7",
+      "file": "services/svc-edge/src/admin-api.ts",
+      "find": "if (sawMfa)",
+      "repl": "if (false && (sawMfa))",
+      "files": ["src/admin-ops-backend.test.ts"]
+    },
+    {
+      "id": "svc-edge:29",
+      "file": "services/svc-edge/src/api-key-revoked.ts",
+      "find": "if (parsed.data.id !== id || parsed.data.userId !== options.userId)",
+      "repl": "if (false && (parsed.data.id !== id || parsed.data.userId !== options.userId))",
+      "files": ["src/api-key-revoked.test.ts"]
+    },
+    {
+      "id": "svc-edge:50",
+      "file": "services/svc-edge/src/matching-venue-halt.ts",
+      "find": "if (halted === true)",
+      "repl": "if (false && (halted === true))",
+      "files": ["src/matching-health-contract.test.ts"]
+    },
+    {
+      "id": "svc-edge:59",
+      "file": "services/svc-edge/src/trust-proxy.ts",
+      "find": "if (!addEntry(blockList, entry))",
+      "repl": "if (false && (!addEntry(blockList, entry)))",
+      "files": ["src/trust-proxy-compose-pin.test.ts", "src/trust-proxy.test.ts"]
+    }
+  ],
+  "svc-identity": [
+    {
+      "id": "svc-identity:8",
+      "file": "services/svc-identity/src/account/account-status-router.ts",
+      "find": "if (!p || p.kid || p.sub_account)",
+      "repl": "if (false && (!p || p.kid || p.sub_account))",
+      "files": ["src/account/account-status.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:9",
+      "file": "services/svc-identity/src/account/account-status-router.ts",
+      "find": "if (ctx.principal?.sub_account)",
+      "repl": "if (false && (ctx.principal?.sub_account))",
+      "files": ["src/account/account-status.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:16",
+      "file": "services/svc-identity/src/account/appeals.ts",
+      "find": "if (proved.status === 'active')",
+      "repl": "if (false && (proved.status === 'active'))",
+      "files": ["src/account/appeals-staff-freeze.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:17",
+      "file": "services/svc-identity/src/account/appeals.ts",
+      "find": "if (proved.status === 'closed')",
+      "repl": "if (false && (proved.status === 'closed'))",
+      "files": ["src/account/appeals-staff-freeze.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:34",
+      "file": "services/svc-identity/src/account/appeals.ts",
+      "find": "if (deciderId === row.user_id || setters.includes(deciderId))",
+      "repl": "if (false && (deciderId === row.user_id || setters.includes(deciderId)))",
+      "files": ["src/account/appeals-staff-freeze.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:78",
+      "file": "services/svc-identity/src/account/safety.ts",
+      "find": "if (controls.length < input.minimum)",
+      "repl": "if (false && (controls.length < input.minimum))",
+      "files": ["src/account/safety.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:86",
+      "file": "services/svc-identity/src/action-approval-router.ts",
+      "find": "if (!isTradeOpsOperatorPrincipal(principal))",
+      "repl": "if (false && (!isTradeOpsOperatorPrincipal(principal)))",
+      "files": ["src/action-approval-founder.test.ts"]
+    },
+    {
+      "id": "svc-identity:87",
+      "file": "services/svc-identity/src/action-approval-router.ts",
+      "find": "if (!isOperatorPrincipal(principal, privilegedUserIds))",
+      "repl": "if (false && (!isOperatorPrincipal(principal, privilegedUserIds)))",
+      "files": ["src/action-approval-operator-gate.test.ts"]
+    },
+    {
+      "id": "svc-identity:96",
+      "file": "services/svc-identity/src/affiliates/accrual-store.ts",
+      "find": "if (\n      existing.payerId !== incoming.payerId ||\n      existing.asset !== incoming.asset ||\n      existing.sourceModule !== incoming.sourceModule ||\n      parseComparableAmount(existing.feeAmount, 'feeAmount', incoming.feeEventId) !== incomingFee\n    )",
+      "repl": "if (false && (\n      existing.payerId !== incoming.payerId ||\n      existing.asset !== incoming.asset ||\n      existing.sourceModule !== incoming.sourceModule ||\n      parseComparableAmount(existing.feeAmount, 'feeAmount', incoming.feeEventId) !== incomingFee\n    ))",
+      "files": ["src/affiliates/payout-receipt-proof.test.ts"]
+    },
+    {
+      "id": "svc-identity:98",
+      "file": "services/svc-identity/src/affiliates/accrual-store.ts",
+      "find": "if (!hasExistingHop && existing.beneficiaryId === incoming.beneficiaryId)",
+      "repl": "if (false && (!hasExistingHop && existing.beneficiaryId === incoming.beneficiaryId))",
+      "files": ["src/affiliates/accrual-store-one-per-hop.test.ts", "src/affiliates/payout-receipt-proof.test.ts"]
+    },
+    {
+      "id": "svc-identity:108",
+      "file": "services/svc-identity/src/affiliates/attach-window.ts",
+      "find": "if (status.state === 'closed')",
+      "repl": "if (false && (status.state === 'closed'))",
+      "files": ["src/affiliates/referral-attach.test.ts", "src/affiliates/referral-lapse.test.ts"]
+    },
+    {
+      "id": "svc-identity:185",
+      "file": "services/svc-identity/src/affiliates/referral-service.ts",
+      "find": "if (parent.has(userId))",
+      "repl": "if (false && (parent.has(userId)))",
+      "files": ["src/affiliates/referral-attach.test.ts"]
+    },
+    {
+      "id": "svc-identity:187",
+      "file": "services/svc-identity/src/affiliates/referral-service.ts",
+      "find": "if (wouldCreateCycle(parent, userId, referrerId))",
+      "repl": "if (false && (wouldCreateCycle(parent, userId, referrerId)))",
+      "files": ["src/affiliates/referral-attach.test.ts"]
+    },
+    {
+      "id": "svc-identity:197",
+      "file": "services/svc-identity/src/affiliates/share-service.ts",
+      "find": "if (rec.revokedAt)",
+      "repl": "if (false && (rec.revokedAt))",
+      "files": ["src/affiliates/share-service.test.ts", "src/router.test.ts"]
+    },
+    {
+      "id": "svc-identity:198",
+      "file": "services/svc-identity/src/affiliates/share-service.ts",
+      "find": "if (!this.alive.has(rec.referrerId))",
+      "repl": "if (false && (!this.alive.has(rec.referrerId)))",
+      "files": ["src/affiliates/share-service.test.ts", "src/router.test.ts"]
+    },
+    {
+      "id": "svc-identity:204",
+      "file": "services/svc-identity/src/affiliates/share-service.ts",
+      "find": "if (!verified)",
+      "repl": "if (false && (!verified))",
+      "files": ["src/affiliates/share-service.test.ts"]
+    },
+    {
+      "id": "svc-identity:206",
+      "file": "services/svc-identity/src/affiliates/share-service.ts",
+      "find": "\n       WHERE token = ${verified.token}\n       LIMIT 1\n    `;\n    const rec = rows[0];\n    if (!rec) throw new ShareError('Share token is unknown [share.unknown]', 'share.unknown');\n    if (rec.revoked_at)",
+      "repl": "\n       WHERE token = ${verified.token}\n       LIMIT 1\n    `;\n    const rec = rows[0];\n    if (!rec) throw new ShareError('Share token is unknown [share.unknown]', 'share.unknown');\n    if (false && (rec.revoked_at))",
+      "files": ["src/affiliates/share-service.test.ts"]
+    },
+    {
+      "id": "svc-identity:208",
+      "file": "services/svc-identity/src/affiliates/share-service.ts",
+      "find": "if (!row || row.status === 'closed')",
+      "repl": "if (false && (!row || row.status === 'closed'))",
+      "files": ["src/affiliates/share-service.test.ts"]
+    },
+    {
+      "id": "svc-identity:211",
+      "file": "services/svc-identity/src/affiliates/share-service.ts",
+      "find": "\n       WHERE token = ${t}\n       LIMIT 1\n    `;\n    const rec = rows[0];\n    if (!rec) throw new ShareError('Share token is unknown [share.unknown]', 'share.unknown');\n    if (rec.revoked_at)",
+      "repl": "\n       WHERE token = ${t}\n       LIMIT 1\n    `;\n    const rec = rows[0];\n    if (!rec) throw new ShareError('Share token is unknown [share.unknown]', 'share.unknown');\n    if (false && (rec.revoked_at))",
+      "files": ["src/affiliates/share-service.test.ts"]
+    },
+    {
+      "id": "svc-identity:233",
+      "file": "services/svc-identity/src/api-key-attribution-router.ts",
+      "find": "if (err instanceof AuthError && (err.code === 'auth.api_key_denied' || err.code === 'auth.api_key_revoked'))",
+      "repl": "if (false && (err instanceof AuthError && (err.code === 'auth.api_key_denied' || err.code === 'auth.api_key_revoked')))",
+      "files": ["src/auth/api-key-attribution-public-door.test.ts"]
+    },
+    {
+      "id": "svc-identity:234",
+      "file": "services/svc-identity/src/api-key-attribution-router.ts",
+      "find": "if (ctx.caller.kind === 'principal' && liveKey.userId !== ctx.caller.principal.userId)",
+      "repl": "if (false && (ctx.caller.kind === 'principal' && liveKey.userId !== ctx.caller.principal.userId))",
+      "files": ["src/auth/api-key-attribution-public-door.test.ts"]
+    },
+    {
+      "id": "svc-identity:235",
+      "file": "services/svc-identity/src/api-key-attribution-router.ts",
+      "find": "if (err instanceof AuthError && (err.code === 'auth.session_denied' || err.code === 'auth.session_revoked'))",
+      "repl": "if (false && (err instanceof AuthError && (err.code === 'auth.session_denied' || err.code === 'auth.session_revoked')))",
+      "files": ["src/auth/identity-ownership-recovery.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:236",
+      "file": "services/svc-identity/src/api-key-attribution-router.ts",
+      "find": "if (ctx.caller.kind === 'principal' && liveSession.userId !== ctx.caller.principal.userId)",
+      "repl": "if (false && (ctx.caller.kind === 'principal' && liveSession.userId !== ctx.caller.principal.userId))",
+      "files": ["src/auth/identity-ownership-recovery.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:282",
+      "file": "services/svc-identity/src/auth/action-approval-service.ts",
+      "find": "\n  async approve(approverId: string, approvalId: string, expectedPayloadHash: string): Promise<ActionApproval> {\n    const row = await this.loadLive(approvalId);\n    if (row.status !== 'PENDING')",
+      "repl": "\n  async approve(approverId: string, approvalId: string, expectedPayloadHash: string): Promise<ActionApproval> {\n    const row = await this.loadLive(approvalId);\n    if (false && (row.status !== 'PENDING'))",
+      "files": ["src/auth/action-approval-service.test.ts"]
+    },
+    {
+      "id": "svc-identity:314",
+      "file": "services/svc-identity/src/auth/action-approval-service.ts",
+      "find": "if (expired.status === 'EXPIRED')",
+      "repl": "if (false && (expired.status === 'EXPIRED'))",
+      "files": ["src/auth/security-step-up.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:333",
+      "file": "services/svc-identity/src/auth/api-key-request-sign.ts",
+      "find": "if (service !== 'svc-edge')",
+      "repl": "if (false && (service !== 'svc-edge'))",
+      "files": ["src/auth/api-key-exchange-caller.test.ts"]
+    },
+    {
+      "id": "svc-identity:406",
+      "file": "services/svc-identity/src/auth/auth-service.ts",
+      "find": "\n    const closed = () => new AuthError('Founder enrolment is closed', 'auth.founder_enrolment_closed');\n    if (!config)",
+      "repl": "\n    const closed = () => new AuthError('Founder enrolment is closed', 'auth.founder_enrolment_closed');\n    if (false && (!config))",
+      "files": ["src/auth/register-founder.test.ts"]
+    },
+    {
+      "id": "svc-identity:407",
+      "file": "services/svc-identity/src/auth/auth-service.ts",
+      "find": "\n    if (!config) throw closed();\n    if (await this.founderPairPinned(this.sql))",
+      "repl": "\n    if (!config) throw closed();\n    if (false && (await this.founderPairPinned(this.sql)))",
+      "files": ["src/auth/register-founder.test.ts"]
+    },
+    {
+      "id": "svc-identity:408",
+      "file": "services/svc-identity/src/auth/auth-service.ts",
+      "find": "if (hash === null)",
+      "repl": "if (false && (hash === null))",
+      "files": ["src/auth/register-founder.test.ts"]
+    },
+    {
+      "id": "svc-identity:409",
+      "file": "services/svc-identity/src/auth/auth-service.ts",
+      "find": "\n    if (hash === null) throw new AuthError('That invite code is not valid', 'auth.invite_invalid');\n    if (now.getTime() >= config.expiresAt.getTime())",
+      "repl": "\n    if (hash === null) throw new AuthError('That invite code is not valid', 'auth.invite_invalid');\n    if (false && (now.getTime() >= config.expiresAt.getTime()))",
+      "files": ["src/auth/register-founder.test.ts"]
+    },
+    {
+      "id": "svc-identity:410",
+      "file": "services/svc-identity/src/auth/auth-service.ts",
+      "find": "if (await this.founderInviteSpent(this.sql, hash))",
+      "repl": "if (false && (await this.founderInviteSpent(this.sql, hash)))",
+      "files": ["src/auth/register-founder.test.ts"]
+    },
+    {
+      "id": "svc-identity:412",
+      "file": "services/svc-identity/src/auth/auth-service.ts",
+      "find": "if (await this.founderInviteSpent(tx, hash))",
+      "repl": "if (false && (await this.founderInviteSpent(tx, hash)))",
+      "files": ["src/auth/register-founder.test.ts"]
+    },
+    {
+      "id": "svc-identity:426",
+      "file": "services/svc-identity/src/auth/auth-service.ts",
+      "find": "if (!userId)",
+      "repl": "if (false && (!userId))",
+      "files": ["src/auth/signin-methods.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:444",
+      "file": "services/svc-identity/src/auth/auth-service.ts",
+      "find": "\n  async confirmOwner(input: { userId: string; actor: FactorActor } & OwnerProof): Promise<void> {\n    if (input.actor.delegated)",
+      "repl": "\n  async confirmOwner(input: { userId: string; actor: FactorActor } & OwnerProof): Promise<void> {\n    if (false && (input.actor.delegated))",
+      "files": ["src/account/safety.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:456",
+      "file": "services/svc-identity/src/auth/auth-service.ts",
+      "find": "\n         WHERE s.id = ${id}\n         LIMIT 1\n      `,\n    );\n    const row = rows[0];\n    if (!row)",
+      "repl": "\n         WHERE s.id = ${id}\n         LIMIT 1\n      `,\n    );\n    const row = rows[0];\n    if (false && (!row))",
+      "files": ["src/auth/identity-ownership-recovery.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:457",
+      "file": "services/svc-identity/src/auth/auth-service.ts",
+      "find": "if (row.revoked || row.expires_at.getTime() <= Date.now() || row.user_status !== 'active')",
+      "repl": "if (false && (row.revoked || row.expires_at.getTime() <= Date.now() || row.user_status !== 'active'))",
+      "files": ["src/auth/logout-session.pg.test.ts", "src/auth/identity-ownership-recovery.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:488",
+      "file": "services/svc-identity/src/auth/auth-service.ts",
+      "find": "\n    if (user.status !== 'active') throw new AuthError(`Account is ${user.status}`, 'auth.account_frozen');\n    const creds = asCredentialList(user.webauthn_creds);\n    if (creds.length === 0)",
+      "repl": "\n    if (user.status !== 'active') throw new AuthError(`Account is ${user.status}`, 'auth.account_frozen');\n    const creds = asCredentialList(user.webauthn_creds);\n    if (false && (creds.length === 0))",
+      "files": ["src/identity.test.ts"]
+    },
+    {
+      "id": "svc-identity:518",
+      "file": "services/svc-identity/src/auth/auth-service.ts",
+      "find": "if (!totpEnrolled && credentials.length === 0)",
+      "repl": "if (false && (!totpEnrolled && credentials.length === 0))",
+      "files": ["src/auth/security-step-up.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:524",
+      "file": "services/svc-identity/src/auth/auth-service.ts",
+      "find": "if ((await this.tryRedeemRecoveryCode(mfa, input.recoveryCode!)) === null)",
+      "repl": "if (false && ((await this.tryRedeemRecoveryCode(mfa, input.recoveryCode!)) === null))",
+      "files": ["src/auth/security-step-up.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:536",
+      "file": "services/svc-identity/src/auth/auth-service.ts",
+      "find": "\n      if (asCredentialList(user.webauthn_creds).length === 0)",
+      "repl": "\n      if (false && (asCredentialList(user.webauthn_creds).length === 0))",
+      "files": ["src/identity.test.ts"]
+    },
+    {
+      "id": "svc-identity:564",
+      "file": "services/svc-identity/src/auth/auth-service.ts",
+      "find": "\n    if (!session)",
+      "repl": "\n    if (false && (!session))",
+      "files": ["src/auth/logout-session.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:572",
+      "file": "services/svc-identity/src/auth/auth-service.ts",
+      "find": "if (fromId === toId)",
+      "repl": "if (false && (fromId === toId))",
+      "files": ["src/identity.test.ts"]
+    },
+    {
+      "id": "svc-identity:574",
+      "file": "services/svc-identity/src/auth/bind-api-key-account.ts",
+      "find": "if (acc.revoked)",
+      "repl": "if (false && (acc.revoked))",
+      "files": ["src/auth/identity-ownership-recovery.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:580",
+      "file": "services/svc-identity/src/auth/bind-api-key-account.ts",
+      "find": "if (!apiKeyAccountAllowed(row.account_id, presented))",
+      "repl": "if (false && (!apiKeyAccountAllowed(row.account_id, presented)))",
+      "files": ["src/auth/bind-api-key-account.test.ts", "src/auth/identity-ownership-recovery.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:581",
+      "file": "services/svc-identity/src/auth/bind-api-key-account.ts",
+      "find": "if (!row.sub_account_id || row.sub_account_owner !== userId)",
+      "repl": "if (false && (!row.sub_account_id || row.sub_account_owner !== userId))",
+      "files": ["src/auth/bind-api-key-account.test.ts", "src/auth/identity-ownership-recovery.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:582",
+      "file": "services/svc-identity/src/auth/bind-api-key-account.ts",
+      "find": "if (row.sub_account_revoked)",
+      "repl": "if (false && (row.sub_account_revoked))",
+      "files": ["src/auth/bind-api-key-account.test.ts", "src/auth/identity-ownership-recovery.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:583",
+      "file": "services/svc-identity/src/auth/bind-api-key-account.ts",
+      "find": "if (!apiKeyAccountAllowed(row.account_id, requestAccountAls.getStore()))",
+      "repl": "if (false && (!apiKeyAccountAllowed(row.account_id, requestAccountAls.getStore())))",
+      "files": ["src/auth/bind-api-key-account.test.ts"]
+    },
+    {
+      "id": "svc-identity:584",
+      "file": "services/svc-identity/src/auth/bind-api-key-account.ts",
+      "find": "if (!row.sub_account_id || row.sub_account_owner !== row.user_id || row.sub_account_revoked)",
+      "repl": "if (false && (!row.sub_account_id || row.sub_account_owner !== row.user_id || row.sub_account_revoked))",
+      "files": ["src/auth/bind-api-key-account.test.ts", "src/auth/identity-ownership-recovery.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:600",
+      "file": "services/svc-identity/src/auth/customer-step-up.ts",
+      "find": "if (input.recoveryCode && !RECOVERY_CODE_SCOPES.has(preview.scope))",
+      "repl": "if (false && (input.recoveryCode && !RECOVERY_CODE_SCOPES.has(preview.scope)))",
+      "files": ["src/auth/security-step-up.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:601",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "if (!principal || context.service !== null || principal.kid || principal.sub_account || !principal.scopes.includes('admin:compliance'))",
+      "repl": "if (false && (!principal || context.service !== null || principal.kid || principal.sub_account || !principal.scopes.includes('admin:compliance')))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:602",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "if (principal.mfa !== true)",
+      "repl": "if (false && (principal.mfa !== true))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:603",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "if (!session || session.revoked || session.expires_at.getTime() <= now.getTime())",
+      "repl": "if (false && (!session || session.revoked || session.expires_at.getTime() <= now.getTime()))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:605",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "if (userId === actor.userId)",
+      "repl": "if (false && (userId === actor.userId))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:607",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "if (prior.reporter_kind !== input.reporterKind || !sameIds(prior.evidence_document_ids, evidence))",
+      "repl": "if (false && (prior.reporter_kind !== input.reporterKind || !sameIds(prior.evidence_document_ids, evidence)))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:608",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "if (account.status === 'closed')",
+      "repl": "if (false && (account.status === 'closed'))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:612",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "\n    if (row.status === 'rejected') return noticeView(row);\n    if (row.status !== 'received')",
+      "repl": "\n    if (row.status === 'rejected') return noticeView(row);\n    if (false && (row.status !== 'received'))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:614",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "\n    if (row.status === 'confirmed') return noticeView(row);\n    if (row.status !== 'received')",
+      "repl": "\n    if (row.status === 'confirmed') return noticeView(row);\n    if (false && (row.status !== 'received'))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:616",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "if (other)",
+      "repl": "if (false && (other))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:617",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "if (!bound || approval === null || approver === null)",
+      "repl": "if (false && (!bound || approval === null || approver === null))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:620",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "if (!account || !notice)",
+      "repl": "if (false && (!account || !notice))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:621",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "if (account.status !== 'frozen' || account.version !== notice.frozen_version)",
+      "repl": "if (false && (account.status !== 'frozen' || account.version !== notice.frozen_version))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:622",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "if (!plan || plan.threshold === null || plan.threshold < 1)",
+      "repl": "if (false && (!plan || plan.threshold === null || plan.threshold < 1))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:623",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "if (!plan.heir_user_id || plan.heir_user_id.toLowerCase() !== heirUserId)",
+      "repl": "if (false && (!plan.heir_user_id || plan.heir_user_id.toLowerCase() !== heirUserId))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:624",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "if (plan.heir_status !== 'active')",
+      "repl": "if (false && (plan.heir_status !== 'active'))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:625",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "if (plan.changed_after)",
+      "repl": "if (false && (plan.changed_after))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:626",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "if (!key)",
+      "repl": "if (false && (!key))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:627",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "if (key.revoked_at)",
+      "repl": "if (false && (key.revoked_at))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:628",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "if (key.added_after)",
+      "repl": "if (false && (key.added_after))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:629",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "if (!claimSignatureValid(entry, message))",
+      "repl": "if (false && (!claimSignatureValid(entry, message)))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:630",
+      "file": "services/svc-identity/src/auth/death-notices.ts",
+      "find": "if (signers.size < plan.threshold)",
+      "repl": "if (false && (signers.size < plan.threshold))",
+      "files": ["src/auth/death-notices.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:644",
+      "file": "services/svc-identity/src/auth/developer-keys.ts",
+      "find": "if (kind === 'agent' && scopes.some((scope) => (AGENT_KEY_FORBIDDEN_SCOPES as readonly string[]).includes(scope)))",
+      "repl": "if (false && (kind === 'agent' && scopes.some((scope) => (AGENT_KEY_FORBIDDEN_SCOPES as readonly string[]).includes(scope))))",
+      "files": ["src/auth/developer-keys.test.ts"]
+    },
+    {
+      "id": "svc-identity:649",
+      "file": "services/svc-identity/src/auth/developer-keys.ts",
+      "find": "if (orgId !== null && accountId === null)",
+      "repl": "if (false && (orgId !== null && accountId === null))",
+      "files": ["src/auth/developer-keys.test.ts"]
+    },
+    {
+      "id": "svc-identity:650",
+      "file": "services/svc-identity/src/auth/developer-keys.ts",
+      "find": "if (!keyBudgetSet(policy, mode))",
+      "repl": "if (false && (!keyBudgetSet(policy, mode)))",
+      "files": ["src/auth/developer-sandboxes.pg.test.ts", "src/auth/developer-keys.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:651",
+      "file": "services/svc-identity/src/auth/developer-keys.ts",
+      "find": "if (row.fingerprint !== fingerprint)",
+      "repl": "if (false && (row.fingerprint !== fingerprint))",
+      "files": ["src/auth/developer-keys.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:677",
+      "file": "services/svc-identity/src/auth/developer-sandboxes.ts",
+      "find": "if (!rows[0])",
+      "repl": "if (false && (!rows[0]))",
+      "files": ["src/auth/developer-sandboxes.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:679",
+      "file": "services/svc-identity/src/auth/developer-sandboxes.ts",
+      "find": "if (!isSandboxKeyScope(scope))",
+      "repl": "if (false && (!isSandboxKeyScope(scope)))",
+      "files": ["src/auth/developer-sandboxes.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:680",
+      "file": "services/svc-identity/src/auth/developer-sandboxes.ts",
+      "find": "if (row.fingerprint !== fingerprint)",
+      "repl": "if (false && (row.fingerprint !== fingerprint))",
+      "files": ["src/auth/developer-sandboxes.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:699",
+      "file": "services/svc-identity/src/auth/device-keys.ts",
+      "find": "if (principal.kid || principal.sub_account)",
+      "repl": "if (false && (principal.kid || principal.sub_account))",
+      "files": ["src/auth/device-signature.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:710",
+      "file": "services/svc-identity/src/auth/email-confirmation.ts",
+      "find": "if (result.reason === 'expired')",
+      "repl": "if (false && (result.reason === 'expired'))",
+      "files": ["src/auth/email-confirmation.test.ts"]
+    },
+    {
+      "id": "svc-identity:711",
+      "file": "services/svc-identity/src/auth/email-confirmation.ts",
+      "find": "if (result.reason === 'reused')",
+      "repl": "if (false && (result.reason === 'reused'))",
+      "files": ["src/auth/email-confirmation.test.ts"]
+    },
+    {
+      "id": "svc-identity:712",
+      "file": "services/svc-identity/src/auth/email-confirmation.ts",
+      "find": "if (result.reason !== 'confirmed' || !result.userId)",
+      "repl": "if (false && (result.reason !== 'confirmed' || !result.userId))",
+      "files": ["src/auth/email-confirmation.test.ts"]
+    },
+    {
+      "id": "svc-identity:719",
+      "file": "services/svc-identity/src/auth/enroll-passkey.ts",
+      "find": "if (!held || held.userId !== userId)",
+      "repl": "if (false && (!held || held.userId !== userId))",
+      "files": ["src/auth/factor-gate.test.ts"]
+    },
+    {
+      "id": "svc-identity:729",
+      "file": "services/svc-identity/src/auth/factor-gate.ts",
+      "find": "if (actor.delegated)",
+      "repl": "if (false && (actor.delegated))",
+      "files": ["src/auth/factor-gate.test.ts"]
+    },
+    {
+      "id": "svc-identity:733",
+      "file": "services/svc-identity/src/auth/factor-gate.ts",
+      "find": "\n    if (!actor.stepUpVerified)",
+      "repl": "\n    if (false && (!actor.stepUpVerified))",
+      "files": ["src/auth/passkey-writers-lock.test.ts", "src/auth/factor-gate.test.ts"]
+    },
+    {
+      "id": "svc-identity:736",
+      "file": "services/svc-identity/src/auth/factor-gate.ts",
+      "find": "if (params.actor.privileged && !params.actor.mfa)",
+      "repl": "if (false && (params.actor.privileged && !params.actor.mfa))",
+      "files": ["src/auth/factor-gate.test.ts"]
+    },
+    {
+      "id": "svc-identity:765",
+      "file": "services/svc-identity/src/auth/local-mail.ts",
+      "find": "if (input.appEnv === 'staging' || input.appEnv === 'prod' || input.appEnv === 'production')",
+      "repl": "if (false && (input.appEnv === 'staging' || input.appEnv === 'prod' || input.appEnv === 'production'))",
+      "files": ["src/auth/gateway-mail.test.ts"]
+    },
+    {
+      "id": "svc-identity:767",
+      "file": "services/svc-identity/src/auth/local-mail.ts",
+      "find": "if (input.appEnv !== 'dev' && input.appEnv !== 'test')",
+      "repl": "if (false && (input.appEnv !== 'dev' && input.appEnv !== 'test'))",
+      "files": ["src/auth/gateway-mail.test.ts"]
+    },
+    {
+      "id": "svc-identity:774",
+      "file": "services/svc-identity/src/auth/login-code.ts",
+      "find": "\n      const recent = await recentSends(tx, subjectHash, account?.id ?? null, since);\n      if (recent.n >= budget.requestMax)",
+      "repl": "\n      const recent = await recentSends(tx, subjectHash, account?.id ?? null, since);\n      if (false && (recent.n >= budget.requestMax))",
+      "files": ["src/auth/login-code.pg.test.ts", "src/auth/sign-up.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:775",
+      "file": "services/svc-identity/src/auth/login-code.ts",
+      "find": "\n      const recent = await recentSends(tx, subjectHash, account?.id ?? null, since);\n      if (recent.n >= budget.requestMax) throw overCap(budget, recent.oldest, now);\n      const sourceCap = await checkMailSourceCap(tx, {\n        door: 'login_code',\n        sourceHash,\n        max: budget.sourceRequestMax,\n        windowSeconds: budget.requestWindowSeconds,\n        now,\n      });\n      if (!sourceCap.allowed)",
+      "repl": "\n      const recent = await recentSends(tx, subjectHash, account?.id ?? null, since);\n      if (recent.n >= budget.requestMax) throw overCap(budget, recent.oldest, now);\n      const sourceCap = await checkMailSourceCap(tx, {\n        door: 'login_code',\n        sourceHash,\n        max: budget.sourceRequestMax,\n        windowSeconds: budget.requestWindowSeconds,\n        now,\n      });\n      if (false && (!sourceCap.allowed))",
+      "files": ["src/auth/mail-source-cap.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:797",
+      "file": "services/svc-identity/src/auth/mint-api-key-passkey.ts",
+      "find": "if (!lastVerifiedAtOnCreds(creds))",
+      "repl": "if (false && (!lastVerifiedAtOnCreds(creds)))",
+      "files": [
+        "src/auth/mint-recovery-code-passkey.test.ts",
+        "src/auth/enroll-after-last-session-open.test.ts",
+        "src/auth/developer-keys.pg.test.ts"
+      ]
+    },
+    {
+      "id": "svc-identity:814",
+      "file": "services/svc-identity/src/auth/password-reset.ts",
+      "find": "if (written.kind === 'target_limit')",
+      "repl": "if (false && (written.kind === 'target_limit'))",
+      "files": ["src/auth/recovery-flows.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:815",
+      "file": "services/svc-identity/src/auth/password-reset.ts",
+      "find": "if (written.kind === 'source_limit')",
+      "repl": "if (false && (written.kind === 'source_limit'))",
+      "files": ["src/auth/mail-source-cap.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:818",
+      "file": "services/svc-identity/src/auth/password-reset.ts",
+      "find": "if (!owner)",
+      "repl": "if (false && (!owner))",
+      "files": ["src/auth/recovery-flows.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:820",
+      "file": "services/svc-identity/src/auth/password-reset.ts",
+      "find": "if (newest.status === 'locked' || newest.attempts >= budget.maxAttempts)",
+      "repl": "if (false && (newest.status === 'locked' || newest.attempts >= budget.maxAttempts))",
+      "files": ["src/auth/recovery-flows.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:821",
+      "file": "services/svc-identity/src/auth/password-reset.ts",
+      "find": "if ((counted[0]?.attempts ?? 0) >= budget.maxAttempts)",
+      "repl": "if (false && ((counted[0]?.attempts ?? 0) >= budget.maxAttempts))",
+      "files": ["src/auth/recovery-flows.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:841",
+      "file": "services/svc-identity/src/auth/place-door.ts",
+      "find": "if (row.revoked)",
+      "repl": "if (false && (row.revoked))",
+      "files": ["src/auth/last-passkey-unenroll.test.ts", "src/auth/unenroll-passkey-keys.test.ts", "src/auth/unenroll-one-of-two.test.ts"]
+    },
+    {
+      "id": "svc-identity:843",
+      "file": "services/svc-identity/src/auth/place-door.ts",
+      "find": "\n       WHERE id = ${id}\n       LIMIT 1\n    `;\n    const row = rows[0];\n    if (!row)",
+      "repl": "\n       WHERE id = ${id}\n       LIMIT 1\n    `;\n    const row = rows[0];\n    if (false && (!row))",
+      "files": ["src/auth/enroll-after-last-session-open.test.ts"]
+    },
+    {
+      "id": "svc-identity:899",
+      "file": "services/svc-identity/src/auth/security-step-up.ts",
+      "find": "\n    const bound = this.bind(principal, scope, fields);\n    if (!stepUpApprovalId)",
+      "repl": "\n    const bound = this.bind(principal, scope, fields);\n    if (false && (!stepUpApprovalId))",
+      "files": ["src/auth/security-step-up.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:900",
+      "file": "services/svc-identity/src/auth/security-step-up.ts",
+      "find": "if (principal.kid || principal.sub_account)",
+      "repl": "if (false && (principal.kid || principal.sub_account))",
+      "files": ["src/auth/security-step-up.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:901",
+      "file": "services/svc-identity/src/auth/security-step-up.ts",
+      "find": "if (!door || !(SECURITY_STEP_UP_SCOPES as readonly string[]).includes(scope))",
+      "repl": "if (false && (!door || !(SECURITY_STEP_UP_SCOPES as readonly string[]).includes(scope)))",
+      "files": ["src/auth/security-step-up.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:902",
+      "file": "services/svc-identity/src/auth/security-step-up.ts",
+      "find": "if (!bound.ok)",
+      "repl": "if (false && (!bound.ok))",
+      "files": ["src/auth/security-step-up.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:935",
+      "file": "services/svc-identity/src/auth/sign-up.ts",
+      "find": "if (closed(nationality))",
+      "repl": "if (false && (closed(nationality)))",
+      "files": ["src/auth/sign-up-eligibility.test.ts"]
+    },
+    {
+      "id": "svc-identity:955",
+      "file": "services/svc-identity/src/auth/signin-methods.ts",
+      "find": "if (signinMethodCount(methods) - removing < 1)",
+      "repl": "if (false && (signinMethodCount(methods) - removing < 1))",
+      "files": ["src/auth/signin-methods.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:966",
+      "file": "services/svc-identity/src/auth/signin-methods.ts",
+      "find": "\n  if (user.email === null || user.email_verified_at === null)",
+      "repl": "\n  if (false && (user.email === null || user.email_verified_at === null))",
+      "files": ["src/auth/signin-methods.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:970",
+      "file": "services/svc-identity/src/auth/signin-methods.ts",
+      "find": "\nasync function checkPhoneFree(sql: Sql, userId: string, phone: string): Promise<SigninMethods> {\n  const user = await readUser(sql, userId, false);\n  if (user.status !== 'active')",
+      "repl": "\nasync function checkPhoneFree(sql: Sql, userId: string, phone: string): Promise<SigninMethods> {\n  const user = await readUser(sql, userId, false);\n  if (false && (user.status !== 'active'))",
+      "files": ["src/auth/signin-methods.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:972",
+      "file": "services/svc-identity/src/auth/signin-methods.ts",
+      "find": "\n  if (taken)",
+      "repl": "\n  if (false && (taken))",
+      "files": ["src/auth/signin-methods.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:981",
+      "file": "services/svc-identity/src/auth/signin-methods.ts",
+      "find": "if (!flow || flow.expires_at <= now || (purpose === 'link' && flow.user_id !== options.userId))",
+      "repl": "if (false && (!flow || flow.expires_at <= now || (purpose === 'link' && flow.user_id !== options.userId)))",
+      "files": ["src/auth/signin-methods.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:982",
+      "file": "services/svc-identity/src/auth/signin-methods.ts",
+      "find": "if (!ours || !parsed.nonce || hashToken(parsed.nonce) !== flow.code_hash || !address || hashToken(address) !== flow.subject_hash)",
+      "repl": "if (false && (!ours || !parsed.nonce || hashToken(parsed.nonce) !== flow.code_hash || !address || hashToken(address) !== flow.subject_hash))",
+      "files": ["src/auth/signin-methods.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:984",
+      "file": "services/svc-identity/src/auth/signin-methods.ts",
+      "find": "if (signer !== address)",
+      "repl": "if (false && (signer !== address))",
+      "files": ["src/auth/signin-methods.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:987",
+      "file": "services/svc-identity/src/auth/signin-methods.ts",
+      "find": "if (owner && owner.user_id !== userId)",
+      "repl": "if (false && (owner && owner.user_id !== userId))",
+      "files": ["src/auth/signin-methods.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1039",
+      "file": "services/svc-identity/src/auth/totp-lifecycle.ts",
+      "find": "if (idx < 0)",
+      "repl": "if (false && (idx < 0))",
+      "files": ["src/auth/factor-changed-notice.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1044",
+      "file": "services/svc-identity/src/auth/totp-lifecycle.ts",
+      "find": "if (matchedNew === null)",
+      "repl": "if (false && (matchedNew === null))",
+      "files": ["src/auth/factor-changed-notice.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1126",
+      "file": "services/svc-identity/src/auth/webauthn.ts",
+      "find": "if (alg !== ML_DSA_65)",
+      "repl": "if (false && (alg !== ML_DSA_65))",
+      "files": ["src/auth/webauthn-ml-dsa.test.ts"]
+    },
+    {
+      "id": "svc-identity:1136",
+      "file": "services/svc-identity/src/auth/webauthn.ts",
+      "find": "if (fmt !== 'none')",
+      "repl": "if (false && (fmt !== 'none'))",
+      "files": ["src/auth/webauthn.test.ts"]
+    },
+    {
+      "id": "svc-identity:1145",
+      "file": "services/svc-identity/src/auth/webauthn.ts",
+      "find": "if ((credential.alg ?? ES256) !== stored.alg)",
+      "repl": "if (false && ((credential.alg ?? ES256) !== stored.alg))",
+      "files": ["src/auth/webauthn-ml-dsa.test.ts"]
+    },
+    {
+      "id": "svc-identity:1146",
+      "file": "services/svc-identity/src/auth/webauthn.ts",
+      "find": "if (!valid)",
+      "repl": "if (false && (!valid))",
+      "files": ["src/auth/ml-dsa-passkey.pg.test.ts", "src/auth/webauthn-ml-dsa.test.ts"]
+    },
+    {
+      "id": "svc-identity:1170",
+      "file": "services/svc-identity/src/closure/closure-service.ts",
+      "find": "\n    await this.consume(input, 'request', input.clientRequestId);\n    const checks = await this.checksFor(input.userId);\n    if (!checks.ok)",
+      "repl": "\n    await this.consume(input, 'request', input.clientRequestId);\n    const checks = await this.checksFor(input.userId);\n    if (false && (!checks.ok))",
+      "files": ["src/closure/account-closure.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1171",
+      "file": "services/svc-identity/src/closure/closure-service.ts",
+      "find": "if (checks.blockers.length > 0)",
+      "repl": "if (false && (checks.blockers.length > 0))",
+      "files": ["src/closure/account-closure.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1175",
+      "file": "services/svc-identity/src/closure/closure-service.ts",
+      "find": "\n    await this.assertAccountMayClose(input.userId);\n    const checks = await this.checksFor(input.userId);\n    if (!checks.ok)",
+      "repl": "\n    await this.assertAccountMayClose(input.userId);\n    const checks = await this.checksFor(input.userId);\n    if (false && (!checks.ok))",
+      "files": ["src/closure/account-closure.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1190",
+      "file": "services/svc-identity/src/controls/customer-details.ts",
+      "find": "\n        });\n      if (founder.refusal)",
+      "repl": "\n        });\n      if (false && (founder.refusal))",
+      "files": ["src/controls/customer-details.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1192",
+      "file": "services/svc-identity/src/controls/customer-details.ts",
+      "find": "\n    const userId = customerDetailsLookupInputSchema.parse(raw).userId.toLowerCase();\n    return this.controls.founderStep(context, userId, async (tx, founder) => {\n      if (founder.refusal)",
+      "repl": "\n    const userId = customerDetailsLookupInputSchema.parse(raw).userId.toLowerCase();\n    return this.controls.founderStep(context, userId, async (tx, founder) => {\n      if (false && (founder.refusal))",
+      "files": ["src/controls/customer-details.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1206",
+      "file": "services/svc-identity/src/controls/founder-controls.ts",
+      "find": "if (!context.service || !SERVICE_OPERATOR_READERS.includes(context.service))",
+      "repl": "if (false && (!context.service || !SERVICE_OPERATOR_READERS.includes(context.service)))",
+      "files": ["src/controls/founder-controls.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1220",
+      "file": "services/svc-identity/src/controls/founder-controls.ts",
+      "find": "\n    const input = accountArchiveLookupInputSchema.parse(raw);\n    const userId = input.userId.toLowerCase();\n    try {\n      return await transaction(\n        this.sql,\n        async (tx) => {\n          await this.lock(tx);\n          const actor = await this.actor(tx, context);\n          if (actor.refusal)",
+      "repl": "\n    const input = accountArchiveLookupInputSchema.parse(raw);\n    const userId = input.userId.toLowerCase();\n    try {\n      return await transaction(\n        this.sql,\n        async (tx) => {\n          await this.lock(tx);\n          const actor = await this.actor(tx, context);\n          if (false && (actor.refusal))",
+      "files": ["src/controls/account-archive.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1224",
+      "file": "services/svc-identity/src/controls/founder-controls.ts",
+      "find": "\n  async archiveProposals(context: Context): Promise<AccountArchiveProposals> {\n    try {\n      return await transaction(\n        this.sql,\n        async (tx) => {\n          await this.lock(tx);\n          const actor = await this.actor(tx, context);\n          if (actor.refusal)",
+      "repl": "\n  async archiveProposals(context: Context): Promise<AccountArchiveProposals> {\n    try {\n      return await transaction(\n        this.sql,\n        async (tx) => {\n          await this.lock(tx);\n          const actor = await this.actor(tx, context);\n          if (false && (actor.refusal))",
+      "files": ["src/controls/account-archive.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1238",
+      "file": "services/svc-identity/src/controls/operation-identity-decisions.ts",
+      "find": "if (authenticatedOwner !== intent.operation.service)",
+      "repl": "if (false && (authenticatedOwner !== intent.operation.service))",
+      "files": ["src/controls/operation-identity-decisions.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1260",
+      "file": "services/svc-identity/src/developer-sandboxes-router.ts",
+      "find": "if (principal.kid || principal.sub_account)",
+      "repl": "if (false && (principal.kid || principal.sub_account))",
+      "files": ["src/auth/developer-sandboxes.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1262",
+      "file": "services/svc-identity/src/embedded-wallet/route.ts",
+      "find": "if (!allowed)",
+      "repl": "if (false && (!allowed))",
+      "files": ["src/embedded-wallet/route.test.ts"]
+    },
+    {
+      "id": "svc-identity:1302",
+      "file": "services/svc-identity/src/kyc/capabilities.ts",
+      "find": "if (blocked)",
+      "repl": "if (false && (blocked))",
+      "files": ["src/kyc/capabilities.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1382",
+      "file": "services/svc-identity/src/kyc/profile.ts",
+      "find": "if (!reader || reader.kind !== 'compliance' || !reader.operatorId?.trim())",
+      "repl": "if (false && (!reader || reader.kind !== 'compliance' || !reader.operatorId?.trim()))",
+      "files": ["src/kyc/profile.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1392",
+      "file": "services/svc-identity/src/kyc/proof-of-address.ts",
+      "find": "if (list.rejected.some((r) => r.type === input.type))",
+      "repl": "if (false && (list.rejected.some((r) => r.type === input.type)))",
+      "files": ["src/kyc/proof-of-address.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1395",
+      "file": "services/svc-identity/src/kyc/proof-of-address.ts",
+      "find": "if (ageDays > maxAgeDays)",
+      "repl": "if (false && (ageDays > maxAgeDays))",
+      "files": ["src/kyc/proof-of-address.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1397",
+      "file": "services/svc-identity/src/kyc/proof-of-address.ts",
+      "find": "if (!approved)",
+      "repl": "if (false && (!approved))",
+      "files": ["src/kyc/proof-of-address.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1422",
+      "file": "services/svc-identity/src/kyc/trading-checks.ts",
+      "find": "if (countryCode(submitted) !== onRecord)",
+      "repl": "if (false && (countryCode(submitted) !== onRecord))",
+      "files": ["src/kyc/trading-checks.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1433",
+      "file": "services/svc-identity/src/ledger-client.ts",
+      "find": "if (tx.entries.length < 2)",
+      "repl": "if (false && (tx.entries.length < 2))",
+      "files": ["src/ledger-client.test.ts"]
+    },
+    {
+      "id": "svc-identity:1434",
+      "file": "services/svc-identity/src/ledger-client.ts",
+      "find": "if (\n      entry.id.trim() === '' ||\n      entry.txId !== tx.id ||\n      entry.accountId.trim() === '' ||\n      entry.assetId.trim() === '' ||\n      entry.amount <= 0n\n    )",
+      "repl": "if (false && (\n      entry.id.trim() === '' ||\n      entry.txId !== tx.id ||\n      entry.accountId.trim() === '' ||\n      entry.assetId.trim() === '' ||\n      entry.amount <= 0n\n    ))",
+      "files": ["src/ledger-client.test.ts"]
+    },
+    {
+      "id": "svc-identity:1447",
+      "file": "services/svc-identity/src/list-sessions-router.ts",
+      "find": "if (ctx.principal.userId !== input.userId)",
+      "repl": "if (false && (ctx.principal.userId !== input.userId))",
+      "files": ["src/list-sessions-own-only.test.ts"]
+    },
+    {
+      "id": "svc-identity:1489",
+      "file": "services/svc-identity/src/ops/learner-card.ts",
+      "find": "if (!principal || context.service !== null || principal.kid || principal.sub_account || !principal.scopes.includes('admin:read'))",
+      "repl": "if (false && (!principal || context.service !== null || principal.kid || principal.sub_account || !principal.scopes.includes('admin:read')))",
+      "files": ["src/ops/learner-card.test.ts"]
+    },
+    {
+      "id": "svc-identity:1490",
+      "file": "services/svc-identity/src/ops/learner-card.ts",
+      "find": "if (principal.mfa !== true)",
+      "repl": "if (false && (principal.mfa !== true))",
+      "files": ["src/ops/learner-card.test.ts"]
+    },
+    {
+      "id": "svc-identity:1492",
+      "file": "services/svc-identity/src/ops/operator-api-keys.ts",
+      "find": "if (!principal || context.service !== null || principal.kid || principal.sub_account || !principal.scopes.includes('admin:write'))",
+      "repl": "if (false && (!principal || context.service !== null || principal.kid || principal.sub_account || !principal.scopes.includes('admin:write')))",
+      "files": ["src/ops/operator-api-keys.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1493",
+      "file": "services/svc-identity/src/ops/operator-api-keys.ts",
+      "find": "if (principal.mfa !== true)",
+      "repl": "if (false && (principal.mfa !== true))",
+      "files": ["src/ops/operator-api-keys.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1497",
+      "file": "services/svc-identity/src/ops/operator-api-keys.ts",
+      "find": "if (!session || session.revoked || session.expires_at.getTime() <= Date.now())",
+      "repl": "if (false && (!session || session.revoked || session.expires_at.getTime() <= Date.now()))",
+      "files": ["src/ops/operator-api-keys.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1498",
+      "file": "services/svc-identity/src/ops/operator-api-keys.ts",
+      "find": "if (!session.mfa)",
+      "repl": "if (false && (!session.mfa))",
+      "files": ["src/ops/operator-api-keys.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1509",
+      "file": "services/svc-identity/src/ops/operator-sessions.ts",
+      "find": "if (!bound || approval === null)",
+      "repl": "if (false && (!bound || approval === null))",
+      "files": ["src/ops/identity-ops-reads.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1523",
+      "file": "services/svc-identity/src/orgs/org-admin.ts",
+      "find": "if (!row || !row.is_member)",
+      "repl": "if (false && (!row || !row.is_member))",
+      "files": ["src/orgs/org-admin.pg.test.ts", "src/orgs/org.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1525",
+      "file": "services/svc-identity/src/orgs/org-admin.ts",
+      "find": "if (!seat)",
+      "repl": "if (false && (!seat))",
+      "files": ["src/orgs/org-admin.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1526",
+      "file": "services/svc-identity/src/orgs/org-admin.ts",
+      "find": "if (member !== actor && seat.role !== 'admin')",
+      "repl": "if (false && (member !== actor && seat.role !== 'admin'))",
+      "files": ["src/orgs/org-admin.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1528",
+      "file": "services/svc-identity/src/orgs/org-admin.ts",
+      "find": "if (admins.length <= 1)",
+      "repl": "if (false && (admins.length <= 1))",
+      "files": ["src/orgs/org-admin.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1529",
+      "file": "services/svc-identity/src/orgs/org-admin.ts",
+      "find": "if (seat.role !== 'admin')",
+      "repl": "if (false && (seat.role !== 'admin'))",
+      "files": ["src/orgs/org-admin.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1542",
+      "file": "services/svc-identity/src/orgs/org-service.ts",
+      "find": "if (approver === actor)",
+      "repl": "if (false && (approver === actor))",
+      "files": ["src/orgs/org-uuid-case.test.ts", "src/orgs/org.pg.test.ts", "src/orgs/org-service.test.ts"]
+    },
+    {
+      "id": "svc-identity:1543",
+      "file": "services/svc-identity/src/orgs/org-service.ts",
+      "find": "\n    SELECT role FROM organization_members WHERE org_id = ${org} AND user_id = ${approver} LIMIT 1\n  `;\n  if (!seat[0])",
+      "repl": "\n    SELECT role FROM organization_members WHERE org_id = ${org} AND user_id = ${approver} LIMIT 1\n  `;\n  if (false && (!seat[0]))",
+      "files": ["src/orgs/org.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1544",
+      "file": "services/svc-identity/src/orgs/org-service.ts",
+      "find": "if (requireOrgRole(seat[0].role) !== 'admin')",
+      "repl": "if (false && (requireOrgRole(seat[0].role) !== 'admin'))",
+      "files": ["src/orgs/org-service.test.ts"]
+    },
+    {
+      "id": "svc-identity:1547",
+      "file": "services/svc-identity/src/orgs/org-service.ts",
+      "find": "\n): Promise<OrgMemberInviteView> {\n  const actor = requireActorId(actorUserId);\n  const org = requireOrgId(orgId);\n  const member = requireMemberId(memberId);\n  const grant = requireOrgRole(role);\n\n  const actorSeat = await assertOrgActor(sql, actor, org);\n  if (actorSeat.role !== 'admin')",
+      "repl": "\n): Promise<OrgMemberInviteView> {\n  const actor = requireActorId(actorUserId);\n  const org = requireOrgId(orgId);\n  const member = requireMemberId(memberId);\n  const grant = requireOrgRole(role);\n\n  const actorSeat = await assertOrgActor(sql, actor, org);\n  if (false && (actorSeat.role !== 'admin'))",
+      "files": ["src/orgs/org.pg.test.ts", "src/orgs/org-service.test.ts"]
+    },
+    {
+      "id": "svc-identity:1554",
+      "file": "services/svc-identity/src/orgs/org-service.ts",
+      "find": "if (seat.role !== 'admin')",
+      "repl": "if (false && (seat.role !== 'admin'))",
+      "files": ["src/orgs/org.pg.test.ts", "src/orgs/org-service.test.ts"]
+    },
+    {
+      "id": "svc-identity:1557",
+      "file": "services/svc-identity/src/orgs/org-service.ts",
+      "find": "\n): Promise<OrgMemberView> {\n  const actor = requireActorId(actorUserId);\n  const org = requireOrgId(orgId);\n  const member = requireMemberId(memberId);\n  const grant = requireOrgRole(role);\n\n  const actorSeat = await assertOrgActor(sql, actor, org);\n  if (actorSeat.role !== 'admin')",
+      "repl": "\n): Promise<OrgMemberView> {\n  const actor = requireActorId(actorUserId);\n  const org = requireOrgId(orgId);\n  const member = requireMemberId(memberId);\n  const grant = requireOrgRole(role);\n\n  const actorSeat = await assertOrgActor(sql, actor, org);\n  if (false && (actorSeat.role !== 'admin'))",
+      "files": ["src/orgs/org-service.test.ts"]
+    },
+    {
+      "id": "svc-identity:1562",
+      "file": "services/svc-identity/src/orgs/org-service.ts",
+      "find": "\n    SELECT role FROM organization_members WHERE org_id = ${org} AND user_id = ${actor} LIMIT 1\n  `;\n  if (!seat[0])",
+      "repl": "\n    SELECT role FROM organization_members WHERE org_id = ${org} AND user_id = ${actor} LIMIT 1\n  `;\n  if (false && (!seat[0]))",
+      "files": ["src/orgs/org.pg.test.ts", "src/orgs/org-service.test.ts"]
+    },
+    {
+      "id": "svc-identity:1563",
+      "file": "services/svc-identity/src/orgs/org-service.ts",
+      "find": "if (actor.role !== 'admin' && actor.role !== 'trader')",
+      "repl": "if (false && (actor.role !== 'admin' && actor.role !== 'trader'))",
+      "files": ["src/orgs/org.pg.test.ts", "src/orgs/org-service.test.ts"]
+    },
+    {
+      "id": "svc-identity:1564",
+      "file": "services/svc-identity/src/orgs/org-service.ts",
+      "find": "if (actor.role !== 'admin' && actor.role !== 'risk-manager')",
+      "repl": "if (false && (actor.role !== 'admin' && actor.role !== 'risk-manager'))",
+      "files": ["src/orgs/org-service.test.ts"]
+    },
+    {
+      "id": "svc-identity:1641",
+      "file": "services/svc-identity/src/router.ts",
+      "find": "if (!token)",
+      "repl": "if (false && (!token))",
+      "files": ["src/auth/session-restore.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1664",
+      "file": "services/svc-identity/src/router.ts",
+      "find": "\n        IDENTITY_USERS_RESOLVE_HANDLE,\n        async ({ ctx, input }) => {\n          if (ctx.principal.kid)",
+      "repl": "\n        IDENTITY_USERS_RESOLVE_HANDLE,\n        async ({ ctx, input }) => {\n          if (false && (ctx.principal.kid))",
+      "files": ["src/handle-lookup.test.ts"]
+    },
+    {
+      "id": "svc-identity:1665",
+      "file": "services/svc-identity/src/router.ts",
+      "find": "\n            throw new TRPCError({ code: 'FORBIDDEN', message: 'Handle lookup needs a signed-in session' });\n          }\n          if (!(await handleLookupLimiter.tryTake(ctx.principal.userId)))",
+      "repl": "\n            throw new TRPCError({ code: 'FORBIDDEN', message: 'Handle lookup needs a signed-in session' });\n          }\n          if (false && (!(await handleLookupLimiter.tryTake(ctx.principal.userId))))",
+      "files": ["src/handle-lookup.pg.test.ts", "src/handle-lookup.test.ts"]
+    },
+    {
+      "id": "svc-identity:1666",
+      "file": "services/svc-identity/src/router.ts",
+      "find": "\n        IDENTITY_USERS_PAYEE_CARD,\n        async ({ ctx, input }) => {\n          if (ctx.principal.kid)",
+      "repl": "\n        IDENTITY_USERS_PAYEE_CARD,\n        async ({ ctx, input }) => {\n          if (false && (ctx.principal.kid))",
+      "files": ["src/handle-lookup.test.ts"]
+    },
+    {
+      "id": "svc-identity:1671",
+      "file": "services/svc-identity/src/router.ts",
+      "find": "if (options.directRegister !== true)",
+      "repl": "if (false && (options.directRegister !== true))",
+      "files": ["src/auth/sign-up.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1675",
+      "file": "services/svc-identity/src/router.ts",
+      "find": "if (delegated && !token)",
+      "repl": "if (false && (delegated && !token))",
+      "files": ["src/auth/logout-session.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1679",
+      "file": "services/svc-identity/src/router.ts",
+      "find": "\n        async ({ ctx }) => {\n          if (ctx.principal.kid)",
+      "repl": "\n        async ({ ctx }) => {\n          if (false && (ctx.principal.kid))",
+      "files": ["src/auth/email-confirmation.test.ts"]
+    },
+    {
+      "id": "svc-identity:1740",
+      "file": "services/svc-identity/src/signin-methods-router.ts",
+      "find": "if (method !== `wallet_siwe:${address}`)",
+      "repl": "if (false && (method !== `wallet_siwe:${address}`))",
+      "files": ["src/auth/signin-methods.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1743",
+      "file": "services/svc-identity/src/signin-methods-router.ts",
+      "find": "if (done.userId !== userId)",
+      "repl": "if (false && (done.userId !== userId))",
+      "files": ["src/auth/signin-methods.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1784",
+      "file": "services/svc-identity/src/sub-accounts/sub-account-delete.ts",
+      "find": "if (!bank.ok)",
+      "repl": "if (false && (!bank.ok))",
+      "files": ["src/sub-accounts/sub-account-delete.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1786",
+      "file": "services/svc-identity/src/sub-accounts/sub-account-delete.ts",
+      "find": "if (found.blockers.length > 0)",
+      "repl": "if (false && (found.blockers.length > 0))",
+      "files": ["src/sub-accounts/sub-account-delete.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1787",
+      "file": "services/svc-identity/src/sub-accounts/sub-account-delete.ts",
+      "find": "if (input.apiKey || input.subAccount)",
+      "repl": "if (false && (input.apiKey || input.subAccount))",
+      "files": ["src/sub-accounts/sub-account-delete.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1789",
+      "file": "services/svc-identity/src/sub-accounts/sub-account-delete.ts",
+      "find": "if (!bank.ok || !trade.ok)",
+      "repl": "if (false && (!bank.ok || !trade.ok))",
+      "files": ["src/sub-accounts/sub-account-delete.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1806",
+      "file": "services/svc-identity/src/totp-lifecycle-router.ts",
+      "find": "if (!input)",
+      "repl": "if (false && (!input))",
+      "files": ["src/auth/security-step-up.pg.test.ts"]
+    },
+    {
+      "id": "svc-identity:1839",
+      "file": "services/svc-identity/src/work-items.ts",
+      "find": "if (principal.kid || principal.sub_account)",
+      "repl": "if (false && (principal.kid || principal.sub_account))",
+      "files": ["src/work-items.pg.test.ts"]
+    }
+  ],
+  "svc-indexer": [
+    {
+      "id": "svc-indexer:39",
+      "file": "services/svc-indexer/src/chain/evm/source.ts",
+      "find": "if (observed !== this.chainId)",
+      "repl": "if (false && (observed !== this.chainId))",
+      "files": ["src/chain/evm/source.unit.test.ts", "src/chain/evm/source.live.test.ts"]
+    },
+    {
+      "id": "svc-indexer:40",
+      "file": "services/svc-indexer/src/chain/evm/source.ts",
+      "find": "if (!(await this.venueDeployed()))",
+      "repl": "if (false && (!(await this.venueDeployed())))",
+      "files": ["src/chain/evm/source.live.test.ts"]
+    },
+    {
+      "id": "svc-indexer:49",
+      "file": "services/svc-indexer/src/chain/source.ts",
+      "find": "if (parsed <= 0n)",
+      "repl": "if (false && (parsed <= 0n))",
+      "files": ["src/chain/source.test.ts"]
+    },
+    {
+      "id": "svc-indexer:50",
+      "file": "services/svc-indexer/src/chain/source.ts",
+      "find": "if (parsed < 0n)",
+      "repl": "if (false && (parsed < 0n))",
+      "files": ["src/chain/source.test.ts"]
+    },
+    {
+      "id": "svc-indexer:54",
+      "file": "services/svc-indexer/src/chain/source.ts",
+      "find": "if (seen.has(event.logIndex))",
+      "repl": "if (false && (seen.has(event.logIndex)))",
+      "files": ["src/chain/source.test.ts"]
+    },
+    {
+      "id": "svc-indexer:56",
+      "file": "services/svc-indexer/src/chain/source.ts",
+      "find": "if (!hashes.has(call.txHash))",
+      "repl": "if (false && (!hashes.has(call.txHash)))",
+      "files": ["src/chain/source.test.ts"]
+    },
+    {
+      "id": "svc-indexer:58",
+      "file": "services/svc-indexer/src/chain/source.ts",
+      "find": "if (keys.has(key))",
+      "repl": "if (false && (keys.has(key)))",
+      "files": ["src/chain/source.test.ts"]
+    },
+    {
+      "id": "svc-indexer:87",
+      "file": "services/svc-indexer/src/projection/memory-store.ts",
+      "find": "if (block.chainId !== this.chainId)",
+      "repl": "if (false && (block.chainId !== this.chainId))",
+      "files": ["src/projection/memory-store.test.ts"]
+    },
+    {
+      "id": "svc-indexer:88",
+      "file": "services/svc-indexer/src/projection/memory-store.ts",
+      "find": "if (existing && (existing.height !== block.height || existing.parentHash !== block.parentHash))",
+      "repl": "if (false && (existing && (existing.height !== block.height || existing.parentHash !== block.parentHash)))",
+      "files": ["src/projection/memory-store.block-hash.test.ts"]
+    },
+    {
+      "id": "svc-indexer:89",
+      "file": "services/svc-indexer/src/projection/memory-store.ts",
+      "find": "if (occupant && occupant.hash !== block.hash)",
+      "repl": "if (false && (occupant && occupant.hash !== block.hash))",
+      "files": ["src/projection/memory-store.block-hash.test.ts", "src/projection/memory-store.test.ts"]
+    },
+    {
+      "id": "svc-indexer:97",
+      "file": "services/svc-indexer/src/projection/postgres-store.ts",
+      "find": "if (block.chainId !== this.chainId)",
+      "repl": "if (false && (block.chainId !== this.chainId))",
+      "files": ["src/projection/postgres-store.test.ts"]
+    }
+  ],
+  "svc-notify": [
+    {
+      "id": "svc-notify:6",
+      "file": "services/svc-notify/src/alerts/owner-values.ts",
+      "find": "if (!hasScope(principal.scopes, 'admin:write'))",
+      "repl": "if (false && (!hasScope(principal.scopes, 'admin:write')))",
+      "files": ["src/alerts/owner-values.test.ts"]
+    },
+    {
+      "id": "svc-notify:83",
+      "file": "services/svc-notify/src/channels/test-outbox.ts",
+      "find": "\nexport function testPushOutbox(raw: string | undefined, appEnv: string | undefined): string | null {\n  const file = raw?.trim() ?? '';\n  if (file === '') return null;\n  if (appEnv !== 'dev' && appEnv !== 'test')",
+      "repl": "\nexport function testPushOutbox(raw: string | undefined, appEnv: string | undefined): string | null {\n  const file = raw?.trim() ?? '';\n  if (file === '') return null;\n  if (false && (appEnv !== 'dev' && appEnv !== 'test'))",
+      "files": ["src/channels/test-outbox-push.test.ts"]
+    },
+    {
+      "id": "svc-notify:171",
+      "file": "services/svc-notify/src/notices/board.ts",
+      "find": "if (approval.actionType !== NOTICE_PUBLISH_ACTION)",
+      "repl": "if (false && (approval.actionType !== NOTICE_PUBLISH_ACTION))",
+      "files": ["src/notices/publish-action-type.test.ts"]
+    },
+    {
+      "id": "svc-notify:215",
+      "file": "services/svc-notify/src/ops-config/four-eyes.ts",
+      "find": "if (approval.actionType !== OPS_CONFIG_ACTION)",
+      "repl": "if (false && (approval.actionType !== OPS_CONFIG_ACTION))",
+      "files": ["src/ops-config/four-eyes-action.test.ts"]
+    },
+    {
+      "id": "svc-notify:368",
+      "file": "services/svc-notify/src/telegram/store.ts",
+      "find": "if (!code || code.expiresAt.getTime() <= now.getTime())",
+      "repl": "if (false && (!code || code.expiresAt.getTime() <= now.getTime()))",
+      "files": ["src/telegram/desk.test.ts"]
+    },
+    {
+      "id": "svc-notify:370",
+      "file": "services/svc-notify/src/telegram/store.ts",
+      "find": "if (!code)",
+      "repl": "if (false && (!code))",
+      "files": ["src/telegram/store.pg.test.ts"]
+    },
+    {
+      "id": "svc-notify:371",
+      "file": "services/svc-notify/src/telegram/store.ts",
+      "find": "if (holder && holder.user_id !== code.user_id)",
+      "repl": "if (false && (holder && holder.user_id !== code.user_id))",
+      "files": ["src/telegram/store.pg.test.ts"]
+    }
+  ],
+  "svc-ops": [
+    {
+      "id": "svc-ops:121",
+      "file": "services/svc-ops/src/compliance/router.ts",
+      "find": "if (!isMember(inbox, operator))",
+      "repl": "if (false && (!isMember(inbox, operator)))",
+      "files": ["src/compliance/cases.test.ts"]
+    },
+    {
+      "id": "svc-ops:123",
+      "file": "services/svc-ops/src/compliance/router.ts",
+      "find": "if (!ctx.principal.mfa)",
+      "repl": "if (false && (!ctx.principal.mfa))",
+      "files": ["src/compliance/cases.test.ts"]
+    },
+    {
+      "id": "svc-ops:126",
+      "file": "services/svc-ops/src/compliance/router.ts",
+      "find": "if (stored.case.inboxId !== inbox.id)",
+      "repl": "if (false && (stored.case.inboxId !== inbox.id))",
+      "files": ["src/compliance/cases.test.ts"]
+    },
+    {
+      "id": "svc-ops:215",
+      "file": "services/svc-ops/src/outreach/archive-publication.ts",
+      "find": "if (packet.intents.length !== 1 || receipt.intentId !== packet.intents[0]!.id || receipt.digest !== archiveDigest(body))",
+      "repl": "if (false && (packet.intents.length !== 1 || receipt.intentId !== packet.intents[0]!.id || receipt.digest !== archiveDigest(body)))",
+      "files": ["src/outreach/archive-publication.test.ts"]
+    },
+    {
+      "id": "svc-ops:217",
+      "file": "services/svc-ops/src/outreach/archive-publication.ts",
+      "find": "if (\n          result.generation < minimumGeneration ||\n          result.nonce !== nonce ||\n          result.digest !== archiveDigest(JSON.stringify(result.archive))\n        )",
+      "repl": "if (false && (\n          result.generation < minimumGeneration ||\n          result.nonce !== nonce ||\n          result.digest !== archiveDigest(JSON.stringify(result.archive))\n        ))",
+      "files": ["src/outreach/archive-publication.test.ts"]
+    },
+    {
+      "id": "svc-ops:241",
+      "file": "services/svc-ops/src/outreach/client-ip.ts",
+      "find": "if (outreachConfiguration?.trim() && !trustedProxyCidrs?.trim())",
+      "repl": "if (false && (outreachConfiguration?.trim() && !trustedProxyCidrs?.trim()))",
+      "files": ["src/outreach/client-ip-start.test.ts"]
+    },
+    {
+      "id": "svc-ops:245",
+      "file": "services/svc-ops/src/outreach/crm.ts",
+      "find": "if (attempts > 30)",
+      "repl": "if (false && (attempts > 30))",
+      "files": ["src/outreach/crm.test.ts"]
+    },
+    {
+      "id": "svc-ops:248",
+      "file": "services/svc-ops/src/outreach/crm.ts",
+      "find": "if (row.actor_key !== actor || row.operation !== operation || row.fingerprint !== fingerprint(input))",
+      "repl": "if (false && (row.actor_key !== actor || row.operation !== operation || row.fingerprint !== fingerprint(input)))",
+      "files": ["src/outreach/crm.test.ts"]
+    },
+    {
+      "id": "svc-ops:249",
+      "file": "services/svc-ops/src/outreach/crm.ts",
+      "find": "if (!row || !sameHash(row.capability_hash, hash(input.continuationToken)) || new Date(row.expires_at).getTime() <= this.now().getTime())",
+      "repl": "if (false && (!row || !sameHash(row.capability_hash, hash(input.continuationToken)) || new Date(row.expires_at).getTime() <= this.now().getTime()))",
+      "files": ["src/outreach/crm.test.ts", "src/outreach/privacy.test.ts"]
+    },
+    {
+      "id": "svc-ops:254",
+      "file": "services/svc-ops/src/outreach/crm.ts",
+      "find": "if (!config.founders.includes(actorUserId))",
+      "repl": "if (false && (!config.founders.includes(actorUserId)))",
+      "files": ["src/outreach/crm.test.ts"]
+    },
+    {
+      "id": "svc-ops:297",
+      "file": "services/svc-ops/src/outreach/privacy.ts",
+      "find": "\n  const rows = await tx`SELECT id FROM ops.crm_erasure_intents WHERE ${submissionId}::uuid=ANY(submission_ids) LIMIT 1`;\n  if (rows.length)",
+      "repl": "\n  const rows = await tx`SELECT id FROM ops.crm_erasure_intents WHERE ${submissionId}::uuid=ANY(submission_ids) LIMIT 1`;\n  if (false && (rows.length))",
+      "files": ["src/outreach/privacy.test.ts"]
+    },
+    {
+      "id": "svc-ops:298",
+      "file": "services/svc-ops/src/outreach/privacy.ts",
+      "find": "\n  const rows = await tx`SELECT request_id FROM ops.crm_erased_requests WHERE request_id=${requestId}`;\n  if (rows.length)",
+      "repl": "\n  const rows = await tx`SELECT request_id FROM ops.crm_erased_requests WHERE request_id=${requestId}`;\n  if (false && (rows.length))",
+      "files": ["src/outreach/archive-publication.test.ts", "src/outreach/privacy.test.ts"]
+    },
+    {
+      "id": "svc-ops:302",
+      "file": "services/svc-ops/src/outreach/privacy.ts",
+      "find": "if (!config.data.founders.includes(actor))",
+      "repl": "if (false && (!config.data.founders.includes(actor)))",
+      "files": ["src/outreach/privacy.test.ts"]
+    },
+    {
+      "id": "svc-ops:309",
+      "file": "services/svc-ops/src/outreach/privacy.ts",
+      "find": "if (row.actor_user_id !== actor.toLowerCase() || row.operation !== operation || row.fingerprint !== digest(input))",
+      "repl": "if (false && (row.actor_user_id !== actor.toLowerCase() || row.operation !== operation || row.fingerprint !== digest(input)))",
+      "files": ["src/outreach/privacy.test.ts"]
+    },
+    {
+      "id": "svc-ops:313",
+      "file": "services/svc-ops/src/outreach/privacy.ts",
+      "find": "if (replay.actor_key !== `operator:${actor}` || replay.operation !== 'retentionReview' || replay.fingerprint !== digest(input))",
+      "repl": "if (false && (replay.actor_key !== `operator:${actor}` || replay.operation !== 'retentionReview' || replay.fingerprint !== digest(input)))",
+      "files": ["src/outreach/retention.test.ts"]
+    },
+    {
+      "id": "svc-ops:345",
+      "file": "services/svc-ops/src/reconciliation-alerts/router.ts",
+      "find": "if (!principal.mfa)",
+      "repl": "if (false && (!principal.mfa))",
+      "files": ["src/reconciliation-alerts/store.pg.test.ts"]
+    },
+    {
+      "id": "svc-ops:362",
+      "file": "services/svc-ops/src/reconciliation-alerts/store.ts",
+      "find": "if (used.alert_id !== alertId || used.kind !== kind || used.actor !== actor)",
+      "repl": "if (false && (used.alert_id !== alertId || used.kind !== kind || used.actor !== actor))",
+      "files": ["src/reconciliation-alerts/store.pg.test.ts"]
+    },
+    {
+      "id": "svc-ops:389",
+      "file": "services/svc-ops/src/staff-holds/desk.ts",
+      "find": "if (!same(prior.hold))",
+      "repl": "if (false && (!same(prior.hold)))",
+      "files": ["src/staff-holds/place-expiry-conflict.test.ts"]
+    },
+    {
+      "id": "svc-ops:401",
+      "file": "services/svc-ops/src/staff-holds/ledger.ts",
+      "find": "if (!parsed.success)",
+      "repl": "if (false && (!parsed.success))",
+      "files": ["src/staff-holds/ledger.test.ts"]
+    }
+  ],
+  "svc-p2p": [
+    {
+      "id": "svc-p2p:8",
+      "file": "services/svc-p2p/src/amount-mismatch.ts",
+      "find": "if (received <= 0n)",
+      "repl": "if (false && (received <= 0n))",
+      "files": ["src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:10",
+      "file": "services/svc-p2p/src/amount-mismatch.ts",
+      "find": "if (kind === 'over' ? received <= expected : received >= expected)",
+      "repl": "if (false && (kind === 'over' ? received <= expected : received >= expected))",
+      "files": ["src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:11",
+      "file": "services/svc-p2p/src/block-rfq-store.ts",
+      "find": "if (current?.lifecycle === 'open')",
+      "repl": "if (false && (current?.lifecycle === 'open'))",
+      "files": ["src/block-quote-lifecycle-race.test.ts"]
+    },
+    {
+      "id": "svc-p2p:12",
+      "file": "services/svc-p2p/src/block-rfq-store.ts",
+      "find": "if (current?.lifecycle === 'bound')",
+      "repl": "if (false && (current?.lifecycle === 'bound'))",
+      "files": ["src/block-quote-lifecycle-race.test.ts"]
+    },
+    {
+      "id": "svc-p2p:36",
+      "file": "services/svc-p2p/src/block-rfq.ts",
+      "find": "\n    this.assertLive();\n    const stored = await this.requireQuote(input.quoteId);\n    if (stored.makerId !== principal.userId && stored.takerId !== principal.userId)",
+      "repl": "\n    this.assertLive();\n    const stored = await this.requireQuote(input.quoteId);\n    if (false && (stored.makerId !== principal.userId && stored.takerId !== principal.userId))",
+      "files": ["src/block-rfq.test.ts"]
+    },
+    {
+      "id": "svc-p2p:37",
+      "file": "services/svc-p2p/src/block-rfq.ts",
+      "find": "if (stored.takerId !== principal.userId)",
+      "repl": "if (false && (stored.takerId !== principal.userId))",
+      "files": ["src/block-rfq.test.ts"]
+    },
+    {
+      "id": "svc-p2p:38",
+      "file": "services/svc-p2p/src/block-rfq.ts",
+      "find": "\n  async expire(principal: Principal, input: { quoteId: string }): Promise<BlockQuoteWire> {\n    const stored = await this.requireQuote(input.quoteId);\n    if (stored.makerId !== principal.userId && stored.takerId !== principal.userId)",
+      "repl": "\n  async expire(principal: Principal, input: { quoteId: string }): Promise<BlockQuoteWire> {\n    const stored = await this.requireQuote(input.quoteId);\n    if (false && (stored.makerId !== principal.userId && stored.takerId !== principal.userId))",
+      "files": ["src/block-rfq.test.ts"]
+    },
+    {
+      "id": "svc-p2p:71",
+      "file": "services/svc-p2p/src/erasure.ts",
+      "find": "if (live.length > 0)",
+      "repl": "if (false && (live.length > 0))",
+      "files": ["src/erasure.test.ts"]
+    },
+    {
+      "id": "svc-p2p:107",
+      "file": "services/svc-p2p/src/instrument-service.ts",
+      "find": "\n      SELECT * FROM p2p.payment_instruments WHERE id = ${instrumentId} AND owner_id = ${ownerId} AND status = 'active'\n    `;\n    if (!rows[0])",
+      "repl": "\n      SELECT * FROM p2p.payment_instruments WHERE id = ${instrumentId} AND owner_id = ${ownerId} AND status = 'active'\n    `;\n    if (false && (!rows[0]))",
+      "files": ["src/instrument-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:211",
+      "file": "services/svc-p2p/src/moderation-auth.ts",
+      "find": "\n  if (isModerator(principal, moderatorUserIds)) return;\n\n  if (principal.kid)",
+      "repl": "\n  if (isModerator(principal, moderatorUserIds)) return;\n\n  if (false && (principal.kid))",
+      "files": ["src/promise-falsify-public-doors.test.ts"]
+    },
+    {
+      "id": "svc-p2p:228",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (feeBps == null)",
+      "repl": "if (false && (feeBps == null))",
+      "files": ["src/fee-bps-unset.test.ts", "src/customer-depth.test.ts"]
+    },
+    {
+      "id": "svc-p2p:229",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (!Number.isInteger(feeBps) || feeBps < 0 || feeBps > 9_999)",
+      "repl": "if (false && (!Number.isInteger(feeBps) || feeBps < 0 || feeBps > 9_999))",
+      "files": ["src/release-postable.test.ts", "src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:244",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (amount - fee <= 0n)",
+      "repl": "if (false && (amount - fee <= 0n))",
+      "files": ["src/release-postable.test.ts"]
+    },
+    {
+      "id": "svc-p2p:245",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (fiatAmount <= 0n)",
+      "repl": "if (false && (fiatAmount <= 0n))",
+      "files": ["src/take-quote.test.ts"]
+    },
+    {
+      "id": "svc-p2p:247",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (\n    row.taker_id !== input.takerId ||\n    row.offer_id !== input.offerId ||\n    row.method !== input.method ||\n    (input.amount !== undefined && amount !== input.amount) ||\n    (input.fiatAmount !== undefined && parseAmount(row.fiat_amount) !== input.fiatAmount)\n  )",
+      "repl": "if (false && (\n    row.taker_id !== input.takerId ||\n    row.offer_id !== input.offerId ||\n    row.method !== input.method ||\n    (input.amount !== undefined && amount !== input.amount) ||\n    (input.fiatAmount !== undefined && parseAmount(row.fiat_amount) !== input.fiatAmount)\n  ))",
+      "files": ["src/take-quote.test.ts"]
+    },
+    {
+      "id": "svc-p2p:248",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (!row || row.taker_id !== input.takerId)",
+      "repl": "if (false && (!row || row.taker_id !== input.takerId))",
+      "files": ["src/take-quote.test.ts"]
+    },
+    {
+      "id": "svc-p2p:249",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (row.offer_id !== input.offerId || row.method !== input.method || parseAmount(row.amount) !== input.amount)",
+      "repl": "if (false && (row.offer_id !== input.offerId || row.method !== input.method || parseAmount(row.amount) !== input.amount))",
+      "files": ["src/take-quote.test.ts"]
+    },
+    {
+      "id": "svc-p2p:250",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (Number(row.expires_in_ms) <= 0)",
+      "repl": "if (false && (Number(row.expires_in_ms) <= 0))",
+      "files": ["src/take-quote.test.ts"]
+    },
+    {
+      "id": "svc-p2p:251",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (parseAmount(row.offer_price) !== now.offerPrice || parseAmount(row.price) !== now.price || row.fee_bps !== now.feeBps)",
+      "repl": "if (false && (parseAmount(row.offer_price) !== now.offerPrice || parseAmount(row.price) !== now.price || row.fee_bps !== now.feeBps))",
+      "files": ["src/take-quote.test.ts"]
+    },
+    {
+      "id": "svc-p2p:252",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (quota)",
+      "repl": "if (false && (quota))",
+      "files": ["src/posting-eligibility.test.ts"]
+    },
+    {
+      "id": "svc-p2p:276",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "\n    if (!verdict.withinLimit)",
+      "repl": "\n    if (false && (!verdict.withinLimit))",
+      "files": ["src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:280",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (viewerId && viewerId !== offer.makerId && (await eitherBlocked(this.sql, offer.makerId, viewerId)))",
+      "repl": "if (false && (viewerId && viewerId !== offer.makerId && (await eitherBlocked(this.sql, offer.makerId, viewerId))))",
+      "files": ["src/user-center.test.ts"]
+    },
+    {
+      "id": "svc-p2p:299",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (locked.maker_id !== makerId)",
+      "repl": "if (false && (locked.maker_id !== makerId))",
+      "files": ["src/instrument-service.test.ts", "src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:300",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "\n    `,\n    );\n    if (!rows[0]) {\n      const existing = await this.loadOfferRaw(offerId);\n      if (existing.makerId !== makerId)",
+      "repl": "\n    `,\n    );\n    if (!rows[0]) {\n      const existing = await this.loadOfferRaw(offerId);\n      if (false && (existing.makerId !== makerId))",
+      "files": ["src/instrument-service.test.ts", "src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:302",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (preview.makerId !== makerId)",
+      "repl": "if (false && (preview.makerId !== makerId))",
+      "files": ["src/instrument-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:304",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (preview.status === 'paused' && (await this.outsidePriceBand(preview)))",
+      "repl": "if (false && (preview.status === 'paused' && (await this.outsidePriceBand(preview))))",
+      "files": ["src/price-guard.test.ts"]
+    },
+    {
+      "id": "svc-p2p:307",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "\n      if (existing.status === 'active') return existing;\n      if (existing.status === 'closed')",
+      "repl": "\n      if (existing.status === 'active') return existing;\n      if (false && (existing.status === 'closed'))",
+      "files": ["src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:311",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (reserved.sellerId === input.takerId)",
+      "repl": "if (false && (reserved.sellerId === input.takerId))",
+      "files": ["src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:313",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "\n            if (offer.status !== 'active')",
+      "repl": "\n            if (false && (offer.status !== 'active'))",
+      "files": ["src/instrument-service.test.ts", "src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:315",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (await eitherBlocked(tx, offer.makerId, input.takerId))",
+      "repl": "if (false && (await eitherBlocked(tx, offer.makerId, input.takerId)))",
+      "files": ["src/customer-depth.test.ts"]
+    },
+    {
+      "id": "svc-p2p:316",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (input.contract && input.takerId !== buyerId)",
+      "repl": "if (false && (input.contract && input.takerId !== buyerId))",
+      "files": ["src/contract-escrow.money.test.ts"]
+    },
+    {
+      "id": "svc-p2p:340",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "\n    const marked = await withSpan('p2p.markFiatSent', async () =>\n      transaction(\n        this.sql,\n        async (tx) => {\n          const trade = await this.lockTrade(tx, tradeId);\n          if (trade.buyerId !== actorId && trade.sellerId !== actorId)",
+      "repl": "\n    const marked = await withSpan('p2p.markFiatSent', async () =>\n      transaction(\n        this.sql,\n        async (tx) => {\n          const trade = await this.lockTrade(tx, tradeId);\n          if (false && (trade.buyerId !== actorId && trade.sellerId !== actorId))",
+      "files": ["src/instrument-service.test.ts", "src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:342",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "\n    const sent = await withSpan('p2p.remindSeller', async () =>\n      transaction(\n        this.sql,\n        async (tx) => {\n          const trade = await this.lockTrade(tx, tradeId);\n          if (trade.buyerId !== actorId && trade.sellerId !== actorId)",
+      "repl": "\n    const sent = await withSpan('p2p.remindSeller', async () =>\n      transaction(\n        this.sql,\n        async (tx) => {\n          const trade = await this.lockTrade(tx, tradeId);\n          if (false && (trade.buyerId !== actorId && trade.sellerId !== actorId))",
+      "files": ["src/instrument-service.test.ts", "src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:343",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "\n    const sent = await withSpan('p2p.remindSeller', async () =>\n      transaction(\n        this.sql,\n        async (tx) => {\n          const trade = await this.lockTrade(tx, tradeId);\n          if (trade.buyerId !== actorId && trade.sellerId !== actorId) throw unknownTrade(tradeId);\n          if (trade.buyerId !== actorId)",
+      "repl": "\n    const sent = await withSpan('p2p.remindSeller', async () =>\n      transaction(\n        this.sql,\n        async (tx) => {\n          const trade = await this.lockTrade(tx, tradeId);\n          if (trade.buyerId !== actorId && trade.sellerId !== actorId) throw unknownTrade(tradeId);\n          if (false && (trade.buyerId !== actorId))",
+      "files": ["src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:348",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "\n    return withSpan('p2p.reportMismatch', async () =>\n      transaction(\n        this.sql,\n        async (tx) => {\n          const trade = await this.lockTrade(tx, tradeId);\n          if (trade.buyerId !== actorId && trade.sellerId !== actorId)",
+      "repl": "\n    return withSpan('p2p.reportMismatch', async () =>\n      transaction(\n        this.sql,\n        async (tx) => {\n          const trade = await this.lockTrade(tx, tradeId);\n          if (false && (trade.buyerId !== actorId && trade.sellerId !== actorId))",
+      "files": ["src/instrument-service.test.ts", "src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:349",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "\n          if (trade.sellerId !== actorId)",
+      "repl": "\n          if (false && (trade.sellerId !== actorId))",
+      "files": ["src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:350",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "\n          if (trade.status !== 'fiat_sent')",
+      "repl": "\n          if (false && (trade.status !== 'fiat_sent'))",
+      "files": ["src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:352",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (trade.buyerId !== input.reporterId && trade.sellerId !== input.reporterId)",
+      "repl": "if (false && (trade.buyerId !== input.reporterId && trade.sellerId !== input.reporterId))",
+      "files": ["src/instrument-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:356",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (!trade || (trade.buyer_id !== userId && trade.seller_id !== userId))",
+      "repl": "if (false && (!trade || (trade.buyer_id !== userId && trade.seller_id !== userId)))",
+      "files": ["src/instrument-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:357",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "\n    const trade = await withSpan('p2p.validatePayment', async () => {\n      const trade = await this.getTrade(tradeId);\n      if (trade.buyerId !== actorId && trade.sellerId !== actorId)",
+      "repl": "\n    const trade = await withSpan('p2p.validatePayment', async () => {\n      const trade = await this.getTrade(tradeId);\n      if (false && (trade.buyerId !== actorId && trade.sellerId !== actorId))",
+      "files": ["src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:358",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "\n    const trade = await withSpan('p2p.validatePayment', async () => {\n      const trade = await this.getTrade(tradeId);\n      if (trade.buyerId !== actorId && trade.sellerId !== actorId) throw unknownTrade(tradeId);\n      if (trade.sellerId !== actorId)",
+      "repl": "\n    const trade = await withSpan('p2p.validatePayment', async () => {\n      const trade = await this.getTrade(tradeId);\n      if (trade.buyerId !== actorId && trade.sellerId !== actorId) throw unknownTrade(tradeId);\n      if (false && (trade.sellerId !== actorId))",
+      "files": ["src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:363",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "\n    return withMoneySpan('p2p.release', { operation: 'escrow.release', tradeId }, async () => {\n      const trade = await this.getTrade(tradeId);\n      if (trade.buyerId !== actorId && trade.sellerId !== actorId)",
+      "repl": "\n    return withMoneySpan('p2p.release', { operation: 'escrow.release', tradeId }, async () => {\n      const trade = await this.getTrade(tradeId);\n      if (false && (trade.buyerId !== actorId && trade.sellerId !== actorId))",
+      "files": ["src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:371",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "\n    if (current.sellerId !== actorId && current.buyerId !== actorId)",
+      "repl": "\n    if (false && (current.sellerId !== actorId && current.buyerId !== actorId))",
+      "files": ["src/instrument-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:380",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "\n        async (tx) => {\n          const trade = await this.lockTrade(tx, input.tradeId);\n          if (trade.sellerId !== input.actorId && trade.buyerId !== input.actorId)",
+      "repl": "\n        async (tx) => {\n          const trade = await this.lockTrade(tx, input.tradeId);\n          if (false && (trade.sellerId !== input.actorId && trade.buyerId !== input.actorId))",
+      "files": ["src/instrument-service.test.ts", "src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:382",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (row.status === 'resolved')",
+      "repl": "if (false && (row.status === 'resolved'))",
+      "files": ["src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:395",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "\n          if (dispute.status === 'resolved')",
+      "repl": "\n          if (false && (dispute.status === 'resolved'))",
+      "files": ["src/ops/ops-acceptance.test.ts"]
+    },
+    {
+      "id": "svc-p2p:405",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (previewForLock.makerId !== input.makerId)",
+      "repl": "if (false && (previewForLock.makerId !== input.makerId))",
+      "files": ["src/customer-depth.test.ts", "src/instrument-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:417",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "\n          if (!verdict.withinLimit)",
+      "repl": "\n          if (false && (!verdict.withinLimit))",
+      "files": ["src/customer-depth.test.ts"]
+    },
+    {
+      "id": "svc-p2p:422",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (await eitherBlocked(this.sql, offer.makerId, input.takerId))",
+      "repl": "if (false && (await eitherBlocked(this.sql, offer.makerId, input.takerId)))",
+      "files": ["src/customer-depth.test.ts"]
+    },
+    {
+      "id": "svc-p2p:457",
+      "file": "services/svc-p2p/src/p2p-service.ts",
+      "find": "if (decimals < 0 || decimals > 18 || amount <= 0n || amount % drop !== 0n)",
+      "repl": "if (false && (decimals < 0 || decimals > 18 || amount <= 0n || amount % drop !== 0n))",
+      "files": ["src/contract-escrow.money.test.ts"]
+    },
+    {
+      "id": "svc-p2p:471",
+      "file": "services/svc-p2p/src/pricing.ts",
+      "find": "if (reference === undefined || reference === null || reference <= 0n)",
+      "repl": "if (false && (reference === undefined || reference === null || reference <= 0n))",
+      "files": ["src/p2p-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:490",
+      "file": "services/svc-p2p/src/reviews.ts",
+      "find": "if (trade.buyer_id !== input.authorId && trade.seller_id !== input.authorId)",
+      "repl": "if (false && (trade.buyer_id !== input.authorId && trade.seller_id !== input.authorId))",
+      "files": ["src/instrument-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:501",
+      "file": "services/svc-p2p/src/reviews.ts",
+      "find": "if (!trade || (trade.buyer_id !== input.viewerId && trade.seller_id !== input.viewerId))",
+      "repl": "if (false && (!trade || (trade.buyer_id !== input.viewerId && trade.seller_id !== input.viewerId)))",
+      "files": ["src/instrument-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:516",
+      "file": "services/svc-p2p/src/router.ts",
+      "find": "if (!approvalId || !operationId)",
+      "repl": "if (false && (!approvalId || !operationId))",
+      "files": ["src/ops/ops-acceptance.test.ts"]
+    },
+    {
+      "id": "svc-p2p:520",
+      "file": "services/svc-p2p/src/router.ts",
+      "find": "if (!disputeOpen)",
+      "repl": "if (false && (!disputeOpen))",
+      "files": ["src/customer-depth.test.ts"]
+    },
+    {
+      "id": "svc-p2p:525",
+      "file": "services/svc-p2p/src/router.ts",
+      "find": "\n      'p2p.trades.attachContractDeal': async ({ ctx, input }) => {\n        await merchantApi(ctx);\n        const caller = signed(ctx);\n        const me = caller.principal.userId;\n        const current = await p2p.getTrade(input.tradeId);\n        if (current.buyerId !== me && current.sellerId !== me)",
+      "repl": "\n      'p2p.trades.attachContractDeal': async ({ ctx, input }) => {\n        await merchantApi(ctx);\n        const caller = signed(ctx);\n        const me = caller.principal.userId;\n        const current = await p2p.getTrade(input.tradeId);\n        if (false && (current.buyerId !== me && current.sellerId !== me))",
+      "files": ["src/instrument-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:527",
+      "file": "services/svc-p2p/src/router.ts",
+      "find": "\n      'p2p.trades.syncContractDeal': async ({ ctx, input }) => {\n        await merchantApi(ctx);\n        const caller = signed(ctx);\n        const me = caller.principal.userId;\n        const current = await p2p.getTrade(input.tradeId);\n        if (current.buyerId !== me && current.sellerId !== me)",
+      "repl": "\n      'p2p.trades.syncContractDeal': async ({ ctx, input }) => {\n        await merchantApi(ctx);\n        const caller = signed(ctx);\n        const me = caller.principal.userId;\n        const current = await p2p.getTrade(input.tradeId);\n        if (false && (current.buyerId !== me && current.sellerId !== me))",
+      "files": ["src/instrument-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:530",
+      "file": "services/svc-p2p/src/router.ts",
+      "find": "\n      'p2p.trades.confirmReceived': async ({ ctx, input }) => {\n        await merchantApi(ctx);\n        const { principal } = signed(ctx);\n        const current = await p2p.getTrade(input.tradeId);\n        if (current.buyerId !== principal.userId && current.sellerId !== principal.userId)",
+      "repl": "\n      'p2p.trades.confirmReceived': async ({ ctx, input }) => {\n        await merchantApi(ctx);\n        const { principal } = signed(ctx);\n        const current = await p2p.getTrade(input.tradeId);\n        if (false && (current.buyerId !== principal.userId && current.sellerId !== principal.userId))",
+      "files": ["src/promise-falsify-public-doors.test.ts", "src/instrument-service.test.ts"]
+    },
+    {
+      "id": "svc-p2p:531",
+      "file": "services/svc-p2p/src/router.ts",
+      "find": "\n      'p2p.trades.validatePayment': async ({ ctx, input }) => {\n        await merchantApi(ctx);\n        const { principal } = signed(ctx);\n        const current = await p2p.getTrade(input.tradeId);\n        if (current.buyerId !== principal.userId && current.sellerId !== principal.userId)",
+      "repl": "\n      'p2p.trades.validatePayment': async ({ ctx, input }) => {\n        await merchantApi(ctx);\n        const { principal } = signed(ctx);\n        const current = await p2p.getTrade(input.tradeId);\n        if (false && (current.buyerId !== principal.userId && current.sellerId !== principal.userId))",
+      "files": ["src/instrument-service.test.ts"]
+    }
+  ],
+  "svc-protocol": [
+    {
+      "id": "svc-protocol:68",
+      "file": "services/svc-protocol/src/amm/pool-fees.ts",
+      "find": "if (isZeroAddress(factory))",
+      "repl": "if (false && (isZeroAddress(factory)))",
+      "files": ["src/procedure-samples.test.ts"]
+    },
+    {
+      "id": "svc-protocol:77",
+      "file": "services/svc-protocol/src/amm/swap-v2.ts",
+      "find": "if (!setting || isZeroAddress(setting.router) || isZeroAddress(setting.sovereignPermit) || isZeroAddress(setting.wrappedNative))",
+      "repl": "if (false && (!setting || isZeroAddress(setting.router) || isZeroAddress(setting.sovereignPermit) || isZeroAddress(setting.wrappedNative)))",
+      "files": ["src/procedure-samples.test.ts"]
+    },
+    {
+      "id": "svc-protocol:117",
+      "file": "services/svc-protocol/src/amm/tokens-router.ts",
+      "find": "if (isZeroAddress(factory))",
+      "repl": "if (false && (isZeroAddress(factory)))",
+      "files": ["src/amm/tokens.router.test.ts", "src/procedure-samples.test.ts"]
+    },
+    {
+      "id": "svc-protocol:159",
+      "file": "services/svc-protocol/src/chain/client.ts",
+      "find": "if (observed !== this.config.chainId)",
+      "repl": "if (false && (observed !== this.config.chainId))",
+      "files": ["src/chain/refusal-without-chain.test.ts"]
+    },
+    {
+      "id": "svc-protocol:182",
+      "file": "services/svc-protocol/src/deployments/sepolia-deploy-env.ts",
+      "find": "if (DEV_KEYS.has(key.toLowerCase()))",
+      "repl": "if (false && (DEV_KEYS.has(key.toLowerCase())))",
+      "files": ["src/deployments/sepolia-deploy-env.test.ts", "scripts/deploy-suite.onchain.test.ts"]
+    },
+    {
+      "id": "svc-protocol:183",
+      "file": "services/svc-protocol/src/deployments/sepolia-deploy-env.ts",
+      "find": "if (TEST_NETWORK_ONLY_DEPLOYERS.has(deployer.toLowerCase()) && !TEST_NETWORK_CHAIN_IDS.has(chainId))",
+      "repl": "if (false && (TEST_NETWORK_ONLY_DEPLOYERS.has(deployer.toLowerCase()) && !TEST_NETWORK_CHAIN_IDS.has(chainId)))",
+      "files": ["src/deployments/sepolia-deploy-env.test.ts"]
+    },
+    {
+      "id": "svc-protocol:209",
+      "file": "services/svc-protocol/src/embedded-wallet/node-read.ts",
+      "find": "if (!(await deps.store.find(userId)))",
+      "repl": "if (false && (!(await deps.store.find(userId))))",
+      "files": ["src/embedded-wallet/embedded.test.ts"]
+    },
+    {
+      "id": "svc-protocol:210",
+      "file": "services/svc-protocol/src/embedded-wallet/node-read.ts",
+      "find": "if (answered !== input.chainId)",
+      "repl": "if (false && (answered !== input.chainId))",
+      "files": ["src/embedded-wallet/embedded.test.ts"]
+    },
+    {
+      "id": "svc-protocol:211",
+      "file": "services/svc-protocol/src/embedded-wallet/paid-signatures.ts",
+      "find": "if (ceiling === null)",
+      "repl": "if (false && (ceiling === null))",
+      "files": ["src/embedded-wallet/paid-signatures.test.ts"]
+    },
+    {
+      "id": "svc-protocol:217",
+      "file": "services/svc-protocol/src/embedded-wallet/provider.ts",
+      "find": "\n    if (!testUrl?.trim()) return { kind: 'ready', adapter };\n    if (!isExplicitDevOrTest(rawAppEnv) && !isBetaPosture(rawAppEnv, rawBetaPosture))",
+      "repl": "\n    if (!testUrl?.trim()) return { kind: 'ready', adapter };\n    if (false && (!isExplicitDevOrTest(rawAppEnv) && !isBetaPosture(rawAppEnv, rawBetaPosture)))",
+      "files": ["src/embedded-wallet/paid-signatures.test.ts"]
+    },
+    {
+      "id": "svc-protocol:222",
+      "file": "services/svc-protocol/src/embedded-wallet/provider.ts",
+      "find": "if (!input.forwarded || Object.keys(input.forwarded).length === 0)",
+      "repl": "if (false && (!input.forwarded || Object.keys(input.forwarded).length === 0))",
+      "files": ["src/embedded-wallet/embedded.test.ts"]
+    },
+    {
+      "id": "svc-protocol:254",
+      "file": "services/svc-protocol/src/liquidity/procedures.ts",
+      "find": "if (isZeroAddress(f))",
+      "repl": "if (false && (isZeroAddress(f)))",
+      "files": ["src/procedure-samples.test.ts"]
+    },
+    {
+      "id": "svc-protocol:255",
+      "file": "services/svc-protocol/src/liquidity/procedures.ts",
+      "find": "if (!r || isZeroAddress(r))",
+      "repl": "if (false && (!r || isZeroAddress(r)))",
+      "files": ["src/procedure-samples.test.ts"]
+    },
+    {
+      "id": "svc-protocol:282",
+      "file": "services/svc-protocol/src/listing/ownership.ts",
+      "find": "if ((await chain.identity()).genesisHash !== identity.genesisHash)",
+      "repl": "if (false && ((await chain.identity()).genesisHash !== identity.genesisHash))",
+      "files": ["src/listing/ownership.test.ts"]
+    },
+    {
+      "id": "svc-protocol:316",
+      "file": "services/svc-protocol/src/pq-account/relay-cap.ts",
+      "find": "if (took.refusedBy === 'person')",
+      "repl": "if (false && (took.refusedBy === 'person'))",
+      "files": ["src/pq-account/relay-cap.router.test.ts"]
+    },
+    {
+      "id": "svc-protocol:317",
+      "file": "services/svc-protocol/src/pq-account/relay-cap.ts",
+      "find": "if (took.refusedBy === 'cap')",
+      "repl": "if (false && (took.refusedBy === 'cap'))",
+      "files": ["src/pq-account/relay-cap.router.test.ts"]
+    },
+    {
+      "id": "svc-protocol:328",
+      "file": "services/svc-protocol/src/router.ts",
+      "find": "if (isZeroAddress(factory) || isZeroAddress(implementation))",
+      "repl": "if (false && (isZeroAddress(factory) || isZeroAddress(implementation)))",
+      "files": ["src/chain/refusal-without-chain.test.ts", "src/procedure-samples.test.ts", "src/router.mount.test.ts"]
+    },
+    {
+      "id": "svc-protocol:337",
+      "file": "services/svc-protocol/src/router.ts",
+      "find": "\n      pairs: mountProtocolRecord(PROTOCOL_AMM_PAIRS, async () => {\n        const factory = deps.ammFactoryAddress();\n        if (isZeroAddress(factory))",
+      "repl": "\n      pairs: mountProtocolRecord(PROTOCOL_AMM_PAIRS, async () => {\n        const factory = deps.ammFactoryAddress();\n        if (false && (isZeroAddress(factory)))",
+      "files": ["src/procedure-samples.test.ts"]
+    },
+    {
+      "id": "svc-protocol:343",
+      "file": "services/svc-protocol/src/router.ts",
+      "find": "\n      allowances: mountProtocolRecord(PROTOCOL_AMM_ALLOWANCES, async ({ input }) => {\n        const factory = deps.ammFactoryAddress();\n        if (isZeroAddress(factory))",
+      "repl": "\n      allowances: mountProtocolRecord(PROTOCOL_AMM_ALLOWANCES, async ({ input }) => {\n        const factory = deps.ammFactoryAddress();\n        if (false && (isZeroAddress(factory)))",
+      "files": ["src/procedure-samples.test.ts"]
+    },
+    {
+      "id": "svc-protocol:344",
+      "file": "services/svc-protocol/src/router.ts",
+      "find": "\n      routes: mountProtocolRecord(PROTOCOL_AMM_ROUTES, async ({ input }) => {\n        const factory = deps.ammFactoryAddress();\n        if (isZeroAddress(factory))",
+      "repl": "\n      routes: mountProtocolRecord(PROTOCOL_AMM_ROUTES, async ({ input }) => {\n        const factory = deps.ammFactoryAddress();\n        if (false && (isZeroAddress(factory)))",
+      "files": ["src/procedure-samples.test.ts"]
+    },
+    {
+      "id": "svc-protocol:389",
+      "file": "services/svc-protocol/src/venue-wallet/connection.ts",
+      "find": "if (!isExplicitDevOrTest(rawAppEnv))",
+      "repl": "if (false && (!isExplicitDevOrTest(rawAppEnv)))",
+      "files": ["src/venue-wallet/connection.test.ts"]
+    },
+    {
+      "id": "svc-protocol:397",
+      "file": "services/svc-protocol/src/venue-wallet/connection.ts",
+      "find": "if (!origin || !session.origins.includes(origin))",
+      "repl": "if (false && (!origin || !session.origins.includes(origin)))",
+      "files": ["src/venue-wallet/connection.test.ts"]
+    },
+    {
+      "id": "svc-protocol:405",
+      "file": "services/svc-protocol/src/venue/asset-link.ts",
+      "find": "if (decimals === undefined)",
+      "repl": "if (false && (decimals === undefined))",
+      "files": ["src/venue/asset-link.test.ts"]
+    },
+    {
+      "id": "svc-protocol:406",
+      "file": "services/svc-protocol/src/venue/funds.ts",
+      "find": "if (venue === null || isZeroAddress(venue))",
+      "repl": "if (false && (venue === null || isZeroAddress(venue)))",
+      "files": ["src/venue/asset-link.test.ts", "src/procedure-samples.test.ts"]
+    }
+  ],
+  "svc-support": [
+    {
+      "id": "svc-support:6",
+      "file": "services/svc-support/src/action-approval-consume.ts",
+      "find": "if (!consumed.approverId || consumed.approverId === opts.actorId)",
+      "repl": "if (false && (!consumed.approverId || consumed.approverId === opts.actorId))",
+      "files": ["src/settings-approval.test.ts"]
+    },
+    {
+      "id": "svc-support:8",
+      "file": "services/svc-support/src/attachment-router.ts",
+      "find": "if (actor?.role !== 'lead')",
+      "repl": "if (false && (actor?.role !== 'lead'))",
+      "files": ["src/attachment-settings.test.ts"]
+    },
+    {
+      "id": "svc-support:15",
+      "file": "services/svc-support/src/chat.ts",
+      "find": "if (counted[0]!.sent > rate.limit)",
+      "repl": "if (false && (counted[0]!.sent > rate.limit))",
+      "files": ["src/chat.pg.test.ts"]
+    },
+    {
+      "id": "svc-support:39",
+      "file": "services/svc-support/src/contact-router.ts",
+      "find": "if (actor?.role !== 'lead')",
+      "repl": "if (false && (actor?.role !== 'lead'))",
+      "files": ["src/contact-channels.test.ts"]
+    },
+    {
+      "id": "svc-support:68",
+      "file": "services/svc-support/src/desk-staff.ts",
+      "find": "if (!prior[0] || prior[0].fingerprint !== fingerprint)",
+      "repl": "if (false && (!prior[0] || prior[0].fingerprint !== fingerprint))",
+      "files": ["src/desk-staff.pg.test.ts"]
+    },
+    {
+      "id": "svc-support:127",
+      "file": "services/svc-support/src/help-centre-router.ts",
+      "find": "if (actor?.role !== 'lead')",
+      "repl": "if (false && (actor?.role !== 'lead'))",
+      "files": ["src/request-forms.test.ts", "src/help-centre.test.ts"]
+    },
+    {
+      "id": "svc-support:190",
+      "file": "services/svc-support/src/local-test-attachments.ts",
+      "find": "if (!isExplicitDevOrTest(input.appEnv))",
+      "repl": "if (false && (!isExplicitDevOrTest(input.appEnv)))",
+      "files": ["src/attachment-settings.test.ts"]
+    },
+    {
+      "id": "svc-support:236",
+      "file": "services/svc-support/src/safety-cases.ts",
+      "find": "if (!answer.sent)",
+      "repl": "if (false && (!answer.sent))",
+      "files": ["src/scam-report.test.ts"]
+    },
+    {
+      "id": "svc-support:243",
+      "file": "services/svc-support/src/store.ts",
+      "find": "\n        if (prior[0].result.fingerprint !== fingerprint)",
+      "repl": "\n        if (false && (prior[0].result.fingerprint !== fingerprint))",
+      "files": ["src/store.pg.test.ts"]
+    },
+    {
+      "id": "svc-support:258",
+      "file": "services/svc-support/src/support-service.ts",
+      "find": "if (ticket && (await this.visibleTickets(viewerId, [ticket])).length === 0)",
+      "repl": "if (false && (ticket && (await this.visibleTickets(viewerId, [ticket])).length === 0))",
+      "files": ["src/desk-groups.test.ts"]
+    },
+    {
+      "id": "svc-support:277",
+      "file": "services/svc-support/src/support-service.ts",
+      "find": "if (!visible)",
+      "repl": "if (false && (!visible))",
+      "files": ["src/request-forms.test.ts"]
+    },
+    {
+      "id": "svc-support:290",
+      "file": "services/svc-support/src/support-service.ts",
+      "find": "\n        if (result.reason === 'stale') throw staleTicket(result.newer);\n        if (result.reason === 'settle')",
+      "repl": "\n        if (result.reason === 'stale') throw staleTicket(result.newer);\n        if (false && (result.reason === 'settle'))",
+      "files": ["src/support-service.test.ts"]
+    },
+    {
+      "id": "svc-support:353",
+      "file": "services/svc-support/src/support-service.ts",
+      "find": "\n      const result = await this.store.mergeTickets(input);\n      if (result.status === 'refuse') {\n        if (result.reason === 'not_found') throw ticketNotFound();\n        if (result.reason === 'settle')",
+      "repl": "\n      const result = await this.store.mergeTickets(input);\n      if (result.status === 'refuse') {\n        if (result.reason === 'not_found') throw ticketNotFound();\n        if (false && (result.reason === 'settle'))",
+      "files": ["src/merge-tickets.test.ts"]
+    },
+    {
+      "id": "svc-support:369",
+      "file": "services/svc-support/src/support-service.ts",
+      "find": "if (bytes.byteLength > maxBytes)",
+      "repl": "if (false && (bytes.byteLength > maxBytes))",
+      "files": ["src/attachment-settings.test.ts"]
+    },
+    {
+      "id": "svc-support:370",
+      "file": "services/svc-support/src/support-service.ts",
+      "find": "if (!allowed.includes(input.contentType))",
+      "repl": "if (false && (!allowed.includes(input.contentType)))",
+      "files": ["src/attachment-settings.test.ts"]
+    }
+  ],
+  "svc-trade": [
+    {
+      "id": "svc-trade:52",
+      "file": "services/svc-trade/src/admin/common.ts",
+      "find": "if (row.kind !== kind || row.fingerprint !== fingerprint)",
+      "repl": "if (false && (row.kind !== kind || row.fingerprint !== fingerprint))",
+      "files": ["src/admin/agreements.pg.test.ts", "src/admin/trade-ops-admin.pg.test.ts"]
+    },
+    {
+      "id": "svc-trade:153",
+      "file": "services/svc-trade/src/admin/risk.ts",
+      "find": "if (notional > parseAmount(limits.fatFinger))",
+      "repl": "if (false && (notional > parseAmount(limits.fatFinger)))",
+      "files": ["src/admin/trade-ops-admin.pg.test.ts"]
+    },
+    {
+      "id": "svc-trade:206",
+      "file": "services/svc-trade/src/admin/trading-restrict.ts",
+      "find": "if (!input.approvalId)",
+      "repl": "if (false && (!input.approvalId))",
+      "files": ["src/admin/trade-ops-admin.pg.test.ts"]
+    },
+    {
+      "id": "svc-trade:244",
+      "file": "services/svc-trade/src/admin/venue-markets.ts",
+      "find": "if (market.maxOrderQty === null || market.maxOrderNotional === null)",
+      "repl": "if (false && (market.maxOrderQty === null || market.maxOrderNotional === null))",
+      "files": ["src/admin/venue-markets.test.ts"]
+    },
+    {
+      "id": "svc-trade:245",
+      "file": "services/svc-trade/src/admin/venue-markets.ts",
+      "find": "if (compare(qty, market.maxOrderQty) > 0 || compare(notional, market.maxOrderNotional) > 0)",
+      "repl": "if (false && (compare(qty, market.maxOrderQty) > 0 || compare(notional, market.maxOrderNotional) > 0))",
+      "files": ["src/admin/venue-markets.test.ts"]
+    },
+    {
+      "id": "svc-trade:280",
+      "file": "services/svc-trade/src/algo/bots-verification.ts",
+      "find": "if (typeof have !== 'number' || have < TIER_ORDER[policy.level])",
+      "repl": "if (false && (typeof have !== 'number' || have < TIER_ORDER[policy.level]))",
+      "files": ["src/algo/bots-verification-twap.test.ts"]
+    },
+    {
+      "id": "svc-trade:281",
+      "file": "services/svc-trade/src/algo/create-gate.ts",
+      "find": "if (policy == null || typeof age !== 'number' || !Number.isInteger(age) || age < 0)",
+      "repl": "if (false && (policy == null || typeof age !== 'number' || !Number.isInteger(age) || age < 0))",
+      "files": ["src/algo/create-gate.test.ts"]
+    },
+    {
+      "id": "svc-trade:283",
+      "file": "services/svc-trade/src/algo/create-gate.ts",
+      "find": "if (input.feeSchedule.published !== true)",
+      "repl": "if (false && (input.feeSchedule.published !== true))",
+      "files": ["src/algo/create-gate.test.ts"]
+    },
+    {
+      "id": "svc-trade:284",
+      "file": "services/svc-trade/src/algo/create-gate.ts",
+      "find": "if (available < cover.required)",
+      "repl": "if (false && (available < cover.required))",
+      "files": ["src/algo/create-gate.test.ts"]
+    },
+    {
+      "id": "svc-trade:287",
+      "file": "services/svc-trade/src/algo/durable-principal.ts",
+      "find": "if (input.now.getTime() >= input.expiresAt.getTime())",
+      "repl": "if (false && (input.now.getTime() >= input.expiresAt.getTime()))",
+      "files": ["src/signals/signal-desk.test.ts", "src/spot/bracket-exit.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:289",
+      "file": "services/svc-trade/src/algo/hydrate-on-mutate.ts",
+      "find": "if (!parent || parent.userId !== userId)",
+      "repl": "if (false && (!parent || parent.userId !== userId))",
+      "files": ["src/algo/hydrate-on-mutate.test.ts"]
+    },
+    {
+      "id": "svc-trade:308",
+      "file": "services/svc-trade/src/algo/twap-engine.ts",
+      "find": "if (input.limitPrice !== null && input.limitPrice <= 0n)",
+      "repl": "if (false && (input.limitPrice !== null && input.limitPrice <= 0n))",
+      "files": ["src/algo/twap-engine.nonpositive-limit.test.ts"]
+    },
+    {
+      "id": "svc-trade:323",
+      "file": "services/svc-trade/src/algo/twap-engine.ts",
+      "find": "\n    }\n    if (parent.haltReason === CANCEL_INCOMPLETE_HALT)",
+      "repl": "\n    }\n    if (false && (parent.haltReason === CANCEL_INCOMPLETE_HALT))",
+      "files": ["src/algo/hydrate-on-mutate.test.ts"]
+    },
+    {
+      "id": "svc-trade:412",
+      "file": "services/svc-trade/src/convert/quote.ts",
+      "find": "if (convertSpreadBps == null || !Number.isInteger(convertSpreadBps))",
+      "repl": "if (false && (convertSpreadBps == null || !Number.isInteger(convertSpreadBps)))",
+      "files": ["src/convert/convert-settle.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:424",
+      "file": "services/svc-trade/src/convert/quote.ts",
+      "find": "if (wholeBook < input.quoteQty)",
+      "repl": "if (false && (wholeBook < input.quoteQty))",
+      "files": ["src/convert/convert-settle.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:434",
+      "file": "services/svc-trade/src/convert/settle.ts",
+      "find": "\n  if (now.getTime() > expiresAt)",
+      "repl": "\n  if (false && (now.getTime() > expiresAt))",
+      "files": ["src/convert/convert-settle.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:440",
+      "file": "services/svc-trade/src/convert/settle.ts",
+      "find": "if (!refusedWith(err, ['ledger.insufficient_funds']))",
+      "repl": "if (false && (!refusedWith(err, ['ledger.insufficient_funds'])))",
+      "files": ["src/convert/settle.test.ts"]
+    },
+    {
+      "id": "svc-trade:734",
+      "file": "services/svc-trade/src/futures/conditional-orders/service.ts",
+      "find": "if (\n      parsed.triggerPrice != null &&\n      startRaw != null &&\n      triggerCrossed({ kind: parsed.kind, side: parsed.side, mark: parseAmount(startRaw), trigger: parsed.triggerPrice })\n    )",
+      "repl": "if (false && (\n      parsed.triggerPrice != null &&\n      startRaw != null &&\n      triggerCrossed({ kind: parsed.kind, side: parsed.side, mark: parseAmount(startRaw), trigger: parsed.triggerPrice })\n    ))",
+      "files": ["src/futures/conditional-orders/fire-through-book.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:749",
+      "file": "services/svc-trade/src/futures/conditional-orders/service.ts",
+      "find": "if (raw.reduceOnly)",
+      "repl": "if (false && (raw.reduceOnly))",
+      "files": ["src/futures/conditional-orders/fire-through-book.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:752",
+      "file": "services/svc-trade/src/futures/conditional-orders/service.ts",
+      "find": "\n      if (prior.request_hash !== hash)",
+      "repl": "\n      if (false && (prior.request_hash !== hash))",
+      "files": ["src/futures/conditional-orders/fire-through-book.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:754",
+      "file": "services/svc-trade/src/futures/conditional-orders/service.ts",
+      "find": "if (placed)",
+      "repl": "if (false && (placed))",
+      "files": ["src/futures/conditional-orders/fire-through-book.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:757",
+      "file": "services/svc-trade/src/futures/conditional-orders/service.ts",
+      "find": "if (takeProfit != null && !priceOnProtectionSide({ positionSide, leg: 'take_profit', mark, price: takeProfit }))",
+      "repl": "if (false && (takeProfit != null && !priceOnProtectionSide({ positionSide, leg: 'take_profit', mark, price: takeProfit })))",
+      "files": ["src/futures/conditional-orders/fire-through-book.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:759",
+      "file": "services/svc-trade/src/futures/conditional-orders/service.ts",
+      "find": "if (!row || row.request_hash !== hash)",
+      "repl": "if (false && (!row || row.request_hash !== hash))",
+      "files": ["src/futures/conditional-orders/fire-through-book.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:760",
+      "file": "services/svc-trade/src/futures/conditional-orders/service.ts",
+      "find": "if (failure !== null)",
+      "repl": "if (false && (failure !== null))",
+      "files": ["src/futures/conditional-orders/fire-through-book.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:761",
+      "file": "services/svc-trade/src/futures/conditional-orders/service.ts",
+      "find": "if (failure != null)",
+      "repl": "if (false && (failure != null))",
+      "files": ["src/futures/conditional-orders/fire-through-book.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:790",
+      "file": "services/svc-trade/src/futures/dated-futures.ts",
+      "find": "if (now != null && now.getTime() >= market.futuresExpiryAt!.getTime())",
+      "repl": "if (false && (now != null && now.getTime() >= market.futuresExpiryAt!.getTime()))",
+      "files": ["src/futures/position-service.test.ts"]
+    },
+    {
+      "id": "svc-trade:800",
+      "file": "services/svc-trade/src/futures/derivatives-eligibility.ts",
+      "find": "if (!rules)",
+      "repl": "if (false && (!rules))",
+      "files": ["src/admin/agreements.pg.test.ts"]
+    },
+    {
+      "id": "svc-trade:802",
+      "file": "services/svc-trade/src/futures/derivatives-eligibility.ts",
+      "find": "if (!tierMeets(input.tier, required))",
+      "repl": "if (false && (!tierMeets(input.tier, required)))",
+      "files": ["src/admin/agreements.pg.test.ts"]
+    },
+    {
+      "id": "svc-trade:811",
+      "file": "services/svc-trade/src/futures/funding-rate-bound.ts",
+      "find": "if (rateAbs > maxAmt)",
+      "repl": "if (false && (rateAbs > maxAmt))",
+      "files": ["src/futures/funding-tick.test.ts", "src/futures/internal-funding-rate.test.ts"]
+    },
+    {
+      "id": "svc-trade:828",
+      "file": "services/svc-trade/src/futures/futures-payouts.ts",
+      "find": "if (!refusedWith(err, ['ledger.insufficient_funds']))",
+      "repl": "if (false && (!refusedWith(err, ['ledger.insufficient_funds'])))",
+      "files": ["src/futures/position-service.test.ts"]
+    },
+    {
+      "id": "svc-trade:859",
+      "file": "services/svc-trade/src/futures/liquidation-tick.ts",
+      "find": "if (!gate.ok)",
+      "repl": "if (false && (!gate.ok))",
+      "files": ["src/futures/liquidation-tick-every-post-gated.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:860",
+      "file": "services/svc-trade/src/futures/liquidation-tick.ts",
+      "find": "if (result === 'timeout')",
+      "repl": "if (false && (result === 'timeout'))",
+      "files": ["src/futures/slice-futures-amounts.test.ts"]
+    },
+    {
+      "id": "svc-trade:862",
+      "file": "services/svc-trade/src/futures/liquidation-tick.ts",
+      "find": "if (!refusedWith(err, ['ledger.insufficient_funds']))",
+      "repl": "if (false && (!refusedWith(err, ['ledger.insufficient_funds'])))",
+      "files": ["src/futures/liquidation-tick-every-post-gated.money.test.ts", "src/futures/liquidation-rung-machine.test.ts"]
+    },
+    {
+      "id": "svc-trade:863",
+      "file": "services/svc-trade/src/futures/liquidation-tick.ts",
+      "find": "if (pot >= potEntry.amount)",
+      "repl": "if (false && (pot >= potEntry.amount))",
+      "files": ["src/futures/liquidation-rung-machine.test.ts"]
+    },
+    {
+      "id": "svc-trade:864",
+      "file": "services/svc-trade/src/futures/liquidation-tick.ts",
+      "find": "if (bound.ok)",
+      "repl": "if (false && (bound.ok))",
+      "files": ["src/futures/liquidation-rung-machine.test.ts"]
+    },
+    {
+      "id": "svc-trade:880",
+      "file": "services/svc-trade/src/futures/margin-mode.ts",
+      "find": "\n  if (to.mode === 'cross')",
+      "repl": "\n  if (false && (to.mode === 'cross'))",
+      "files": ["src/futures/margin-mode-switch.money.test.ts", "src/futures/slice-s19.acceptance.test.ts"]
+    },
+    {
+      "id": "svc-trade:922",
+      "file": "services/svc-trade/src/futures/overload.ts",
+      "find": "if (env.TRADE_ORDER_OVERLOAD === 'true' && order.reduceOnly !== true && order.closePosition !== true)",
+      "repl": "if (false && (env.TRADE_ORDER_OVERLOAD === 'true' && order.reduceOnly !== true && order.closePosition !== true))",
+      "files": ["src/futures/overload.property.test.ts", "src/futures/overload.test.ts", "src/futures/pretrade-limits.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:929",
+      "file": "services/svc-trade/src/futures/position-service.ts",
+      "find": "if (this.maxLeverage == null || this.maxLeverage <= 0n)",
+      "repl": "if (false && (this.maxLeverage == null || this.maxLeverage <= 0n))",
+      "files": ["src/futures/position-service.test.ts"]
+    },
+    {
+      "id": "svc-trade:930",
+      "file": "services/svc-trade/src/futures/position-service.ts",
+      "find": "if (this.deps.ladder && !this.deps.ladder.policy)",
+      "repl": "if (false && (this.deps.ladder && !this.deps.ladder.policy))",
+      "files": ["src/futures/slice-futures-amounts.test.ts"]
+    },
+    {
+      "id": "svc-trade:933",
+      "file": "services/svc-trade/src/futures/position-service.ts",
+      "find": "\n      haircutBps: figures.haircutBps,\n    });\n    if (!decision.ok)",
+      "repl": "\n      haircutBps: figures.haircutBps,\n    });\n    if (false && (!decision.ok))",
+      "files": [
+        "src/futures/collateral-haircut.money.test.ts",
+        "src/futures/slice-futures-amounts.test.ts",
+        "src/futures/margin-adjust-recovery.money.test.ts"
+      ]
+    },
+    {
+      "id": "svc-trade:941",
+      "file": "services/svc-trade/src/futures/position-service.ts",
+      "find": "\n          createdAt: claimedAt,\n        };\n      });\n    } catch (err) {\n      if (isLockTimeout(err))",
+      "repl": "\n          createdAt: claimedAt,\n        };\n      });\n    } catch (err) {\n      if (false && (isLockTimeout(err)))",
+      "files": ["src/futures/margin-adjust-recovery.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:953",
+      "file": "services/svc-trade/src/futures/position-service.ts",
+      "find": "if (operation !== 'add_margin' && hold.funding_in_progress)",
+      "repl": "if (false && (operation !== 'add_margin' && hold.funding_in_progress))",
+      "files": ["src/futures/funding-shortfall-and-reduce-race.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:955",
+      "file": "services/svc-trade/src/futures/position-service.ts",
+      "find": "if (hold.live_kind !== null && !(operation === 'add_margin' && hold.live_kind === 'partial'))",
+      "repl": "if (false && (hold.live_kind !== null && !(operation === 'add_margin' && hold.live_kind === 'partial')))",
+      "files": ["src/futures/position-service-liquidation-hold.test.ts"]
+    },
+    {
+      "id": "svc-trade:956",
+      "file": "services/svc-trade/src/futures/position-service.ts",
+      "find": "if (operation !== 'add_margin' && (hold.latest_state === 'abandoned' || hold.claimed))",
+      "repl": "if (false && (operation !== 'add_margin' && (hold.latest_state === 'abandoned' || hold.claimed)))",
+      "files": ["src/futures/position-service-liquidation-hold.test.ts"]
+    },
+    {
+      "id": "svc-trade:975",
+      "file": "services/svc-trade/src/futures/position-service.ts",
+      "find": "\n    }\n\n    const leverageCheck = checkLeverage(input.leverage, this.requireLeverageCap());\n    if (!leverageCheck.ok)",
+      "repl": "\n    }\n\n    const leverageCheck = checkLeverage(input.leverage, this.requireLeverageCap());\n    if (false && (!leverageCheck.ok))",
+      "files": ["src/futures/orderable-path.test.ts"]
+    },
+    {
+      "id": "svc-trade:976",
+      "file": "services/svc-trade/src/futures/position-service.ts",
+      "find": "\n    }\n\n    if (input.size <= 0n)",
+      "repl": "\n    }\n\n    if (false && (input.size <= 0n))",
+      "files": ["src/futures/orderable-path.test.ts"]
+    },
+    {
+      "id": "svc-trade:977",
+      "file": "services/svc-trade/src/futures/position-service.ts",
+      "find": "if (!modeCheck.ok)",
+      "repl": "if (false && (!modeCheck.ok))",
+      "files": ["src/futures/position-service.test.ts"]
+    },
+    {
+      "id": "svc-trade:978",
+      "file": "services/svc-trade/src/futures/position-service.ts",
+      "find": "\n    }\n    const collateralCheck = checkCollateralClassForMargin(input.collateralClass);\n    if (!collateralCheck.ok)",
+      "repl": "\n    }\n    const collateralCheck = checkCollateralClassForMargin(input.collateralClass);\n    if (false && (!collateralCheck.ok))",
+      "files": ["src/futures/position-service.test.ts"]
+    },
+    {
+      "id": "svc-trade:981",
+      "file": "services/svc-trade/src/futures/position-service.ts",
+      "find": "if (over)",
+      "repl": "if (false && (over))",
+      "files": ["src/futures/pretrade-limits.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:985",
+      "file": "services/svc-trade/src/futures/position-service.ts",
+      "find": "\n  async setLeverage(input: SetLeverageInput, principal?: Principal): Promise<Position> {\n    const leverageCheck = checkLeverage(input.leverage, this.requireLeverageCap());\n    if (!leverageCheck.ok)",
+      "repl": "\n  async setLeverage(input: SetLeverageInput, principal?: Principal): Promise<Position> {\n    const leverageCheck = checkLeverage(input.leverage, this.requireLeverageCap());\n    if (false && (!leverageCheck.ok))",
+      "files": ["src/futures/position-service.test.ts"]
+    },
+    {
+      "id": "svc-trade:987",
+      "file": "services/svc-trade/src/futures/position-service.ts",
+      "find": "if (record.planned_delta == null && !absentPastBound)",
+      "repl": "if (false && (record.planned_delta == null && !absentPastBound))",
+      "files": ["src/futures/margin-adjust-recovery.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:998",
+      "file": "services/svc-trade/src/futures/position-service.ts",
+      "find": "\n  async addIsolatedMargin(input: AddIsolatedMarginInput): Promise<Position> {\n    const collateralCheck = checkCollateralClassForMargin(input.collateralClass);\n    if (!collateralCheck.ok)",
+      "repl": "\n  async addIsolatedMargin(input: AddIsolatedMarginInput): Promise<Position> {\n    const collateralCheck = checkCollateralClassForMargin(input.collateralClass);\n    if (false && (!collateralCheck.ok))",
+      "files": ["src/futures/position-service.test.ts"]
+    },
+    {
+      "id": "svc-trade:999",
+      "file": "services/svc-trade/src/futures/position-service.ts",
+      "find": "\n    }\n    if (input.amount <= 0n)",
+      "repl": "\n    }\n    if (false && (input.amount <= 0n))",
+      "files": ["src/futures/position-service.test.ts"]
+    },
+    {
+      "id": "svc-trade:1001",
+      "file": "services/svc-trade/src/futures/position-service.ts",
+      "find": "\n        }\n\n        await this.assertLiquidationHold(tx, row.id, 'add_margin');\n\n        const available = await this.ledger.balance(userAvailable(input.userId, row.margin_asset));\n        if (available.amount < input.amount)",
+      "repl": "\n        }\n\n        await this.assertLiquidationHold(tx, row.id, 'add_margin');\n\n        const available = await this.ledger.balance(userAvailable(input.userId, row.margin_asset));\n        if (false && (available.amount < input.amount))",
+      "files": ["src/futures/margin-adjust-recovery.money.test.ts", "src/futures/position-service.test.ts"]
+    },
+    {
+      "id": "svc-trade:1045",
+      "file": "services/svc-trade/src/futures/pretrade-limits.ts",
+      "find": "if (refusal)",
+      "repl": "if (false && (refusal))",
+      "files": [
+        "src/futures/pretrade-limits-exempt.money.test.ts",
+        "src/futures/pretrade-limits.money.test.ts",
+        "src/futures/pretrade-credit.money.test.ts"
+      ]
+    },
+    {
+      "id": "svc-trade:1179",
+      "file": "services/svc-trade/src/market-lifecycle.ts",
+      "find": "if (rows.length > 0)",
+      "repl": "if (false && (rows.length > 0))",
+      "files": ["src/market-lifecycle-publish.pg.test.ts", "src/market-lifecycle-local-test-guard.test.ts"]
+    },
+    {
+      "id": "svc-trade:1183",
+      "file": "services/svc-trade/src/market-lifecycle.ts",
+      "find": "if (authority == null || authority.decision !== 'AUTHORIZED')",
+      "repl": "if (false && (authority == null || authority.decision !== 'AUTHORIZED'))",
+      "files": ["src/market-lifecycle-local-test-guard.test.ts"]
+    },
+    {
+      "id": "svc-trade:1191",
+      "file": "services/svc-trade/src/market-lifecycle.ts",
+      "find": "if (isRefusedLocalTestPublication(parsed, this.options.env ?? process.env))",
+      "repl": "if (false && (isRefusedLocalTestPublication(parsed, this.options.env ?? process.env)))",
+      "files": ["src/market-lifecycle-local-test-guard.test.ts"]
+    },
+    {
+      "id": "svc-trade:1193",
+      "file": "services/svc-trade/src/market-lifecycle.ts",
+      "find": "if (parsed.causalPredecessorId !== expectedPredecessor)",
+      "repl": "if (false && (parsed.causalPredecessorId !== expectedPredecessor))",
+      "files": ["src/market-lifecycle-publish.pg.test.ts"]
+    },
+    {
+      "id": "svc-trade:1213",
+      "file": "services/svc-trade/src/mm/seed-orders.ts",
+      "find": "if (inserted.length === 0)",
+      "repl": "if (false && (inserted.length === 0))",
+      "files": ["src/mm/seed-orders.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:1256",
+      "file": "services/svc-trade/src/otc/otc-service.ts",
+      "find": "if (!stored || stored.lifecycle === 'open' || stored.lifecycle === 'expired' || stored.bound.userId !== principal.userId)",
+      "repl": "if (false && (!stored || stored.lifecycle === 'open' || stored.lifecycle === 'expired' || stored.bound.userId !== principal.userId))",
+      "files": ["src/otc/otc-mount.reachable.test.ts"]
+    },
+    {
+      "id": "svc-trade:1261",
+      "file": "services/svc-trade/src/otc/otc-service.ts",
+      "find": "if (!stored || stored.quote.userId !== principal.userId)",
+      "repl": "if (false && (!stored || stored.quote.userId !== principal.userId))",
+      "files": ["src/otc/otc-service.test.ts"]
+    },
+    {
+      "id": "svc-trade:1296",
+      "file": "services/svc-trade/src/private-rest.ts",
+      "find": "if (!allowOco && readBracketFromBody(rec) !== null)",
+      "repl": "if (false && (!allowOco && readBracketFromBody(rec) !== null))",
+      "files": ["src/spot/bracket-oco-parked.test.ts"]
+    },
+    {
+      "id": "svc-trade:1297",
+      "file": "services/svc-trade/src/private-rest.ts",
+      "find": "if (!allowOco && readOcoFromBody(rec) !== null)",
+      "repl": "if (false && (!allowOco && readOcoFromBody(rec) !== null))",
+      "files": ["src/spot/bracket-oco-parked.test.ts"]
+    },
+    {
+      "id": "svc-trade:1316",
+      "file": "services/svc-trade/src/private-rest.ts",
+      "find": "if (hasSpentExpiry(parsed.data, (deps.now ?? (() => new Date()))()))",
+      "repl": "if (false && (hasSpentExpiry(parsed.data, (deps.now ?? (() => new Date()))())))",
+      "files": ["src/spot/placement-options.rest.test.ts"]
+    },
+    {
+      "id": "svc-trade:1383",
+      "file": "services/svc-trade/src/recurring/recurring-buys.ts",
+      "find": "if (compare(done.amount, amount) !== 0)",
+      "repl": "if (false && (compare(done.amount, amount) !== 0))",
+      "files": ["src/recurring/recurring-buys.test.ts"]
+    },
+    {
+      "id": "svc-trade:1384",
+      "file": "services/svc-trade/src/recurring/recurring-buys.ts",
+      "find": "\n      }\n      const now = await this.stored(rule.ruleId);\n      if (isEnded(now.status))",
+      "repl": "\n      }\n      const now = await this.stored(rule.ruleId);\n      if (false && (isEnded(now.status)))",
+      "files": ["src/recurring/recurring-buys.test.ts"]
+    },
+    {
+      "id": "svc-trade:1387",
+      "file": "services/svc-trade/src/recurring/recurring-buys.ts",
+      "find": "if (compare(after, cap) > 0)",
+      "repl": "if (false && (compare(after, cap) > 0))",
+      "files": ["src/recurring/recurring-buys.test.ts"]
+    },
+    {
+      "id": "svc-trade:1389",
+      "file": "services/svc-trade/src/recurring/recurring-buys.ts",
+      "find": "\n  async pause(principal: Principal, ruleId: string): Promise<RecurringView> {\n    assertBotVerification(this.deps.verification(), principal.tier);\n    const rule = await this.own(principal, ruleId);\n    return this.rt.locked(rule.ruleId, async () => {\n      const now = await this.stored(rule.ruleId);\n      if (isEnded(now.status))",
+      "repl": "\n  async pause(principal: Principal, ruleId: string): Promise<RecurringView> {\n    assertBotVerification(this.deps.verification(), principal.tier);\n    const rule = await this.own(principal, ruleId);\n    return this.rt.locked(rule.ruleId, async () => {\n      const now = await this.stored(rule.ruleId);\n      if (false && (isEnded(now.status)))",
+      "files": ["src/recurring/recurring-buys.test.ts"]
+    },
+    {
+      "id": "svc-trade:1390",
+      "file": "services/svc-trade/src/recurring/recurring-buys.ts",
+      "find": "\n        if (!LIVE.includes(now.status))",
+      "repl": "\n        if (false && (!LIVE.includes(now.status)))",
+      "files": ["src/recurring/recurring-buys.test.ts"]
+    },
+    {
+      "id": "svc-trade:1392",
+      "file": "services/svc-trade/src/recurring/recurring-buys.ts",
+      "find": "\n  async resume(principal: Principal, ruleId: string): Promise<RecurringView> {\n    assertBotVerification(this.deps.verification(), principal.tier);\n    const rule = await this.own(principal, ruleId);\n    return this.rt.locked(rule.ruleId, async () => {\n      const now = await this.stored(rule.ruleId);\n      if (isEnded(now.status))",
+      "repl": "\n  async resume(principal: Principal, ruleId: string): Promise<RecurringView> {\n    assertBotVerification(this.deps.verification(), principal.tier);\n    const rule = await this.own(principal, ruleId);\n    return this.rt.locked(rule.ruleId, async () => {\n      const now = await this.stored(rule.ruleId);\n      if (false && (isEnded(now.status)))",
+      "files": ["src/recurring/recurring-buys.test.ts"]
+    },
+    {
+      "id": "svc-trade:1393",
+      "file": "services/svc-trade/src/recurring/recurring-buys.ts",
+      "find": "\n      } else if (!LIVE.includes(now.status))",
+      "repl": "\n      } else if (false && (!LIVE.includes(now.status)))",
+      "files": ["src/recurring/recurring-buys.test.ts"]
+    },
+    {
+      "id": "svc-trade:1399",
+      "file": "services/svc-trade/src/recurring/store.ts",
+      "find": "if (raised.count !== 1)",
+      "repl": "if (false && (raised.count !== 1))",
+      "files": ["src/recurring/store.pg.test.ts"]
+    },
+    {
+      "id": "svc-trade:1467",
+      "file": "services/svc-trade/src/signals/signal-desk.ts",
+      "find": "if (!hook || !token || !timingSafeEqual(presented, held))",
+      "repl": "if (false && (!hook || !token || !timingSafeEqual(presented, held)))",
+      "files": ["src/signals/signal-desk.test.ts"]
+    },
+    {
+      "id": "svc-trade:1472",
+      "file": "services/svc-trade/src/signals/signal-desk.ts",
+      "find": "if (hook.state === 'paused')",
+      "repl": "if (false && (hook.state === 'paused'))",
+      "files": ["src/signals/signal-desk.test.ts"]
+    },
+    {
+      "id": "svc-trade:1473",
+      "file": "services/svc-trade/src/signals/signal-desk.ts",
+      "find": "if (hook.state === 'ended')",
+      "repl": "if (false && (hook.state === 'ended'))",
+      "files": ["src/signals/signal-desk.test.ts"]
+    },
+    {
+      "id": "svc-trade:1476",
+      "file": "services/svc-trade/src/signals/signal-desk.ts",
+      "find": "if (!grant)",
+      "repl": "if (false && (!grant))",
+      "files": ["src/signals/signal-desk.pg.test.ts"]
+    },
+    {
+      "id": "svc-trade:1481",
+      "file": "services/svc-trade/src/spot/auth-attribution.ts",
+      "find": "if (!hasAuthAttribution(stamp))",
+      "repl": "if (false && (!hasAuthAttribution(stamp)))",
+      "files": ["src/spot/trade-service.test.ts"]
+    },
+    {
+      "id": "svc-trade:1486",
+      "file": "services/svc-trade/src/spot/bracket-place.ts",
+      "find": "if (parseAmount(stored.take_profit) !== takeProfit || !sameStop)",
+      "repl": "if (false && (parseAmount(stored.take_profit) !== takeProfit || !sameStop))",
+      "files": ["src/spot/bracket-exit.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:1488",
+      "file": "services/svc-trade/src/spot/bracket-place.ts",
+      "find": "if (pending)",
+      "repl": "if (false && (pending))",
+      "files": ["src/spot/bracket-exit.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:1489",
+      "file": "services/svc-trade/src/spot/bracket-place.ts",
+      "find": "if (missingEntry)",
+      "repl": "if (false && (missingEntry))",
+      "files": ["src/spot/bracket-place.test.ts"]
+    },
+    {
+      "id": "svc-trade:1492",
+      "file": "services/svc-trade/src/spot/bracket-place.ts",
+      "find": "if (missingTp)",
+      "repl": "if (false && (missingTp))",
+      "files": ["src/spot/bracket-place.test.ts"]
+    },
+    {
+      "id": "svc-trade:1493",
+      "file": "services/svc-trade/src/spot/bracket-place.ts",
+      "find": "if (missingSl)",
+      "repl": "if (false && (missingSl))",
+      "files": ["src/spot/bracket-place.test.ts"]
+    },
+    {
+      "id": "svc-trade:1497",
+      "file": "services/svc-trade/src/spot/bracket-place.ts",
+      "find": "if (!(principal.expiresAt instanceof Date) || principal.expiresAt.getTime() <= hostOf(this).now().getTime())",
+      "repl": "if (false && (!(principal.expiresAt instanceof Date) || principal.expiresAt.getTime() <= hostOf(this).now().getTime()))",
+      "files": ["src/spot/bracket-exit.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:1499",
+      "file": "services/svc-trade/src/spot/bracket-place.ts",
+      "find": "if (oto && entryPrice !== null && (takeProfit as Amount) <= entryPrice)",
+      "repl": "if (false && (oto && entryPrice !== null && (takeProfit as Amount) <= entryPrice))",
+      "files": ["src/spot/bracket-exit.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:1512",
+      "file": "services/svc-trade/src/spot/close-position.ts",
+      "find": "if (!market.paper && (cap == null || !Number.isInteger(cap) || cap < 1 || cap > 5000))",
+      "repl": "if (false && (!market.paper && (cap == null || !Number.isInteger(cap) || cap < 1 || cap > 5000)))",
+      "files": ["src/spot/close-position.test.ts"]
+    },
+    {
+      "id": "svc-trade:1513",
+      "file": "services/svc-trade/src/spot/close-position.ts",
+      "find": "if (net === 0n)",
+      "repl": "if (false && (net === 0n))",
+      "files": ["src/spot/close-position.test.ts"]
+    },
+    {
+      "id": "svc-trade:1514",
+      "file": "services/svc-trade/src/spot/close-position.ts",
+      "find": "if (err instanceof LedgerError && !(await host.findOrder(orderId)))",
+      "repl": "if (false && (err instanceof LedgerError && !(await host.findOrder(orderId))))",
+      "files": ["src/spot/close-position.test.ts"]
+    },
+    {
+      "id": "svc-trade:1523",
+      "file": "services/svc-trade/src/spot/email-proof.ts",
+      "find": "if ((await source.get(userId)) !== 'accepted')",
+      "repl": "if (false && ((await source.get(userId)) !== 'accepted'))",
+      "files": ["src/spot/email-proof.pg.test.ts"]
+    },
+    {
+      "id": "svc-trade:1633",
+      "file": "services/svc-trade/src/spot/local-test-tape.ts",
+      "find": "if (!isExplicitDevOrTest(env.APP_ENV))",
+      "repl": "if (false && (!isExplicitDevOrTest(env.APP_ENV)))",
+      "files": ["src/index.boot.test.ts"]
+    },
+    {
+      "id": "svc-trade:1655",
+      "file": "services/svc-trade/src/spot/matching-client.ts",
+      "find": "if (listed.orders.length >= MATCHING_RESTING_ORDERS_PAGE && !(orderId && listed.orders.some((o) => o.orderId === orderId)))",
+      "repl": "if (false && (listed.orders.length >= MATCHING_RESTING_ORDERS_PAGE && !(orderId && listed.orders.some((o) => o.orderId === orderId))))",
+      "files": ["src/spot/matching-client.test.ts"]
+    },
+    {
+      "id": "svc-trade:1658",
+      "file": "services/svc-trade/src/spot/oco-cancel.ts",
+      "find": "if (!missing.every((leg) => pulledRows.some((row) => row.leg === leg)))",
+      "repl": "if (false && (!missing.every((leg) => pulledRows.some((row) => row.leg === leg))))",
+      "files": ["src/spot/oco-cancel.test.ts"]
+    },
+    {
+      "id": "svc-trade:1660",
+      "file": "services/svc-trade/src/spot/oco-cancel.ts",
+      "find": "if (!(await host.ocoExecutionSettled(orderId, { requireBothLegs: legs.length === 0 })))",
+      "repl": "if (false && (!(await host.ocoExecutionSettled(orderId, { requireBothLegs: legs.length === 0 }))))",
+      "files": ["src/spot/oco-legs.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:1667",
+      "file": "services/svc-trade/src/spot/oco-place.ts",
+      "find": "if (missingTp)",
+      "repl": "if (false && (missingTp))",
+      "files": ["src/spot/oco-place.test.ts"]
+    },
+    {
+      "id": "svc-trade:1668",
+      "file": "services/svc-trade/src/spot/oco-place.ts",
+      "find": "if (missingSl)",
+      "repl": "if (false && (missingSl))",
+      "files": ["src/spot/oco-place.test.ts"]
+    },
+    {
+      "id": "svc-trade:1715",
+      "file": "services/svc-trade/src/spot/placement-options.ts",
+      "find": "if (!replay && hasSpentExpiry(options, now))",
+      "repl": "if (false && (!replay && hasSpentExpiry(options, now)))",
+      "files": ["src/spot/placement-options.rest.test.ts"]
+    },
+    {
+      "id": "svc-trade:1716",
+      "file": "services/svc-trade/src/spot/placement-options.ts",
+      "find": "if (!replay && options.requestDeadline !== undefined && Date.parse(options.requestDeadline) <= now.getTime())",
+      "repl": "if (false && (!replay && options.requestDeadline !== undefined && Date.parse(options.requestDeadline) <= now.getTime()))",
+      "files": ["src/spot/placement-options.rest.test.ts"]
+    },
+    {
+      "id": "svc-trade:1728",
+      "file": "services/svc-trade/src/spot/risk.ts",
+      "find": "if (!futuresOn)",
+      "repl": "if (false && (!futuresOn))",
+      "files": ["src/mm/seed-market.test.ts", "src/futures/orderable-path.test.ts"]
+    },
+    {
+      "id": "svc-trade:1731",
+      "file": "services/svc-trade/src/spot/risk.ts",
+      "find": "if (market.status !== 'active')",
+      "repl": "if (false && (market.status !== 'active'))",
+      "files": ["src/convert/pairs.test.ts", "src/copy/follower-flatten-port.test.ts"]
+    },
+    {
+      "id": "svc-trade:1732",
+      "file": "services/svc-trade/src/spot/risk.ts",
+      "find": "\n  if (market.kind !== 'spot')",
+      "repl": "\n  if (false && (market.kind !== 'spot'))",
+      "files": ["src/futures/orderable-path.test.ts"]
+    },
+    {
+      "id": "svc-trade:1746",
+      "file": "services/svc-trade/src/spot/risk.ts",
+      "find": "\nexport function sellProtectionPriceFor(market: Market, bestBid: Amount | null, slippageCapBps: number | null | undefined): Amount {\n  if (slippageCapBps == null || !Number.isInteger(slippageCapBps) || slippageCapBps < 1 || slippageCapBps > 5000)",
+      "repl": "\nexport function sellProtectionPriceFor(market: Market, bestBid: Amount | null, slippageCapBps: number | null | undefined): Amount {\n  if (false && (slippageCapBps == null || !Number.isInteger(slippageCapBps) || slippageCapBps < 1 || slippageCapBps > 5000))",
+      "files": ["src/spot/order-preview-rest.test.ts", "src/copy/follower-flatten-port.test.ts"]
+    },
+    {
+      "id": "svc-trade:1747",
+      "file": "services/svc-trade/src/spot/risk.ts",
+      "find": "if (bestBid === null || bestBid <= 0n)",
+      "repl": "if (false && (bestBid === null || bestBid <= 0n))",
+      "files": [
+        "src/futures/pretrade-limits.money.test.ts",
+        "src/spot/order-preview-rest.test.ts",
+        "src/copy/follower-flatten-port.test.ts"
+      ]
+    },
+    {
+      "id": "svc-trade:1796",
+      "file": "services/svc-trade/src/spot/trade-service.ts",
+      "find": "if (snapshot.state === 'LIMIT_ONLY' && orderType === 'market')",
+      "repl": "if (false && (snapshot.state === 'LIMIT_ONLY' && orderType === 'market'))",
+      "files": ["src/spot/close-position.test.ts"]
+    },
+    {
+      "id": "svc-trade:1797",
+      "file": "services/svc-trade/src/spot/trade-service.ts",
+      "find": "\n  ) {\n    if (!this.accountAdmission)",
+      "repl": "\n  ) {\n    if (false && (!this.accountAdmission))",
+      "files": ["src/controls/trading-exposure.test.ts"]
+    },
+    {
+      "id": "svc-trade:1798",
+      "file": "services/svc-trade/src/spot/trade-service.ts",
+      "find": "if (parentBusinessId && (!parent?.admission || !parent.grantId))",
+      "repl": "if (false && (parentBusinessId && (!parent?.admission || !parent.grantId)))",
+      "files": ["src/controls/trading-exposure.test.ts"]
+    },
+    {
+      "id": "svc-trade:1801",
+      "file": "services/svc-trade/src/spot/trade-service.ts",
+      "find": "if (listed.orders.length >= MATCHING_RESTING_ORDERS_PAGE)",
+      "repl": "if (false && (listed.orders.length >= MATCHING_RESTING_ORDERS_PAGE))",
+      "files": ["src/admin/trade-ops-admin.pg.test.ts"]
+    },
+    {
+      "id": "svc-trade:1803",
+      "file": "services/svc-trade/src/spot/trade-service.ts",
+      "find": "\n    const resolved = resolveAdmissionLimits();\n    if ('refusal' in resolved)",
+      "repl": "\n    const resolved = resolveAdmissionLimits();\n    if (false && ('refusal' in resolved))",
+      "files": ["src/futures/pretrade-limits.money.test.ts", "src/futures/pretrade-credit.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:1806",
+      "file": "services/svc-trade/src/spot/trade-service.ts",
+      "find": "if (refusal)",
+      "repl": "if (false && (refusal))",
+      "files": ["src/spot/order-place-race.pg.test.ts"]
+    },
+    {
+      "id": "svc-trade:1814",
+      "file": "services/svc-trade/src/spot/trade-service/algo.ts",
+      "find": "\n    if (err instanceof MatchingNoBookError)",
+      "repl": "\n    if (false && (err instanceof MatchingNoBookError))",
+      "files": ["src/algo/create-no-book.test.ts"]
+    },
+    {
+      "id": "svc-trade:1843",
+      "file": "services/svc-trade/src/spot/trade-service/convert.ts",
+      "find": "if (input.qty != null && input.qty !== stored.quote.requestedQty)",
+      "repl": "if (false && (input.qty != null && input.qty !== stored.quote.requestedQty))",
+      "files": ["src/convert/convert-settle.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:1845",
+      "file": "services/svc-trade/src/spot/trade-service/convert.ts",
+      "find": "if (refusal)",
+      "repl": "if (false && (refusal))",
+      "files": ["src/futures/pretrade-limits.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:1849",
+      "file": "services/svc-trade/src/spot/trade-service/convert.ts",
+      "find": "if (requestedQty < market.minQty || spend.bookNotional < market.minNotional)",
+      "repl": "if (false && (requestedQty < market.minQty || spend.bookNotional < market.minNotional))",
+      "files": ["src/convert/convert-settle.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:1880",
+      "file": "services/svc-trade/src/spot/trade-service/holds.ts",
+      "find": "if (!isCloseWait(err))",
+      "repl": "if (false && (!isCloseWait(err)))",
+      "files": ["src/spot/oco-legs.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:1881",
+      "file": "services/svc-trade/src/spot/trade-service/internal.ts",
+      "find": "if (!same)",
+      "repl": "if (false && (!same))",
+      "files": [
+        "src/spot/place-command-idempotency.test.ts",
+        "src/controls/trading-exposure.test.ts",
+        "src/spot/hold-unknown-placement-terms.money.test.ts"
+      ]
+    },
+    {
+      "id": "svc-trade:1914",
+      "file": "services/svc-trade/src/spot/trade-service/order-change.ts",
+      "find": "\n  if (isBuybackUser(order.userId))",
+      "repl": "\n  if (false && (isBuybackUser(order.userId)))",
+      "files": ["src/spot/trade-service/buyback-amend.test.ts"]
+    },
+    {
+      "id": "svc-trade:1916",
+      "file": "services/svc-trade/src/spot/trade-service/order-change.ts",
+      "find": "\n          if (!booked)",
+      "repl": "\n          if (false && (!booked))",
+      "files": ["src/spot/trade-service.test.ts"]
+    },
+    {
+      "id": "svc-trade:1917",
+      "file": "services/svc-trade/src/spot/trade-service/order-change.ts",
+      "find": "if (landedThenCrashed)",
+      "repl": "if (false && (landedThenCrashed))",
+      "files": ["src/spot/trade-service.test.ts"]
+    },
+    {
+      "id": "svc-trade:1922",
+      "file": "services/svc-trade/src/spot/trade-service/order-change.ts",
+      "find": "if (holdUnknown)",
+      "repl": "if (false && (holdUnknown))",
+      "files": ["src/spot/trade-service.test.ts"]
+    },
+    {
+      "id": "svc-trade:1928",
+      "file": "services/svc-trade/src/spot/trade-service/order-place.ts",
+      "find": "if (!svc.spotEnabled && !svc.futuresEnabled)",
+      "repl": "if (false && (!svc.spotEnabled && !svc.futuresEnabled))",
+      "files": ["src/spot/order-route-chaos.test.ts"]
+    },
+    {
+      "id": "svc-trade:1933",
+      "file": "services/svc-trade/src/spot/trade-service/order-place.ts",
+      "find": "if (market.kind === 'spot' && !svc.spotEnabled)",
+      "repl": "if (false && (market.kind === 'spot' && !svc.spotEnabled))",
+      "files": ["src/futures/orderable-path.test.ts"]
+    },
+    {
+      "id": "svc-trade:2017",
+      "file": "services/svc-trade/src/venue/agent-account.ts",
+      "find": "if (isApiKeyPrincipal(principal) || principal.sub_account)",
+      "repl": "if (false && (isApiKeyPrincipal(principal) || principal.sub_account))",
+      "files": ["src/venue/agent-order-calls.test.ts"]
+    },
+    {
+      "id": "svc-trade:2066",
+      "file": "services/svc-trade/src/venue/agent-order-calls.ts",
+      "find": "if (!connection || connection.userId !== principal.userId)",
+      "repl": "if (false && (!connection || connection.userId !== principal.userId))",
+      "files": ["src/venue/agent-order-calls.test.ts"]
+    },
+    {
+      "id": "svc-trade:2081",
+      "file": "services/svc-trade/src/venue/agent-orders.ts",
+      "find": "\n    const c = UUID_RE.test(keyId) ? await this.deps.connections.active(keyId) : null;\n    if (!c || c.userId !== principal.userId)",
+      "repl": "\n    const c = UUID_RE.test(keyId) ? await this.deps.connections.active(keyId) : null;\n    if (false && (!c || c.userId !== principal.userId))",
+      "files": ["src/venue/agent-orders.test.ts"]
+    },
+    {
+      "id": "svc-trade:2083",
+      "file": "services/svc-trade/src/venue/agent-orders.ts",
+      "find": "if (await this.deps.door.stored(principal, agentRevokeKey(a.accountId)))",
+      "repl": "if (false && (await this.deps.door.stored(principal, agentRevokeKey(a.accountId))))",
+      "files": ["src/venue/agent-orders.test.ts"]
+    },
+    {
+      "id": "svc-trade:2120",
+      "file": "services/svc-trade/src/venue/auto-top-up.ts",
+      "find": "if (compare(cap, amountEach) < 0)",
+      "repl": "if (false && (compare(cap, amountEach) < 0))",
+      "files": ["src/venue/auto-top-up.test.ts"]
+    },
+    {
+      "id": "svc-trade:2134",
+      "file": "services/svc-trade/src/venue/builder-fee-versions.ts",
+      "find": "if (compare(fee.feeBps, cap.value) > 0)",
+      "repl": "if (false && (compare(fee.feeBps, cap.value) > 0))",
+      "files": ["src/venue/builder-fee-versions.test.ts"]
+    },
+    {
+      "id": "svc-trade:2152",
+      "file": "services/svc-trade/src/venue/entry-exits.ts",
+      "find": "if ('refusal' in admitted)",
+      "repl": "if (false && ('refusal' in admitted))",
+      "files": ["src/venue/protections.test.ts"]
+    },
+    {
+      "id": "svc-trade:2154",
+      "file": "services/svc-trade/src/venue/entry-exits.ts",
+      "find": "if (above ? compare(row.triggerPrice, mark) <= 0 : compare(row.triggerPrice, mark) >= 0)",
+      "repl": "if (false && (above ? compare(row.triggerPrice, mark) <= 0 : compare(row.triggerPrice, mark) >= 0))",
+      "files": ["src/venue/protections.test.ts"]
+    },
+    {
+      "id": "svc-trade:2161",
+      "file": "services/svc-trade/src/venue/http-user-venue.ts",
+      "find": "if (!answer.ok)",
+      "repl": "if (false && (!answer.ok))",
+      "files": ["src/venue/market-states-read.test.ts", "src/venue/protections.test.ts"]
+    },
+    {
+      "id": "svc-trade:2175",
+      "file": "services/svc-trade/src/venue/own-agent-plans.ts",
+      "find": "\n      filled = sent.order.filled;\n    } catch (error) {\n      code = refusalCode(error);\n      if (code === null || cameBackEmpty(error))",
+      "repl": "\n      filled = sent.order.filled;\n    } catch (error) {\n      code = refusalCode(error);\n      if (false && (code === null || cameBackEmpty(error)))",
+      "files": ["src/venue/own-agent-plans.test.ts"]
+    },
+    {
+      "id": "svc-trade:2221",
+      "file": "services/svc-trade/src/venue/protections.ts",
+      "find": "if (!entry || entry.symbol !== symbol || entry.reduceOnly || compare(entry.filled, ZERO) <= 0)",
+      "repl": "if (false && (!entry || entry.symbol !== symbol || entry.reduceOnly || compare(entry.filled, ZERO) <= 0))",
+      "files": ["src/venue/protections.test.ts"]
+    },
+    {
+      "id": "svc-trade:2222",
+      "file": "services/svc-trade/src/venue/protections.ts",
+      "find": "if (compare(quantity, entry.filled) > 0)",
+      "repl": "if (false && (compare(quantity, entry.filled) > 0))",
+      "files": ["src/venue/protections.test.ts"]
+    },
+    {
+      "id": "svc-trade:2236",
+      "file": "services/svc-trade/src/venue/protections.ts",
+      "find": "if (!market.mark.known || (side === 'sell' ? compare(be.price, market.mark.value) >= 0 : compare(be.price, market.mark.value) <= 0))",
+      "repl": "if (false && (!market.mark.known || (side === 'sell' ? compare(be.price, market.mark.value) >= 0 : compare(be.price, market.mark.value) <= 0)))",
+      "files": ["src/venue/protections.test.ts"]
+    },
+    {
+      "id": "svc-trade:2251",
+      "file": "services/svc-trade/src/venue/self-freeze.ts",
+      "find": "if (!freeze)",
+      "repl": "if (false && (!freeze))",
+      "files": ["src/venue/agent-orders.test.ts"]
+    },
+    {
+      "id": "svc-trade:2271",
+      "file": "services/svc-trade/src/venue/spot-conditionals.ts",
+      "find": "if (pending.length > 0)",
+      "repl": "if (false && (pending.length > 0))",
+      "files": ["src/venue/spot-conditionals.test.ts"]
+    },
+    {
+      "id": "svc-trade:2273",
+      "file": "services/svc-trade/src/venue/spot-conditionals.ts",
+      "find": "if (p.expireAt !== null && p.expireAt.getTime() <= this.deps.now().getTime())",
+      "repl": "if (false && (p.expireAt !== null && p.expireAt.getTime() <= this.deps.now().getTime()))",
+      "files": ["src/venue/spot-conditionals.test.ts"]
+    },
+    {
+      "id": "svc-trade:2276",
+      "file": "services/svc-trade/src/venue/spot-conditionals.ts",
+      "find": "if (existing && !sameTerms(existing, p, p.symbol))",
+      "repl": "if (false && (existing && !sameTerms(existing, p, p.symbol)))",
+      "files": ["src/venue/spot-conditionals.test.ts"]
+    },
+    {
+      "id": "svc-trade:2282",
+      "file": "services/svc-trade/src/venue/spot-conditionals.ts",
+      "find": "\n      if (refusal !== null)",
+      "repl": "\n      if (false && (refusal !== null))",
+      "files": ["src/venue/spot-conditionals.test.ts"]
+    },
+    {
+      "id": "svc-trade:2292",
+      "file": "services/svc-trade/src/venue/trade-journal.ts",
+      "find": "if (!(await deps.ownWallets(userId, venue.venue.id)).some((w) => w.owner.toLowerCase() === named))",
+      "repl": "if (false && (!(await deps.ownWallets(userId, venue.venue.id)).some((w) => w.owner.toLowerCase() === named)))",
+      "files": ["src/venue/trade-journal.test.ts"]
+    },
+    {
+      "id": "svc-trade:2302",
+      "file": "services/svc-trade/src/venue/trading-restriction.ts",
+      "find": "if (err instanceof TradingRestrictionUnavailable)",
+      "repl": "if (false && (err instanceof TradingRestrictionUnavailable))",
+      "files": ["src/venue/user-venue-door.trading-restriction.test.ts"]
+    },
+    {
+      "id": "svc-trade:2303",
+      "file": "services/svc-trade/src/venue/trading-restriction.ts",
+      "find": "if (reply.userId.toLowerCase() !== userId.toLowerCase())",
+      "repl": "if (false && (reply.userId.toLowerCase() !== userId.toLowerCase()))",
+      "files": ["src/venue/user-venue-door.trading-restriction.test.ts"]
+    },
+    {
+      "id": "svc-trade:2316",
+      "file": "services/svc-trade/src/venue/user-venue-door.ts",
+      "find": "if (at !== null && at <= now.getTime())",
+      "repl": "if (false && (at !== null && at <= now.getTime()))",
+      "files": ["src/venue/user-venue-rest.test.ts"]
+    },
+    {
+      "id": "svc-trade:2324",
+      "file": "services/svc-trade/src/venue/user-venue-door.ts",
+      "find": "if (signer.role !== 'owner')",
+      "repl": "if (false && (signer.role !== 'owner'))",
+      "files": ["src/venue/user-venue-door.together.test.ts"]
+    },
+    {
+      "id": "svc-trade:2331",
+      "file": "services/svc-trade/src/venue/user-venue-door.ts",
+      "find": "if (!listed.some((s) => s.subAccount.toLowerCase() === id))",
+      "repl": "if (false && (!listed.some((s) => s.subAccount.toLowerCase() === id)))",
+      "files": ["src/venue/user-venue-rest.test.ts"]
+    },
+    {
+      "id": "svc-trade:2333",
+      "file": "services/svc-trade/src/venue/user-venue-door.ts",
+      "find": "\n    const bound = best ? marketProtectionBound(side, best, cap, market.tickSize) : null;\n    if (bound === null)",
+      "repl": "\n    const bound = best ? marketProtectionBound(side, best, cap, market.tickSize) : null;\n    if (false && (bound === null))",
+      "files": ["src/venue/spot-conditionals.test.ts"]
+    },
+    {
+      "id": "svc-trade:2339",
+      "file": "services/svc-trade/src/venue/user-venue-door.ts",
+      "find": "if (blocker)",
+      "repl": "if (false && (blocker))",
+      "files": ["src/venue/account-reads.test.ts"]
+    },
+    {
+      "id": "svc-trade:2363",
+      "file": "services/svc-trade/src/venue/user-venue-door.ts",
+      "find": "if (resting.trigger)",
+      "repl": "if (false && (resting.trigger))",
+      "files": ["src/venue/user-venue-door.whole-close.test.ts"]
+    },
+    {
+      "id": "svc-trade:2367",
+      "file": "services/svc-trade/src/venue/user-venue-door.ts",
+      "find": "if (!gate)",
+      "repl": "if (false && (!gate))",
+      "files": ["src/venue/user-venue-door.wallet-connection.test.ts"]
+    },
+    {
+      "id": "svc-trade:2368",
+      "file": "services/svc-trade/src/venue/user-venue-door.ts",
+      "find": "if (own === null || own.toLowerCase() !== destination)",
+      "repl": "if (false && (own === null || own.toLowerCase() !== destination))",
+      "files": ["src/venue/user-venue-door.wallet-connection.test.ts"]
+    },
+    {
+      "id": "svc-trade:2369",
+      "file": "services/svc-trade/src/venue/user-venue-door.ts",
+      "find": "if (!isExplicitDevOrTest(this.deps.appEnv))",
+      "repl": "if (false && (!isExplicitDevOrTest(this.deps.appEnv)))",
+      "files": ["src/venue/wallet-connection.test.ts"]
+    },
+    {
+      "id": "svc-trade:2377",
+      "file": "services/svc-trade/src/venue/user-venue-door.ts",
+      "find": "if (!existing)",
+      "repl": "if (false && (!existing))",
+      "files": ["src/venue/user-venue-rest.test.ts"]
+    },
+    {
+      "id": "svc-trade:2393",
+      "file": "services/svc-trade/src/venue/user-venue-door.ts",
+      "find": "if (later)",
+      "repl": "if (false && (later))",
+      "files": ["src/venue/session-key.test.ts"]
+    },
+    {
+      "id": "svc-trade:2394",
+      "file": "services/svc-trade/src/venue/user-venue-door.ts",
+      "find": "if (!row.signature && deadlineAt !== null && deadlineAt <= this.deps.now().getTime())",
+      "repl": "if (false && (!row.signature && deadlineAt !== null && deadlineAt <= this.deps.now().getTime()))",
+      "files": ["src/venue/user-venue-rest.test.ts"]
+    },
+    {
+      "id": "svc-trade:2432",
+      "file": "services/svc-trade/src/venue/user-venue-rest.ts",
+      "find": "if (b.version !== now.rules.version)",
+      "repl": "if (false && (b.version !== now.rules.version))",
+      "files": ["src/venue/venue-liquidation-rest.test.ts"]
+    },
+    {
+      "id": "svc-trade:2486",
+      "file": "services/svc-trade/src/venue/venue-algo.ts",
+      "find": "if (compare(free, need) < 0)",
+      "repl": "if (false && (compare(free, need) < 0))",
+      "files": ["src/venue/venue-algo.test.ts"]
+    },
+    {
+      "id": "svc-trade:2487",
+      "file": "services/svc-trade/src/venue/venue-algo.ts",
+      "find": "if (!row)",
+      "repl": "if (false && (!row))",
+      "files": ["src/venue/venue-algo.test.ts"]
+    },
+    {
+      "id": "svc-trade:2512",
+      "file": "services/svc-trade/src/venue/venue-convert.ts",
+      "find": "if (read === 'unread')",
+      "repl": "if (false && (read === 'unread'))",
+      "files": ["src/venue/venue-convert-cash.money.test.ts"]
+    },
+    {
+      "id": "svc-trade:2516",
+      "file": "services/svc-trade/src/venue/venue-listing.ts",
+      "find": "if (!listing)",
+      "repl": "if (false && (!listing))",
+      "files": ["src/venue/user-venue-door.together.test.ts", "src/admin/venue-markets.test.ts"]
+    },
+    {
+      "id": "svc-trade:2518",
+      "file": "services/svc-trade/src/venue/venue-listing.ts",
+      "find": "if (!shown.open)",
+      "repl": "if (false && (!shown.open))",
+      "files": ["src/admin/venue-markets.test.ts"]
+    },
+    {
+      "id": "svc-trade:2519",
+      "file": "services/svc-trade/src/venue/venue-listing.ts",
+      "find": "if (shown.delisted && !intent.reduceOnly)",
+      "repl": "if (false && (shown.delisted && !intent.reduceOnly))",
+      "files": ["src/admin/venue-markets.test.ts"]
+    },
+    {
+      "id": "svc-trade:2520",
+      "file": "services/svc-trade/src/venue/venue-listing.ts",
+      "find": "if (shown.routing === 'close_only' && !intent.reduceOnly)",
+      "repl": "if (false && (shown.routing === 'close_only' && !intent.reduceOnly))",
+      "files": ["src/admin/venue-markets.test.ts"]
+    },
+    {
+      "id": "svc-trade:2521",
+      "file": "services/svc-trade/src/venue/venue-listing.ts",
+      "find": "if (shown.maxOrderQty !== null && compare(intent.amount, shown.maxOrderQty) > 0)",
+      "repl": "if (false && (shown.maxOrderQty !== null && compare(intent.amount, shown.maxOrderQty) > 0))",
+      "files": ["src/admin/venue-markets.test.ts"]
+    },
+    {
+      "id": "svc-trade:2522",
+      "file": "services/svc-trade/src/venue/venue-listing.ts",
+      "find": "if (shown.maxOrderNotional !== null && compare(mul(intent.amount, intent.price, 'ceil'), shown.maxOrderNotional) > 0)",
+      "repl": "if (false && (shown.maxOrderNotional !== null && compare(mul(intent.amount, intent.price, 'ceil'), shown.maxOrderNotional) > 0))",
+      "files": ["src/admin/venue-markets.test.ts"]
+    },
+    {
+      "id": "svc-trade:2524",
+      "file": "services/svc-trade/src/venue/venue-listing.ts",
+      "find": "if (appEnv !== 'dev' && appEnv !== 'test')",
+      "repl": "if (false && (appEnv !== 'dev' && appEnv !== 'test'))",
+      "files": ["src/admin/venue-markets.test.ts"]
+    },
+    {
+      "id": "svc-trade:2525",
+      "file": "services/svc-trade/src/venue/venue-listing.ts",
+      "find": "if (!isTestVenue(venue.venue))",
+      "repl": "if (false && (!isTestVenue(venue.venue)))",
+      "files": ["src/admin/venue-markets.test.ts"]
+    },
+    {
+      "id": "svc-trade:2548",
+      "file": "services/svc-trade/src/venue/venue-trade-clear.ts",
+      "find": "if (!decision.allowed)",
+      "repl": "if (false && (!decision.allowed))",
+      "files": ["src/venue/venue-trade-clear.test.ts"]
+    },
+    {
+      "id": "svc-trade:2557",
+      "file": "services/svc-trade/src/venue/wallet-connection.ts",
+      "find": "if (!reply)",
+      "repl": "if (false && (!reply))",
+      "files": ["src/venue/wallet-connection.test.ts"]
+    },
+    {
+      "id": "svc-trade:2559",
+      "file": "services/svc-trade/src/venue/wallet-connection.ts",
+      "find": "if (!reply.live || reply.address.toLowerCase() !== address)",
+      "repl": "if (false && (!reply.live || reply.address.toLowerCase() !== address))",
+      "files": ["src/venue/wallet-connection.test.ts"]
+    },
+    {
+      "id": "svc-trade:2560",
+      "file": "services/svc-trade/src/venue/wallet-connection.ts",
+      "find": "if (!reply.clear || reply.address.toLowerCase() !== address)",
+      "repl": "if (false && (!reply.clear || reply.address.toLowerCase() !== address))",
+      "files": ["src/venue/wallet-connection.test.ts"]
+    },
+    {
+      "id": "svc-trade:2561",
+      "file": "services/svc-trade/src/venue/wallet-connection.ts",
+      "find": "if (reply.owner.toLowerCase() !== owner)",
+      "repl": "if (false && (reply.owner.toLowerCase() !== owner))",
+      "files": ["src/venue/wallet-connection.test.ts"]
+    }
+  ],
+  "svc-ws": [],
+  "venue-contracts": [
+    {
+      "id": "venue-contracts:30",
+      "file": "packages/venue-contracts/src/user-venue.ts",
+      "find": "if (signer.role === 'owner' && signer.address.toLowerCase() !== account.owner.toLowerCase())",
+      "repl": "if (false && (signer.role === 'owner' && signer.address.toLowerCase() !== account.owner.toLowerCase()))",
+      "files": ["src/user-venue.test.ts"]
+    },
+    {
+      "id": "venue-contracts:53",
+      "file": "packages/venue-contracts/src/user-venue.ts",
+      "find": "if (isTestVenue(venue) && appEnv !== 'dev' && appEnv !== 'test' && !beta)",
+      "repl": "if (false && (isTestVenue(venue) && appEnv !== 'dev' && appEnv !== 'test' && !beta))",
+      "files": ["src/user-venue.test.ts"]
+    }
+  ]
+}
