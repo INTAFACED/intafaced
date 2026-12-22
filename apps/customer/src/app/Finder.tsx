@@ -4,7 +4,7 @@ import '@intafaced/ui/app/parts-tools.css';
 import './finder.css';
 import { venueSpark, MarketSpark } from '../shared/MarketSpark';
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { createPortal, flushSync } from 'react-dom';
+import { createPortal } from 'react-dom';
 import { useApi, useSession } from '../features/session/session';
 import {
   ChipGroup,
@@ -12,7 +12,6 @@ import {
   SearchInput,
   Door,
   WidgetCard,
-  useAppProduct,
   CommandBar,
   Plane,
   Icon,
@@ -78,7 +77,6 @@ const finderCopy = defineCopy('customer.finder', {
   Jump: 'Jump',
   Actions: 'Actions',
   'Buy crypto': 'Buy crypto',
-  'Buy spot': 'Buy {asset}',
   'Convert between assets': 'Convert between assets',
   'Deposit, withdraw or send': 'Deposit, withdraw or send',
   'Open trading desk': 'Pro Desk',
@@ -201,7 +199,6 @@ const ACTIVITY_ICON: Partial<Record<ActivityItem['kind'], IconName>> = {
 
 export default function Finder({
   held,
-  onBuy,
   helpCap,
   inputRef,
   boxRef,
@@ -210,7 +207,6 @@ export default function Finder({
   closeAndFocus,
 }: {
   held: Held;
-  onBuy?: PanelProps['onBuy'];
   helpCap?: number | null;
   inputRef: RefObject<HTMLInputElement | null>;
   boxRef: RefObject<HTMLDivElement | null>;
@@ -226,8 +222,7 @@ export default function Finder({
   const listId = useId();
   useWhenSet(inputRef, (box) => {
     box.current?.focus();
-    const end = box.current?.value.length ?? 0;
-    if (held.typedEarly.current || box.current?.value === '/') box.current?.setSelectionRange(end, end);
+    if (box.current?.value === '/') box.current.setSelectionRange(1, 1);
     else box.current?.select();
   });
   const pages = useMemo(
@@ -309,7 +304,6 @@ export default function Finder({
         </CommandBar>
         <SearchData
           values={held.values}
-          onBuy={onBuy}
           id={listId}
           query={query}
           pages={pages}
@@ -407,7 +401,6 @@ interface PanelProps {
   keysRef: RefObject<((event: KeyboardEvent) => void) | null>;
   close: () => void;
   dismiss: () => void;
-  onBuy?: (asset: string, symbol: string) => void;
   counted: RefObject<string | null>;
   fromVenue: boolean;
   source: Loadable<MarketRow[]>;
@@ -435,7 +428,6 @@ function SearchPanel({
   keysRef,
   close,
   dismiss,
-  onBuy,
   source,
   perps,
   tickers,
@@ -446,9 +438,6 @@ function SearchPanel({
   const { t } = shellCopy.useCopy();
   const fc = finderCopy.useCopy();
   const names = homeCopy.useCopy();
-  const desktop = useAppProduct() === 'desktop';
-  const futures = desktop && location.pathname.startsWith(DESK_PATH);
-  const actions = useRef<HTMLDetailsElement>(null);
   const { timeZone, hideBalances } = usePreferences();
   const { session, userId } = useSession();
   const signedIn = Boolean(session);
@@ -647,15 +636,12 @@ function SearchPanel({
     if (source.status !== 'ready') return [...pages, ...helpList, ...paymentList, ...activityList];
     const listed = source.data.filter((market) => market.orderable);
     const futuresHidden = isHiddenPath(DESK_PATH);
-    const matchRank = (market: MarketRow) =>
-      Number(futures && perps.has(market.symbol) && market.base.toLowerCase() === trimmed.toLowerCase());
     const marketRows = listed
       .filter((market) => !(perps.has(market.symbol) && futuresHidden))
       .filter((market) => {
         const coinTitle = assetName(marketCoin(market.base), names) ?? '';
         return fits(`${market.symbol} ${marketName(market.symbol)} ${market.base} ${market.quote} ${coinTitle}`);
       })
-      .sort((a, b) => matchRank(b) - matchRank(a))
       .slice(0, perGroup)
       .map<Row>((market) => {
         const shown = view(market);
@@ -762,11 +748,11 @@ function SearchPanel({
     inputRef.current?.blur();
     navigate(href);
   }
-  function choose(row: Row | undefined, trade = false) {
+  function choose(row: Row | undefined) {
     if (!row) return;
     if ('run' in row) return row.run();
     if (words.length && !isSlash) writeRecent([trimmed, ...recent.filter((x) => x !== trimmed)]);
-    openPath(trade && row.market ? row.market.desk : row.href);
+    openPath(row.href);
   }
   function pick(next: Kind) {
     setKind(next);
@@ -781,42 +767,11 @@ function SearchPanel({
   const at = Math.min(active, Math.max(0, visible.length - 1));
   const selected = visible[at];
   const selectedMarket = selected?.market;
-  const spotBuy =
-    desktop &&
-    fromVenue &&
-    signedIn &&
-    !hideBalances &&
-    selectedMarket &&
-    !selectedMarket.perp &&
-    selectedMarket.quote === 'USDC' &&
-    onBuy &&
-    !isHiddenPath('/trade/buy')
-      ? () => onBuy(selectedMarket.coin, selectedMarket.symbol)
-      : null;
-  const primary = () => (spotBuy ? spotBuy() : choose(selected, true));
   useWhenSet(visible[at] ? id + '-' + at : null, (selected) => {
     document.getElementById(selected)?.scrollIntoView?.({ block: 'nearest' });
   });
-  function showActions(position: number) {
-    if (position !== at) flushSync(() => setActive(position));
-    if (!actions.current) return;
-    actions.current.open = true;
-    actions.current.querySelector<HTMLElement>('button, a[href]')?.focus();
-  }
   function onKeyDown(event: KeyboardEvent) {
     if (event.nativeEvent.isComposing) return;
-    if (desktop && selectedMarket && actions.current && event.key === 'Enter' && !event.shiftKey) {
-      if (event.altKey) {
-        event.preventDefault();
-        if (!event.repeat) showActions(at);
-        return;
-      }
-      if (event.metaKey || event.ctrlKey) {
-        event.preventDefault();
-        if (!event.repeat) primary();
-        return;
-      }
-    }
     if (isSlash && event.key === 'Tab' && !event.shiftKey && visible[at] && visible[at]?.label !== trimmed) {
       event.preventDefault();
       setQuery(visible[at]!.label);
@@ -917,25 +872,12 @@ function SearchPanel({
                     aria-describedby={row.hint && !row.market ? `${id}-${position}-where` : undefined}
                     aria-selected={position === at}
                     className={`tb-option finder-option app-row${row.market ? '' : ' app-row--one'}`}
-                    data-market={row.market ? row.market.symbol : undefined}
-                    onMouseMove={() => {
-                      if (at !== position && !actions.current?.open) setActive(position);
-                    }}
+                    onMouseEnter={() => setActive(position)}
                     onPointerDown={(event) => event.preventDefault()}
-                    onClick={(event) => {
-                      if (event.target instanceof Element && event.target.closest('.finder-more')) showActions(position);
-                      else choose(row);
-                    }}
+                    onClick={() => choose(row)}
                   >
                     {row.market ? (
-                      <>
-                        <MarketLine {...spark(row.market.symbol)} market={row.market} points={points(row.market.symbol)} />
-                        {desktop && (
-                          <span aria-hidden="true" className="finder-more">
-                            •••
-                          </span>
-                        )}
-                      </>
+                      <MarketLine {...spark(row.market.symbol)} market={row.market} points={points(row.market.symbol)} />
                     ) : (
                       <>
                         <span className="app-row__lead">
@@ -1202,64 +1144,47 @@ function SearchPanel({
           )}
         </div>
         {words.length > 0 && selectedMarket && (
-          <details ref={actions} className="finder-pane" key={visible[at]?.key}>
-            <summary aria-keyshortcuts={desktop ? 'Alt+Enter' : undefined}>
-              {desktop ? fc.t('Actions') : fc.t('Market details')} · {selectedMarket.name}
-              {desktop && <kbd className="finder-kbd">{isMac ? '⌥' : 'Alt'} ↵</kbd>}
+          <details className="finder-pane" key={visible[at]?.key}>
+            <summary>
+              {fc.t('Market details')} · {selectedMarket.name}
             </summary>
-            <div className="finder-actions">
-              {spotBuy && (
-                <Key variant="grey" onPress={spotBuy}>
-                  {fc.t('Buy spot', { asset: selectedMarket.coin })} <kbd className="finder-kbd">{MOD_LABEL}↵</kbd>
-                </Key>
-              )}
-              <Preview market={selectedMarket} onTrade={() => choose(selected, true)} onCoin={() => openPath(selectedMarket.coinPage)} />
-              {signedIn && (
-                <Key
-                  variant="quiet"
-                  aria-keyshortcuts="Shift+Enter"
-                  aria-pressed={favorites.includes(selectedMarket.symbol)}
-                  onClick={() => toggle(selectedMarket.symbol)}
-                >
-                  <Icon name="star" small />
-                  {fc.t(favorites.includes(selectedMarket.symbol) ? 'Unwatch' : 'Watch')} <kbd className="finder-kbd">⇧ Enter</kbd>
-                </Key>
-              )}
-            </div>
+            <Preview market={selectedMarket} />
+            {signedIn && (
+              <Key
+                variant="quiet"
+                aria-keyshortcuts="Shift+Enter"
+                aria-pressed={favorites.includes(selectedMarket.symbol)}
+                onClick={() => toggle(selectedMarket.symbol)}
+              >
+                <Icon name="star" small />
+                {fc.t(favorites.includes(selectedMarket.symbol) ? 'Unwatch' : 'Watch')} <kbd className="finder-kbd">⇧ Enter</kbd>
+              </Key>
+            )}
           </details>
         )}
       </div>
       <div className="finder-foot" aria-hidden="true">
-        {selectedMarket && words.length > 0 ? (
+        <span className="finder-foot__item">
+          <kbd className="finder-kbd">↑↓</kbd>
+          {t('Move')}
+        </span>
+        <span className="finder-foot__item">
+          <kbd className="finder-kbd">Enter</kbd>
+          {selected && 'run' in selected ? fc.t('Run') : t('Open')}
+        </span>
+        <span className="finder-foot__item">
+          <kbd className="finder-kbd">{`${MOD_LABEL}1–4`}</kbd>
+          {fc.t('Jump')}
+        </span>
+        <span className="finder-foot__item">
+          <kbd className="finder-kbd">/</kbd>
+          {fc.t('Actions')}
+        </span>
+        {!words.length && pageCount > 1 && (
           <span className="finder-foot__item">
-            {spotBuy ? fc.t('Buy spot', { asset: selectedMarket.coin }) : t('Trade on the desk')}{' '}
-            <kbd className="finder-kbd">{MOD_LABEL}↵</kbd>
+            <kbd className="finder-kbd">{isMac ? '⌘ ⇧ ↑↓' : 'Ctrl ⇧ ↑↓'}</kbd>
+            {fc.t('Watchlist')}
           </span>
-        ) : (
-          <>
-            <span className="finder-foot__item">
-              <kbd className="finder-kbd">↑↓</kbd>
-              {t('Move')}
-            </span>
-            <span className="finder-foot__item">
-              <kbd className="finder-kbd">Enter</kbd>
-              {selected && 'run' in selected ? fc.t('Run') : t('Open')}
-            </span>
-            <span className="finder-foot__item">
-              <kbd className="finder-kbd">{`${MOD_LABEL}1–4`}</kbd>
-              {fc.t('Jump')}
-            </span>
-            <span className="finder-foot__item">
-              <kbd className="finder-kbd">/</kbd>
-              {fc.t('Actions')}
-            </span>
-            {!words.length && pageCount > 1 && (
-              <span className="finder-foot__item">
-                <kbd className="finder-kbd">{isMac ? '⌘ ⇧ ↑↓' : 'Ctrl ⇧ ↑↓'}</kbd>
-                {fc.t('Watchlist')}
-              </span>
-            )}
-          </>
         )}
         <span className="finder-space" />
         <span className="finder-foot__item">
@@ -1311,7 +1236,7 @@ function MarketLine({
   );
 }
 
-function Preview({ market, onTrade, onCoin }: { market: MarketView; onTrade: () => void; onCoin: () => void }) {
+function Preview({ market }: { market: MarketView }) {
   const { t } = shellCopy.useCopy();
   const lines = [{ label: t('24 h volume'), value: market.volume ? num.volume(market.volume, market.quote) : UNKNOWN }];
   if (market.perp) {
@@ -1324,13 +1249,11 @@ function Preview({ market, onTrade, onCoin }: { market: MarketView; onTrade: () 
     <>
       <Lines lines={lines} />
       <div className="finder-keys">
-        <Key variant="grey" onClick={onTrade}>
+        <Key variant="grey" href={market.desk}>
           <Icon name="trade" small />
           {t('Trade on the desk')}
         </Key>
-        <Door href={market.coinPage} onPress={onCoin}>
-          {t('Open {coin}', { coin: market.coinName })}
-        </Door>
+        <Door href={market.coinPage}>{t('Open {coin}', { coin: market.coinName })}</Door>
       </div>
     </>
   );

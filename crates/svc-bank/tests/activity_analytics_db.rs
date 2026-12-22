@@ -24,7 +24,9 @@ use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::errors::Refusal;
 use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::router::Wiring as PartnerWiring;
-use svc_bank::partner::{AccountRef, FEES_OWNER, MoveRequest, PAYOUTS_OWNER, TestPartner};
+use svc_bank::partner::{
+    AccountRef, FEES_OWNER, MoveRequest, PAY_INS_OWNER, PAYOUTS_OWNER, TestPartner,
+};
 use svc_bank::spaces::Wiring as SpacesWiring;
 use svc_bank::spaces::ports::{Ledger, LedgerAccount, LedgerBalance};
 
@@ -690,6 +692,30 @@ fn folds_the_partners_record_a_pay_in_is_money_in_and_not_outflow_a_send_is_tran
             "200".to_owned()
         )
     );
+}
+
+// Catches: a cash-out the bank gave back still counted as spent (and as income), and a returned purchase shown as a
+// transfer; both legs are valid moves, so only their meaning together is wrong.
+#[test]
+fn money_that_came_back_is_neither_spent_nor_earned() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, &no_ledger(), november);
+    let ada = uuid();
+    held(&b, &ada);
+    partner_move(&b, "k-out", usdt(&ada), usdt(PAYOUTS_OWNER), "70");
+    partner_move(&b, "k-back", usdt(PAYOUTS_OWNER), usdt(&ada), "60");
+    partner_move(&b, "k-return", usdt(&ada), usdt(PAY_INS_OWNER), "50");
+    let s = spend(&b, &ada, november().0 - HOUR, november().0 + HOUR);
+    let got: Vec<String> = ["withdrawals", "transfers", "deposits"]
+        .iter()
+        .map(|c| bucket(&s, c))
+        .chain(
+            ["totalOutflow", "totalInflow", "net", "movements"]
+                .iter()
+                .map(|k| text(&s, k)),
+        )
+        .collect();
+    assert_eq!(got, ["10", "0", "150", "10", "150", "140", "4"]);
 }
 
 #[test]
