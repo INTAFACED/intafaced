@@ -18,6 +18,7 @@ import { readTableView, withTableView } from '../table-views';
 import { perpsCopy } from '../copy';
 import { AccountPrivacy } from '../DeskAccount';
 import { drawsContract, type DeskOptions } from '../options-state';
+import { deskOptionsCopy } from '../options-copy';
 import '../redesign-panels.css';
 import '../options.css';
 import '../scanner.css';
@@ -114,6 +115,7 @@ export function LayoutPanel({
   const { t } = perpsCopy.useCopy();
   const { t: l } = linkCopy.useCopy();
   const { t: m } = deskMarketsCopy.useCopy();
+  const { t: c } = deskOptionsCopy.useCopy();
   const { hideBalances } = usePreferences();
   const tables = panel.settings.tables;
   const views: TableViews = {
@@ -378,6 +380,14 @@ export function LayoutPanel({
       if (lifted) liftByKeys(lifted);
     },
   };
+  const besideOptions =
+    !wide || !holdsOptions(desk)
+      ? null
+      : panel.type === 'option-chain'
+        ? c('Base options', { base: shown.baseAsset })
+        : panel.type === 'order-entry' && shown.kind === 'perpetual'
+          ? c('Perp order')
+          : null;
   const hostsTotals = panel === totalsHost(desk);
   const totals = hostsTotals ? <div data-testid="perps-totals">{parts.totals}</div> : null;
   const totalsHere = hostsTotals && parts.account && panel.type !== 'account' ? parts.account(totals) : totals;
@@ -435,7 +445,7 @@ export function LayoutPanel({
       views={views}
       account={onAccount(panel)}
       everyMarket={figures}
-      title={figures || TITLED.includes(panel.type) ? name : undefined}
+      title={besideOptions ?? (figures || TITLED.includes(panel.type) ? name : undefined)}
       mark={panel.type === 'social' ? <SocialInfo /> : undefined}
       figures={panel.type === 'option-chain' ? <span ref={setBar} /> : undefined}
       tools={
