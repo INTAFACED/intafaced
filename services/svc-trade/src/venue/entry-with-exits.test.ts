@@ -339,14 +339,14 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
     ]);
   });
 
-  // Catches: opening the session key to orders signed together that are no entry with its exits: a reverse is the wallet's to sign,
-  // and an agent account signs each order under its cap. Both are the same intent kind, so no type tells them apart.
+  // Catches: opening the session key to orders signed together that are neither an entry with its exits nor a reverse, whose open is no
+  // larger than its close; an agent account signs each order under its cap. All are the same intent kind, so no type tells them apart.
   it('a session key signs no other pair, and an agent account signs no group', async () => {
     const t = await trader();
     const pair: PlaceUserOrdersIntent = {
       kind: 'place_orders',
       actionKey: t.base,
-      orders: [plain({ clientOrderKey: `${t.base}:close`, reduceOnly: true }), plain({ clientOrderKey: `${t.base}:open` })],
+      orders: [plain({ clientOrderKey: `${t.base}:close`, reduceOnly: true }), plain({ clientOrderKey: `${t.base}:open`, amount: a('2') })],
     };
     const refusal = { code: 'trade.venue_together_owner_only', status: 403 };
     await expect(t.door.prepare(t.person, { owner: t.owner, signer: t.bySession, intent: pair })).rejects.toMatchObject(refusal);

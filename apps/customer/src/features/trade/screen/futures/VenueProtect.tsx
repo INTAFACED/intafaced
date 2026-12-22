@@ -6,7 +6,6 @@ import { movedLimitPrice } from '@intafaced/contracts/venue-price';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
 import { amountAtStep, priceAtTick } from '../../venue/own-step';
-import { num } from '../../../../data/figures';
 import { useWhenSet } from '../../../../shared/outside';
 import { useReveal } from '../../../../shared/reveal';
 import { useVenueRead } from '../../venue/shared-read';
