@@ -52,9 +52,9 @@ for (const [width, height] of [
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     const panel = page.getByTestId('perps-chart');
     const book = panel.getByTestId('venue-book-tape');
-    const showBook = panel.getByRole('button', { name: 'Show book', exact: true });
-    await expect.poll(async () => (await book.isVisible()) || (await showBook.isVisible())).toBe(true);
-    if (await showBook.isVisible()) await showBook.click();
+    const bookKey = panel.getByTestId('venue-book-tape-toggle');
+    await expect(bookKey).toBeVisible();
+    if ((await bookKey.getAttribute('aria-expanded')) !== 'true') await bookKey.click();
     await expect(book).toBeVisible();
     await panel.getByRole('button', { name: 'Panel menu' }).click();
     await page.getByTestId('dk-open-dom').click();
