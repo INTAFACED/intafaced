@@ -132,6 +132,7 @@ export const notifyCopy = defineCopy('notifications', {
   'Alerts ended': 'Ended',
   'Not watching': 'Not watching',
   'Price unknown': 'Price unknown',
+  'Past its level': 'Past its level now',
   'Rise needed': 'The price must rise by',
   'Fall needed': 'The price must fall by',
   Alert: 'Alert',

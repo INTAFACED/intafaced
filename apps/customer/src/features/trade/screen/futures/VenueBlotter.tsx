@@ -775,7 +775,7 @@ export function CloseControl({
   const leaves = useCallback((el: HTMLDivElement | null) => {
     if (el === null) waitStop.current?.abort();
   }, []);
-  const draft = useRef<{ part: number; size: string; id: string; price: Promise<string>; mayRest: boolean } | null>(null);
+  const draft = useRef<{ part: number; size: string; amount: string; id: string; price: Promise<string>; mayRest: boolean } | null>(null);
   const held = useRef({ position, asOf: figuresAsOf });
   const sessionFirst = useSessionFirst();
   const sessionRefused = useSessionRefused();
@@ -856,10 +856,12 @@ export function CloseControl({
   ): Promise<CloseFacts | null> {
     const type = market.orderTypes.includes('market') ? 'market' : 'limit';
     const kept = draft.current;
-    if (!kept?.mayRest || kept.part !== part || kept.size !== position.size)
+    const wholeAnew = part === 100 && (kept?.part !== 100 || kept.size !== position.size);
+    if (!kept?.mayRest || wholeAnew)
       draft.current = {
         part,
         size: position.size,
+        amount: part === 100 ? position.size : partOf(position.size, part, market.lotSize),
         id: draftId(),
         mayRest: false,
         price:
@@ -870,8 +872,7 @@ export function CloseControl({
               )
             : Promise.resolve(closeWorstPrice(position, market.tickSize, closeSlippageBps)),
       };
-    const { id, price, mayRest: sentBefore } = draft.current!;
-    const amount = part === 100 ? position.size : partOf(position.size, part, market.lotSize);
+    const { id, amount, price, part: sentPart, mayRest: sentBefore } = draft.current!;
     const intent: OrderIntent = {
       kind: 'place_order',
       symbol: position.symbol,
@@ -901,7 +902,7 @@ export function CloseControl({
     const { baseAsset: asset, quoteAsset: quote } = market;
     return {
       market,
-      part,
+      part: sentPart,
       sentBefore,
       small,
       intent,

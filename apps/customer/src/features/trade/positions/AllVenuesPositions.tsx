@@ -294,15 +294,17 @@ const entryOf = (m: Listed): VenueMarket | undefined => (m && m !== 'unread' ? m
 
 const asRead = (value: string) => value;
 const marked = (value: string) => displayAmount(value);
+const money = (value: string) => displayAmount(value, 2);
 const signedFigure = (value: string) => {
   const trend = trendOf(value);
-  return `${trend === 'gain' ? PLUS : trend === 'loss' ? MINUS : ''}${displayAmount(value.replace(/^-/, ''))}`;
+  return `${trend === 'gain' ? PLUS : trend === 'loss' ? MINUS : ''}${money(value.replace(/^-/, ''))}`;
 };
 
 function PositionCells({ row, market, desk = false }: { row: Row; market: Listed; desk?: boolean }) {
   const { t } = positionsCopy.useCopy();
   const p = row.position;
   const figure = desk ? marked : asRead;
+  const cash = desk ? money : asRead;
   return (
     <>
       <td className="lt-nowrap" data-cell="market">
@@ -327,10 +329,10 @@ function PositionCells({ row, market, desk = false }: { row: Row; market: Listed
         {figure(p.markPrice)}
       </td>
       <td className="lt-mono lt-nowrap" data-cell="notional">
-        {figure(notional(p))}
+        {cash(notional(p))}
       </td>
       <td className="lt-mono lt-nowrap" data-cell="margin">
-        {figure(p.margin)}
+        {cash(p.margin)}
       </td>
       <td className="lt-mono lt-nowrap" data-cell="unrealised" data-trend={desk ? trendOf(p.unrealisedPnl) : undefined}>
         {desk ? signedFigure(p.unrealisedPnl) : p.unrealisedPnl}
@@ -361,7 +363,7 @@ function useHeaders(): string[] {
 
 function TotalRow({ rows, extra = 0, desk = false }: { rows: readonly VenuePosition[]; extra?: number; desk?: boolean }) {
   const { t } = positionsCopy.useCopy();
-  const figure = desk ? marked : asRead;
+  const figure = desk ? money : asRead;
   const total = totalsOf(rows);
   return (
     <tr data-row="total">

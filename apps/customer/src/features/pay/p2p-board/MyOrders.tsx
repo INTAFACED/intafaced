@@ -83,6 +83,7 @@ function OrderRows({
 }) {
   const history = orderHistoryCopy.useCopy();
   const depth = p2pDepth.useCopy();
+  const { t } = boardCopy.useCopy();
   const { rows, older, loading, failure, more } = useOrderPages(pay, first, { limit: PAGE, tab });
   const open = tab === 'in_progress' || tab === 'in_dispute' ? rows : [];
   const listed = open === rows ? (tab === 'in_progress' ? recent : []) : rows;
@@ -94,8 +95,9 @@ function OrderRows({
       {open.map((order) => (
         <OpenOrder key={order.id} pay={pay} order={order} buying={order.buyerId === userId} person={nameOf(order)} />
       ))}
+      {listed.length && open.length > 0 ? <h3 className="app-p2p-past">{t('pastOrders')}</h3> : null}
       {listed.length ? (
-        <Rows label={payCopy.t('yourP2pOrders')}>
+        <Rows label={open.length > 0 ? t('pastOrders') : payCopy.t('yourP2pOrders')}>
           {listed.map((order) => (
             <li key={order.id} data-order={order.id}>
               <FinishedOrder order={order} buying={order.buyerId === userId} person={nameOf(order)} />

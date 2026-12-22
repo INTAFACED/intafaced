@@ -1,6 +1,7 @@
 import { copy, t as copyText, Text } from './copy';
 import { Page, Panel, EmptyState } from '../../shared/ui';
 import { useSession } from '../session';
+import { useProduct } from '../../shared/product';
 import { AcademyRoom } from './Academy';
 import { academyRoute, academySectionRedirect } from './academy-lms';
 import { AcademyLearningRoom } from './academy-catalogue/AcademyLearningRoom';
@@ -88,6 +89,7 @@ export function MoreRoutes({ path }: { path: string }) {
 }
 function MoreRooms({ path }: { path: string }) {
   const { userId } = useSession();
+  const desktop = useProduct() === 'desktop';
   const url = new URL(path, location.origin),
     p = url.pathname;
   const paper = url.searchParams.get('simulated') === 'true';
@@ -176,7 +178,9 @@ function MoreRooms({ path }: { path: string }) {
       </div>
     );
   } else if (p === '/agents/new') {
-    volt = (
+    volt = desktop ? (
+      <NewAgent />
+    ) : (
       <div className="agent-flow-room">
         <NewAgent />
       </div>

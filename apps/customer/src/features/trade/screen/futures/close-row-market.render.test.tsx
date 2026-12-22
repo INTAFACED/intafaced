@@ -141,6 +141,9 @@ function closeButton(row: HTMLElement, name: string) {
 }
 async function closeShare(row: HTMLElement, share: string) {
   expect(closeButton(row, 'Close 100%')).toBeDefined();
+  await typeShare(row, share);
+}
+async function typeShare(row: HTMLElement, share: string) {
   const input = row.querySelector<HTMLInputElement>('[data-testid="venue-close"] input')!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, share);
@@ -433,6 +436,54 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     const [first, second] = run.mock.calls;
     expect(second![0]).toEqual(first![0]);
     expect(second![1]).toEqual({ resendLostWithSameSignature: true });
+  });
+
+  // Catches: 50% typed after a 40% close that may still land, sent as a second order, so 90% goes instead of what was asked.
+  it('after a part close with no answer, another percentage still sends that same order', async () => {
+    run.mockResolvedValueOnce({ kind: 'unknown', clientOrderId: 'c-1', nonce: '1' });
+    await press();
+    await typeShare(row(), '50');
+    await act(async () => closeButton(row(), 'Close 50%').click());
+    await pass(10);
+    expect(words('venue-close-same-again')).toContain('never a second one');
+    expect(size()).toBe('0.021');
+    await press();
+    expect(run).toHaveBeenCalledTimes(2);
+    const [first, second] = run.mock.calls;
+    expect(second![0]).toEqual(first![0]);
+    expect(second![1]).toEqual({ resendLostWithSameSignature: true });
+  });
+
+  // Catches: a lost 40% close that did fill, and 40% of what is left sold on top of it.
+  it('after a part close with no answer, a position that got smaller still sends that same order', async () => {
+    run.mockResolvedValueOnce({ kind: 'unknown', clientOrderId: 'c-1', nonce: '1' });
+    await press();
+    mockState.venueHolds = [{ ...ETH_LONG, size: '0.032' }];
+    await act(async () => closeButton(row(), 'Close 40%').click());
+    await pass(10);
+    await press();
+    expect(words('send-review-changed')).not.toBeNull();
+    expect(size()).toBe('0.021');
+    await press();
+    expect(run).toHaveBeenCalledTimes(2);
+    const [first, second] = run.mock.calls;
+    expect(second![0]).toEqual(first![0]);
+    expect(second![1]).toEqual({ resendLostWithSameSignature: true });
+  });
+
+  // Catches: a position nobody can leave while a part close has no answer. The whole of it can only close, never sell twice.
+  it('after a part close with no answer, the whole position can still be closed', async () => {
+    run.mockResolvedValueOnce({ kind: 'unknown', clientOrderId: 'c-1', nonce: '1' });
+    await press();
+    await typeShare(row(), '100');
+    await act(async () => closeButton(row(), 'Close 100%').click());
+    await pass(10);
+    expect(words('venue-close-same-again')).toBeNull();
+    await press();
+    expect(run).toHaveBeenCalledTimes(2);
+    const [first, second] = run.mock.calls;
+    expect(second![0]).toMatchObject({ amount: ETH_LONG.size, reduceOnly: true });
+    expect(second![0].clientOrderKey).not.toBe(first![0].clientOrderKey);
   });
 
   // Catches: 40% of a size the position no longer has, sent because the row had not been read again.

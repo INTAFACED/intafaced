@@ -23,6 +23,8 @@ export const accountModeCopy = defineCopy('trade.account-mode', {
   hLocked: 'Locked',
   hTotal: 'Total',
   empty: 'Nothing here.',
+  notReported: 'Not reported',
+  splitUnreported: '{venue} doesn’t report spot and perps apart. The trading table holds every balance.',
   asOf: 'As of {time}',
   asOfUnknown: 'Time not known',
   readFailed: 'Couldn’t read the account mode: {detail}',

@@ -37,6 +37,7 @@ afterEach(() => {
 });
 
 const OWNER = '0x1111111111111111111111111111111111111111';
+const ACCOUNT_WIDE = /^(assets:|standing:|0x[0-9a-f]{40}:)/;
 const world = vi.hoisted(() => ({
   balances: [] as Array<{ asset: string; free: string; locked: string; total: string }>,
   venue: 'on' as 'on' | 'off',
@@ -117,19 +118,21 @@ const render = (search = '', conversions: unknown[] = [], Screen = TradeBuyScree
     root.render(
       <TestPolledProvider
         value={(_load, key) => ({
-          data: (key.startsWith('account-mode:')
-            ? { value: { mode: 'standard', spot: null, perps: null }, asOf: new Date(TEST_NOW_MS).toISOString() }
-            : key.endsWith('venue-pairs')
-              ? PAIRS
-              : key.includes('-price:')
-                ? { value: { symbol: 'BTC/USDC', bid: '0.999', ask: '1.002' }, slippageCapBps: { known: true, value: '100' } }
-                : key.includes('-orders:')
-                  ? { orders: [], value: [] }
-                  : key.includes('-balances:')
-                    ? { value: world.balances }
-                    : key.startsWith('trade-wallet-cash:')
-                      ? null
-                      : { conversions }) as never,
+          data: (ACCOUNT_WIDE.test(key)
+            ? null
+            : key.startsWith('account-mode:')
+              ? { value: { mode: 'standard', spot: null, perps: null }, asOf: new Date(TEST_NOW_MS).toISOString() }
+              : key.endsWith('venue-pairs')
+                ? PAIRS
+                : key.includes('-price:')
+                  ? { value: { symbol: 'BTC/USDC', bid: '0.999', ask: '1.002' }, slippageCapBps: { known: true, value: '100' } }
+                  : key.includes('-orders:')
+                    ? { orders: [], value: [] }
+                    : key.includes('-balances:')
+                      ? { value: world.balances }
+                      : key.startsWith('trade-wallet-cash:')
+                        ? null
+                        : { conversions }) as never,
           failure: null,
           reload: () => undefined,
         })}
@@ -190,10 +193,14 @@ const quote = (quoteKey: string) => ({
   cashLeg: null,
 });
 
-describe('a visitor who never signed in, where only the venue lists coins (#16477)', () => {
+describe('a visitor on a phone who never signed in, where only the venue lists coins (#16477)', () => {
+  const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void };
+  const laptop = { width: window.innerWidth, height: window.innerHeight };
+  afterEach(() => page.setViewport(laptop));
   const listing = { opensAt: '2026-11-24T09:00:00.000Z', delistsAt: null, routing: 'show', open: true, delisted: false };
   const purr = { symbol: 'PURR-USDC', kind: 'spot', baseAsset: 'PURR', quoteAsset: 'USDC', tickSize: '0.0001', lotSize: '1' };
   beforeEach(() => {
+    page.setViewport({ width: 390, height: 844 });
     world.signedIn = false;
     snapshots.set('markets', { status: 'empty' });
     const brent = { symbol: 'BRENT/USD', base: 'BRENT', quote: 'USD', lot: '1' };

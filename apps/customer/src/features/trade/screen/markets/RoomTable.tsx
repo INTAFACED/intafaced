@@ -280,7 +280,7 @@ export function RoomTable({
             (entry) => absolute(heldValue(entry)),
             (entry) => {
               const value = heldValue(entry);
-              if (value === null) return <span className="app-t2">{t('Unknown')}</span>;
+              if (value === null) return <span className="app-t2">{t('Not known')}</span>;
               if (isZero(value)) return <Dash said={t('None')} />;
               const side = isPerp(entry) ? factOf(entry)?.positions.find((p) => p.symbol === entry.market.symbol) : undefined;
               return (
@@ -297,7 +297,7 @@ export function RoomTable({
           ),
           figure('impact', t('Your 24h'), impactOf, (entry) => {
             const value = impactOf(entry);
-            if (value === null) return <span className="app-t2">{t('Unknown')}</span>;
+            if (value === null) return <span className="app-t2">{t('Not known')}</span>;
             if (isZero(value)) return <Dash said={t('None')} />;
             const trend = direction(value);
             return (

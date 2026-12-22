@@ -26,6 +26,7 @@ import { AmountEntry, AmountPad, DrawnIcon, PickRow, QuickKeys, SheetLines, Shee
 import { venueTradeCopy, type TradeCopy } from './copy';
 import { CoinWords, Grey, inUnit } from './figures';
 import { cents, PAY, shownAmount, units } from './math';
+import { outlayOf } from './fill';
 import type { Trade } from './use-trade';
 
 export type OpenStep = (step: 'coin' | 'pay' | 'from' | 'to' | 'desk') => void;
@@ -160,6 +161,15 @@ const protectionWords = (trade: Trade, t: TradeCopy): string => {
     ? t(trade.price === null ? 'No live price' : 'Protection not set')
     : t(trade.side === 'buy' ? 'Protection buy' : 'Protection sell', { price: num.exactPrice(bound) });
 };
+
+function StaysNote({ trade, t }: { trade: Trade; t: TradeCopy }) {
+  const outlay = trade.ready && trade.quote ? outlayOf(trade.quote) : null;
+  return outlay?.stays ? (
+    <p className="tk-stays" data-testid="ticket-stays">
+      {t('Stays unspent', { rest: inUnit(outlay.stays, outlay.asset), most: inUnit(outlay.most, outlay.asset) })}
+    </p>
+  ) : null;
+}
 
 export function Foot({ trade, t, onDeposit, children }: { trade: Trade; t: TradeCopy; onDeposit: () => void; children: ReactNode }) {
   const { move, from, spend, free } = trade;
@@ -419,16 +429,17 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
   );
   const cost = trade.spend === null ? `0.00 ${PAY}` : inUnit(formatAmount(trade.spend), PAY);
   const label = buying ? t(inline ? 'Budget' : 'Order amount') : t('You get about');
+  const outlay = trade.ready && trade.quote ? outlayOf(trade.quote) : null;
   const value =
     inline && !trade.ready
       ? t('No quote')
       : buying
-        ? inline && trade.ready && trade.quote
-          ? t('Up to {value}', { value: `${num.exact(trade.quote.maxCost)} ${PAY}` })
+        ? outlay
+          ? t('Up to {value}', { value: inUnit(outlay.most, outlay.asset) })
           : trade.byCoin && trade.spend !== null
             ? t('Up to {value}', { value: `${cents(formatAmount(trade.spend))} ${PAY}` })
             : cost
-        : trade.getAbout === null
+        : trade.getAbout === null && !desk
           ? `0.00 ${PAY}`
           : `${cents(trade.getAbout)} ${PAY}`;
   const action = trade.ready ? (
@@ -448,10 +459,14 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
             <span>{label}</span>
             <bdi>{value}</bdi>
           </div>
+          <StaysNote trade={trade} t={t} />
           {action}
         </div>
       ) : (
-        <SheetFootEnd what={<What label={label} value={value} />}>{action}</SheetFootEnd>
+        <>
+          <StaysNote trade={trade} t={t} />
+          <SheetFootEnd what={<What label={label} value={value} />}>{action}</SheetFootEnd>
+        </>
       )}
     </Foot>
   );
@@ -620,11 +635,12 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
     <>
       <AmountPad label={t('Amount keys')} deleteLabel={t('Delete')} onKey={(next) => entry.type(next(trade.amount))} />
       <Foot trade={trade} t={t} onDeposit={onDeposit}>
+        <StaysNote trade={trade} t={t} />
         <SheetFootEnd
           what={
             <What
               label={t('You get about')}
-              value={`${trade.getAbout === null ? '0.00' : shownAmount(trade.getAbout, to)} ${marketName(to)}`}
+              value={`${trade.getAbout === null && !desk ? '0.00' : shownAmount(trade.getAbout, to)} ${marketName(to)}`}
             />
           }
         >
