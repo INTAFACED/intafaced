@@ -182,6 +182,8 @@ const CONDITION_WORDS: Record<AlertCondition, string> = {
   less_than: 'at or below',
 };
 
+const usesPlaceholder = (template: string): boolean => /\{[a-z]+\}/.test(template);
+
 function renderAlertMessage(template: string, alert: PriceAlert, markPrice: string, at: Date): string {
   const values: Record<(typeof ALERT_PLACEHOLDERS)[number], string> = {
     market: alert.marketId,
@@ -987,11 +989,12 @@ export class AlertService {
   private async fireNotification(alert: PriceAlert, markPrice: string, at: Date, repeatNumber: number | null): Promise<CreateResult> {
     const copy = FIRE_COPY[alert.kind];
     const stockBody = alert.kind === 'price' ? 'notify.alert.price.fired.body' : copy.bodyKey;
+    const noteBody = alert.kind === 'price' ? 'notify.alert.price.fired.note.body' : 'notify.alert.price.crossed.message.body';
     return this.notify.create({
       userId: alert.userId,
       kind: copy.kind,
       titleKey: alert.name ? 'notify.alert.price.crossed.named.title' : copy.titleKey,
-      bodyKey: alert.message ? 'notify.alert.price.crossed.message.body' : stockBody,
+      bodyKey: !alert.message ? stockBody : usesPlaceholder(alert.message) ? 'notify.alert.price.crossed.message.body' : noteBody,
       ...(alert.channels !== null ? { askedChannels: alert.channels, onlyAsked: true } : {}),
       params: {
         market: await this.marketLabel(alert.marketId, at, marketKindOf(alert)),
