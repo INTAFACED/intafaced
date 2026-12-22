@@ -302,6 +302,9 @@
 /* At a computer's width the tables run from one edge of their panel to the other, and what the venue says about the
    accounts starts below the positions' own panel. */
 @container room (min-width: 1024px) {
+  .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] input {
+    inline-size: 3.25rem;
+  }
   /* The recent orders' heading row sits as S01 draws it: its middle 43 under the title's words' middle, clear of the
      title's TEST mark. */
   .pd-blotter[data-testid='perps-recent-orders'] {
@@ -311,6 +314,23 @@
      pitch above the first order's words. An arranged table's header elsewhere keeps them in its lower 30 (shell.css). */
   .pd .rd .pd-blotter[data-testid='perps-recent-orders'] .lt-table[data-view] > thead > tr > th {
     padding-block-start: 0;
+  }
+  @container blotter (width < 75rem) {
+    .pd-blotter .pd-type {
+      position: relative;
+    }
+    .pd-blotter .pd-type::before {
+      content: attr(data-short);
+      content: attr(data-short) / '';
+    }
+    .pd-blotter .pd-type > span {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
   }
   /* A recent order's market in the first text colour at 700, as S01's "AAOI". */
   .pd-blotter[data-testid='perps-recent-orders'] .lt-table tbody td:first-child {
@@ -409,9 +429,168 @@
   }
 }
 
-@container blotter (max-width: 28rem) {
-  [data-type='positions'] .pd-blotter > :first-child {
-    padding-block-start: 1.375rem;
+/* Summit: what a list adds up to and its filters share the tabs' line, so they take no row from the list; a panel too
+   narrow for both puts them on the next line. */
+.pd .summit-room .pd-blotter:has(> .pd-tabs-side) {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+  column-gap: 0.75rem;
+}
+.pd .summit-room .pd-blotter:has(> .pd-tabs-side) > * {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+.pd .summit-room .pd-blotter > :has(+ .pd-tabs-side) {
+  grid-column: 1;
+}
+.pd .summit-room .pd-blotter > .pd-tabs-side {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.pd .summit-room .pd-blotter > .pd-tabs-side:empty {
+  display: none;
+}
+/* The panel can't ask for its own width, so its parts each take the whole line: a part left in the first column would
+   stretch the panel to its own length and push the lists' last column out of view. */
+@container blotter (width < 56rem) {
+  .pd .summit-room .pd-blotter > :is(:has(+ .pd-tabs-side), .pd-tabs-side) {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+.pd-tabs-sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.875rem;
+  margin: 0;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  white-space: nowrap;
+}
+.pd-tabs-sum b {
+  margin-inline-start: 0.125rem;
+  color: var(--lit-text-1);
+  font-weight: 600;
+}
+.pd-tabs-sum b[data-sign='up'] {
+  color: var(--lit-up-text);
+}
+.pd-tabs-sum b[data-sign='down'] {
+  color: var(--lit-down-text);
+}
+/* History's total sits with its filters where the line holds both. A narrower line keeps the net, with the rest under the lists. */
+.pd-tabs-sum[data-place='tabs'] {
+  display: none;
+}
+@container blotter (66rem <= width < 81.375rem) {
+  .pd-tabs-sum[data-place='tabs'] {
+    display: flex;
+  }
+  .pd-tabs-sum[data-place='tabs'] > :not(:nth-child(2)) {
+    display: none;
+  }
+  .pd-tabs-side .pd-history-bar {
+    --lit-key-pad: 0.25rem;
+    column-gap: 0.25rem;
+  }
+}
+@container blotter (width >= 81.375rem) {
+  .pd-tabs-sum[data-place='tabs'] {
+    display: flex;
+  }
+  .pd-tabs-sum[data-place='foot'] {
+    display: none;
+  }
+}
+.pd-history-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+.pd-history-none {
+  padding-block: 1.3125rem;
+  text-align: center;
+}
+.pd-more-rows {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65625rem;
+  margin: 0;
+  padding-block: 0.4375rem;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+}
+
+/* What needs a trader first: a position with no stop and one close to its liquidation, each in words and in colour, and an
+   order the venue has part filled. */
+.pd-stop-none {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--lit-warn-text);
+  font-weight: 600;
+}
+.pd-stop-none small,
+.pd-stop-part {
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
+  font-weight: 400;
+}
+.pd-stop-part {
+  color: var(--lit-warn-text);
+}
+/* Drawn beside the liquidation price and read aloud after it, but no part of the price's own words. */
+.pd-liq-away {
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
+}
+.pd-liq-away::before {
+  content: ' ' attr(data-away);
+}
+.pd-blotter td[data-near] > bdi,
+.pd-blotter td[data-near] .pd-liq-away {
+  color: var(--lit-down-text);
+  font-weight: 600;
+}
+.pd .summit-room .pd-blotter td[data-status='partially_filled'] > bdi {
+  border-color: color-mix(in srgb, var(--lit-warn-text) 40%, transparent);
+  color: var(--lit-warn-text);
+}
+/* A whole position is what a trader most often closes, so the field opens on 100 and has room for it. */
+@container room (min-width: 600px) {
+  .pd .summit-room .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] input {
+    inline-size: 3.25rem;
+  }
+}
+/* A read of the venue's settlements that failed is said under the lists it would have joined. */
+.pd .summit-room .pd-blotter:has(> .pd-tabs-side) > [role='alert'] {
+  order: 1;
+}
+@container room (min-width: 600px) {
+  @container blotter (width < 81.375rem) {
+    .pd .summit-room .pd-blotter [data-testid='venue-positions'] .lt-table {
+      grid-template-columns: repeat(13, auto);
+    }
+    /* A position's figures and keys take two lines here, so both are drawn close: the panel then holds two positions at 900
+       high, not one. */
+    .pd .summit-room .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tr {
+      grid-auto-rows: minmax(1.5rem, auto);
+      row-gap: 0;
+    }
+    .pd .summit-room .pd-blotter [data-testid='venue-positions'] td {
+      --lit-key-h: 1.5rem;
+    }
+    .pd .summit-room .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] input {
+      min-block-size: 1.5rem;
+      block-size: 1.5rem;
+      padding-block: 0;
+    }
   }
 }
 

@@ -85,7 +85,7 @@ for (const [name, visit] of [
     await expect(review).toHaveCount(1);
     await expect(review.locator('[data-line="market"]')).toHaveText('ETH-PERP');
     await expect(review.locator('[data-line="order-size"]')).toHaveText('0.1 ETH');
-    await expect(review.getByRole('button', { name: 'Open long' })).toBeVisible();
+    await expect(review.getByRole('button', { name: 'Make short smaller' })).toBeVisible();
   });
 
 test('desk at 1440x900: in Two charts, a market picked in the second chart’s group leaves the ticket and the first chart where they were', async ({

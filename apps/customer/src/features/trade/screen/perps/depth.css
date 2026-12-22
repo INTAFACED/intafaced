@@ -138,6 +138,7 @@
   background: none;
   color: inherit;
   font: inherit;
+  line-height: var(--dp-row);
   text-align: start;
   cursor: pointer;
 }
@@ -270,6 +271,8 @@
   color: inherit;
   font: inherit;
   gap: 0.1875rem;
+  /* The key stays a full target tall while its row counts one line of it, so a spread on a second line fits too. */
+  margin-block: -0.25rem;
 }
 .dp-last .dp-pick:hover {
   text-decoration: underline;
@@ -320,7 +323,7 @@
   color: var(--dp-ink);
 }
 .dp-table[data-view='ladder'] td .dp-pick {
-  min-block-size: 1rem;
+  min-block-size: var(--dp-row);
 }
 .dp .dp-table[data-view='ladder'] tbody tr > td[data-lane]:is(:hover, :focus-within) {
   background-color: var(--ds-summit-wash);

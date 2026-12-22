@@ -1,3 +1,5 @@
+import type { AlertSound } from './preferences';
+
 const NOTE_SECONDS = 0.11;
 const LOUDNESS = 0.12;
 const LATE_MS = 1_000;
@@ -7,7 +9,7 @@ let freeAt = 0;
 
 export async function playTone(notes: readonly number[]): Promise<void> {
   try {
-    if (typeof AudioContext === 'undefined') return;
+    if (notes.length === 0 || typeof AudioContext === 'undefined') return;
     audio ??= new AudioContext();
     const output = audio;
     if (output.state !== 'running') {
@@ -34,4 +36,10 @@ export async function playTone(notes: readonly number[]): Promise<void> {
   }
 }
 
-export const ALERT_TONE: readonly number[] = [880, 1175, 880];
+export const ALERT_SOUNDS = {
+  chime: [880, 1175, 880],
+  bell: [1319, 1047, 1319, 1047],
+  rise: [523, 659, 784, 1047],
+  low: [392, 294, 392, 294],
+  off: [],
+} as const satisfies Record<AlertSound, readonly number[]>;

@@ -93,6 +93,7 @@ describe('the futures desk: a market’s published rules (J-derivatives-21)', ()
         base: 'XSTD',
         at: '2026-11-12T09:00:00.000Z',
         price: '101',
+        quote: 'USDC',
         ratio: '2',
         reopened: '2026-11-12T09:00:00.000Z',
         count: '100',

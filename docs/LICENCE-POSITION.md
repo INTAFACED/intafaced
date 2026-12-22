@@ -2,7 +2,7 @@
 
 > **Not current rules (2026-10-17).** This file stays only because tooling reads its path. Current rules: [`AGENTS.md`](../AGENTS.md). Where this file disagrees with AGENTS.md or the code, AGENTS.md and the code win.
 
-**Status:** engineering record, 2026-07-29, against commit `4311cff`. **Companion:** [`NOTICE`](../NOTICE) at the repository root holds the evidence (counts, per-artefact licences, `NOTICE` §10 index of the 23 UNDETERMINED entries, §11 working-tree divergences pinned by `tooling/ci/notice-pin.mjs`). This file is the decisions.
+**Status:** engineering record, 2026-07-29, against commit `4311cff`. **Companion:** [`NOTICE`](../NOTICE) at the repository root. This file is the decisions.
 **Tip freshness (2026-08-15, D26-P3-04):** still that compile; not a new legal opinion. The 2017 Charting Library copy is gone from the working tree (Path A, #106); history may still hold it. Undetermined jars, Geetest and other §10 rows are unchanged asks for counsel; agents do not close them.
 
 > **This is not legal advice.** It is an engineering audit of what is in the tree and what each artefact says about itself. Nothing here clears anything. Several items need a lawyer; this file exists so the lawyer is asked the right questions.

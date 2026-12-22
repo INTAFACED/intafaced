@@ -40,6 +40,7 @@ export function LadderFlatten({
       size="sm"
       className={head ? 'xd-hold pdc-head-flatten' : 'xd-hold pdc-flatten'}
       data-testid={head ? 'perps-book-head-flatten' : 'perps-book-flatten'}
+      data-desk-key="flatten"
       data-holding={holding || undefined}
       disabled={!layers.owner || nothing}
       aria-label={head ? why : t('Flatten market', { symbol })}
