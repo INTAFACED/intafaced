@@ -36,6 +36,7 @@ import { NextStep, SignInStep } from './NextStep';
 import { deskCopy } from './desk-copy';
 import { TicketPreview } from './TicketPreview';
 import { EntryExits } from './EntryExits';
+import { FiredExits } from './FiredExits';
 import type { TicketFill } from './VenueTicket';
 import { limitTimeInForce, ticketTimeInForce, useDeskView, type DeskEvents } from './desk-view';
 import type { AccountNow, ChartLayers, DeskFrame } from './desk-parts';
@@ -316,6 +317,7 @@ export function Contracts({
               <div className="pd-passing">{alerts}</div>
               {unlistedNotice}
               {entryExits}
+              {owner && desktop ? <FiredExits owner={owner} /> : null}
             </>
           ),
           listing,

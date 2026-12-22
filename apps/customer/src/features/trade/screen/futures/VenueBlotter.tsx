@@ -1290,7 +1290,10 @@ export function RecentOrders({
     VENUE_POLL_MS,
   );
   const listed = past ? older.rows : ((market === null ? null : ofMarket.data?.value) ?? latestHere);
-  const rows = useMemo(() => (summit ? liveFirst(listed ?? [], (one) => one.order.status) : (listed ?? [])), [summit, listed]);
+  const rows = useMemo(() => {
+    const inOrder = docked ? newestFirst(listed ?? []) : [...(listed ?? [])];
+    return summit ? liveFirst(inOrder, (one) => one.order.status) : inOrder;
+  }, [docked, summit, listed]);
   const sortKeys = useMemo(() => recentOrderSortKeys(fillsByOrder), [fillsByOrder]);
   const sorting = useDeskTable('recent-orders', rows, sortKeys, true, summit ? null : OPENING_SORT);
   const pick = useRowPick(rows, recentKey, recentSymbol);
@@ -1390,8 +1393,15 @@ export function RecentOrders({
           label: v('Time'),
           align: 'end',
           cell: (r: VenueOrderHistoryEntry) => (
-            <time dateTime={r.placedAt} title={time(r.placedAt)}>
-              {rowTime(r.placedAt, timeZone)}
+            <time
+              dateTime={momentOf(r)}
+              title={
+                momentOf(r) === r.placedAt
+                  ? time(r.placedAt)
+                  : t('Fired and placed', { fired: time(momentOf(r)), placed: time(r.placedAt) })
+              }
+            >
+              {rowTime(momentOf(r), timeZone)}
             </time>
           ),
           cellMarks: () => ({ 'data-cell': 'time' }),
@@ -1458,9 +1468,13 @@ function onMarket<T extends { symbol: string }>(read: AsOf<T[]> | null, symbol: 
   return read && symbol ? { ...read, value: read.value.filter((row) => row.symbol === symbol) } : read;
 }
 
+const momentOf = (r: VenueOrderHistoryEntry): string => r.order.trigger?.triggeredAt ?? r.placedAt;
+const newestFirst = (rows: readonly VenueOrderHistoryEntry[]) =>
+  [...rows].sort((a, b) => Date.parse(momentOf(b)) - Date.parse(momentOf(a)));
+
 function recentOrderSortKeys(fillsByOrder: ReadonlyMap<string, VenueFillGroup>): DeskColumnKeys<VenueOrderHistoryEntry> {
   return {
-    time: { type: 'text', value: (r) => r.placedAt },
+    time: { type: 'text', value: momentOf },
     market: { type: 'text', value: (r) => r.order.symbol },
     side: { type: 'text', value: (r) => r.order.side },
     type: { type: 'text', value: (r) => r.order.type },
