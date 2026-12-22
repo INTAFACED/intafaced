@@ -77,13 +77,13 @@ test('a risk without a stop asks where it goes, and the choice only fills the li
   await expect(input).toHaveValue('long btc risk $200');
   await input.press('ArrowDown');
   await input.press('Enter');
-  await expect(input).toHaveValue(/^long btc risk \$200 stop \d{5}$/);
+  await expect(input).toHaveValue(/^long btc risk \$200 stop \d{5}(\.\d)?$/);
   await expect(page.getByTestId('finder-trade')).toBeVisible();
   await input.fill('long btc risk $200 stop 70000 target 2r');
   await expect(said(page)).toContainText('A long’s stop goes below');
   await picture(page, 'wrong-side-1440');
   await input.press('Enter');
-  await expect(input).toHaveValue(/^long btc risk \$200 stop 5\d{4} target 2r$/);
+  await expect(input).toHaveValue(/^long btc risk \$200 stop 5\d{4}(\.\d)? target 2r$/);
   await expect(page.getByTestId('finder-trade')).toBeVisible();
   expect(sent).toEqual([]);
 });
@@ -115,13 +115,16 @@ test('typed on Home, the desk opens with all of it and its one review', async ({
   const input = page.locator('.finder-dialog input[name=global-search]');
   await expect(input).toBeFocused();
   await input.fill('long btc risk $200 stop 57000 target 2r');
-  await expect(page.getByTestId('finder-trade')).toBeVisible();
+  await expect(said(page)).toContainText('Connect your trading wallet');
+  await expect(chosen(page)).toContainText('Stop 57,000');
   await picture(page, 'whole-trade-home-1440');
   await input.press('Enter');
   await expect(page).toHaveURL(/\/trade\/futures/);
   await connectDeskWallet(page);
   await expect(review(page)).toBeVisible();
   await expect(exitIn(page, 'stop_loss')).toHaveAttribute('data-price', '57000');
+  await expect(exitIn(page, 'take_profit')).toHaveAttribute('data-price', /^6\d{4}$/);
+  await expect(page.locator('dialog:modal')).toContainText(/0\.0\d+ BTC/);
   await picture(page, 'whole-trade-home-review-1440');
 });
 
