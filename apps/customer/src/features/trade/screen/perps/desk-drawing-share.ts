@@ -72,13 +72,31 @@ export function withSharedDrawings(
 
 const textOf = (doc: DrawingDoc | null): string | null => (doc ? JSON.stringify(parseDoc(doc) ?? doc) : null);
 
-export function useSharedDrawingsTurn(doc: DrawingDoc | null, sharing: boolean): { turn: number; saving: (next: DrawingDoc) => void } {
+export type SharedTurn = { text: string | null; turn: number; sent: readonly string[] };
+
+export function seeShared(seen: SharedTurn, text: string | null, sharing: boolean): SharedTurn {
+  if (text === seen.text) return seen;
+  const own = text === null ? -1 : seen.sent.indexOf(text);
+  if (own >= 0) return { text, turn: seen.turn, sent: seen.sent.slice(own + 1) };
+  return { text, turn: sharing && text !== null ? seen.turn + 1 : seen.turn, sent: seen.sent };
+}
+
+export function sendShared(seen: SharedTurn, text: string | null): SharedTurn {
+  return text === null || text === seen.text ? seen : { ...seen, sent: [...seen.sent, text] };
+}
+
+export function useSharedDrawingsTurn(
+  doc: DrawingDoc | null,
+  sharing: boolean,
+): { turn: number; saving: (next: DrawingDoc) => void; unsaved: (next: DrawingDoc) => void } {
   const text = textOf(doc);
-  const [seen, setSeen] = useState({ text, turn: 0, saved: null as string | null });
-  if (text !== seen.text) {
-    const told = sharing && text !== null && text !== seen.saved;
-    setSeen({ text, turn: told ? seen.turn + 1 : seen.turn, saved: told ? null : seen.saved });
-  }
-  const saving = useCallback((next: DrawingDoc) => setSeen((now) => ({ ...now, saved: textOf(next) })), []);
-  return { turn: seen.turn, saving };
+  const [held, setHeld] = useState<SharedTurn>({ text, turn: 0, sent: [] });
+  const seen = seeShared(held, text, sharing);
+  if (seen !== held) setHeld(seen);
+  const saving = useCallback((next: DrawingDoc) => setHeld((now) => sendShared(now, textOf(next))), []);
+  const unsaved = useCallback((next: DrawingDoc) => {
+    const gone = textOf(next);
+    setHeld((now) => ({ ...now, sent: now.sent.filter((one) => one !== gone) }));
+  }, []);
+  return { turn: seen.turn, saving, unsaved };
 }

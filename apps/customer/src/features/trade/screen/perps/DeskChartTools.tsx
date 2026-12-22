@@ -113,7 +113,11 @@ export function DeskChartTools({
   fromRoomRef.current = fromRoom;
   const ownRef = useRef(own);
   ownRef.current = own;
-  const { turn: sharedTurn, saving: savingShared } = useSharedDrawingsTurn(kept ? drawnHere(kept) : null, peers.length > 0);
+  const {
+    turn: sharedTurn,
+    saving: savingShared,
+    unsaved: unsavedShared,
+  } = useSharedDrawingsTurn(kept ? drawnHere(kept) : null, peers.length > 0);
   const priceLines = useDeskPriceLines(symbol);
 
   const saveDrawings = useCallback(
@@ -121,9 +125,11 @@ export function DeskChartTools({
       const chart = ownRef.current?.claim();
       const sharing = ownRef.current?.shares ?? ALONE;
       if (sharing.length) savingShared(doc);
-      return (await change((value) => withSharedDrawings(value, symbol, doc, chart, sharing, fromRoomRef.current))).ok;
+      const written = await change((value) => withSharedDrawings(value, symbol, doc, chart, sharing, fromRoomRef.current));
+      if (!written.ok) unsavedShared(doc);
+      return written.ok;
     },
-    [change, symbol, savingShared],
+    [change, symbol, savingShared, unsavedShared],
   );
   const setCompared = async (next: string[]) => {
     const chart = own?.claim();
@@ -337,7 +343,7 @@ export function DeskChartTools({
           </div>
         </div>
 
-        <div {...fly('drawings', t('Drawing tools title'), 'lo-drawing-menu')}>
+        <div {...fly('drawings', t('Drawing tools title'), 'lo-drawing-menu')} data-drawing-keys="">
           {record.status === 'loading' ? (
             <p role="status" className="lt-note pdc-fly-more">
               {t('Reading your drawings')}
