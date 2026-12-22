@@ -46,7 +46,7 @@
      }
     },
     {
-     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+     "run": "pnpm install --frozen-lockfile "
     },
     {
      "name": "Packages",
