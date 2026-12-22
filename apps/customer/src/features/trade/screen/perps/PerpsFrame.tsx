@@ -39,6 +39,7 @@ import { askedToOpen } from './popover';
 import { PLACE_PANEL, chartIntervalOf, layoutHref, layoutOf, useDeskPlace } from './places';
 import { useSearchKey, useTradingKeys } from './trading-keys';
 import { useBoundKeys } from './desk-keys';
+import { watchRowsForTheNextMarket } from './market-expected';
 import { holdsOrders, leavingOrders, ordersPlaceOf, showingOrders } from './orders-place';
 import { withWhosTradingLayout } from './whos-trading-place';
 import {
@@ -336,7 +337,8 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
   const ticketBox = boxOf('order-entry');
   const fit = useCallback((el: HTMLDivElement | null) => {
     layer.current = el;
-    return fitToWindow(el);
+    const letGo = [fitToWindow(el), el ? watchRowsForTheNextMarket(el) : undefined];
+    return () => letGo.forEach((stop) => stop?.());
   }, []);
   const create = (from: DeskPerpPresetId | 'scratch') => {
     keyed.current.back = null;
