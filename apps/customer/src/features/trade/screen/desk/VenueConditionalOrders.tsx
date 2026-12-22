@@ -225,6 +225,12 @@ function ConditionalForm({
       return setOutcome(made.restsOn === 'venue' ? t('Placed venue') : t('Placed entry'));
     }
     newDraft();
+    const earlier = made.restsOn === 'engine' && made.reused ? made.conditional : null;
+    const kept = (['triggerPrice', 'limitPrice'] as const).flatMap((f) => {
+      const held = earlier?.[f];
+      return held && asked[f] && !samePrice(held, asked[f]) ? [held] : [];
+    })[0];
+    if (kept) return setRefusal({ message: t('Placed earlier', { price: `${displayAmount(kept)} ${market.quoteAsset}` }), code: null });
     setOutcome(made.restsOn !== 'venue' && made.reused ? t('Placed same') : t('Placed engine'));
   }
 
@@ -467,6 +473,7 @@ function PlaceReview({ review, shown, market }: { review: SendReview<PlaceAsk, P
       title={t('Place title', { kind: t(`kind_${request.kind}`), symbol: market.symbol })}
       confirmLabel={t('Place')}
       asOf={shown.readAt}
+      signedBy={shown.signer ? 'trading session' : 'wallet or engine'}
     >
       <ReviewRows rows={rows} />
       <LegFees legs={legs} />
@@ -522,6 +529,7 @@ function ChangeReview({
       title={t(change === 'cancel' ? 'Cancel title' : 'Modify title', names)}
       confirmLabel={t(change === 'cancel' ? 'Cancel confirm' : 'Modify confirm')}
       asOf={null}
+      signedBy="wallet or engine"
     >
       <ReviewRows rows={[...now, ...next]} />
     </SendReviewSheet>
@@ -683,6 +691,7 @@ export function AgentPermission({ owner }: { owner: string }) {
           title={t('Revoke title')}
           confirmLabel={t('Revoke confirm')}
           asOf={null}
+          signedBy="wallet or engine"
         >
           <p>{revokeReview.shown.ends.length === 0 ? t('Revoke none') : t('Revoke orders', { count: revokeReview.shown.ends.length })}</p>
           <ReviewRows

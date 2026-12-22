@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { displayAmount, parseAmount } from '../../../../shared/money';
+import { priceAtTick } from '../../venue/own-step';
 import type { ReviewCheck, ReviewRead } from '../../venue/use-send-review';
 import { useVenueApi } from '../../venue/VenueKit';
 import type { ExitReview, LineKind } from './ExitLineReview';
@@ -9,7 +10,7 @@ import { closingSide, firesAtOnce, protectionClientId } from './venue-protect-lo
 
 export type ExitDraft = { symbol: string; kind: LineKind; to: string; venueClientOrderId: string | null };
 
-export function useExitFacts(owner: string) {
+export function useExitFacts(owner: string, tickSize: string | undefined) {
   const { t } = exitLinesCopy.useCopy();
   const venue = useVenueApi();
   const counter = useRef(0);
@@ -25,7 +26,7 @@ export function useExitFacts(owner: string) {
     const passed = (triggerSource: string): ReviewRead<ExitReview> | null => {
       const has = firesAtOnce({ kind: role, side: closingSide(held.side), triggerSource, triggerPrice: ask.to }, held.markPrice);
       if (has === null) return null;
-      const words = { kind: t(`kind_${role}`), price: displayAmount(ask.to), mark: displayAmount(held.markPrice) };
+      const words = { kind: t(`kind_${role}`), price: displayAmount(ask.to), mark: priceAtTick(held.markPrice, tickSize) };
       return { ok: false, why: t(`Line fires ${has}`, words) };
     };
     if (ask.kind === 'entry') {

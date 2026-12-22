@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
-import { displayAmount } from '../../../../shared/money';
-import type { VenueApi, VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
+import { marketName, num } from '../../../../data';
+import type { ProtectionView, VenueApi, VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { SendReviewSheet } from '../desk/SendReviewSheet';
 import { useSendReview } from '../../venue/use-send-review';
 import { useVenueApi } from '../../venue/VenueKit';
 import { samePrice } from './exit-figures';
 import { LostStops } from './LostStops';
 import { ReviewRows, type ReviewRow } from './ProtectReview';
-import { samePosition, stopsLost, type CancelTerms, type StopLost } from './stop-cover';
+import { samePosition, stopLeft, stopsLost, type CancelTerms, type StopLost } from './stop-cover';
 import { venueProtectCopy } from './venue-protect-copy';
 
 export interface Leaving {
@@ -15,6 +15,8 @@ export interface Leaving {
   readonly positions: readonly VenuePosition[];
   readonly lost: readonly StopLost[];
   readonly terms: CancelTerms;
+  readonly resting: readonly VenueOrder[];
+  readonly engine: readonly ProtectionView[] | null;
   readonly asOf: string;
 }
 
@@ -34,11 +36,15 @@ export async function leavingNow(
     positions: positions.data.value,
     lost: stopsLost({ ...cover, protections: listed.ok ? listed.data.protections : [] }),
     terms: stopsLost(cover).length > 0 ? { removesStop: true } : {},
+    resting: orders.data.value,
+    engine: listed.ok ? listed.data.protections : null,
     asOf: orders.data.asOf,
   };
 }
 
-export const losesTheSame = (was: Leaving, now: Leaving): boolean =>
+type Lost = Pick<Leaving, 'terms' | 'lost'>;
+
+export const losesTheSame = (was: Lost, now: Lost): boolean =>
   was.terms.removesStop === now.terms.removesStop &&
   was.lost.length === now.lost.length &&
   was.lost.every((lost, i) => {
@@ -46,18 +52,20 @@ export const losesTheSame = (was: Leaving, now: Leaving): boolean =>
     return lost.covers === other.covers && samePosition(lost.position, other.position);
   });
 
-interface OneLeaving extends Leaving {
+interface OneLeaving extends Lost {
   readonly order: VenueOrder;
   readonly position: VenuePosition | null;
+  readonly stop: ReturnType<typeof stopLeft> | null;
+  readonly asOf: string;
 }
 
 export function useOrderDrop({
   owner,
-  markets,
+  markets = [],
   send,
 }: {
   owner: string | null;
-  markets: readonly VenueMarket[];
+  markets?: readonly VenueMarket[];
   send: (order: VenueOrder, terms: CancelTerms) => Promise<unknown>;
 }): { cancel: (order: VenueOrder) => void; review: ReactNode } {
   const { t } = venueProtectCopy.useCopy();
@@ -67,7 +75,12 @@ export function useOrderDrop({
     if (!now) return { why: t('Review unread') };
     const order = now.orders[0];
     if (!order) return { why: t('Review gone') };
-    return { value: { ...now, order, position: now.positions.find((p) => p.symbol === order.symbol) ?? null } };
+    const position = now.positions.find((p) => p.symbol === order.symbol) ?? null;
+    const stop =
+      position && now.engine
+        ? stopLeft(position, { openOrders: now.resting, protections: now.engine, leaving: new Set(now.orders.map(idOf)) })
+        : null;
+    return { value: { order, position, stop, lost: now.lost, terms: now.terms, asOf: now.asOf } };
   };
   const review = useSendReview<string, OneLeaving>({
     scope: `order-drop:${owner ?? ''}`,
@@ -78,31 +91,27 @@ export function useOrderDrop({
     check: async (was) => {
       const now = await one(idOf(was.order));
       if ('why' in now) return now;
-      const { order, position } = now.value;
-      const same =
-        samePrice(order.remaining, was.order.remaining) &&
-        samePrice(order.trigger?.price, was.order.trigger?.price) &&
-        samePosition(was.position, position) &&
-        losesTheSame(was, now.value);
-      return same ? 'same' : 'changed';
+      return sameCancel(was, now.value) ? 'same' : 'changed';
     },
     send: async ({ order, terms }) => void (await send(order, terms)),
     noAnswer: t('Review unread'),
   });
+  const shown = review.shown;
   return {
     cancel: (order) => {
       if (order.trigger && order.venueClientOrderId) void review.open(idOf(order));
       else void send(order, {});
     },
-    review: review.shown ? (
+    review: shown ? (
       <SendReviewSheet
         review={review}
         testId="protect-cancel-review"
-        title={t('Cancel review title', { kind: kindOf(t, review.shown.order).toLowerCase(), symbol: review.shown.order.symbol })}
+        title={t('Cancel review title', { kind: kindOf(t, shown.order).toLowerCase(), symbol: shown.order.symbol })}
+        backLabel={t('Keep order')}
         confirmLabel={t('Cancel confirm')}
-        asOf={review.shown.asOf}
+        asOf={shown.asOf}
       >
-        <DropFacts shown={review.shown} market={markets.find((m) => m.symbol === review.shown!.order.symbol) ?? null} />
+        <DropFacts shown={shown} market={markets.find((m) => m.symbol === shown.order.symbol) ?? null} />
       </SendReviewSheet>
     ) : review.problem ? (
       <p className="lt-callout lt-callout-bad" role="alert" data-testid="order-cancel-problem">
@@ -112,16 +121,25 @@ export function useOrderDrop({
   };
 }
 
+const sameCancel = (was: OneLeaving, now: OneLeaving): boolean =>
+  losesTheSame(was, now) &&
+  samePrice(now.order.trigger?.price, was.order.trigger?.price) &&
+  samePrice(now.order.remaining, was.order.remaining) &&
+  samePosition(was.position, now.position);
+
 type PT = ReturnType<typeof venueProtectCopy.useCopy>['t'];
 
 const kindOf = (t: PT, { trigger }: VenueOrder) =>
   trigger?.role === 'stop_loss' ? t('kind_stop_loss') : trigger?.role === 'take_profit' ? t('kind_take_profit') : t('Trigger order');
 
+const baseOf = (symbol: string) => marketName(symbol).split(/[-/]/)[0] ?? symbol;
+
 function DropFacts({ shown, market }: { shown: OneLeaving; market: VenueMarket | null }) {
   const { t } = venueProtectCopy.useCopy();
-  const { order, position, lost } = shown;
-  const base = (value: string) => `${displayAmount(value)} ${market?.baseAsset ?? order.symbol}`;
-  const quote = (value: string) => `${displayAmount(value)}${market ? ` ${market.quoteAsset}` : ''}`;
+  const { order, position, stop, lost } = shown;
+  const unit = market?.baseAsset ?? baseOf(order.symbol);
+  const base = (value: string) => `${num.exact(value)} ${unit}`;
+  const quote = (value: string) => `${num.exact(value)}${market ? ` ${market.quoteAsset}` : ''}`;
   const size = `${t(`order_side_${order.side}`)} ${base(order.remaining)}`;
   const rows: ReviewRow[] = [
     ['kind', t('Review kind'), kindOf(t, order), order.trigger?.role ?? ''],
@@ -132,17 +150,31 @@ function DropFacts({ shown, market }: { shown: OneLeaving; market: VenueMarket |
       order.reduceOnly ? t('Review order value', { side: t(`order_side_${order.side}`), size: base(order.remaining) }) : size,
       order.remaining,
     ],
-    ...(market?.kind === 'spot'
-      ? []
-      : [
-          position
-            ? (['position', t('Review position'), `${t(`side_${position.side}`)} ${base(position.size)}`, position.size] as const)
-            : (['position', t('Review position'), t('Review no position'), ''] as const),
-        ]),
+    ...(position
+      ? [['position', t('Review position'), `${t(`side_${position.side}`)} ${base(position.size)}`, position.size] as const]
+      : market === null || market.kind === 'spot'
+        ? []
+        : [['position', t('Review position'), t('Review no position'), ''] as const]),
+    ...(position && lost.length === 0
+      ? [
+          [
+            'stop-left',
+            t('Review stop left'),
+            stop === null
+              ? t('Stop left unread')
+              : stop.covers === null
+                ? t('Stop left none')
+                : stop.whole
+                  ? t('Stop left whole')
+                  : t('Stop left part', { covers: base(stop.covers) }),
+            stop?.covers ?? '',
+          ] as const,
+        ]
+      : []),
   ];
   return (
     <>
-      <LostStops lost={lost} unitOf={() => market?.baseAsset ?? order.symbol} />
+      <LostStops lost={lost} unitOf={() => unit} />
       <ReviewRows rows={rows} />
     </>
   );
