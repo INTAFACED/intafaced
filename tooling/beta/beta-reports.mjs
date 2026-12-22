@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
 export const REPORT_REPO = 'INTAFACED/intafaced';
-export const REPORT_LABELS = Object.freeze(['bug', 'beta']);
+const REPORT_LABELS = Object.freeze(['bug', 'beta']);
 const STAGE_WORDS = {
   signedUp: 'signed up',
   wallet: 'wallet made',

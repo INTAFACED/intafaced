@@ -205,7 +205,7 @@ export function buildLadder({ mid, tick, lot, minAmount, minCost, levels, halfSp
   return out;
 }
 
-export function bandEdgeQuote(quote, band, { tick, lot }) {
+function bandEdgeQuote(quote, band, { tick, lot }) {
   const named = quote.side === 'buy' ? band?.high : band?.low;
   if (typeof named !== 'string' || !/^\d+(\.\d+)?$/.test(named)) return null;
   const price = toScaled(quote.price);
@@ -215,7 +215,7 @@ export function bandEdgeQuote(quote, band, { tick, lot }) {
   return { ...quote, price: fromScaled(edge), amount: fromScaled(amount) };
 }
 
-export function crossingQuote(ladder, resting, side, book, level = 0) {
+function crossingQuote(ladder, resting, side, book, level = 0) {
   const want = side === 'buy' ? 'sell' : 'buy';
   const top = ladder.find((q) => q.level === level && q.side === want);
   if (!top) return null;
@@ -257,7 +257,7 @@ export const TEST_PRICES = {
   'BRENT/USD': { start: '76', notional: '1500' },
   'NATGAS/USD': { start: '2.8', notional: '1500' },
 };
-export function quoteOrder(markets, prices = TEST_PRICES) {
+function quoteOrder(markets, prices = TEST_PRICES) {
   const inRun = new Set(markets.map((m) => m.symbol));
   const followsIn = (m) => {
     const follows = prices[m.symbol]?.follows;
@@ -282,7 +282,7 @@ export function parseShift(text) {
   return bps < -5000n || bps > 10000n ? null : bps;
 }
 
-export function shiftedMid(mid, bps, tick) {
+function shiftedMid(mid, bps, tick) {
   if (!bps) return mid;
   const moved = (mid * (10000n + bps)) / 10000n;
   return tick > 0n ? (moved / tick) * tick : moved;
@@ -314,7 +314,7 @@ function readHeld(p) {
   }
 }
 
-export function quotesThisCycle(symbol, holds, now = Date.now()) {
+function quotesThisCycle(symbol, holds, now = Date.now()) {
   const askedAt = holds.get(symbol);
   return askedAt === undefined || now - askedAt > HOLD_MAX_MS;
 }
@@ -328,9 +328,9 @@ export function writeCycleRecord(p, record) {
   fs.renameSync(tmp, p.cycleFile);
 }
 
-export const STILL_MAX_MS = 3_600_000;
+const STILL_MAX_MS = 3_600_000;
 
-export function stillThisCycle(asked, now = Date.now()) {
+function stillThisCycle(asked, now = Date.now()) {
   return Number.isFinite(asked?.askedAt) && now - asked.askedAt <= STILL_MAX_MS;
 }
 
@@ -342,27 +342,27 @@ function readStill(p) {
   }
 }
 
-export function walkedMid(walk, { still, shift, tick }) {
+function walkedMid(walk, { still, shift, tick }) {
   return shiftedMid(still ? walk.current() : walk.next(), shift, tick);
 }
 
-export function takerCrosses({ still, cross, rested, cycle, symbol, nowMs = Date.now(), lastCrossMs }) {
+function takerCrosses({ still, cross, rested, cycle, symbol, nowMs = Date.now(), lastCrossMs }) {
   return !still && cross !== false && rested > 0 && (crossesOn(cycle, symbol) || missedMinute(lastCrossMs, nowMs));
 }
 
-export function missedMinute(lastCrossMs, nowMs = Date.now()) {
+function missedMinute(lastCrossMs, nowMs = Date.now()) {
   return Number.isFinite(lastCrossMs) && Math.floor(nowMs / 60_000) > Math.floor(lastCrossMs / 60_000);
 }
 
-export function stillTaken(cycle, { still, askedAt, pid }) {
+function stillTaken(cycle, { still, askedAt, pid }) {
   return Boolean(cycle && cycle.pid === pid && cycle.startedAt > askedAt && Boolean(cycle.still) === still);
 }
 
-export function holdTaken(held, symbol, askedAt) {
+function holdTaken(held, symbol, askedAt) {
   return Number.isFinite(held?.[symbol]) && held[symbol] > askedAt;
 }
 
-export function bookMid(book) {
+function bookMid(book) {
   const bid = book?.bids?.[0]?.[0];
   const ask = book?.asks?.[0]?.[0];
   if (typeof bid !== 'string' || typeof ask !== 'string') return null;
@@ -402,9 +402,9 @@ function log(line) {
   }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const STOP_CAP_MS = 90_000;
+const STOP_CAP_MS = 90_000;
 
-export async function waitForExit(alive, { cap = STOP_CAP_MS, poll = 500, pause = sleep, now = Date.now } = {}) {
+async function waitForExit(alive, { cap = STOP_CAP_MS, poll = 500, pause = sleep, now = Date.now } = {}) {
   const until = now() + cap;
   while (alive()) {
     if (now() >= until) return false;
@@ -425,7 +425,7 @@ function die(msg, code = 1) {
 export const STOP = { requested: false };
 const EXIT = { reason: null };
 
-export function installExitLogging(logFile, { echo = false } = {}) {
+function installExitLogging(logFile, { echo = false } = {}) {
   LOG_FILE = logFile;
   ECHO = echo;
   fs.mkdirSync(path.dirname(logFile), { recursive: true, mode: 0o700 });
@@ -616,13 +616,13 @@ export const crossingLegs = (n) => [
   { k: n, level: 1 },
 ];
 
-export const STACK_INACTIVE_LIMIT_MS = 5 * 60_000;
+const STACK_INACTIVE_LIMIT_MS = 5 * 60_000;
 
-export function stackNotActive(err) {
+function stackNotActive(err) {
   return String(err?.message ?? '').startsWith('refusing: selected local stack is not active (');
 }
 
-export function placingOrder(ladder, standing) {
+function placingOrder(ladder, standing) {
   if (!Array.isArray(standing) || standing.length === 0) return ladder;
   const prices = (side) => standing.filter((q) => q?.side === side).map((q) => toScaled(String(q.price)));
   const oldBids = prices('buy');
@@ -634,7 +634,7 @@ export function placingOrder(ladder, standing) {
   return [...ladder.filter((q) => !meets(q)), ...ladder.filter((q) => meets(q))];
 }
 
-export function quotesInTheWay(rows, ladder) {
+function quotesInTheWay(rows, ladder) {
   const bids = ladder.filter((q) => q.side === 'buy').map((q) => toScaled(q.price));
   const asks = ladder.filter((q) => q.side === 'sell').map((q) => toScaled(q.price));
   const bestBid = bids.length ? bids.reduce((a, b) => (b > a ? b : a)) : null;
@@ -648,7 +648,7 @@ export function quotesInTheWay(rows, ladder) {
     .map((o) => o.id);
 }
 
-export function crossesOn(cycle, symbol) {
+function crossesOn(cycle, symbol) {
   if (cycle % 3 !== 1) return false;
   return (Math.floor(cycle / 3) + symbol.length) % 2 === 0;
 }
@@ -657,7 +657,7 @@ function fundThroughStack(userId, asset, amount, ref) {
   return spawnSync(process.execPath, [STACK_SCRIPT, 'fund', userId, asset, amount, '--ref', ref], { encoding: 'utf8' });
 }
 
-export async function ensureFunds(client, who, assets, divisor, { fund = fundThroughStack } = {}) {
+async function ensureFunds(client, who, assets, divisor, { fund = fundThroughStack } = {}) {
   if (STOP.requested) return;
   const bal = await client.http('GET', '/api/v1/account/balance');
   const have = bal.json?.balances ?? {};
@@ -681,15 +681,15 @@ export async function ensureFunds(client, who, assets, divisor, { fund = fundThr
   }
 }
 
-export const DEFAULT_INTERVAL_SECONDS = 8;
-export const MARKET_INTERVAL_ENV = 'LOCAL_STACK_MARKET_INTERVAL';
+const DEFAULT_INTERVAL_SECONDS = 8;
+const MARKET_INTERVAL_ENV = 'LOCAL_STACK_MARKET_INTERVAL';
 
-export function startArgs(rest, env = process.env) {
+function startArgs(rest, env = process.env) {
   const seconds = env[MARKET_INTERVAL_ENV];
   return seconds && !rest.includes('--interval') ? [...rest, '--interval', seconds] : rest;
 }
 
-export function staleAfterMs(args = []) {
+function staleAfterMs(args = []) {
   const i = args.indexOf('--interval');
   const seconds = i >= 0 ? Number(args[i + 1]) : DEFAULT_INTERVAL_SECONDS;
   return STALE_AFTER_MS + 1000 * Math.max(0, (Number.isFinite(seconds) ? seconds : DEFAULT_INTERVAL_SECONDS) - DEFAULT_INTERVAL_SECONDS);
@@ -1033,12 +1033,12 @@ async function runLoop(opts, home) {
   return 0;
 }
 
-export const TAPE_CLIENT_PREFIX = 'LTEST-TAPE-';
-export const TAPE_RETIME_ROUTE = '/internal/local-test/tape-retime';
-export const HISTORY_REQUESTS_PER_SECOND = 40;
-export const HISTORY_EDGE_WINDOW_MS = 60_000;
+const TAPE_CLIENT_PREFIX = 'LTEST-TAPE-';
+const TAPE_RETIME_ROUTE = '/internal/local-test/tape-retime';
+const HISTORY_REQUESTS_PER_SECOND = 40;
+const HISTORY_EDGE_WINDOW_MS = 60_000;
 
-export function historyBudgetWait({ budget, lastEdgeAt, nowMs, windowMs = HISTORY_EDGE_WINDOW_MS }) {
+function historyBudgetWait({ budget, lastEdgeAt, nowMs, windowMs = HISTORY_EDGE_WINDOW_MS }) {
   if (budget) {
     if (budget.remaining * 2 >= budget.limit) return 0;
     return Math.max(0, budget.endsAt - nowMs);
@@ -1047,7 +1047,7 @@ export function historyBudgetWait({ budget, lastEdgeAt, nowMs, windowMs = HISTOR
   return Math.max(0, windowMs - (nowMs - lastEdgeAt));
 }
 
-export function readEdgeBudget(headers, seenAt) {
+function readEdgeBudget(headers, seenAt) {
   const read = (name) => {
     const v = headers?.get?.(name);
     return typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v) : NaN;
@@ -1059,17 +1059,17 @@ export function readEdgeBudget(headers, seenAt) {
   return { limit, remaining, endsAt: seenAt + reset * 1000 };
 }
 
-export function laterEdgeBudget(prev, next) {
+function laterEdgeBudget(prev, next) {
   if (!next) return prev;
   if (!prev || next.endsAt > prev.endsAt + 1500) return next;
   if (prev.endsAt > next.endsAt + 1500) return prev;
   return next.remaining < prev.remaining ? next : prev;
 }
-export const HISTORY_MARKETS_PER_REQUEST = 2;
+const HISTORY_MARKETS_PER_REQUEST = 2;
 
-export const TAPE_RETRY_WAITS_MS = [2000, 5000, 10000];
+const TAPE_RETRY_WAITS_MS = [2000, 5000, 10000];
 
-export function transientTapeRefusal(reason) {
+function transientTapeRefusal(reason) {
   return /unavailable|\bHTTP 5\d\d\b|^no result|^unknown\b/i.test(String(reason ?? ''));
 }
 
@@ -1331,7 +1331,7 @@ async function runHistory(opts, home) {
   return results.every(Boolean) ? 0 : 1;
 }
 
-export const FUTURES_QUOTE_LEVERAGE = '5';
+const FUTURES_QUOTE_LEVERAGE = '5';
 const LIVE_FUTURES = new Set(['pending', 'held', 'submitting', 'open', 'submit_unknown']);
 
 async function prepareFuturesMaker(maker) {
@@ -1367,7 +1367,7 @@ async function openFuturesQuoteIds(maker, m) {
   return r.status === 200 && Array.isArray(r.json) ? r.json.filter((o) => !o.reduceOnly).map((o) => o.orderId) : null;
 }
 
-export const STALE_AFTER_MS = 2 * 60 * 1000;
+const STALE_AFTER_MS = 2 * 60 * 1000;
 function readRecord(p) {
   const rec = stackRecords(p.stateDir)[MAKER_RECORD];
   return Number.isInteger(rec?.pid) ? rec : null;
@@ -1378,26 +1378,6 @@ function runningPid(p) {
   if (!rec) return null;
   const argv = rec.argv ?? [process.execPath, SCRIPT, '__run', ...(rec.args ?? [])];
   return processRecordMatches({ ...rec, argv }, readProcessIdentity(rec.pid)) ? rec.pid : null;
-}
-
-export function unquotedMarkets(logText) {
-  const lines = String(logText ?? '').split('\n');
-  let from = -1;
-  for (let i = lines.length - 1; i >= 0; i -= 1)
-    if (/\[TEST MARKET\] .*\. seed=\S+, requote every /.test(lines[i])) {
-      from = i;
-      break;
-    }
-  const run = from === -1 ? [] : lines.slice(from + 1);
-  const announced = [];
-  const quoted = new Set();
-  for (const line of run) {
-    const named = /\[TEST MARKET\] (\S+): (?:TEST PRICE reference |quoted around )/.exec(line);
-    if (named && !announced.includes(named[1])) announced.push(named[1]);
-    const rested = /\[TEST MARKET\] (\S+) TEST PRICE mid \S+ \S+: (\d+)\/\d+ quotes resting/.exec(line);
-    if (rested && Number(rested[2]) > 0) quoted.add(rested[1]);
-  }
-  return { announced, waiting: announced.filter((s) => !quoted.has(s)) };
 }
 
 export function shiftQuoted(logText, symbol, bps, since) {
@@ -1490,7 +1470,7 @@ async function startBackground(p, args, { wait }) {
 }
 
 export const CUSTODY_ON_ONLY = new Set(['start', '__run', 'ensure', 'check', 'history']);
-export const CUSTODY_OFF_MARKET =
+const CUSTODY_OFF_MARKET =
   "this stack runs LEDGER_CUSTODY_LAYER off, as the launch build will, and INTAFACED's own order book (all this tool " +
   'quotes, trades and charts) is off with custody off; its funding would be customer money in our ledger. Nothing was ' +
   'funded, placed or written. Start the stack with LOCAL_STACK_CUSTODY_LAYER=on for the journeys marked Later: custody.';

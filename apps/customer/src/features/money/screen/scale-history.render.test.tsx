@@ -452,3 +452,28 @@ it('discloses distinct bounds on tight ranges and aligns ordinary market precisi
   expect(view.querySelector('.app-scale__bounds')?.textContent).toContain('$100.000000000004');
   expect(draw('4.5342', '4.5795', '0.00000001')).toEqual(['4.57950', '4.53420']);
 });
+
+// Catches: a coin that jumps between two prices drawn as a barcode, and a calm coin losing its own line to an average.
+it('averages a choppy market and says so, and leaves a calm one as it traded', () => {
+  const hour = 3_600_000;
+  const draw = (closeAt: (i: number) => string) => {
+    const view = document.createElement('div');
+    view.innerHTML = renderToStaticMarkup(
+      <HistoryChart
+        kind="market"
+        label="Price"
+        quote="USD"
+        interval={hour}
+        points={Array.from({ length: 168 }, (_, i) => ({ at: `h${i}`, time: i * hour, value: closeAt(i) }))}
+      />,
+    );
+    return { line: view.querySelector('[data-line]')?.getAttribute('d') ?? '', said: view.textContent };
+  };
+  const choppy = draw((i) => (i % 2 ? '4.5795' : '4.5342'));
+  expect(choppy.said).toContain('Average, then last trade. Shade: every trade.');
+  const heights = [...choppy.line.matchAll(/ ([\d.]+)(?=L|$)/g)].map((m) => Number(m[1])).slice(1, -1);
+  expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(30);
+  const calm = draw((i) => String(100 + i));
+  expect(calm.said).not.toContain('Average, then');
+  expect(calm.line.match(/[Ll]/g)).toHaveLength(167);
+});

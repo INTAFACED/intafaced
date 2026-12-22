@@ -199,8 +199,6 @@ impl Kit {
                 svc_ledger::reconcile::CustodyLayer::Off
             },
             reconcile_statement_timeout_ms: svc_ledger::reconcile::DEFAULT_STATEMENT_TIMEOUT_MS,
-            indexer_url: None,
-            fetch: Arc::new(service_kit::http::UreqFetch::new()),
             posting,
             reconciliation_sources: Arc::new(svc_ledger::controls::sources::Unset),
         })

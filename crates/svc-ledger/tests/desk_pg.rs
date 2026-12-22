@@ -2,12 +2,9 @@
 //! skips; with `REQUIRE_POSTGRES=1` it fails.
 //!
 //! The TypeScript proofs it ports, case for case: `ledger/operator-desk.pg.test.ts` (the list's filters, cursor and
-//! total; the booking record; the address search's volumes; the counts; the access log's desk actions) and
-//! `ledger/operator-account-metadata.pg.test.ts` (set and overwrite; a retried set; a delete that spends a second
-//! founder's approval once; a stale revision; the freeze; the race after the spend; the refusals; the append-only
-//! record). Then the door cases of `operator-lookup-http.test.ts`, `operator-desk-http.test.ts` and
-//! `operator-account-metadata-http.test.ts` that need a real book: the access row written first under the operator and
-//! the request, a row that cannot be written refusing with nothing read, and each metadata refusal's status.
+//! total; the booking record; the address search's volumes; the counts; the access log's desk actions). Then the door
+//! cases of `operator-lookup-http.test.ts` and `operator-desk-http.test.ts` that need a real book: the access row
+//! written first under the operator and the request, and a row that cannot be written refusing with nothing read.
 //!
 //! The book is seeded the way `recipes.deposit` posts (a credit to the rail boundary, a debit to the user's available
 //! account), in SQL: the `posting` slice is not ported yet. TEST amounts only.
@@ -21,12 +18,11 @@
 
 use crate::support;
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use hmac::{Hmac, Mac};
-use service_kit::approvals::{ConsumeInput, Consumed};
 use service_kit::json::{self, Json};
 use service_kit::money::{format_amount, parse_amount};
 use service_kit::s2s::system_seconds;
@@ -38,23 +34,16 @@ use service_kit::time::Instant;
 use service_kit::tokens::TokenConfig;
 use sha2::Sha256;
 use support::TestDb;
-use svc_ledger::approval::{Approvals, Refused, Unwired};
+use svc_ledger::approval::{Approvals, Unwired};
 use svc_ledger::clock::system_ms;
-use svc_ledger::db::{Store, with_client};
-use svc_ledger::desk::{
-    self, ACCOUNT_METADATA_APPROVAL_SPENT, ACCOUNT_METADATA_DELETE_TARGET,
-    ACCOUNT_METADATA_INVALID, ACCOUNT_METADATA_KEY_ABSENT, ACCOUNT_METADATA_STALE,
-    ACCOUNT_NOT_FOUND, Actor, DESK_PAGE_SIZE, DeleteError, FROZEN,
-};
+use svc_ledger::db::with_client;
+use svc_ledger::desk::{self, Actor, DESK_PAGE_SIZE};
 use svc_ledger::door::{DoorConfig, LedgerDoor};
 use svc_ledger::freeze::MemoryBus;
 
 const A: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const B: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const OPERATOR: &str = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
-const FOUNDER_A: &str = "requester";
-const FOUNDER_B: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-const REASON: &str = "LOCAL TEST label for the desk";
 const UNKNOWN: &str = "99999999-9999-4999-8999-999999999999";
 const USDT_DEPOSITS: usize = DESK_PAGE_SIZE + 2;
 const TOKEN_SECRET: &str = "placeholder-ledger-desk-test-token-secret";
@@ -175,13 +164,6 @@ fn list(j: &Json, key: &str) -> Vec<Json> {
     match j.get(key) {
         Some(Json::Array(v)) => v.clone(),
         other => panic!("{key} is not a list: {other:?}"),
-    }
-}
-
-fn num(j: &Json, key: &str) -> f64 {
-    match j.get(key) {
-        Some(Json::Number(n)) => *n,
-        other => panic!("{key} is not a number: {other:?}"),
     }
 }
 
@@ -429,492 +411,6 @@ fn records_the_desks_list_and_search_in_the_access_log_and_refuses_an_action_it_
     store.end();
 }
 
-type Asked = (String, String, String, String, Option<(String, String)>);
-
-struct Stub {
-    approver: &'static str,
-    seen: Mutex<Vec<Asked>>,
-    freeze_after: Option<String>,
-}
-
-impl Approvals for Stub {
-    fn consume(&self, input: &ConsumeInput<'_>) -> Result<Consumed, Refused> {
-        self.seen.lock().unwrap().push((
-            input.approval_id.to_owned(),
-            input.operation_id.to_owned(),
-            input.target_service.to_owned(),
-            input.target_id.to_owned(),
-            input.replay.map(|r| {
-                (
-                    r.request_id.to_owned(),
-                    r.consumer_principal_id.unwrap_or_default().to_owned(),
-                )
-            }),
-        ));
-        if let Some(url) = &self.freeze_after {
-            freeze_at(url, true);
-        }
-        let verb = input
-            .target_id
-            .strip_prefix("posting_")
-            .unwrap_or(input.target_id);
-        Ok(Consumed {
-            action_type: format!("ledger.{verb}"),
-            target_service: input.target_service.to_owned(),
-            target_id: input.target_id.to_owned(),
-            status: "CONSUMED".to_owned(),
-            requester_id: "requester".to_owned(),
-            approver_id: Some(self.approver.to_owned()),
-            approver_is_founder: Some(true),
-            requester_is_founder: Some(true),
-        })
-    }
-}
-
-fn approvals(approver: &'static str) -> Stub {
-    Stub {
-        approver,
-        seen: Mutex::new(Vec::new()),
-        freeze_after: None,
-    }
-}
-
-impl Stub {
-    fn calls(&self) -> Vec<Asked> {
-        self.seen.lock().unwrap().clone()
-    }
-}
-
-fn freeze_at(url: &str, frozen: bool) {
-    let mut c = postgres::Client::connect(url, postgres::NoTls).unwrap();
-    let (reason, actor) = if frozen {
-        (Some("LOCAL TEST freeze"), Some("test"))
-    } else {
-        (None, None)
-    };
-    c.execute(
-        "UPDATE ledger.posting_freeze SET frozen = $1, reason = $2, actor = $3 WHERE id = true",
-        &[&frozen, &reason, &actor],
-    )
-    .unwrap();
-}
-
-fn meta_book(db: &TestDb) -> String {
-    deposit(db, A, "USDT", "1", "meta-test", "meta-1");
-    db.client()
-        .query_one(
-            "SELECT id::text FROM ledger.accounts WHERE owner_type = 'user' AND owner_id = $1",
-            &[&A],
-        )
-        .unwrap()
-        .get(0)
-}
-
-fn set_input(account: &str, key: &str, value: &str, revision: i64) -> Value {
-    Value::from_json(&Json::obj([
-        ("accountId", Json::str(account)),
-        ("key", Json::str(key)),
-        ("value", Json::str(value)),
-        ("reason", Json::str(REASON)),
-        ("revision", Json::int(revision)),
-    ]))
-}
-
-fn delete_input(account: &str, key: &str, revision: i64, approval: &str, operation: &str) -> Value {
-    Value::from_json(&Json::obj([
-        ("accountId", Json::str(account)),
-        ("key", Json::str(key)),
-        ("reason", Json::str(REASON)),
-        ("revision", Json::int(revision)),
-        ("approvalId", Json::str(approval)),
-        ("operationId", Json::str(operation)),
-    ]))
-}
-
-fn set(store: &Store, account: &str, key: &str, value: &str, revision: i64) -> Json {
-    desk::set_account_metadata(store, FOUNDER_A, set_input(account, key, value, revision)).unwrap()
-}
-
-fn code_of(e: &DeleteError) -> String {
-    match e {
-        DeleteError::Store(e) => e.code.clone().unwrap_or_default(),
-        DeleteError::Approval(Refused::Coded { code, .. }) => code.clone(),
-        DeleteError::Approval(Refused::Thrown(m)) => m.clone(),
-    }
-}
-
-fn change(j: &Json) -> Json {
-    j.get("change").unwrap().clone()
-}
-
-fn entry_of(read: &Json, key: &str) -> Option<Json> {
-    list(read, "entries")
-        .into_iter()
-        .find(|e| s(e, "key") == key)
-}
-
-#[test]
-fn sets_a_key_overwrites_it_with_the_value_before_and_after_and_reads_both_back_newest_first() {
-    let Some(db) = migrated() else { return };
-    let account = meta_book(&db);
-    let store = db.store();
-    let first = change(&set(&store, &account, "desk.label", "one", 0));
-    assert_eq!(
-        (
-            s(&first, "action"),
-            first.get("before"),
-            s(&first, "after"),
-            num(&first, "revision")
-        ),
-        ("set".to_owned(), Some(&Json::Null), "one".to_owned(), 1.0)
-    );
-    assert_eq!(s(&first, "requesterId"), FOUNDER_A);
-    assert_eq!(first.get("approverId"), Some(&Json::Null));
-    let second = change(&set(&store, &account, "desk.label", "two", 1));
-    assert_eq!(
-        (
-            s(&second, "before"),
-            s(&second, "after"),
-            num(&second, "revision")
-        ),
-        ("one".to_owned(), "two".to_owned(), 2.0)
-    );
-
-    let read = desk::read_account_metadata(&store, &account).unwrap();
-    assert_eq!(s(&read, "address"), format!("user:{A}"));
-    let entries = list(&read, "entries");
-    assert_eq!(entries.len(), 1);
-    assert_eq!(
-        (
-            s(&entries[0], "key"),
-            s(&entries[0], "value"),
-            num(&entries[0], "revision"),
-            s(&entries[0], "updatedBy")
-        ),
-        (
-            "desk.label".to_owned(),
-            "two".to_owned(),
-            2.0,
-            FOUNDER_A.to_owned()
-        )
-    );
-    let changes: Vec<(f64, Json, Json)> = list(&read, "changes")
-        .iter()
-        .map(|c| {
-            (
-                num(c, "revision"),
-                c.get("before").cloned().unwrap(),
-                c.get("after").cloned().unwrap(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        changes,
-        [
-            (2.0, Json::str("one"), Json::str("two")),
-            (1.0, Json::Null, Json::str("one"))
-        ]
-    );
-    assert_eq!(read.get("frozen"), Some(&Json::Bool(false)));
-    store.end();
-}
-
-#[test]
-fn answers_a_retried_set_with_its_first_change_and_refuses_a_set_from_a_revision_someone_else_moved()
- {
-    let Some(db) = migrated() else { return };
-    let account = meta_book(&db);
-    let store = db.store();
-    let first = change(&set(&store, &account, "desk.retry", "v", 0));
-    let again = change(&set(&store, &account, "desk.retry", "v", 0));
-    assert_eq!(s(&again, "seq"), s(&first, "seq"));
-    let stale = desk::set_account_metadata(
-        &store,
-        FOUNDER_A,
-        set_input(&account, "desk.retry", "other", 0),
-    )
-    .unwrap_err();
-    assert_eq!(stale.code.as_deref(), Some(ACCOUNT_METADATA_STALE));
-    let other =
-        desk::set_account_metadata(&store, OPERATOR, set_input(&account, "desk.retry", "v", 0))
-            .unwrap_err();
-    assert_eq!(other.code.as_deref(), Some(ACCOUNT_METADATA_STALE));
-    let n: i64 = db
-        .client()
-        .query_one(
-            "SELECT count(*) FROM ledger.account_metadata_changes WHERE account_id = $1::text::uuid AND key = 'desk.retry'",
-            &[&account],
-        )
-        .unwrap()
-        .get(0);
-    assert_eq!(n, 1);
-    store.end();
-}
-
-#[test]
-fn deletes_a_key_with_a_second_founder_one_consume_bound_to_the_key_and_revision_the_change_names_both()
- {
-    let Some(db) = migrated() else { return };
-    let account = meta_book(&db);
-    let store = db.store();
-    set(&store, &account, "desk.gone", "bye", 0);
-    let identity = approvals(FOUNDER_B);
-    let cmd = || delete_input(&account, "desk.gone", 1, "appr-del-1", "op-del-1");
-    let done = change(&desk::delete_account_metadata(&store, &identity, FOUNDER_A, cmd()).unwrap());
-    assert_eq!(
-        (
-            s(&done, "action"),
-            s(&done, "before"),
-            done.get("after"),
-            num(&done, "revision")
-        ),
-        (
-            "delete".to_owned(),
-            "bye".to_owned(),
-            Some(&Json::Null),
-            2.0
-        )
-    );
-    assert_eq!(
-        (
-            s(&done, "requesterId"),
-            s(&done, "approverId"),
-            s(&done, "reason")
-        ),
-        (
-            FOUNDER_A.to_owned(),
-            FOUNDER_B.to_owned(),
-            REASON.to_owned()
-        )
-    );
-    assert_eq!(
-        identity.calls(),
-        [(
-            "appr-del-1".to_owned(),
-            "op-del-1".to_owned(),
-            "svc-ledger".to_owned(),
-            ACCOUNT_METADATA_DELETE_TARGET.to_owned(),
-            Some(("op-del-1".to_owned(), FOUNDER_A.to_owned()))
-        )]
-    );
-
-    let again =
-        change(&desk::delete_account_metadata(&store, &identity, FOUNDER_A, cmd()).unwrap());
-    assert_eq!(s(&again, "seq"), s(&done, "seq"));
-    assert_eq!(identity.calls().len(), 1);
-
-    let read = desk::read_account_metadata(&store, &account).unwrap();
-    assert!(entry_of(&read, "desk.gone").is_none());
-    assert!(list(&read, "deleted").contains(&Json::obj([
-        ("key", Json::str("desk.gone")),
-        ("revision", Json::int(2))
-    ])));
-    let absent = desk::delete_account_metadata(
-        &store,
-        &approvals(FOUNDER_B),
-        FOUNDER_A,
-        delete_input(&account, "desk.gone", 2, "appr-del-2", "op-del-2"),
-    )
-    .unwrap_err();
-    assert_eq!(code_of(&absent), ACCOUNT_METADATA_KEY_ABSENT);
-    let back = change(&set(&store, &account, "desk.gone", "back", 2));
-    assert_eq!(
-        (
-            back.get("before"),
-            s(&back, "after"),
-            num(&back, "revision")
-        ),
-        (Some(&Json::Null), "back".to_owned(), 3.0)
-    );
-    store.end();
-}
-
-#[test]
-fn refuses_a_delete_whose_key_moved_after_approval_and_one_approved_by_the_person_who_asked_changing_nothing()
- {
-    let Some(db) = migrated() else { return };
-    let account = meta_book(&db);
-    let store = db.store();
-    set(&store, &account, "desk.moved", "a", 0);
-    set(&store, &account, "desk.moved", "b", 1);
-    let identity = approvals(FOUNDER_B);
-    let stale = desk::delete_account_metadata(
-        &store,
-        &identity,
-        FOUNDER_A,
-        delete_input(&account, "desk.moved", 1, "appr-moved", "op-moved"),
-    )
-    .unwrap_err();
-    assert_eq!(code_of(&stale), ACCOUNT_METADATA_STALE);
-    assert!(identity.calls().is_empty());
-
-    let selfish = desk::delete_account_metadata(
-        &store,
-        &approvals("requester"),
-        FOUNDER_A,
-        delete_input(&account, "desk.moved", 2, "appr-self", "op-self"),
-    )
-    .unwrap_err();
-    assert_eq!(code_of(&selfish), "action_approval.not_founders");
-    let read = desk::read_account_metadata(&store, &account).unwrap();
-    let kept = entry_of(&read, "desk.moved").unwrap();
-    assert_eq!(
-        (s(&kept, "value"), num(&kept, "revision")),
-        ("b".to_owned(), 2.0)
-    );
-    store.end();
-}
-
-#[test]
-fn under_the_posting_freeze_the_read_answers_a_set_and_a_delete_refuse_ledger_frozen_and_the_approval_is_not_spent()
- {
-    let Some(db) = migrated() else { return };
-    let account = meta_book(&db);
-    let store = db.store();
-    set(&store, &account, "desk.frozen", "kept", 0);
-    freeze_at(&db.url, true);
-    let read = desk::read_account_metadata(&store, &account).unwrap();
-    assert_eq!(read.get("frozen"), Some(&Json::Bool(true)));
-    assert_eq!(s(&entry_of(&read, "desk.frozen").unwrap(), "value"), "kept");
-    let refused = desk::set_account_metadata(
-        &store,
-        FOUNDER_A,
-        set_input(&account, "desk.frozen", "new", 1),
-    )
-    .unwrap_err();
-    assert_eq!(refused.code.as_deref(), Some(FROZEN));
-    assert_eq!(
-        refused.message,
-        "Ledger posting is frozen: LOCAL TEST freeze"
-    );
-    let identity = approvals(FOUNDER_B);
-    let cmd = || delete_input(&account, "desk.frozen", 1, "appr-frz", "op-frz");
-    let frozen = desk::delete_account_metadata(&store, &identity, FOUNDER_A, cmd()).unwrap_err();
-    assert_eq!(code_of(&frozen), FROZEN);
-    assert!(identity.calls().is_empty());
-    freeze_at(&db.url, false);
-    let done = change(&desk::delete_account_metadata(&store, &identity, FOUNDER_A, cmd()).unwrap());
-    assert_eq!(
-        (s(&done, "action"), s(&done, "before")),
-        ("delete".to_owned(), "kept".to_owned())
-    );
-    store.end();
-}
-
-#[test]
-fn a_freeze_that_lands_after_the_check_while_identity_spends_the_approval_refuses_as_spent_changing_nothing()
- {
-    let Some(db) = migrated() else { return };
-    let account = meta_book(&db);
-    let store = db.store();
-    set(&store, &account, "desk.race", "kept", 0);
-    let racing = Stub {
-        freeze_after: Some(db.url.clone()),
-        ..approvals(FOUNDER_B)
-    };
-    let spent = desk::delete_account_metadata(
-        &store,
-        &racing,
-        FOUNDER_A,
-        delete_input(&account, "desk.race", 1, "appr-race", "op-race"),
-    )
-    .unwrap_err();
-    assert_eq!(code_of(&spent), ACCOUNT_METADATA_APPROVAL_SPENT);
-    freeze_at(&db.url, false);
-    let kept = entry_of(
-        &desk::read_account_metadata(&store, &account).unwrap(),
-        "desk.race",
-    )
-    .unwrap();
-    assert_eq!(
-        (s(&kept, "value"), num(&kept, "revision")),
-        ("kept".to_owned(), 1.0)
-    );
-    store.end();
-}
-
-#[test]
-fn refuses_an_unknown_account_a_malformed_key_and_a_short_reason_and_keeps_the_change_record_append_only()
- {
-    let Some(db) = migrated() else { return };
-    let account = meta_book(&db);
-    let store = db.store();
-    assert_eq!(
-        desk::read_account_metadata(&store, UNKNOWN)
-            .unwrap_err()
-            .code
-            .as_deref(),
-        Some(ACCOUNT_NOT_FOUND)
-    );
-    assert_eq!(
-        desk::set_account_metadata(&store, FOUNDER_A, set_input(UNKNOWN, "desk.label", "x", 0))
-            .unwrap_err()
-            .code
-            .as_deref(),
-        Some(ACCOUNT_NOT_FOUND)
-    );
-    let base = || {
-        vec![
-            ("accountId".to_owned(), Json::str(account.clone())),
-            ("value".to_owned(), Json::str("x")),
-            ("revision".to_owned(), Json::int(0)),
-            ("key".to_owned(), Json::str("desk.label")),
-            ("reason".to_owned(), Json::str(REASON)),
-        ]
-    };
-    let with = |k: &str, v: Json| {
-        let mut o = base();
-        o.iter_mut().find(|(key, _)| key == k).unwrap().1 = v;
-        Value::from_json(&Json::Object(o))
-    };
-    for bad in [
-        with("key", Json::str("Desk Label")),
-        with("reason", Json::str("too short")),
-        with("revision", Json::str("0")),
-        with("revision", Json::Null),
-    ] {
-        let refused = desk::set_account_metadata(&store, FOUNDER_A, bad).unwrap_err();
-        assert_eq!(refused.code.as_deref(), Some(ACCOUNT_METADATA_INVALID));
-    }
-    for statement in [
-        "UPDATE ledger.account_metadata_changes SET after = 'forged' WHERE account_id = $1::text::uuid",
-        "DELETE FROM ledger.account_metadata_changes WHERE account_id = $1::text::uuid",
-    ] {
-        set(&store, &account, "desk.kept", "v", 0);
-        let e = db.client().execute(statement, &[&account]).unwrap_err();
-        assert!(format!("{e:?}").contains("append-only"), "{statement}");
-    }
-    store.end();
-}
-
-#[test]
-fn the_access_log_takes_a_metadata_read() {
-    let Some(db) = migrated() else { return };
-    let account = meta_book(&db);
-    let store = db.store();
-    desk::record_lookup(
-        &store,
-        Actor {
-            actor_id: FOUNDER_A,
-            request_id: None,
-        },
-        "account",
-        &account,
-        "account_metadata.read",
-    )
-    .unwrap();
-    let action: String = db
-        .client()
-        .query_one(
-            "SELECT action FROM ledger.operator_access_log WHERE target_owner_id = $1 ORDER BY id DESC LIMIT 1",
-            &[&account],
-        )
-        .unwrap()
-        .get(0);
-    assert_eq!(action, "account_metadata.read");
-    store.end();
-}
-
 fn door(db: &TestDb, approvals: Box<dyn Approvals>) -> LedgerDoor {
     LedgerDoor::new(DoorConfig {
         internal_secret: "placeholder-desk-test-internal-secret".to_owned(),
@@ -937,8 +433,6 @@ fn door(db: &TestDb, approvals: Box<dyn Approvals>) -> LedgerDoor {
         log: Logger::new("info", Box::new(std::io::sink())),
         custody: svc_ledger::reconcile::CustodyLayer::On,
         reconcile_statement_timeout_ms: svc_ledger::reconcile::DEFAULT_STATEMENT_TIMEOUT_MS,
-        indexer_url: None,
-        fetch: Arc::new(service_kit::http::UreqFetch::new()),
         posting: support::idle_posting(),
         reconciliation_sources: std::sync::Arc::new(svc_ledger::controls::sources::Unset),
     })
@@ -975,10 +469,6 @@ fn bearer(scopes: &[&str], mfa: bool) -> String {
 
 fn founder() -> String {
     bearer(&["admin:read"], true)
-}
-
-fn treasury() -> String {
-    bearer(&["admin:treasury"], true)
 }
 
 fn call(door: &LedgerDoor, method: &str, path: &str, auth: &str, body: &str) -> (u16, Json) {
@@ -1106,15 +596,6 @@ fn each_recorded_lookup_writes_its_access_row_under_the_operator_and_the_request
         "",
     );
     assert_eq!((status, list(&found, "accounts").len()), (200, 2));
-    let account = s(&list(&found, "accounts")[0], "accountId");
-    let (status, meta) = call(
-        &d,
-        "GET",
-        &format!("/operator/accounts/{account}/metadata"),
-        &founder(),
-        "",
-    );
-    assert_eq!((status, s(&meta, "address")), (200, format!("user:{A}")));
     let (status, stats) = call(&d, "GET", "/operator/stats", &founder(), "");
     assert_eq!(
         (status, s(&stats, "transactions")),
@@ -1133,14 +614,13 @@ fn each_recorded_lookup_writes_its_access_row_under_the_operator_and_the_request
                 "asset=BTC from=* to=* before=*"
             ),
             row("accounts.search", "address_prefix", "user:aaaa"),
-            row("account_metadata.read", "account", &account),
         ]
     );
     d.end();
 }
 
 #[test]
-fn an_unknown_transaction_or_account_is_404_and_still_recorded() {
+fn an_unknown_transaction_is_404_and_still_recorded() {
     let Some(db) = migrated() else { return };
     let d = door(&db, Box::new(Unwired));
     let (status, body) = call(
@@ -1157,27 +637,9 @@ fn an_unknown_transaction_or_account_is_404_and_still_recorded() {
             r#"{"message":"No transaction has that id.","code":"ledger.tx_not_found"}"#.to_owned()
         )
     );
-    let (status, body) = call(
-        &d,
-        "GET",
-        &format!("/operator/accounts/{UNKNOWN}/metadata"),
-        &founder(),
-        "",
-    );
-    assert_eq!(
-        (status, body.compact()),
-        (
-            404,
-            r#"{"message":"No ledger account has that id.","code":"ledger.account_not_found"}"#
-                .to_owned()
-        )
-    );
     assert_eq!(
         access_log(&db),
-        [
-            row("transaction.read", "transaction", UNKNOWN),
-            row("account_metadata.read", "account", UNKNOWN)
-        ]
+        [row("transaction.read", "transaction", UNKNOWN)]
     );
     d.end();
 }
@@ -1196,7 +658,6 @@ fn a_lookup_whose_access_row_cannot_be_written_is_refused_and_reads_nothing() {
         "/operator/trace?businessKey=deposit%3Adesk-test%3Abtc-1".to_owned(),
         "/operator/transactions".to_owned(),
         "/operator/accounts?prefix=user%3Aa".to_owned(),
-        format!("/operator/accounts/{UNKNOWN}/metadata"),
     ] {
         let (status, body) = call(&d, "GET", &path, &founder(), "");
         assert_eq!(
@@ -1234,172 +695,4 @@ fn a_recorded_read_the_ledger_cannot_answer_is_503_with_a_fixed_message_never_th
         [row("transaction.read", "transaction", &btc)]
     );
     d.end();
-}
-
-#[test]
-fn the_metadata_doors_take_the_account_from_the_path_and_answer_each_refusal_with_its_own_status() {
-    let Some(db) = migrated() else { return };
-    let account = meta_book(&db);
-    let d = door(&db, Box::new(approvals(FOUNDER_B)));
-    let set_path = format!("/operator/accounts/{account}/metadata/set");
-    let delete_path = format!("/operator/accounts/{account}/metadata/delete");
-    let body = |value: &str, revision: i64| {
-        Json::obj([
-            ("accountId", Json::str(UNKNOWN)),
-            ("key", Json::str("desk.door")),
-            ("value", Json::str(value)),
-            ("reason", Json::str(REASON)),
-            ("revision", Json::int(revision)),
-        ])
-        .compact()
-    };
-    assert_eq!(
-        call(&d, "POST", &set_path, &founder(), &body("v", 0)).0,
-        403
-    );
-    let (status, set) = call(&d, "POST", &set_path, &treasury(), &body("v", 0));
-    assert_eq!((status, s(&set, "accountId")), (200, account.clone()));
-    assert_eq!(s(&change(&set), "requesterId"), OPERATOR);
-
-    let (status, stale) = call(&d, "POST", &set_path, &treasury(), &body("w", 0));
-    assert_eq!(
-        (status, s(&stale, "code")),
-        (409, ACCOUNT_METADATA_STALE.to_owned())
-    );
-    let (status, invalid) = call(&d, "POST", &set_path, &treasury(), r#"{"key":"desk.door"}"#);
-    assert_eq!(
-        (status, invalid.compact()),
-        (400, r#"{"message":"Invalid input: expected string, received undefined; Invalid input: expected string, received undefined; Invalid input: expected number, received undefined","code":"ledger.account_metadata_invalid"}"#.to_owned())
-    );
-    let (status, missing) = call(
-        &d,
-        "POST",
-        &format!("/operator/accounts/{UNKNOWN}/metadata/set"),
-        &treasury(),
-        &body("v", 0),
-    );
-    assert_eq!(
-        (status, s(&missing, "code")),
-        (404, ACCOUNT_NOT_FOUND.to_owned())
-    );
-
-    let delete = Json::obj([
-        ("key", Json::str("desk.door")),
-        ("reason", Json::str(REASON)),
-        ("revision", Json::int(1)),
-        ("approvalId", Json::str("appr-door")),
-        ("operationId", Json::str("op-door")),
-    ])
-    .compact();
-    freeze_at(&db.url, true);
-    let (status, frozen) = call(&d, "POST", &delete_path, &treasury(), &delete);
-    assert_eq!(
-        (status, frozen.compact()),
-        (
-            412,
-            r#"{"message":"Ledger posting is frozen: LOCAL TEST freeze","code":"ledger.frozen"}"#
-                .to_owned()
-        )
-    );
-    freeze_at(&db.url, false);
-    let (status, deleted) = call(&d, "POST", &delete_path, &treasury(), &delete);
-    assert_eq!(
-        (status, s(&change(&deleted), "approverId")),
-        (200, FOUNDER_B.to_owned())
-    );
-    let (status, absent) = call(
-        &d,
-        "POST",
-        &delete_path,
-        &treasury(),
-        &delete.replace("\"revision\":1", "\"revision\":2"),
-    );
-    assert_eq!(
-        (status, s(&absent, "code")),
-        (404, ACCOUNT_METADATA_KEY_ABSENT.to_owned())
-    );
-    d.end();
-
-    set_once(&db, &account);
-    let unwired = door(&db, Box::new(Unwired));
-    let (status, refused) = call(
-        &unwired,
-        "POST",
-        &delete_path,
-        &treasury(),
-        &delete.replace("desk.door", "desk.unwired"),
-    );
-    assert_eq!(
-        (status, s(&refused, "code")),
-        (400, "action_approval.identity_unwired".to_owned())
-    );
-    unwired.end();
-}
-
-fn set_once(db: &TestDb, account: &str) {
-    let store = db.store();
-    set(&store, account, "desk.unwired", "v", 0);
-    store.end();
-}
-
-#[test]
-fn a_concurrent_retry_with_the_same_delete_approval_replays_the_committed_change() {
-    let Some(db) = migrated() else { return };
-    let account = meta_book(&db);
-    let store = db.store();
-    set(&store, &account, "desk.retry-race", "bye", 0);
-
-    struct LandsFirst {
-        store: Store,
-        account: String,
-        first_seq: Mutex<Option<String>>,
-    }
-    impl Approvals for LandsFirst {
-        fn consume(&self, input: &ConsumeInput<'_>) -> Result<Consumed, Refused> {
-            let first = change(
-                &desk::delete_account_metadata(
-                    &self.store,
-                    &approvals(FOUNDER_B),
-                    FOUNDER_A,
-                    delete_input(
-                        &self.account,
-                        "desk.retry-race",
-                        1,
-                        input.approval_id,
-                        input.operation_id,
-                    ),
-                )
-                .unwrap(),
-            );
-            *self.first_seq.lock().unwrap() = Some(s(&first, "seq"));
-            Ok(Consumed {
-                action_type: "ledger.account_metadata.delete".to_owned(),
-                target_service: input.target_service.to_owned(),
-                target_id: input.target_id.to_owned(),
-                status: "CONSUMED".to_owned(),
-                requester_id: FOUNDER_A.to_owned(),
-                approver_id: Some(FOUNDER_B.to_owned()),
-                approver_is_founder: Some(true),
-                requester_is_founder: Some(true),
-            })
-        }
-    }
-
-    let racing = LandsFirst {
-        store: db.store(),
-        account: account.clone(),
-        first_seq: Mutex::new(None),
-    };
-    let replayed = change(
-        &desk::delete_account_metadata(
-            &store,
-            &racing,
-            FOUNDER_A,
-            delete_input(&account, "desk.retry-race", 1, "appr-race-1", "op-race-1"),
-        )
-        .expect("concurrent retry with the same approval must replay the committed change"),
-    );
-    assert_eq!(Some(s(&replayed, "seq")), *racing.first_seq.lock().unwrap());
-    racing.store.end();
-    store.end();
 }

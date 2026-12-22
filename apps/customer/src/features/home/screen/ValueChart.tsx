@@ -1,7 +1,7 @@
 import type { BankValueBridge } from '@intafaced/contracts/bank-value-history';
 import { createContext, useContext, useMemo, useState } from 'react';
 import { HistoryChart, historySteps } from '../../../shared/HistoryChart';
-import { Chart, ChipGroup, Fail, Note, Skel, useAppProduct } from '@intafaced/ui/app';
+import { ChipGroup, Fail, Note, Skel, useAppProduct } from '@intafaced/ui/app';
 import { classifyRefusal } from '../../../data/refusal-codes';
 import { useValueOverTime } from '../../money';
 import { READ_OF, cutRange, useAccountHistoryOf, useVenueApi, type AccountRange } from '../../trade';
@@ -189,7 +189,9 @@ function ValueChartView({
   if (state === 'reading')
     return (
       <div aria-busy="true" data-testid="home-value-loading">
-        <Chart data={{ kind: 'series', points: [] }} label={label} />
+        <div className="app-chart app-first-reading" role="img" aria-label={label} aria-busy="true">
+          <span className="app-label app-t2">{t('Reading')}</span>
+        </div>
       </div>
     );
   if (state === 'down' || (state === 'drawn' && !points.some((p) => p.value !== null)))

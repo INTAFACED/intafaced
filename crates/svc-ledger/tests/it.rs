@@ -64,10 +64,6 @@ mod queued_post_pg;
 mod reconcile_pg;
 #[path = "reconcile_tick.rs"]
 mod reconcile_tick;
-#[path = "reports_parity.rs"]
-mod reports_parity;
-#[path = "reports_pg.rs"]
-mod reports_pg;
 #[path = "store_pg.rs"]
 mod store_pg;
 #[path = "tokens.rs"]

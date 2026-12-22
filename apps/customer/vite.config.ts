@@ -4,7 +4,7 @@ import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, defineConfig, loadEnv, minifySync, runnerImport, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
-import { homeBoot } from './src/app/boot';
+import { frontChunks, homeBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
 import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
 import { clockTests } from './scripts/clock-readers.mjs';
@@ -203,6 +203,8 @@ export default defineConfig(({ mode }) => {
     ],
     worker: { plugins: () => [noNodeBuiltins()] },
     server: {
+      // the page asks for it one step later than an entry, so the server has it ready
+      warmup: { clientFiles: ['./src/app/old-front.tsx'] },
       proxy: {
         '/api': { target: process.env.CUSTOMER_EDGE_URL ?? 'http://127.0.0.1:4000', changeOrigin: false },
         '/ws': { target: process.env.CUSTOMER_WS_URL ?? 'ws://127.0.0.1:4014', ws: true, rewrite: (path) => path.replace(/^\/ws/, '') },
@@ -212,18 +214,15 @@ export default defineConfig(({ mode }) => {
       target: 'es2022',
       assetsInlineLimit,
       rolldownOptions: {
+        // The present front is named here, so that its sheets keep the order it imports them in. As a mere `import()` it
+        // would come after rooms that load later and share some of its sheets, and the look would change.
+        input: { index: 'index.html', 'old-front': 'src/app/old-front.tsx' },
         treeshake: {
           moduleSideEffects: (id: string) => (FEATURE_ENTRY.test(id) || UI_DIST.test(id) || EXCHANGE_CONTRACT.test(id) ? false : undefined),
         },
         output: {
           codeSplitting: {
-            groups: [
-              {
-                name: 'entry-core',
-                tags: ['$initial'],
-                priority: 10,
-              },
-            ],
+            groups: frontChunks(),
           },
         },
       },

@@ -25,7 +25,7 @@ use sha2::{Digest, Sha256};
 use support::TestDb;
 use support::operator::{Shared, Stub, bearer, call, code as door_code, door_config, stub};
 use svc_ledger::approval::{Approvals, Refused};
-use svc_ledger::clock::{read_database_now, system_ms};
+use svc_ledger::clock::system_ms;
 use svc_ledger::controls::sources::{
     Http, OUTSIDE_SNAPSHOT_TIMEOUT_MS, OpenItemsSource, SnapshotRead, Sources, Unset,
 };
@@ -1579,7 +1579,14 @@ fn leaves_an_account_created_and_funded_after_read_at_out_of_every_side_and_its_
     let netting = open(NETTING, "appr-snap-1");
     let replay = open(REPLAY, "appr-snap-2");
     tick();
-    let read_at = read_database_now(&k.store).unwrap();
+    let read_at: i64 = k
+        .sql()
+        .query_one(
+            "SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::int8",
+            &[],
+        )
+        .unwrap()
+        .get(0);
     let read_at_iso = Instant(read_at).iso();
     let stamped: Vec<i64> = k
         .sql()

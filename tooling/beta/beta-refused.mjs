@@ -18,7 +18,7 @@ function refusalFacts(refused) {
   return lines.join('\n');
 }
 
-export function planRefused({ status, filed }) {
+function planRefused({ status, filed }) {
   const actions = [];
   const refused = status?.refused?.sha ? status.refused : null;
   const stuckOn = status?.sha ?? null;

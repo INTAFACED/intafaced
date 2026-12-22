@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import type { Plugin } from 'vite';
+import type { Plugin, Rolldown } from 'vite';
 import { DESK_OUTLINE_KEY } from './desk-outline';
 import { DESK_PATHS } from './desk-paths';
+import { ASKING, FRONT_MEMORY } from './front';
 
 const HOME_PATHS = ['/', '/home', '/home/'];
 const FRAME_CAP_MS = 8000;
@@ -68,7 +69,8 @@ const deskOutlineScript = `
       return;
     }`;
 
-export const BOOT_SCRIPT = `(function () {
+/** The head script of a page whose old front needs these style sheets. */
+export const bootScript = (oldSheets: readonly string[]) => `(function () {
   var html = document.documentElement;
   // the product whose colours and sizes the frame is drawn in, until the app follows it (shared/product.ts)
   html.setAttribute('data-product', matchMedia('(min-width: 1024px)').matches ? 'desktop' : 'phone');
@@ -82,6 +84,22 @@ export const BOOT_SCRIPT = `(function () {
     if (document.readyState === 'loading') addEventListener('DOMContentLoaded', go);
     else go();
   };
+  // the server gave this browser's account the new front last time: the page asks again before it draws (front.ts)
+  var asking = false;
+  try {
+    asking = localStorage.getItem('${FRONT_MEMORY}') === 'next';
+  } catch (e) {}
+  if (asking) {
+    // no old sheet, no old look, no old picture of Home; main.tsx goes by this mark, so the two can't disagree
+    html.setAttribute('${ASKING}', '');
+    html.removeAttribute('data-look');
+    html.removeAttribute('data-product');
+    return drop();
+  }
+  // written while the head is parsed, so they hold the first paint back exactly as links in the page would
+  ${JSON.stringify(oldSheets)}.forEach(function (href) {
+    document.write('<link rel="stylesheet" crossorigin href="' + href + '">');
+  });
   try {
     ${deskOutlineScript}
     if (${JSON.stringify(HOME_PATHS)}.indexOf(location.pathname) < 0) return drop();
@@ -115,6 +133,75 @@ export const BOOT_SCRIPT = `(function () {
   }
 })();
 `;
+export const BOOT_SCRIPT = bootScript([]);
+
+const OLD_FRONT = /\/src\/app\/old-front\.tsx$/;
+const NEXT_FRONT = /\/src\/next\/boot\.tsx$/;
+const PAGE = /\/src\/main\.tsx$/;
+const DOOR = /\/src\/app\/next-door\.ts$/;
+
+/** What the old front loads at its start: its sheets, and its scripts with those they import. */
+function oldFrontFiles(bundle: Rolldown.OutputBundle): { sheets: string[]; scripts: string[] } {
+  const sheets = new Set<string>();
+  const scripts = new Set<string>();
+  const add = (chunk: Rolldown.OutputChunk) => {
+    if (scripts.has(chunk.fileName)) return;
+    scripts.add(chunk.fileName);
+    for (const name of chunk.imports) {
+      const imported = bundle[name];
+      if (imported?.type === 'chunk') add(imported);
+    }
+    for (const sheet of chunk.viteMetadata?.importedCss ?? []) sheets.add(sheet);
+  };
+  for (const chunk of Object.values(bundle)) if (chunk.type === 'chunk' && chunk.moduleIds.some((id) => OLD_FRONT.test(id))) add(chunk);
+  return { sheets: [...sheets], scripts: [...scripts] };
+}
+
+/**
+ * One file for what the old front starts with, as before the new one existed, and one for what both fronts start with,
+ * so that opening the new front never brings an old module or sheet along.
+ */
+export function frontChunks(): Rolldown.CodeSplittingGroup[] {
+  let starts: { old: Set<string>; next: Set<string> } | null = null;
+  const reach = (from: string, ctx: Rolldown.ChunkingContext) => {
+    const seen = new Set<string>();
+    const queue = [from];
+    for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      queue.push(...(ctx.getModuleInfo(id)?.importedIds ?? []));
+    }
+    return seen;
+  };
+  const both = (id: string, ctx: Rolldown.ChunkingContext): boolean | null => {
+    if (!starts) {
+      const roots = new Map<string, string>();
+      const seen = new Set<string>();
+      const queue = [id];
+      // any module leads back to the page's entry through its importers, and from there to both fronts
+      for (let at = queue.pop(); at !== undefined && roots.size < 4; at = queue.pop()) {
+        if (seen.has(at)) continue;
+        seen.add(at);
+        if (OLD_FRONT.test(at)) roots.set('old', at);
+        if (NEXT_FRONT.test(at)) roots.set('next', at);
+        if (PAGE.test(at)) roots.set('page', at);
+        if (DOOR.test(at)) roots.set('door', at);
+        const info = ctx.getModuleInfo(at);
+        queue.push(...(info?.importers ?? []), ...(info?.dynamicImporters ?? []), ...(info?.dynamicallyImportedIds ?? []));
+      }
+      // asked first about something no front leads to (the page's own HTML): leave it, and look again at the next one
+      if (roots.size < 4) return null;
+      const set = (name: string) => (roots.has(name) ? reach(roots.get(name)!, ctx) : new Set<string>());
+      // the page's own start and the door that asks the server run without the old front too
+      starts = { old: set('old'), next: new Set([...set('next'), ...set('page'), ...set('door')]) };
+    }
+    return starts.old.has(id) ? starts.next.has(id) : null;
+  };
+  return [
+    { name: (id, ctx) => (both(id, ctx) === true ? 'both-fronts' : null), priority: 20 },
+    { name: (id, ctx) => (both(id, ctx) === false ? 'entry-core' : null), priority: 10 },
+  ];
+}
 
 export function homeBoot(small: (script: string) => string = (script) => script): Plugin {
   let base = '/';
@@ -126,13 +213,25 @@ export function homeBoot(small: (script: string) => string = (script) => script)
       base = config.base;
     },
     generateBundle(_options, bundle) {
-      const source = small(BOOT_SCRIPT);
+      const { sheets, scripts } = oldFrontFiles(bundle);
+      const isApp = Object.values(bundle).some((chunk) => chunk.type === 'chunk' && chunk.moduleIds.some((id) => PAGE.test(id)));
+      if (isApp && scripts.length === 0) return this.error('home-boot: no file holds the old front');
+      const source = small(bootScript(sheets.map((name) => base + name)));
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
       this.emitFile({ type: 'asset', fileName, source });
       const html = bundle['index.html'];
       if (!html || html.type !== 'asset' || typeof html.source !== 'string') return this.error('home-boot: index.html is missing');
       if (!html.source.includes('</title>')) return this.error('home-boot: index.html has no <title>');
-      html.source = html.source.replace('</title>', `</title>\n    <script src="${base}${fileName}"></script>`);
+      const linked = sheets.find((name) => (html.source as string).includes(name));
+      if (linked) return this.error(`home-boot: the page itself loads ${linked}, so the new front would open with old styles`);
+      // The old front is what nearly everybody opens, so the page itself still asks for its files early. A hint only
+      // fetches: in the new front none of them runs or draws.
+      const hints = [
+        ...scripts.map((name) => `<link rel="modulepreload" crossorigin href="${base}${name}">`),
+        ...sheets.map((name) => `<link rel="preload" as="style" crossorigin href="${base}${name}">`),
+      ].filter((hint) => !(html.source as string).includes(hint));
+      const head = [`<script src="${base}${fileName}"></script>`, ...hints].map((tag) => `\n    ${tag}`).join('');
+      html.source = html.source.replace('</title>', `</title>${head}`);
     },
   };
 }
