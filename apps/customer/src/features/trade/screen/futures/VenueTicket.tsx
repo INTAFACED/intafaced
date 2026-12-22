@@ -2194,6 +2194,7 @@ export function Ticket({
           title={t('Review does', { does: said.does })}
           route={routed.route}
           intent={routed.intent}
+          tick={market.tickSize}
           size={<SizeRows size={routed.intent.amount} worth={routed.worth} market={market} />}
           rows={<OrderRows intent={routed.intent} exits={routed.exits} together={routed.together} market={market} notSentOn={elsewhere} />}
           figures={
