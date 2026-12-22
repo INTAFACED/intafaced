@@ -173,17 +173,6 @@
   .acc-head__tags .app-restore {
     display: contents;
   }
-  .acc-head .ws-stats {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-  }
-  .acc-head .ws-stats > div {
-    min-inline-size: 0;
-  }
-  .acc-head .ws-stats dd {
-    overflow-wrap: anywhere;
-  }
   .acc-ids {
     display: flex;
     flex-wrap: wrap;
@@ -850,10 +839,6 @@
     }
     .acc-desk .ws-row {
       grid-template-columns: minmax(0, 1fr);
-    }
-    .acc-head .ws-stats {
-      grid-auto-flow: row;
-      grid-template-columns: repeat(auto-fit, minmax(calc(var(--app-sp-7) * 2.25), 1fr));
     }
     .acc-desk .ws-row[data-fill] {
       flex: none;

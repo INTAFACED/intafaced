@@ -369,17 +369,6 @@
   .help-figures {
     padding: var(--app-sp-3) var(--app-pad);
   }
-  .help-figures .ws-stats > div {
-    min-inline-size: 0;
-  }
-  .ws-side :is(.help-figures, .support-figures) .ws-stats {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .ws-side :is(.help-figures, .support-figures) .ws-stats > div:nth-child(odd) {
-    padding-inline-start: 0;
-    border: 0;
-  }
   .help-figures .ws-stats dd.app-num {
     font-size: var(--app-t-body);
     line-height: var(--app-lh-body);

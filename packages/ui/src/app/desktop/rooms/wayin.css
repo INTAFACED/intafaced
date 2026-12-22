@@ -271,6 +271,10 @@
     .wy-markets [data-wide] {
       display: none;
     }
+    .wy-tape .ws-stats {
+      --ws-stat-row: 4;
+      --ws-stat-half: 2;
+    }
     .wy-tape .ws-stats > div:nth-child(n + 5) {
       display: none;
     }

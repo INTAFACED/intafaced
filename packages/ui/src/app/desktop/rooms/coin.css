@@ -327,6 +327,7 @@
   }
   .ws [data-testid='your-coin'] .ws-stats > div {
     display: flex;
+    grid-row: auto;
     align-items: baseline;
     gap: var(--app-sp-2);
   }

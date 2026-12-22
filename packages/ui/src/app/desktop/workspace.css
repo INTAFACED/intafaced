@@ -211,27 +211,36 @@
   outline-offset: -2px;
 }
 
-/* ── figures side by side ── */
+/* ── figures side by side: one row when they all fit, else two even rows, never one figure left over ── */
 .ws-stats {
   --ws-stat-gap: calc(var(--app-sp-4) * 2);
+  --ws-stat-width: var(--ws-stat-min, calc(var(--app-sp-7) * 2.5));
+  --ws-stat-row: var(--in-one-row);
+  --ws-stat-half: var(--in-two-rows);
+  --ws-stat-over: calc((var(--ws-stat-row) * (var(--ws-stat-width) + var(--ws-stat-gap)) - var(--ws-stat-gap) - 100%) * 99999);
+  --ws-stat-share: calc((100% + var(--ws-stat-gap)) / var(--ws-stat-half) - var(--ws-stat-gap) - 0.5px);
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--ws-stat-min, calc(var(--app-sp-7) * 3))), 1fr));
-  gap: var(--app-sp-3) var(--ws-stat-gap);
-  margin: 0;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(var(--app-sp-7) * 1.75, min(var(--ws-stat-share), max(var(--ws-stat-width), var(--ws-stat-over))))), 1fr)
+  );
+  gap: var(--app-sp-1) var(--ws-stat-gap);
+  margin: 0 0 calc(var(--app-sp-1) * -1);
   overflow-x: clip;
   overflow-clip-margin: var(--app-sp-1);
 }
 .ws-stats > div {
   position: relative;
   display: grid;
-  align-content: start;
-  gap: var(--app-sp-1);
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  padding-block-end: var(--app-sp-1);
   min-inline-size: 0;
 }
 .ws-stats > div::before {
   content: '';
   position: absolute;
-  inset-block: 0;
+  inset-block: 0 var(--app-sp-1);
   inset-inline-start: calc(var(--ws-stat-gap) / -2);
   border-inline-start: var(--app-hairline) solid var(--app-line);
 }
@@ -242,6 +251,7 @@
 }
 .ws-stats dd {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 .ws-stats dd.app-num {
   font-size: var(--app-t-head);

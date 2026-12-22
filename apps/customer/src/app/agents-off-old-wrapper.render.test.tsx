@@ -49,13 +49,21 @@ async function open(path: string, drawn: string) {
 }
 
 describe('the agent flow rooms render outside the old wrapper (#13984)', () => {
-  for (const path of ['/agents/connect', '/agents/new']) {
-    it(`${path} draws in .agent-flow-room with no .legacy-room or .if-business around it`, async () => {
-      const main = await open(path, '.agent-flow-room');
+  for (const [path, room] of [
+    ['/agents/connect', '.agent-flow-room'],
+    ['/agents/new', '.ag-room'],
+  ] as const) {
+    it(`${path} draws in ${room} with no .legacy-room or .if-business around it`, async () => {
+      const main = await open(path, room);
       expect(main.querySelector('.legacy-room, .if-business')).toBeNull();
-      expect(main.querySelector('.agent-flow-room')?.closest('.legacy-room, .if-business')).toBeNull();
+      expect(main.querySelector(room)?.closest('.legacy-room, .if-business')).toBeNull();
     }, 90_000);
   }
+
+  it('the desktop New agent page has no desk wrapper around it either', async () => {
+    const main = await open('/agents/new', '.ag-room');
+    expect(main.querySelector('.desk-room')).toBeNull();
+  }, 90_000);
 
   it('a page that is no room draws the Not found card, not this room', async () => {
     const main = await open('/no-such-room', '[data-testid="not-found"]');

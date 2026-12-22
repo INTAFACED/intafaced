@@ -227,39 +227,11 @@
   .dev-figures {
     padding: var(--app-sp-3) var(--dev-gutter);
   }
-  .dev-figures .ws-stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .dev-figures .ws-stats > div {
-    min-inline-size: 0;
-  }
-  .dev-figures .ws-stats > div:nth-child(3n + 1) {
-    padding-inline-start: 0;
-    border: 0;
-  }
-  .dev-figures .ws-stats dd.app-num {
-    font-size: var(--app-t-head);
-    overflow-wrap: anywhere;
-  }
   .dev-figures .ws-stats dd.ws-sub {
     white-space: normal;
     color: var(--app-text-3);
     font-size: var(--app-t-label);
     line-height: var(--app-lh-label);
-  }
-  @container dev-read (min-width: 960px) {
-    .dev-figures .ws-stats {
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-    }
-    .dev-figures .ws-stats > div:nth-child(3n + 1) {
-      padding-inline-start: var(--app-sp-4);
-      border-inline-start: var(--app-hairline) solid var(--app-line);
-    }
-    .dev-figures .ws-stats > div:first-child {
-      padding-inline-start: 0;
-      border: 0;
-    }
   }
   .dev-read .ws-pane > .ws-head,
   .dev-read .ws-pane > .ws-body,

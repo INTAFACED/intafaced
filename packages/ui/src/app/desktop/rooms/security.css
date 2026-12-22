@@ -267,13 +267,6 @@
     padding-block: var(--app-sp-3);
     border-block-start: var(--app-hairline) solid var(--app-line);
   }
-  .sd-standing .ws-stats {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .sd-standing .ws-stats dd.app-num {
-    font-size: var(--app-t-head);
-    white-space: nowrap;
-  }
   .sd-first {
     display: flex;
     flex-wrap: wrap;
@@ -667,10 +660,5 @@
   .sd-line__when:empty,
   .sd-line__what:empty {
     display: none;
-  }
-  @container sd-pane (max-width: 26rem) {
-    .sd-standing .ws-stats {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
   }
 }

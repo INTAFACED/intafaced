@@ -28,12 +28,6 @@
     gap: var(--app-sp-5);
     align-items: end;
   }
-  .act-month .ws-stats {
-    --ws-stat-min: calc(var(--app-sp-7) * 3.5);
-  }
-  .act-month .ws-stats dt {
-    white-space: nowrap;
-  }
   .act-month {
     display: grid;
     gap: var(--app-sp-2);

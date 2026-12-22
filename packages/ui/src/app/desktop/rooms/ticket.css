@@ -476,9 +476,6 @@
   .tk-strip {
     padding-block: var(--app-sp-3) 0;
   }
-  .tk-strip .ws-stats dd {
-    white-space: nowrap;
-  }
   .tk-table {
     inline-size: 100%;
     border-collapse: collapse;
@@ -578,11 +575,6 @@
     font-size: var(--app-t-label);
   }
 
-  @media (max-width: 1350px) {
-    .tk-strip .ws-stats {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-  }
   @media (max-width: 1250px) {
     .tk-table--prices :is(th, td):is(:nth-child(4), :nth-child(5), :nth-child(6)) {
       display: none;
