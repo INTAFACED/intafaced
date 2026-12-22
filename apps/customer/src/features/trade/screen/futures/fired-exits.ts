@@ -1,6 +1,7 @@
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import type { VenueFill } from '../../venue-api';
 import { formatSigned, groupVenueFillsByOrder, type VenueFillGroup, type VenueOrderHistoryEntry } from '../../venue/venue-fill-groups';
+import { entryKindOf } from '../../venue/waiting-entry';
 
 const SAME_MOMENT_MS = 5_000;
 
@@ -56,7 +57,7 @@ export function firedExit(closing: Closing, history: readonly VenueOrderHistoryE
   const order = orderOf(closing, history)?.order;
   if (!order) return 'not-listed';
   const liquidated = order.origin === 'liquidation';
-  if (!liquidated && order.trigger?.state !== 'triggered') return null;
+  if (!liquidated && (order.trigger?.state !== 'triggered' || entryKindOf(order) !== null)) return null;
   const as = liquidated ? 'liquidation' : order.trigger?.role === 'take_profit' ? 'take_profit' : 'stop_loss';
   const { first, last, venueFee, builderFee } = closing;
   return {
