@@ -22,6 +22,7 @@ import {
   type ActionResult,
   type RunAction,
 } from '../../venue/VenueKit';
+import { useSaidForTheDesk } from '../perps/read-problem';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { Contracts } from './DeskContracts';
@@ -68,6 +69,7 @@ function Desk({
   if (markets.data) lastListing.current = markets.data.value;
   const kept = lastListing.current;
   const listing = markets.data?.value ?? (kept && markets.failure ? kept.map(withoutFigures) : null);
+  const saidAbove = useSaidForTheDesk(markets.failure);
   if (!status.available) {
     return (
       <div data-testid="if-futures" className="lt-stack" data-venue="on">
@@ -85,7 +87,9 @@ function Desk({
     <>
       <ActionLimitWarning venueName={status.venue.displayName} />
       {down || markets.failure ? <ReadProblem failure={markets.failure} venueName={status.venue.displayName} /> : null}
-      {markets.failure && !isVerifyFirst(markets.failure) ? <MarketsUnread degraded={unread} reload={markets.reload} /> : null}
+      {markets.failure && !isVerifyFirst(markets.failure) && (unread || !saidAbove) ? (
+        <MarketsUnread degraded={unread} reload={markets.reload} />
+      ) : null}
     </>
   );
   if (listing && perps.length > 0)

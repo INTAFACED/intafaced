@@ -22,7 +22,8 @@ import { useVenueOrdersTitle } from '../../orders/venue-orders-address';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import type { ChartInterval } from '../chart/candles';
 import { perpsCopy, presetNames } from './copy';
-import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
+import { DeskAlerts } from './DeskAlerts';
+import { alertAskedInAddress, type AlertDialogState } from './alerts-open';
 import { AccountSheet } from './DeskAccount';
 import { accountSheetAsked } from './account-sheet-address';
 import { drawsContract, useDeskOptions } from './options-state';
@@ -90,7 +91,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
   const options = useDeskOptions();
   const { t: l } = layoutsCopy.useCopy();
   const [alertsOpen, setAlertsOpen] = useState(() => askedToOpen('alerts'));
-  const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(null);
+  const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(alertAskedInAddress);
   const deskMarket = useMemo<DeskLinkContext>(
     () => ({ symbol: parts.market.symbol, venue: parts.status.venue.id, kind: parts.kind }),
     [parts.market.symbol, parts.status.venue.id, parts.kind],

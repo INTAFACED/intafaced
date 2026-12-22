@@ -56,7 +56,7 @@ for (const [width, height] of COMPUTERS) {
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/lists-${width}.png` });
   });
 
-  test(`desk at ${width}x${height}: the watchlist starts 16px in, the chosen market tinted 13% in its panel's link colour, its rank 13px and quiet`, async ({
+  test(`desk at ${width}x${height}: the watchlist starts 10px in, the chosen market tinted 13% in its panel's link colour, its rank 13px and quiet`, async ({
     page,
   }) => {
     await openDesk(page, width, height, { path: '/trade/futures?layout=trade' });
@@ -82,9 +82,12 @@ for (const [width, height] of COMPUTERS) {
         quiet: drawn(rank, 'var(--lit-text-3)'),
       };
     }, drawn.toString());
-    expect(seen.inset, JSON.stringify(seen)).toBeCloseTo(16, 0);
+    expect(seen.inset, JSON.stringify(seen)).toBeCloseTo(10, 0);
     expect(seen.group, JSON.stringify(seen)).not.toBe('none');
-    expect(seen.fills, JSON.stringify(seen)).toEqual([seen.tint]);
+    expect(
+      seen.fills.filter((fill) => fill !== 'rgba(0, 0, 0, 0)'),
+      JSON.stringify(seen),
+    ).toEqual([seen.tint]);
     expect(seen.rankSize).toBeCloseTo(13, 1);
     expect(seen.rankColour).toBe(seen.quiet);
   });

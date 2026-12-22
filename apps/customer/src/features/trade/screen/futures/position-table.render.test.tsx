@@ -2,7 +2,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { partial } from '@intafaced/service-kit/testing';
 import { recordedVenueAccount, type RecordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import type { VenueFill, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
 import type { VenueAccount } from '../../venue/VenueKit';
@@ -110,14 +109,14 @@ afterEach(() => {
 });
 
 async function draw(summit: boolean, positions = held()) {
-  const account = partial<VenueAccount>({
+  const account: VenueAccount = {
     balances: read([]),
     openOrders: read(waiting()),
     fills: read(FILLS),
     positions: read(positions),
     approval: read('0'),
     reload: () => {},
-  });
+  };
   await act(async () =>
     root.render(
       <TestVenueProvider
@@ -158,7 +157,10 @@ it('puts what needs a trader first, with each position’s stop in a column of i
   expect(cell('BBB-PERP', 'stop')).toBe('No stop');
   expect(cell('AAA-PERP', 'stop')).toBe('80.0');
   expect(cell('DDD-PERP', 'stop')).toContain('part');
-  expect(cell('CCC-PERP', 'liquidation')).toContain('2.00% away');
+  expect(host.querySelector('tr[data-symbol="CCC-PERP"] [data-cell="liquidation"] .pd-liq-away')?.getAttribute('data-away')).toBe(
+    '2.00% away',
+  );
+  expect(cell('CCC-PERP', 'liquidation')).toMatch(/^[\d,.]+$/);
 });
 
 // Catches: a row moving out from under the pointer when a price ticks, so Close is pressed on another position; only a second read with the pointer over the table shows it, and every other case draws once.

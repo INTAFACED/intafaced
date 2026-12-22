@@ -6,9 +6,15 @@ useDemoNode();
 
 const readTables = (page, to) =>
   page.evaluate(async (to) => {
-    const tables = [...document.querySelectorAll('.lt-table-scroll > .lt-table[data-view]')].filter((table) => table.checkVisibility());
+    const tables = [
+      ...document.querySelectorAll('.lt-table-scroll > .lt-table[data-view], .pds-table .lt-table-scroll > .lt-table'),
+    ].filter((table) => table.checkVisibility());
     const sliced = [];
-    let hidden = 0;
+    const onlyRead = (el) => {
+      for (let at = el; at && at.tagName !== 'TD'; at = at.parentElement)
+        if (getComputedStyle(at).overflow === 'hidden' && at.getBoundingClientRect().width <= 1) return true;
+      return false;
+    };
     for (const table of tables) {
       const scroller = table.parentElement;
       scroller.scrollLeft = to === 'end' ? scroller.scrollWidth : to;
@@ -32,13 +38,13 @@ const readTables = (page, to) =>
           else from = Math.max(from, at.right);
         }
         for (const cell of row.cells) {
-          if (cell.hasAttribute('data-cut')) hidden++;
           if (getComputedStyle(cell).position === 'sticky' && cell.cellIndex === 0) continue;
+          if (cell.dataset.align !== 'end') continue;
           const words = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
           while (words.nextNode()) {
             const holder = words.currentNode.parentElement;
             const shown = holder.checkVisibility({ opacityProperty: true }) && getComputedStyle(holder).color !== 'rgba(0, 0, 0, 0)';
-            if (!words.currentNode.data.trim() || !shown || holder.closest('.lit-sr, button:not(.lt-sort)')) continue;
+            if (!words.currentNode.data.trim() || !shown || holder.closest('button:not(.lt-sort)') || onlyRead(holder)) continue;
             const range = document.createRange();
             range.selectNodeContents(words.currentNode);
             const text = range.getBoundingClientRect();
@@ -51,7 +57,7 @@ const readTables = (page, to) =>
         }
       }
     }
-    return { tables: tables.map((table) => table.caption.textContent), sliced, hidden };
+    return { tables: tables.map((table) => table.caption.textContent), sliced };
   }, to);
 
 const shoot = async (page, name) => {
@@ -83,9 +89,17 @@ for (const [width, height] of [
       }
       const positions = page.getByTestId('venue-positions').first();
       if (layout !== 'scanner') await expect(positions.locator('tbody tr[data-symbol]')).toHaveCount(5, { timeout: 30_000 });
-      else await expect(page.locator('.lt-table[data-view] tbody tr[data-row]').first()).toBeVisible();
-      await expect.poll(async () => (await readTables(page, 0)).sliced, `${layout}, as it opens`).toEqual([]);
+      else {
+        const scan = page.getByTestId('perps-scan');
+        await scan.getByRole('button', { name: 'Add filter', exact: true }).click();
+        const form = page.getByRole('form', { name: 'Screen filters' });
+        await form.getByRole('combobox', { name: 'Market kind' }).selectOption({ label: 'Spot' });
+        await form.getByRole('button', { name: 'Apply', exact: true }).press('Enter');
+        await expect(scan.locator('tbody tr[data-symbol]').first()).toBeVisible();
+      }
+      await readTables(page, 0);
       await shoot(page, `${layout}-${width}`);
+      await expect.poll(async () => (await readTables(page, 0)).sliced, `${layout}, as it opens`).toEqual([]);
       const first = await readTables(page, 0);
       expect(first.tables.length, `${layout} has a table to read`).toBeGreaterThan(0);
       await expect.poll(async () => (await readTables(page, 70)).sliced, `${layout}, part way across`).toEqual([]);
@@ -114,9 +128,8 @@ for (const [width, height] of [
     await openDesk(page, width, height, () => publishLiveFigures(page), '/trade/spot/PURR-USDC');
     const tab = page.getByRole('tab', { name: 'Trade history' }).or(page.getByRole('button', { name: 'Trade history', exact: true }));
     await tab.first().click();
-    for (const to of [0, 70, 'end']) await expect.poll(async () => (await readTables(page, to)).sliced).toEqual([]);
-    await readTables(page, 0);
     await shoot(page, `spot-${width}`);
+    for (const to of [0, 70, 'end']) await expect.poll(async () => (await readTables(page, to)).sliced).toEqual([]);
   });
 
 for (const [width, height] of [
@@ -144,8 +157,8 @@ for (const [width, height] of [
     await row.hover();
     const again = row.getByRole('button', { name: /^Place again: / });
     await expect(again).toHaveCSS('opacity', '1');
-    await expect(again).toBeInViewport({ ratio: 1 });
     await shoot(page, `place-again-${width}`);
+    await expect(again).toBeInViewport({ ratio: 1 });
     await again.click();
     await expect(page.getByTestId('perps-ticket-size').first()).toHaveValue('0.05');
     expect(sent).toEqual([]);

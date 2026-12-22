@@ -434,12 +434,11 @@
 .pd .summit-room .pd-blotter > .pd-tabs-side:empty {
   display: none;
 }
+/* The panel can't ask for its own width, so its parts each take the whole line: a part left in the first column would
+   stretch the panel to its own length and push the lists' last column out of view. */
 @container blotter (width < 56rem) {
-  .pd .summit-room .pd-blotter:has(> .pd-tabs-side) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .pd .summit-room .pd-blotter > .pd-tabs-side {
-    grid-column: 1;
+  .pd .summit-room .pd-blotter:has(> .pd-tabs-side) > :is(.lit-segmented, .pd-tabs-side) {
+    grid-column: 1 / -1;
     justify-content: flex-start;
   }
 }
@@ -528,9 +527,13 @@
 .pd-stop-part {
   color: var(--lit-warn-text);
 }
+/* Drawn beside the liquidation price and read aloud after it, but no part of the price's own words. */
 .pd-liq-away {
   color: var(--lit-text-2);
   font-size: var(--lit-type-micro-size);
+}
+.pd-liq-away::before {
+  content: ' ' attr(data-away);
 }
 .pd-blotter td[data-near] > bdi,
 .pd-blotter td[data-near] .pd-liq-away {
