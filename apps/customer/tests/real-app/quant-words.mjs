@@ -2,7 +2,7 @@
 // (apps/customer/src/features/quant/limit-words.ts, limits-copy.ts), so a journey checks the text against the raw value.
 
 /** "1234567" → "1,234,567". */
-export const grouped = (value) => value.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+const grouped = (value) => value.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
 /** Bytes in KB or MB (1 MB is 1,000,000 bytes), exact with trailing zeros dropped; any other count with its thousands grouped. */
 export function inWords(value, unit) {
