@@ -454,7 +454,7 @@ test(`${J} #5 previews above the order cap and outside the price band: split off
     await approveBuilderIfNeeded(page, sheet);
 
     const beforeSign = signatures(wallet);
-    await sheet.getByRole('button', { name: /^Open long$|^Add to long$/ }).click();
+    await sheet.getByRole('button', { name: 'Open long', exact: true }).click();
     await continueInWallet(page);
     await expect(ticket.getByTestId('venue-split-placed')).toBeVisible({ timeout: 20_000 });
     await expect(ticket.getByTestId('venue-split-placed').getByRole('heading')).toHaveText('Placed as 2 orders');
@@ -595,7 +595,7 @@ test(`${J} #6 adds size that crosses a tier threshold: a confirm step names the 
     await expect(sheet.locator('[data-line="margin-tier"]')).toHaveText('Tier 1, maintenance 2.5%, max leverage 20x');
     await expect(sheet.getByTestId('venue-tier-confirm')).toHaveCount(0);
     await approveBuilderIfNeeded(page, sheet);
-    await sheet.getByRole('button', { name: /^Open long$|^Add to long$/ }).click();
+    await sheet.getByRole('button', { name: 'Open long', exact: true }).click();
     await continueInWallet(page);
     await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 20_000 });
     await sheet.getByRole('button', { name: 'Back', exact: true }).click();
@@ -615,7 +615,7 @@ test(`${J} #6 adds size that crosses a tier threshold: a confirm step names the 
     await expect(tierStep).toContainText(`Tier 2 requires 5% maintenance margin on ${SYMBOL}.`);
     await expect(tierStep).toContainText(`Leverage 5x. Tier 2 allows up to 10x on ${SYMBOL}.`);
 
-    const openBtn = sheet.getByRole('button', { name: /^Open long$|^Add to long$/ });
+    const openBtn = sheet.getByRole('button', { name: 'Open long', exact: true });
     await expect(openBtn).toBeDisabled();
     await stepPicture();
 
@@ -660,7 +660,7 @@ test(`${J} #6 adds size that crosses a tier threshold: a confirm step names the 
     await ticket.getByRole('button', { name: 'Review short', exact: true }).click();
     await expect(sheet).toBeVisible({ timeout: 20_000 });
     await expect(sheet.getByTestId('venue-tier-confirm')).toHaveCount(0);
-    await sheet.getByRole('button', { name: /^Close long$|^Make long smaller$/ }).click();
+    await sheet.getByRole('button', { name: 'Open short', exact: true }).click();
     await continueInWallet(page);
     await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 20_000 });
     await expect.poll(async () => (await venueRecord(owner, '/positions')).value.filter((p) => p.symbol === SYMBOL).length).toBe(0);
