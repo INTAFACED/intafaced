@@ -49,7 +49,7 @@ export function useOrderWorld(asked: OrderAsked | null, owner: string | null): (
   const everAsked = useRef(false);
   if (asked) everAsked.current = true;
   const mode = useVenueMode(!everAsked.current);
-  const status = mode.mode === 'on' ? mode.status : null;
+  const status = mode.mode === 'on' && mode.status.available ? mode.status : null;
   const listing = useListingRead(asked === null);
   const listed = asked && (listing.data?.value.find((one) => one.symbol === asked.symbol) ?? null);
   const trader = listed ? owner : null;
