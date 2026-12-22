@@ -3,12 +3,14 @@ import { SUPPORT_GUEST_VERIFY } from '@intafaced/contracts/support-guest-verify-
 import { SUPPORT_GUEST_REQUEST_PATH } from '@intafaced/contracts/support-guest';
 import { Button } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
+import { useAppProduct } from '@intafaced/ui/product';
 import { useDataEnv } from '../../data/hooks';
 import type { ApiResult } from '../../shared/api';
 import { ServiceOffNotice } from '../../shared/service-off';
 import { leaveTo } from '../../app/location';
 import { guestCopy } from './support-guest-copy';
 import { guestRefusalWords, keptToken, refusalCode } from './support-guest';
+import { WayInNote } from '../public';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type GuestT = ReturnType<typeof guestCopy.useCopy>['t'];
@@ -27,6 +29,26 @@ function GuestVerifyRefusal({ refusal, t }: { refusal: Refusal; t: GuestT }) {
     <p role="alert" className="lt-refusal" data-testid="support-guest-refusal" data-code={words.code ?? undefined}>
       {sentence} {words.code ? <small lang="zxx">{words.code}</small> : null}
     </p>
+  );
+}
+
+/** External: A guest link that opens nothing, on the desktop way in: why, and the way back to the request form. */
+export function GuestLinkDead({ code, testId }: { code: string | null; testId: string }) {
+  const { t } = guestCopy.useCopy();
+  const expired = code === 'support.guest_link_expired';
+  return (
+    <div data-testid={testId}>
+      <WayInNote
+        title={expired ? t('expiredTitle') : t('invalidTitle')}
+        room="guest-request"
+        keys={[{ label: t('backToForm'), href: '/support/new', testId: 'support-guest-back' }]}
+      >
+        <div role="alert" data-testid="support-guest-link-dead" data-code={code ?? undefined}>
+          <p>{expired ? t('expiredBody') : t('invalidBody')}</p>
+          {code ? <small lang="zxx">{code}</small> : null}
+        </div>
+      </WayInNote>
+    </div>
   );
 }
 
@@ -50,6 +72,25 @@ export function GuestVerify() {
   const code = refusal ? refusalCode(refusal) : null;
   const dead = !token || code === 'support.guest_link_invalid' || code === 'support.guest_link_expired';
   const title = code === 'support.guest_link_expired' ? t('expiredTitle') : dead ? t('invalidTitle') : t('verifyTitle');
+  if (useAppProduct() === 'desktop')
+    return dead ? (
+      <GuestLinkDead code={code} testId="support-guest-verify" />
+    ) : (
+      <div data-testid="support-guest-verify">
+        <WayInNote
+          title={title}
+          sub={t('verifyEyebrow')}
+          room="guest-request"
+          keys={[
+            { label: busy ? t('verifying') : t('verifyButton'), onPress: () => void open(), disabled: busy },
+            { label: t('backToForm'), href: '/support/new', testId: 'support-guest-back' },
+          ]}
+        >
+          <p>{t('verifyIntro')}</p>
+          {refusal ? <GuestVerifyRefusal refusal={refusal} t={t} /> : null}
+        </WayInNote>
+      </div>
+    );
   return (
     <div data-testid="support-guest-verify">
       <FlowTemplate

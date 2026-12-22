@@ -9,8 +9,8 @@ import {
   type SupportForm,
   type SupportRequestForms,
 } from '@intafaced/contracts/support-forms';
-import { CheckField, SelectField, TextField } from '@intafaced/ui/lit/templates';
 import { deskCopy } from './support-desk-copy';
+import { useSupportFields } from './support-fields';
 
 export type FormAnswers = Record<string, SupportFieldValue>;
 
@@ -52,6 +52,7 @@ export function RequestTypeFields({
   onAnswers: (next: FormAnswers) => void;
 }) {
   const copy = deskCopy.useCopy();
+  const F = useSupportFields();
   const forms = catalogue?.forms ?? [];
   const form = forms.find((row) => row.id === formId) ?? null;
   const shown = form && catalogue ? formAnswers(form, catalogue.fields, answers) : {};
@@ -64,7 +65,7 @@ export function RequestTypeFields({
   };
   return (
     <>
-      <SelectField
+      <F.Select
         label={copy.t('requestTypeField')}
         value={formId}
         onChange={onFormId}
@@ -86,10 +87,9 @@ export function RequestTypeFields({
           if (field.kind === 'choice') {
             const options = supportFieldAllowedOptions(field, shown);
             return (
-              <SelectField
+              <F.Select
                 key={field.id}
                 label={label}
-                aria-required={entry.required}
                 required={entry.required}
                 value={typeof value === 'string' && options.some((o) => o.value === value) ? value : ''}
                 onChange={(next) => set(field.id, next)}
@@ -102,7 +102,7 @@ export function RequestTypeFields({
           }
           if (field.kind === 'checkbox')
             return (
-              <CheckField
+              <F.Check
                 key={field.id}
                 label={label}
                 required={entry.required}
@@ -111,7 +111,7 @@ export function RequestTypeFields({
               />
             );
           return (
-            <TextField
+            <F.Text
               key={field.id}
               label={label}
               type={field.kind === 'date' ? 'date' : 'text'}
