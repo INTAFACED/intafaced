@@ -30,6 +30,7 @@ export type ListingState = 'open' | 'upcoming' | 'delisting' | 'delisted' | 'hal
 export interface TickerRow {
   symbol: string;
   last: Decimal | null;
+  lastAt?: string | null;
   bid: Decimal | null;
   ask: Decimal | null;
   open24h: Decimal | null;

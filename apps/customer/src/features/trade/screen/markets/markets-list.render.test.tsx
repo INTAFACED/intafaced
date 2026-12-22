@@ -85,6 +85,33 @@ describe('J-cex-spot-14 #1', () => {
   });
 });
 
+// Catches: a price nobody can trade at drawn like a live one, with nothing saying how old it is (#16535); no type or lint sees that.
+it('a market that takes no orders says when its price last traded, and an open one does not', () => {
+  const priced = (base: string, orderable: boolean, lastAt: string | null): Entry => ({
+    ...entry(base, orderable),
+    ticker: {
+      symbol: `${base}-USDC`,
+      last: '6100',
+      lastAt,
+      bid: null,
+      ask: null,
+      open24h: null,
+      high24h: null,
+      low24h: null,
+      change24h: null,
+      changePct24h: null,
+      baseVolume24h: null,
+      quoteVolume24h: null,
+      windowStart: null,
+      source: 'server',
+    },
+  });
+  const age = (e: Entry) => /data-testid="mkt-price-age"[^>]*>([^<]*)</.exec(list([e]))?.[1];
+  expect(age(priced('BTC', false, '2025-11-27T10:00:00.000Z'))).toBe('Last trade 27 Nov 2025');
+  expect(age(priced('BTC', false, null))).toBe('Price time unknown');
+  expect(age(priced('BTC', true, '2025-11-27T10:00:00.000Z'))).toBeUndefined();
+});
+
 // Catches: the signed-out star saying "Log in" while the top bar on the same page says "Sign in"; copy is free text, so no type or lint sees two words for one act.
 it('the signed-out star says Sign in, as the top bar does', () => {
   const html = list([entry('BTC', true)]);

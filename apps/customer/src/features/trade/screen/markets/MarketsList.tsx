@@ -30,7 +30,7 @@ import { maintenanceWhen, type MaintenanceWindowSoon } from '../../../../shared/
 import { ianaZone, partialWindowStart, sinceLabel } from './window';
 import { usePreferences } from '../../../../shared/preferences';
 import type { Density } from './view-state';
-import { dayDate } from '../../../../shared/time';
+import { clockTime, dayDate, dayIn } from '../../../../shared/time';
 
 const PAGE_SIZE = 50;
 
@@ -77,6 +77,20 @@ function MaintenanceFlag({ window }: { window: MaintenanceWindowSoon }) {
   return (
     <span data-testid="mkt-maintenance" className="app-label app-t2">
       {text}
+    </span>
+  );
+}
+
+/** A market that takes no orders keeps its last price, so the price says how old it is. */
+function PriceAge({ entry }: { entry: Entry }) {
+  const { t } = marketsCopy.useCopy();
+  const { timeZone } = usePreferences();
+  if (!isPaused(entry) || entry.ticker?.last == null) return null;
+  const at = entry.ticker.lastAt;
+  const time = at && (dayIn(at, timeZone) === dayIn(Date.now(), timeZone) ? clockTime(at, timeZone) : dayDate(at, timeZone));
+  return (
+    <span data-testid="mkt-price-age" className="app-label app-t2">
+      {time ? t('Last trade {time}', { time }) : t('Price time unknown')}
     </span>
   );
 }
@@ -349,15 +363,26 @@ export function MarketsList({
       'last',
       quote ? t('Price') + ' (' + quote + ')' : t('Price'),
       ({ ticker }) => ticker?.last ?? null,
-      ({ market, ticker }) => (
-        <span data-slot="price" className="app-num" dir="ltr">
-          {current
-            ? quote
-              ? num.exactPrice(ticker?.last)
-              : num.historyPrice(ticker?.last, market.tickSize, market.quote)
-            : num.marketPrice(market, ticker?.last)}
-        </span>
-      ),
+      (entry) => {
+        const { market, ticker } = entry;
+        const price = (
+          <span data-slot="price" className={isPaused(entry) ? 'app-num app-t2' : 'app-num'} dir="ltr">
+            {current
+              ? quote
+                ? num.exactPrice(ticker?.last)
+                : num.historyPrice(ticker?.last, market.tickSize, market.quote)
+              : num.marketPrice(market, ticker?.last)}
+          </span>
+        );
+        return isPaused(entry) ? (
+          <span className="app-gridlines">
+            {price}
+            <PriceAge entry={entry} />
+          </span>
+        ) : (
+          price
+        );
+      },
     );
     const change = figure(
       'change',

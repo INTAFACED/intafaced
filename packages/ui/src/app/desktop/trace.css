@@ -940,7 +940,7 @@
 }
 .trace-directory .app-gridscroll {
   min-block-size: var(--app-portfolio-tabs);
-  max-block-size: max(calc(11 * var(--app-portfolio-data) + var(--app-sp-4)), 40dvh);
+  max-block-size: max(calc(11 * var(--app-portfolio-data) + var(--app-sp-4)), 50dvh);
   overflow: auto;
 }
 .trace-directory details {
@@ -1353,6 +1353,10 @@
   background: none;
   font-size: var(--app-t-portfolio-detail);
 }
+/* A long listing sentence takes a second line, so it never pushes the figures past the edge. */
+.trace-directory .app-gridasset [data-testid='mkt-listing'] .app-label {
+  white-space: normal;
+}
 .trace-directory .app-coin {
   inline-size: var(--app-sp-5);
   block-size: var(--app-sp-5);
@@ -1501,9 +1505,14 @@
   display: flex;
   align-items: center;
 }
-.trace-gridtable .app-gridasset :is(.app-ic, .app-tag, .app-key) {
+.trace-gridtable .app-gridasset :is(.app-ic, .app-tag, .app-key, .app-iconkey) {
   min-block-size: 0;
   block-size: var(--app-sp-5);
+}
+/* The star's reach stays in its own row, or it would cover the stars above and below. */
+.trace-gridtable .app-gridasset .app-iconkey::after {
+  inset-block-start: 0;
+  block-size: 100%;
 }
 .trace-gridtable .app-gridactions a {
   display: inline-flex;
@@ -1545,6 +1554,7 @@
 }
 .trace-directory .trace-gridtable td > .app-gridlines {
   grid-template-columns: auto;
+  gap: 0;
 }
 .trace-directory .trace-gridtable :is(th, th .app-sortkey) {
   white-space: normal;
