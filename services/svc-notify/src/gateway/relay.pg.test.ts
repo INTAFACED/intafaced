@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,7 +16,11 @@ import { buildMailboxRelay } from './relay.js';
 const run = promisify(execFile);
 const credential = 'synthetic-relay-credential-at-least-32-characters';
 const sendToken = 'synthetic-mailbox-credential-different-from-relay';
-const guestMigration = readFileSync(new URL('../../drizzle/0009_guest_notifications.sql', import.meta.url), 'utf8');
+const drizzle = new URL('../../drizzle/', import.meta.url);
+const migrations = readdirSync(drizzle)
+  .filter((f) => f.endsWith('.sql'))
+  .sort()
+  .map((f) => readFileSync(new URL(f, drizzle), 'utf8'));
 const resources: Array<() => Promise<unknown>> = [];
 async function upstream(handle?: (res: ServerResponse) => void | Promise<void>) {
   const messages: unknown[] = [];
@@ -82,7 +86,7 @@ async function settled(db: TestDatabase, status: string) {
 describe('independent mailbox receipt restore boundary (actual SQL + HTTP)', () => {
   let first: TestDatabase, restored: TestDatabase, independent: TestDatabase;
   beforeAll(async () => {
-    first = await createTestDatabase({ service: 'notify', migrations: [guestMigration] });
+    first = await createTestDatabase({ service: 'notify', migrations: migrations });
     restored = await createTestDatabase({ service: 'notify' });
     independent = await createTestDatabase({
       service: 'notify',

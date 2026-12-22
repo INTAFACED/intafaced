@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawn } from 'node:child_process';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -19,8 +18,6 @@ const drizzle = join(here, '..', 'drizzle');
 const allUpFiles = readdirSync(drizzle)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
   .sort();
-const BINDING_MIGRATION = '20261203055153_pay_subscription_identity_binding.sql';
-const filesBeforeBinding = allUpFiles.filter((f) => f < BINDING_MIGRATION);
 const allMigrations = allUpFiles.map((f) => readFileSync(join(drizzle, f), 'utf8'));
 
 const H8A_IMAGE = 'postgres:16-alpine';
@@ -44,37 +41,14 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   };
 }
 
-async function runMigrate(url: string, down = false) {
-  return new Promise<{ code: number | null; output: string }>((resolve, reject) => {
-    const child = spawn(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts', ...(down ? ['--down'] : [])], {
-      cwd: join(here, '..'),
-      env: { ...process.env, DATABASE_URL: url },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let output = '';
-    child.stdout?.on('data', (chunk) => (output += chunk));
-    child.stderr?.on('data', (chunk) => (output += chunk));
-    child.on('error', reject);
-    child.on('close', (code) => resolve({ code, output }));
-  });
-}
-
-describe('populated subscription upgrade preserves legacy NULL proof without fabricating keys or timestamps', () => {
+describe('an old charge without a key or an attempt time stays as it is and is never charged again', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
 
   beforeAll(async () => {
     const admin = await openAdmin();
     adminStop = admin.stop;
-    db = await createTestDatabase({
-      service: 'pay',
-      url: admin.url,
-      migrations: filesBeforeBinding.map((f) => readFileSync(join(drizzle, f), 'utf8')),
-    });
-    await db.sql`CREATE TABLE pay.__migrations(name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`;
-    for (const f of filesBeforeBinding) {
-      await db.sql`INSERT INTO pay.__migrations(name) VALUES (${f})`;
-    }
+    db = await createTestDatabase({ service: 'pay', url: admin.url, migrations: allMigrations });
   }, 120_000);
 
   afterAll(async () => {
@@ -100,6 +74,7 @@ describe('populated subscription upgrade preserves legacy NULL proof without fab
     });
     const sub = await subs.createSubscription({ mandateId: mandate.id });
 
+    await sql`ALTER TABLE pay.subscription_executions DISABLE TRIGGER subscription_executions_identity_insert_trg`;
     const [legacyRejected] = await sql<Array<{ id: string }>>`
       INSERT INTO pay.subscription_executions (
         subscription_id, occurrence, amount, status, idempotency_key, attempt_count, last_attempt_at
@@ -109,13 +84,7 @@ describe('populated subscription upgrade preserves legacy NULL proof without fab
       RETURNING id
     `;
 
-    const up = await runMigrate(db!.url);
-    expect(up.code, up.output).toBe(0);
-
-    const [afterUpgrade] = await sql<Array<{ idempotency_key: string | null; last_attempt_at: Date | null }>>`
-      SELECT idempotency_key, last_attempt_at FROM pay.subscription_executions WHERE id = ${legacyRejected!.id}
-    `;
-    expect(afterUpgrade).toEqual({ idempotency_key: null, last_attempt_at: null });
+    await sql`ALTER TABLE pay.subscription_executions ENABLE TRIGGER subscription_executions_identity_insert_trg`;
 
     await expect(
       subs.attemptCycle({

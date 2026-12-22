@@ -18,7 +18,7 @@ detector (jscpd, 30 tokens or more):
 - **Blank owner values** are read as `z.preprocess((v) => (v === '' ? undefined : v), …)` and refused by hand.
 
 Step-up is left out on purpose. Each money door binds its own fields and consumes svc-identity's approval through its
-own store (for example `svc-bank/src/step-up/step-up-gate.ts`). A shared wrapper would be a second way to do the same
+own store. A shared wrapper would be a second way to do the same
 thing, not less code.
 
 ## Use
@@ -60,7 +60,7 @@ pnpm --filter @intafaced/service-kit slice:new -- --service svc-academy --name g
   --dir curriculum --slice AC-assignments-04 [--area academy] [--scope academy] [--dry-run]
 ```
 
-It writes a migration pair named for the UTC second (`tooling/ci/migration-check.mjs`), the store with its refusals and
+It writes a migration named for the UTC second (`tooling/ci/migration-check.mjs`), the store with its refusals and
 an owner-value cap, the procedures with the scope and the owner check, and a database test covering the happy path,
 every refusal, a refusal that writes nothing, and a race on the cap. The files pass as written. It then prints what to
 add by hand in the shared files: the service's dependency on this package, the env line, the router mount, and the
