@@ -18,6 +18,7 @@ export type PanelHead = {
   reset?: ResetState;
   grip?: React.HTMLAttributes<HTMLElement>;
   moves?: Partial<Record<PanelSide, () => void>>;
+  lift?: () => void;
   layer: React.RefObject<HTMLDivElement | null>;
   link?: { group: string; label: string };
   items?: readonly MenuItemSpec[];
@@ -42,6 +43,10 @@ export function PanelGrip({ head, name, held = false }: { head: PanelHead; name:
       aria-describedby={hint}
       {...(held ? { title: head.grip.title } : { 'data-grip': '', ...head.grip })}
       onKeyDown={(e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && head.lift) {
+          e.preventDefault();
+          return head.lift();
+        }
         const arrow = ARROW_SIDE[e.key];
         if (!arrow) return;
         e.preventDefault();
