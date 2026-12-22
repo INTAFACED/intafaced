@@ -5,8 +5,7 @@ const { execSync } = require('node:child_process'),
   path = require('node:path');
 const ROOT = process.cwd(),
   { parseSync } = createRequire(path.join(ROOT, 'package.json'))('oxc-parser');
-const only = process.env.PM_ONLY ? new Set(process.env.PM_ONLY.split(',')) : null,
-  dry = process.argv[2] === '--dry';
+const dry = process.argv[2] === '--dry';
 const DIST = (process.env.PM_DIST ?? 'venue-hyperliquid,venue-contracts,money-math,exchange-contract,contracts').split(',');
 const src = execSync('git ls-files apps/customer/src apps/admin/src', { encoding: 'utf8', maxBuffer: 1 << 28 })
   .trim()
