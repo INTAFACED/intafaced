@@ -115,8 +115,12 @@ export function RiskStrip({
             <dd data-testid="venue-risk-stops" data-value="">
               {noStop.length === r.count ? t('None set') : t('No stop named', { symbols: noStop.join(', ') })}
             </dd>
+          ) : orders !== null && unread.length > 0 ? (
+            <dd data-testid="venue-risk-stops" data-value="" data-unknown="stops">
+              {c('Unknown')}
+            </dd>
           ) : r.ifStops === null ? (
-            unknown('venue-risk-stops', r.unknownBecause.ifStops ?? (unread.length > 0 ? 'orders' : r.noStop.length > 0 ? 'size' : null))
+            unknown('venue-risk-stops', r.unknownBecause.ifStops ?? (r.noStop.length > 0 ? 'size' : null))
           ) : (
             figure(r.ifStops, 'venue-risk-stops', r.stopsPart)
           )}
@@ -143,7 +147,9 @@ export function RiskStrip({
                 ? t('Missing stops', { count: noStop.length })
                 : partly.length > 0
                   ? c('Partly covered', { count: partly.length })
-                  : t('Positions open', { count: String(r.count) })}
+                  : unread.length > 0
+                    ? c('Open unread', { count: String(r.count) })
+                    : t('Positions open', { count: String(r.count) })}
           </summary>
           {note}
         </details>

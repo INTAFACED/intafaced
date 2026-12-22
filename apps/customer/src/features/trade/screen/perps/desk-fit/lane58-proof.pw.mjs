@@ -21,6 +21,7 @@ const FULL = (venue, remaining = '0.25', price = '56000') => ({
 });
 const rows = async (review) => {
   const out = {};
+  await expect(review.locator('[data-line="after-fill"]')).toBeVisible();
   for (const line of ['after-fill', 'stops-already', 'new-stop', 'without-stop', 'this-order'])
     out[line] = (await review.locator(`[data-line="${line}"]`).count()) ? await review.locator(`[data-line="${line}"]`).innerText() : null;
   return out;
@@ -55,7 +56,7 @@ test('full stop already set, add with none', async ({ page }) => {
   await ticket.getByRole('button', { name: 'Review long' }).click();
   console.log('FULL+NONE', JSON.stringify(await rows(review)));
   await confirm.click();
-  await signInWallet(page, venue, () => venue.positions.some((one) => one.size === '0.26' || one.symbol === 'BTC-PERP'));
+  await signInWallet(page, venue, () => venue.sent.length > 0);
   await expect(review.getByTestId('venue-stop-receipt')).toHaveAttribute('data-cover', 'short');
   console.log('RECEIPT', await review.getByTestId('venue-stop-receipt').innerText());
   await review.getByRole('button', { name: 'Exit orders' }).click();
@@ -89,7 +90,7 @@ test('sized from risk', async ({ page }) => {
   await stop.fill('55000');
   await ticket.getByText('More order options').click();
   await ticket.getByRole('switch', { name: 'Size from my risk', exact: true }).click();
-  await ticket.getByRole('textbox', { name: /risk/i }).first().fill('50');
+  await ticket.getByLabel(/risk|lose/i).last().fill('50');
   await ticket.getByRole('button', { name: 'Review long' }).click();
   await expect(review).toBeVisible();
   console.log('RISK', JSON.stringify(await rows(review)));
