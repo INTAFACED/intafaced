@@ -190,14 +190,17 @@ async function venueLastLosingClose(owner) {
   return last;
 }
 
-/** The ticket filled for a long of `size` ETH (market, or a limit at `price`) and Review pressed; returns the sheet. */
+/** The ticket filled for a long of `size` ETH (market up to 100 above the best ask, or a limit at `price`) and Review pressed; returns the sheet. */
 async function reviewLong(page, size, price = null) {
   const t = ticket(page);
+  const [ask] = (await testVenue('/book', { symbol: SYMBOL, depth: 1 })).body.value.asks;
   await t.getByRole('button', { name: 'Long', exact: true }).click();
   await t.getByRole('combobox', { name: 'Order type', exact: true }).click();
   await t.getByRole('option', { name: price ? 'Limit' : 'Market', exact: true }).click();
   await t.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill(size);
-  await t.getByRole('textbox', { name: price ? 'Price' : 'Worst price (slippage limit)', exact: true }).fill(price ?? '3100');
+  await t
+    .getByRole('textbox', { name: price ? 'Price' : 'Worst price (slippage limit)', exact: true })
+    .fill(price ?? String(Number(ask.price) + 100));
   await t.getByRole('button', { name: 'Review long', exact: true }).click();
   const sheet = page.getByTestId('venue-review');
   await expect(sheet).toBeVisible({ timeout: 20_000 });

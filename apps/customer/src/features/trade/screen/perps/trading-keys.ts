@@ -3,7 +3,7 @@ import type { DeskKeys as DeskKeyHandles } from '../futures/VenueFuturesDesk';
 import { useEventListener } from '../../../../shared/outside';
 import { useSearchField } from '../../../../shared/search-entry';
 import { typing } from '../../../../shared/typing';
-import { dialogOpen, keyActionOf, keysBlocked, useBoundKeys, type DeskKeyAction, type DeskKeys } from './desk-keys';
+import { dialogOpen, keyActionOf, keysBlocked, sizeKeyOf, useBoundKeys, type DeskKeyAction, type DeskKeys } from './desk-keys';
 
 type TradingKey =
   | { kind: 'trade'; side: 'buy' | 'sell'; type: 'market' | 'limit' }
@@ -68,6 +68,11 @@ export function useTradingKeys(handles: DeskKeyHandles, keys: DeskKeys | undefin
   const holding = useRef<string | null>(null);
   useEventListener<KeyboardEvent>(win, 'keydown', (e) => {
     const key = tradingKeyOf(e, bound);
+    const size = sizeKeyOf(e, bound);
+    if (size !== null) {
+      e.preventDefault();
+      return handles.sizeKey(size);
+    }
     if (!key) return;
     e.preventDefault();
     if (key.kind === 'trade') handles.trade(key.side, key.type);

@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react';
+import { useMemo } from 'react';
 import {
   venueChartCandlesReadSchema,
   venueMarketStatesSchema,
@@ -17,6 +17,7 @@ import type { DataEnv } from './queries';
 import { combine, constantSource, newestAsOf, type Source } from './source';
 import type { Decimal, ListingState, Loadable, MarketRow, TickerRow } from './types';
 import { dayLinesSource } from './venue-day-lines';
+import { useVenueMark, useVenueMarks, type VenueMarks } from './venue-marks';
 
 export type { VenueMarketState, VenueMarketStates, VenueTickersRead };
 
@@ -55,21 +56,6 @@ function venueTickersSource(env: DataEnv): Source<VenueTickersRead> {
   return env.poller.source('venue-tickers', fetcher, { intervalMs: INTERVAL_MS });
 }
 
-export type VenueMarks = Readonly<Record<string, Decimal>>;
-
-let newestMarks: VenueMarks | null = null;
-const markWatchers = new Set<() => void>();
-const watchMarks = (heard: () => void) => {
-  markWatchers.add(heard);
-  return () => void markWatchers.delete(heard);
-};
-const marksNow = () => newestMarks;
-
-export function tellVenueMarks(marks: VenueMarks | null): void {
-  newestMarks = marks;
-  Array.from(markWatchers).forEach((heard) => heard());
-}
-
 export function moveSince(
   open: Decimal | null | undefined,
   price: Decimal | null | undefined,
@@ -93,17 +79,32 @@ export function atNewestMarks(read: Loadable<VenueTickersRead>, marks: VenueMark
   return { ...read, data: { ...read.data, value } };
 }
 
+let shared: { read: Loadable<VenueTickersRead>; marks: VenueMarks | null; marked: Loadable<VenueTickersRead> } | null = null;
+
 export function useVenueTickers(): Loadable<VenueTickersRead> {
   return useVenueTickersIf(true);
 }
 
+export function useAtVenueMark(ticker: TickerRow | undefined): TickerRow | undefined {
+  const mark = useVenueMark(ticker?.symbol ?? null);
+  return useMemo(() => {
+    if (!ticker || mark === null || mark === ticker.last) return ticker;
+    const move = moveSince(ticker.open24h, mark);
+    return { ...ticker, last: mark, ...(move ? { change24h: move.change, changePct24h: move.changePct } : {}) };
+  }, [ticker, mark]);
+}
+
 export function useVenueTickersIf(read: boolean): Loadable<VenueTickersRead> {
   const env = useDataEnv();
-  const marks = useSyncExternalStore(watchMarks, marksNow, marksNow);
+  const marks = useVenueMarks();
   const found = useSource(
     useMemo(() => (read ? venueTickersSource(env) : constantSource<VenueTickersRead>({ status: 'empty' })), [env, read]),
   );
-  return useMemo(() => atNewestMarks(found, marks), [found, marks]);
+  return useMemo(() => {
+    if (!read) return found;
+    if (shared?.read !== found || shared.marks !== marks) shared = { read: found, marks, marked: atNewestMarks(found, marks) };
+    return shared.marked;
+  }, [read, found, marks]);
 }
 
 export function venueTickerSource(env: DataEnv, symbol: string): Source<TickerRow> {

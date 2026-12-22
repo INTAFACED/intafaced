@@ -70,7 +70,7 @@ function Owned({ owner, status }: { owner: string; status: VenueUp }) {
   };
   const loaded = positionsRead(read.reads) === 'known';
   const answered = (venueId: string | null) =>
-    venueId === null ? loaded : (read.reads?.some((r) => r.venue.id === venueId && r.positions !== null) ?? false);
+    venueId === null ? loaded : (read.reads?.some((r) => r.venue.id === venueId && r.positions !== null && !r.kept) ?? false);
   return (
     <RecordsFrame
       room="positions"

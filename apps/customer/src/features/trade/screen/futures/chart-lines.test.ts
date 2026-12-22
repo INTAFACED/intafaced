@@ -149,6 +149,8 @@ describe('the position’s lines', () => {
   it('writes the open P&L as an amount, or as a percent of the entry value', () => {
     const [entry] = positionLines(position(), []);
     expect(chartLineOf(entry!, t, position(), 'amount').title).toBe('Line entry:{"side":"side_long","size":"0.5","result":"+500.00"}');
+    const [uneven] = positionLines(position({ unrealisedPnl: '294.074430387' }), []);
+    expect(chartLineOf(uneven!, t, position(), 'amount').title).toBe('Line entry:{"side":"side_long","size":"0.5","result":"+294.07"}');
     expect(chartLineOf(entry!, t, position(), 'percent').title).toBe(
       'Line entry percent:{"side":"side_long","size":"0.5","result":"+1.04"}',
     );
