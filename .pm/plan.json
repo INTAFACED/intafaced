@@ -51,7 +51,7 @@
     "ids": ["P01", "P05", "P09", "P13", "P17"],
     "ts": true,
     "build": "svc-pay",
-    "evm": "false",
+    "evm": "true",
     "java": "false"
   },
   {
@@ -62,7 +62,7 @@
     "ids": ["P02", "P06", "P10", "P14", "P18"],
     "ts": true,
     "build": "svc-pay",
-    "evm": "false",
+    "evm": "true",
     "java": "false"
   },
   {
@@ -73,7 +73,7 @@
     "ids": ["P03", "P07", "P11", "P15"],
     "ts": true,
     "build": "svc-pay",
-    "evm": "false",
+    "evm": "true",
     "java": "false"
   },
   {
@@ -84,7 +84,7 @@
     "ids": ["P04", "P08", "P12", "P16"],
     "ts": true,
     "build": "svc-pay",
-    "evm": "false",
+    "evm": "true",
     "java": "false"
   },
   {
@@ -106,7 +106,7 @@
     "ids": ["T01", "T03", "T05", "T07"],
     "ts": true,
     "build": "svc-trade",
-    "evm": "true",
+    "evm": "false",
     "java": "false"
   },
   {
@@ -117,7 +117,7 @@
     "ids": ["T02", "T04", "T06", "T08"],
     "ts": true,
     "build": "svc-trade",
-    "evm": "true",
+    "evm": "false",
     "java": "false"
   },
   {
@@ -139,7 +139,7 @@
     "ids": ["C01", "C02", "C03"],
     "ts": true,
     "build": "svc-campaigns",
-    "evm": "false",
+    "evm": "true",
     "java": "false"
   },
   {
@@ -194,7 +194,7 @@
     "ids": ["A03"],
     "ts": true,
     "build": "ledger-client svc-pay",
-    "evm": "false",
+    "evm": "true",
     "java": "false"
   }
 ]

@@ -27,7 +27,7 @@ jobs:
             busy=0
             for r in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/fresh-exam-5207.yml/runs?status=in_progress&per_page=20" -q '.workflow_runs[].id'); do
               [ "$r" = "$GITHUB_RUN_ID" ] && continue
-              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$r/jobs?per_page=100" -q '[.jobs[]|select(.status!="completed")]|length')
+              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$r/jobs?per_page=100" -q '[.jobs[]|select(.status=="in_progress")]|length')
               busy=$((busy + n))
             done
             echo "$busy others"
