@@ -2451,7 +2451,7 @@ export function Ticket({
               <OrderRows intent={review.intent} exits={review.exits} together={review.together} market={market} />
               {perp ? (
                 <>
-                  <SizeRows size={review.intent.amount} worth={review.worth} market={market} />
+                  <SizeRows size={reviewWaits ? null : review.intent.amount} worth={review.worth} market={market} />
                   {summit ? <WorstPriceRow intent={review.intent} market={market} /> : null}
                   {reviewTier ? (
                     <div>
@@ -2608,17 +2608,19 @@ function WorstPriceRow({ intent, market }: { intent: OrderIntent; market: VenueM
   );
 }
 
-function SizeRows({ size, worth, market }: { size: string; worth: string | null; market: VenueMarket }) {
+function SizeRows({ size, worth, market }: { size: string | null; worth: string | null; market: VenueMarket }) {
   const { t } = futuresVenueCopy.useCopy();
   if (worth === null) return null;
   return (
     <>
-      <div>
-        <dt>{t('Size column')}</dt>
-        <dd className="lt-num" data-line="order-size" data-size={size}>
-          {size} {market.baseAsset}
-        </dd>
-      </div>
+      {size !== null ? (
+        <div>
+          <dt>{t('Size column')}</dt>
+          <dd className="lt-num" data-line="order-size" data-size={size}>
+            {size} {market.baseAsset}
+          </dd>
+        </div>
+      ) : null}
       <div>
         <dt>{t('Order value')}</dt>
         <dd className="lt-num" data-line="order-value" data-value={worth}>

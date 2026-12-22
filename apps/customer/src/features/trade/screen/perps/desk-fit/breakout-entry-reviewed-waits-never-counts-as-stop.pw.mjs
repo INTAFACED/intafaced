@@ -16,7 +16,7 @@ async function routeVenue(page, held) {
       const answer = demoAnswer(asked.url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
       return route.fulfill({ json: change(structuredClone(answer?.json), asked) });
     });
-  await on('status', (json) => ({ ...json, entersOnTrigger: true }));
+  await on('status', (json) => ({ ...json, entersOnTrigger: true, tradesSignedBy: 'owner_wallet' }));
   await on('markets', (json) => ({
     ...json,
     value: json.value.map((one) => ({ ...one, triggerSources: ['mark'], mark: one.symbol === 'BTC-PERP' ? known('59990') : one.mark })),
@@ -98,8 +98,8 @@ test('desk at 1440x900: a breakout is asked, reviewed whole and sent by nobody, 
   const review = page.getByTestId('venue-review');
   await expect(review.locator('[data-line="entry-when"]')).toHaveText('The mark price rises to 61,000 USDC');
   await expect(review.locator('[data-line="entry-then"]')).toContainText('Buys 0.01 BTC at market, at most at');
-  await expect(review.getByRole('button', { name: /^(Add to|Open) / })).toBeInViewport({ ratio: 1 });
   await shot(page, 'review');
+  await expect(review.getByRole('button', { name: /^(Add to|Open) / })).toBeInViewport({ ratio: 1 });
   expect(asks.previews.at(-1)).toMatchObject({ trigger: { price: '61000', role: 'stop_loss' }, reduceOnly: false });
   expect(asks.sent).toEqual([]);
 
