@@ -1269,6 +1269,7 @@ export const appRouter = createTradeRouter(
   venueTradeLimits,
   ownAgentsDoor,
   venueConverts,
+  userVenueRouter,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({
