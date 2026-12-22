@@ -5,11 +5,12 @@ import { marketName, num } from '../../../../data';
 import { useLifetime } from '../../../../shared/lifetime';
 import { usePreferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
+import { asWritten, type OwnFigure } from '../own-figures';
 import { coinNameOf, venueTradeCopy } from './copy';
 import { PAY, placesOf } from './math';
 
-export const inUnit = (value: string, asset: string): string =>
-  `${asset === PAY ? num.exactPrice(value) : num.exact(value)} ${marketName(asset)}`;
+export const inUnit = (value: string, asset: string, own: OwnFigure = asWritten): string =>
+  `${own(asset === PAY ? num.exactPrice(value) : num.exact(value))} ${marketName(asset)}`;
 
 export const pairName = (symbol: string): string => marketName(symbol).replace(/-(?!PERP$)/, '/');
 
