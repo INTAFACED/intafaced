@@ -44,6 +44,7 @@ export const MARKET_RULE_WORDS = {
   'Open interest cap': 'Open-interest cap',
   'Open interest cap value': 'At most {cap} {base} open, set by its deployer',
   'Open interest venue cap value': 'At most {cap} {base} open, set by the venue',
+  'Open interest cap worth': 'Open positions worth at most {cap} {quote}, set by its deployer',
   'Open interest no cap': 'No cap set by its deployer',
   event_deployer_halt:
     '{venue} reports {symbol} halted by its deployer at {at}: every order on it was cancelled and every position settled at the mark price {price}.',
