@@ -24,7 +24,8 @@ export function accountStore() {
       });
     });
   };
-  return { route, saved: () => JSON.stringify(records.get('trade.desk.layouts') ?? null) };
+  const kept = () => records.get('trade.desk.layouts')?.value?.perps ?? { layouts: [], active: null };
+  return { route, saved: () => JSON.stringify(kept()), opens: () => kept().layouts.find((one) => one.id === kept().active)?.name ?? null };
 }
 
 export const settled = (page) =>

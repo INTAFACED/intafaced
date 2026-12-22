@@ -345,6 +345,15 @@ describe('what an exit says when the order is not a plain new position', () => {
     await type(exit('take_profit'), '10');
     const says = at('venue-ticket-take_profit-result')!;
     expect([says.dataset.price, says.dataset.money]).toEqual(['81000', '313.8345']);
+    expect(at('perps-ticket-closes-first')?.textContent).toBe(
+      'Closes your 0.02 BTC long first, then opens a short of 0.035 BTC. Only that part needs margin.',
+    );
+    await type(size(), '0.02');
+    expect(at('perps-ticket-closes-first')?.textContent).toBe('Closes your whole 0.02 BTC long and opens nothing new.');
+    await type(size(), '0.005');
+    expect(at('perps-ticket-closes-first')?.textContent).toBe('Closes 0.005 of your 0.02 BTC long and opens nothing new.');
+    await press('Long');
+    expect(at('perps-ticket-closes-first')).toBeNull();
   });
 });
 

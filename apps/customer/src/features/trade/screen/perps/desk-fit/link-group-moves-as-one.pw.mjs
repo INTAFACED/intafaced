@@ -86,11 +86,11 @@ async function movesAsOne(page, how, to, act) {
 
 const positionRow = (page, symbol) =>
   page.getByTestId('venue-positions').locator(`tbody tr[data-symbol="${symbol}"]`).locator('[data-cell="mark"]').first();
-const markOf = (page, type) =>
+const paintOf = (page, type) =>
   page
     .locator(`[data-type="${type}"] tbody tr[data-selected]`)
     .first()
-    .evaluate((row) => [...new Set([row, ...row.cells].map((one) => getComputedStyle(one).backgroundColor))].join(' and '));
+    .evaluate((row) => [...row.cells].map((cell) => getComputedStyle(cell).backgroundColor));
 const listRow = (page, type, symbol) => page.locator(`[data-type="${type}"] tbody tr[data-symbol="${symbol}"]`).first();
 
 for (const [width, height] of [
@@ -110,7 +110,9 @@ for (const [width, height] of [
     test.info().annotations.push({ type: 'frames', description: JSON.stringify(frames.map(({ at, plot, rows }) => ({ at, plot, rows }))) });
     await expect(sizeOf(page, 'ETH'), 'the size typed for BTC is gone').toHaveValue('');
     await page.mouse.move(0, 0);
-    expect.soft(await markOf(page, 'positions'), 'the group’s market is marked alike in both lists').toBe(await markOf(page, 'watchlist'));
+    const paint = await paintOf(page, 'positions');
+    expect(new Set(paint).size, 'the position row is painted as one block').toBe(1);
+    expect(paint[0], 'the group’s market is marked alike in both lists').toBe((await paintOf(page, 'watchlist'))[0]);
     await shot(page, `link-moves-${width}-eth`);
 
     await movesAsOne(page, 'watchlist row', 'BTC-PERP', () => listRow(page, 'watchlist', 'BTC-PERP').locator('td').first().click());
@@ -197,6 +199,7 @@ test('desk at 5120x1440: every widget keeps its own market and colour after a re
   await kept(page, 'after a layout switch');
 
   await expect.poll(() => store.saved().includes(`"${blue.replace('perps-', '')}":"blue"`)).toBe(true);
+  await expect.poll(() => store.opens(), 'the account knows which layout is open').toBe(home.trim());
   await page.reload();
   await connected(page);
   await kept(page, 'after a reload');
