@@ -818,12 +818,19 @@ async function sentWhile(page, act) {
   return sent.filter((r) => !r.endsWith('/api/v1/venue/preview'));
 }
 
+/** What the venue charges its fee in is read once, so it stays folded under its own name in the account panel. */
+async function openFeeCurrency(page) {
+  await page.getByTestId('venue-account').locator('summary').filter({ hasText: 'Pay trading fees in' }).click();
+  await expect(page.getByTestId('venue-fee-currency')).toBeVisible();
+}
+
 test(`${J} #8 looks at the fee currency row: disabled with its reason; no request sent`, async ({ page, stepPicture }) => {
   test.setTimeout(180_000);
   const s = state();
   const market = run.read().marketA;
   const wallet = await openVenueDesk(page, s.account, desk(market.symbol), s.walletKey);
   const row = page.getByTestId('venue-fee-currency');
+  await openFeeCurrency(page);
   const asked = wallet.requests.length;
   // Looking at the row, the pointer on it and on its choice, sends nothing and asks the wallet nothing.
   const ifc = row.getByRole('button', { name: 'IFC', exact: true });
@@ -854,6 +861,7 @@ test(`${J} #9 chooses to pay trading fees in IFC: at launch the row is disabled 
   const market = run.read().marketA;
   const wallet = await openVenueDesk(page, s.account, desk(market.symbol), s.walletKey);
   const row = page.getByTestId('venue-fee-currency');
+  await openFeeCurrency(page);
   await expect(row).toBeVisible();
   const ifc = row.getByRole('button', { name: 'IFC', exact: true });
   await expect(ifc).toBeDisabled();

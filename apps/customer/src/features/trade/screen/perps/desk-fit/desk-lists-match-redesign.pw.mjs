@@ -112,7 +112,7 @@ for (const [width, height] of COMPUTERS) {
         return {
           width: box.width,
           top: box.top,
-          expectedTopOnPixelGrid: Math.round((head.bottom + 4) * devicePixelRatio) / devicePixelRatio,
+          expectedTopOnPixelGrid: Math.round((head.top - 4 - box.height) * devicePixelRatio) / devicePixelRatio,
           inWindow: box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
           fieldKeys: [...popup.querySelectorAll('.pdm-search-field button')].map((b) => b.getAttribute('aria-label')),
           chips: chips.map((c) => ({
@@ -139,7 +139,7 @@ for (const [width, height] of COMPUTERS) {
     );
     const all = JSON.stringify(seen);
     expect(seen.width, all).toBeCloseTo(324.5, 0);
-    expect(seen.top, all).toBe(seen.expectedTopOnPixelGrid);
+    expect(seen.top, `the watchlist stays in view under its search: ${all}`).toBe(seen.expectedTopOnPixelGrid);
     expect(seen.inWindow, all).toBe(true);
     expect(seen.fieldKeys).toEqual(['Close']);
     for (const chip of seen.chips) {
@@ -154,7 +154,7 @@ for (const [width, height] of COMPUTERS) {
     expect(seen.rowHeight, all).toBeCloseTo(32, 0);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/search-${width}.png` });
 
-    const field = search.getByRole('textbox', { name: 'Search markets', exact: true });
+    const field = search.getByRole('combobox', { name: 'Search markets', exact: true });
     await field.fill('eth');
     await expect(search.locator('.pdm-search-field button')).toHaveCount(1);
     await search.getByRole('button', { name: 'Clear search', exact: true }).click();
