@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Menu } from '@intafaced/ui/lit';
-import { UNKNOWN, direction, fmtPct, fmtPrice, useVenueTickers, venuePrices } from '../../../../data';
+import { UNKNOWN, direction, fmtAmount, fmtPct, fmtPrice, useVenueTickers, venuePrices } from '../../../../data';
 import { useNow } from '../../../../shared/outside';
 import type { VenueMarket } from '../../venue-api';
+import { usePublicState } from '../../venue/public-figures';
 import { countdown } from '../futures/ContractStrip';
 import { intervalText } from '../futures/venue-funding-logic';
 import { percentOf } from '../futures/venue-risk-logic';
@@ -12,18 +13,111 @@ import { majorsFirst } from './markets-logic';
 import { perpStripCopy } from './strip-copy';
 import { clockTime } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
+import { useSummit } from '../summit/summit-context';
+import './PerpStrip.css';
 
-export function PerpStrip({
-  market,
-  perps,
-  choose,
-  layer,
-}: {
+interface StripProps {
   market: VenueMarket;
   perps: readonly VenueMarket[];
   choose: (symbol: string) => void;
   layer: React.RefObject<HTMLElement | null>;
-}) {
+}
+
+export function PerpStrip(props: StripProps) {
+  return useSummit() ? <FiguresStrip {...props} /> : <PhoneStrip {...props} />;
+}
+
+function MarketMenu({ market, perps, choose, layer }: StripProps) {
+  const { t } = perpStripCopy.useCopy();
+  return (
+    <Menu
+      tone="bare"
+      size="sm"
+      align="start"
+      className="pd-strip-markets"
+      testId="perps-strip-markets"
+      container={layer}
+      look={{ list: 'cc-interval-menu', item: 'cc-interval-option' }}
+      triggerLabel={t('Change market', { symbol: market.symbol })}
+      label={
+        <>
+          <strong data-testid="perps-strip-symbol">{market.symbol}</strong>
+          <ChevronDown aria-hidden="true" />
+        </>
+      }
+      items={majorsFirst(perps).map((one) => ({
+        key: one.symbol,
+        label: one.symbol,
+        hint: one.mark.known ? fmtPrice(one.mark.value, one.tickSize) : UNKNOWN,
+        chosen: one.symbol === market.symbol,
+        onSelect: () => choose(one.symbol),
+      }))}
+    />
+  );
+}
+
+interface StripFigure {
+  key: string;
+  name: string;
+  text: ReactNode;
+  value?: string;
+  sign?: string;
+}
+
+function FiguresStrip(props: StripProps) {
+  const { market } = props;
+  const { timeZone } = usePreferences();
+  const { t } = perpStripCopy.useCopy();
+  const read = useVenueTickers();
+  const day = read.status === 'ready' ? read.data.value[market.symbol] : undefined;
+  const funding = market.funding.known ? market.funding.value : null;
+  const told = usePublicState(market.symbol);
+  const now = useNow(funding ? 1_000 : null);
+  const mark = market.mark.known ? market.mark.value : (day?.mark ?? null);
+  const change = day?.changePct ?? null;
+  const interest = market.openInterest?.known ? market.openInterest.value.size : null;
+  const left = funding ? countdown(funding.nextFundingAt, now) : null;
+  const price = (value: string) => fmtPrice(value, market.tickSize);
+  const compact = (value: string, asset: string) => `${fmtAmount(value, { places: 2, compact: true })} ${asset}`;
+  const figures: StripFigure[] = [];
+  const add = (key: string, name: string, value: string | null | undefined, text: (value: string) => ReactNode, sign?: string) => {
+    if (value !== null && value !== undefined) figures.push({ key, name, value, text: text(value), sign });
+  };
+  add('mark', t('Mark'), mark, price);
+  add('change', t('Change'), change, (value) => fmtPct(value), direction(change) ?? undefined);
+  add('high', t('High'), day?.high, price);
+  add('low', t('Low'), day?.low, price);
+  add('volume', t('Volume'), day?.quoteVolume, (value) => compact(value, market.quoteAsset));
+  add('open-interest', t('Open interest'), interest, (value) => compact(value, market.baseAsset));
+  if (interest === null) add('open-interest', t('Open interest'), told?.openInterest, (value) => compact(value, market.quoteAsset));
+  if (!funding) add('funding', t('Funding'), told?.funding1h, (rate) => t('Rate', { percent: percentOf(rate), every: '1h' }));
+  if (funding) {
+    add('funding', t('Funding'), funding.rate, (rate) =>
+      t('Rate', { percent: percentOf(rate), every: intervalText(funding.intervalSeconds) }),
+    );
+    add('next-funding', t('Next funding'), funding.nextFundingAt, (at) => (
+      <time dateTime={at}>{left === null ? clockTime(at, timeZone) : t('Remaining', { time: left })}</time>
+    ));
+  }
+  if (figures.length === 0 && read.status !== 'loading') return null;
+  return (
+    <section className="pd-figures-strip" aria-label={t('Strip', { symbol: market.symbol })} data-testid="perps-strip">
+      <MarketMenu {...props} />
+      <dl>
+        {figures.map((one) => (
+          <div key={one.key} data-figure={one.key}>
+            <dt>{one.name}</dt>
+            <dd className="lt-num" data-testid={`perps-strip-${one.key}`} data-value={one.value} data-sign={one.sign}>
+              {one.text}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function PhoneStrip({ market, perps, choose, layer }: StripProps) {
   const { timeZone } = usePreferences();
   const { t } = perpStripCopy.useCopy();
   const read = useVenueTickers();
@@ -35,29 +129,7 @@ export function PerpStrip({
   return (
     <section className="lt-stack-tight lt-tight" aria-label={t('Strip', { symbol: market.symbol })} data-testid="perps-phone-strip">
       <span className="lt-row">
-        <Menu
-          tone="bare"
-          size="sm"
-          align="start"
-          className="pd-strip-markets"
-          testId="perps-strip-markets"
-          container={layer}
-          look={{ list: 'cc-interval-menu', item: 'cc-interval-option' }}
-          triggerLabel={t('Change market', { symbol: market.symbol })}
-          label={
-            <>
-              <strong data-testid="perps-strip-symbol">{market.symbol}</strong>
-              <ChevronDown aria-hidden="true" />
-            </>
-          }
-          items={majorsFirst(perps).map((one) => ({
-            key: one.symbol,
-            label: one.symbol,
-            hint: one.mark.known ? fmtPrice(one.mark.value, one.tickSize) : UNKNOWN,
-            chosen: one.symbol === market.symbol,
-            onSelect: () => choose(one.symbol),
-          }))}
-        />
+        <MarketMenu market={market} perps={perps} choose={choose} layer={layer} />
         <span className="lt-label">{t('Mark')}</span>
         <span
           className="lt-num"
