@@ -20,6 +20,7 @@ import { counted, useDailyLoss } from '../../risk/daily-loss-source';
 import { ACCOUNT_RANGES, READ_OF, cutRange, type AccountRange } from './account-ranges';
 import { accountSheetAsked, accountSheetHref } from './account-sheet-address';
 import { DeskIcon } from './desk-icons';
+import { InPanelHead } from './InPanelHead';
 import { deskMarketsCopy } from './markets-copy';
 import { stamp } from '../../../../shared/time';
 
@@ -80,12 +81,14 @@ export function AccountInfo({
   const here = useLocation();
   return (
     <>
-      <div className="account-head">
-        <h2 data-panel-title="">{t('Perp account')}</h2>
-        <ButtonLink tone="quiet" size="sm" className="deposit" href={accountSheetHref(here, true)}>
-          {t('Deposit')}
-        </ButtonLink>
-      </div>
+      <InPanelHead>
+        <div className="account-head">
+          <h2 data-panel-title="">{t('Perp account')}</h2>
+          <ButtonLink tone="quiet" size="sm" className="deposit" href={accountSheetHref(here, true)}>
+            {t('Deposit')}
+          </ButtonLink>
+        </div>
+      </InPanelHead>
       <div className="account-step">{nextStep}</div>
       {warning}
       {accountSheetAsked(here) && !owner && !unverified ? (

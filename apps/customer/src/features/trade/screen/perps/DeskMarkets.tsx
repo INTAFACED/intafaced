@@ -30,7 +30,6 @@ import {
   symbolsOf,
   useWatchlists,
 } from '../../../watchlists';
-import { useSummit } from '../summit/summit-context';
 import { DeskIcon } from './desk-icons';
 import { deskKeysOn } from './desk-keys';
 import { DailyFigure, shownValue, TickPrice } from './market-figures';
@@ -40,6 +39,7 @@ import { deskMarketsCopy } from './markets-copy';
 import { MarketSearch } from './market-search';
 import { calmly, useHeldOrder, useRowDrag, useShortPanel } from './markets-hands';
 import { WatchlistMenu } from './markets-menu';
+import { InPanelHead } from './InPanelHead';
 import { useHeadTitleAt } from './panel-market';
 import { usePopover } from './popover';
 import {
@@ -70,6 +70,7 @@ type Notice = { text: string; undo?: Parameters<Lists['commit']>[0]; show?: stri
 const FRAMES_EVERY_MS = 250;
 const PICK_WHILE_HELD_MS = 90;
 const NOTICE_MS = 8_000;
+const ROWS_OVER_ADD = 4;
 
 const NO_TICKERS: Tickers = {};
 function quotesOf(
@@ -110,10 +111,9 @@ export function DeskMarkets({
 }) {
   const { t } = deskMarketsCopy.useCopy();
   const wide = useAppProduct() === 'desktop';
-  const summit = useSummit();
   const titleAt = useHeadTitleAt();
-  const short = useShortPanel(titleAt);
-  const nameInHead = short === 'name in head';
+  const short = useShortPanel(titleAt ?? null);
+  const nameInHead = titleAt !== undefined;
   const builtIn = kind === 'spot' ? SPOT_LIST : PERPS_LIST;
   const builtInName = kind === 'spot' ? t('Spot') : t('Perpetuals');
   const listId = list === undefined || isVenueList(list) ? builtIn : list;
@@ -344,7 +344,7 @@ export function DeskMarkets({
     });
   };
   const moveItems = (symbol: string): MenuItemSpec[] => {
-    if (!shown || !summit) return [];
+    if (!shown || !wide) return [];
     const first = symbols[0];
     const at = symbols.indexOf(symbol);
     return [
@@ -461,7 +461,7 @@ export function DeskMarkets({
       <div
         className="pdm"
         data-testid="perps-watchlist"
-        data-short={short ? (nameInHead ? 'head' : 'list') : undefined}
+        data-short={short ? '' : undefined}
         data-own-search={wide ? '' : undefined}
         onKeyDown={(e) => {
           if (!wide || e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || typing(e.target) || searching) return;
@@ -470,7 +470,7 @@ export function DeskMarkets({
           setSearching('find');
         }}
       >
-        {nameInHead && titleAt ? createPortal(titleRow, titleAt) : titleRow}
+        <InPanelHead>{titleRow}</InPanelHead>
         {switching ? (
           <WatchlistMenu
             id={listMenu}
@@ -594,7 +594,7 @@ export function DeskMarkets({
               <RowKeys
                 symbol={r.id}
                 own={
-                  shown && !summit
+                  shown && !wide
                     ? {
                         list: shown.name,
                         up: ownOrder && r.id !== symbols[0],
@@ -625,7 +625,7 @@ export function DeskMarkets({
           />
           <p className="pdm-test"></p>
         </div>
-        {short && rows.length > 0 ? null : (
+        {short && rows.length > ROWS_OVER_ADD ? null : (
           <Button
             tone="bare"
             className="pdm-foot-add"
@@ -674,9 +674,9 @@ function RowKeys({
   menu: readonly MenuItemSpec[];
 }) {
   const { t } = deskMarketsCopy.useCopy();
-  const summit = useSummit();
+  const wide = useAppProduct() === 'desktop';
   return (
-    <span className="pdm-row-keys" data-lit-keys={summit ? 'watchlist' : undefined}>
+    <span className="pdm-row-keys" data-lit-keys={wide ? 'watchlist' : undefined}>
       {own ? (
         <>
           <Button tone="quiet" size="sm" disabled={!own.up} aria-label={t('Move up', { symbol })} onClick={() => own.move(-1)}>
