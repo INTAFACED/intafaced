@@ -58,10 +58,10 @@ describe('coin manifest and static venue logo pipeline', () => {
     expect(btcHtml).not.toContain('loading="lazy"');
     const bonkHtml = renderToStaticMarkup(createElement(CoinArt, { asset: 'kBONK' }));
     expect(bonkHtml).toContain('src="/coins/bonk.webp"');
-    expect(renderToStaticMarkup(createElement(CoinArt, { asset: 'xyz:AAPL' }))).toBe('');
+    expect(renderToStaticMarkup(createElement(CoinArt, { asset: 'xyz:EWY' }))).toBe('');
   });
 
-  // Catches: HIP-3 dex prefixes (xyz:GOLD, xyz:EUR), k-multiplier perps (kPEPE, kBONK), contract suffixes, or wrapped spot aliases falling back to lettered circles, or uncovered equities silently faking a logo.
+  // Catches: HIP-3 dex prefixes (xyz:GOLD, xyz:EUR), k-multiplier perps (kPEPE, kBONK), contract suffixes, or wrapped spot aliases falling back to lettered circles, a share wearing the logo of the coin with the same ticker, or uncovered equities silently faking a logo.
   it('normalizes HIP-3 dex prefixes, k-multipliers, contract suffixes, and wrapped spot aliases honestly', () => {
     expect(normalizeCoinKey('xyz:GOLD')).toBe('GOLD');
     expect(normalizeCoinKey('xyz:EUR')).toBe('EUR');
@@ -77,7 +77,10 @@ describe('coin manifest and static venue logo pipeline', () => {
     expect(coinArtUrl('kPEPE')).toBe('/coins/pepe.svg');
     expect(coinArtUrl('kBONK')).toBe('/coins/bonk.webp');
     expect(hasCoinArt('XYZ')).toBe(false);
-    expect(hasCoinArt('xyz:AAPL')).toBe(false);
+    expect(hasCoinArt('xyz:EWY')).toBe(false);
+    expect(coinArtUrl('xyz:TSLA-PERP')).toBe('/coins/share-tsla.svg');
+    expect(coinArtUrl('xyz:STX-PERP')).toBe('/coins/share-stx.svg');
+    expect(coinArtUrl('STX-PERP')).toBe('/coins/stx.svg');
   });
 
   // Catches: regression in real licensed coverage for core beta assets, covered Hyperliquid mainnet perps, metals/FX, or core spot tokens, or untracked uncovered markets; types cannot verify manifest coverage against the venue catalog.
@@ -89,7 +92,7 @@ describe('coin manifest and static venue logo pipeline', () => {
       coveredCoreSpot: string[];
     } = JSON.parse(readFileSync(join(coinsDir, 'venue-markets.json'), 'utf8'));
     const required = [...catalog.coreBetaAssets, ...catalog.coveredPerps, ...catalog.coveredHip3, ...catalog.coveredCoreSpot];
-    const missing = required.filter((sym) => !hasCoinArt(sym));
+    const missing = [...required.filter((sym) => !hasCoinArt(sym)), ...catalog.coveredHip3.filter((sym) => !hasCoinArt(`xyz:${sym}`))];
     expect(missing, `missing licensed logos for required markets: ${missing.join(', ')}`).toEqual([]);
     expect(catalog.coveredPerps.length).toBeGreaterThanOrEqual(150);
   });
