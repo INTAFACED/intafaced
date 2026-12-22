@@ -4,6 +4,7 @@ import { displayAmount, parseAmount } from '../../../../shared/money';
 import { drawsOrderKind, orderKindOf, pnlPercentOf, type ChartLook, type OrderKind, type PnlUnit } from '../../../charts';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import { exitOf } from './exit-figures';
+import { onDesk, signedText } from './signed';
 import type { PositionLine } from './risk-strip';
 import type { futuresVenueCopy } from './venue-copy';
 
@@ -12,6 +13,8 @@ type T = ReturnType<typeof futuresVenueCopy.useCopy>['t'];
 const LIVE_ORDER = new Set(['open', 'partially_filled']);
 
 const exitTone = (role: string): ChartOrderLine['tone'] => (role === 'take_profit' ? 'up' : role === 'stop_loss' ? 'down' : undefined);
+const exitKind = (role: string): Pick<ChartOrderLine, 'kind'> =>
+  role === 'take_profit' ? { kind: 'target' } : role === 'stop_loss' ? { kind: 'stop' } : {};
 
 export function openOrderLines(
   symbol: string,
@@ -29,16 +32,20 @@ export function openOrderLines(
     const kind = orderKindOf(order);
     const price = order.trigger?.price ?? order.price;
     if (!drawsOrderKind(look, kind) || parseAmount(price) <= 0n) return [];
+    const title = t('Line order', {
+      kind: t(order.reduceOnly && order.trigger.role === 'take_profit' ? 'Order kind takeProfit' : `Order kind ${kind}`),
+      side: t(order.side === 'buy' ? 'Line buy' : 'Line sell'),
+      size: displayAmount(order.remaining),
+    });
     return [
       {
         price,
         side: order.side,
         tone: order.reduceOnly ? exitTone(order.trigger.role) : undefined,
-        title: t('Line order', {
-          kind: t(order.reduceOnly && order.trigger.role === 'take_profit' ? 'Order kind takeProfit' : `Order kind ${kind}`),
-          side: t(order.side === 'buy' ? 'Line buy' : 'Line sell'),
-          size: displayAmount(order.remaining),
-        }),
+        ...(order.reduceOnly ? exitKind(order.trigger.role) : {}),
+        size: order.remaining,
+        full: title,
+        title,
       },
     ];
   });
@@ -60,46 +67,44 @@ export function engineProtectionLines(
     if (one.symbol !== symbol || one.restsOn !== 'engine' || one.status !== 'armed' || price === null) return [];
     if (position?.symbol !== symbol || position.side !== (one.side === 'sell' ? 'long' : 'short')) return [];
     if (!drawsOrderKind(look, kind) || parseAmount(price) <= 0n) return [];
-    return [
-      {
-        price,
-        side: one.side,
-        tone: exitTone(one.role),
-        title: t('Line order', {
-          kind: t(one.role === 'take_profit' ? 'Order kind takeProfit' : `Order kind ${kind}`),
-          side: t(one.side === 'buy' ? 'Line buy' : 'Line sell'),
-          size: displayAmount(one.quantity),
-        }),
-      },
-    ];
+    const title = t('Line order', {
+      kind: t(one.role === 'take_profit' ? 'Order kind takeProfit' : `Order kind ${kind}`),
+      side: t(one.side === 'buy' ? 'Line buy' : 'Line sell'),
+      size: displayAmount(one.quantity),
+    });
+    return [{ price, side: one.side, tone: exitTone(one.role), ...exitKind(one.role), size: one.quantity, full: title, title }];
   });
 }
 
 export function chartLineOf(line: PositionLine, t: T, position: VenuePosition | undefined, pnlUnit: PnlUnit = 'amount'): ChartOrderLine {
-  const signed = (v: string | null) => (v === null ? '' : `${v.startsWith('-') ? '' : '+'}${displayAmount(v, 2)}`);
+  const tagged = (v: string) => `${v.startsWith('-') ? '' : '+'}${v}`;
+  const signed = (v: string | null) => (v === null ? '' : tagged(displayAmount(v, 2)));
+  const written = (tag: string) => onDesk(signedText(tag), tag);
   const side = position?.side === 'short' ? 'sell' : 'buy';
   if (line.kind === 'entry') {
     const percent = pnlUnit === 'percent' && position ? pnlPercentOf(line.result, position.entryPrice, position.size) : null;
     const words = {
       side: t(position?.side === 'short' ? 'side_short' : 'side_long'),
       size: position?.size ?? '',
-      result: pnlUnit === 'percent' ? (percent === null ? '' : `${percent.startsWith('-') ? '' : '+'}${percent}`) : signed(line.result),
+      result: pnlUnit === 'percent' ? (percent === null ? '' : tagged(percent)) : signed(line.result),
     };
     return {
       price: line.price,
       side,
       tone: 'neutral',
       dashed: false,
-      title: t(pnlUnit === 'percent' ? 'Line entry percent' : 'Line entry', words),
+      title: t(pnlUnit === 'percent' ? 'Line entry percent' : 'Line entry', { ...words, result: written(words.result) }),
+      kind: line.kind,
       entry: { ...words, result: words.result && pnlUnit === 'percent' ? `${words.result}%` : words.result },
     };
   }
-  if (line.kind === 'liquidation') return { price: line.price, side, tone: 'neutral', title: t('Line liquidation') };
+  if (line.kind === 'liquidation') return { price: line.price, side, tone: 'neutral', title: t('Line liquidation'), kind: line.kind };
   return {
     price: line.price,
     side,
     tone: line.kind === 'stop' ? 'down' : 'up',
     dashed: false,
-    title: t(line.kind === 'stop' ? 'Line stop' : 'Line target', { result: signed(line.result) }),
+    title: t(line.kind === 'stop' ? 'Line stop' : 'Line target', { result: written(signed(line.result)) }),
+    kind: line.kind,
   };
 }

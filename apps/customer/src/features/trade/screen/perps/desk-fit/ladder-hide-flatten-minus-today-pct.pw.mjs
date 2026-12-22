@@ -8,7 +8,9 @@ for (const [width, height] of [
   [1710, 985],
   [1440, 900],
 ]) {
-  test(`desk at ${width}x${height}: the ladder hides its P&L, its minus is off at the smallest size, Flatten shows`, async ({ page }) => {
+  test(`desk at ${width}x${height}: privacy mode hides the ladder's P&L and entry, its minus is off at the smallest size, Flatten shows`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height });
     await prepareDemoPage(page, {
       signedIn: true,
@@ -26,17 +28,19 @@ for (const [width, height] of [
 
     if (process.env.PERPS_FIT_SHOTS) await panel.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/ladder-hide-flatten-${width}.png` });
 
-    const hide = panel.getByTestId('perps-book-hide-pnl');
-    await expect(hide).toBeVisible();
-    await expect(hide).toHaveAttribute('aria-label', 'Hide P&L');
+    const hide = page.getByTestId('account-privacy').first();
     const open = panel.getByTestId('perps-book-open-pnl');
-    const before = await open.textContent();
-    await hide.click();
+    const held = panel.getByTestId('perps-book-position');
+    await expect(open).toHaveText(/\d/);
+    const before = [await open.textContent(), await held.textContent()];
+    await hide.focus();
+    await page.keyboard.press('Enter');
     await expect(hide).toHaveAttribute('aria-pressed', 'true');
     await expect(open).toHaveText(/^•+$/);
-    await expect(panel.getByTestId('perps-book-day-pnl')).not.toHaveText(/\d/);
-    await hide.click();
-    await expect(open).toHaveText(before ?? '');
+    await expect(held).not.toHaveText(/\d/);
+    await page.keyboard.press('Enter');
+    await expect(open).toHaveText(before[0] ?? '');
+    await expect(held).toHaveText(before[1] ?? '');
 
     const size = panel.getByTestId('perps-book-size');
     const less = size.getByRole('button', { name: /^Less / });
@@ -53,10 +57,10 @@ for (const [width, height] of [
     const fit = await panel.evaluate((root) => {
       const box = (el) => el.getBoundingClientRect();
       const f = root.querySelector('[data-testid="perps-book-flatten"]');
-      const zoom = root.querySelector('[data-testid="perps-book-zoom-out"]');
+      const short = root.querySelector('[data-testid="perps-book-short"]');
       const panelBox = box(root);
       const fb = box(f);
-      const zb = box(zoom);
+      const sb = box(short);
       const shownAt = (x, y) => {
         const hit = document.elementFromPoint(x, y);
         return hit === f || f.contains(hit);
@@ -72,12 +76,12 @@ for (const [width, height] of [
           [fb.right - 2, fb.bottom - 2],
         ].every(([x, y]) => shownAt(x, y)),
         whole: f.scrollWidth <= f.clientWidth + 1,
-        beforeZoom: fb.right <= zb.left,
-        sameRow: Math.abs(fb.top + fb.height / 2 - (zb.top + zb.height / 2)) <= 2,
-        at: { panel: rect(panelBox), flatten: rect(fb), zoom: rect(zb) },
+        afterShort: fb.left >= sb.right,
+        sameRow: Math.abs(fb.top + fb.height / 2 - (sb.top + sb.height / 2)) <= 2,
+        at: { panel: rect(panelBox), flatten: rect(fb), short: rect(sb) },
       };
     });
     const { at, ...seen } = fit;
-    expect(seen, JSON.stringify(at)).toEqual({ insideSides: true, shown: true, whole: true, beforeZoom: true, sameRow: true });
+    expect(seen, JSON.stringify(at)).toEqual({ insideSides: true, shown: true, whole: true, afterShort: true, sameRow: true });
   });
 }

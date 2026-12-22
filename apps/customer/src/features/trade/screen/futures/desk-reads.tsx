@@ -1,4 +1,5 @@
 import { Button } from '@intafaced/ui/lit';
+import { useAppProduct } from '@intafaced/ui/product';
 import { lazyPart } from '../../../../shared/lazy-room';
 import { parseAmount } from '../../../../shared/money';
 import { holdInView } from '../../../../shared/hold-in-view';
@@ -21,12 +22,14 @@ import { VenueRoutes } from './VenueRoutes';
 import { VenueCollateral } from './VenueRisk';
 import { feeBasis, netAt } from './exit-figures';
 import { Ticket } from './VenueTicket';
+import { useOrderTypedBeforeWallet } from './access-draft';
 const Blotter = lazyPart(() => import('./VenueBlotter').then((m) => ({ default: m.Blotter })));
 const RecentOrders = lazyPart(() => import('./VenueBlotter').then((m) => ({ default: m.RecentOrders })));
 export const preloadBlotter = () => Promise.all([Blotter.preload(), RecentOrders.preload()]);
 import { VenueRiskRow, type VenueRiskRowProps } from './VenueRiskRow';
 import type { DeskEvents } from './desk-view';
 import { NONE, nowOf } from './desk-layers';
+import { OwnWait, TableComing } from './OwnWait';
 
 export function basisIn(p: VenuePosition, fills: readonly VenueFill[], perps: readonly VenueMarket[], status: VenueUp) {
   return feeBasis(
@@ -82,16 +85,28 @@ export function UnlistedNotice({ owner, unlisted, shown }: { owner: string | nul
 }
 
 export function TicketRead(props: Omit<React.ComponentProps<typeof Ticket>, 'account'>) {
+  useOrderTypedBeforeWallet(props.owner, { venue: props.status.venue, symbol: props.market.symbol });
   return <Ticket {...props} account={useVenueAccount(props.owner, { positions: true })} />;
 }
 
 export function BlotterRead(props: Omit<React.ComponentProps<typeof Blotter>, 'account'>) {
-  return <Blotter {...props} account={useVenueAccount(props.owner, { positions: true })} />;
+  const account = useVenueAccount(props.owner, { positions: true });
+  const venueName = props.status.venue.displayName;
+  return (
+    <OwnWait reading={<TableComing of={props.only ?? 'positions'} titled={!props.only} venueName={venueName} />}>
+      <Blotter {...props} account={account} />
+    </OwnWait>
+  );
 }
 
 export function RecentOrdersRead(props: Omit<React.ComponentProps<typeof RecentOrders>, 'fills'>) {
   const account = useVenueAccount(props.owner, { positions: true });
-  return <RecentOrders {...props} fills={account.fills.data?.value ?? null} />;
+  const reading = props.panel ? <TableComing of="orders" venueName={props.panel.venueName} /> : null;
+  return (
+    <OwnWait reading={reading}>
+      <RecentOrders {...props} fills={account.fills.data?.value ?? null} />
+    </OwnWait>
+  );
 }
 
 export function TicketBalances({
@@ -106,10 +121,11 @@ export function TicketBalances({
   hidden: boolean;
 }) {
   const { balances } = useVenueAccount(owner, { positions: true });
+  const desktop = useAppProduct() === 'desktop';
   return (
     <>
       <ReadProblem failure={balances.failure} venueName={status.venue.displayName} />
-      <BalancesPanel balances={balances.data} hidden={hidden} />
+      <BalancesPanel balances={balances.data} hidden={hidden} folded={desktop} />
       <VenueCollateral market={market} venueName={status.venue.displayName} balances={balances.data} />
     </>
   );
