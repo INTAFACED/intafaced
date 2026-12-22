@@ -1,4 +1,4 @@
-import { useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { publishLiveFigures, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { accountStore, connected, openLinkedDesk, settled, shot } from '../testing/link-desk.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
@@ -109,7 +109,7 @@ for (const [width, height] of [
     page,
   }) => {
     test.setTimeout(240_000);
-    await openLinkedDesk(page, width, height);
+    await openLinkedDesk(page, width, height, () => (width > 3000 ? publishLiveFigures(page) : undefined));
     await expect(chartOf(page)).toHaveValue('BTC-PERP');
     await expect(positionRow(page, 'ETH-PERP')).toBeVisible();
 
@@ -184,7 +184,10 @@ test('desk at 5120x1440: every widget keeps its own market and colour after a re
 }) => {
   test.setTimeout(240_000);
   const store = accountStore();
-  await openLinkedDesk(page, 5120, 1440, () => store.route(page));
+  await openLinkedDesk(page, 5120, 1440, async () => {
+    await store.route(page);
+    await publishLiveFigures(page);
+  });
   const layouts = page.getByTestId('perps-layouts');
   const home = await layouts.locator('[aria-current="true"]').textContent();
   const charts = Object.keys(await widgets(page)).filter((one) => /^perps-chart-\d+$/.test(one));
