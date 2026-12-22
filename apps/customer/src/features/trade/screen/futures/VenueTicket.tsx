@@ -536,9 +536,22 @@ export function Ticket({
     },
     elsewhere !== null || account.positions.data === null ? 'unread' : (heldPosition ?? 'none'),
   );
-  const outOfDate = () => priceExpired() || stated.changedNow();
+  function exitThatWouldFireNow(): string | null {
+    const legs = review?.exits ?? routed?.exits ?? [];
+    if (!intentReviewed || stated.sent || !market.mark.known || exitSource(market.triggerSources) !== 'mark') return null;
+    const { side: on, type: kind, timeInForce, price: at, reduceOnly: reduces } = intentReviewed;
+    const crosses = (on === 'buy' ? quotes?.ask : quotes?.bid) ?? market.mark.value;
+    if (reduces || (kind === 'limit' && at !== undefined && limitRests(on, timeInForce, at, crosses))) return null;
+    const mark = market.mark.value;
+    const passed = legs.find(([leg, price]) => exitWrongSide(on, leg, price, mark));
+    return passed ? t(`exit_wrong_side_${on}_${passed[0]}`, { price: displayAmount(mark), asset: market.quoteAsset }) : null;
+  }
+  const exitPassed = exitThatWouldFireNow();
+  const exitPassedNow = useRef(exitPassed);
+  exitPassedNow.current = exitPassed;
+  const outOfDate = () => priceExpired() || stated.changedNow() || exitPassedNow.current !== null;
   const said = intentReviewed && orderWords(t, stated.effect, intentReviewed.side, market.symbol);
-  const expiryNotice = expired ? t('Quote expired') : stated.changed ? t('Position changed') : null;
+  const expiryNotice = expired ? t('Quote expired') : stated.changed ? t('Position changed') : exitPassed;
   function mayBeSentAgain(answer: ActionResult) {
     if (answer.kind === 'rejected' || answer.kind === 'wallet_failed') stated.mayBeSentAgain();
   }
@@ -2157,7 +2170,7 @@ export function Ticket({
           }
           beforeConfirm={
             <>
-              {expiryNotice && (!result || stated.changed) ? <p role="alert">{expiryNotice}</p> : null}
+              {expiryNotice && (!result || !expired) ? <p role="alert">{expiryNotice}</p> : null}
               {tierWaits ? <TierWaits venue={status.venue.displayName} /> : null}
               {needsTierConfirm && reviewTier && perp ? (
                 <VenueTierConfirm

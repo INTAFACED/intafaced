@@ -44,6 +44,7 @@ export function useStatedEffect(review: object | null, order: ReviewedOrder | nu
   return {
     effect: said,
     changed,
+    sent: review !== null && sent === review,
     changedNow: () => latest.current,
     sends: () => setSent(review),
     mayBeSentAgain: () => setSent(null),

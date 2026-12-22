@@ -888,6 +888,26 @@ describe('nothing on Exit orders is sent before its one review', () => {
     expect(createProtection).toHaveBeenCalledTimes(1);
   });
 
+  // Catches: a new or moved stop signed after the price went through it, because neither the position nor the order changed.
+  it('a stop the price passed since its review opened is not sent, new or moved, and one already passed opens no review', async () => {
+    show();
+    await armStop('2700');
+    expect(host.querySelector('[data-testid="protect-arm-review"]')).toBeNull();
+    expect(refusals().join()).toContain('so a stop loss at 2,700 would fire at once. It has to be below the mark. Nothing was sent.');
+    await armStop('2400');
+    held.position = { ...POSITION, markPrice: '2390' };
+    await confirm('Confirm exit order');
+    expect(host.querySelector('[data-testid="send-review-problem"]')?.textContent).toContain('The mark price is 2,390 now');
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="protect-arm-review"] [data-autofocus]')!.click());
+    type('New trigger price', '2400');
+    await press('Move');
+    await flush();
+    markets.mockResolvedValue({ ok: true, data: { asOf, value: [{ ...MARKET, mark: { known: true, value: '2390' } }] } });
+    await confirm('Confirm move');
+    expect(host.querySelector('[data-testid="send-review-problem"]')?.textContent).toContain('2,390');
+    expect([createProtection, submit, walletSign, run].map((sent) => sent.mock.calls.length)).toEqual([0, 0, 0, 0]);
+  });
+
   // Catches: the last stop of an open position cancelled with nothing saying so, and the service told to allow that when no review said it.
   it('cancelling a stop says plainly when the position is left with no stop, or with one on only part of it', async () => {
     const warning = () => host.querySelector<HTMLElement>('[data-testid="leaves-less-stop"]');
