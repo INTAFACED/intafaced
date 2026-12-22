@@ -56,7 +56,7 @@ for (const [width, height, feedback] of [
       ),
     );
     if (feedback) await expect(page.getByTestId('beta-move-question')).toBeVisible();
-    const blotter = page.getByTestId('venue-blotter');
+    const blotter = page.getByTestId('perps-blotter');
     await blotter.getByRole('button', { name: 'History', exact: true }).click();
     const panel = blotter.getByTestId('venue-history');
     await expect(panel.locator('tr[data-closed]')).toHaveCount(12);
@@ -121,7 +121,7 @@ for (const [parts, older] of [
       ),
     );
     await openHistoryInPnlLayout(page);
-    const blotter = page.getByTestId('venue-blotter');
+    const blotter = page.getByTestId('perps-blotter');
     const closed = blotter.locator(`tr[data-closed="BTC-PERP"][data-closed-at="${closes.at(-1).filledAt}"]`);
     const closing = closes.map(({ fillId }) => ({ fillId, line: blotter.locator(`tr[data-fill="${fillId}"]`) }));
     for (const { line } of closing) await expect(line).toHaveCount(1);

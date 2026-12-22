@@ -4,6 +4,8 @@ import type { Principal } from '@intafaced/auth';
 import type { EventBus } from '@intafaced/events';
 import type { entryExitSchema } from '@intafaced/contracts/trade-entry-exits-procedures';
 import {
+  entryWithExitsOf,
+  exitKeyBesideEntry,
   VenueRefusalError,
   venueClientOrderId,
   type PlaceUserOrderIntent,
@@ -11,10 +13,12 @@ import {
   type UserVenueAccount,
   type UserVenueMarket,
   type UserVenueOrder,
+  type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import type { z } from 'zod';
 import type { EntryExit, EntryExitStore } from './entry-exit-store.js';
-import { admitEngineOrder, engineActor, restsStill, signForEngine, stopWorstPrice, type EngineGates } from './protections.js';
+import { stopWorstPrice } from './close-slippage.js';
+import { admitEngineOrder, engineActor, restsStill, signForEngine, type EngineGates } from './protections.js';
 import type { ServerAgentKeys } from './server-agent-keys.js';
 import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 import { inOrderLane } from './venue-lane.js';
@@ -95,6 +99,40 @@ export class VenueEntryExits {
     });
   }
 
+  /**
+   * External: Hyperliquid stands the exits of a resting entry only once it has filled whole, so our engine covers each part that
+   * fills before that, under the agent permission.
+   */
+  async coverParts(
+    principal: Principal,
+    sent: { readonly actionKey: string; readonly outcome: VenueSubmitOutcome },
+    region: string,
+  ): Promise<void> {
+    const { outcome } = sent;
+    if (!outcome.definite || !outcome.accepted) return;
+    const [entryLeg, ...exitLegs] = outcome.legs ?? [];
+    if (!entryLeg?.accepted || (entryLeg.order && !restsStill(entryLeg.order))) return;
+    const prepared = (await this.deps.door.stored(principal, sent.actionKey))?.prepared;
+    const group = prepared?.intent.kind === 'place_orders' ? entryWithExitsOf(prepared.intent.orders) : null;
+    if (!prepared || !group || group.entry.timeInForce === 'IOC') return;
+    for (const [i, exit] of group.exits.entries()) {
+      if (!exit.trigger || exitLegs[i]?.accepted !== true) continue;
+      await this.save({
+        userId: principal.userId,
+        venueId: prepared.venueId,
+        owner: prepared.account.owner,
+        clientKey: `${venueClientOrderId(prepared.venueId, group.entry.clientOrderKey)}-${exit.trigger.role}`,
+        entryKey: group.entry.clientOrderKey,
+        symbol: exit.symbol,
+        kind: exit.trigger.role,
+        side: exit.side,
+        triggerPrice: exit.trigger.price,
+        triggerSource: exit.trigger.source,
+        region,
+      });
+    }
+  }
+
   async list(principal: Principal, owner: string): Promise<{ exits: EntryExitView[] }> {
     const account = await this.deps.door.account(owner);
     const failedSince = new Date(this.deps.now().getTime() - FAILED_SHOWN_MS);
@@ -114,6 +152,7 @@ export class VenueEntryExits {
                 status: r.status,
                 unprotected: formatAmount(r.unprotected),
                 failure: r.failure,
+                venueHolds: exitKeyBesideEntry(r.entryKey, r.kind) !== null,
               },
             ]
           : [],
@@ -165,12 +204,17 @@ export class VenueEntryExits {
     const entry = (await venue.orderByClientId(account, venueClientOrderId(venueId, entryKey))).value;
     if (!entry) return true;
     const parts = new Map<EntryExit, Covered>();
+    const closed: ClosedPart[] = [];
     for (const row of rows) {
       const part = await this.covered(row);
       if (part === 'closing') return true;
-      if (part !== 'sending') parts.set(row, part);
+      if (part === 'sending') continue;
+      closed.push(...part.closed);
+      if (entry.status === 'filled' && (await this.venueHoldsExit(row, { venue, account }))) {
+        if (await this.takeBackParts(row, { venue, account })) await this.deps.store.end(row.id, this.deps.now(), { status: 'set' });
+      } else parts.set(row, part);
     }
-    const closed = [...parts.values()].flatMap((p) => p.closed).sort((x, y) => compare(x.from, y.from));
+    closed.sort((x, y) => compare(x.from, y.from));
     const open: { row: EntryExit; part: Covered; due: Amount }[] = [];
     for (const [row, part] of parts) {
       const covered = closed.reduce((c, { from, to }) => (compare(from, c) <= 0 ? max(c, to) : c), part.covered);
@@ -193,6 +237,40 @@ export class VenueEntryExits {
       if (did === 'unapproved') approved = false;
     }
     return approved;
+  }
+
+  private async venueHoldsExit(row: EntryExit, at: { venue: UserVenue; account: UserVenueAccount }): Promise<boolean> {
+    const key = exitKeyBesideEntry(row.entryKey, row.kind);
+    if (key === null) return false;
+    const exit = (await at.venue.orderByClientId(at.account, venueClientOrderId(row.venueId, key))).value;
+    return exit !== null && exit.status !== 'rejected';
+  }
+
+  private async takeBackParts(row: EntryExit, { venue, account }: { venue: UserVenue; account: UserVenueAccount }): Promise<boolean> {
+    const actor = engineActor(row.userId, 'none');
+    for (const part of await this.deps.door.storedByPrefix(actor, `${partPrefix(row)}:`)) {
+      if (!part.signature) continue;
+      const resting = (await venue.orderByClientId(account, venueClientOrderId(row.venueId, part.businessKey))).value;
+      if (!resting || !restsStill(resting)) continue;
+      const scope = { userId: row.userId, venueId: row.venueId, owner: row.owner, kind: 'protections' as const };
+      const signing = await this.deps.keys.signingKeyFor(scope, { venue, allowStoppedForCancel: true });
+      if (!signing) return false;
+      const { actionKey, prepared } = await this.deps.door.prepare(
+        actor,
+        {
+          owner: row.owner,
+          signer: { role: 'agent', address: signing.key.agentAddress },
+          intent: { kind: 'cancel_order', symbol: row.symbol, clientOrderKey: part.businessKey },
+          removesStop: true,
+        },
+        { protectionEngine: true },
+      );
+      const { outcome } = await this.deps.door.submit(actor, actionKey, await signForEngine(signing.signer, prepared), {
+        protectionEngine: true,
+      });
+      if (!outcome.definite) return false;
+    }
+    return true;
   }
 
   private async covered(row: EntryExit): Promise<Covered | 'sending' | 'closing'> {

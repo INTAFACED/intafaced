@@ -21,14 +21,15 @@ import {
   venueSymbolBody,
 } from '@intafaced/venue-contracts';
 import { logMappedUpstreamError, toCcxtError } from '../ccxt-errors.js';
-import { orderWrite, privateRead, privateWrite, publicRead } from '../route-inventory.js';
+import { orderRead, orderWrite, privateRead, privateWrite, publicRead } from '../route-inventory.js';
 import { SERVER_EVENT_KEEPALIVE, serverEventText } from '@intafaced/contracts/push-stream';
 
 import { refuseRetailPriceImprovement } from '../spot/rpi.js';
-import { UserVenueDoor, UserVenueDoorError, orderKeyOfIdempotencyKey, refusedBeforeSending } from './user-venue-door.js';
+import { UserVenueDoor, UserVenueDoorError, orderKeyOfIdempotencyKey, refusedBeforeSending, type SubmitAnswer } from './user-venue-door.js';
 import type { UserVenueRouter } from './venue-router.js';
 import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';
 import { SessionKeys } from './session-key.js';
+import { watchPublicMarks } from './public-marks.js';
 import { presentVenueSellQuote, type VenueSellQuotes } from './venue-sell-quotes.js';
 import { presentConversion, presentConvertQuote, presentPairs, type ConvertSigner, type VenueConverts } from './venue-convert.js';
 import { StatementError } from '../statements/statement-export.js';
@@ -44,13 +45,14 @@ const PUBLIC_BOOK_STREAM_MAX_PER_CLIENT = 64;
 
 const PUBLIC_BOOK_STREAM_LIMIT_CODE = 'trade.public_book_stream_limit' as const;
 const PUBLIC_TRADES_STREAM_LIMIT_CODE = 'trade.public_trades_stream_limit' as const;
+const PUBLIC_MARKS_STREAM_LIMIT_CODE = 'trade.public_marks_stream_limit' as const;
 
 class PublicBookStreamCap {
   readonly maxPerClient: number;
   readonly #open = new Map<string, number>();
 
   constructor(
-    readonly what: 'book' | 'trades' = 'book',
+    readonly what: 'book' | 'trades' | 'marks' = 'book',
     readonly code: string = PUBLIC_BOOK_STREAM_LIMIT_CODE,
     maxPerClient: number = PUBLIC_BOOK_STREAM_MAX_PER_CLIENT,
   ) {
@@ -93,6 +95,7 @@ export interface UserVenueRestDeps {
   venueAdlAcks?: VenueAdlAcks | null;
   now?: () => Date;
   builderFeesOf?: ((userId: string, account: UserVenueAccount, since: Date) => Promise<readonly LoggedBuilderFee[]>) | null;
+  coverParts?: (req: FastifyRequest, principal: Principal, sent: SubmitAnswer) => Promise<void>;
 }
 
 export const VENUE_ADL_VERSION_STALE = 'trade.venue_adl_version_stale' as const;
@@ -251,6 +254,7 @@ async function streamPublicBook(
 export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRouter | null, deps: UserVenueRestDeps): void {
   const publicBookStreamCap = new PublicBookStreamCap();
   const publicTradesStreamCap = new PublicBookStreamCap('trades', PUBLIC_TRADES_STREAM_LIMIT_CODE);
+  const publicMarksStreamCap = new PublicBookStreamCap('marks', PUBLIC_MARKS_STREAM_LIMIT_CODE);
   async function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return null;
@@ -533,6 +537,18 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         onTrades: (value, test) => listener.onBook({ value, test }),
         onRefusal: listener.onRefusal,
       });
+    }),
+  );
+  app.get<{ Querystring: Query }>('/api/v1/venue/public-marks/stream', publicRead, async (req, reply) =>
+    streamPublicBook(reply, publicMarksStreamCap, async (listener) => {
+      if (!router)
+        throw new UserVenueDoorError(
+          'the user-venue door is off on this deployment (TRADE_USER_VENUE_URL unset)',
+          'trade.user_venue_off',
+          404,
+        );
+      const door = await router.door(req.query.venueId);
+      return watchPublicMarks(door, { onMarks: listener.onBook, onRefusal: listener.onRefusal });
     }),
   );
   app.get<{ Querystring: Query }>('/api/v1/venue/tickers', publicRead, async (req, reply) => {
@@ -981,13 +997,25 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       return (await d.venue()).builderFeeApproval(a, builder);
     },
   };
+  const accountRead = (path: string) => {
+    const read = accountReads[path]!;
+    return async (req: FastifyRequest<{ Querystring: Query }>, reply: FastifyReply) => {
+      const principal = await admit(req, reply, 'trade:read');
+      if (!principal) return;
+      return answer(
+        reply,
+        async (d) =>
+          read(d, req.query, { account: await d.readableAccount(req.query.owner ?? '', req.query.subAccount ?? null), principal }),
+        req.query.venueId,
+      );
+    };
+  };
   for (const path of [
     '/api/v1/venue/balances',
     '/api/v1/venue/orders/open',
     '/api/v1/venue/positions',
     '/api/v1/venue/agents',
     '/api/v1/venue/sub-accounts',
-    '/api/v1/venue/orders/by-client-id',
     '/api/v1/venue/fills',
     '/api/v1/venue/deposits',
     '/api/v1/venue/withdrawals',
@@ -1014,18 +1042,9 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     '/api/v1/venue/builder-fee-approval',
     '/api/v1/venue/fee-tier',
   ]) {
-    const read = accountReads[path]!;
-    app.get<{ Querystring: Query }>(path, privateRead, async (req, reply) => {
-      const principal = await admit(req, reply, 'trade:read');
-      if (!principal) return;
-      return answer(
-        reply,
-        async (d) =>
-          read(d, req.query, { account: await d.readableAccount(req.query.owner ?? '', req.query.subAccount ?? null), principal }),
-        req.query.venueId,
-      );
-    });
+    app.get<{ Querystring: Query }>(path, privateRead, accountRead(path));
   }
+  app.get<{ Querystring: Query }>('/api/v1/venue/orders/by-client-id', orderRead, accountRead('/api/v1/venue/orders/by-client-id'));
 
   const statementRefused = (reply: FastifyReply, err: unknown) => {
     if (err instanceof StatementError) {
@@ -1340,6 +1359,9 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           actionKey: key,
           signature: b.signature as VenueSignature,
           requestDeadline: b.requestDeadline ?? null,
+        });
+        await deps.coverParts?.(req, principal, sent).catch((err: unknown) => {
+          req.log.warn({ err, actionKey: sent.actionKey }, 'trade.entry_exits.cover_parts_failed');
         });
         return labelled(onVenue, sent).catch(() => sent);
       },
