@@ -8,7 +8,7 @@ import {
 } from '@intafaced/contracts/desk-settings-preferences';
 import { createContext, useCallback, useContext, useRef } from 'react';
 import { z } from 'zod';
-import { useAccountRecord, type AccountRecord, type RecordWrite } from '../../../preferences';
+import { REPLY_UNKNOWN, useAccountRecord, type AccountRecord, type RecordWrite } from '../../../preferences';
 import { useSession } from '../../../session';
 import type { ChartSettings } from '../../../charts';
 import { useDeviceSetting } from '../../hooks';
@@ -55,6 +55,16 @@ export function useDeskSettings(): {
     [userId, write, setDevice],
   );
   return { record: account.record.status === 'signed-out' ? { status: 'signed-out', value: device } : account.record, change };
+}
+
+export type NotSavedKey = 'Not saved' | 'Not saved elsewhere' | 'Not saved unheard' | 'Not saved signed out' | 'Not saved full';
+
+export function notSavedKey(code: string): NotSavedKey {
+  if (code === REPLY_UNKNOWN) return 'Not saved unheard';
+  if (/conflict/i.test(code)) return 'Not saved elsewhere';
+  if (/^auth\.|unauthori[sz]ed/i.test(code)) return 'Not saved signed out';
+  if (code.endsWith('too_large')) return 'Not saved full';
+  return 'Not saved';
 }
 
 export type DeskOrderKind = DeskMarketKind | 'option';
