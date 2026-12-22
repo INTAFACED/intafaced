@@ -26,11 +26,11 @@ const fromRow = (row: Row | undefined): OutreachPublicSettings =>
       }
     : blank();
 
-export class SqlPublicSettingsBook implements PublicSettingsBook {
-  constructor(private readonly sql: Sql) {}
-
-  async get(): Promise<OutreachPublicSettings> {
-    const rows = await this.sql<Row[]>`SELECT join_url, partner_terms, app_store_url, revision, updated_at FROM ops.public_settings`;
-    return fromRow(rows[0]);
-  }
+export function sqlPublicSettingsBook(sql: Sql): PublicSettingsBook {
+  return {
+    async get() {
+      const rows = await sql<Row[]>`SELECT join_url, partner_terms, app_store_url, revision, updated_at FROM ops.public_settings`;
+      return fromRow(rows[0]);
+    },
+  };
 }
