@@ -1,0 +1,186 @@
+{
+ "name": "Desktop lab",
+ "on": {
+  "push": {
+   "branches": [
+    "proto/trace-help-base"
+   ]
+  }
+ },
+ "permissions": {
+  "contents": "read"
+ },
+ "concurrency": {
+  "group": "desktop-lab-help-base",
+  "cancel-in-progress": true
+ },
+ "defaults": {
+  "run": {
+   "shell": "bash"
+  }
+ },
+ "jobs": {
+  "pw-0": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 25,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "uses": "./.github/actions/browser"
+    },
+    {
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\npnpm turbo run build --filter=@intafaced/customer^... --output-logs=errors-only"
+    },
+    {
+     "name": "RESULT",
+     "run": "echo '<<<LAB'\ntrap \"echo 'LAB>>>'\" EXIT\ncd apps/customer && pnpm exec playwright test -c src/features/more/playwright.config.ts 2>&1 | grep -vE 'WebServer' | tail -400; exit ${PIPESTATUS[0]}"
+    },
+    {
+     "if": "failure()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "pw-0",
+      "path": "apps/customer/test-results",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "pw-1": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 25,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "uses": "./.github/actions/browser"
+    },
+    {
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\npnpm turbo run build --filter=@intafaced/customer^... --output-logs=errors-only"
+    },
+    {
+     "name": "RESULT",
+     "run": "echo '<<<LAB'\ntrap \"echo 'LAB>>>'\" EXIT\ncd apps/customer && pnpm exec playwright test -c src/features/more/screen/more.playwright.config.mjs 2>&1 | grep -vE 'WebServer' | tail -400; exit ${PIPESTATUS[0]}"
+    },
+    {
+     "if": "failure()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "pw-1",
+      "path": "apps/customer/test-results",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "pw-2": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 25,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "uses": "./.github/actions/browser"
+    },
+    {
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\npnpm turbo run build --filter=@intafaced/customer^... --output-logs=errors-only"
+    },
+    {
+     "name": "RESULT",
+     "run": "echo '<<<LAB'\ntrap \"echo 'LAB>>>'\" EXIT\ncd apps/customer && pnpm exec playwright test -c src/features/public/public.playwright.config.mjs 2>&1 | grep -vE 'WebServer' | tail -400; exit ${PIPESTATUS[0]}"
+    },
+    {
+     "if": "failure()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "pw-2",
+      "path": "apps/customer/test-results",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  }
+ }
+}
