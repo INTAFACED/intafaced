@@ -13,6 +13,9 @@ import { WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.j
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
 import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket } from './market-stream.js';
 import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
+import { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
+
+export { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
 
 export const HL_TESTNET_VENUE_ID = 'hyperliquid-testnet';
 export const HL_TESTNET_BRIDGE_CHAIN_ID = 421_614;
@@ -226,36 +229,8 @@ export interface MarketIndex {
   readonly byCoin: Map<string, HlMarket>;
 }
 
-export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
-
 export function refusal(venueId: string, code: VenueRefusalCode, detail: string): VenueRefusalError {
   return new VenueRefusalError({ venueId, code, detail });
-}
-
-export function str(value: Json | undefined, what: string): string {
-  if (typeof value !== 'string') throw new Error(`venue answer: ${what} is not a string`);
-  return value;
-}
-
-export function amt(value: Json | undefined, what: string): Amount {
-  return parseAmount(str(value, what));
-}
-
-export function int(value: Json | undefined, what: string): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value)) throw new Error(`venue answer: ${what} is not a whole number`);
-  return value;
-}
-
-export function obj(value: Json | undefined, what: string): { [key: string]: Json } {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error(`venue answer: ${what} is not an object`);
-  return value;
-}
-
-export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-
-export function arr(value: Json | undefined, what: string): Json[] {
-  if (!Array.isArray(value)) throw new Error(`venue answer: ${what} is not a list`);
-  return value;
 }
 
 /** The stream unpacks with Node's zlib, so the server's venue opens it and the browser's wallet reads never load it. */

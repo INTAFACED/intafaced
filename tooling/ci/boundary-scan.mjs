@@ -256,9 +256,121 @@ function packageDeps(root) {
   return out;
 }
 
+/** The one package that reaches the real exchange, for its public prices only (project-state#5356), and its one file that names it. */
+const READER = 'packages/market-reader/';
+const READER_DOOR = `${READER}src/door.ts`;
+const READER_IMPORTS = new Set(['@intafaced/venue-hyperliquid/public-wire', '@intafaced/ledger-client/money']);
+const READER_DEPS = {
+  dependencies: ['@intafaced/ledger-client', '@intafaced/venue-hyperliquid'],
+  devDependencies: ['@types/node', 'rimraf', 'vitest'],
+};
+const DOOR_LINES = ["const HOST = 'api.hyperliquid.xyz';", '`https://${HOST}/info`', '`wss://${HOST}/ws`'];
+
+const NAMED_ROOTS = ['apps', 'services', 'packages', 'crates', 'tooling', '.github'];
+const NAMED_SKIP = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage', 'target', '.git']);
+const NAMED = /(?:\.(?:[cm]?[jt]sx?|rs|json|ya?ml|toml|sh|py|html)|^\.env.*|^Dockerfile.*)$/;
+
+/** Drops whole comments only, so an address after `${scheme}//` stays. */
+const withoutComments = (text) =>
+  text
+    .replace(/(^|\s)\/\*[\s\S]*?\*\//g, '$1')
+    .replace(/^\s*(?:\/\/|#(?!\[)).*$/gm, '')
+    .replace(/\s\/\/\s.*$/gm, '');
+
+/** Reads escapes, and puts strings that code joins back together. */
+const joined = (code) =>
+  code
+    .replace(/\\u\{([0-9a-f]+)\}|\\u([0-9a-f]{4})|\\x([0-9a-f]{2})|%([2-7][0-9a-f])/gi, (_, a, b, c, d) =>
+      String.fromCodePoint(Math.min(parseInt(a ?? b ?? c ?? d, 16), 0x10ffff)),
+    )
+    .replace(/\$\{\s*(['"`])([^'"`]*)\1\s*\}/g, '$2')
+    .replace(/['"`]\s*\+\s*['"`]/g, '')
+    .replace(/['"`]\s*,\s*['"`]/g, '.');
+
+/** Where a file names the real exchange, or puts its address together. */
+export function namesRealExchange(text) {
+  const code = joined(withoutComments(text));
+  const out = [];
+  if (/hyperliquid\.{1,3}xyz/i.test(code)) out.push('names the real exchange');
+  if (/['"`}]\.xyz\b|hyperliquid\.?(?:['"`]\s*\+|\$\{)/i.test(code)) out.push('puts an exchange address together from pieces');
+  if (/\b(?:replace|replaceAll|split)\s*\(\s*['"`/][^,)\n]{0,40}testnet/.test(code)) out.push('takes "testnet" out of an address');
+  if ([...code.matchAll(SPECIFIERS)].some(([, , spec]) => spec === '@nktkas/hyperliquid'))
+    out.push('loads a client that knows the real address by itself');
+  return out;
+}
+
+const SPECIFIERS = /\b(?:from|import|require)\s*\(?\s*(['"`])([^'"`]+)\1/g;
+const HIDDEN_LOAD = /\b(?:import|require)\s*\(\s*(?!['"])|\bcreateRequire\b|\bgetBuiltinModule\b|\beval\s*\(|\bnew\s+Function\b/;
+const SIGNS = /\bsign(?!al)|[a-z_]Sign(?!al)|SIGN(?!AL)/;
+const ORDERS =
+  /\/exchange\b|private_?key|approve_?agent|mnemonic|secp256k1|keccak|msgpack|\bcrypto\b|\bnonces?\b|\busers?\b|\bactions?\b|\bvault|\bprocess\s*\.\s*env/i;
+const NETWORK = /(?<![.\w])fetch\s*\(|globalThis\s*(?:\.\s*fetch|\[)|\bWebSocket\b|\bXMLHttpRequest\b|\bEventSource\b|\b(?:https?|wss?):/;
+
+/** The reader's code may only read: what it loads is a closed list, and only its door opens a connection. */
+export function checkReader(text, rel) {
+  const code = withoutComments(text);
+  const out = [];
+  for (const [, , spec] of code.matchAll(SPECIFIERS)) {
+    if (READER_IMPORTS.has(spec) || (/^\.\/[\w./-]+$/.test(spec) && !spec.includes('..'))) continue;
+    out.push(`loads ${spec}, which is not on its list`);
+  }
+  if (HIDDEN_LOAD.test(code)) out.push('loads a module by a name the scan cannot read');
+  const word = joined(code).match(SIGNS) ?? joined(code).match(ORDERS);
+  if (word) out.push(`names ${word[0]}, and the reader can only read`);
+  if (rel === READER_DOOR) {
+    const rest = DOOR_LINES.reduce((left, line) => left.replace(line, () => ''), code);
+    if (/\bHOST\b|hyperliquid\.xyz|\b(?:https?|wss?):/i.test(joined(rest)))
+      out.push('reaches more than /info and /ws of the one fixed host');
+  } else if (NETWORK.test(joined(code))) out.push(`opens a connection outside ${READER_DOOR}`);
+  return out;
+}
+
+export function checkReaderPackage(json) {
+  const out = DEP_KINDS.flatMap((kind) =>
+    Object.keys(json[kind] ?? {})
+      .filter((name) => !(READER_DEPS[kind] ?? []).includes(name))
+      .map((name) => `${kind} ${name} is not on its list`),
+  );
+  if (Object.keys(json.exports ?? {}).join() !== '.') out.push('gives out more than its one entry');
+  return out;
+}
+
+function* namedFiles(dir) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (NAMED_SKIP.has(e.name)) continue;
+    const p = join(dir, e.name);
+    if (e.isDirectory()) yield* namedFiles(p);
+    else if (e.isFile() && NAMED.test(e.name)) yield p;
+  }
+}
+
+function realExchange(root) {
+  const out = [];
+  const files = NAMED_ROOTS.filter((dir) => existsSync(join(root, dir))).flatMap((dir) => [...namedFiles(join(root, dir))]);
+  for (const e of readdirSync(root, { withFileTypes: true })) if (e.isFile() && NAMED.test(e.name)) files.push(join(root, e.name));
+  for (const file of files) {
+    const rel = file
+      .slice(root.length + 1)
+      .split('\\')
+      .join('/');
+    const text = readFileSync(file, 'utf8');
+    if (rel !== READER_DOOR && /xyz|hyperliquid|testnet|\\[xu]|%[2-7]/i.test(text))
+      out.push(...namesRealExchange(text).map((detail) => ({ rule: 'R-host', file: rel, detail })));
+    if (rel === `${READER}package.json`)
+      out.push(...checkReaderPackage(JSON.parse(text)).map((detail) => ({ rule: 'R-deps', file: rel, detail })));
+    if (!SOURCE.test(rel)) continue;
+    if (!rel.startsWith(READER)) {
+      if (/\b(?:from|import|require)\s*\(?\s*['"`][^'"`\n]*market-reader\//.test(text))
+        out.push({ rule: 'R-reader', file: rel, detail: 'loads a file from inside market-reader; use its one entry' });
+    } else if (!TEST.test(rel) && rel !== `${READER}vitest.config.ts`)
+      out.push(...checkReader(text, rel).map((detail) => ({ rule: 'R-reader', file: rel, detail })));
+  }
+  return out;
+}
+
 export function scan(root = ROOT) {
   const schemas = loadSchemas(root);
-  const findings = [...packageDeps(root), ...workspaceCycles(root)];
+  const findings = [...packageDeps(root), ...workspaceCycles(root), ...realExchange(root)];
   let files = 0;
   for (const group of GROUPS) {
     const base = join(root, group);
