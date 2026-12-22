@@ -1,7 +1,7 @@
-import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import { dec, decOrNull, fractionDigits, ratio, sub } from '../../../../data/decimal';
 import { fmtAmount, fmtPct, fmtPrice } from '../../../../data/format';
 import type { Candle, Decimal } from '../../../../data/types';
+import { intervalMs } from '../../../../shared/chart-intervals';
 import { chartValue } from '../../../../shared/chart-value';
 import { numberFormatter } from '@intafaced/i18n/display';
 
@@ -68,14 +68,14 @@ export interface Marker {
 export function fillMarkers(
   fills: readonly FillMark[],
   candles: readonly Candle[],
-  stepMs: number,
+  openOf: (at: number) => number,
   colors: { up: string; down: string },
   labels: { buy: string; sell: string },
 ): Marker[] {
   const present = new Set(candles.map((c) => c.t));
   const markers: Marker[] = [];
   for (const fill of fills) {
-    const bucket = Math.floor(fill.at / stepMs) * stepMs;
+    const bucket = openOf(fill.at);
     if (!present.has(bucket)) continue;
     markers.push(
       fill.side === 'buy'
@@ -86,7 +86,7 @@ export function fillMarkers(
   return markers.sort((a, b) => a.time - b.time);
 }
 
-export const stepOf = (interval: keyof typeof TIMEFRAME_MS): number => TIMEFRAME_MS[interval];
+export { intervalMs as stepOf };
 
 export interface LegendValues {
   open: string;
