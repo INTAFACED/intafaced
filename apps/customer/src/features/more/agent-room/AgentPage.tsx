@@ -89,7 +89,7 @@ const shareOf = (part: string, whole: string): number => {
 };
 const trendOf = (amount: string) => (parseAmount(amount) > 0n ? 'gain' : parseAmount(amount) < 0n ? 'loss' : 'flat');
 
-export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSettingsPage) => void }) {
+export function AgentPage({ id, title, onPage }: { id: string; title: string; onPage: (page: AgentSettingsPage) => void }) {
   const api = useApi();
   const { t } = agentPageCopy.useCopy();
   const { timeZone, hideBalances } = usePreferences();
@@ -148,8 +148,17 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
   if (agent.resource.status === 'failed')
     return desktop ? (
       <div className="ag-room">
-        <Workspace label={t('limitsTitle')}>
-          <Pane flush label={t('limitsTitle')}>
+        <Workspace
+          label={title}
+          sideLabel={t('limitsTitle')}
+          side={(['limitsTitle', 'allowanceTitle', 'rulesTitle', 'identityTitle'] as const).map((key) => (
+            <Pane key={key} title={t(key)}>
+              <p className="ag-empty">{t('unread')}</p>
+            </Pane>
+          ))}
+        >
+          <Pane level={1} title={title} />
+          <Pane flush label={title}>
             <AppFailure result={agent.resource.failure} retry={agent.reload} />
           </Pane>
         </Workspace>

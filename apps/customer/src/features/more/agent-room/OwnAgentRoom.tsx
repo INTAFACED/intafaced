@@ -20,7 +20,7 @@ export function OwnAgentRoom({ id }: { id: string }) {
     <AppScope label={title}>
       <ToolsPage label={title}>
         {settings === null ? (
-          <AgentPage id={id} onPage={setSettings} />
+          <AgentPage id={id} title={title} onPage={setSettings} />
         ) : (
           <>
             <div className="app-agentback">
