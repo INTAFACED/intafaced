@@ -155,9 +155,12 @@ const HL_CANDLE_INTERVALS: ReadonlySet<VenueCandleInterval> = new Set([
   '1w',
 ]);
 
-function mainDexOpenInterest(m: HlMarket, openInterests: ReadonlyMap<string, Amount>): UserVenueMarket['openInterest'] {
-  const size = m.kind === 'perpetual' && m.dex === null ? openInterests.get(m.coin) : undefined;
-  return size === undefined ? { known: false } : { known: true, value: { size, capSize: null } };
+function openInterestOf(m: HlMarket, openInterests: ReadonlyMap<string, Amount>): UserVenueMarket['openInterest'] {
+  const size = m.kind === 'perpetual' ? openInterests.get(m.coin) : undefined;
+  if (size === undefined) return { known: false };
+  if (m.dex === null) return { known: true, value: { size, capSize: null } };
+  const cap = m.dex.openInterestCapNotional;
+  return { known: true, value: { size, capSize: null, capNotional: cap === null ? { known: false } : { known: true, value: cap } } };
 }
 
 export function marginAccountOf(m: HlMarket): UserVenueMarket['marginAccount'] {
@@ -219,7 +222,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         contractSize: m.kind === 'perpetual' ? { known: true, value: PERP_CONTRACT_SIZE } : { known: false },
         mark: known(m.kind === 'perpetual' ? marks.get(m.coin) : undefined),
         funding: known(m.kind === 'perpetual' ? fundings.get(m.coin) : undefined),
-        openInterest: mainDexOpenInterest(m, openInterests),
+        openInterest: openInterestOf(m, openInterests),
         marginTiers: known(m.marginTiers ?? undefined),
       };
       const listedBy: UserVenueMarket['listedBy'] = m.dex
@@ -271,7 +274,18 @@ export abstract class HyperliquidReads extends HyperliquidCore {
             typeof ctx.oraclePx === 'string' ? this.figure(() => amt(ctx.oraclePx, 'oraclePx'), `oracle for ${u.name}`) : undefined;
           this.keepPrices(u.name, mark, oracle);
         }
-        if (dexIndex !== 0 || typeof ctx.openInterest !== 'string') return;
+        // External: predictedFundings "is only supported for the first perp dex", so a named DEX's rate is the hourly one its own
+        // context publishes; funding is paid every hour (Hyperliquid's perpetuals info endpoint and funding pages, read 22 Dec 2026).
+        if (dexIndex !== 0 && typeof ctx.funding === 'string') {
+          const rate = this.figure(() => amt(ctx.funding, 'funding'), `funding for ${u.name}`);
+          if (rate !== undefined)
+            fundings.set(u.name, {
+              rate,
+              intervalSeconds: HOUR_MS / 1000,
+              nextFundingAt: firstChargeAfter(this.clock().getTime(), 0, HOUR_MS),
+            });
+        }
+        if (typeof ctx.openInterest !== 'string') return;
         const open = this.figure(() => amt(ctx.openInterest, 'openInterest'), `open interest for ${u.name}`);
         if (open !== undefined) openInterests.set(u.name, open);
       });

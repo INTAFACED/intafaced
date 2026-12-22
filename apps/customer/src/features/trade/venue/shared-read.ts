@@ -21,8 +21,11 @@ export interface LiveRead<T> {
 }
 
 type Load<T> = (signal: AbortSignal) => Promise<ApiResult<T> | null>;
-type Subscriber = { current: { load: Load<unknown>; everyMs: number; retryMs: number; live: LiveRead<unknown> | undefined } };
+type Subscriber = {
+  current: { load: Load<unknown>; everyMs: number; retryMs: number; live: LiveRead<unknown> | undefined; keepsLastAnswer: boolean };
+};
 type Entry = {
+  readonly key: string;
   subscribers: Set<Subscriber>;
   listeners: Set<() => void>;
   snapshot: SharedRead<unknown>;
@@ -33,9 +36,11 @@ type Entry = {
   goodAt: number | null;
   expiry: ReturnType<typeof setTimeout> | undefined;
   asOf: string | null;
+  asOfSeenAt: number;
   clocks: Set<() => void>;
   live: { readonly read: LiveRead<unknown>; stop: () => void; up: boolean; heardAt: number; sinceRead: LiveUpdate | null } | null;
   parked: boolean;
+  startedFromKept: boolean;
   again: () => void;
 };
 type Failure = SharedRead<unknown>['failure'];
@@ -44,11 +49,67 @@ const STALE_INTERVALS = 3;
 const MIN_STALE_MS = 30_000;
 const NOT_OFFERED_RETRY_MS = 60_000;
 const QUIET_LIVE_MS = 15_000;
+const KEPT_MOST = 40;
+const AHEAD_AT_ONCE = 4;
 export { READ_STALE };
 
 const entries = new Map<string, Entry>();
 const answers = new WeakMap<object, Entry>();
 const NOTHING_YET: SharedRead<never> = { data: null, failure: null, reload: () => undefined, live: false };
+
+type Kept = { readonly goodAt: number; readonly snapshot: SharedRead<unknown> };
+const lastAnswers = new Map<string, Kept>();
+type Ahead = { readonly controller: AbortController; readonly answer: Promise<ApiResult<unknown> | null> };
+const readingAhead = new Map<string, Ahead>();
+
+function keepLastAnswer(key: string, data: unknown, goodAt: number) {
+  lastAnswers.delete(key);
+  lastAnswers.set(key, { goodAt, snapshot: { ...NOTHING_YET, data } });
+  for (const oldest of lastAnswers.keys()) {
+    if (lastAnswers.size <= KEPT_MOST) return;
+    lastAnswers.delete(oldest);
+  }
+}
+
+function lastAnswerOf(key: string): Kept | null {
+  const kept = lastAnswers.get(key);
+  return kept && Date.now() - kept.goodAt <= MIN_STALE_MS ? kept : null;
+}
+
+export function forgetLastAnswers() {
+  lastAnswers.clear();
+  for (const { controller } of readingAhead.values()) controller.abort();
+  readingAhead.clear();
+}
+
+export function readAhead<T>(key: string, load: Load<T>): void {
+  if (entries.has(key) || readingAhead.has(key) || lastAnswerOf(key) !== null) return;
+  for (const [older, { controller }] of readingAhead) {
+    if (readingAhead.size < AHEAD_AT_ONCE) break;
+    controller.abort();
+    readingAhead.delete(older);
+  }
+  const controller = new AbortController();
+  const ahead: Ahead = { controller, answer: load(controller.signal) };
+  readingAhead.set(key, ahead);
+  void ahead.answer
+    .then((result) => {
+      if (readingAhead.get(key) === ahead && result?.ok) keepLastAnswer(key, result.data, Date.now());
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      if (readingAhead.get(key) === ahead) readingAhead.delete(key);
+    });
+}
+
+function takeAhead(key: string, signal: AbortSignal): Ahead['answer'] | undefined {
+  const ahead = readingAhead.get(key);
+  if (!ahead) return undefined;
+  readingAhead.delete(key);
+  signal.addEventListener('abort', () => ahead.controller.abort(), { once: true });
+  return ahead.answer;
+}
+
 let market: LiveMarket = liveMarket;
 
 export function setLiveMarketForTests(next: LiveMarket): LiveMarket {
@@ -60,19 +121,28 @@ export function setLiveMarketForTests(next: LiveMarket): LiveMarket {
 export type VenueReadOverride = (load: Load<unknown>, key: string) => SharedRead<unknown>;
 export const VenueReadContext = createContext<VenueReadOverride | null>(null);
 
-export function useVenueRead<T>(load: Load<T>, key: string | null, everyMs: number, live?: LiveRead<T>, retryMs = everyMs): SharedRead<T> {
+export function useVenueRead<T>(
+  load: Load<T>,
+  key: string | null,
+  everyMs: number,
+  live?: LiveRead<T>,
+  retryMs = everyMs,
+  keepsLastAnswer = false,
+): SharedRead<T> {
   const override = useContext(VenueReadContext);
   const activeKey = override ? null : key;
-  const latest = useRef({ load: load as Load<unknown>, everyMs, retryMs, live: live as LiveRead<unknown> | undefined });
-  latest.current = { load: load as Load<unknown>, everyMs, retryMs, live: live as LiveRead<unknown> | undefined };
+  const now = { load: load as Load<unknown>, everyMs, retryMs, live: live as LiveRead<unknown> | undefined, keepsLastAnswer };
+  const latest = useRef(now);
+  latest.current = now;
   const subscribe = useCallback(
     (listener: () => void) => (activeKey === null ? () => undefined : attach(activeKey, latest, listener)),
     [activeKey],
   );
-  const snapshot = useCallback(
-    () => ((activeKey === null ? undefined : entries.get(activeKey)?.snapshot) ?? NOTHING_YET) as SharedRead<T>,
-    [activeKey],
-  );
+  const snapshot = useCallback(() => {
+    if (activeKey === null) return NOTHING_YET as SharedRead<T>;
+    const shared = entries.get(activeKey)?.snapshot ?? (keepsLastAnswer ? lastAnswerOf(activeKey)?.snapshot : undefined);
+    return (shared ?? NOTHING_YET) as SharedRead<T>;
+  }, [activeKey, keepsLastAnswer]);
   const liveResult = useSyncExternalStore(subscribe, snapshot, snapshot);
   return (override && key !== null ? override(load as Load<unknown>, key) : liveResult) as SharedRead<T>;
 }
@@ -81,6 +151,7 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
   let entry = entries.get(key);
   if (!entry) {
     const created: Entry = {
+      key,
       subscribers: new Set(),
       listeners: new Set(),
       snapshot: NOTHING_YET,
@@ -91,19 +162,30 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
       goodAt: null,
       expiry: undefined,
       asOf: null,
+      asOfSeenAt: 0,
       clocks: new Set(),
       live: null,
       parked: false,
+      startedFromKept: false,
       again: () => undefined,
     };
-    created.snapshot = { data: null, failure: null, reload: () => restart(created), live: false };
+    const kept = subscriber.current.keepsLastAnswer ? lastAnswerOf(key) : null;
+    const data = kept?.snapshot.data ?? null;
+    created.snapshot = { data, failure: null, reload: () => restart(created), live: false };
     entries.set(key, created);
+    if (kept) {
+      created.goodAt = kept.goodAt;
+      created.startedFromKept = true;
+      created.asOf = stampOf(data);
+      if (typeof data === 'object' && data !== null) answers.set(data, created);
+      arm(created);
+    }
     entry = created;
   }
   const own = entry;
   own.subscribers.add(subscriber);
   own.listeners.add(listener);
-  if (own.controller === null) start(own);
+  if (own.controller === null) start(own, own.goodAt === null ? 0 : own.goodAt + every(own) - Date.now());
   const live = subscriber.current.live;
   if (own.live === null && live) watch(own, live);
   unlink ??= watchTheLink();
@@ -111,6 +193,8 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
     own.subscribers.delete(subscriber);
     own.listeners.delete(listener);
     if (own.subscribers.size > 0) return;
+    const newest = newestOf(own);
+    if (subscriber.current.keepsLastAnswer && newest !== null && own.goodAt !== null) keepLastAnswer(key, newest, own.goodAt);
     stop(own);
     clearTimeout(own.expiry);
     own.live?.stop();
@@ -124,7 +208,7 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
   };
 }
 
-function start(entry: Entry) {
+function start(entry: Entry, firstInMs = 0) {
   const controller = new AbortController();
   entry.controller = controller;
   const loop = async () => {
@@ -141,7 +225,8 @@ function start(entry: Entry) {
     entry.parked = false;
     void loop();
   };
-  void loop();
+  if (firstInMs > 0) entry.timer = setTimeout(entry.again, firstInMs);
+  else void loop();
 }
 
 function park(entry: Entry, live: NonNullable<Entry['live']>) {
@@ -193,7 +278,7 @@ async function read(entry: Entry, signal: AbortSignal) {
   if (!newest) return;
   if (entry.live && entry.goodAt !== null) entry.live.sinceRead = null;
   try {
-    const result = await newest.current.load(signal);
+    const result = await (takeAhead(entry.key, signal) ?? newest.current.load(signal));
     if (signal.aborted) return;
     if (result === null) {
       entry.goodAt = null;
@@ -201,6 +286,7 @@ async function read(entry: Entry, signal: AbortSignal) {
     } else if (result.ok) {
       const wasSilent = entry.snapshot.failure?.reason === 'unreachable';
       entry.goodAt = Date.now();
+      entry.startedFromKept = false;
       arm(entry);
       publish(entry, result.data, null);
       if (wasSilent) answeredAgain();
@@ -250,7 +336,7 @@ function takeLive(entry: Entry, live: NonNullable<Entry['live']>, update: LiveUp
   if (next === undefined) return;
   live.up = true;
   live.heardAt = Date.now();
-  if (entry.timer !== undefined && !entry.parked) {
+  if (entry.timer !== undefined && !entry.parked && !entry.startedFromKept) {
     clearTimeout(entry.timer);
     park(entry, live);
   }
@@ -317,19 +403,33 @@ function publish(entry: Entry, data: unknown, failure: Failure) {
   const stamp = data === before.data ? entry.asOf : stampOf(data);
   if (next === before.data && nextFailure === before.failure && live === (before.live === true)) {
     if (stamp !== null && stamp !== entry.asOf) {
-      entry.asOf = stamp;
+      stampWith(entry, stamp);
       for (const clock of entry.clocks) clock();
     }
     return;
   }
-  entry.asOf = stamp;
+  stampWith(entry, stamp);
   if (typeof next === 'object' && next !== null) answers.set(next, entry);
   entry.snapshot = { data: next, failure: nextFailure, reload: before.reload, live };
   for (const listener of entry.listeners) listener();
   for (const clock of entry.clocks) clock();
 }
 
+function stampWith(entry: Entry, stamp: string | null) {
+  if (stamp !== entry.asOf) entry.asOfSeenAt = Date.now();
+  entry.asOf = stamp;
+}
+
 const stampOf = (data: unknown) => (plain(data) && typeof data.asOf === 'string' ? data.asOf : null);
+
+export function answerIsYoungerThan(answer: { asOf: string } | null | undefined, ms: number): boolean {
+  if (!answer) return false;
+  const entry = answers.get(answer);
+  const now = Date.now();
+  if (entry?.snapshot.data !== answer) return now - Date.parse(answer.asOf) < ms;
+  return now - Date.parse(entry.asOf ?? answer.asOf) < ms && now - entry.asOfSeenAt < ms;
+}
+
 export function useFreshAsOf(answer: { asOf: string } | null | undefined): string | null {
   return useClock(answer, (iso) => iso);
 }

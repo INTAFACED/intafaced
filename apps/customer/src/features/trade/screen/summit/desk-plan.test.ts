@@ -41,6 +41,31 @@ describe('Summit workspaces', () => {
     expect(px).toBeGreaterThanOrEqual(300);
     expect(px).toBeLessThanOrEqual(500);
   });
+  // Catches: a market charted twice, a chart of the desk's own market passing for another, or a hole in the desk when few other markets trade.
+  it.each([0, 1, 2, 3, 4, 5, 6, 9])('gives each of %i other markets one side chart, up to six, and leaves no hole', (count) => {
+    for (const plan of ['trade', 'focus'] as const) {
+      const traded = others.slice(0, count);
+      const desk = summitDesk({ market, others: traded, width: 5120, plan });
+      expect(drawable(desk)).toBe(true);
+      const side = desk.panels.filter((p) => p.type === 'chart' && p.grid.x < 6);
+      const expected = traded.slice(0, 6);
+      if (count > 0) expect(side.map((p) => p.settings.symbol)).toEqual(expected);
+      else
+        expect(side.map((p) => [p.settings.symbol, p.settings.interval, desk.links?.members[p.id]])).toEqual([[undefined, '1d', 'green']]);
+      expect(side.reduce((cells, { grid }) => cells + grid.w * grid.h, 0)).toBe(6 * 18);
+      expect(new Set(side.map(({ grid: g }) => `${g.x} ${g.y}`)).size).toBe(side.length);
+    }
+  });
+  // Catches: the same chart drawn again and again when more charts are asked for than markets trade.
+  it('shows a market again only at another interval', () => {
+    for (const traded of [[], others.slice(0, 1), others.slice(0, 3), others]) {
+      const charts = summitDesk({ market, others: traded, width: 2560, plan: 8 }).panels.filter((p) => p.type === 'chart');
+      const shown = charts.map((p) => `${p.settings.symbol ?? market.symbol} ${p.settings.interval}`);
+      expect(charts).toHaveLength(8);
+      const most = Math.min(8, 5 * traded.length + (traded.length === 0 ? 5 : 1));
+      expect(new Set(shown).size).toBe(most);
+    }
+  });
   // Catches: one interval change overwriting every linked chart. The saved schema allows both sync modes.
   it('keeps the four timeframes independently adjustable', () => {
     const desk = planAt(1440, 'timeframes');

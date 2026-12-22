@@ -122,6 +122,12 @@ function Holdings({
         </span>
       </p>
       <div className="account-overview spot-holdings">
+        <div className="overview-row">
+          <span className="overview-label">{t('Free')}</span>
+          <span className="overview-value lt-num" data-testid="spot-account-free">
+            {balance(displayCents(cash.free))} {cash.asset}
+          </span>
+        </div>
         <div className="spot-holding" aria-hidden="true">
           <span>{s('Asset')}</span>
           <span>{t('Free')}</span>

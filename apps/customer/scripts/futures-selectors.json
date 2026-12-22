@@ -98,6 +98,11 @@
     { "kind": "label", "name": "Hide trades under", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
     {
       "kind": "label",
+      "name": "I understand that my clicks will send orders without a review.",
+      "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"]
+    },
+    {
+      "kind": "label",
       "name": "Leverage",
       "from": [
         "apps/customer/tests/real-app/J-derivatives-02-custodial.pw.mjs",
@@ -603,6 +608,7 @@
     },
     { "kind": "role", "role": "button", "name": "Index", "from": ["apps/customer/tests/real-app/J-derivatives-03.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "Isolated", "from": ["apps/customer/tests/real-app/J-derivatives-01-custodial.pw.mjs"] },
+    { "kind": "role", "role": "button", "name": "Keep it off", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
     {
       "kind": "role",
       "role": "button",
@@ -977,6 +983,12 @@
       "role": "button",
       "name": "Turn on auto top-up",
       "from": ["apps/customer/tests/real-app/J-derivatives-06-venue.pw.mjs"]
+    },
+    {
+      "kind": "role",
+      "role": "button",
+      "name": "Turn on instant placement",
+      "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"]
     },
     { "kind": "role", "role": "button", "name": "Warn me", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     {
@@ -1581,8 +1593,8 @@
         "apps/customer/tests/real-app/J-derivatives-06-custodial.pw.mjs"
       ]
     },
-    { "kind": "role", "role": "switch", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
     { "kind": "role", "role": "switch", "name": "Checklist on", "from": ["apps/customer/tests/real-app/J-derivatives-34.pw.mjs"] },
+    { "kind": "role", "role": "switch", "name": "Instant placement", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
     {
       "kind": "role",
       "role": "switch",
@@ -1613,6 +1625,7 @@
     { "kind": "role", "role": "tab", "name": "Order book", "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"] },
     { "kind": "role", "role": "tab", "name": "Orders", "from": ["apps/customer/tests/real-app/J-derivatives-04-custodial.pw.mjs"] },
     { "kind": "role", "role": "tab", "name": "Positions", "from": ["apps/customer/tests/real-app/J-derivatives-06-custodial.pw.mjs"] },
+    { "kind": "role", "role": "tab", "name": "Stop", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
     { "kind": "role", "role": "tab", "name": "Trades", "from": ["apps/customer/tests/real-app/J-portfolio-18.pw.mjs"] },
     {
       "kind": "role",
@@ -2188,6 +2201,8 @@
     { "kind": "testid", "name": "of-depth-chart", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
     { "kind": "testid", "name": "of-depth-readout", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
     { "kind": "testid", "name": "of-dom", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
+    { "kind": "testid", "name": "of-instant-status", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
+    { "kind": "testid", "name": "of-instant-summary", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
     { "kind": "testid", "name": "of-ladder", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
     { "kind": "testid", "name": "of-ladder-empty", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
     { "kind": "testid", "name": "of-ladder-hint", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
@@ -2725,6 +2740,7 @@
       "kind": "testid",
       "name": "venue-order-types",
       "from": [
+        "apps/customer/tests/real-app/J-charts-desk-14.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-01-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"
       ]

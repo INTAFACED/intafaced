@@ -302,6 +302,9 @@
 /* At a computer's width the tables run from one edge of their panel to the other, and what the venue says about the
    accounts starts below the positions' own panel. */
 @container room (min-width: 1024px) {
+  .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] input {
+    inline-size: 3.25rem;
+  }
   /* The recent orders' heading row sits as S01 draws it: its middle 43 under the title's words' middle, clear of the
      title's TEST mark. */
   .pd-blotter[data-testid='perps-recent-orders'] {
@@ -311,6 +314,23 @@
      pitch above the first order's words. An arranged table's header elsewhere keeps them in its lower 30 (shell.css). */
   .pd .rd .pd-blotter[data-testid='perps-recent-orders'] .lt-table[data-view] > thead > tr > th {
     padding-block-start: 0;
+  }
+  @container blotter (width < 75rem) {
+    .pd-blotter .pd-type {
+      position: relative;
+    }
+    .pd-blotter .pd-type::before {
+      content: attr(data-short);
+      content: attr(data-short) / '';
+    }
+    .pd-blotter .pd-type > span {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
   }
   /* A recent order's market in the first text colour at 700, as S01's "AAOI". */
   .pd-blotter[data-testid='perps-recent-orders'] .lt-table tbody td:first-child {
