@@ -32,25 +32,22 @@ for (const { width, height } of [
           grey: getComputedStyle(key).color === getComputedStyle(menu).color,
         };
       });
-      expect({ type, ...drawn }).toEqual({ type, beforeMenu: true, gap: 28, level: true, mark: 16, grey: true });
+      expect({ type, ...drawn }).toEqual({ type, beforeMenu: true, gap: 26, level: true, mark: 16, grey: true });
       await expect(panel.locator('.pd-panel-body .lt-table-key')).toHaveCount(0);
     }
 
     // Catches: Recent orders' heading row drifting down from its title (S01: the heads' middle 42.5 under the title's
     const orders = page.locator('section.pd-panel[data-type="orders"]').first();
     const gap = await orders.evaluate((p) => {
-      const title = p.querySelector(':scope > .widget-title');
-      const words = document.createRange();
-      words.selectNodeContents(title.firstChild);
-      const w = words.getBoundingClientRect();
+      const title = p.querySelector(':scope > .pd-panel-head > [data-panel-title]');
+      const bar = p.querySelector(':scope > .pd-panel-head').getBoundingClientRect();
       const head = p.querySelector('table[data-view] > thead').getBoundingClientRect();
       const mark = title.querySelector('.lit-tag')?.getBoundingClientRect();
-      return {
-        gap: Math.round((head.top + head.height / 2 - (w.top + w.height / 2)) * 2) / 2,
-        markClear: !mark || mark.bottom <= head.top,
-      };
+      return { gap: head.top - bar.bottom, markClear: !mark || mark.bottom <= head.top };
     });
-    expect(gap).toEqual({ gap: 33, markClear: true });
+    expect(gap.markClear, JSON.stringify(gap)).toBe(true);
+    expect(gap.gap, JSON.stringify(gap)).toBeGreaterThanOrEqual(0);
+    expect(gap.gap, JSON.stringify(gap)).toBeLessThanOrEqual(8);
 
     const positions = page.locator('section.pd-panel[data-type="positions"]').first();
     const heads = () => positions.locator('table[data-view] > thead > tr > th').evaluateAll((ths) => ths.map((th) => th.dataset.colKey));

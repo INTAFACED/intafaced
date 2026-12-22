@@ -10,6 +10,23 @@
   gap: 0.25rem 0.75rem;
   margin-block: 0;
 }
+/* On a computer: one quiet line on the table's own edge, with its way back at the end. */
+.pd[data-summit-surface] .pd-rows-note {
+  gap: 0 0.75rem;
+  min-block-size: 1.375rem;
+  margin: 0;
+  color: var(--ds-summit-secondary);
+  font-size: var(--lit-type-micro-size);
+  font-weight: 470;
+  line-height: 1rem;
+  & > button {
+    min-block-size: 1.375rem;
+    padding: 0;
+    color: var(--ds-summit-text);
+    font-size: inherit;
+    font-weight: 560;
+  }
+}
 .pd .pd-pick-row {
   cursor: pointer;
 }

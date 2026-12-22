@@ -4,7 +4,7 @@ import type { VenueBookRead } from '../../venue-api';
 import { liveBook } from '../../venue/live-reads';
 import { useFreshAsOf, useVenueRead, type SharedRead } from '../../venue/shared-read';
 import { VENUE_POLL_MS } from '../../venue/poll';
-import { useVenueApi } from '../../venue/VenueKit';
+import { useAsOfText, useVenueApi } from '../../venue/VenueKit';
 import { useSeenAt } from '../perps/desk-data-status';
 import { depthCopy } from './depth-copy';
 
@@ -15,6 +15,7 @@ export type Direction = 'up' | 'down' | 'flat';
 
 const LEVELS = 20;
 const QUIET_MS = 10_000;
+const CLOCKS_APART_MS = 10 * 60_000;
 
 export function useDeepBook(symbol: string): SharedRead<VenueBookRead> {
   const venue = useVenueApi();
@@ -30,15 +31,24 @@ const CLOSED = { halted: 'Halted', cancel_only: 'Cancel only', delisted: 'Delist
 
 export function useBookState(read: SharedRead<{ asOf: string }>, market: VenueMarket) {
   const { t } = depthCopy.useCopy();
-  const seen = useSeenAt(useFreshAsOf(read.data));
+  const asOf = useFreshAsOf(read.data);
+  const seen = useSeenAt(asOf);
+  const stamp = useAsOfText();
   const now = useNow(1_000);
   const quiet = read.data === null || seen === null ? 0 : now - seen;
-  const seconds = Math.floor(quiet / 1_000);
-  const age = seconds < 120 ? t('Seconds', { n: String(seconds) }) : t('Minutes', { n: String(Math.floor(seconds / 60)) });
-  const stopped = quiet >= QUIET_MS ? age : null;
+  const behind = asOf === null ? 0 : now - Date.parse(asOf);
+  const old = behind >= CLOCKS_APART_MS;
+  const seconds = Math.floor((old ? behind : quiet) / 1_000);
+  const age =
+    seconds < 120
+      ? t('Seconds', { n: String(seconds) })
+      : seconds < 7_200
+        ? t('Minutes', { n: String(Math.floor(seconds / 60)) })
+        : t('Hours', { n: String(Math.floor(seconds / 3_600)) });
+  const stopped = old || quiet >= QUIET_MS ? age : null;
   const closed = market.status && market.status in CLOSED ? CLOSED[market.status as keyof typeof CLOSED] : null;
   if (closed) return { kind: 'closed', words: t(closed), stopped } as const;
-  if (stopped) return { kind: 'stopped', words: t('No update', { age: stopped }), stopped } as const;
+  if (stopped) return { kind: 'stopped', words: old && asOf ? stamp(asOf) : t('No update', { age: stopped }), stopped } as const;
   if (read.data === null) return { kind: 'waiting', words: '', stopped } as const;
   return read.live
     ? ({ kind: 'live', words: t('Live'), stopped } as const)

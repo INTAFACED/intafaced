@@ -550,7 +550,7 @@ async function continueInWallet(page) {
 }
 
 /** The desk's venue-account panel: the person's own venue balances, as the venue reports them. */
-const venuePanel = (page) => page.getByRole('region', { name: /venue account/i });
+const venuePanel = (page) => page.locator('.pd-panel', { has: page.getByTestId('venue-account') });
 
 /** The figure the panel lists next to `label` (its dt/dd pair). */
 const listed = (scope, label) => scope.locator('dt', { hasText: label }).first().locator('xpath=following-sibling::dd[1]');
@@ -664,6 +664,9 @@ test(`${J} #5 opens /trade/spot/BTC-USDC: ticker, book, chart, tape, the fee lin
   await expect(page.getByTestId('if-desk')).toHaveAttribute('data-market', VENUE_SPOT);
   await expect(page.getByTestId('venue-header')).toContainText(`${VENUE_SPOT} spot`);
   const market = page.getByTestId('venue-market');
+  // Spot opens in the Summit workspace: the prices are in the strip on top, and the chart's own book and tape start shut.
+  const strip = page.getByTestId('venue-ticker');
+  await page.getByTestId('venue-book-tape-toggle').click();
   // The venue's own reads, on loopback, never the door the desk uses.
   const prints = async (limit) => {
     const { status: code, body } = await testVenue('/trades', { symbol: VENUE_SPOT, limit });
@@ -674,40 +677,45 @@ test(`${J} #5 opens /trade/spot/BTC-USDC: ticker, book, chart, tape, the fee lin
   await expect(async () => {
     const [newest] = await prints(1);
     expect(newest, 'the venue has a print').toBeTruthy();
-    const last = market.getByTestId('venue-last');
+    const last = strip.getByTestId('venue-last');
     await expect(last).toHaveAttribute('data-trade-id', newest.tradeId, { timeout: 1_000 });
     expect(shownUnits(await last.innerText())).toBe(wireUnits(newest.price));
     const { bid, ask } = await venueBook(VENUE_SPOT);
-    expect(shownUnits(await market.getByTestId('venue-best-bid').innerText()), 'best bid').toBe(bid);
-    expect(shownUnits(await market.getByTestId('venue-best-ask').innerText()), 'best ask').toBe(ask);
+    expect(shownUnits(await strip.getByTestId('venue-best-bid').innerText()), 'best bid').toBe(bid);
+    expect(shownUnits(await strip.getByTestId('venue-best-ask').innerText()), 'best ask').toBe(ask);
     // The venue's as-of time, on the person's clock ("Today, 17:33").
-    await expect(market.getByTestId('venue-market-as-of')).toHaveText(/^(Today|Yesterday|\d{1,2} [A-Z][a-z]{2}( \d{4})?), \d{2}:\d{2}/, {
+    await expect(strip.getByTestId('venue-market-as-of')).toHaveText(/^(Today|Yesterday|\d{1,2} [A-Z][a-z]{2}( \d{4})?), \d{2}:\d{2}/, {
       timeout: 1_000,
     });
   }).toPass({ timeout: 30_000 });
-  // The book: every level drawn, both sides, is the venue's own level at that place, price and size.
+  // The book: every level drawn, both sides, is the venue's own level at that place, price and exact size. It draws as many as fit its height.
   await expect(async () => {
-    const { status: code, body } = await testVenue('/book', { symbol: VENUE_SPOT, depth: 10 });
+    const { status: code, body } = await testVenue('/book', { symbol: VENUE_SPOT, depth: 20 });
     expect(code).toBe(200);
     for (const [side, levels] of [
       ['bid', body.value.bids],
-      ['ask', [...body.value.asks].reverse()],
+      ['ask', body.value.asks],
     ]) {
       expect(levels.length, `the venue rests ${side}s`).toBeGreaterThan(0);
-      const rows = market.locator(`[data-testid=venue-book-row][data-side=${side}]`);
-      await expect(rows).toHaveCount(levels.length, { timeout: 1_000 });
-      for (const [i, level] of levels.entries()) {
-        expect(shownUnits(await rows.nth(i).getByTestId('venue-book-price').innerText()), `${side} ${i} price`).toBe(
+      const rows = market.locator(`[data-testid=perps-book-row][data-side=${side}]`);
+      const drawn = await rows.count();
+      expect(drawn, `${side}s drawn`).toBeGreaterThanOrEqual(Math.min(3, levels.length));
+      expect(drawn, `${side}s drawn`).toBeLessThanOrEqual(levels.length);
+      const own = levels.slice(0, drawn);
+      if (side === 'ask') own.reverse();
+      for (const [i, level] of own.entries()) {
+        expect(shownUnits(await rows.nth(i).getByTestId('perps-book-price').innerText()), `${side} ${i} price`).toBe(
           wireUnits(level.price),
         );
-        expect(shownUnits(await rows.nth(i).getByTestId('venue-book-amount').innerText()), `${side} ${i} size`).toBe(
+        expect(wireUnits(await rows.nth(i).getByTestId('perps-book-amount').getAttribute('data-size')), `${side} ${i} size`).toBe(
           wireUnits(level.amount),
         );
       }
     }
   }).toPass({ timeout: 30_000 });
   // The chart draws the venue's candles: on 15m, its legend's close is the close of the venue's newest 15m candle.
-  await market.getByRole('group', { name: 'Chart intervals' }).getByRole('button', { name: '15m', exact: true }).click();
+  await market.getByTestId('perps-chart-interval').click();
+  await page.getByTestId('perps-chart-interval-15m').click();
   await page.mouse.move(0, 0);
   await expect(market.getByTestId('venue-chart').locator('canvas').first()).toBeVisible({ timeout: 30_000 });
   await expect(async () => {
@@ -720,13 +728,13 @@ test(`${J} #5 opens /trade/spot/BTC-USDC: ticker, book, chart, tape, the fee lin
   // The tape: the venue's newest prints, newest first, each row the venue's print by id, price and size.
   await market.locator('[role=tab]', { hasText: /^Last trades$/ }).click();
   await expect(async () => {
-    const venue = await prints(30);
-    const rows = market.getByTestId('venue-tape-row');
+    const venue = await prints(200);
+    const rows = market.getByTestId('perps-tape-row');
     await expect(rows).toHaveCount(venue.length, { timeout: 1_000 });
     for (const [i, print] of venue.slice(0, 5).entries()) {
       await expect(rows.nth(i)).toHaveAttribute('data-trade-id', print.tradeId, { timeout: 1_000 });
-      expect(shownUnits(await rows.nth(i).getByTestId('venue-tape-price').innerText())).toBe(wireUnits(print.price));
-      expect(shownUnits(await rows.nth(i).getByTestId('venue-tape-amount').innerText())).toBe(wireUnits(print.amount));
+      expect(wireUnits(await rows.nth(i).locator('[data-at]').getAttribute('data-at'))).toBe(wireUnits(print.price));
+      expect(wireUnits(await rows.nth(i).getByTestId('perps-tape-amount').getAttribute('data-size'))).toBe(wireUnits(print.amount));
     }
   }).toPass({ timeout: 30_000 });
   // The fee line: the venue's own maker and taker fees on the market (or its Tier 0 spot rate when it charges by tier), and our builder fee on a sell, none on a buy.
