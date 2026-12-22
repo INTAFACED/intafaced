@@ -40,7 +40,7 @@ describe('Web3 shell', () => {
   it('shows the testnet chip, the Not INTACHAIN pill, the wallet chip and the nav, and never says Parked', () => {
     answers.chain = chain(84532);
     const html = page('/dex');
-    expect(html).toContain('Base Sepolia test network · Testnet only');
+    expect(html).toContain('Base Sepolia · Beta money with no cash value');
     expect(html).toContain('Not INTACHAIN · not audited');
     expect(html).toContain('No wallet connected');
     for (const item of ['Swap', 'Pools', 'Positions', 'Wallet', 'Explorer', 'Protocol']) expect(html).toContain(`>${item}</a>`);

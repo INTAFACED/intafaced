@@ -36,6 +36,7 @@ import {
   type VenueWithdrawal,
 } from './venue-account-api';
 import { venueWalletCopy } from './venue-wallet-copy';
+import { BetaMoney } from '../BetaMoney';
 import { DepositTerms, withdrawNetwork } from './DepositTerms';
 
 export { DepositTerms };
@@ -650,7 +651,12 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
       ) : (
         <p>{t('noKey')}</p>
       )}
-      {!live && venueReady && route && !desktop ? <DepositTerms route={route} t={t} /> : null}
+      {!live && venueReady && route && !desktop ? (
+        <>
+          <DepositTerms route={route} t={t} />
+          <BetaMoney chainId={route.chainId} />
+        </>
+      ) : null}
       {message ? (
         <details open>
           <summary>{t('messageTitle')}</summary>
@@ -677,7 +683,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
 
   const balance = (
     <>
-      {live && venueReady ? <p data-venue-test-label>{t('venueTest')}</p> : null}
+      {(live || desktop) && venueReady && route ? <BetaMoney chainId={route.chainId} /> : null}
       {live && figure === 'unread' ? <p role="status">{t('venueBalanceUnread')}</p> : null}
       {live && figure && figure !== 'unread' ? (
         <dl data-panel="venue-balance">

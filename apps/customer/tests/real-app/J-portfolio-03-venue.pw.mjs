@@ -60,7 +60,7 @@ const J = 'J-portfolio-03';
 const SYMBOL = 'BTC-USDC';
 const PARTNER_BANK = 'TEST partner bank';
 /** The TEST chain's network as the app names it (features/protocol/blockers networkLabel). */
-const NETWORK = 'Base Sepolia test network';
+const NETWORK = 'Base Sepolia';
 const DEPOSIT = '100';
 /**
  * The TEST limit buy: `resting` asked for and kept on the venue's book, `amount` of it filled by another TEST trader's sell,
