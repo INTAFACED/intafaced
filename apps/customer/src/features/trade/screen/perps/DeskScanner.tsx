@@ -35,8 +35,9 @@ import { SavedScreens, useScreenSaves } from '../../screener/SavedScreens';
 import { screenerCopy } from '../../screener/screener-copy';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { pairOf } from '../desk/market';
-import { useSummit } from '../summit/summit-context';
 import { DeskIcon } from './desk-icons';
+import { InPanelHead } from './InPanelHead';
+import { useHeadTitleAt } from './panel-market';
 import { PerpPreview, PerpScan, SpotPreview, SpotScan, type ScanResultsProps, type ScanView } from './scan-results';
 import { KEY_OF_COLUMN, moversOf, scanOrder, screenSortOf, shownInOrder, sortOfScreen, sortsOfKept, withMovers } from './scan-table';
 import { scannerCopy } from './scanner-copy';
@@ -221,7 +222,7 @@ export function DeskScanner({
     () => (drafted.universe === 'list' ? (listSymbols(lists.value, drafted.listId) ?? []) : null),
     [drafted, lists.value],
   );
-  const summit = useSummit();
+  const titleAt = useHeadTitleAt();
   const idle = sorts.length === 0 && partsSet(filters).length === 0 && !every;
   const pick = (symbol: string) => (kind === 'spot' ? navigate(`/trade/spot/${encodeURIComponent(pairOf(symbol))}`) : choose(symbol));
   const quotes = useMemo(() => [...new Set(perps.map((m) => m.quoteAsset))].sort(), [perps]);
@@ -394,17 +395,19 @@ export function DeskScanner({
       </Popover>
       <div className="scan-head">
         <Popover onOpenChange={(open) => (open ? saves.fresh() : undefined)}>
-          <PopoverTrigger
-            ref={head}
-            render={<Button tone="bare" className="scan-title" />}
-            title={s('saved')}
-            data-testid="perps-scan-saved"
-          >
-            <span>{saves.openScreen?.name ?? (summit && start ? t(`Top ${start}`) : t('Untitled scan'))}</span>
-            <span className="scan-sort" aria-hidden="true">
-              <DeskIcon name="upDown" />
-            </span>
-          </PopoverTrigger>
+          <InPanelHead>
+            <PopoverTrigger
+              ref={head}
+              render={<Button tone="bare" className="scan-title" />}
+              title={s('saved')}
+              data-testid="perps-scan-saved"
+            >
+              <span data-panel-title="">{saves.openScreen?.name ?? (desktop && start ? t(`Top ${start}`) : t('Untitled scan'))}</span>
+              <span className="scan-sort" aria-hidden="true">
+                <DeskIcon name={titleAt === undefined ? 'upDown' : 'chevron'} />
+              </span>
+            </PopoverTrigger>
+          </InPanelHead>
           <PopoverContent align="start" sideOffset={2} className="pds-form" aria-label={s('saved')}>
             {userId === null ? (
               <p>

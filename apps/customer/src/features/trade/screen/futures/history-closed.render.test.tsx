@@ -113,7 +113,7 @@ describe('History on the phone, where it is one list (J-derivatives-01 #11)', ()
     const rows = [...document.body.querySelectorAll('[data-testid="venue-history"] tr[data-closed="ETH-PERP"]')];
     expect(rows).toHaveLength(1);
     const cell = (name: string) => rows[0]!.querySelector(`[data-cell="${name}"]`)!.textContent;
-    expect(cell('realised')).toBe('−0.106');
+    expect(cell('realised')).toBe('-0.106');
     expect(cell('venue-fees')).toBe('0.1431');
     expect(cell('builder-fees')).toBe('0.0159');
   });
@@ -130,7 +130,7 @@ describe('History on the phone, where it is one list (J-derivatives-01 #11)', ()
     const rows = [...document.body.querySelectorAll('[data-testid="venue-fills"] tr[data-fill]')];
     expect(rows.map((r) => [r.getAttribute('data-fill'), r.querySelector('[data-cell="realised"]')!.textContent])).toEqual([
       ['close-2', '0'],
-      ['close-1', '−0.042'],
+      ['close-1', '-0.042'],
       ['open', '—'],
     ]);
     for (const row of rows) expect(row.textContent).toMatch(/30 Nov( 2026)?, \d{2}:\d{2}:\d{2}/);

@@ -541,7 +541,11 @@ export const tabTo = (name: string) =>
 
 export const ordersInHistory = () => {
   tabTo('History');
-  act(() => [...host.querySelectorAll<HTMLButtonElement>('[data-testid="venue-history-bar"] button')].find((b) => b.textContent === 'Orders')!.click());
+  act(() =>
+    [...host.querySelectorAll<HTMLButtonElement>('[data-testid="venue-history-bar"] button')]
+      .find((b) => b.textContent === 'Orders')!
+      .click(),
+  );
 };
 
 export function setRoot(next: Root | null) {

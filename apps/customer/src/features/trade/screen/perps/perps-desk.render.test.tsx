@@ -108,7 +108,7 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     const lists = {
       Positions: ['0.5137', '59123', '54321'],
       'Open orders': ['55321', '0.1379', '0.0246', '761.5', '61234'],
-      History: ['55298', '0.0246', '0.4081', '0.1362', '17.31'],
+      History: ['55298', '0.0246', '0.41', '0.14', '17.31'],
       'History orders': ['55321', '55298', '0.1379', '0.0246'],
     };
     const readable = (tab: string, figures: readonly string[]) => {
@@ -157,7 +157,7 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     mockState.recent = [{ order: cancelled, placedAt: '2026-11-24T10:00:00Z' }];
     render(perps());
     ordersInHistory();
-    const recent = blotter().querySelector('[data-testid="venue-recent-orders"]')!;
+    const recent = blotter().querySelector('[data-testid="perps-recent-orders"]')!;
     expect(recent).not.toBeNull();
     const row = recent.querySelector('tr[data-client-order-id="0xc0ffee"]')!;
     expect(row).not.toBeNull();
@@ -319,7 +319,7 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     ];
     render(perps());
     ordersInHistory();
-    const recent = blotter().querySelector('[data-testid="venue-recent-orders"]')!;
+    const recent = blotter().querySelector('[data-testid="perps-recent-orders"]')!;
     expect(recent).not.toBeNull();
     const headers = [...recent.querySelectorAll('thead th')].map((th) => th.textContent?.trim());
     expect(headers).toContain('Avg fill price');
@@ -414,7 +414,7 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     ];
     render(perps());
     ordersInHistory();
-    const recent = blotter().querySelector('[data-testid="venue-recent-orders"]')!;
+    const recent = blotter().querySelector('[data-testid="perps-recent-orders"]')!;
     const ids = () => [...recent.querySelectorAll('tbody tr[data-client-order-id]')].map((r) => r.getAttribute('data-client-order-id'));
     const head = (name: string) => [...recent.querySelectorAll('th')].find((th) => th.textContent?.startsWith(name))!;
 
