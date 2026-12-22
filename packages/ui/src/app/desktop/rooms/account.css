@@ -432,16 +432,15 @@
 
   /* ── strategy subaccounts: each one a dense row: its name and state, then its lines beside its actions ── */
   .acc-desk [data-testid='subaccounts__row'] {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) repeat(3, auto);
-    row-gap: var(--app-sp-1);
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0 var(--app-sp-2);
+    gap: 0 var(--app-sp-3);
     padding: var(--app-sp-2) var(--app-pad);
     border-block-start: var(--app-hairline) solid var(--app-line);
   }
   .acc-desk [data-testid='subaccounts__row'] > .app-row {
-    grid-column: 1 / -1;
+    flex: 1 0 100%;
     min-block-size: 0;
     padding: 0;
   }
@@ -449,29 +448,35 @@
     content: none;
   }
   .acc-desk [data-testid='subaccounts__row'] > .app-pline {
-    grid-column: 1 / -1;
+    flex: none;
+    max-inline-size: 100%;
+    min-block-size: 0;
     padding: 0;
     color: var(--app-text-3);
+  }
+  .acc-desk [data-testid='subaccounts__row'] [data-testid='subaccounts__ref']:not([lang='zxx']) {
+    font-family: inherit;
   }
   .acc-desk [data-testid='subaccounts__row'] > :is(.lit-button, span) {
     font-size: var(--app-t-label);
   }
-  .acc-desk [data-testid='subaccounts__row'] > :is(.lit-button, span):nth-of-type(1) {
-    grid-column: 2;
-  }
-  .acc-desk [data-testid='subaccounts__row'] > .lit-button:nth-of-type(2) {
-    grid-column: 3;
-  }
-  .acc-desk [data-testid='subaccounts__row'] > .lit-button:nth-of-type(3) {
-    grid-column: 4;
+  .acc-desk [data-testid='subaccounts__row'] > .app-pline + :is(.lit-button, span) {
+    margin-inline-start: auto;
   }
   .acc-desk [data-testid='subaccounts__row'] > .lit-button {
     min-block-size: var(--app-chip-h);
     block-size: var(--app-chip-h);
-    padding-inline: var(--app-sp-2);
+    padding-inline: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--app-text-2);
+  }
+  .acc-desk [data-testid='subaccounts__row'] > .lit-button:hover {
+    color: var(--app-text-1);
   }
   .acc-desk [data-testid='subaccounts__row'] > :is([role='group'], [role='alert']) {
-    grid-column: 1 / -1;
+    flex: 1 0 100%;
     margin-block-start: var(--app-sp-2);
     padding-block-start: var(--app-sp-2);
     border-block-start: var(--app-hairline) solid var(--app-line);
@@ -725,7 +730,7 @@
 
   /* ── Display: each choice is a row with its control in one column at the end ── */
   .acc-settings {
-    --acc-control: calc(var(--app-sp-7) * 4.25);
+    --acc-control: calc(var(--app-sp-7) * 3.25);
   }
   .acc-settings .app-pickrow .app-row__end {
     display: none;
@@ -769,7 +774,7 @@
     align-self: center;
     inline-size: var(--app-sp-4);
     block-size: var(--app-sp-4);
-    margin-inline: calc(var(--app-sp-5) * -1) var(--app-sp-2);
+    margin-inline: calc((var(--app-sp-3) + var(--app-sp-4) + var(--app-sp-2)) * -1) var(--app-sp-2);
     color: var(--app-text-3);
     pointer-events: none;
     transform: rotate(90deg);

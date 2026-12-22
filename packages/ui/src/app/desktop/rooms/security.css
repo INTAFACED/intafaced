@@ -433,6 +433,12 @@
     line-height: var(--app-lh-label);
     color: var(--app-text-3);
   }
+  .ak-table :is([data-cell='ips'], [data-testid='api-keys__account']) {
+    display: inline;
+  }
+  .ak-table [data-testid='api-keys__account']::before {
+    content: '· ';
+  }
   .ak-chosen .ws-head h2 {
     align-items: center;
   }

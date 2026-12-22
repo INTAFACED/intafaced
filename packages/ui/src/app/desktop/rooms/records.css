@@ -5,8 +5,11 @@
  */
 @media (min-width: 1024px) {
   .ws[data-testid='records-room'] {
-    --rec-pad: var(--app-pad);
+    --rec-pad: var(--app-portfolio-pad);
     --rec-cell: var(--app-row-1);
+  }
+  .ws[data-testid='records-room'] .ws-side {
+    --rec-pad: var(--app-pad);
   }
 
   /* ── the bar under the app bar: the room's name and its family ── */
@@ -55,12 +58,16 @@
   }
   .rec-strip .ws-stats {
     padding: 0;
+    margin-inline-start: calc(var(--app-sp-3) * -1);
+    overflow: clip;
   }
   .rec-strip .ws-stats dd {
     white-space: nowrap;
   }
-  .rec-strip .ws-stats > div:not(:first-child) {
+  .rec-strip .ws-stats > div {
+    margin-inline-start: calc(var(--app-hairline) * -1);
     padding-inline: var(--app-sp-3);
+    border-inline-start: var(--app-hairline) solid var(--app-line);
   }
   .rec-strip .ws-stats dt {
     white-space: nowrap;
@@ -161,8 +168,8 @@
   .ws[data-testid='records-room'] .lt-table :is(th, td):last-child {
     padding-inline-end: var(--rec-pad);
   }
-  .ws[data-testid='records-room'] .lt-table thead th[data-words],
-  .ws[data-testid='records-room'] .lt-table tbody td:not(.lt-num, .lt-mono, :last-child) {
+  .ws[data-testid='records-room'] .lt-table thead th:is([data-words], [data-align='start']),
+  .ws[data-testid='records-room'] .lt-table tbody td:not(.lt-num, .lt-mono, [data-align='end'], :last-child) {
     text-align: start;
   }
   .rec-table thead th,
@@ -209,13 +216,24 @@
     color: var(--app-text-1);
     font-weight: var(--app-w-strong);
     text-decoration: none;
-    vertical-align: baseline;
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
   }
   .ws[data-testid='records-room'] .lt-table .lt-link:hover {
     text-decoration: underline;
   }
   .rec-positions {
     flex: 0 1 auto;
+  }
+  .rec-positions tr[data-row='total'] th {
+    max-inline-size: 0;
+    overflow: visible;
+  }
+  .rec-positions ~ .ws-row {
+    flex: 1 1 0;
+    min-block-size: calc(var(--app-row-1) * 5);
+    grid-template-rows: minmax(0, 1fr);
   }
   .rec-journal {
     flex: 3 1 0;
@@ -225,7 +243,7 @@
     min-block-size: calc(var(--app-row-1) * 5);
     grid-template-rows: minmax(0, 1fr);
   }
-  .rec-journal ~ .ws-row > * {
+  :is(.rec-journal, .rec-positions) ~ .ws-row > * {
     overflow: auto;
     scrollbar-width: thin;
     scrollbar-color: var(--app-line-2) transparent;
@@ -298,6 +316,26 @@
   .rec-fill > :is(p, small, .lt-hint, .lt-muted),
   .rec-fill > :not(.rec-blank, .rec-body, table) > :is(p, small, .lt-hint, .lt-muted) {
     margin-inline: var(--rec-pad);
+  }
+  .rec-fill > .rec-note {
+    margin-inline: 0;
+  }
+  .rec-venue > div:not(.rec-body) > :is(h2, h3, p, .lt-hint, .lt-refusal, .lt-actions) {
+    margin-inline: var(--rec-pad);
+  }
+  .rec-fill [data-testid='venue-as-of'] {
+    padding-block: var(--app-sp-2);
+  }
+  .rec-orders [data-testid='assistant-orders'] {
+    padding-block: var(--app-sp-3);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-orders [data-testid='assistant-orders'] .lit-empty {
+    justify-items: start;
+    min-block-size: 0;
+    margin-inline: var(--rec-pad);
+    padding: 0;
+    text-align: start;
   }
   .rec-fill .lt-tabs {
     display: flex;
@@ -768,8 +806,15 @@
     padding-block: var(--app-sp-2);
     border-block-end: var(--app-hairline) solid var(--app-line);
   }
+  .rec-body dl:not(.lt-kv):has(> div) {
+    grid-template-columns: repeat(auto-fit, minmax(calc(var(--app-sp-7) * 4), 1fr));
+    gap: var(--app-sp-2) var(--app-sp-6);
+  }
   .rec-body dt {
     color: var(--app-text-3);
+  }
+  .rec-body textarea {
+    max-inline-size: var(--app-article-max);
   }
   .rec-body dd {
     color: var(--app-text-1);
@@ -873,15 +918,35 @@
     margin-inline: 0;
   }
 
+  /* a narrow window drops what the side pane or the chosen row says too: first the venue and its parts, then the rest */
+  @media (max-width: 1365px) {
+    .rec-positions .lt-table:not(.rec-body *) :is(th, td):is(:nth-child(2), :nth-child(3)),
+    .rec-journal [data-testid='journal-trades'] .lt-table :is(th, td):is(:nth-child(8), :nth-child(9), :nth-child(10)),
+    .rec-orders [data-testid='venue-history'] .lt-table :is(th, td):is(:nth-child(2), :nth-child(9)),
+    .rec-orders [data-testid='venue-open-orders'] .lt-table :is(th, td):is(:nth-child(1), :nth-child(10)),
+    .rec-orders [data-testid='venue-executions'] .lt-table :is(th, td):is(:nth-child(2), :nth-child(4)) {
+      display: none;
+    }
+    .rec-orders [data-testid='venue-open-orders'] .lt-table :is(th, td):nth-child(2) {
+      padding-inline-start: var(--rec-pad);
+    }
+  }
+  @media (max-width: 1215px) {
+    .rec-positions .lt-table:not(.rec-body *) :is(th, td):is(:nth-child(9), :nth-child(11), :nth-child(13)),
+    .rec-orders [data-testid='venue-open-orders'] .lt-table :is(th, td):is(:nth-child(4), :nth-child(9)),
+    .rec-orders [data-testid='venue-executions'] .lt-table :is(th, td):is(:nth-child(8), :nth-child(10)),
+    .rec-journal ~ .ws-row .rec-table :is(th, td):nth-child(2) {
+      display: none;
+    }
+    .rec-journal .lt-table :is(th, td):not(:first-child, :last-child) {
+      padding-inline: var(--app-sp-1);
+    }
+  }
   @media (max-width: 1279px) {
     .rec-journal ~ .ws-row {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
     .rec-journal ~ .ws-row .rec-meter {
-      display: none;
-    }
-    .rec-journal .lt-table :is(th, td):is(:nth-child(8), :nth-child(9), :nth-child(10)),
-    .rec-orders [data-testid='venue-history'] .lt-table :is(th, td):is(:nth-child(2), :nth-child(9)) {
       display: none;
     }
     .rec-orders .lt-table :is(th, td):not(:first-child, :last-child) {

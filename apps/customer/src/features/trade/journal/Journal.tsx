@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { dates } from '../../../data';
 import { Button } from '@intafaced/ui/lit';
 import {
@@ -123,10 +123,8 @@ function Journal({
         </p>
       ) : view === 'trades' ? (
         <JournalTrades journal={journal} picked={picked} side={side} wide={wide} />
-      ) : view === 'equity' ? (
-        <Equity journal={journal} />
       ) : (
-        <JournalCoach owner={owner} journal={journal} />
+        <Wide on={wide}>{view === 'equity' ? <Equity journal={journal} /> : <JournalCoach owner={owner} journal={journal} />}</Wide>
       )}
       {journal ? (
         <p className="lt-hint" data-testid="journal-as-of">
@@ -136,6 +134,8 @@ function Journal({
     </TabList>
   );
 }
+
+const Wide = ({ on, children }: { on: boolean; children: ReactNode }) => (on ? <div className="rec-body">{children}</div> : children);
 
 const when = (iso: string) => dates.stamp(iso, undefined, Date.now(), true);
 

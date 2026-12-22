@@ -158,7 +158,12 @@ async function framePicture(page, first, last) {
 }
 
 /** A cell's words, its thousands marks taken out: the room writes 1,801.5 for the venue's 1801.5. */
-const cellText = async (row, name) => (await row.locator(`[data-cell="${name}"]`).innerText()).trim().replace(/(?<=\d),(?=\d{3})/g, '');
+const cellText = async (row, name) =>
+  (await row.locator(`[data-cell="${name}"]`).innerText())
+    .trim()
+    .replace(/(?<=\d),(?=\d{3})/g, '')
+    .replace(/^\+/, '')
+    .replace(/^−/, '-');
 const same = (a, b) => toUnits(String(a).trim()) === toUnits(String(b).trim());
 const sum = (values) => fromUnits(values.reduce((t, v) => t + toUnits(v), 0n));
 const SCALE = 10n ** 18n;

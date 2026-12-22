@@ -5,6 +5,7 @@ import { compare, dec, ratio, str, sub, times, toFixedString } from '../../../da
 import { fmtPct } from '../../../data/format';
 import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
+import { unitOf } from '../screen/records/figures';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { stamp } from '../../../shared/time';
@@ -293,7 +294,7 @@ function VenueOpenOrders({ ctx, records }: { ctx: VenueRoomContext; records?: Or
                     {records ? <FromMarket order={o} prices={records.pricesOf(o.symbol)} /> : null}
                     <td className="lt-num">{displayAmount(o.amount)}</td>
                     <td className="lt-num">{displayAmount(o.filled)}</td>
-                    <td className="lt-num">{`${displayAmount(o.locked)} ${o.lockedAsset}`}</td>
+                    <td className="lt-num">{`${displayAmount(o.locked)} ${records ? unitOf(o.lockedAsset) : o.lockedAsset}`}</td>
                     <td data-cell="origin" data-origin={origin}>
                       {originWord(t, origin)}
                       {o.label ? (
@@ -907,7 +908,7 @@ function FromMarket({ order, prices }: { order: VenueOrder; prices: VenueBestPri
   const v = venueCopy.useCopy().t;
   const gap = fromMarket(order, prices);
   const parsed = dec(gap);
-  const pct = gap === null ? '' : fmtPct(parsed !== null && parsed < 0n ? str(-parsed) : gap, { places: 2 });
+  const pct = gap === null ? '' : fmtPct(parsed !== null && parsed < 0n ? str(-parsed) : gap, { places: 2, signed: false });
   return (
     <td className="lt-num" data-cell="from-market">
       {parsed === null ? v('Not known') : parsed === 0n ? r('atMarket') : parsed < 0n ? r('below', { pct }) : r('above', { pct })}

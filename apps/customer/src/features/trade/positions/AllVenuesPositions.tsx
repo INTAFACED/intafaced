@@ -7,6 +7,7 @@ import { useReveal } from '../../../shared/reveal';
 import { TabList, usePolled } from '../../protocol';
 import { closeWorstPrice } from '../screen/futures/close-prices';
 import { compareDecimal } from '../../../data/decimal';
+import { MINUS, PLUS } from '../../../data/format';
 import { displayAmount } from '../../../shared/money';
 import { trendOf } from '../screen/records/figures';
 import {
@@ -280,6 +281,10 @@ const entryOf = (m: Listed): VenueMarket | undefined => (m && m !== 'unread' ? m
 
 const asRead = (value: string) => value;
 const marked = (value: string) => displayAmount(value);
+const signedFigure = (value: string) => {
+  const trend = trendOf(value);
+  return `${trend === 'gain' ? PLUS : trend === 'loss' ? MINUS : ''}${displayAmount(value.replace(/^-/, ''))}`;
+};
 
 function PositionCells({ row, market, desk = false }: { row: Row; market: Listed; desk?: boolean }) {
   const { t } = positionsCopy.useCopy();
@@ -315,7 +320,7 @@ function PositionCells({ row, market, desk = false }: { row: Row; market: Listed
         {figure(p.margin)}
       </td>
       <td className="lt-mono lt-nowrap" data-cell="unrealised" data-trend={desk ? trendOf(p.unrealisedPnl) : undefined}>
-        {figure(p.unrealisedPnl)}
+        {desk ? signedFigure(p.unrealisedPnl) : p.unrealisedPnl}
       </td>
       <td className="lt-mono lt-nowrap" data-cell="leverage">
         {t('leverageCell', { times: String(leverageTimes(p.leverageBps)), mode: t(`mode_${p.marginMode}`) })}
@@ -347,9 +352,10 @@ function TotalRow({ rows, extra = 0, desk = false }: { rows: readonly VenuePosit
   const total = totalsOf(rows);
   return (
     <tr data-row="total">
-      <th scope="row" colSpan={7}>
+      <th scope="row" colSpan={desk ? 1 : 7}>
         {t('totalRow', { count: String(total.count) })}
       </th>
+      {desk ? Array.from({ length: 6 }, (_, index) => <td key={index} />) : null}
       <td className="lt-mono lt-nowrap" data-cell="notional">
         {figure(total.notional)}
       </td>
@@ -357,9 +363,9 @@ function TotalRow({ rows, extra = 0, desk = false }: { rows: readonly VenuePosit
         {figure(total.margin)}
       </td>
       <td className="lt-mono lt-nowrap" data-cell="unrealised" data-trend={desk ? trendOf(total.unrealisedPnl) : undefined}>
-        {figure(total.unrealisedPnl)}
+        {desk ? signedFigure(total.unrealisedPnl) : total.unrealisedPnl}
       </td>
-      <td colSpan={1 + extra} />
+      {desk ? Array.from({ length: 1 + extra }, (_, index) => <td key={index} />) : <td colSpan={1 + extra} />}
     </tr>
   );
 }
