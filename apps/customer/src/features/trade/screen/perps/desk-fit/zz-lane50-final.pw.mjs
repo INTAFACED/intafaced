@@ -3,9 +3,16 @@ import { openDesk, routeDeskSettings, routeOwnerSignedReview, useDemoNode } from
 import { holdsStopAndTarget, readChartLibrary, savedDeskOf } from '../testing/many-charts.test-util.mjs';
 import { venuePublishes } from '../testing/command-window.test-util.mjs';
 import { settled, shot } from '../testing/link-desk.test-util.mjs';
+import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 useDemoNode();
 const world = (page) => async () => {
   await venuePublishes(page);
+  await page.route(/\/api\/v1\/venue\/markets(\?|$)/, (route) => {
+    const { status, json } = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    const live = { 'BTC-PERP': ['58814.5', '0.0000125', '28412.53'], 'ETH-PERP': ['1659.5', '0.0000098', '612345.8'] };
+    const value = json.value.map((m) => (live[m.symbol] ? { ...m, triggerSources: ['mark'], mark: { known: true, value: live[m.symbol][0] }, funding: { known: true, value: { rate: live[m.symbol][1], intervalSeconds: 3600, nextFundingAt: new Date(DEMO_NOW + 1_500_000).toISOString() } }, openInterest: { known: true, value: { size: live[m.symbol][2], capSize: null } } } : m));
+    return route.fulfill({ status, json: { ...json, value } });
+  });
   await holdsStopAndTarget(page, { stop: 0.985, target: 1.045 });
   await routeOwnerSignedReview(page);
 };

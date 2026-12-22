@@ -897,7 +897,7 @@
 .pdc-book[data-only='book'] .pdc-pnl:has(> .pdc-head-flatten) {
   grid-template-columns: minmax(0, 1fr) auto auto auto;
 }
-.pdc-book[data-only='book'] .pdc-pnl:has(> .pdc-head-flatten) > * {
+.pdc-book[data-only='book'] .pdc-pnl:has(> .pdc-head-flatten) > :is(.pdc-pnl-figures, .pdc-head-flatten, .pdc-orders, .pdc-pnl-hide) {
   grid-row: 1;
   grid-column: auto;
   align-self: start;

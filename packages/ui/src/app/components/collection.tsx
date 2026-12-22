@@ -79,11 +79,11 @@ function LedgerContent({
         <Icon name={icon} small />
       </span>
       {account ? (
-        <h3 className="app-account-title" ref={headingRef} tabIndex={-1}>
+        <h3 className="app-account-title" data-alone={note ? undefined : ''} ref={headingRef} tabIndex={-1}>
           {title}
         </h3>
       ) : (
-        <span>{title}</span>
+        <span data-alone={note ? undefined : ''}>{title}</span>
       )}
       {value != null && <strong className="app-num">{value}</strong>}
       {note && <small>{note}</small>}

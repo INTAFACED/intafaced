@@ -183,7 +183,8 @@
   align-items: center;
   column-gap: 0.65625rem;
 }
-.pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) > :is(label, span) {
+.pd [data-testid='perps-ticket'] .lt-field > :is(label, span):first-child {
+  align-self: var(--pdt-words-at, auto);
   grid-column: 1;
   color: var(--lit-text-1);
   font-size: var(--lit-type-body-size);
@@ -360,8 +361,8 @@
 .pd [data-testid='perps-ticket'] .lt-field > small[role='alert'] {
   grid-column: 1 / -1;
 }
-.pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(label, span) {
-  align-self: end;
+.pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) {
+  --pdt-words-at: end;
 }
 .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(.lt-field-row, input, select),
 .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])):has(> select)::after {
@@ -407,8 +408,8 @@
   .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])):not(:has(> input:is([type='checkbox'], [type='radio']))) {
     row-gap: 0.21875rem;
   }
-  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(label, span) {
-    align-self: center;
+  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) {
+    --pdt-words-at: center;
   }
   .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(.lt-field-row, input, select),
   .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])):has(> select)::after {
@@ -434,8 +435,7 @@
     grid-template-columns: minmax(0, 1fr);
     row-gap: 0.21875rem;
   }
-  .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) > :is(label, span),
-  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(label, span) {
+  .pd [data-testid='perps-ticket'] .lt-field > :is(label, span):first-child {
     grid-column: 1;
     grid-row: 1;
     align-self: end;
@@ -463,8 +463,7 @@
     grid-template-columns: minmax(0, 1fr);
     row-gap: 0.21875rem;
   }
-  .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) > :is(label, span),
-  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(label, span) {
+  .pd [data-testid='perps-ticket'] .lt-field > :is(label, span):first-child {
     grid-column: 1;
     grid-row: 1;
     align-self: end;
@@ -745,7 +744,7 @@
       margin-inline: auto;
     }
     @container pdt-column (width < 270px) {
-      --pdt-words-w: 5.875rem;
+      --pdt-words-w: 5.375rem;
     }
   }
   & :is([data-lit-part='ticket'], [data-testid='venue-ticket-preview']) {
@@ -783,6 +782,11 @@
     padding: 0.125rem;
     border-radius: 0.25rem;
     background: var(--ds-summit-wash);
+    /* Half a 2560 screen: the leverage beside the sides stays whole. */
+    @container pdt-column (width < 270px) {
+      flex-basis: 6.5rem;
+      inline-size: 6.5rem;
+    }
     & > button {
       block-size: 1.5rem;
       min-block-size: 0;
@@ -949,6 +953,14 @@
   }
   & .lt-field > select {
     font-size: var(--lit-type-label-size);
+    @container pdt-column (width < 270px) {
+      padding-inline-end: 1.25rem;
+    }
+  }
+  & .lt-field:has(> select)::after {
+    @container pdt-column (width < 270px) {
+      margin-inline-end: 0.5rem;
+    }
   }
   & .lt-field > .lt-field-row:has(> .lt-field-steps) {
     border: 1px solid var(--ds-summit-line);
@@ -964,17 +976,15 @@
       background: none;
       outline: none;
     }
-    & .lt-field-steps > button {
-      inline-size: 1.5rem;
-      border-inline-start: 1px solid var(--ds-summit-line);
-      color: var(--ds-summit-text);
-    }
+  }
+  & .lt-field > .lt-field-row > .lt-field-steps > button {
+    inline-size: 1.5rem;
+    border-inline-start: 1px solid var(--ds-summit-line);
+    color: var(--ds-summit-text);
   }
   /* Bid and Ask stand under the whole row at every width, so the words keep to the middle of their box. */
   & .lt-field:has(> small:not([role='alert'])) {
-    & > :is(label, span) {
-      align-self: center;
-    }
+    --pdt-words-at: center;
     & > :is(.lt-field-row, input, select),
     &:has(> select)::after {
       grid-row: 1;
@@ -1140,6 +1150,11 @@
     & .lt-kv > div {
       min-block-size: 1.3125rem;
       line-height: 1rem;
+    }
+    & .lt-kv > div {
+      @container pdt-column (width < 270px) {
+        column-gap: 0.25rem;
+      }
     }
     & .lt-kv :is(dt, .lt-kv-note) {
       color: var(--ds-summit-secondary);

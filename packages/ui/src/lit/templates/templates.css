@@ -4361,13 +4361,13 @@ td > :is(.lt-stack-tight, .lt-lines) > * {
 }
 /* A dialog placed in the slot keeps the browser's own centring (margin: auto): a zero margin opened it in the top corner. */
 .lt-grid-settings
-  .lt-region[data-region='sections']:not([data-held], [data-holds-state]):not(:has(> .lt-ghost, > .lt-locked))
-  > :not(dialog) {
+  .lt-region[data-region='sections']:not([data-held], [data-holds-state])
+  > :not(dialog, .lt-ghost, .lt-locked) {
   margin: 0;
 }
 .lt-grid-settings
-  .lt-region[data-region='sections']:not([data-held], [data-holds-state]):not(:has(> .lt-ghost, > .lt-locked))
-  > :is(section, form, article, div:not([class])):not(:empty) {
+  .lt-region[data-region='sections']:not([data-held], [data-holds-state])
+  > :is(section, form, article, div:not([class])):not(:empty, .lt-ghost, .lt-locked) {
   padding: var(--lit-pad-panel);
   border: 1px solid var(--lit-line);
   border-radius: var(--lit-radius-panel);
@@ -4418,7 +4418,7 @@ td > :is(.lt-stack-tight, .lt-lines) > * {
 }
 
 @media print {
-  body:has(.lt-print-sheet) * {
+  body:has(.lt-print-sheet) {
     visibility: hidden !important;
   }
   .lt-print-sheet,

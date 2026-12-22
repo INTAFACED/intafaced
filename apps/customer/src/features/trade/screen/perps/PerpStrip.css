@@ -102,7 +102,7 @@
       flex-wrap: nowrap;
     }
     & form > .lt-hint,
-    & form:not(:has([aria-pressed='true'])) > :not([role]) {
+    & form:not(:has([aria-pressed='true'])) > :is(.lt-field, .lt-actions:not([role])) {
       display: none;
     }
   }

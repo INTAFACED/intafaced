@@ -525,6 +525,19 @@
       background-size: calc(100% - 0.5625rem) 0.125rem;
     }
   }
+  /* The rows under it are the count, so the totals and their time share one line. */
+  .pd[data-summit-surface] .pd-tabs-side > [data-testid='venue-positions-total'] > :first-child {
+    display: none;
+  }
+}
+@container blotter (width < 20rem) {
+  .pd[data-summit-surface] .pd-blotter[data-shows] > [role='group'] > button {
+    padding-inline: 0.1875rem;
+    font-size: var(--lit-type-micro-size);
+    &[aria-pressed='true'] {
+      background-size: calc(100% - 0.375rem) 0.125rem;
+    }
+  }
 }
 .pd[data-summit-surface] .pd-blotter > .pd-tabs-side {
   display: flex;
