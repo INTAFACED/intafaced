@@ -308,25 +308,22 @@ mod tests {
         let mut files: Vec<_> = std::fs::read_dir(dir)
             .unwrap()
             .map(|e| e.unwrap().path())
-            .filter(|p| {
-                let n = p.to_string_lossy();
-                n.ends_with(".sql") && !n.ends_with(".down.sql")
-            })
             .collect();
         files.sort();
         for file in files {
-            let text = std::fs::read_to_string(file).unwrap();
-            for chunk in text
-                .split("CREATE TABLE IF NOT EXISTS \"agents\".\"")
-                .skip(1)
-            {
-                let Some((name, rest)) = chunk.split_once("\" (") else {
+            let text = std::fs::read_to_string(file)
+                .unwrap()
+                .replace('"', "")
+                .replace("own_agents (", "own_agents(");
+            for statement in text.split(';') {
+                let Some((head, _)) = statement.split_once("REFERENCES agents.own_agents(") else {
                     continue;
                 };
-                let body = rest.split("\n);").next().unwrap_or("");
-                if body.contains("REFERENCES \"agents\".\"own_agents\"")
-                    && !referring.contains(&name.to_owned())
-                {
+                let name = head
+                    .split_once(" agents.")
+                    .and_then(|(_, rest)| rest.split_whitespace().next())
+                    .unwrap();
+                if !referring.contains(&name.to_owned()) {
                     referring.push(name.to_owned());
                 }
             }
