@@ -37,6 +37,7 @@ on:
       - 'tooling/scripts/journey-shards.mjs'
       - 'tooling/scripts/launch-custody.mjs'
       - 'tooling/ci/journey-shard.sh'
+      - 'tooling/ci/launch-journeys.mjs'
       - 'docs/roadmap/journeys.json'
       - '.github/actions/**'
       - '.github/workflows/real-app-journeys.yml'
@@ -363,7 +364,7 @@ jobs:
 
       - name: Journeys in the running app (this shard)
         env:
-          JOURNEY_RETRIES: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
+          JOURNEY_RETRIES: ${{ github.event_name != 'pull_request' && '1' || '0' }}
           SHARDS: ${{ needs.touch.outputs.shards }}
           SHARD: ${{ matrix.shard }}
         run: |
