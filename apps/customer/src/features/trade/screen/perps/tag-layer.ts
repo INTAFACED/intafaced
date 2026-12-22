@@ -114,6 +114,12 @@ interface Obstacles {
 
 export type LayerPart = 'last' | 'clock' | 'name' | `tag:${string}`;
 
+export const putAway = (el: HTMLElement, away: boolean) => {
+  const display = away ? 'none' : '';
+  if (el.style.display !== display) el.style.display = display;
+  if (el.hidden) el.hidden = false;
+};
+
 export function createTagLayer(onShape: () => void) {
   let inputs: LayerInputs | null = null;
   let series: ChartSeries | null = null;
@@ -326,19 +332,19 @@ export function createTagLayer(onShape: () => void) {
     for (const [name, value] of Object.entries(more)) el.style.setProperty(name, value);
   };
   const placeTag = (el: HTMLElement, spot: GuestSpot | undefined, paneTop: number, tall?: number) => {
-    el.hidden = spot === undefined;
+    putAway(el, spot === undefined);
     if (spot) style(el, spot.left, paneTop + spot.y - TAG_PX / 2, spot.wide, tall === undefined ? {} : { 'block-size': `${tall}px` });
   };
   const place = (part: LayerPart, el: HTMLElement, now: Drawn) => {
     const { last, pane, scene, plot } = now;
     if (part === 'last') {
-      el.hidden = !last?.price;
+      putAway(el, !last?.price);
       if (last?.price) style(el, last.left, pane.top + last.y - LAST_UP_PX, last.wide, { background: last.fill, color: last.ink });
     } else if (part === 'clock') {
-      el.hidden = !last?.clock;
+      putAway(el, !last?.clock);
       if (last?.clock) style(el, last.left, pane.top + last.y + LAST_UP_PX + 1, last.wide);
     } else if (part === 'name') {
-      el.hidden = !last?.price;
+      putAway(el, !last?.price);
       if (last?.price) style(el, plot, pane.top + last.y - TAG_PX / 2, null);
     } else {
       const item = scene.items.find((one) => one.id === part.slice(4));

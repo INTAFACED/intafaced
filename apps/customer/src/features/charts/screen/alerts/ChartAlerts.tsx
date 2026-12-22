@@ -11,7 +11,7 @@ import { samePrice, snapToTick } from '../trading/chart-orders';
 import { pricePane } from '../trading/ChartTrading';
 import { alertHandleHeight, alertHandleStarts, alertsOnMarket, ALERTS_PAGE } from './chart-alerts';
 import { boxColours } from '../../../../shared/box-colours';
-import { clearTopOf, useChartOverlay } from '../../../../shared/chart-overlay';
+import { clearTopOf, scaleWidthOf, useChartOverlay } from '../../../../shared/chart-overlay';
 import { useChartPart } from '../../../../shared/chart-part';
 import { observeResize, useEventListener } from '../../../../shared/outside';
 import { ChartMark, ChartOverlay } from '@intafaced/ui/lit';
@@ -284,7 +284,7 @@ export function AlertLevels({
   const lineUnder = (event: PointerEvent): { alert: PriceAlert; off: number } | null => {
     if (!host || !levels || busy || replaying || event.pointerType === 'touch') return null;
     const { left, width } = host.element.getBoundingClientRect();
-    if (event.clientX - left > width - (host.main.priceScale?.().width() ?? 0)) return null;
+    if (event.clientX - left > width - scaleWidthOf(host.main)) return null;
     const pane = pricePane(host);
     const at = heightOf(event) - pane.top;
     if (at < 0 || at > pane.height) return null;

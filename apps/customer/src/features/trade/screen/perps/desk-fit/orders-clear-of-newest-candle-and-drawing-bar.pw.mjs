@@ -210,15 +210,15 @@ test('desk at 1440: the newest candle stands in the same place with many orders 
   });
   const plot = page.getByTestId('perps-chart').first().getByTestId('pc-host');
   await expect(plot.locator('canvas').first()).toBeAttached({ timeout: 60_000 });
-  await expect(page.getByTestId('chart-tag').first()).toBeVisible();
+  await expect(page.locator('[data-testid="chart-tag"]:visible').first()).toBeVisible();
   const many = await readChart(plot);
   await page.route(/\/api\/v1\/venue\/orders\/open/, (route) => {
     const answer = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
     return route.fulfill({ status: 200, json: { ...answer.json, value: [] } });
   });
   await page.reload();
-  await expect(page.getByTestId('chart-tag').filter({ hasText: /^(Buy|Sell)/ })).toHaveCount(0);
-  await expect(page.getByTestId('chart-tag').first()).toBeVisible();
+  await expect(page.locator('[data-testid="chart-tag"]:visible').filter({ hasText: /^(Buy|Sell)/ })).toHaveCount(0);
+  await expect(page.locator('[data-testid="chart-tag"]:visible').first()).toBeVisible();
   const none = await readChart(plot);
   expect(Math.abs(none.newest - many.newest)).toBeLessThan(0.5);
   expect(none.barSpacing).toBeCloseTo(many.barSpacing, 3);
