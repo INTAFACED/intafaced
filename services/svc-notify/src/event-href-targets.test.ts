@@ -27,6 +27,8 @@ const LIVE_ROOMS = [
   '/quant/strategies/:id',
   '/academy/rooms',
   '/trade/positions',
+  '/trade/perps?symbol=:id',
+  '/trade/spot/:id',
   '/wallet/venue',
 ];
 
