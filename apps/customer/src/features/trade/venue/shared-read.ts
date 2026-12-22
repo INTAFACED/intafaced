@@ -391,7 +391,7 @@ function watchTheLink(): () => void {
   const page = typeof document === 'undefined' ? null : document;
   page?.addEventListener('visibilitychange', shown);
   const stopLink = watchLink((event) => void ((event === 'woke' || event === 'online') && catchUp()));
-  const stopMoves = watchAccountMoves(() => undefined);
+  const stopMoves = watchAccountMoves(readMoved);
   return () => {
     stopMoves();
     page?.removeEventListener('visibilitychange', shown);
