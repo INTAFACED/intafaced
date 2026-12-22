@@ -111,11 +111,18 @@ function SignedOut({ leave }: { leave: Leaving }) {
   );
 }
 
-export function HubHead({ add }: { add?: () => void }) {
+export function HubHead({ add, on }: { add?: () => void; on?: number }) {
   const { t } = deskAlertsCopy.useCopy();
   return (
     <header className="lo-alerts-head">
-      <h2 className="lo-alerts-title">{t('Alerts')}</h2>
+      <span className="pda-head">
+        <h2 className="lo-alerts-title">{t('Alerts')}</h2>
+        {on ? (
+          <span className="pda-on" data-testid="perps-alerts-on">
+            {t('On now', { count: on })}
+          </span>
+        ) : null}
+      </span>
       {add ? (
         <Button tone="bare" className="lo-alerts-new" onClick={add} data-testid="perps-alerts-new">
           <OverlayIcon name="plus" className="lo-plus-tiny" />

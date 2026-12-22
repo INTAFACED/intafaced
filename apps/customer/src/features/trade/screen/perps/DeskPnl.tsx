@@ -14,6 +14,7 @@ import { JournalView } from '../../journal/Journal';
 import { equityOf } from '../../journal/journal-model';
 import { journalCopy } from '../../journal/journal-copy';
 import { useLocation } from '../../../../app/location';
+import { usePublicStep } from '../../venue/public-reads';
 import { useVenueRead } from '../../venue/shared-read';
 import type { VenueUp } from '../../venue-api';
 import { ReadProblem } from '../../venue/VenueKit';
@@ -23,6 +24,7 @@ import { displayAmount } from '../../../../shared/money';
 import { clockTime, stamp } from '../../../../shared/time';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import { useBalance, useDeskView } from '../futures/desk-view';
+import { SignInLink, WalletStep } from '../futures/NextStep';
 import {
   NOT_OFFERED,
   RANGE_NAME,
@@ -65,7 +67,7 @@ export function AccountPnl({
 }) {
   const { t } = pnlCopy.useCopy();
   const desktop = useAppProduct() === 'desktop';
-  if (!owner) return <p className="pdl-note">{t('Pnl no wallet')}</p>;
+  if (!owner) return <WaitsForAccount signedOut={t('Pnl signed out')} noWallet={t('Pnl no wallet')} />;
   const viewKeys = (
     <Segmented<PnlView>
       label={t('Pnl views')}
@@ -162,6 +164,23 @@ function OwnPnl({ status, owner, viewKeys }: { status: VenueUp; owner: string; v
   );
 }
 
+function WaitsForAccount({ signedOut, noWallet }: { signedOut: string; noWallet: string }) {
+  const { t } = pnlCopy.useCopy();
+  const desktop = useAppProduct() === 'desktop';
+  const step = usePublicStep();
+  if (!desktop) return <p className="pdl-note">{noWallet}</p>;
+  return (
+    <div className="pdl" data-waits="">
+      <p className="pdl-note">{step === 'sign-in' ? signedOut : noWallet}</p>
+      {step === 'sign-in' ? (
+        <SignInLink tone="secondary">{t('Sign in')}</SignInLink>
+      ) : step === null ? (
+        <WalletStep testId="perps-pnl-wallet" tone="secondary" />
+      ) : null}
+    </div>
+  );
+}
+
 export function ClosedTrades({ status, owner }: { status: VenueUp; owner: string | null }) {
   const { t } = pnlCopy.useCopy();
   const { userId } = useSession();
@@ -169,7 +188,7 @@ export function ClosedTrades({ status, owner }: { status: VenueUp; owner: string
   const path = useLocation();
   const { hideBalances } = useDeskView();
   const shown = useScrolledTo<HTMLDivElement>(journal && !hideBalances && owner !== null && userId !== null);
-  if (!owner) return <p className="pdl-note">{t('Trades no wallet')}</p>;
+  if (!owner) return <WaitsForAccount signedOut={t('Trades signed out')} noWallet={t('Trades no wallet')} />;
   if (!userId)
     return (
       <div className="pdl">
