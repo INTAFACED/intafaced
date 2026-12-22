@@ -604,3 +604,46 @@
     padding-block-end: 0;
   }
 }
+
+/* The account menu on a desktop (project-state decision PR #5070): one dense list at the desktop's row height, who you
+   are on top, the same rows and order as on a phone. */
+@media (min-width: 1024px) {
+  :root .tb .tb-account-menu {
+    inline-size: calc(var(--if-space-1) * 68);
+    padding-block: var(--if-space-1);
+  }
+  :root .tb .tb-account-summary {
+    gap: 0;
+    min-block-size: 0;
+    padding: var(--if-space-2) var(--if-space-3) var(--if-space-2-5);
+  }
+  :root .tb .tb-account-summary small {
+    font-size: var(--lit-type-label-size);
+    line-height: var(--lit-type-label-line);
+  }
+  :root .tb .tb-account-heading {
+    padding: var(--if-space-2) var(--if-space-3) var(--if-space-1);
+  }
+  :root .tb :where(.tb-account-item) {
+    padding: var(--if-space-1-5) var(--if-space-3);
+    border-radius: 0;
+    font-size: var(--lit-type-label-size);
+    line-height: var(--lit-type-label-line);
+  }
+  :root .tb .tb-account-divider {
+    margin-block: var(--if-space-1);
+  }
+  :root .tb .tb-account-language {
+    padding: var(--if-space-1-5) var(--if-space-3);
+    font-size: var(--lit-type-label-size);
+  }
+  :root .tb .tb-account-language select {
+    min-block-size: calc(var(--if-space-1) * 8);
+    block-size: calc(var(--if-space-1) * 8);
+    font-size: var(--lit-type-label-size);
+  }
+  :root .tb .tb-account-language .lt-hint {
+    font-size: var(--lit-type-micro-size);
+    line-height: var(--lit-type-micro-line);
+  }
+}

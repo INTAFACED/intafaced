@@ -40,7 +40,7 @@ function LinkRows({ links, label }: { links: readonly Link[]; label?: string }) 
 
 const valueOf = (words: ReactNode) => <span className="app-row__end app-label app-t2">{words}</span>;
 
-function PanelFail({ name, failure, retry }: { name: string; failure: Failed; retry: () => void }) {
+export function PanelFail({ name, failure, retry }: { name: string; failure: Failed; retry: () => void }) {
   const { t } = accountScreenCopy.useCopy();
   const words = useFailureWords(failure, true);
   return (
