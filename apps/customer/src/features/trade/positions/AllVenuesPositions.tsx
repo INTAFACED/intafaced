@@ -42,6 +42,7 @@ import {
   totalsOf,
 } from './positions-math';
 import { positionsCopy } from './positions-copy';
+import { positionsRead } from './risk-math';
 import { LiquidationAftermath, LiquidationPanel } from './LiquidationPanels';
 import { AutoTopUpPanel } from './AutoTopUpPanel';
 import { MarginCalls, RiskAlertsPanel } from './RiskAlertsPanel';
@@ -478,7 +479,7 @@ function AllPositions({
         ) : null,
       )}
       {reads === null ? <Waiting label={t('allTitle')} /> : null}
-      {reads !== null && rows.length === 0 ? <p className="lt-hint">{t('none')}</p> : null}
+      {positionsRead(reads) === 'known' && rows.length === 0 ? <p className="lt-hint">{t('none')}</p> : null}
       {rows.length > 0 ? (
         <ScrollTable
           label={t('allTitle')}
@@ -546,7 +547,9 @@ function AllPositions({
               </tr>
             );
           })}
-          <TotalRow rows={rows.map((r) => r.position)} extra={1 + (records?.headers.length ?? 0)} desk={records !== undefined} />
+          {positionsRead(reads) === 'known' ? (
+            <TotalRow rows={rows.map((r) => r.position)} extra={1 + (records?.headers.length ?? 0)} desk={records !== undefined} />
+          ) : null}
         </ScrollTable>
       ) : null}
       {records ? null : asOf}

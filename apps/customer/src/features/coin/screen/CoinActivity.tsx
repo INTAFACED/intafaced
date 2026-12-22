@@ -20,7 +20,7 @@ const deskFill = (trade: Trade): VenueFill => ({
   price: trade.price,
   amount: trade.amount,
   role: trade.takerOrMaker ?? 'taker',
-  venueFee: trade.fee?.cost ?? '0',
+  venueFee: trade.fee?.cost ?? '',
   builderFee: '0',
   feeAsset: trade.fee?.currency ?? marketName(trade.symbol).split('/')[1] ?? '',
   realisedPnl: null,
@@ -91,15 +91,18 @@ export function CoinActivity({ asset, name, account, own }: { asset: string; nam
 function FillRow({ fill, asset }: { fill: VenueFill; asset: string }) {
   const { t } = coinCopy.useCopy();
   const { timeZone, hideBalances } = usePreferences();
-  const fee = add(dec(fill.venueFee) ?? 0n, dec(fill.builderFee) ?? 0n);
+  const charged = dec(fill.venueFee);
+  const fee = charged === null ? null : add(charged, dec(fill.builderFee) ?? 0n);
   const result = dec(fill.realisedPnl);
   const closed = isClosingPerpFill(fill) || (result !== null && result !== 0n);
-  const paid = PAR_ASSETS.has(fill.feeAsset) ? num.cents(str(-fee)) : num.coin(str(-fee));
+  const paid = fee === null ? null : PAR_ASSETS.has(fill.feeAsset) ? num.cents(str(-fee)) : num.coin(str(-fee));
   const value = closed
     ? result === null
       ? t('Not reported')
       : `${num.exactPrice(fill.realisedPnl)} ${fill.feeAsset}`
-    : `${paid} ${fill.feeAsset}`;
+    : paid === null
+      ? t('Not reported')
+      : `${paid} ${fill.feeAsset}`;
   return (
     <Row
       lead={<Icon name="trade" small />}

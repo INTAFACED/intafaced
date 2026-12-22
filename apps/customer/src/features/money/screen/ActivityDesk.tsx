@@ -51,6 +51,7 @@ export function DeskSummary({
   money,
   counts,
   entries,
+  counted = 'ready',
   dayOf,
   now,
   zone,
@@ -67,6 +68,7 @@ export function DeskSummary({
   money: Money;
   counts: Readonly<Record<Chip, string>>;
   entries: readonly Entry[];
+  counted?: 'ready' | 'reading' | 'unread';
   dayOf: (iso: string) => When;
   now: number;
   zone: Parameters<typeof dayIn>[1];
@@ -122,7 +124,7 @@ export function DeskSummary({
             </p>
           )}
         </section>
-        <DayBars entries={entries} dayOf={dayOf} now={now} zone={zone} />
+        <DayBars entries={entries} counted={counted} dayOf={dayOf} now={now} zone={zone} />
       </div>
     </section>
   );
@@ -130,11 +132,13 @@ export function DeskSummary({
 
 function DayBars({
   entries,
+  counted,
   dayOf,
   now,
   zone,
 }: {
   entries: readonly Entry[];
+  counted: 'ready' | 'reading' | 'unread';
   dayOf: (iso: string) => When;
   now: number;
   zone: Parameters<typeof dayIn>[1];
@@ -152,7 +156,14 @@ function DayBars({
   const sum = totals.reduce((a, b) => a + b, 0);
   const busiest = days[totals.indexOf(Math.max(...totals))]!;
   const busy = entries.find((entry) => dayOf(entry.at).key === busiest);
-  const summary = sum === 0 ? d('Days none') : d('Days chart words', { count: String(sum), day: busy ? dayOf(busy.at).day : busiest });
+  const summary =
+    counted === 'reading'
+      ? t('Reading')
+      : counted === 'unread'
+        ? t('Couldn’t load')
+        : sum === 0
+          ? d('Days none')
+          : d('Days chart words', { count: String(sum), day: busy ? dayOf(busy.at).day : busiest });
   return (
     <figure className="act-days" aria-label={d('Days chart')}>
       <figcaption>
@@ -228,14 +239,14 @@ export function DeskFilters({
   years: readonly string[];
   onMore: () => void;
   field: { current: HTMLInputElement | null };
-  shown: number;
+  shown: number | null;
   before: number;
   chosen: ReactNode;
 }) {
   const { t } = activityPageCopy.useCopy();
   const { t: d } = activityDeskCopy.useCopy();
   const { filters, asset, onFilters, onAsset, onClear } = narrow;
-  const left = Math.max(0, before - shown);
+  const left = shown === null ? 0 : Math.max(0, before - shown);
   const set = (next: Partial<ActivityFilters>) => onFilters({ ...filters, ...next });
   return (
     <div className="act-filters">
@@ -300,8 +311,8 @@ export function DeskFilters({
         <Pick icon="filter" value={t('More')} onPress={onMore} />
       </form>
       <p className="act-left" role="status" aria-live="polite" data-testid="money-left-out" data-left={left}>
-        <span className="app-num">{d('Shown of', { shown: String(shown), total: String(before) })}</span>{' '}
-        {left > 0 ? (
+        {shown === null ? null : <span className="app-num">{d('Shown of', { shown: String(shown), total: String(before) })}</span>}{' '}
+        {shown === null ? null : left > 0 ? (
           <>
             <span>{d('Left out', { count: String(left) })}</span>
             <LinkKey onPress={onClear}>{d('Clear all')}</LinkKey>

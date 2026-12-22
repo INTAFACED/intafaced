@@ -217,6 +217,7 @@ const messages = {
   'Spot holdings': 'Spot holdings',
   'Position margin': 'Position margin',
   'Allocation unknown': 'Allocation needs a price for every balance.',
+  'Allocation unread': 'Allocation needs every balance, and some couldn’t be read.',
   'Holdings need wallet': 'Connect your wallet to see what your wallet and venue account hold.',
   'Holdings need prices': 'Prices are unavailable, so holdings can’t be valued right now.',
   'Rows without wallet': 'Connect your wallet to read the spot amounts in your wallet and venue account.',

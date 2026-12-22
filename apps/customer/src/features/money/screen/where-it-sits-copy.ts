@@ -237,6 +237,7 @@ export const whereCopy = defineCopy('money.where', {
   'Desk holdings label': 'Every asset you hold, in every place, available against locked',
   'Desk holdings empty': 'Nothing is held in your wallet, trading account or spending account yet.',
   'Desk holdings reading': 'Reading your wallet, trading account and spending account…',
+  'Desk holdings unread': 'Not known: your wallet, trading account or spending account didn’t answer, so nothing is listed.',
   'Desk col asset': 'Asset',
   'Desk col price': 'Price',
   'Desk col day': '24h',

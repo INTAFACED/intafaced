@@ -959,15 +959,18 @@ function ActivityPane({
 function FillLine({ fill, asset }: { fill: VenueFill; asset: string }) {
   const { t } = coinCopy.useCopy();
   const { timeZone } = usePreferences();
-  const fee = add(dec(fill.venueFee) ?? 0n, dec(fill.builderFee) ?? 0n);
+  const charged = dec(fill.venueFee);
+  const fee = charged === null ? null : add(charged, dec(fill.builderFee) ?? 0n);
   const result = dec(fill.realisedPnl);
   const closed = isClosingPerpFill(fill) || (result !== null && result !== 0n);
-  const paid = PAR_ASSETS.has(fill.feeAsset) ? num.cents(str(-fee)) : num.coin(str(-fee));
+  const paid = fee === null ? null : PAR_ASSETS.has(fill.feeAsset) ? num.cents(str(-fee)) : num.coin(str(-fee));
   const value = closed
     ? result === null
       ? t('Not reported')
       : `${num.exactPrice(fill.realisedPnl)} ${fill.feeAsset}`
-    : `${paid} ${fill.feeAsset}`;
+    : paid === null
+      ? t('Not reported')
+      : `${paid} ${fill.feeAsset}`;
   const trend = result === null || result === 0n ? undefined : result > 0n ? 'gain' : 'loss';
   return (
     <tr data-row="fill" data-fill={fill.fillId}>

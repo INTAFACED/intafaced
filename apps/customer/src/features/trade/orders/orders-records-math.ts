@@ -35,6 +35,7 @@ export type Waiting = {
   readonly sells: number;
   readonly notional: string | null;
   readonly closest: { readonly symbol: string; readonly gap: string } | null;
+  readonly unpriced: number;
   readonly bySymbol: readonly { readonly symbol: string; readonly count: number; readonly notional: string | null }[];
 };
 
@@ -50,8 +51,10 @@ const total = (values: readonly (Scaled | null)[]): string | null =>
 /** External: What is resting on the venue: how many, which way, what it would trade at its own prices, and the one nearest the market. */
 export function waitingOf(orders: readonly VenueOrder[], pricesOf: (symbol: string) => VenueBestPrices | undefined): Waiting {
   let closest: { symbol: string; gap: Scaled } | null = null;
+  let unpriced = 0;
   for (const o of orders) {
     const gap = toFill(o, pricesOf(o.symbol));
+    if (gap === null && !o.trigger) unpriced += 1;
     if (gap !== null && (closest === null || gap < closest.gap)) closest = { symbol: o.symbol, gap };
   }
   const symbols = [...new Set(orders.map((o) => o.symbol))];
@@ -70,7 +73,8 @@ export function waitingOf(orders: readonly VenueOrder[], pricesOf: (symbol: stri
     buys: orders.filter((o) => o.side === 'buy').length,
     sells: orders.filter((o) => o.side === 'sell').length,
     notional: total(orders.map(notionalOf)),
-    closest: closest ? { symbol: closest.symbol, gap: str(closest.gap) } : null,
+    closest: closest && unpriced === 0 ? { symbol: closest.symbol, gap: str(closest.gap) } : null,
+    unpriced,
     bySymbol,
   };
 }
