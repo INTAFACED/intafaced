@@ -23,7 +23,6 @@ import { chartOrderMenuCopy } from './chart-orders-copy';
 import { venuePriceAt } from './chart-price';
 import type { ChartLayers } from './desk-parts';
 import { useDeskView } from './desk-view';
-import { readDraft } from './ticket-draft';
 
 type Side = 'buy' | 'sell';
 type Drag = { order: VenueOrder; y: number; from: number; off: number };
@@ -246,9 +245,7 @@ function OnChart({ rail, market, markets, status, owner, orders, toTicket, focus
   const restingSide = (price: string): Side => (past('buy', price) ? 'sell' : 'buy');
   const start = (side: Side, price: string) => {
     toTheTicket.current = true;
-    const typed = readDraft(owner, `${status.venue.id}:${market.symbol}`);
-    const size = typed?.typedIn === 'base' ? typed.size : '';
-    if (toTicket(side, { price, size, review: false }) !== false) focusSize();
+    if (toTicket(side, { price, size: '', review: false }) !== false) focusSize();
   };
   const cancel = (order: VenueOrder) => {
     chart.setNote(null);

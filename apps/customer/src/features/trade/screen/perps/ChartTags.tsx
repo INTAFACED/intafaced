@@ -136,12 +136,14 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
     if (!grip || !tag || chartValue(grip.price) !== tag.at) return null;
     return { words: kind === 'entry' ? 'Name drag stop' : 'Name drag', hands: hands[kind] };
   };
+  const lastText = lastPrice === undefined ? '' : format(chartValue(lastPrice));
   layer.take({
     host,
     tags,
     foreign: (found) => tagsOf(NONE, found, base, t),
     last: {
       price: lastPrice,
+      text: lastText,
       behind,
       shownPrice: look.mainMarkers && look.mainPriceLabel,
       shownLine: look.mainMarkers && look.mainPriceLine,
@@ -203,6 +205,7 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
   };
   return createPortal(
     <>
+      <span className="chart-tags-first-rows" data-toasts-below="" aria-hidden="true" />
       {items.length === 0 ? null : (
         <div
           className="chart-tags"
@@ -231,12 +234,10 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
           {single ? <Drop item={single} layer={layer} rail={rail} label={t('Cancel named', { name: said_(single.tags[0]!) })} /> : null}
         </div>
       )}
-      {shown && shown.at !== 'draft' ? <Detail item={shown} scene={layer} words={(tag) => [tag.name, `${full(tag)} ${quote}`]} /> : null}
-      <Last
-        layer={layer}
-        text={lastPrice === undefined ? '' : format(chartValue(lastPrice))}
-        name={look.mainMarkers && look.mainName ? host.symbol : null}
-      />
+      {shown && shown.at !== 'draft' ? (
+        <Detail item={shown} scene={layer} beside={single !== null} words={(tag) => [tag.name, `${full(tag)} ${quote}`]} />
+      ) : null}
+      <Last layer={layer} text={lastText} name={look.mainMarkers && look.mainName ? host.symbol : null} />
       {clock ? <Clock layer={layer} clock={clock} /> : null}
       <CrosshairQuote host={host} layer={layer} rail={rail} clock={(seconds) => stamp(seconds * 1000, timeZone)} />
     </>,
@@ -316,7 +317,17 @@ function Drop({ item, layer, rail, label }: { item: SceneItem; layer: TagLayer; 
   );
 }
 
-function Detail({ item, scene, words }: { item: SceneItem; scene: TagLayer; words: (tag: ChartTag) => [string, string] }) {
+function Detail({
+  item,
+  scene,
+  beside,
+  words,
+}: {
+  item: SceneItem;
+  scene: TagLayer;
+  beside: boolean;
+  words: (tag: ChartTag) => [string, string];
+}) {
   const now = scene.now();
   if (!now) return null;
   const low = item.y > now.pane.height / 2;
@@ -328,7 +339,7 @@ function Detail({ item, scene, words }: { item: SceneItem; scene: TagLayer; word
       : { insetBlockStart: `${y + (item.at === 'view' ? -9 : 13)}px` }),
   };
   return (
-    <div className="chart-tag-detail" aria-hidden="true" data-testid="chart-tag-detail" style={style}>
+    <div className="chart-tag-detail" data-beside={beside || undefined} aria-hidden="true" data-testid="chart-tag-detail" style={style}>
       {item.tags.map((tag) => {
         const [name, price] = words(tag);
         return (

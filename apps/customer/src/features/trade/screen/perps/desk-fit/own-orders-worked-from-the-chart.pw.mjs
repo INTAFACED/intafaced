@@ -88,7 +88,7 @@ async function openDoor(page) {
       return asOf({
         symbol: intent.symbol,
         kind: 'perpetual',
-        lock: { asset: 'USDC', amount: '58.4' },
+        lock: { asset: 'USDC-PERP', amount: '58.4' },
         role: 'maker',
         venueFee: known('0.17'),
         builderFee: known('0.06'),
@@ -162,6 +162,7 @@ for (const [width, height] of [
   test(`desk at ${width}x${height}: orders are moved, cancelled and started from the chart`, async ({ page }) => {
     test.setTimeout(180_000);
     let door;
+    await readChartLibrary(page);
     await openLinkedDesk(page, width, height, async () => {
       door = await openDoor(page);
     });
@@ -206,12 +207,16 @@ for (const [width, height] of [
     });
     expect(Number(door.sent[1].price)).toBeLessThan(58400);
     await expect(chart.getByTestId('chart-orders-note')).toHaveAttribute('data-tone', 'good');
+    await expect(chart.getByTestId('chart-orders-note')).toContainText('and locks 58.4 USDC.');
     await expect(buy).toHaveCount(0);
 
     const sell = tagAt(chart, '59300');
     await sell.hover();
     const drop = chart.getByTestId('chart-tag-cancel');
     await expect(drop).toBeVisible();
+    const key = await drop.boundingBox();
+    const tip = await chart.getByTestId('chart-tag-detail').boundingBox();
+    expect(tip.x + tip.width, 'the order’s own words never cover its cancel key').toBeLessThanOrEqual(key.x);
     await shot(page, `chart-orders-${width}-cancel-key`);
     await drop.click();
     await signed(page);
@@ -230,9 +235,14 @@ for (const [width, height] of [
     await expect(menu).toHaveCount(0);
     await expect(two).toBeFocused();
 
-    const [, lineY] = await middle(two);
+    const lineY = await chart.getByTestId('pc-host').evaluate((host) => {
+      const made = window.__charts.findLast((one) => host.contains(one.element));
+      const candles = made.series.findLast((one) => one.seriesType() !== 'Histogram');
+      return host.getBoundingClientRect().top + candles.priceToCoordinate(58050);
+    });
     await page.mouse.click(plot.x + plot.width * 0.3, lineY, { button: 'right' });
-    await expect(menu.getByTestId('chart-order-cancel')).toHaveCount(2);
+    await expect(menu.getByText('0.1 BTC at 58,050')).toBeVisible();
+    await expect(menu.getByText('0.4 BTC at 58,050')).toBeVisible();
     await shot(page, `chart-orders-${width}-two-at-one-price`);
     await menu.getByTestId('chart-order-change').first().click();
     await expect(page.getByTestId('venue-edit')).toBeVisible();
