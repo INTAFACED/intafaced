@@ -1,14 +1,24 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { VIEWER_HEADER, appRequestHeaders, viewerFromAccess, viewerToken } from './beta-front.mjs';
+import { PUBLIC_ORIGIN, VIEWER_HEADER, appRequestHeaders, viewerFromAccess, viewerToken } from './beta-front.mjs';
 import { viewerRows } from './beta-host.mjs';
-
+import { TOKEN_RE, agentsInvite } from './beta-invited.mjs';
 import { contractRecords } from '../scripts/contract-records.mjs';
 
 const ownBetaDir = () => mkdtempSync(join(tmpdir(), 'beta-front-own-'));
+
+test('the public origin becomes the stack loopback origin; any other origin passes unchanged, so Edge still refuses it', () => {
+  assert.equal(appRequestHeaders({ origin: PUBLIC_ORIGIN, host: 'beta.intafaced.com' }).origin, 'http://localhost:6210');
+  assert.equal(appRequestHeaders({ origin: 'https://evil.example' }).origin, 'https://evil.example');
+  assert.equal(appRequestHeaders({ origin: `${PUBLIC_ORIGIN}.evil.example` }).origin, `${PUBLIC_ORIGIN}.evil.example`);
+  assert.equal(appRequestHeaders({ origin: 'http://beta.intafaced.com' }).origin, 'http://beta.intafaced.com');
+  assert.equal(appRequestHeaders({}).host, 'localhost:6210');
+  assert.equal(appRequestHeaders({ referer: `${PUBLIC_ORIGIN}/trade` }).referer, 'http://localhost:6210/trade');
+  assert.equal(appRequestHeaders({ referer: `${PUBLIC_ORIGIN}.evil.example/x` }).referer, `${PUBLIC_ORIGIN}.evil.example/x`);
+});
 
 test("Cloudflare Access's token never reaches the stack; the app's own cookies do", () => {
   const h = appRequestHeaders({ 'cf-access-jwt-assertion': 'jwt', cookie: 'CF_Authorization=jwt; ifc_rt=r' });
@@ -50,6 +60,129 @@ test("each viewer sees only the mail of the TEST addresses they created; no toke
   assert.deepEqual(viewerRows(rows, null), []);
 });
 
+test("an Access service token is the walk's one viewer, which sees only its own TEST addresses' mail; no token is still no viewer", () => {
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const service = (clientId) => ({ 'cf-access-jwt-assertion': jwt({ common_name: clientId, sub: '', type: 'app' }) });
+  const walker = viewerFromAccess(service('e11ea159be0e5834de06e78022aa59f1.access'));
+  assert.ok(walker, 'a service token names a viewer');
+  assert.match(walker, TOKEN_RE, "a viewer token's shape, so the mailbox records it");
+  assert.ok(agentsInvite(walker), "the agents' own walk: its wallets stay at the TEST provider");
+  assert.equal(
+    viewerFromAccess(service('0123456789abcdef0123456789abcdef.access')),
+    walker,
+    "a later run's service token reads the same mail",
+  );
+  assert.equal(viewerFromAccess({ cookie: `CF_Authorization=${jwt({ common_name: 'x.access' })}` }), walker);
+  const people = ['alice@gmail.com', 'zenyoda@gmail.com', 'zenyoda-service-walk@x.io'];
+  for (const p of people) assert.notEqual(viewerToken(p), walker, p);
+  const alice = viewerToken('alice@gmail.com');
+  const rows = [
+    { email: `${walker}.pubmx23rgr9@local-test.invalid`, code: 'walk' },
+    { email: `${alice}.1@local-test.invalid`, code: 'alice' },
+    { email: 'pubmx23rgr9@local-test.invalid', code: 'box' },
+    { email: `${walker}x.1@local-test.invalid`, code: 'lookalike' },
+  ];
+  assert.deepEqual(
+    viewerRows(rows, walker).map((r) => r.code),
+    ['walk'],
+  );
+  assert.deepEqual(
+    viewerRows(rows, alice).map((r) => r.code),
+    ['alice'],
+  );
+  assert.equal(viewerFromAccess({}), null, 'no Access token, no viewer');
+  assert.equal(
+    viewerFromAccess({ 'cf-access-jwt-assertion': jwt({ sub: '', type: 'app' }) }),
+    null,
+    'a token naming neither email nor client',
+  );
+  assert.equal(viewerFromAccess({ 'cf-access-jwt-assertion': jwt({ common_name: '  ' }) }), null);
+});
+
+test("through the front, a service token's mailbox holds only the walk's mail, and the walk signs up only under its token", async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const { frontApp, frontMail } = await import('./beta-front.mjs');
+  const { betaPaths, serveMailbox } = await import('./beta-host.mjs');
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const listening = (server) =>
+    new Promise((r) => (server.listening ? r(server.address().port) : server.on('listening', () => r(server.address().port))));
+  const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-walk-')));
+  fs.mkdirSync(paths.state, { recursive: true });
+  const walkJwt = jwt({ common_name: 'e11ea159be0e5834de06e78022aa59f1.access', sub: '', type: 'app' });
+  const walker = viewerFromAccess({ 'cf-access-jwt-assertion': walkJwt });
+  const alice = viewerToken('alice@gmail.com');
+  const expires = '2099-01-01T00:00:00.000Z';
+  const line = (email, code) => `LOCAL-TEST purpose=signup-code email=${email} code=${code} expires=${expires}`;
+  fs.writeFileSync(
+    path.join(paths.state, 'email-outbox.log'),
+    `${[line(`${walker}.pubx@local-test.invalid`, '111111'), line(`${alice}.1@local-test.invalid`, '222222'), line('pubx@local-test.invalid', '333333')].join('\n')}\n`,
+  );
+  const mailbox = serveMailbox(paths, 0, { walletProvider: 'turnkey' });
+  const mailPort = await listening(mailbox);
+  const front = frontMail({ upstream: mailPort }).listen(0, '127.0.0.1');
+  const port = await listening(front);
+  const ask = (p, { method = 'GET', path: at = '/', headers = {}, body } = {}) =>
+    new Promise((resolve, reject) => {
+      const r = http.request({ host: '127.0.0.1', port: p, method, path: at, headers }, (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+      });
+      r.on('error', reject);
+      r.end(body);
+    });
+  const view = (headers) => ask(port, { headers: { host: 'beta-mail.intafaced.com', ...headers } });
+  const seen = [];
+  const stack = http.createServer((req, res) => {
+    seen.push(req.url);
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end('{"result":{"data":{"accepted":true}}}');
+  });
+  stack.listen(0, '127.0.0.1');
+  const app = frontApp({ upstream: await listening(stack), dir: ownBetaDir(), statusFile: '/nonexistent/status.json' }).listen(
+    0,
+    '127.0.0.1',
+  );
+  const appPort = await listening(app);
+  const signUp = (email) => {
+    const body = JSON.stringify({ channel: 'email', handle: 'pubx', email, password: 'x', country: 'DE', dateOfBirth: '1990-01-01' });
+    return ask(appPort, {
+      method: 'POST',
+      body,
+      path: '/api/identity/trpc/auth.signUpFinish',
+      headers: {
+        host: 'beta.intafaced.com',
+        'content-type': 'application/json',
+        'content-length': Buffer.byteLength(body),
+        'cf-access-jwt-assertion': walkJwt,
+      },
+    });
+  };
+  try {
+    const walk = await view({ 'cf-access-jwt-assertion': walkJwt });
+    assert.equal(walk.status, 200);
+    assert.ok(walk.text.includes('111111'), "the walk's own code");
+    assert.ok(!walk.text.includes('222222') && !walk.text.includes('333333'), "no one else's");
+    assert.ok(walk.text.includes(`<code id="signup-address">${walker}.1@local-test.invalid</code>`), 'names the address to sign up with');
+    const person = await view({ cookie: `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}` });
+    assert.ok(person.text.includes('222222') && !person.text.includes('111111') && !person.text.includes('333333'));
+    const none = await view({});
+    assert.equal(none.status, 403);
+    assert.match(none.text, /sign in through the beta login first/);
+    const other = await signUp('pubx@local-test.invalid');
+    assert.equal(other.status, 400, 'an address outside its token is refused, so its code never goes where it cannot read');
+    assert.match(JSON.parse(other.text).error.message, new RegExp(`${walker}\\.1@local-test\\.invalid`));
+    assert.equal(seen.length, 0);
+    assert.equal((await signUp(`${walker}.pubx@local-test.invalid`)).status, 200);
+    assert.equal(seen.length, 1);
+  } finally {
+    for (const s of [front, mailbox, app, stack]) s.close();
+  }
+});
+
 test('the front sends the caller address from Cf-Connecting-Ip and drops every forwarding header a caller sent', () => {
   const h = appRequestHeaders(
     {
@@ -71,6 +204,82 @@ test('the front sends the caller address from Cf-Connecting-Ip and drops every f
     appRequestHeaders({ 'cf-connecting-ip': '2001:db8::1' }, { upgrade: true, peer: '127.0.0.1' })['x-forwarded-for'],
     '2001:db8::1',
   );
+});
+
+test("two callers through the front get two of Edge's rate-limit buckets; a spoofed forwarded header is ignored", async () => {
+  const { createRequire } = await import('node:module');
+  const http = await import('node:http');
+  const { frontApp } = await import('./beta-front.mjs');
+  const { forwardedFor } = await import('../scripts/local-test-stack.mjs');
+  const edgeRequire = createRequire(new URL('../../services/svc-edge/package.json', import.meta.url));
+  const Fastify = edgeRequire('fastify');
+  const rateLimit = edgeRequire('@fastify/rate-limit');
+  const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+
+  const edgeDefs = (await import('../scripts/local-stack-services/edge.mjs')).default;
+  const edgeEnv = (origin) =>
+    edgeDefs({
+      c: () => ({}),
+      secrets: {},
+      urlOf: () => 'http://127.0.0.1:1',
+      PORTS: { edge: 1 },
+      P: { data: '/x' },
+      UNUSED: 'x',
+      PUBLIC_ORIGIN: origin,
+      EDGE_UPSTREAMS: {},
+      EDGE_ABSENT: {},
+    }).env();
+  assert.equal(edgeEnv(null).EDGE_TRUST_PROXY, undefined, 'a stack reached directly trusts no forwarded header');
+  const edge = Fastify({ trustProxy: edgeEnv('https://beta.intafaced.com').EDGE_TRUST_PROXY });
+  await edge.register(rateLimit, { max: 1, timeWindow: 60_000 });
+  edge.get('/api/x', async (req) => ({ ip: req.ip }));
+  await edge.listen({ port: 0, host: '127.0.0.1' });
+  const edgePort = edge.server.address().port;
+
+  const customer = http.createServer((req, res) => {
+    const headers = { ...req.headers, 'x-forwarded-for': forwardedFor(req.headers['x-forwarded-for'], req.socket.remoteAddress, true) };
+    const up = http.request({ host: '127.0.0.1', port: edgePort, method: req.method, path: req.url, headers }, (ur) => {
+      res.writeHead(ur.statusCode, ur.headers);
+      ur.pipe(res);
+    });
+    req.pipe(up);
+  });
+  const customerPort = await listen(customer);
+  const front = frontApp({ upstream: customerPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
+  const frontPort = await listen(front);
+
+  const call = (headers) =>
+    new Promise((resolve, reject) => {
+      const r = http.request(
+        {
+          host: '127.0.0.1',
+          port: frontPort,
+          path: '/api/x',
+          headers: { host: 'beta.intafaced.com', accept: 'application/json', ...headers },
+        },
+        (res) => {
+          let body = '';
+          res.on('data', (c) => (body += c));
+          res.on('end', () => resolve({ status: res.statusCode, body }));
+        },
+      );
+      r.on('error', reject);
+      r.end();
+    });
+  try {
+    const a1 = await call({ 'cf-connecting-ip': '203.0.113.10' });
+    assert.equal(a1.status, 200);
+    assert.equal(JSON.parse(a1.body).ip, '203.0.113.10');
+    const b1 = await call({ 'cf-connecting-ip': '198.51.100.7' });
+    assert.equal(b1.status, 200, 'a second caller has a bucket of its own');
+    assert.equal(JSON.parse(b1.body).ip, '198.51.100.7');
+    const a2 = await call({ 'cf-connecting-ip': '203.0.113.10', 'x-forwarded-for': '192.0.2.99', 'x-real-ip': '192.0.2.99' });
+    assert.equal(a2.status, 429);
+  } finally {
+    front.close();
+    customer.close();
+    await edge.close();
+  }
 });
 
 test("a sign-up with any address but the viewer's TEST address or own Access email is refused at the front, naming the address and the mailbox", async () => {
@@ -451,6 +660,68 @@ test('a revoked tester gets nothing from the front: no app, no call; everyone el
     assert.equal((await h.ask('/', { method: 'GET', headers: accessCookie('bob@x.io') })).status, 200);
   } finally {
     h.close();
+  }
+});
+
+test('under the test runner a front refuses the live beta folder and names the fix; its own folder is served (#13727)', async () => {
+  const { frontApp } = await import('./beta-front.mjs');
+  assert.throws(() => frontApp(), /live beta's statusFile, changedFile, invitedFile, eventsFile, seenFile, answersFile .*pass dir: /);
+  assert.throws(
+    () => frontApp({ dir: ownBetaDir(), seenFile: join(homedir(), '.intafaced', 'beta', 'seen.json') }),
+    /live beta's seenFile /,
+  );
+  const front = frontApp({ dir: ownBetaDir() });
+  assert.equal(typeof front.listen, 'function');
+});
+
+test('the join front serves the invitation site at join.intafaced.com, with the app front rewrites, and refuses any other host', async () => {
+  const http = await import('node:http');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { frontJoin, JOIN_PUBLIC_ORIGIN } = await import('./beta-front.mjs');
+  const { revokeInvited } = await import('./beta-invited.mjs');
+  const invitedFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-join-')), 'invited.json');
+  revokeInvited(invitedFile, viewerToken('alice@gmail.com'));
+  const seen = [];
+  const site = http.createServer((req, res) => {
+    seen.push(req.headers);
+    if (req.url === '/away') res.writeHead(302, { location: 'http://localhost:6220/join' }).end();
+    else res.writeHead(200, { 'content-type': 'text/html' }).end('<div id="app"></div>');
+  });
+  await new Promise((r) => site.listen(0, '127.0.0.1', r));
+  const front = frontJoin({ upstream: site.address().port, invitedFile, cacheMs: 0 });
+  await new Promise((r) => front.listen(0, '127.0.0.1', r));
+  const ask = (path, headers) =>
+    new Promise((resolve, reject) =>
+      http
+        .get({ host: '127.0.0.1', port: front.address().port, path, headers }, (res) => {
+          let body = '';
+          res.on('data', (c) => (body += c));
+          res.on('end', () => resolve({ status: res.statusCode, location: res.headers.location, body }));
+        })
+        .on('error', reject),
+    );
+  try {
+    const host = new URL(JOIN_PUBLIC_ORIGIN).host;
+    const page = await ask('/join', { host, origin: JOIN_PUBLIC_ORIGIN, 'cf-access-jwt-assertion': 'h.p.s', cookie: 'CF_Authorization=x' });
+    assert.equal(page.status, 200);
+    assert.match(page.body, /id="app"/);
+    assert.equal(seen[0].host, 'localhost:6220');
+    assert.equal(seen[0].origin, 'http://localhost:6220');
+    assert.equal(seen[0]['cf-access-jwt-assertion'], undefined);
+    assert.equal(seen[0].cookie, undefined);
+    assert.equal((await ask('/away', { host })).location, `${JOIN_PUBLIC_ORIGIN}/join`);
+    assert.equal((await ask('/join', { host: 'beta.intafaced.com' })).status, 403);
+    assert.equal(seen.length, 2);
+    assert.equal((await ask('/join', { host, ...accessCookie('alice@gmail.com') })).status, 403);
+    assert.equal((await ask('/api/ops/trpc/x', { host, ...accessCookie('alice@gmail.com') })).status, 403);
+    assert.equal((await ask('/a/../join', { host })).status, 400);
+    assert.equal((await ask('/join', { host, ...accessCookie('bob@x.io') })).status, 200);
+    assert.equal(seen.length, 3, 'only the one allowed request reached the site');
+  } finally {
+    front.close();
+    site.close();
   }
 });
 

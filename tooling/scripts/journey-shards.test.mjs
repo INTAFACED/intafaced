@@ -4,7 +4,16 @@ import { execFileSync, spawnSync } from 'node:child_process';
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { JOURNEY_DIR, freshFiles, fileDurations, journeyFiles, planCovers, planShards, targetFiles } from './journey-shards.mjs';
+import {
+  JOURNEY_DIR,
+  freshFiles,
+  fileDurations,
+  journeyFiles,
+  planByCustody,
+  planCovers,
+  planShards,
+  targetFiles,
+} from './journey-shards.mjs';
 
 const report = {
   suites: [
@@ -36,6 +45,11 @@ test('every file lands in exactly one shard and every shard gets one', () => {
   assert.deepEqual(plan.flatMap((bin) => bin.files).sort(), [...files].sort());
 });
 
+test('refuses a shard count it cannot fill', () => {
+  assert.throws(() => planShards(['a'], new Map(), 2), /cannot fill 2 shards/);
+  assert.throws(() => planShards(['a'], new Map(), 0), /whole number/);
+});
+
 test('a targeted run refuses a name that is not a journey file, and an empty list', () => {
   const files = ['J-bank-04.pw.mjs'];
   assert.deepEqual(targetFiles('./apps/customer/tests/real-app/J-bank-04.pw.mjs', files), ['J-bank-04.pw.mjs']);
@@ -45,6 +59,11 @@ test('a targeted run refuses a name that is not a journey file, and an empty lis
   assert.throws(() => targetFiles('*.pw.mjs', files), /not a journey file/);
   assert.throws(() => targetFiles(' , ', files), /names no journey file/);
   assert.throws(() => targetFiles(undefined, files), /names no journey file/);
+});
+
+test('the coverage check passes a plan that runs every file once', () => {
+  const files = ['a.pw.mjs', 'b.pw.mjs', 'c.pw.mjs'];
+  assert.deepEqual(planCovers(planShards(files, new Map(), 2), files), []);
 });
 
 test('the coverage check names a dropped file, a repeated file, a stranger and an empty shard (planted faults)', () => {
@@ -106,6 +125,32 @@ test("the repo's fresh-stack files, J-more-catalogue-11 among them, each run fir
       if (shard) assert.equal([...shard].sort()[0], f, `${only ?? 'full'}: ${f} runs after ${[...shard].sort()[0]}`);
     }
   }
+});
+
+test('plans each custody switch apart, so no shard mixes a launch-desk file with a frozen one', () => {
+  const files = [
+    'J-a-1.pw.mjs',
+    'J-a-1-venue.pw.mjs',
+    'J-a-2.pw.mjs',
+    'J-b-1.pw.mjs',
+    'J-b-2.pw.mjs',
+    'J-b-3.pw.mjs',
+    'J-b-4.pw.mjs',
+    'J-b-5.pw.mjs',
+  ];
+  const durations = new Map(files.map((f) => [f, 60_000]));
+  const custodyOf = (f) => (f.startsWith('J-a-') ? 'off' : 'on');
+  const plan = planByCustody(files, durations, 4, new Set(), new Set(), custodyOf);
+  assert.equal(plan.length, 4);
+  assert.deepEqual(planCovers(plan, files, new Set(), custodyOf), []);
+  assert.deepEqual(
+    plan.map((bin) => custodyOf(bin.files[0])),
+    ['off', 'on', 'on', 'on'],
+  );
+  const mixed = planShards(files, durations, 3);
+  assert.ok(planCovers(mixed, files, new Set(), custodyOf).some((p) => /mixes custody off and on/.test(p)));
+  assert.throws(() => planByCustody(files, durations, 1, new Set(), new Set(), custodyOf), /cannot keep 2 custody switches apart/);
+  assert.deepEqual(planByCustody(files, durations, 3), planShards(files, durations, 3));
 });
 
 test("the planner's real plan never mixes custody in a shard (launch-custody.mjs)", () => {

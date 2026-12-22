@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { busLogs, makeLogReader, makeRecorder, requestKey } from './journey-reach.mjs';
+
+const REPO = fileURLToPath(new URL('../..', import.meta.url));
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const vlq = (n) => {
+  let v = n < 0 ? (-n << 1) | 1 : n << 1;
+  let out = '';
+  do {
+    let d = v & 31;
+    v >>>= 5;
+    if (v) d |= 32;
+    out += B64[d];
+  } while (v);
+  return out;
+};
+function encode(points) {
+  const byLine = [];
+  for (const p of points) (byLine[p[0]] ??= []).push(p);
+  let src = 0;
+  let line = 0;
+  const out = [];
+  for (let l = 0; l < byLine.length; l++) {
+    let col = 0;
+    out.push(
+      (byLine[l] ?? [])
+        .sort((a, b) => a[1] - b[1])
+        .map(([, c, s, sl]) => {
+          const seg = vlq(c - col) + vlq(s - src) + vlq(sl - line) + vlq(0);
+          col = c;
+          src = s;
+          line = sl;
+          return seg;
+        })
+        .join(','),
+    );
+  }
+  return out.join(';');
+}
+
+const SCRIPT = 'function a(){return 1}function b(){return 2}\nconsole.log(a());\n';
+const SECRET_SOURCE = 'const token = "sk_live_PLANTED_SOURCE_TEXT";';
+const ROOT = mkdtempSync(path.join(tmpdir(), 'journey-reach-'));
+const DIST = path.join(ROOT, 'apps/customer/dist');
+mkdirSync(path.join(DIST, 'assets/sub'), { recursive: true });
+writeFileSync(path.join(DIST, 'assets/index-1a2b.js'), SCRIPT);
+writeFileSync(
+  path.join(DIST, 'assets/index-1a2b.js.map'),
+  JSON.stringify({
+    version: 3,
+    sources: ['../../src/a.ts', '../../../../packages/ui/src/b.ts', '../../../../node_modules/react/index.js'],
+    sourcesContent: [SECRET_SOURCE, SECRET_SOURCE, SECRET_SOURCE],
+    names: ['PLANTED_NAME'],
+    mappings: encode([
+      [0, 0, 0, 9],
+      [0, 13, 0, 11],
+      [0, 22, 1, 3],
+      [0, 35, 1, 4],
+      [1, 0, 2, 0],
+    ]),
+  }),
+);
+writeFileSync(path.join(DIST, 'assets/nomap-1.js'), 'x');
+writeFileSync(path.join(DIST, 'assets/sub/broken-1.js.map'), '{not json');
+writeFileSync(path.join(DIST, 'assets/style-1.css.map'), '{}');
+
+const ROUTES = ['/api/identity', '/api/bank', '/api/v1'];
+
+test('requestKey: port, a fixed method and an Edge prefix, nothing else of the URL', () => {
+  assert.equal(requestKey(ROUTES, 'http://127.0.0.1:14509/accounts/7?token=abc', 'post'), '14509 POST');
+  assert.equal(requestKey(ROUTES, 'http://127.0.0.1:3210/api/bank/cards/42', 'GET'), '3210 GET /api/bank');
+  assert.equal(requestKey(ROUTES, 'ws://localhost:3210/ws?session=s3cr3t'), '3210 WS');
+  assert.equal(requestKey(ROUTES, 'http://127.0.0.1:14500/x', 'BREW'), '14500 OTHER');
+  assert.equal(requestKey(ROUTES, 'https://example.com/a'), null, 'an outside host is not the stack');
+  assert.equal(requestKey(ROUTES, 'data:text/plain,hi'), null);
+  assert.equal(requestKey(ROUTES, 'not a url'), null);
+});
+
+const fn = (name, start, end, count) => ({ functionName: name, ranges: [{ startOffset: start, endOffset: end, count }] });
+
+const cov = (functions, url = 'http://127.0.0.1:3210/assets/index-1a2b.js') => [{ url, functions }];
+
+test('planted: a token, an email and an id in a log line or a request leave no trace in the record', () => {
+  const PLANTED = [
+    'eyJhbGciOiJIUzI1NiJ9.PLANTEDTOKEN.sig',
+    'ghp_PLANTEDghpTOKEN0123456789abcdef',
+    'planted.person@example.test',
+    '0x9fA1PLANTED00000000000000000000000000ab',
+    '7c9e6679-7425-40de-944b-e07fc1f90ae7',
+    'PLANTED-ID-424242',
+  ];
+  const logs = path.join(ROOT, 'logs-planted');
+  mkdirSync(logs, { recursive: true });
+  writeFileSync(path.join(logs, 'identity.log'), '');
+  const reader = makeLogReader(logs);
+  const rec = makeRecorder({ root: ROOT, distDir: DIST, routes: ROUTES });
+  rec.enter('J-identity-01.pw.mjs', 0);
+  const lines = [
+    {
+      level: 30,
+      time: 5,
+      msg: 'incoming request',
+      req: {
+        method: 'POST',
+        url: `/api/identity/users/${PLANTED[2]}/sessions/${PLANTED[4]}?token=${PLANTED[0]}`,
+        headers: { authorization: `Bearer ${PLANTED[1]}` },
+      },
+    },
+    { level: 30, time: 6, msg: `login for ${PLANTED[2]} with ${PLANTED[1]}`, user: PLANTED[5] },
+    { level: 30, time: 7, msg: 'incoming request', req: { method: PLANTED[0], url: `/${PLANTED[3]}` } },
+  ];
+  writeFileSync(
+    path.join(logs, 'identity.log'),
+    lines.map((l) => JSON.stringify(l)).join('\n') + '\nplain text ' + PLANTED.join(' ') + '\n',
+  );
+  rec.served(reader.read(), 'J-identity-01.pw.mjs');
+  rec.request(
+    'J-identity-01.pw.mjs',
+    `http://127.0.0.1:3210/api/identity/u/${PLANTED[2]}/${PLANTED[5]}?k=${PLANTED[1]}#${PLANTED[0]}`,
+    'GET',
+  );
+  rec.request('J-identity-01.pw.mjs', `ws://127.0.0.1:14523/${PLANTED[4]}?t=${PLANTED[0]}`, 'WS');
+  rec.incomplete('J-identity-01.pw.mjs', `failed for ${PLANTED[1]}`);
+  writeFileSync(path.join(logs, `${PLANTED[2]}.log`), JSON.stringify(lines[0]) + '\n');
+  rec.served(reader.read(), 'J-identity-01.pw.mjs');
+  rec.coverage('J-identity-01.pw.mjs', cov([fn('', 0, 1, 1)], `http://127.0.0.1:3210/assets/${PLANTED[2]}.js?t=${PLANTED[0]}`));
+  const record = JSON.stringify(rec.take('J-identity-01.pw.mjs'));
+  for (const p of PLANTED) assert.equal(record.includes(p), false, `${p} leaked into ${record}`);
+  assert.doesNotMatch(record, /PLANTED|example\.test|Bearer|token|sessions|users/i);
+  assert.deepEqual(JSON.parse(record).served, ['identity OTHER', 'identity POST /api/identity']);
+  assert.deepEqual(JSON.parse(record).http, ['14523 WS', '3210 GET /api/identity']);
+});
+
+test("the bus logs each delivery (#8657): a record says so only when the checkout's bus does, and the line makes its service active", () => {
+  assert.equal(busLogs(REPO), true, "this checkout's bus writes a line for each delivery");
+  assert.equal(busLogs(ROOT), false, 'a root with no bus source: no claim');
+  const fake = mkdtempSync(path.join(tmpdir(), 'bus-'));
+  mkdirSync(path.join(fake, 'packages/events/src'), { recursive: true });
+  const bus = (body) => writeFileSync(path.join(fake, 'packages/events/src/jetstream-bus.ts'), body);
+  const exported = "export const BUS_DELIVERED = 'bus.delivered';\n";
+  const pump =
+    'async function pump(def, msg) {\n  await handle(msg);\n  announceDelivered(def.subject, def.durable, msg.info.deliveryCount);\n}\n';
+  bus(exported + pump);
+  assert.equal(busLogs(fake), true, 'planted: the export and the call in the pump: the claim');
+  bus(exported + pump.replace(/\n\s*announceDelivered\(def\.subject[^\n]*/, ''));
+  assert.equal(busLogs(fake), false, 'planted: the call removed from the pump, the export left: no claim');
+  bus(pump);
+  assert.equal(busLogs(fake), false, 'planted: the call without the exported event name: no claim');
+  const logs = path.join(fake, 'logs');
+  mkdirSync(logs);
+  writeFileSync(path.join(logs, 'notify.log'), '');
+  const reader = makeLogReader(logs);
+  const rec = makeRecorder({ root: REPO, distDir: DIST, routes: ROUTES });
+  rec.enter('A', 100);
+  rec.enter('B', 200);
+  const line = {
+    level: 30,
+    time: 150,
+    event: 'bus.delivered',
+    subject: 'intafaced.trade.order.filled',
+    durable: 'notify-x',
+    attempt: 1,
+    msg: 'bus delivered',
+  };
+  appendFileSync(path.join(logs, 'notify.log'), `${JSON.stringify(line)}\n`);
+  rec.served(reader.read(), 'B');
+  const a = rec.take('A');
+  assert.deepEqual(
+    [a.active, a.served, a.bus],
+    [['notify'], [], true],
+    'a handler that served nothing is active in the file that ran then',
+  );
+  assert.equal(makeRecorder({ root: ROOT, distDir: DIST, routes: ROUTES }).take('A'), null);
+  const off = makeRecorder({ root: ROOT, distDir: DIST, routes: ROUTES });
+  off.request('A', 'http://127.0.0.1:14509/x', 'GET');
+  assert.equal(off.take('A').bus, undefined, 'no bus claim from a checkout whose bus does not log');
+});

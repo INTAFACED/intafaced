@@ -6,7 +6,7 @@ import os from 'node:os';
 import { removedAtExit } from '../scripts/temp-dir.test-util.mjs';
 import path from 'node:path';
 import test from 'node:test';
-import { READY_WAIT_MS, askMove, betaPaths, provenHead, round } from './beta-host.mjs';
+import { READY_WAIT_MS, askBack, askKeep, askMove, betaPaths, provenHead, round, statusLine } from './beta-host.mjs';
 import * as host from './beta-host.mjs';
 import { holdOf } from './beta-front.mjs';
 
@@ -95,6 +95,34 @@ function fakes(
   return { io, seen };
 }
 
+test('a database served custody on is kept aside once, so svc-ledger starts custody off on a fresh book (#11019)', async () => {
+  const paths = home();
+  const records = (custodyLayer) =>
+    fs.writeFileSync(path.join(paths.state, 'run', 'processes.json'), JSON.stringify({ ledger: { pid: 1, custodyLayer } }));
+  fs.mkdirSync(path.join(paths.state, 'run'), { recursive: true });
+  fs.mkdirSync(path.join(paths.state, 'data', 'postgres'), { recursive: true });
+  fs.writeFileSync(path.join(paths.state, 'data', 'postgres', 'PG_VERSION'), '16\n');
+  records('on');
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, upSince: '2026-11-23T04:00:00Z' }));
+  const { io, seen } = fakes(paths, { target: OLD });
+  const end = await round(paths, io);
+  assert.equal(end.state, 'up');
+  assert.deepEqual(seen.map((s) => s.step).slice(0, 3), ['stop', 'stop', 'launch'], 'stopped whole before the move, then launched');
+  assert.equal(fs.existsSync(path.join(paths.state, 'data')), false, 'the custody-on database no longer serves');
+  const kept = fs.readdirSync(paths.state).filter((n) => n.startsWith('data-custody-on-'));
+  assert.equal(kept.length, 1);
+  assert.equal(fs.readFileSync(path.join(paths.state, kept[0], 'postgres', 'PG_VERSION'), 'utf8'), '16\n', 'kept, never deleted');
+  assert.match(
+    fs.readFileSync(paths.log, 'utf8'),
+    /custody: the database was served custody on, so it is kept at .*data-custody-on-\d{8}T\d{6}Z/,
+  );
+  fs.mkdirSync(path.join(paths.state, 'data', 'postgres'), { recursive: true });
+  records('off');
+  await round(paths, fakes(paths, { target: OLD }).io);
+  assert.equal(fs.existsSync(path.join(paths.state, 'data', 'postgres')), true);
+  assert.equal(fs.readdirSync(paths.state).filter((n) => n.startsWith('data-custody-')).length, 1);
+});
+
 test('an update round: status reads updating, and the front shows its updating page, from before the checkout moves until the new stack is readied', async () => {
   const paths = home();
   fs.writeFileSync(
@@ -135,6 +163,47 @@ test('the TEST funds check still decides first: a failed check stops the stack a
   assert.ok(seen.some((s) => s.step === 'stop'));
   assert.ok(!seen.some((s) => s.step === 'readied'));
   assert.equal(holdOf(readStatus(paths)), 'closed');
+});
+
+test("a stack on the owner's wallet provider is stopped and started whole on the TEST provider while the paid-signature ceiling is blank (#11092, #11567)", async () => {
+  const paths = home();
+  fs.writeFileSync(paths.settings, `${settingsFor(CEILING)}\n`);
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-27T06:00:00Z' }));
+  const { io, seen } = fakes(paths, { head: OLD, target: OLD, paidCeiling: null });
+  const end = await round(paths, io);
+  assert.equal(end.state, 'up');
+  assert.ok(
+    seen.some((s) => s.step === 'stop'),
+    'a marker with LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=turnkey restarts the stack',
+  );
+  assert.equal(
+    fs.readFileSync(paths.settings, 'utf8'),
+    `${settingsFor(null)}\n`,
+    'a blank ceiling starts the TEST provider, no ceiling set',
+  );
+  const status = JSON.parse(fs.readFileSync(paths.status, 'utf8'));
+  assert.equal(status.walletProvider, 'test', 'status.json names the provider on');
+  assert.match(status.invitesRefused, /TEST wallet provider/);
+});
+
+test("a stack on the TEST provider is stopped and started whole on the owner's wallet provider once the paid-signature ceiling is set; invites open (#11092, #11567)", async () => {
+  const paths = home();
+  fs.writeFileSync(paths.settings, `${settingsFor(null)}\n`);
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-27T06:00:00Z' }));
+  const { io, seen } = fakes(paths, { head: OLD, target: OLD, paidCeiling: CEILING });
+  const end = await round(paths, io);
+  assert.equal(end.state, 'up');
+  assert.ok(
+    seen.some((s) => s.step === 'stop'),
+    'a marker with LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=test restarts the stack',
+  );
+  const marker = fs.readFileSync(paths.settings, 'utf8');
+  assert.equal(marker, `${settingsFor(CEILING)}\n`);
+  assert.match(marker, / LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda /, "the walkers' wallets stay on the TEST provider");
+  assert.match(marker, / LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=400 /, 'the ceiling reaches the stack');
+  const status = JSON.parse(fs.readFileSync(paths.status, 'utf8'));
+  assert.equal(status.walletProvider, 'turnkey', 'status.json names the provider on');
+  assert.equal(status.invitesRefused, null);
 });
 
 test("the beta moves only to the head of main's newest finished journeys run, never to a main no run finished on", async () => {
@@ -215,6 +284,19 @@ test('#14660: run 21298 over a build whose money steps passed is refused, naming
   assert.equal(gateOver(SHA_21298).gate.ok, true, 'the build served itself');
 });
 
+// Catches: the first run on main that leaves hidden screens' tests for the night refuses every new build, so the beta stops
+// updating (run 29514, 312 steps, 18 Dec 2026); a step the run did run and lose must still hold it.
+test('#16127: a money step whose test waits for the night run is not lost, one that ran and failed is', () => {
+  const over = (leftForNight) => {
+    const target = history([[RUN_21298, ['J-agents-21#2']]]);
+    target.runs[RUN_21298.id].leftForNight = leftForNight;
+    const served = history([[RUN_PASSED, ['J-agents-21#2', 'J-agents-21#3']]]);
+    return gateOver(SHA_PASSED, { histories: { [RUN_21298.id]: target, [RUN_PASSED.id]: served } }).gate;
+  };
+  assert.equal(over(['J-agents-21#3']).ok, true, over(['J-agents-21#3']).why);
+  assert.deepEqual(over(['J-agents-21#1']).lost, ['J-agents-21#3']);
+});
+
 test('#14660: a target nothing judged is refused; a served build with no run at all is no reason to stay; unread passes refuse', () => {
   assert.match(
     gateOver(SHA_PASSED, { runsBySha: { [SHA_PASSED]: RUN_PASSED } }).gate.why,
@@ -232,6 +314,58 @@ test('#14660: a target nothing judged is refused; a served build with no run at 
   assert.equal(servedUnread.ok, false);
   assert.match(servedUnread.why, /run 21000 on the build served, ddddddddd, stored no passes/);
   assert.deepEqual(host.moneyLost(['J-new-01#1', 'J-charts-desk-01#1'], [], MONEY), ['J-new-01#1']);
+});
+
+test('#14660: provenHead keeps a judged head the money gate refuses, marked `stay`, so the beta stays and says why', () => {
+  const runs = [{ id: 2, run_number: 20, head_sha: 'b', status: 'completed', conclusion: 'failure' }];
+  const reportsOf = () => ({ jobs: [{ name: 'Journeys (shard 1 of 1)' }], artifacts: ['real-app-journeys', 'real-app-journeys-shard-1'] });
+  const got = provenHead(runs, reportsOf, () => ({ ok: false, why: '1 money step lost' }));
+  assert.deepEqual([got.sha, got.run, got.stay], ['b', 20, true]);
+  assert.equal(got.why, "main's newest finished journeys run, 20, is refused: 1 money step lost");
+  assert.equal(provenHead(runs, reportsOf, () => ({ ok: true })).stay, undefined);
+});
+
+test('#14660: a round whose judged head loses a money step stays where it is, and status says why', async () => {
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T08:30:00Z' }));
+  const why =
+    "main's newest finished journeys run, 7, is refused: 1 money step that passed on run 6 (the build served, aaaaaaaaa) did not pass on run 7 (bbbbbbbbb): J-agents-21#3; the beta stays on aaaaaaaaa";
+  const { io, seen } = fakes(paths, { proven: { sha: NEW, run: 7, stay: true, why } });
+  const end = await round(paths, io);
+  assert.ok(!steps(seen).includes('checkout'), 'the checkout does not move');
+  assert.equal(end.state, 'up');
+  assert.equal(end.sha, OLD);
+  assert.equal(end.why, why);
+  assert.match(
+    statusLine(readStatus(paths)),
+    /^up: serves aaaaaaaaa; main is at bbbbbbbbb; main's newest finished journeys run, 7, is refused: .*J-agents-21#3/,
+  );
+});
+
+test('#14660: `back` and `keep` to a commit that loses a money step are refused: the ask ends and the beta stays', async () => {
+  const no = (sha, served) => ({ ok: false, why: `${sha.slice(0, 9)} loses J-agents-21#3 over ${served.slice(0, 9)}` });
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: NEW, updatedAt: '2026-11-23T06:00:00Z' }));
+  fs.writeFileSync(paths.served, JSON.stringify({ good: NEW, refused: null }));
+  askBack(paths, { sha: OLD, bad: NEW });
+  const { io, seen } = fakes(paths, { head: NEW, target: NEW, gate: no });
+  const back = await round(paths, io);
+  assert.ok(!steps(seen).includes('checkout'), 'the checkout does not move');
+  assert.equal(back.sha, NEW);
+  assert.equal(back.held ?? null, null);
+  assert.equal(back.why, 'back to aaaaaaaaa is refused: aaaaaaaaa loses J-agents-21#3 over bbbbbbbbb');
+  assert.equal(fs.existsSync(paths.backTo), false, 'the ask is used once');
+  assert.equal(JSON.parse(fs.readFileSync(paths.served, 'utf8')).held, undefined, 'no hold kept');
+
+  const other = home();
+  fs.writeFileSync(other.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  askKeep(other, { sha: THIRD, until: '2026-11-24T10:00:00Z', by: 'the launch candidate' }, new Date('2026-11-23T08:00:00Z'));
+  const keep = await round(other, fakes(other, { head: OLD, target: OLD, gate: no }).io);
+  assert.equal(keep.sha, OLD);
+  assert.equal(keep.kept ?? null, null);
+  assert.equal(keep.why, 'keep to ccccccccc is refused: ccccccccc loses J-agents-21#3 over aaaaaaaaa');
+  assert.equal(fs.existsSync(other.keep), false, 'the keep is removed');
+  assert.match(fs.readFileSync(other.log, 'utf8'), /keep to ccccccccc is refused/);
 });
 
 const invite = (paths, used = '2026-11-23T08:30:00Z') => {

@@ -3152,7 +3152,7 @@ function proxyHeaders(req, { upgrade = false } = {}) {
   return headers;
 }
 
-function forwardedFor(incoming, peer, behindFront) {
+export function forwardedFor(incoming, peer, behindFront) {
   const prior = (Array.isArray(incoming) ? incoming.join(', ') : String(incoming ?? '')).trim();
   return behindFront && prior ? `${prior}, ${peer}` : peer;
 }

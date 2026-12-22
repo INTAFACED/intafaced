@@ -80,7 +80,7 @@ const APP = { listen: 6211, upstream: 6210, upstreamHost: 'localhost:6210', upst
 const MAIL = { listen: 6291, upstream: 6290, upstreamHost: 'localhost:6290' };
 const SITE_ORIGIN = 'https://intafaced.com';
 const LOOPBACK_ORIGINS = ['http://localhost:6210', 'http://127.0.0.1:6210'];
-const JOIN_PUBLIC_ORIGIN = 'https://join.intafaced.com';
+export const JOIN_PUBLIC_ORIGIN = 'https://join.intafaced.com';
 const JOIN = { listen: 6221, upstream: 6220, upstreamHost: 'localhost:6220', upstreamOrigin: 'http://localhost:6220' };
 const JOIN_LOOPBACK_ORIGINS = ['http://localhost:6220', 'http://127.0.0.1:6220'];
 const HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'te', 'trailer', 'upgrade']);
@@ -318,7 +318,7 @@ function refuse(res, status, body) {
 
 const LIVE_DIR = path.join(os.homedir(), '.intafaced', 'beta');
 const STATE_PATH = '/__beta/state';
-const OWN_CODE_PATH = '/__beta/code';
+export const OWN_CODE_PATH = '/__beta/code';
 const WATCH_PATH = '/__beta/watch.js';
 export const BEACON_PATH = '/__beta/error';
 const ANSWER_PATH = '/__beta/answer';
@@ -552,7 +552,7 @@ function holdPage(kind, status = null) {
 </section></main><script>${HOLD_SCRIPT}</script></body></html>`;
 }
 
-const WATCH_SCRIPT =
+export const WATCH_SCRIPT =
   `(()=>{let seen;let used=false;const edits=new WeakSet();if(typeof addEventListener==='function'){addEventListener('input',e=>edits.add(e.target),true);for(const k of ['pointerdown','keydown','wheel'])addEventListener(k,()=>{used=true},{capture:true,passive:true})}
 ` +
   `const editing=()=>typeof document!=='undefined'&&Array.from(document.querySelectorAll('input,textarea,select,[contenteditable]')).some(el=>edits.has(el));
@@ -952,7 +952,7 @@ export function frontApp({
 
 const LOOPBACK_ORIGIN_RE = /http:\/\/(?:localhost|127\.0\.0\.1):6210/g;
 
-function frontMail({ upstream = MAIL.upstream } = {}) {
+export function frontMail({ upstream = MAIL.upstream } = {}) {
   return http.createServer((req, res) => {
     if (!MAIL_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
     const viewer = viewerFromAccess(req.headers);
@@ -992,7 +992,7 @@ function frontMail({ upstream = MAIL.upstream } = {}) {
   });
 }
 
-function frontJoin({ upstream = JOIN.upstream, dir = LIVE_DIR, invitedFile = path.join(dir, 'invited.json'), cacheMs = 1000 } = {}) {
+export function frontJoin({ upstream = JOIN.upstream, dir = LIVE_DIR, invitedFile = path.join(dir, 'invited.json'), cacheMs = 1000 } = {}) {
   refuseLiveFilesUnderTest({ invitedFile });
   const refusalOf = refusalFrom(statusReader(invitedFile, cacheMs));
   return http.createServer((req, res) => {

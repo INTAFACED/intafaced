@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { ACTIVATION_FEE, grantCost, TESTNET_GRANT, units } from './beta-testnet.mjs';
 import { backupLimit } from './beta-backup.mjs';
 
-const FUNDER_WARN_TESTERS = 5;
+export const FUNDER_WARN_TESTERS = 5;
 /** External: Hyperliquid's request weight limit per minute for one IP (docs: rate limits). */
 const VENUE_WEIGHT_LIMIT = 1200;
 const VENUE_WARN_SHARE = 0.8;
@@ -106,7 +106,7 @@ function paidSignaturesLimit({ last, ceiling, provider = 'turnkey', now = Date.n
   return { name, state, line: `paid signatures this month: ${count} of ${ceiling}${full}` };
 }
 
-function funderLimit({ funder, free, error = null }) {
+export function funderLimit({ funder, free, error = null }) {
   const name = 'funder';
   if (!funder) return { name, state: 'unread', line: 'testnet funder: unread: the funder is not named in testnet-funded.json yet' };
   if (free == null) return { name, state: 'unread', line: `testnet funder ${funder}: unread: ${error ?? 'its balance could not be read'}` };

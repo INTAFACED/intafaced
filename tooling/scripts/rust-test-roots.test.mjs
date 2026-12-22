@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-
+import { plan } from './rust-test-roots.mjs';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('./rust-test-roots.mjs', import.meta.url));
@@ -31,6 +31,27 @@ test('the repo is current: every crate has its one test root and manifest entry'
   assert.equal(r.status, 0, r.stderr);
 });
 
+test('it lists every tests/*.rs file but the root and every tests/*/main.rs, each by #[path], declares each shared helper once, and leaves vendored crates alone', () => {
+  const dir = repo();
+  try {
+    assert.equal(run(dir).status, 0);
+    const root = readFileSync(join(dir, 'crates', 'svc-x', 'tests', 'it.rs'), 'utf8');
+    assert.match(
+      root,
+      /#\[path = "a_pg.rs"\]\nmod a_pg;\n#\[path = "boot.rs"\]\nmod boot;\n#\[path = "parity\/main.rs"\]\nmod parity;\n\n/,
+    );
+    assert.match(root, /never a `mod` of their own\.\nmod support;\n\n/);
+    assert.equal(root.match(/mod support;/g).length, 1);
+    assert.doesNotMatch(root, /mod it;|"support/);
+    assert.equal(plan(dir).length, 2, 'svc-x root and manifest only, nothing under crates/vendor');
+    assert.equal(run(dir, '--check').status, 0);
+    assert.equal(run(dir).status, 0);
+    assert.equal(readFileSync(join(dir, 'crates', 'svc-x', 'tests', 'it.rs'), 'utf8'), root, 'a second run changes nothing');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('--check fails, naming the file, on a test file added without rewriting the root (the planted fault)', () => {
   const dir = repo();
   try {
@@ -39,6 +60,20 @@ test('--check fails, naming the file, on a test file added without rewriting the
     const r = run(dir, '--check');
     assert.equal(r.status, 1);
     assert.match(r.stderr, /stale: .*crates\/svc-x\/tests\/it\.rs/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--check fails on a manifest that lost autotests = false', () => {
+  const dir = repo();
+  try {
+    run(dir);
+    const path = join(dir, 'crates', 'svc-x', 'Cargo.toml');
+    writeFileSync(path, readFileSync(path, 'utf8').replace('autotests = false\n', ''));
+    const r = run(dir, '--check');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /stale: .*crates\/svc-x\/Cargo\.toml/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

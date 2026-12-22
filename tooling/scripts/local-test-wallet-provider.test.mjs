@@ -136,3 +136,45 @@ test('signs a venue action’s EIP-712 typed data only after a passkey assertion
   });
   assert.equal(unverified.status, 403);
 });
+
+test('J-wallet-24 #4: a transaction is signed and sent only after the passkey, once per nonce, and is the wallet’s own', async () => {
+  const sentRaw = [];
+  const rpc = async (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
+    if (method === 'eth_estimateGas') return '0xc350';
+    if (method === 'eth_gasPrice') return '0x3b9aca00';
+    if (method === 'eth_maxPriorityFeePerGas') return '0x1';
+    if (method === 'eth_sendRawTransaction') return (sentRaw.push(params[0]), `0x${'ab'.repeat(32)}`);
+    throw new Error(`unexpected ${method}`);
+  };
+  const provider = createTestWalletProvider({ origins: [ORIGIN], accounts, rpc });
+  const pk = passkey();
+  const wallet = provider.createWallet({ ownerRef: 'p', idempotencyKey: 'wallet:embedded:p', passkey: pk.wire }).body;
+  const transaction = { chainId: 84532, to: `0x${'d0'.repeat(20)}`, data: '0xa9059cbb', value: '0x0', nonce: 0 };
+  const send = async (payload, opts = {}) => {
+    const ch = provider.challenge({ walletId: wallet.walletId, action: 'sendtx', payload });
+    return provider.act('sendtx', {
+      walletId: wallet.walletId,
+      payload: opts.sentPayload ?? payload,
+      challenge: ch.body.challenge,
+      assertion: assertion(opts.pk ?? pk, ch.body.challenge),
+    });
+  };
+  assert.equal((await send({ transaction }, { pk: passkey('cred-x') })).status, 403);
+  assert.equal((await send({ transaction }, { sentPayload: { transaction: { ...transaction, to: `0x${'ee'.repeat(20)}` } } })).status, 403);
+  assert.equal(sentRaw.length, 0);
+  const first = await send({ transaction });
+  assert.equal(first.status, 200);
+  assert.equal(first.body.again, false);
+  assert.equal(sentRaw.length, 1);
+  const req = createRequire(new URL('../../services/svc-protocol/package.json', import.meta.url));
+  const viem = await import(pathToFileURL(req.resolve('viem')).href);
+  const parsed = viem.parseTransaction(sentRaw[0]);
+  assert.equal(parsed.chainId, 84532);
+  assert.equal(parsed.nonce, 0);
+  assert.equal((await viem.recoverTransactionAddress({ serializedTransaction: sentRaw[0] })).toLowerCase(), wallet.address.toLowerCase());
+  const again = await send({ transaction });
+  assert.deepEqual([again.status, again.body.hash, again.body.again, sentRaw.length], [200, first.body.hash, true, 1]);
+  assert.equal((await send({ transaction: { ...transaction, chainId: 1, nonce: 1 } })).body.error, 'wrong_chain');
+  assert.equal(sentRaw.length, 1);
+});

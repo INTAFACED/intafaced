@@ -50,7 +50,7 @@ const NAME_PREFIX = 'TEST · ';
 const NAME_SUFFIX = '(local test, not a real rate)';
 const LOAN_RESERVE_FUNDING_ID = 'local-test-seed-loan-reserve-USDT';
 export const LOAN_RESERVE_AMOUNT = '1000000';
-const P2P_METHOD_ID = 'local_test_bank';
+export const P2P_METHOD_ID = 'local_test_bank';
 const P2P_COUNTRY = '*';
 const P2P_LABEL = 'TEST bank transfer (local test, not a real rail)';
 const LIST_LIMIT = 200;
@@ -234,7 +234,7 @@ function ledgerUrlOf(marker) {
   return `http://127.0.0.1:${port}`;
 }
 
-function guardSeed(env, stateDir, io = defaultIo) {
+export function guardSeed(env, stateDir, io = defaultIo) {
   if (env.LOCAL_TEST === undefined) {
     throw new GuardError('refusing: set LOCAL_TEST=1 to confirm this is the local test stack on this machine.');
   }

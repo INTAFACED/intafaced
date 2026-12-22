@@ -35,7 +35,7 @@ export const agentsInvite = (token) => {
 };
 
 export const grantRef = (userId) => `beta-invite-${userId}`;
-const PARTNER_FUND_ID = 'beta-invite:v2';
+export const PARTNER_FUND_ID = 'beta-invite:v2';
 
 export function planPartner({ granted, tokens }) {
   return Object.entries(granted)
@@ -157,7 +157,7 @@ async function revoke({ root, checkout, token }) {
   console.log(`revoke: ${userIds.length} account(s) of ${token}; ${ended} live session(s) ended`);
 }
 
-function markChanged(file, token, now = new Date()) {
+export function markChanged(file, token, now = new Date()) {
   if (!TOKEN_RE.test(String(token ?? ''))) return;
   const doc = readJson(file, null) ?? {
     kind: 'intafaced-beta-changed',
@@ -311,7 +311,7 @@ async function sendOnTestnet({ gates, secrets, tokens, files, checkout }) {
   }
 }
 
-async function keepGrantAtPartner(call, userId) {
+export async function keepGrantAtPartner(call, userId) {
   const refused = (res) =>
     res.status === 200 ? null : `${res.status} ${res.json?.error ?? ''} ${res.json?.message ?? res.text ?? ''}`.trim();
   const set = refused(await call('/set', { owner: userId, custody: 'off' }));
@@ -341,7 +341,7 @@ function partnerToolDoor(ctx) {
   };
 }
 
-async function keepAtPartner({ gates, tokens, files, door = partnerToolDoor, log = (l) => console.log(l) }) {
+export async function keepAtPartner({ gates, tokens, files, door = partnerToolDoor, log = (l) => console.log(l) }) {
   const granted = readJson(files.granted, {});
   const plan = planPartner({ granted, tokens });
   if (plan.length === 0) return;

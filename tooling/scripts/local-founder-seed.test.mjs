@@ -12,12 +12,16 @@ import {
   FOUNDER_VAULT_PATH,
   assertLocalOnly,
   base32Encode,
+  buildEnvFile,
   canonicalInvite,
   enrol,
+  generateInvites,
   init,
   isLoopbackHttpUrl,
   parseDotenv,
   totpNow,
+  unwrapTrpc,
+  upsertEnv,
 } from './local-founder-seed.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -65,6 +69,17 @@ test('guard: the edge must be http on loopback', () => {
   assert.equal(assertLocalOnly({ env: LOCAL, needEdge: true }), 'dev');
 });
 
+test('env helpers: upsert replaces in place and appends; the file carries hashes, never invite codes', () => {
+  assert.equal(upsertEnv('A=1\nB=2\n', { B: '9', C: '3' }), 'A=1\nB=9\nC=3\n');
+  assert.equal(upsertEnv('', { A: '1' }), 'A=1\n');
+  assert.deepEqual(parseDotenv('# c\nAPP_ENV="dev"\nX=1\n'), { APP_ENV: 'dev', X: '1' });
+  const inv = generateInvites({ rand: seeded() });
+  const text = buildEnvFile({ totpKey: 'k', adminSessionSecret: 's', signinChallengeKey: 'c', invites: inv });
+  for (const code of inv.codes) assert.ok(!text.includes(code) && !text.includes(canonicalInvite(code)));
+  assert.match(text, /^WEBAUTHN_ORIGIN=http:\/\/localhost:8090,http:\/\/localhost:3100$/m);
+  assert.match(text, /^ADMIN_ORIGIN=http:\/\/localhost:3100$/m);
+});
+
 test('init: writes two 0600 files, prints no secret, refuses to overwrite without --force', () => {
   const root = tmp();
   try {
@@ -98,6 +113,18 @@ test('init: writes two 0600 files, prints no secret, refuses to overwrite withou
     refuses(() => init({ root, env: LOCAL, log() {} }), /already exists/);
     init({ root, env: LOCAL, force: true, log() {} });
     assert.notEqual(parseDotenv(readFileSync(join(root, ENV_FILE), 'utf8')).IDENTITY_TOTP_SECRET_KEY, env.IDENTITY_TOTP_SECRET_KEY);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('init: refuses outside the local guard before writing anything', () => {
+  const root = tmp();
+  try {
+    refuses(() => init({ root, env: { APP_ENV: 'dev' }, log() {} }), /INTAFACED_LOCAL_FOUNDER/);
+    refuses(() => init({ root, env: { ...LOCAL, APP_ENV: 'prod' }, log() {} }), /APP_ENV/);
+    assert.equal(existsSync(join(root, ENV_FILE)), false);
+    assert.equal(existsSync(join(root, FOUNDER_VAULT_PATH)), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -191,6 +218,38 @@ test('enrol: registers both founders through the real procedures, enrols TOTP, w
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('enrol: refuses a non-loopback edge and a missing init, before any request', async () => {
+  const root = tmp();
+  let called = false;
+  const fetchImpl = async () => {
+    called = true;
+    throw new Error('no network expected');
+  };
+  try {
+    await assert.rejects(enrol({ root, env: LOCAL, fetchImpl, log() {} }), /run "init" first/);
+    init({ root, env: LOCAL, rand: seeded(), log() {} });
+    await assert.rejects(
+      enrol({ root, env: { ...LOCAL, INTAFACED_LOCAL_EDGE_URL: 'https://api.example.com' }, fetchImpl, log() {} }),
+      /edge URL/,
+    );
+    await assert.rejects(enrol({ root, env: { INTAFACED_LOCAL_FOUNDER: '1', APP_ENV: 'staging' }, fetchImpl, log() {} }), /APP_ENV/);
+    assert.equal(called, false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('unwrapTrpc: unwraps data / json, and errors carry codes only (never the body)', () => {
+  assert.deepEqual(unwrapTrpc(200, { result: { data: { a: 1 } } }), { a: 1 });
+  assert.deepEqual(unwrapTrpc(200, { result: { data: { json: { a: 2 } } } }), { a: 2 });
+  assert.throws(
+    () => unwrapTrpc(403, { error: { data: { code: 'FORBIDDEN', intafacedCode: 'auth.invite_used' }, message: 'secret-ish text' } }),
+    (e) => e.message === 'FORBIDDEN (auth.invite_used)',
+  );
+  assert.throws(() => unwrapTrpc(502, null), /HTTP_502/);
+  assert.throws(() => unwrapTrpc(200, {}), /unexpected response/);
 });
 
 test('CLI: refuses without the LOCAL flag, in production, and with a prod APP_ENV; writes nothing', () => {

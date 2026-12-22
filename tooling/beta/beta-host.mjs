@@ -77,15 +77,15 @@ const BETA_CADENCE_SECONDS = 300;
 
 const BETA_USER_VENUE = 'hl-testnet';
 
-const BETA_PAID_SIGNATURES_PER_MONTH = 400;
+export const BETA_PAID_SIGNATURES_PER_MONTH = 400;
 
-const BETA_WALLET_PROVIDER = walletProviderFor(BETA_PAID_SIGNATURES_PER_MONTH);
+export const BETA_WALLET_PROVIDER = walletProviderFor(BETA_PAID_SIGNATURES_PER_MONTH);
 
 function walletProviderFor(ceiling) {
   return ceiling === null ? 'test' : 'turnkey';
 }
 
-function invitesRefused(provider = BETA_WALLET_PROVIDER) {
+export function invitesRefused(provider = BETA_WALLET_PROVIDER) {
   return provider === 'turnkey'
     ? null
     : 'the beta is not open to new testers yet: its wallets are on the TEST wallet provider until the owner opens the invites (#11092)';
@@ -123,7 +123,7 @@ const betaStackSettings = (ceiling) =>
   });
 const BETA_STACK_SETTINGS = betaStackSettings(BETA_PAID_SIGNATURES_PER_MONTH);
 export const BETA_CUSTODY = BETA_STACK_SETTINGS.LOCAL_STACK_CUSTODY_LAYER;
-function ownerWalkEmail(paths) {
+export function ownerWalkEmail(paths) {
   let raw;
   try {
     raw = fs.readFileSync(paths.ownerWalk, 'utf8');
@@ -140,7 +140,7 @@ function walkerEmail(raw) {
   return email.startsWith(AGENTS_INVITE_PREFIX) && /^[a-z0-9._-]{1,120}@local-test\.invalid$/.test(email) ? email : null;
 }
 
-function stackSettings(paths, ceiling = BETA_PAID_SIGNATURES_PER_MONTH) {
+export function stackSettings(paths, ceiling = BETA_PAID_SIGNATURES_PER_MONTH) {
   const settings = betaStackSettings(ceiling);
   const email = ownerWalkEmail(paths);
   return email ? { ...settings, LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK: email } : settings;
@@ -483,7 +483,7 @@ async function readiedNow(link, custody = BETA_CUSTODY) {
 export const READY_WAIT_MS = 5 * 60_000;
 const READY_EVERY_MS = 10_000;
 
-function mailboxRows(text, { now = Date.now(), hours = 24, max = 60, viewer } = {}) {
+export function mailboxRows(text, { now = Date.now(), hours = 24, max = 60, viewer } = {}) {
   const rows = [];
   for (const line of text.split('\n')) {
     if (!line.startsWith('LOCAL-TEST ')) continue;
@@ -842,7 +842,7 @@ function provenNow(served = null, gate = moneyGateNow) {
   }
 }
 
-function statusLine(s) {
+export function statusLine(s) {
   const short = (sha) => String(sha ?? '').slice(0, 9);
   const parts = [`${s.state}: serves ${s.sha ? short(s.sha) : 'no commit yet'}`];
   if (s.mainAt && s.mainAt !== s.sha) parts.push(`main is at ${short(s.mainAt)}`);
@@ -861,14 +861,14 @@ export function askMove(paths, now = new Date()) {
   fs.writeFileSync(paths.moveNow, `${now.toISOString()}\n`);
 }
 
-function askBack(paths, { sha, bad }, now = new Date()) {
+export function askBack(paths, { sha, bad }, now = new Date()) {
   fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
   fs.writeFileSync(paths.backTo, `${JSON.stringify({ sha, bad, at: now.toISOString() })}\n`);
 }
 
 const KEEP_MAX_H = 30;
 
-function askKeep(paths, { sha, until, by = null }, now = new Date()) {
+export function askKeep(paths, { sha, until, by = null }, now = new Date()) {
   fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
   fs.writeFileSync(paths.keep, `${JSON.stringify({ sha, until, by, at: now.toISOString() })}\n`);
 }

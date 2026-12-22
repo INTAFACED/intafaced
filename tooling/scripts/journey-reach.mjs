@@ -46,7 +46,7 @@ const method = (m) => {
   return METHODS.has(u) ? u : 'OTHER';
 };
 
-function requestKey(routes, url, m = 'GET') {
+export function requestKey(routes, url, m = 'GET') {
   let u;
   try {
     u = new URL(String(url));
@@ -236,7 +236,7 @@ function mergeRanges(ranges) {
   return out;
 }
 
-function busLogs(root) {
+export function busLogs(root) {
   try {
     const t = readFileSync(path.join(root, 'packages/events/src/jetstream-bus.ts'), 'utf8');
     return /export const BUS_DELIVERED = 'bus\.delivered'/.test(t) && /\n\s*announceDelivered\(def\.subject/.test(t);

@@ -14,11 +14,11 @@ const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const FUNDER_REFILL =
   "Hyperliquid's testnet faucet pays each mainnet address once and paid this one on 19 Nov 2026, so only a send from another funded testnet account refills it";
 
-function judgeAccount(email, token) {
+export function judgeAccount(email, token) {
   return String(token ?? '').startsWith('zenyoda') && /^[^@]+\.ready\d{12}@local-test\.invalid$/.test(String(email ?? ''));
 }
 
-const JUDGE_LIVE_MS = 30 * 60_000;
+export const JUDGE_LIVE_MS = 30 * 60_000;
 
 function judgeLive(email, now = Date.now()) {
   const m = /\.ready(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})@/.exec(String(email ?? ''));
