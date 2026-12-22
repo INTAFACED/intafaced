@@ -49,10 +49,10 @@ CREATE TABLE tax.pnl_settings (
 );
 
 ALTER TABLE ONLY tax.basis_overrides
-    ADD CONSTRAINT basis_overrides_key_uq UNIQUE (business_key);
+    ADD CONSTRAINT basis_overrides_pk PRIMARY KEY (user_id, lot_id, version);
 
 ALTER TABLE ONLY tax.basis_overrides
-    ADD CONSTRAINT basis_overrides_pk PRIMARY KEY (user_id, lot_id, version);
+    ADD CONSTRAINT basis_overrides_key_uq UNIQUE (business_key);
 
 ALTER TABLE ONLY tax.lot_picks
     ADD CONSTRAINT lot_picks_pk PRIMARY KEY (user_id, sale_tx_id, asset_id);

@@ -1482,46 +1482,46 @@ INSERT INTO academy.metrics_recording (id, since) VALUES
 	(1, now());
 
 ALTER TABLE ONLY academy.access_grant_events
-    ADD CONSTRAINT access_grant_events_key_uq UNIQUE (key);
-
-ALTER TABLE ONLY academy.access_grant_events
     ADD CONSTRAINT access_grant_events_pkey PRIMARY KEY (grant_id, n);
 
-ALTER TABLE ONLY academy.access_grants
-    ADD CONSTRAINT access_grants_key_uq UNIQUE (path_slug, user_id);
+ALTER TABLE ONLY academy.access_grant_events
+    ADD CONSTRAINT access_grant_events_key_uq UNIQUE (key);
 
 ALTER TABLE ONLY academy.access_grants
     ADD CONSTRAINT access_grants_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY academy.access_grants
+    ADD CONSTRAINT access_grants_key_uq UNIQUE (path_slug, user_id);
 
 ALTER TABLE ONLY academy.ambassadors
     ADD CONSTRAINT ambassadors_pkey PRIMARY KEY (user_id);
 
 ALTER TABLE ONLY academy.assessment_attempts
-    ADD CONSTRAINT assessment_attempts_client_uq UNIQUE (user_id, client_attempt_id);
-
-ALTER TABLE ONLY academy.assessment_attempts
     ADD CONSTRAINT assessment_attempts_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY academy.assignment_bulk_grades
-    ADD CONSTRAINT assignment_bulk_grades_file_uq UNIQUE (item_id, sha256);
+ALTER TABLE ONLY academy.assessment_attempts
+    ADD CONSTRAINT assessment_attempts_client_uq UNIQUE (user_id, client_attempt_id);
 
 ALTER TABLE ONLY academy.assignment_bulk_grades
     ADD CONSTRAINT assignment_bulk_grades_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY academy.assignment_bulk_grades
+    ADD CONSTRAINT assignment_bulk_grades_file_uq UNIQUE (item_id, sha256);
 
 ALTER TABLE ONLY academy.assignment_feedback_reads
     ADD CONSTRAINT assignment_feedback_reads_pkey PRIMARY KEY (grade_event_id);
 
 ALTER TABLE ONLY academy.assignment_files
-    ADD CONSTRAINT assignment_files_key_uq UNIQUE (item_id, user_id, sha256);
-
-ALTER TABLE ONLY academy.assignment_files
     ADD CONSTRAINT assignment_files_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY academy.assignment_grade_events
-    ADD CONSTRAINT assignment_grade_events_key_uq UNIQUE (submission_id, n);
+ALTER TABLE ONLY academy.assignment_files
+    ADD CONSTRAINT assignment_files_key_uq UNIQUE (item_id, user_id, sha256);
 
 ALTER TABLE ONLY academy.assignment_grade_events
     ADD CONSTRAINT assignment_grade_events_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY academy.assignment_grade_events
+    ADD CONSTRAINT assignment_grade_events_key_uq UNIQUE (submission_id, n);
 
 ALTER TABLE ONLY academy.assignment_grader_leases
     ADD CONSTRAINT assignment_grader_leases_pkey PRIMARY KEY (submission_id);
@@ -1530,28 +1530,28 @@ ALTER TABLE ONLY academy.assignment_review_steps
     ADD CONSTRAINT assignment_review_steps_pkey PRIMARY KEY (item_id);
 
 ALTER TABLE ONLY academy.assignment_reviews
-    ADD CONSTRAINT assignment_reviews_key_uq UNIQUE (item_id, reviewer_id, author_id);
+    ADD CONSTRAINT assignment_reviews_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY academy.assignment_reviews
-    ADD CONSTRAINT assignment_reviews_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT assignment_reviews_key_uq UNIQUE (item_id, reviewer_id, author_id);
 
 ALTER TABLE ONLY academy.assignment_rubrics
     ADD CONSTRAINT assignment_rubrics_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY academy.assignment_submissions
-    ADD CONSTRAINT assignment_submissions_key_uq UNIQUE (item_id, user_id, version);
+    ADD CONSTRAINT assignment_submissions_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY academy.assignment_submissions
-    ADD CONSTRAINT assignment_submissions_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT assignment_submissions_key_uq UNIQUE (item_id, user_id, version);
 
 ALTER TABLE ONLY academy.bulk_email_recipients
     ADD CONSTRAINT bulk_email_recipients_pkey PRIMARY KEY (email_id, user_id);
 
 ALTER TABLE ONLY academy.bulk_emails
-    ADD CONSTRAINT bulk_emails_key_uq UNIQUE (key);
+    ADD CONSTRAINT bulk_emails_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY academy.bulk_emails
-    ADD CONSTRAINT bulk_emails_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT bulk_emails_key_uq UNIQUE (key);
 
 ALTER TABLE ONLY academy.bulk_enrol_uploads
     ADD CONSTRAINT bulk_enrol_uploads_pkey PRIMARY KEY (key);
@@ -1566,19 +1566,18 @@ ALTER TABLE ONLY academy.cert_enrollments
     ADD CONSTRAINT cert_enrollments_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY academy.cert_exceptions
-    ADD CONSTRAINT cert_exceptions_one_per_grant UNIQUE (user_id, cert_id);
-
-ALTER TABLE ONLY academy.cert_exceptions
     ADD CONSTRAINT cert_exceptions_pkey PRIMARY KEY (public_id);
 
-ALTER TABLE ONLY academy.cert_grants
-    ADD CONSTRAINT cert_grants_idempotency_uq UNIQUE (idempotency_key);
+ALTER TABLE ONLY academy.cert_exceptions
+    ADD CONSTRAINT cert_exceptions_one_per_grant UNIQUE (user_id, cert_id);
 
 ALTER TABLE ONLY academy.cert_grants
     ADD CONSTRAINT cert_grants_pkey PRIMARY KEY (user_id, cert_id);
 
 ALTER TABLE ONLY academy.cert_grants
-    ADD CONSTRAINT cert_grants_public_id_uq UNIQUE (public_id);
+    ADD CONSTRAINT cert_grants_idempotency_uq UNIQUE (idempotency_key);
+
+CREATE INDEX cert_grants_user_idx ON academy.cert_grants USING btree (user_id, granted_at DESC);
 
 ALTER TABLE ONLY academy.cert_holder_name_requests
     ADD CONSTRAINT cert_holder_name_requests_pkey PRIMARY KEY (user_id, client_request_id);
@@ -1668,10 +1667,10 @@ ALTER TABLE ONLY academy.course_late_policy_events
     ADD CONSTRAINT course_late_policy_events_uq UNIQUE (course_id, revision);
 
 ALTER TABLE ONLY academy.course_media
-    ADD CONSTRAINT course_media_key_uq UNIQUE (item_id, kind, sha256);
+    ADD CONSTRAINT course_media_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY academy.course_media
-    ADD CONSTRAINT course_media_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT course_media_key_uq UNIQUE (item_id, kind, sha256);
 
 ALTER TABLE ONLY academy.course_messages
     ADD CONSTRAINT course_messages_pkey PRIMARY KEY (id);
@@ -1683,10 +1682,13 @@ ALTER TABLE ONLY academy.course_pacing
     ADD CONSTRAINT course_pacing_pkey PRIMARY KEY (course_id);
 
 ALTER TABLE ONLY academy.course_private_links
-    ADD CONSTRAINT course_private_links_key_sha256_key UNIQUE (key_sha256);
+    ADD CONSTRAINT course_private_links_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY academy.course_private_links
-    ADD CONSTRAINT course_private_links_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT course_private_links_key_sha256_key UNIQUE (key_sha256);
+
+ALTER TABLE ONLY academy.course_purchases
+    ADD CONSTRAINT course_purchases_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY academy.course_purchases
     ADD CONSTRAINT course_purchases_key_uq UNIQUE (purchase_key);
@@ -1695,7 +1697,7 @@ ALTER TABLE ONLY academy.course_purchases
     ADD CONSTRAINT course_purchases_n_uq UNIQUE (course_id, user_id, n);
 
 ALTER TABLE ONLY academy.course_purchases
-    ADD CONSTRAINT course_purchases_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT course_purchases_tx_uq UNIQUE (chain_id, tx_hash);
 
 ALTER TABLE ONLY academy.course_purchases
     ADD CONSTRAINT course_purchases_refund_key_uq UNIQUE (refund_key);
@@ -1703,23 +1705,20 @@ ALTER TABLE ONLY academy.course_purchases
 ALTER TABLE ONLY academy.course_purchases
     ADD CONSTRAINT course_purchases_refund_tx_uq UNIQUE (chain_id, refund_tx_hash);
 
-ALTER TABLE ONLY academy.course_purchases
-    ADD CONSTRAINT course_purchases_tx_uq UNIQUE (chain_id, tx_hash);
+ALTER TABLE ONLY academy.course_quiz_attempts
+    ADD CONSTRAINT course_quiz_attempts_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY academy.course_quiz_attempts
     ADD CONSTRAINT course_quiz_attempts_number_uq UNIQUE (item_id, user_id, number);
-
-ALTER TABLE ONLY academy.course_quiz_attempts
-    ADD CONSTRAINT course_quiz_attempts_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY academy.course_quiz_events
     ADD CONSTRAINT course_quiz_events_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY academy.course_quiz_score_events
-    ADD CONSTRAINT course_quiz_score_events_key_uq UNIQUE (attempt_id, n);
+    ADD CONSTRAINT course_quiz_score_events_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY academy.course_quiz_score_events
-    ADD CONSTRAINT course_quiz_score_events_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT course_quiz_score_events_key_uq UNIQUE (attempt_id, n);
 
 ALTER TABLE ONLY academy.course_quizzes
     ADD CONSTRAINT course_quizzes_pkey PRIMARY KEY (item_id);
@@ -1761,10 +1760,10 @@ ALTER TABLE ONLY academy.custom_role_events
     ADD CONSTRAINT custom_role_events_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY academy.custom_roles
-    ADD CONSTRAINT custom_roles_name_key UNIQUE (name);
+    ADD CONSTRAINT custom_roles_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY academy.custom_roles
-    ADD CONSTRAINT custom_roles_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT custom_roles_name_key UNIQUE (name);
 
 ALTER TABLE ONLY academy.custom_roles
     ADD CONSTRAINT custom_roles_request_key_key UNIQUE (request_key);
@@ -1812,16 +1811,16 @@ ALTER TABLE ONLY academy.item_windows
     ADD CONSTRAINT item_windows_pkey PRIMARY KEY (item_slug);
 
 ALTER TABLE ONLY academy.learner_events
-    ADD CONSTRAINT learner_events_key_uq UNIQUE (key);
-
-ALTER TABLE ONLY academy.learner_events
     ADD CONSTRAINT learner_events_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY academy.learner_notes
-    ADD CONSTRAINT learner_notes_key_uq UNIQUE (user_id, key);
+ALTER TABLE ONLY academy.learner_events
+    ADD CONSTRAINT learner_events_key_uq UNIQUE (key);
 
 ALTER TABLE ONLY academy.learner_notes
     ADD CONSTRAINT learner_notes_pkey PRIMARY KEY (user_id, n);
+
+ALTER TABLE ONLY academy.learner_notes
+    ADD CONSTRAINT learner_notes_key_uq UNIQUE (user_id, key);
 
 ALTER TABLE ONLY academy.learner_tags
     ADD CONSTRAINT learner_tags_pkey PRIMARY KEY (tag, user_id);
@@ -1848,19 +1847,19 @@ ALTER TABLE ONLY academy.metrics_recording
     ADD CONSTRAINT metrics_recording_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY academy.moderation_events
-    ADD CONSTRAINT moderation_events_event_key_key UNIQUE (event_key);
+    ADD CONSTRAINT moderation_events_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY academy.moderation_events
-    ADD CONSTRAINT moderation_events_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT moderation_events_event_key_key UNIQUE (event_key);
 
 ALTER TABLE ONLY academy.planner_todos
     ADD CONSTRAINT planner_todos_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY academy.programme_courses
-    ADD CONSTRAINT programme_courses_course_uq UNIQUE (programme_slug, course_slug);
+    ADD CONSTRAINT programme_courses_pkey PRIMARY KEY (programme_slug, "position");
 
 ALTER TABLE ONLY academy.programme_courses
-    ADD CONSTRAINT programme_courses_pkey PRIMARY KEY (programme_slug, "position");
+    ADD CONSTRAINT programme_courses_course_uq UNIQUE (programme_slug, course_slug);
 
 ALTER TABLE ONLY academy.programme_events
     ADD CONSTRAINT programme_events_pkey PRIMARY KEY (id);
@@ -1881,16 +1880,16 @@ ALTER TABLE ONLY academy.report_centre_events
     ADD CONSTRAINT report_centre_events_pkey PRIMARY KEY (task_id, n);
 
 ALTER TABLE ONLY academy.report_centre_tasks
-    ADD CONSTRAINT report_centre_tasks_key_uq UNIQUE (requested_by, n);
-
-ALTER TABLE ONLY academy.report_centre_tasks
     ADD CONSTRAINT report_centre_tasks_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY academy.report_tasks
-    ADD CONSTRAINT report_tasks_key_uq UNIQUE (key);
+ALTER TABLE ONLY academy.report_centre_tasks
+    ADD CONSTRAINT report_centre_tasks_key_uq UNIQUE (requested_by, n);
 
 ALTER TABLE ONLY academy.report_tasks
     ADD CONSTRAINT report_tasks_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY academy.report_tasks
+    ADD CONSTRAINT report_tasks_key_uq UNIQUE (key);
 
 ALTER TABLE ONLY academy.residency_applications
     ADD CONSTRAINT residency_applications_pkey PRIMARY KEY (id);
@@ -1964,7 +1963,8 @@ CREATE UNIQUE INDEX cert_enrollments_active_uq ON academy.cert_enrollments USING
 
 CREATE UNIQUE INDEX cert_enrollments_leave_request_uq ON academy.cert_enrollments USING btree (user_id, leave_request_id) WHERE (leave_request_id IS NOT NULL);
 
-CREATE INDEX cert_grants_user_idx ON academy.cert_grants USING btree (user_id, granted_at DESC);
+ALTER TABLE ONLY academy.cert_grants
+    ADD CONSTRAINT cert_grants_public_id_uq UNIQUE (public_id);
 
 CREATE INDEX cert_issue_pending_due_idx ON academy.cert_issue_pending USING btree (due_at);
 
@@ -1992,9 +1992,9 @@ CREATE INDEX course_messages_conversation_idx ON academy.course_messages USING b
 
 CREATE INDEX course_private_links_course_idx ON academy.course_private_links USING btree (course_id, created_at DESC);
 
-CREATE INDEX course_purchases_open_idx ON academy.course_purchases USING btree (state) WHERE (state = ANY (ARRAY['awaiting_signature'::text, 'submitted'::text, 'confirmed'::text, 'refunding'::text]));
-
 CREATE INDEX course_purchases_user_idx ON academy.course_purchases USING btree (user_id, course_id, n DESC);
+
+CREATE INDEX course_purchases_open_idx ON academy.course_purchases USING btree (state) WHERE (state = ANY (ARRAY['awaiting_signature'::text, 'submitted'::text, 'confirmed'::text, 'refunding'::text]));
 
 CREATE UNIQUE INDEX course_quiz_attempts_open_uq ON academy.course_quiz_attempts USING btree (item_id, user_id) WHERE (state = 'open'::text);
 
@@ -2002,9 +2002,9 @@ CREATE INDEX course_quiz_attempts_review_idx ON academy.course_quiz_attempts USI
 
 CREATE INDEX course_quiz_events_item_idx ON academy.course_quiz_events USING btree (item_id, at DESC);
 
-CREATE UNIQUE INDEX course_quiz_score_events_curve_uq ON academy.course_quiz_score_events USING btree (attempt_id, file_sha256) WHERE (kind = 'curve'::text);
-
 CREATE UNIQUE INDEX course_quiz_score_events_rescore_uq ON academy.course_quiz_score_events USING btree (attempt_id, revision) WHERE (kind = 'rescore'::text);
+
+CREATE UNIQUE INDEX course_quiz_score_events_curve_uq ON academy.course_quiz_score_events USING btree (attempt_id, file_sha256) WHERE (kind = 'curve'::text);
 
 CREATE INDEX course_release_events_course_idx ON academy.course_release_events USING btree (course_id, at DESC);
 
@@ -2014,17 +2014,17 @@ CREATE INDEX course_topics_topic_idx ON academy.course_topics USING btree (topic
 
 CREATE INDEX courses_state_idx ON academy.courses USING btree (state, created_at DESC);
 
-CREATE INDEX discussion_posts_parent_idx ON academy.discussion_posts USING btree (parent_id, created_at);
-
 CREATE INDEX discussion_posts_topic_idx ON academy.discussion_posts USING btree (course_id, topic_slug, created_at DESC) WHERE (parent_id IS NULL);
+
+CREATE INDEX discussion_posts_parent_idx ON academy.discussion_posts USING btree (parent_id, created_at);
 
 CREATE UNIQUE INDEX item_completion_events_request_uq ON academy.item_completion_events USING btree (user_id, client_request_id) WHERE (client_request_id IS NOT NULL);
 
 CREATE INDEX item_completion_events_user_item_idx ON academy.item_completion_events USING btree (user_id, item_slug, recorded_at);
 
-CREATE UNIQUE INDEX item_extensions_request_once_uq ON academy.item_extensions USING btree (user_id, client_request_id);
-
 CREATE UNIQUE INDEX item_extensions_request_uq ON academy.item_extensions USING btree (user_id, item_slug, client_request_id);
+
+CREATE UNIQUE INDEX item_extensions_request_once_uq ON academy.item_extensions USING btree (user_id, client_request_id);
 
 CREATE INDEX item_videos_video_idx ON academy.item_videos USING btree (video_slug);
 
@@ -2042,23 +2042,23 @@ CREATE UNIQUE INDEX planner_todos_key_uq ON academy.planner_todos USING btree (u
 
 CREATE INDEX programme_courses_course_idx ON academy.programme_courses USING btree (course_slug);
 
-CREATE UNIQUE INDEX quiz_attempts_number_uq ON academy.quiz_attempts USING btree (user_id, slug, number);
-
 CREATE UNIQUE INDEX quiz_attempts_open_uq ON academy.quiz_attempts USING btree (user_id, slug) WHERE (finished_at IS NULL);
+
+CREATE UNIQUE INDEX quiz_attempts_number_uq ON academy.quiz_attempts USING btree (user_id, slug, number);
 
 CREATE INDEX quiz_attempts_slug_idx ON academy.quiz_attempts USING btree (slug);
 
-CREATE INDEX report_centre_tasks_list_idx ON academy.report_centre_tasks USING btree (requested_at DESC) WHERE (deleted_at IS NULL);
-
 CREATE INDEX report_centre_tasks_open_idx ON academy.report_centre_tasks USING btree (state, requested_at) WHERE (deleted_at IS NULL);
+
+CREATE INDEX report_centre_tasks_list_idx ON academy.report_centre_tasks USING btree (requested_at DESC) WHERE (deleted_at IS NULL);
 
 CREATE INDEX report_tasks_requested_idx ON academy.report_tasks USING btree (requested_at DESC);
 
 CREATE UNIQUE INDEX residency_open_user_cohort_idx ON academy.residency_applications USING btree (user_id, cohort_slug) WHERE (status = 'applied'::academy.residency_status);
 
-CREATE INDEX residency_status_cohort_idx ON academy.residency_applications USING btree (status, cohort_slug, applied_at DESC);
-
 CREATE INDEX residency_user_idx ON academy.residency_applications USING btree (user_id, applied_at DESC);
+
+CREATE INDEX residency_status_cohort_idx ON academy.residency_applications USING btree (status, cohort_slug, applied_at DESC);
 
 CREATE UNIQUE INDEX room_invites_pk ON academy.room_invites USING btree (room_id, user_id);
 
@@ -2066,13 +2066,13 @@ CREATE INDEX room_invites_user_idx ON academy.room_invites USING btree (user_id)
 
 CREATE INDEX room_pinned_lessons_order_idx ON academy.room_pinned_lessons USING btree (room_id, "position");
 
-CREATE INDEX rooms_kind_idx ON academy.rooms USING btree (kind, access);
-
 CREATE UNIQUE INDEX rooms_slug_idx ON academy.rooms USING btree (slug);
 
-CREATE INDEX session_attendees_live_idx ON academy.session_attendees USING btree (session_id, left_at);
+CREATE INDEX rooms_kind_idx ON academy.rooms USING btree (kind, access);
 
 CREATE UNIQUE INDEX session_attendees_pk ON academy.session_attendees USING btree (session_id, user_id);
+
+CREATE INDEX session_attendees_live_idx ON academy.session_attendees USING btree (session_id, left_at);
 
 CREATE INDEX sessions_room_idx ON academy.sessions USING btree (room_id, starts_at);
 
@@ -2090,23 +2090,80 @@ CREATE INDEX tournament_seasons_status_idx ON academy.tournament_seasons USING b
 
 CREATE INDEX tournament_standings_rank_idx ON academy.tournament_standings USING btree (season_id, score DESC, updated_at);
 
-ALTER TABLE ONLY academy.access_grant_events
-    ADD CONSTRAINT access_grant_events_grant_id_fkey FOREIGN KEY (grant_id) REFERENCES academy.access_grants(id);
+ALTER TABLE ONLY academy.room_invites
+    ADD CONSTRAINT room_invites_room_id_fkey FOREIGN KEY (room_id) REFERENCES academy.rooms(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY academy.assignment_feedback_reads
-    ADD CONSTRAINT assignment_feedback_reads_grade_event_id_fkey FOREIGN KEY (grade_event_id) REFERENCES academy.assignment_grade_events(id);
+ALTER TABLE ONLY academy.sessions
+    ADD CONSTRAINT sessions_room_id_fkey FOREIGN KEY (room_id) REFERENCES academy.rooms(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.session_attendees
+    ADD CONSTRAINT session_attendees_session_id_fkey FOREIGN KEY (session_id) REFERENCES academy.sessions(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.tournament_standings
+    ADD CONSTRAINT tournament_standings_season_id_fkey FOREIGN KEY (season_id) REFERENCES academy.tournament_seasons(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.tournament_freeze_snapshots
+    ADD CONSTRAINT tournament_freeze_snapshots_season_id_fkey FOREIGN KEY (season_id) REFERENCES academy.tournament_seasons(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.course_events
+    ADD CONSTRAINT course_events_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
+
+ALTER TABLE ONLY academy.course_sections
+    ADD CONSTRAINT course_sections_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
+
+ALTER TABLE ONLY academy.course_items
+    ADD CONSTRAINT course_items_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
+
+ALTER TABLE ONLY academy.course_items
+    ADD CONSTRAINT course_items_section_id_fkey FOREIGN KEY (section_id) REFERENCES academy.course_sections(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.lesson_revisions
+    ADD CONSTRAINT lesson_revisions_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.course_items
+    ADD CONSTRAINT course_items_live_fk FOREIGN KEY (id, live_revision) REFERENCES academy.lesson_revisions(item_id, revision) DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY academy.lesson_drafts
+    ADD CONSTRAINT lesson_drafts_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.course_media
+    ADD CONSTRAINT course_media_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.course_item_captions
+    ADD CONSTRAINT course_item_captions_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.course_item_captions
+    ADD CONSTRAINT course_item_captions_media_id_fkey FOREIGN KEY (media_id) REFERENCES academy.course_media(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.featured_items
+    ADD CONSTRAINT featured_items_course_item_id_fkey FOREIGN KEY (course_item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.course_topics
+    ADD CONSTRAINT course_topics_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.course_topics
+    ADD CONSTRAINT course_topics_topic_id_fkey FOREIGN KEY (topic_id) REFERENCES academy.topics(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.course_private_links
+    ADD CONSTRAINT course_private_links_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
+
+ALTER TABLE ONLY academy.course_enrolments
+    ADD CONSTRAINT course_enrolments_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
+
+ALTER TABLE ONLY academy.course_assignments
+    ADD CONSTRAINT course_assignments_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY academy.assignment_files
     ADD CONSTRAINT assignment_files_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY academy.assignment_grade_events
-    ADD CONSTRAINT assignment_grade_events_bulk_id_fkey FOREIGN KEY (bulk_id) REFERENCES academy.assignment_bulk_grades(id);
+ALTER TABLE ONLY academy.assignment_submissions
+    ADD CONSTRAINT assignment_submissions_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id);
 
-ALTER TABLE ONLY academy.assignment_grade_events
-    ADD CONSTRAINT assignment_grade_events_submission_id_fkey FOREIGN KEY (submission_id) REFERENCES academy.assignment_submissions(id);
+ALTER TABLE ONLY academy.assignment_submissions
+    ADD CONSTRAINT assignment_submissions_file_id_fkey FOREIGN KEY (file_id) REFERENCES academy.assignment_files(id);
 
-ALTER TABLE ONLY academy.assignment_grader_leases
-    ADD CONSTRAINT assignment_grader_leases_submission_id_fkey FOREIGN KEY (submission_id) REFERENCES academy.assignment_submissions(id);
+ALTER TABLE ONLY academy.assignment_rubrics
+    ADD CONSTRAINT assignment_rubrics_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY academy.assignment_review_steps
     ADD CONSTRAINT assignment_review_steps_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_assignments(item_id) ON DELETE CASCADE;
@@ -2123,155 +2180,14 @@ ALTER TABLE ONLY academy.assignment_reviews
 ALTER TABLE ONLY academy.assignment_reviews
     ADD CONSTRAINT assignment_reviews_submission_fk FOREIGN KEY (item_id, author_id, version) REFERENCES academy.assignment_submissions(item_id, user_id, version);
 
-ALTER TABLE ONLY academy.assignment_rubrics
-    ADD CONSTRAINT assignment_rubrics_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id) ON DELETE CASCADE;
+ALTER TABLE ONLY academy.assignment_grade_events
+    ADD CONSTRAINT assignment_grade_events_submission_id_fkey FOREIGN KEY (submission_id) REFERENCES academy.assignment_submissions(id);
 
-ALTER TABLE ONLY academy.assignment_submissions
-    ADD CONSTRAINT assignment_submissions_file_id_fkey FOREIGN KEY (file_id) REFERENCES academy.assignment_files(id);
+ALTER TABLE ONLY academy.assignment_grader_leases
+    ADD CONSTRAINT assignment_grader_leases_submission_id_fkey FOREIGN KEY (submission_id) REFERENCES academy.assignment_submissions(id);
 
-ALTER TABLE ONLY academy.assignment_submissions
-    ADD CONSTRAINT assignment_submissions_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id);
-
-ALTER TABLE ONLY academy.bulk_email_recipients
-    ADD CONSTRAINT bulk_email_recipients_email_id_fkey FOREIGN KEY (email_id) REFERENCES academy.bulk_emails(id);
-
-ALTER TABLE ONLY academy.cert_designs
-    ADD CONSTRAINT cert_designs_cert_id_active_revision_fkey FOREIGN KEY (cert_id, active_revision) REFERENCES academy.cert_design_revisions(cert_id, revision);
-
-ALTER TABLE ONLY academy.cert_designs
-    ADD CONSTRAINT cert_designs_cert_id_revision_fkey FOREIGN KEY (cert_id, revision) REFERENCES academy.cert_design_revisions(cert_id, revision);
-
-ALTER TABLE ONLY academy.course_assignments
-    ADD CONSTRAINT course_assignments_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.course_conversations
-    ADD CONSTRAINT course_conversations_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
-
-ALTER TABLE ONLY academy.course_enrolments
-    ADD CONSTRAINT course_enrolments_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
-
-ALTER TABLE ONLY academy.course_events
-    ADD CONSTRAINT course_events_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
-
-ALTER TABLE ONLY academy.course_grade_reports
-    ADD CONSTRAINT course_grade_reports_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.course_grading_policies
-    ADD CONSTRAINT course_grading_policies_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.course_item_captions
-    ADD CONSTRAINT course_item_captions_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.course_item_captions
-    ADD CONSTRAINT course_item_captions_media_id_fkey FOREIGN KEY (media_id) REFERENCES academy.course_media(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.course_item_extensions
-    ADD CONSTRAINT course_item_extensions_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.course_item_prerequisite_sets
-    ADD CONSTRAINT course_item_prerequisite_sets_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.course_item_prerequisites
-    ADD CONSTRAINT course_item_prerequisites_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.course_item_prerequisites
-    ADD CONSTRAINT course_item_prerequisites_prerequisite_id_fkey FOREIGN KEY (prerequisite_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.course_items
-    ADD CONSTRAINT course_items_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
-
-ALTER TABLE ONLY academy.course_items
-    ADD CONSTRAINT course_items_live_fk FOREIGN KEY (id, live_revision) REFERENCES academy.lesson_revisions(item_id, revision) DEFERRABLE INITIALLY DEFERRED;
-
-ALTER TABLE ONLY academy.course_items
-    ADD CONSTRAINT course_items_section_id_fkey FOREIGN KEY (section_id) REFERENCES academy.course_sections(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.course_late_policies
-    ADD CONSTRAINT course_late_policies_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.course_media
-    ADD CONSTRAINT course_media_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.course_messages
-    ADD CONSTRAINT course_messages_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES academy.course_conversations(id);
-
-ALTER TABLE ONLY academy.course_pacing
-    ADD CONSTRAINT course_pacing_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.course_private_links
-    ADD CONSTRAINT course_private_links_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
-
-ALTER TABLE ONLY academy.course_purchases
-    ADD CONSTRAINT course_purchases_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
-
-ALTER TABLE ONLY academy.course_quiz_attempts
-    ADD CONSTRAINT course_quiz_attempts_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id);
-
-ALTER TABLE ONLY academy.course_quiz_score_events
-    ADD CONSTRAINT course_quiz_score_events_attempt_id_fkey FOREIGN KEY (attempt_id) REFERENCES academy.course_quiz_attempts(id);
-
-ALTER TABLE ONLY academy.course_quizzes
-    ADD CONSTRAINT course_quizzes_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.course_section_releases
-    ADD CONSTRAINT course_section_releases_section_id_fkey FOREIGN KEY (section_id) REFERENCES academy.course_sections(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.course_sections
-    ADD CONSTRAINT course_sections_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
-
-ALTER TABLE ONLY academy.course_survey_responses
-    ADD CONSTRAINT course_survey_responses_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id);
-
-ALTER TABLE ONLY academy.course_survey_takers
-    ADD CONSTRAINT course_survey_takers_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id);
-
-ALTER TABLE ONLY academy.course_topics
-    ADD CONSTRAINT course_topics_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.course_topics
-    ADD CONSTRAINT course_topics_topic_id_fkey FOREIGN KEY (topic_id) REFERENCES academy.topics(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.custom_role_events
-    ADD CONSTRAINT custom_role_events_role_id_fkey FOREIGN KEY (role_id) REFERENCES academy.custom_roles(id);
-
-ALTER TABLE ONLY academy.discussion_follows
-    ADD CONSTRAINT discussion_follows_post_id_fkey FOREIGN KEY (post_id) REFERENCES academy.discussion_posts(id);
-
-ALTER TABLE ONLY academy.discussion_likes
-    ADD CONSTRAINT discussion_likes_post_id_fkey FOREIGN KEY (post_id) REFERENCES academy.discussion_posts(id);
-
-ALTER TABLE ONLY academy.discussion_posts
-    ADD CONSTRAINT discussion_posts_accepted_reply_id_fkey FOREIGN KEY (accepted_reply_id) REFERENCES academy.discussion_posts(id);
-
-ALTER TABLE ONLY academy.discussion_posts
-    ADD CONSTRAINT discussion_posts_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
-
-ALTER TABLE ONLY academy.discussion_posts
-    ADD CONSTRAINT discussion_posts_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES academy.discussion_posts(id);
-
-ALTER TABLE ONLY academy.discussion_reports
-    ADD CONSTRAINT discussion_reports_post_id_fkey FOREIGN KEY (post_id) REFERENCES academy.discussion_posts(id);
-
-ALTER TABLE ONLY academy.discussion_topic_events
-    ADD CONSTRAINT discussion_topic_events_course_id_slug_fkey FOREIGN KEY (course_id, slug) REFERENCES academy.discussion_topics(course_id, slug);
-
-ALTER TABLE ONLY academy.discussion_topics
-    ADD CONSTRAINT discussion_topics_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
-
-ALTER TABLE ONLY academy.featured_items
-    ADD CONSTRAINT featured_items_course_item_id_fkey FOREIGN KEY (course_item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.lesson_drafts
-    ADD CONSTRAINT lesson_drafts_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.lesson_revisions
-    ADD CONSTRAINT lesson_revisions_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY academy.moderation_events
-    ADD CONSTRAINT moderation_events_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
-
-ALTER TABLE ONLY academy.moderation_events
-    ADD CONSTRAINT moderation_events_post_id_fkey FOREIGN KEY (post_id) REFERENCES academy.discussion_posts(id);
+ALTER TABLE ONLY academy.assignment_feedback_reads
+    ADD CONSTRAINT assignment_feedback_reads_grade_event_id_fkey FOREIGN KEY (grade_event_id) REFERENCES academy.assignment_grade_events(id);
 
 ALTER TABLE ONLY academy.programme_courses
     ADD CONSTRAINT programme_courses_programme_slug_fkey FOREIGN KEY (programme_slug) REFERENCES academy.programmes(slug) ON DELETE CASCADE;
@@ -2279,26 +2195,110 @@ ALTER TABLE ONLY academy.programme_courses
 ALTER TABLE ONLY academy.programme_events
     ADD CONSTRAINT programme_events_programme_slug_fkey FOREIGN KEY (programme_slug) REFERENCES academy.programmes(slug) ON DELETE CASCADE;
 
-ALTER TABLE ONLY academy.report_centre_events
-    ADD CONSTRAINT report_centre_events_task_id_fkey FOREIGN KEY (task_id) REFERENCES academy.report_centre_tasks(id) ON DELETE CASCADE;
+ALTER TABLE ONLY academy.discussion_topics
+    ADD CONSTRAINT discussion_topics_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
 
-ALTER TABLE ONLY academy.room_invites
-    ADD CONSTRAINT room_invites_room_id_fkey FOREIGN KEY (room_id) REFERENCES academy.rooms(id) ON DELETE CASCADE;
+ALTER TABLE ONLY academy.discussion_topic_events
+    ADD CONSTRAINT discussion_topic_events_course_id_slug_fkey FOREIGN KEY (course_id, slug) REFERENCES academy.discussion_topics(course_id, slug);
+
+ALTER TABLE ONLY academy.discussion_posts
+    ADD CONSTRAINT discussion_posts_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
+
+ALTER TABLE ONLY academy.discussion_posts
+    ADD CONSTRAINT discussion_posts_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES academy.discussion_posts(id);
+
+ALTER TABLE ONLY academy.discussion_posts
+    ADD CONSTRAINT discussion_posts_accepted_reply_id_fkey FOREIGN KEY (accepted_reply_id) REFERENCES academy.discussion_posts(id);
+
+ALTER TABLE ONLY academy.discussion_follows
+    ADD CONSTRAINT discussion_follows_post_id_fkey FOREIGN KEY (post_id) REFERENCES academy.discussion_posts(id);
+
+ALTER TABLE ONLY academy.discussion_likes
+    ADD CONSTRAINT discussion_likes_post_id_fkey FOREIGN KEY (post_id) REFERENCES academy.discussion_posts(id);
+
+ALTER TABLE ONLY academy.course_conversations
+    ADD CONSTRAINT course_conversations_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
+
+ALTER TABLE ONLY academy.course_messages
+    ADD CONSTRAINT course_messages_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES academy.course_conversations(id);
+
+ALTER TABLE ONLY academy.course_quizzes
+    ADD CONSTRAINT course_quizzes_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.course_quiz_attempts
+    ADD CONSTRAINT course_quiz_attempts_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id);
+
+ALTER TABLE ONLY academy.course_survey_responses
+    ADD CONSTRAINT course_survey_responses_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id);
+
+ALTER TABLE ONLY academy.course_survey_takers
+    ADD CONSTRAINT course_survey_takers_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id);
+
+ALTER TABLE ONLY academy.course_section_releases
+    ADD CONSTRAINT course_section_releases_section_id_fkey FOREIGN KEY (section_id) REFERENCES academy.course_sections(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.course_pacing
+    ADD CONSTRAINT course_pacing_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.course_item_prerequisites
+    ADD CONSTRAINT course_item_prerequisites_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.course_item_prerequisites
+    ADD CONSTRAINT course_item_prerequisites_prerequisite_id_fkey FOREIGN KEY (prerequisite_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.course_item_prerequisite_sets
+    ADD CONSTRAINT course_item_prerequisite_sets_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.course_item_extensions
+    ADD CONSTRAINT course_item_extensions_item_id_fkey FOREIGN KEY (item_id) REFERENCES academy.course_items(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.course_grading_policies
+    ADD CONSTRAINT course_grading_policies_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.course_grade_reports
+    ADD CONSTRAINT course_grade_reports_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.assignment_grade_events
+    ADD CONSTRAINT assignment_grade_events_bulk_id_fkey FOREIGN KEY (bulk_id) REFERENCES academy.assignment_bulk_grades(id);
+
+ALTER TABLE ONLY academy.course_quiz_score_events
+    ADD CONSTRAINT course_quiz_score_events_attempt_id_fkey FOREIGN KEY (attempt_id) REFERENCES academy.course_quiz_attempts(id);
+
+ALTER TABLE ONLY academy.course_late_policies
+    ADD CONSTRAINT course_late_policies_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY academy.access_grant_events
+    ADD CONSTRAINT access_grant_events_grant_id_fkey FOREIGN KEY (grant_id) REFERENCES academy.access_grants(id);
+
+ALTER TABLE ONLY academy.course_purchases
+    ADD CONSTRAINT course_purchases_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
+
+ALTER TABLE ONLY academy.cert_designs
+    ADD CONSTRAINT cert_designs_cert_id_revision_fkey FOREIGN KEY (cert_id, revision) REFERENCES academy.cert_design_revisions(cert_id, revision);
+
+ALTER TABLE ONLY academy.cert_designs
+    ADD CONSTRAINT cert_designs_cert_id_active_revision_fkey FOREIGN KEY (cert_id, active_revision) REFERENCES academy.cert_design_revisions(cert_id, revision);
 
 ALTER TABLE ONLY academy.room_pinned_lessons
     ADD CONSTRAINT room_pinned_lessons_room_id_fkey FOREIGN KEY (room_id) REFERENCES academy.rooms(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY academy.session_attendees
-    ADD CONSTRAINT session_attendees_session_id_fkey FOREIGN KEY (session_id) REFERENCES academy.sessions(id) ON DELETE CASCADE;
+ALTER TABLE ONLY academy.bulk_email_recipients
+    ADD CONSTRAINT bulk_email_recipients_email_id_fkey FOREIGN KEY (email_id) REFERENCES academy.bulk_emails(id);
 
-ALTER TABLE ONLY academy.sessions
-    ADD CONSTRAINT sessions_room_id_fkey FOREIGN KEY (room_id) REFERENCES academy.rooms(id) ON DELETE CASCADE;
+ALTER TABLE ONLY academy.custom_role_events
+    ADD CONSTRAINT custom_role_events_role_id_fkey FOREIGN KEY (role_id) REFERENCES academy.custom_roles(id);
 
 ALTER TABLE ONLY academy.team_roles
     ADD CONSTRAINT team_roles_change_id_fkey FOREIGN KEY (change_id) REFERENCES academy.team_changes(id);
 
-ALTER TABLE ONLY academy.tournament_freeze_snapshots
-    ADD CONSTRAINT tournament_freeze_snapshots_season_id_fkey FOREIGN KEY (season_id) REFERENCES academy.tournament_seasons(id) ON DELETE CASCADE;
+ALTER TABLE ONLY academy.discussion_reports
+    ADD CONSTRAINT discussion_reports_post_id_fkey FOREIGN KEY (post_id) REFERENCES academy.discussion_posts(id);
 
-ALTER TABLE ONLY academy.tournament_standings
-    ADD CONSTRAINT tournament_standings_season_id_fkey FOREIGN KEY (season_id) REFERENCES academy.tournament_seasons(id) ON DELETE CASCADE;
+ALTER TABLE ONLY academy.moderation_events
+    ADD CONSTRAINT moderation_events_course_id_fkey FOREIGN KEY (course_id) REFERENCES academy.courses(id);
+
+ALTER TABLE ONLY academy.moderation_events
+    ADD CONSTRAINT moderation_events_post_id_fkey FOREIGN KEY (post_id) REFERENCES academy.discussion_posts(id);
+
+ALTER TABLE ONLY academy.report_centre_events
+    ADD CONSTRAINT report_centre_events_task_id_fkey FOREIGN KEY (task_id) REFERENCES academy.report_centre_tasks(id) ON DELETE CASCADE;

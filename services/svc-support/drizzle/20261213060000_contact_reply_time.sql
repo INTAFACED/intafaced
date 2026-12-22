@@ -1908,22 +1908,22 @@ ALTER TABLE ONLY support.chat_guest_rate_windows
     ADD CONSTRAINT chat_guest_rate_windows_pkey PRIMARY KEY (address_key, window_start);
 
 ALTER TABLE ONLY support.chat_messages
-    ADD CONSTRAINT chat_messages_client_uq UNIQUE (session_id, client_message_id);
-
-ALTER TABLE ONLY support.chat_messages
     ADD CONSTRAINT chat_messages_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY support.chat_messages
     ADD CONSTRAINT chat_messages_seq_uq UNIQUE (session_id, seq);
 
+ALTER TABLE ONLY support.chat_messages
+    ADD CONSTRAINT chat_messages_client_uq UNIQUE (session_id, client_message_id);
+
 ALTER TABLE ONLY support.chat_rate_windows
     ADD CONSTRAINT chat_rate_windows_pkey PRIMARY KEY (session_id, window_start);
 
 ALTER TABLE ONLY support.chat_sessions
-    ADD CONSTRAINT chat_sessions_client_key_uq UNIQUE (client_key);
+    ADD CONSTRAINT chat_sessions_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY support.chat_sessions
-    ADD CONSTRAINT chat_sessions_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT chat_sessions_client_key_uq UNIQUE (client_key);
 
 ALTER TABLE ONLY support.chat_sessions
     ADD CONSTRAINT chat_sessions_ticket_uq UNIQUE (ticket_id);
@@ -1956,10 +1956,10 @@ ALTER TABLE ONLY support.desk_view_log
     ADD CONSTRAINT desk_view_log_pkey PRIMARY KEY (key);
 
 ALTER TABLE ONLY support.desk_views
-    ADD CONSTRAINT desk_views_owner_id_name_key UNIQUE (owner_id, name);
+    ADD CONSTRAINT desk_views_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY support.desk_views
-    ADD CONSTRAINT desk_views_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT desk_views_owner_id_name_key UNIQUE (owner_id, name);
 
 ALTER TABLE ONLY support.group_log
     ADD CONSTRAINT group_log_pkey PRIMARY KEY (id);
@@ -1971,25 +1971,25 @@ ALTER TABLE ONLY support.group_routing
     ADD CONSTRAINT group_routing_pkey PRIMARY KEY (group_id);
 
 ALTER TABLE ONLY support.groups
-    ADD CONSTRAINT groups_name_key UNIQUE (name);
+    ADD CONSTRAINT groups_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY support.groups
-    ADD CONSTRAINT groups_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT groups_name_key UNIQUE (name);
 
 ALTER TABLE ONLY support.guest_rate_windows
     ADD CONSTRAINT guest_rate_windows_pkey PRIMARY KEY (address_hash, window_start);
 
 ALTER TABLE ONLY support.guest_requests
-    ADD CONSTRAINT guest_requests_access_id_uq UNIQUE (access_id);
+    ADD CONSTRAINT guest_requests_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY support.guest_requests
     ADD CONSTRAINT guest_requests_client_key_uq UNIQUE (client_key);
 
 ALTER TABLE ONLY support.guest_requests
-    ADD CONSTRAINT guest_requests_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT guest_requests_token_id_uq UNIQUE (token_id);
 
 ALTER TABLE ONLY support.guest_requests
-    ADD CONSTRAINT guest_requests_token_id_uq UNIQUE (token_id);
+    ADD CONSTRAINT guest_requests_access_id_uq UNIQUE (access_id);
 
 ALTER TABLE ONLY support.help_centre_log
     ADD CONSTRAINT help_centre_log_pkey PRIMARY KEY (key);
@@ -2076,13 +2076,13 @@ ALTER TABLE ONLY support.routing_log
     ADD CONSTRAINT routing_log_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY support.safety_cases
-    ADD CONSTRAINT safety_cases_once UNIQUE (user_id, kind, request_key);
-
-ALTER TABLE ONLY support.safety_cases
     ADD CONSTRAINT safety_cases_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY support.safety_cases
     ADD CONSTRAINT safety_cases_reference_key UNIQUE (reference);
+
+ALTER TABLE ONLY support.safety_cases
+    ADD CONSTRAINT safety_cases_once UNIQUE (user_id, kind, request_key);
 
 ALTER TABLE ONLY support.safety_cases
     ADD CONSTRAINT safety_cases_ticket_once UNIQUE (ticket_id);
@@ -2118,10 +2118,10 @@ ALTER TABLE ONLY support.surveys
     ADD CONSTRAINT surveys_pkey PRIMARY KEY (survey_id);
 
 ALTER TABLE ONLY support.ticket_attachments
-    ADD CONSTRAINT ticket_attachments_owner_id_client_request_id_key UNIQUE (owner_id, client_request_id);
+    ADD CONSTRAINT ticket_attachments_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY support.ticket_attachments
-    ADD CONSTRAINT ticket_attachments_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT ticket_attachments_owner_id_client_request_id_key UNIQUE (owner_id, client_request_id);
 
 ALTER TABLE ONLY support.ticket_events
     ADD CONSTRAINT ticket_events_pkey PRIMARY KEY (id);
@@ -2135,8 +2135,7 @@ ALTER TABLE ONLY support.ticket_groups
 ALTER TABLE ONLY support.ticket_lifecycle
     ADD CONSTRAINT ticket_lifecycle_pkey PRIMARY KEY (ticket_id);
 
-ALTER TABLE ONLY support.ticket_links
-    ADD CONSTRAINT ticket_links_pkey PRIMARY KEY (ticket_id, kind, record_id);
+CREATE INDEX ticket_links_orders_idx ON support.ticket_links USING btree (ticket_id) WHERE (kind = 'order'::text);
 
 ALTER TABLE ONLY support.ticket_merges
     ADD CONSTRAINT ticket_merges_pkey PRIMARY KEY (source_id);
@@ -2212,17 +2211,18 @@ CREATE INDEX staff_availability_log_user_idx ON support.staff_availability_log U
 
 CREATE UNIQUE INDEX surveys_one_active_idx ON support.surveys USING btree (active) WHERE active;
 
-CREATE INDEX ticket_attachments_scanning_idx ON support.ticket_attachments USING btree (created_at) WHERE (scan_state = 'scanning'::text);
-
 CREATE INDEX ticket_attachments_ticket_idx ON support.ticket_attachments USING btree (ticket_id);
 
-CREATE INDEX ticket_events_ticket_occurred_idx ON support.ticket_events USING btree (ticket_id, occurred_at);
+CREATE INDEX ticket_attachments_scanning_idx ON support.ticket_attachments USING btree (created_at) WHERE (scan_state = 'scanning'::text);
 
 CREATE UNIQUE INDEX ticket_events_ticket_sequence_idx ON support.ticket_events USING btree (ticket_id, sequence);
 
+CREATE INDEX ticket_events_ticket_occurred_idx ON support.ticket_events USING btree (ticket_id, occurred_at);
+
 CREATE INDEX ticket_lifecycle_follows_idx ON support.ticket_lifecycle USING btree (follows_ticket_id) WHERE (follows_ticket_id IS NOT NULL);
 
-CREATE INDEX ticket_links_orders_idx ON support.ticket_links USING btree (ticket_id) WHERE (kind = 'order'::text);
+ALTER TABLE ONLY support.ticket_links
+    ADD CONSTRAINT ticket_links_pkey PRIMARY KEY (ticket_id, kind, record_id);
 
 CREATE INDEX ticket_merges_survivor_idx ON support.ticket_merges USING btree (survivor_id);
 
@@ -2230,9 +2230,9 @@ CREATE INDEX ticket_properties_labels_idx ON support.ticket_properties USING gin
 
 CREATE INDEX ticket_property_log_ticket_idx ON support.ticket_property_log USING btree (ticket_id, id);
 
-CREATE INDEX tickets_queue_idx ON support.tickets USING btree (status, created_at) WHERE (status = ANY (ARRAY['open'::text, 'pending'::text]));
-
 CREATE INDEX tickets_user_created_idx ON support.tickets USING btree (user_id, created_at DESC);
+
+CREATE INDEX tickets_queue_idx ON support.tickets USING btree (status, created_at) WHERE (status = ANY (ARRAY['open'::text, 'pending'::text]));
 
 CREATE INDEX verification_audit_ticket_idx ON support.verification_audit USING btree (ticket_id, action);
 
@@ -2288,80 +2288,44 @@ CREATE TRIGGER tickets_status_transition_trg BEFORE UPDATE ON support.tickets FO
 
 CREATE TRIGGER verification_audit_append_only_trg BEFORE DELETE OR UPDATE ON support.verification_audit FOR EACH ROW EXECUTE FUNCTION support.ticket_verification_append_only();
 
-ALTER TABLE ONLY support.case_files
-    ADD CONSTRAINT case_files_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY support.chat_enquiries
-    ADD CONSTRAINT chat_enquiries_session_id_fkey FOREIGN KEY (session_id) REFERENCES support.chat_sessions(id);
-
-ALTER TABLE ONLY support.chat_messages
-    ADD CONSTRAINT chat_messages_session_id_fkey FOREIGN KEY (session_id) REFERENCES support.chat_sessions(id);
-
-ALTER TABLE ONLY support.chat_rate_windows
-    ADD CONSTRAINT chat_rate_windows_session_id_fkey FOREIGN KEY (session_id) REFERENCES support.chat_sessions(id);
-
 ALTER TABLE ONLY support.comments
     ADD CONSTRAINT comments_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY support.group_members
-    ADD CONSTRAINT group_members_group_id_fkey FOREIGN KEY (group_id) REFERENCES support.groups(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY support.group_routing
-    ADD CONSTRAINT group_routing_group_id_fkey FOREIGN KEY (group_id) REFERENCES support.groups(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY support.help_centre_translation
-    ADD CONSTRAINT help_centre_translation_article_id_version_fkey FOREIGN KEY (article_id, version) REFERENCES support.kb_article_versions(id, version) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY support.kb_article_versions
-    ADD CONSTRAINT kb_article_versions_section_fk FOREIGN KEY (section_id) REFERENCES support.kb_sections(id);
-
-ALTER TABLE ONLY support.kb_feedback
-    ADD CONSTRAINT kb_feedback_article_id_version_fkey FOREIGN KEY (article_id, version) REFERENCES support.kb_article_versions(id, version) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY support.kb_feedback
-    ADD CONSTRAINT kb_feedback_ticket_fk FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY support.kb_sections
-    ADD CONSTRAINT kb_sections_category_id_fkey FOREIGN KEY (category_id) REFERENCES support.kb_categories(id);
-
-ALTER TABLE ONLY support.rating_requests
-    ADD CONSTRAINT rating_requests_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY support.read_grant_reads
-    ADD CONSTRAINT read_grant_reads_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY support.read_grants
-    ADD CONSTRAINT read_grants_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY support.safety_cases
-    ADD CONSTRAINT safety_cases_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY support.sla_clocks
-    ADD CONSTRAINT sla_clocks_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY support.ticket_attachments
-    ADD CONSTRAINT ticket_attachments_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY support.ticket_events
     ADD CONSTRAINT ticket_events_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY support.ticket_field_values
-    ADD CONSTRAINT ticket_field_values_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id);
+ALTER TABLE ONLY support.case_files
+    ADD CONSTRAINT case_files_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY support.ticket_groups
-    ADD CONSTRAINT ticket_groups_group_id_fkey FOREIGN KEY (group_id) REFERENCES support.groups(id) ON DELETE CASCADE;
+ALTER TABLE ONLY support.ticket_ratings
+    ADD CONSTRAINT ticket_ratings_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY support.ticket_attachments
+    ADD CONSTRAINT ticket_attachments_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY support.kb_feedback
+    ADD CONSTRAINT kb_feedback_article_id_version_fkey FOREIGN KEY (article_id, version) REFERENCES support.kb_article_versions(id, version) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY support.group_members
+    ADD CONSTRAINT group_members_group_id_fkey FOREIGN KEY (group_id) REFERENCES support.groups(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY support.ticket_groups
     ADD CONSTRAINT ticket_groups_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY support.ticket_lifecycle
-    ADD CONSTRAINT ticket_lifecycle_follows_ticket_id_fkey FOREIGN KEY (follows_ticket_id) REFERENCES support.tickets(id);
+ALTER TABLE ONLY support.ticket_groups
+    ADD CONSTRAINT ticket_groups_group_id_fkey FOREIGN KEY (group_id) REFERENCES support.groups(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY support.ticket_properties
+    ADD CONSTRAINT ticket_properties_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY support.ticket_lifecycle
     ADD CONSTRAINT ticket_lifecycle_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY support.ticket_links
-    ADD CONSTRAINT ticket_links_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
+ALTER TABLE ONLY support.ticket_lifecycle
+    ADD CONSTRAINT ticket_lifecycle_follows_ticket_id_fkey FOREIGN KEY (follows_ticket_id) REFERENCES support.tickets(id);
+
+ALTER TABLE ONLY support.rating_requests
+    ADD CONSTRAINT rating_requests_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY support.ticket_merges
     ADD CONSTRAINT ticket_merges_source_id_fkey FOREIGN KEY (source_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
@@ -2369,23 +2333,59 @@ ALTER TABLE ONLY support.ticket_merges
 ALTER TABLE ONLY support.ticket_merges
     ADD CONSTRAINT ticket_merges_survivor_id_fkey FOREIGN KEY (survivor_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY support.ticket_properties
-    ADD CONSTRAINT ticket_properties_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE CASCADE;
+ALTER TABLE ONLY support.kb_feedback
+    ADD CONSTRAINT kb_feedback_ticket_fk FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY support.ticket_ratings
-    ADD CONSTRAINT ticket_ratings_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
+ALTER TABLE ONLY support.help_centre_translation
+    ADD CONSTRAINT help_centre_translation_article_id_version_fkey FOREIGN KEY (article_id, version) REFERENCES support.kb_article_versions(id, version) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY support.ticket_routing
-    ADD CONSTRAINT ticket_routing_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE CASCADE;
+ALTER TABLE ONLY support.kb_sections
+    ADD CONSTRAINT kb_sections_category_id_fkey FOREIGN KEY (category_id) REFERENCES support.kb_categories(id);
 
-ALTER TABLE ONLY support.ticket_sources
-    ADD CONSTRAINT ticket_sources_chat_session_id_fkey FOREIGN KEY (chat_session_id) REFERENCES support.chat_sessions(id);
+ALTER TABLE ONLY support.kb_article_versions
+    ADD CONSTRAINT kb_article_versions_section_fk FOREIGN KEY (section_id) REFERENCES support.kb_sections(id);
 
-ALTER TABLE ONLY support.ticket_sources
-    ADD CONSTRAINT ticket_sources_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id);
+ALTER TABLE ONLY support.ticket_field_values
+    ADD CONSTRAINT ticket_field_values_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id);
 
 ALTER TABLE ONLY support.ticket_verification_checks
     ADD CONSTRAINT ticket_verification_checks_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY support.verification_audit
     ADD CONSTRAINT verification_audit_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY support.group_routing
+    ADD CONSTRAINT group_routing_group_id_fkey FOREIGN KEY (group_id) REFERENCES support.groups(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY support.ticket_routing
+    ADD CONSTRAINT ticket_routing_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY support.chat_messages
+    ADD CONSTRAINT chat_messages_session_id_fkey FOREIGN KEY (session_id) REFERENCES support.chat_sessions(id);
+
+ALTER TABLE ONLY support.chat_rate_windows
+    ADD CONSTRAINT chat_rate_windows_session_id_fkey FOREIGN KEY (session_id) REFERENCES support.chat_sessions(id);
+
+ALTER TABLE ONLY support.chat_enquiries
+    ADD CONSTRAINT chat_enquiries_session_id_fkey FOREIGN KEY (session_id) REFERENCES support.chat_sessions(id);
+
+ALTER TABLE ONLY support.ticket_sources
+    ADD CONSTRAINT ticket_sources_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id);
+
+ALTER TABLE ONLY support.ticket_sources
+    ADD CONSTRAINT ticket_sources_chat_session_id_fkey FOREIGN KEY (chat_session_id) REFERENCES support.chat_sessions(id);
+
+ALTER TABLE ONLY support.safety_cases
+    ADD CONSTRAINT safety_cases_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY support.ticket_links
+    ADD CONSTRAINT ticket_links_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY support.sla_clocks
+    ADD CONSTRAINT sla_clocks_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY support.read_grants
+    ADD CONSTRAINT read_grants_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY support.read_grant_reads
+    ADD CONSTRAINT read_grant_reads_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES support.tickets(id) ON DELETE RESTRICT;
