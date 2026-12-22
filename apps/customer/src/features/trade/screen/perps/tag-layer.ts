@@ -1,5 +1,5 @@
 import { boxColours } from '../../../../shared/box-colours';
-import { clearTopOf, pricePane } from '../../../../shared/chart-overlay';
+import { clearTopOf, pricePane, scaleWidthOf } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
 import { observeResize } from '../../../../shared/outside';
 import type { ChartHost, ChartSeries, GuestTag, TagBox } from '../../../charts';
@@ -114,10 +114,10 @@ interface Obstacles {
 
 export type LayerPart = 'last' | 'clock' | 'name' | `tag:${string}`;
 
+export const AWAY = { display: 'none' } as const;
 export const putAway = (el: HTMLElement, away: boolean) => {
-  const display = away ? 'none' : '';
+  const display = away ? AWAY.display : '';
   if (el.style.display !== display) el.style.display = display;
-  if (el.hidden) el.hidden = false;
 };
 
 export function createTagLayer(onShape: () => void) {
@@ -276,7 +276,7 @@ export function createTagLayer(onShape: () => void) {
     if (!now || series !== now.host.main) return null;
     const { host, tier } = now;
     const pane = pricePane(host);
-    const scale = host.main.priceScale().width();
+    const scale = scaleWidthOf(host.main);
     const plot = host.chart.timeScale().width?.() ?? host.element.clientWidth - scale;
     if (pane.height <= 0 || plot <= 0) return null;
     const seen = [
@@ -449,7 +449,7 @@ export function createTagLayer(onShape: () => void) {
       if (!el) return void parts.delete(part);
       parts.set(part, el);
       if (drawn) place(part, el, drawn);
-      else el.hidden = true;
+      else putAway(el, true);
       redraw();
     },
     now: () => drawn,

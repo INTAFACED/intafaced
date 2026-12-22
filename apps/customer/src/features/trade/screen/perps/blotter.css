@@ -486,6 +486,15 @@
 .pd[data-summit-surface] .pd-blotter[data-shows] > [role='group'] {
   margin-inline: calc(0.25rem - var(--pd-inset));
 }
+/* Five tabs in a narrow panel (a Trade desk at 1440) stay on one line with every word whole: only the room beside each closes in. */
+@container blotter (width < 24rem) {
+  .pd[data-summit-surface] .pd-blotter[data-shows] > [role='group'] > button {
+    padding-inline: 0.28125rem;
+    &[aria-pressed='true'] {
+      background-size: calc(100% - 0.5625rem) 0.125rem;
+    }
+  }
+}
 .pd[data-summit-surface] .pd-blotter > .pd-tabs-side {
   display: flex;
   flex: none;
