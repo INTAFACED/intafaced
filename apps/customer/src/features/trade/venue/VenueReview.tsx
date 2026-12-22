@@ -2,10 +2,9 @@ import { useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../shared/ui-copy';
-import { parseAmount } from '../../../shared/money';
-import { amountAtStep } from './own-step';
+import { displayAmount, parseAmount } from '../../../shared/money';
 import { draftId, keys, type AsOf, type OrderIntent, type VenuePreview, type VenueUp } from '../venue-api';
-import { AsOfLine, KnownAmount, OutcomeLine, word, type ActionResult, type RunAction, type VenueAccount } from './VenueKit';
+import { AsOfLine, Known, KnownAmount, OutcomeLine, word, type ActionResult, type RunAction, type VenueAccount } from './VenueKit';
 import { venueCopy } from './venue-copy';
 
 export const bpsPercent = (bps: number): string => String(bps / 100);
@@ -53,11 +52,19 @@ export function fillsNothing(p: BuilderFeePreview): boolean {
   return zeroFee(p.builderFee) && !free && (p.kind === 'perpetual' || carriesBuilderFee(p));
 }
 
-export function BuilderFeeAmount({ preview: p }: { preview: BuilderFeePreview }) {
+function ExactAmount({ value }: { value: VenuePreview['venueFee'] }) {
+  return (
+    <>
+      <Known value={value.known ? { known: true, value: value.value.amount } : { known: false }} /> {value.known ? value.value.asset : ''}
+    </>
+  );
+}
+
+export function BuilderFeeAmount({ preview: p, exact = false }: { preview: BuilderFeePreview; exact?: boolean }) {
   const { t } = venueCopy.useCopy();
   if (fillsNothing(p)) return t('Builder none no fill');
   if (!carriesBuilderFee(p)) return t('Builder none spot buy');
-  return <KnownAmount value={p.builderFee} />;
+  return exact ? <ExactAmount value={p.builderFee} /> : <KnownAmount value={p.builderFee} />;
 }
 
 export function ReviewDialog({
@@ -180,19 +187,23 @@ export function ReviewDialog({
           <div>
             <dt>{t(p.atTrigger ? 'Venue locks then' : 'Venue locks')}</dt>
             <dd className="lt-num lt-end" data-line="lock">
-              {amountAtStep(p.lock.amount, p.lock.asset)} {p.lock.asset}
+              {displayAmount(p.lock.amount)} {p.lock.asset}
             </dd>
           </div>
           <div>
             <dt>{t('Venue fee')}</dt>
             <dd className="lt-num lt-end" data-line="venue-fee">
-              <KnownAmount value={p.venueFee} />
+              <ExactAmount value={p.venueFee} />
             </dd>
           </div>
           <div>
             <dt>{t('Our builder fee')}</dt>
             <dd className="lt-num lt-end" data-line="builder-fee">
-              {!carries || status.builder ? <BuilderFeeAmount preview={p} /> : <span role="alert">{t('Builder fee owner blank')}</span>}
+              {!carries || status.builder ? (
+                <BuilderFeeAmount preview={p} exact />
+              ) : (
+                <span role="alert">{t('Builder fee owner blank')}</span>
+              )}
             </dd>
           </div>
           {carries && p.feeDiscount ? (
