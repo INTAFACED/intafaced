@@ -1,6 +1,6 @@
 # svc-ws
 
-The public market-data websocket gateway (§5.2 `ws.gateway`), its own public origin, not behind svc-edge.
+The public market-data websocket gateway, its own public origin, not behind svc-edge.
 
 ## Why it is its own service
 

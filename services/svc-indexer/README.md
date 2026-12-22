@@ -1,19 +1,19 @@
 # svc-indexer
 
-**Chain → Postgres read models for `apps/web` — books, fills, positions (§17.5).**
+**Chain → Postgres read models: books, fills, positions.**
 
-Non-custodial and read-only: it holds no key, posts no ledger transaction and originates no chain transaction (`pnpm scan:custody`, Doctrine §16.10, `src/sovereignty.test.ts`).
+Non-custodial and read-only: it holds no key, posts no ledger transaction and originates no chain transaction (`pnpm scan:custody`).
 
 ## API
 
-- Every data procedure is permissionless (§22); `src/index.ts` refuses to start otherwise.
+- Every data procedure is permissionless; `src/index.ts` refuses to start otherwise.
 - `GET /ready` returns 503 when the book cannot be trusted as live (deep-reorg halt, serving-refuse `lastError`, down database); compose probes `/health`, which does not make `/ready` optional. `book`, `positions` and explorer reads refuse `SERVICE_UNAVAILABLE` on a halt, a serving-refuse `lastError` or a null chain source (not on a down database), while `status` and `/health` keep answering.
 - `behindBy` is `null` when tip or cursor is unknown, never zero. `book` lags the head by `finalityDepth`.
 - Money is a decimal string on the wire and a scaled bigint in memory; never a `number`.
 
 ## Events
 
-Publishes nothing, consumes nothing; it is pull-only (a stream subject would be `socket.indexer-stream`).
+Publishes nothing, consumes nothing; it is pull-only.
 
 ## Ledger
 

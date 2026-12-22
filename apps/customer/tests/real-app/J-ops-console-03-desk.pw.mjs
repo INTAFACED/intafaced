@@ -215,7 +215,7 @@ test('J-ops-console-03 #4 an account address prefix finds the account with its v
   await expect(row).toContainText(`user:${funded.userId}`);
   await expect
     .poll(async () => (await row.locator('td').allInnerTexts()).map((t) => t.trim()))
-    .toEqual([`user:${funded.userId}`, ASSET, 'available', '—', String(DEPOSITS), '0', String(DEPOSITS), String(DEPOSITS), 'Metadata']);
+    .toEqual([`user:${funded.userId}`, ASSET, 'available', '—', String(DEPOSITS), '0', String(DEPOSITS), String(DEPOSITS)]);
 
   // A prefix that names no owner type is refused before anything is sent.
   await accounts.getByLabel('Address prefix').fill('fees');
