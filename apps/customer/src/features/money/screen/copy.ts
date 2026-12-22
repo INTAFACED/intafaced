@@ -513,7 +513,7 @@ const messages = {
   'Loading activity': 'Loading your activity',
 
   Deposit: 'Deposit',
-  'Welcome test funds': 'Welcome test funds',
+  'Welcome funds': 'Welcome funds',
   'Received from {handle}': 'Received from @{handle}',
   Sent: 'Sent',
   'Sent to {handle}': 'Sent to @{handle}',

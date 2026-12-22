@@ -48,7 +48,7 @@ Each line is what the owner wants (project-state decision PR #5070). An old page
 
 ## How a change goes in
 
-1. **Own one outcome,** usually one whole journey in `docs/roadmap/journeys.json`, on your own branch in your own worktree. Build it by [`docs/agents/build-slice.md`](docs/agents/build-slice.md). Never change a step's words to fit the code.
+1. **Own one outcome,** before the launch usually one whole journey in `docs/roadmap/journeys.json`, on your own branch in your own worktree. Build it by [`docs/agents/build-slice.md`](docs/agents/build-slice.md). Never change a step's words to fit the code.
 2. **Choose its tests** by [`docs/agents/testing.md`](docs/agents/testing.md). Proof is not the same as a permanent test.
 3. **Before your first push, rebase once onto `origin/main`.** After that, merge main only when GitHub reports a conflict, or when main has fixed the failure that holds you. Locally, run only the tests beside your change. CI runs the rest.
 4. **Open the pull request ready, with squash auto-merge on.** One concern each, in pieces that are safe to undo. Label new screens or a changed customer look `design`. If your title names a journey step that isn't green, write `Left-or-replaced: <journey> #<n>` on a line of its own (held by `tooling/ci/journey-pick.mjs`).

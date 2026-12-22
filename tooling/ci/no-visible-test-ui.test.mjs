@@ -49,6 +49,25 @@ test('fails when customer UI re-introduces visible TEST text, badges or copy (pr
   assert.equal(shellBar.length, 1);
 });
 
+// Catches: "test network" said without the capitals, which stood on the beta while this check was green (project-state decision PR #4936)
+test('flags every way to say "test network", and lets a signature word that is never drawn through (project-state decision PR #4936)', () => {
+  const said = (text, rel = 'apps/customer/src/features/money/copy.ts') =>
+    scanSource(rel, `export const c = { a: ${JSON.stringify(text)} };\n`);
+  for (const text of [
+    'Arbitrum Sepolia test network',
+    'Hyperliquid testnet',
+    'Testnet only.',
+    'Sandbox venue: simulated figures.',
+    'un réseau de test',
+    'una red de prueba',
+  ])
+    assert.equal(said(text).length, 1, text);
+  for (const text of ['Arbitrum Sepolia', 'Try it in the sandbox first', 'the latest networks']) assert.deepEqual(said(text), [], text);
+  const wire = 'apps/customer/src/features/protocol/embedded-wallet/TradingSession.tsx';
+  assert.deepEqual(said('Testnet', wire), []);
+  assert.equal(said('Testnet only.', wire).length, 1);
+});
+
 // Catches: false-positive blocking of backend/env real-money isolation markers (project-state decision PR #4930, project-state decision PR #4936)
 test('passes hidden data-money-mode="test", VITE_MONEY, isTestBuild(), protocol checks and regex stripping (project-state decision PR #4930, project-state decision PR #4936)', () => {
   const clean = scanSource(

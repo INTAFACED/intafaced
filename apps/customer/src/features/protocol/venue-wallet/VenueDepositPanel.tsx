@@ -3,6 +3,7 @@ import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { createVenueAccountApi, type VenueDepositRoute } from './venue-account-api';
 import { venueWalletCopy } from './venue-wallet-copy';
+import { BetaMoney } from '../BetaMoney';
 import { DepositTerms } from './DepositTerms';
 
 export function useVenueDepositRoute(): VenueDepositRoute | null | 'checking' {
@@ -24,6 +25,7 @@ export function VenueDepositPanel({ route }: { route: VenueDepositRoute }) {
       <h3>{t('venueDepositsTitle')}</h3>
       <p className="lt-hint">{t('venueDepositsLead')}</p>
       <DepositTerms route={route} t={t} />
+      <BetaMoney chainId={route.chainId} className="lt-hint" />
       <a className="lt-link" href="/wallet/venue">
         {t('venueDepositsOpen')}
       </a>

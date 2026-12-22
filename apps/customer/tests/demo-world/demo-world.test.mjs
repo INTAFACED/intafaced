@@ -94,7 +94,7 @@ describe('the demo world', () => {
     expect(status).toMatchObject({ enabled: true, cancelsPerAction: 20, deposit: { asset: 'USDC-PERP' } });
     const { venue, venues, test } = status;
     expect(test).toBe(true);
-    expect(venue.displayName).toBe('Hyperliquid testnet');
+    expect(venue.displayName).toBe('Hyperliquid');
     expect(venues.find(({ venueId }) => venueId === venue.id)).toMatchObject({ displayName: venue.displayName, test: true });
   });
 
