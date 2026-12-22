@@ -1,4 +1,3 @@
-import { sortRows } from '@intafaced/ui/lit/templates';
 import {
   SCREEN_COLUMNS,
   SCREEN_TIMEFRAMES,
@@ -19,7 +18,9 @@ export { SCREEN_TIMEFRAMES };
 export const kindOf = (filters: ScreenFilters): ScreenKind => filters.kind ?? 'spot';
 
 export const columnsFor = (kind: ScreenKind): ScreenColumn[] =>
-  SCREEN_COLUMNS.filter((column) => (kind === 'spot' ? column !== 'funding' : column !== 'high' && column !== 'low'));
+  SCREEN_COLUMNS.filter((column) =>
+    kind === 'spot' ? column !== 'funding' && column !== 'openInterest' : column !== 'high' && column !== 'low',
+  );
 
 export const SCREEN_STARTS = {
   gainers: { by: 'change', direction: 'desc' },
@@ -44,30 +45,52 @@ export const BLANK_FILTERS: ScreenFilters = {
   listId: null,
 };
 
+const DECIMAL = /^-?\d{1,18}(\.\d{1,18})?$/;
+const TYPED = /^(-?)(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d+))?\s*([kmb%]?)$/i;
+const ZEROS: Record<string, number> = { k: 3, m: 6, b: 9 };
+
 function boundOf(text: string): string | null {
-  const plain = text.trim();
-  return /^-?\d{1,18}(\.\d{1,18})?$/.test(plain) ? plain : null;
+  const typed = TYPED.exec(text.trim());
+  if (!typed) return null;
+  const [, sign = '', whole = '', fraction = '', unit = ''] = typed;
+  const zeros = ZEROS[unit.toLowerCase()] ?? 0;
+  const digits = fraction.padEnd(zeros, '0');
+  const int = `${whole.replaceAll(',', '')}${digits.slice(0, zeros)}`.replace(/^0+(?=\d)/, '');
+  const rest = digits.slice(zeros);
+  const plain = `${sign}${int}${rest === '' ? '' : `.${rest}`}`;
+  return DECIMAL.test(plain) ? plain : null;
 }
 
 export const isBadBound = (text: string) => text.trim() !== '' && boundOf(text) === null;
 
-export type BoundKey = 'changeMin' | 'changeMax' | 'volumeMin' | 'lastMin' | 'lastMax';
-export const BOUNDS: readonly BoundKey[] = ['changeMin', 'changeMax', 'volumeMin', 'lastMin', 'lastMax'];
+export const BOUNDS = [
+  'changeMin',
+  'changeMax',
+  'volumeMin',
+  'lastMin',
+  'lastMax',
+  'fundingMin',
+  'fundingMax',
+  'openInterestMin',
+] as const satisfies readonly (keyof ScreenFilters)[];
+export type BoundKey = (typeof BOUNDS)[number];
+const PERPETUAL_ONLY: ReadonlySet<BoundKey> = new Set<BoundKey>(['fundingMin', 'fundingMax', 'openInterestMin']);
+export const boundsFor = (kind: ScreenKind): BoundKey[] => BOUNDS.filter((key) => kind === 'perpetual' || !PERPETUAL_ONLY.has(key));
+export const COMMON_BOUNDS: readonly BoundKey[] = boundsFor('spot');
 export type Draft = Record<BoundKey, string> & { quote: string; over: string; kind: ScreenKind };
 
+const eachBound = <V>(value: (key: BoundKey) => V) => Object.fromEntries(BOUNDS.map((key) => [key, value(key)])) as Record<BoundKey, V>;
+
 export const draftOf = (filters: ScreenFilters): Draft => ({
+  ...eachBound((key) => filters[key] ?? ''),
   quote: filters.quote ?? '',
-  changeMin: filters.changeMin ?? '',
-  changeMax: filters.changeMax ?? '',
-  volumeMin: filters.volumeMin ?? '',
-  lastMin: filters.lastMin ?? '',
-  lastMax: filters.lastMax ?? '',
   over: filters.universe === 'list' && filters.listId ? `list:${filters.listId}` : 'all',
   kind: kindOf(filters),
 });
 
 export const filtersOf = (draft: Draft): ScreenFilters => {
   const listId = draft.over.startsWith('list:') ? draft.over.slice(5) : null;
+  const only = boundsFor(draft.kind).filter((key) => PERPETUAL_ONLY.has(key) && boundOf(draft[key]) !== null);
   return {
     quote: draft.quote === '' ? null : draft.quote,
     changeMin: boundOf(draft.changeMin),
@@ -75,36 +98,79 @@ export const filtersOf = (draft: Draft): ScreenFilters => {
     volumeMin: boundOf(draft.volumeMin),
     lastMin: boundOf(draft.lastMin),
     lastMax: boundOf(draft.lastMax),
+    ...Object.fromEntries(only.map((key) => [key, boundOf(draft[key])])),
     universe: listId ? 'list' : 'all',
     listId,
     ...(draft.kind === 'perpetual' ? { kind: draft.kind } : {}),
   };
 };
 
+export type FilterPart = 'kind' | 'universe' | 'quote' | BoundKey;
+
+export const partsSet = (filters: ScreenFilters): FilterPart[] => [
+  ...(kindOf(filters) === 'spot' ? (['kind'] as const) : []),
+  ...(filters.universe === 'list' ? (['universe'] as const) : []),
+  ...(filters.quote === null ? [] : (['quote'] as const)),
+  ...boundsFor(kindOf(filters)).filter((key) => (filters[key] ?? null) !== null),
+];
+
+export function withoutPart(filters: ScreenFilters, part: FilterPart): ScreenFilters {
+  if (part === 'kind') return { ...filters, quote: null, kind: 'perpetual' };
+  if (part === 'universe') return { ...filters, universe: 'all', listId: null };
+  if (PERPETUAL_ONLY.has(part as BoundKey)) {
+    const { [part as 'fundingMin']: _gone, ...rest } = filters;
+    return rest;
+  }
+  return { ...filters, [part]: null };
+}
+
+type SavedScan = Omit<SavedScreen, 'id' | 'name'>;
+const scanText = (scan: SavedScan): string => {
+  const kind = kindOf(scan.filters);
+  return JSON.stringify([
+    kind,
+    scan.filters.quote,
+    scan.filters.universe,
+    scan.filters.listId,
+    boundsFor(kind).map((key) => scan.filters[key] ?? null),
+    [...new Set(scan.columns)].filter((column) => columnsFor(kind).includes(column)),
+    kind === 'spot' ? scan.changeTimeframe : null,
+    scan.sort ? [scan.sort.by, scan.sort.direction] : null,
+  ]);
+};
+export const sameScan = (a: SavedScan, b: SavedScan): boolean => scanText(a) === scanText(b);
+
 export interface Row {
   market: MarketRow;
   ticker: TickerRow | undefined;
   funding?: string | null;
+  openInterest?: string | null;
 }
 
 export const volumeOf = ({ ticker }: Row, kind: ScreenKind): string | null =>
   (kind === 'spot' ? ticker?.baseVolume24h : ticker?.quoteVolume24h) ?? null;
 
-export function orderRows(rows: readonly Row[], sort: ScreenSort | undefined, kind: ScreenKind): Row[] {
-  const columns = [
-    { id: 'change', sortType: 'decimal' as const, sortValue: (row: Row) => row.ticker?.changePct24h ?? null },
-    { id: 'volume', sortType: 'decimal' as const, sortValue: (row: Row) => volumeOf(row, kind) },
-    { id: 'funding', sortType: 'decimal' as const, sortValue: (row: Row) => row.funding ?? null },
-  ];
-  return sortRows(rows, columns, sort ? { columnId: sort.by, direction: sort.direction } : null);
-}
-
-type FilterStep = 'universe' | 'quote' | 'changeMin' | 'changeMax' | 'volumeMin' | 'lastMin' | 'lastMax';
-const STEPS: readonly FilterStep[] = ['universe', 'quote', 'changeMin', 'changeMax', 'volumeMin', 'lastMin', 'lastMax'];
+type FilterStep = 'universe' | 'quote' | BoundKey;
 
 const points = (ratioText: string | null | undefined): bigint | null => {
   const value = dec(ratioText);
   return value === null ? null : value * 100n;
+};
+
+const above = (figure: bigint, bound: bigint) => figure > bound;
+const below = (figure: bigint, bound: bigint) => figure < bound;
+const BOUND_TESTS: Record<
+  BoundKey,
+  { figure: (row: Row, kind: ScreenKind) => bigint | null; fits: (figure: bigint, bound: bigint) => boolean }
+> = {
+  changeMin: { figure: (row) => points(row.ticker?.changePct24h), fits: above },
+  changeMax: { figure: (row) => points(row.ticker?.changePct24h), fits: below },
+  volumeMin: { figure: (row, kind) => dec(volumeOf(row, kind)), fits: above },
+  lastMin: { figure: (row) => dec(row.ticker?.last), fits: (figure, bound) => figure >= bound },
+  lastMax: { figure: (row) => dec(row.ticker?.last), fits: (figure, bound) => figure <= bound },
+  fundingMin: { figure: (row) => points(row.funding), fits: above },
+  fundingMax: { figure: (row) => points(row.funding), fits: below },
+  openInterestMin: { figure: (row) => dec(row.openInterest), fits: above },
 };
 
 export function listSymbols(lists: WatchlistsValue, listId: string | null): string[] | null {
@@ -112,58 +178,61 @@ export function listSymbols(lists: WatchlistsValue, listId: string | null): stri
   return list ? list.sections.flatMap((section) => section.symbols) : null;
 }
 
-function passes(step: FilterStep, row: Row, filters: ScreenFilters, universe: ReadonlySet<string> | null): boolean {
-  const { market, ticker } = row;
-  const atLeast = (value: bigint | null, bound: string | null) => bound === null || (value !== null && value > dec(bound)!);
-  const atMost = (value: bigint | null, bound: string | null) => bound === null || (value !== null && value < dec(bound)!);
-  switch (step) {
-    case 'universe':
-      return universe === null || universe.has(market.symbol);
-    case 'quote':
-      return filters.quote === null || market.quote === filters.quote;
-    case 'changeMin':
-      return atLeast(points(ticker?.changePct24h), filters.changeMin);
-    case 'changeMax':
-      return atMost(points(ticker?.changePct24h), filters.changeMax);
-    case 'volumeMin':
-      return atLeast(dec(volumeOf(row, kindOf(filters))), filters.volumeMin);
-    case 'lastMin': {
-      const bound = filters.lastMin;
-      const last = dec(ticker?.last);
-      return bound === null || (last !== null && last >= dec(bound)!);
-    }
-    case 'lastMax': {
-      const bound = filters.lastMax;
-      const last = dec(ticker?.last);
-      return bound === null || (last !== null && last <= dec(bound)!);
-    }
-  }
+type Verdict = 'fits' | 'fails' | 'no-figure';
+
+function judge(step: FilterStep, row: Row, filters: ScreenFilters, universe: ReadonlySet<string> | null): Verdict {
+  if (step === 'universe') return universe === null || universe.has(row.market.symbol) ? 'fits' : 'fails';
+  if (step === 'quote') return filters.quote === null || row.market.quote === filters.quote ? 'fits' : 'fails';
+  const bound = dec(filters[step]);
+  if (bound === null) return 'fits';
+  const figure = BOUND_TESTS[step].figure(row, kindOf(filters));
+  return figure === null ? 'no-figure' : BOUND_TESTS[step].fits(figure, bound) ? 'fits' : 'fails';
 }
 
 export interface Screened {
   rows: Row[];
   removedBy: FilterStep | null;
+  noFigure: number;
 }
+
+export interface VenueFigures {
+  funding?: Readonly<Record<string, string | null>>;
+  openInterest?: Readonly<Record<string, string | null>>;
+}
+
+export const scannedRows = (
+  markets: readonly MarketRow[],
+  tickers: Readonly<Record<string, TickerRow>> | undefined,
+  { funding = {}, openInterest = {} }: VenueFigures,
+): Row[] =>
+  markets.map((market) => ({
+    market,
+    ticker: tickers?.[market.symbol],
+    funding: funding[market.symbol] ?? null,
+    openInterest: openInterest[market.symbol] ?? null,
+  }));
 
 export function screen(
   markets: readonly MarketRow[],
   tickers: Readonly<Record<string, TickerRow>> | undefined,
   filters: ScreenFilters,
   universe: readonly string[] | null,
-  funding: Readonly<Record<string, string | null>> = {},
+  figures: VenueFigures = {},
 ): Screened {
   const inList = universe === null ? null : new Set(universe);
-  let rows: Row[] = markets.map((market) => ({
-    market,
-    ticker: tickers?.[market.symbol],
-    funding: funding[market.symbol] ?? null,
-  }));
-  for (const step of STEPS) {
+  const steps: readonly FilterStep[] = ['universe', 'quote', ...boundsFor(kindOf(filters))];
+  const all = scannedRows(markets, tickers, figures);
+  const noFigure = all.filter((row) => {
+    const verdicts = steps.map((step) => judge(step, row, filters, inList));
+    return verdicts.includes('no-figure') && !verdicts.includes('fails');
+  }).length;
+  let rows = all;
+  for (const step of steps) {
     const before = rows.length;
-    rows = rows.filter((row) => passes(step, row, filters, inList));
-    if (rows.length === 0) return { rows, removedBy: before > 0 ? step : 'universe' };
+    rows = rows.filter((row) => judge(step, row, filters, inList) === 'fits');
+    if (rows.length === 0) return { rows, removedBy: before > 0 ? step : 'universe', noFigure };
   }
-  return { rows, removedBy: null };
+  return { rows, removedBy: null, noFigure };
 }
 
 const TIMEFRAME_MS: Record<Exclude<ScreenTimeframe, '24h'>, number> = { '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
@@ -187,9 +256,26 @@ export function timeframeChange(
   return change === null ? null : str(change);
 }
 
-export function screenId(name: string): string {
-  return `s-${recordDigest(name.trim().toLowerCase())}`;
+export function screenId(name: string, taken: readonly SavedScreen[] = []): string {
+  const key = name.trim().toLowerCase();
+  const used = new Set(taken.map((item) => item.id));
+  let id = `s-${recordDigest(key)}`;
+  for (let n = 2; used.has(id); n += 1) id = `s-${recordDigest(`${key}#${n}`)}`;
+  return id;
 }
+
+export const SCREEN_NAME_MAX = 60;
+
+export function copyName(screens: readonly SavedScreen[], name: string, word: string): string {
+  const stem = `${name.trim()} ${word}`;
+  for (let n = 1; ; n += 1) {
+    const tail = n === 1 ? '' : ` ${n}`;
+    const candidate = `${stem.slice(0, SCREEN_NAME_MAX - tail.length).trim()}${tail}`;
+    if (!findByName(screens, candidate)) return candidate;
+  }
+}
+
+export const withoutScreen = (screens: readonly SavedScreen[], id: string): SavedScreen[] => screens.filter((item) => item.id !== id);
 
 export function findByName(screens: readonly SavedScreen[], name: string): SavedScreen | undefined {
   const key = name.trim().toLowerCase();
@@ -201,9 +287,6 @@ export function withScreen(screens: readonly SavedScreen[], next: SavedScreen): 
   if (at < 0) return [...screens, next];
   return screens.map((item, index) => (index === at ? next : item));
 }
-
-export const orderedColumns = (picked: readonly ScreenColumn[]): ScreenColumn[] =>
-  SCREEN_COLUMNS.filter((column) => picked.includes(column));
 
 function cell(value: string | null | undefined): string {
   const text = value ?? '';
@@ -217,6 +300,7 @@ const CSV_HEADER: Record<ScreenColumn, (tf: ScreenTimeframe) => string> = {
   high: () => 'high_24h',
   low: () => 'low_24h',
   funding: () => 'funding_1h',
+  openInterest: () => 'open_interest',
 };
 
 export function resultsCsv(
@@ -226,7 +310,7 @@ export function resultsCsv(
   changeOf: (row: Row) => string | null,
   kind: ScreenKind = 'spot',
 ): string {
-  const shown = orderedColumns(columns);
+  const shown = columns.filter((column, index) => SCREEN_COLUMNS.includes(column) && columns.indexOf(column) === index);
   const lines = [['symbol', ...shown.map((column) => CSV_HEADER[column](tf))].join(',')];
   for (const row of rows) {
     const { ticker } = row;
@@ -237,6 +321,7 @@ export function resultsCsv(
       high: ticker?.high24h,
       low: ticker?.low24h,
       funding: row.funding,
+      openInterest: row.openInterest,
     };
     lines.push([cell(row.market.symbol), ...shown.map((column) => cell(value[column]))].join(','));
   }
