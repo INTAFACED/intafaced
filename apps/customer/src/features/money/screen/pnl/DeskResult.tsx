@@ -5,11 +5,11 @@ import { stamp } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
 import { moneyCopy } from '../copy';
 import { num } from '../deps';
-import { knownSoFar, type CoinResult, type Part } from '../pnl-desk-model';
+import { knownPart, type CoinResult, type Part } from '../pnl-desk-model';
 import { PNL_VIEWS, type PnlFigures, type PnlViewName } from '../pnl-model';
 import { Amount } from './parts';
-import { pnlDeskCopy } from './pnl-desk-copy';
-import { FigureText, VIEW_COPY, VIEW_RULE, showView } from './result-words';
+import { knownWords, pnlDeskCopy } from './pnl-desk-copy';
+import { FigureText, LeftOut, VIEW_COPY, VIEW_RULE, showView } from './result-words';
 
 const trendOf = (usd: string | null, hidden: boolean) => {
   const value = hidden ? null : dec(usd);
@@ -33,7 +33,8 @@ export function DeskResult({
   coins: readonly CoinResult[];
   shown: { realised: ReactNode; unrealised: ReactNode };
   fees: string | null;
-  saleFees: string | null;
+  /** Absent when there is no sale to pay a fee on. */
+  saleFees: string | null | undefined;
   hidden: boolean;
   notes: ReactNode;
 }) {
@@ -50,8 +51,7 @@ export function DeskResult({
   const tile = (option: PnlViewName) => {
     const figure = option === 'last' ? figures.last.figure : figures[option];
     const chosen = option === view;
-    const parts = partsOf[option];
-    const part = figure.kind === 'unknown' && parts !== undefined ? knownSoFar(parts) : null;
+    const part = knownPart(figure, partsOf[option]);
     const own = option === 'realised' || option === 'unrealised';
     const whole = own ? (
       <span data-testid="money-total" data-figure={option}>
@@ -83,7 +83,7 @@ export function DeskResult({
       >
         <span className="pnl-tile__name" data-testid="money-label">
           <span id={`${id}-${option}`}>{t(VIEW_COPY[option])}</span>
-          {part !== null ? <small>{d('Known coins', { known: String(part.known), of: String(part.of) })}</small> : null}
+          {part !== null ? <small>{knownWords(part, d)}</small> : null}
         </span>
         <span className="pnl-tile__is" id={`${id}-${option}-is`}>
           {part !== null ? (
@@ -133,7 +133,8 @@ export function DeskResult({
             {t(trade.kind === 'sale' ? 'Last sale line' : 'Last buy line', { asset: trade.assetId, time: stamp(trade.at, timeZone) })}
           </p>
         ) : null}
-        {view === 'realised' || view === 'all' ? (
+        <LeftOut figure={view === 'last' ? figures.last.figure : figures[view]} copy={copy} />
+        {saleFees !== undefined && (view === 'realised' || view === 'all') ? (
           <p data-testid="money-note" data-figure="sale-fees">
             {saleFees === null ? (
               t('Sale fees unknown')

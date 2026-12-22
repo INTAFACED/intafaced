@@ -17,8 +17,13 @@ pub const TAX_TERM_RULE_UNSET: &str = "tax.term_rule_unset";
 pub const INDICATOR_LABEL: &str = "indicator_not_tax_advice";
 pub const DEFAULT_LOT_BOOK_METHOD: EngineMethod = EngineMethod::Fifo;
 
+/// External: Hyperliquid's standard account keeps its futures dollars apart from the spot ones, as `USDC-PERP`.
 pub fn is_par(asset_id: &str) -> bool {
-    matches!(asset_id.to_uppercase().as_str(), "USDT" | "USDC" | "USD")
+    let id = asset_id.to_uppercase();
+    matches!(
+        id.strip_suffix("-PERP").unwrap_or(&id),
+        "USDT" | "USDC" | "USD"
+    )
 }
 
 const DAY_MS: i64 = 86_400_000;

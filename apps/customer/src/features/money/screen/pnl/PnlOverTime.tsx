@@ -143,7 +143,19 @@ function rowLabel(by: Breakdown, key: string, copy: Copy): string {
   return market.market;
 }
 
-function BreakdownCard({ data, search, hidden, copy }: { data: PnlOverTime; search: string; hidden: boolean; copy: Copy }) {
+function BreakdownCard({
+  data,
+  search,
+  hidden,
+  copy,
+  perps,
+}: {
+  data: PnlOverTime;
+  search: string;
+  hidden: boolean;
+  copy: Copy;
+  perps: PerpsBeside;
+}) {
   const { t } = copy;
   const by = breakdownFromQuery(search);
   const rows = by === 'asset' ? data.byAsset : by === 'market' ? data.byMarket : data.byDay;
@@ -228,6 +240,11 @@ function BreakdownCard({ data, search, hidden, copy }: { data: PnlOverTime; sear
       <p data-testid="money-note" className="app-pline">
         {t('Breakdown rule')}
       </p>
+      {perps === 'none' ? null : (
+        <p data-testid="money-note" className="app-pline" data-perps="not-in-breakdown">
+          {t('Breakdown coins only')}
+        </p>
+      )}
       {by === 'day' ? (
         <p data-testid="money-note" className="app-pline">
           {t('Pnl days in zone', { zone: `UTC${zone}` })}
@@ -256,15 +273,20 @@ export function usePnlTime(first: string | null, search: string): PnlTime {
   return { ask, range, offset, result };
 }
 
+/** Whether perpetuals sit beside the coins the line follows, or are all there is. */
+export type PerpsBeside = 'none' | 'some' | 'only';
+
 export function PnlTimePart({
   time,
   search,
   hidden,
+  perps,
   pane,
 }: {
   time: PnlTime;
   search: string;
   hidden: boolean;
+  perps: PerpsBeside;
   pane?: { title: string; line: PnlLineOf };
 }) {
   const copy = moneyCopy.useCopy();
@@ -278,6 +300,8 @@ export function PnlTimePart({
         {t('Range invalid')}
       </p>
     );
+  } else if (perps === 'only') {
+    body = null;
   } else if (range === null || result.status === 'empty') {
     body = (
       <p data-testid="money-note" className="app-pline">
@@ -310,6 +334,13 @@ export function PnlTimePart({
     );
   }
 
+  const coinsOnly =
+    perps === 'none' ? null : (
+      <p data-testid="money-note" className="app-pline" data-perps="not-in-line">
+        {t('Pnl over time coins only')}
+      </p>
+    );
+
   if (pane !== undefined)
     return (
       <section className="ws-pane pnl-time" aria-label={t('Pnl over time')}>
@@ -317,7 +348,10 @@ export function PnlTimePart({
           <h2 className="app-head">{pane.title}</h2>
           <RangePicker key={search} search={search} offset={offset} copy={copy} />
         </header>
-        <div className="ws-body">{body}</div>
+        <div className="ws-body">
+          {body}
+          {coinsOnly}
+        </div>
       </section>
     );
 
@@ -328,14 +362,15 @@ export function PnlTimePart({
       <p data-testid="money-note" className="app-pline">
         {t('Pnl over time rule')}
       </p>
+      {coinsOnly}
     </section>
   );
 }
 
-export function PnlBreakdownCard({ time, search, hidden }: { time: PnlTime; search: string; hidden: boolean }) {
+export function PnlBreakdownCard({ time, search, hidden, perps }: { time: PnlTime; search: string; hidden: boolean; perps: PerpsBeside }) {
   const copy = moneyCopy.useCopy();
   const { ask, range, result } = time;
   return result.status === 'ready' && ask.kind !== 'invalid' && range !== null ? (
-    <BreakdownCard data={result.data} search={search} hidden={hidden} copy={copy} />
+    <BreakdownCard data={result.data} search={search} hidden={hidden} copy={copy} perps={perps} />
   ) : null;
 }
