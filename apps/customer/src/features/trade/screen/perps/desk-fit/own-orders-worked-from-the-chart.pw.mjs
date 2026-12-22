@@ -321,3 +321,28 @@ test('desk at 2560x1440 with nine charts: an order is cancelled from a small cha
   await expect.poll(() => door.sent.length).toBe(1);
   expect(door.sent[0].kind).toBe('cancel_orders');
 });
+
+// Catches: Edit and Cancel on a resting row scrolled out of the panel or under another cell, so a press lands on nothing; where a pinned cell lands exists only in a browser.
+test('desk at 2560x1440: a resting order in Recent orders is cancelled from its own row', async ({ page }) => {
+  test.setTimeout(120_000);
+  let door;
+  await openLinkedDesk(page, 2560, 1440, async () => {
+    door = await openDoor(page);
+  });
+  const recent = page.getByTestId('perps-recent-orders').first();
+  const row = recent
+    .locator('tbody tr[data-client-order-id]')
+    .filter({ has: page.locator('td[data-status="open"]') })
+    .first();
+  await row.hover();
+  const cancel = row.getByRole('button', { name: /^Cancel (Buy|Sell) / });
+  await shot(page, 'recent-orders-2560-cancel');
+  const [room, key] = [await recent.locator('.lt-table-scroll').boundingBox(), await cancel.boundingBox()];
+  expect(key.x, 'the keys stay in the panel').toBeGreaterThan(room.x);
+  expect(key.x + key.width, 'the keys stay in the panel').toBeLessThanOrEqual(room.x + room.width + 1);
+  const id = await row.getAttribute('data-client-order-id');
+  await cancel.click();
+  await signed(page);
+  await expect.poll(() => door.sent.length).toBe(1);
+  expect(door.sent[0]).toMatchObject({ kind: 'cancel_orders', orders: [{ venueClientOrderId: id }] });
+});
