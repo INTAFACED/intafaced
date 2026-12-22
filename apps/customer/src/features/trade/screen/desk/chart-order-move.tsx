@@ -11,6 +11,7 @@ import {
   type VenuePreview,
 } from '../../venue-api';
 import { Button } from '@intafaced/ui/lit';
+import { amountAtStep } from '../../venue/own-step';
 import { heldKeys, SESSION_NEEDED, useVenueApi, type ActionResult, type RunAction } from '../../venue/VenueKit';
 import { SessionStartHere } from '../../venue/VenueSession';
 import { useSendReview, type ReviewCheck } from '../../venue/use-send-review';
@@ -232,7 +233,7 @@ export function useOrderMove({ market, owner, off, run, splits, postOnly, onChan
     await (splits(facts.order) ? inTwoSteps(facts) : inOneStep(facts));
   };
 
-  const lockOf = ({ preview }: MoveFacts) => `${displayAmount(preview.lock.amount)} ${preview.lock.asset}`;
+  const lockOf = ({ preview }: MoveFacts) => `${amountAtStep(preview.lock.amount, preview.lock.asset)} ${preview.lock.asset}`;
 
   const inOneStep = async (facts: MoveFacts) => {
     const { order: old, price: to, intent, actionKey } = facts;
@@ -255,7 +256,7 @@ export function useOrderMove({ market, owner, off, run, splits, postOnly, onChan
       tone: 'good',
       text: t('Moved', {
         price: displayAmount(order?.price ?? to),
-        lock: order ? `${displayAmount(order.locked)} ${order.lockedAsset}` : lockOf(facts),
+        lock: order ? `${amountAtStep(order.locked, order.lockedAsset)} ${order.lockedAsset}` : lockOf(facts),
       }),
     });
   };
@@ -376,7 +377,7 @@ function MoveReview({
         </p>
       ) : null}
       <p data-testid="chart-move-lock" data-lock={preview.lock.amount}>
-        {t('Move lock', { lock: `${displayAmount(preview.lock.amount)} ${preview.lock.asset}` })}
+        {t('Move lock', { lock: `${amountAtStep(preview.lock.amount, preview.lock.asset)} ${preview.lock.asset}` })}
         {split ? ` ${t('Move fees', { venueFee: feeSaid(t, preview.venueFee), builderFee: feeSaid(t, preview.builderFee) })}` : ''}
       </p>
     </SendReviewSheet>
