@@ -28,16 +28,53 @@ const VIEWS: readonly View[] = ['trades', 'equity', 'coach'];
 const DAY_MS = 86_400_000;
 const READ_DAYS = TRADE_JOURNAL_MAX_DAYS - 1;
 
-export function JournalView({ owner, path }: { owner: string; path: string }) {
+/** External: How the records room lays the journal out: one read shared with its own figures, and the chosen trade in its side pane. */
+export type JournalLayout = { readonly read: JournalRead; readonly side: HTMLElement | null };
+
+export function JournalView({ owner, path, records }: { owner: string; path: string; records?: JournalLayout }) {
   const params = new URL(path, 'http://journal.invalid').searchParams;
   const first: View = VIEWS.find((v) => v !== 'trades' && v === params.get('view')) ?? 'trades';
   const replay = params.get('replay');
-  return replay ? <TradeReplay owner={owner} tradeId={replay} /> : <Journal owner={owner} first={first} picked={tradeFromPath(path)} />;
+  if (replay) return <TradeReplay owner={owner} tradeId={replay} />;
+  return records ? (
+    <Journal owner={owner} first={first} picked={tradeFromPath(path)} read={records.read} side={records.side} wide />
+  ) : (
+    <ReadJournal owner={owner} first={first} picked={tradeFromPath(path)} />
+  );
 }
 
-function Journal({ owner, first, picked }: { owner: string; first: View; picked: string | null }) {
-  const { t } = journalCopy.useCopy();
+export function useJournalRead(owner: string) {
   const api = useApi();
+  const [since] = useState(() => new Date(Date.now() - READ_DAYS * DAY_MS).toISOString());
+  return usePolled<TradeJournal>(
+    (signal) => api.call(TRADE_JOURNAL_CLOSED_TRADES, { owner, since, limit: TRADE_JOURNAL_MAX_TRADES }, { signal }),
+    `journal:${owner}:${since}`,
+    JOURNAL_POLL_MS,
+  );
+}
+export type JournalRead = ReturnType<typeof useJournalRead>;
+
+function ReadJournal({ owner, first, picked }: { owner: string; first: View; picked: string | null }) {
+  const read = useJournalRead(owner);
+  return <Journal owner={owner} first={first} picked={picked} read={read} side={null} />;
+}
+
+function Journal({
+  owner,
+  first,
+  picked,
+  read,
+  side,
+  wide = false,
+}: {
+  owner: string;
+  first: View;
+  picked: string | null;
+  read: JournalRead;
+  side: HTMLElement | null;
+  wide?: boolean;
+}) {
+  const { t } = journalCopy.useCopy();
   const asOfText = useAsOfText();
   const [view, setView] = useState<View>(first);
   const [shown, setShown] = useState(picked);
@@ -45,12 +82,6 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
     setShown(picked);
     if (picked) setView('trades');
   }
-  const [since] = useState(() => new Date(Date.now() - READ_DAYS * DAY_MS).toISOString());
-  const read = usePolled<TradeJournal>(
-    (signal) => api.call(TRADE_JOURNAL_CLOSED_TRADES, { owner, since, limit: TRADE_JOURNAL_MAX_TRADES }, { signal }),
-    `journal:${owner}:${since}`,
-    JOURNAL_POLL_MS,
-  );
   const journal = read.data;
   const unsigned = read.failure?.code === TRADE_JOURNAL_NOT_SIGNED;
   const choose = (next: View) => {
@@ -91,7 +122,7 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
           {t('none')}
         </p>
       ) : view === 'trades' ? (
-        <JournalTrades journal={journal} picked={picked} />
+        <JournalTrades journal={journal} picked={picked} side={side} wide={wide} />
       ) : view === 'equity' ? (
         <Equity journal={journal} />
       ) : (
