@@ -5,16 +5,7 @@
   ],
   "answers": {
     "GET /v1/openapi.json": {
-      "absent anon": [200, 0],
-      "absent no-scope": [200, 0],
-      "absent all": [200, 0],
-      "absent all-US": [200, 0],
-      "absent svc-identity": [200, 0],
-      "absent svc-ledger": [200, 0],
-      "absent svc-ops": [200, 0],
-      "absent svc-bank": [200, 0],
-      "absent svc-support": [200, 0],
-      "absent svc-agents": [200, 0]
+      "200 0": "absent anon | absent no-scope | absent all | absent all-US | absent svc-identity | absent svc-ledger | absent svc-ops | absent svc-bank | absent svc-support | absent svc-agents"
     }
   }
 }
