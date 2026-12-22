@@ -263,7 +263,7 @@ function joinSignature(result: unknown): `0x${string}` | null {
   return `0x${r.padStart(64, '0')}${s.padStart(64, '0')}${v.endsWith('1') ? '1c' : '1b'}`.toLowerCase() as `0x${string}`;
 }
 
-function ownerProviderClient(
+export function ownerProviderClient(
   deps: {
     wallet?: OwnerProviderWallet | null;
     create?: typeof createWalletPasskey;
