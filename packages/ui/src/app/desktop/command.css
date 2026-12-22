@@ -125,6 +125,9 @@
     letter-spacing: normal;
     block-size: var(--app-cmd-field-h);
   }
+  & .app-tradeentry .app-entry__amount .app-field__in::placeholder {
+    box-shadow: none;
+  }
   & .app-tradeentry .app-entry__cur {
     font-size: var(--app-t-label);
     padding: 0;

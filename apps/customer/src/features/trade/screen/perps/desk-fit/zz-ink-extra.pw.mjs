@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { openDesk } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+useDemoNode();
 const dir = process.env.PERPS_FIT_SHOTS;
 test('ink buy sheet', async ({ page }) => {
   await openDesk(page, 1440, 900);
@@ -7,34 +8,23 @@ test('ink buy sheet', async ({ page }) => {
   await page.locator('.finder-dialog input[name=global-search]').fill('purr');
   await expect(page.locator('.finder-dialog [data-market="PURR-USDC"]')).toBeVisible();
   await page.keyboard.press('Control+Enter');
-  await expect(page.locator('.finder-buy').getByRole('dialog')).toBeVisible();
-  await page.waitForTimeout(900);
-  await page.screenshot({ path: `${dir}/ink-1440-buy-sheet.png` });
+  const sheet = page.locator('.finder-buy').getByRole('dialog');
+  await expect(sheet).toBeVisible();
+  const look = async (name) => {
+    await page.waitForTimeout(1200);
+    const said = await sheet.evaluate((box) => {
+      const out = [];
+      for (let at = box.querySelector('input'); at && at !== box; at = at.parentElement) {
+        const css = getComputedStyle(at);
+        const r = at.getBoundingClientRect();
+        out.push([at.tagName, at.className, document.activeElement === at, at.matches(':focus-visible'), css.outline, css.outlineOffset, css.boxShadow, css.border, css.overflow, css.backgroundColor, css.borderRadius, [r.x, r.y, r.width, r.height].join(' ')].join(' | '));
+      }
+      return out.join('\n');
+    });
+    console.log(`LOOK ${name}\n${said}`);
+    await sheet.screenshot({ path: `${dir}/ink-1440-${name}.png` });
+  };
+  await look('buy-sheet');
   await page.keyboard.type('25');
-  await page.waitForTimeout(1500);
-  await page.screenshot({ path: `${dir}/ink-1440-buy-typed.png` });
-});
-test('ink solid', async ({ page }) => {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] });
-  await openDesk(page, 1440, 900);
-  await page.keyboard.press('Control+k');
-  await page.locator('.finder-dialog input[name=global-search]').fill('eth');
-  await page.waitForTimeout(900);
-  await page.screenshot({ path: `${dir}/ink-1440-solid.png` });
-});
-test('ink red up', async ({ page }) => {
-  await openDesk(page, 1440, 900);
-  await page.evaluate(() => { document.documentElement.dataset.upColor = 'red'; });
-  await page.keyboard.press('Control+k');
-  await page.locator('.finder-dialog input[name=global-search]').fill('p');
-  await page.waitForTimeout(900);
-  await page.screenshot({ path: `${dir}/ink-1440-red-up.png` });
-});
-test('ink cannot load', async ({ page }) => {
-  await page.route(/\/Finder-[^/]*\.js$/, (route) => route.abort());
-  await openDesk(page, 1440, 900);
-  await page.keyboard.press('Control+k');
-  await expect(page.getByText('Search could not open')).toBeVisible();
-  await page.screenshot({ path: `${dir}/ink-1440-cannot-load.png` });
+  await look('buy-typed');
 });
