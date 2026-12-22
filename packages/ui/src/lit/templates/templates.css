@@ -3964,11 +3964,6 @@ td > :is(.lt-stack-tight, .lt-lines) > * {
   gap: 0.21875rem;
 }
 
-/* A document that prints alone (a backtest's report, AL-report-03): printing while it is open prints it without the
-   app around it, on A4 pages (its own named page, so no other room's printing changes), no section split across two
-   pages, and its own lt-no-print parts (its Print button) left off the paper. */
-
-
 /* An outline row set in by its owner-set depth (a course item under a sub-heading): 0 to 2 steps. */
 .lt-indent[data-indent='1'] {
   margin-inline-start: 1.3125rem;
