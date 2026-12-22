@@ -540,7 +540,7 @@ describe('the watchlist', () => {
     render(column());
     expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
     click($('[data-testid="perps-watchlist-switch"]'));
-    expect($('[role="menu"] [role="alert"]')?.textContent).toContain('Your watchlists couldn’t be read.');
+    expect($('[role="menu"] [role="alert"]')?.textContent).toContain('Your watchlists didn’t load.');
     expect(button('Try again')).toBeDefined();
   });
 });
@@ -614,9 +614,9 @@ describe('the switcher’s lists: the venue’s, Gainers, Losers and Favourites 
     render(column());
     click(tab('Gainers'));
     expect(rowIds()).toEqual([]);
-    expect(empty()).toBe('No perpetual on TEST Venue is up over 24 hours, or the venue publishes no change.');
+    expect(empty()).toBe('No market here shows a gain over the last 24 hours.');
     click(tab('Losers'));
-    expect(empty()).toBe('No perpetual on TEST Venue is down over 24 hours, or the venue publishes no change.');
+    expect(empty()).toBe('No market here shows a loss over the last 24 hours.');
   });
 
   it('on the spot desk, All is the spot list and an empty Gainers or Losers names spot pairs, not perpetuals', () => {
@@ -625,9 +625,9 @@ describe('the switcher’s lists: the venue’s, Gainers, Losers and Favourites 
     expect(pressed()).toEqual(['Spot']);
     click(tab('Gainers'));
     expect(state.layoutList).toBe('venue-gainers');
-    expect(empty()).toBe('No spot pair on TEST Venue is up over 24 hours, or the venue publishes no change.');
+    expect(empty()).toBe('No spot market here shows a gain over the last 24 hours.');
     click(tab('Losers'));
-    expect(empty()).toBe('No spot pair on TEST Venue is down over 24 hours, or the venue publishes no change.');
+    expect(empty()).toBe('No spot market here shows a loss over the last 24 hours.');
     click(tab('Spot'));
     expect(state.layoutList).toBe('venue-spot');
   });
@@ -828,7 +828,7 @@ describe('the market search', () => {
     state.commitOutcome = { ok: false, code: 'preferences.conflict' };
     click(button('Add BTC-PERP to Majors'));
     await flush();
-    expect($('[data-testid="perps-watchlist-notice"]')?.textContent).toBe('The list wasn’t saved (preferences.conflict). Try again.');
+    expect($('[data-testid="perps-watchlist-notice"]')?.textContent).toBe('The list wasn’t saved. Try again.');
     state.commitOutcome = { ok: true };
     open();
     click(button('Add BTC-PERP to Majors'));
@@ -886,9 +886,9 @@ describe('the account panel', () => {
     state.polled[`perps-account-history:${OWNER}:day`] = history('day', null, null);
     state.polledFailure[`perps-account-history:${OWNER}:month`] = { ok: false, code: 'trade.venue.not_offered', message: 'not offered' };
     render(<AccountInfo status={STATUS} owner={OWNER} />);
-    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('The venue publishes no change for today.');
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Today’s P&L isn’t available.');
     click(button('One month'));
-    expect(host.querySelector('figure')?.textContent).toBe('The venue publishes no account value for this range.');
+    expect(host.querySelector('figure')?.textContent).toBe('No account history for this range.');
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
@@ -940,10 +940,10 @@ describe('the account panel', () => {
   it('today’s change still being read, or not read, never says the venue publishes none (#12978)', () => {
     state.polled[`perps-account-summary:${OWNER}`] = summary;
     render(<AccountInfo status={STATUS} owner={OWNER} />);
-    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Reading today’s change…');
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Loading today’s P&L…');
     state.polledFailure[`perps-account-history:${OWNER}:day`] = { ok: false, code: 'trade.venue.venue_down', message: 'down' };
     render(<AccountInfo status={STATUS} owner={OWNER} />);
-    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Today’s change was not read from the venue.');
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Today’s P&L didn’t load.');
   });
 
   it('Deposit keeps the desk’s market and asks for the move-money sheet; with no wallet yet the panel says the sheet waits for one', () => {
@@ -953,9 +953,7 @@ describe('the account panel', () => {
     expect($('[data-testid="perps-account-move-waits"]')).toBeNull();
     window.history.replaceState(null, '', '/trade/futures?symbol=ETH-PERP&open=account');
     render(<AccountInfo status={STATUS} owner={null} />);
-    expect($('[data-testid="perps-account-move-waits"]')?.textContent).toBe(
-      'Connect the wallet your venue account belongs to, and your trading account opens to move money.',
-    );
+    expect($('[data-testid="perps-account-move-waits"]')?.textContent).toBe('Connect the wallet you trade with to move money.');
     render(<AccountInfo status={STATUS} owner={OWNER} />);
     expect($('[data-testid="perps-account-move-waits"]')).toBeNull();
     window.history.replaceState(null, '', '/trade/futures');
