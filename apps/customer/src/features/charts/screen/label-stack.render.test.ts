@@ -54,7 +54,7 @@ async function drawnOnTheScale(rowsIn: (height: number) => number[]): Promise<{ 
   const height = series.getPane().getHeight();
   const wanted = rowsIn(height);
   const top = 1.5 + wanted[0]! / height;
-  series.priceScale().applyOptions({ scaleMargins: { top: 0, bottom: 0 } });
+  series.priceScale().applyOptions!({ scaleMargins: { top: 0, bottom: 0 } });
   series.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: top - 1, maxValue: top } }) });
   await frames();
   const last = series.priceToCoordinate(1.5)!;

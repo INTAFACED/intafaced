@@ -1,4 +1,5 @@
 import { useBalance, useDeskView } from './desk-view';
+import { useOrderDrop } from './order-drop';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
@@ -170,18 +171,26 @@ export function Blotter({
   const open = account.openOrders.data?.value ?? [];
   const tagOf = (clientOrderId: string) => open.find((o) => o.venueClientOrderId === clientOrderId)?.label ?? tags.get(clientOrderId);
   const [cancelResult, setCancelResult] = useState<{ order: VenueOrder; answer: ActionResult } | null>(null);
-  const cancelOne = (order: VenueOrder) => {
-    const id = order.venueClientOrderId;
-    if (!id) return;
-    const key = keysHeld.get(id);
-    const done = (answer: ActionResult) => (setCancelResult({ order, answer }), account.reload());
-    if (key) void run({ kind: 'cancel_order', symbol: order.symbol, clientOrderKey: key }, { removesStop: true }).then(done);
-    else if ((status.cancelsPerAction ?? 0) >= 1)
-      void run(
-        { kind: 'cancel_orders', orders: [{ symbol: order.symbol, venueClientOrderId: id }] },
-        { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`), removesStop: true },
-      ).then(done);
-  };
+  const drop = useOrderDrop({
+    owner,
+    markets: perps,
+    send: async (order, terms) => {
+      const id = order.venueClientOrderId;
+      if (!id) return;
+      const key = keysHeld.get(id);
+      if (!key && (status.cancelsPerAction ?? 0) < 1) return;
+      const answer = await (
+        key
+          ? run({ kind: 'cancel_order', symbol: order.symbol, clientOrderKey: key }, terms)
+          : run(
+              { kind: 'cancel_orders', orders: [{ symbol: order.symbol, venueClientOrderId: id }] },
+              { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`), ...terms },
+            )
+      ).catch((): ActionResult => ({ kind: 'unknown', clientOrderId: id, nonce: null, cancel: true }));
+      setCancelResult({ order, answer });
+      account.reload();
+    },
+  });
   const [editing, setEditing] = useState<VenueOrder | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const narrowed = usePanelMarket();
@@ -245,6 +254,7 @@ export function Blotter({
       {summit && !only ? <div className="pd-tabs-side" ref={setSide} /> : null}
       {venuesKey && headKeys ? createPortal(venuesKey, headKeys) : headKeys === undefined ? venuesKey : null}
       {tab === 'venues' ? desk.allVenues : null}
+      {drop.review}
       {tab === 'funding' ? <VenueFunding market={market} owner={owner} venueName={status.venue.displayName} /> : null}
       {tab === 'calculator' ? (
         <VenueCalculatorWithFees
@@ -299,13 +309,13 @@ export function Blotter({
                   return next;
                 }),
             }}
-            onCancel={cancelOne}
+            onCancel={drop.cancel}
           />
           <OutcomeLine
             result={cancelResult?.answer ?? null}
             owner={owner}
             onSession={() => {
-              if (cancelResult) cancelOne(cancelResult.order);
+              if (cancelResult) drop.cancel(cancelResult.order);
             }}
           />
           <VenueDeadMan status={status} owner={owner} run={run} />
@@ -543,7 +553,8 @@ function PositionsTable({
     },
     {
       key: 'unrealised-pct',
-      label: t('Open result percent'),
+      label: summit ? pos('Result percent') : t('Open result percent'),
+      chooserLabel: t('Open result percent'),
       align: 'end',
       cell: (row) => pct(openResultRatio(row)),
       cellMarks: (row) => ({ 'data-cell': 'unrealised-pct', ...signOf(row.unrealisedPnl) }),
