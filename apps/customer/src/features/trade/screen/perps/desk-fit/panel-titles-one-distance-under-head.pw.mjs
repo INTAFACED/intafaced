@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -65,3 +65,27 @@ for (const [width, height] of [
     expect(seen.tabsOneLine, why).toBe(true);
     for (const key of ['deposit', 'close']) expect(seen[key], `${key}: ${why}`).toEqual({ edge: '0px none', filled: true });
   });
+
+test('desk at 1440x900: the coin and scanner panels start their titles where every other panel does', async ({ page }) => {
+  await openDesk(page, 1440, 900);
+  await page.getByTestId('perps-layout-add').first().click();
+  await page.getByTestId('perps-preset-scanner').first().click();
+  await expect(page.locator('[data-type="asset"] .scan-name')).toBeVisible();
+  await expect(page.locator('[data-type="scanner"] .scan-title')).toBeVisible();
+  const places = await page.evaluate(() =>
+    Object.fromEntries(
+      Object.entries({ asset: '.scan-name', scanner: '.scan-title' }).map(([type, selector]) => {
+        const panel = document.querySelector(`[data-type="${type}"]`);
+        const words = document.createRange();
+        words.selectNodeContents(panel.querySelector(selector));
+        const at = words.getBoundingClientRect();
+        const head = panel.querySelector('.pd-panel-head').getBoundingClientRect();
+        return [
+          type,
+          { in: Math.round(at.left - panel.getBoundingClientRect().left), middle: Math.round(at.top + at.height / 2 - head.bottom) },
+        ];
+      }),
+    ),
+  );
+  expect(places).toEqual({ asset: { in: 12, middle: 18 }, scanner: { in: 12, middle: 18 } });
+});

@@ -19,9 +19,9 @@ function opened(userId: string | null, search = '') {
     asked.push([read.path, ...Object.values(read.query ?? {})].join(' '));
     return read.path === '/venue/markets' ? markets : Promise.resolve(null);
   };
-  primeOpeningReads({ prime }, { userId, search, firstTime: true });
+  const opening = primeOpeningReads({ prime }, { userId, search, firstTime: true });
   const candles = () => asked.filter((one) => /candles/.test(one));
-  return { candles, answerMarkets: () => (answerMarkets(), new Promise((done) => setTimeout(done))) };
+  return { candles, answerMarkets: () => (answerMarkets(), opening) };
 }
 
 const left = openingText({
