@@ -3204,6 +3204,43 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     expect(tsla.marginModes).toEqual(['cross', 'isolated']);
   });
 
+  // Catches: predictedFundings lists only the main DEX, so reading funding there alone leaves every stock and gold perp at "—" (intafaced#16416).
+  it("markets: a named DEX's perp carries the funding and open interest its own context publishes; a zero rate is zero, not unknown", async () => {
+    const { fake, venue } = hip3Venue();
+    const contexts = [{ ...XYZ_CTXS[0] }, { ...XYZ_CTXS[1], funding: '-0.00000625' }, ...XYZ_CTXS.slice(2)];
+    fake.info.metaAndAssetCtxs = (b) =>
+      b.dex === 'xyz' ? [XYZ_META, contexts] : [META, [{ markPx: '60000', funding: '0.0000125' }, { markPx: '2010' }, { markPx: '1' }]];
+    const nextFundingAt = new Date((Math.floor(NOW / 3_600_000) + 1) * 3_600_000);
+    const listed = (await venue.markets(null)).value;
+    const of = (symbol: string) => listed.find((m) => m.symbol === symbol)!;
+    expect(of('xyz:TSLA-PERP').funding).toEqual({ known: true, value: { rate: a('0'), intervalSeconds: 3600, nextFundingAt } });
+    expect(of('xyz:HOOD-PERP').funding).toEqual({ known: true, value: { rate: a('-0.00000625'), intervalSeconds: 3600, nextFundingAt } });
+    expect(of('BTC-PERP').funding).toEqual({ known: false });
+    expect(of('xyz:TSLA-PERP').openInterest).toEqual({
+      known: true,
+      value: { size: a('51.352'), capSize: null, capNotional: { known: true, value: a('50000000') } },
+    });
+    expect(of('xyz:HOOD-PERP').openInterest).toEqual({
+      known: true,
+      value: { size: a('0.626'), capSize: null, capNotional: { known: false } },
+    });
+  });
+
+  // Catches: one unreadable cap or rate on a named DEX throwing out of the listing, so every stock and gold perp leaves the app; the
+  // wire is untyped JSON, and the main DEX's bad-figure test never reaches a named DEX's context or its cap (intafaced#16416).
+  it("markets: a named DEX's funding, open interest or cap that is missing or not a decimal is not known, and its market stays listed", async () => {
+    const { fake, venue } = hip3Venue();
+    fake.info.perpDexs = () => [...PERP_DEXS.slice(0, 2), { ...PERP_DEXS[2], assetToStreamingOiCap: [['xyz:TSLA', 'NaN']] }];
+    fake.info.metaAndAssetCtxs = (b) =>
+      b.dex === 'xyz'
+        ? [XYZ_META, [{ ...XYZ_CTXS[0], funding: '1e-5' }, { markPx: '71.0', openInterest: '0.626' }, ...XYZ_CTXS.slice(2)]]
+        : [META, [{ markPx: '60000' }, { markPx: '2010' }, { markPx: '1' }]];
+    const listed = (await venue.markets(null)).value;
+    const of = (symbol: string) => listed.find((m) => m.symbol === symbol)!;
+    expect([of('xyz:TSLA-PERP').funding, of('xyz:HOOD-PERP').funding]).toEqual([{ known: false }, { known: false }]);
+    expect(of('xyz:TSLA-PERP').openInterest).toMatchObject({ value: { size: a('51.352'), capNotional: { known: false } } });
+  });
+
   it('an order on a HIP-3 market signs its DEX asset id: 100000 + DEX index × 10000 + its index in the DEX', async () => {
     const { venue } = hip3Venue();
     const prepared = await venue.prepare(account, ownerSigner, order({ symbol: 'xyz:HOOD-PERP', amount: a('0.5'), price: a('70') }));
