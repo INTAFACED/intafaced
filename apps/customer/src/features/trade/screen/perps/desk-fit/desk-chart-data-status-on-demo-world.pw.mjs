@@ -91,6 +91,8 @@ for (const [width, height] of [
       const key = chart.getByTestId(`perps-chart-${side}`);
       await expect(key).toBeDisabled();
       await expect(key).toHaveAttribute('title', 'Order entry is off: this market is halted.');
+      const { y, height: tall } = await key.boundingBox();
+      expect((await banner.boundingBox()).y, `the banner starts below the ${side} key`).toBeGreaterThanOrEqual(y + tall);
     }
   });
 

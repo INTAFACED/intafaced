@@ -4568,7 +4568,7 @@ describe('an entry that waits for its price: the venue holds the trigger and ope
   });
 
   // Catches: the review showing today's book for a fill that comes later, or the margin as locked now; both are plausible amounts.
-  it('previews the whole order at its worst price, says nothing is locked until it fires, and reads no book', async () => {
+  it('previews the whole order at its worst price, leaves what is held before it fires unknown, and reads no book', async () => {
     const fake = fakeVenue();
     fake.info.userFees = () => ({
       userCrossRate: '0.00045',
