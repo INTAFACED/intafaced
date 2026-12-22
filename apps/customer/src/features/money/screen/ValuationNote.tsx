@@ -4,6 +4,7 @@ import { moneyCopy } from './copy';
 import type { MoneyView } from './portfolio-source';
 import { fmtCoinPrice, marketName } from './price-text';
 import type { Preferences } from '../../../shared/preferences';
+import { useProduct } from '../../../shared/product';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
@@ -21,6 +22,7 @@ export function ValuationNote({
   priceSourceNote?: string;
 }) {
   const { t } = copy;
+  const desk = useProduct() === 'desktop';
   return (
     <section id="valuation" data-testid="money-card" className="lt-stack" aria-labelledby="money-valuation-title">
       <header data-testid="money-card__head" className="lt-title-row">
@@ -39,12 +41,22 @@ export function ValuationNote({
           {priceSourceNote}
         </p>
       ) : null}
-      <p className="lt-hint">{t('Stable coins rule')}</p>
-      <table data-testid="money-table" className="lt-table">
+      {desk ? (
+        [t('Stable coins short'), t('Other coins short'), t('No price short')].map((line) => (
+          <p key={line} className="lt-hint">
+            {line}
+          </p>
+        ))
+      ) : (
+        <p className="lt-hint">{t('Stable coins rule')}</p>
+      )}
+      <table data-testid="money-table" className={desk ? 'money-desk__table' : 'lt-table'} data-inset={desk || undefined}>
         <thead>
           <tr>
             <th scope="col">{t('Coin')}</th>
-            <th scope="col">{t('Priced by')}</th>
+            <th scope="col" data-col="source">
+              {t('Priced by')}
+            </th>
             <th scope="col" data-align="end">
               {t('Price')}
             </th>
@@ -68,7 +80,7 @@ export function ValuationNote({
             return (
               <tr key={row.asset} data-coin={row.asset}>
                 <td>
-                  <span className="lt-actions">
+                  <span className={desk ? 'money-desk__coin' : 'lt-actions'}>
                     <Coin asset={row.asset} />
                     <span>{row.asset}</span>
                   </span>
