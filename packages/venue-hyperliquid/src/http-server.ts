@@ -154,8 +154,7 @@ const BOOK_STREAM_KEEPALIVE_MS = 15_000;
 // External: a fastAssetCtxs message is "base64-encoded raw DEFLATE (RFC 1951)" JSON (Hyperliquid's websocket subscriptions page,
 // read 22 Dec 2026); the longest one seen, the first, is 196 KB of JSON.
 const LONGEST_MARKS = 4 * 1024 * 1024;
-const inflateMarks = (base64: string) =>
-  inflateRawSync(Buffer.from(base64, 'base64'), { maxOutputLength: LONGEST_MARKS }).toString('utf8');
+const inflateMarks = (base64: string) => inflateRawSync(Buffer.from(base64, 'base64'), { maxOutputLength: LONGEST_MARKS }).toString('utf8');
 
 const lanes = new AsyncLocalStorage<VenueLane>();
 export const requestLane = (): VenueLane => lanes.getStore() ?? 'background';
