@@ -48,11 +48,14 @@ export function AccountValuePane({ owner, venueId, venueName }: Where) {
     {
       key: 'change',
       label: t('valueChange'),
-      value: (
-        <>
-          <Amount value={change} asset="" signed /> <Percent value={shareOf(change, start)} signed />
-        </>
-      ),
+      value:
+        change === null ? (
+          <Amount value={null} />
+        ) : (
+          <>
+            <Amount value={change} asset="" signed /> <Percent value={shareOf(change, start)} signed />
+          </>
+        ),
       trend: trendOf(change),
     },
     { key: 'result', label: t('valueResult'), value: <Amount value={result} asset="" signed />, trend: trendOf(result) },
@@ -63,22 +66,20 @@ export function AccountValuePane({ owner, venueId, venueName }: Where) {
         <PaneEmpty>{t('valueUnread')}</PaneEmpty>
       ) : !history ? (
         <PaneEmpty>{t('reading')}</PaneEmpty>
-      ) : (
+      ) : points && points.length > 1 ? (
         <>
-          {points && points.length > 1 ? (
-            <div className="rec-value-line">
-              <Sparkline
-                points={points.map((p) => p.value)}
-                times={points.map((p) => Date.parse(p.at))}
-                trend={trendOf(change) ?? 'flat'}
-                chartValue={chartValue}
-              />
-            </div>
-          ) : (
-            <p className="rec-lead">{t('valueNone', { venue: venueName })}</p>
-          )}
+          <div className="rec-value-line">
+            <Sparkline
+              points={points.map((p) => p.value)}
+              times={points.map((p) => Date.parse(p.at))}
+              trend={trendOf(change) ?? 'flat'}
+              chartValue={chartValue}
+            />
+          </div>
           <Pairs items={items} />
         </>
+      ) : (
+        <PaneEmpty>{t('valueNone', { venue: venueName })}</PaneEmpty>
       )}
     </Pane>
   );
@@ -162,6 +163,10 @@ function tradedOf(fills: readonly VenueFill[]): string | null {
   return str(total);
 }
 
+function realisedOf(fills: readonly VenueFill[]): string | null {
+  return sumOfText(fills.map((f) => f.realisedPnl));
+}
+
 function fundingOf(payments: readonly VenueFundingPayment[] | null): string | null {
   return payments === null ? null : sumOfText(payments.map((p) => p.amount));
 }
@@ -181,6 +186,7 @@ export function AccountCostsPane({ owner, venueId }: Where) {
   const payments = funding.data?.value ?? null;
   const paid = payments && payments.every((p) => p.asset === payments[0]?.asset) ? fundingOf(payments) : null;
   const feeAsset = rows?.[0]?.feeAsset ?? '';
+  const realised = rows ? realisedOf(rows) : null;
   const items: Pair[] = [
     {
       key: 'funding',
@@ -195,8 +201,8 @@ export function AccountCostsPane({ owner, venueId }: Where) {
     {
       key: 'realised',
       label: t('costRealised'),
-      value: <Amount value={rows ? sumOfText(rows.map((f) => f.realisedPnl ?? '0')) : null} asset="" signed />,
-      trend: trendOf(rows ? sumOfText(rows.map((f) => f.realisedPnl ?? '0')) : null),
+      value: <Amount value={realised} asset="" signed />,
+      trend: trendOf(realised),
       kind: 'total',
     },
   ];

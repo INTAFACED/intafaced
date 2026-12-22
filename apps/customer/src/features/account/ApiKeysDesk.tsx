@@ -2,7 +2,7 @@ import '@intafaced/ui/app/rooms/security.css';
 import { useState, type ReactNode } from 'react';
 import type { ApiKeyList, ApiKeyRecord } from '@intafaced/contracts/api-keys';
 import { IDENTITY_DEVELOPER_KEYS_CALLS } from '@intafaced/contracts/identity-developer-keys-procedures';
-import { Icon, Key, Pairs, PaneEmpty, PaneRow, Skel, Stats, Tag, Workspace, type Pair, type Stat } from '@intafaced/ui/app';
+import { Icon, Key, Pairs, Pane, PaneEmpty, PaneRow, Skel, Stats, Tag, Workspace, type Pair, type Stat } from '@intafaced/ui/app';
 import { num } from '../../data';
 import { NO_FIGURE } from '../../shared/money';
 import { useResource, type Resource } from '../../shared/resource';
@@ -283,11 +283,9 @@ export function ApiKeysDesk({
         <ChosenKey key={chosen.id} apiKey={chosen} now={now} at={at} accountOf={accountOf} busy={busy} onRevoke={onRevoke} />
       )}
       {ready && keys.length === 0 && (
-        <section className="ws-pane" aria-label={k('pick')}>
-          <div className="ws-body">
-            <PaneEmpty>{k('noKeys')}</PaneEmpty>
-          </div>
-        </section>
+        <Pane title={k('chosenTitle')} label={k('pick')}>
+          <PaneEmpty>{k('noKeys')}</PaneEmpty>
+        </Pane>
       )}
       <KeySafetyPanel />
       <ApiKeysLimits />

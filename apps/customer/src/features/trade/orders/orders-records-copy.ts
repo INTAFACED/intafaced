@@ -36,4 +36,10 @@ export const ordersRecordsCopy = defineCopy('trade.orders.records', {
   lastFillsNone: 'Nothing has filled in the last 7 days.',
   fillLine: '{side} {amount} at {price}',
   chosen: 'The chosen order',
+  done: 'Trades and executions',
+  cType: 'Type',
+  cPrice: 'Price',
+  cFilled: 'Filled',
+  cPlaced: 'Placed',
+  cTime: 'Time',
 });

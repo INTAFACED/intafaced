@@ -36,6 +36,22 @@ function BlankTable({ label, columns, said }: { label: string; columns: readonly
   );
 }
 
+/** External: A records room's lower panes before a wallet is connected, each a blank table that says no wallet is connected, with what stands beside them. */
+export function UnownedPanes({ panes, beside }: { panes: readonly UnownedPane[]; beside?: ReactNode }) {
+  const { t } = recordsCopy.useCopy();
+  const cols = [...panes.map(() => 'minmax(0, 1fr)'), ...(beside ? ['minmax(0, 1fr)'] : [])];
+  return (
+    <PaneRow cols={cols.join(' ')}>
+      {panes.map((pane) => (
+        <Pane key={pane.title} title={pane.title} level={2} flush>
+          <BlankTable label={pane.title} columns={pane.columns} said={<span className="rec-unknown">{t('noWallet')}</span>} />
+        </Pane>
+      ))}
+      {beside}
+    </PaneRow>
+  );
+}
+
 /** External: A records room before a wallet is connected: its own figures, table columns and lower panes, with the blocker named where the rows would be. */
 export function RecordsUnowned({
   label,
@@ -56,8 +72,6 @@ export function RecordsUnowned({
   beside?: ReactNode;
   children?: ReactNode;
 }) {
-  const { t } = recordsCopy.useCopy();
-  const lower = [...(panes ?? []).map(() => 'minmax(0, 1fr)'), ...(beside ? ['minmax(0, 1fr)'] : [])];
   const said = (
     <>
       <PaneEmpty>{lead}</PaneEmpty>
@@ -71,16 +85,7 @@ export function RecordsUnowned({
       <div className="rec-fill">
         {columns ? <BlankTable label={label} columns={columns} said={said} /> : <div className="rec-state">{said}</div>}
       </div>
-      {lower.length > 0 ? (
-        <PaneRow cols={lower.join(' ')}>
-          {(panes ?? []).map((pane) => (
-            <Pane key={pane.title} title={pane.title} level={2} flush>
-              <BlankTable label={pane.title} columns={pane.columns} said={<span className="rec-unknown">{t('noWallet')}</span>} />
-            </Pane>
-          ))}
-          {beside}
-        </PaneRow>
-      ) : null}
+      {(panes ?? []).length > 0 || beside ? <UnownedPanes panes={panes ?? []} beside={beside} /> : null}
     </>
   );
 }
