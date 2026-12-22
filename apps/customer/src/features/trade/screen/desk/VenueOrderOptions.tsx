@@ -31,6 +31,15 @@ export function NotOfferedTypes({ market, marketDisabledReason = null }: { marke
   );
 }
 
+export function NotOfferedLine({ market }: { market: VenueMarket }) {
+  const missing = OTHER_ORDER_TYPES.filter((x) => !market.orderTypes.includes(x));
+  return (
+    <div data-testid="venue-types-not-offered">
+      <NotOfferedChips types={missing} />
+    </div>
+  );
+}
+
 function NotOfferedChips({ types }: { types: readonly string[] }) {
   const v = venueCopy.useCopy().t;
   if (types.length === 0) return null;
