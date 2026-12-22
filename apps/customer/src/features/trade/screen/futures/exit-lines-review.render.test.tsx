@@ -449,7 +449,7 @@ describe('each exit line counts the size it closes, the same on the chart, while
     ['short stop for part', 'short', 'stop', '0.1', 3100, 3050, '-10', '-5'],
     ['short target for part', 'short', 'target', '0.1', 2700, 2800, '30', '20'],
   ] as const)('%s', async (_, side, kind, size, was, next, resting, dragged) => {
-    position = { ...position, side };
+    position = { ...position, side, markPrice: side === 'long' ? '3100' : '2900' };
     const closing = side === 'long' ? 'sell' : 'buy';
     render([sized(kind === 'stop' ? 'stop_loss' : 'take_profit', String(was), size, closing)]);
     expect(shown(kind)).toBe(resting);

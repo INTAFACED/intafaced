@@ -904,7 +904,7 @@ describe('nothing on Exit orders is sent before its one review', () => {
     await flush();
     markets.mockResolvedValue({ ok: true, data: { asOf, value: [{ ...MARKET, mark: { known: true, value: '2390' } }] } });
     await confirm('Confirm move');
-    expect(host.querySelector('[data-testid="send-review-problem"]')?.textContent).toContain('2,390');
+    expect(host.querySelector('[data-testid="send-review-problem"]')?.textContent).toContain('(now 2390)');
     expect([createProtection, submit, walletSign, run].map((sent) => sent.mock.calls.length)).toEqual([0, 0, 0, 0]);
   });
 
