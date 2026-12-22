@@ -1,5 +1,6 @@
-import { openDesk, routeOwnerSignedReview, useDemoNode, venueAsks } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, routeDeskSettings, routeOwnerSignedReview, useDemoNode, venueAsks } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
+import { shot } from '../testing/link-desk.test-util.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
@@ -17,9 +18,9 @@ const OTHERS_HELD = demoAnswer('http://demo/api/v1/venue/positions?owner=0x', 'G
 const FULL_HOLD_MS = 1_000;
 const EARLY_MS = 300;
 
-async function open(page, more = async () => {}) {
+async function open(page, more = async () => {}, [width, height] = [1440, 900]) {
   const asked = venueAsks(page);
-  await openDesk(page, 1440, 900, async () => {
+  await openDesk(page, width, height, async () => {
     await routeOwnerSignedReview(page);
     await more();
   });
@@ -46,10 +47,10 @@ test('desk at 1440x900: B, S, Shift+B and Shift+S open the review of a market or
   await size.fill(SIZE);
   const review = page.locator('dialog:modal');
   const presses = [
-    { press: 'b', side: 'buy', type: 'market', confirm: 'Open long' },
-    { press: 's', side: 'sell', type: 'market', confirm: 'Open short' },
-    { press: 'Shift+B', side: 'buy', type: 'limit', price: BEST.ask, confirm: 'Open long' },
-    { press: 'Shift+S', side: 'sell', type: 'limit', price: BEST.bid, confirm: 'Open short' },
+    { press: 'b', side: 'buy', type: 'market', confirm: 'Add to long' },
+    { press: 's', side: 'sell', type: 'market', confirm: 'Make long smaller' },
+    { press: 'Shift+B', side: 'buy', type: 'limit', price: BEST.ask, confirm: 'Add to long' },
+    { press: 'Shift+S', side: 'sell', type: 'limit', price: BEST.bid, confirm: 'Make long smaller' },
   ];
   for (const [i, { press, side, type, price, confirm }] of presses.entries()) {
     await leaveFields(page);
@@ -114,7 +115,7 @@ test('desk at 1440x900: the trading keys with the review open do nothing', async
   await size.fill(SIZE);
   await leaveFields(page);
   await page.keyboard.press('b');
-  await expect(review.getByRole('button', { name: 'Open long', exact: true })).toBeVisible();
+  await expect(review.getByRole('button', { name: 'Add to long', exact: true })).toBeVisible();
   await expect.poll(() => asked.previews.length).toBe(1);
   await stopTime(page);
   for (const press of KEYS) await page.keyboard.press(press);
@@ -123,7 +124,7 @@ test('desk at 1440x900: the trading keys with the review open do nothing', async
   await holdFor(page, FULL_HOLD_MS);
   await page.keyboard.up('f');
   await expect(review).toHaveCount(1);
-  await expect(review.getByRole('button', { name: 'Open long', exact: true })).toBeVisible();
+  await expect(review.getByRole('button', { name: 'Add to long', exact: true })).toBeVisible();
   await expect(page.getByTestId('venue-flatten-legs')).toHaveCount(0);
   expect(asked.previews.length, 'with the review open, no key opens another').toBe(1);
   expect(asked.sent, 'nothing is sent').toEqual([]);
@@ -187,3 +188,52 @@ test('desk at 1440x900: F held for the whole hold opens a review that sends noth
   for (const symbol of await legs.evaluateAll((items) => items.map((li) => li.dataset.symbol)))
     expect(symbol, 'every line of the flatten is the desk’s market').toBe(MARKET);
 });
+
+const plain = (code) => ({ code, shift: false, alt: false });
+const MINE = { keys: { bound: { closePosition: plain('KeyX'), cancelOrders: plain('KeyC') } } };
+const RESTING = demoAnswer('http://demo/api/v1/venue/orders/open?owner=0x', 'GET', null, { signedIn: true, now: DEMO_NOW }).json.value;
+
+for (const size of [
+  [1440, 900],
+  [2560, 1440],
+])
+  // Catches: a key set to close or cancel acting on another market than the chart in hand, or sending without its review; a render test has no focus to move between panels.
+  test(`desk at ${size.join('x')}: keys set to close the position and to cancel the orders open their review for the market in hand, and send nothing`, async ({
+    page,
+  }) => {
+    const { asked } = await open(page, () => routeDeskSettings(page, 'trade.desk.settings', MINE), size);
+    const review = page.locator('dialog:modal');
+    await leaveFields(page);
+    await page.keyboard.press('x');
+    await expect(review.getByTestId('venue-close-review').locator('[data-line="close-size"]')).toContainText(HELD.size);
+    await expect(review).toHaveCount(1);
+    await page.keyboard.press('c');
+    await expect(review, 'the cancel key opens nothing over a review').toHaveCount(1);
+    await shot(page, `key-closes-${size[0]}`);
+    await page.keyboard.press('Escape');
+    await expect(review).toHaveCount(0);
+
+    await page.keyboard.press('c');
+    const named = review.getByTestId('venue-cancel-asked').getByRole('listitem');
+    await expect(named).toHaveCount(RESTING.filter((one) => one.symbol === MARKET).length);
+    await shot(page, `key-cancels-${size[0]}`);
+    await page.keyboard.press('Escape');
+    await expect(review).toHaveCount(0);
+
+    await page.getByTestId('venue-positions').locator('tbody tr[data-symbol="ETH-PERP"] [data-cell="mark"]').first().click();
+    await expect(page.getByTestId('perps-chart').locator('input.chart-symbol')).toHaveValue('ETH-PERP');
+    await leaveFields(page);
+    await page.keyboard.press('c');
+    await expect(named).toHaveCount(RESTING.filter((one) => one.symbol === 'ETH-PERP').length);
+    await expect(named.first()).toContainText('ETH');
+    await page.keyboard.press('Escape');
+    await expect(review).toHaveCount(0);
+    expect(asked.sent, 'no order, close or cancel was sent').toEqual([]);
+
+    await page.keyboard.press('Control+/');
+    const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    await shortcuts.getByRole('tab', { name: 'Trading', exact: true }).click();
+    await expect(shortcuts.getByTestId('perps-shortcuts-key-closePosition').locator('kbd')).toHaveText(['X']);
+    await expect(shortcuts.getByTestId('perps-shortcuts-key-cancelOrders').locator('kbd')).toHaveText(['C']);
+    await shot(page, `keys-listed-${size[0]}`);
+  });

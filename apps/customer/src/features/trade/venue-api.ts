@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { authoredRefusal, type ApiClient, type ApiResult } from '../../shared/api';
+import type { UiMessage } from '../../shared/ui-copy';
 import type { WalletRead, WalletReader } from './venue/wallet-reads';
 import { ENTRY_EXITS_LIST } from '@intafaced/contracts/trade-entry-exits-procedures';
 import { VENUE_ORDER_LABELS_LIST } from '@intafaced/contracts/trade-venue-order-labels-procedures';
@@ -11,6 +12,7 @@ import {
   type MaybeKnown,
   asOf,
   venueStatusSchema,
+  type VenueStatus,
   type VenueTimeInForce,
   type VenueMarginMode,
   type VenueAccountMode,
@@ -37,6 +39,7 @@ import {
   venueLeverageChangeSchema,
   venueIsolatedMarginSchema,
   venueAccountSummarySchema,
+  venueRiskLimitsSchema,
   venueAccountHistorySchema,
   type VenueHistoryRange,
   venueAccountModeSchema,
@@ -144,6 +147,8 @@ export interface OrderIntent {
   reduceOnly: boolean;
   label?: string | null;
   clientOrderKey: string;
+  parentClientOrderKey?: string;
+  trigger?: { price: string; source: 'mark'; role: 'stop_loss' | 'take_profit' };
   builderFee: null;
 }
 export type VenueIntent =
@@ -290,37 +295,60 @@ export function walletTypedData(typedData: PreparedAnswer['prepared']['typedData
 
 const WALLET_READS_KEPT_MS = 300_000;
 const WALLET_READS_RETRY_MS = 30_000;
-const walletReaders = new WeakMap<ApiClient, { at: number; ttl: number; reader: Promise<WalletReader | null> }>();
+interface KeptReader {
+  readonly at: number;
+  ttl: number;
+  built: { readonly target: string; readonly reader: WalletReader } | null;
+  reader: Promise<WalletReader | null>;
+}
+const walletReaders = new WeakMap<ApiClient, KeptReader>();
+const ORDER_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set([
+  'place_order',
+  'place_orders',
+  'cancel_order',
+  'cancel_orders',
+  'schedule_cancel',
+  'replace_order',
+  'amend_order',
+] as const);
+const orderActions = new Set<string>();
 
 function walletReaderOf(api: ApiClient): Promise<WalletReader | null> {
   const now = Date.now();
   const kept = walletReaders.get(api);
   if (kept && now - kept.at < kept.ttl) return kept.reader;
-  const entry = { at: now, ttl: WALLET_READS_KEPT_MS, reader: Promise.resolve<WalletReader | null>(null) };
-  entry.reader = api.rest('/venue/status', venueStatusSchema).then(async (status) => {
+  const built = kept?.built ?? null;
+  const entry: KeptReader = { at: now, ttl: WALLET_READS_KEPT_MS, built, reader: Promise.resolve(built?.reader ?? null) };
+  const asked = api.rest('/venue/status', venueStatusSchema).then(async (status) => {
     if (!status.ok) {
       entry.ttl = WALLET_READS_RETRY_MS;
-      return null;
+      return built?.reader ?? null;
     }
+    entry.built = null;
     const s = status.data;
     if (!s.enabled || !s.available || !s.walletReads) return null;
+    const target = { venueId: s.venue.id, baseUrl: s.walletReads.baseUrl, perpDexs: s.walletReads.perpDexs, live: true };
+    if (built?.target === JSON.stringify(target)) {
+      entry.built = built;
+      return built.reader;
+    }
     const code = await import('./venue/wallet-reads').catch(() => null);
     if (!code) {
       entry.ttl = WALLET_READS_RETRY_MS;
       return null;
     }
-    return code.walletReader(
-      { venueId: s.venue.id, baseUrl: s.walletReads.baseUrl, perpDexs: s.walletReads.perpDexs },
-      undefined,
-      async (owner) => {
-        const read = await api.call(VENUE_ORDER_LABELS_LIST, { owner });
-        if (!read.ok) return read;
-        const labels = new Map(read.data.labels.map((l) => [l.venueClientOrderId.toLowerCase(), l.label] as const));
-        const types = new Map((read.data.types ?? []).map((t) => [t.venueClientOrderId.toLowerCase(), t.type] as const));
-        return { ok: true, data: { labels, types } };
-      },
-    );
+    const reader = code.walletReader(target, undefined, async (owner) => {
+      const read = await api.call(VENUE_ORDER_LABELS_LIST, { owner });
+      if (!read.ok) return read;
+      const labels = new Map(read.data.labels.map((l) => [l.venueClientOrderId.toLowerCase(), l.label] as const));
+      const types = new Map((read.data.types ?? []).map((t) => [t.venueClientOrderId.toLowerCase(), t.type] as const));
+      return { ok: true, data: { labels, types } };
+    });
+    entry.built = { target: JSON.stringify(target), reader };
+    return reader;
   });
+  if (built === null) entry.reader = asked;
+  else void asked.then((reader) => (entry.reader = Promise.resolve(reader)));
   walletReaders.set(api, entry);
   return entry.reader;
 }
@@ -376,11 +404,60 @@ export async function throughHeldReads<T>(call: () => Promise<ApiResult<T>>, wai
   return answer;
 }
 
+type Refused = Extract<ApiResult<never>, { ok: false }>;
+const refusedBy = new WeakMap<ApiClient, { readonly answers: Map<string, { answer: Refused; at: number }>; status: string | null }>();
+const ASKED_AGAIN_AFTER_MS = 5 * 60_000;
+const VARIES_WITHIN_AN_OFFER: ReadonlySet<string> = new Set(['leverageBps', 'since']);
+
+function refusedOf(api: ApiClient) {
+  const kept = refusedBy.get(api) ?? { answers: new Map<string, { answer: Refused; at: number }>(), status: null };
+  refusedBy.set(api, kept);
+  return kept;
+}
+
+const offerOf = (path: string, query: Record<string, string | undefined>): string =>
+  JSON.stringify([path, Object.entries(query).filter(([name, value]) => value !== undefined && !VARIES_WITHIN_AN_OFFER.has(name))]);
+
+const READ_WORDS: Partial<Record<UiMessage['key'], 'serviceNoAnswer' | 'unreadableRead' | 'unverifiedRead'>> = {
+  connectionUncertain: 'serviceNoAnswer',
+  gatewayUncertain: 'serviceNoAnswer',
+  unreadableWrite: 'unreadableRead',
+  unverifiedWrite: 'unverifiedRead',
+};
+
+function sendsNothing<T>(answer: ApiResult<T>): ApiResult<T> {
+  if (answer.ok || answer.reason !== 'uncertain') return answer;
+  const key = answer.messageCopy && READ_WORDS[answer.messageCopy.key];
+  return { ...answer, ...(key ? authoredRefusal('unreachable', { key }) : {}), reason: 'unreachable' };
+}
+
 export function venueApi(api: ApiClient) {
-  const read = <T>(path: string, schema: z.ZodType<T>, query: Record<string, string | undefined>, signal?: AbortSignal) =>
-    api.rest(`/venue${path}`, schema, { query, signal });
+  const refused = refusedOf(api);
+  const read = async <T>(
+    path: string,
+    schema: z.ZodType<T>,
+    query: Record<string, string | undefined>,
+    signal?: AbortSignal,
+  ): Promise<ApiResult<T>> => {
+    const offer = offerOf(path, query);
+    const known = refused.answers.get(offer);
+    if (known && Date.now() - known.at < ASKED_AGAIN_AFTER_MS) return known.answer;
+    const answer = await api.rest(`/venue${path}`, schema, { query, signal });
+    if (!answer.ok && isNotOffered(answer)) refused.answers.set(offer, { answer, at: Date.now() });
+    return answer;
+  };
+  const status = async (signal?: AbortSignal): Promise<ApiResult<VenueStatus>> => {
+    const answer = await api.rest('/venue/status', venueStatusSchema, { signal });
+    if (!answer.ok) return answer;
+    const says = JSON.stringify(answer.data);
+    if (refused.status !== null && refused.status !== says) refused.answers.clear();
+    refused.status = says;
+    return answer;
+  };
   const write = <T>(path: string, schema: z.ZodType<T>, body: unknown): Promise<ApiResult<T>> =>
     api.rest(`/venue${path}`, schema, { method: 'POST', body });
+  const ask = async <T>(path: string, schema: z.ZodType<T>, body: unknown): Promise<ApiResult<T>> =>
+    sendsNothing(await write(path, schema, body));
   const ownRead = async <T>(
     which: WalletRead,
     path: string,
@@ -416,7 +493,7 @@ export function venueApi(api: ApiClient) {
     return read(path, schema, query, signal);
   };
   return {
-    status: (signal?: AbortSignal) => api.rest('/venue/status', venueStatusSchema, { signal }),
+    status,
     markets: (signal?: AbortSignal, venueId?: string) => read('/markets', asOf(z.array(venueMarketSchema)), { venueId }, signal),
     bestPrices: (symbol: string, signal?: AbortSignal) => read('/best-prices', venueBestPricesReadSchema, { symbol }, signal),
     book: (symbol: string, depth: number, signal?: AbortSignal) =>
@@ -518,18 +595,19 @@ export function venueApi(api: ApiClient) {
       ownRead('leverage', '/leverage', asOf(venueLeverageSchema.nullable()), { owner, symbol, venueId }, signal),
     builderFeeApproval: (owner: string, signal?: AbortSignal, venueId?: string) =>
       read('/builder-fee-approval', asOf(decimalSchema), { owner, venueId }, signal),
+    riskLimits: (symbol: string, signal?: AbortSignal) => read('/risk-limits', venueRiskLimitsSchema, { symbol }, signal),
     publicFees: (signal?: AbortSignal, venueId?: string) => read('/fees', venuePublicFeesSchema, { venueId }, signal),
     feeTier: (owner: string, signal?: AbortSignal, venueId?: string) =>
       ownRead('feeTier', '/fee-tier', venueFeeTierSchema, { owner, venueId }, signal),
     marketVenues: (symbol: string, owner: string, side: 'buy' | 'sell', signal?: AbortSignal) =>
       api.rest(`/venue/markets/${encodeURIComponent(symbol)}/venues`, marketVenuesSchema, { query: { owner, side }, signal }),
-    routePreview: (owner: string, intent: OrderIntent) => write('/route-preview', routePreviewSchema, { owner, intent }),
+    routePreview: (owner: string, intent: OrderIntent) => ask('/route-preview', routePreviewSchema, { owner, intent }),
     ordersByClientIdOn: (venueId: string, owner: string, clientOrderId: string, signal?: AbortSignal) =>
       ownRead('orderByClientId', '/orders/by-client-id', asOf(venueOrderSchema.nullable()), { owner, clientOrderId, venueId }, signal),
     withdrawal: (owner: string, nonce: string, signal?: AbortSignal) =>
       api.rest(`/venue/withdrawals/${encodeURIComponent(nonce)}`, asOf(venueWithdrawalSchema.nullable()), { query: { owner }, signal }),
     preview: (owner: string, intent: OrderIntent, wait?: HoldWait) =>
-      throughHeldReads(() => write('/preview', asOf(venuePreviewSchema), { owner, intent }), wait),
+      throughHeldReads(() => ask('/preview', asOf(venuePreviewSchema), { owner, intent }), wait),
     prepare: (input: {
       owner: string;
       subAccount?: string | null;
@@ -543,7 +621,7 @@ export function venueApi(api: ApiClient) {
       instant?: boolean;
     }) =>
       throughHeldReads(() =>
-        write('/prepare', preparedAnswerSchema, {
+        ask('/prepare', preparedAnswerSchema, {
           ...(input.venueId ? { venueId: input.venueId } : {}),
           ...(input.subAccount ? { subAccount: input.subAccount } : {}),
           owner: input.owner,
@@ -555,10 +633,13 @@ export function venueApi(api: ApiClient) {
           ...(input.removesStop ? { removesStop: true } : {}),
           ...(input.instant ? { instant: true } : {}),
         }),
-      ),
+      ).then((answer) => {
+        if (answer.ok && ORDER_INTENTS.has(input.intent.kind)) orderActions.add(answer.data.actionKey);
+        return answer;
+      }),
     submit: async (actionKey: string, signature: { digest: string; signature: string; signedBy: string }) => {
       const answer = await write('/submit', submitAnswerSchema, { actionKey, signature });
-      (await walletReaderOf(api))?.forgetOwnReads();
+      (await walletReaderOf(api))?.forgetOwnReads(orderActions.delete(actionKey) ? 'order' : undefined);
       return answer;
     },
     protections: (owner: string, signal?: AbortSignal) => read('/protections', protectionListSchema, { owner }, signal),
@@ -573,7 +654,7 @@ export function venueApi(api: ApiClient) {
     moveTrigger: (input: TriggerMoveRequest) => write('/protections/move', triggerMoveAnswerSchema, input),
     spotOrders: (owner: string, signal?: AbortSignal) => read('/spot-orders', spotConditionalListSchema, { owner }, signal),
     createSpotOrder: (input: SpotConditionalRequest) => write('/spot-orders', spotConditionalCreatedSchema, input),
-    reviewSpotOrder: (input: SpotConditionalRequest) => write('/spot-orders/review', spotFeeReviewSchema, input),
+    reviewSpotOrder: (input: SpotConditionalRequest) => ask('/spot-orders/review', spotFeeReviewSchema, input),
     modifySpotOrder: (id: string, body: { triggerPrice: string; limitPrice?: string }) =>
       api.rest(`/venue/spot-orders/${encodeURIComponent(id)}`, spotConditionalSchema, { method: 'PATCH', body }),
     cancelSpotOrder: (id: string) => api.rest(`/venue/spot-orders/${encodeURIComponent(id)}`, spotConditionalSchema, { method: 'DELETE' }),

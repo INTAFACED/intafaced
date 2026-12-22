@@ -53,7 +53,7 @@ const levels = (side: Levels) => side.map(([price, amount]) => ({ price, amount 
 const NOTHING: SharedRead<unknown> = { data: null, failure: null, reload: () => undefined, live: false };
 let reads: Map<string, SharedRead<unknown>>;
 const answer = (value: unknown): SharedRead<unknown> => ({
-  data: { venueId: 'sim', asOf: new Date(asOf).toISOString(), test: true, value },
+  data: { venueId: 'sim', asOf: new Date(Date.now() + asOf).toISOString(), test: true, value },
   failure: null,
   reload: () => undefined,
   live: world.live,
@@ -225,7 +225,7 @@ describe('the order book', () => {
     expect(rowAt('100').querySelector('[data-testid="perps-book-mine"]')?.textContent).toBe('0.30');
     expect(keyAt('100').getAttribute('aria-label')).toContain('Your order: 0.30 BTC');
     expect(rowAt('99').hasAttribute('data-entry')).toBe(true);
-    expect(one('perps-book-position').textContent).toBe('Long 2 at 99');
+    expect(one('perps-book-position').textContent).toBe('Long 2 @ 99');
   });
 
   // Catches: privacy mode leaving the entry price, an own order's size or the row the trader entered at on screen, in either view; each is plain text no type marks as private.
@@ -234,7 +234,7 @@ describe('the order book', () => {
     world.orders = [{ symbol: 'BTC-PERP', side: 'buy', price: '100', remaining: '0.3', trigger: null }];
     hidden = true;
     await mount(Depth, { view });
-    expect(one('perps-book-position').textContent).toBe('Long •••••• at ••••••');
+    expect(one('perps-book-position').textContent).toBe('Long •••••• @ ••••••');
     expect(one('perps-book-open-pnl').textContent).toBe('••••••');
     expect(all('perps-book-mine')).toHaveLength(0);
     expect(host.querySelectorAll('[data-entry]')).toHaveLength(0);
