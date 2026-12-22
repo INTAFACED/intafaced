@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { OrderIntent, ProtectionView, VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
@@ -70,6 +70,7 @@ const read =
   async () =>
     now.read ? { ok: true, data: { asOf: '2026-12-05T00:00:00Z', value } } : { ok: false, reason: 'unreachable', message: 'TEST down' };
 const onDone = vi.fn();
+const onSetStop = vi.fn();
 let host: HTMLDivElement;
 let root: Root;
 const run = vi.fn();
@@ -84,6 +85,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-12-05T00:00:00Z') });
   now = { positions: [long], orders: [], protections: [], read: true };
   onDone.mockReset();
+  onSetStop.mockReset();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -112,7 +114,11 @@ const accepted = (filled: string) => ({
   clientOrderId: null,
   nonce: '1',
 });
-const open = async () => {
+const together = (closed: string, opened: string) => ({
+  ...accepted(closed),
+  outcome: { definite: true, accepted: true, legs: [accepted(closed).outcome, accepted(opened).outcome] },
+});
+const open = async (given: Partial<ComponentProps<typeof ReverseDialog>> = {}) => {
   await act(async () =>
     root.render(
       <TestVenueProvider
@@ -133,6 +139,8 @@ const open = async () => {
           worstPrice={() => '2985'}
           onDone={onDone}
           onClose={vi.fn()}
+          onSetStop={onSetStop}
+          {...given}
         />
       </TestVenueProvider>,
     ),
@@ -218,7 +226,7 @@ it('says the new position opens with no stop when a stop protects the old one, o
   now.orders = [stop];
   await open();
   expect(words('reverse-leaves-no-stop')).toBe(
-    'Your stop closes only the long, so the new short opens with no stop. Set one after it opens.',
+    'Your stop and any target end with the long: the venue drops them when it closes. The new short starts with no protection, and this window offers its stop next.',
   );
   act(() => root.unmount());
   root = createRoot(host);
@@ -241,6 +249,45 @@ it('says the new position opens with no stop when a stop protects the old one, o
   now.protections = [];
   await open();
   expect(words('reverse-leaves-no-stop')).toBeNull();
+  expect(words('reverse-starts-bare')).toContain('The new short starts with no protection');
+});
+
+// Catches: a reverse sent as two signatures seconds apart where one will do, or a window that keeps its sign key and old figures after it went; each order alone is well typed.
+it.each([
+  ['0.03', 'Reversed: now 0.03 ETH short.'],
+  ['0.02', 'Reversed in part: now 0.02 ETH short, not the 0.03 ETH asked for. The rest did not fill and is cancelled.'],
+])('one confirm sends both orders as one action; with %s open it says so and offers the stop next', async (opened, said) => {
+  priced();
+  run.mockResolvedValue(together('0.03', opened));
+  await open({ together: true });
+  await press('Sign the reverse');
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(run.mock.calls[0]![0]).toMatchObject({
+    kind: 'place_orders',
+    orders: [
+      { side: 'sell', amount: '0.03', reduceOnly: true },
+      { side: 'sell', amount: '0.03', reduceOnly: false },
+    ],
+  });
+  expect(key('Sign the reverse')).toBeUndefined();
+  expect(words('reverse-cost')).toBeNull();
+  const short: VenuePosition = { ...long, side: 'short', size: opened };
+  await open({ together: true, live: short });
+  expect(words('reverse-outcome')).toBe(said);
+  expect(words('reverse-dialog')).not.toContain('then open');
+  expect(words('reverse-now-bare')).toContain('This short has no stop');
+  await press('Set a stop for the short');
+  expect(onSetStop).toHaveBeenCalledWith(short);
+});
+
+// Catches: a reverse signed whose open the venue refuses as too small, so the trader ends closed and not turned round; the minimum is a figure no type checks.
+it('a new side under the venue’s smallest order is said before anything is signed', async () => {
+  priced();
+  now.positions = [{ ...long, markPrice: '3000' }];
+  await open({ market: { ...ETH, minOrderNotional: '100' } });
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain('under this venue’s smallest order of 100 USDC');
+  expect(key('Sign the reverse')).toBeUndefined();
+  expect(run).not.toHaveBeenCalled();
 });
 
 // Catches: "nothing changed" said of an order the venue may have taken.
