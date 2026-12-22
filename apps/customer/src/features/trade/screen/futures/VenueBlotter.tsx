@@ -68,6 +68,7 @@ import { VenueCalculator } from './VenueCalculator';
 import { useCrossAvailable } from './use-cross-available';
 import { BreakevenAnswer } from './BreakevenAnswer';
 import type { BreakevenNote } from './use-breakeven';
+import { ReadingRows } from './OwnWait';
 import { exitLinesCopy } from './exit-lines-copy';
 import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
@@ -290,27 +291,31 @@ export function Blotter({
       ) : tab === 'orders' ? (
         <>
           <RowsNote total={account.openOrders.data?.value.length} shown={shownOrders?.value.length} />
-          <OrdersTable
-            orders={summit ? waiting : shownOrders}
-            read={{ failure: account.openOrders.failure, venueName: status.venue.displayName }}
-            hidden={hideBalances}
-            tagOf={tagOf}
-            onEdit={setEditing}
-            desk={empty('orders', narrowed ? t('No orders on market', { asset: narrowed.asset }) : v('No open orders'))}
-            select={{
-              selected,
-              header: s('Select'),
-              label: (id) => s('Select order', { id }),
-              onToggle: (id) =>
-                setSelected((now) => {
-                  const next = new Set(now);
-                  if (next.has(id)) next.delete(id);
-                  else next.add(id);
-                  return next;
-                }),
-            }}
-            onCancel={drop.cancel}
-          />
+          {docked && !shownOrders && !account.openOrders.failure ? (
+            <ReadingRows of="orders" venueName={status.venue.displayName} />
+          ) : (
+            <OrdersTable
+              orders={summit ? waiting : shownOrders}
+              read={{ failure: account.openOrders.failure, venueName: status.venue.displayName }}
+              hidden={hideBalances}
+              tagOf={tagOf}
+              onEdit={setEditing}
+              desk={empty('orders', narrowed ? t('No orders on market', { asset: narrowed.asset }) : v('No open orders'))}
+              select={{
+                selected,
+                header: s('Select'),
+                label: (id) => s('Select order', { id }),
+                onToggle: (id) =>
+                  setSelected((now) => {
+                    const next = new Set(now);
+                    if (next.has(id)) next.delete(id);
+                    else next.add(id);
+                    return next;
+                  }),
+              }}
+              onCancel={drop.cancel}
+            />
+          )}
           <OutcomeLine
             result={cancelResult?.answer ?? null}
             owner={owner}
@@ -612,9 +617,7 @@ function PositionsTable({
       <RowsNote total={total} shown={positions?.value.length} />
       {rows.length === 0 && !positions ? (
         failure ? null : (
-          <p className="lt-quiet" role="status" data-testid="venue-positions-loading">
-            {t('Positions loading', { venue: venueName })}
-          </p>
+          <ReadingRows of="positions" venueName={venueName} />
         )
       ) : (
         <Table
@@ -732,7 +735,7 @@ function CloseControl({
   const shown = useBalance();
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
-  const [percent, setPercent] = useState(useSummit() ? '100' : '40');
+  const [percent, setPercent] = useState(useAppProduct() === 'desktop' ? '100' : '40');
   const part = closePart(percent);
   const [result, setResult] = useState<{ amount: string; asset: string; result: ActionResult } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -1084,6 +1087,7 @@ export function RecentOrders({
   const h = historyCopy.useCopy().t;
   const venue = useVenueApi();
   const summit = useSummit();
+  const docked = useAppProduct() === 'desktop';
   const older = usePastOrders(owner, past?.filter ?? null);
   const read = useVenueRead(
     async (signal) => {
@@ -1119,8 +1123,13 @@ export function RecentOrders({
   const sortKeys = useMemo(() => recentOrderSortKeys(fillsByOrder), [fillsByOrder]);
   const sorting = useDeskTable('recent-orders', rows, sortKeys, true, summit ? null : OPENING_SORT);
   const pick = useRowPick(rows, recentKey, recentSymbol);
-  if (past && panel && older.rows === null) return <ReadProblem failure={older.failure} venueName={panel.venueName} />;
-  if (rows.length === 0 && panel && !past && !read.data) return <ReadProblem failure={read.failure} venueName={panel.venueName} />;
+  const unread = past ? (older.rows === null ? older : null) : rows.length === 0 && !read.data ? read : null;
+  if (panel && unread)
+    return unread.failure || !docked ? (
+      <ReadProblem failure={unread.failure} venueName={panel.venueName} />
+    ) : (
+      <ReadingRows of="orders" venueName={panel.venueName} />
+    );
   if (rows.length === 0 && !panel) return null;
   return (
     <div className={panel ? 'pd-blotter' : undefined} data-testid={panel ? 'perps-recent-orders' : 'venue-recent-orders'}>
