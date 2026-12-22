@@ -12,7 +12,8 @@ import {
 import { usePublicStep } from '../../../venue/public-reads';
 import type { TableViews } from '../../../venue/table-view';
 import { useMediaQuery } from '../../../../../shared/outside';
-import { WithLayers, type DeskParts } from '../../futures/VenueFuturesDesk';
+import type { VenueMarket } from '../../../venue-api';
+import { WithLayers, type DeskParts, type SpotChart } from '../../futures/VenueFuturesDesk';
 import { readTableView, withTableView } from '../table-views';
 import { perpsCopy } from '../copy';
 import { AccountPrivacy } from '../DeskAccount';
@@ -33,6 +34,8 @@ import {
   marketOf,
   movePanel,
   neighbour,
+  swapPanels,
+  withGrids,
   onAccount,
   removePanel,
   resetLayout,
@@ -44,7 +47,9 @@ import {
   type ChartSyncPart,
   type LinkChange,
 } from '../layouts';
-import { dropAt, type Drag } from './panel-drag';
+import { liftByKeys, liftByPointer, type Lift } from './desk-drag';
+import { inRoom, measureRoom } from '../layouts-room';
+import { rememberRemoved } from '../../summit/desk-plan';
 import { usePanelName, wordsOf } from './panel-names';
 import { ContractChart, PanelBody, totalsHost } from './PanelBody';
 import { WhenNear } from './WhenNear';
@@ -53,6 +58,8 @@ import type { SyncChartHost } from '../../../../../shared/chart-sync';
 import { SocialInfo } from '../DeskSocial';
 import { ROW_SCOPED, rowScopeOf } from '../link-rows';
 import { linkCopy } from '../link-copy';
+import { useSummit } from '../../summit/summit-context';
+import { mixedMarketNamed, mixedMarkets } from '../../desk/mixed-markets';
 import { drawingPeers, sharesDrawings, withDrawingShare } from '../desk-drawing-share';
 
 export type PanelProps = {
@@ -66,8 +73,7 @@ export type PanelProps = {
   settle: (next: DeskWorkspaceV2) => void;
   updateDesk: (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) => void;
   applyLink: (change: LinkChange, selection?: { colour: DeskLinkColour; symbol: string }) => void;
-  drag: Drag | null;
-  setDrag: (next: Drag | null) => void;
+  layoutId: string;
   openAlert: (symbol: string, price?: string) => void;
   ordersAt: string | null;
   orderShown: string | null;
@@ -91,8 +97,7 @@ export function LayoutPanel({
   settle,
   updateDesk,
   applyLink,
-  drag,
-  setDrag,
+  layoutId,
   openAlert,
   ordersAt,
   orderShown,
@@ -148,7 +153,8 @@ export function LayoutPanel({
   const figures = view === 'exposure' || view === 'protection';
   const name = figures ? t(view === 'exposure' ? 'Portfolio exposure' : 'Waiting exits') : ordersHere ? t('Orders panel') : placeName;
   const shownContext = marketOf(desk, panel, deskMarket);
-  const shown = parts.perps.find((m) => m.symbol === shownContext.symbol) ?? parts.market;
+  const shown = mixedMarketNamed(parts, shownContext.symbol);
+  const summit = useSummit();
   const colour = desk.links?.members[panel.id];
   const isChart = panel.type === 'chart';
   const wide = useAppProduct() === 'desktop';
@@ -218,6 +224,19 @@ export function LayoutPanel({
         },
       ]
     : [];
+  const swapWith = (next: DeskPanel) => {
+    const canvas = layer.current?.querySelector<HTMLElement>('.sm-canvas');
+    if (!canvas) return settle(movePanel(desk, panel.id, next.id, 'swap'));
+    settle(inRoom(desk, measureRoom(canvas), (rules) => swapPanels(desk, panel.id, next.id, rules)) ?? desk);
+  };
+  const lift = (): Lift | null =>
+    layer.current && {
+      room: layer.current,
+      desk,
+      panel,
+      name,
+      drop: (next) => updateDesk((now) => (now.panels.length === next.panels.length ? withGrids(now, next.panels) : now)),
+    };
   const moveItems = SIDES.flatMap(([side, word]) => {
     const next = neighbour(desk, panel.id, side);
     return next
@@ -225,7 +244,7 @@ export function LayoutPanel({
           {
             key: `move-${side}`,
             label: t(word),
-            onSelect: () => settle(movePanel(desk, panel.id, next.id, 'swap')),
+            onSelect: () => swapWith(next),
             testId: `${testId}-move-${side}`,
           },
         ]
@@ -236,14 +255,23 @@ export function LayoutPanel({
     key: 'remove',
     label: t(removable ? 'Remove panel' : 'Remove panel kept'),
     disabled: !removable,
-    onSelect: () => setDesk(removePanel(desk, panel.id, deskMarket)),
+    onSelect: () => {
+      rememberRemoved(layoutId, desk, panel);
+      const left = removePanel(desk, panel.id, deskMarket);
+      if (!wide) return setDesk(left);
+      settle(left);
+      layer.current?.querySelector<HTMLElement>('[data-testid="perps-panel-add"]')?.focus({ preventScroll: true });
+    },
     testId: `${testId}-remove`,
   };
   const head: PanelHead = {
     market: shown,
-    perps: parts.perps,
+    perps: ROW_SCOPED.includes(panel.type) ? parts.perps : mixedMarkets(parts),
     listing: parts.listing,
-    choose: (symbol) => applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket), colour ? { colour, symbol } : undefined),
+    choose: (symbol) => {
+      const kind = mixedMarkets(parts).find((one) => one.symbol === symbol)?.kind === 'spot' ? 'spot' : 'perpetual';
+      applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol, kind }, deskMarket), colour ? { colour, symbol } : undefined);
+    },
     restore: () => setDesk(resetLayout(desk, deskMarket, template)),
     reset: resetStateOf(desk, template),
     rows: ROW_SCOPED.includes(panel.type)
@@ -274,26 +302,19 @@ export function LayoutPanel({
     moves: Object.fromEntries(
       SIDES.flatMap(([side]) => {
         const next = neighbour(desk, panel.id, side);
-        return next ? [[side, () => settle(movePanel(desk, panel.id, next.id, 'swap'))]] : [];
+        return next ? [[side, () => swapWith(next)]] : [];
       }),
     ),
     grip: {
       title: t('Drag panel'),
-      onPointerDown: (e) => {
-        if (e.pointerType === 'touch' || e.button !== 0) return;
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-        setDrag({ id: panel.id, over: null });
-      },
-      onPointerMove: (e) => {
-        if (drag?.id === panel.id) setDrag({ id: panel.id, over: dropAt(e.clientX, e.clientY, panel.id) });
-      },
-      onPointerUp: () => {
-        setDrag(null);
-        if (drag?.id === panel.id && drag.over) settle(movePanel(desk, panel.id, drag.over.id, drag.over.to));
-      },
-      onPointerCancel: () => setDrag(null),
+      onPointerDown: (e) => liftByPointer(e, lift),
+    },
+    lift: () => {
+      const lifted = lift();
+      if (lifted) liftByKeys(lifted);
     },
   };
+  const firstOnMarket = same.find((one) => marketOf(desk, one, deskMarket).symbol === shown.symbol) === panel;
   const hostsTotals = panel === totalsHost(desk);
   const totals = hostsTotals ? <div data-testid="perps-totals">{parts.totals}</div> : null;
   const totalsHere = hostsTotals && parts.account && panel.type !== 'account' ? parts.account(totals) : totals;
@@ -324,9 +345,10 @@ export function LayoutPanel({
               name={name}
               testId={testId}
               bookStartsOpen={
-                parts.kind === 'spot' || ((roomForBook || visitor) && same.length === 1 && !linkedBook && !leavesBookShut(desk))
+                (parts.kind === 'spot' && !summit) ||
+                ((roomForBook || visitor) && same.length === 1 && !linkedBook && !leavesBookShut(desk))
               }
-              spot={parts.kind === 'spot' ? (shown.symbol === parts.market.symbol ? parts.spotChart : {}) : undefined}
+              spot={shown.kind === 'spot' ? spotChartOf(parts, shown, firstOnMarket) : undefined}
               onAlertAt={(price) => openAlert(shown.symbol, price)}
               alertItems={[
                 {
@@ -359,7 +381,7 @@ export function LayoutPanel({
           <span ref={setKeys} />
         ) : undefined
       }
-      strip={wide && panel.type === 'positions' ? parts.ticker : undefined}
+      strip={wide && !summit && panel.type === 'positions' ? parts.ticker : undefined}
     >
       <WhenNear always={panel.type === 'order-entry' || ordersHere || panel === totalsHost(desk)}>
         {figures ? (
@@ -387,6 +409,9 @@ export function LayoutPanel({
     </Panel>
   );
 }
+
+const spotChartOf = (parts: DeskParts, shown: VenueMarket, first: boolean): SpotChart =>
+  first && shown.symbol === parts.market.symbol ? (parts.spotChart ?? {}) : {};
 
 const TITLED: readonly string[] = ['orders', 'order-entry', 'tape', 'pnl', 'closed-trades', 'option-payoff', 'social'];
 

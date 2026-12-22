@@ -80,6 +80,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Estimated cost': 'Estimated cost',
   'Margin available': 'Margin available {amount}',
   'Margin available unread': 'Margin available: the venue has not answered',
+  'Margin available unnamed': 'Margin available: the venue names no balance for this market',
   'Margin short': 'Not enough margin for this order: it needs {short} more.',
   'Add money': 'Add money',
   'Best bid ask': 'Bid {bid} · Ask {ask}',
@@ -398,6 +399,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Close review worst': 'Worst price',
   'Close review note': 'Nothing is sent until you confirm. The venue fills what it can no worse than this price and cancels the rest.',
   'Close confirm': 'Confirm close',
+  'Close gone': 'This position is no longer open on this side, so nothing was sent.',
   'Close refused': 'The close was not sent: {detail}',
   'Close reading': 'Reading the venue’s prices for the close review. Nothing is sent until you confirm.',
   'Close waiting': {

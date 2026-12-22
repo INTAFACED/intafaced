@@ -1,4 +1,7 @@
 import { PERPS_LIST } from './markets-logic';
+import { useBothKinds } from '../desk/both-kinds';
+import { mixedMarketNamed } from '../desk/mixed-markets';
+import { spotSummitDesk, widePanelTypesOf } from '../desk/spot-summit';
 import { withTableView } from './table-views';
 import { SummitMode } from '../summit/summit-context';
 import { BLANK_FILTERS, SCREEN_STARTS } from '../../screener/model';
@@ -22,8 +25,10 @@ import { useVenueOrdersTitle } from '../../orders/venue-orders-address';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import type { ChartInterval } from '../chart/candles';
 import { perpsCopy, presetNames } from './copy';
-import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
+import { DeskAlerts } from './DeskAlerts';
+import { alertAskedInAddress, type AlertDialogState } from './alerts-open';
 import { AccountSheet } from './DeskAccount';
+import { DeskAsks } from './DeskAsks';
 import { accountSheetAsked } from './account-sheet-address';
 import { drawsContract, useDeskOptions } from './options-state';
 import { FloatingTicket, useFloatingTicket } from './FloatingTicket';
@@ -75,7 +80,9 @@ import { LayoutPanel } from './frame/LayoutPanel';
 import { useDeskCopies } from './frame/desk-copies';
 import { LayoutTabs } from './frame/LayoutTabs';
 import { PerpStrip } from './PerpStrip';
-import type { Drag } from './frame/panel-drag';
+import { DragLayer } from './frame/DragLayer';
+import { widgetAdder } from './frame/widget-adder';
+import { measureRoom } from './layouts-room';
 import { TopBar } from './frame/TopBar';
 
 function liveChartIds(state: PerpLayouts): ReadonlySet<string> {
@@ -85,12 +92,13 @@ function liveChartIds(state: PerpLayouts): ReadonlySet<string> {
   return ids;
 }
 
-export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) {
+export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) {
+  const parts = useBothKinds(given);
   const { t } = perpsCopy.useCopy();
   const options = useDeskOptions();
   const { t: l } = layoutsCopy.useCopy();
   const [alertsOpen, setAlertsOpen] = useState(() => askedToOpen('alerts'));
-  const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(null);
+  const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(alertAskedInAddress);
   const deskMarket = useMemo<DeskLinkContext>(
     () => ({ symbol: parts.market.symbol, venue: parts.status.venue.id, kind: parts.kind }),
     [parts.market.symbol, parts.status.venue.id, parts.kind],
@@ -99,9 +107,9 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other.symbol } };
   const names = presetNames(t);
   const presets = presetIdsOf(parts.kind);
-  const oneChart = parts.kind === 'spot';
   const { book, layouts: held, unkept, problem, hidden, drawnAs } = useLayoutsDesk();
   const wide = useAppProduct() === 'desktop';
+  const oneChart = parts.kind === 'spot' && !wide;
   const publicDesk = useUnverified();
   const width = window.innerWidth;
   const listed = parts.perps;
@@ -130,7 +138,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
         }
         if (panel.settings.summitView === 'exposure' || panel.settings.summitView === 'protection') panel.type = 'asset';
       }
-      return next;
+      return deskMarket.kind === 'spot' ? spotSummitDesk(next) : next;
     },
     [deskMarket, listed, width, publicDesk],
   );
@@ -138,7 +146,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
   const asked = layoutOf(path);
   const [first] = useState(() => {
     const initial = firstLayouts(names, markets, presets);
-    if (!wide || parts.kind !== 'perpetual' || parts.starter !== 'summit' || asked === 'trade') return book.firstOf(initial);
+    if (!wide || parts.starter !== 'summit' || asked === 'trade') return book.firstOf(initial);
     const starter = { id: 'summit', name: t('Summit'), desk: buildPlan('trade') };
     return book.firstOf({ active: starter.id, layouts: [starter, ...initial.layouts.filter((one) => one.id !== 'trade')] });
   });
@@ -203,7 +211,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
       return showing(chartInterval === null ? focus : atInterval(focus, chartInterval), deskMarket);
     }, 'replace');
   });
-  const plan = wide && parts.kind === 'perpetual' ? summitPlanOf(desk) : undefined;
+  const plan = wide ? summitPlanOf(desk) : undefined;
   const summit = plan !== undefined;
   const template = useMemo(() => (plan === undefined ? undefined : buildPlan(plan)), [plan, buildPlan]);
   const stage = useRef<HTMLDivElement>(null);
@@ -244,7 +252,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
     applyLink(change);
     return true;
   };
-  const tabsLink = useTabMarkets(wide && parts.kind === 'perpetual', state, deskMarket, receive, () => {
+  const tabsLink = useTabMarkets(wide, state, deskMarket, receive, () => {
     if (!held) setState({ ...first });
   });
   const chooseMarket = (symbol: string) => {
@@ -252,6 +260,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
     tabsLink.send(orderColour(desk), symbol);
   };
   const applyLink = (change: LinkChange, selection?: { colour: DeskLinkColour; symbol: string }) => {
+    if (change.order && change.order.kind !== parts.kind) return parts.choose(change.order.symbol);
     if (selection) tabsLink.send(selection.colour, selection.symbol);
     setDesk(change.desk);
     if (change.order && change.order.symbol !== parts.market.symbol) parts.choose(change.order.symbol);
@@ -285,7 +294,6 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
   const [adding, setAdding] = useState(false);
   const keyed = useRef<Keyed>({ back: null, focusFirst: false, first: null });
   const [gallery, setGallery] = useState(false);
-  const [drag, setDrag] = useState<Drag | null>(null);
   const boxOf = usePanelBoxes();
   const boxKey = (panel: DeskPanel) => (panel.type === 'order-entry' ? panel.type : `${drawnAs[layout.id] ?? layout.id}:${panel.id}`);
   const layer = useRef<HTMLDivElement | null>(null);
@@ -364,24 +372,37 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
   useEventListener(typeof window === 'undefined' ? null : window, 'pointerover', markInUse);
   useEventListener(typeof window === 'undefined' ? null : window, 'focusin', markInUse);
   const inUsePanel = desk.panels.find((one) => boxKey(one) === inUse && KEY_PANELS.includes(one.type));
-  const keyMarket = inUsePanel
-    ? (parts.perps.find((m) => m.symbol === marketOf(desk, inUsePanel, deskMarket).symbol) ?? parts.market)
-    : parts.market;
+  const keyMarket = inUsePanel ? mixedMarketNamed(parts, marketOf(desk, inUsePanel, deskMarket).symbol) : parts.market;
   useTradingKeys({
     ...parts.keys,
     trade: (side, type) => parts.keys.trade(side, type, keyMarket),
     holdFlatten: () => parts.keys.holdFlatten(keyMarket.symbol),
   });
   useSearchKey(layer);
-  const placeOf = (panel: DeskPanel) => boxOf(ticket.drawn && panel === order ? 'ticket-away' : boxKey(panel));
+  const placeOf = (panel: DeskPanel) => boxOf(ticket.drawn && panel.type === 'order-entry' ? 'ticket-away' : boxKey(panel));
   const settle = (next: DeskWorkspaceV2) => {
     const before = measurePanels(layer.current);
     flushSync(() => setDesk(next));
     settlePanels(layer.current, before);
   };
+  const adder = widgetAdder({
+    summit,
+    desk,
+    market: deskMarket,
+    symbols: parts.perps.map((m) => m.symbol),
+    template,
+    layout: layout.id,
+    oneChart,
+    layer,
+    show: (next, type) => {
+      if (wide) return settle(next);
+      setDesk(next);
+      setPicked(phoneTabOf(next, type, stepFirst));
+    },
+  });
   const copies = useDeskCopies(state, path, layer);
   const duplicateChart = (panel: DeskPanel) => {
-    const next = addIndependent(desk, 'chart', deskMarket, [], panel);
+    const next = addIndependent(desk, 'chart', deskMarket, [], panel, measureRoom(stage.current));
     if (next === desk) return copies.setProblem('Panel limit');
     void copies.copy(next, settle, next.panels.at(-1)!.id);
   };
@@ -397,8 +418,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
     settle,
     updateDesk,
     applyLink,
-    drag,
-    setDrag,
+    layoutId: layout.id,
     openAlert: (symbol: string, price?: string) => setAlertDialog({ mode: 'create', symbol, price }),
     ordersAt: ordersPlace ? path : null,
     orderShown: ordersPlace?.order ?? null,
@@ -457,7 +477,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
                         }
                       : undefined
                   }
-                  summit={wide && parts.kind === 'perpetual' ? createSummit : undefined}
+                  summit={wide ? createSummit : undefined}
                   presets={presets}
                   names={names}
                   markets={markets}
@@ -467,23 +487,12 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
               }
               gallery={
                 <PanelGallery
-                  desk={desk}
                   open={gallery}
                   setOpen={setGallery}
-                  types={panelTypesOf(parts.kind)}
-                  oneChart={oneChart}
-                  add={(type: PerpPanelType) => {
-                    const next = summit
-                      ? addIndependent(
-                          desk,
-                          type,
-                          deskMarket,
-                          parts.perps.map((m) => m.symbol),
-                        )
-                      : addPanel(desk, type, deskMarket, oneChart);
-                    setDesk(next);
-                    if (!wide) setPicked(phoneTabOf(next, type, stepFirst));
-                  }}
+                  types={wide ? widePanelTypesOf(parts.kind) : panelTypesOf(parts.kind)}
+                  views={summit && parts.kind === 'perpetual'}
+                  adder={adder}
+                  added={(panelId) => wide && focusGrip(layer.current, panelId)}
                 />
               }
               layer={layer}
@@ -512,6 +521,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
             setDialog={setAlertDialog}
             bell={bell}
           />
+          {parts.kind === 'perpetual' ? <DeskAsks parts={parts} /> : null}
           <FloatingTicket float={ticket} room={layer} market={parts.market} box={ticketBox} />
           <AccountSheet status={parts.status} owner={parts.owner} />
           {!order && !template && ticket.spot
@@ -552,17 +562,17 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
               {t('Layout not found')}
             </p>
           ) : null}
-          {unkept ? (
+          {unkept && !wide ? (
             <p className="pd-unkept" role="status" data-testid="perps-layouts-unkept">
               {t('Layouts not kept')}
             </p>
           ) : null}
-          {hidden > 0 ? (
+          {hidden > 0 && !wide ? (
             <p className="pd-unkept" role="status" data-testid="perps-layouts-hidden" data-count={hidden}>
               {t('Layouts hidden', { count: String(hidden) })}
             </p>
           ) : null}
-          {problem ? (
+          {problem && !wide ? (
             <p className="pd-unkept" role="status" data-testid="perps-layouts-problem">
               {problem.kind === 'unread' ? t('Layouts not read') : `${t('Layouts not saved')} ${l(refusalKey(problem.code))}`}{' '}
               <Button tone="quiet" size="sm" onClick={book.retry}>
@@ -572,7 +582,9 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
           ) : null}
           {summit && (
             <div className="sm-market">
-              <PerpStrip market={parts.market} perps={parts.perps} choose={chooseMarket} layer={layer} />
+              {parts.strip?.({ layer, choose: chooseMarket }) ?? (
+                <PerpStrip market={parts.market} perps={parts.perps} choose={chooseMarket} layer={layer} />
+              )}
             </div>
           )}
           {tree && !wide && phoneStrip ? <div className="pd-phone-ticker">{phoneStrip}</div> : null}
@@ -581,37 +593,21 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
               {tabs.map((one) => (
                 <div key={one.tab} className="pd-phone-part" data-tab={one.tab} hidden={one.tab !== tab}>
                   {one.panels.map((panel) => (
-                    <Node
-                      key={panel.id}
-                      tree={{ kind: 'panel', panel }}
-                      box={placeOf}
-                      drag={drag}
-                      desk={desk}
-                      setDesk={setDesk}
-                      settle={settle}
-                    />
+                    <Node key={panel.id} tree={{ kind: 'panel', panel }} box={placeOf} desk={desk} setDesk={setDesk} settle={settle} />
                   ))}
                 </div>
               ))}
             </div>
           ) : tree && summit ? (
-            <DeskSurface
-              template={template}
-              stage={stage}
-              key={layout.id}
-              desk={desk}
-              commit={setDesk}
-              className="pd-frame"
-              labels={[t('Columns divider'), t('Rows divider')]}
-            >
+            <DeskSurface template={template} stage={stage} key={layout.id} desk={desk} commit={setDesk} className="pd-frame">
               {(panel, style) => (
                 <div key={panel.id} className="sm-cell" data-kind={panel.type} style={style}>
-                  <Node tree={{ kind: 'panel', panel }} box={placeOf} drag={drag} desk={desk} setDesk={setDesk} settle={settle} />
+                  <Node tree={{ kind: 'panel', panel }} box={placeOf} desk={desk} setDesk={setDesk} settle={settle} />
                 </div>
               )}
             </DeskSurface>
           ) : tree ? (
-            <Node tree={tree} root below={belowOf(desk)} box={placeOf} drag={drag} desk={desk} setDesk={setDesk} settle={settle} />
+            <Node tree={tree} root below={belowOf(desk)} box={placeOf} desk={desk} setDesk={setDesk} settle={settle} />
           ) : (
             <p role="alert">{t('Layout not drawable')}</p>
           )}
@@ -628,7 +624,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
               </Button>
             </div>
           ) : null}
-          {drag?.over ? <DropTarget over={drag.over} /> : null}
+          {wide ? <DragLayer /> : null}
         </div>
       </ToastProvider>
     </RoomFrame>
@@ -636,16 +632,9 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
   return <SummitMode.Provider value={summit}>{frame}</SummitMode.Provider>;
 }
 
-function DropTarget({ over }: { over: NonNullable<Drag['over']> }) {
-  const box = over.box;
-  return (
-    <div
-      className="pd-drop"
-      aria-hidden="true"
-      data-testid="perps-drop"
-      style={{ '--pd-drop-x': box.x, '--pd-drop-y': box.y, '--pd-drop-w': box.w, '--pd-drop-h': box.h } as React.CSSProperties}
-    />
-  );
+function focusGrip(room: HTMLElement | null, panelId: string) {
+  const slot = room?.querySelector<HTMLElement>(`.pd-slot[data-panel="${CSS.escape(panelId)}"]`);
+  slot?.querySelector<HTMLElement>('.pd-panel-grip[role="button"]')?.focus({ preventScroll: true });
 }
 
 function showHolding(
