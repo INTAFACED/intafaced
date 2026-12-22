@@ -31,11 +31,15 @@ const messages = {
   Business: 'Business',
   Spot: 'Spot',
   'Main navigation': 'Main navigation',
+  'Public navigation': 'Public navigation',
   'Go to Home': 'Go to Home',
   Markets: 'Markets',
   Help: 'Help',
   Merchant: 'Merchant',
   Academy: 'Academy',
+  'Search could not open': 'Search could not open',
+  'The page behind it has not changed. Try again, or reload the page.':
+    'The page behind it has not changed. Try again, or reload the page.',
   'Search markets': 'Search markets',
   'Search markets and screens': 'Search markets and screens',
   Search: 'Search',
@@ -54,8 +58,6 @@ const messages = {
   'Open Help': 'Open Help',
   'Searching Help': 'Searching Help',
   'Help articles did not load.': 'Help articles did not load.',
-  'Help articles are hidden: no limit for the number of results is set.':
-    'Help articles are hidden: no limit for the number of results is set.',
   'Finding markets': 'Finding markets',
   '24 h volume': '24 h volume',
   'Activity, filtered to {coin}': 'Activity, filtered to {coin}',
@@ -69,7 +71,6 @@ const messages = {
   Kind: 'Kind',
   'Markets can’t be searched right now. Screens and Help still are.': 'Markets can’t be searched right now. Screens and Help still are.',
   'Money > Activity': 'Money > Activity',
-  Move: 'Move',
   'Next kind': 'Next kind',
   'No match.': 'No match.',
   'Nothing chosen': 'Nothing chosen',
@@ -112,6 +113,7 @@ const messages = {
 
 export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.shell', messages, {
   es: {
+    'Public navigation': 'Navegación pública',
     'Skip to content': 'Ir al contenido',
     'Waits for: {reason}': 'A la espera de: {reason}',
     '{page} ({address}) is not offered in this beta, so this page opened instead.':
@@ -150,6 +152,9 @@ export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineC
     'All {count}': 'Todo {count}',
     Clear: 'Borrar',
     Close: 'Cerrar',
+    'Search could not open': 'No se pudo abrir la búsqueda',
+    'The page behind it has not changed. Try again, or reload the page.':
+      'La página de detrás no ha cambiado. Inténtalo de nuevo o recarga la página.',
     'Close search': 'Cerrar la búsqueda',
     'Coin page': 'Página de la moneda',
     'Funding, 1 h': 'Financiación, 1 h',
@@ -157,7 +162,6 @@ export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineC
     Kind: 'Tipo',
     'Markets can’t be searched right now. Screens and Help still are.': 'Ahora no se pueden buscar mercados. Pantallas y Ayuda sí.',
     'Money > Activity': 'Dinero > Actividad',
-    Move: 'Mover',
     'Next kind': 'Siguiente tipo',
     'No match.': 'Sin coincidencias.',
     'Nothing chosen': 'Nada elegido',
@@ -180,6 +184,7 @@ export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineC
     All: 'Todo',
   },
   fr: {
+    'Public navigation': 'Navigation publique',
     'Skip to content': 'Aller au contenu',
     'Waits for: {reason}': 'En attente de : {reason}',
     '{page} ({address}) is not offered in this beta, so this page opened instead.':
@@ -219,6 +224,9 @@ export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineC
     'All {count}': 'Tout {count}',
     Clear: 'Effacer',
     Close: 'Fermer',
+    'Search could not open': 'La recherche n’a pas pu s’ouvrir',
+    'The page behind it has not changed. Try again, or reload the page.':
+      'La page derrière n’a pas changé. Réessayez ou rechargez la page.',
     'Close search': 'Fermer la recherche',
     'Coin page': 'Page de la crypto',
     'Funding, 1 h': 'Financement, 1 h',
@@ -227,7 +235,6 @@ export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineC
     'Markets can’t be searched right now. Screens and Help still are.':
       'Les marchés ne peuvent pas être recherchés pour le moment. Les écrans et l’aide, si.',
     'Money > Activity': 'Argent > Activité',
-    Move: 'Déplacer',
     'Next kind': 'Type suivant',
     'No match.': 'Aucun résultat.',
     'Nothing chosen': 'Rien de choisi',

@@ -1,5 +1,6 @@
-import { useId, useState } from 'react';
-import { Button, InfoTip } from '@intafaced/ui/lit';
+import { useId, useState, type KeyboardEvent } from 'react';
+import { Button, ButtonLink, InfoTip } from '@intafaced/ui/lit';
+import { OnlyOn } from '@intafaced/ui/product';
 import {
   CANDLE_COLOUR_TOKEN,
   CANDLE_COLOURS,
@@ -11,6 +12,7 @@ import {
 } from '../../../charts';
 import { usePreferences } from '../../../../shared/preferences';
 import { useDeskChartSwitches, type ChartSwitch } from './desk-chart-switches';
+import { notSavedKey } from './desk-settings';
 import { perpsSettingsCopy, type PlainSettingsKey } from './settings-copy';
 import { CheckRow, RadioRow, ResetKey, SwitchRow as Row } from './overlay-parts';
 
@@ -101,9 +103,17 @@ export function ChartSettingsPage({ page }: { page: ChartPage }) {
   const write = async (run: Write) => {
     setProblem(null);
     const done = await run();
-    if (!done.ok) setProblem(t('Not saved', { code: done.code }));
+    if (!done.ok) setProblem(t(notSavedKey(done.code)));
   };
-  if (record.status === 'signed-out') return <p data-testid="perps-settings-chart-signed-out">{t('Chart signed out')}</p>;
+  if (record.status === 'signed-out')
+    return (
+      <div data-testid="perps-settings-chart-signed-out">
+        <p>{t('Chart signed out')}</p>
+        <ButtonLink tone="secondary" size="sm" href={`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`}>
+          {t('Chart sign in')}
+        </ButtonLink>
+      </div>
+    );
   if (record.status === 'loading') return <p role="status">{t('Loading')}</p>;
   if (record.status === 'failed')
     return (
@@ -148,24 +158,28 @@ interface Parts {
   look: (patch: LookPatch) => void;
 }
 
-function SwitchRow({
-  t,
-  chart,
-  sw,
-  id,
-  label,
-  note,
-  drawn = true,
-  plain = false,
-}: Parts & { id: ChartSwitch; label: Key; note: Key; drawn?: boolean; plain?: boolean }) {
+function NotDrawnRow({ t, id, label, note, plain }: { t: Copy; id: ChartSwitch; label: Key; note: Key; plain?: boolean }) {
   return (
     <Row
       plain={plain}
       label={t(label)}
       help={t(note)}
-      why={drawn ? undefined : t(note)}
-      checked={drawn ? chart.switches[id] : false}
-      disabled={!drawn}
+      why={t(note)}
+      checked={false}
+      disabled
+      onChange={() => undefined}
+      testId={`perps-settings-chart-${id}`}
+    />
+  );
+}
+
+function SwitchRow({ t, chart, sw, id, label, note, plain = false }: Parts & { id: ChartSwitch; label: Key; note: Key; plain?: boolean }) {
+  return (
+    <Row
+      plain={plain}
+      label={t(label)}
+      help={t(note)}
+      checked={chart.switches[id]}
       onChange={(next) => sw(id, next)}
       testId={`perps-settings-chart-${id}`}
     />
@@ -241,9 +255,18 @@ function CandleColours({ t, chart, look }: Parts) {
   const { accessibleColours } = usePreferences();
   const [open, setOpen] = useState<{ part: CandlePart; side: 'up' | 'down' } | null>(null);
   const why = useId();
+  const closeToSquare = (from: Element) => {
+    setOpen(null);
+    from.closest('.lo-swatch-slot')?.querySelector<HTMLElement>('.lo-swatch')?.focus();
+  };
+  const closeOnEscape = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || !open) return;
+    e.preventDefault();
+    e.stopPropagation();
+    closeToSquare(e.currentTarget);
+  };
   const pick = (part: CandlePart, side: 'up' | 'down', colour: CandleColour) => {
     const pair = chart.look.candleColours[part];
-    setOpen(null);
     if (pair[side === 'up' ? 'down' : 'up'] === colour) return;
     look({ candleColours: { ...chart.look.candleColours, [part]: { ...pair, [side]: colour } } });
   };
@@ -284,6 +307,7 @@ function CandleColours({ t, chart, look }: Parts) {
                       data-colour={pair[side]}
                       data-testid={`perps-settings-colour-${part}-${side}`}
                       onClick={() => setOpen(isOpen ? null : { part, side })}
+                      onKeyDown={closeOnEscape}
                     >
                       <span className="lo-swatch-chip" style={{ background: `var(${CANDLE_COLOUR_TOKEN[pair[side]]})` }} />
                     </Button>
@@ -293,12 +317,7 @@ function CandleColours({ t, chart, look }: Parts) {
                         role="group"
                         aria-label={t('Colour grid', { part: t(label) })}
                         data-testid="perps-settings-colour-grid"
-                        onKeyDown={(e) => {
-                          if (e.key === 'Escape') {
-                            e.stopPropagation();
-                            setOpen(null);
-                          }
-                        }}
+                        onKeyDown={closeOnEscape}
                       >
                         {CANDLE_COLOURS.map((colour) => (
                           <Button
@@ -318,7 +337,10 @@ function CandleColours({ t, chart, look }: Parts) {
                             aria-pressed={colour === pair[side]}
                             disabled={colour === other}
                             data-testid={`perps-settings-colour-${colour}`}
-                            onClick={() => pick(part, side, colour)}
+                            onClick={(e) => {
+                              closeToSquare(e.currentTarget);
+                              pick(part, side, colour);
+                            }}
                           >
                             <span className="lo-swatch-chip" style={{ background: `var(${CANDLE_COLOUR_TOKEN[colour]})` }} />
                           </Button>
@@ -519,7 +541,9 @@ function PricePage(parts: Parts) {
             { id: 'studyLastLabel', label: 'Last value label' },
           ]}
         />
-        <SwitchRow {...parts} id="showName" label="Symbol name" note="Symbol name note" drawn={false} plain />
+        <OnlyOn on="phone">
+          <NotDrawnRow t={parts.t} id="showName" label="Symbol name" note="Symbol name note" plain />
+        </OnlyOn>
       </div>
       <div className="lo-settings-part">
         <h3 className="lo-section-title">{t('Scales')}</h3>
@@ -600,9 +624,11 @@ function TradingPage(parts: Parts) {
       <div className="lo-settings-part">
         <LookSwitchRow {...parts} id="optionOrders" label="Option orders" note="Option orders note" />
       </div>
-      <div className="lo-settings-part">
-        <SwitchRow {...parts} id="orderButton" label="Order button" note="Order button note" drawn={false} />
-      </div>
+      <OnlyOn on="phone">
+        <div className="lo-settings-part">
+          <NotDrawnRow t={parts.t} id="orderButton" label="Order button" note="Order button note" />
+        </div>
+      </OnlyOn>
     </>
   );
 }

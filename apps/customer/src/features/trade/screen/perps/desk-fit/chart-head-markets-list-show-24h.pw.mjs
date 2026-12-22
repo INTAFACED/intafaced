@@ -101,7 +101,8 @@ for (const [width, height] of DESK_SIZES) {
         .or(page.getByTestId('perps-ticket'))
         .first();
       const under = 'Under the venue’s smallest order: 0.00017 BTC, which is 10.00926 USDC at this price.';
-      await expect(ticket.getByRole('alert').filter({ hasText: under })).toHaveText(`${under} Nothing was sent.`);
+      if (trade) await expect(ticket.getByRole('alert').filter({ hasText: under })).toHaveText(`${under} Nothing was sent.`);
+      else await expect(ticket.getByTestId('venue-ticket-below-minimum')).toHaveText(under);
       await expect(page.getByRole('dialog', { name: /Review/ })).toHaveCount(0);
       await ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill('0.00002');
       await expect(ticket.getByTestId('venue-ticket-below-minimum')).toHaveText(under);

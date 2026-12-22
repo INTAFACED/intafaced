@@ -11,6 +11,8 @@ import { perpsCopy, presetNames } from '../perps/copy';
 import { DeskSettingsProvider } from '../perps/desk-settings';
 import { DESK_SPOT_PRESET_IDS, PERP_PANEL_TYPES, SPOT_PANEL_TYPES } from '../perps/layouts';
 import { pendingOrders } from './venue-desk';
+import { SPOT_DESK_PANEL_TYPES } from './spot-summit';
+import type { DeskParts } from '../futures/desk-parts';
 import { VenueSpotDesk } from './VenueSpotDesk';
 import { VenueSpotGate } from './VenueSpotGate';
 import { LAYOUTS_KEY, SPOT_LAYOUTS_KEY } from '../perps/layouts-book';
@@ -24,7 +26,7 @@ import { setDefaultPoller } from '../../../../data/poll';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const ASOF = '2026-12-04T00:00:00.000Z';
-const { held, run, preview, instant, settings, session, wallet, readBack } = vi.hoisted(() => ({
+const { held, run, preview, settings, session, wallet, readBack } = vi.hoisted(() => ({
   readBack: { filled: [] as unknown[] },
   wallet: {
     status: 'connected' as const,
@@ -55,12 +57,12 @@ const { held, run, preview, instant, settings, session, wallet, readBack } = vi.
       },
     },
   })),
-  instant: { on: true, status: 'ready', state: { status: 'loading' }, set: () => Promise.resolve() },
 }));
 const BEST = { bid: '4.99', ask: '5.01' };
 
-const venueReads = new Map<string, unknown>();
-function answerOf(key: string) {
+const venueReads = new Map<string | null, unknown>();
+function answerOf(key: string | null) {
+  if (key === null) return { data: null, failure: null, reload: vi.fn() };
   if (key.startsWith('best:'))
     return {
       data: {
@@ -115,10 +117,6 @@ vi.mock('./venue-access', async (original) => ({
   ...(await original<typeof import('./venue-access')>()),
   useTradeAccess: () => 'verified',
 }));
-vi.mock('./instant', async (original) => ({
-  ...(await original<typeof import('./instant')>()),
-  useInstantPlacement: () => instant,
-}));
 vi.mock('./venue-order-reads', async (original) => ({
   ...(await original<typeof import('./venue-order-reads')>()),
   useFilledOrders: () => readBack.filled,
@@ -159,7 +157,6 @@ beforeEach(() => {
   sessionStorage.clear();
   run.mockClear();
   preview.mockClear();
-  instant.on = true;
 });
 afterEach(() => {
   if (root) {
@@ -193,7 +190,8 @@ function withVenue(node: React.ReactNode) {
         actions={venueActions}
         account={venueAccount()}
         resource={resourceOverride}
-        read={(_fn: unknown, key: string) => {
+        read={(_fn: unknown, key: string | null) => {
+          if (key === null) return { data: null, failure: null, reload: vi.fn() };
           if (!venueReads.has(key)) venueReads.set(key, answerOf(key));
           return venueReads.get(key);
         }}
@@ -298,7 +296,7 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
       expect(select[0]!.value).toBe(market.symbol);
     });
 
-  it('B and Shift+B with instant placement on only fill the ticket and open its review: nothing is sent', async () => {
+  it('B and Shift+B only fill the ticket and open its review: nothing is sent', async () => {
     await renderSpot();
     await typeAmount('buy', '3');
     await press('KeyB', true);
@@ -320,7 +318,7 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
-  it('the chart’s Sell and the book’s Buy, with instant placement on, only bring a ticket up with the book’s size: no review, nothing sent (#12919)', async () => {
+  it('the chart’s Sell and the book’s Buy only bring a ticket up with the book’s size: no review, nothing sent (#12919)', async () => {
     await renderSpot();
     const form = (side: string) => document.querySelector<HTMLFormElement>(`[data-testid="dk-form"][data-side="${side}"]`)!;
     const click = (id: string) => act(async () => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click());
@@ -390,15 +388,19 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
-  it('the panel gallery offers only the spot desk’s panels, and refuses a second chart', async () => {
+  it('the panel gallery offers only the spot desk’s panels, a second chart among them', async () => {
     await renderSpot();
     await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="perps-panel-add"]')!.click());
     const cards = [...document.querySelectorAll('[data-testid^="perps-gallery-"]')].map((el) =>
       el.getAttribute('data-testid')!.slice('perps-gallery-'.length),
     );
-    expect(cards).toEqual([...SPOT_PANEL_TYPES]);
-    for (const type of PERP_PANEL_TYPES.filter((t) => !SPOT_PANEL_TYPES.some((s) => s === t))) expect(cards).not.toContain(type);
-    expect(document.querySelector<HTMLButtonElement>('[data-testid="perps-gallery-chart"]')?.disabled).toBe(true);
+    expect(cards).toEqual([...SPOT_DESK_PANEL_TYPES]);
+    for (const type of PERP_PANEL_TYPES.filter((t) => !SPOT_DESK_PANEL_TYPES.some((s) => s === t))) expect(cards).not.toContain(type);
+    const chart = document.querySelector<HTMLButtonElement>('[data-testid="perps-gallery-chart"]')!;
+    expect(chart.disabled).toBe(false);
+    await act(async () => chart.click());
+    expect(count('venue-chart')).toBe(2);
+    expect(count('dk-open-dom'), 'one chart carries the depth of market').toBe(1);
   });
 
   it('with filled orders and none open, Open orders is empty; Trade history lists the spot one, never the perpetual (#13538)', async () => {
@@ -413,9 +415,7 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
       filled: rested!.amount,
     });
     readBack.filled = [filled('0xspot', market.symbol), filled('0xperp', perp.symbol)];
-    root = createRoot(host);
-    const mounted = root;
-    await act(async () => mounted.render(withVenue(<VenueSpotDesk status={STATUS} market={market} markets={markets} />)));
+    await renderSpot();
     expect(document.querySelector('[data-testid="venue-open-orders"]')?.textContent).toContain('No open orders on the venue.');
     expect(document.querySelectorAll('[data-testid="venue-open-orders"] [data-client-order-id]')).toHaveLength(0);
     await chooseTab('Trade history');
@@ -431,9 +431,7 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
       reload: () => undefined,
     };
     try {
-      root = createRoot(host);
-      const mounted = root;
-      await act(async () => mounted.render(withVenue(<VenueSpotDesk status={STATUS} market={market} markets={markets} />)));
+      await renderSpot();
       const tables = [...document.querySelectorAll('[data-testid="venue-open-orders"]')];
       expect(tables.length).toBeGreaterThan(0);
       for (const table of tables) {
@@ -493,9 +491,7 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
   it('the chart’s Sell and Buy keys, its spread and the DOM show prices at the venue’s step, never its 8-place tick (#13866)', async () => {
     expect(market.tickSize).toBe('0.00000001');
     expect(market.priceSignificantFigures).toBe(5);
-    root = createRoot(host);
-    const mounted = root;
-    await act(async () => mounted.render(withVenue(<VenueSpotDesk status={STATUS} market={market} markets={markets} />)));
+    await renderSpot();
     expect(document.querySelector('[data-testid="of-chart-sell"]')?.textContent).toContain('4.9900');
     expect(document.querySelector('[data-testid="of-chart-sell"]')?.textContent).not.toContain('4.99000000');
     expect(document.querySelector('[data-testid="of-chart-buy"]')?.textContent).toContain('5.0100');
@@ -509,15 +505,18 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     for (const price of ladder) expect(price).toMatch(/^\d+\.\d{4}$/);
   });
 
-  it('with no frame, draws today’s desk: one DeskTemplate, no frame and the account side as it was', async () => {
+  it('every widget on the desk’s market reads the venue’s step, while the ticket keeps the market’s own terms (#13866)', async () => {
+    const seen: DeskParts[] = [];
     root = createRoot(host);
     const mounted = root;
-    await act(async () => mounted.render(withVenue(<VenueSpotDesk status={STATUS} market={market} markets={markets} />)));
-    expect(count('perps-frame')).toBe(0);
-    expect(count('venue-side')).toBe(1);
-    const side = document.querySelector('[data-testid="venue-side"]')!;
-    expect(side.querySelector('[data-testid="venue-account"]')).not.toBeNull();
-    expect(side.lastElementChild?.getAttribute('data-testid')).toBe('venue-rules');
+    const frame = (parts: DeskParts) => {
+      seen.push(parts);
+      return null;
+    };
+    await act(async () => mounted.render(withVenue(<VenueSpotDesk status={STATUS} market={market} markets={[market]} frame={frame} />)));
+    const parts = seen.at(-1)!;
+    expect(parts.perps.find((one) => one.symbol === market.symbol)?.tickSize).toBe('0.0001');
+    expect(parts.market.tickSize).toBe('0.00000001');
   });
 });
 
@@ -590,6 +589,46 @@ describe('/trade/spot opens the new desk (#12918)', () => {
       expect(host.querySelector('a[href="/trade"]')).not.toBeNull();
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+
+  it('opens in the Summit workspace: one strip with the pair’s facts, the book and the trades beside the chart, and the spot ticket', async () => {
+    await renderGate(market.symbol);
+    expect(document.querySelector('.pd-room.summit-room')?.getAttribute('data-desk')).toBe('spot');
+    expect(document.querySelector('[data-testid="spot-strip-symbol"]')?.textContent).toBe(market.symbol);
+    for (const id of [
+      'venue-ticker',
+      'dk-ticker',
+      'venue-last',
+      'dk-open-workbench',
+      'dk-open-dom',
+      'dk-order',
+      'venue-account',
+      'venue-bottom',
+    ])
+      expect([id, count(id)]).toEqual([id, 1]);
+    expect(count('perps-book-alone')).toBe(1);
+    expect(count('perps-tape-alone')).toBe(1);
+    expect(document.querySelector('[data-testid="perps-chart-long"]')?.textContent).toBe('Buy');
+    expect(count('perps-chart-spot')).toBe(0);
+    expect(document.querySelector('[data-testid="dk-order"]')?.textContent).not.toMatch(/leverage|liquidation/i);
+  });
+
+  // Catches: an amount typed for one market left in the ticket of the next, where it is a different sum of money.
+  it('another market in the ticket starts with an empty amount', async () => {
+    await renderSpot();
+    await typeAmount('buy', '3');
+    const amount = () =>
+      document.querySelector<HTMLInputElement>('[data-testid="dk-form"][data-side="buy"] input[aria-label="Amount"]')!.value;
+    expect(amount()).toBe('3');
+    const first = market;
+    market = markets.find((m) => m.kind === 'spot' && m !== first)!;
+    try {
+      await act(async () => root!.render(withVenue(<InFrame />)));
+      expect(document.querySelector('[data-testid="if-desk"]')?.getAttribute('data-market')).toBe(market.symbol);
+      expect(amount()).toBe('');
+    } finally {
+      market = first;
     }
   });
 

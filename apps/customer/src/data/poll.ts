@@ -1,5 +1,6 @@
 import type { Loadable } from './types';
 import type { Source } from './source';
+import { readArrived, watchLink, type LinkEvent } from './feed-link';
 
 export type Outcome<T> = { ok: true; data: T } | { ok: false; reason: string; code?: string; status?: number };
 export type Fetcher<T> = (signal: AbortSignal) => Promise<Outcome<T>>;
@@ -25,6 +26,7 @@ export interface PollerOptions {
   setTimer?: (callback: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
   visibility?: VisibilitySource;
+  link?: (listener: (event: LinkEvent) => void) => () => void;
   staleIntervals?: number;
   minStaleMs?: number;
 }
@@ -103,6 +105,7 @@ interface Entry {
   startedAt: number;
   inflight: AbortController | null;
   timer: unknown;
+  ageing: unknown;
   idleSince: number | null;
   retry: () => void;
 }
@@ -154,13 +157,28 @@ export function createPoller(options: PollerOptions = {}): Poller {
     return best;
   };
 
+  const staleAfter = (entry: Entry): number =>
+    Math.max(minStaleMs, staleIntervals * (Number.isFinite(interval(entry)) ? interval(entry) : minStaleMs));
+
+  function ageOut(entry: Entry) {
+    if (entry.ageing !== null) clearTimer(entry.ageing);
+    entry.ageing = null;
+    if (!entry.failure || !entry.lastGood || entry.snapshot.status !== 'ready') return;
+    entry.ageing = setTimer(
+      () => {
+        entry.ageing = null;
+        recompute(entry);
+      },
+      Math.max(0, entry.lastGood.seenAt + staleAfter(entry) - now()) + 1,
+    );
+  }
+
   function recompute(entry: Entry) {
     const t = now();
     const next: Loadable<unknown> = (() => {
       if (entry.failure?.kind === 'refused') return { status: 'refused', code: entry.failure.code } as const;
       if (entry.lastGood) {
-        const limit = Math.max(minStaleMs, staleIntervals * (Number.isFinite(interval(entry)) ? interval(entry) : minStaleMs));
-        if (!entry.failure || t - entry.lastGood.seenAt <= limit)
+        if (!entry.failure || t - entry.lastGood.seenAt <= staleAfter(entry))
           return { status: 'ready', data: entry.lastGood.data, asOf: entry.lastGood.at } as const;
       }
       if (entry.failure) return { status: 'error', retry: entry.retry } as const;
@@ -283,6 +301,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
       entry.inflight = null;
       if (outcome?.ok) {
         entry.lastGood = { data: outcome.data, at: wall(), seenAt: now() };
+        readArrived();
         entry.failure = null;
         entry.fails = 0;
       } else {
@@ -290,6 +309,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
         entry.fails += 1;
       }
       recompute(entry);
+      ageOut(entry);
       plan(entry);
     };
     entry.fetcher(controller.signal).then(finish, () => finish(null));
@@ -307,6 +327,21 @@ export function createPoller(options: PollerOptions = {}): Poller {
     }
   }
   const unsubscribeVisibility = visibility.subscribe(onVisibilityChange);
+
+  function onLink(event: LinkEvent) {
+    if (event === 'offline') return;
+    for (const entry of entries.values()) {
+      if (entry.intervals.size === 0 || entry.failure?.slowDown) continue;
+      if (event === 'woke') {
+        if (entry.lastGood && wall() - entry.lastGood.at > staleAfter(entry)) entry.lastGood.seenAt = -Infinity;
+        entry.inflight?.abort();
+        entry.inflight = null;
+      } else if (!entry.failure) continue;
+      entry.fails = 0;
+      run(entry);
+    }
+  }
+  const unlink = options.link?.(onLink) ?? (() => undefined);
 
   function sweep() {
     const t = now();
@@ -334,6 +369,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
         startedAt: -Infinity,
         inflight: null,
         timer: null,
+        ageing: null,
         idleSince: null,
         retry: () => {
           created.fails = 0;
@@ -407,11 +443,13 @@ export function createPoller(options: PollerOptions = {}): Poller {
     },
     dispose() {
       unsubscribeVisibility();
+      unlink();
       if (drainTimer !== null) clearTimer(drainTimer);
       drainTimer = null;
       waiting.length = 0;
       for (const entry of entries.values()) {
         stop(entry);
+        if (entry.ageing !== null) clearTimer(entry.ageing);
         entry.inflight?.abort();
         entry.inflight = null;
         entry.intervals.clear();
@@ -426,7 +464,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
 let shared: Poller | null = null;
 
 export function defaultPoller(): Poller {
-  shared ??= createPoller();
+  shared ??= createPoller({ link: watchLink });
   return shared;
 }
 

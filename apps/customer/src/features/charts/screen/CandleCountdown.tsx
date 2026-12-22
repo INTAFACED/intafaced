@@ -5,12 +5,13 @@ import { useSeriesPrimitive, type AttachableSeries } from '../../../shared/chart
 import { boxColours } from '../../../shared/box-colours';
 import type { ChartInterval } from '../../trade';
 import { stepOf } from '../../trade';
-import { countdownText, secondsToClose, useClockSecond } from './candle-countdown';
+import { countdownText, countdownWords, secondsToClose, useClockSecond } from './candle-countdown';
 import type { ChartApi, ChartSeries } from './chart-host';
 import { ChartLookContext, showsCountdown } from './chart-look';
 import { chartsCopy } from './copy';
 import { stackLabels } from './label-stack';
 import { LABEL_PX, latestPlace } from './latest-label';
+import { axisLabelHeight, COUNTDOWN_UNDER_PX } from './tick-clearance';
 import { pricePane, type PricePaneHost } from './trading/ChartTrading';
 import './candle-countdown.css';
 
@@ -19,6 +20,7 @@ type LabelledSeries = Pick<ChartSeries, 'dataByIndex' | 'priceToCoordinate' | 'o
 export interface CountdownHost {
   element: HTMLElement;
   chart: {
+    options?(): Record<string, unknown>;
     panes(): ReadonlyArray<{ paneIndex(): number; getHeight(): number; getSeries(): readonly LabelledSeries[] }>;
     timeScale(): Pick<ReturnType<ChartApi['timeScale']>, 'getVisibleLogicalRange'>;
   };
@@ -31,9 +33,10 @@ interface CountdownProps {
   interval: ChartInterval;
   offsetMs: number;
   pinned?: boolean;
+  worded?: boolean;
 }
 
-export function CandleCountdown({ host, bars, interval, offsetMs, pinned = false }: CountdownProps) {
+export function CandleCountdown({ host, bars, interval, offsetMs, pinned = false, worded = false }: CountdownProps) {
   const look = useContext(ChartLookContext);
   const newest = bars[bars.length - 1];
   return host && newest && showsCountdown(look) ? (
@@ -43,11 +46,10 @@ export function CandleCountdown({ host, bars, interval, offsetMs, pinned = false
       stepMs={stepOf(interval)}
       offsetMs={offsetMs}
       pin={pinned ? { price: newest.c, labelled: look.mainMarkers && look.mainPriceLabel } : null}
+      textOf={worded ? countdownWords : countdownText}
     />
   ) : null;
 }
-
-const UNDER_PX = 0.01;
 
 interface Pin {
   price: string;
@@ -74,7 +76,7 @@ function labelPlace(host: CountdownHost, pin: Pin | null): { top: number; width:
   const pane = pricePane(host);
   const price = pricePlace(host, pin);
   if (width === 0 || price === null || (price.off && !pin)) return null;
-  const own = { at: price.y + UNDER_PX, y: 0 };
+  const own = { at: price.y + COUNTDOWN_UNDER_PX, y: 0 };
   const scaleOf = (series: LabelledSeries) => series.options().priceScaleId ?? DEFAULT_PRICE_SCALE;
   const inPane = host.chart.panes().find((one) => one.paneIndex() === pane.index);
   const drawn = inPane?.getSeries().filter((one) => scaleOf(one) === scaleOf(host.main)) ?? [];
@@ -90,7 +92,7 @@ function labelPlace(host: CountdownHost, pin: Pin | null): { top: number; width:
     }
   }
   const centre = (drawn[0] ? lastPlace(host, drawn[0]) : null) ?? 0;
-  stackLabels(labels, { height: pane.height, labelHeight: LABEL_PX, centre });
+  stackLabels(labels, { height: pane.height, labelHeight: axisLabelHeight(host.chart), centre });
   return { top: pane.top + own.y - LABEL_PX / 2, width };
 }
 
@@ -100,12 +102,14 @@ function Countdown({
   stepMs,
   offsetMs,
   pin,
+  textOf,
 }: {
   host: CountdownHost;
   openMs: number;
   stepMs: number;
   offsetMs: number;
   pin: Pin | null;
+  textOf: (seconds: number) => string;
 }) {
   const { t } = chartsCopy.useCopy();
   const clockMs = useClockSecond(offsetMs);
@@ -129,7 +133,7 @@ function Countdown({
     const views = [{ zOrder: () => 'top', renderer: () => ({ draw: () => latest.current.place() }) }];
     const slots = [
       {
-        coordinate: () => (price() ?? 0) + UNDER_PX,
+        coordinate: () => (price() ?? 0) + COUNTDOWN_UNDER_PX,
         text: () => '00:00:00',
         textColor: () => blank,
         backColor: () => blank,
@@ -141,7 +145,7 @@ function Countdown({
   });
   useSeriesPrimitive(host.main, null, primitive, { paint: place, scene: host });
   const stage = host.element.parentElement;
-  const time = countdownText(secondsToClose(openMs, stepMs, clockMs));
+  const time = textOf(secondsToClose(openMs, stepMs, clockMs));
   return stage
     ? createPortal(
         <span

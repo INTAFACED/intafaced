@@ -176,6 +176,12 @@ for (const [size, viewport] of [
       await expect.poll(() => called('auth.loginWithCode').length).toBe(1);
       expect(called('auth.loginWithCode')[0].body).toEqual({ flowId: FLOW, code: '123456' });
       await expect(page.getByRole('dialog', { name: 'About you', exact: true })).toBeVisible();
+      // Catches: an empty field's example text drawing the field's hover frame as a second, square one inside it;
+      // types, lint and the sheets' own tests read the rules, never what the browser draws on a placeholder.
+      const example = await sheet
+        .getByLabel('Date of birth', { exact: true })
+        .evaluate((field) => getComputedStyle(field, '::placeholder').boxShadow);
+      expect(example, 'the example text draws no frame').toBe('none');
 
       await page.route('**/api/identity/trpc/auth.signUpFinish', (route) =>
         reply(route, { ...session, accountType: 'individual', trading: { state: 'not_run' } }),

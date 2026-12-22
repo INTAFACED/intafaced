@@ -334,6 +334,8 @@ function priceAlertToWire(row: PriceAlert) {
     lastFiredAt: row.lastFiredAt ? row.lastFiredAt.toISOString() : null,
     channels: row.channels ? [...row.channels] : null,
     webhookUrl: row.webhookUrl,
+    checkedAt: row.checkedAt ? row.checkedAt.toISOString() : null,
+    unwatched: row.unwatched ? { from: row.unwatched.from.toISOString(), to: row.unwatched.to.toISOString() } : null,
   };
 }
 
@@ -1461,6 +1463,7 @@ export function createNotifyRouter(
                   condition: t.condition,
                   targetPrice: t.targetPrice,
                   markPrice: t.markPrice,
+                  source: t.source,
                   firedAt: t.firedAt.toISOString(),
                   notificationId: t.notificationId,
                   deliveries: (d?.channels ?? []).map(deliveryToWire),

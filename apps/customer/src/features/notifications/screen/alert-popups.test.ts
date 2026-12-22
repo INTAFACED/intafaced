@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { ALERT_POPUP_FRESH_MS, claimPopup, isFiredAlert, popupCandidates, type PopupStore, type RunLocked } from './alert-popups';
+import {
+  ALERT_POPUP_FRESH_MS,
+  anotherTabShows,
+  claimPopup,
+  firedWhileAway,
+  isFiredAlert,
+  markLooked,
+  popupCandidates,
+  withThousands,
+  type PopupStore,
+  type RunLocked,
+} from './alert-popups';
 import type { Notification } from './notify-api';
 
 const NOW = Date.parse('2026-12-04T02:04:05Z');
@@ -59,5 +70,48 @@ describe('which fired alerts pop up', () => {
     const store = memoryStore();
     store.setItem('intafaced:alert-popups-shown', '{not json');
     expect(await claimPopup('n1', store, serialLock())).toBe(true);
+  });
+});
+
+describe('what fired while nobody looked', () => {
+  const minutes = (n: number) => NOW - n * 60_000;
+  const items = [
+    note('fresh', 'alert.price.crossed', minutes(1)),
+    note('late', 'alert.price.crossed', minutes(20)),
+    note('early', 'alert.price.crossed', minutes(50)),
+    note('read', 'alert.price.crossed', minutes(30), new Date(minutes(5)).toISOString()),
+    note('before', 'alert.price.crossed', minutes(70)),
+  ];
+
+  // Catches: an alert missed while away, or one already read told again, because only the time or only the read mark was looked at.
+  it('is every unread alert since the last look that is too old to pop up by itself, oldest first', () => {
+    expect(firedWhileAway(items, minutes(60), NOW).map((n) => n.id)).toEqual(['early', 'late']);
+  });
+
+  // Catches: a new trader greeted with every alert that ever fired, or a notice about an absence of four seconds.
+  it('is nothing on a first visit, or for a person who never left', () => {
+    expect(firedWhileAway(items, null, NOW)).toEqual([]);
+    expect(firedWhileAway(items, NOW - 4_000, NOW)).toEqual([]);
+  });
+
+  // Catches: two tabs that both ring, or neither, after the one on screen was closed.
+  it('a hidden tab leaves the alert to a tab that is on screen, and takes it once that tab is gone', () => {
+    const store = memoryStore();
+    expect(markLooked('u1', true, NOW, store)).toBeNull();
+    expect(markLooked('u1', false, NOW + 2_000, store)).toBe(NOW);
+    expect(anotherTabShows('u1', NOW + 10_000, store)).toBe(true);
+    expect(anotherTabShows('u1', NOW + 30_000, store)).toBe(false);
+    expect(anotherTabShows('u2', NOW, store)).toBe(false);
+  });
+});
+
+// Catches: a thousands separator put into the trader's own note, a market's name or a time, or missing from the price.
+describe('the prices in a notice', () => {
+  const fired = { targetPrice: '53576', markPrice: '53590.25' };
+  it('take thousands separators, and nothing else in the words does', () => {
+    expect(withThousands('BTC-PERP crossed above 53576 (best bid 53590.25). Sell 53576 at 1000PEPE-PERP', fired)).toBe(
+      'BTC-PERP crossed above 53,576 (best bid 53,590.25). Sell 53576 at 1000PEPE-PERP',
+    );
+    expect(withThousands('Your order 53576 was filled.', {})).toBe('Your order 53576 was filled.');
   });
 });
