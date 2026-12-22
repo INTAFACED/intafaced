@@ -167,37 +167,3 @@ impl HostRights for HttpHostRights {
 pub fn may_host(perks: &Json) -> bool {
     matches!(perks.get("lobbyHostRights"), Some(Json::Bool(true)))
 }
-
-fn bit(b: bool) -> &'static str {
-    if b { "1" } else { "0" }
-}
-
-pub fn host_rights_status_line(perks: &Json) -> String {
-    let m = may_host(perks);
-    format!("mayHost={} lobbyHostRights={}", bit(m), bit(m))
-}
-
-pub fn parse_host_rights_status_line(line: &str) -> Option<(bool, bool)> {
-    let t = service_kit::schema::js_trim(line);
-    let (a, b) = t
-        .strip_prefix("mayHost=")?
-        .split_once(" lobbyHostRights=")?;
-    let flag = |s: &str| match s {
-        "1" => Some(true),
-        "0" => Some(false),
-        _ => None,
-    };
-    Some((flag(a)?, flag(b)?))
-}
-
-pub fn host_rights_status_line_consistent(line: &str) -> bool {
-    parse_host_rights_status_line(line).is_some_and(|(a, b)| a == b)
-}
-
-pub fn host_rights_export_header() -> &'static str {
-    "mayHost,lobbyHostRights"
-}
-pub fn host_rights_export_line(perks: &Json) -> String {
-    let m = may_host(perks);
-    format!("{},{}", bit(m), bit(m))
-}

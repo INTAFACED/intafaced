@@ -1,25 +1,11 @@
-import { useMemo, useState, type ReactNode } from 'react';
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
-import { BookLadder, Button, StateBlock, TradeTape } from '@intafaced/ui/lit';
-import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
 import { fractionDigits } from '../../../../data/decimal';
-import { usePreferences } from '../../../../shared/preferences';
-import { useFreshAsOf, useFreshStep, useVenueRead } from '../../venue/shared-read';
-import { liveCandles, useVenueBook, useVenueTape } from '../../venue/live-reads';
-import type { VenueCandle, VenueMarket, VenuePrint } from '../../venue-api';
-import { ReadProblem, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
+import type { VenueCandle } from '../../venue-api';
 import { forwardFill, type OhlcvRow } from '../../../../data/derive';
 import type { Candle } from '../../../../data/types';
-import { CHART_INTERVALS, type ChartInterval } from '../chart/candles';
-import { PriceChart, type ChartOrderLine } from '../chart/PriceChart';
-import type { ChartOrderHost } from '../../../charts';
-import { deskCopy } from './copy';
-import { zoneName } from './time';
-import { spotVenueCopy } from './venue-copy';
-import { clockTime, stamp } from '../../../../shared/time';
+import type { ChartInterval } from '../chart/candles';
 
-const NO_LINES: readonly ChartOrderLine[] = [];
 export const BOOK_DEPTH = 10;
 export const TAPE_ROWS = 30;
 export const CANDLE_LIMIT = 240;
