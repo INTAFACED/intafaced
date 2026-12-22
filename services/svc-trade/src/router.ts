@@ -57,8 +57,8 @@ import {
 import { AuthError } from '@intafaced/auth';
 import { formatAmount, parseAmount, LedgerError } from '@intafaced/ledger-client';
 import { publicLedgerCode, publicLedgerMessage, SETTLEMENT_PENDING } from './ledger-public-code.js';
-import { orderSideSchema, timeInForceSchema } from '@intafaced/contracts/order-enums';
-import { TradeError, type Market, type OrderRecord } from './spot/types.js';
+import { orderSideSchema } from '@intafaced/contracts/order-enums';
+import { TradeError, type Market } from './spot/types.js';
 import { MatchingNoBookError } from './spot/matching-client.js';
 import {
   FillsMineLimitUnsetError,
@@ -98,7 +98,6 @@ import { presentAlgo, presentAlgoDesk, presentScheduleHonesty } from './algo/pre
 import { tradingControlsRouter } from './controls/router.js';
 import { TradingControlError, type TradingControls } from './controls/trading-controls.js';
 import { tradeOpsAdminRouter } from './admin/router.js';
-import { insuranceAdminRouter, type InsuranceTopupAdmin } from './admin/insurance-topup.js';
 import { supportTradeSummaryRouter } from './support/router.js';
 import { ownVenueActivityRouter, type OwnVenueActivityDeps } from './venue/own-activity-router.js';
 import type { SupportTradeSummaryReader } from './support/trade-summary.js';
@@ -260,40 +259,6 @@ const marketOutput = z.object({
   premarket: z.boolean(),
 });
 
-const orderOutput = z.object({
-  id: z.string().guid(),
-  clientOrderId: z.string().nullable(),
-  marketId: z.string().guid(),
-  side: orderSideSchema,
-  type: z.enum(['market', 'limit']),
-  price: decimal.nullable(),
-  qty: decimal,
-  filled: decimal,
-  remaining: decimal,
-  status: z.enum(['pending', 'open', 'filled', 'cancelled', 'rejected', 'expired', 'recovery_required', 'hold_unknown']),
-  timeInForce: timeInForceSchema,
-  holdAsset: z.string(),
-  holdAmount: decimal,
-  feeDiscountBps: z.number().int(),
-  rejectCode: z.string().nullable(),
-  recoveryReason: z.enum(['SUBMIT_UNKNOWN', 'CANCEL_UNKNOWN', 'AMEND_UNKNOWN', 'RECONCILIATION_REQUIRED']).nullable(),
-  reconciliationKey: z.string().nullable(),
-  timestamp: z.number().int(),
-});
-
-const fillOutput = z.object({
-  id: z.string().guid(),
-  orderId: z.string().guid(),
-  marketId: z.string().guid(),
-  side: orderSideSchema,
-  takerOrMaker: z.enum(['maker', 'taker']),
-  price: decimal,
-  amount: decimal,
-  cost: decimal,
-  fee: z.object({ cost: decimal, currency: z.string(), rateBps: z.number().int() }),
-  timestamp: z.number().int(),
-});
-
 function presentMarket(market: Market) {
   const futuresStyle: 'perpetual' | 'dated' | null =
     market.kind === 'futures' ? (market.futuresContractStyle === 'dated' ? 'dated' : 'perpetual') : null;
@@ -318,29 +283,6 @@ function presentMarket(market: Market) {
     settleAsset: market.kind === 'futures' ? (market.futuresSettleAsset ?? null) : null,
     contractSize: market.kind === 'futures' && market.contractSize != null ? formatAmount(market.contractSize) : null,
     premarket: isPremarket(market),
-  };
-}
-
-function presentOrder(order: OrderRecord) {
-  return {
-    id: order.id,
-    clientOrderId: order.clientOrderId,
-    marketId: order.marketId,
-    side: order.side,
-    type: order.type,
-    price: order.price === null ? null : formatAmount(order.price),
-    qty: formatAmount(order.qty),
-    filled: formatAmount(order.filledQty),
-    remaining: formatAmount(order.qty - order.filledQty),
-    status: order.status,
-    timeInForce: order.tif,
-    holdAsset: order.holdAsset,
-    holdAmount: formatAmount(order.holdAmount),
-    feeDiscountBps: order.feeDiscountBps,
-    rejectCode: order.rejectCode,
-    recoveryReason: order.recoveryReason,
-    reconciliationKey: order.reconciliationKey,
-    timestamp: order.createdAt.getTime(),
   };
 }
 
@@ -525,162 +467,8 @@ const inlineSchema1 = z.object({ kind: z.enum(['lead', 'bot_type', 'symbol']), v
 const inlineSchema2 = z.object({ ok: z.boolean(), service: z.literal('svc-trade') });
 const inlineSchema3 = z.object({ limit: z.number().int().min(1).max(500) });
 const inlineSchema4 = z.array(marketOutput);
-const inlineSchema5 = z.object({ symbol: z.string().min(3) });
-const inlineSchema6 = z
-  .object({
-    symbol: z.string().min(3),
-    side: orderSideSchema,
-    type: z.enum(['market', 'limit']),
-    qty: decimal,
-    price: decimal.optional(),
-    timeInForce: timeInForceSchema.optional(),
-    clientOrderId: z.string().min(1).max(64),
-    subAccountId: z.string().guid().optional(),
-  })
-  .superRefine((order, ctx) => {
-    if (order.type === 'limit' && order.price === undefined) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['price'], message: 'a limit order requires a price' });
-    }
-    if (order.type === 'market' && order.price !== undefined) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['price'], message: 'a market order must not carry a price' });
-    }
-  });
-const inlineSchema7 = z.object({ clientOrderId: z.string().min(1).max(64) }).strict();
-const inlineSchema8 = z.object({ orderId: z.string().guid() });
-const inlineSchema9 = z.object({ marketId: z.string().guid().optional() }).optional();
-const inlineSchema10 = z.array(orderOutput);
-const inlineSchema11 = z.object({ marketId: z.string().guid() });
-const inlineSchema12 = z.array(orderOutput);
-const inlineSchema13 = z.object({ orderId: z.string().guid() });
-const inlineSchema14 = z
-  .object({
-    marketId: z.string().guid().optional(),
-    limit: z.number().int().min(1).max(500).optional(),
-  })
-  .optional();
-const inlineSchema15 = z.array(orderOutput);
-const inlineSchema16 = z.object({
-  marketId: z.string().guid().optional(),
-  limit: z.number().int().min(1).max(500),
-});
-const inlineSchema17 = z.array(orderOutput);
-const inlineSchema18 = z.object({ limit: z.number().int().min(1).max(500) });
-const inlineSchema19 = z.array(fillOutput);
-const inlineSchema20 = z.object({
-  orderId: z.string().guid(),
-  limit: z.number().int().min(1).max(500).optional(),
-});
-const inlineSchema21 = z.array(fillOutput);
-const inlineSchema22 = z.object({ makerIds: z.array(z.string().max(120)).max(50) }).strict();
-const inlineSchema23 = z
-  .object({
-    side: orderSideSchema,
-    baseAsset: z.string().min(1).max(32),
-    quoteAsset: z.string().min(1).max(32),
-    qty: decimal,
-    makerId: z.string().min(1).max(120).optional(),
-    makerIds: z.array(z.string().max(120)).max(50).optional(),
-  })
-  .strict();
-const inlineSchema24 = z.object({ quoteId: z.string().guid(), allocations: z.array(z.unknown()).min(1) }).strict();
-const inlineSchema25 = z
-  .object({
-    quoteId: z.string().guid(),
-    carryingAccount: z.string().min(1).max(120).optional(),
-  })
-  .strict();
-const inlineSchema26 = z.object({
-  assetClass: z.enum(['crypto', 'commodity', 'forex']),
-  status: z.enum(['active', 'pending', 'halted', 'delisted']),
-  paper: z.boolean(),
-});
-const inlineSchema27 = z.object({ followId: z.string().min(1).max(64) });
-const inlineSchema28 = z.object({ followId: z.string().min(1).max(64) });
-const inlineSchema29 = z.object({
-  followId: z.string().min(1).max(64),
-  limit: z.number().optional(),
-  cursor: z.string().max(500).optional(),
-});
 const inlineSchema30 = z.object({ requestId: z.string().uuid() }).strict();
 const inlineSchema31 = z.object({ requestId: z.string().uuid(), operationId: z.string().trim().min(1).max(128) }).strict();
-const inlineSchema32 = z
-  .object({ minTrackRecordDays: z.number().int().min(0).max(3650), clientRequestId: z.string().trim().min(1).max(128) })
-  .strict();
-const inlineSchema33 = z.object({ applicationId: z.string().uuid(), approvalId: z.string().trim().min(1).max(128) }).strict();
-const inlineSchema34 = z
-  .object({
-    applicationId: z.string().uuid(),
-    approvalId: z.string().trim().min(1).max(128),
-    operationId: z.string().trim().min(1).max(128),
-  })
-  .strict();
-const inlineSchema35 = z.object({ applicationId: z.string().uuid(), reason: z.string().min(3).max(500) }).strict();
-const inlineSchema36 = z.object({ window: z.string().max(16).nullable() }).strict();
-const inlineSchema37 = z.object({ followId: z.string().min(1).max(64) }).strict();
-const inlineSchema38 = z.object({
-  clientRequestId: z.string().min(1).max(200),
-  leaderUserId: z.string().min(1).max(120),
-  displayName: z.string().min(1).max(200),
-  marketMode: z.enum(['spot', 'futures', 'bot', 'signal']).optional(),
-  recordKind: z.enum(['verified_live', 'paper', 'backtest', 'imported', 'self_reported']),
-  state: z.enum(['unlisted', 'listed', 'suspended', 'delisted']).optional(),
-  tenureStart: z.string().max(40).nullable().optional(),
-  assets: z.array(z.string().min(1).max(32)).max(64).optional(),
-  capacity: z.number().int().nonnegative().nullable().optional(),
-  strategyVersion: z.string().max(120).nullable().optional(),
-  publishedReturn: z.string().max(80).nullable().optional(),
-  maximumDrawdown: z.string().max(80).nullable().optional(),
-  windowStart: z.string().max(40).nullable().optional(),
-  windowEnd: z.string().max(40).nullable().optional(),
-  netOfCosts: z.boolean().nullable().optional(),
-  evidenceRef: z.string().max(500).nullable().optional(),
-});
-const inlineSchema39 = z.object({
-  leaderRef: z.string().min(1).max(80),
-  state: z.enum(['listed', 'suspended', 'delisted']),
-  reason: z.string().min(1).max(500),
-  clientRequestId: z.string().min(1).max(200),
-});
-const inlineSchema40 = z.object({
-  followId: z.string().min(1).max(64),
-  fillId: z.string().min(1).max(120),
-  marketId: z.string().min(1).max(64),
-  side: z.enum(['buy', 'sell']),
-  qty: decimal,
-  notional: decimal,
-  sessionLoss: decimal.optional(),
-  leaderSettings: z
-    .object({
-      maxAllocation: decimal.optional(),
-      permittedInstruments: z.array(z.string().min(1).max(64)).max(64).optional(),
-      maxLoss: decimal.optional(),
-      maxSlippageBps: z.number().int().min(1).max(10_000).optional(),
-      maxConcurrent: z.number().int().min(1).max(2_147_483_647).optional(),
-      maxDrawdown: decimal.optional(),
-    })
-    .optional(),
-});
-const inlineSchema41 = z.object({
-  followId: z.string().min(1).max(64),
-  fillId: z.string().min(1).max(120),
-  leaderPaper: z.boolean(),
-});
-const inlineSchema42 = z.object({
-  followId: z.string().min(1).max(64),
-  fillId: z.string().min(1).max(120),
-  followerFillId: z.string().min(1).max(120).optional(),
-  assetId: z.string().min(1).max(32),
-  followerFillNotional: decimal,
-  protocolFeeBps: z.number().int().min(0).max(10_000),
-});
-const inlineSchema43 = z.object({ followId: z.string().min(1).max(64) });
-const inlineSchema44 = z.object({
-  followId: z.string().min(1).max(64),
-  from: z.string().optional(),
-  to: z.string().optional(),
-  limit: z.number().optional(),
-  cursor: z.string().optional(),
-});
 
 export function createTradeRouter(
   trade: TradeService,
@@ -688,7 +476,6 @@ export function createTradeRouter(
   copy?: CopyService,
   controls?: TradingControls,
   admin?: TradeOpsAdmin,
-  insuranceTopups?: InsuranceTopupAdmin,
   supportSummary?: SupportTradeSummaryReader,
   leadDesk?: LeadDesk,
   grid?: GridService,
@@ -757,7 +544,6 @@ export function createTradeRouter(
     accountControls: tradingControlsRouter(controls),
     admin: mergeRouters(
       tradeOpsAdminRouter(admin),
-      insuranceAdminRouter(insuranceTopups),
       builderFeeAdminRouter(builderFees),
       agentDeskAdminRouter(agentDesk),
       venueAccountAdminRouter(venueAccounts),

@@ -56,8 +56,6 @@ export function algoDeskProcedures(trade: TradeService) {
   };
 }
 
-const inlineSchema2 = z.object({ symbol: z.string().optional(), qty: decimal.optional() }).optional();
-
 export function optionsDeskProcedures(trade: TradeService) {
   return {
     catalogue: mountRecord(
@@ -78,25 +76,6 @@ export function optionsDeskProcedures(trade: TradeService) {
     ),
   };
 }
-
-const inlineSchema3 = z.object({
-  market: z.string().min(1),
-  side: z.enum(['buy', 'sell']),
-  totalQty: z.string(),
-  levels: z.number().int().optional(),
-  priceFrom: z.string(),
-  priceTo: z.string(),
-  clientGroupId: z.string(),
-});
-const inlineSchema4 = z.object({ groupId: z.string().min(1) });
-const inlineSchema5 = z.object({ groupId: z.string().min(1) });
-
-const inlineSchema6 = z.object({
-  from: z.string().optional(),
-  to: z.string().optional(),
-  limit: z.number().int().optional(),
-  cursor: z.string().optional(),
-});
 
 export function rfqHistoryProcedures(trade: TradeService) {
   return {

@@ -66,7 +66,6 @@ import { parseSweepEnabled, parseSweepLimit, parseSweepMinAgeSeconds } from './a
 import { chartOwnerValuesPublicReader, readChartScalars } from './admin/chart-owner-values.js';
 import { chartFeedCandleGate, parseExportRowLimit, parseFallbackSources } from './admin/chart-feed-controls.js';
 import { readQueuePosition } from './spot/queue-position.js';
-import { InsuranceTopupAdmin } from './admin/insurance-topup.js';
 import { SupportTradeSummaryReader } from './support/trade-summary.js';
 import { orderableForListedMarket, registerPublicRest } from './public-rest.js';
 import { readGatedList } from './futures/gated-list.js';
@@ -1205,7 +1204,6 @@ export const appRouter = createTradeRouter(
       };
     },
   }),
-  new InsuranceTopupAdmin({ sql, ledger, approvals: tradeOpsApprovals }),
   new SupportTradeSummaryReader({ sql }),
   leadDesk,
   grid,

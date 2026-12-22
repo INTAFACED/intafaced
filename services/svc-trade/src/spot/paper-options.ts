@@ -114,7 +114,6 @@ const PositionListRow = z.object({
 const DueRow = z.object({ user_id: z.string(), market_id: z.string(), base_asset: z.string(), option_expiry_at: z.date() });
 const SettleRow = PositionRow.extend({ option_type: z.enum(['call', 'put']), option_strike: z.string(), contract_size: z.string() });
 const IdRow = z.object({ id: z.string() });
-const WaitRow = z.object({ order_id: z.string(), wait_reason: z.enum(['no_quote', 'not_marketable']).nullable() });
 
 interface Terms {
   readonly asset: string;

@@ -11,13 +11,6 @@ import type { PrivateOrderHub } from './private/hub.js';
 import { streamInventory } from './stream-inventory.js';
 import { DEPTH_TRANSPORT_POLL, TRADES_TRANSPORT_PUSH, describeGatewayPolicy } from './gateway-policy.js';
 
-const MARKET_ID = /^[A-Za-z0-9._:-]{1,64}$/;
-
-function queryOf(url: string | undefined): URLSearchParams {
-  const q = (url ?? '').indexOf('?');
-  return q === -1 ? new URLSearchParams() : new URLSearchParams(url!.slice(q + 1));
-}
-
 export interface RouteOptions {
   readonly hub: DepthHub;
   readonly tradeHub: TradeHub;

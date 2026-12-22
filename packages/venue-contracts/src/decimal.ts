@@ -2,8 +2,6 @@ import { parseAmount, type Amount } from '@intafaced/ledger-client/money';
 
 const UNSIGNED_DECIMAL = /^\d+(\.\d{1,18})?$/;
 
-const SIGNED_DECIMAL = /^-?\d+(\.\d{1,18})?$/;
-
 export class VenueDecimalError extends Error {
   constructor(
     readonly venueId: string,

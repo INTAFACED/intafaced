@@ -351,7 +351,6 @@ export interface HistoryDatasetsPort {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const inlineSchema1 = z.object({ sequence: pgBigint }).array();
 const inlineSchema2 = z.object({ day: z.string(), need_trades: z.boolean(), need_candles: z.boolean() }).array();
 
 export class SqlHistoryDatasets implements HistoryDatasetsPort {
