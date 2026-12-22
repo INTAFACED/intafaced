@@ -20,7 +20,7 @@ jobs:
   sweep:
     name: Re-run the open pull requests' seals on a flip
     runs-on: ubuntu-24.04
-    timeout-minutes: 30 # healthy run: seconds; waiting out a running seal takes up to 25 minutes
+    timeout-minutes: 30 # healthy run: seconds
     permissions:
       contents: read
       actions: write # read ci.yml's runs and jobs on each head and re-run the seal job; no Checks API
