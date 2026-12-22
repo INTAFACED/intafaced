@@ -67,6 +67,10 @@ async function openDoor(page) {
     /\/api\/v1\/venue\/status(\?|$)/,
     answered(() => ({ ...STATUS, tradesSignedBy: 'owner_wallet', replacesCarryBuilderFee: false, replacedOrdersPostOnly: true })),
   );
+  await page.route(
+    /\/api\/v1\/charts\/owner-values(\?|$)/,
+    answered(() => ({ ...answerTo('http://demo/api/v1/charts/owner-values'), orderProtectionBps: 500 })),
+  );
   await page.route(/\/api\/v1\/venue\/orders\/open(\?|$)/, (route) =>
     door.failsReads
       ? route.fulfill({ status: 504, json: { code: 'trade.venue_unavailable', message: 'TEST no answer' } })
@@ -211,22 +215,24 @@ for (const [width, height] of [
     await expect(chart.getByTestId('chart-cancel-answer')).toContainText('Sell 0.2 BTC at 59,300');
     await expect(sell).toHaveCount(0);
 
-    const two = chart.locator('[data-testid="chart-tag"][data-count="2"]');
+    const plot = await chart.getByTestId('pc-host').boundingBox();
+    const two = chart.locator(`[data-testid="chart-tag"][data-orders*="${idOf(3)}"]`);
     await two.focus();
     await page.keyboard.press('Enter');
     const menu = page.getByTestId('chart-order-menu');
-    await expect(menu.getByTestId('chart-order-cancel')).toHaveCount(2);
-    await shot(page, `chart-orders-${width}-two-at-one-price`);
+    await expect(menu.getByTestId('chart-order-cancel').first()).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await expect(two).toBeFocused();
 
-    await two.click();
+    const [, lineY] = await middle(two);
+    await page.mouse.click(plot.x + plot.width * 0.3, lineY, { button: 'right' });
+    await expect(menu.getByTestId('chart-order-cancel')).toHaveCount(2);
+    await shot(page, `chart-orders-${width}-two-at-one-price`);
     await menu.getByTestId('chart-order-change').first().click();
     await expect(page.getByTestId('venue-edit')).toBeVisible();
     await page.getByTestId('venue-edit').getByRole('button', { name: 'Close' }).click();
 
-    const plot = await chart.getByTestId('pc-host').boundingBox();
     const under = plot.y + plot.height * 0.72;
     await page.mouse.move(plot.x + plot.width * 0.3, under);
     await page.mouse.click(plot.x + plot.width * 0.3, under, { button: 'right' });
@@ -300,3 +306,35 @@ test('desk at 2560x1440 with nine charts: an order is cancelled from a small cha
   await expect.poll(() => door.sent.length).toBe(1);
   expect(door.sent[0].kind).toBe('cancel_orders');
 });
+
+for (const [width, height] of [
+  [1440, 900],
+  [2560, 1440],
+])
+  // Catches: Edit and Cancel on a resting row scrolled out of the panel or under another cell, so a press lands on nothing; where a pinned cell lands exists only in a browser.
+  test(`desk at ${width}x${height}: a resting order in Recent orders is cancelled from its own row`, async ({ page }) => {
+    test.setTimeout(120_000);
+    let door;
+    await openLinkedDesk(page, width, height, async () => {
+      door = await openDoor(page);
+    });
+    const tab = page.getByRole('tab', { name: 'History', exact: true }).first();
+    const recent = page.getByTestId('perps-recent-orders').first();
+    if (!(await recent.isVisible())) await tab.click();
+    const row = recent
+      .locator('tbody tr[data-client-order-id]')
+      .filter({ has: page.locator('td[data-status="open"]') })
+      .first();
+    await row.scrollIntoViewIfNeeded();
+    await row.hover();
+    const cancel = row.getByRole('button', { name: /^Cancel (Buy|Sell) / });
+    await expect(cancel).toBeVisible();
+    const [panel, key] = [await recent.boundingBox(), await cancel.boundingBox()];
+    expect(key.x + key.width).toBeLessThanOrEqual(panel.x + panel.width + 1);
+    await shot(page, `recent-orders-${width}-cancel`);
+    const id = await row.getAttribute('data-client-order-id');
+    await cancel.click();
+    await signed(page);
+    await expect.poll(() => door.sent.length).toBe(1);
+    expect(door.sent[0]).toMatchObject({ kind: 'cancel_orders', orders: [{ venueClientOrderId: id }] });
+  });
