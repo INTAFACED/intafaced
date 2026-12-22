@@ -1,11 +1,11 @@
 import { useCallback, useRef, useState } from 'react';
-import { SessionStartHere } from '../../venue/VenueSession';
+import { SessionFirst, SessionStartHere, useSessionFirst, useSessionRefused } from '../../venue/VenueSession';
 import { Button, Field } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { movedLimitPrice } from '@intafaced/contracts/venue-price';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
-import { num } from '../../../../data/figures';
+import { amountAtStep, priceAtTick } from '../../venue/own-step';
 import { useWhenSet } from '../../../../shared/outside';
 import { useReveal } from '../../../../shared/reveal';
 import { useVenueRead } from '../../venue/shared-read';
@@ -53,27 +53,19 @@ import { venueCopy } from '../../venue/venue-copy';
 import { useBalance, useDeskView } from './desk-view';
 import { venueProtectCopy } from './venue-protect-copy';
 import { useSendReview } from '../../venue/use-send-review';
+import { smallestWords, underSmallestOrder } from './smallest-order';
 import { samePrice } from './exit-figures';
 import { exitMoved } from './accepted-moves';
-import {
-  ArmReview,
-  DropReview,
-  MoveReview,
-  RevokeReview,
-  type ArmFacts,
-  type DropFacts,
-  type MoveFacts,
-  type RevokeFacts,
-} from './ProtectReview';
+import { ArmReview, DropReview, MoveReview, RevokeReview, type ArmFacts, type MoveFacts, type RevokeFacts } from './ProtectReview';
 import { isEngineStopOf, isStopOf, samePosition, stopsLost } from './stop-cover';
-import { earlierExit, exitAnswered, exitSignatures, exitUnanswered, sameExitTerms } from './unanswered-exits';
+import { exitAnswered, exitUnanswered } from './unanswered-exits';
+import { notSentTwice, protectionNow, signExitOnce, useArmReview, useDropReview } from './exit-reviews';
 import {
   PROTECTION_FIELDS,
   canonical,
   closingSide,
   coverage,
   exitWrongSide,
-  firesAtOnce,
   movedSize,
   protectionClientId,
   sizeToClose,
@@ -286,85 +278,22 @@ export function ProtectDialog({
         message: t('where_none', { venue: venueName, kind: kindWords(t, kind).toLowerCase(), source: sourceWords(t, source) }),
         code: null,
       });
-    if (where === 'venue') {
-      const chosen = exitSigner();
-      if ('refusal' in chosen) return setRefusal(chosen.refusal);
-      request.signer = chosen.signer;
-    }
-    void armReview.open({ request, where });
+    void armReview.open({ requestOn: () => request, where });
   }
 
   useWhenSet(initialTrigger && size ? initialTrigger : null, askArm);
 
-  async function positionNow(): Promise<{ position: VenuePosition | null; asOf: string } | null> {
-    const read = await venue.positions(owner);
-    if (!read.ok) return null;
-    const held = read.data.value.find((x) => x.symbol === market.symbol && parseAmount(x.size) > 0n) ?? null;
-    return { position: held, asOf: read.data.asOf };
-  }
-
-  async function protectionNow(id: string) {
-    const [now, listed, orders] = await Promise.all([positionNow(), venue.protections(owner), venue.openOrders(owner)]);
-    if (!now || !listed.ok || !orders.ok) return null;
-    return {
-      ...now,
-      all: listed.data.protections,
-      orders: orders.data.value,
-      protection: listed.data.protections.find((x) => x.id === id) ?? null,
-    };
-  }
-
-  async function notSentTwice<R extends ProtectionRequest>(request: R): Promise<{ request: R } | { why: string }> {
-    const earlier = await earlierExit(venue, request);
-    if (!earlier) return { request };
-    const { kind, triggerPrice, trailingDistance, clientOrderId } = earlier.input;
-    const words = { kind: kindWords(t, kind).toLowerCase(), price: num.exact(triggerPrice ?? trailingDistance) };
-    if (earlier.state === 'rests') return { why: t('Earlier rests', words) };
-    return sameExitTerms(earlier.input, request) ? { request: { ...request, clientOrderId } } : { why: t('Earlier waits', words) };
-  }
-
-  async function signOnce(created: Parameters<typeof sign>[0], request: ProtectionRequest): Promise<ActionResult> {
-    const { venueClientOrderId, nonce } = created.prepared;
-    const answer = await sign(created, exitSignatures).catch((): ActionResult => ({
-      kind: 'unknown',
-      clientOrderId: venueClientOrderId,
-      nonce,
-    }));
-    if (answer.kind === 'unknown') exitUnanswered(request, venueClientOrderId);
-    if (answer.kind === 'outcome') exitAnswered(request);
-    return answer;
-  }
-
-  function wouldFireNow(request: ProtectionRequest, position: VenuePosition | null): string | null {
-    const mark = position?.markPrice ?? (market.mark.known ? market.mark.value : null);
-    const has = firesAtOnce(request, mark);
-    if (has === null || mark === null) return null;
-    const words = { kind: kindWords(t, request.kind).toLowerCase(), price: num.exact(request.triggerPrice), mark: num.exact(mark) };
-    return t(`Review fires ${has}`, words);
-  }
-
-  const armReview = useSendReview<Pick<ArmFacts, 'request' | 'where'>, ArmFacts>({
-    scope: `arm:${owner}:${market.symbol}`,
-    read: async (ask) => {
-      const [now, once] = await Promise.all([positionNow(), notSentTwice(ask.request)]);
-      if (!now) return { ok: false, why: t('Review unread') };
-      if ('why' in once) return { ok: false, why: once.why };
-      const passed = wouldFireNow(once.request, now.position);
-      if (passed) return { ok: false, why: passed };
-      return { ok: true, value: { ...ask, ...once, position: now.position, readAt: now.asOf } };
-    },
-    check: async (was) => {
-      const now = await positionNow();
-      if (!now) return { why: t('Review unread') };
-      if (!samePosition(was.position, now.position)) return 'changed';
-      const passed = wouldFireNow(was.request, now.position);
-      return passed ? { why: passed } : 'same';
-    },
-    send: ({ request, where }) => sendArm(request, where),
-    noAnswer: t('Review unread'),
+  const armReview = useArmReview({
+    owner,
+    symbol: market.symbol,
+    mark: market.mark,
+    send: ({ request, where: rests }) => sendArm(request, rests),
   });
 
-  async function sendArm(request: ProtectionRequest, rests: ArmFacts['where']) {
+  async function sendArm(reviewed: ProtectionRequest, rests: ArmFacts['where']) {
+    const chosen = rests === 'venue' ? exitSigner() : null;
+    if (chosen && 'refusal' in chosen) return setRefusal(chosen.refusal);
+    const request = chosen ? { ...reviewed, signer: chosen.signer } : reviewed;
     busy.current = true;
     setSending(true);
     try {
@@ -388,7 +317,7 @@ export function ProtectDialog({
         setOutcome(t('Armed on engine'));
         return;
       }
-      const answer = await signOnce(created.data, request);
+      const answer = await signExitOnce(sign, created.data, request);
       if (answer.kind === 'unknown') setReadBack(answer.clientOrderId);
       const refused = refusalOf(answer, (r) => outcomeText(v, r));
       if (refused) return setRefusal(refused);
@@ -445,7 +374,7 @@ export function ProtectDialog({
       if (left()) return notPlaced(t('Arm still waiting'), null);
       if (!created.ok) return notPlaced(heldReadSeconds(created) !== null ? t('Arm still waiting') : created.message, created.code ?? null);
       if (created.data.restsOn === 'venue') {
-        const answer = await signOnce(created.data, request);
+        const answer = await signExitOnce(sign, created.data, request);
         if (answer.kind === 'unknown') return { refusal: { message: t('Move unknown', held), code: null } };
         const placed = refusalOf(answer, (r) => outcomeText(v, r));
         if (placed) return notPlaced(placed.message, placed.code);
@@ -482,7 +411,7 @@ export function ProtectDialog({
   const moveReview = useSendReview<{ id: string; to: string; clientOrderId: string }, MoveFacts>({
     scope: `move:${owner}:${market.symbol}`,
     read: async ({ id, to, clientOrderId }) => {
-      const now = await protectionNow(id);
+      const now = await protectionNow(venue, { owner, symbol: market.symbol }, id);
       if (!now) return { ok: false, why: t('Review unread') };
       const p = now.protection;
       if (!p || p.status !== 'armed') return { ok: false, why: t('Review gone') };
@@ -491,7 +420,7 @@ export function ProtectDialog({
         refuseMove(id, crossed);
         return { ok: true, value: null };
       }
-      const once = await notSentTwice({
+      const once = await notSentTwice(venue, t, {
         owner,
         symbol: p.symbol,
         kind: p.kind,
@@ -509,7 +438,7 @@ export function ProtectDialog({
       return { ok: true, value: { protection: p, request: once.request, position: now.position, readAt: now.asOf } };
     },
     check: async (was) => {
-      const now = await protectionNow(was.protection.id);
+      const now = await protectionNow(venue, { owner, symbol: market.symbol }, was.protection.id);
       if (!now) return { why: t('Review unread') };
       const p = now.protection;
       if (!p || p.status !== 'armed') return { why: t('Review gone') };
@@ -539,43 +468,9 @@ export function ProtectDialog({
     void dropReview.open(p.id);
   }
 
-  async function readDrop(id: string): Promise<{ value: DropFacts } | { why: string }> {
-    const now = await protectionNow(id);
-    if (!now) return { why: t('Review unread') };
-    const p = now.protection;
-    if (!p || !(p.status === 'armed' || p.status === 'triggered')) return { why: t('Review gone') };
-    const cover = {
-      positions: now.position ? [now.position] : [],
-      openOrders: now.orders,
-      leaving: new Set([p.restsOn === 'engine' ? p.id.toLowerCase() : (p.venueClientOrderId?.toLowerCase() ?? '')]),
-    };
-    return {
-      value: {
-        protection: p,
-        position: now.position,
-        lost: stopsLost({ ...cover, protections: now.all }),
-        terms: stopsLost(cover).length > 0 ? { removesStop: true } : {},
-        readAt: now.asOf,
-      },
-    };
-  }
-
-  const dropReview = useSendReview<string, DropFacts>({
-    scope: `drop:${owner}:${market.symbol}`,
-    read: async (id) => {
-      const now = await readDrop(id);
-      return 'why' in now ? { ok: false, why: now.why } : { ok: true, value: now.value };
-    },
-    check: async (was) => {
-      const now = await readDrop(was.protection.id);
-      if ('why' in now) return now;
-      const same =
-        samePosition(was.position, now.value.position) &&
-        samePrice(now.value.protection.quantity, was.protection.quantity) &&
-        now.value.lost.length === was.lost.length &&
-        now.value.lost.every((lost, i) => lost.covers === was.lost[i]!.covers);
-      return same ? 'same' : 'changed';
-    },
+  const dropReview = useDropReview({
+    owner,
+    symbol: market.symbol,
     send: async ({ protection: p, terms }) => {
       const say = (words: string) => setCancelledOf((was) => ({ ...was, [p.id]: words }));
       try {
@@ -592,7 +487,6 @@ export function ProtectDialog({
         list.reload();
       }
     },
-    noAnswer: t('Review unread'),
   });
 
   const askedProblem =
@@ -967,6 +861,7 @@ export function ReverseDialog({
   worstPrice,
   onDone,
   onClose,
+  onSetStop,
 }: {
   snapshot: VenuePosition;
   live: VenuePosition | null;
@@ -977,6 +872,7 @@ export function ReverseDialog({
   worstPrice: (position: VenuePosition) => string;
   onDone: () => void;
   onClose: () => void;
+  onSetStop: (position: VenuePosition) => void;
 }) {
   const { t } = venueProtectCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -985,7 +881,10 @@ export function ReverseDialog({
   const reverseKey = useRef(keys.reverse(owner, draftId()));
   const [problem, setProblem] = useState<{ text: string; next: 'read again' | 'look at the position' } | null>(null);
   const [unpriced, setUnpriced] = useState<Refusal | null>(null);
-  const [opened, setOpened] = useState(false);
+  const [opened, setOpened] = useState<string | null>(null);
+  const sessionFirst = useSessionFirst();
+  const sessionRefused = useSessionRefused();
+  const [reopens, setReopens] = useState<VenuePosition | null>(null);
   const opposite = snapshot.side === 'long' ? 'short' : 'long';
 
   const orderOf =
@@ -1023,6 +922,12 @@ export function ReverseDialog({
       const now = await heldNow();
       if ('why' in now) return { ok: false, why: now.why };
       const size = canonical(now.position.size);
+      const small = underSmallestOrder(market, now.position);
+      if (small) {
+        const words = { size, base: market.baseAsset, opposite: sideWords(t, opposite), quote: market.quoteAsset };
+        setUnpriced({ message: t('Reverse too small', { ...words, ...smallestWords(small) }), code: null });
+        return { ok: true, value: null };
+      }
       const price = worstPrice(now.position);
       const order = orderOf(size, price);
       const [close, open, both] = await Promise.all((['close', 'open', 'both'] as const).map((part) => venue.preview(owner, order(part))));
@@ -1062,6 +967,10 @@ export function ReverseDialog({
     noAnswer: t('Reverse unread'),
   });
   useWhenSet(snapshot, (position) => void review.open(position));
+  useWhenSet(review.stage === 'idle' ? reopens : null, (position) => {
+    setReopens(null);
+    void review.open(position);
+  });
 
   const stopped = (failed: 'Reverse failed' | 'Reverse close failed', answer: ActionResult) => {
     const outcome = outcomeText(v, answer);
@@ -1072,6 +981,7 @@ export function ReverseDialog({
       });
     if (answer.kind === 'waiting') return setProblem({ text: outcome, next: 'read again' });
     reverseKey.current = keys.reverse(owner, draftId());
+    if (sessionRefused(answer)) return setReopens(snapshot);
     setProblem({ text: t(failed, { outcome }), next: 'read again' });
   };
   const openStopped = (answer: ActionResult) =>
@@ -1098,21 +1008,23 @@ export function ReverseDialog({
           : { kind: 'unknown', clientOrderId: null, nonce: sent.nonce };
       if (!(closeLeg?.accepted && whole(closeLeg))) return partClosed(legResult(closeLeg));
       if (!openLeg?.accepted) return openStopped(legResult(openLeg));
-      return setOpened(true);
+      return setOpened(size);
     }
     const closed = await run(order('close'));
     if (!(closed.kind === 'outcome' && closed.outcome.accepted)) return stopped('Reverse close failed', closed);
     if (!whole(closed.outcome)) return partClosed(closed);
     const open = await run(order('open'));
     if (!(open.kind === 'outcome' && open.outcome.accepted)) return openStopped(open);
-    setOpened(true);
+    setOpened(size);
   }
 
   const fee = (value: VenuePreview['venueFee']) =>
-    value.known ? `${shown(displayAmount(value.value.amount))} ${value.value.asset}` : v('Not known');
-  const quoted = (value: VenuePosition['liquidationPrice'] | undefined) => (
-    <Known value={value ?? { known: false }} render={(a) => `${shown(displayAmount(a))} ${market.quoteAsset}`} />
+    value.known ? `${shown(amountAtStep(value.value.amount, value.value.asset))} ${value.value.asset}` : v('Not known');
+  const quoted = (value: VenuePosition['liquidationPrice'] | undefined, figure: (raw: string) => string) => (
+    <Known value={value ?? { known: false }} render={(a) => `${shown(figure(a))} ${market.quoteAsset}`} />
   );
+  const money = (raw: string) => amountAtStep(raw, market.quoteAsset);
+  const priced = (raw: string) => priceAtTick(raw, market.tickSize);
   const lines = (c: ReverseFacts) =>
     [
       ['worst-price', t('Reverse worst'), `${displayAmount(c.price)} ${market.quoteAsset}`],
@@ -1120,14 +1032,15 @@ export function ReverseDialog({
       ['close-builder-fee', t('Reverse close builder fee'), fee(c.close.builderFee)],
       ['open-venue-fee', t('Reverse open venue fee'), fee(c.open.venueFee)],
       ['open-builder-fee', t('Reverse open builder fee'), fee(c.open.builderFee)],
-      ['margin', t('Reverse margin', { side: sideWords(t, opposite) }), quoted(c.position?.initialMargin)],
-      ['liquidation', t('Reverse liquidation', { side: sideWords(t, opposite) }), quoted(c.position?.liquidationPrice)],
+      ['margin', t('Reverse margin', { side: sideWords(t, opposite) }), quoted(c.position?.initialMargin, money)],
+      ['liquidation', t('Reverse liquidation', { side: sideWords(t, opposite) }), quoted(c.position?.liquidationPrice, priced)],
     ] as const;
 
-  const now = (opened || problem?.next === 'look at the position') && live && live.side === opposite ? live : null;
+  const now = (opened !== null || problem?.next === 'look at the position') && live && live.side === opposite ? live : null;
+  const whole = now !== null && (opened === null || samePrice(now.size, opened));
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   const facts = review.shown ?? review.leaving;
-  const settled = opened || problem !== null;
+  const settled = opened !== null || problem !== null;
   const refusal = unpriced ?? (review.problem && !review.shown ? { message: review.problem, code: null } : null);
   const again = (
     <Button
@@ -1149,15 +1062,19 @@ export function ReverseDialog({
       closeLang={uiLanguage('closeDialog')}
     >
       <div className="lt-stack" data-testid="reverse-dialog">
-        <p>
-          {t('Reverse plan', {
-            size: facts?.size ?? canonical(snapshot.size),
-            base: market.baseAsset,
-            side: sideWords(t, snapshot.side),
-            opposite: sideWords(t, opposite),
-          })}
-        </p>
-        <p className="lt-quiet">{t(together ? 'Reverse note together' : 'Reverse note')}</p>
+        {now ? null : (
+          <>
+            <p>
+              {t('Reverse plan', {
+                size: facts?.size ?? canonical(snapshot.size),
+                base: market.baseAsset,
+                side: sideWords(t, snapshot.side),
+                opposite: sideWords(t, opposite),
+              })}
+            </p>
+            <p className="lt-quiet">{t(together ? 'Reverse note together' : 'Reverse note')}</p>
+          </>
+        )}
         {facts ? (
           <>
             {review.changed ? (
@@ -1174,7 +1091,11 @@ export function ReverseDialog({
               <p className="lt-callout lt-callout-bad" role="alert" data-testid="reverse-leaves-no-stop">
                 {t('Reverse leaves no stop', { side: sideWords(t, snapshot.side), opposite: sideWords(t, opposite) })}
               </p>
-            ) : null}
+            ) : (
+              <p className="lt-callout lt-callout-warn" data-testid="reverse-starts-bare">
+                {t('Reverse starts bare', { side: sideWords(t, snapshot.side), opposite: sideWords(t, opposite) })}
+              </p>
+            )}
             <dl className="lt-kv" data-testid="reverse-cost">
               {lines(facts).map(([line, label, value]) => (
                 <div key={line}>
@@ -1186,14 +1107,17 @@ export function ReverseDialog({
               ))}
             </dl>
             <AsOfLine asOf={facts.asOf} />
-            <Button
-              tone="primary"
-              busy={review.stage === 'checking' || review.stage === 'sending'}
-              disabled={!review.armed}
-              onClick={() => void review.confirm()}
-            >
-              {t('Reverse sign')}
-            </Button>
+            <SessionFirst />
+            {sessionFirst ? null : (
+              <Button
+                tone="primary"
+                busy={review.stage === 'checking' || review.stage === 'sending'}
+                disabled={!review.armed}
+                onClick={() => void review.confirm()}
+              >
+                {t('Reverse sign')}
+              </Button>
+            )}
           </>
         ) : refusal ? (
           <>
@@ -1213,12 +1137,27 @@ export function ReverseDialog({
             {problem.next === 'read again' && !facts && !refusal && review.stage === 'idle' ? again : null}
           </>
         ) : null}
-        {opened || now ? (
+        {opened !== null || now ? (
           <p role="status" data-testid="reverse-outcome">
             {now
-              ? t('Reverse done', { size: canonical(now.size), base: market.baseAsset, side: sideWords(t, now.side) })
+              ? t(whole ? 'Reverse done' : 'Reverse done part', {
+                  size: canonical(now.size),
+                  base: market.baseAsset,
+                  side: sideWords(t, now.side),
+                  asked: opened ?? '',
+                })
               : t('Reverse waiting')}
           </p>
+        ) : null}
+        {now ? (
+          <>
+            <p className="lt-callout lt-callout-warn" data-testid="reverse-now-bare">
+              {t('Reverse now bare', { side: sideWords(t, now.side) })}
+            </p>
+            <Button tone="primary" onClick={() => onSetStop(now)}>
+              {t('Reverse set stop', { side: sideWords(t, now.side) })}
+            </Button>
+          </>
         ) : null}
       </div>
     </Sheet>

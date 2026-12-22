@@ -84,6 +84,7 @@ const fill = (id: string, side: 'buy' | 'sell', filledAt: string, realisedPnl: s
     builderFee: '0.1',
     feeAsset: 'USDC-PERP',
     realisedPnl,
+    positionBefore: realisedPnl === null ? '0' : '1',
     filledAt,
   }) as VenueFill;
 const FILLS = [fill('f2', 'sell', '2026-12-01T10:00:00Z', '5'), fill('f1', 'buy', '2026-12-01T08:00:00Z', null)];

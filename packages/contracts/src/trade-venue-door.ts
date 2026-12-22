@@ -66,11 +66,14 @@ export const venueStatusSchema = z.union([
       .optional(),
     builderAddress: address.nullable().optional(),
     ordersPerAction: z.number().int().positive().optional(),
+    reversesTogether: z.boolean().optional(),
     amendsInPlace: z.boolean().optional(),
     replacesCarryBuilderFee: z.boolean().optional(),
     movesTriggersInPlace: z.boolean().optional(),
     replacedOrdersPostOnly: z.boolean().optional(),
     cancelsPerAction: z.number().int().min(0).optional(),
+    exitsWithEntry: z.boolean().optional(),
+    entersOnTrigger: z.boolean().optional(),
     tradesSignedBy: z.enum(['owner_wallet', 'session_key']).optional(),
     withdrawalChainId: z.number().int().positive().nullable().optional(),
     scheduledCancel: z
@@ -428,6 +431,8 @@ export const venueOrderSchema = z.object({
     })
     .nullable()
     .optional(),
+  waitsForEntry: z.boolean().optional(),
+  parentClientOrderId: z.string().nullable().optional(),
   cancelReason: z.string().nullable().optional(),
   origin: venueOrderOriginSchema.optional(),
   originRef: z.string().nullable().optional(),
@@ -928,6 +933,7 @@ export const venuePreviewSchema = z.object({
     .nullable()
     .optional(),
   fill: maybeKnown(z.object({ amount: decimalSchema, averagePrice: decimalSchema.nullable() })).optional(),
+  atTrigger: z.object({ holds: maybeKnown(decimalSchema) }).optional(),
   perpetual: z
     .object({
       leverageBps: z.number().int().positive(),
@@ -1060,6 +1066,7 @@ export const preparedAnswerSchema = z.object({
     venueClientOrderId: z.string().nullable(),
     typedData: typedDataSchema,
     digest: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
+    expiresAtMs: z.number().int().optional(),
   }),
   reused: z.boolean(),
   signed: z.boolean(),

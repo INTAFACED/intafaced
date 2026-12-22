@@ -1,6 +1,7 @@
 import {
   DESK_KEY_ACTIONS,
   DESK_LAYOUT_KEY_ACTIONS,
+  TICKET_SIZE_KEYS,
   boundKey,
   deskKeyHolder,
   deskKeyRefusal,
@@ -12,6 +13,7 @@ import {
 import { useContext } from 'react';
 import { currentPreferences } from '../../../../shared/preferences';
 import { typing } from '../../../../shared/typing';
+import type { VenueMarket } from '../../venue-api';
 import { DeskSettingsContext, keptSettings, type DeskSettingsValue } from './desk-settings';
 
 export { boundKey, type DeskKey, type DeskKeyAction, type DeskKeys };
@@ -71,6 +73,17 @@ export function keyActionOf(
   return e.repeat && !DESK_LAYOUT_KEY_ACTIONS.includes(action) ? null : action;
 }
 
+const SIZE_KEY_CODES = Array.from({ length: TICKET_SIZE_KEYS }, (_, at): DeskKey => ({ code: `Digit${at + 1}`, shift: false, alt: false }));
+
+export const freeSizeKeys = (keys: DeskKeys | undefined): readonly (DeskKey | null)[] =>
+  SIZE_KEY_CODES.map((key) => (deskKeyHolder(keys, null, key) === null ? key : null));
+
+export function sizeKeyOf(e: KeyEvent, keys: DeskKeys | undefined): number | null {
+  if (e.repeat || keysBlocked(e, typeof document === 'undefined' ? null : document)) return null;
+  const at = freeSizeKeys(keys).findIndex((key) => key !== null && sameKey(key, { code: e.code, shift: e.shiftKey, alt: e.altKey }));
+  return at < 0 ? null : at;
+}
+
 export function useBoundKeys(): DeskKeys | undefined {
   const record = useContext(DeskSettingsContext);
   return record ? keptSettings(record.record).keys : undefined;
@@ -122,6 +135,20 @@ export const KEY_ACTION_WORDS = {
   nextLayout: 'Key next layout',
   newLayout: 'Key new layout',
 } as const satisfies Record<DeskKeyAction, string>;
+
+type MarketKeyAction = 'flatten' | 'closePosition' | 'cancelOrders';
+const ON_A_POSITION: readonly MarketKeyAction[] = ['flatten', 'closePosition', 'cancelOrders'];
+const ON_ORDERS_ONLY: readonly MarketKeyAction[] = ['cancelOrders'];
+
+export interface KeyMarket {
+  readonly symbol: string;
+  readonly acts: readonly MarketKeyAction[];
+}
+
+export const keyMarketOf = (desk: VenueMarket['kind'], { symbol, kind }: Pick<VenueMarket, 'symbol' | 'kind'>): KeyMarket => ({
+  symbol,
+  acts: kind !== desk ? [] : kind === 'perpetual' ? ON_A_POSITION : ON_ORDERS_ONLY,
+});
 
 export const isDeskKeyAction = (name: string | undefined): name is DeskKeyAction =>
   name !== undefined && (DESK_KEY_ACTIONS as readonly string[]).includes(name);

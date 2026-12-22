@@ -18,7 +18,8 @@ const mockState: {
   best: { bid: string | null; ask: string | null };
   unpolled: string[];
   held: unknown[] | null;
-} = { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [], held: [] };
+  approvedBps: string;
+} = { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [], held: [], approvedBps: '0' };
 const sendsNothing = async () => ({ kind: 'waiting' });
 const run = vi.fn<(intent: unknown) => Promise<unknown>>(sendsNothing);
 const preview = vi.fn();
@@ -109,6 +110,7 @@ beforeEach(() => {
   mockState.best = { bid: '89990', ask: '90000' };
   mockState.unpolled = [];
   mockState.held = [];
+  mockState.approvedBps = '0';
   run.mockReset().mockImplementation(sendsNothing);
   preview.mockReset();
   routePreview.mockReset();
@@ -150,6 +152,7 @@ function render(status: VenueUp = STATUS, owner = '0x111111111111111111111111111
           positions: { ...EMPTY_LIST, data: mockState.held && { asOf: ASOF, value: mockState.held } },
           openOrders: EMPTY_LIST,
           fills: EMPTY_LIST,
+          approval: { data: { asOf: ASOF, venueId: 'hyperliquid', value: mockState.approvedBps }, failure: null, reload: vi.fn() },
         }}
         read={(_fn: unknown, key: string) => {
           if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
@@ -291,6 +294,78 @@ describe('a review answers only the ticket it was pressed on (#12938)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // Catches: a first market order that runs out of time while its trader approves the fee in the wallet: the review said both "press
+  // Open long" and "The price is out of date", with the key off (#16556). Neither half is wrong alone, so only the whole press shows it.
+  it.each([
+    ['the approve key', 'Approve our builder fee in your wallet'],
+    ['the order key, which asks for the fee first', 'Open long'],
+  ])('after a slow fee approval through %s the review has a fresh price and its key sends it', async (_by, pressed) => {
+    vi.useFakeTimers({ now: new Date(ASOF), toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const asOf = () => new Date().toISOString();
+    const quoted = (ask: string) => async (symbol: string) => ({
+      ok: true,
+      data: { asOf: asOf(), value: { symbol, bid: '89990', ask }, slippageCapBps: { known: true, value: '50' } },
+    });
+    const withFee = { ...PREVIEW.value, builderFee: { known: true, value: { asset: 'USDC', amount: '0.09' } } };
+    const accepted = {
+      kind: 'outcome',
+      outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: ASOF },
+      reused: false,
+    };
+    preview.mockImplementation(async () => ({ ok: true, data: { asOf: asOf(), value: withFee } }));
+    const status = { ...STATUS, builder: { address: '0x2222222222222222222222222222222222222222', feeBps: '1' } };
+    try {
+      bestPrices.mockImplementation(quoted('90000'));
+      render(status);
+      await chooseType('Market');
+      type(ticketField('Size (BTC)'), '0.01');
+      await press(button(ticket(), 'Review long'));
+      const wallet = heldBack();
+      run.mockReturnValueOnce(wallet.promise);
+      await press(button(review()!, pressed));
+      bestPrices.mockImplementation(quoted('90400'));
+      await act(async () => {
+        vi.advanceTimersByTime(60_000);
+      });
+      mockState.approvedBps = '1';
+      await answer(wallet, accepted);
+      render(status);
+      expect(run.mock.calls.map(([sent]) => (sent as { kind: string }).kind)).toEqual(['approve_builder_fee']);
+      expect(review()!.textContent).toContain('Our builder fee is approved.');
+      expect(review()!.textContent).not.toContain('out of date');
+      expect(button(review()!, 'Open long').disabled).toBe(false);
+      await press(button(review()!, 'Open long'));
+      expect(run.mock.calls.at(-1)![0]).toMatchObject({ kind: 'place_order', side: 'buy', amount: '0.01', price: '90852' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Catches: an order that goes out although its trader closed the review, switched wallet or left while the wallet asked about the fee. The approval's answer is a valid one, so only the whole press shows it.
+  it.each([
+    ['the review was closed', () => press(button(review()!, 'Back'))],
+    ['the wallet was switched', (status: VenueUp) => render(status, '0x3333333333333333333333333333333333333333')],
+    ['the desk was left', () => act(() => root!.render(null))],
+  ])('a fee approved after %s sends no order', async (_when, withdraw) => {
+    const status = { ...STATUS, builder: { address: '0x2222222222222222222222222222222222222222', feeBps: '1' } };
+    const withFee = { ...PREVIEW.value, builderFee: { known: true, value: { asset: 'USDC', amount: '0.09' } } };
+    preview.mockResolvedValue({ ok: true, data: { asOf: ASOF, value: withFee } });
+    render(status);
+    await limitLong();
+    await press(button(ticket(), 'Review long'));
+    const wallet = heldBack();
+    run.mockReturnValueOnce(wallet.promise);
+    await press(button(review()!, 'Open long'));
+    await withdraw(status);
+    expect(review()).toBeNull();
+    await answer(wallet, {
+      kind: 'outcome',
+      outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: ASOF },
+      reused: false,
+    });
+    expect(run.mock.calls.map(([sent]) => (sent as { kind: string }).kind)).toEqual(['approve_builder_fee']);
   });
 
   for (const [what, change] of changes) {

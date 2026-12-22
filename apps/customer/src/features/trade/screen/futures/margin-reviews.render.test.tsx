@@ -16,6 +16,7 @@ const ASOF = '2026-12-22T00:00:00Z';
 const run = vi.fn();
 const leverageChange = vi.fn();
 const marketMargin = vi.fn();
+const watched = vi.fn();
 const SENT = { kind: 'outcome', outcome: { definite: true, accepted: true, order: null }, reused: false, clientOrderId: null, nonce: '1' };
 
 let page: HTMLDivElement;
@@ -51,15 +52,18 @@ const show = async (step: ReactNode) => {
         <TestVenueProvider
           owner={OWNER}
           api={{ leverageChange, marketMargin }}
-          read={(_load: unknown, key: string | null) => ({
-            data: key?.startsWith('mm:')
-              ? { asOf: ASOF, value: { free: '50', locked: '0', total: '50' } }
-              : key?.startsWith('lev:')
-                ? { asOf: ASOF, value: { leverageBps: 100_000, marginMode: market.marginModes[0] } }
-                : null,
-            failure: null,
-            reload: vi.fn(),
-          })}
+          read={(_load: unknown, key: string | null) => {
+            watched(key);
+            return {
+              data: key?.startsWith('mm:')
+                ? { asOf: ASOF, value: { free: '50', locked: '0', total: '50' } }
+                : key?.startsWith('lev:')
+                  ? { asOf: ASOF, value: { leverageBps: 100_000, marginMode: market.marginModes[0] } }
+                  : null,
+              failure: null,
+              reload: vi.fn(),
+            };
+          }}
         >
           {step}
         </TestVenueProvider>
@@ -124,6 +128,16 @@ describe('a leverage setting', () => {
     expect(words('leverage-review')).toBeNull();
   });
 
+  // Catches: a question about moving a position's margin asked every minute with no position open, which the venue refuses each time.
+  it('watches what a change would move only while a position is open', async () => {
+    const asked = () => watched.mock.calls.some(([key]) => String(key).startsWith('levchg:'));
+    watched.mockReset();
+    await show(step(false));
+    expect(asked()).toBe(false);
+    await show(step(true));
+    expect(asked()).toBe(true);
+  });
+
   // Catches: a setting signed at once because the desk had not yet read the position the venue holds.
   it('is still reviewed when only the venue knows of the position', async () => {
     change('0.01');
@@ -131,6 +145,22 @@ describe('a leverage setting', () => {
     await press('Sign this leverage setting');
     expect(run).not.toHaveBeenCalled();
     expect(words('leverage-review')).not.toBeNull();
+  });
+
+  // Catches: a refused leverage change that looks like nothing happened, because the answer lands under the ticket's fold at 1440 by 900; the text is on the page, so a test that reads it passes.
+  it('brings the answer to a leverage change into view on a computer, and once only', async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    change('0', '0');
+    run.mockResolvedValue({ kind: 'rejected' });
+    await show(step(false));
+    expect(scrolled).not.toHaveBeenCalled();
+    await press('Sign this leverage setting');
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect((scrolled.mock.contexts[0] as HTMLElement).textContent).toBe(words('venue-leverage-answer'));
+    expect(words('venue-leverage-answer')).not.toBe('');
+    await pass(31_000);
+    expect(scrolled).toHaveBeenCalledTimes(1);
   });
 
   // Catches: a leverage change signed on figures from an older position, or on none because the venue did not answer.
