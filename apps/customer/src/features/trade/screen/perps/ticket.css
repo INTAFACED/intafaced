@@ -143,8 +143,13 @@
 .pd [data-testid='perps-ticket'] [data-testid='venue-order-types'] > .pdt-types-words {
   font-size: var(--lit-type-body-size);
 }
-/* The Order type list: its key the width of every other control, its list as wide as its longest option and whole,
-   held to the key's end edge, so a refused type's words read on one line. */
+/* The Order type list: its key the width of every other control. Its list is as wide as its longest option,
+   but never wider than the row it hangs from (100cqi), because the ticket would cut it off: longer words wrap. */
+.pd [data-testid='venue-order-types'] {
+  position: relative;
+  z-index: 1;
+  container-type: inline-size;
+}
 .pd [data-testid='venue-order-types'] > .lt-select {
   inline-size: var(--pdt-control-w);
 }
@@ -158,8 +163,8 @@
   inset-inline: auto 0;
   min-inline-size: 100%;
   inline-size: max-content;
+  max-inline-size: 100cqi;
   max-block-size: none;
-  white-space: nowrap;
 }
 
 /* Size from my risk: its words at the start, the switch at the end, as every row. */
