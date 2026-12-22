@@ -1232,7 +1232,7 @@ const MOST_NEEDED_FIRST = [
 const mostNeededFirst = <T,>(columns: readonly Column<T>[]): Column<T>[] =>
   columns.toSorted((a, b) => MOST_NEEDED_FIRST.indexOf(a.key) - MOST_NEEDED_FIRST.indexOf(b.key));
 
-interface RecentOrdersProps {
+export function RecentOrders(props: {
   owner: string;
   fills: readonly VenueFill[] | null;
   panel?: BlotterDesk & {
@@ -1240,9 +1240,7 @@ interface RecentOrdersProps {
     asset: string;
   };
   past?: { filter: HistoryFilter; at: HTMLElement | null };
-}
-
-export function RecentOrders(props: RecentOrdersProps) {
+}) {
   const status = useDeskStatus();
   const docked = useAppProduct() === 'desktop';
   if (!docked || !props.panel || !status) return <RecentOrdersList {...props} work={null} />;
@@ -1253,7 +1251,7 @@ export function RecentOrders(props: RecentOrdersProps) {
   );
 }
 
-function RecentOrdersList({ owner, fills, panel, past, work }: RecentOrdersProps & { work: RestingWork | null }) {
+function RecentOrdersList({ owner, fills, panel, past, work }: Parameters<typeof RecentOrders>[0] & { work: RestingWork | null }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
   const { hideBalances } = useDeskView();

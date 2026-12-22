@@ -4,16 +4,17 @@
   .pd-blotter[data-testid='perps-recent-orders'] .lt-table tbody td[data-cell='actions'] {
     position: sticky;
     inset-inline-end: 0;
-    padding-inline: 0.4375rem 0.21875rem;
-    background: var(--lit-solid-bg);
+    z-index: 1;
+    padding-inline: 0 0.21875rem;
+    & > bdi {
+      padding-inline-start: 0.4375rem;
+      background: var(--lit-solid-bg-raised);
+    }
   }
 }
 @media (hover: hover) {
   @container room (min-width: 600px) {
-    .pd-blotter[data-testid='perps-recent-orders'] tbody tr:not(:hover, :focus-within) td[data-cell='actions'] {
-      background: transparent;
-    }
-    .pd-blotter[data-testid='perps-recent-orders'] tbody tr:not(:hover, :focus-within) td[data-cell='actions'] button {
+    .pd-blotter[data-testid='perps-recent-orders'] .lt-table tbody tr:not(:hover, :focus-within) td[data-cell='actions'] > bdi {
       opacity: 0;
     }
   }

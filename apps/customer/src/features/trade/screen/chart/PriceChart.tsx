@@ -9,7 +9,6 @@ import { useChartPart } from '../../../../shared/chart-part';
 import { useSeriesMarkers } from '../../../../shared/series-markers';
 import type { Candle } from '../../../../data/types';
 import { deskFace } from '../../desk-face';
-import { useSummit } from '../summit/summit-context';
 import { airFor, FULL_CHART } from '../perps/chart-air';
 import type { ChartInterval } from './candles';
 import type { ChartApi, ChartHost, ChartSeries } from '../../../charts';
@@ -144,6 +143,7 @@ export interface PriceChartProps {
   volumeAt?: HTMLElement | null;
   showVolume?: boolean;
   bare?: boolean;
+  onDesk?: boolean;
   opensAt?: number;
   behind?: boolean;
   stopsAtFirst?: boolean;
@@ -167,7 +167,7 @@ const MA_PERIODS = [5, 10, 20] as const;
 const VOLUME_OVER = { priceScaleId: 'volume' };
 const VOLUME_FOOT = { scaleMargins: { top: 0.75, bottom: 0 } };
 const RIGHT_OFFSET = 6;
-export const RIGHT_ROOM_PX = 44;
+const RIGHT_ROOM_PX = 44;
 const SCALE_TYPE = 11.5;
 const SCALE_TICKS = 3;
 const SCALE_ROOM_PX = 80;
@@ -208,13 +208,13 @@ export function PriceChart({
   volumeAt,
   showVolume = true,
   bare = false,
+  onDesk = false,
   opensAt,
   behind = false,
   stopsAtFirst = false,
   keys,
 }: PriceChartProps) {
   const { upColor, accessibleColours, language } = usePreferences();
-  const summit = useSummit();
   const host = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
   const chart = useRef<ChartApiLike | null>(null);
@@ -237,9 +237,9 @@ export function PriceChart({
   const formatTime = (seconds: number) => stamp(seconds * 1000, shownZoneOf(timeZone));
   const zone = useRef({ language, timeZone });
   zone.current = { language, timeZone };
-  const opening = useRef({ bare, opensAt, summit });
-  opening.current = { bare, opensAt, summit };
-  const drawsOwnTags = () => opening.current.bare && opening.current.summit;
+  const opening = useRef({ bare, opensAt, onDesk });
+  opening.current = { bare, opensAt, onDesk };
+  const drawsOwnTags = () => opening.current.bare && opening.current.onDesk;
 
   const [follow] = useState(() => ({
     move: (param: CrosshairParam) => setHover(param.time ?? null),
@@ -278,7 +278,7 @@ export function PriceChart({
         secondsVisible: false,
         ensureEdgeTickMarksVisible: true,
         rightOffset: RIGHT_OFFSET,
-        ...(opening.current.summit
+        ...(opening.current.onDesk
           ? { rightOffsetPixels: tagged ? airFor(element.clientWidth - SCALE_ROOM_PX, FULL_CHART) : RIGHT_ROOM_PX }
           : {}),
         tickMarkFormatter: (seconds: number, kind: number) => tickMark(seconds, kind, zone.current),
@@ -331,7 +331,7 @@ export function PriceChart({
     spacedByTrader.current = false;
   };
   const loadChart = () =>
-    Promise.all([import('../../vendor/lightweight-charts.standalone.production.js'), opening.current.summit ? deskFace() : null]);
+    Promise.all([import('../../vendor/lightweight-charts.standalone.production.js'), opening.current.onDesk ? deskFace() : null]);
   const binding = { load: loadChart, engine: engineOf, ready: () => true, admit: () => true, restyle: () => {} };
   useChartBinding<Engine, ChartApiLike>(host, { ...binding, build: buildChart, teardown: dropChart }, 0, 0);
 
@@ -437,7 +437,7 @@ export function PriceChart({
     lines,
     () => {
       const c = readColors(host.current);
-      const ink = summit ? boxColours(host.current)('--lit-on-accent') : '';
+      const ink = onDesk ? boxColours(host.current)('--lit-on-accent') : '';
       return orderLines.map((order) => ({
         price: chartValue(order.price),
         color: order.tone === 'neutral' ? c.text : (order.tone ?? (order.side === 'buy' ? 'up' : 'down')) === 'up' ? c.up : c.down,
@@ -450,7 +450,7 @@ export function PriceChart({
         title: order.axisOnly ? '' : (order.title ?? (order.side === 'buy' ? labels.buy : labels.sell)),
       }));
     },
-    useRestart([orderLines, ready, labels.buy, labels.sell, summit]),
+    useRestart([orderLines, ready, labels.buy, labels.sell, onDesk]),
   );
 
   useSeriesMarkers(
@@ -475,7 +475,7 @@ export function PriceChart({
   useChartOptionsInPlace(chart, ready > 0, { timeScale: { fixLeftEdge: stopsAtFirst } }, String(stopsAtFirst));
   useChartOptionsInPlace(
     chart,
-    ready > 0 && summit,
+    ready > 0 && onDesk,
     () => {
       const colour = boxColours(host.current);
       const labelBackgroundColor = colour('--lit-solid-bg-raised');

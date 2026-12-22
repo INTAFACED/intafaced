@@ -51,10 +51,16 @@ for (const [width, height] of [
       expect(own.bottom, `${where}: whole inside the chart`).toBeLessThanOrEqual(body.bottom);
       const covered = await label.evaluate((el) => {
         const { left, top, right, bottom } = el.getBoundingClientRect();
-        return [top + 2, bottom - 2].some((y) => !el.contains(document.elementFromPoint((left + right) / 2, y)));
+        return [top + 2, bottom - 2].flatMap((y) => {
+          const over = document.elementFromPoint((left + right) / 2, y);
+          return el.contains(over)
+            ? []
+            : [`${over?.tagName}.${over?.getAttribute('class')} at ${y} in ${over?.closest('[data-testid]')?.outerHTML.slice(0, 200)}`];
+        });
       });
-      expect(covered, `${where}: nothing lies on the label`).toBe(false);
+      expect(covered, `${where}: nothing lies on the label`).toEqual([]);
     };
+    await shot(page, `alert-set-near-top-${width}`);
     await clearOfTop('set');
 
     const notice = page.locator('[data-slot="toast"]').filter({ hasText: 'Alert' });

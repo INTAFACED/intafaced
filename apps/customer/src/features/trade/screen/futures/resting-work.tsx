@@ -42,7 +42,7 @@ export function WorkResting({ owner, status, children }: { owner: string; status
       side: t(order.side === 'buy' ? 'Buy' : 'Sell'),
       size: shown(displayAmount(order.remaining)),
       base: order.symbol,
-      price: displayAmount(order.trigger?.price ?? order.price),
+      price: shown(displayAmount(order.trigger?.price ?? order.price)),
     });
     return (
       <>
