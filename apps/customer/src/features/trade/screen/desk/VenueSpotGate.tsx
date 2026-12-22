@@ -16,8 +16,11 @@ import { previewMayAnswerLater, previewRetryDelayMs } from './preview-retry';
 import { KYC_REQUIRED } from './venue-access';
 import { VenueSpotDesk } from './VenueSpotDesk';
 import { VenueVerifyDesk } from './VenueVerifyDesk';
-import { summitDeskFrame } from './MixedDesk';
+import type { DeskFrame } from '../futures/desk-parts';
+import { PerpsFrame } from '../perps/PerpsFrame';
 import { DeskShell } from '../perps/DeskShell';
+
+const summitDeskFrame: DeskFrame = (parts) => <PerpsFrame {...parts} starter="summit" />;
 
 const venueSymbolOf = (pair: string) => pair.replace(/[/_]/g, '-').toUpperCase();
 

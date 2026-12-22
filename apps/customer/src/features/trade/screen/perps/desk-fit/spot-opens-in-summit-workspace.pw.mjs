@@ -74,7 +74,7 @@ for (const [width, height] of [
     await expect(add).toBeEnabled();
     await add.click();
     await expect(page.locator('.sm-cell section.pd-panel[data-type="chart"]')).toHaveCount(charts + 1);
-    await expect(page.getByTestId('perps-chart-below'), 'one chart carries the spot order strip').toHaveCount(1);
+    await expect(page.getByTestId('perps-chart-below'), 'the candles have the whole chart until the DOM is opened').toHaveCount(0);
   });
 }
 
@@ -90,6 +90,7 @@ test('spot at 1440x900: the DOM and its order keys open from the strip, and foll
   await expect(dom).toHaveAttribute('data-symbol', SYMBOL);
   await expect(dom).toBeInViewport();
   await expect(keys.getByTestId('of-chart-buy')).toBeVisible();
+  await expect(page.getByTestId('perps-chart-below'), 'one chart carries the DOM').toHaveCount(1);
   await page.getByTestId('spot-strip-markets').click();
   await page.getByTestId('spot-strip-markets-BTC-USDC').click();
   await expect(page).toHaveURL((url) => url.pathname === '/trade/spot/BTC-USDC');

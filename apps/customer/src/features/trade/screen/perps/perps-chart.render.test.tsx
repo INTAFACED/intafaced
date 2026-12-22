@@ -664,7 +664,7 @@ describe('the perp chart panel', () => {
     ]);
     expect(day([yesterday, { at: '2026-12-01T03:00:00.000Z', value: '50' }, { at: AS_OF, value: '60' }])).toEqual([
       'Not known',
-      'The venue publishes no change for today.',
+      'Today’s P&L isn’t available.',
     ]);
   });
 

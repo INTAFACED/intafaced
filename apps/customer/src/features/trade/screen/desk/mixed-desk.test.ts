@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket } from '../../venue-api';
 import type { DeskParts } from '../futures/desk-parts';
-import { withBothKinds } from './MixedDesk';
+import { withBothKinds } from './both-kinds';
 import { mixedMarketNamed } from './mixed-markets';
 import { openDeskOn, ticketAnswered, ticketWantedOn } from './ticket-handoff';
 

@@ -50,6 +50,7 @@ export interface ChartLayers {
 export interface SpotChart {
   tools?: React.ReactNode;
   below?: React.ReactNode;
+  domOpen?: boolean;
   onPickPrice?: (price: string) => void;
 }
 
