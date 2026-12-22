@@ -1,5 +1,5 @@
 import { memo, type RefObject } from 'react';
-import { Button, Menu, type MenuItemSpec } from '@intafaced/ui/lit';
+import { Button, Menu, Tooltip, TooltipContent, TooltipTrigger, type MenuItemSpec } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../../shared/money';
 import { direction, fmtPct } from '../../../../data';
 import { StatusChip } from '../../../charts';
@@ -142,17 +142,20 @@ export const ChartHead = memo(function ChartHead({
           {intervalLabel(interval)}
         </span>
         {change ? (
-          <span className="chart-change" data-direction={change.direction} title={t('Change name')} data-testid="perps-chart-change">
-            {change.direction === 'flat' ? null : <RdTriangle />}
-            <span>
-              {change.diff === null || (leftOut.amount && change.pct !== null)
-                ? fmtPct(change.pct)
-                : change.pct === null
-                  ? t('Change no pct', { diff: signed(change.diff) })
-                  : t('Change', { diff: signed(change.diff), pct: fmtPct(change.pct) })}
-            </span>{' '}
-            <span className="chart-since">{t('Day window')}</span>
-          </span>
+          <Tooltip>
+            <TooltipTrigger render={<span className="chart-change" data-direction={change.direction} data-testid="perps-chart-change" />}>
+              {change.direction === 'flat' ? null : <RdTriangle />}
+              <span>
+                {change.diff === null || (leftOut.amount && change.pct !== null)
+                  ? fmtPct(change.pct)
+                  : change.pct === null
+                    ? t('Change no pct', { diff: signed(change.diff) })
+                    : t('Change', { diff: signed(change.diff), pct: fmtPct(change.pct) })}
+              </span>{' '}
+              <span className="chart-since">{t('Day window')}</span>
+            </TooltipTrigger>
+            <TooltipContent>{t('Change name')}</TooltipContent>
+          </Tooltip>
         ) : null}
         <StatusChip status={status} />
       </span>
@@ -261,9 +264,16 @@ export const OrderBar = memo(function OrderBar({
         {t(spot ? 'Sell' : 'Short')}
       </Button>
       {spot ? null : (
-        <span className="position-pill" role="img" aria-label={position} title={position} data-testid="perps-chart-position">
-          <RdIcon name="info" size={12} />
-        </span>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <span className="position-pill" role="img" aria-label={position} data-testid="perps-chart-position">
+                <RdIcon name="info" size={12} />
+              </span>
+            }
+          />
+          <TooltipContent>{position}</TooltipContent>
+        </Tooltip>
       )}
       <div className="ohlc" ref={readoutAt} />
     </div>
