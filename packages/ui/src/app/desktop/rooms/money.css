@@ -821,6 +821,16 @@
       display: none;
     }
   }
+  @media (max-width: 1279px) {
+    .money-entries .ws[data-side] {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) auto;
+    }
+    .money-entries .ws-side {
+      border-inline-start: 0;
+      border-block-start: var(--app-hairline) solid var(--app-line);
+    }
+  }
   @media (max-width: 1179px) {
     .money-desk__table [data-col='price'] {
       display: none;
