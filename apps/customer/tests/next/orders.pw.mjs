@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { signUp } from '../real-app/desk.mjs';
+import { restartService } from '../real-app/stack.mjs';
 import { installTestWallet, testWalletKey } from '../real-app/test-wallet.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueInfo, venueRecord } from '../real-app/venue.mjs';
 
@@ -127,6 +128,8 @@ test.beforeAll(async ({ browser }) => {
   test.setTimeout(600_000);
   ({ chainId } = await venueInfo());
   await control('/test/switches', { exitsWithEntry: true, tradesSignedBy: 'session_key', movesTriggersInPlace: true });
+  // svc-trade reads what its exchange can do once, as it starts. NEXT_STACK_SET: that was done by hand, before this run.
+  if (!process.env.NEXT_STACK_SET) await restartService('trade');
   await price('3000');
   context = await browser.newContext();
   // Chromium drops every open request whenever the machine's own network changes, as other work on it makes it do all the
@@ -149,7 +152,8 @@ test.beforeAll(async ({ browser }) => {
   await allow(page);
 });
 test.afterAll(async () => {
-  await testVenue('/test/switches', { exitsWithEntry: false, tradesSignedBy: null, movesTriggersInPlace: false }).catch(() => undefined);
+  if (!process.env.NEXT_STACK_SET)
+    await testVenue('/test/switches', { exitsWithEntry: false, tradesSignedBy: null, movesTriggersInPlace: false }).catch(() => undefined);
   await context?.close();
 });
 
