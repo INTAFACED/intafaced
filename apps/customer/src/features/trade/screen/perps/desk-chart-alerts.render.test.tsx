@@ -242,7 +242,7 @@ describe('an alert on the chart is taken hold of', () => {
   // Catches: a form with the last price or another market in it instead of the price under the pointer.
   it('the bell at the pointer opens the form with this market and that price', () => {
     const bell = () => box.querySelector<HTMLButtonElement>('[data-testid="perps-alert-at-pointer"]')!;
-    expect(bell().parentElement!.hidden).toBe(true);
+    expect(bell().parentElement!.style.display).toBe('none');
     act(() => crosshair!({ point: { x: 10, y: 60 }, paneIndex: 0 }));
     expect(bell().getAttribute('aria-label')).toBe('Set an alert at 61,400.0');
     act(() => bell().click());
