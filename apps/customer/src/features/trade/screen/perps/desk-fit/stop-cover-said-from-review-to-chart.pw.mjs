@@ -1,5 +1,5 @@
 import { useDemoNode } from '../testing/desk-fit.test-util.mjs';
-import { openTradingDesk } from '../testing/trading-venue.test-util.mjs';
+import { openTradingDesk, signInWallet } from '../testing/trading-venue.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -15,7 +15,7 @@ for (const [width, height] of [
   test(`desk at ${width}x${height}: adding to a position says how much of it the stop covers, from the review to the chart`, async ({
     page,
   }) => {
-    const { ticket, size, stop, btc, review, confirm } = await openTradingDesk(page, width, height);
+    const { venue, ticket, size, stop, btc, review, confirm } = await openTradingDesk(page, width, height);
     await ticket.getByRole('button', { name: 'Market', exact: true }).click();
     await size.fill('0.01');
     await stop.fill('55000');
@@ -27,6 +27,7 @@ for (const [width, height] of [
     await picture(page, `${width}-1-review`);
 
     await confirm.click();
+    await signInWallet(page, venue, () => venue.orders.some((one) => one.trigger));
     const inReview = review.getByTestId('venue-stop-receipt');
     await expect(inReview).toHaveAttribute('data-cover', 'short');
     await expect(inReview.getByRole('status')).toContainText('0.01 BTC filled');
