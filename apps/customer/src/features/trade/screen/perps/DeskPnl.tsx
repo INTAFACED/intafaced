@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { localeNumber } from '@intafaced/i18n/display';
 import { ButtonLink, Segmented } from '@intafaced/ui/lit';
 import { useAppProduct } from '@intafaced/ui/product';
 import { Table, TimeLine, type TimePoint } from '@intafaced/ui/lit/templates';
@@ -14,15 +15,23 @@ import { JournalView } from '../../journal/Journal';
 import { equityOf } from '../../journal/journal-model';
 import { journalCopy } from '../../journal/journal-copy';
 import { useLocation } from '../../../../app/location';
+import { usePublicStep } from '../../venue/public-reads';
 import { useVenueRead } from '../../venue/shared-read';
-import type { VenueUp } from '../../venue-api';
-import { ReadProblem } from '../../venue/VenueKit';
+import type { VenueMarket, VenueUp } from '../../venue-api';
+import { ReadProblem, useVenueAccount } from '../../venue/VenueKit';
 import { JOURNAL_POLL_MS } from '../../venue/poll';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
-import { displayAmount } from '../../../../shared/money';
+import { displayAmount, displayCents } from '../../../../shared/money';
+import { UNKNOWN } from '../../../../data';
 import { clockTime, stamp } from '../../../../shared/time';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import { useBalance, useDeskView } from '../futures/desk-view';
+import { historyCopy } from '../futures/history-copy';
+import { historyShown, type HistoryFilter, type HistoryTrade } from '../futures/history-model';
+import { useHistoryReads } from '../futures/history-reads';
+import { MoreRows, useRowsInSteps } from '../futures/history-steps';
+import { SignInLink, WalletStep } from '../futures/NextStep';
+import { onDesk, signedText } from '../futures/signed';
 import {
   NOT_OFFERED,
   RANGE_NAME,
@@ -36,6 +45,7 @@ import {
   useAccountSummary,
   type Range,
 } from './DeskAccount';
+import { VENUE_FILLS_KEPT } from './day-results';
 import { DayCalendar } from './DeskCalendar';
 import { MarketResults } from './DeskPnlMarkets';
 import { deskMarketsCopy } from './markets-copy';
@@ -46,26 +56,42 @@ import { useDeskPlace, useScrolledTo } from './places';
 export type { PnlView };
 
 const signOf = (value: string) => (value.startsWith('-') ? 'down' : /[1-9]/.test(value) ? 'up' : 'flat');
-const withSign = (value: string) => (value.startsWith('-') ? value : `+${value}`);
+const withSign = (value: string) => onDesk(signedText(value), value.startsWith('-') ? value : `+${value}`);
 const pointsOf = (series: { known: true; value: readonly TimePoint[] } | { known: false } | undefined): readonly TimePoint[] =>
   series?.known ? series.value : [];
+
+const drawsNothing = ({ data, failure }: ReturnType<typeof useAccountHistory>) =>
+  data?.value ? [data.value.accountValue, data.value.pnl].every((one) => pointsOf(one).length === 0) : failure?.code === NOT_OFFERED;
 
 export function AccountPnl({
   status,
   owner,
   asset,
-  view,
+  view: picked,
   showView,
 }: {
   status: VenueUp;
   owner: string | null;
   asset: string | null;
-  view: PnlView;
+  view: PnlView | null;
   showView: (view: PnlView) => void;
 }) {
   const { t } = pnlCopy.useCopy();
   const desktop = useAppProduct() === 'desktop';
-  if (!owner) return <p className="pdl-note">{t('Pnl no wallet')}</p>;
+  const [openedOn, setOpenedOn] = useState<{ owner: string; view: PnlView } | null>(null);
+  const first = openedOn?.owner === owner ? openedOn.view : null;
+  const choosing = desktop && picked === null && first === null ? owner : null;
+  const day = useAccountHistory(choosing, 'day');
+  if (choosing !== null && (day.data?.value || day.failure))
+    setOpenedOn({ owner: choosing, view: drawsNothing(day) ? 'calendar' : 'lines' });
+  if (!owner) return <WaitsForAccount signedOut={t('Pnl signed out')} noWallet={t('Pnl no wallet')} />;
+  const view = desktop ? (picked ?? first) : (picked ?? 'lines');
+  if (view === null)
+    return (
+      <p className="pdl-note" role="status">
+        {t('Reading')}
+      </p>
+    );
   const viewKeys = (
     <Segmented<PnlView>
       label={t('Pnl views')}
@@ -162,14 +188,34 @@ function OwnPnl({ status, owner, viewKeys }: { status: VenueUp; owner: string; v
   );
 }
 
-export function ClosedTrades({ status, owner }: { status: VenueUp; owner: string | null }) {
+function WaitsForAccount({ signedOut, noWallet }: { signedOut: string; noWallet: string }) {
   const { t } = pnlCopy.useCopy();
+  const desktop = useAppProduct() === 'desktop';
+  const step = usePublicStep();
+  if (!desktop) return <p className="pdl-note">{noWallet}</p>;
+  return (
+    <div className="pdl" data-waits="">
+      <p className="pdl-note">{step === 'sign-in' ? signedOut : noWallet}</p>
+      {step === 'sign-in' ? (
+        <SignInLink tone="secondary">{t('Sign in')}</SignInLink>
+      ) : step === null ? (
+        <WalletStep testId="perps-pnl-wallet" tone="secondary" />
+      ) : null}
+    </div>
+  );
+}
+
+type TradesProps = { status: VenueUp; owner: string; masked: boolean };
+
+export function ClosedTrades({ status, owner, perps }: { status: VenueUp; owner: string | null; perps: readonly VenueMarket[] }) {
+  const { t } = pnlCopy.useCopy();
+  const desktop = useAppProduct() === 'desktop';
   const { userId } = useSession();
   const journal = useDeskPlace() === 'journal';
   const path = useLocation();
   const { hideBalances } = useDeskView();
   const shown = useScrolledTo<HTMLDivElement>(journal && !hideBalances && owner !== null && userId !== null);
-  if (!owner) return <p className="pdl-note">{t('Trades no wallet')}</p>;
+  if (!owner) return <WaitsForAccount signedOut={t('Trades signed out')} noWallet={t('Trades no wallet')} />;
   if (!userId)
     return (
       <div className="pdl">
@@ -185,7 +231,8 @@ export function ClosedTrades({ status, owner }: { status: VenueUp; owner: string
         <JournalView owner={owner} path={path} />
       </div>
     );
-  return <OwnTrades status={status} owner={owner} masked={journal} />;
+  if (desktop) return <VenueTrades status={status} owner={owner} masked={journal} perps={perps} />;
+  return <JournalTrades status={status} owner={owner} masked={journal} />;
 }
 
 const DAY_MS = 86_400_000;
@@ -200,12 +247,9 @@ const TRADE_SORT: DeskColumnKeys<JournalTrade> = {
   net: { type: 'decimal', value: (r) => r.netPnl },
 };
 
-function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; masked: boolean }) {
-  const { t } = pnlCopy.useCopy();
+function useJournalTrades(owner: string) {
   const api = useApi();
-  const shown = useBalance();
-  const { hideBalances } = useDeskView();
-  const read = useVenueRead(
+  return useVenueRead(
     (signal) => {
       const since = new Date(Date.now() - TRADE_JOURNAL_MAX_DAYS * DAY_MS + CLOCK_MS).toISOString();
       return api.call(TRADE_JOURNAL_CLOSED_TRADES, { owner, since, limit: TRADE_JOURNAL_MAX_TRADES }, { signal });
@@ -213,11 +257,162 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
     `perps-closed-trades:${owner}`,
     JOURNAL_POLL_MS,
   );
+}
+
+const TRADES_DAYS = 90;
+const EVERY_TRADE: HistoryFilter = { range: `${TRADES_DAYS}D`, market: null, side: null };
+const NO_VENUE_TRADES: HistoryTrade[] = [];
+const venueTradeKey = (r: HistoryTrade) => `${r.symbol}:${r.closedAt}`;
+const netOf = (r: HistoryTrade) => r.net;
+const afterFeesOf = (r: HistoryTrade) => r.afterFees;
+const venueTradeSort = (net: (r: HistoryTrade) => string | null): DeskColumnKeys<HistoryTrade> => ({
+  market: { type: 'text', value: (r) => r.symbol },
+  side: { type: 'text', value: (r) => r.side },
+  closed: { type: 'text', value: (r) => r.closedAt },
+  net: { type: 'decimal', value: net },
+});
+const NET_SORT = venueTradeSort(netOf);
+const AFTER_FEES_SORT = venueTradeSort(afterFeesOf);
+
+function VenueTrades({ status, owner, masked, perps }: TradesProps & { perps: readonly VenueMarket[] }) {
+  const { t } = pnlCopy.useCopy();
+  const h = historyCopy.useCopy().t;
+  const shown = useBalance();
+  const { hideBalances } = useDeskView();
+  const recent = useVenueAccount(owner, { positions: true }).fills;
+  const { older, payments, fundingFailed, settledIn, fills, minute } = useHistoryReads({
+    owner,
+    recent: recent.data,
+    perps,
+    range: EVERY_TRADE.range,
+  });
+  const trades = useMemo(
+    () => (minute === null ? null : historyShown(fills, payments, settledIn, EVERY_TRADE, minute).trades),
+    [fills, payments, settledIn, minute],
+  );
+  const journal = useJournalTrades(owner);
+  const pages = useMemo(
+    () => new Map(journal.data?.trades.map((one) => [`${one.symbol}:${Date.parse(one.closedAt)}`, one.tradeId])),
+    [journal.data],
+  );
+  const pageOf = (trade: HistoryTrade) => pages.get(`${trade.symbol}:${Date.parse(trade.closedAt)}`);
+  const sorting = useDeskTable('closed-trades', trades ?? NO_VENUE_TRADES, fundingFailed ? AFTER_FEES_SORT : NET_SORT, true);
+  const steps = useRowsInSteps(sorting.rows, owner);
+  const failed = recent.failure ? recent : older;
+  const reading = failed.failure === null && (trades === null || older.data === null);
+  const net = (trade: HistoryTrade) => {
+    const value = fundingFailed ? trade.afterFees : trade.net;
+    if (value === null) return payments === null && !fundingFailed ? UNKNOWN : t('Not reported');
+    const cents = displayCents(value);
+    return (
+      <span
+        className="lt-signed"
+        data-direction={hideBalances ? 'flat' : signOf(cents)}
+        title={hideBalances ? undefined : signedText(displayAmount(value))}
+      >
+        {shown(signedText(cents))} {trade.feeAsset}
+      </span>
+    );
+  };
+  const none = trades !== null && trades.length === 0;
+  return (
+    <div className="pdl">
+      <ReadProblem failure={failed.failure} venueName={status.venue.displayName} retry={failed.reload} />
+      {masked ? <p className="pdl-note">{t('Journal masked')}</p> : null}
+      {reading ? (
+        <p className="pdl-note" role="status">
+          {t('Reading trades')}
+        </p>
+      ) : null}
+      {trades === null || (none && (reading || failed.failure)) ? null : none && journal.failure?.code === TRADE_JOURNAL_NOT_SIGNED ? (
+        <p className="pdl-note" data-testid="perps-closed-trades-none">
+          {t('Trades not signed')}
+        </p>
+      ) : (
+        <>
+          <p className="pdl-note">
+            {t('Trades since', { count: TRADES_DAYS })}{' '}
+            {fills.length >= VENUE_FILLS_KEPT ? h('Fills kept', { limit: localeNumber(VENUE_FILLS_KEPT) }) : null}
+            {fundingFailed && !none ? t('Trades before funding') : null}
+          </p>
+          <Table
+            caption={t('Closed trades')}
+            dense
+            scroll
+            {...sorting.tableProps}
+            columns={sorting.columns([
+              {
+                key: 'market',
+                label: t('Market'),
+                cell: (r: HistoryTrade) => {
+                  const page = pageOf(r);
+                  return page ? (
+                    <a className="lt-row-link" href={`/trade/journal?trade=${encodeURIComponent(page)}`}>
+                      {r.symbol}
+                    </a>
+                  ) : (
+                    r.symbol
+                  );
+                },
+              },
+              { key: 'side', label: t('Side'), cell: (r) => (r.side === 'long' ? t('Long') : t('Short')) },
+              { key: 'closed', label: t('Closed'), cell: (r) => timeText(r.closedAt) },
+              {
+                key: 'net',
+                label: fundingFailed ? h('Sum after fees') : t('Net result'),
+                align: 'end',
+                cell: net,
+                cellMarks: () => ({ 'data-cell': 'net' }),
+              },
+            ])}
+            rows={steps.drawn}
+            rowKey={venueTradeKey}
+            rowMarks={(r) => ({ 'data-testid': 'perps-closed-trade', 'data-trade': pageOf(r), 'data-closed-at': r.closedAt })}
+            empty={t('Trades none')}
+          />
+          <MoreRows {...steps} />
+        </>
+      )}
+      <TradesFoot journal={journal.data} />
+    </div>
+  );
+}
+
+type Journal = NonNullable<ReturnType<typeof useJournalTrades>['data']>;
+
+function TradesFoot({ journal }: { journal: Journal | null }) {
+  const { t } = pnlCopy.useCopy();
+  const words = journalCopy.useCopy().t;
+  const shown = useBalance();
+  const rules = useMemo(() => (journal && journal.trades.length > 0 ? equityOf(journal) : null), [journal]);
+  return (
+    <>
+      <p className="pdl-note">
+        <a className="lt-link" data-testid="trade-history-link" href={TRADE_HISTORY_HREF}>
+          {t('Trade history link')}
+        </a>
+      </p>
+      {rules && journal ? (
+        <p className="pdl-note" data-testid="perps-rules-line">
+          {words('endMade', { amount: `${shown(displayAmount(rules.made, 2))} ${journal.trades[0]!.feeAsset}` })} ·{' '}
+          {words('endRules', { amount: `${shown(displayAmount(rules.rules, 2))} ${journal.trades[0]!.feeAsset}` })}{' '}
+          <a className="lt-link" href="/trade/journal?view=equity">
+            {t('Rules line open')}
+          </a>
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function JournalTrades({ status, owner, masked }: TradesProps) {
+  const { t } = pnlCopy.useCopy();
+  const shown = useBalance();
+  const { hideBalances } = useDeskView();
+  const read = useJournalTrades(owner);
   const journal = read.data;
   const unsigned = read.failure?.code === TRADE_JOURNAL_NOT_SIGNED;
   const sorting = useDeskTable('closed-trades', journal?.trades ?? NO_TRADES, TRADE_SORT, true);
-  const rules = useMemo(() => (journal && journal.trades.length > 0 ? equityOf(journal) : null), [journal]);
-  const words = journalCopy.useCopy().t;
   const net = (trade: JournalTrade) =>
     trade.netPnl === null ? (
       t('Not reported')
@@ -255,20 +450,7 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
             rowMarks={(r) => ({ 'data-testid': 'perps-closed-trade', 'data-trade': r.tradeId })}
             empty={t('Trades none')}
           />
-          <p className="pdl-note">
-            <a className="lt-link" data-testid="trade-history-link" href={TRADE_HISTORY_HREF}>
-              {t('Trade history link')}
-            </a>
-          </p>
-          {rules ? (
-            <p className="pdl-note" data-testid="perps-rules-line">
-              {words('endMade', { amount: `${shown(displayAmount(rules.made, 2))} ${journal.trades[0]!.feeAsset}` })} ·{' '}
-              {words('endRules', { amount: `${shown(displayAmount(rules.rules, 2))} ${journal.trades[0]!.feeAsset}` })}{' '}
-              <a className="lt-link" href="/trade/journal?view=equity">
-                {t('Rules line open')}
-              </a>
-            </p>
-          ) : null}
+          <TradesFoot journal={journal} />
         </>
       ) : unsigned ? (
         <p className="pdl-note" data-testid="perps-closed-trades-none">

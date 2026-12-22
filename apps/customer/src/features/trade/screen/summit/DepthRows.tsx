@@ -3,8 +3,8 @@ import { Button } from '@intafaced/ui/lit';
 import type { DepthSide } from './depth-rows';
 
 export const ROW_REM = 1.5;
-export const HEAD_REM = 1.25;
-export const MIDDLE_REM = 2.25;
+export const HEAD_REM = 1.375;
+export const MIDDLE_REM = 2;
 
 const shareStyle = (share: string): CSSProperties & Record<`--${string}`, string> => ({ '--dp-share': share });
 
@@ -13,6 +13,7 @@ export interface BookRowProps {
   price: string;
   priceWords: string;
   size: string;
+  exact: string;
   total: string | null;
   share: string;
   mine: string | null;
@@ -35,6 +36,7 @@ export const BookRow = memo(function BookRow(row: BookRowProps) {
       <td data-testid="perps-book-price">
         <Button
           tone="bare"
+          className="dp-pick"
           type="button"
           tabIndex={row.best ? 0 : -1}
           aria-label={row.label}
@@ -54,7 +56,9 @@ export const BookRow = memo(function BookRow(row: BookRowProps) {
           {row.mine ?? (row.entry ? <span className="dp-entry">{row.entry}</span> : null)}
         </td>
       ) : null}
-      <td data-testid="perps-book-amount">{row.size}</td>
+      <td data-testid="perps-book-amount" data-size={row.exact}>
+        {row.size}
+      </td>
       {row.total === null ? null : <td data-testid="perps-book-total">{row.total}</td>}
     </tr>
   );
@@ -107,6 +111,7 @@ export const LadderRow = memo(function LadderRow(row: LadderRowProps) {
       <td data-lane={pick} data-testid="perps-book-amount" style={shareStyle(buy ? row.buyShare : row.sellShare)}>
         <Button
           tone="bare"
+          className="dp-pick"
           type="button"
           tabIndex={row.tabbable && buy ? 0 : -1}
           aria-label={buy ? row.buyLabel : row.sellLabel}

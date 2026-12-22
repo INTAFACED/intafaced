@@ -141,7 +141,7 @@ for (const [width, height] of [
     const named = await scan.locator('tbody tr[data-symbol] td:first-child').last().boundingBox();
     expect(named.width, 'figures start beside their market').toBeLessThan(400);
     for (const key of ['perps-scan-columns', 'screener-count', 'perps-scan-as-of', 'perps-scan-saved']) {
-      const at = await scan.getByTestId(key).boundingBox();
+      const at = await page.getByTestId('perps-scanner').getByTestId(key).boundingBox();
       expect(at.x, `${key} starts inside`).toBeGreaterThanOrEqual(panel.x - 0.5);
       expect(at.x + at.width, `${key} ends inside`).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
     }
@@ -161,13 +161,22 @@ test('desk at 2560x1440: figures move under the pointer while rows stay, then a 
   const said = await row.innerText();
   world.step = 2;
   await expect.poll(() => row.innerText(), { timeout: 15_000 }).not.toBe(said);
-  expect(await order(scan)).toEqual(before);
+  const held = await order(scan);
+  expect(held.slice(0, before.length)).toEqual(before);
+  const joined = await scan
+    .locator('tbody tr[data-symbol]')
+    .evaluateAll((rows, from) => rows.slice(from).map((one) => one.querySelector('[data-column="change"]').textContent), before.length);
+  expect(joined.length, 'markets that started to rise join below').toBeGreaterThan(0);
+  expect(
+    joined.filter((change) => !change.startsWith('+')),
+    'and only those',
+  ).toEqual([]);
   await expect(scan.getByTestId('perps-scan-held')).toHaveText(/^Order held while you point/);
   await shot(page.getByTestId('perps-scanner'), 'scan-held-2560');
   await row.click();
   await expect(page).toHaveURL(new RegExp(`symbol=${before[3]}`));
-  expect(await order(scan)).toEqual(before);
+  expect((await order(scan)).slice(0, before.length)).toEqual(before);
   await page.mouse.move(5, 5);
-  await expect.poll(() => order(scan)).not.toEqual(before);
+  await expect.poll(async () => (await order(scan)).slice(0, before.length)).not.toEqual(before);
   await expect(scan.getByTestId('perps-scan-held')).toHaveCount(0);
 });

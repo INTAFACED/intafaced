@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { observeResize } from '../../../../shared/outside';
 import { useRunning } from '../../../../shared/running';
 import { heldInPlace } from './markets-logic';
 
@@ -47,6 +48,32 @@ export function useHeldOrder<Row extends { id: string }>(rows: readonly Row[], k
   return { rows: shown, touched };
 }
 
+const SHORT_PANEL_PX = 256;
+
+const shortOf = (panel: Element | null): boolean => {
+  const height = panel?.getBoundingClientRect().height ?? 0;
+  return height > 0 && height < SHORT_PANEL_PX;
+};
+
+export function useShortPanel(inside: HTMLElement | null): boolean {
+  const size = useMemo(() => {
+    const panel = inside?.closest('.pd-panel') ?? null;
+    let seen = shortOf(panel);
+    return {
+      read: () => seen,
+      watch: (changed: () => void) => {
+        const look = () => {
+          seen = shortOf(panel);
+          changed();
+        };
+        look();
+        return panel ? observeResize(panel, look) : () => undefined;
+      },
+    };
+  }, [inside]);
+  return useSyncExternalStore(size.watch, size.read, () => false);
+}
+
 const DRAG_FROM_PX = 5;
 const EDGE_PX = 24;
 const EDGE_STEP_PX = 8;
@@ -58,11 +85,7 @@ export interface RowMove {
   after: boolean;
 }
 
-export function dropPlace(
-  rows: readonly { symbol: string; middle: number }[],
-  symbol: string,
-  y: number,
-): Pick<RowMove, 'target' | 'after'> {
+function dropPlace(rows: readonly { symbol: string; middle: number }[], symbol: string, y: number): Pick<RowMove, 'target' | 'after'> {
   const at = rows.findIndex((row) => y < row.middle);
   const from = rows.findIndex((row) => row.symbol === symbol);
   const to = at < 0 ? rows.length : at;

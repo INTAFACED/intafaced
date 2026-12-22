@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../venue-api';
+import { recordedVenueAccount, type RecordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { DeskViewProvider } from './desk-view';
@@ -46,17 +47,24 @@ const perp = (base: string, mark: string, lotSize: string): VenueMarket => ({
   funding: { known: false },
   triggerSources: ['mark'],
 });
-const MARKETS = [perp('BTC', '90000', '0.001'), perp('ETH', '3000', '0.01')];
+const MARKETS = [perp('BTC', '90000', '0.001'), perp('ETH', '3000', '0.01'), { ...perp('SOL', '100', '0.1'), marginBalance: null }];
 
 const books: Record<string, { bid: string; ask: string }> = {};
 let held: unknown[] = [];
 const preview = vi.fn();
 const bestPrices = vi.fn();
+const run = vi.fn();
 const read = (value: unknown) => ({ data: { asOf: ASOF, value }, failure: null, reload: vi.fn() });
 const bookRead = (symbol: string) => ({
   asOf: ASOF,
   value: { symbol, ...books[symbol]! },
   slippageCapBps: { known: true, value: '50' },
+});
+
+let recorded: RecordedVenueAccount;
+beforeAll(async () => {
+  vi.setSystemTime(new Date(ASOF));
+  recorded = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
 });
 
 let host: HTMLDivElement;
@@ -70,8 +78,10 @@ beforeEach(() => {
   held = [];
   books['BTC-PERP'] = { bid: '89990', ask: '90000' };
   books['ETH-PERP'] = { bid: '2999', ask: '3000' };
+  books['SOL-PERP'] = { bid: '99', ask: '100' };
   bestPrices.mockReset();
   bestPrices.mockImplementation(async (symbol: string) => ({ ok: true, data: bookRead(symbol) }));
+  run.mockReset();
   preview.mockReset();
   preview.mockImplementation(async (_owner: string, intent: { symbol: string }) => ({
     ok: true,
@@ -117,12 +127,12 @@ function show(symbol = 'BTC-PERP') {
         resource
         wallet={{}}
         account={{
-          balances: read([{ asset: 'USDC-PERP', free: '1000', locked: '0', total: '1000' }]),
+          balances: read([{ ...recorded.balances[0]!, asset: 'USDC-PERP', free: '1000' }]),
           positions: read(held),
           openOrders: read([]),
           fills: read([]),
         }}
-        actions={{ run: vi.fn(), resend: vi.fn() }}
+        actions={{ run, resend: vi.fn() }}
         api={{
           preview,
           bestPrices,
@@ -228,6 +238,22 @@ describe('the size, in coins, dollars or a share of what is available', () => {
   });
 });
 
+describe('the share keys and the margin line', () => {
+  const shareKeys = () => [...host.querySelectorAll<HTMLButtonElement>('.pdt-shares button')];
+
+  // Catches: share keys that look ready while there is no largest size to take a share of, and a venue blamed for not answering when it did; both are only words and an attribute.
+  it('wait for a largest size, and say when the venue names no balance for the market', async () => {
+    show('SOL-PERP');
+    expect(shareKeys().map((key) => key.disabled)).toEqual([true, true, true, true, true]);
+    expect(at('perps-ticket-available')!.textContent).toBe('Margin available: the venue names no balance for this market');
+    leave();
+    show('BTC-PERP');
+    await type(price(), '90000');
+    expect(shareKeys().map((key) => key.disabled)).toEqual([false, false, false, false, false]);
+    expect(at('perps-ticket-available')!.textContent).toBe('Margin available 1,000 USDC');
+  });
+});
+
 describe('the draft', () => {
   // Catches: a half-typed order lost to a market change, a layout change or a reload, or carried onto the next market with its side; nothing else mounts the ticket twice.
   it('stays with its market: gone from the next one, back with the first, and there after a remount', async () => {
@@ -247,6 +273,31 @@ describe('the draft', () => {
     expect(kept()).toEqual(['Long', '3000', '1.5', '']);
     show('BTC-PERP');
     expect(kept()).toEqual(['Short', '91000', '0.02', '93000']);
+  });
+
+  // Catches: a sent order coming back filled in after a reload, one press from being sent twice, or a refused one lost; only the drawn ticket joins the answer to what is kept.
+  it.each([
+    [
+      'accepted',
+      { kind: 'outcome', outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: ASOF }, clientOrderId: null },
+      '',
+    ],
+    ['not known yet', { kind: 'unknown', clientOrderId: null, nonce: null }, ''],
+    ['turned down in the wallet', { kind: 'rejected' }, '0.02'],
+  ])('is kept only while its order is not sent: %s', async (_says, answer, sizeAfter) => {
+    run.mockResolvedValue(answer);
+    show();
+    await type(size(), '0.02');
+    await press('Review long');
+    await press('Open long', review()!);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(size().value).toBe('0.02');
+    books['BTC-PERP'] = { bid: '90090', ask: '90100' };
+    await act(async () => price().focus());
+    await act(async () => price().blur());
+    leave();
+    show();
+    expect(size().value).toBe(sizeAfter);
   });
 
   // Catches: Tab through the price freezing it at the book of that moment, so the order goes at a price nobody chose.
@@ -324,17 +375,11 @@ describe('what an exit says when the order is not a plain new position', () => {
   it('a short that closes a long first counts the win on what is left open', async () => {
     held = [
       {
+        ...recorded.positions.find((p) => p.side === 'long')!,
         symbol: 'BTC-PERP',
-        side: 'long',
         size: '0.02',
-        entryPrice: '89000',
-        markPrice: '90000',
-        unrealisedPnl: '20',
         marginMode: 'isolated',
-        margin: '180',
         leverageBps: 100000,
-        liquidationPrice: { known: true, value: '81000' },
-        maintenanceMargin: { known: true, value: '20' },
       },
     ];
     show();
@@ -345,6 +390,15 @@ describe('what an exit says when the order is not a plain new position', () => {
     await type(exit('take_profit'), '10');
     const says = at('venue-ticket-take_profit-result')!;
     expect([says.dataset.price, says.dataset.money]).toEqual(['81000', '313.8345']);
+    expect(at('perps-ticket-closes-first')?.textContent).toBe(
+      'Closes your 0.02 BTC long first, then opens a short of 0.035 BTC. Only that part needs margin.',
+    );
+    await type(size(), '0.02');
+    expect(at('perps-ticket-closes-first')?.textContent).toBe('Closes your whole 0.02 BTC long and opens nothing new.');
+    await type(size(), '0.005');
+    expect(at('perps-ticket-closes-first')?.textContent).toBe('Closes 0.005 of your 0.02 BTC long and opens nothing new.');
+    await press('Long');
+    expect(at('perps-ticket-closes-first')).toBeNull();
   });
 });
 
@@ -363,6 +417,30 @@ describe('a mistake', () => {
     await type(exit('stop_loss'), '88000');
     await press('Review long');
     expect(line('stop_loss').dataset.price).toBe('88000');
+  });
+
+  // Catches: Review doing nothing and saying nothing on a phone, whose exit boxes keep any text a keyboard or a paste puts in them.
+  it('on a phone, an exit that is not a number says so when Review is pressed, and nothing is sent', async () => {
+    vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
+    try {
+      show();
+      const box = (name: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
+      await type(price(), '90000');
+      await type(size(), '0.01');
+      for (const name of ['Stop loss (optional)', 'Take profit (optional)']) {
+        await type(box(name), 'abc');
+        await press('Review long');
+        expect(at('venue-ticket')!.textContent, name).toContain('Not a number we can read');
+        expect(box(name).value).toBe('abc');
+        await type(box(name), '');
+      }
+      expect(preview).not.toHaveBeenCalled();
+      await press('Review long');
+      expect(review()).not.toBeNull();
+    } finally {
+      leave();
+      vi.unstubAllGlobals();
+    }
   });
 
   // Catches: a price, size or exit the venue would refuse explained at the foot of the ticket, or only after the entry is placed.

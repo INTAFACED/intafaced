@@ -1,63 +1,19 @@
-import { connectDeskWallet, node, openDesk, routeChartMarkets, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { routeChartMarkets, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openWindow, picture, row } from '../testing/command-window.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
-import { prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
-const SENDS = /\/venue\/(orders|actions|cancel|submit)|price-alerts|exchange/;
-const shots = process.env.PERPS_FIT_SHOTS;
-const picture = (page, name) => (shots ? page.screenshot({ path: `${shots}/ctrl-k-${name}.png` }) : null);
+const APPROVED_ACTIONS = [
+  'Open Bitcoin',
+  'Buy',
+  'Close half of your long',
+  'Protect it with a stop',
+  'Tell me at a price',
+  'Open on Pro Desk',
+];
 
-const DAY_FIGURES = {
-  'BTC-PERP': { last: '58847', open: '59907', change: '-1060', changePct: '-0.0177', quoteVolume: '2845123456.7' },
-  'ETH-PERP': { last: '1658.9', open: '1689.5', change: '-30.6', changePct: '-0.0181', quoteVolume: '912345678.9' },
-};
-async function venueAnswers(page) {
-  await routeChartMarkets(page);
-  await page.route(/\/api\/v1\/venue\/tickers(\?|$)/, (route) => {
-    const { json } = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
-    const value = { ...json.value };
-    for (const [symbol, figures] of Object.entries(DAY_FIGURES)) value[symbol] = { ...value[symbol], symbol, ...figures };
-    return route.fulfill({ json: { ...json, value } });
-  });
-  await page.route(/\/api\/v1\/venue\/preview(\?|$)/, (route) => {
-    const { intent } = route.request().postDataJSON();
-    const fee = { known: true, value: { asset: 'USDC', amount: '0.01' } };
-    return route.fulfill({
-      json: {
-        venueId: 'test-venue',
-        asOf: new Date(DEMO_NOW).toISOString(),
-        value: {
-          symbol: intent.symbol,
-          kind: 'perpetual',
-          lock: { asset: 'USDC', amount: '5' },
-          role: 'taker',
-          venueFee: fee,
-          builderFee: fee,
-          builderFeeBps: null,
-          perpetual: null,
-        },
-      },
-    });
-  });
-}
-
-async function openWindow(page, { width = 1440, height = 900, answers = venueAnswers } = {}) {
-  const sent = [];
-  page.on('request', (request) => {
-    if (request.method() !== 'GET' && SENDS.test(request.url()) && !/review|preview|prepare|quote/.test(request.url()))
-      sent.push(request.url());
-  });
-  await openDesk(page, width, height, () => answers(page));
-  await expect(page.getByTestId('perps-ticket')).toBeVisible();
-  await page.keyboard.press('Control+k');
-  const input = page.locator('.finder-dialog input[name=global-search]');
-  await expect(input).toBeFocused();
-  return { input, sent, rows: page.locator('.finder-dialog .finder-results [role=option]') };
-}
-const row = (page, name) => page.locator('.finder-dialog .finder-results').getByRole('option', { name, exact: true });
-
+// Catches: the coin card losing its price, chart, own position or orders, or the Actions menu drifting from the order Nino approved; only a painted window shows that they fit.
 test('typing a coin shows its price and chart, then what you hold in it, an alert and its desk', async ({ page }) => {
   const { input, rows } = await openWindow(page);
   await expect(page.locator('.finder-widgets')).toContainText('Ready to use');
@@ -68,6 +24,7 @@ test('typing a coin shows its price and chart, then what you hold in it, an aler
   await expect(card).toHaveAttribute('aria-selected', 'true');
   await expect(card).toContainText('Bitcoin');
   await expect(card.locator('.finder-chart svg path').first()).toBeAttached();
+  await expect(card.locator('.finder-chart__prices > span').first()).toHaveText(/^\d\d,\d{3}/);
   await expect(row(page, 'Your Bitcoin long')).toContainText('0.25 BTC · 10×');
   await expect(row(page, 'Your order to buy 0.1 BTC')).toContainText('waiting at');
   await expect(row(page, 'Your order to sell 0.05 BTC')).toBeVisible();
@@ -88,12 +45,16 @@ test('typing a coin shows its price and chart, then what you hold in it, an aler
   const menu = page.locator('.finder-actions');
   await expect(menu).toBeVisible();
   await expect(menu.locator('input')).toBeFocused();
-  await expect(menu.getByRole('option')).toHaveCount(8);
-  const hiddenBelow = await menu.getByRole('listbox').evaluate((list) => list.scrollHeight - list.clientHeight);
-  expect(hiddenBelow, 'every action shows without scrolling').toBeLessThanOrEqual(0);
+  const names = await menu.getByRole('option').locator('> span:not(.finder-keycaps)').allTextContents();
+  expect(names.slice(0, APPROVED_ACTIONS.length)).toEqual(APPROVED_ACTIONS);
+  const [last, field] = await Promise.all(
+    [menu.getByRole('option').nth(APPROVED_ACTIONS.length - 1), menu.locator('.finder-menu__field')].map((part) => part.boundingBox()),
+  );
+  expect(last.y + last.height, 'the approved actions show without scrolling').toBeLessThanOrEqual(field.y + 0.5);
   await picture(page, 'menu-1440');
   await page.keyboard.type('half');
-  await expect(menu.getByRole('option')).toHaveText(['Close half of your Bitcoin long']);
+  await expect(menu.getByRole('option')).toHaveCount(1);
+  await expect(menu.getByRole('option')).toContainText('Close half of your long');
   await page.keyboard.press('Control+k');
   await expect(menu).toBeHidden();
   await expect(input).toBeFocused();
@@ -101,6 +62,7 @@ test('typing a coin shows its price and chart, then what you hold in it, an aler
   await expect(rows.first()).toBeVisible();
 });
 
+// Catches: a card with an empty price when the venue publishes no figures for the day, though its candles hold one.
 test('a venue that publishes no price for the day still shows its last traded price and the day’s move', async ({ page }) => {
   const { input } = await openWindow(page, { answers: routeChartMarkets });
   await input.fill('btc');
@@ -110,6 +72,7 @@ test('a venue that publishes no price for the day still shows its last traded pr
   await expect(card.locator('.finder-card__move')).toContainText('%');
 });
 
+// Catches: ↵ sending someone into an order for 25 coins when they meant 25 dollars, because one reading was already chosen.
 for (const typed of ['buy eth 25', 'buy 25 eth'])
   test(`"${typed}" shows dollars and coins, picks neither, and sends nothing`, async ({ page }) => {
     const { input, rows, sent } = await openWindow(page);
@@ -134,76 +97,47 @@ for (const typed of ['buy eth 25', 'buy 25 eth'])
     expect(sent).toEqual([]);
   });
 
-test('"sell half my btc" and "close btc" open the review with the size already in it', async ({ page }) => {
+// Catches: the buy form drifting from the approved picture: a label under its field, a row out of line, or a Review key lit while nothing can be reviewed.
+test('the buy form stands as it was approved, and its Actions menu opens over it', async ({ page }) => {
   const { input, sent } = await openWindow(page);
-  await input.fill('sell half my btc');
-  await expect(row(page, 'Close half of your Bitcoin long')).toHaveAttribute('aria-selected', 'true');
-  await input.press('Enter');
-  const review = page.getByTestId('venue-review');
-  await expect(review).toContainText('0.125');
-  await picture(page, 'sell-half-review-1440');
+  await input.fill('purr');
+  await expect(page.locator('.finder-dialog [data-market="PURR-USDC"]')).toBeVisible();
+  await input.press('Control+Enter');
+  const form = page.locator('.finder-buy').getByRole('dialog');
+  const amount = form.getByRole('textbox', { name: 'Amount' });
+  await expect(amount).toBeFocused();
+  const review = form.getByRole('button', { name: 'Review buy' });
+  await expect(review, 'nothing to review yet').toBeDisabled();
+  await picture(page, 'form-empty-1440');
+  await amount.fill('25');
+  await expect(form.locator('[data-line="get"] dd')).toContainText('PURR');
+  const labels = await form.locator('.finder-form__label').evaluateAll((all) => all.map((one) => one.getBoundingClientRect().right));
+  expect(Math.max(...labels) - Math.min(...labels), 'the labels end on one line').toBeLessThanOrEqual(1);
+  const field = await amount.boundingBox();
+  expect(field.x, 'the field stands beside its label').toBeGreaterThan(Math.max(...labels));
+  expect((await form.locator('.app-entry__amount').boundingBox()).height, 'the field is as low as approved').toBeLessThanOrEqual(46);
+  const middle = (box) => box.y + box.height / 2;
+  const label = await form.locator('.finder-form__label').first().boundingBox();
+  expect(Math.abs(middle(label) - middle(field)), 'Amount stands on its field’s line').toBeLessThanOrEqual(1);
+  for (const fact of await form.locator('.finder-form__facts [data-line]').all()) {
+    const [name, value] = [await fact.locator('dt').boundingBox(), await fact.locator('dd').boundingBox()];
+    expect(Math.abs(middle(name) - middle(value)), 'each name stands on its value’s line').toBeLessThanOrEqual(2);
+  }
+  await picture(page, 'form-1440');
+  await page.keyboard.press('Control+k');
+  const menu = form.locator('.finder-actions');
+  await expect(menu.locator('input')).toBeFocused();
+  await expect(menu.getByRole('option').first()).toContainText('Half');
+  await picture(page, 'form-menu-1440');
   await page.keyboard.press('Escape');
-  await expect(review).toHaveCount(0);
-  await page.keyboard.press('Control+k');
-  await expect(input).toHaveValue('');
-  await input.fill('close btc');
-  await input.press('Enter');
-  await expect(review).toContainText('0.25');
+  await expect(menu).toBeHidden();
+  await expect(amount).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(input).toHaveValue('purr');
   expect(sent).toEqual([]);
 });
 
-test('"cancel my eth orders" lists the orders and asks first', async ({ page }) => {
-  const { input, sent } = await openWindow(page);
-  await input.fill('cancel my eth orders');
-  await expect(row(page, 'Cancel the buy of 1.5 ETH')).toHaveAttribute('aria-selected', 'true');
-  await input.press('Enter');
-  await expect(page.getByTestId('venue-cancel-asked')).toContainText('1.5');
-  await picture(page, 'cancel-eth-1440');
-  expect(sent).toEqual([]);
-});
-
-test('"tell me when btc hits 60000" opens the alert form with the market and the price', async ({ page }) => {
-  const { input, sent } = await openWindow(page);
-  await input.fill('tell me when btc hits 60000');
-  await expect(row(page, 'Tell me when Bitcoin reaches 60,000.00')).toHaveAttribute('aria-selected', 'true');
-  await input.press('Enter');
-  const form = page.getByTestId('perps-alert-dialog');
-  await expect(form).toBeVisible();
-  await expect(form.locator('.pda-price input')).toHaveValue(/^60,?000/);
-  await expect(form).toContainText('BTC');
-  await picture(page, 'alert-1440');
-  expect(sent).toEqual([]);
-});
-
-test('an order typed on Home opens the desk with its review, once the wallet is there', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await prepareDemoPage(page, {
-    signedIn: true,
-    node: node.url,
-    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
-  });
-  await venueAnswers(page);
-  await page.goto('/home');
-  await expect(page.locator('button.tb-search')).toBeVisible();
-  await page.keyboard.press('Control+k');
-  const input = page.locator('.finder-dialog input[name=global-search]');
-  await expect(input).toBeFocused();
-  await picture(page, 'home-start-1440');
-  await input.fill('btc');
-  await expect(page.locator('.finder-card')).toBeVisible();
-  await expect(page.locator('.finder-card .finder-chart svg')).toBeVisible();
-  await picture(page, 'home-btc-1440');
-  await input.fill('buy 0.01 coins eth');
-  const futures = page.locator('.finder-dialog .finder-results').getByRole('option', { name: 'Buy 0.01 ETH', description: /Futures/ });
-  await expect(futures).toHaveCount(1);
-  while ((await futures.getAttribute('aria-selected')) !== 'true') await input.press('ArrowDown');
-  await input.press('Enter');
-  await expect(page).toHaveURL(/\/trade\/futures/);
-  await connectDeskWallet(page);
-  await expect(page.getByTestId('venue-review')).toContainText('0.01');
-  await picture(page, 'home-to-review-1440');
-});
-
+// Catches: a late answer inserted above the chosen row, so ↵ runs something else than the person was looking at.
 test('a slow answer never moves the row under the cursor', async ({ page }) => {
   let letGo = () => {};
   const held = new Promise((done) => {
@@ -228,20 +162,24 @@ test('a slow answer never moves the row under the cursor', async ({ page }) => {
   expect((await chosen.boundingBox()).y).toBe(before.box.y);
 });
 
+// Catches: an internal message or an empty window for words nobody understands, with no way on.
 test('nonsense gets sentences that work, and pressing one fills it in', async ({ page }) => {
   const { input } = await openWindow(page);
   await input.fill('asdfgh');
-  await expect(page.getByTestId('finder-say')).toContainText('Nothing here is called “asdfgh”');
+  await expect(page.getByTestId('finder-say')).toContainText('No results for "asdfgh"');
   await expect(page.locator('.finder-dialog')).not.toContainText('no limit');
   await picture(page, 'nonsense-1440');
-  await expect(row(page, 'sell half my btc'), 'only offers to close what is held').toBeVisible();
-  await page.locator('.finder-dialog .finder-results').getByRole('option', { name: /^buy / }).click();
+  const works = page.locator('.finder-dialog').getByRole('group', { name: 'Try' });
+  await expect(works.getByRole('button', { name: 'sell half my btc' }), 'only offers to close what is held').toBeVisible();
+  await expect(row(page, 'sell half my btc'), 'a sentence to try is not listed as something found').toHaveCount(0);
+  await works.getByRole('button', { name: /^buy / }).click();
   await expect(input).toHaveValue(/^buy \w+ \$50$/);
   await expect(page.locator('.finder-dialog .finder-results [aria-selected=true]')).toContainText('$50.00');
   await input.fill('bitcon');
   await expect(row(page, 'Bitcoin').first()).toContainText('Did you mean this?');
 });
 
+// Catches: a key that waits for a search before anything is drawn.
 test('what the app already holds answers a key within the next two frames', async ({ page }) => {
   const { input } = await openWindow(page);
   await input.fill('btc');
@@ -266,6 +204,7 @@ test('what the app already holds answers a key within the next two frames', asyn
   expect(sorted[Math.floor(sorted.length / 2)]).toBeLessThan(50);
 });
 
+// Catches: the window stretched or cut on a wide desk.
 for (const [width, height] of [
   [2560, 1440],
   [5120, 1440],

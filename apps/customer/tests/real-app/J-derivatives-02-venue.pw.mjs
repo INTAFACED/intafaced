@@ -12,6 +12,7 @@ import {
   otherTraderKey,
   otherTraderRun,
   sameDecimal,
+  sameSigned,
   testDeposit,
   testVenue,
   venueBalance,
@@ -163,7 +164,7 @@ test(`${J} #1 opens the standalone margin and P&L calculator: margin, liquidatio
   const sent = venueWrites(page);
 
   // Open the Calculator tab inside the venue blotter and compute for typed inputs: 10 XRSK, entry 100, exit 110, 5x.
-  await page.getByTestId('venue-blotter').getByRole('button', { name: 'Calculator', exact: true }).click();
+  await page.getByTestId('perps-blotter').getByRole('button', { name: 'Calculator', exact: true }).click();
   const panel = page.getByTestId('venue-calculator');
   await expect(panel).toBeVisible();
   await expect(panel).toContainText('Nothing is placed, held or saved.');
@@ -189,15 +190,15 @@ test(`${J} #1 opens the standalone margin and P&L calculator: margin, liquidatio
   expect(await valueOf('Notional')).toBe('1,000 USDC');
   expect(await valueOf('Margin tier')).toBe('Tier 1 (up to 20x, maintenance 2.5%)');
   expect(await valueOf('Maintenance margin')).toBe('25 USDC');
-  expect(await valueOf('P&L at exit')).toBe('100 USDC');
-  expect(await valueOf('Return on margin')).toBe('50.00%');
+  expect(await valueOf('P&L at exit')).toBe('+100 USDC');
+  expect(await valueOf('Return on margin')).toBe('+50.00%');
   // Estimated fees: (1000 + 1100) * (takerFeeBps + builderFeeBps) / 10000.
   const rateBps = toUnits(m.takerFeeBps.value) + toUnits(builderFeeBps);
   const expectedFees = (toUnits('2100') * rateBps) / 10_000n / 10n ** 18n;
   const shownFees = (await valueOf('Estimated fees (open and close)')).replace(/ USDC$/, '');
   const shownNet = (await valueOf('P&L after fees')).replace(/ USDC$/, '');
   expect(sameDecimal(shownFees, fromUnits(expectedFees))).toBe(true);
-  expect(sameDecimal(shownNet, fromUnits(toUnits('100') - expectedFees))).toBe(true);
+  expect(sameSigned(shownNet, fromUnits(toUnits('100') - expectedFees))).toBe(true);
 
   // Every formula is named on screen.
   const formulas = panel.getByTestId('venue-calculator-formulas');
@@ -472,7 +473,7 @@ test(`${J} #5 previews above the order cap and outside the price band: split off
     expect(lockedDuring > 0n).toBe(true);
 
     // Cancel both split children from the Open orders tab so the account is clean for the rest of the step.
-    await page.getByTestId('venue-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
+    await page.getByTestId('perps-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
     for (const o of open) {
       const row = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${o.venueClientOrderId}"]`);
       await expect(row).toBeVisible({ timeout: 20_000 });

@@ -74,7 +74,7 @@ for (const [width, height] of [
 
     await pick('bid');
     await expect(note).toContainText('Best bid is unavailable here');
-    await expect(note).toContainText('last trade prices');
+    await expect(note).toContainText('so the chart shows last trade prices.');
     await expect(body).toHaveAttribute('data-source', 'last');
   });
 
@@ -87,7 +87,7 @@ for (const [width, height] of [
     await page.getByTestId('perps-chart-source-mark').click();
     const note = chart.getByTestId('perps-chart-source-note');
     await expect(note).toContainText('Mark price is unavailable here: this market has no history of it');
-    await expect(note).toContainText('last trade prices');
+    await expect(note).toContainText('so the chart shows last trade prices.');
     await expect(body).toHaveAttribute('data-source', 'last');
     await expect(chart.getByTestId('pc-host')).toBeVisible();
   });

@@ -10,6 +10,7 @@ import {
   marketTick,
   openVenueDesk,
   sameDecimal,
+  sameSigned,
   testDeposit,
   testVenue,
   venueForThisFile,
@@ -352,13 +353,12 @@ test(`${J} #5 closes the position: the venue's realised result; the ledger posts
   await close.getByRole('textbox').fill('100');
   await close.getByRole('button', { name: 'Close 100%' }).click();
   // Two presses of the review's Confirm in the same moment: one close id, one signature, one order.
-  await page
-    .getByTestId('venue-close-review')
-    .getByRole('button', { name: 'Confirm close', exact: true })
-    .evaluate((b) => {
-      b.click();
-      b.click();
-    });
+  const confirmClose = page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true });
+  await expect(confirmClose).toBeEnabled();
+  await confirmClose.evaluate((b) => {
+    b.click();
+    b.click();
+  });
   await continueInWallet(page);
   await expect(close).toHaveCount(0, { timeout: 15_000 });
   await page.waitForTimeout(1_500);
@@ -374,10 +374,10 @@ test(`${J} #5 closes the position: the venue's realised result; the ledger posts
   // The venue's fills carry our builder fee, as the venue charged it.
   for (const f of fills) expect(toUnits(f.builderFee) > 0n, `fill ${f.fillId} carries no builder fee`).toBe(true);
 
-  await page.getByTestId('venue-blotter').getByRole('button', { name: 'History' }).click();
+  await page.getByTestId('perps-blotter').getByRole('button', { name: 'History' }).click();
   const closed = page.getByTestId('venue-history').locator(`tr[data-closed="${SYMBOL}"]`);
   await expect(closed).toBeVisible({ timeout: 15_000 });
-  await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="realised"]').innerText(), realised)).toBe(true);
+  await expect.poll(async () => sameSigned(await closed.locator('[data-cell="realised"]').innerText(), realised)).toBe(true);
   await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="builder-fees"]').innerText(), builderFees)).toBe(true);
 
   // Our ledger posts our builder fee once per fill, at the venue's amount (the poster's own cadence), and nothing of

@@ -6,6 +6,7 @@ import type { VenueWalletAction } from '@intafaced/contracts/protocol-venue-wall
 import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import type { ApiResult } from '../../../shared/api';
 import { useInterval, useMounted, useTimeout, useWhenSet } from '../../../shared/outside';
+import { useProduct } from '../../../shared/product';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { StepUpConfirm } from '../../money';
@@ -14,6 +15,8 @@ import { WalletProvider, useWallet } from '../wallet/WalletProvider';
 import { APP_CHAIN_ID, type TypedDataDocument } from '../wallet/eip1193';
 import { transferCalldata } from '../wallet/transfer';
 import { WALLET_SECTIONS } from '../routes';
+import { flowState } from '../wallet/flow-state';
+import { VenueWalletDesk } from './VenueWalletDesk';
 import { codeOf, connectWallet, OWN_WALLET_ONLY, venueRefusal, type Failed } from './connect-wallet';
 import { createVenueWalletApi, type VenueConnection } from './venue-wallet-api';
 import {
@@ -192,6 +195,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
   const { api, userId } = useSession();
   const venue = useMemo(() => createVenueWalletApi(api), [api]);
   const wallet = useWallet();
+  const desktop = useProduct() === 'desktop';
   const status = useResource(
     (signal) => (userId ? venue.status(signal) : Promise.resolve({ ok: true as const, data: { connections: [], made: null } })),
     `venue-wallet:${userId ?? 'out'}`,
@@ -603,209 +607,265 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
   const current = connection && !expired && !blocked ? 2 : message ? 1 : 0;
   const time = (iso: string) => stamp(iso, timeZone);
 
+  const stepSection = (
+    <section data-panel="venue-connection">
+      {!address ? (
+        <>
+          <p>{t('pickWallet')}</p>
+          {wallet.wallets.length === 0 ? <p>{t('noWallet')}</p> : null}
+          {wallet.wallets.map((entry) => (
+            <Button
+              tone="primary"
+              key={entry.info.uuid}
+              disabled={wallet.status === 'connecting'}
+              onClick={() => void wallet.connect(entry)}
+            >
+              {t('connectWallet', { name: entry.info.name })}
+            </Button>
+          ))}
+        </>
+      ) : null}
+      {address ? <NetworkSwitch guard={wallet.guard} problem={wallet.problem} onSwitch={() => void wallet.switchNetwork()} t={t} /> : null}
+      {!address ? null : connection ? (
+        <>
+          <h2>{blocked ? t('sanctionedTitle') : expired ? t('expiredTitle') : t('connectedTitle')}</h2>
+          <dl>
+            <div>
+              <dt>{t('connectedAs')}</dt>
+              <dd data-venue-address>{connection.address}</dd>
+            </div>
+            <div>
+              <dt>{t('connectedUntil')}</dt>
+              <dd>
+                <time dateTime={connection.expiresAt} data-testid="venue-connection-expires">
+                  {time(connection.expiresAt)}
+                </time>
+              </dd>
+            </div>
+          </dl>
+          {blocked ? <p role="status">{t('sanctionedBody')}</p> : null}
+          {expired && !blocked ? <p role="status">{t('expiredBody', { time: time(connection.expiresAt) })}</p> : null}
+          <p data-venue-no-key>{t('noKey')}</p>
+        </>
+      ) : (
+        <p>{t('noKey')}</p>
+      )}
+      {!live && venueReady && route && !desktop ? <DepositTerms route={route} t={t} /> : null}
+      {message ? (
+        <details open>
+          <summary>{t('messageTitle')}</summary>
+          <pre className="lt-code lt-wrap" data-venue-message>
+            {message}
+          </pre>
+          <p>{t('messageNote')}</p>
+        </details>
+      ) : null}
+    </section>
+  );
+
+  const connectButton =
+    !blocked && (!connection || expired) ? (
+      <Button tone="primary" aria-busy={busy || undefined} disabled={busy} onClick={() => void connect()}>
+        {connection ? t('signAgain') : t('connect')}
+      </Button>
+    ) : null;
+  const disconnectButton = connection ? (
+    <Button tone="secondary" disabled={busy} onClick={() => void disconnect()}>
+      {t('disconnect')}
+    </Button>
+  ) : null;
+
+  const balance = (
+    <>
+      {live && venueReady ? <p data-venue-test-label>{t('venueTest')}</p> : null}
+      {live && figure === 'unread' ? <p role="status">{t('venueBalanceUnread')}</p> : null}
+      {live && figure && figure !== 'unread' ? (
+        <dl data-panel="venue-balance">
+          <div>
+            <dt>{t('venueBalance')}</dt>
+            <dd data-testid="venue-balance">{t('venueBalanceValue', { amount: plainDecimal(figure.free) })}</dd>
+          </div>
+          <div>
+            <dt>{t('venueBalanceAsOf')}</dt>
+            <dd>
+              <time dateTime={figure.asOf} data-testid="venue-balance-as-of">
+                {time(figure.asOf)}
+              </time>
+            </dd>
+          </div>
+        </dl>
+      ) : null}
+    </>
+  );
+
+  const amountField = (
+    <Field
+      label={t('amount')}
+      hint={t('amountHint')}
+      name="venue-amount"
+      inputMode="decimal"
+      autoComplete="off"
+      value={amount}
+      disabled={busy}
+      onChange={(event) => setAmount(event.target.value)}
+    />
+  );
+  const depositButton = (
+    <Button tone="primary" disabled={busy} onClick={() => void deposit()}>
+      {t('deposit')}
+    </Button>
+  );
+  const destinationGroup = (
+    <div data-testid="withdraw-destination" role="group" aria-label={t('destinationGroup')}>
+      <Field
+        label={t('destination')}
+        hint={editing ? t('destinationEditHint') : t('destinationWalletHint')}
+        name="venue-destination"
+        autoComplete="off"
+        spellCheck={false}
+        value={editing ? destinationText : (owner ?? '')}
+        readOnly={!editing}
+        disabled={busy}
+        onChange={(event) => setDestinationText(event.target.value)}
+      />
+      <Select
+        label={t('network')}
+        name="venue-network"
+        value={route ? String(route.chainId) : ''}
+        disabled={!editing || busy}
+        onChange={() => undefined}
+        options={route ? [{ value: String(route.chainId), label: withdrawNetwork(route) }] : []}
+      />
+      {!editing ? (
+        <Button
+          tone="secondary"
+          disabled={busy || withdrawAsk !== null}
+          onClick={() => {
+            setDestinationText(owner ?? '');
+            setEditing(true);
+          }}
+        >
+          {t('edit')}
+        </Button>
+      ) : null}
+      {needsTick ? (
+        <div>
+          <p role="alert">{destinationKind === 'contract' ? t('contractWarning') : t('contractUnread')}</p>
+          <Checkbox checked={contractTicked} disabled={busy} onCheckedChange={setContractTicked}>
+            {t('contractTick')}
+          </Checkbox>
+        </div>
+      ) : null}
+    </div>
+  );
+  const withdrawButton = (
+    <Button tone="primary" disabled={busy || withdrawAsk !== null || unsettled || !destinationReady} onClick={() => void withdraw()}>
+      {t('withdraw')}
+    </Button>
+  );
+  const ownOnly = refusal?.reference === OWN_WALLET_ONLY ? <p data-testid="venue-withdraw-refused">{refusal.body}</p> : null;
+  const depositSaid = depositNote ? (
+    <p role="status" data-testid="venue-deposit">
+      {depositNote.credited === true
+        ? t('depositCredited', { amount: depositNote.amount })
+        : depositNote.belowMinimum
+          ? t('depositBelowMinimum', { amount: depositNote.amount })
+          : depositNote.credited === false
+            ? t('depositUncredited', { hash: depositNote.hash })
+            : t('depositSent', { amount: depositNote.amount })}
+    </p>
+  ) : null;
+  const followUp = (
+    <>
+      {live && venueReady && route && deposits ? <DepositsOnTheirWay deposits={deposits} t={t} /> : null}
+      {withdrawAsk ? (
+        <div data-venue-step-up>
+          <StepUpConfirm
+            key={`${withdrawAsk.key}#${withdrawTry}`}
+            request={() => withdrawStepUp(withdrawAsk)}
+            words={{
+              why: t('stepUpWhy'),
+              code: t('stepUpCode'),
+              codeHint: t('stepUpCodeHint'),
+              codeShort: t('stepUpCodeShort'),
+              noFactor: t('stepUpNoFactor'),
+            }}
+            disabled={busy}
+            onApproved={(id) => void confirmedWithdraw(id)}
+          />
+          <Button tone="secondary" disabled={busy} onClick={() => setWithdrawAsk(null)}>
+            {t('cancelStepUp')}
+          </Button>
+        </div>
+      ) : null}
+      {withdrawal ? <WithdrawalView amount={withdrawal.amount} record={withdrawal.record} t={t} /> : null}
+    </>
+  );
+  const profitLock =
+    owner && !blocked ? (
+      <ProfitLock
+        owner={owner}
+        busy={busy || withdrawAsk !== null || unsettled}
+        version={withdrawal?.record ? `${withdrawal.record.nonce}:${withdrawal.record.status}` : 'none'}
+        onSign={(ask) => void signOffer(ask)}
+      />
+    ) : null;
+  const steps = { labels: [t('stepConnect'), t('stepSign'), t('stepConnected')], current };
+
+  if (desktop)
+    return (
+      <VenueWalletDesk
+        state={flowState(state)}
+        steps={steps}
+        terms={venueReady && route ? <DepositTerms route={route} t={t} /> : null}
+        connected={Boolean(address && connection)}
+        keys={
+          address && (connectButton || disconnectButton) ? (
+            <>
+              {connectButton}
+              {disconnectButton}
+            </>
+          ) : null
+        }
+        step={stepSection}
+        balance={balance}
+        locked={!live}
+        amount={amountField}
+        deposit={depositButton}
+        depositSaid={depositSaid}
+        destination={destinationGroup}
+        withdraw={withdrawButton}
+        withdrawSaid={ownOnly}
+        follow={followUp}
+        lock={profitLock}
+      />
+    );
+
   return (
     <FlowTemplate
       title={t('title')}
       description={t('description')}
       roomAction={<a href="/wallet">{t('backToWallet')}</a>}
       state={state}
-      steps={{ labels: [t('stepConnect'), t('stepSign'), t('stepConnected')], current }}
-      step={
-        <section data-panel="venue-connection">
-          {!address ? (
-            <>
-              <p>{t('pickWallet')}</p>
-              {wallet.wallets.length === 0 ? <p>{t('noWallet')}</p> : null}
-              {wallet.wallets.map((entry) => (
-                <Button
-                  tone="primary"
-                  key={entry.info.uuid}
-                  disabled={wallet.status === 'connecting'}
-                  onClick={() => void wallet.connect(entry)}
-                >
-                  {t('connectWallet', { name: entry.info.name })}
-                </Button>
-              ))}
-            </>
-          ) : null}
-          {address ? (
-            <NetworkSwitch guard={wallet.guard} problem={wallet.problem} onSwitch={() => void wallet.switchNetwork()} t={t} />
-          ) : null}
-          {!address ? null : connection ? (
-            <>
-              <h2>{blocked ? t('sanctionedTitle') : expired ? t('expiredTitle') : t('connectedTitle')}</h2>
-              <dl>
-                <div>
-                  <dt>{t('connectedAs')}</dt>
-                  <dd data-venue-address>{connection.address}</dd>
-                </div>
-                <div>
-                  <dt>{t('connectedUntil')}</dt>
-                  <dd>
-                    <time dateTime={connection.expiresAt} data-testid="venue-connection-expires">
-                      {time(connection.expiresAt)}
-                    </time>
-                  </dd>
-                </div>
-              </dl>
-              {blocked ? <p role="status">{t('sanctionedBody')}</p> : null}
-              {expired && !blocked ? <p role="status">{t('expiredBody', { time: time(connection.expiresAt) })}</p> : null}
-              <p data-venue-no-key>{t('noKey')}</p>
-            </>
-          ) : (
-            <p>{t('noKey')}</p>
-          )}
-          {!live && venueReady && route ? <DepositTerms route={route} t={t} /> : null}
-          {message ? (
-            <details open>
-              <summary>{t('messageTitle')}</summary>
-              <pre className="lt-code lt-wrap" data-venue-message>
-                {message}
-              </pre>
-              <p>{t('messageNote')}</p>
-            </details>
-          ) : null}
-        </section>
-      }
+      steps={steps}
+      step={stepSection}
       actions={
         address ? (
           <div>
-            {!blocked && (!connection || expired) ? (
-              <Button tone="primary" aria-busy={busy || undefined} disabled={busy} onClick={() => void connect()}>
-                {connection ? t('signAgain') : t('connect')}
-              </Button>
-            ) : null}{' '}
-            {connection ? (
-              <Button tone="secondary" disabled={busy} onClick={() => void disconnect()}>
-                {t('disconnect')}
-              </Button>
-            ) : null}
+            {connectButton} {disconnectButton}
             {connection ? (
               <section aria-label={t('actionsTitle')}>
                 <h2>{t('actionsTitle')}</h2>
                 <p>{t('actionsNote')}</p>
-                {live && venueReady ? <p data-venue-test-label>{t('venueTest')}</p> : null}
-                {live && figure === 'unread' ? <p role="status">{t('venueBalanceUnread')}</p> : null}
-                {live && figure && figure !== 'unread' ? (
-                  <dl data-panel="venue-balance">
-                    <div>
-                      <dt>{t('venueBalance')}</dt>
-                      <dd data-testid="venue-balance">{t('venueBalanceValue', { amount: plainDecimal(figure.free) })}</dd>
-                    </div>
-                    <div>
-                      <dt>{t('venueBalanceAsOf')}</dt>
-                      <dd>
-                        <time dateTime={figure.asOf} data-testid="venue-balance-as-of">
-                          {time(figure.asOf)}
-                        </time>
-                      </dd>
-                    </div>
-                  </dl>
-                ) : null}
+                {balance}
                 {live && venueReady && route ? <DepositTerms route={route} t={t} /> : null}
-                <Field
-                  label={t('amount')}
-                  hint={t('amountHint')}
-                  name="venue-amount"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={amount}
-                  disabled={busy}
-                  onChange={(event) => setAmount(event.target.value)}
-                />
-                <Button tone="primary" disabled={busy} onClick={() => void deposit()}>
-                  {t('deposit')}
-                </Button>{' '}
-                <div data-testid="withdraw-destination" role="group" aria-label={t('destinationGroup')}>
-                  <Field
-                    label={t('destination')}
-                    hint={editing ? t('destinationEditHint') : t('destinationWalletHint')}
-                    name="venue-destination"
-                    autoComplete="off"
-                    spellCheck={false}
-                    value={editing ? destinationText : (owner ?? '')}
-                    readOnly={!editing}
-                    disabled={busy}
-                    onChange={(event) => setDestinationText(event.target.value)}
-                  />
-                  <Select
-                    label={t('network')}
-                    name="venue-network"
-                    value={route ? String(route.chainId) : ''}
-                    disabled={!editing || busy}
-                    onChange={() => undefined}
-                    options={route ? [{ value: String(route.chainId), label: withdrawNetwork(route) }] : []}
-                  />
-                  {!editing ? (
-                    <Button
-                      tone="secondary"
-                      disabled={busy || withdrawAsk !== null}
-                      onClick={() => {
-                        setDestinationText(owner ?? '');
-                        setEditing(true);
-                      }}
-                    >
-                      {t('edit')}
-                    </Button>
-                  ) : null}
-                  {needsTick ? (
-                    <div>
-                      <p role="alert">{destinationKind === 'contract' ? t('contractWarning') : t('contractUnread')}</p>
-                      <Checkbox checked={contractTicked} disabled={busy} onCheckedChange={setContractTicked}>
-                        {t('contractTick')}
-                      </Checkbox>
-                    </div>
-                  ) : null}
-                </div>
-                <Button
-                  tone="primary"
-                  disabled={busy || withdrawAsk !== null || unsettled || !destinationReady}
-                  onClick={() => void withdraw()}
-                >
-                  {t('withdraw')}
-                </Button>
-                {refusal?.reference === OWN_WALLET_ONLY ? <p data-testid="venue-withdraw-refused">{refusal.body}</p> : null}
-                {depositNote ? (
-                  <p role="status" data-testid="venue-deposit">
-                    {depositNote.credited === true
-                      ? t('depositCredited', { amount: depositNote.amount })
-                      : depositNote.belowMinimum
-                        ? t('depositBelowMinimum', { amount: depositNote.amount })
-                        : depositNote.credited === false
-                          ? t('depositUncredited', { hash: depositNote.hash })
-                          : t('depositSent', { amount: depositNote.amount })}
-                  </p>
-                ) : null}
-                {live && venueReady && route && deposits ? <DepositsOnTheirWay deposits={deposits} t={t} /> : null}
-                {withdrawAsk ? (
-                  <div data-venue-step-up>
-                    <StepUpConfirm
-                      key={`${withdrawAsk.key}#${withdrawTry}`}
-                      request={() => withdrawStepUp(withdrawAsk)}
-                      words={{
-                        why: t('stepUpWhy'),
-                        code: t('stepUpCode'),
-                        codeHint: t('stepUpCodeHint'),
-                        codeShort: t('stepUpCodeShort'),
-                        noFactor: t('stepUpNoFactor'),
-                      }}
-                      disabled={busy}
-                      onApproved={(id) => void confirmedWithdraw(id)}
-                    />
-                    <Button tone="secondary" disabled={busy} onClick={() => setWithdrawAsk(null)}>
-                      {t('cancelStepUp')}
-                    </Button>
-                  </div>
-                ) : null}
-                {withdrawal ? <WithdrawalView amount={withdrawal.amount} record={withdrawal.record} t={t} /> : null}
-                {owner && !blocked ? (
-                  <ProfitLock
-                    owner={owner}
-                    busy={busy || withdrawAsk !== null || unsettled}
-                    version={withdrawal?.record ? `${withdrawal.record.nonce}:${withdrawal.record.status}` : 'none'}
-                    onSign={(ask) => void signOffer(ask)}
-                  />
-                ) : null}
+                {amountField}
+                {depositButton} {destinationGroup}
+                {withdrawButton}
+                {ownOnly}
+                {depositSaid}
+                {followUp}
+                {profitLock}
               </section>
             ) : null}
           </div>

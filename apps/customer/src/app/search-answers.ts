@@ -40,10 +40,13 @@ export interface AnswerRow {
   icon: IconName;
   act: AnswerAct;
   value?: { text: string; trend: 'gain' | 'loss' | 'flat' };
+  estimate?: string;
+  effect?: { text: string; turns: boolean };
 }
 export interface Answer {
   rows: AnswerRow[];
   note: string | null;
+  about: string | null;
   choose: boolean;
 }
 
@@ -54,6 +57,7 @@ export interface AnswerWorld {
   spotForm: boolean;
   typed: string;
   top: readonly string[];
+  here: string | null;
   near: (word: string) => string | null;
   t: AnswerCopy;
 }
@@ -63,18 +67,27 @@ const HIDDEN = '••••';
 const SMALLEST_DOLLAR_ORDER = ONE;
 const EXAMPLE_DOLLARS = '$50';
 
-const answer = (rows: AnswerRow[], note: string | null = null, choose = false): Answer => ({ rows, note, choose });
+const answer = (rows: AnswerRow[], note: string | null = null, choose = false, about: string | null = null): Answer => ({
+  rows,
+  note,
+  about,
+  choose,
+});
 const isLive = (o: VenueOrder) => (o.status === 'open' || o.status === 'partially_filled') && o.venueClientOrderId !== null;
 const held = (p: VenuePosition) => parseAmount(p.size) > 0n;
 const protects = (o: VenueOrder) => o.reduceOnly || Boolean(o.trigger);
 
-export const coinOfMarket = (markets: readonly AnswerMarket[], symbol: string) => markets.find((m) => m.symbol === symbol) ?? null;
+const coinOfMarket = (markets: readonly AnswerMarket[], symbol: string) => markets.find((m) => m.symbol === symbol) ?? null;
 
-export function answerAsk(ask: SearchAsk, world: AnswerWorld): Answer {
+const onScreen = (ask: SearchAsk, here: string | null): SearchAsk =>
+  ask.verb === 'alert' && ask.coin === null && ask.price !== null && !ask.unread.length ? { ...ask, coin: here } : ask;
+
+export function answerAsk(typed: SearchAsk, world: AnswerWorld): Answer {
   const { t } = world;
+  const ask = onScreen(typed, world.here);
   const said = ask.unread.join(' ');
   const coinName = ask.coin ? (world.markets.find((m) => m.coin === ask.coin)?.coinName ?? ask.coin) : null;
-  if (said && ask.coin === null && !(ask.verb === 'cancel' || ask.verb === 'close' ? /\d/.test(said) : false))
+  if (said && ask.coin === null && !(ask.verb === 'cancel' || ask.verb === 'close' || ask.verb === 'stop' ? /\d/.test(said) : false))
     return answer(examples(ask, world), t('No such coin', { words: said }));
   if (said) return answer(examples(ask, world), t(/^[\d.,]*[.,][\d.,]*$/.test(said) ? 'Number not read' : 'Not read', { words: said }));
   switch (ask.verb) {
@@ -83,6 +96,8 @@ export function answerAsk(ask: SearchAsk, world: AnswerWorld): Answer {
       return ask.coin && coinName ? trades({ ...ask, coin: ask.coin }, coinName, world) : answer(examples(ask, world), t('Which coin'));
     case 'close':
       return closes(ask.coin, coinName, ask.percent, world);
+    case 'stop':
+      return stops(ask.coin, coinName, ask.price, world);
     case 'cancel':
       return cancels(ask.coin, coinName, ask.side, world);
     case 'alert':
@@ -101,12 +116,13 @@ const typeRow = (text: string, label: string, t: AnswerCopy, icon: IconName = 'a
   act: { do: 'type', text },
 });
 
-function pickCoin(verb: 'buy' | 'sell' | 'alert', { markets, top, t }: AnswerWorld): AnswerRow[] {
+function pickCoin(ask: Extract<SearchAsk, { verb: 'buy' | 'sell' | 'alert' }>, { markets, top, t }: AnswerWorld): AnswerRow[] {
+  const { verb } = ask;
   return top.flatMap((coin) => {
     const name = markets.find((m) => m.coin === coin)?.coinName;
     if (!name) return [];
     const word = coin.toLowerCase();
-    if (verb === 'alert') return typeRow(`tell me when ${word} hits `, t('Alert open', { coin: name }), t, 'bell');
+    if (ask.verb === 'alert') return typeRow(`tell me when ${word} hits ${ask.price ?? ''}`, t('Alert open', { coin: name }), t, 'bell');
     return typeRow(`${verb} ${word} `, t(verb === 'buy' ? 'Buy open' : 'Sell open', { coin: name }), t, 'trade');
   });
 }
@@ -126,7 +142,7 @@ function examples(ask: SearchAsk, world: AnswerWorld): AnswerRow[] {
   const meant = corrected(world);
   if (meant) return [typeRow(meant, meant, t)];
   if (ask.coin === null && !ask.unread.length && (ask.verb === 'buy' || ask.verb === 'sell' || ask.verb === 'alert'))
-    return pickCoin(ask.verb, world);
+    return pickCoin(ask, world);
   const coin = (ask.coin ?? top[0] ?? 'BTC').toLowerCase();
   const last = markets.find((m) => m.coin.toLowerCase() === coin)?.last;
   const text = {
@@ -134,6 +150,7 @@ function examples(ask: SearchAsk, world: AnswerWorld): AnswerRow[] {
     sell: `sell half my ${coin}`,
     close: `close ${coin}`,
     cancel: `cancel my ${coin} orders`,
+    stop: `put a stop on my ${coin} at `,
     alert: last ? `tell me when ${coin} hits ${formatAmount(parseAmount(last))}` : `tell me when ${coin} hits `,
   }[ask.verb];
   return [typeRow(text, text, t)];
@@ -149,8 +166,9 @@ const coinsFor = (dollars: string, market: AnswerMarket): string | null => {
 };
 
 type TradeAsk = Extract<SearchAsk, { verb: 'buy' | 'sell' }> & { coin: string };
+type Reading = { in: 'dollars' | 'coins'; amount: string };
 
-function readingsOf(amount: AskedAmount | null): ({ in: 'dollars' | 'coins'; amount: string } | null)[] {
+function readingsOf(amount: AskedAmount | null): (Reading | null)[] {
   if (amount === null || amount.in === 'share') return [null];
   if (amount.in !== 'either') return [{ in: amount.in, amount: amount.amount }];
   const coins = { in: 'coins' as const, amount: amount.amount };
@@ -172,7 +190,7 @@ function trades(ask: TradeAsk, coinName: string, world: AnswerWorld): Answer {
   const readings = readingsOf(ask.amount);
   const futures = perp ? readings.map((reading) => futuresRow(ask, reading, perp, world)) : [];
   if (spotMarket && ask.limit !== null) {
-    if (futures.length) return chosenOf(futures, readings.length, t);
+    if (futures.length) return chosenOf(ask, readings, futures, perp, world);
     return answer(
       [
         {
@@ -204,60 +222,77 @@ function trades(ask: TradeAsk, coinName: string, world: AnswerWorld): Answer {
       ]);
     return answer([], t('Nothing to sell', { coin: coinName }));
   }
-  return chosenOf(onFutures || ask.venue === 'futures' ? [...futures, ...spot] : [...spot, ...futures], readings.length, t);
+  return chosenOf(
+    ask,
+    readings,
+    onFutures || ask.venue === 'futures' ? [...futures, ...spot] : [...spot, ...futures],
+    futures.length ? perp : undefined,
+    world,
+  );
 }
 
-const chosenOf = (rows: AnswerRow[], readings: number, t: AnswerCopy): Answer =>
-  readings > 1 ? answer(rows, t('Which reading'), true) : answer(rows);
+function chosenOf(
+  ask: TradeAsk,
+  [first, second]: readonly (Reading | null)[],
+  rows: AnswerRow[],
+  perp: AnswerMarket | undefined,
+  { t, account }: AnswerWorld,
+): Answer {
+  if (!first || !second) return answer(rows);
+  const place = rows[0]?.hint ?? '';
+  const samePlace = rows.every((row) => row.hint === place);
+  const position = account.hidden ? undefined : positionIn(perp, account);
+  return answer(
+    samePlace ? rows.map((row) => ({ ...row, hint: '' })) : rows,
+    t(ask.verb === 'buy' ? 'Buy which' : 'Sell which', {
+      dollars: plainDollars(first.amount),
+      amount: num.exact(second.amount),
+      symbol: ask.coin,
+    }),
+    true,
+    line(
+      samePlace ? place : null,
+      position ? t('You are', { side: t(position.side), amount: num.exact(position.size), symbol: ask.coin }) : null,
+    ) || null,
+  );
+}
 
-function tradeLabel(
-  verb: 'buy' | 'sell',
-  reading: { in: 'dollars' | 'coins'; amount: string } | null,
-  market: AnswerMarket,
-  t: AnswerCopy,
-): string {
+const positionIn = (market: AnswerMarket | undefined, account: OwnAccount) =>
+  account.positions?.find((p) => p.symbol === market?.symbol && held(p));
+
+const plainDollars = (amount: string) => num.moneyExact(amount).replace(/\.00$/, '');
+
+function tradeLabel(verb: 'buy' | 'sell', reading: Reading | null, market: AnswerMarket, t: AnswerCopy): string {
   if (reading === null) return t(verb === 'buy' ? 'Buy open' : 'Sell open', { coin: market.coinName });
   return reading.in === 'dollars'
-    ? t(verb === 'buy' ? 'Buy dollars' : 'Sell dollars', { dollars: num.moneyExact(reading.amount), coin: market.coinName })
+    ? t(verb === 'buy' ? 'Buy dollars' : 'Sell dollars', { dollars: plainDollars(reading.amount), symbol: market.coin })
     : t(verb === 'buy' ? 'Buy coins' : 'Sell coins', { amount: num.exact(reading.amount), symbol: market.coin });
 }
 
-function worthOf(reading: { in: 'dollars' | 'coins'; amount: string }, market: AnswerMarket, t: AnswerCopy, at = market.last): string {
+function worthOf(reading: Reading, market: AnswerMarket, t: AnswerCopy, at = market.last): string {
   const priced = { ...market, last: at };
   if (reading.in === 'coins') return at === null ? t('No price') : t('About dollars', { dollars: num.money(times(reading.amount, at)) });
   const coins = coinsFor(reading.amount, priced);
-  return coins === null ? t('No price') : t('About coins', { amount: num.exact(coins), symbol: market.coin });
+  if (coins === null) return t('No price');
+  return parseAmount(coins) > 0n ? t('About coins', { amount: num.exact(coins), symbol: market.coin }) : t('Under smallest');
 }
 
 const line = (...parts: (string | null)[]) => parts.filter(Boolean).join(' · ');
 
-function futuresRow(
-  ask: TradeAsk,
-  reading: { in: 'dollars' | 'coins'; amount: string } | null,
-  market: AnswerMarket,
-  { t, account }: AnswerWorld,
-): AnswerRow {
+function futuresRow(ask: TradeAsk, reading: Reading | null, market: AnswerMarket, { t, account }: AnswerWorld): AnswerRow {
   const at = ask.limit ? t('At limit', { market: market.name, price: num.price(ask.limit) }) : t('At market', { market: market.name });
-  const position = account.positions?.find((p) => p.symbol === market.symbol && held(p));
-  const size =
-    reading === null
-      ? null
-      : reading.in === 'coins'
-        ? reading.amount
-        : coinsFor(reading.amount, { ...market, last: ask.limit ?? market.last });
+  const price = ask.limit ?? market.last;
+  const size = reading?.in === 'dollars' ? coinsFor(reading.amount, { ...market, last: price }) : (reading?.amount ?? null);
+  const tag = t('Futures');
   return {
     key: `futures:${ask.verb}:${reading?.in ?? 'open'}`,
     label: tradeLabel(ask.verb, reading, market, t),
-    hint:
-      reading === null
-        ? t('Choose amount', { market: market.name })
-        : line(
-            ask.limit ? at : null,
-            worthOf(reading, market, t, ask.limit ?? market.last),
-            position && size && !account.hidden ? afterTrade(position, ask.verb, size, market, t) : null,
-            ask.limit ? null : at,
-          ),
-    tag: t('Futures'),
+    hint: reading === null ? t('Choose amount', { market: market.name }) : line(tag, at),
+    ...(reading === null ? {} : { estimate: worthOf(reading, market, t, price) }),
+    ...(size && parseAmount(size) > 0n && account.positions && !account.hidden
+      ? { effect: effectOf(positionIn(market, account), ask.verb, { amount: size, exact: reading?.in === 'coins' }, market, t) }
+      : {}),
+    tag,
     icon: 'trade',
     act: {
       do: 'desk',
@@ -266,7 +301,6 @@ function futuresRow(
         kind: 'order',
         symbol: market.symbol,
         side: ask.verb,
-        reduceOnly: false,
         ...(reading?.in === 'coins' ? { size: reading.amount } : {}),
         ...(reading?.in === 'dollars' ? { value: reading.amount } : {}),
         ...(ask.limit ? { price: ask.limit } : {}),
@@ -275,23 +309,31 @@ function futuresRow(
   };
 }
 
-function afterTrade(position: VenuePosition, verb: 'buy' | 'sell', size: string, market: AnswerMarket, t: AnswerCopy): string {
-  const side = t(position.side);
-  if ((position.side === 'long') === (verb === 'buy')) return t('After added', { side });
-  const left = parseAmount(position.size) - parseAmount(size);
-  if (left === 0n) return t('After flat', { side });
-  const amount = num.exact(formatAmount(left < 0n ? -left : left));
-  return left > 0n
-    ? t('After left', { amount, symbol: market.coin, side })
-    : t('After turned', { amount, symbol: market.coin, side, other: t(position.side === 'long' ? 'short' : 'long') });
-}
+const saidWithAn = (amount: string) => /^(8|1[18](?!\d))/.test(amount);
 
-function spotRow(
-  ask: TradeAsk,
-  reading: { in: 'dollars' | 'coins'; amount: string } | null,
+function effectOf(
+  position: VenuePosition | undefined,
+  verb: 'buy' | 'sell',
+  size: { amount: string; exact: boolean },
   market: AnswerMarket,
   t: AnswerCopy,
-): AnswerRow {
+): { text: string; turns: boolean } {
+  const going = verb === 'buy' ? 'long' : 'short';
+  if (!position) return { text: t('Effect opens', { side: t(going) }), turns: false };
+  const grows = position.side === going;
+  const change = parseAmount(size.amount);
+  const left = parseAmount(position.size) + (grows ? change : -change);
+  const side = t(position.side);
+  if (left === 0n) return { text: t('Effect closes', { side }), turns: false };
+  const amount = num.exact(formatAmount(left < 0n ? -left : left));
+  const words = { side, amount, symbol: market.coin, other: t(going) };
+  if (left < 0n)
+    return { text: t(!size.exact ? 'Effect turns about' : saidWithAn(amount) ? 'Effect turns an' : 'Effect turns', words), turns: true };
+  if (grows) return { text: t(size.exact ? 'Effect raises' : 'Effect raises about', words), turns: false };
+  return { text: t(size.exact ? 'Effect reduces' : 'Effect reduces about', words), turns: false };
+}
+
+function spotRow(ask: TradeAsk, reading: Reading | null, market: AnswerMarket, t: AnswerCopy): AnswerRow {
   const sellsDollars = ask.verb === 'sell' && reading?.in === 'dollars' ? coinsFor(reading.amount, market) : null;
   const draft: SpotDraft = {
     asset: market.coin,
@@ -303,10 +345,8 @@ function spotRow(
   return {
     key: `spot:${ask.verb}:${reading?.in ?? 'open'}`,
     label: tradeLabel(ask.verb, reading, market, t),
-    hint:
-      reading === null
-        ? t('Choose amount spot', { market: market.name })
-        : line(worthOf(reading, market, t), t('At market', { market: market.name })),
+    hint: reading === null ? t('Choose amount spot', { market: market.name }) : line(t('Spot'), t('At market', { market: market.name })),
+    ...(reading === null ? {} : { estimate: worthOf(reading, market, t) }),
     tag: t('Spot'),
     icon: ask.verb === 'buy' ? 'deposit' : 'withdraw',
     act: { do: 'spot', draft },
@@ -348,7 +388,7 @@ function sellsPart(ask: TradeAsk, percent: number, coinName: string, world: Answ
   );
 }
 
-export function closeRow(position: VenuePosition, percent: number, { markets, account, t }: AnswerWorld): AnswerRow | null {
+function closeRow(position: VenuePosition, percent: number, { markets, account, t }: AnswerWorld): AnswerRow | null {
   const market = coinOfMarket(markets, position.symbol);
   if (!market) return null;
   const size = percent === 100 ? position.size : partOf(position.size, percent, market.lot);
@@ -361,21 +401,58 @@ export function closeRow(position: VenuePosition, percent: number, { markets, ac
     hint: line(t(position.side === 'long' ? 'Close hint sell' : 'Close hint buy', { amount, symbol: market.coin })),
     tag: t('Position'),
     icon: 'scale',
+    act: { do: 'desk', desk: market.desk, ask: { kind: 'close', symbol: position.symbol, side: position.side, percent } },
+  };
+}
+
+function stopRow(position: VenuePosition, price: string | null, { markets, account, t }: AnswerWorld): AnswerRow | null {
+  const market = coinOfMarket(markets, position.symbol);
+  if (!market) return null;
+  const long = position.side === 'long';
+  const words = { coin: market.coinName, side: t(position.side) };
+  const size = { amount: account.hidden ? HIDDEN : num.exact(position.size), symbol: market.coin };
+  return {
+    key: `stop:${position.symbol}`,
+    label: price === null ? t('Stop open', words) : t('Stop at', { ...words, price: num.price(price) }),
+    hint: price === null ? t('Stop form') : t(long ? 'Stop sells' : 'Stop buys', size),
+    tag: t('Position'),
+    icon: 'shield',
     act: {
       do: 'desk',
       desk: market.desk,
-      ask: { kind: 'order', symbol: position.symbol, side: position.side === 'long' ? 'sell' : 'buy', size, reduceOnly: true },
+      ask: { kind: 'stop', symbol: position.symbol, side: position.side, ...(price === null ? {} : { price }) },
     },
   };
 }
 
-function closes(coin: string | null, coinName: string | null, percent: number, world: AnswerWorld): Answer {
-  const { t, account, markets } = world;
+function stops(coin: string | null, coinName: string | null, price: string | null, world: AnswerWorld): Answer {
+  const { t, here, markets } = world;
+  const every = heldIn(coin, coinName, world);
+  if ('note' in every) return every;
+  const inView = coin === null && price !== null ? every.filter((p) => coinOfMarket(markets, p.symbol)?.coin === here) : [];
+  const held = inView.length ? inView : every;
+  const crossed = ({ side, markPrice }: VenuePosition) =>
+    price !== null && (side === 'long' ? parseAmount(price) >= parseAmount(markPrice) : parseAmount(price) <= parseAmount(markPrice));
+  const able = held.filter((p) => !crossed(p));
+  const [first] = held;
+  if (!able.length && first)
+    return answer([], t(first.side === 'long' ? 'Stop above now' : 'Stop below now', { price: num.price(first.markPrice) }));
+  const rows = able.flatMap((p) => stopRow(p, price, world) ?? []);
+  return rows.length > 1 ? answer(rows, t('Each review'), true) : answer(rows);
+}
+
+function heldIn(coin: string | null, coinName: string | null, { t, account, markets }: AnswerWorld): VenuePosition[] | Answer {
   if (!account.connected) return answer([], t('No wallet'));
   if (account.positions === null) return answer([], t('Positions wait'));
   const wanted = account.positions.filter((p) => held(p) && (coin === null || coinOfMarket(markets, p.symbol)?.coin === coin));
+  return wanted.length ? wanted : answer([], coinName ? t('No position', { coin: coinName }) : t('No positions'));
+}
+
+function closes(coin: string | null, coinName: string | null, percent: number, world: AnswerWorld): Answer {
+  const { t } = world;
+  const wanted = heldIn(coin, coinName, world);
+  if ('note' in wanted) return wanted;
   const rows = wanted.flatMap((p) => closeRow(p, percent, world) ?? []);
-  if (!wanted.length) return answer([], coinName ? t('No position', { coin: coinName }) : t('No positions'));
   if (!rows.length) return answer([], t('Too small', { coin: coinName ?? '' }));
   return rows.length > 1 ? answer(rows, t('Each review'), true) : answer(rows);
 }
@@ -427,7 +504,7 @@ function cancels(coin: string | null, coinName: string | null, side: 'buy' | 'se
   return answer([every, ...single]);
 }
 
-export function alertRow(market: AnswerMarket, price: string | null, said: 'above' | 'below' | null, t: AnswerCopy): AnswerRow {
+function alertRow(market: AnswerMarket, price: string | null, said: 'above' | 'below' | null, t: AnswerCopy): AnswerRow {
   const last = market.last;
   const far = price === null || last === null ? 0n : parseAmount(price) - parseAmount(last);
   const crosses = said ?? (far > 0n ? 'above' : far < 0n ? 'below' : null);

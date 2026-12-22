@@ -6,15 +6,9 @@ import { createPaymentsMock } from './payments/mock.mjs';
 import { createSettingsMock } from './settings/mock.mjs';
 import { createSettingsBMock } from './settings/b-mock.mjs';
 import { createCatalogMock } from './catalog/mock.mjs';
-import { createStepUpMock, TEST_TOTP_CODE } from './mock/stepup.mjs';
+import { createStepUpMock } from './mock/stepup.mjs';
 
-export { USER_ID, TEST_TOTP_CODE };
-
-export const OWNER_SCOPES = ['pay:read', 'pay:write', 'pay:onboard'];
-export function accessTokenFor(scopes = OWNER_SCOPES) {
-  const part = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
-  return `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: USER_ID, scopes, tier: 'full', mfa: true })}.stand-in-signature`;
-}
+export { USER_ID };
 
 export function createPortalMock(
   scenario = 'active',

@@ -3,14 +3,14 @@ import { addIndependent, summitDesk, type Plan } from './desk-plan';
 import { chooseIn, drawable, marketOf, readLayouts, withChartView } from '../perps/layouts';
 
 const market = { symbol: 'A-PERP', kind: 'perpetual', venue: 'test' } as const;
-const others = ['B', 'C', 'D', 'E', 'F', 'G', 'H'].map((symbol) => symbol + '-PERP');
+const others = [...'BCDEFGHIJKLMNOPQ'].map((symbol) => symbol + '-PERP');
 const planAt = (width: number, plan: Plan) => summitDesk({ market, others, width, plan });
 describe('Summit workspaces', () => {
   // Catches: a gap, overlap or lost widget after restoring a preset at a width boundary. Valid individual grids can still leave holes.
   it.each([1024, 1239, 1240, 1440, 1649, 1650, 1700, 1900, 2350, 2560, 2999, 3000, 5120])(
     'keeps every cell covered once and the saved layout intact at %i',
     (width) => {
-      for (const plan of ['trade', 'focus', 'timeframes', 1, 2, 3, 4, 5, 6, 7, 8] as const) {
+      for (const plan of ['trade', 'focus', 'timeframes', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] as const) {
         const desk = planAt(width, plan);
         expect(drawable(desk)).toBe(true);
         const charts = desk.panels.filter((p) => p.type === 'chart');
@@ -20,18 +20,52 @@ describe('Summit workspaces', () => {
         if (plan === 'trade') expect(charts[0]?.settings.interval).toBeUndefined();
         expect(desk.panels.filter((p) => p.type === 'order-entry')).toHaveLength(1);
         expect(desk.panels.filter((p) => p.id === 'equity' && p.type === 'account')).toHaveLength(1);
-        const cells = new Uint8Array(24 * 24);
-        for (const {
-          grid: { x, y, w, h },
-        } of desk.panels) {
-          for (let i = x; i < x + w; i++) for (let j = y; j < y + h; j++) cells[24 * j + i]!++;
-        }
-        expect(cells.every((count) => count === 1)).toBe(true);
+        let wrong = 0;
+        for (let i = 0.1; i < 24; i += 0.5)
+          for (let j = 0.1; j < 24; j += 0.5)
+            if (desk.panels.filter(({ grid: g }) => i >= g.x && i < g.x + g.w && j >= g.y && j < g.y + g.h).length !== 1) wrong += 1;
+        expect(wrong, String(plan)).toBe(0);
+        expect(
+          desk.panels.reduce((sum, { grid: g }) => sum + g.w * g.h, 0),
+          String(plan),
+        ).toBe(24 * 24);
         const saved = { active: 'summit', layouts: [{ name: 'Summit', id: 'summit', desk }] };
         expect(readLayouts(JSON.stringify(saved), () => null)).toEqual(saved);
       }
     },
   );
+  // Catches: an ultrawide ticket stretched until its names and boxes are a hand apart. Any whole number of columns is a valid grid.
+  it.each([2560, 3440, 3840, 4000, 5120])('keeps the order ticket a ticket’s width at %i', (width) => {
+    const ticket = planAt(width, 'trade').panels.find((p) => p.type === 'order-entry')!;
+    const px = (ticket.grid.w / 24) * width;
+    expect(px).toBeGreaterThanOrEqual(300);
+    expect(px).toBeLessThanOrEqual(500);
+  });
+  // Catches: a market charted twice, a chart of the desk's own market passing for another, or a hole in the desk when few other markets trade.
+  it.each([0, 1, 2, 3, 4, 5, 6, 9])('gives each of %i other markets one side chart, up to six, and leaves no hole', (count) => {
+    for (const plan of ['trade', 'focus'] as const) {
+      const traded = others.slice(0, count);
+      const desk = summitDesk({ market, others: traded, width: 5120, plan });
+      expect(drawable(desk)).toBe(true);
+      const side = desk.panels.filter((p) => p.type === 'chart' && p.grid.x < 6);
+      const expected = traded.slice(0, 6);
+      if (count > 0) expect(side.map((p) => p.settings.symbol)).toEqual(expected);
+      else
+        expect(side.map((p) => [p.settings.symbol, p.settings.interval, desk.links?.members[p.id]])).toEqual([[undefined, '1d', 'green']]);
+      expect(side.reduce((cells, { grid }) => cells + grid.w * grid.h, 0)).toBe(6 * 18);
+      expect(new Set(side.map(({ grid: g }) => `${g.x} ${g.y}`)).size).toBe(side.length);
+    }
+  });
+  // Catches: the same chart drawn again and again when more charts are asked for than markets trade.
+  it('shows a market again only at another interval', () => {
+    for (const traded of [[], others.slice(0, 1), others.slice(0, 3), others]) {
+      const charts = summitDesk({ market, others: traded, width: 2560, plan: 8 }).panels.filter((p) => p.type === 'chart');
+      const shown = charts.map((p) => `${p.settings.symbol ?? market.symbol} ${p.settings.interval}`);
+      expect(charts).toHaveLength(8);
+      const most = Math.min(8, 5 * traded.length + (traded.length === 0 ? 5 : 1));
+      expect(new Set(shown).size).toBe(most);
+    }
+  });
   // Catches: one interval change overwriting every linked chart. The saved schema allows both sync modes.
   it('keeps the four timeframes independently adjustable', () => {
     const desk = planAt(1440, 'timeframes');

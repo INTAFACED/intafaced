@@ -468,6 +468,7 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     return box.querySelector<HTMLElement>('[data-at]')!;
   };
 
+  // Catches: a letter typed to pick from an open list also opening an order review; the list and the desk both hear the key.
   it.each([
     '<div role="menu"><button role="menuitem" data-at>Buy</button></div>',
     '<ul role="listbox"><li role="option" tabindex="0" data-at>BTC</li></ul>',
@@ -480,6 +481,7 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(review()).toBeNull();
   });
 
+  // Catches: B dead after a tick box or slider was touched, because every input was taken for a text box.
   it.each(['<input type="checkbox" data-at />', '<input type="range" data-at />'])(
     'a tick box or a slider takes no letters, so B still opens the review from it: %s',
     async (html) => {

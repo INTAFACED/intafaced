@@ -1,4 +1,4 @@
-import { useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { publishLiveFigures, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { accountStore, connected, openLinkedDesk, settled, shot } from '../testing/link-desk.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
@@ -86,11 +86,19 @@ async function movesAsOne(page, how, to, act) {
 
 const positionRow = (page, symbol) =>
   page.getByTestId('venue-positions').locator(`tbody tr[data-symbol="${symbol}"]`).locator('[data-cell="mark"]').first();
-const markOf = (page, type) =>
+const paintOf = (page, type, rows) =>
+  page
+    .locator(`[data-type="${type}"] tbody tr${rows}`)
+    .first()
+    .evaluate((row) => {
+      const colourOf = (one) => getComputedStyle(one).backgroundColor;
+      return [...new Set([...row.cells].map((cell) => (colourOf(cell) === 'rgba(0, 0, 0, 0)' ? colourOf(row) : colourOf(cell))))];
+    });
+const groupColour = (page, type, token) =>
   page
     .locator(`[data-type="${type}"] tbody tr[data-selected]`)
     .first()
-    .evaluate((row) => [...new Set([row, ...row.cells].map((one) => getComputedStyle(one).backgroundColor))].join(' and '));
+    .evaluate((row, name) => getComputedStyle(row).getPropertyValue(name).trim(), token);
 const listRow = (page, type, symbol) => page.locator(`[data-type="${type}"] tbody tr[data-symbol="${symbol}"]`).first();
 
 for (const [width, height] of [
@@ -101,7 +109,7 @@ for (const [width, height] of [
     page,
   }) => {
     test.setTimeout(240_000);
-    await openLinkedDesk(page, width, height);
+    await openLinkedDesk(page, width, height, () => (width > 3000 ? publishLiveFigures(page) : undefined));
     await expect(chartOf(page)).toHaveValue('BTC-PERP');
     await expect(positionRow(page, 'ETH-PERP')).toBeVisible();
 
@@ -110,7 +118,12 @@ for (const [width, height] of [
     test.info().annotations.push({ type: 'frames', description: JSON.stringify(frames.map(({ at, plot, rows }) => ({ at, plot, rows }))) });
     await expect(sizeOf(page, 'ETH'), 'the size typed for BTC is gone').toHaveValue('');
     await page.mouse.move(0, 0);
-    expect.soft(await markOf(page, 'positions'), 'the group’s market is marked alike in both lists').toBe(await markOf(page, 'watchlist'));
+    const marked = await paintOf(page, 'positions', '[data-selected]');
+    expect(marked, 'the group’s position is painted as one block').toHaveLength(1);
+    expect(marked, 'and stands out from the others').not.toEqual(await paintOf(page, 'positions', '[data-symbol]:not([data-selected])'));
+    const colour = await groupColour(page, 'positions', '--pd-pick');
+    expect(colour, 'in the group’s own colour').not.toBe('');
+    expect(colour, 'the same as in the watchlist').toBe(await groupColour(page, 'watchlist', '--pdm-pick'));
     await shot(page, `link-moves-${width}-eth`);
 
     await movesAsOne(page, 'watchlist row', 'BTC-PERP', () => listRow(page, 'watchlist', 'BTC-PERP').locator('td').first().click());
@@ -171,7 +184,11 @@ test('desk at 5120x1440: every widget keeps its own market and colour after a re
 }) => {
   test.setTimeout(240_000);
   const store = accountStore();
-  await openLinkedDesk(page, 5120, 1440, () => store.route(page));
+  const answers = (on) => async () => {
+    await store.route(on);
+    await publishLiveFigures(on);
+  };
+  await openLinkedDesk(page, 5120, 1440, answers(page));
   const layouts = page.getByTestId('perps-layouts');
   const home = await layouts.locator('[aria-current="true"]').textContent();
   const charts = Object.keys(await widgets(page)).filter((one) => /^perps-chart-\d+$/.test(one));
@@ -197,18 +214,19 @@ test('desk at 5120x1440: every widget keeps its own market and colour after a re
   await kept(page, 'after a layout switch');
 
   await expect.poll(() => store.saved().includes(`"${blue.replace('perps-', '')}":"blue"`)).toBe(true);
+  await expect.poll(() => store.opens(), 'the account knows which layout is open').toBe(home.trim());
   await page.reload();
   await connected(page);
   await kept(page, 'after a reload');
 
   const other = await browser.newContext({ timezoneId: 'UTC', locale: 'en-US', colorScheme: 'dark', reducedMotion: 'reduce' });
   const elsewhere = await other.newPage();
-  await openLinkedDesk(elsewhere, 5120, 1440, () => store.route(elsewhere));
+  await openLinkedDesk(elsewhere, 5120, 1440, answers(elsewhere));
   await kept(elsewhere, 'in a second browser');
   await shot(elsewhere, 'link-kept-5120-second-browser');
 
   const second = await other.newPage();
-  await openLinkedDesk(second, 5120, 1440, () => store.route(second));
+  await openLinkedDesk(second, 5120, 1440, answers(second));
   await kept(second, 'in a second window');
   await positionRow(second, 'BTC-PERP').click();
   await expect(chartOf(second)).toHaveValue('BTC-PERP');

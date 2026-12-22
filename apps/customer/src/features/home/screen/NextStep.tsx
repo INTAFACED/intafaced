@@ -132,12 +132,12 @@ export function NextStep({ part = 'all', ...reads }: NextReads & { part?: 'all' 
   );
 }
 
-export function NextSteps(reads: NextReads & { busiest: string | null; desk: string | null }) {
+export function NextSteps(reads: NextReads & { busiest: string | null; desk: string | null; started?: boolean }) {
   const { t } = commandCopy.useCopy();
   const home = homeCopy.useCopy();
-  const { backup, steps, busiest, desk, connect } = reads;
+  const { backup, steps, busiest, desk, connect, started = false } = reads;
   const needs = useWorkCard(reads);
-  const next = nextStep(steps);
+  const next = started ? undefined : nextStep(steps);
   const step = next?.status === 'todo' ? next : undefined;
   const rows = [
     needs,

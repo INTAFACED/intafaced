@@ -54,7 +54,7 @@
 .pda-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: 'market keys' 'rule keys';
+  grid-template-areas: 'market keys' 'rule keys' 'more more';
   align-items: center;
   column-gap: 0.4375rem;
   padding-block: 0.4375rem;
@@ -92,6 +92,107 @@
   color: var(--lit-text-3);
   font-size: var(--lit-type-caption-size);
 }
+/* What a row says of its alert: its state beside its market, then its note, when it fired, its end and last change. */
+.pda-row-market {
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+}
+.pda-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1875rem;
+  padding-inline: 0.328125rem;
+  border-radius: var(--lit-radius-key);
+  background: var(--lit-secondary-bg);
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-caption-size);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.pda-state svg {
+  inline-size: 0.65625rem;
+  block-size: 0.65625rem;
+}
+.pda-row:is([data-state='waiting'], [data-state='fired']) .pda-state {
+  color: var(--lit-text-1);
+}
+.pda-row-words {
+  display: block;
+  color: var(--lit-text-1);
+  overflow-wrap: anywhere;
+}
+.pda-row-more {
+  grid-area: more;
+}
+.pda-head {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4375rem;
+}
+.pda-on {
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-caption-size);
+}
+.pda-refused {
+  padding-inline: 0.765625rem;
+}
+
+/* The panel's foot: the sound an alert makes, and the ways it reaches the person. */
+.pda-arrival {
+  flex: 0 0 auto;
+  margin-block-start: auto;
+  padding-block: 0.4375rem;
+  padding-inline: 0.765625rem 0.4375rem;
+  border-block-start: 1px solid var(--lit-line);
+  font-size: var(--lit-type-caption-size);
+}
+.pda-sound {
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+}
+.pda-sound > .lt-field {
+  flex: 1;
+}
+/* The kit's row leaves its second line for a hint; with none, the words sit beside the middle of the control. */
+.pda-sound > .lt-field > span {
+  grid-row: 1 / span 2;
+}
+.pda-sound svg {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+.pda-ways {
+  margin: 0.21875rem 0 0;
+  color: var(--lit-text-2);
+  line-height: 1.4;
+}
+.pda-ways a {
+  color: var(--lit-text-1);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* The bell: how many alerts fired since the panel was last open. */
+.pda-bell {
+  position: relative;
+}
+.pda-bell-count {
+  position: absolute;
+  inset-block-start: 0.125rem;
+  inset-inline-end: 0.0625rem;
+  min-inline-size: 0.875rem;
+  padding-inline: 0.1875rem;
+  border-radius: 0.4375rem;
+  background: var(--lit-text-1);
+  color: var(--lit-solid-bg-raised);
+  font-size: var(--lit-type-micro-size);
+  font-weight: 700;
+  line-height: 0.875rem;
+  text-align: center;
+}
+
 /* Activity: a heading for each day, newest first, over that day's rows. */
 .pda-day-head {
   position: sticky;
@@ -109,15 +210,6 @@
   padding: 0;
   list-style: none;
 }
-.pda-tag {
-  margin-inline-start: 0.4375rem;
-  padding-inline: 0.328125rem;
-  border-radius: var(--lit-radius-key);
-  background: var(--lit-secondary-bg);
-  color: var(--lit-text-2);
-  font-size: var(--lit-type-caption-size);
-}
-
 .pda-form {
   /* The kit's own fields (the price) take the same column, the same 12 to their control and the same 13px words. */
   --fields-words: 9.25rem;
@@ -161,6 +253,8 @@
   color: var(--lit-text-1);
 }
 .pda-market-key {
+  display: flex;
+  align-items: center;
   justify-content: flex-start;
   gap: 0.4375rem;
   min-block-size: 2rem;
@@ -176,7 +270,7 @@
   color: var(--lit-text-2);
 }
 
-/* The trigger: its select in the control column, a small chevron at its end, over its box and clear of its words. */
+/* The trigger: its select in the control column, its words clear of its arrow. */
 .pda-form .lt-field > select {
   grid-column: 2;
   grid-row: 1;
@@ -185,7 +279,15 @@
      it further. */
   font-size: var(--lit-type-body-size);
 }
-.pda-form .lt-field::after {
+
+/* A select's one arrow, over its box: the desk's pointer layer is a background image, so it would take the place of the
+   kit's arrow, which is one too. Here the layer fills the select and the arrow stays. */
+.pd .pda :is(.pda-form, .pda-sound) .lt-field > select {
+  background-image: none;
+  background-position: 0 0;
+  background-size: auto;
+}
+:is(.pda-form, .pda-sound) .lt-field::after {
   content: '';
   grid-column: 2;
   grid-row: 1;
@@ -198,16 +300,26 @@
   forced-color-adjust: none;
   pointer-events: none;
 }
+.pda-sound .lt-field::after {
+  grid-row: 1 / span 2;
+}
 
-/* The price: the one box drawn with a bright edge, its steps two stacked keys at its end. */
+/* The price: its edge is bright while it is typed in, as every field's is, so one field at a time looks chosen. Its steps
+   are two stacked keys at its end. */
 .pda-form .lt-field > :is(select, [data-part='box']) {
   min-block-size: 2rem;
   block-size: 2rem;
 }
 .pda-form .pda-price > [data-part='box'] {
   block-size: 2rem;
-  border: 0.125rem solid color-mix(in srgb, var(--lit-text-1) 87%, var(--lit-line-strong));
+  border: 0.125rem solid transparent;
   border-radius: 0.4375rem;
+}
+.pda-form .pda-price > [data-part='box']:has(input:focus) {
+  border-color: color-mix(in srgb, var(--lit-text-1) 87%, var(--lit-line-strong));
+}
+.pda-form .pda-price > [data-part='box']:has(input:focus-visible) {
+  outline: none;
 }
 .pda-steps {
   display: flex;
@@ -243,6 +355,41 @@
 .pda-form .lo-alert-foot > .lo-btn {
   block-size: 2rem;
 }
+/* The desk's filled keys (perps.css) take Save's light fill too, which left its dark words on a dark key. */
+.pd .pda-form .lo-alert-save {
+  background: color-mix(in srgb, var(--lit-text-1) 90%, var(--lit-solid-bg-raised));
+}
+
+/* The chart: a bell beside the price scale at the pointer's height, which opens the form at that price. An alert's line
+   is grabbed anywhere along it, and a paused one's label is quieter. */
+.pda-at-pointer {
+  position: absolute;
+  z-index: 3;
+  transform: translateY(-50%);
+}
+.pda-at-pointer[hidden] {
+  display: none;
+}
+.pda-at-pointer-key {
+  display: grid;
+  place-items: center;
+  inline-size: 1.375rem;
+  block-size: 1.375rem;
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--lit-radius-key);
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-1);
+}
+[data-alert-line],
+[data-alert-line] * {
+  cursor: ns-resize;
+}
+.pd .lt-chart-mark[data-mark='alert'][data-status='stopped'] {
+  color: var(--lit-text-2);
+}
+.pd .lt-chart-mark[data-mark='alert'][data-dragging] {
+  border-style: solid;
+}
 
 /* A phone, or a narrow window: the panel and the dialog take the width, one over the other. */
 @container room (max-width: 1023px) {
@@ -252,6 +399,12 @@
   }
   .pda > .lo-panel {
     inline-size: 100%;
+    max-inline-size: none;
+    max-block-size: calc(100dvh - var(--pda-drop, 8.75rem) - var(--lit-dock-h, 0rem) - env(safe-area-inset-bottom, 0rem) - 0.4375rem);
+  }
+  /* One at a time: the list waits behind the form, so neither reaches the app's bar at the window's foot. */
+  .pda:has(> .lo-alert-modal) > .lo-alerts {
+    display: none;
   }
   /* Each field stacks, its words above its control, so the select takes the dialog's whole width. */
   .pda-form .lt-field {
@@ -270,4 +423,130 @@
     block-size: auto;
     min-block-size: 14rem;
   }
+
+  /* A finger's size for every control (touch.css leaves a panel's own to take the height itself). */
+  .pda :is(.lo-alerts-head, .lo-alert-head) {
+    flex-basis: var(--pd-touch);
+    block-size: var(--pd-touch);
+  }
+  .pd .pda .lo-alerts-new.lo-alerts-new {
+    min-block-size: var(--pd-touch);
+  }
+  .pda .lo-alert-head {
+    padding-inline-end: 0.125rem;
+  }
+  .pda .lo-alert-head .lo-close {
+    inline-size: var(--pd-touch);
+    block-size: var(--pd-touch);
+  }
+  .pda .lo-tabs {
+    flex-basis: var(--pd-touch);
+    block-size: var(--pd-touch);
+    gap: 0.25rem;
+    padding-inline: 0.5rem;
+  }
+  .pda .lo-tab {
+    min-inline-size: var(--pd-touch);
+    padding-inline: 0.5rem;
+  }
+  .pda .lo-tab[aria-selected='true']::after {
+    inset-inline: 0.5rem;
+  }
+  .pda .lo-btn {
+    min-block-size: var(--pd-touch);
+    min-inline-size: var(--pd-touch);
+  }
+  /* A row's keys stand beside its market, so its words take the whole width under them. */
+  .pda-row {
+    grid-template-areas: 'market keys' 'rule rule' 'more more';
+  }
+  .pda-row-market {
+    flex-wrap: wrap;
+    row-gap: 0.125rem;
+  }
+  .pda-row-keys {
+    gap: 0;
+  }
+  .pda :is(.pda-row-keys, .pda-sound) > button {
+    justify-content: center;
+    min-inline-size: var(--pd-touch);
+    min-block-size: var(--pd-touch);
+    padding-inline: 0;
+  }
+  .pda-row-keys svg {
+    inline-size: 1rem;
+    block-size: 1rem;
+  }
+  .pda-sound .lt-field > select {
+    min-block-size: var(--pd-touch);
+    block-size: var(--pd-touch);
+  }
+  .pda-ways a {
+    display: inline-flex;
+    align-items: center;
+    min-inline-size: var(--pd-touch);
+    min-block-size: var(--pd-touch);
+  }
+  .pda-form .lt-field > :is(select, [data-part='box']),
+  .pda-form .pda-typed > input {
+    min-block-size: var(--pd-touch);
+    block-size: var(--pd-touch);
+  }
+  .pda-form .pda-price input {
+    align-self: stretch;
+  }
+  .pda-form :is(.pda-market-key, .pda-mark) {
+    min-block-size: var(--pd-touch);
+  }
+  /* The price's edge is 2px all round, so its box is that much taller and what is inside keeps the finger's size. */
+  .pda-form .pda-price > [data-part='box'] {
+    block-size: calc(var(--pd-touch) + 0.25rem);
+    padding-inline-end: 0;
+  }
+  .pda-steps {
+    flex-direction: row-reverse;
+    align-self: stretch;
+  }
+  .pda-steps > * + * {
+    border-block-start: 0;
+    border-inline-end: 1px solid var(--lit-line);
+  }
+  .pda-form .pda-steps > button {
+    inline-size: var(--pd-touch);
+    block-size: auto;
+    justify-content: center;
+    padding-inline: 0;
+    font-size: var(--lit-type-heading-size);
+  }
+
+  /* A form taller than the room it has scrolls between its title and its keys, which stay in view; a field that
+     takes the focus comes clear of them. */
+  .pda > .lo-alert-modal {
+    display: flex;
+    flex-direction: column;
+  }
+  .pda-form {
+    flex: 0 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block-end: calc(var(--pd-touch) + 1.4375rem + 0.75rem);
+  }
+  .pda-form > * {
+    flex: none;
+  }
+  .pda-form .lo-alert-foot {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    background: var(--lit-solid-bg);
+  }
+  .pda-form .lo-alert-foot > .lo-btn {
+    block-size: var(--pd-touch);
+  }
+}
+/* The tabs answer a pointer with their words, as the panel's other keys do: a layer behind one stayed there after a tap. */
+.pd .rd .pda .lo-tab:not(:disabled):is(:hover, :active) {
+  background-image: none;
+  color: var(--lit-text-1);
 }

@@ -94,7 +94,7 @@ async function openColumns(page) {
 
 /** The saved screens menu, opened. */
 async function openSaved(page) {
-  await scan(page).getByTestId('perps-scan-saved').click();
+  await page.getByTestId('perps-scan-saved').click();
   const saved = page.getByRole('combobox', { name: 'Saved screens', exact: true });
   await expect(saved).toBeEnabled();
   return saved;
@@ -356,12 +356,12 @@ test(`${J} #3 saves the screen and updates it later; it appears in the list and 
     await page.keyboard.press('Escape');
     await (await openSaved(page)).selectOption({ label: 'Momentum' });
     await page.keyboard.press('Escape');
-    await expect(scan(page).getByTestId('perps-scan-saved')).toContainText('Momentum');
+    await expect(page.getByTestId('perps-scan-saved')).toContainText('Momentum');
   };
   await reopen();
   await expect(applied(page)).toContainText('Spot');
   await expect(applied(page)).toContainText('Quote USDT');
-  await expect(applied(page)).toContainText('Change 24h above -50%');
+  await expect(applied(page)).toContainText('Change 24h above −50%');
   // A bound left blank stays blank: never named as set.
   await expect(applied(page)).not.toContainText('Last price from');
   await scan(page).getByRole('button', { name: 'Add filter', exact: true }).click();
