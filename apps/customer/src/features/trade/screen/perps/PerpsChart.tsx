@@ -74,7 +74,7 @@ import { BASIS_UNPUBLISHED, useDeskPriceSource } from './desk-price-source';
 import { useSame, useSteady } from './perps-chart-steady';
 import { ChartFoot } from './PerpsChartFoot';
 import { ChartHead, OrderBar } from './PerpsChartHead';
-import { ChartReadProblem } from './PerpsChartLive';
+import { ChartReadProblem, type NewestTrade } from './PerpsChartLive';
 import { useOptionOrderLines, useOptionPositionLines } from './option-lines';
 import { deskFeed, useDeskDataStatus, useSeenAt } from './desk-data-status';
 import { useNow } from '../../../../shared/use-now';
@@ -260,7 +260,7 @@ export function PerpsChart({
     liveCandles(symbol, interval, limit),
   );
   const clockOffsetMs = useReadClock(candles.data?.asOf ?? null);
-  const [newestTradeMs, setNewestTrade] = useState<number | null>(null);
+  const [newestTrade, setNewestTrade] = useState<NewestTrade | null>(null);
   const candleNow = useFreshStep(candles.data, stepOf(interval));
   const read = useMemo(
     () => (candles.data && candleNow !== null ? venueChartCandles(candles.data.value, interval, candleNow, limit) : null),
@@ -283,7 +283,7 @@ export function PerpsChart({
     market,
     feed,
     now,
-    newestTradeMs,
+    newestTradeMs: newestTrade?.symbol === symbol ? newestTrade.ms : null,
     asOf: source.kind === 'venue' ? source.asOf : 0,
   });
   const { t: ct } = chartsCopy.useCopy();
@@ -1125,6 +1125,7 @@ export function LadderFlatten({
       size="sm"
       className={head ? 'xd-hold pdc-head-flatten' : 'xd-hold pdc-flatten'}
       data-testid={head ? 'perps-book-head-flatten' : 'perps-book-flatten'}
+      data-desk-key="flatten"
       data-holding={holding || undefined}
       disabled={!layers.owner || nothing}
       aria-label={head ? why : t('Flatten market', { symbol })}

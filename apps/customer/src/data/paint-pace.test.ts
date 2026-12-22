@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { HIDDEN_PAINT_GAP_MS, PAINT_GAP_MS, pacedPaint } from './paint-pace';
+import { PAINT_GAP_MS, UNSEEN_PAINT_GAP_MS, pacedPaint } from './paint-pace';
 
 const seeing = (state: 'visible' | 'hidden') => {
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
   document.dispatchEvent(new Event('visibilitychange'));
 };
-beforeEach(() => void vi.useFakeTimers());
+beforeEach(() => void vi.useFakeTimers({ now: 0 }));
 afterEach(() => {
   seeing('visible');
   vi.runOnlyPendingTimers();
@@ -23,23 +23,32 @@ it('paints the first update at once, then a busy second as ten paints that end o
     if (i === 1) expect(painted).toEqual([1]);
     vi.advanceTimersByTime(25);
   }
-  vi.advanceTimersByTime(PAINT_GAP_MS);
+  vi.advanceTimersByTime(PAINT_GAP_MS * 2);
   expect(painted.length).toBeLessThanOrEqual(1_000 / PAINT_GAP_MS + 1);
   expect(painted.at(-1)).toBe(40);
 });
 
-it('gives every busy read its turn, each in a task of its own', () => {
+it('gives every busy read its turn, one for each frame the screen draws', () => {
   const painted: string[] = [];
   const reads = ['book', 'tape', 'candles'].map((name) => pacedPaint(() => painted.push(name)));
+  const frame = 16;
   for (const read of reads) read.ask();
-  painted.length = 0;
-  for (const read of reads) read.ask();
-  vi.advanceTimersByTime(PAINT_GAP_MS - 1);
-  expect(painted).toEqual([]);
-  vi.advanceTimersToNextTimer();
   expect(painted).toEqual(['book']);
-  vi.advanceTimersByTime(1);
+  vi.advanceTimersByTime(frame);
+  expect(painted).toEqual(['book', 'tape']);
+  vi.advanceTimersByTime(frame * 2);
   expect(painted).toEqual(['book', 'tape', 'candles']);
+});
+
+it('keeps painting when the page counts as seen but its frames stop coming', () => {
+  const still = vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(1);
+  const run = vi.fn();
+  const pace = pacedPaint(run);
+  pace.ask();
+  pace.ask();
+  vi.advanceTimersByTime(PAINT_GAP_MS + UNSEEN_PAINT_GAP_MS);
+  expect(run).toHaveBeenCalledTimes(2);
+  still.mockRestore();
 });
 
 it('paints once a second while the page is hidden, and at once when it is seen again', () => {
@@ -49,14 +58,14 @@ it('paints once a second while the page is hidden, and at once when it is seen a
   pace.ask();
   for (let i = 0; i < 40; i += 1) {
     pace.ask();
-    vi.advanceTimersByTime(HIDDEN_PAINT_GAP_MS / 40);
+    vi.advanceTimersByTime(UNSEEN_PAINT_GAP_MS / 40);
   }
   expect(count).toBe(2);
   pace.ask();
   vi.advanceTimersByTime(PAINT_GAP_MS);
   expect(count).toBe(2);
   seeing('visible');
-  vi.advanceTimersByTime(0);
+  vi.advanceTimersByTime(20);
   expect(count).toBe(3);
 });
 

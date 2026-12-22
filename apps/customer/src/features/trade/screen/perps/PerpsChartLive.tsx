@@ -9,6 +9,11 @@ import { ReadProblem } from '../../venue/VenueKit';
 import { TAPE_ROWS } from '../desk/VenueMarketData';
 import { perpsChartCopy } from './chart-copy';
 
+export interface NewestTrade {
+  readonly symbol: string;
+  readonly ms: number;
+}
+
 export const LastPrice = memo(function LastPrice({
   symbol,
   otherwise,
@@ -16,15 +21,14 @@ export const LastPrice = memo(function LastPrice({
 }: {
   symbol: string;
   otherwise: string | undefined;
-  onNewest: (ms: number) => void;
+  onNewest: (newest: NewestTrade) => void;
 }) {
   const { t } = perpsChartCopy.useCopy();
   const tape = useVenueTape(symbol, TAPE_ROWS);
   const last = tape.data?.value[0];
   const newestMs = newestPrintMs(tape.data?.value);
-  const newestSecond = newestMs === null ? null : Math.floor(newestMs / 1000);
-  useWhenSet(newestSecond, () => {
-    if (newestMs !== null) onNewest(newestMs);
+  useWhenSet(newestMs === null ? null : `${symbol}:${Math.floor(newestMs / 1000)}`, () => {
+    if (newestMs !== null) onNewest({ symbol, ms: newestMs });
   });
   const price = last?.price ?? otherwise;
   return (

@@ -14,7 +14,7 @@ import type { useDeskDataStatus } from './desk-data-status';
 import { DeskIcon } from './desk-icons';
 import { PRICE_BASES } from './desk-price-source';
 import { LinkKey, PanelGrip, usePanelItems, type PanelHead } from './Panel';
-import { LastPrice } from './PerpsChartLive';
+import { LastPrice, type NewestTrade } from './PerpsChartLive';
 import { RdIcon, RdTriangle } from './redesign/icons';
 
 type Basis = (typeof PRICE_BASES)[number];
@@ -55,7 +55,7 @@ export const ChartHead = memo(function ChartHead({
   dayDiff: string | null;
   dayPct: string | null;
   lastOtherwise: string | undefined;
-  onNewestTrade: (ms: number) => void;
+  onNewestTrade: (newest: NewestTrade) => void;
   status: ReturnType<typeof useDeskDataStatus>['status'];
   menuId: string;
   menuOpen: DeskChartMenu | null;
