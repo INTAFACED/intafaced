@@ -109,9 +109,7 @@ import {
   writeStackRecords,
   LOCAL_TEST_DEVICE_KEY,
 } from './local-test-facts.mjs';
-import { reduceMaps } from './journey-reach.mjs';
 import { agentStart, memoryShort, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
-import { codeReachDir, nodeServiceReach } from './service-reach.mjs';
 import { buildCommand } from './build-scope.mjs';
 import { marketStatus } from './local-test-market.mjs';
 import { serveRailStatements } from './local-test-rail-statements.mjs';
@@ -1041,11 +1039,7 @@ const betaVoltBuild = () => process.env.INTAFACED_BETA_VOLT_ONLY === '1';
 
 export function ownCustomerDistOk(stamp, { indexExists, teamUrl = TEAM_TLS_ORIGIN, betaVolt = betaVoltBuild() }) {
   return (
-    indexExists &&
-    stamp.customerBuilt !== false &&
-    stamp.customerTeamUrl === teamUrl &&
-    stamp.customerPositions === true &&
-    (stamp.customerBetaVolt === true) === betaVolt
+    indexExists && stamp.customerBuilt !== false && stamp.customerTeamUrl === teamUrl && (stamp.customerBetaVolt === true) === betaVolt
   );
 }
 
@@ -1098,11 +1092,10 @@ export function swapBuild(next, dist) {
   fs.rmSync(old, { recursive: true, force: true });
 }
 
-function buildBeside(app, dist, env = {}, finish = () => {}) {
+function buildBeside(app, dist, env = {}) {
   const next = `${dist}-next`;
   runPnpm(['--filter', `@intafaced/${app}^...`, 'build'], `build-${app}-packages`, env);
   runPnpm(['--filter', `@intafaced/${app}`, 'run', 'build', `--outDir=${next}`, '--emptyOutDir'], `build-${app}`, env);
-  finish(next);
   swapBuild(next, dist);
 }
 
@@ -1257,19 +1250,10 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
   }
   if (!override) {
     say('  build: customer app…');
-    let maps;
-    buildBeside(
-      'customer',
-      P.customerDist,
-      {
-        VITE_TEAM_URL: TEAM_TLS_ORIGIN,
-        INTAFACED_SOURCEMAP: 'hidden',
-        ...(betaVoltBuild() ? { INTAFACED_BETA_VOLT_ONLY: '1' } : {}),
-      },
-      (next) => (maps = reduceMaps(REPO, next)),
-    );
-    const { reduced, dropped } = maps;
-    say(`  build: customer app position maps: ${reduced} reduced, ${dropped} unreadable and dropped; no .map file kept`);
+    buildBeside('customer', P.customerDist, {
+      VITE_TEAM_URL: TEAM_TLS_ORIGIN,
+      ...(betaVoltBuild() ? { INTAFACED_BETA_VOLT_ONLY: '1' } : {}),
+    });
   }
   writePrivate(
     P.buildStamp,
@@ -1286,7 +1270,6 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
         backendBuild: backendChanged || settingsMoved ? newBuildId() : stamp.backendBuild,
         customerBuild: override ? stamp.customerBuild : newBuildId(),
         customerTeamUrl: override ? stamp.customerTeamUrl : TEAM_TLS_ORIGIN,
-        customerPositions: override ? stamp.customerPositions : true,
         customerBetaVolt: override ? stamp.customerBetaVolt : betaVoltBuild(),
       },
       null,
@@ -1827,10 +1810,9 @@ export async function startNodeService(def, { stop = stopForNewBuild } = {}) {
   for (const d of ['matching', 'execution']) fs.mkdirSync(path.join(P.data, d), { recursive: true, mode: 0o700 });
   if (def.name === 'identity') writeFounderPinStamp(STATE, env);
   const entry = path.join(REPO, 'services', `svc-${def.name}`, 'dist', def.entry ?? 'index.js');
-  const node = !def.rust ? nodeServiceReach(codeReachDir(STATE), def.name, env) : null;
-  const argv = def.rust ? [rustBin(def.name)] : [process.execPath, ...node.flags, entry];
+  const argv = def.rust ? [rustBin(def.name)] : [process.execPath, entry];
   const cwd = def.rust ? rustCrate(def.name) : path.join(REPO, 'services', `svc-${def.name}`);
-  const pid = startProc(def.name, argv, node ? node.env : env, cwd, { build, settings });
+  const pid = startProc(def.name, argv, env, cwd, { build, settings });
   if (def.name === 'ops') {
     const procs = readProcs();
     procs.ops.outreachConfig = env.OPS_OUTREACH_CONFIG ?? null;
@@ -1858,8 +1840,8 @@ async function cmdSecondWorker([name, action]) {
   let port = SECOND_WORKER_PORT_BASE;
   while (await portOpen(port)) port += 1;
   const entry = path.join(REPO, 'services', `svc-${name}`, 'dist', def.entry ?? 'index.js');
-  const node = nodeServiceReach(codeReachDir(STATE), worker, { ...env, HTTP_PORT: String(port) });
-  const pid = startProc(worker, [process.execPath, ...node.flags, entry], node.env, path.join(REPO, 'services', `svc-${name}`));
+  const cwd = path.join(REPO, 'services', `svc-${name}`);
+  const pid = startProc(worker, [process.execPath, entry], { ...env, HTTP_PORT: String(port) }, cwd);
   await waitHealthy(worker, `http://${HOST}:${port}/health`, pid);
   say(`  ${worker}: running on port ${port} (pid ${pid})`);
 }
