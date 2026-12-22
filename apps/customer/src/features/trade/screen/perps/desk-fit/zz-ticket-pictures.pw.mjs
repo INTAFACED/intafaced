@@ -59,28 +59,16 @@ for (const [w, h] of [
     await shoot('0-rest');
     await fill('perps-ticket-size', '0.01');
     await fill('perps-ticket-price', '58000');
-    await click(ticket.getByRole('button', { name: '%', exact: true }));
+    await click(ticket.getByRole('button', { name: '% from entry', exact: true }));
     await fill('venue-ticket-take_profit', '5');
     await fill('venue-ticket-stop_loss', '2');
     await shoot('1-exits-percent');
-    await click(ticket.getByRole('button', { name: 'USDC', exact: true }));
+    await click(ticket.getByRole('button', { name: 'USDC won or lost', exact: true }));
     await fill('venue-ticket-take_profit', '50');
     await fill('venue-ticket-stop_loss', '20');
     await shoot('2-exits-money');
-    console.log(
-      'NAMES',
-      JSON.stringify(
-        await ticket
-          .locator('button,[role=combobox],[role=radio]')
-          .evaluateAll((all) =>
-            all.map((el) => `${el.getAttribute('role') ?? 'button'}:${el.getAttribute('aria-label') ?? el.textContent.trim()}`),
-          ),
-      ),
-    );
-    const unit = ticket.getByRole('combobox', { name: /unit|Size in|typed in/i }).first();
-    await click(unit);
-    await shoot('3-size-unit-open');
-    await click(ticket.getByRole('option', { name: /Dollar|USDC/ }).first());
+    await soft(ticket.getByTestId('perps-ticket-unit').selectOption({ index: 1 }, { timeout: 4_000 }));
+    await shoot('3-size-unit-chosen');
     await fill('perps-ticket-size', '500');
     await shoot('4-size-dollars');
     await click(ticket.getByRole('button', { name: '25%', exact: true }));
@@ -90,8 +78,12 @@ for (const [w, h] of [
     await click(ticket.locator('[data-lit-part="sides"]').getByRole('button', { name: 'Short' }));
     await shoot('7-short');
     await click(ticket.getByRole('button', { name: 'Limit', exact: true }));
-    await fill('perps-ticket-size', '0.00001');
-    await fill('perps-ticket-price', '1');
+    await soft(ticket.getByTestId('perps-ticket-unit').selectOption({ index: 0 }, { timeout: 4_000 }));
+    await click(ticket.getByRole('button', { name: 'Price', exact: true }));
+    await fill('venue-ticket-take_profit', '57000');
+    await fill('venue-ticket-stop_loss', '60000');
+    await fill('perps-ticket-size', '0.00002');
+    await fill('perps-ticket-price', '58900');
     await click(ticket.getByRole('button', { name: /^Review/ }));
     await expect(ticket.getByRole('alert').first())
       .toBeVisible({ timeout: 8_000 })
