@@ -43,6 +43,18 @@ P=[
 ('E09',M+'journal/replay.rs','            ("mass_cancel", _) => books.mass_cancel(market_id, record),','            ("mass_cancel", _) => {}','cancelled orders come back after a restart'),
 ('E10',M+'engine/durable.rs','                    self.in_flight.retain(|r| order_id(r) != Some(id));','                    let _ = id;','finished actions stay open after a restart'),
 ]
+F='services/svc-trade/src/futures/'; A='services/svc-trade/src/admin/'
+P+=[
+('T29',F+'derivatives-eligibility.ts',"  return TIER_RANK[tier as EligibilityTier] >= TIER_RANK[required];","  return true;",'any identity level is enough for a leveraged position'),
+('T30',F+'derivatives-eligibility.ts',"  if (!rules) {\n","  if (!rules) return;\n  if (!rules) {\n",'no level published lets everybody in'),
+('T31',F+'position-service.ts',"    if (this.deps.assertDerivativesAccess) {","    if (false && this.deps.assertDerivativesAccess) {",'opening a position does not ask the level'),
+('T32',F+'matched-orders.ts',"if (this.deps.assertDerivativesAccess && input.reduceOnly !== true) {","if (false && this.deps.assertDerivativesAccess && input.reduceOnly !== true) {",'a futures order does not ask the level'),
+('T33',A+'eligibility-rules.ts',"const consumed = await consumeApproval(this.deps.approvals, {","const consumed = await (async (_a: unknown, _b: unknown) => ({ approverId: principal.userId }))(this.deps.approvals, {",'one person changes the level alone'),
+('T34',A+'eligibility-rules.ts',"    if (version !== input.expectedVersion) {","    if (false && version !== input.expectedVersion) {",'a stale change of the level is written'),
+('T35',A+'feed-health.ts',"        ? 'stale'\n","        ? 'live'\n",'an old price feed reads as live'),
+('T36','services/svc-trade/src/index.ts',"  assertDerivativesAccess: derivativesGate,\n","",'the level gate is not wired in'),
+]
+
 def check(root='.'):
     bad=0
     for i,f,a,b,w in P:
