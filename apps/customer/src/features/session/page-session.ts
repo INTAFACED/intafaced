@@ -1,0 +1,31 @@
+import { createSessionController, createSessionRefresher, type RefreshOutcome } from './session-restore';
+
+const refresher = createSessionRefresher();
+let listed: string | null = null;
+let leaving: Promise<unknown> = Promise.resolve();
+
+function note(outcome: RefreshOutcome): RefreshOutcome {
+  if (outcome.kind === 'session') listed = outcome.session.front === 'next' ? outcome.session.userId : null;
+  else if (outcome.kind !== 'unavailable') listed = null;
+  return outcome;
+}
+
+/** The one sign-in of a page that shows the new front: the same cookie, tabs and rules as in the old one. */
+export const pageSession = createSessionController({
+  refresher: { ...refresher, refresh: (options) => refresher.refresh(options).then(note) },
+});
+
+/** Whether the server's newest answer lets the signed-in person see the new front. */
+export function mayOpenNext(): boolean {
+  const { session } = pageSession.getState();
+  return session !== null && session.userId === listed;
+}
+
+/** Signs this browser out in every tab. */
+export const signOut = () => {
+  const done = pageSession.logout();
+  leaving = done;
+  return done;
+};
+/** Done when the server has heard of the sign-out, so that a page that reloads doesn't cut it off. */
+export const signedOut = () => leaving;
