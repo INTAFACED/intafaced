@@ -52,6 +52,8 @@ for (const [width, height] of [
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     const panel = page.getByTestId('perps-chart');
     await expect(panel.getByTestId('venue-book-tape')).toBeVisible();
+    await panel.getByRole('button', { name: 'Panel menu' }).click();
+    await page.getByTestId('dk-open-dom').click();
     await expect(panel.getByTestId('of-chart-buy')).toBeVisible();
     expect(await overDrawn(panel), 'as the desk opens').toEqual([]);
 
