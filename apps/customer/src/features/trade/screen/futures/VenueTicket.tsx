@@ -404,7 +404,6 @@ export function Ticket({
   const ticketBook = best.data ? { bestBid: best.data.value.bid, bestAsk: best.data.value.ask } : null;
   const { free: crossAvailable } = useCrossAvailable(market, {
     owner,
-    venueId: status.venue.id,
     wanted: (chosenLeverage ?? inForce)?.marginMode === 'cross',
   });
   const inUse = chosenLeverage ?? inForce;
@@ -1570,10 +1569,10 @@ export function Ticket({
                   ? t(`Liquidation gap ${summary.liquidationGap}`)
                   : coveredByAccount
                     ? t('Liquidation none')
-                    : priced(liquidationEstimate ?? summary.liquidationMarginAlone),
+                    : priced(liquidationEstimate),
               note:
-                summary.liquidationMarginAlone !== null
-                  ? t(summary.liquidationOnAccount === null ? 'Liquidation margin alone' : 'Liquidation on account')
+                summary.liquidationOnAccount !== null
+                  ? t('Liquidation on account')
                   : summary.liquidation !== null && heldPosition?.side === (side === 'buy' ? 'long' : 'short')
                     ? t('Liquidation after adding')
                     : chosenLeverage && summary.leverage && summary.liquidationGap === null
