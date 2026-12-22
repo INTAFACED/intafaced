@@ -155,7 +155,7 @@ test(`${J} #1 opens Send and types a new address: a summary; confirming needs th
 
   await send(page).getByRole('textbox', { name: /^To/ }).fill(CONTRACT);
   await send(page).getByRole('button', { name: 'Review' }).click();
-  await expect(summary.getByRole('note')).toContainText('This address is a contract.');
+  await expect(summary.getByRole('note').filter({ hasText: 'This address is a contract.' })).toBeVisible();
   const tick = summary.getByRole('checkbox', { name: /I know this is a contract/ });
   await expect(tick).not.toBeChecked();
   // The last four alone do not open Send for a contract; the tick does.
@@ -237,7 +237,10 @@ test(`${J} #4 opens Receive: the address, a code and a warning naming the networ
   const receive = page.getByRole('region', { name: 'Receive' });
   await expect(receive.getByText(wallet.address)).toBeVisible();
   await expect(receive.getByRole('img', { name: 'Address code' })).toBeVisible();
-  await expect(receive.getByRole('note')).toContainText('Only send on Base Sepolia. Tokens sent on another network are lost.');
+  await expect(receive.getByRole('note').filter({ hasText: 'Only send on' })).toContainText(
+    'Only send on Base Sepolia. Tokens sent on another network are lost.',
+  );
+  await expect(receive.getByTestId('beta-money')).toContainText('It has no cash value, so never send real money here.');
 });
 
 test(`${J} #5 scans a code on a phone: an address opens Send pre-filled, a token address opens its page, a connection code opens the confirm, unknown reads "Not recognised"`, async ({
