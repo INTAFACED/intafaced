@@ -33,6 +33,7 @@ vi.mock('../../../../app/location', async (original) => ({
 const session = vi.hoisted(() => ({
   userId: 'user-1',
   api: {
+    call: async () => ({ ok: true, data: { kept: false, lines: {} } }),
     rest: async (path: string, _schema: unknown, options?: { query?: Record<string, unknown> }) => {
       const symbol = String(options?.query?.symbol ?? '');
       state.reads.push(path === '/venue/chart-candles' ? `${path}?symbol=${symbol}&interval=${String(options?.query?.interval)}` : path);
