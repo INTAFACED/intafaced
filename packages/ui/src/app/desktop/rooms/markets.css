@@ -799,35 +799,36 @@
   .mk-state {
     padding: var(--app-sp-5) var(--mk-gutter);
   }
-  @container mk-table (max-width: 1269px) {
+  /* a column steps aside before the name column gets narrower than its longest name with its badge: 232px, or 266px beside the full name */
+  @container mk-table (max-width: 1358px) {
     .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='range'],
     .mk-grid:has(th[data-col='hold']) .mk-full {
       display: none;
     }
   }
-  @container mk-table (max-width: 1599px) {
+  @container mk-table (max-width: 1659px) {
     .mk-grid th[data-col='chart'] {
       inline-size: 6em;
     }
   }
-  @container mk-table (max-width: 1126px) {
+  @container mk-table (max-width: 1143px) {
     .mk-grid :is(th, td)[data-col='chart'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 1034px) {
+  @container mk-table (max-width: 1071px) {
     .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='spread'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 1023px) {
+  @container mk-table (max-width: 1031px) {
     .mk-grid:not(:has(th[data-col='hold'])) :is(th, td)[data-col='range'],
     .mk-grid:not(:has(th[data-col='hold'])) .mk-full {
       display: none;
     }
   }
   /* a perpetual keeps its open interest at every width; what a person holds is also in the side pane */
-  @container mk-table (max-width: 968px) {
+  @container mk-table (max-width: 1005px) {
     .mk-grid:has(th[data-col='interest']) :is(th, td)[data-col='hold'] {
       display: none;
     }
@@ -837,7 +838,7 @@
       display: none;
     }
   }
-  @container mk-table (max-width: 812px) {
+  @container mk-table (max-width: 849px) {
     .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='funding'] {
       display: none;
     }
@@ -850,13 +851,18 @@
       display: none;
     }
   }
-  @container mk-table (max-width: 788px) {
+  @container mk-table (max-width: 825px) {
     .mk-grid:not(:has(th[data-col='hold'])) :is(th, td)[data-col='spread'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 722px) {
+  @container mk-table (max-width: 753px) {
     .mk-grid:not(:has(th[data-col='hold'])) :is(th, td)[data-col='funding'] {
+      display: none;
+    }
+  }
+  @container mk-table (max-width: 741px) {
+    .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='impact'] {
       display: none;
     }
   }
