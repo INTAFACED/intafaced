@@ -56,7 +56,10 @@ for (const [width, height] of [
 
     if (width >= 3000) {
       await expect(page.locator('.sm-cell section.pd-panel[data-type="chart"]')).toHaveCount(7);
-      await expect(panelOf(page, 'scanner')).toHaveCount(2);
+      const results = panelOf(page, 'scanner').getByRole('grid', { name: 'Screener results' });
+      await expect(results).toHaveCount(2);
+      await expect(results.first(), 'prices at the step the venue takes').toContainText('4.5342');
+      for (const table of await results.all()) await expect(table).not.toContainText(/\d\.\d{7,}/);
     }
     await panelOf(page, 'chart')
       .filter({ has: page.locator(`[data-market="${SYMBOL}"]`) })
