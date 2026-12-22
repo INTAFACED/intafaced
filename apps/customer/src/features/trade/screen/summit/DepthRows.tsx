@@ -5,6 +5,7 @@ import type { DepthSide } from './depth-rows';
 export const ROW_REM = 1.5;
 export const HEAD_REM = 1.375;
 export const MIDDLE_REM = 2;
+export const MIDDLE_TWO_REM = 2.5;
 
 const shareStyle = (share: string): CSSProperties & Record<`--${string}`, string> => ({ '--dp-share': share });
 
@@ -18,10 +19,10 @@ export interface BookRowProps {
   share: string;
   mine: string | null;
   showMine: boolean;
+  tick: boolean;
   entry: string | null;
   best: boolean;
   label: string;
-  verb: string;
 }
 
 export const BookRow = memo(function BookRow(row: BookRowProps) {
@@ -45,15 +46,11 @@ export const BookRow = memo(function BookRow(row: BookRowProps) {
         >
           {row.priceWords}
         </Button>
-        {row.mine ? null : (
-          <span className="dp-verb" aria-hidden="true">
-            {row.verb}
-          </span>
-        )}
+        {row.tick && row.mine ? <span className="dp-tick" data-testid="perps-book-mine" title={row.mine} aria-hidden="true" /> : null}
       </td>
       {row.showMine ? (
         <td className="dp-mine" data-testid={row.mine ? 'perps-book-mine' : undefined}>
-          {row.mine ?? (row.entry ? <span className="dp-entry">{row.entry}</span> : null)}
+          {row.mine ? <span className="dp-tag">{row.mine}</span> : row.entry ? <span className="dp-entry">{row.entry}</span> : null}
         </td>
       ) : null}
       <td data-testid="perps-book-amount" data-size={row.exact}>
@@ -80,7 +77,6 @@ export interface LadderCell {
   share: string;
   mine: string | null;
   label: string;
-  verb: string;
 }
 export interface LadderRowProps {
   price: string;
@@ -95,12 +91,10 @@ export interface LadderRowProps {
   buyShare: string;
   buyMine: string | null;
   buyLabel: string;
-  buyVerb: string;
   sellSize: string | null;
   sellShare: string;
   sellMine: string | null;
   sellLabel: string;
-  sellVerb: string;
 }
 
 export const LadderRow = memo(function LadderRow(row: LadderRowProps) {
@@ -121,16 +115,12 @@ export const LadderRow = memo(function LadderRow(row: LadderRowProps) {
           <span>{buy ? row.buySize : row.sellSize}</span>
         </Button>
         {mine ? (
-          <span className="dp-mine" data-testid="perps-book-mine">
+          <span className="dp-tag" data-testid="perps-book-mine">
             {mine}
           </span>
         ) : row.entry && row.entryLane === pick ? (
           <span className="dp-entry">{row.entry}</span>
-        ) : (
-          <span className="dp-verb" aria-hidden="true">
-            {buy ? row.buyVerb : row.sellVerb}
-          </span>
-        )}
+        ) : null}
       </td>
     );
   };

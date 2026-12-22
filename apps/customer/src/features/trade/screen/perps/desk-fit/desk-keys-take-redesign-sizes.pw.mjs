@@ -29,7 +29,9 @@ test('desk at 1710x985: every table key in a panel head looks and reacts the sam
   for (const look of looks.slice(1)) expect(look).toEqual(looks[0]);
 });
 
-test('desk at 1710x985: every sortable header key is its whole header cell, 30px high', async ({ page }) => {
+test('desk at 1710x985: every sortable header key is its whole header cell, 24px high in the watchlist and 30px elsewhere', async ({
+  page,
+}) => {
   await openDesk(page, ...SIZE);
   await expect(page.locator('.pdm .lt-sort').first()).toBeVisible();
   const keys = await page.locator('.pd .lt-sort').evaluateAll((all) =>
@@ -40,16 +42,17 @@ test('desk at 1710x985: every sortable header key is its whole header cell, 30px
         const s = getComputedStyle(cell);
         const inner = cell.clientWidth - Number.parseFloat(s.paddingLeft) - Number.parseFloat(s.paddingRight);
         const r = e.getBoundingClientRect();
-        return { words: e.textContent.trim(), height: Math.round(r.height), fills: r.width >= inner - 0.5 };
+        const tall = e.closest('[data-type="watchlist"]') ? 24 : 30;
+        return { words: e.textContent.trim(), height: Math.round(r.height), tall, fills: r.width >= inner - 0.5 };
       }),
   );
   expect(keys.length).toBeGreaterThan(3);
-  expect(keys.filter((k) => k.height !== 30 || !k.fills)).toEqual([]);
+  expect(keys.filter((k) => k.height !== k.tall || !k.fills)).toEqual([]);
 });
 
 test("desk at 1710x985: the watchlist's title switch is 28px high", async ({ page }) => {
   await openDesk(page, ...SIZE);
-  const title = page.getByTestId('perps-markets').locator('.watchlist-title');
+  const title = page.locator('[data-type="watchlist"] .watchlist-title');
   await expect(title).toBeVisible();
   expect(await title.evaluate((e) => Math.round(e.getBoundingClientRect().height))).toBe(28);
 });

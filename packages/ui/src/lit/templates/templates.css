@@ -1588,6 +1588,12 @@ button.lt-tab:focus-visible {
   block-size: 0.125rem;
   border-radius: 0;
 }
+[data-lit-tabs='head'] > .lt-tab-panel {
+  flex: 1 1 auto;
+  gap: 0;
+  min-block-size: 0;
+  padding: 0;
+}
 
 .lt-tab-panel {
   display: flex;

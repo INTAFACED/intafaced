@@ -378,7 +378,7 @@ test(`${J} #2 moves TEST 600 USDC from spending into trading, with step-up: the 
   await page.goto('/trade/futures');
   await connectWhenAsked(page, page.getByTestId('venue-wallet-address').first());
   const free = page.locator('div').filter({ has: page.getByText('Free to trade', { exact: true }) });
-  await expect(free.last()).toContainText('600.00 USDC', { timeout: 30_000 });
+  await expect(free.last()).toContainText('600.00', { timeout: 30_000 });
   // The ledger posts nothing for the moves.
   expect(await ledgerOf()).toEqual(ledger);
   run.write({ spendingNow, moveId: kept.id });

@@ -152,6 +152,24 @@
     }
   }
 
+  /* In a column too narrow for its name and every key, the second key waits in the panel's menu; the keyboard still finds it. */
+  @container panel-head (width < 14rem) {
+    &
+      .chrome-actions
+      :is([data-type='watchlist'] [data-table-key], [data-testid='account-privacy']):not(:focus-visible, [aria-expanded='true']) {
+      position: absolute;
+      inset-inline-end: 1.5rem;
+      opacity: 0;
+      pointer-events: none;
+    }
+    & .pd-head-title-at > .account-head {
+      gap: 0.25rem;
+      & > .deposit {
+        padding-inline: 0.25rem;
+      }
+    }
+  }
+
   & .pd-panel-head > .chrome-actions {
     flex: none;
     gap: 0.125rem;

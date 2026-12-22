@@ -56,7 +56,7 @@ for (const [width, height] of COMPUTERS) {
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/lists-${width}.png` });
   });
 
-  test(`desk at ${width}x${height}: the watchlist starts 10px in, the chosen market tinted 13% in its panel's link colour, its rank 13px and quiet`, async ({
+  test(`desk at ${width}x${height}: the watchlist starts 10px in, the chosen market tinted 8% in its panel's link colour with a 2px mark, its rank 13px and quiet`, async ({
     page,
   }) => {
     await openDesk(page, width, height, { path: '/trade/futures?layout=trade' });
@@ -76,7 +76,9 @@ for (const [width, height] of COMPUTERS) {
         inset: range.getBoundingClientRect().left - panel.getBoundingClientRect().left - panel.clientLeft,
         group,
         fills: [...new Set([row, ...row.querySelectorAll('td')].map((el) => getComputedStyle(el).backgroundColor))],
-        tint: drawn(row, `color-mix(in srgb, var(${link}) 13%, var(--lit-solid-bg))`, 'background-color'),
+        tint: drawn(row, `color-mix(in srgb, var(${link}) 8%, transparent)`, 'background-color'),
+        mark: getComputedStyle(row).boxShadow,
+        link: drawn(row, `var(${link})`),
         rankSize: parseFloat(getComputedStyle(rank).fontSize),
         rankColour: getComputedStyle(rank).color,
         quiet: drawn(rank, 'var(--lit-text-3)'),
@@ -88,6 +90,7 @@ for (const [width, height] of COMPUTERS) {
       seen.fills.filter((fill) => fill !== 'rgba(0, 0, 0, 0)'),
       JSON.stringify(seen),
     ).toEqual([seen.tint]);
+    expect(seen.mark, JSON.stringify(seen)).toBe(`${seen.link} 2px 0px 0px 0px inset`);
     expect(seen.rankSize).toBeCloseTo(13, 1);
     expect(seen.rankColour).toBe(seen.quiet);
   });

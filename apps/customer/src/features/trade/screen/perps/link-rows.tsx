@@ -1,5 +1,6 @@
 import type { DeskPanel } from '@intafaced/contracts/desk-layouts-preferences';
 import { Button, Segmented } from '@intafaced/ui/lit';
+import { useAppProduct } from '@intafaced/ui/product';
 import type { VenueMarket } from '../../venue-api';
 import { linkCopy } from './link-copy';
 import { usePanelRows, useRowsMarket } from './panel-market';
@@ -46,13 +47,15 @@ export function RowsNote({ total, shown }: { total: number | undefined; shown: n
   const { t } = linkCopy.useCopy();
   const market = useRowsMarket();
   const panel = usePanelRows();
+  const desktop = useAppProduct() === 'desktop';
   if (!market || !panel || total === undefined || shown === undefined) return null;
   const hidden = total - shown;
+  if (desktop && hidden <= 0) return null;
   return (
-    <p className="lt-note pd-rows-note" role="status" data-testid="panel-rows-note" data-hidden={hidden}>
-      <span>{t('Rows filtered', { asset: market.asset, count: hidden })}</span>
-      <Button tone="quiet" size="sm" onClick={panel.showAll}>
-        {t('Show every market')}
+    <p className={desktop ? 'pd-rows-note' : 'lt-note pd-rows-note'} role="status" data-testid="panel-rows-note" data-hidden={hidden}>
+      <span>{t(desktop ? 'Rows hidden' : 'Rows filtered', { asset: market.asset, count: hidden })}</span>
+      <Button tone={desktop ? 'bare' : 'quiet'} size="sm" onClick={panel.showAll}>
+        {t(desktop ? 'Show all' : 'Show every market')}
       </Button>
     </p>
   );
