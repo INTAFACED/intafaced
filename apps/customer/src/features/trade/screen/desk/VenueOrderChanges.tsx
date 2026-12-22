@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { marketName, num } from '../../../../data';
 import { displayAmount, parseAmount } from '../../../../shared/money';
+import { amountAtStep } from '../../venue/own-step';
 import { useWhenSet } from '../../../../shared/outside';
 import {
   draftId,
@@ -280,7 +281,7 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
       const note = cancelledThenPlaced(t, result, {
         id: intent.clientOrderKey,
         price: intent.price,
-        lock: `${displayAmount(preview.lock.amount)} ${preview.lock.asset}`,
+        lock: `${amountAtStep(preview.lock.amount, preview.lock.asset)} ${preview.lock.asset}`,
       });
       if (result.kind === 'not_cancelled') return { note, next: nextAfter(result.answer, false) };
       if (result.kind === 'unsure' || (result.kind === 'placed' && result.answer.kind !== 'outcome')) return { note, next: 'send again' };
@@ -361,7 +362,7 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
           <p data-testid="venue-replace-id">{t('Replace id', { id: shown.replacement.intent.clientOrderKey })}</p>
           <p data-testid="venue-replace-lock">
             {t('Replace lock', {
-              lock: `${displayAmount(shown.replacement.preview.lock.amount)} ${shown.replacement.preview.lock.asset}`,
+              lock: `${amountAtStep(shown.replacement.preview.lock.amount, shown.replacement.preview.lock.asset)} ${shown.replacement.preview.lock.asset}`,
             })}
           </p>
         </div>

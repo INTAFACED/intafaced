@@ -6,8 +6,8 @@ useDemoNode();
 
 const PRESETS = ['Trade', 'Options'];
 const WINDOWS = [
-  { width: 1710, height: 985, closeUnder: ['Trade'] },
-  { width: 1440, height: 900, closeUnder: ['Trade', 'Options'] },
+  { width: 1710, height: 985 },
+  { width: 1440, height: 900 },
 ];
 
 for (const size of WINDOWS) {
@@ -47,7 +47,7 @@ for (const size of WINDOWS) {
         });
       });
     }
-    const each = (tab) => ({ keys: true, oneLine: true, seen: [], closeUnder: size.closeUnder.includes(tab) });
-    expect(found).toEqual(Object.fromEntries(PRESETS.map((tab) => [tab, [each(tab), each(tab)]])));
+    const each = { keys: true, oneLine: true, seen: [], closeUnder: true };
+    expect(found).toEqual(Object.fromEntries(PRESETS.map((tab) => [tab, [each, each]])));
   });
 }

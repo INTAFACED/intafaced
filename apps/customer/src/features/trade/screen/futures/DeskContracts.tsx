@@ -329,6 +329,7 @@ export function Contracts({
           recentOrders: owner ? (
             <RecentOrdersRead
               owner={owner}
+              markets={perps}
               panel={{ venueName: status.venue.displayName, asset: market.baseAsset, onTrade: toTicketField, placeAgain }}
             />
           ) : null,
