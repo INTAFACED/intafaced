@@ -726,7 +726,7 @@ export function decide({ screening, head, target, due = true, refused = null }) 
 
 // What judges a version of main. The beta takes main's newest version that passed all of it, and a version that broke
 // something waits for the one that puts it right (Nino, 22 Dec 2026, project-state#5207).
-export const JUDGES = ['real-app-journeys.yml', 'ci.yml'];
+const JUDGES = ['real-app-journeys.yml', 'ci.yml'];
 
 const newestFirst = (runs) => [...runs].sort((a, b) => b.run_number - a.run_number);
 
