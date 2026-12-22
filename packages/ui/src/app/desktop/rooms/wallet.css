@@ -40,6 +40,27 @@
     line-height: var(--app-lh-label);
     border-radius: var(--app-r-action);
   }
+  .ws .wl-sendaddr {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--app-sp-2);
+    white-space: nowrap;
+  }
+  .ws .wl-sendaddr .app-key,
+  .ws .wl-sendkeys .app-key {
+    min-block-size: var(--app-chip-h);
+    block-size: auto;
+    padding: var(--app-sp-1) var(--app-sp-2);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    border-radius: var(--app-r-action);
+  }
+  .ws .wl-sendkeys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--app-sp-1);
+    padding-block: var(--app-sp-2);
+  }
   .ws .wl-head {
     display: grid;
     gap: var(--app-sp-3);

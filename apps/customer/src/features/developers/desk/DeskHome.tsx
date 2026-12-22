@@ -128,6 +128,7 @@ function KeysPane({ keys, cap, activity }: { keys: KeysRead; cap: number | null;
     <Pane
       title={home('keysTitle')}
       count={keys.kind === 'ready' ? (cap === null ? num(live.length) : t('keysOfCap', { count: live.length, cap })) : undefined}
+      sub={live.length ? t('keysSub') : undefined}
       flush
       testId="developers-desk-keys"
       tools={
@@ -529,7 +530,11 @@ function figures(keys: KeysRead, activity: Read<Activity[]>, t: ReturnType<typeo
           : NO_FIGURE,
       sub: tightest
         ? allUsage
-          ? t('budgetLeft', { remaining: num(tightest.remaining), burst: num(tightest.burst) })
+          ? t('budgetLeftOn', {
+              name: live.find((key) => key.id === tightest.keyId)?.name ?? NO_FIGURE,
+              remaining: num(tightest.remaining),
+              burst: num(tightest.burst),
+            })
           : t('budgetPartly', { remaining: num(tightest.remaining), burst: num(tightest.burst) })
         : allUsage && live.length
           ? perKey

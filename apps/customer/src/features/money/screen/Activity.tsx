@@ -163,7 +163,7 @@ function VenueActivity({ search, filters, onFilters, status, ...visit }: Page & 
     refused,
     part: is('unread') || asked.some((part) => part.state === 'read' && part.missing === true),
     retry: reading.retry,
-    feed: reading.bank.status === 'ready' ? reading.bank.data : null,
+    feed: reading.bank.status === 'ready' && reading.parts.partner.state === 'read' ? reading.bank.data : null,
     asOf: reading.asOf,
     narrowed: filters.accountId !== '' || filters.year !== '',
     connect: owner === null,

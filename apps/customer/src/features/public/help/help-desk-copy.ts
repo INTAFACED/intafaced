@@ -20,7 +20,7 @@ export const helpDeskCopy = defineCopy('public.help-desk', {
   noSection: 'Not in a section',
   figAnswers: 'Published answers',
   figTopics: 'Topics',
-  figOpen: 'Your open requests',
+  figOpen: 'Your requests',
   figStatus: 'Platform',
   signedOut: 'Sign in to see',
   onThisPage: 'On this page',

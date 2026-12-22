@@ -71,8 +71,9 @@ function TemplateRow({
         ? t('moneyMoves')
         : t('moneyNone');
   const classes = [...new Set(known.flatMap((tool) => (tool?.dataClass ? [tool.dataClass] : [])))];
-  const reads =
-    template.tools.length === 0
+  const reads = trading
+    ? guard.t('class_market_data')
+    : template.tools.length === 0
       ? t('readsNothing')
       : unknown || classes.length === 0
         ? NO_FIGURE
@@ -91,8 +92,11 @@ function TemplateRow({
         </span>
       </th>
       <td data-col="tools">
+        {trading ? <span className="ag-rules">{t('rulesTrade')}</span> : null}
         {template.tools.length === 0 ? (
-          <span className="app-t3">{t('noTools')}</span>
+          trading ? null : (
+            <span className="app-t3">{t('noTools')}</span>
+          )
         ) : (
           <span className="ag-codes">
             {template.tools.map((tool) => (
@@ -126,8 +130,8 @@ function AssistantDesk({ draft }: { draft: AssistantDraft }) {
     <Pane title={t('assistantTitle')}>
       <div className="ag-assist">
         {engine === null ? (
-          <p role="note" className="ag-said">
-            {t('assistantBlocked')} <code lang="zxx">owner.decision</code>
+          <p role="note" className="ag-said" data-code="owner.decision">
+            {t('assistantOff')}
           </p>
         ) : engine === 'live' ? (
           <p role="note" className="ag-said">
