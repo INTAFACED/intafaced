@@ -4,6 +4,7 @@ import { useContext, useState, type PointerEvent as ReactPointerEvent } from 're
 import { createPortal } from 'react-dom';
 import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
 import { displayAmount, parseAmount } from '../../../../shared/money';
+import { priceAtTick } from '../../venue/own-step';
 import { clearTopOf, useChartOverlay, useChartPricesInView } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
 import { observeResize, useContainerQueryWidth, useWhenSet } from '../../../../shared/outside';
@@ -88,7 +89,7 @@ export function ExitLines({
   const bar = useOpenBar(summit ? host : null);
   const roomWidth = useContainerQueryWidth(host?.element.parentElement ?? null, 'room');
   const pressBoxes = roomWidth === null || roomWidth <= TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX;
-  const facts = useExitFacts(owner);
+  const facts = useExitFacts(owner, market.tickSize);
   const exitSigner = useExitSigner(owner);
   const moveTrigger = useMoveTrigger(owner);
   const placeStop = useNewStop(owner);
@@ -380,7 +381,7 @@ export function ExitLines({
                 disabled={busy || !!stop}
                 aria-label={t(stop ? 'Entry handle' : 'Entry handle drag', {
                   symbol: market.symbol,
-                  price: displayAmount(position.entryPrice),
+                  price: priceAtTick(position.entryPrice, market.tickSize),
                 })}
                 {...(stop ? {} : handlers('entry'))}
               >
@@ -394,7 +395,7 @@ export function ExitLines({
                     {tag.result && <span data-sign={tag.result.startsWith('-') ? 'down' : 'up'}>{tag.result}</span>}
                   </span>
                 ) : (
-                  t('Entry line', { price: displayAmount(position.entryPrice) })
+                  t('Entry line', { price: priceAtTick(position.entryPrice, market.tickSize) })
                 )}
               </ChartMark>
             )}
