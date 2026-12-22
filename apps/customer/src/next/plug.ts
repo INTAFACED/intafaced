@@ -327,7 +327,8 @@ export interface Insight {
 
 /**
  * What this account tells in the first ten seconds, one exact sentence each, the most pressing first, without advice.
- * `liquidation`: how far the nearest one is, and what a usual day does to it. `stops`: which positions have none. `costs`: what
+ * `liquidation`: how far the nearest one is, and what a usual day does to it, from its open to its worst point (`Fit.usualDay` goes
+ * from close to close). `stops`: which positions have none. `costs`: what
  * fees and funding took in the last 30 days. `earned`: by market. An account without positions says what it `holds` and what
  * `waits`; one with nothing says so (`empty`).
  */
