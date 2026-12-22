@@ -1,16 +1,13 @@
 import { useState, type FormEvent, type RefObject } from 'react';
 import { Button, Field, Popover, PopoverContent } from '@intafaced/ui/lit';
-import { CHART_INTERVALS, intervalFrom, MORE_INTERVALS, type ChartInterval, type ListedInterval } from '../../../../shared/chart-intervals';
+import { intervalFrom, isListed, type ChartInterval } from '../../../../shared/chart-intervals';
 import { perpsChartCopy } from './chart-copy';
 
 type Say = ReturnType<typeof perpsChartCopy.useCopy>['t'];
-const isListed = (interval: ChartInterval): interval is ListedInterval =>
-  ([...CHART_INTERVALS, ...MORE_INTERVALS] as readonly string[]).includes(interval);
 
 export function intervalName(t: Say, interval: ChartInterval): string {
   if (isListed(interval)) return t(`Interval ${interval}`);
-  const count = String(Number.parseInt(interval, 10));
-  if (interval === '1M') return t('Interval month');
+  const count = Number.parseInt(interval, 10);
   if (interval.endsWith('m')) return t('Interval minutes', { count });
   if (interval.endsWith('h')) return t('Interval hours', { count });
   if (interval.endsWith('d')) return t('Interval days', { count });
