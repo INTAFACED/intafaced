@@ -14,8 +14,6 @@ export const positionKeysCopy = defineCopy('trade.futures.positionKeys', {
   'Half on': 'Half of {symbol} {side}, close',
   Close: 'Close {percent}%',
   'Close plain': 'Close',
-  'Close on': 'Close {percent}% of {symbol} {side}',
-  'Close plain on': 'Close {symbol} {side}',
   Percent: '%',
   'Can hold': 'Press to review. Hold to close {amount} without review.',
   'Review only': 'Review only. {reason}',

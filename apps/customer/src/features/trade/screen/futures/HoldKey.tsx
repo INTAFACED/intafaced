@@ -9,6 +9,7 @@ import { dismissHeld, heldCloses, holdWaits, subscribeHeldCloses, type HeldClose
 import { KeyHint } from './KeyHint';
 import { positionKeysCopy } from './position-keys-copy';
 import { useHoldKey } from './use-hold-key';
+import './position-keys.css';
 
 const HALFWAY_MS = 325;
 const TOLD_MS = 4_000;
@@ -93,7 +94,8 @@ export function HeldClosesSaid({ owner, symbols }: { owner: string; symbols: rea
 
 export function HoldKey({
   words,
-  name,
+  name = words,
+  about,
   amount,
   why,
   what,
@@ -103,7 +105,8 @@ export function HoldKey({
   onHold,
 }: {
   words: string;
-  name: string;
+  name?: string;
+  about: string;
   amount: string;
   why: WhyNotHeld | null;
   what: string;
@@ -173,7 +176,7 @@ export function HoldKey({
         <span className="pd-hold-words">{words}</span>
       </Button>
       <span id={note} hidden>
-        {rest}
+        {about}. {rest}
       </span>
       {hint ? (
         <KeyHint
