@@ -93,6 +93,7 @@ import './redesign/shell.css';
 import './redesign/chart-menus.css';
 import './chart.css';
 import './small-chart.css';
+import './chart-summit.css';
 import { clockTime, stamp } from '../../../../shared/time';
 
 const candleKeyOf = (symbol: string, interval: ChartInterval, limit: number) =>
