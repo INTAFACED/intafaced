@@ -1,6 +1,6 @@
 import { useSummit } from '../summit/summit-context';
 import { Fragment } from 'react';
-import { displayCents } from '../../../../shared/money';
+import { displayAmount, displayCents } from '../../../../shared/money';
 import { useBalance, useDeskView } from './desk-view';
 import type { ProtectionView, VenueOrder, VenuePosition } from '../../venue-api';
 import { onDesk, signedText } from './signed';
@@ -85,7 +85,7 @@ export function RiskStrip({
       {partly.map(({ symbol, covers, of }) => (
         <Fragment key={symbol}>
           {' '}
-          · <span data-testid="venue-risk-part-stop">{c('Partly covered on', { covers: shown(covers), of: shown(of), symbol })}</span>
+          · <span data-testid="venue-risk-part-stop">{c('Partly covered on', { covers: shown(displayAmount(covers)), of: shown(displayAmount(of)), symbol })}</span>
         </Fragment>
       ))}
       {unread.length > 0 ? (
