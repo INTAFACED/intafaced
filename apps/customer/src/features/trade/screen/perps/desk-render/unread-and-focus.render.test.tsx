@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, host, root, render, perps, tabTo, blotter } from '../testing/desk-render.test-util';
+import { mockState, host, root, render, perps, press, tabTo, blotter } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import { recordedVenueAccount } from '../../../../../shared/recorded-venue.testkit';
@@ -15,6 +15,7 @@ describe('/trade/perps with reads that have not answered', () => {
     mockState.positions = recorded;
     mockState.positionsRead = 'failed';
     render(perps());
+    press(host.querySelector('[data-testid="venue-book-tape-toggle"]'));
     tabTo('Positions');
     const failed = positionsPanel().textContent ?? '';
     expect(positionsPanel().querySelector('[data-testid="venue-read-problem"]')?.textContent).toContain('TEST Venue isn’t answering');
@@ -24,7 +25,7 @@ describe('/trade/perps with reads that have not answered', () => {
     expect(flatten()?.querySelector('button')?.getAttribute('aria-disabled')).toBe('true');
     expect(flatten()?.textContent).toContain('could not be read');
     expect(flatten()?.textContent).not.toContain('0 positions');
-    expect(host.querySelector('[data-testid="perps-book-orders"]')?.textContent).toContain('Position not read');
+    expect(host.querySelector('[data-testid="perps-book-orders"]')?.textContent).toContain('Position didn’t load');
     expect(host.querySelector('[data-testid="perps-book-orders"]')?.textContent).not.toContain('No position');
 
     mockState.positionsRead = 'loading';
