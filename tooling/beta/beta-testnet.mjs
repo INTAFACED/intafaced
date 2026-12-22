@@ -34,7 +34,8 @@ export const ACTIVATION_FEE = '1';
 export const grantCost = (amount = TESTNET_GRANT.amount) => units(amount) + units(ACTIVATION_FEE);
 const holdsGrant = (amount) => units(amount) >= units(TESTNET_GRANT.amount);
 
-// Our own agents sign up again and again, so no cap per person holds them. An old one of theirs has closed its browser: what it got would never come back.
+// Our own agents sign up again and again, so no cap per person holds them, and any of them may try a change on the beta (project-state decision PR #5354).
+// An old account of theirs has closed its browser: what it got would never come back.
 export const OWN_FRESH_MS = 30 * 60_000;
 // Whatever our own accounts use up, ten invited testers can still be paid.
 const INVITED_RESERVE = 10n * grantCost();
