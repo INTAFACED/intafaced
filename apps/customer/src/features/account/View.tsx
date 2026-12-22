@@ -1,6 +1,22 @@
 import { copy, t as copyText, Text } from './copy';
 import { useMemo, useState } from 'react';
-import { Banner, Col, Grid, Icon, Key, OptRow, PageHead, Panel, PickRow, Row, Rows, Seg, SwitchRow } from '@intafaced/ui/app';
+import {
+  Banner,
+  Col,
+  Grid,
+  Icon,
+  Key,
+  OptRow,
+  PageHead,
+  Panel,
+  PickRow,
+  Row,
+  Rows,
+  Seg,
+  SwitchRow,
+  useAppProduct,
+} from '@intafaced/ui/app';
+import { ViewDesk } from './desk/ViewDesk';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -68,6 +84,7 @@ function deviceZone(): string {
 
 export function View() {
   const preferences = usePreferences();
+  const product = useAppProduct();
   const accountStatus = useAccountViewStatus();
   const observation = usePreferenceObservation();
   const scheme = useResolvedTheme(preferences.theme);
@@ -122,6 +139,198 @@ export function View() {
     { value: 'red', label: copyText('view.red.up.green.down'), lang: langOf('view.red.up.green.down') },
   ];
   const tradingCopy = tradingSettingsCopy.useCopy();
+  const displayPanel = (
+    <Panel surface="ledger" title={copyText('view.display')} id="view-display">
+      <Rows>
+        <PickRow
+          icon="money"
+          name={copyText('view.display.currency')}
+          sub={copyText('view.display.currency.sub')}
+          value={preferences.displayCurrency}
+          chosen={preferences.displayCurrency}
+          options={UI_DISPLAY_CURRENCIES.map((code) => ({ value: code, label: code }))}
+          onChoose={(value) => save({ displayCurrency: value as UiDisplayCurrency })}
+        />
+        <PickRow
+          icon="clock"
+          name={copyText('view.time.zone')}
+          sub={preferences.timeZone === 'device' ? deviceZone() : preferences.timeZone}
+          value={zones.find((zone) => zone.value === preferences.timeZone)?.label}
+          chosen={preferences.timeZone}
+          options={zones}
+          onChoose={(value) => save({ timeZone: value as 'UTC' | 'UTC+8' | 'device' })}
+        />
+      </Rows>
+    </Panel>
+  );
+  const appearancePanel = (
+    <Panel surface="ledger" title={copyText('view.appearance')}>
+      <OptRow name={copyText('view.theme')}>
+        <Seg
+          pressed
+          label={copyText('view.theme')}
+          options={[
+            { id: 'dark', label: copyText('view.dark') },
+            { id: 'light', label: copyText('view.light'), disabled: true },
+            { id: 'system', label: copyText('view.match.device'), disabled: true },
+          ]}
+          chosen={scheme}
+          onChoose={() => undefined}
+        />
+      </OptRow>
+      <Rows>
+        <PickRow
+          icon="lang"
+          name={copyText('view.language')}
+          sub={
+            !hasWritten ? (
+              <Text k="view.language.fallback" params={{ language: descriptor.englishName }} />
+            ) : hasFallback ? (
+              <Text k="view.language.partial" params={{ language: descriptor.englishName }} />
+            ) : (
+              <Text k="view.published.translations.are.used.where.available.new" />
+            )
+          }
+          value={<span lang={preferences.language}>{descriptor.nativeName}</span>}
+          chosen={preferences.language}
+          options={offeredLocales.map((language) => ({ value: language.code, label: language.nativeName, lang: language.code }))}
+          onChoose={(value) => {
+            const language = canonicalUiLocale(value);
+            if (language) save({ language });
+          }}
+        />
+      </Rows>
+      {currentSave?.language && (
+        <p role="status" className="app-pline">
+          {acknowledgement}
+        </p>
+      )}
+    </Panel>
+  );
+  const moneyPanel = (
+    <Panel surface="ledger" title={copyText('view.money')}>
+      <Rows>
+        <SwitchRow
+          icon="eyeoff"
+          name={copyText('view.hide.balance.values')}
+          sub={copyText('view.hide.balance.sub')}
+          checked={preferences.hideBalances}
+          onChange={(value) => save({ hideBalances: value })}
+        />
+      </Rows>
+    </Panel>
+  );
+  const tradingPanel = (
+    <Panel surface="ledger" title={copyText('view.charts.and.trading')} id="view-trading">
+      <Rows>
+        <PickRow
+          icon="chart"
+          name={copyText('view.up.and.down.colors')}
+          sub={colours.find((colour) => colour.value === preferences.upColor)?.label}
+          chosen={preferences.upColor}
+          options={colours}
+          onChoose={(value) => save({ upColor: value as 'green' | 'red' })}
+        />
+      </Rows>
+      <OptRow name={copyText('view.chart.on.phone')}>
+        <Seg
+          pressed
+          label={copyText('view.chart.on.phone')}
+          options={[
+            { id: 'top', label: copyText('view.top') },
+            { id: 'bottom', label: copyText('view.bottom') },
+            { id: 'hidden', label: copyText('view.hidden') },
+          ]}
+          chosen={preferences.phoneChart}
+          onChoose={(phoneChart) => save({ phoneChart })}
+        />
+      </OptRow>
+      <Rows>
+        <li>
+          <Row
+            lead={<Icon name="trade" small />}
+            name={tradingCopy.t('quickSizes')}
+            sub={
+              <span className="app-num">
+                {preferences.quickSizes.length ? preferences.quickSizes.join(' · ') : copyText('view.quick.sizes.none')}
+              </span>
+            }
+            chevron
+            onPress={() => setQuick(true)}
+            testId="view-quick-sizes-row"
+          />
+        </li>
+        <SwitchRow
+          name={copyText('view.show.working.orders')}
+          checked={preferences.showOrders}
+          onChange={(showOrders) => save({ showOrders })}
+        />
+        <SwitchRow name={copyText('view.show.old.fills')} checked={preferences.showFills} onChange={(showFills) => save({ showFills })} />
+        <SwitchRow name={copyText('view.confirm.before.send')} checked onChange={() => setSendStaysOn(true)} />
+        <SwitchRow
+          name={copyText('view.confirm.before.cancel')}
+          checked={preferences.confirmCancel}
+          onChange={(confirmCancel) => save({ confirmCancel })}
+        />
+      </Rows>
+      {sendStaysOn && (
+        <p role="status" className="app-pline" data-testid="view-confirm-send-stays">
+          {tradingCopy.t('summaryLocked')}
+        </p>
+      )}
+    </Panel>
+  );
+  const restoreKey = (
+    <div className="app-restore">
+      <Key variant="quiet" onClick={() => save(DEFAULTS)}>
+        <Icon name="refresh" small />
+        {copyText('view.restore.defaults')}
+      </Key>
+    </div>
+  );
+  const savedNote = (
+    <p role="status" className="app-pline">
+      {!currentSave?.language && acknowledgement}
+    </p>
+  );
+  const notSavedBanner = accountStatus === 'not-saved' && (
+    <div className="app-c12" data-view-sync="not-saved">
+      <Banner icon="refresh" title={copyText('view.account.sync.not.saved')} words={copyText('view.account.sync.not.saved.words')} />
+    </div>
+  );
+  const quickSheet = quick && <QuickSizesSheet onClose={() => setQuick(false)} foot={<DeskSettingsLink />} />;
+  if (product === 'desktop')
+    return (
+      <div lang={current.renderedLocale} dir={uiDirection(current.renderedLocale)}>
+        <div data-room="settings" data-system="app" className="app-shell app-scope">
+          <ViewDesk
+            title={copyText('view.view')}
+            words={copyText('view.choose.how.the.product.feels.on.this')}
+            saved={accountStatus === 'synced' ? copyText('view.saved.to.account') : undefined}
+            tools={restoreKey}
+            kept={accountStatus === 'synced' ? 'account' : accountStatus === 'not-saved' ? 'not-saved' : 'device'}
+            coverage={{
+              language: descriptor.englishName,
+              english: preferences.language === 'en',
+              written: rows.reduce((sum, row) => sum + row.translated, 0),
+              total: rows.reduce((sum, row) => sum + row.total, 0),
+            }}
+            general={
+              <>
+                {notSavedBanner}
+                {displayPanel}
+                {appearancePanel}
+                {moneyPanel}
+                {savedNote}
+              </>
+            }
+            trading={tradingPanel}
+            side={<SettingsWays title={copyText('view.notifications')} />}
+          />
+          {quickSheet}
+        </div>
+      </div>
+    );
   return (
     <div lang={current.renderedLocale} dir={uiDirection(current.renderedLocale)}>
       <div data-room="settings" data-system="app" className="app-shell app-scope">
@@ -131,168 +340,20 @@ export function View() {
             words={copyText('view.choose.how.the.product.feels.on.this')}
             aside={accountStatus === 'synced' ? copyText('view.saved.to.account') : undefined}
           />
-          {accountStatus === 'not-saved' && (
-            <div className="app-c12" data-view-sync="not-saved">
-              <Banner
-                icon="refresh"
-                title={copyText('view.account.sync.not.saved')}
-                words={copyText('view.account.sync.not.saved.words')}
-              />
-            </div>
-          )}
+          {notSavedBanner}
           <Col span={6} stack="col">
-            <Panel surface="ledger" title={copyText('view.display')} id="view-display">
-              <Rows>
-                <PickRow
-                  icon="money"
-                  name={copyText('view.display.currency')}
-                  sub={copyText('view.display.currency.sub')}
-                  value={preferences.displayCurrency}
-                  chosen={preferences.displayCurrency}
-                  options={UI_DISPLAY_CURRENCIES.map((code) => ({ value: code, label: code }))}
-                  onChoose={(value) => save({ displayCurrency: value as UiDisplayCurrency })}
-                />
-                <PickRow
-                  icon="clock"
-                  name={copyText('view.time.zone')}
-                  sub={preferences.timeZone === 'device' ? deviceZone() : preferences.timeZone}
-                  value={zones.find((zone) => zone.value === preferences.timeZone)?.label}
-                  chosen={preferences.timeZone}
-                  options={zones}
-                  onChoose={(value) => save({ timeZone: value as 'UTC' | 'UTC+8' | 'device' })}
-                />
-              </Rows>
-            </Panel>
-            <Panel surface="ledger" title={copyText('view.appearance')}>
-              <OptRow name={copyText('view.theme')}>
-                <Seg
-                  pressed
-                  label={copyText('view.theme')}
-                  options={[
-                    { id: 'dark', label: copyText('view.dark') },
-                    { id: 'light', label: copyText('view.light'), disabled: true },
-                    { id: 'system', label: copyText('view.match.device'), disabled: true },
-                  ]}
-                  chosen={scheme}
-                  onChoose={() => undefined}
-                />
-              </OptRow>
-              <Rows>
-                <PickRow
-                  icon="lang"
-                  name={copyText('view.language')}
-                  sub={
-                    !hasWritten ? (
-                      <Text k="view.language.fallback" params={{ language: descriptor.englishName }} />
-                    ) : hasFallback ? (
-                      <Text k="view.language.partial" params={{ language: descriptor.englishName }} />
-                    ) : (
-                      <Text k="view.published.translations.are.used.where.available.new" />
-                    )
-                  }
-                  value={<span lang={preferences.language}>{descriptor.nativeName}</span>}
-                  chosen={preferences.language}
-                  options={offeredLocales.map((language) => ({ value: language.code, label: language.nativeName, lang: language.code }))}
-                  onChoose={(value) => {
-                    const language = canonicalUiLocale(value);
-                    if (language) save({ language });
-                  }}
-                />
-              </Rows>
-              {currentSave?.language && (
-                <p role="status" className="app-pline">
-                  {acknowledgement}
-                </p>
-              )}
-            </Panel>
-            <Panel surface="ledger" title={copyText('view.money')}>
-              <Rows>
-                <SwitchRow
-                  icon="eyeoff"
-                  name={copyText('view.hide.balance.values')}
-                  sub={copyText('view.hide.balance.sub')}
-                  checked={preferences.hideBalances}
-                  onChange={(value) => save({ hideBalances: value })}
-                />
-              </Rows>
-            </Panel>
-            <div className="app-restore">
-              <Key variant="quiet" onClick={() => save(DEFAULTS)}>
-                <Icon name="refresh" small />
-                {copyText('view.restore.defaults')}
-              </Key>
-            </div>
-            <p role="status" className="app-pline">
-              {!currentSave?.language && acknowledgement}
-            </p>
+            {displayPanel}
+            {appearancePanel}
+            {moneyPanel}
+            {restoreKey}
+            {savedNote}
           </Col>
           <Col span={6} stack="col">
-            <Panel surface="ledger" title={copyText('view.charts.and.trading')} id="view-trading">
-              <Rows>
-                <PickRow
-                  icon="chart"
-                  name={copyText('view.up.and.down.colors')}
-                  sub={colours.find((colour) => colour.value === preferences.upColor)?.label}
-                  chosen={preferences.upColor}
-                  options={colours}
-                  onChoose={(value) => save({ upColor: value as 'green' | 'red' })}
-                />
-              </Rows>
-              <OptRow name={copyText('view.chart.on.phone')}>
-                <Seg
-                  pressed
-                  label={copyText('view.chart.on.phone')}
-                  options={[
-                    { id: 'top', label: copyText('view.top') },
-                    { id: 'bottom', label: copyText('view.bottom') },
-                    { id: 'hidden', label: copyText('view.hidden') },
-                  ]}
-                  chosen={preferences.phoneChart}
-                  onChoose={(phoneChart) => save({ phoneChart })}
-                />
-              </OptRow>
-              <Rows>
-                <li>
-                  <Row
-                    lead={<Icon name="trade" small />}
-                    name={tradingCopy.t('quickSizes')}
-                    sub={
-                      <span className="app-num">
-                        {preferences.quickSizes.length ? preferences.quickSizes.join(' · ') : copyText('view.quick.sizes.none')}
-                      </span>
-                    }
-                    chevron
-                    onPress={() => setQuick(true)}
-                    testId="view-quick-sizes-row"
-                  />
-                </li>
-                <SwitchRow
-                  name={copyText('view.show.working.orders')}
-                  checked={preferences.showOrders}
-                  onChange={(showOrders) => save({ showOrders })}
-                />
-                <SwitchRow
-                  name={copyText('view.show.old.fills')}
-                  checked={preferences.showFills}
-                  onChange={(showFills) => save({ showFills })}
-                />
-                <SwitchRow name={copyText('view.confirm.before.send')} checked onChange={() => setSendStaysOn(true)} />
-                <SwitchRow
-                  name={copyText('view.confirm.before.cancel')}
-                  checked={preferences.confirmCancel}
-                  onChange={(confirmCancel) => save({ confirmCancel })}
-                />
-              </Rows>
-              {sendStaysOn && (
-                <p role="status" className="app-pline" data-testid="view-confirm-send-stays">
-                  {tradingCopy.t('summaryLocked')}
-                </p>
-              )}
-            </Panel>
+            {tradingPanel}
             <SettingsWays title={copyText('view.notifications')} />
           </Col>
         </Grid>
-        {quick && <QuickSizesSheet onClose={() => setQuick(false)} foot={<DeskSettingsLink />} />}
+        {quickSheet}
       </div>
     </div>
   );

@@ -77,24 +77,21 @@
 <div class="app-room">
 <div data-testid="acct" data-section="security">
 <div lang="en" style="display: contents;">
-<div data-room="post-quantum" data-system="app" class="app-shell app-scope">
+<div data-room="post-quantum" data-system="app" class="app-shell app-scope pq-room">
 <div data-panel="post-quantum">
-<div class="app-grid">
-<div class="app-c12">
-<section class="app-studio">
-<div class="app-studio__stage" aria-hidden="true">
-<img class="app-studio__art" alt="" decoding="async" loading="eager" draggable="false" src="/art/vault-monolith.webp">
-</div>
-<div class="app-studio__copy">
+<div class="ws" data-testid="post-quantum-desk" data-side="true">
+<div class="ws-main">
+<section class="ws-pane ak-head" aria-labelledby="post-quantum-title">
+<header class="ws-head">
+<h1 class="app-title" id="post-quantum-title">Post-quantum account</h1>
+<span class="ws-sub">Only your post-quantum signature can move money out.</span>
+<div class="ws-tools">
 <span class="app-state app-state--plain">
 <span class="app-state__dot" aria-hidden="true">
 </span>Status: Off</span>
-<h1 class="app-title app-studio__title">Post-quantum account</h1>
-<p class="app-studio__sub">Only your post-quantum signature can move money out.</p>
 </div>
+</header>
 </section>
-</div>
-<div class="app-c7 app-stack app-stack--col">
 <section class="app-panel">
 <div class="app-panel__head">
 <h2 class="app-head">Post-quantum account</h2>
@@ -227,7 +224,7 @@
 </ul>
 </section>
 </div>
-<div class="app-c5 app-stack app-stack--col">
+<aside class="ws-side" aria-label="Who can approve, where money may go, and the rules on money out">
 <section class="app-panel">
 <div class="app-panel__head">
 <h2 class="app-head">Your passkeys</h2>
@@ -318,7 +315,7 @@
 </li>
 </ul>
 </section>
-</div>
+</aside>
 </div>
 </div>
 </div>
@@ -355,7 +352,34 @@
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 254 -->
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 1 -->
+<div data-room="post-quantum" data-system="app" class="app-shell app-scope">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 7 -->
+<div class="app-grid">
+<div class="app-c12">
+<section class="app-studio">
+<div class="app-studio__stage" aria-hidden="true">
+<img class="app-studio__art" alt="" decoding="async" loading="eager" draggable="false" src="/art/vault-monolith.webp">
+</div>
+<div class="app-studio__copy">
+<!-- as on the desktop: 3 -->
+<h1 class="app-title app-studio__title">Post-quantum account</h1>
+<p class="app-studio__sub">Only your post-quantum signature can move money out.</p>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+</div>
+<div class="app-c7 app-stack app-stack--col">
+<!-- as on the desktop: 132 -->
+<!-- not on the phone: 1 -->
+<div class="app-c5 app-stack app-stack--col">
+<!-- as on the desktop: 90 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 6 -->
+</div>
+<!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

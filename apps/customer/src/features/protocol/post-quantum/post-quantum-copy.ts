@@ -2,6 +2,7 @@ import { defineCopy } from '../../../shared/i18n';
 
 export const postQuantumCopy = defineCopy('post-quantum', {
   title: 'Post-quantum account',
+  sideLabel: 'Who can approve, where money may go, and the rules on money out',
   description: 'Only your post-quantum signature can move money out.',
   link: 'Post-quantum account',
   about1: 'Your trading keeps its speed: orders are signed as they are today.',

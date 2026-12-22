@@ -80,681 +80,833 @@
 <div lang="en">
 <div data-system="app" class="app-shell app-scope">
 <div data-room="security">
-<div class="app-grid">
-<div class="app-c12">
-<section class="app-studio">
-<div class="app-studio__stage" aria-hidden="true">
-<img class="app-studio__art" alt="" decoding="async" loading="eager" draggable="false" src="/art/security-shield.webp">
+<div class="ws" data-side="true" aria-label="Security, every way into your account" data-testid="security-desk">
+<div class="ws-main">
+<div class="sd-notes" aria-label="Notices about your account">
 </div>
-<div class="app-studio__copy">
+<div class="ws-row" style="--ws-cols: minmax(0, 1.08fr) minmax(0, 1fr);">
+<section class="ws-pane sd-standing" aria-labelledby="security-desk-title">
+<header class="ws-head">
+<h1 class="app-title" id="security-desk-title">Security</h1>
+<div class="ws-tools">
 <span class="app-state app-state--done">
 <span class="app-state__dot" aria-hidden="true">
 </span>Checked 12:00</span>
-<h1 class="app-title app-studio__title">Security</h1>
 </div>
-<div class="app-studio__actions">
-<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="If something is wrong">
-<button class="app-act--danger" type="button">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5">
-</path>
-</svg>
-<span>Freeze</span>
-</button>
-<button class="app-act--danger" type="button">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
-</path>
-</svg>
-<span>Lock</span>
-</button>
-<button class="app-act--danger" type="button">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
-</path>
-</svg>
-<span>Compromised</span>
-</button>
+</header>
+<div class="ws-body sd-body">
+<div class="sd-score" data-testid="security-desk__score">
+<p class="sd-score__figure app-num">3 of 5 <small>protections on</small>
+</p>
+<div class="sd-meter">
+<ol class="sd-strip" aria-label="Each protection and whether it is on">
+<li data-on="true">
+<b aria-hidden="true">✓</b>
+<i aria-hidden="true">
+</i>
+<span class="app-sr">Passkey: On</span>
+</li>
+<li>
+<b aria-hidden="true">○</b>
+<i aria-hidden="true">
+</i>
+<span class="app-sr">Authenticator app: Off</span>
+</li>
+<li data-on="true">
+<b aria-hidden="true">✓</b>
+<i aria-hidden="true">
+</i>
+<span class="app-sr">Backup passkey: On</span>
+</li>
+<li>
+<b aria-hidden="true">○</b>
+<i aria-hidden="true">
+</i>
+<span class="app-sr">Recovery codes: Off</span>
+</li>
+<li data-on="true">
+<b aria-hidden="true">✓</b>
+<i aria-hidden="true">
+</i>
+<span class="app-sr">Anti-phishing code: On</span>
+</li>
+</ol>
+<p class="sd-weak" aria-hidden="true">Still off: Authenticator app, Recovery codes</p>
+</div>
+</div>
+<dl class="ws-stats">
+<div>
+<dt>Ways to sign in</dt>
+<dd class="app-num">5</dd>
+</div>
+<div>
+<dt>Signed in now</dt>
+<dd class="app-num">2</dd>
+</div>
+<div>
+<dt>Trusted devices</dt>
+<dd class="app-num">2</dd>
+</div>
+<div>
+<dt>Live API keys</dt>
+<dd class="app-num">3 of 3</dd>
+</div>
+<div>
+<dt>Staff looks</dt>
+<dd class="app-num">0</dd>
+</div>
+<div>
+<dt>Last sign-in</dt>
+<dd class="app-num">Today, 08:52</dd>
+</div>
+</dl>
+<div class="sd-first">
+<span class="sd-first__label">Do this first</span>
+<span class="sd-first__what">
+<b>Authenticator app</b> <span class="app-t2">Stops a stolen password signing in</span>
+</span>
+<span class="sd-first__act">
+<button type="button" class="app-key app-key--lime">Start authenticator setup</button>
+<span class="app-label app-t2">About 2 minutes</span>
+</span>
 </div>
 </div>
 </section>
-</div>
-<div class="app-c4 app-stack">
-<section class="app-ledger-list">
-<div class="app-panel__head">
-<h2 class="app-head">If something is wrong</h2>
-</div>
-<ul class="app-rows">
-<li>
-<button type="button" class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Freeze your account</span>
-<span class="app-row__sub">Stops trading, moves and keys at once</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</button>
-</li>
-<li>
-<div class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<button type="button" class="app-row__name app-row__press" aria-describedby="_r_2_">Withdrawal lock</button>
-<span class="app-row__sub" id="_r_2_">Holds money out</span>
-</span>
-<button type="button" class="app-key app-key--quiet">Turn on the lock</button>
-</div>
-</li>
-<li>
-<a class="app-row" href="/uc/safe/compromised">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">My account is compromised</span>
-<span class="app-row__sub">End every sign-in and key, and freeze</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
-</li>
-<li>
-<button type="button" class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM3.5 12h17M12 3.2c2.4 2.4 3.5 5.4 3.5 8.8s-1.1 6.4-3.5 8.8c-2.4-2.4-3.5-5.4-3.5-8.8s1.1-6.4 3.5-8.8z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Official channels and scam guides</span>
-<span class="app-row__sub">Check a domain or a sender</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</button>
-</li>
-<li>
-<a data-testid="staff-access-link" class="app-row" href="/uc/safe/staff-access">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M9 5.8a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4zM17 7.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 19.5c.9-3.2 3.3-4.7 6-4.7s5.1 1.5 6 4.7M16 15c2.4 0 4.2 1.3 5 4">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Staff access</span>
-<span class="app-row__sub">No one on our staff has looked</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
-</li>
-</ul>
-</section>
-<section class="app-ledger-list">
-<div class="app-panel__head">
+<section class="ws-pane sd-pane">
+<header class="ws-head">
 <h2 class="app-head">Your checklist</h2>
+<div class="ws-tools">
 <span class="app-label app-t2">3 of 5 done</span>
 </div>
-<div class="app-safe__meter">
-<div class="app-progress__track" aria-hidden="true">
-<span style="inline-size: 60%;">
+</header>
+<div class="ws-body sd-body">
+<div class="sd-lines">
+<ul>
+<li class="sd-line" data-on="true">
+<span class="sd-line__mark" aria-hidden="true">
+<span class="sd-tick" data-on="true">✓</span>
 </span>
-</div>
-</div>
-<ul class="app-rows">
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<span class="app-mark app-mark--done" aria-hidden="true">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m5.5 12.5 4 4 9-9">
-</path>
-</svg>
+<span class="sd-line__name">Passkey</span>
+<span class="sd-line__what">Signs you in without a password</span>
+<span class="sd-line__when app-num">
 </span>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Passkey</span>
-<span class="app-row__sub">Signs you in without a password</span>
-</span>
+<span class="sd-line__act">
 <span class="app-state app-state--done">
 <span class="app-state__dot" aria-hidden="true">
 </span>Done</span>
-</div>
+</span>
 </li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<span class="app-mark" aria-hidden="true">
+<li class="sd-line" data-on="false">
+<span class="sd-line__mark" aria-hidden="true">
+<span class="sd-tick">
 </span>
 </span>
-<span class="app-row__main">
-<span class="app-row__name">Authenticator app</span>
-<span class="app-row__sub">Stops a stolen password signing in</span>
+<span class="sd-line__name">Authenticator app</span>
+<span class="sd-line__what">Stops a stolen password signing in</span>
+<span class="sd-line__when app-num">
 </span>
+<span class="sd-line__act">
 <span class="app-tag">To do</span>
-</div>
+</span>
 </li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<span class="app-mark app-mark--done" aria-hidden="true">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m5.5 12.5 4 4 9-9">
-</path>
-</svg>
+<li class="sd-line" data-on="true">
+<span class="sd-line__mark" aria-hidden="true">
+<span class="sd-tick" data-on="true">✓</span>
 </span>
+<span class="sd-line__name">Backup passkey</span>
+<span class="sd-line__what">Gets you back in if you lose a device</span>
+<span class="sd-line__when app-num">
 </span>
-<span class="app-row__main">
-<span class="app-row__name">Backup passkey</span>
-<span class="app-row__sub">Gets you back in if you lose a device</span>
-</span>
+<span class="sd-line__act">
 <span class="app-state app-state--done">
 <span class="app-state__dot" aria-hidden="true">
 </span>Done</span>
-</div>
+</span>
 </li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<span class="app-mark" aria-hidden="true">
+<li class="sd-line" data-on="false">
+<span class="sd-line__mark" aria-hidden="true">
+<span class="sd-tick">
 </span>
 </span>
-<span class="app-row__main">
-<span class="app-row__name">Recovery codes</span>
-<span class="app-row__sub">Your way in if your phone is gone</span>
+<span class="sd-line__name">Recovery codes</span>
+<span class="sd-line__what">Your way in if your phone is gone</span>
+<span class="sd-line__when app-num">
 </span>
+<span class="sd-line__act">
 <span class="app-tag">To do</span>
-</div>
+</span>
 </li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<span class="app-mark app-mark--done" aria-hidden="true">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m5.5 12.5 4 4 9-9">
-</path>
-</svg>
+<li class="sd-line" data-on="true">
+<span class="sd-line__mark" aria-hidden="true">
+<span class="sd-tick" data-on="true">✓</span>
 </span>
+<span class="sd-line__name">Anti-phishing code</span>
+<span class="sd-line__what">Marks our real mail</span>
+<span class="sd-line__when app-num">
 </span>
-<span class="app-row__main">
-<span class="app-row__name">Anti-phishing code</span>
-<span class="app-row__sub">Marks our real mail</span>
-</span>
+<span class="sd-line__act">
 <span class="app-state app-state--done">
 <span class="app-state__dot" aria-hidden="true">
 </span>Done</span>
-</div>
+</span>
 </li>
 </ul>
-<div class="app-subhead">Confirm it is you before</div>
-<ul class="app-rows">
-<li>
-<button type="button" class="app-row app-row--one">
-<span class="app-row__lead">
+</div>
+<p class="sd-sub">Confirm it is you before</p>
+<div class="sd-lines">
+<ul>
+<li class="sd-line">
+<span class="sd-line__mark" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 15.5V4.5M7.5 9 12 4.5 16.5 9M5 19.5h14">
 </path>
 </svg>
 </span>
-<span class="app-row__main">
-<span class="app-row__name">Money out</span>
+<button type="button" class="app-barekey sd-line__name">Money out</button>
+<span class="sd-line__what">
 </span>
+<span class="sd-line__when app-num">
+</span>
+<span class="sd-line__act">
 <span class="app-tag">Required</span>
-</button>
+</span>
 </li>
-<li>
-<button type="button" class="app-row app-row--one">
-<span class="app-row__lead">
+<li class="sd-line">
+<span class="sd-line__mark" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
 </path>
 </svg>
 </span>
-<span class="app-row__main">
-<span class="app-row__name">Security changes</span>
+<button type="button" class="app-barekey sd-line__name">Security changes</button>
+<span class="sd-line__what">
 </span>
+<span class="sd-line__when app-num">
+</span>
+<span class="sd-line__act">
 <span class="app-tag">Required</span>
-</button>
+</span>
 </li>
 </ul>
-<div class="app-pfoot">
-<button type="button" class="app-key app-key--lime">Start authenticator setup</button>
-<span class="app-label">About 2 minutes</span>
+</div>
 </div>
 </section>
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">Sign-in methods</h2>
 </div>
-<ul class="app-rows">
-<li>
-<div class="app-row">
-<span class="app-row__lead">
+<div class="ws-row" data-fill="true" style="--ws-cols: minmax(0, 1.08fr) minmax(0, 1fr);">
+<div class="ws-stack">
+<section class="ws-pane sd-pane">
+<header class="ws-head">
+<h2 class="app-head">Sign-in methods</h2>
+<span class="ws-sub">4 of 7</span>
+</header>
+<div class="ws-body sd-body">
+<div class="sd-lines">
+<ul>
+<li class="sd-line" data-on="true">
+<span class="sd-line__mark" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 11v4.5c0 2 .6 3.4 1.5 4.5M8.6 20c-.9-1.4-1.3-3-1.3-4.9V11a4.7 4.7 0 0 1 9.4 0v3M5 16.5c-.3-1.1-.4-2.3-.4-3.5V11a7.4 7.4 0 0 1 12.6-5.3M19.4 9.4c.2.5.3 1 .3 1.6v3">
 </path>
 </svg>
 </span>
-<span class="app-row__main">
-<button type="button" class="app-row__name app-row__press" aria-describedby="_r_3_">Passkeys</button>
-<span class="app-row__sub" id="_r_3_">This laptop, Phone</span>
-</span>
+<button type="button" class="app-barekey sd-line__name">Passkeys</button>
+<span class="sd-line__what">2 passkeys, This laptop, Phone</span>
+<span class="sd-line__when app-num">Used Today, 08:52</span>
+<span class="sd-line__act">
 <button type="button" class="app-key app-key--quiet">Add passkey</button>
-</div>
+</span>
 </li>
-<li>
-<div class="app-row">
-<span class="app-row__lead">
+<li class="sd-line" data-on="false">
+<span class="sd-line__mark" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
 </path>
 </svg>
 </span>
-<span class="app-row__main">
-<button type="button" class="app-row__name app-row__press" aria-describedby="_r_4_">An authenticator app</button>
-<span class="app-row__sub" id="_r_4_">Not set up</span>
+<button type="button" class="app-barekey sd-line__name">An authenticator app</button>
+<span class="sd-line__what">Not set up</span>
+<span class="sd-line__when app-num">
 </span>
+<span class="sd-line__act">
 <button type="button" class="app-key app-key--quiet">Set up</button>
-</div>
+</span>
 </li>
-<li>
-<div class="app-row">
-<span class="app-row__lead">
+<li class="sd-line" data-on="true">
+<span class="sd-line__mark" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
 </path>
 </svg>
 </span>
-<span class="app-row__main">
-<button type="button" class="app-row__name app-row__press" aria-describedby="_r_5_">Password</button>
-<span class="app-row__sub" id="_r_5_">Changed 19 Oct</span>
+<button type="button" class="app-barekey sd-line__name">Password</button>
+<span class="sd-line__what">Changed 19 Oct</span>
+<span class="sd-line__when app-num">
 </span>
+<span class="sd-line__act">
 <button type="button" class="app-key app-key--quiet">Change password</button>
-</div>
+</span>
 </li>
-<li>
-<div class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3h10v18H7zM11 18h2">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<button type="button" class="app-row__name app-row__press" aria-describedby="_r_6_">Phone number</button>
-<span class="app-row__sub" id="_r_6_">None linked</span>
-</span>
-<button type="button" class="app-key app-key--quiet">Link a phone number</button>
-</div>
-</li>
-<li>
-<div class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M6.5 8H18a2.5 2.5 0 0 1 2.5 2.5V17a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 17v-6.5A2.5 2.5 0 0 1 6.5 8zM16 13.8h1.5">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<button type="button" class="app-row__name app-row__press" aria-describedby="_r_7_">Wallets</button>
-<span class="app-row__sub" id="_r_7_">1 wallet: 0x7a3f…19ce</span>
-</span>
-<button type="button" class="app-key app-key--quiet">Link a wallet</button>
-</div>
-</li>
-<li>
-<div class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<button type="button" class="app-row__name app-row__press" aria-describedby="_r_8_">Social account</button>
-<span class="app-row__sub" id="_r_8_">None linked</span>
-</span>
-<button type="button" class="app-key app-key--quiet">Link a social account</button>
-</div>
-</li>
-<li>
-<div class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 11v4.5c0 2 .6 3.4 1.5 4.5M8.6 20c-.9-1.4-1.3-3-1.3-4.9V11a4.7 4.7 0 0 1 9.4 0v3M5 16.5c-.3-1.1-.4-2.3-.4-3.5V11a7.4 7.4 0 0 1 12.6-5.3M19.4 9.4c.2.5.3 1 .3 1.6v3">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<button type="button" class="app-row__name app-row__press">A passkey after your password</button>
-</span>
-<button type="button" class="app-key app-key--quiet">Ask for a passkey</button>
-</div>
-</li>
-</ul>
-</section>
-</div>
-<div class="app-c4 app-stack">
-<section class="app-ledger-list">
-<div class="app-panel__head">
-<h2 class="app-head">Your devices</h2>
-<span class="app-label app-t2">2 signed in</span>
-<button type="button" class="app-link">Sign out everywhere</button>
-</div>
-<ul class="app-rows">
-<li>
-<div class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6 5h12a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 18 15H6a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 6 5zM2.5 19h19">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<button type="button" class="app-row__name app-row__press" aria-describedby="_r_9_">Chrome on macOS</button>
-<span class="app-row__sub" id="_r_9_">This device, now</span>
-</span>
-<span class="app-state app-state--done">
-<span class="app-state__dot" aria-hidden="true">
-</span>Active</span>
-</div>
-</li>
-<li>
-<div class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3h10v18H7zM11 18h2">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<button type="button" class="app-row__name app-row__press" aria-describedby="_r_10_">Safari on iOS</button>
-<span class="app-row__sub" id="_r_10_">Indonesia, Today, 10:00</span>
-</span>
-<button aria-label="Sign out Safari on iOS" type="button" class="app-key app-key--quiet">Sign out</button>
-</div>
-</li>
-</ul>
-</section>
-<section class="app-ledger-list">
-<div class="app-panel__head">
-<h2 class="app-head">Recovery</h2>
-</div>
-<ul class="app-rows">
-<li>
-<button type="button" class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5h7l4 4v13H7zM14 3.5v4h4M9.5 12h5M9.5 15.5h5">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Recovery codes</span>
-<span class="app-row__sub">None made</span>
-</span>
-<span class="app-tag">To do</span>
-</button>
-</li>
-<li>
-<div class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M9 5.8a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4zM17 7.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 19.5c.9-3.2 3.3-4.7 6-4.7s5.1 1.5 6 4.7M16 15c2.4 0 4.2 1.3 5 4">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<button type="button" class="app-row__name app-row__press" aria-describedby="_r_11_">Recovery keys</button>
-<span class="app-row__sub" id="_r_11_">For someone you trust</span>
-</span>
-<button type="button" class="app-key app-key--quiet">Make a key</button>
-</div>
-</li>
-<li>
-<button type="button" class="app-row app-row--one">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 17v.01">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">My codes do not work</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</button>
-</li>
-</ul>
-</section>
-<section class="app-ledger-list">
-<div class="app-panel__head">
-<h2 class="app-head">Anti-phishing code</h2>
-</div>
-<ul class="app-rows">
-<li>
-<div class="app-row">
-<span class="app-row__lead">
+<li class="sd-line" data-on="true">
+<span class="sd-line__mark" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
 </path>
 </svg>
 </span>
-<span class="app-row__main">
-<button type="button" class="app-row__name app-row__press" aria-describedby="_r_12_">FALCON27</button>
-<span class="app-row__sub" id="_r_12_">In every mail about your account</span>
+<button type="button" class="app-barekey sd-line__name">Email code</button>
+<span class="sd-line__what">
+<bdi lang="und">test@example.com</bdi>
 </span>
-<button type="button" class="app-key app-key--quiet">Change the code</button>
-</div>
-</li>
-</ul>
-<div class="app-pfoot app-pfoot--bare">
-<button type="button" class="app-key app-key--quiet">Remove the code</button>
-</div>
-<p class="app-pline">Last mail, 19 Oct: your password was changed. <b>“Your anti-phishing code: FALCON27”</b>
-</p>
-</section>
-<section class="app-ledger-list">
-<div class="app-panel__head">
-<h2 class="app-head">Idle sign-out</h2>
-</div>
-<ul class="app-rows">
-<li>
-<button type="button" class="app-row">
-<span class="app-row__main">
-<span class="app-row__name">Sign out after this many minutes unused</span>
-<span class="app-row__sub">30 now. From 5 to 60 minutes.</span>
+<span class="sd-line__when app-num">
 </span>
-</button>
-</li>
-</ul>
-</section>
-<section class="app-ledger-list">
-<div class="app-panel__head">
-<h2 class="app-head">Trusted devices</h2>
-<span class="app-label app-t2">2</span>
-</div>
-<ul class="app-rows">
-<li>
-<div class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6 5h12a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 18 15H6a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 6 5zM2.5 19h19">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<button type="button" class="app-row__name app-row__press" aria-describedby="_r_13_">Chrome on macOS</button>
-<span class="app-row__sub" id="_r_13_">Trusted 21 Sep</span>
-</span>
-<button aria-label="Remove Chrome on macOS" type="button" class="app-key app-key--quiet">Remove</button>
-</div>
-</li>
-<li>
-<div class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3h10v18H7zM11 18h2">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<button type="button" class="app-row__name app-row__press" aria-describedby="_r_14_">Safari on iOS</button>
-<span class="app-row__sub" id="_r_14_">Trusted 21 Sep</span>
-</span>
-<button aria-label="Remove Safari on iOS" type="button" class="app-key app-key--quiet">Remove</button>
-</div>
-</li>
-</ul>
-</section>
-</div>
-<div class="app-c4 app-stack">
-<section class="app-ledger-list" aria-label="Post-quantum account">
-<div class="app-panel__head">
-<h2 class="app-head">Post-quantum account</h2>
-<span class="app-state app-state--plain">
+<span class="sd-line__act">
+<span class="app-state app-state--done">
 <span class="app-state__dot" aria-hidden="true">
-</span>Off</span>
-</div>
-<ul class="app-rows">
-<li>
-<a aria-label="Post-quantum account" class="app-row" href="/uc/safe/post-quantum">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
-</path>
-</svg>
+</span>On</span>
 </span>
-<span class="app-row__main">
-<span class="app-row__name">Post-quantum account</span>
-<span class="app-row__sub">Your passkey signs money out</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
 </li>
-</ul>
-</section>
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">Security log</h2>
-<button type="button" class="app-link">All events</button>
-</div>
-<ul class="app-rows">
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6 5h12a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 18 15H6a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 6 5zM2.5 19h19">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Signed in with passkey</span>
-<span class="app-row__sub">Chrome on macOS, Today, 08:52</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
+<li class="sd-line" data-on="false">
+<span class="sd-line__mark" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3h10v18H7zM11 18h2">
 </path>
 </svg>
 </span>
-<span class="app-row__main">
-<span class="app-row__name">Signed in with passkey</span>
-<span class="app-row__sub">Safari on iOS, Today, 07:40</span>
+<button type="button" class="app-barekey sd-line__name">Phone number</button>
+<span class="sd-line__what">None linked</span>
+<span class="sd-line__when app-num">
 </span>
-</div>
+<span class="sd-line__act">
+<button type="button" class="app-key app-key--quiet">Link a phone number</button>
+</span>
 </li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
+<li class="sd-line" data-on="true">
+<span class="sd-line__mark" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M6.5 8H18a2.5 2.5 0 0 1 2.5 2.5V17a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 17v-6.5A2.5 2.5 0 0 1 6.5 8zM16 13.8h1.5">
 </path>
 </svg>
 </span>
-<span class="app-row__main">
-<span class="app-row__name">API key created, Tax export</span>
-<span class="app-row__sub">Chrome on macOS, 19 Oct, 12:00</span>
+<button type="button" class="app-barekey sd-line__name">Wallets</button>
+<span class="sd-line__what">1 wallet: 0x7a3f…19ce</span>
+<span class="sd-line__when app-num">Since 21 Sep</span>
+<span class="sd-line__act">
+<button type="button" class="app-key app-key--quiet">Link a wallet</button>
 </span>
-</div>
 </li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
+<li class="sd-line" data-on="false">
+<span class="sd-line__mark" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+<path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
 </path>
 </svg>
 </span>
-<span class="app-row__main">
-<span class="app-row__name">Password changed</span>
-<span class="app-row__sub">Chrome on macOS, 19 Oct, 10:42</span>
+<button type="button" class="app-barekey sd-line__name">Social account</button>
+<span class="sd-line__what">None linked</span>
+<span class="sd-line__when app-num">
 </span>
-</div>
+<span class="sd-line__act">
+<button type="button" class="app-key app-key--quiet">Link a social account</button>
+</span>
 </li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
+<li class="sd-line" data-on="false">
+<span class="sd-line__mark" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 11v4.5c0 2 .6 3.4 1.5 4.5M8.6 20c-.9-1.4-1.3-3-1.3-4.9V11a4.7 4.7 0 0 1 9.4 0v3M5 16.5c-.3-1.1-.4-2.3-.4-3.5V11a7.4 7.4 0 0 1 12.6-5.3M19.4 9.4c.2.5.3 1 .3 1.6v3">
 </path>
 </svg>
 </span>
-<span class="app-row__main">
-<span class="app-row__name">Passkey added</span>
-<span class="app-row__sub">Safari on iOS, 22 Sep, 12:00</span>
+<button type="button" class="app-barekey sd-line__name">A passkey after your password</button>
+<span class="sd-line__what">Off</span>
+<span class="sd-line__when app-num">
 </span>
-</div>
+<span class="sd-line__act">
+<button type="button" class="app-key app-key--quiet">Ask for a passkey</button>
+</span>
 </li>
 </ul>
+</div>
+</div>
+</section>
+<section class="ws-pane sd-pane">
+<header class="ws-head">
+<h2 class="app-head">Recovery</h2>
+</header>
+<div class="ws-body sd-body">
+<div class="sd-lines">
+<ul>
+<li class="sd-line" data-on="false">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5h7l4 4v13H7zM14 3.5v4h4M9.5 12h5M9.5 15.5h5">
+</path>
+</svg>
+</span>
+<button type="button" class="app-barekey sd-line__name">Recovery codes</button>
+<span class="sd-line__what">None made</span>
+<span class="sd-line__when app-num">
+</span>
+<span class="sd-line__act">
+<span class="app-tag">To do</span>
+</span>
+</li>
+<li class="sd-line" data-on="false">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M9 5.8a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4zM17 7.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 19.5c.9-3.2 3.3-4.7 6-4.7s5.1 1.5 6 4.7M16 15c2.4 0 4.2 1.3 5 4">
+</path>
+</svg>
+</span>
+<button type="button" class="app-barekey sd-line__name">Recovery keys</button>
+<span class="sd-line__what">For someone you trust</span>
+<span class="sd-line__when app-num">
+</span>
+<span class="sd-line__act">
+<button type="button" class="app-key app-key--quiet">Make a key</button>
+</span>
+</li>
+<li class="sd-line">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 17v.01">
+</path>
+</svg>
+</span>
+<button type="button" class="app-barekey sd-line__name">My codes do not work</button>
+<span class="sd-line__what">
+</span>
+<span class="sd-line__when app-num">
+</span>
+<span class="sd-line__act">
+</span>
+</li>
+</ul>
+</div>
+</div>
+</section>
+<section class="ws-pane sd-pane">
+<header class="ws-head">
+<h2 class="app-head">Anti-phishing code</h2>
+</header>
+<div class="ws-body sd-body">
+<div class="sd-lines">
+<ul>
+<li class="sd-line" data-on="true">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
+</path>
+</svg>
+</span>
+<button type="button" class="app-barekey sd-line__name">
+<bdi lang="und">FALCON27</bdi>
+</button>
+<span class="sd-line__what">In every mail about your account</span>
+<span class="sd-line__when app-num">
+</span>
+<span class="sd-line__act">
+<button type="button" class="app-key app-key--quiet">Change the code</button>
+<button type="button" class="app-key app-key--quiet">Remove the code</button>
+</span>
+</li>
+</ul>
+</div>
+<p class="sd-sub">Last mail, 19 Oct: your password was changed. <b>“Your anti-phishing code: FALCON27”</b>
+</p>
+</div>
+</section>
+<section class="ws-pane sd-pane">
+<header class="ws-head">
+<h2 class="app-head">Idle sign-out</h2>
+</header>
+<div class="ws-body sd-body">
+<div class="sd-lines">
+<ul>
+<li class="sd-line">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5V12l3 2">
+</path>
+</svg>
+</span>
+<button type="button" class="app-barekey sd-line__name">Sign out after this many minutes unused</button>
+<span class="sd-line__what">30 now. From 5 to 60 minutes.</span>
+<span class="sd-line__when app-num">
+</span>
+<span class="sd-line__act">
+</span>
+</li>
+</ul>
+</div>
+</div>
 </section>
 </div>
+<div class="ws-stack">
+<section class="ws-pane sd-pane">
+<header class="ws-head">
+<h2 class="app-head">Your devices</h2>
+<span class="ws-sub">2 signed in</span>
+<div class="ws-tools">
+<button type="button" class="app-key app-key--quiet">Sign out everywhere</button>
+</div>
+</header>
+<div class="ws-body sd-body">
+<div class="sd-lines">
+<ul>
+<li class="sd-line">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 5h12a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 18 15H6a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 6 5zM2.5 19h19">
+</path>
+</svg>
+</span>
+<button type="button" class="app-barekey sd-line__name">Chrome on macOS</button>
+<span class="sd-line__what">This device, now</span>
+<span class="sd-line__when app-num">Now</span>
+<span class="sd-line__act">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Active</span>
+</span>
+</li>
+<li class="sd-line">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3h10v18H7zM11 18h2">
+</path>
+</svg>
+</span>
+<button type="button" class="app-barekey sd-line__name">Safari on iOS</button>
+<span class="sd-line__what">Indonesia</span>
+<span class="sd-line__when app-num">Today, 10:00</span>
+<span class="sd-line__act">
+<button aria-label="Sign out Safari on iOS" type="button" class="app-key app-key--quiet">Sign out</button>
+</span>
+</li>
+</ul>
+</div>
+</div>
+</section>
+<section class="ws-pane sd-pane">
+<header class="ws-head">
+<h2 class="app-head">Trusted devices</h2>
+<span class="ws-sub">2</span>
+</header>
+<div class="ws-body sd-body">
+<div class="sd-lines">
+<ul>
+<li class="sd-line">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 5h12a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 18 15H6a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 6 5zM2.5 19h19">
+</path>
+</svg>
+</span>
+<button type="button" class="app-barekey sd-line__name">Chrome on macOS</button>
+<span class="sd-line__what">Trusted 21 Sep</span>
+<span class="sd-line__when app-num">Now</span>
+<span class="sd-line__act">
+<button aria-label="Remove Chrome on macOS" type="button" class="app-key app-key--quiet">Remove</button>
+</span>
+</li>
+<li class="sd-line">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3h10v18H7zM11 18h2">
+</path>
+</svg>
+</span>
+<button type="button" class="app-barekey sd-line__name">Safari on iOS</button>
+<span class="sd-line__what">Trusted 21 Sep</span>
+<span class="sd-line__when app-num">Seen Today, 10:00</span>
+<span class="sd-line__act">
+<button aria-label="Remove Safari on iOS" type="button" class="app-key app-key--quiet">Remove</button>
+</span>
+</li>
+</ul>
+</div>
+</div>
+</section>
+<section class="ws-pane sd-pane">
+<header class="ws-head">
+<h2 class="app-head">API keys and agents</h2>
+<span class="ws-sub">3</span>
+<div class="ws-tools">
+<a class="app-link" href="/uc/safe/api-keys">All keys<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</div>
+</header>
+<div class="ws-body sd-body">
+<div class="sd-lines">
+<ul>
+<li class="sd-line" data-on="true">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+</path>
+</svg>
+</span>
+<a class="sd-line__name" href="/uc/safe/api-keys/7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d">
+<bdi lang="und">Grid bot</bdi>
+</a>
+<span class="sd-line__what">Read and trade · <bdi lang="und">any address</bdi>
+</span>
+<span class="sd-line__when app-num">Today, 10:00</span>
+<span class="sd-line__act">
+<button aria-label="Revoke Grid bot" type="button" class="app-key app-key--quiet">Revoke</button>
+</span>
+</li>
+<li class="sd-line" data-on="true">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+</path>
+</svg>
+</span>
+<a class="sd-line__name" href="/uc/safe/api-keys/2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e">
+<bdi lang="und">Tax export</bdi>
+</a>
+<span class="sd-line__what">Read only · <bdi lang="und">any address</bdi>
+</span>
+<span class="sd-line__when app-num">Yesterday, 08:00</span>
+<span class="sd-line__act">
+<button aria-label="Revoke Tax export" type="button" class="app-key app-key--quiet">Revoke</button>
+</span>
+</li>
+<li class="sd-line" data-on="true">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7.5 8h9a3 3 0 0 1 3 3v5.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3zM12 4.5V8M9.5 13.5v1M14.5 13.5v1">
+</path>
+</svg>
+</span>
+<a class="sd-line__name" href="/uc/safe/api-keys/55555555-5555-4555-8555-555555555555">
+<bdi lang="und">My assistant</bdi>
+<span class="app-tag">Agent</span>
+</a>
+<span class="sd-line__what">Read and trade · <bdi lang="und">any address</bdi>
+</span>
+<span class="sd-line__when app-num">Today, 11:46</span>
+<span class="sd-line__act">
+<button aria-label="Revoke My assistant" type="button" class="app-key app-key--quiet">Revoke</button>
+</span>
+</li>
+</ul>
+</div>
+<p class="sd-sub">1 closed key not shown</p>
+</div>
+</section>
+</div>
+</div>
+</div>
+<aside class="ws-side" aria-label="If something is wrong, the post-quantum account and the security log">
+<section class="ws-pane sd-pane" data-testid="security-desk__wrong">
+<header class="ws-head">
+<h2 class="app-head">If something is wrong</h2>
+</header>
+<div class="ws-body sd-body">
+<div class="sd-lines" data-tight="true">
+<ul>
+<li class="sd-line">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5">
+</path>
+</svg>
+</span>
+<button type="button" class="app-barekey sd-line__name">Freeze your account</button>
+<span class="sd-line__what">Stops trading, moves and keys at once</span>
+<span class="sd-line__when app-num">
+</span>
+<span class="sd-line__act">
+</span>
+</li>
+<li class="sd-line">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+</path>
+</svg>
+</span>
+<button type="button" class="app-barekey sd-line__name">Withdrawal lock</button>
+<span class="sd-line__what">Holds money out</span>
+<span class="sd-line__when app-num">
+</span>
+<span class="sd-line__act">
+<button type="button" class="app-key app-key--quiet">Turn on the lock</button>
+</span>
+</li>
+<li class="sd-line">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
+</path>
+</svg>
+</span>
+<a class="sd-line__name" href="/uc/safe/compromised">My account is compromised</a>
+<span class="sd-line__what">End every sign-in and key, and freeze</span>
+<span class="sd-line__when app-num">
+</span>
+<span class="sd-line__act">
+</span>
+</li>
+<li class="sd-line">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM3.5 12h17M12 3.2c2.4 2.4 3.5 5.4 3.5 8.8s-1.1 6.4-3.5 8.8c-2.4-2.4-3.5-5.4-3.5-8.8s1.1-6.4 3.5-8.8z">
+</path>
+</svg>
+</span>
+<button type="button" class="app-barekey sd-line__name">Official channels and scam guides</button>
+<span class="sd-line__what">Check a domain or a sender</span>
+<span class="sd-line__when app-num">
+</span>
+<span class="sd-line__act">
+</span>
+</li>
+<li class="sd-line">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M9 5.8a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4zM17 7.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 19.5c.9-3.2 3.3-4.7 6-4.7s5.1 1.5 6 4.7M16 15c2.4 0 4.2 1.3 5 4">
+</path>
+</svg>
+</span>
+<a class="sd-line__name" href="/uc/safe/staff-access" data-testid="staff-access-link">Staff access</a>
+<span class="sd-line__what">No one on our staff has looked</span>
+<span class="sd-line__when app-num">
+</span>
+<span class="sd-line__act">
+<span class="app-num">0</span>
+</span>
+</li>
+</ul>
+</div>
+</div>
+</section>
+<section class="ws-pane sd-pane" aria-label="Post-quantum account">
+<header class="ws-head">
+<h2 class="app-head">Post-quantum account</h2>
+<div class="ws-tools">
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Off</span>
+</div>
+</header>
+<div class="ws-body sd-body">
+<div class="sd-lines" data-tight="true">
+<ul>
+<li class="sd-line">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+</path>
+</svg>
+</span>
+<a class="sd-line__name" href="/uc/safe/post-quantum" aria-label="Post-quantum account">Post-quantum account</a>
+<span class="sd-line__what">Your passkey signs money out</span>
+<span class="sd-line__when app-num">
+</span>
+<span class="sd-line__act">
+</span>
+</li>
+</ul>
+</div>
+</div>
+</section>
+<section class="ws-pane sd-pane" data-fill="true">
+<header class="ws-head">
+<h2 class="app-head">Security log</h2>
+<span class="ws-sub">Newest 5</span>
+<div class="ws-tools">
+<button type="button" class="app-key app-key--quiet">All events</button>
+</div>
+</header>
+<div class="ws-body sd-body">
+<div class="sd-lines" data-tight="true">
+<ul>
+<li class="sd-line">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 5h12a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 18 15H6a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 6 5zM2.5 19h19">
+</path>
+</svg>
+</span>
+<span class="sd-line__name">Signed in with passkey</span>
+<span class="sd-line__what">Chrome on macOS</span>
+<span class="sd-line__when app-num">
+</span>
+<span class="sd-line__act">
+<span class="app-num app-t2">Today, 08:52</span>
+</span>
+</li>
+<li class="sd-line">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3h10v18H7zM11 18h2">
+</path>
+</svg>
+</span>
+<span class="sd-line__name">Signed in with passkey</span>
+<span class="sd-line__what">Safari on iOS</span>
+<span class="sd-line__when app-num">
+</span>
+<span class="sd-line__act">
+<span class="app-num app-t2">Today, 07:40</span>
+</span>
+</li>
+<li class="sd-line">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+</path>
+</svg>
+</span>
+<span class="sd-line__name">API key created, Tax export</span>
+<span class="sd-line__what">Chrome on macOS</span>
+<span class="sd-line__when app-num">
+</span>
+<span class="sd-line__act">
+<span class="app-num app-t2">19 Oct, 12:00</span>
+</span>
+</li>
+<li class="sd-line">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+</path>
+</svg>
+</span>
+<span class="sd-line__name">Password changed</span>
+<span class="sd-line__what">Chrome on macOS</span>
+<span class="sd-line__when app-num">
+</span>
+<span class="sd-line__act">
+<span class="app-num app-t2">19 Oct, 10:42</span>
+</span>
+</li>
+<li class="sd-line">
+<span class="sd-line__mark" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 11v4.5c0 2 .6 3.4 1.5 4.5M8.6 20c-.9-1.4-1.3-3-1.3-4.9V11a4.7 4.7 0 0 1 9.4 0v3M5 16.5c-.3-1.1-.4-2.3-.4-3.5V11a7.4 7.4 0 0 1 12.6-5.3M19.4 9.4c.2.5.3 1 .3 1.6v3">
+</path>
+</svg>
+</span>
+<span class="sd-line__name">Passkey added</span>
+<span class="sd-line__what">Safari on iOS</span>
+<span class="sd-line__when app-num">
+</span>
+<span class="sd-line__act">
+<span class="app-num app-t2">22 Sep, 12:00</span>
+</span>
+</li>
+</ul>
+</div>
+</div>
+</section>
+</aside>
 </div>
 </div>
 </div>
@@ -789,10 +941,705 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_15_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 691 -->
+<!-- as on the desktop: 8 -->
+<!-- not on the phone: 3 -->
+<div class="app-grid">
+<div class="app-c12">
+<section class="app-studio">
+<div class="app-studio__stage" aria-hidden="true">
+<img class="app-studio__art" alt="" decoding="async" loading="eager" draggable="false" src="/art/security-shield.webp">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 5 -->
+<div class="app-studio__copy">
+<!-- as on the desktop: 3 -->
+<h1 class="app-title app-studio__title">Security</h1>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 13 -->
+<div class="app-studio__actions">
+<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="If something is wrong">
+<button class="app-act--danger" type="button">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5">
+</path>
+</svg>
+<span>Freeze</span>
+</button>
+<button class="app-act--danger" type="button">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+</path>
+</svg>
+<span>Lock</span>
+</button>
+<button class="app-act--danger" type="button">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
+</path>
+</svg>
+<span>Compromised</span>
+</button>
+</div>
+</div>
+</section>
+</div>
+<div class="app-c4 app-stack">
+<section class="app-ledger-list">
+<div class="app-panel__head">
+<h2 class="app-head">If something is wrong</h2>
+</div>
+<ul class="app-rows">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 4 -->
+<button type="button" class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Freeze your account</span>
+<span class="app-row__sub">Stops trading, moves and keys at once</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</button>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 5 -->
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_3_">Withdrawal lock</button>
+<span class="app-row__sub" id="_r_3_">Holds money out</span>
+</span>
+<button type="button" class="app-key app-key--quiet">Turn on the lock</button>
+</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 4 -->
+<a class="app-row" href="/uc/safe/compromised">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">My account is compromised</span>
+<span class="app-row__sub">End every sign-in and key, and freeze</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 5 -->
+<li>
+<button type="button" class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM3.5 12h17M12 3.2c2.4 2.4 3.5 5.4 3.5 8.8s-1.1 6.4-3.5 8.8c-2.4-2.4-3.5-5.4-3.5-8.8s1.1-6.4 3.5-8.8z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Official channels and scam guides</span>
+<span class="app-row__sub">Check a domain or a sender</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</button>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 34 -->
+<li>
+<a data-testid="staff-access-link" class="app-row" href="/uc/safe/staff-access">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M9 5.8a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4zM17 7.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 19.5c.9-3.2 3.3-4.7 6-4.7s5.1 1.5 6 4.7M16 15c2.4 0 4.2 1.3 5 4">
+</path>
+</svg>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<span class="app-row__name">Staff access</span>
+<span class="app-row__sub">No one on our staff has looked</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+</ul>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<section class="app-ledger-list">
+<div class="app-panel__head">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 7 -->
+<div class="app-safe__meter">
+<div class="app-progress__track" aria-hidden="true">
+<span style="inline-size: 60%;">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+</div>
+</div>
+<ul class="app-rows">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<span class="app-mark app-mark--done" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Passkey</span>
+<span class="app-row__sub">Signs you in without a password</span>
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<span class="app-mark" aria-hidden="true">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<span class="app-row__name">Authenticator app</span>
+<span class="app-row__sub">Stops a stolen password signing in</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<span class="app-mark app-mark--done" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<span class="app-row__main">
+<span class="app-row__name">Backup passkey</span>
+<span class="app-row__sub">Gets you back in if you lose a device</span>
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<span class="app-mark" aria-hidden="true">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<span class="app-row__name">Recovery codes</span>
+<span class="app-row__sub">Your way in if your phone is gone</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<span class="app-mark app-mark--done" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<span class="app-row__main">
+<span class="app-row__name">Anti-phishing code</span>
+<span class="app-row__sub">Marks our real mail</span>
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 6 -->
+<div class="app-subhead">Confirm it is you before</div>
+<ul class="app-rows">
+<li>
+<button type="button" class="app-row app-row--one">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 4 -->
+<span class="app-row__main">
+<span class="app-row__name">Money out</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+</button>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<li>
+<button type="button" class="app-row app-row--one">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 4 -->
+<span class="app-row__main">
+<span class="app-row__name">Security changes</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+</button>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<div class="app-pfoot">
+<button type="button" class="app-key app-key--lime">Start authenticator setup</button>
+<span class="app-label">About 2 minutes</span>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 5 -->
+<section class="app-panel">
+<div class="app-panel__head">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 7 -->
+</div>
+<ul class="app-rows">
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 5 -->
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_4_">Passkeys</button>
+<span class="app-row__sub" id="_r_4_">This laptop, Phone</span>
+<!-- as on the desktop: 1 -->
+<button type="button" class="app-key app-key--quiet">Add passkey</button>
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_5_">An authenticator app</button>
+<span class="app-row__sub" id="_r_5_">Not set up</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_6_">Password</button>
+<span class="app-row__sub" id="_r_6_">Changed 19 Oct</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 20 -->
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_7_">Phone number</button>
+<span class="app-row__sub" id="_r_7_">None linked</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 5 -->
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_8_">Wallets</button>
+<span class="app-row__sub" id="_r_8_">1 wallet: 0x7a3f…19ce</span>
+<!-- as on the desktop: 1 -->
+<button type="button" class="app-key app-key--quiet">Link a wallet</button>
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_9_">Social account</button>
+<span class="app-row__sub" id="_r_9_">None linked</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press">A passkey after your password</button>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 23 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 30 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 26 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 33 -->
+<div class="app-c4 app-stack">
+<section class="app-ledger-list">
+<div class="app-panel__head">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<span class="app-label app-t2">2 signed in</span>
+<button type="button" class="app-link">Sign out everywhere</button>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 6 -->
+<ul class="app-rows">
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 4 -->
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_10_">Chrome on macOS</button>
+<span class="app-row__sub" id="_r_10_">This device, now</span>
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 5 -->
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_11_">Safari on iOS</button>
+<span class="app-row__sub" id="_r_11_">Indonesia, Today, 10:00</span>
+<!-- as on the desktop: 1 -->
+<button aria-label="Sign out Safari on iOS" type="button" class="app-key app-key--quiet">Sign out</button>
+</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 10 -->
+<section class="app-ledger-list">
+<div class="app-panel__head">
+<h2 class="app-head">Recovery</h2>
+</div>
+<ul class="app-rows">
+<li>
+<button type="button" class="app-row">
+<span class="app-row__lead">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="M7 3.5h7l4 4v13H7zM14 3.5v4h4M9.5 12h5M9.5 15.5h5">
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 5 -->
+<span class="app-row__main">
+<span class="app-row__name">Recovery codes</span>
+<span class="app-row__sub">None made</span>
+<!-- as on the desktop: 1 -->
+<span class="app-tag">To do</span>
+</button>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="M9 5.8a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4zM17 7.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 19.5c.9-3.2 3.3-4.7 6-4.7s5.1 1.5 6 4.7M16 15c2.4 0 4.2 1.3 5 4">
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 5 -->
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_12_">Recovery keys</button>
+<span class="app-row__sub" id="_r_12_">For someone you trust</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 15 -->
+<button type="button" class="app-key app-key--quiet">Make a key</button>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 20 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<li>
+<button type="button" class="app-row app-row--one">
+<span class="app-row__lead">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 17v.01">
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 8 -->
+<span class="app-row__main">
+<span class="app-row__name">My codes do not work</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__chev">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="m9.5 6 6 6-6 6">
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 10 -->
+</button>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<section class="app-ledger-list">
+<div class="app-panel__head">
+<h2 class="app-head">Anti-phishing code</h2>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 24 -->
+<ul class="app-rows">
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 6 -->
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_13_">FALCON27</button>
+<span class="app-row__sub" id="_r_13_">In every mail about your account</span>
+<!-- as on the desktop: 1 -->
+<button type="button" class="app-key app-key--quiet">Change the code</button>
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 12 -->
+</ul>
+<div class="app-pfoot app-pfoot--bare">
+<button type="button" class="app-key app-key--quiet">Remove the code</button>
+</div>
+<p class="app-pline">Last mail, 19 Oct: your password was changed. <b>“Your anti-phishing code: FALCON27”</b>
+</p>
+</section>
+<section class="app-ledger-list">
+<div class="app-panel__head">
+<h2 class="app-head">Idle sign-out</h2>
+</div>
+<ul class="app-rows">
+<li>
+<button type="button" class="app-row">
+<span class="app-row__main">
+<span class="app-row__name">Sign out after this many minutes unused</span>
+<span class="app-row__sub">30 now. From 5 to 60 minutes.</span>
+<!-- as on the desktop: 1 -->
+</button>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+</ul>
+</section>
+<section class="app-ledger-list">
+<div class="app-panel__head">
+<h2 class="app-head">Trusted devices</h2>
+<span class="app-label app-t2">2</span>
+</div>
+<ul class="app-rows">
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="M6 5h12a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 18 15H6a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 6 5zM2.5 19h19">
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 5 -->
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_14_">Chrome on macOS</button>
+<span class="app-row__sub" id="_r_14_">Trusted 21 Sep</span>
+<!-- as on the desktop: 1 -->
+<button aria-label="Remove Chrome on macOS" type="button" class="app-key app-key--quiet">Remove</button>
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="M7 3h10v18H7zM11 18h2">
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 6 -->
+<span class="app-row__main">
+<button type="button" class="app-row__name app-row__press" aria-describedby="_r_15_">Safari on iOS</button>
+<span class="app-row__sub" id="_r_15_">Trusted 21 Sep</span>
+<!-- as on the desktop: 1 -->
+<button aria-label="Remove Safari on iOS" type="button" class="app-key app-key--quiet">Remove</button>
+</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+</div>
+<div class="app-c4 app-stack">
+<section class="app-ledger-list" aria-label="Post-quantum account">
+<div class="app-panel__head">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 6 -->
+<ul class="app-rows">
+<li>
+<a aria-label="Post-quantum account" class="app-row" href="/uc/safe/post-quantum">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 3 -->
+<span class="app-row__main">
+<span class="app-row__name">Post-quantum account</span>
+<span class="app-row__sub">Your passkey signs money out</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+<!-- as on the desktop: 1 -->
+</a>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<section class="app-panel">
+<div class="app-panel__head">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<button type="button" class="app-link">All events</button>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 6 -->
+<ul class="app-rows">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 6 -->
+<span class="app-row__main">
+<span class="app-row__name">Signed in with passkey</span>
+<span class="app-row__sub">Chrome on macOS, Today, 08:52</span>
+<!-- as on the desktop: 1 -->
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 6 -->
+<span class="app-row__main">
+<span class="app-row__name">Signed in with passkey</span>
+<span class="app-row__sub">Safari on iOS, Today, 07:40</span>
+<!-- as on the desktop: 1 -->
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 6 -->
+<span class="app-row__main">
+<span class="app-row__name">API key created, Tax export</span>
+<span class="app-row__sub">Chrome on macOS, 19 Oct, 12:00</span>
+<!-- as on the desktop: 1 -->
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 6 -->
+<span class="app-row__main">
+<span class="app-row__name">Password changed</span>
+<span class="app-row__sub">Chrome on macOS, 19 Oct, 10:42</span>
+<!-- as on the desktop: 1 -->
+</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 6 -->
+<span class="app-row__main">
+<span class="app-row__name">Passkey added</span>
+<span class="app-row__sub">Safari on iOS, 22 Sep, 12:00</span>
+<!-- as on the desktop: 1 -->
+</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 7 -->
+</div>
+<!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
