@@ -26,6 +26,7 @@ import {
   TEST_VENUE,
   VENUE_SPOT,
 } from './venue-reads.mjs';
+import { pressWithdraw } from './venue.mjs';
 
 // J-cex-spot-01, in the running app (docs/roadmap/journeys.json). One test per step, titled "J-cex-spot-01 #<n>", run in
 // order on one TEST account. Every number here is a TEST number on the local stack. The person's venue account (its
@@ -1355,7 +1356,7 @@ test(`${J} #12 withdraws TEST 10 USDC from the venue to the wallet: the wallet s
     const { wallet: deskWallet, panel: deskPanel } = await venueDesk(desk);
     const free = wireUnits((await venueBalance(person, owner, 'USDC')).free);
     const deskAsked = deskWallet.requests.length;
-    await deskPanel.getByRole('button', { name: /^Withdraw/ }).click();
+    await pressWithdraw(deskPanel);
     const deskForm = desk.getByRole('dialog', { name: /withdraw/i });
     await deskForm.getByRole('textbox', { name: /^Amount/ }).fill('10');
     const prepares = [];
@@ -1389,7 +1390,7 @@ test(`${J} #12 withdraws TEST 10 USDC from the venue to the wallet: the wallet s
   // A session that has not stepped up is refused before the wallet is asked: nothing to sign, nothing withdrawn.
   const { wallet, panel } = await venueDesk(page, { signedIn: true });
   const asked = wallet.requests.length;
-  await panel.getByRole('button', { name: /^Withdraw/ }).click();
+  await pressWithdraw(panel);
   const form = page.getByRole('dialog', { name: /withdraw/i });
   await form.getByRole('textbox', { name: /^Amount/ }).fill('10');
   await expect(form).toContainText(`${wallet.address.slice(0, 6)}…${wallet.address.slice(-4)}`);

@@ -220,11 +220,12 @@ async function settledScale() {
  * The price scale widened by dragging down its axis, as a person does, until `price` is on it: the scale fits the bars
  * and the position's lines, not its liquidation price, so a stop far from the bars is first brought into view. With
  * `inset`, the price must sit that share of the pane's height inside both edges: the chart's own toggles cover its top.
+ * The axis is taken at its outer edge, which no tag reaches: a press on the entry's or an exit's tag drags that instead.
  */
 async function bringOnScale(price, inset = 0) {
   await settledScale();
   const box = await host().boundingBox();
-  const x = box.x + box.width - 20;
+  const x = box.x + box.width - 4;
   const y = box.y + box.height * 0.3;
   await untilOnScale(
     scaleNow,
