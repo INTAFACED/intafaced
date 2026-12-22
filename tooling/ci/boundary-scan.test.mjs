@@ -1,13 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import {
   KEY_EXPR_CAP,
   applyAllow,
   checkMigration,
+  checkReader,
+  checkReaderPackage,
   checkSchemaTs,
   checkSource,
   findCycles,
   keyExpression,
+  namesRealExchange,
+  scan,
   vueDeps,
 } from './boundary-scan.mjs';
 
@@ -188,4 +195,130 @@ test('applyAllow', () => {
   const f = { rule: 'B-deps', file: 'a/package.json', detail: 'devDependencies @intafaced/svc-x' };
   eq(applyAllow([f], [{ rule: 'B-deps', file: 'a/package.json', reason: 'r' }]).open, [], 'allowed');
   eq(applyAllow([], [{ rule: 'B-deps', file: 'a/package.json', reason: 'r' }]).stale.length, 1, 'stale allow entry');
+});
+
+const DOOR = 'packages/market-reader/src/door.ts';
+const doorText = [
+  "import { MarketReaderError } from './types.js';",
+  "const HOST = 'api.hyperliquid.xyz';",
+  'const INFO_URL = `https://${HOST}/info`;',
+  'const STREAM_URL = `wss://${HOST}/ws`;',
+  'const ANSWER_MS = 10_000;',
+  'export const ask = (init) => globalThis.fetch(INFO_URL, init);',
+  'export const open = () => new globalThis.WebSocket(STREAM_URL);',
+].join('\n');
+
+test('the real exchange: its address, whole or in pieces', () => {
+  for (const planted of [
+    "const url = 'https://api.hyperliquid.xyz/info';",
+    'const url = "wss://api-ui.hyperliquid.xyz/ws";',
+    'fetch(`${scheme}//app.hyperliquid.xyz/api`);',
+    "const host = 'api.' + 'hyperliquid.xyz';",
+    "const host = 'api.hyper' + 'liquid' + '.xyz';",
+    "const host = ['api', 'hyperliquid', 'xyz'].join('.');",
+    "const host = `api.${'hyperliquid'}.xyz`;",
+    'const host = `api.${name}.xyz`;',
+    'const host = `api.hyperliquid.${tld}`;',
+    "const host = 'api.hyperliquid' + tld;",
+    "const host = 'api.hyperliquid\\x2exyz';",
+    "const host = 'api.hyperliquid%2Exyz';",
+    "const url = HL_TESTNET_API_URL.replace('-testnet', '');",
+    "import { HttpTransport } from '@nktkas/hyperliquid';",
+    'TRADE_USER_VENUE_URL: https://api.hyperliquid.xyz',
+  ])
+    eq(namesRealExchange(planted).length > 0, true, planted);
+  for (const good of [
+    "const url = 'https://api.hyperliquid-testnet.xyz/exchange';",
+    '// the terms at https://app.hyperliquid.xyz/terms',
+    '/** External: https://app.hyperliquid.xyz/terms */',
+    "import { x } from '@intafaced/venue-hyperliquid';",
+    "import { signUserSignedAction } from '@nktkas/hyperliquid/signing';",
+    "const by = 'trade.xyz'; const coins = ['BTC', 'xyz:TSLA'];",
+  ])
+    eq(namesRealExchange(good), [], good);
+});
+
+test('the reader of public prices can only read', () => {
+  eq(checkReader(doorText, DOOR), [], 'its door');
+  const door = (from, to) =>
+    checkReader(
+      doorText.replace(from, () => to),
+      DOOR,
+    );
+  for (const [from, to] of [
+    ['${HOST}/info', '${HOST}/exchange'],
+    ['${HOST}/info', "${HOST}/ex' + 'change"],
+    ['${HOST}/info', '${HOST}/explorer'],
+    ["const HOST = 'api.hyperliquid.xyz'", "const HOST = 'api.hyperliquid.xyz.example.com'"],
+    ["const HOST = 'api.hyperliquid.xyz'", 'const HOST = process.env.HOST'],
+    ['const ANSWER_MS', "const OTHER = 'https://example.com';\nconst ANSWER_MS"],
+  ])
+    eq(door(from, to).length > 0, true, to);
+  const inside = (code) => checkReader(code, 'packages/market-reader/src/reader.ts');
+  for (const planted of [
+    "import { privateKeyToAccount } from 'viem/accounts';",
+    "import 'ethers';",
+    "import{createSign}from'node:crypto';",
+    "import { HyperliquidTestnetUserVenue } from '@intafaced/venue-hyperliquid';",
+    "export * from '../../venue-hyperliquid/src/signing.js';",
+    "const m = await import('viem');",
+    'const m = await import(name);',
+    'await wallet.signTypedData(order);',
+    "send({ type: 'x', signature });",
+    "send({ type: 'approveAgent' });",
+    "ask({ type: 'clearinghouseState', user });",
+    "await fetch('/info');",
+    'const ws = new WebSocket(url);',
+  ])
+    eq(inside(planted).length > 0, true, planted);
+  eq(
+    inside("import { arr } from '@intafaced/venue-hyperliquid/public-wire';\nimport { x } from './door.js';\nconst s = signal;"),
+    [],
+    'what it may load',
+  );
+  const json = { exports: { '.': {} }, dependencies: { '@intafaced/venue-hyperliquid': 'workspace:*' }, devDependencies: { vitest: '4' } };
+  eq(checkReaderPackage(json), [], 'its package.json');
+  eq(checkReaderPackage({ ...json, dependencies: { ...json.dependencies, viem: '2' } }).length, 1, 'one more dependency');
+  eq(checkReaderPackage({ ...json, exports: { ...json.exports, './door': './dist/door.js' } }).length, 1, 'a second entry');
+});
+
+test('the real exchange: the scan finds a planted address wherever it stands', () => {
+  const root = mkdtempSync(join(tmpdir(), 'boundary-'));
+  const plant = {
+    [DOOR]: doorText,
+    'packages/market-reader/src/reader.ts': "import 'viem';",
+    'packages/venue-practice/src/index.ts': "export const URL = 'https://api.' + 'hyperliquid.xyz';",
+    'packages/venue-practice/src/inside.ts': "import { askInfo } from '../../market-reader/src/door.js';",
+    'packages/venue-practice/src/good.ts': "import { MarketReader } from '@intafaced/market-reader';",
+    'packages/venue-practice/src/a.test.ts': "const url = 'https://api.hyperliquid.xyz';",
+    'apps/customer/tests/a.pw.mjs': "const url = 'https://api.hyperliquid.xyz';",
+    'tooling/scripts/a.mjs': "const url = 'https://api.hyperliquid.xyz';",
+    'crates/a/src/lib.rs': 'const URL: &str = concat!("hyperliquid", ".xyz");',
+    '.github/workflows/a.yml': 'env:\n  URL: https://api.hyperliquid.xyz',
+    'docker-compose.yml': 'URL: https://api.hyperliquid.xyz',
+  };
+  try {
+    for (const [rel, text] of Object.entries(plant)) {
+      mkdirSync(dirname(join(root, rel)), { recursive: true });
+      writeFileSync(join(root, rel), text);
+    }
+    eq(
+      scan(root)
+        .findings.map(({ rule, file }) => `${rule} ${file}`)
+        .sort(),
+      [
+        'R-host .github/workflows/a.yml',
+        'R-host apps/customer/tests/a.pw.mjs',
+        'R-host crates/a/src/lib.rs',
+        'R-host docker-compose.yml',
+        'R-host packages/venue-practice/src/a.test.ts',
+        'R-host packages/venue-practice/src/index.ts',
+        'R-host tooling/scripts/a.mjs',
+        'R-reader packages/market-reader/src/reader.ts',
+        'R-reader packages/venue-practice/src/inside.ts',
+      ],
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
