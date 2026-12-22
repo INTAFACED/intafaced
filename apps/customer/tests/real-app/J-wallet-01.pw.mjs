@@ -280,8 +280,8 @@ test(`${J} #1 opens Assets: the wallet's assets read from the chain and the venu
   const chain = await chainAt(owner, block);
   expect(chain.usd).toBe(100_000_000n);
   expect(blockTime, `the time shown with block ${block} is that block's own time`).toBe(chain.time);
-  await expect(wallet.getByTestId('source-wallet-network')).toHaveText(`Base Sepolia test network (chain ${CHAIN_ID})`);
-  const totals = wallet.getByRole('region', { name: 'Totals on Base Sepolia test network' });
+  await expect(wallet.getByTestId('source-wallet-network')).toHaveText(`Base Sepolia (chain ${CHAIN_ID})`);
+  const totals = wallet.getByRole('region', { name: 'Totals on Base Sepolia' });
   await expect(totals.locator('tr[data-asset="TESTUSD"] [data-cell="amount"]')).toHaveText(shownUnits(chain.usd, 6));
   await expect(totals.locator('tr[data-asset="ETH"] [data-cell="amount"]')).toHaveText(shownUnits(chain.eth, 18));
 

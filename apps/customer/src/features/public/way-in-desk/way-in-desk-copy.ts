@@ -3,6 +3,7 @@ import { defineCopy } from '../../../shared/i18n';
 const messages = {
   liveMarkets: 'Live markets',
   marketsSub: 'Public prices from {venue}, as the desk shows them',
+  marketsSubBeta: 'Live prices from {venue}, as the beta trades them.',
   marketsSubUnnamed: 'Public prices, as the desk shows them',
   asOf: 'As of {time}',
   asOfLabel: 'As of',

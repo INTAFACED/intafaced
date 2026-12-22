@@ -20,6 +20,7 @@ import {
   type DepositStop,
   type Read,
 } from './venue-deposit';
+import { BetaMoney } from '../BetaMoney';
 import { venueDepositCopy } from './venue-deposit-copy';
 import { stamp } from '../../../shared/time';
 
@@ -316,7 +317,7 @@ export function VenueDeposit(props: {
           ) : null}
         </>
       )}
-      {open?.test ? <p data-deposit-test-label>{t('testVenue')}</p> : null}
+      {open?.deposit ? <BetaMoney chainId={open.deposit.chainId} /> : null}
     </>,
   );
 }

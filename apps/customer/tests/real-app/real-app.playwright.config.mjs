@@ -7,7 +7,7 @@ if (borrowed) throw new Error(borrowed);
 
 // Journeys in the running app: `pnpm local:stack` must be up, on the same LOCAL_STACK_SLOT (Customer on 127.0.0.1:3210 in slot 0). Nothing is mocked; each
 // spec drives the browser and, where the journey names another actor (an operator, TEST funding, another trader),
-// uses the stack's own tools. Test titles start "J-<module>-NN #<step>" so `roadmap.mjs --progress --results` counts them.
+// uses the stack's own tools. Test titles start "J-<module>-NN #<step>" so the verdict (tooling/ci/journey-verdict.mjs) finds each step's test.
 export default defineConfig({
   testDir: '.',
   // The Real-app journeys workflow hands each shard its own files (tooling/scripts/journey-shards.mjs), by name.

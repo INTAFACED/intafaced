@@ -13,7 +13,9 @@ function getParseSync() {
   return cachedParseSync;
 }
 
-const VISIBLE_TEST_RE = /\bTEST\b/;
+/** TEST in capitals, and any way to say "test network" in the languages the app speaks: both are out (project-state decision PR #4936). */
+const VISIBLE_TEST_RE =
+  /\bTEST\b|\b[Tt]est[- ]?[Nn]et(?:work)?s?\b|\b[Ss]andbox (?:venue|network)\b|\b[Rr]éseaux? de test\b|\b[Rr]ed(?:es)? de pruebas?\b/;
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.turbo', 'coverage', '__fixtures__', '__gallery__', 'harness', 'mock']);
 
@@ -25,7 +27,14 @@ const NON_PRODUCTION_FILE_RE =
 const TEST_PILL_CLASS_RE = /\b(?:lt-test|lit-test|app-tag--test)\b/;
 const TEST_TAG_COMPONENT_RE = /^(?:Tag|AppTag)$/;
 
-const EXTRA_UI_FILES = ['packages/ui/src/app/components/shell.tsx', 'packages/ui/src/app/components/sheet.tsx'];
+const EXTRA_UI_FILES = [
+  'packages/contracts/src/protocol-blockers.ts',
+  'packages/ui/src/app/components/shell.tsx',
+  'packages/ui/src/app/components/sheet.tsx',
+];
+
+/** The word the venue's own wallet signature must hold: compared with the bytes to sign, never drawn. */
+const NOT_DRAWN = new Map([['apps/customer/src/features/protocol/embedded-wallet/TradingSession.tsx', new Set(['Testnet'])]]);
 
 const TRANSLATION_CALLEES = new Set(['t', 'a', 'c', 'venueWords', 'copyWords']);
 
@@ -208,7 +217,7 @@ export function scanSource(rel, source) {
     }
 
     if (node.type === 'Literal' && typeof node.value === 'string') {
-      if (VISIBLE_TEST_RE.test(node.value) && !isNonVisibleContext(node, parent, ancestors)) {
+      if (VISIBLE_TEST_RE.test(node.value) && !NOT_DRAWN.get(rel)?.has(node.value) && !isNonVisibleContext(node, parent, ancestors)) {
         findings.push({
           path: rel,
           line: lineAt(source, node.start ?? 0),

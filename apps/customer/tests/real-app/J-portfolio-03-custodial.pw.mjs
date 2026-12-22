@@ -240,7 +240,7 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   await openActivity(page);
   const list = rows(page);
   // Each movement is one row, in plain words.
-  await expect(titled(page, 'Welcome test funds')).toHaveCount(1);
+  await expect(titled(page, 'Welcome funds')).toHaveCount(1);
   const bought = titled(page, 'Bought BTC');
   await expect(bought).toHaveCount(1);
   // The conversion is its own row, called a conversion, with the coin it brought in: never a second desk trade.
@@ -266,7 +266,7 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   await expect(amountOf(titled(page, 'Withdrawal'))).toHaveText(`−${WITHDRAWN}.00`);
   // Signed amounts and local time, from the bank's own lines.
   const funds = lines.find((l) => l.kind === 'welcome_funds');
-  const fundsRow = list.filter({ hasText: 'Welcome test funds' });
+  const fundsRow = list.filter({ hasText: 'Welcome funds' });
   await expect(amountOf(fundsRow)).toHaveText('+1,000.00');
   await expect(atOf(fundsRow)).toHaveAttribute('datetime', new Date(funds.postedAt).toISOString());
   await expect(fundsRow.getByTestId('money-act__time')).toHaveText(new RegExp(`, ${local(funds.postedAt).split(', ')[1]}$`));
@@ -303,7 +303,7 @@ test(`${J} #2 filters by date, asset, type, account, address and year, and sorts
   await signIn(page, who);
   await openActivity(page);
   const list = rows(page);
-  await expect(list.filter({ hasText: 'Welcome test funds' })).toHaveCount(1);
+  await expect(list.filter({ hasText: 'Welcome funds' })).toHaveCount(1);
   const all = await list.count();
   expect(all).toBeGreaterThan(4);
 
@@ -311,7 +311,7 @@ test(`${J} #2 filters by date, asset, type, account, address and year, and sorts
   const kind = (name) => page.getByTestId('money-tabs').getByRole('button', { name, exact: true });
   await kind('Deposits').click();
   await expect(list).toHaveCount(2);
-  await expect(titled(page, 'Welcome test funds')).toHaveCount(1);
+  await expect(titled(page, 'Welcome funds')).toHaveCount(1);
   await expect(titled(page, 'Withdrawal')).toHaveCount(1);
   await kind('All').click();
   await expect(list).toHaveCount(all);
@@ -320,7 +320,7 @@ test(`${J} #2 filters by date, asset, type, account, address and year, and sorts
     await (await openActivityFilters(page)).getByRole('button', { name: 'Clear', exact: true }).click();
   };
   await bar.getByRole('combobox', { name: 'In or out' }).selectOption('out');
-  await expect(list.filter({ hasText: 'Welcome test funds' })).toHaveCount(0);
+  await expect(list.filter({ hasText: 'Welcome funds' })).toHaveCount(0);
   for (const amount of await list.getByTestId('money-act__amount').allInnerTexts()) expect(amount).toMatch(/^−/);
   await clear();
   await expect(list).toHaveCount(all);
@@ -344,9 +344,9 @@ test(`${J} #2 filters by date, asset, type, account, address and year, and sorts
   // Sort: oldest first puts the deposit at the top.
   const newest = (await openActivityFilters(page)).getByRole('switch', { name: 'Newest first', exact: true });
   await newest.click();
-  await expect(list.first()).toContainText('Welcome test funds');
+  await expect(list.first()).toContainText('Welcome funds');
   await newest.click();
-  await expect(list.last()).toContainText('Welcome test funds');
+  await expect(list.last()).toContainText('Welcome funds');
   await showActivity(page);
 
   // Account: the space holds only what was moved into it.
@@ -612,7 +612,7 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   const lines = await allLines(who);
   const funds = lines.find((l) => l.kind === 'welcome_funds');
   await openActivity(page);
-  await titled(page, 'Welcome test funds').getByTestId('money-act__title').click();
+  await titled(page, 'Welcome funds').getByTestId('money-act__title').click();
   const note = page.getByLabel('Your note');
   const save = page.locator('form[data-testid="money-note-form"]').first().getByRole('button');
   // Whitespace alone cannot be sent.
@@ -627,7 +627,7 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   await expect(page.getByText('Note saved.')).toBeVisible();
   expect(sent.length).toBe(1);
   await page.reload();
-  await titled(page, 'Welcome test funds').getByTestId('money-act__title').click();
+  await titled(page, 'Welcome funds').getByTestId('money-act__title').click();
   await expect(page.getByLabel('Your note')).toHaveValue('TEST note: first funds');
   // The bank keeps one note on the line.
   const after = (await allLines(who)).find((l) => l.id === funds.id);
@@ -639,7 +639,7 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   await expect(noted).toBeChecked();
   await showActivity(page);
   await expect(rows(page)).toHaveCount(1);
-  await expect(rows(page).first()).toContainText('Welcome test funds');
+  await expect(rows(page).first()).toContainText('Welcome funds');
 });
 
 test(`${J}, with the user-venue door off, on our own ledger (the custodial branch): groups activity by tax effect: types grouped by whether they are income, disposal or neutral`, async ({
@@ -664,7 +664,7 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   // On the screen: every row under Income, Disposal or Neutral, in the group the bank named for its kind; a trade or a
   // conversion that spends money sold nothing, so it reads Neutral. None is left without a group.
   await openActivity(page);
-  await expect(titled(page, 'Welcome test funds')).toHaveCount(1);
+  await expect(titled(page, 'Welcome funds')).toHaveCount(1);
   await page.getByRole('switch', { name: 'Group by tax effect' }).click();
   await expect(activity(page).getByTestId('money-tax-group')).not.toHaveCount(0);
   const placed = await taxPlaces(page);
@@ -722,7 +722,7 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   const who = account();
   await signIn(page, who);
   await openActivity(page);
-  await expect(rows(page).filter({ hasText: 'Welcome test funds' })).toHaveCount(1);
+  await expect(rows(page).filter({ hasText: 'Welcome funds' })).toHaveCount(1);
   const all = await rows(page).count();
   // Failed: with the bank stopped the list says so and offers Try again; once it is back, Try again shows the rows.
   try {

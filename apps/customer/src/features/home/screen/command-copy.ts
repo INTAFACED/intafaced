@@ -181,6 +181,7 @@ const messages = {
   'Price history': 'Price history',
   'Buy {asset}': 'Buy {asset}',
   'Sell {asset}': 'Sell {asset}',
+  'Trade {asset}': 'Trade {asset}',
   'Choose a market': 'Choose a market',
   'Star a market': 'Star markets to keep them at the top.',
   'Remove {asset}': 'Remove {asset} from watchlist',
