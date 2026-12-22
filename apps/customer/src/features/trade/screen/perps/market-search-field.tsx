@@ -51,6 +51,7 @@ export function HeadMarketSearch({
           held,
           desk: 'perpetual',
           busiest,
+          phone: !wide,
           nameOf: (base) => assetName(base, names),
         });
   const every = found ? [...found.held, ...found.recent, ...found.popular, ...found.matches] : [];

@@ -381,7 +381,8 @@ export function PerpsChart({
   const optionHeld = useSame(useOptionPositionLines(market.baseAsset, look.openPositions && look.optionPositions));
   const held = layers.position;
   const inSummit = useSummit();
-  const phoneSpot = useAppProduct() === 'desktop' || inSummit ? undefined : spot;
+  const desktop = useAppProduct() === 'desktop';
+  const phoneSpot = desktop || inSummit ? undefined : spot;
   const exits = useMemo(
     () =>
       !inSummit || !layers.exits
@@ -586,7 +587,7 @@ export function PerpsChart({
                   opensAt={range ? undefined : OPENS_AT}
                   behind={behind}
                   stopsAtFirst={!onMark && !replaying && older.state === 'ended'}
-                  keys={t('Chart keys')}
+                  keys={t(desktop && market.kind === 'perpetual' ? 'Chart keys risk' : 'Chart keys')}
                 />
               )}
               {chart !== null && chart.length > 0 && !onMark ? (
@@ -697,6 +698,7 @@ export function PerpsChart({
               bars={chart ?? NO_BARS}
               market={toolsMarket}
               markets={compareMarkets}
+              listing={head.listing ?? head.perps}
               interval={chartInterval}
               open={menu}
               onClose={endMenu}

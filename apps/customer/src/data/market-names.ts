@@ -7,7 +7,7 @@ export interface NamedMarket {
   names?: VenueMarketNames | undefined;
 }
 
-const NOT_SAID_BY_THE_VENUE: Readonly<Record<string, string>> = {
+const COIN_NAMES: Readonly<Record<string, string>> = {
   AAVE: 'Aave',
   ADA: 'Cardano',
   APT: 'Aptos',
@@ -15,9 +15,7 @@ const NOT_SAID_BY_THE_VENUE: Readonly<Record<string, string>> = {
   ATOM: 'Cosmos',
   AVAX: 'Avalanche',
   BCH: 'Bitcoin Cash',
-  BRENTOIL: 'Brent oil',
   BTC: 'Bitcoin',
-  CL: 'Crude oil',
   CRV: 'Curve',
   DOGE: 'Dogecoin',
   DOT: 'Polkadot',
@@ -26,23 +24,17 @@ const NOT_SAID_BY_THE_VENUE: Readonly<Record<string, string>> = {
   ETH: 'Ethereum',
   FIL: 'Filecoin',
   HBAR: 'Hedera',
-  HYPE: 'Hyperliquid',
   ICP: 'Internet Computer',
   INJ: 'Injective',
-  JP225: 'Japan 225',
   JUP: 'Jupiter',
-  KR200: 'Korea 200',
   LDO: 'Lido',
   LINK: 'Chainlink',
   LTC: 'Litecoin',
   MKR: 'Maker',
-  NATGAS: 'Natural gas',
   OP: 'Optimism',
   POL: 'Polygon',
   SHIB: 'Shiba Inu',
   SOL: 'Solana',
-  SP500: 'S&P 500',
-  SPX: 'SPX6900',
   TAO: 'Bittensor',
   TIA: 'Celestia',
   TON: 'Toncoin',
@@ -54,6 +46,18 @@ const NOT_SAID_BY_THE_VENUE: Readonly<Record<string, string>> = {
   XRP: 'Ripple',
   ZEC: 'Zcash',
 };
+const NOT_SAID_BY_THE_VENUE: Readonly<Record<string, string>> = {
+  ...COIN_NAMES,
+  BRENTOIL: 'Brent oil',
+  CL: 'Crude oil',
+  HYPE: 'Hyperliquid',
+  JP225: 'Japan 225',
+  KR200: 'Korea 200',
+  NATGAS: 'Natural gas',
+  SP500: 'S&P 500',
+  SPX: 'SPX6900',
+};
+export const coinNameOf = (base: string): string | null => COIN_NAMES[marketCoin(base).toUpperCase()] ?? null;
 const ALSO_SAID: Readonly<Record<string, readonly string[]>> = {
   BRENTOIL: ['oil'],
   CL: ['oil'],
@@ -113,15 +117,17 @@ export interface SaidOf {
   words: readonly string[];
 }
 
+const thousandsOf = (ticker: string): string[] => (/^k[A-Z]/.test(ticker) ? [ticker.slice(1)] : []);
+
+export function coinSaidOf(market: NamedMarket): SaidOf {
+  const ticker = marketCoin(market.base);
+  return { tickers: [lower(ticker)], names: [...thousandsOf(ticker), coinNameOf(market.base) ?? ''].map(lower).filter(Boolean), words: [] };
+}
+
 export function saidOf(market: NamedMarket): SaidOf {
   const ticker = marketCoin(market.base);
   const known = ticker.toUpperCase();
-  const names = [
-    ...(/^k[A-Z]/.test(ticker) ? [ticker.slice(1)] : []),
-    NOT_SAID_BY_THE_VENUE[known] ?? '',
-    ...(ALSO_SAID[known] ?? []),
-    shownByTheVenue(market) ?? '',
-  ];
+  const names = [...thousandsOf(ticker), NOT_SAID_BY_THE_VENUE[known] ?? '', ...(ALSO_SAID[known] ?? []), shownByTheVenue(market) ?? ''];
   return {
     tickers: [lower(ticker)],
     names: [...new Set(names.map(lower))].filter(Boolean),
@@ -214,14 +220,17 @@ export function namesOfMarkets(busiestFirst: readonly NamedKey[]): MarketNames {
 
 export type Match = 'ticker' | 'name' | 'starts' | 'holds' | null;
 
-export function matchOf(market: NamedMarket & { quote?: string }, typed: string, alsoNamed: readonly (string | null)[] = []): Match {
+export function matchOf(
+  market: NamedMarket & { quote?: string },
+  typed: string,
+  { also = [], said = saidOf(market) }: { also?: readonly (string | null)[]; said?: SaidOf } = {},
+): Match {
   const needle = plainWord(typed);
   if (!needle) return null;
-  const said = saidOf(market);
   const symbol = marketName(market.symbol);
   const tickers = [...said.tickers, symbol, market.symbol].map(plainWord);
   if (tickers.includes(needle)) return 'ticker';
-  const names = [...said.names, ...said.words, ...alsoNamed.map((name) => name ?? '')].map(plainWord).filter(Boolean);
+  const names = [...said.names, ...said.words, ...also.map((name) => name ?? '')].map(plainWord).filter(Boolean);
   if (names.includes(needle)) return 'name';
   const every = [...tickers, ...names];
   if (every.some((text) => text.startsWith(needle)) || plainWord(`${said.tickers[0]}${market.quote ?? ''}`).startsWith(needle))

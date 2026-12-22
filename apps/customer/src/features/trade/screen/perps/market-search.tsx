@@ -3,6 +3,7 @@ import { Check, Plus, Search, X } from 'lucide-react';
 import { Button, ButtonLink, Pct, PopoverContent, SearchField, ToggleChips } from '@intafaced/ui/lit';
 import { fmtPct, moveSince } from '../../../../data';
 import { displayAmount } from '../../../../shared/money';
+import { useAppProduct } from '@intafaced/ui/product';
 import type { VenueMarket } from '../../venue-api';
 import { useSummit } from '../summit/summit-context';
 import type { DeskKind } from './layouts';
@@ -61,9 +62,10 @@ export function MarketSearch({
   const names = marketsCopy.useCopy();
   const held = useHeldMarkets(kind, listing);
   const busiest = useBusiestFirst(listing).symbols;
+  const phone = useAppProduct() === 'phone';
   const hits = useMemo(
-    () => marketHits(listing, { query, filter, recent, held, desk: kind, busiest, nameOf: (base) => assetName(base, names) }),
-    [listing, query, filter, recent, held, kind, busiest, names],
+    () => marketHits(listing, { query, filter, recent, held, desk: kind, busiest, phone, nameOf: (base) => assetName(base, names) }),
+    [listing, query, filter, recent, held, kind, busiest, phone, names],
   );
   const typed = query.trim() !== '';
   const drawn = [

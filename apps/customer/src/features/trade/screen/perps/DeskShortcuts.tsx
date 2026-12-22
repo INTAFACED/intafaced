@@ -1,6 +1,7 @@
 import { Fragment, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
+import { useAppProduct } from '@intafaced/ui/product';
 import { tabKeys } from '../../../../shared/tab-keys';
 import { savePreferences, usePreferences } from '../../../../shared/preferences';
 import { perpsSettingsCopy, type PlainSettingsKey } from './settings-copy';
@@ -152,6 +153,7 @@ export function ShortcutsDialog({
   returnTo?: () => HTMLElement | null;
 }) {
   const { t } = perpsSettingsCopy.useCopy();
+  const desktop = useAppProduct() === 'desktop';
   const [tab, setTab] = useState<Tab>('general');
   const { deskKeys } = usePreferences();
   const { record, change } = useDeskSettingsRecord();
@@ -161,8 +163,11 @@ export function ShortcutsDialog({
   const [said, setSaid] = useState<{ text: string; problem: boolean; at: DeskKeyAction | null } | null>(null);
   const [offer, setOffer] = useState<{ action: DeskKeyAction; key: DeskKey } | null>(null);
   const wordsOf = (what: Key | MarketKey) => (namesMarket(what) ? t(what, { symbol: keyMarket.symbol }) : t(what));
-  const worksHere = ({ what }: Shortcut) =>
-    what === 'Key risk on chart' ? chartRiskKeyFree(keys) : !namesMarket(what) || keyMarket.acts.includes(MARKET_KEYS[what]);
+  const worksHere = ({ what }: Shortcut) => {
+    if (what === 'Key pick price') return desktop;
+    if (what === 'Key risk on chart') return desktop && chartRiskKeyFree(keys);
+    return !namesMarket(what) || keyMarket.acts.includes(MARKET_KEYS[what]);
+  };
   const nameOf = (action: DeskKeyAction) => wordsOf(KEY_ACTION_WORDS[action]);
   const shown = (key: DeskKey) => keyParts(key, ALT).join('+');
   const write = async (next: Parameters<typeof change>[0], done: string, at: DeskKeyAction | null) => {

@@ -1,7 +1,7 @@
 import { mul } from '@intafaced/money-math';
 import type { SortState } from '@intafaced/ui/lit/templates';
 import type { MarketRow } from '@intafaced/ui/lit';
-import { matchOf, moveSince, plainName, plainWord, saidOf, type Match, type TickerRow } from '../../../../data';
+import { coinNameOf, coinSaidOf, matchOf, moveSince, plainName, plainWord, saidOf, type Match, type TickerRow } from '../../../../data';
 import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
 import type { VenueMarket } from '../../venue-api';
 import { formatAmount, parseAmount } from '../../../../shared/money';
@@ -217,6 +217,7 @@ export interface MarketAsk {
   desk?: 'perpetual' | 'spot' | null;
   nameOf?: (base: string) => string | null;
   busiest?: readonly string[];
+  phone?: boolean;
 }
 
 const MAJORS = ['BTC', 'ETH'];
@@ -231,7 +232,12 @@ export const majorsFirst = (markets: readonly VenueMarket[]): VenueMarket[] =>
     .map(({ m }) => m);
 
 const named = (m: VenueMarket) => ({ symbol: m.symbol, base: m.baseAsset, quote: m.quoteAsset, names: m.names });
-const hitOf = (m: VenueMarket): SearchHit => ({ symbol: m.symbol, base: m.baseAsset, kind: m.kind, name: plainName(named(m)) });
+const hitOf = (m: VenueMarket, phone = false): SearchHit => ({
+  symbol: m.symbol,
+  base: m.baseAsset,
+  kind: m.kind,
+  name: phone ? coinNameOf(m.baseAsset) : plainName(named(m)),
+});
 const POPULAR = 8;
 
 export function searchGroups(
@@ -239,7 +245,7 @@ export function searchGroups(
   query: string,
   filter: SearchFilter,
   recent: readonly string[],
-  more: Pick<MarketAsk, 'nameOf' | 'busiest'> = {},
+  more: Pick<MarketAsk, 'nameOf' | 'busiest' | 'phone'> = {},
 ): SearchGroups {
   const { recent: picked, popular, matches } = marketHits(listing, { query, filter, recent, ...more });
   return { recent: picked, popular, matches };
@@ -262,13 +268,15 @@ function askedKind(query: string): { words: string; kind: 'perpetual' | 'spot' |
 
 export function marketHits(
   listing: readonly VenueMarket[],
-  { query, filter, recent, held = [], desk = null, nameOf = () => null, busiest = [] }: MarketAsk,
+  { query, filter, recent, held = [], desk = null, nameOf = () => null, busiest = [], phone = false }: MarketAsk,
 ): MarketHits {
   const { words, kind } = askedKind(query);
   const kept = listing.filter((m) => (filter === 'all' || m.kind === filter) && (kind === null || m.kind === kind));
   const needle = plainWord(words);
+  const drawn = (m: VenueMarket) => hitOf(m, phone);
   if (needle !== '') {
-    const trades = new Map((busiest.length ? busiest : busiestFirst(kept)).map((symbol, at) => [symbol, at]));
+    const ranked = phone ? [] : busiest.length ? busiest : busiestFirst(kept);
+    const trades = new Map(ranked.map((symbol, at) => [symbol, at]));
     const quiet = (m: VenueMarket) => trades.get(m.symbol) ?? trades.size;
     const place = (m: VenueMarket) =>
       (held.includes(m.symbol) ? 0 : recent.includes(m.symbol) ? 1 : 2) * 2 + (desk === null || m.kind === desk ? 0 : 1);
@@ -277,17 +285,23 @@ export function marketHits(
         .map((m, at) => ({ m, at, score: score(m) }))
         .filter((r) => r.score < most)
         .sort((a, b) => a.score - b.score || place(a.m) - place(b.m) || quiet(a.m) - quiet(b.m) || a.at - b.at)
-        .map((r) => hitOf(r.m));
-    const spelled = best((m) => NEAREST_FIRST.indexOf(matchOf(named(m), words, [nameOf(m.baseAsset)])), NEAREST_FIRST.length - 1);
+        .map((r) => drawn(r.m));
+    const said = (m: VenueMarket) => (phone ? coinSaidOf(named(m)) : saidOf(named(m)));
+    const spelled = best((m) => {
+      const match = matchOf(named(m), words, { also: [nameOf(m.baseAsset)], said: said(m) });
+      if (!phone) return NEAREST_FIRST.indexOf(match);
+      if (match) return ON_PHONE[match];
+      return matchOf(named(m), words) ? ON_PHONE_BY_A_NEWER_NAME : NO_MATCH;
+    }, NO_MATCH);
     const matches =
-      spelled.length > 0 ? spelled : best((m) => misspelling(needle, wordsOf(m, nameOf(m.baseAsset))), Infinity).slice(0, NEAREST);
+      spelled.length > 0 ? spelled : best((m) => misspelling(needle, wordsOf(said(m), nameOf(m.baseAsset))), Infinity).slice(0, NEAREST);
     return { held: [], recent: [], popular: [], matches, nearest: spelled.length === 0 && matches.length > 0 };
   }
   const bySymbol = new Map(kept.map((m) => [m.symbol, m]));
   const listed = (symbols: readonly string[]) =>
     symbols.flatMap((symbol) => {
       const m = bySymbol.get(symbol);
-      return m ? [hitOf(m)] : [];
+      return m ? [drawn(m)] : [];
     });
   const others = kept.filter((m) => !held.includes(m.symbol));
   const valued = others.flatMap((m) => {
@@ -298,10 +312,30 @@ export function marketHits(
   return {
     held: listed(held),
     recent: listed(recent.filter((symbol) => !held.includes(symbol))),
-    popular: valued.slice(0, POPULAR).map((v) => hitOf(v.m)),
-    matches: valued.length === 0 ? others.map(hitOf) : [],
+    popular: valued.slice(0, POPULAR).map((v) => drawn(v.m)),
+    matches: valued.length === 0 ? others.map(drawn) : [],
     nearest: false,
   };
+}
+
+export function marketsToCompare(
+  free: readonly { symbol: string }[],
+  typed: string,
+  listing: readonly VenueMarket[],
+): Pick<SearchHit, 'symbol' | 'name'>[] {
+  const listed = new Map(listing.map((m) => [m.symbol, m]));
+  const { matches, nearest } = marketHits(
+    free.flatMap(({ symbol }) => listed.get(symbol) ?? []),
+    { query: typed, filter: 'all', recent: [] },
+  );
+  const byName = typed === '' || nearest ? [] : matches;
+  const shown = new Set(byName.map(({ symbol }) => symbol));
+  const byTicker = free.flatMap(({ symbol }) => {
+    const m = listed.get(symbol);
+    const holds = !shown.has(symbol) && symbol.toUpperCase().includes(typed.toUpperCase());
+    return holds ? [{ symbol, name: m ? hitOf(m).name : null }] : [];
+  });
+  return [...byName, ...byTicker];
 }
 
 export function heldMarkets(
@@ -319,10 +353,12 @@ export function heldMarkets(
 }
 
 const NEAREST_FIRST: readonly Match[] = ['ticker', 'name', 'starts', 'holds', null];
+const ON_PHONE: Readonly<Record<NonNullable<Match>, number>> = { ticker: 0, name: 0, starts: 1, holds: 2 };
+const ON_PHONE_BY_A_NEWER_NAME = 3;
+const NO_MATCH = 4;
 const NEAREST = 6;
 
-function wordsOf(m: VenueMarket, name: string | null): string[] {
-  const { tickers, names, words } = saidOf(named(m));
+function wordsOf({ tickers, names, words }: ReturnType<typeof saidOf>, name: string | null): string[] {
   return [...tickers, ...names, ...words, name ?? ''].map(plainWord).filter((word) => word !== '');
 }
 

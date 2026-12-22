@@ -33,6 +33,7 @@ interface Listed {
   view: MarketView;
   lot: string;
   title: string | null;
+  haystack: string;
   named: NamedMarket & { quote: string };
   volume: bigint;
 }
@@ -50,6 +51,7 @@ export interface IndexedFrom {
   mainList: string;
   favorites: readonly string[];
   futuresHidden: boolean;
+  desktop: boolean;
   dollar: string | null;
   nameOf: (coin: string) => string | null;
   deskOf: (symbol: string, perp: boolean) => string;
@@ -64,13 +66,15 @@ export function indexMarkets(from: IndexedFrom): MarketIndex {
   const listed = shown.map((market): Listed & { favorite: boolean } => {
     const perp = perps.has(market.symbol);
     const coin = marketCoin(market.base);
-    const title = plainName(market) ?? nameOf(coin);
+    const asset = nameOf(coin);
+    const title = plainName(market) ?? asset;
     const key = keyOf(market, severalLists);
     const ticker = tickers?.[market.symbol];
     const list = severalLists.has(coin) ? ` (${marketVenue(market.symbol) ?? from.mainList})` : '';
     return {
       lot: market.lotSize,
       title,
+      haystack: `${market.symbol} ${marketName(market.symbol)} ${market.base} ${market.quote} ${asset ?? ''}`.toLowerCase(),
       named: market,
       favorite: favorites.has(market.symbol) || favorites.has(coin),
       volume: dec(ticker?.quoteVolume24h) ?? -1n,
@@ -79,7 +83,7 @@ export function indexMarkets(from: IndexedFrom): MarketIndex {
         name: marketName(market.symbol),
         coin: market.base,
         key,
-        coinName: `${title ?? coin}${list}`,
+        coinName: from.desktop ? `${title ?? coin}${list}` : (asset ?? coin),
         quote: market.quote,
         perp,
         last: ticker?.last ?? null,
@@ -139,11 +143,14 @@ export function findMarkets(
 ): MarketView[] {
   const words = text.trim().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
-  const holdsEveryWord = (market: Listed) => words.every((word) => matchOf(market.named, word, [market.title, market.view.quote]) !== null);
+  const holdsEveryWord = (market: Listed) =>
+    words.every((word) => matchOf(market.named, word, { also: [market.title, market.view.quote] }) !== null);
+  const spelledIn = (market: Listed) => words.every((word) => market.haystack.includes(word.toLowerCase()));
   return index.listed
     .flatMap((market) => {
-      const match = matchOf(market.named, text, [market.title]) ?? (holdsEveryWord(market) ? 'holds' : null);
-      return match ? [{ market, rank: ranked ? NEAREST_FIRST.indexOf(match) : 0 }] : [];
+      const match = matchOf(market.named, text, { also: [market.title] }) ?? (holdsEveryWord(market) ? 'holds' : null);
+      if (!ranked) return spelledIn(market) ? [{ market, rank: 0 }] : match ? [{ market, rank: 1 }] : [];
+      return match ? [{ market, rank: NEAREST_FIRST.indexOf(match) }] : [];
     })
     .sort(
       (a, b) =>
