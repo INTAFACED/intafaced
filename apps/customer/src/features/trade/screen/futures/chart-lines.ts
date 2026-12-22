@@ -91,15 +91,17 @@ export function chartLineOf(line: PositionLine, t: T, position: VenuePosition | 
       tone: 'neutral',
       dashed: false,
       title: t(pnlUnit === 'percent' ? 'Line entry percent' : 'Line entry', words),
+      kind: line.kind,
       entry: { ...words, result: words.result && pnlUnit === 'percent' ? `${words.result}%` : words.result },
     };
   }
-  if (line.kind === 'liquidation') return { price: line.price, side, tone: 'neutral', title: t('Line liquidation') };
+  if (line.kind === 'liquidation') return { price: line.price, side, tone: 'neutral', title: t('Line liquidation'), kind: line.kind };
   return {
     price: line.price,
     side,
     tone: line.kind === 'stop' ? 'down' : 'up',
     dashed: false,
     title: t(line.kind === 'stop' ? 'Line stop' : 'Line target', { result: signed(line.result) }),
+    kind: line.kind,
   };
 }

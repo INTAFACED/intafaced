@@ -4,7 +4,7 @@ import { useContext, useRef, useState, type PointerEvent as ReactPointerEvent } 
 import { createPortal } from 'react-dom';
 import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
 import { displayAmount, parseAmount } from '../../../../shared/money';
-import { useChartOverlay, useChartPricesInView } from '../../../../shared/chart-overlay';
+import { clearTopOf, useChartOverlay, useChartPricesInView } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
 import { observeResize, useContainerQueryWidth, useWhenSet } from '../../../../shared/outside';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
@@ -34,6 +34,7 @@ type Drag = { kind: LineKind; y: number; from: number };
 type Note = { symbol: string; tone: 'good' | 'bad'; text: string; code?: string | null; held?: HeldExit };
 
 const DRAG_MIN_PX = 4;
+const ROOM_FOR_RESULTS_PX = 560;
 const TOUCH_APART_PX = 46;
 const TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX = 1023;
 const VOLUME_LEGEND_PARTS = '[data-testid="perps-chart-volume"] > *';
@@ -267,6 +268,14 @@ export function ExitLines({
   const onCancel = () => setDrag(null);
 
   const dragged = drag ? priceAt(drag.y) : null;
+  const plotEnd = host.element.clientWidth - host.main.priceScale().width();
+  const brief = !pressBoxes && plotEnd < ROOM_FOR_RESULTS_PX;
+  const viewTop = pressBoxes ? pane.top : pane.top + clearTopOf(host.element);
+  const wholeInView = (key: 'stop' | 'target' | 'entry', y: number) => {
+    const half = pressBoxes ? 0 : (sizes[key]?.h ?? 0) / 2;
+    return half === 0 ? y : Math.min(Math.max(y, viewTop + half), pane.top + pane.height - half);
+  };
+  const beyondView = (y: number, pull: unknown) => !pressBoxes && !pull && (y < viewTop || y > pane.top + pane.height);
   const pulled = (kind: LineKind): { y: number | null; price: string | null } | null =>
     drag?.kind === kind ? { y: drag.y, price: dragged } : kept?.kind === kind ? { y: yOf(kept.to), price: kept.to } : null;
   const draftWords = review.stage === 'sending' ? t('Sending') : t('Not sent');
@@ -284,19 +293,23 @@ export function ExitLines({
     const pull = pulled(kind);
     const at = pull?.price ?? held;
     const y = pull ? pull.y : yOf(held);
-    if (y === null) return null;
+    if (y === null || beyondView(y, pull)) return null;
     const f = figures(at, order);
-    const words = t(kind === 'stop' ? 'Stop line' : 'Target line', {
-      price: displayAmount(at),
-      result: resultWords(t, f.net, market.quoteAsset),
-      r: rWords(t, f.r),
-    });
+    const price = displayAmount(at);
+    const words =
+      brief && !pull
+        ? t(kind === 'stop' ? 'Stop line brief' : 'Target line brief', { price })
+        : t(kind === 'stop' ? 'Stop line' : 'Target line', {
+            price,
+            result: resultWords(t, f.net, market.quoteAsset),
+            r: rWords(t, f.r),
+          });
     return (
       <ChartMark
         key={kind}
         as="button"
         kind="line"
-        y={y}
+        y={pull ? y : wholeInView(kind, y)}
         x={x}
         ref={measure(kind)}
         data-testid={`exit-line-${kind}`}
@@ -343,7 +356,6 @@ export function ExitLines({
   const targetX = place('target', lineY('target', shownTarget));
   const entryX = place('entry', look.openPositions ? entryY : null);
   const actions = { w: sizes.actions?.w ?? 0, h: sizes.actions?.h ?? 0 };
-  const plotEnd = host.element.clientWidth - host.main.priceScale().width();
   const chartLabelledRows = [
     position.markPrice,
     liquidation,
@@ -352,8 +364,10 @@ export function ExitLines({
     .map(yOf)
     .filter((y) => y !== null);
   const touching = (sizes.entry?.h ?? 0) / 2 + actions.h / 2 + 2;
+  const pressedRows = pressBoxes ? [lineY('stop', shownStop), lineY('target', shownTarget)] : [];
+  const besideKey = placed.filter((p) => p.y !== entryY).map((p) => (pressedRows.includes(p.y) ? { ...p, keyKeepsPx: TOUCH_APART_PX } : p));
   const actionsAt = placeKey(
-    [...placed.filter((p) => p.y !== entryY), ...chartLabelledRows.map((y) => chartOwnLabel(y, plotEnd))],
+    [...besideKey, ...chartLabelledRows.map((y) => chartOwnLabel(y, plotEnd))],
     { row: entryY ?? 0, start: entryX, apart: pressBoxes ? Math.max(touching, TOUCH_APART_PX) : touching },
     actions,
     { top: pane.top, bottom: pane.top + pane.height, end: plotEnd },
@@ -371,11 +385,11 @@ export function ExitLines({
           >
             {exitLine('stop', shownStop, stopX)}
             {exitLine('target', shownTarget, targetX)}
-            {entryY !== null && look.openPositions && (
+            {entryY !== null && look.openPositions && !beyondView(entryY, entryPull) && (
               <ChartMark
                 as="button"
                 kind="line"
-                y={entryY}
+                y={entryPull ? entryY : wholeInView('entry', entryY)}
                 x={entryX}
                 ref={measure('entry')}
                 data-testid="exit-line-entry"
@@ -405,7 +419,7 @@ export function ExitLines({
                 )}
               </ChartMark>
             )}
-            {entryY !== null && look.openPositions && drag === null && kept === null && (
+            {entryY !== null && look.openPositions && drag === null && kept === null && (actionsAt.free || pressBoxes) && (
               <ChartMark
                 kind="menu"
                 y={actionsAt.y - actions.h / 2}
