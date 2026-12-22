@@ -4,11 +4,14 @@
  * apps/customer/src/features/public/way-in-desk/WayInDesk.tsx.
  */
 @media (min-width: 1024px) {
-  /* ── the task in the rail: the old sheet loses its own box and takes the rail's edges ── */
+  /* ── the task in the rail: the old sheet loses its own box and takes the rail's edges; its facts follow and the last fills ── */
   .wy-task {
     display: flex;
+    flex: none;
     flex-direction: column;
-    min-block-size: 100%;
+  }
+  .ws-side > :is(.wy-task, .ws-pane):last-child {
+    flex: 1 0 auto;
   }
   .wy-task > .ws-pane {
     flex: 1 0 auto;
@@ -45,6 +48,10 @@
   .wy-task .app-wi__form {
     gap: var(--app-sp-3);
   }
+  .wy-task form > a.app-link {
+    justify-self: start;
+    margin-inline-start: calc(var(--app-sp-2) * -1);
+  }
   .wy-task .auth-focus__row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -68,10 +75,10 @@
   }
 
   /* ── room facts beside the markets: rows and statements on the pane's edges ── */
-  .ws-main .ws-pane[data-flush] :is(.app-lines, .ws-pairs) {
+  :is(.ws-main, .ws-side) .ws-pane[data-flush] :is(.app-lines, .ws-pairs) {
     padding-inline: var(--app-portfolio-pad);
   }
-  .ws-main .ws-pane .app-rows {
+  :is(.ws-main, .ws-side) .ws-pane .app-rows {
     margin: 0;
   }
 
@@ -170,6 +177,9 @@
   }
   .wy-markets td.wy-spark {
     inline-size: 6.5em;
+  }
+  .wy-markets td.wy-spark .wy-quiet {
+    padding: 0;
   }
   .wy-markets td.wy-spark svg {
     display: block;

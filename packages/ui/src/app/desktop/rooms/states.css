@@ -110,6 +110,11 @@
     flex-wrap: wrap;
     gap: var(--app-sp-2);
   }
+  .wy-ways {
+    margin-block-start: var(--app-sp-3);
+    margin-inline: calc(var(--app-portfolio-pad) * -1);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
   .wy-keys kbd {
     margin-inline-start: var(--app-sp-1);
     color: var(--app-text-3);
@@ -123,17 +128,14 @@
   }
   .wy-closest li {
     display: grid;
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) minmax(0, 0.7fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: baseline;
-    gap: var(--app-sp-3);
-    min-block-size: var(--app-portfolio-data);
-    padding-inline: var(--app-portfolio-pad);
+    column-gap: var(--app-sp-3);
+    padding: var(--app-sp-2) var(--app-portfolio-pad);
     border-block-start: var(--app-hairline) solid var(--app-line);
   }
-  .wy-closest :is(a, span) {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .wy-closest span {
+    grid-column: 1 / -1;
   }
   .wy-closest a,
   .wy-dir a {
@@ -193,12 +195,9 @@
     border-block-start: var(--app-hairline) solid var(--app-grid-line);
   }
   .wy-dir li span {
-    overflow: hidden;
     color: var(--app-text-3);
     font-size: var(--app-t-label);
     line-height: var(--app-lh-label);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   /* ── what the session says, under the bar: one strip across the window ── */
@@ -250,6 +249,15 @@
   }
   html:root[data-product='desktop'] dialog.app-sheet.app-wi .app-wi__cards > i {
     border-radius: 0;
+  }
+  html:root[data-product='desktop'] :is(dialog.app-sheet, .app-sheet[role='dialog']) :is(h1, h2, h3)[tabindex='-1']:focus-visible {
+    outline: none;
+  }
+  html:root[data-product='desktop'] dialog.app-sheet.app-wi .app-box {
+    border-block-start: 1px solid var(--app-portfolio-line);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
   }
   html:root[data-product='desktop'] dialog.app-sheet::backdrop {
     background: var(--app-veil);

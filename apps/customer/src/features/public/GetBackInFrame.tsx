@@ -1,5 +1,5 @@
 import { useId, type FormEvent, type ReactNode, type Ref } from 'react';
-import { CardNote, Col, Grid, Icon, OnlyOn, PageHead, Pane, PaneRow, Panel, StatusWord, useAppProduct } from '@intafaced/ui/app';
+import { CardNote, Col, Grid, Icon, OnlyOn, PageHead, Pane, Panel, StatusWord, useAppProduct } from '@intafaced/ui/app';
 import { WayInDesk } from './way-in-desk/WayInDesk';
 import { useSession } from '../session';
 import { recoveryCopy } from './password-recovery-copy';
@@ -32,23 +32,16 @@ export function GetBackInFrame({
       <WayInDesk
         room="get-back-in"
         label={desk?.title ?? title ?? t('title')}
-        checks={false}
         task={
           <Pane level={1} title={desk?.title ?? title ?? t('title')} sub={intro} tools={clock}>
             {task}
           </Pane>
         }
-        facts={
-          shown && (
-            <PaneRow cols={`repeat(${shown.length}, minmax(0, 1fr))`}>
-              {shown.map((fact) => (
-                <Pane key={fact.key} title={fact.title} flush>
-                  {fact.body}
-                </Pane>
-              ))}
-            </PaneRow>
-          )
-        }
+        facts={shown?.map((fact) => (
+          <Pane key={fact.key} title={fact.title} flush>
+            {fact.body}
+          </Pane>
+        ))}
       />
     );
   }

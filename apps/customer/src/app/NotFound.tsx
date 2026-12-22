@@ -116,12 +116,10 @@ function DesktopNotFound({ path }: { path: string }) {
                     <Icon name="home" small />
                     {t('Go home')}
                   </Key>
-                  <Key variant="line" onClick={() => openSearch()}>
-                    <Icon name="search" small />
-                    {t('Search for it')}
-                    <kbd>{isMac ? '⌘K' : 'Ctrl K'}</kbd>
-                  </Key>
                 </div>
+              </div>
+              <div className="wy-ways">
+                <WaysOn />
               </div>
             </Pane>
             <Pane title={words.t('Closest to this address')} count={closest.length} flush>
@@ -132,15 +130,12 @@ function DesktopNotFound({ path }: { path: string }) {
                   {closest.map((room) => (
                     <li key={room.path}>
                       <a href={room.path}>{roomTitle(room, words.requestedLocale)}</a>
-                      <span>{roomDescription(room, words.requestedLocale)}</span>
                       <Mono>{room.path}</Mono>
+                      <span>{roomDescription(room, words.requestedLocale)}</span>
                     </li>
                   ))}
                 </ul>
               )}
-            </Pane>
-            <Pane title={t('Ways on')} flush>
-              <WaysOn />
             </Pane>
           </PaneStack>
           <RoomDirectory />

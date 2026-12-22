@@ -15,7 +15,6 @@ import { RefusalReference } from '../../shared/refusal-reference';
 import { confirmEmailCopy } from './confirm-email-copy';
 import { CardRefusal, GetBackInFrame } from './GetBackInFrame';
 import { DeadLink, WaysOn } from './GetBackInParts';
-import { BeforeYouSignIn } from './way-in-desk/WayInDesk';
 import { wayInDeskCopy } from './way-in-desk/way-in-desk-copy';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -129,7 +128,6 @@ export function ConfirmEmail() {
               />
             ),
           },
-          { key: 'check', title: desk.t('checkTitle'), body: <BeforeYouSignIn bare /> },
         ],
       }}
     />

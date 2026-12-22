@@ -14,6 +14,7 @@ import { direction, fmtAmount, fmtPct, fmtPrice, fmtUsd } from '../../../data/fo
 import type { Decimal, Loadable } from '../../../data/types';
 import { coinHref } from '../../../app/navigation';
 import { MarketSpark } from '../../../shared/MarketSpark';
+import { maintenanceOf } from '../../../shared/market-maintenance';
 import { clockTime } from '../../../shared/time';
 import { usePreferences } from '../../../shared/preferences';
 import { wayInDeskCopy } from './way-in-desk-copy';
@@ -62,7 +63,6 @@ function failed(load: Loadable<unknown>): boolean {
 
 export function MarketsTape({ live }: { live: LiveMarkets }) {
   const { t } = wayInDeskCopy.useCopy();
-  const { timeZone } = usePreferences();
   const { states, tickers, lines } = live;
   if (states.status !== 'ready') return null;
   const venue = states.data.value.venue.displayName;
@@ -95,7 +95,6 @@ export function MarketsTape({ live }: { live: LiveMarkets }) {
     { key: 'volume', label: t('volumeAll'), value: known ? fmtUsd(str(sumOf(volumes)), { compact: true }) : t('noneKnown') },
     { key: 'rise', label: t('topGain'), value: move(rise) },
     { key: 'fall', label: t('topFall'), value: move(fall) },
-    { key: 'as-of', label: t('asOfLabel'), value: clockTime(Date.parse(states.data.asOf), timeZone) },
   ];
   return (
     <div className="wy-tape">
@@ -115,6 +114,9 @@ export function MarketsTable({ live, rows }: { live: LiveMarkets; rows?: number 
   const venue = states.status === 'ready' ? states.data.value.venue.displayName : null;
   const test = states.status === 'ready' && states.data.value.test;
   const count = (k: Exclude<Kind, 'all'>) => lines.filter((line) => line.market.kind === k).length;
+  const perps = lines.filter((line) => line.market.kind === 'perpetual');
+  const interest = perps.some((line) => dec(line.market.openInterest) !== null);
+  const funding = perps.some((line) => dec(line.market.funding1h) !== null);
   const tabs = (
     <PaneTabs
       label={t('liveMarkets')}
@@ -172,12 +174,16 @@ export function MarketsTable({ live, rows }: { live: LiveMarkets; rows?: number 
               {t('high')}
             </th>
             <th scope="col">{t('volume')}</th>
-            <th scope="col" data-wide="">
-              {t('openInterest')}
-            </th>
-            <th scope="col" data-wide="">
-              {t('funding')}
-            </th>
+            {interest && (
+              <th scope="col" data-wide="">
+                {t('openInterest')}
+              </th>
+            )}
+            {funding && (
+              <th scope="col" data-wide="">
+                {t('funding')}
+              </th>
+            )}
             <th scope="col">{t('trend')}</th>
             <th scope="col">{t('state')}</th>
           </tr>
@@ -206,16 +212,22 @@ export function MarketsTable({ live, rows }: { live: LiveMarkets; rows?: number 
                   {fmtPrice(ticker?.high, market.tickSize)}
                 </td>
                 <td className="app-num">{quoted(ticker?.quoteVolume, market.quoteAsset)}</td>
-                <td className="app-num" data-wide="">
-                  {perp ? quoted(market.openInterest, market.quoteAsset) : fmtUsd(null)}
-                </td>
-                <td className="app-num" data-wide="" data-trend={perp ? trendOf(market.funding1h) : undefined}>
-                  {perp ? fmtPct(market.funding1h, { places: fundingPlaces(market.funding1h) }) : fmtUsd(null)}
-                </td>
+                {interest && (
+                  <td className="app-num" data-wide="">
+                    {perp ? quoted(market.openInterest, market.quoteAsset) : fmtUsd(null)}
+                  </td>
+                )}
+                {funding && (
+                  <td className="app-num" data-wide="" data-trend={perp ? trendOf(market.funding1h) : undefined}>
+                    {perp ? fmtPct(market.funding1h, { places: fundingPlaces(market.funding1h) }) : fmtUsd(null)}
+                  </td>
+                )}
                 <td className="wy-spark">
                   {line ? (
                     <MarketSpark points={line.closes} times={line.times} opening={line.opening} trend={trendOf(ticker?.changePct)} />
-                  ) : null}
+                  ) : (
+                    <span className="wy-quiet">{t('noTrend')}</span>
+                  )}
                 </td>
                 <td data-mode={mode ?? 'unknown'}>{mode ? t(mode) : t('unknownState')}</td>
               </tr>
@@ -239,11 +251,13 @@ export function MarketStates({ live }: { live: LiveMarkets }) {
     (row, index) => row.count > 0 || index === 0,
   );
   const unreported = lines.filter((line) => line.mode === null).length;
+  const reported = lines.filter((line) => line.market.upcomingMaintenance && line.market.upcomingMaintenance.status !== 'unavailable');
+  const planned = reported.filter((line) => maintenanceOf(line.market.upcomingMaintenance) !== null).length;
   const total: Pair = { key: 'total', label: t('all'), value: lines.length, kind: 'total' };
   const items: Pair[] = [
     ...modes.map((row) => ({ key: row.mode, label: t(row.mode), value: row.count })),
     ...(unreported > 0 ? [{ key: 'unreported', label: t('unknownState'), value: unreported }] : []),
-    { key: 'maintenance', label: t('maintenance'), value: lines.filter((line) => line.market.upcomingMaintenance).length },
+    { key: 'maintenance', label: t('maintenance'), value: reported.length > 0 ? planned : t('noneKnown') },
     total,
   ];
   return (

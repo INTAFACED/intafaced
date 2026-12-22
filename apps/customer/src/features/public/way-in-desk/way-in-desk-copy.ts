@@ -19,6 +19,7 @@ const messages = {
   openInterest: 'Open interest',
   funding: 'Funding 1h',
   trend: '24h trend',
+  noTrend: 'No trend',
   state: 'State',
   perp: 'Perp',
   spotKind: 'Spot',
@@ -53,18 +54,12 @@ const messages = {
   statusOpen: 'Open status',
   help: 'Help',
   helpOpen: 'Open Help',
-  signInTitle: 'Sign in',
-  recoveryTitle: 'Get back in',
   confirmTitle: 'Confirm email',
   linkTitle: 'What this link does',
   linkWorks: 'A link works',
-  linkWorksValue: 'Once, for 30 minutes',
+  linkWorksValue: 'Once',
   linkProves: 'It proves',
   linkProvesValue: 'This email address is yours',
-  limitsTitle: 'Reset limits',
-  codesPer: 'Codes per {window}',
-  secondWait: 'Wait for a lost second step',
-  seconds: '{count} s',
 } as const;
 
 export const wayInDeskCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.way-in-desk', messages);
