@@ -32,7 +32,7 @@ export function TriggerEdit({
   const { t } = exitLinesCopy.useCopy();
   const moveTrigger = useMoveTrigger(owner);
   const exitSigner = useExitSigner(owner);
-  const facts = useExitFacts(owner);
+  const facts = useExitFacts(owner, market?.tickSize);
   const [price, setPrice] = useState(order.trigger.price);
   const [note, setNote] = useState<Note | null>(null);
   const isStop = order.trigger.role !== 'take_profit';

@@ -2,8 +2,10 @@ import { useState, type ReactNode } from 'react';
 import { navigate } from '../../../../app/location';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
+import { useMounted } from '../../../../shared/outside';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { displayAmount, parseAmount } from '../../../../shared/money';
+import { amountAtStep, averageAtStep } from '../../venue/own-step';
 import { useVenueRead } from '../../venue/shared-read';
 import {
   draftId,
@@ -20,6 +22,7 @@ import {
 import {
   AsOfLine,
   Known,
+  KnownAmount,
   OutcomeLine,
   VENUE_POLL_MS,
   useAsOfText,
@@ -329,6 +332,7 @@ export function RoutedReview({
   title,
   route,
   intent,
+  tick,
   size,
   rows,
   figures,
@@ -342,6 +346,7 @@ export function RoutedReview({
   coolDown = null,
   tradeLimit = null,
   tier = null,
+  onFeeApprovedLate,
   onSent,
   onClose,
   after,
@@ -351,6 +356,7 @@ export function RoutedReview({
   expiryNotice?: string | null;
   priceExpired?: () => boolean;
   intent: OrderIntent;
+  tick: string;
   size?: ReactNode;
   rows?: ReactNode;
   figures?: ReactNode;
@@ -364,6 +370,7 @@ export function RoutedReview({
   coolDown?: CoolDownView | null;
   tradeLimit?: TradeLimitView | null;
   tier?: ProjectedVenueTier | 'unread' | null;
+  onFeeApprovedLate?: () => void;
   onSent: (result: ActionResult) => void;
   onClose: () => void;
   after?: ReactNode;
@@ -383,6 +390,7 @@ export function RoutedReview({
   const [approving, setApproving] = useState<ActionResult | null>(null);
   const [approvalDraft] = useState(() => draftId());
   const [result, setResult] = useState<ActionResult | null>(null);
+  const open = useMounted();
   const hold = useChecklistHold(checklist, intent);
   const lossRefused = result?.kind === 'refused' ? dailyLossRefusal(result.code) : null;
   const holds = useOpeningHolds({
@@ -440,8 +448,9 @@ export function RoutedReview({
       );
       setApproving(answer);
       approval.reload();
-      if (answer.kind === 'outcome' && answer.outcome.accepted) {
+      if (answer.kind === 'outcome' && answer.outcome.accepted && open.current) {
         setStep('review');
+        if (priceExpired?.()) return onFeeApprovedLate?.();
         await order();
       }
     } finally {
@@ -532,15 +541,14 @@ export function RoutedReview({
                       : t('Fills at', {
                           fills: displayAmount(chosen.cost.fillsNow),
                           size: displayAmount(route.amount),
-                          price: displayAmount(chosen.cost.averagePrice),
+                          price: averageAtStep(chosen.cost.averagePrice, [tick]),
                         })}
                 </dd>
               </div>
               <div>
                 <dt>{t('Venue fee')}</dt>
                 <dd className="lt-num" data-line="venue-fee">
-                  <Known value={p!.venueFee.known ? { known: true, value: p!.venueFee.value.amount } : { known: false }} />{' '}
-                  {p!.venueFee.known ? p!.venueFee.value.asset : ''}
+                  <KnownAmount value={p!.venueFee} />
                 </dd>
               </div>
               <div>
@@ -552,7 +560,7 @@ export function RoutedReview({
               <div>
                 <dt>{p?.perpetual ? t('Expected value') : route.side === 'buy' ? t('Expected cost') : t('Expected proceeds')}</dt>
                 <dd className="lt-num" data-line="route-total">
-                  {displayAmount(chosen.cost.total)} {route.quoteAsset}
+                  {amountAtStep(chosen.cost.total, route.quoteAsset ?? '')} {route.quoteAsset}
                   {chosen.cost.unknownFees.length > 0 ? ` (${t('Known fees only')})` : ''}
                 </dd>
               </div>
@@ -576,7 +584,7 @@ export function RoutedReview({
                       venue: o.displayName,
                       fills: o.fillsNow === null ? t('Not known') : displayAmount(o.fillsNow),
                       size: displayAmount(route.amount),
-                      total: `${displayAmount(o.total)} ${route.quoteAsset ?? ''}`,
+                      total: `${amountAtStep(o.total, route.quoteAsset ?? '')} ${route.quoteAsset ?? ''}`,
                     })}
                   </li>
                 ))}

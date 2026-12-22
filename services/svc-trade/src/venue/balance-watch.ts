@@ -8,16 +8,15 @@ import type {
   UserVenueFill,
   UserVenueMarket,
 } from '@intafaced/venue-contracts';
-import { isTestVenue } from '@intafaced/venue-contracts';
 import type { BalanceWatchCursor, BalanceWatchStore } from './balance-watch-store.js';
 import type { AccountPace } from './account-pace.js';
 import type { OwnerSignedAccount } from './prepared-action-store.js';
+import { accountTag, fillNotices, type VenueFillNotice } from './fill-notices.js';
 import { isNotOfferedError, isRateLimitError } from './venue-capabilities.js';
 
 const BALANCE_WATCH_FILL_OVERLAP_MS = 10 * 60_000;
 
 export type VenueBalanceChange = Omit<Payload<'venueBalanceChanged'>, 'userId'>;
-export type VenueFillNotice = Omit<Payload<'venueOrderFilled'>, 'userId'>;
 
 interface VenueRecord {
   readonly id: string;
@@ -26,8 +25,6 @@ interface VenueRecord {
   readonly at: Date;
   readonly deltas: ReadonlyMap<string, Amount>;
 }
-
-const accountTag = (a: UserVenueAccount) => `${a.venueId}:${a.owner.toLowerCase()}:${a.subAccount ?? '-'}`;
 
 function arrivalRecord(arrival: UserVenueArrival): VenueRecord {
   return {
@@ -160,40 +157,6 @@ function balanceStep(input: {
   return { changes, next: { totals, unreported, fillsSince: maxDate(cursor.fillsSince, fillsSince) }, newlySeen };
 }
 
-function fillNotices(input: {
-  venue: UserVenue;
-  account: UserVenueAccount;
-  cursor: BalanceWatchCursor;
-  fills: readonly UserVenueFill[];
-  markets: readonly UserVenueMarket[];
-}): VenueFillNotice[] {
-  const { venue, account, cursor } = input;
-  const kinds = new Map(input.markets.map((m) => [m.symbol, m.kind]));
-  const test = isTestVenue(venue.venue);
-  return [...input.fills]
-    .filter((f) => !cursor.seen.has(`fill:${f.fillId}`))
-    .sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime() || a.fillId.localeCompare(b.fillId))
-    .flatMap((f) => {
-      const market = kinds.get(f.symbol);
-      if (market === undefined) return [];
-      return [
-        {
-          fillKey: `venue-fill:${accountTag(account)}:${f.fillId}`,
-          venueId: account.venueId,
-          owner: account.owner.toLowerCase(),
-          subAccount: account.subAccount,
-          symbol: f.symbol,
-          market,
-          side: f.side,
-          price: formatAmount(f.price),
-          amount: formatAmount(f.amount),
-          test,
-          filledAt: f.filledAt.toISOString(),
-        },
-      ];
-    });
-}
-
 const maxDate = (a: Date, b: Date) => (a.getTime() >= b.getTime() ? a : b);
 
 function sameTotals(before: ReadonlyMap<string, Amount>, balances: readonly UserVenueBalance[]): boolean {
@@ -249,13 +212,16 @@ export class VenueBalanceWatch {
   private readonly noArrivalsVenues = new Set<string>();
   private rateLimitStreak = 0;
   private backoffUntilMs = 0;
+  private deskBackoffUntilMs = 0;
 
   constructor(private readonly deps: VenueBalanceWatchDeps) {}
 
   private noteRateLimit(): void {
     this.rateLimitStreak += 1;
     const waitMs = Math.min(BALANCE_WATCH_RATE_LIMIT_BASE_MS * 2 ** (this.rateLimitStreak - 1), BALANCE_WATCH_RATE_LIMIT_MAX_MS);
-    this.backoffUntilMs = this.deps.now().getTime() + waitMs;
+    const now = this.deps.now().getTime();
+    this.backoffUntilMs = now + waitMs;
+    this.deskBackoffUntilMs = now + BALANCE_WATCH_RATE_LIMIT_BASE_MS;
   }
 
   private async everyone(venueId: string): Promise<readonly WatchedAccount[]> {
@@ -269,7 +235,10 @@ export class VenueBalanceWatch {
   }
 
   async tick(): Promise<{ accounts: number; read: number; published: number; failed: number }> {
-    if (this.deps.now().getTime() < this.backoffUntilMs) return { accounts: 0, read: 0, published: 0, failed: 0 };
+    const startedAt = this.deps.now().getTime();
+    const held = startedAt < this.backoffUntilMs;
+    if (held && (startedAt < this.deskBackoffUntilMs || !this.deps.onDesk?.users().size))
+      return { accounts: 0, read: 0, published: 0, failed: 0 };
     const venue = await this.deps.venue();
     const venueId = venue.venue.id;
     const group = (list: readonly WatchedAccount[]) => {
@@ -297,7 +266,7 @@ export class VenueBalanceWatch {
       }
     }
     const desk = group(deskList);
-    const owners = group([...(await this.everyone(venueId)), ...deskList]);
+    const owners = group([...(held ? [] : await this.everyone(venueId)), ...deskList]);
     for (const [k, entry] of desk) desk.set(k, owners.get(k) ?? entry);
     const rest = [...owners.entries()].filter(([k]) => !desk.has(k)).map(([, e]) => e);
     const paced = this.deps.pace ? this.deps.pace.take(rest, (e) => accountTag(e.account)).due : rest;
@@ -328,6 +297,7 @@ export class VenueBalanceWatch {
     if (!rateLimited && read > failed) {
       this.rateLimitStreak = 0;
       this.backoffUntilMs = 0;
+      this.deskBackoffUntilMs = 0;
     }
     return { accounts: owners.size, read, published, failed };
   }
@@ -350,12 +320,12 @@ export class VenueBalanceWatch {
       venue.fills(account, since),
       loadMarkets(),
     ]);
+    const publishFill = this.deps.publishFill;
+    const notices = cursor && publishFill ? await fillNotices({ venue, account, seen: cursor.seen, fills: fills.value, markets, now }) : [];
+    if (notices === 'not_listed_yet') return 0;
     const step = balanceStep({ account, cursor, reading: { balances, arrivals, fills: fills.value, markets }, now });
     for (const change of step.changes) for (const userId of users) await this.deps.publish(userId, change);
-    const publishFill = this.deps.publishFill;
-    if (cursor && publishFill)
-      for (const notice of fillNotices({ venue, account, cursor, fills: fills.value, markets }))
-        for (const userId of users) await publishFill(userId, notice);
+    for (const notice of notices) for (const userId of users) await publishFill?.(userId, notice);
     await this.deps.store.write(account, step.next, step.newlySeen);
     return step.changes.length * users.length;
   }
