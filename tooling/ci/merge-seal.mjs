@@ -37,7 +37,6 @@ export const SEAL = 'CI merge seal';
 export const APP_ID = 6023382;
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const JOURNEYS_PATH = 'docs/roadmap/journeys.json';
-const SHA40 = /^[0-9a-f]{40}$/;
 
 const pass = (why) => ({ state: 'pass', why });
 const waiting = (why) => ({ state: 'wait', why });
@@ -398,29 +397,23 @@ async function main() {
   const io = reader(repo, token);
   // `merge-seal.mjs <number>` only prints the verdict.
   const number = process.argv[2] ?? event.pull_request?.number;
-  const sha = event.workflow_run?.head_sha;
-  if (!number && !SHA40.test(sha ?? '')) throw new Error('neither a pull request nor a commit was given');
-  const pulls = number ? [{ number }] : await io.get(`/repos/${repo}/commits/${sha}/pulls?per_page=100`);
-  for (const { number } of pulls) {
-    const pull = await io.get(`/repos/${repo}/pulls/${number}`);
-    if (pull.state !== 'open' || pull.draft || pull.base.ref !== 'main' || pull.head.repo?.full_name !== repo) {
-      console.log(`#${number}: not an open pull request of this repository into main, or a draft; no seal`);
-      continue;
-    }
-    const verdict = await judgePull({ repo, pull, io, token });
-    console.log(`#${number} ${pull.head.sha.slice(0, 10)}: ${TITLE[verdict.state]}\n${linesOf(verdict).join('\n')}`);
-    if (!APP_TOKEN) continue;
-    const call = async (method, path, body) => {
-      const res = await githubFetch(path, {
-        method,
-        headers: { authorization: `Bearer ${APP_TOKEN}`, accept: 'application/vnd.github+json' },
-        body: body && JSON.stringify(body),
-      });
-      if (!res.ok) throw new Error(`${method} ${path}: HTTP ${res.status}`);
-      return res.json();
-    };
-    await post({ repo, sha: pull.head.sha, verdict, runUrl: RUN_URL, call });
-  }
+  if (!number) throw new Error('no pull request was given');
+  const pull = await io.get(`/repos/${repo}/pulls/${number}`);
+  if (pull.state !== 'open' || pull.draft || pull.base.ref !== 'main' || pull.head.repo?.full_name !== repo)
+    return console.log(`#${number}: not an open pull request of this repository into main, or a draft; no seal`);
+  const verdict = await judgePull({ repo, pull, io, token });
+  console.log(`#${number} ${pull.head.sha.slice(0, 10)}: ${TITLE[verdict.state]}\n${linesOf(verdict).join('\n')}`);
+  if (!APP_TOKEN) return;
+  const call = async (method, path, body) => {
+    const res = await githubFetch(path, {
+      method,
+      headers: { authorization: `Bearer ${APP_TOKEN}`, accept: 'application/vnd.github+json' },
+      body: body && JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`${method} ${path}: HTTP ${res.status}`);
+    return res.json();
+  };
+  await post({ repo, sha: pull.head.sha, verdict, runUrl: RUN_URL, call });
 }
 
 if (isEntry(import.meta.url))
