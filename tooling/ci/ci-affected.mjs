@@ -278,7 +278,7 @@ export function builtPackages(filters, run = (args) => execFileSync('pnpm', args
 }
 
 const isNonRuntimeTest = (f) =>
-  /\.(?:test|spec|compare)\.[cm]?[jt]sx?$/.test(f) ||
+  /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(f) ||
   f.endsWith('.pw.mjs') ||
   /^apps\/customer\/(?:vitest(?:\.[^/]+)?\.config\.[cm]?[jt]s|look-baselines\/)/.test(f);
 
