@@ -1911,7 +1911,7 @@ var __spreadArray = (this && this.__spreadArray) || function (to, from, pack) {
         zi.prototype.Vc = function (t, i) { var n = Math.ceil(this.Ec(t)); return i && this.yn.ignoreWhitespaceIndices && !this.Bc(n) ? this.Ac(n) : n; };
         zi.prototype.Ms = function (t) { this.Xu = !0, this.lc = t, this.Rc(), this.sn.zc(), this.sn.mr(); };
         zi.prototype.ml = function () { return this.oc; };
-        zi.prototype.gs = function (t) { var i = this.oc; if (this.Lc(t), void 0 !== this.yn.rightOffsetPixels && 0 !== i) {
+        zi.prototype.gs = function (t) { var i = this.oc; if (this.Lc(t), void 0 !== this.yn.rightOffsetPixels && 0 !== i && this.lc > 0) {
             var t_42 = this.lc * i / this.oc;
             this.lc = t_42;
         } this.Rc(), this.sn.zc(), this.sn.mr(); };
