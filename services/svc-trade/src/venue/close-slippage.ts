@@ -12,7 +12,7 @@ export function requireCloseSlippageBps(bps: number | null | undefined): bigint 
   return BigInt(bps);
 }
 
-export function closeTolerancePrice(side: 'buy' | 'sell', from: Amount, bps: number | null | undefined): Amount {
+function closeTolerancePrice(side: 'buy' | 'sell', from: Amount, bps: number | null | undefined): Amount {
   const tolerance = requireCloseSlippageBps(bps);
   const tenThousand = parseAmount('10000');
   return side === 'sell'

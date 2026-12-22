@@ -1836,5 +1836,6 @@ function marketsNote(
 function helpNote(help: HelpState, t: ReturnType<typeof searchCopy.useCopy>['t']): string | null {
   if (help.status === 'loading') return t('Searching Help');
   if (help.status === 'failed') return t('Help articles did not load.');
+  if (help.status === 'unset') return t('Help articles are hidden: no limit for the number of results is set.');
   return null;
 }
