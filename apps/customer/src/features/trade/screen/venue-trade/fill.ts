@@ -1,10 +1,19 @@
-import { formatAmount } from '../../../../shared/money';
+import { formatAmount, parseAmount } from '../../../../shared/money';
+import type { ConvertQuote } from '../../venue-convert-api';
 import { sizeOf } from './limit-review';
 import { netOf, times, units as amountOf } from './math';
 import type { Trade } from './use-trade';
 
 export type FillInput = Pick<Trade, 'ready' | 'pair' | 'spend' | 'resting' | 'target' | 'partner' | 'from' | 'to' | 'side' | 'quote'>;
 export type Fill = { units: string; change: string; paid: string | null };
+export type Outlay = { asset: string; most: string; stays: string | null };
+
+export function outlayOf(q: ConvertQuote): Outlay | null {
+  if (q.cashLeg) return null;
+  const typed = parseAmount(q.spend),
+    most = parseAmount(q.maxCost);
+  return { asset: q.from, most: q.maxCost, stays: typed > most ? formatAmount(typed - most) : null };
+}
 
 export function fillOf(trade: FillInput): Fill | null {
   const { pair, spend } = trade;

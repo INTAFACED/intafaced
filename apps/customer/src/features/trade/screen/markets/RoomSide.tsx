@@ -45,6 +45,7 @@ export function RoomSide({
   signedIn,
   signIn,
   onClose,
+  below,
 }: {
   entry: Entry | null;
   entries: readonly Entry[];
@@ -55,6 +56,7 @@ export function RoomSide({
   signedIn: boolean;
   signIn: string;
   onClose: () => void;
+  below?: ReactNode;
 }) {
   const { t } = marketsCopy.useCopy();
   if (!entry)
@@ -66,9 +68,10 @@ export function RoomSide({
   return (
     <>
       <Quote key={entry.market.symbol} entry={entry} favorite={favorite} onClose={onClose} />
-      <Facts entry={entry} entries={entries} signedIn={signedIn} />
-      <Yours entry={entry} account={account} fact={facts.get(entry.market.base) ?? null} complete={complete} signIn={signIn} />
       <Ticket entry={entry} account={account} fact={facts.get(entry.market.base) ?? null} />
+      <Yours entry={entry} account={account} fact={facts.get(entry.market.base) ?? null} complete={complete} signIn={signIn} />
+      <Facts entry={entry} entries={entries} signedIn={signedIn} />
+      {below}
     </>
   );
 }
@@ -316,7 +319,8 @@ function Yours({
                 {num.moneyChange(fact.spotImpact)}
               </td>
             </tr>
-            {positions.map((p) => {
+            {positions.map((p, i) => {
+              const day = fact.dayImpacts[i] ?? null;
               const size = dec(p.size),
                 mark = dec(p.markPrice);
               const signed = size === null ? null : p.side === 'short' ? -size : size;
@@ -329,8 +333,8 @@ function Yours({
                   <td className="app-num">
                     {signed === null || mark === null ? t('Not known') : num.moneyChange(str(times(signed, mark)))}
                   </td>
-                  <td className="app-num" data-trend={trendOf(p.unrealisedPnl)}>
-                    <small>{t('Open')}</small> {num.moneyChange(p.unrealisedPnl)}
+                  <td className="app-num" data-trend={trendOf(day)}>
+                    {num.moneyChange(day)}
                   </td>
                 </tr>
               );

@@ -218,7 +218,7 @@ function BeforeWallet({
       <div className="hm-where">
         {drawn.head(read.status.test)}
         <div data-testid="home-total" className="app-hero" aria-busy={state === 'reading' || undefined}>
-          {state === 'new' ? drawn.figure({ value: '0', unit: 'usd' }) : <HeroNumber value={null} unit="usd" hidden={hidden} />}
+          <HeroNumber value={null} unit="usd" hidden={hidden} />
         </div>
         {drawn.sheet(null)}
       </div>

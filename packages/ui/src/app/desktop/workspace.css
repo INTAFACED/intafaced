@@ -32,6 +32,25 @@
   block-size: auto;
   min-block-size: calc(100dvh - var(--app-topbar-laptop));
 }
+.app-main:has(> .room-blocker):has(.ws:not([data-scroll])) {
+  display: flex;
+  flex-direction: column;
+  block-size: calc(100dvh - var(--app-topbar-laptop));
+}
+.app-main:has(> .room-blocker) > .room-blocker {
+  flex: none;
+}
+.app-main:has(> .room-blocker) *:has(.ws:not([data-scroll])),
+.app-main:has(> .room-blocker) .ws:not([data-scroll]) {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-block-size: 0;
+}
+.app-main:has(> .room-blocker) .ws:not([data-scroll]) {
+  display: grid;
+  block-size: auto;
+}
 .ws *,
 .ws *::before {
   box-sizing: border-box;

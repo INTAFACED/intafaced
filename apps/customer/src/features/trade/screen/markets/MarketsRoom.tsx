@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useId, useMemo, useRef, useState, type RefObject } from 'react';
-import { Fail, Icon, Key, Note, PaneRow, PaneTabs, Seg, SearchInput, Skel, Workspace, type SortState } from '@intafaced/ui/app';
+import { Fail, Icon, Key, Note, PaneTabs, Seg, SearchInput, Skel, Workspace, type SortState } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/markets.css';
 import { AppScope } from '../../../../shared/app-system';
 import { useDetailsPane } from '../../../../shared/details-pane';
@@ -250,6 +250,15 @@ function Room({ path, search, find }: ScreenProps & { find: Find }) {
       signedIn={signedIn}
       signIn={signIn}
       onClose={() => close(true)}
+      below={
+        account.state === 'guest' && current ? (
+          <div className="vm-side" data-testid="mkt-visitor-below">
+            <HourTable compact market={current.market} />
+            <CostLadder compact market={current.market} side="buy" />
+            <FuturesPane compact base={current.market.base} />
+          </div>
+        ) : undefined
+      }
     />
   );
 
@@ -399,15 +408,6 @@ function Room({ path, search, find }: ScreenProps & { find: Find }) {
           />
         </section>
       )}
-      {account.state === 'guest' && current ? (
-        <div className="vm-below" data-testid="mkt-visitor-below">
-          <PaneRow cols="minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr)">
-            <HourTable compact market={current.market} />
-            <CostLadder compact market={current.market} side="buy" />
-            <FuturesPane compact base={current.market.base} />
-          </PaneRow>
-        </div>
-      ) : null}
       <footer className="mk-foot">
         <TradeAccess />
         <span className="mk-meta">{meta}</span>

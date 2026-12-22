@@ -63,7 +63,26 @@
   /* docked: the side pane is its frame, so it draws no box of its own */
   .tk--dock {
     gap: 0;
+    max-block-size: calc(100dvh - var(--app-topbar-laptop));
     padding: 0;
+  }
+  .tk--dock > .tk-scroll {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-block-size: 0;
+    padding-inline: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--app-line-2) transparent;
+  }
+  .tk--dock > .tk-scroll > * {
+    flex: none;
+    padding-inline: var(--app-pad);
+  }
+  .tk--dock > :is(.tk-head, .app-seg, .app-sheet__foot) {
+    flex: none;
   }
   .tk--dock > :not(dialog) {
     padding-inline: var(--app-pad);
@@ -206,7 +225,8 @@
   :is(.tk--dock, .tk--own) .app-box .app-lines > div {
     min-block-size: var(--app-portfolio-row);
   }
-  .tk.tk--dock > :is(.tk-model, .app-sheet__foot) {
+  .tk.tk--dock > .tk-scroll > .tk-model,
+  .tk.tk--dock > .app-sheet__foot {
     margin: 0;
     padding: var(--app-sp-3) var(--app-pad);
     border-block-start: var(--app-hairline) solid var(--app-line);
@@ -342,6 +362,15 @@
     background: var(--app-portfolio-mark);
     color: var(--app-text-2);
     cursor: default;
+  }
+
+  /* inline: what you get and the review key stay in view while the ticket above them scrolls */
+  .tk--ticket > :is(.trace-review, .app-sheet__foot) {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    padding-block: var(--app-sp-2);
+    background: var(--app-portfolio-panel);
   }
 
   /* the simulation: now, then after the previewed trade */
@@ -576,6 +605,20 @@
     display: block;
     color: var(--app-text-3);
     font-size: var(--app-t-label);
+  }
+  .tk-stays {
+    margin: 0;
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .tk--dock > .tk-stays {
+    flex: none;
+    padding-block: var(--app-sp-2) 0;
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .tk.tk--dock > .tk-stays + .app-sheet__foot {
+    border-block-start: 0;
   }
   .tk-said {
     margin: 0;

@@ -26,6 +26,7 @@ import { AmountEntry, AmountPad, DrawnIcon, PickRow, QuickKeys, SheetLines, Shee
 import { venueTradeCopy, type TradeCopy } from './copy';
 import { CoinWords, Grey, inUnit } from './figures';
 import { cents, PAY, shownAmount, units } from './math';
+import { outlayOf } from './fill';
 import type { Trade } from './use-trade';
 
 export type OpenStep = (step: 'coin' | 'pay' | 'from' | 'to' | 'desk') => void;
@@ -159,6 +160,11 @@ const protectionWords = (trade: Trade, t: TradeCopy): string => {
     : t(trade.side === 'buy' ? 'Protection buy' : 'Protection sell', { price: num.exactPrice(bound) });
 };
 
+function staysWords(trade: Trade, t: TradeCopy): string | null {
+  const outlay = trade.quote ? outlayOf(trade.quote) : null;
+  return outlay?.stays ? t('Stays unspent', { stays: inUnit(outlay.stays, outlay.asset), most: inUnit(outlay.most, outlay.asset) }) : null;
+}
+
 function Foot({
   inline,
   trade,
@@ -176,6 +182,12 @@ function Foot({
   action: ReactNode;
   inline?: boolean;
 }) {
+  const stays = trade.ready ? staysWords(trade, t) : null;
+  const note = stays ? (
+    <p className="tk-stays" data-testid="ticket-stays">
+      {stays}
+    </p>
+  ) : null;
   const { move, from, spend, free } = trade;
   if (from === PAY && !trade.partner && (trade.empty || trade.short) && free !== null) {
     const inside = units(move?.free) ?? 0n;
@@ -236,10 +248,16 @@ function Foot({
           <span>{label}</span>
           <bdi>{value}</bdi>
         </div>
+        {note}
         {action}
       </div>
     );
-  return <SheetFootEnd what={<What label={label} value={value} />}>{action}</SheetFootEnd>;
+  return (
+    <>
+      {note}
+      <SheetFootEnd what={<What label={label} value={value} />}>{action}</SheetFootEnd>
+    </>
+  );
 }
 
 type FormParts = { body: ReactNode; foot: ReactNode };
@@ -435,6 +453,7 @@ export function useBuySellForm(
     </>
   );
   const cost = trade.spend === null ? `0.00 ${PAY}` : inUnit(formatAmount(trade.spend), PAY);
+  const outlay = trade.ready && trade.quote ? outlayOf(trade.quote) : null;
   const foot = (
     <Foot
       trade={trade}
@@ -446,8 +465,8 @@ export function useBuySellForm(
         short && !trade.ready
           ? t('No quote')
           : buying
-            ? short && trade.ready && trade.quote
-              ? t('Up to {value}', { value: `${num.exact(trade.quote.maxCost)} ${PAY}` })
+            ? outlay
+              ? t('Up to {value}', { value: inUnit(outlay.most, outlay.asset) })
               : trade.byCoin && trade.spend !== null
                 ? t('Up to {value}', { value: `${cents(formatAmount(trade.spend))} ${PAY}` })
                 : cost
