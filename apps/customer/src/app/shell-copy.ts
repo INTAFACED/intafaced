@@ -36,6 +36,9 @@ const messages = {
   Help: 'Help',
   Merchant: 'Merchant',
   Academy: 'Academy',
+  'Search could not open': 'Search could not open',
+  'The page behind it has not changed. Try again, or reload the page.':
+    'The page behind it has not changed. Try again, or reload the page.',
   'Search markets': 'Search markets',
   'Search markets and screens': 'Search markets and screens',
   Search: 'Search',

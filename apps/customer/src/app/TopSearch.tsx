@@ -1,16 +1,32 @@
 import type { CommandValues } from '../shared/command-values';
-import { lazy, Suspense, useRef, useState } from 'react';
+import { Component, Suspense, useRef, useState, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { CommandBuy } from '../features/trade/PortfolioTicket';
 import { SearchKey } from '@intafaced/ui/app';
+import { lazyPart, retryFailedRooms, STAY_ON_PAGE } from '../shared/lazy-room';
 import { useLocation } from './location';
 import { DeskSearchKey } from './products/desk/DeskSearchKey';
 import { shellCopy } from './shell-copy';
 import { useEventListener, useWhenSet } from '../shared/outside';
 import { openSearch, useSearchBox } from '../shared/search-entry';
 
-const Finder = lazy(() => import('./Finder'));
+const Finder = lazyPart(() => import('./Finder'), STAY_ON_PAGE);
 const HELD_WHILE_LOADING = new Set('Backspace Delete Enter Tab ArrowUp ArrowDown ArrowLeft ArrowRight Home End PageUp PageDown'.split(' '));
+const UNDO_KEYS = new Set('xyz');
+
+class WindowGuard extends Component<{ onFail: () => void; children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override componentDidCatch() {
+    retryFailedRooms();
+    this.props.onFail();
+  }
+  override render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 
 export type Kind = 'all' | 'markets' | 'screens' | 'help' | 'activity';
 
@@ -48,7 +64,19 @@ export function useHeldSearch() {
 
 export type Held = ReturnType<typeof useHeldSearch>;
 
-export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: boolean; words?: string; helpCap?: number | null }) {
+export function TopSearch({
+  held,
+  words,
+  helpCap,
+  desk,
+  onLoadFailed,
+}: {
+  held: Held;
+  desk?: boolean;
+  words?: string;
+  helpCap?: number | null;
+  onLoadFailed?: () => void;
+}) {
   const { t } = shellCopy.useCopy();
   const [buy, setBuy] = useState<{ asset: string; symbol: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -74,29 +102,45 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
       setUsed(true);
       setOpen(true);
     });
-    inputRef.current?.focus();
+    if (inputRef.current) inputRef.current.focus();
+    else returnFocusRef.current?.blur();
     if (startText === undefined) return inputRef.current?.select();
     setQuery(startText);
     setActive(0);
     setKind('all');
   }
-  function holdEarlyKey(event: globalThis.KeyboardEvent) {
-    const letter = event.key.length === 1;
-    if (event.isComposing || (letter ? event.metaKey || event.ctrlKey || event.altKey : !HELD_WHILE_LOADING.has(event.key))) return false;
-    event.preventDefault();
-    event.stopPropagation();
-    if (!letter && event.key !== 'Backspace') return true;
+  function typeEarly(edit: (text: string) => string) {
     const first = !typedEarly.current;
     typedEarly.current = true;
-    setQuery((text) => (letter ? (first ? '' : text) + event.key : first ? '' : text.slice(0, -1)));
+    setQuery((text) => edit(first ? '' : text));
+  }
+  function holdEarlyKey(event: globalThis.KeyboardEvent) {
+    const letter = event.key.length === 1;
+    const command = event.metaKey || event.ctrlKey;
+    if (event.isComposing || (letter ? command && !UNDO_KEYS.has(event.key.toLowerCase()) : !HELD_WHILE_LOADING.has(event.key)))
+      return false;
+    event.preventDefault();
+    event.stopPropagation();
+    if (command || event.altKey) return true;
+    if (letter) typeEarly((text) => text + event.key);
+    else if (event.key === 'Backspace') typeEarly((text) => text.slice(0, -1));
     return true;
+  }
+  function loadFailed() {
+    setBuy(null);
+    setOpen(false);
+    returnFocus();
+    onLoadFailed?.();
+  }
+  function returnFocus() {
+    const target = returnFocusRef.current?.isConnected ? returnFocusRef.current : triggerRef.current;
+    target?.focus();
   }
   function close(restoreFocus = false) {
     if (!restoreFocus) setOpen(false);
     else {
       flushSync(() => setOpen(false));
-      const target = returnFocusRef.current?.isConnected ? returnFocusRef.current : triggerRef.current;
-      target?.focus();
+      returnFocus();
     }
   }
 
@@ -120,6 +164,19 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
         return;
       }
       close(true);
+    },
+    true,
+  );
+  useEventListener<KeyboardEvent>(used ? null : document, 'keydown', (event) => {
+    if (event.key === 'Meta' || event.key === 'Control') void Finder.preload().catch(() => undefined);
+  });
+  useEventListener<ClipboardEvent>(
+    open ? document : null,
+    'paste',
+    (event) => {
+      if (inputRef.current) return;
+      event.preventDefault();
+      typeEarly((text) => text + (event.clipboardData?.getData('text/plain') ?? '').trim());
     },
     true,
   );
@@ -148,34 +205,38 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
       {buy &&
         createPortal(
           <div data-system="app" className="finder-buy" data-palette={desk ? 'titanium' : undefined}>
-            <Suspense fallback={null}>
-              <CommandBuy
-                {...buy}
-                onClose={() => {
-                  setBuy(null);
-                  setOpen(true);
-                }}
-              />
-            </Suspense>
+            <WindowGuard onFail={loadFailed}>
+              <Suspense fallback={null}>
+                <CommandBuy
+                  {...buy}
+                  onClose={() => {
+                    setBuy(null);
+                    setOpen(true);
+                  }}
+                />
+              </Suspense>
+            </WindowGuard>
           </div>,
           document.body,
         )}
       {used && open && (
-        <Suspense fallback={null}>
-          <Finder
-            held={held}
-            onBuy={(asset, symbol) => {
-              setOpen(false);
-              setBuy({ asset, symbol });
-            }}
-            helpCap={helpCap}
-            inputRef={inputRef}
-            boxRef={boxRef}
-            triggerRef={triggerRef}
-            close={() => close()}
-            closeAndFocus={() => close(true)}
-          />
-        </Suspense>
+        <WindowGuard onFail={loadFailed}>
+          <Suspense fallback={null}>
+            <Finder
+              held={held}
+              onBuy={(asset, symbol) => {
+                setOpen(false);
+                setBuy({ asset, symbol });
+              }}
+              helpCap={helpCap}
+              inputRef={inputRef}
+              boxRef={boxRef}
+              triggerRef={triggerRef}
+              close={() => close()}
+              closeAndFocus={() => close(true)}
+            />
+          </Suspense>
+        </WindowGuard>
       )}
     </>
   );

@@ -294,6 +294,7 @@
     block-size: var(--app-cmd-foot-h);
   }
   & .finder-pane {
+    gap: 0;
     position: absolute;
     z-index: 2;
     inset-inline-end: var(--app-sp-2);
