@@ -133,6 +133,8 @@ for (const [width, height] of [
     await step('leave exit orders', leave);
     await step('leverage', async () => {
       await ticket.getByRole('button', { name: 'Change', exact: true }).click(T);
+      await ticket.getByRole('textbox', { name: /^Leverage/ }).fill('7', T);
+      await ticket.getByRole('button', { name: 'Sign this leverage setting' }).click(T);
       await expect(page.locator('dialog:modal')).toHaveCount(1, T);
     });
     await step('leave leverage', leave);
@@ -161,12 +163,73 @@ for (const [width, height] of [
     await step('leave edit', leave);
     await step('cancel order', async () => {
       await blotter
-        .getByRole('button', { name: /^Cancel (order|Buy|Sell|0x)/ })
+        .getByRole('button', { name: /^Cancel/ })
         .first()
         .click(T);
       await expect(page.locator('dialog:modal')).toHaveCount(1, T);
     });
     await step('leave cancel', leave);
+    await step('chart order line', async () => {
+      await page
+        .getByTestId('perps-chart')
+        .first()
+        .getByText(/^Buy 0\.1/)
+        .first()
+        .hover(T);
+    });
+    await step('breakeven', async () => {
+      await blotter.getByRole('button', { name: 'Positions', exact: true }).click(T);
+      await btc.getByRole('button', { name: /^Breakeven/ }).click(T);
+      await expect(page.locator('dialog:modal')).toHaveCount(1, T);
+    });
+    await step('leave breakeven', leave);
+    await step('margin', async () => {
+      await btc.locator('[data-cell="margin"] button').first().click(T);
+      await expect(page.locator('dialog:modal')).toHaveCount(1, T);
+    });
+    await step('leave margin', leave);
+    await step('position menu', async () => {
+      await btc.locator('[data-cell="symbol"], [data-cell="market"]').first().click(T);
+    });
+    await step('alert', async () => {
+      await page.keyboard.press('Control+k');
+      await page.locator('.finder-dialog input[name=global-search]').fill('alert btc 60000', T);
+      await expect(page.locator('.finder-dialog .finder-results [role=option]').first()).toBeVisible(T);
+    });
+    await step('leave alert', leave);
+    await step('ladder price', async () => {
+      await page
+        .getByRole('button', { name: /58,?780/ })
+        .first()
+        .click(T);
+    });
+    await step('scaled order', async () => {
+      await ticket.getByRole('button', { name: /^More/ }).first().click(T);
+    });
+    await step('leave scaled', async () => {
+      await page.keyboard.press('Escape');
+    });
+    await step('order preferences', async () => {
+      await page
+        .getByRole('button', { name: /settings/i })
+        .first()
+        .click(T);
+    });
+    await step('leave preferences', leave);
+    await step('eth from the list', async () => {
+      await page.getByTestId('venue-contract-list').first().getByText('ETH-PERP').first().click(T);
+      await expect(page.getByTestId('perps-chart').locator('input.chart-symbol')).toHaveValue('ETH-PERP', T);
+    });
+    await step('spot', async () => {
+      await page.goto('/trade/spot');
+      await expect(page.getByTestId('perps-layouts')).toBeVisible({ timeout: 30_000 });
+      await page.waitForLoadState('networkidle', { timeout: 6_000 }).catch(() => {});
+    });
+    for (const layout of ['Chart focus', 'Two charts', 'Scanner', 'P&L', 'Options'])
+      await step(`spot ${layout}`, async () => {
+        await page.getByTestId('perps-layouts').getByRole('button', { name: layout, exact: true }).click(T);
+        await page.waitForLoadState('networkidle', { timeout: 4_000 }).catch(() => {});
+      });
   });
 
   test(`walk tabs and flatten ${width}`, async ({ page }) => {

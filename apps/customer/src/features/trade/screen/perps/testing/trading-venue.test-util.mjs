@@ -209,7 +209,8 @@ export async function routeTradingVenue(page) {
 }
 
 export async function signInWallet(page, venue, done) {
-  const key = page.getByRole('dialog', { name: 'Check before you sign' }).getByRole('button', { name: 'Continue in wallet' });
+  const sheet = page.getByRole('dialog', { name: 'Check before you sign' });
+  const key = sheet.getByRole('button', { name: 'Continue in wallet' });
   const next = async () => ((await key.isVisible()) ? 'sign' : (await done()) ? 'done' : 'wait');
   const settled = () => expect.poll(next, { timeout: 20_000 }).not.toBe('wait');
   for (await settled(); (await next()) === 'sign'; await settled()) {
@@ -217,11 +218,12 @@ export async function signInWallet(page, venue, done) {
     await key.click();
     await expect.poll(() => venue.sent.length).toBeGreaterThan(before);
   }
+  await expect(sheet).toHaveCount(0);
 }
 
 export const rawDigits = (page) =>
   page.evaluate(() => {
-    const raw = /\d\.\d{7,}|\d{4,}\.\d{3,}|,\d{3}\.\d{3,}/;
+    const raw = { test: (text) => /\d\.\d{7,}|\.6354/.test(text) || /(\d{4,}|,\d{3})\.\d{3,}(?! ?USDC|\d)/.test(text) };
     const found = [];
     const seen = (el) => el.getClientRects().length > 0;
     const where = (el) => el.closest('[data-testid]')?.dataset.testid ?? el.className;

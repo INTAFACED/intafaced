@@ -4,7 +4,10 @@ import { useVenueApi } from '../../venue/VenueKit';
 
 type HeldNow = readonly Pick<VenuePosition, 'symbol' | 'side' | 'size'>[] | null;
 
-export function useCrossAvailable(market: VenueMarket, on: { owner: string; venueId: string; wanted?: boolean; heldNow?: HeldNow }) {
+export function useCrossAvailable(
+  market: Pick<VenueMarket, 'marginModes' | 'listedBy'>,
+  on: { owner: string; venueId: string; wanted?: boolean; heldNow?: HeldNow },
+) {
   const venue = useVenueApi();
   const { owner, venueId, wanted = true, heldNow = null } = on;
   const heldWhenAsked = (heldNow ?? []).map((held) => `${held.symbol}:${held.side}:${held.size}`).join(' ');

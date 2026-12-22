@@ -38,8 +38,7 @@ test('desk at 1440x900: an order review shows its worst price without a scroll, 
   const live = await look(confirm);
   await page.clock.runFor(QUOTE_LIVES_MS);
   await expect(confirm).toBeDisabled();
-  const waiting = await look(confirm);
-  expect(waiting.backgroundColor).not.toBe(live.backgroundColor);
-  expect(waiting).toMatchObject({ boxShadow: 'none', opacity: '1' });
+  await expect.poll(() => look(confirm), 'the waiting key').toMatchObject({ boxShadow: 'none', opacity: '1' });
+  expect((await look(confirm)).backgroundColor).not.toBe(live.backgroundColor);
   if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/order-review-waits.png` });
 });

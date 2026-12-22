@@ -143,6 +143,7 @@ function renderRouted(reduceOnly: boolean, run: RunAction) {
           title="Review open long"
           route={route}
           intent={order('route:k', reduceOnly)}
+          tick="0.1"
           status={STATUS}
           owner={OWNER}
           run={run}

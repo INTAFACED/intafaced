@@ -8,7 +8,7 @@ import { useCrossAvailable } from './use-cross-available';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const MARKET = { symbol: 'BTC-PERP', marginModes: ['cross', 'isolated'], listedBy: { known: false } } as unknown as VenueMarket;
+const MARKET: Pick<VenueMarket, 'marginModes' | 'listedBy'> = { marginModes: ['cross', 'isolated'], listedBy: { known: false } };
 const held = (size: string): Pick<VenuePosition, 'symbol' | 'side' | 'size'>[] => [{ symbol: 'BTC-PERP', side: 'long', size }];
 
 let host: HTMLDivElement;

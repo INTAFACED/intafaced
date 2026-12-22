@@ -1375,7 +1375,7 @@ export function Ticket({
         })
       : null;
   const perp = review?.preview.value.perpetual ?? null;
-  const liquidationReviewed = perp?.liquidationPrice.known ? perp.liquidationPrice.value : null;
+  const liquidationReviewed = desktop && perp?.liquidationPrice.known ? perp.liquidationPrice.value : null;
   const reviewOpens: OpeningOrder | null = review
     ? { reduceOnly: review.intent.reduceOnly, side: review.intent.side, size: review.intent.amount, position: heldPosition }
     : null;
@@ -2200,6 +2200,7 @@ export function Ticket({
           title={t('Review does', { does: said.does })}
           route={routed.route}
           intent={routed.intent}
+          tick={market.tickSize}
           size={<SizeRows size={routed.intent.amount} worth={routed.worth} market={market} />}
           rows={<OrderRows intent={routed.intent} exits={routed.exits} together={routed.together} market={market} notSentOn={elsewhere} />}
           figures={

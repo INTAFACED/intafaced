@@ -331,6 +331,7 @@ export function RoutedReview({
   title,
   route,
   intent,
+  tick,
   size,
   rows,
   figures,
@@ -353,6 +354,7 @@ export function RoutedReview({
   expiryNotice?: string | null;
   priceExpired?: () => boolean;
   intent: OrderIntent;
+  tick: string;
   size?: ReactNode;
   rows?: ReactNode;
   figures?: ReactNode;
@@ -534,7 +536,7 @@ export function RoutedReview({
                       : t('Fills at', {
                           fills: displayAmount(chosen.cost.fillsNow),
                           size: displayAmount(route.amount),
-                          price: averageAtStep(chosen.cost.averagePrice, [intent.price ?? '0.01']),
+                          price: averageAtStep(chosen.cost.averagePrice, [tick]),
                         })}
                 </dd>
               </div>
