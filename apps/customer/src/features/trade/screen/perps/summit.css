@@ -1028,6 +1028,7 @@
     scrollbar-width: thin;
   }
   & [data-order-first] .lt-kv > div {
+    flex: none;
     padding: 0.3125rem 0;
     min-height: 0;
     line-height: 1rem;
