@@ -1,17 +1,19 @@
-import { useSummit } from '../summit/summit-context';
+import { useOnDesk } from '../summit/on-desk';
 import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../../shared/money';
+import { priceAtTick } from '../../venue/own-step';
 import { usePreferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
-import { draftId, heldReadSeconds, keys, type VenueMarket, type VenueOrder, type VenuePosition } from '../../venue-api';
+import { draftId, keys, type VenueMarket, type VenueOrder, type VenuePosition } from '../../venue-api';
 import { orderPrice, outcomeText, useDeskSigning, useVenueApi, type RunAction } from '../../venue/VenueKit';
 import { useSendReview, type ReviewCheck, type ReviewRead } from '../../venue/use-send-review';
 import { venueCopy } from '../../venue/venue-copy';
-import { SETTLED_STATUSES } from '../../venue/venue-words';
 import { futuresVenueCopy } from './venue-copy';
+import { WhyKey } from './WhyKey';
 import { flattenHowWords } from './flatten-words';
-import { FlattenReviewSheet, type CloseQuote, type FlattenAsk, type FlattenReview } from './FlattenReviewSheet';
+import { closeAnswered, closeStillAsked, closeUnanswered, quotesOf, readBackCloses, type ClosePlace } from './closes-asked';
+import { FlattenReviewSheet, type FlattenAsk, type FlattenReview } from './FlattenReviewSheet';
 import {
   cancelsGoneAreDone,
   closeIdOf,
@@ -31,13 +33,6 @@ import {
 } from './flatten-logic';
 
 const FLATTEN_HOLD_MS = 650;
-const FLATTEN_QUOTE_MAX_MS = 3_000;
-
-type Unanswered = { readonly owner: string; readonly leg: CloseLeg; readonly clientOrderId: string | null };
-const unanswered = new Map<string, Unanswered>();
-
-const orNull = <T,>(answer: Promise<T>, ms: number): Promise<T | null> =>
-  Promise.race([answer.catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
 
 function flattenCancelKey(base: string, draft: string, tries: number): string {
   return `${base}:flat${draft}${tries > 1 ? `:${tries}` : ''}`;
@@ -51,6 +46,7 @@ export interface FlattenHoldHandle {
 export function FlattenHold({
   positions,
   orders,
+  quiet = false,
   markets,
   owner,
   run,
@@ -64,6 +60,7 @@ export function FlattenHold({
 }: {
   positions: readonly VenuePosition[] | null;
   orders: readonly VenueOrder[];
+  quiet?: boolean;
   markets: readonly VenueMarket[];
   owner: string;
   run: RunAction;
@@ -76,7 +73,7 @@ export function FlattenHold({
   handle?: Ref<FlattenHoldHandle>;
 }) {
   const { t } = futuresVenueCopy.useCopy();
-  const summit = useSummit();
+  const compact = useOnDesk();
   const v = venueCopy.useCopy().t;
   const { timeZone } = usePreferences();
   const venue = useVenueApi();
@@ -93,7 +90,7 @@ export function FlattenHold({
   const onlyMarket = useRef<string | null>(null);
   const [scoped, setScoped] = useState<string | null>(null);
 
-  const askedId = (legId: string) => `${owner}:${legId}`.toLowerCase();
+  const placeOf = (id: string): ClosePlace => ({ owner, elsewhere: null, id });
 
   const unread = positions === null;
   const anything = unread || positions.length > 0 || orders.length > 0;
@@ -157,24 +154,16 @@ export function FlattenHold({
     const answer = await run(closeIntent(leg), leg.retryRefused ? { retryRefused: true, onSigned } : { onSigned });
     const { state, reason, refused } = legAnswer(leg, answer, words);
     if (state !== 'unknown') {
-      unanswered.delete(askedId(leg.id));
+      closeAnswered(placeOf(leg.id));
       return update(leg.id, { state, reason, refused });
     }
     const clientOrderId = answer.kind === 'unknown' ? answer.clientOrderId : null;
-    const settled = await settledClose(clientOrderId);
-    if (settled) unanswered.delete(askedId(leg.id));
-    else unanswered.set(askedId(leg.id), { owner, leg, clientOrderId });
+    const settled = await closeUnanswered(venue, placeOf(leg.id), leg, clientOrderId);
     return update(leg.id, {
       state: settled?.status === 'filled' ? 'done' : settled ? 'failed' : 'unknown',
       reason: settled?.status === 'filled' ? null : settled ? t('Flatten not filled', { status: settled.status }) : t('Flatten unknown'),
       refused: false,
     });
-  }
-
-  async function settledClose(clientOrderId: string | null): Promise<VenueOrder | null> {
-    const back = clientOrderId ? await venue.orderByClientId(owner, clientOrderId).catch(() => null) : null;
-    const order = back?.ok ? back.data.value : null;
-    return order && SETTLED_STATUSES.includes(order.status) ? order : null;
   }
 
   async function settle() {
@@ -199,21 +188,15 @@ export function FlattenHold({
   }
 
   async function readReview(ask: FlattenAsk): Promise<ReviewRead<FlattenReview>> {
-    const [read, exits] = await Promise.all([
-      readAccount(),
-      venue.protections(owner).catch(() => null),
-      ...[...unanswered].map(async ([id, asked]) => {
-        if (asked.owner === owner && (await settledClose(asked.clientOrderId))) unanswered.delete(id);
-      }),
-    ]);
+    const [read, exits] = await Promise.all([readAccount(), venue.protections(owner).catch(() => null), readBackCloses(venue, owner)]);
     if (exits?.ok) exitDoorKeys.current = exitDoorKeysOf(exits.data.protections);
-    const now = 'failed' in read ? (positions === null ? null : { positions, orders }) : read;
+    const now = 'failed' in read ? (positions === null || quiet ? null : { positions, orders }) : read;
     const retried = ask.retry;
     const heldStill = retried === null || now?.positions.some((p) => closeIdOf(p) === retried.id) === true;
     if (now === null || ('failed' in read && !heldStill)) return { ok: false, why: t('Flatten no answer') };
     const draft = draftId();
     const closeTerms = (position: VenuePosition): CloseTerms => {
-      const asked = unanswered.get(askedId(closeIdOf(position)))?.leg;
+      const asked = closeStillAsked(placeOf(closeIdOf(position)));
       if (asked) return { ...asked, checking: true };
       return {
         position,
@@ -228,15 +211,7 @@ export function FlattenHold({
       await guarded(async () => update(retried.id, { state: 'done', reason: null }));
       return { ok: true, value: null };
     }
-    const quotes = new Map<string, CloseQuote>();
-    await Promise.all(
-      legsNow.map(async (leg) => {
-        if (leg.kind === 'cancel' || leg.checking) return;
-        const quote = await orNull(venue.preview(owner, closeIntent(leg), { maxMs: 0 }), FLATTEN_QUOTE_MAX_MS);
-        if (quote?.ok) quotes.set(leg.id, { fees: quote.data.value });
-        else if (quote && heldReadSeconds(quote) === null && quote.code) quotes.set(leg.id, { refuses: quote.message });
-      }),
-    );
+    const quotes = await quotesOf(venue, owner, legsNow);
     const stays = retried
       ? 0
       : now.orders.filter((o) => o.venueClientOrderId === null && (ask.only === null || o.symbol === ask.only)).length;
@@ -319,29 +294,58 @@ export function FlattenHold({
     stop,
   }));
   if (!anything && legs.length === 0 && !review.shown) return null;
-
+  const how = (
+    <>
+      {compact && pct === null && positions !== null && positions.length > 0 ? (
+        <>
+          {orders.length > 0
+            ? t('Flatten scope', {
+                orders: t('Flatten open orders', { count: orders.length }),
+                positions: t('Flatten positions', { count: positions.length }),
+              })
+            : t('Flatten scope positions', { positions: t('Flatten positions', { count: positions.length }) })}{' '}
+          {t('Flatten limit unknown')} {t('Flatten review nothing new')}
+        </>
+      ) : (
+        flattenHowWords({ t }, orders.length, positions?.length ?? 0, pct)
+      )}
+      {anything ? ` ${sessionSigns ? t('Flatten session signs') : t('Flatten wallet signs')}` : null}
+    </>
+  );
+  const holdKey = (
+    <Button
+      tone="secondary"
+      size={compact ? 'sm' : undefined}
+      className="xd-hold"
+      data-holding={holding || undefined}
+      aria-disabled={busy || !anything || unread || undefined}
+      aria-describedby="venue-flatten-how"
+      onPointerDown={() => beginHold(null)}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      onKeyDown={(e) => {
+        if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+          e.preventDefault();
+          beginHold(null);
+        }
+      }}
+      onKeyUp={stop}
+    >
+      {busy ? t('Flattening') : t('Flatten')}
+    </Button>
+  );
   return (
-    <div className="xd-flatten" data-testid="venue-flatten">
-      <Button
-        tone="secondary"
-        className="xd-hold"
-        data-holding={holding || undefined}
-        aria-disabled={busy || !anything || unread || undefined}
-        aria-describedby="venue-flatten-how"
-        onPointerDown={() => beginHold(null)}
-        onPointerUp={stop}
-        onPointerLeave={stop}
-        onPointerCancel={stop}
-        onKeyDown={(e) => {
-          if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
-            e.preventDefault();
-            beginHold(null);
-          }
-        }}
-        onKeyUp={stop}
-      >
-        {busy ? t('Flattening') : t('Flatten')}
-      </Button>
+    <div className={compact ? 'ac-flatten' : 'xd-flatten'} data-testid="venue-flatten">
+      {compact ? (
+        <div className="ac-flatten-line">
+          {holdKey}
+          {unread || !anything ? null : <WhyKey label={t('What flatten does')}>{how}</WhyKey>}
+        </div>
+      ) : (
+        holdKey
+      )}
+      {compact && !unread && anything ? <p className="ac-note">{t('Hold to review')}</p> : null}
       {review.shown ? (
         <FlattenReviewSheet review={review} shown={review.shown} markets={markets} sessionSigns={sessionSigns} venueName={venueName} />
       ) : null}
@@ -380,36 +384,9 @@ export function FlattenHold({
           )}
         </p>
       ) : null}
-      {summit && !unread && anything ? (
-        <details className="xd-risk-note sm-flatten-detail">
-          <summary id="venue-flatten-how">{t('Hold to review')}</summary>
-          {pct === null && positions.length > 0 ? (
-            <>
-              {orders.length > 0
-                ? t('Flatten scope', {
-                    orders: t('Flatten open orders', { count: orders.length }),
-                    positions: t('Flatten positions', { count: positions.length }),
-                  })
-                : t('Flatten scope positions', { positions: t('Flatten positions', { count: positions.length }) })}{' '}
-              {t('Flatten limit unknown')} {t('Flatten review nothing new')}
-            </>
-          ) : (
-            flattenHowWords({ t }, orders.length, positions.length, pct)
-          )}{' '}
-          {sessionSigns ? t('Flatten session signs') : t('Flatten wallet signs')}
-        </details>
-      ) : (
-        <span id="venue-flatten-how" className="xd-risk-note">
-          {unread ? (
-            t('Flatten unread')
-          ) : (
-            <>
-              {flattenHowWords({ t }, orders.length, positions.length, pct)}
-              {anything ? ` ${sessionSigns ? t('Flatten session signs') : t('Flatten wallet signs')}` : null}
-            </>
-          )}
-        </span>
-      )}
+      <span id="venue-flatten-how" className={!compact ? 'xd-risk-note' : unread || !anything ? 'ac-note' : 'lit-sr'}>
+        {unread ? t('Flatten unread') : how}
+      </span>
       {legs.length > 0 ? (
         <ol className="xd-risk-note" data-testid="venue-flatten-legs" aria-label={t('Flatten legs')}>
           {legs.map((leg) => (
@@ -433,7 +410,7 @@ export function FlattenHold({
                       size: displayAmount(leg.position.size),
                       worst: displayAmount(leg.worst),
                       pct,
-                      mark: displayAmount(leg.position.markPrice),
+                      mark: priceAtTick(leg.position.markPrice, markets.find((m) => m.symbol === leg.symbol)?.tickSize),
                     })}{' '}
               <span data-testid="venue-flatten-leg-state">{t(`Flatten state ${leg.state}`)}</span>
               {leg.reason ? <span data-testid="venue-flatten-leg-reason">{t('Flatten reason', { reason: leg.reason })}</span> : null}
