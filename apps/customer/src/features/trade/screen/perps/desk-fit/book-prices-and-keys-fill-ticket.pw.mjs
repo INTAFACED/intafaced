@@ -72,6 +72,6 @@ test('desk at 1440x900: a book price fills the ticket at its price and the book 
   await expect(side('Long')).toHaveAttribute('aria-pressed', 'true');
   await expect(size).toHaveValue('0.00102');
 
-  await page.waitForLoadState('networkidle').catch(() => {});
+  await page.waitForResponse((r) => new URL(r.url()).pathname.startsWith('/api/v1/venue/'));
   expect(sent, 'no press sends an order').toEqual([]);
 });
