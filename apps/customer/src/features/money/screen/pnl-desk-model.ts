@@ -1,7 +1,8 @@
 import { dec, str, type Scaled } from '../../../data/decimal';
 import type { Decimal } from '../../../data';
+import { missingFrom, type PnlFigure } from './pnl-model';
 
-export type Part = { kind: 'value'; usd: Decimal } | { kind: 'none' } | { kind: 'unknown' };
+export type Part = { kind: 'value'; usd: Decimal; partial?: true } | { kind: 'none' } | { kind: 'unknown'; known?: Decimal };
 
 export const NONE: Part = { kind: 'none' };
 export const UNKNOWN: Part = { kind: 'unknown' };
@@ -9,6 +10,12 @@ export const UNKNOWN: Part = { kind: 'unknown' };
 export function partOf(usd: Decimal | null, any: boolean): Part {
   if (usd !== null) return { kind: 'value', usd };
   return any ? UNKNOWN : NONE;
+}
+
+export function partOfFigure(figure: PnlFigure): Part {
+  if (figure.kind === 'none') return NONE;
+  if (figure.kind === 'unknown') return figure.known === undefined ? UNKNOWN : { kind: 'unknown', known: figure.known };
+  return { kind: 'value', usd: figure.usd, ...(missingFrom(figure).length > 0 ? { partial: true } : {}) };
 }
 
 export function plus(a: Part, b: Part): Part {

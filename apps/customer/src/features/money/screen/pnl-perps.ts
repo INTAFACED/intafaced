@@ -1,6 +1,8 @@
 import { add, dec, decOrNull, ratio, sumOf, times, type Scaled } from '../../../data/decimal';
 import type { Decimal } from '../../../data';
-import type { PnlFigure } from './pnl-model';
+import { addFigures, addRealised, type PnlFigure, type PnlFigures } from './pnl-model';
+import type { Part } from './pnl-desk-model';
+
 export const PERP_WINDOW_DAYS = 30;
 
 export interface PerpPosition {
@@ -51,6 +53,8 @@ export interface PerpBook {
   readonly unrealisedUsd: Decimal | null;
   readonly realisedUsd: Decimal | null;
   readonly feesUsd: Decimal | null;
+  /** A position is open, or perpetuals were traded in the window. */
+  readonly any: boolean;
 }
 
 const DOLLAR = /^(USDC|USDT|USD)(-PERP)?$/;
@@ -98,16 +102,53 @@ export function perpBook(positions: readonly PerpPosition[], fills: readonly Per
     closed,
     unrealisedUsd: open.length === 0 ? null : decOrNull(sumOf(open.map((p) => dec(p.unrealisedUsd)!))),
     realisedUsd: closed.length === 0 ? null : decOrNull(sumOf(closed.map((c) => dec(c.realisedUsd)!))),
+    any: open.length > 0 || perpFills.length > 0,
     feesUsd: fees.some((f) => f === null) ? null : decOrNull(sumOf(fees as Scaled[])),
   };
 }
-export function plusPerps(figure: PnlFigure, usd: Decimal | null): PnlFigure {
-  if (usd === null) return figure;
-  if (figure.kind === 'unknown') return figure;
-  const base = figure.kind === 'value' ? (dec(figure.usd) ?? 0n) : 0n;
-  return { kind: 'value', usd: decOrNull(add(base, dec(usd) ?? 0n)) ?? '0' };
+
+export type PerpState = 'read' | 'reading' | 'unread' | 'absent';
+
+const NO_FIGURE: PnlFigure = { kind: 'none', reason: 'no_trades' };
+const PERPS_UNREAD: PnlFigure = { kind: 'unknown', reason: 'perps_unread', missing: [{ part: 'perps' }] };
+
+export function perpFigures(state: PerpState, book: PerpBook | null, funding: Part | 'reading') {
+  const same = (f: PnlFigure) => ({ unrealised: f, closed: f, realised: f, fees: f, result: f });
+  if (state === 'unread') return same(PERPS_UNREAD);
+  if (book === null || !book.any) return same(NO_FIGURE);
+  const figure = (usd: Decimal | null): PnlFigure => (usd === null ? NO_FIGURE : { kind: 'value', usd });
+  const unrealised = figure(book.unrealisedUsd);
+  const closed = figure(book.realisedUsd);
+  const fees: PnlFigure =
+    book.feesUsd === null ? { kind: 'unknown', reason: 'cost_unknown', missing: [{ part: 'fees' }] } : figure(book.feesUsd);
+  const feesPaid = fees.kind === 'value' ? (dec(fees.usd) ?? 0n) : null;
+  const paid: PnlFigure = feesPaid === null ? fees : feesPaid === 0n ? NO_FIGURE : figure(decOrNull(-feesPaid));
+  const funded: PnlFigure =
+    funding === 'reading' || funding.kind === 'unknown'
+      ? { kind: 'unknown', reason: 'cost_unknown', missing: [{ part: 'funding' }] }
+      : funding.kind === 'none'
+        ? NO_FIGURE
+        : { kind: 'value', usd: funding.usd };
+  // External: Hyperliquid's fills give `closedPnl` as price move times size and `fee` apart (every close in
+  // packages/venue-hyperliquid/recordings), and `unrealizedPnl` holds no funding, so fees and funding are
+  // counted here, inside realised: all time is realised plus unrealised (J-portfolio-05 #1 and #3).
+  const realised = [paid, funded].reduce(addFigures, closed);
+  return { unrealised, closed, realised, fees, result: addFigures(realised, unrealised) };
 }
-export function plusKnown(a: Decimal | null, b: Decimal | null): Decimal | null {
-  if (a === null || b === null) return null;
-  return decOrNull(add(dec(a) ?? 0n, dec(b) ?? 0n));
+
+/** The coins' figures with the perpetuals in them. The last trade and the 24 hours cover coins only, and say so. */
+export function withPerps(spot: PnlFigures, perps: ReturnType<typeof perpFigures>): PnlFigures {
+  const coinsOnly = (figure: PnlFigure): PnlFigure =>
+    perps.result.kind === 'none'
+      ? figure
+      : figure.kind === 'none'
+        ? { kind: 'unknown', reason: 'perps_left_out', missing: [{ part: 'perps' }] }
+        : { ...figure, missing: [...(figure.missing ?? []), { part: 'perps' }] };
+  return {
+    all: addFigures(spot.all, perps.result),
+    realised: addRealised(spot.realised, perps.realised),
+    unrealised: addFigures(spot.unrealised, perps.unrealised),
+    last: { ...spot.last, figure: coinsOnly(spot.last.figure) },
+    day: coinsOnly(spot.day),
+  };
 }
