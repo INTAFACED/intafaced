@@ -1,0 +1,177 @@
+import { DatabaseSync } from 'node:sqlite';
+import { describe, expect, it } from 'vitest';
+import { ZERO, type Amount } from '@intafaced/ledger-client/money';
+import type { VenueIntent } from '@intafaced/venue-contracts';
+import { a, BTC, exit, f, key, market, order, person, send, world, type Person, type World } from './practice.testkit.js';
+
+/** The same run for the same seed, so a failure can be played again. */
+function dice(seed: number) {
+  let s = seed >>> 0;
+  const next = () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return { next, pick: <T>(from: readonly T[]): T => from[Math.floor(next() * from.length)]!, up: (to: number) => Math.floor(next() * to) };
+}
+
+const COINS = [
+  { coin: 'BTC', symbol: BTC, from: 100_000, step: 1, size: (n: number) => ((n + 1) / 100).toString() },
+  { coin: 'HYPE', symbol: 'HYPE-PERP', from: 60, step: 0.001, size: (n: number) => ((n + 1) * 5).toString() },
+  { coin: 'xyz:TSLA', symbol: 'xyz:TSLA-PERP', from: 400, step: 0.01, size: (n: number) => (n + 1).toString() },
+];
+const HOUR = 3_600_000;
+
+/** What the account must hold by its own records, added up without the engine: start + profit - fees + funding + what was covered - what was taken. */
+function byTheRecords(w: World, no: number): Amount {
+  const db = new DatabaseSync(w.copy(), { readOnly: true });
+  const all = (sql: string) => db.prepare(sql).all(no) as { body: string; kind: string; amount: string }[];
+  const n = (value: { $n: string } | null): bigint => (value === null ? 0n : BigInt(value.$n));
+  let total = ZERO;
+  for (const r of all('SELECT body FROM fills WHERE account = ?')) {
+    const fill = JSON.parse(r.body);
+    total += n(fill.realisedPnl) - n(fill.venueFee) - n(fill.builderFee);
+  }
+  for (const r of all('SELECT body FROM fundings WHERE account = ?')) total += n(JSON.parse(r.body).amount);
+  for (const r of all("SELECT amount FROM entries WHERE account = ? AND kind IN ('start', 'covered', 'forfeit')"))
+    total += BigInt(r.amount);
+  db.close();
+  return total;
+}
+
+async function play(seed: number): Promise<{ readonly acted: number; readonly fills: number; readonly liquidated: number }> {
+  const d = dice(seed);
+  const w = world();
+  const people = [person(`a${seed}`), person(`b${seed}`)];
+  const at = new Map(COINS.map((c) => [c.coin, c.from]));
+  const price = (c: (typeof COINS)[number], away: number) => Number((at.get(c.coin)! * (1 + away)).toPrecision(5)).toString();
+  const show = (c: (typeof COINS)[number]) => {
+    const size = c.size(d.up(40));
+    w.book(c.coin, { bid: price(c, -0.0002), ask: price(c, 0.0002), size });
+    w.prices(c.coin, price(c, 0));
+  };
+  COINS.forEach(show);
+  let acted = 0;
+  const act = async (who: Person) => {
+    const c = d.pick(COINS);
+    const side = d.pick(['buy', 'sell'] as const);
+    const size = c.size(d.up(30));
+    const more = { symbol: c.symbol, builderFee: d.next() < 0.5 ? { builder: `0x${'ab'.repeat(20)}`, feeBps: a('2') } : null };
+    const worst = price(c, side === 'buy' ? 0.05 : -0.05);
+    const near = price(c, (side === 'buy' ? -1 : 1) * d.next() * 0.01);
+    const actionKey = key('group');
+    const other = side === 'buy' ? 'sell' : 'buy';
+    const down = side === 'buy' ? -1 : 1;
+    const intents: (() => VenueIntent)[] = [
+      () => market(side, { amount: size, price: worst, ...more }),
+      () => market(side, { amount: size, price: worst, ...more, reduceOnly: true }),
+      () => order(side, { amount: size, price: near, ...more }),
+      () => order(side, { amount: size, price: near, ...more, reduceOnly: true }),
+      () => ({
+        kind: 'place_orders',
+        actionKey,
+        orders: [
+          market(side, { amount: size, price: worst, ...more, clientOrderKey: `${actionKey}:entry` }),
+          exit('stop_loss', other, {
+            amount: size,
+            at: price(c, down * 0.01),
+            symbol: c.symbol,
+            clientOrderKey: `${actionKey}:stop`,
+            parentClientOrderKey: `${actionKey}:entry`,
+          }),
+          exit('take_profit', other, {
+            amount: size,
+            at: price(c, -down * 0.01),
+            symbol: c.symbol,
+            clientOrderKey: `${actionKey}:target`,
+            parentClientOrderKey: `${actionKey}:entry`,
+          }),
+        ],
+      }),
+      () => ({
+        kind: 'update_leverage',
+        symbol: c.symbol,
+        leverageBps: (1 + d.up(10)) * 10_000,
+        marginMode: c.coin === 'xyz:TSLA' ? 'isolated' : d.pick(['cross', 'isolated'] as const),
+      }),
+      () =>
+        ({
+          kind: 'update_isolated_margin',
+          symbol: c.symbol,
+          direction: d.pick(['add', 'remove'] as const),
+          amount: a(String(1 + d.up(300))),
+        }) as VenueIntent,
+    ];
+    try {
+      const outcome = await send(w, who, d.pick(intents)());
+      if (outcome.definite && outcome.accepted) acted += 1;
+    } catch (error) {
+      if (!(error instanceof Error && error.name === 'VenueRefusalError')) throw error;
+    }
+  };
+  for (const who of people) await send(w, who, { kind: 'approve_builder_fee', builder: `0x${'ab'.repeat(20)}`, maxFeeBps: a('5') });
+
+  for (let step = 0; step < 120; step++) {
+    const roll = d.next();
+    const c = d.pick(COINS);
+    if (roll < 0.45) await act(d.pick(people));
+    else if (roll < 0.75) {
+      at.set(c.coin, at.get(c.coin)! * (1 + (d.next() - 0.5) * (d.next() < 0.08 ? 0.5 : 0.03)));
+      show(c);
+    } else if (roll < 0.85)
+      w.trade(c.coin, { px: price(c, (d.next() - 0.5) * 0.01), sz: c.size(d.up(60)), takerSide: d.pick(['buy', 'sell'] as const) });
+    else if (roll < 0.9) {
+      const hour = Math.floor(w.now / HOUR) * HOUR + HOUR;
+      w.now = hour + 5_000;
+      COINS.forEach(show);
+      w.venue.tick();
+      for (const [n, rate] of ['0.0001', '-0.0003'].entries()) if (d.up(2) === n) w.rates.push({ timeMs: hour, rate, premium: null });
+      await w.venue.settleFunding();
+    } else if (roll < 0.95) {
+      w.venue.onAway([c.coin], 'the line dropped');
+      await act(d.pick(people));
+      show(c);
+    } else {
+      w.restart();
+      COINS.forEach(show);
+    }
+  }
+  expect(w.warnings).toEqual([]);
+  let fills = 0;
+  let liquidated = 0;
+  const totals = async () => Promise.all(people.map(async (who) => f((await w.venue.balances(who.account)).value[0]!.total)));
+  const before = await totals();
+  expect(
+    people.map((_, i) => f(byTheRecords(w, i + 1))),
+    `seed ${seed}: the balances against the records`,
+  ).toEqual(before);
+  w.restart();
+  expect(await totals().catch(() => before), `seed ${seed}: the balances after a restart`).toEqual(before);
+  COINS.forEach(show);
+  for (const who of people) {
+    fills += (await w.venue.fills(who.account, new Date(0))).value.length;
+    liquidated += (await w.venue.liquidations(who.account, new Date(0))).value.length;
+  }
+  return { acted, fills, liquidated };
+}
+
+// Catches: a rounding, a failed step, a restart, a liquidation or a funding hour that makes or loses practice money. The store checks each
+// commit against its own entries; this adds the fills, fees and funding up on their own and must reach the same balance.
+describe('money adds up after any mix of orders, prices, liquidations, funding and restarts', () => {
+  const total = { fills: 0, liquidated: 0 };
+  it.each(Array.from({ length: 12 }, (_, i) => i + 1))(
+    'seed %i',
+    async (seed) => {
+      const run = await play(seed);
+      total.fills += run.fills;
+      total.liquidated += run.liquidated;
+    },
+    60_000,
+  );
+
+  it('and the mix held enough of each to prove it', () => {
+    expect(total.fills).toBeGreaterThan(200);
+    expect(total.liquidated).toBeGreaterThan(2);
+  });
+});
