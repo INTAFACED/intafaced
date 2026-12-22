@@ -7,7 +7,7 @@
   "blank DELETE /markets/BTC-USDT/orders/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb valid svc-trade": {
     "status": 200,
     "type": "application/json; charset=utf-8",
-    "body": "{\"cancelled\":true,\"orderId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"sequence\":5,\"cancellation\":{\"orderId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"accountId\":\"acct-1\",\"remainingQty\":\"1\",\"sequence\":5,\"reason\":\"requested\"}}"
+    "body": "{\"cancelled\":true,\"orderId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"sequence\":3,\"cancellation\":{\"orderId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"accountId\":\"acct-1\",\"remainingQty\":\"1\",\"sequence\":3,\"reason\":\"requested\"}}"
   },
   "blank DELETE /markets/BTC-USDT/orders/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb valid svc-ledger": {
     "status": 403,
@@ -127,7 +127,7 @@
   "set DELETE /markets/BTC-USDT/orders/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb valid svc-trade": {
     "status": 200,
     "type": "application/json; charset=utf-8",
-    "body": "{\"cancelled\":true,\"orderId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"sequence\":6,\"cancellation\":{\"orderId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"accountId\":\"acct-1\",\"remainingQty\":\"1\",\"sequence\":6,\"reason\":\"requested\"}}"
+    "body": "{\"cancelled\":true,\"orderId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"sequence\":4,\"cancellation\":{\"orderId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"accountId\":\"acct-1\",\"remainingQty\":\"1\",\"sequence\":4,\"reason\":\"requested\"}}"
   },
   "set DELETE /markets/BTC-USDT/orders/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb valid svc-ledger": {
     "status": 403,

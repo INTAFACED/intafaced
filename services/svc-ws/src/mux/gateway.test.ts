@@ -175,7 +175,6 @@ describe('the multiplexed door, over a real socket', () => {
       hub,
       tradeHub,
       privateHub: new PrivateOrderHub({ highWaterBytes: 1_000_000, maxLagTicks: 5, maxConnections: 4, maxConnectionsPerUser: 4 }),
-      source: new StubSource(),
       depthLimit: 50,
       serviceName: 'svc-ws-test',
       upstream: 'http://matching.test',

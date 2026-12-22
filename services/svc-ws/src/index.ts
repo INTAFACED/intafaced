@@ -6,7 +6,6 @@ import { env } from './env.js';
 import { createBusLifecycle } from './bus-lifecycle.js';
 import { attachBusHalf, closeBusSession } from './bus-session-close.js';
 import { DepthHub } from './depth/hub.js';
-import { NativeL3Hub } from './depth/l3-hub.js';
 import { DepthPoller } from './depth/poller.js';
 import { HttpMarketRegistry, UnionMarketRegistry } from './depth/registry.js';
 import { HttpDepthSource } from './depth/source.js';
@@ -34,8 +33,6 @@ import { createPrivateWebSocketGateway, redactAccessTokenQuery } from './private
 import { createIdentityAuthorityClient } from './private/authority.js';
 import { createDropCopyWebSocketGateway } from './drop-copy/gateway.js';
 import { HttpPrivateBookPort } from './private/book.js';
-import { leaseRangeFromEnv } from './private/cod.js';
-import { HttpTradeCancelPort } from './private/cod-cancel.js';
 import { NewConnectionWindow } from './new-connection-window.js';
 import { PerIpGuard } from './per-ip.js';
 import { createWebSocketGateway } from './ws/gateway.js';
@@ -128,18 +125,6 @@ const hub = new DepthHub(
     onMatchingTradingChange: (marketId, code, confirmedOpen) => {
       privateOrderHub.noteMatchingTrading(marketId, code, confirmedOpen);
     },
-  },
-  app.log,
-);
-
-const l3Hub = new NativeL3Hub(
-  source,
-  {
-    depthLimit: env.WS_DEPTH_LIMIT,
-    highWaterBytes: env.WS_HIGH_WATER_BYTES,
-    maxLagTicks: env.WS_MAX_LAG_TICKS,
-    maxConnections: env.WS_MAX_CONNECTIONS,
-    ensureKnownMarket: (marketId) => hub.ensureKnownMarket(marketId),
   },
   app.log,
 );
@@ -410,7 +395,6 @@ const poller = new DepthPoller(
       markUp: () => privateOrderHub.noteEngineUp(),
       markTrading: (marketId, code, confirmedOpen) => privateOrderHub.noteMatchingTrading(marketId, code, confirmedOpen),
     },
-    l3Hub,
   },
   app.log,
 );
@@ -424,12 +408,10 @@ const perIp = new PerIpGuard({
 registerRoutes(app, {
   perIpPolicy: () => perIp.view(),
   hub,
-  l3Hub,
   tradeHub,
   privateHub: privateOrderHub,
   dropCopyHub,
   ...(muxGateway ? { mux: { gateway: muxGateway, tickerHub, candleHub } } : {}),
-  source,
   depthLimit: env.WS_DEPTH_LIMIT,
   serviceName: env.SERVICE_NAME,
   upstream: urlForLog(env.MATCHING_URL) ?? '',
@@ -459,7 +441,6 @@ const gateway = createWebSocketGateway({
   server: app.server,
   hub,
   tradeHub,
-  l3Hub,
   ...(muxGateway ? { mux: muxGateway } : {}),
   heartbeatMs: env.WS_HEARTBEAT_MS,
   log: app.log,
@@ -481,8 +462,6 @@ const privateGateway = createPrivateWebSocketGateway({
   tokens: privateTokens,
   busAttached: busLifecycle.privateBus,
   book: new HttpPrivateBookPort({ baseUrl: env.TRADE_URL }),
-  codRange: leaseRangeFromEnv(env.WS_COD_MIN_LEASE_MS, env.WS_COD_MAX_LEASE_MS),
-  tradeCancel: new HttpTradeCancelPort({ baseUrl: env.TRADE_URL }),
   authority,
   customerOrigins,
   trustedProxies: env.WS_TRUST_PROXY,

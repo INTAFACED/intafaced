@@ -75,34 +75,6 @@ fn need<'a>(holder: Option<&'a Json>, what: &str) -> Result<Option<&'a Json>, En
     Ok(holder)
 }
 
-fn spread_ordered(instrument: Option<&Json>) -> Result<Json, EncodeError> {
-    let instrument = need(instrument, "spread instrument")?;
-    let legs = match prop(instrument, "legs") {
-        Some(Json::Array(legs)) => legs,
-        _ => {
-            return Err(EncodeError {
-                message: "journal encode read legs that are not a list".to_owned(),
-            });
-        }
-    };
-    let mut ordered = Vec::with_capacity(legs.len());
-    for leg in legs {
-        let leg = need(Some(leg), "spread leg")?;
-        let mut out = Out::new();
-        out.put("symbol", prop(leg, "symbol"));
-        out.put("side", prop(leg, "side"));
-        out.put("ratio", prop(leg, "ratio"));
-        ordered.push(out.done());
-    }
-    let mut out = Out::new();
-    out.put("spreadId", prop(instrument, "spreadId"));
-    out.put("kind", prop(instrument, "kind"));
-    out.set("legs", Json::Array(ordered));
-    out.put("tick", prop(instrument, "tick"));
-    out.put("lot", prop(instrument, "lot"));
-    Ok(out.done())
-}
-
 fn head(r: &JournalRecord, market: bool) -> Out {
     let mut out = Out::new();
     out.put("seq", r.field("seq"));
@@ -145,15 +117,13 @@ fn order(o: Option<&Json>) -> Result<Json, EncodeError> {
     ] {
         out.put(key, f(key)?);
     }
-    for key in ["expireAt", "sessionId", "clientOrderId", "environment"] {
-        if truthy(f(key)?) {
-            out.put(key, f(key)?);
-        }
+    if truthy(f("expireAt")?) {
+        out.put("expireAt", f("expireAt")?);
     }
     if truthy(f("reduceOnly")?) {
         out.set("reduceOnly", Json::Bool(true));
     }
-    for key in ["triggerRole", "triggerBy", "instrument"] {
+    for key in ["triggerRole", "triggerBy"] {
         if truthy(f(key)?) {
             out.put(key, f(key)?);
         }
@@ -166,14 +136,6 @@ fn order(o: Option<&Json>) -> Result<Json, EncodeError> {
     if f("trail")?.is_some() {
         out.set("trail", or_null(f("trail")?));
         out.put("mark", f("mark")?);
-    }
-    for key in ["strike", "expiry"] {
-        if f(key)?.is_some() {
-            out.set(key, or_null(f(key)?));
-        }
-    }
-    if is_true(f("exercise")?) {
-        out.set("exercise", Json::Bool(true));
     }
     if f("minQty")?.is_some() {
         out.set("minQty", or_null(f("minQty")?));
@@ -196,34 +158,13 @@ fn order(o: Option<&Json>) -> Result<Json, EncodeError> {
             out.set(key, or_null(f(key)?));
         }
     }
-    if f("combo")?.is_some() {
-        out.set("combo", Json::Bool(is_true(f("combo")?)));
-    }
-    if f("legs")?.is_some() {
-        out.set("legs", or_null(f("legs")?));
-    }
-    if let Some(spread) = f("spread")? {
-        let instrument = through(Some(spread), "instrument", "spread")?;
-        let mut terms = Out::new();
-        terms.set("instrument", spread_ordered(instrument)?);
-        terms.put("anchorReference", prop(Some(spread), "anchorReference"));
-        out.set("spread", terms.done());
-    }
     out.put("lifecycleProof", f("lifecycleProof")?);
     Ok(out.done())
 }
 
 fn amend_patch(p: Option<&Json>) -> Result<Json, EncodeError> {
     let mut out = Out::new();
-    for key in [
-        "qty",
-        "price",
-        "stopPrice",
-        "tif",
-        "expireAt",
-        "strike",
-        "expiry",
-    ] {
+    for key in ["qty", "price", "stopPrice", "tif", "expireAt"] {
         out.put(key, through(p, key, "amend patch")?);
     }
     Ok(out.done())
@@ -271,11 +212,6 @@ pub fn encode(r: &JournalRecord) -> Result<String, EncodeError> {
         out.put("operatorId", r.field("operatorId"));
         out.put("confirmOperatorId", r.field("confirmOperatorId"));
         out.done()
-    } else if is("spread_list") {
-        let mut out = head(r, true);
-        operator(&mut out, r);
-        out.set("instrument", spread_ordered(r.field("instrument"))?);
-        out.done()
     } else if is("rulebook_version") {
         let mut out = head(r, false);
         for key in [
@@ -295,10 +231,6 @@ pub fn encode(r: &JournalRecord) -> Result<String, EncodeError> {
             body.put(id, prop(sections, id));
         }
         out.set("sections", body.done());
-        out.done()
-    } else if is("session_dead") {
-        let mut out = head(r, false);
-        out.put("sessionId", r.field("sessionId"));
         out.done()
     } else if is("in_flight") {
         let mut out = head(r, true);

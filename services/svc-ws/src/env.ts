@@ -157,17 +157,6 @@ const schema = baseEnvSchema
         .default(true)
         .transform((v) => (typeof v === 'boolean' ? v : !['0', 'false', 'off', 'no'].includes(v.toLowerCase()))),
 
-      WS_COD_MIN_LEASE_MS: z.preprocess((v) => {
-        if (v === undefined || v === null || v === '') return undefined;
-        const n = typeof v === 'number' ? v : Number(v);
-        return Number.isInteger(n) && n > 0 ? n : undefined;
-      }, z.number().int().positive().optional()),
-      WS_COD_MAX_LEASE_MS: z.preprocess((v) => {
-        if (v === undefined || v === null || v === '') return undefined;
-        const n = typeof v === 'number' ? v : Number(v);
-        return Number.isInteger(n) && n > 0 ? n : undefined;
-      }, z.number().int().positive().optional()),
-
       /** How old a futures mark may be before `futures.mark.<symbol>` sends nothing. Blank / unset is unpublished — subscribe refuses `ws.freshness_limit_unset`. Never invent 300. */
       WS_MARK_FRESHNESS_SECONDS: z.preprocess(
         (v) => (v === undefined || (typeof v === 'string' && v.trim() === '') ? undefined : v),

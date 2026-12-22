@@ -1091,3 +1091,24 @@ export const optionsPolicyAnswer = z.object({
 });
 
 export const refusedAlwaysAnswer = z.never();
+
+const supportAmount = z
+  .string({ error: (issue) => (issue.input === undefined ? undefined : 'JS number refused — amounts are decimal strings') })
+  .regex(/^\d+(\.\d{1,18})?$/, 'amounts are decimal strings with at most 18 decimal places');
+
+export const supportTradeOrderSchema = z
+  .object({
+    orderId: z.string().min(1),
+    symbol: z.string().min(1).max(64),
+    side: z.enum(['buy', 'sell']),
+    type: z.enum(['market', 'limit', 'stop', 'stop_limit', 'take_profit']),
+    status: z.enum(['open', 'closed', 'canceled', 'expired', 'rejected']),
+    qty: supportAmount,
+    filledQty: supportAmount,
+    limitPrice: supportAmount.nullable(),
+    rejectCode: z.string().min(1).nullable(),
+    recoveryRequired: z.boolean(),
+    createdAt: z.string().datetime(),
+  })
+  .strict();
+export type SupportTradeOrder = z.infer<typeof supportTradeOrderSchema>;

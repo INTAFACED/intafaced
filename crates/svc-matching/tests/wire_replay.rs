@@ -174,7 +174,7 @@ fn engine(setup: &str) -> MatchingEngine {
     let mut journal = MemoryJournal::new();
     if setup == "set" {
         let at = Instant(now_ms()).iso();
-        let mut resting = EngineOrder::new(
+        let resting = EngineOrder::new(
             RESTING,
             "mm",
             OrderType::Limit,
@@ -183,7 +183,6 @@ fn engine(setup: &str) -> MatchingEngine {
             Some(parse_amount("30100").unwrap()),
             Tif::Gtc,
         );
-        resting.session_id = None;
         for record in [
             Json::obj([
                 ("kind", Json::str("open")),
@@ -210,7 +209,6 @@ fn engine(setup: &str) -> MatchingEngine {
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     });
     engine.recover().unwrap();
     engine

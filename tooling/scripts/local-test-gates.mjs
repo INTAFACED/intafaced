@@ -45,7 +45,7 @@
  *   6b. the two founders who turn the platform posting freeze on and off (a journey step: a money call refused
  *      `posting_frozen` while a read still works). Founders only, never the test operators; neither `on` nor `off`
  *      adopts or lifts a freeze this tool did not set.
- *   7. the owner who lists the TEST perpetual and publishes the derivatives risk agreement, margin terms and quiz
+ *   7. the owner who lists the TEST perpetual and publishes the identity level for derivatives
  *      (every futures order refuses while none are published).
  *   8. the two operators who register what a P2P payment method needs in a market (svc-p2p ships its method registry
  *      empty and refuses every payment method, and so every P2P ad, while it is). It runs after 3, because svc-p2p
@@ -89,7 +89,7 @@ import { COMPOSE_RUNTIME, localStackState, assertActiveLocalStack, composeSqlRea
 import { profileOff } from './local-stack-profile.mjs';
 import { GuardError, assertLocalTarget as assertMarketTarget } from './local-test-market.mjs';
 import { FOUNDER_STEPS_NAME, FOUNDER_VAULT_NAME, enrolledFounderPair } from './local-test-founders.mjs';
-import { TEST_AGREEMENTS, TEST_ELIGIBILITY_RULES } from './local-test-futures-terms.mjs';
+import { TEST_ELIGIBILITY_RULES } from './local-test-futures-terms.mjs';
 import { LOCAL_TEST_DEVICE_KEY } from './local-test-device.mjs';
 import { leakedFreezePlan } from './journey-freeze-guard.mjs';
 import { STACK_PORTS } from './local-test-facts.mjs';
@@ -2273,18 +2273,7 @@ async function publishP2pMethods(ctx) {
 }
 
 const TEST_FUTURES_FIXTURE = 'services/svc-trade/fixtures/btc-usdt-swap.TEST.json';
-const TEST_AGREEMENT_REGION = 'XX';
-const AGREEMENT_PUBLISH_ACTION = 'trade.agreement_publish';
 const ELIGIBILITY_RULES_ACTION = 'trade.derivatives_eligibility_rules_set';
-
-function agreementPublishHash({ kind, expectedVersion, texts, reason }) {
-  const sha = (body) => `sha256:${crypto.createHash('sha256').update(body, 'utf8').digest('hex')}`;
-  const rows = texts
-    .map((t) => ({ region: t.region.trim().toUpperCase(), title: t.title.trim(), bodySha256: sha(t.body.trim()) }))
-    .sort((a, b) => (a.region < b.region ? -1 : a.region > b.region ? 1 : 0));
-  const body = { actionType: AGREEMENT_PUBLISH_ACTION, kind, expectedVersion, texts: rows, reason };
-  return `sha256:${crypto.createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
-}
 
 function eligibilityRulesHash({ questions, passMark, minKycTier, expectedVersion, reason }) {
   const body = { actionType: ELIGIBILITY_RULES_ACTION, expectedVersion, questions, passMark, minKycTier, reason };
@@ -2375,35 +2364,6 @@ async function seedPayKybRequirements(ctx) {
 async function publishFuturesTerms(ctx) {
   const pair = await approverSessions(ctx);
   const out = [];
-  for (const [kind, text] of Object.entries(TEST_AGREEMENTS)) {
-    const current = data(await ctx.edge.query('trade', 'admin.agreements.get', { kind }, await pair.a.tradeOpsToken()));
-    if (!current) throw new Error(`trade admin.agreements.get ${kind} gave no answer`);
-    if (current.current) {
-      out.push({ what: kind, version: current.current.version, changed: false });
-      continue;
-    }
-    const expectedVersion = String(current.history?.[0]?.version ?? 0);
-    const texts = [{ region: TEST_AGREEMENT_REGION, ...text }];
-    const reason = `${MARKERS.label}: TEST ${kind} text`;
-    const ids = await twoPerson(ctx, pair, {
-      actionType: AGREEMENT_PUBLISH_ACTION,
-      targetService: 'svc-trade',
-      targetId: `agreement:${kind}`,
-      expectedVersion,
-      payloadHash: agreementPublishHash({ kind, expectedVersion, texts, reason }),
-      policyVersion: MARKERS.policyVersion,
-    });
-    assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
-    const res = await ctx.edge.mutate(
-      'trade',
-      'admin.agreements.publish',
-      { kind, texts, expectedVersion, reason, approvalId: ids.approvalId, clientRequestId: ids.operationId },
-      await pair.a.tradeOpsToken(),
-    );
-    const row = data(res);
-    if (!row?.version) throw new Error(`trade admin.agreements.publish ${kind} refused (${res.status}): ${refusalText(res)}`);
-    out.push({ what: kind, version: row.version, changed: true });
-  }
   const rules = data(await ctx.edge.query('trade', 'admin.eligibilityRules.get', undefined, await pair.a.tradeOpsToken()));
   if (!rules) throw new Error('trade admin.eligibilityRules.get gave no answer');
   if (rules.version != null) {

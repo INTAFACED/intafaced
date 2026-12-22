@@ -5,7 +5,6 @@ import { withMoneySpan } from '../tracing.js';
 import { assertMarketOpen, assertNotional, assertPrice, assertQty, assertSettlementRails, assertTradable, holdFor } from './risk.js';
 import type { LifecycleAdmissionProof } from '../lifecycle-proof.js';
 import type { EngineAmendRequest, EngineAmendResult, MatchingClient } from './matching-client.js';
-import { BUYBACK_INVALID, isBuybackUser } from './buyback-order.js';
 import { TradeError, type AmendOrderOutcome, type AmendOutcomeCode, type AmendPriority, type Market, type OrderRecord } from './types.js';
 import { TradeService, type AmendOrderInput } from './trade-service.js';
 import { committedFillQty, isAmendAheadOfFill, type NativeAmendContext } from './trade-service/order-change.js';
@@ -61,9 +60,6 @@ async function amendOrderWithQtyUp(
     const order = await host.findOrder(orderId);
     if (!order || order.userId !== principal.userId) {
       throw new TradeError(`order ${orderId} not found`, 'trade.order_not_found');
-    }
-    if (isBuybackUser(order.userId)) {
-      return host.amendOutcome(order, 'NOT_AMENDABLE', BUYBACK_INVALID, false, false, null);
     }
     if (order.status === 'recovery_required') {
       return host.amendOutcome(order, 'AMEND_UNKNOWN', order.recoveryReason ?? 'AMEND_UNKNOWN', true, false, null);

@@ -10,30 +10,10 @@ import {
   type MatchingTradingBoard,
 } from '../matching-trading.js';
 
-export type NativeL3Order = {
-  readonly orderId: string;
-  readonly remaining: string;
-  readonly sequence: number;
-};
-
-export type NativeL3Level = {
-  readonly price: string;
-  readonly orders: readonly NativeL3Order[];
-};
-
-export type NativeL3Queue = {
-  readonly level: 'L3';
-  readonly marketId: string;
-  readonly bids: readonly NativeL3Level[];
-  readonly asks: readonly NativeL3Level[];
-};
-
 export interface DepthSource {
   markets(): Promise<readonly string[]>;
 
   snapshot(marketId: string, limit: number): Promise<DepthSnapshot>;
-
-  l3Queue?(marketId: string, limit: number): Promise<NativeL3Queue>;
 
   trading?(marketId: string): DepthMatchingTradingCode | null;
 
@@ -59,13 +39,6 @@ export class DepthNoBookError extends DepthSourceError {
   }
 }
 
-export class DepthL3UnavailableError extends DepthSourceError {
-  constructor(readonly marketId: string) {
-    super(`${marketId}: matching native L3 unavailable`, 409);
-    this.name = 'DepthL3UnavailableError';
-  }
-}
-
 const DECIMAL = /^\d+(\.\d{1,18})?$/;
 
 function parseLevels(raw: unknown, side: string, marketId: string): WireLevel[] {
@@ -81,88 +54,6 @@ function parseLevels(raw: unknown, side: string, marketId: string): WireLevel[] 
     }
     return [price, quantity] as WireLevel;
   });
-}
-
-function isL2TupleRow(row: unknown): boolean {
-  return Array.isArray(row) && row.length >= 2;
-}
-
-function sideLooksLikeL2(side: unknown): boolean {
-  if (!Array.isArray(side)) return false;
-  return side.some((row) => {
-    if (isL2TupleRow(row)) return true;
-    if (row !== null && typeof row === 'object' && !Array.isArray(row)) {
-      const rec = row as { orders?: unknown; size?: unknown };
-      return rec.size !== undefined && rec.orders === undefined;
-    }
-    return false;
-  });
-}
-
-function l3RefuseCode(body: unknown): string | null {
-  if (body === null || typeof body !== 'object' || Array.isArray(body)) return null;
-  const rec = body as { accepted?: unknown; rejected?: { code?: unknown } };
-  if (rec.accepted !== false) return null;
-  const code = rec.rejected?.code;
-  return typeof code === 'string' ? code : 'l3_unavailable';
-}
-
-function parseL3Orders(raw: unknown, marketId: string, side: string): NativeL3Order[] {
-  if (!Array.isArray(raw)) {
-    throw new DepthSourceError(`${marketId}: L3 ${side} orders is not an array`, null);
-  }
-  return raw.map((row) => {
-    if (row === null || typeof row !== 'object' || Array.isArray(row)) {
-      throw new DepthL3UnavailableError(marketId);
-    }
-    const rec = row as { orderId?: unknown; remaining?: unknown; sequence?: unknown; accountId?: unknown };
-    if (typeof rec.accountId === 'string') {
-      throw new DepthSourceError(`${marketId}: L3 order carries accountId`, null);
-    }
-    if (typeof rec.orderId !== 'string' || rec.orderId.length === 0) {
-      throw new DepthSourceError(`${marketId}: L3 orderId is not a string`, null);
-    }
-    if (typeof rec.remaining !== 'string' || !DECIMAL.test(rec.remaining)) {
-      throw new DepthSourceError(`${marketId}: L3 remaining is not a decimal string`, null);
-    }
-    if (typeof rec.sequence !== 'number' || !Number.isInteger(rec.sequence)) {
-      throw new DepthSourceError(`${marketId}: L3 order sequence is not an integer`, null);
-    }
-    return { orderId: rec.orderId, remaining: rec.remaining, sequence: rec.sequence };
-  });
-}
-
-function parseL3Levels(raw: unknown, side: string, marketId: string): NativeL3Level[] {
-  if (!Array.isArray(raw)) throw new DepthSourceError(`${marketId}: L3 ${side} is not an array`, null);
-  if (sideLooksLikeL2(raw)) throw new DepthL3UnavailableError(marketId);
-  return raw.map((row) => {
-    if (row === null || typeof row !== 'object' || Array.isArray(row)) {
-      throw new DepthL3UnavailableError(marketId);
-    }
-    const rec = row as { price?: unknown; orders?: unknown };
-    if (typeof rec.price !== 'string' || !DECIMAL.test(rec.price)) {
-      throw new DepthSourceError(`${marketId}: L3 ${side} price is not a decimal string`, null);
-    }
-    return { price: rec.price, orders: parseL3Orders(rec.orders, marketId, side) };
-  });
-}
-
-export function parseNativeL3(body: unknown, marketId: string): NativeL3Queue {
-  if (l3RefuseCode(body) !== null) throw new DepthL3UnavailableError(marketId);
-  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
-    throw new DepthL3UnavailableError(marketId);
-  }
-  const raw = body as { level?: unknown; bids?: unknown; asks?: unknown };
-  if (sideLooksLikeL2(raw.bids) || sideLooksLikeL2(raw.asks)) {
-    throw new DepthL3UnavailableError(marketId);
-  }
-  if (raw.level !== 'L3') throw new DepthL3UnavailableError(marketId);
-  return {
-    level: 'L3',
-    marketId,
-    bids: parseL3Levels(raw.bids, 'bids', marketId),
-    asks: parseL3Levels(raw.asks, 'asks', marketId),
-  };
 }
 
 export interface HttpDepthSourceOptions {
@@ -256,11 +147,5 @@ export class HttpDepthSource implements DepthSource {
       bids,
       asks,
     };
-  }
-
-  async l3Queue(marketId: string, limit: number): Promise<NativeL3Queue> {
-    const body = await this.#get(`/markets/${encodeURIComponent(marketId)}/depth/l3?limit=${limit}`);
-    if (body === null) throw new DepthNoBookError(marketId);
-    return parseNativeL3(body, marketId);
   }
 }

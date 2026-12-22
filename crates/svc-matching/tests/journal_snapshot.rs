@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use service_kit::json::{self, Json};
 use service_kit::money::parse_amount;
-use svc_matching::book::types::{ComboLeg, EngineOrder, Opt, OrderType, Side, Tif};
+use svc_matching::book::types::{EngineOrder, Opt, OrderType, Side, Tif};
 use svc_matching::engine::{EngineError, EngineParts, EventBus, MatchingEngine, MemoryEventBus};
 use svc_matching::journal::record::JournalRecord;
 use svc_matching::journal::replay::MemorySnapshotSink;
@@ -41,7 +41,6 @@ fn engine(path: &Path, every: u64) -> MatchingEngine {
         snapshot_every: every,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     })
 }
 
@@ -195,7 +194,7 @@ fn a_snapshot_of_another_format_refuses_the_cold_start() {
     let body =
         fs::read_to_string(snapshot_of(&path))
             .unwrap()
-            .replacen("\"format\":1", "\"format\":2", 1);
+            .replacen("\"format\":2", "\"format\":1", 1);
     fs::write(snapshot_of(&path), body).unwrap();
     let mut cold = engine(&path, 2);
     let err = cold.recover().unwrap_err();
@@ -230,7 +229,6 @@ fn no_cut_while_an_input_is_owed_its_announcement() {
             snapshot_every: 2,
             sink: Box::new(MemorySnapshotSink::default()),
             enabled: true,
-            spread_fills: true,
         });
         let first = order(
             "11111110-1111-4111-8111-111111111111",
@@ -262,7 +260,6 @@ fn no_cut_while_an_input_is_owed_its_announcement() {
         snapshot_every: 2,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     });
     assert_eq!(cold.recover().unwrap().records, 4);
     let more = order(
@@ -305,7 +302,6 @@ fn a_snapshot_carries_every_layer_s_rows() {
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     });
     let amount = |s: &str| parse_amount(s).unwrap();
 
@@ -357,57 +353,6 @@ fn a_snapshot_carries_every_layer_s_rows() {
     accepted(&mut live, "TRL", &ts);
     assert!(live.mark_trailing_stops("TRL", "104").unwrap().accepted);
 
-    let opt = |id: &str, account: &str, side: Side, qty: &str| {
-        let mut o = lim(id, account, side, qty, "5");
-        o.strike = Opt::Some(amount("100"));
-        o.expiry = Opt::Some("2027-03-26T08:00:00.000Z".to_owned());
-        o
-    };
-    accepted(
-        &mut live,
-        "OPT",
-        &opt(
-            "d1000000-0000-4000-8000-000000000001",
-            "writer",
-            Side::Sell,
-            "3",
-        ),
-    );
-    accepted(
-        &mut live,
-        "OPT",
-        &opt(
-            "d1000000-0000-4000-8000-000000000002",
-            "holder",
-            Side::Buy,
-            "1",
-        ),
-    );
-
-    let mut combo = lim(
-        "e1000000-0000-4000-8000-000000000001",
-        "desk",
-        Side::Buy,
-        "1",
-        "7",
-    );
-    combo.combo = Opt::Some(true);
-    combo.legs = Opt::Some(vec![
-        ComboLeg {
-            name: Some("call".to_owned()),
-            ratio: Some(amount("1")),
-            strike: Some(amount("100")),
-            expiry: Some("2027-03-26T08:00:00.000Z".to_owned()),
-        },
-        ComboLeg {
-            name: Some("put".to_owned()),
-            ratio: Some(amount("1")),
-            strike: Some(amount("90")),
-            expiry: Some("2027-03-26T08:00:00.000Z".to_owned()),
-        },
-    ]);
-    accepted(&mut live, "CMB", &combo);
-
     let mut ice = lim(
         "f1000000-0000-4000-8000-000000000001",
         "maker",
@@ -450,26 +395,21 @@ fn a_snapshot_carries_every_layer_s_rows() {
             "200",
         ),
     );
-    let mut claimed = lim(
+    let last = lim(
         "f1000000-0000-4000-8000-000000000004",
         "same",
         Side::Sell,
         "1",
         "300",
     );
-    claimed.client_order_id = Some("client-1".to_owned());
-    accepted(&mut live, "ICE", &claimed);
+    accepted(&mut live, "ICE", &last);
 
     let view = live.cold_view().compact();
     for row in [
         "\"pending\":[[",
         "\"trailRows\":[\"",
-        "\"rest\":[[",
-        "\"open\":[[",
-        "\"identity\":",
         "\"displayPeak\":\"2\"",
         "\"previousTradePrice\":\"200\"",
-        "\"claims\":[[",
     ] {
         assert!(view.contains(row), "the scenario leaves {row} live: {view}");
     }

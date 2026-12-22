@@ -11,14 +11,6 @@ export interface FundingRate {
   readonly observedAt: Date;
 }
 
-export interface BorrowRate {
-  readonly venueId: string;
-  readonly asset: string;
-  readonly hourlyRate: Amount;
-  readonly available: Amount | null;
-  readonly observedAt: Date;
-}
-
 export interface VenueTrade {
   readonly venueId: string;
   readonly symbol: string;

@@ -52,11 +52,6 @@ export function topOfBook(bids: readonly PriceLevel[], asks: readonly PriceLevel
   };
 }
 
-export function midFromSnapshot(snapshot: VenueBookSnapshot | null | undefined): Amount | null {
-  if (!snapshot) return null;
-  return topOfBook(snapshot.bids, snapshot.asks).mid;
-}
-
 export function isCrossed(top: BookTop): boolean {
   return top.bestBid !== null && top.bestAsk !== null && top.bestBid >= top.bestAsk;
 }

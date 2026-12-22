@@ -1,6 +1,3 @@
-export const FIGURE_STATES = ['known', 'stale', 'unknown'] as const;
-export type FigureState = (typeof FIGURE_STATES)[number];
-
 export const UNKNOWN_FIGURE_REASONS = ['not_reported', 'no_as_of', 'source_unavailable', 'as_of_ahead', 'malformed'] as const;
 export type UnknownFigureReason = (typeof UNKNOWN_FIGURE_REASONS)[number];
 

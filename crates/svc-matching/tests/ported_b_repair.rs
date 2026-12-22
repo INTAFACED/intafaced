@@ -15,7 +15,6 @@ use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use svc_matching::book::types::{EngineAmend, EngineOrder, Opt, OrderType, Side, Tif};
 use svc_matching::book::wire::{from_wire_amend, to_wire_amend};
-use svc_matching::engine::liquidity::MassQuote;
 use svc_matching::engine::{EngineParts, EventBus, MatchingEngine, MemoryEventBus, Published};
 use svc_matching::journal::replay::MemorySnapshotSink;
 use svc_matching::journal::{
@@ -59,12 +58,6 @@ fn order(n: u32, account: &str, side: Side) -> EngineOrder {
 
 fn priced(mut o: EngineOrder, price: &str) -> EngineOrder {
     o.price = Some(p(price));
-    o
-}
-
-fn client(mut o: EngineOrder, client_order_id: &str) -> EngineOrder {
-    o.client_order_id = Some(client_order_id.to_owned());
-    o.environment = Some("paper".to_owned());
     o
 }
 
@@ -175,7 +168,6 @@ fn engine_on(journal: Box<dyn EngineJournal + Send>, bus: Bus) -> MatchingEngine
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     })
 }
 
@@ -320,18 +312,11 @@ fn bracket_preserves_actual_effects_and_durable_replay() {
     assert_eq!(recovered_bus.fill_keys(), bus.fill_keys());
 }
 
-fn quote_ack_lost(s: &Scenario) -> MatchingEngine {
+fn order_ack_lost(s: &Scenario) -> MatchingEngine {
     let bus = Bus::default();
     let journal = AckLost::open(&s.path, 1, "actual fsync ACK lost");
     let mut engine = engine_on(Box::new(journal), bus.clone());
-    let outcome = engine.mass_quote(&MassQuote {
-        set_id: "original-quote".to_owned(),
-        market_id: "Q".to_owned(),
-        one_sided: true,
-        bid: Some(client(order(20, "desk", Side::Buy), "original-client")),
-        ask: None,
-        lifecycle_proof: None,
-    });
+    let outcome = engine.submit("Q", &order(20, "desk", Side::Buy), None);
     let Err(error) = outcome else {
         panic!("unknown cannot return a result: {outcome:?}")
     };
@@ -346,62 +331,33 @@ fn quote_ack_lost(s: &Scenario) -> MatchingEngine {
     let (recovered, _) = s.reopen();
     assert_eq!(live_ids(&recovered, "Q"), [id(20)]);
     assert_eq!(records_of(&recovered, "submit").len(), 1);
-    let original = &recovered.journal().read().unwrap()[0];
-    let row = original.field("order").unwrap();
-    assert_eq!(
-        row.get("clientOrderId"),
-        Some(&Json::str("original-client"))
-    );
-    assert_eq!(row.get("environment"), Some(&Json::str("paper")));
     recovered
 }
 
 #[test]
-fn quote_preserves_actual_effects_and_durable_replay() {
+fn order_preserves_actual_effects_and_durable_replay() {
     let s = Scenario::new();
-    let recovered = quote_ack_lost(&s);
+    let recovered = order_ack_lost(&s);
     assert_eq!(recovered.journal().len(), 1);
 }
 
-#[test]
-fn defect_quote_a_reopened_engine_refuses_the_durable_quotes_client_id() {
-    let s = Scenario::new();
-    let mut recovered = quote_ack_lost(&s);
-    let retry = recovered
-        .submit(
-            "Q",
-            &client(order(21, "desk", Side::Buy), "original-client"),
-            None,
-        )
-        .unwrap();
-    assert_eq!(code(retry.rejected.as_ref()), Some("client_order_id_reuse"));
-    assert_eq!(recovered.journal().len(), 1);
-    assert_eq!(live_ids(&recovered, "Q"), [id(20)]);
-}
-
-fn quote_pair_ack_lost(s: &Scenario) -> MatchingEngine {
+fn second_order_ack_lost(s: &Scenario) -> MatchingEngine {
     let bus = Bus::default();
-    let journal = AckLost::open(&s.path, 3, "second quote fsync ACK lost");
+    let journal = AckLost::open(&s.path, 3, "second order fsync ACK lost");
     let mut engine = engine_on(Box::new(journal), bus.clone());
     engine
         .submit("Q", &order(61, "maker", Side::Sell), None)
         .unwrap();
-    let mut bid = client(order(62, "desk", Side::Buy), "pair-bid");
+    let mut bid = order(62, "desk", Side::Buy);
     bid.qty = p("2");
-    let ask = client(priced(order(63, "desk", Side::Sell), "110"), "pair-ask");
-    let outcome = engine.mass_quote(&MassQuote {
-        set_id: "original-pair".to_owned(),
-        market_id: "Q".to_owned(),
-        one_sided: false,
-        bid: Some(bid),
-        ask: Some(ask),
-        lifecycle_proof: None,
-    });
+    assert!(engine.submit("Q", &bid, None).unwrap().accepted);
+    let ask = priced(order(63, "desk", Side::Sell), "110");
+    let outcome = engine.submit("Q", &ask, None);
     let Err(error) = outcome else {
         panic!("unknown cannot return a result: {outcome:?}")
     };
     assert!(
-        error.to_string().contains("second quote fsync ACK lost"),
+        error.to_string().contains("second order fsync ACK lost"),
         "{error}"
     );
     assert_eq!(bus.fill_payloads().len(), 1);
@@ -420,27 +376,10 @@ fn quote_pair_ack_lost(s: &Scenario) -> MatchingEngine {
 }
 
 #[test]
-fn quote_pair_preserves_actual_effects_and_durable_replay() {
+fn second_order_preserves_actual_effects_and_durable_replay() {
     let s = Scenario::new();
-    let recovered = quote_pair_ack_lost(&s);
+    let recovered = second_order_ack_lost(&s);
     assert_eq!(recovered.journal().len(), 3);
-}
-
-#[test]
-fn defect_quote_pair_a_reopened_engine_refuses_both_durable_quote_client_ids() {
-    let s = Scenario::new();
-    let mut recovered = quote_pair_ack_lost(&s);
-    for (n, side, client_order_id) in [(64, Side::Buy, "pair-bid"), (65, Side::Sell, "pair-ask")] {
-        let retry = recovered
-            .submit("Q", &client(order(n, "desk", side), client_order_id), None)
-            .unwrap();
-        assert_eq!(
-            code(retry.rejected.as_ref()),
-            Some("client_order_id_reuse"),
-            "{client_order_id}"
-        );
-    }
-    assert_eq!(records_of(&recovered, "submit").len(), 3);
 }
 
 fn amended_deadline_replays(tif: Tif) {
@@ -500,66 +439,6 @@ fn gtt_preserves_actual_effects_and_durable_replay() {
     amended_deadline_replays(Tif::Gtt);
 }
 
-const OPTION_EXPIRY: &str = "2026-12-31T00:00:00Z";
-
-fn terms(mut o: EngineOrder) -> EngineOrder {
-    o.strike = Opt::Some(p("120"));
-    o.expiry = Opt::Some(OPTION_EXPIRY.to_owned());
-    o
-}
-
-#[test]
-fn option_preserves_actual_effects_and_durable_replay() {
-    let s = Scenario::new();
-    let bus = Bus::default();
-    let mut engine = s.live(bus.clone());
-    engine
-        .submit(
-            "O",
-            &terms(priced(order(41, "writer", Side::Sell), "11")),
-            None,
-        )
-        .unwrap();
-    engine
-        .submit(
-            "O",
-            &terms(priced(order(42, "holder", Side::Buy), "9")),
-            None,
-        )
-        .unwrap();
-    let amended = engine
-        .amend(
-            "O",
-            &EngineAmend {
-                order_id: id(42),
-                expected_version: 1,
-                price: Some(p("11")),
-                strike: Opt::Some(p("120")),
-                expiry: Opt::Some(OPTION_EXPIRY.to_owned()),
-                ..EngineAmend::default()
-            },
-            None,
-        )
-        .unwrap();
-    assert!(amended.accepted, "{:?}", amended.rejected);
-    assert_eq!(amended.fills.len(), 1);
-    let row = records_of(&engine, "amend")[0].clone();
-    assert_eq!(
-        row.field("patch"),
-        Some(&Json::obj([
-            ("price", Json::str("11")),
-            ("strike", Json::str("120")),
-            ("expiry", Json::str(OPTION_EXPIRY)),
-        ]))
-    );
-    let state = engine.serialize();
-    drop(engine);
-    let (recovered, recovered_bus) = s.reopen();
-    assert_eq!(recovered.serialize(), state);
-    assert_eq!(recovered_bus.fill_payloads(), bus.fill_payloads());
-    assert_eq!(recovered.resting_order_count(), 0);
-}
-
 #[test]
 fn codec_preserves_actual_effects_and_durable_replay() {
     let bare = EngineAmend {
@@ -575,27 +454,12 @@ fn codec_preserves_actual_effects_and_durable_replay() {
         stop_price: Some(p("9")),
         tif: Some(Tif::Gtd),
         expire_at: Some("2026-10-11T02:00:00Z".to_owned()),
-        strike: Opt::Some(p("120")),
-        expiry: Opt::Some(OPTION_EXPIRY.to_owned()),
         ..bare.clone()
     };
     assert_eq!(format_amount(patched.qty.unwrap()), "0.000000000000000001");
     assert_eq!(
         from_wire_amend(&id(51), 1, &to_wire_amend(&patched)).unwrap(),
         patched
-    );
-    let invalid = EngineAmend {
-        strike: Opt::Null,
-        expiry: Opt::Null,
-        ..bare.clone()
-    };
-    assert_eq!(
-        to_wire_amend(&invalid),
-        Json::obj([("strike", Json::Null), ("expiry", Json::Null)])
-    );
-    assert_eq!(
-        from_wire_amend(&id(51), 1, &to_wire_amend(&invalid)).unwrap(),
-        invalid
     );
 
     let s = Scenario::new();

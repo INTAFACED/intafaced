@@ -13,9 +13,7 @@ use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::schema::Value;
 use service_kit::server::Request;
 use svc_matching::book::order_book::OrderBook;
-use svc_matching::book::rules::{
-    LiveOwned, mass_cancel_session_refuse, owned_order_ids, read_session_id,
-};
+use svc_matching::book::rules::{LiveOwned, owned_order_ids};
 use svc_matching::book::types::{
     CancelReason, EngineAmend, EngineOrder, OrderType, RestKind, Side, Tif,
 };
@@ -58,7 +56,6 @@ fn engine_on(journal: MemoryJournal, clock: Option<fn() -> i64>, enabled: bool) 
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled,
-        spread_fills: false,
     })
 }
 
@@ -347,9 +344,7 @@ mod mass_cancel {
             .submit(MARKET, &limit(KEEP, "mm", Side::Sell, "1", "101"), None)
             .unwrap();
 
-        let ghost = engine
-            .mass_cancel("NEVER-TRADED", "desk", None, None)
-            .unwrap();
+        let ghost = engine.mass_cancel("NEVER-TRADED", "desk", None).unwrap();
         assert!(ghost.accepted);
         assert!(ghost.cancellations.is_empty());
         assert!(!engine.has_market("NEVER-TRADED"));
@@ -361,7 +356,7 @@ mod mass_cancel {
             0
         );
 
-        let result = engine.mass_cancel(MARKET, "desk", None, None).unwrap();
+        let result = engine.mass_cancel(MARKET, "desk", None).unwrap();
         assert!(result.accepted);
         assert_eq!(result.cancellations.len(), 1);
         assert_eq!(result.cancellations[0].order_id, ASK);
@@ -376,29 +371,7 @@ mod mass_cancel {
     }
 
     #[test]
-    fn a_session_id_refuses_the_engine_does_not_invent_a_session() {
-        let mut engine = build();
-        engine
-            .submit(MARKET, &limit(ASK, "desk", Side::Sell, "1", "100"), None)
-            .unwrap();
-        let before = engine.serialize();
-
-        let result = engine
-            .mass_cancel(MARKET, "desk", Some("sess-1"), None)
-            .unwrap();
-
-        assert!(!result.accepted);
-        assert_eq!(
-            result.rejected.as_ref().unwrap().code,
-            "session_unsupported"
-        );
-        assert!(result.cancellations.is_empty());
-        assert_eq!(engine.serialize(), before);
-        assert_eq!(kinds(&engine), strs(&["submit"]));
-    }
-
-    #[test]
-    fn owned_order_ids_is_oldest_sequence_first_missing_and_false_session_is_unset() {
+    fn owned_order_ids_is_oldest_sequence_first() {
         let row = |order_id, account_id, sequence, side| LiveOwned {
             order_id,
             account_id,
@@ -440,15 +413,6 @@ mod mass_cancel {
                 None
             ),
             strs(&[ASK, BID])
-        );
-        assert_eq!(read_session_id(None), None);
-        assert_eq!(read_session_id(Some("")), None);
-        assert_eq!(read_session_id(Some("  ")), None);
-        assert_eq!(read_session_id(Some("sess-1")), Some("sess-1".to_owned()));
-        assert!(mass_cancel_session_refuse(None).is_none());
-        assert_eq!(
-            mass_cancel_session_refuse(Some("sess-1")).unwrap().code,
-            "session_unsupported"
         );
     }
 
@@ -514,30 +478,6 @@ mod mass_cancel {
     }
 
     #[test]
-    fn a_session_id_with_a_side_still_refuses_no_invented_session() {
-        let mut engine = build();
-        engine
-            .submit(MARKET, &limit(ASK, "desk", Side::Sell, "1", "100"), None)
-            .unwrap();
-        engine
-            .submit(MARKET, &limit(BID, "desk", Side::Buy, "1", "99"), None)
-            .unwrap();
-        let before = engine.serialize();
-
-        let result = engine
-            .mass_cancel(MARKET, "desk", Some("sess-1"), Some(Side::Buy))
-            .unwrap();
-
-        assert!(!result.accepted);
-        assert_eq!(
-            result.rejected.as_ref().unwrap().code,
-            "session_unsupported"
-        );
-        assert!(result.cancellations.is_empty());
-        assert_eq!(engine.serialize(), before);
-    }
-
-    #[test]
     fn engine_buy_only_journals_the_side_so_replay_does_not_wipe_sells() {
         let mut engine = build_clock(at_ms);
         engine
@@ -547,9 +487,7 @@ mod mass_cancel {
             .submit(MARKET, &limit(BID, "desk", Side::Buy, "1", "99"), None)
             .unwrap();
 
-        let result = engine
-            .mass_cancel(MARKET, "desk", None, Some(Side::Buy))
-            .unwrap();
+        let result = engine.mass_cancel(MARKET, "desk", Some(Side::Buy)).unwrap();
         assert!(result.accepted);
         assert_eq!(
             result
@@ -1530,21 +1468,13 @@ mod core_tif {
     const EMPTY: &str = "33333333-3333-4333-8333-333333333333";
     const GTD: &str = "44444444-4444-4444-8444-444444444444";
     const GTT: &str = "55555555-5555-4555-8555-555555555555";
-    const CLID_NONE: &str = "99999999-9999-4999-8999-999999999999";
     const LIQ: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     const OPEN: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
     const EXIT: &str = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
     const CLOSE: &str = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
     const UNKNOWN: &str = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
-    const RETRY_BAD: &str = "17171717-1717-4717-8717-171717171717";
-    const RETRY_OK: &str = "18181818-1818-4818-8818-181818181818";
-    const CLID_FIRST: &str = "66666666-6666-4666-8666-666666666666";
-    const CLID_AGAIN: &str = "77777777-7777-4777-8777-777777777777";
-    const CLID_OTHER: &str = "88888888-8888-4888-8888-888888888888";
-    const CLID_FRESH: &str = "12121212-1212-4212-8212-121212121212";
 
     const TIF_MISSING: &str = "tif_missing";
-    const CLIENT_ORDER_ID_REUSE: &str = "client_order_id_reuse";
 
     fn live_ids(engine: &MatchingEngine) -> Vec<String> {
         engine
@@ -1627,263 +1557,6 @@ mod core_tif {
         assert_eq!(gtt.resting, None);
         assert_eq!(gtt.sequence, None);
         assert_eq!(live_ids(&engine), strs(&[GTD]));
-    }
-
-    fn clid(mut o: EngineOrder, client_order_id: &str, environment: Option<&str>) -> EngineOrder {
-        o.client_order_id = Some(client_order_id.to_owned());
-        o.environment = environment.map(str::to_owned);
-        o
-    }
-
-    fn assert_reuse(r: &svc_matching::book::types::SubmitResult) {
-        assert!(!r.accepted);
-        assert_eq!(r.rejected.as_ref().unwrap().code, CLIENT_ORDER_ID_REUSE);
-        assert_eq!(r.sequence, None);
-        assert_eq!(r.resting, None);
-        assert!(r.fills.is_empty());
-    }
-
-    #[test]
-    fn client_order_id_reuse_on_same_account_after_cancel_refuses_different_account_may_reuse() {
-        let mut engine = build();
-        let first = engine
-            .submit(
-                MARKET,
-                &clid(
-                    limit(CLID_FIRST, "desk", Side::Sell, "1", "100"),
-                    "desk-1",
-                    None,
-                ),
-                None,
-            )
-            .unwrap();
-        assert!(first.accepted);
-        let cancelled = engine
-            .cancel(MARKET, CLID_FIRST, CancelReason::Requested)
-            .unwrap();
-        assert!(cancelled.cancelled);
-        assert!(live_ids(&engine).is_empty());
-
-        let records = engine.journal().read().unwrap().len();
-        let reuse = engine
-            .submit(
-                MARKET,
-                &clid(
-                    limit(CLID_AGAIN, "desk", Side::Sell, "1", "100"),
-                    "desk-1",
-                    None,
-                ),
-                None,
-            )
-            .unwrap();
-        assert_reuse(&reuse);
-        assert_eq!(engine.journal().read().unwrap().len(), records);
-        assert!(live_ids(&engine).is_empty());
-
-        let other = engine
-            .submit(
-                MARKET,
-                &clid(
-                    limit(CLID_OTHER, "mm", Side::Sell, "1", "101"),
-                    "desk-1",
-                    None,
-                ),
-                None,
-            )
-            .unwrap();
-        assert!(other.accepted);
-        assert_eq!(other.resting.as_ref().unwrap().order_id, CLID_OTHER);
-        assert_eq!(live_ids(&engine), strs(&[CLID_OTHER]));
-    }
-
-    #[test]
-    fn missing_client_order_id_still_accepts() {
-        let mut engine = build();
-        let result = engine
-            .submit(
-                MARKET,
-                &limit(CLID_NONE, "desk", Side::Buy, "1", "100"),
-                None,
-            )
-            .unwrap();
-
-        assert!(result.accepted);
-        assert_eq!(result.rejected, None);
-        assert_eq!(result.resting.as_ref().unwrap().order_id, CLID_NONE);
-        assert_eq!(live_ids(&engine), strs(&[CLID_NONE]));
-    }
-
-    #[test]
-    fn recover_refuses_the_same_account_and_environment_client_order_id_and_still_accepts_one_that_was_never_used()
-     {
-        let mut engine = build();
-        let first = engine
-            .submit(
-                MARKET,
-                &clid(
-                    limit(CLID_FIRST, "desk", Side::Sell, "1", "100"),
-                    "desk-1",
-                    Some("paper"),
-                ),
-                None,
-            )
-            .unwrap();
-        assert!(first.accepted);
-        let submitted = engine
-            .journal()
-            .read()
-            .unwrap()
-            .iter()
-            .find(|r| r.kind() == Some("submit"))
-            .unwrap()
-            .clone();
-        let order = submitted.field("order").unwrap();
-        assert_eq!(order.get("clientOrderId"), Some(&Json::str("desk-1")));
-        assert_eq!(order.get("environment"), Some(&Json::str("paper")));
-        assert_eq!(order.get("price"), Some(&Json::str("100")));
-        assert_eq!(order.get("expireAt"), None);
-
-        let mut recovered = reboot(&engine);
-        let reuse = recovered
-            .submit(
-                MARKET,
-                &clid(
-                    limit(CLID_AGAIN, "desk", Side::Buy, "1", "100"),
-                    "desk-1",
-                    Some("paper"),
-                ),
-                None,
-            )
-            .unwrap();
-        assert_reuse(&reuse);
-        assert_eq!(live_ids(&recovered), strs(&[CLID_FIRST]));
-        assert_eq!(recovered.journal().read().unwrap().len(), 1);
-
-        let other_env = recovered
-            .submit(
-                MARKET,
-                &clid(
-                    limit(CLID_OTHER, "desk", Side::Buy, "1", "99"),
-                    "desk-1",
-                    Some("live"),
-                ),
-                None,
-            )
-            .unwrap();
-        assert!(other_env.accepted);
-        assert_eq!(other_env.resting.as_ref().unwrap().order_id, CLID_OTHER);
-
-        let fresh = recovered
-            .submit(
-                MARKET,
-                &clid(
-                    limit(CLID_NONE, "other", Side::Sell, "1", "102"),
-                    "fresh-1",
-                    Some("paper"),
-                ),
-                None,
-            )
-            .unwrap();
-        assert!(fresh.accepted);
-        assert_eq!(fresh.resting.as_ref().unwrap().order_id, CLID_NONE);
-
-        let fresh_again = recovered
-            .submit(
-                MARKET,
-                &clid(
-                    limit(CLID_FRESH, "other", Side::Sell, "1", "103"),
-                    "fresh-1",
-                    Some("paper"),
-                ),
-                None,
-            )
-            .unwrap();
-        assert_reuse(&fresh_again);
-    }
-
-    #[test]
-    fn cancel_still_blocks_client_order_id_reuse_after_recover() {
-        let mut engine = build();
-        let first = engine
-            .submit(
-                MARKET,
-                &clid(
-                    limit(CLID_FIRST, "desk", Side::Sell, "1", "100"),
-                    "desk-1",
-                    None,
-                ),
-                None,
-            )
-            .unwrap();
-        assert!(first.accepted);
-        let cancelled = engine
-            .cancel(MARKET, CLID_FIRST, CancelReason::Requested)
-            .unwrap();
-        assert!(cancelled.cancelled);
-
-        let mut recovered = reboot(&engine);
-        assert!(live_ids(&recovered).is_empty());
-        let reuse = recovered
-            .submit(
-                MARKET,
-                &clid(
-                    limit(CLID_AGAIN, "desk", Side::Sell, "1", "100"),
-                    "desk-1",
-                    None,
-                ),
-                None,
-            )
-            .unwrap();
-        assert_reuse(&reuse);
-        assert!(live_ids(&recovered).is_empty());
-    }
-
-    #[test]
-    fn a_submit_that_does_not_accept_releases_the_client_order_id_for_a_later_retry() {
-        let mut engine = build_clock(before_ms);
-        let refused = engine
-            .submit(
-                MARKET,
-                &clid(
-                    limit_tif(RETRY_BAD, "desk", Side::Sell, "1", "100", Tif::Gtt),
-                    "retry-1",
-                    Some("paper"),
-                ),
-                None,
-            )
-            .unwrap();
-        assert!(!refused.accepted);
-        assert_eq!(refused.rejected.as_ref().unwrap().code, "missing_expire_at");
-        assert_eq!(refused.resting, None);
-        assert!(refused.fills.is_empty());
-        assert!(live_ids(&engine).is_empty());
-
-        let retry = engine
-            .submit(
-                MARKET,
-                &clid(
-                    dated(limit_tif(
-                        RETRY_OK,
-                        "desk",
-                        Side::Sell,
-                        "1",
-                        "100",
-                        Tif::Gtt,
-                    )),
-                    "retry-1",
-                    Some("paper"),
-                ),
-                None,
-            )
-            .unwrap();
-        assert!(retry.accepted, "{:?}", retry.rejected);
-        assert_ne!(
-            retry.rejected.as_ref().map(|r| r.code.as_str()),
-            Some(CLIENT_ORDER_ID_REUSE)
-        );
-        assert_eq!(retry.resting.as_ref().unwrap().order_id, RETRY_OK);
-        assert!(retry.fills.is_empty());
-        assert_eq!(live_ids(&engine), strs(&[RETRY_OK]));
     }
 
     #[test]

@@ -5,40 +5,6 @@ export const FOREX_SETTLEMENT_SOCKET = 'socket.forex-settlement' as const;
 
 export const FOREX_SETTLEMENT_REFUSE_CODE = 'trade.unsettled_asset_class_listing' as const;
 
-export const FOREX_SETTLEMENT_RESIDUAL =
-  'Forex and commodity trading is not available yet: the settlement asset and fiat settlement rails are not set.';
-
-export type ForexSettlementStatus = {
-  published: false;
-  socket: typeof FOREX_SETTLEMENT_SOCKET;
-  statusLine: string;
-  residual: string;
-  blockers: readonly ['settlement_asset_law', 'fiat_settle_rails'];
-  allowed: {
-    paperListing: true;
-    nonActiveListing: true;
-    productionActiveListing: false;
-    productionPlace: false;
-  };
-};
-
-export function forexSettlementStatus(): ForexSettlementStatus {
-  logRefusalSpec('trade.unsettled_asset_class_listing');
-  return {
-    published: false,
-    socket: FOREX_SETTLEMENT_SOCKET,
-    statusLine: `published=0 socket=${FOREX_SETTLEMENT_SOCKET} residual=settlement_asset_law+fiat_settle_rails`,
-    residual: FOREX_SETTLEMENT_RESIDUAL,
-    blockers: ['settlement_asset_law', 'fiat_settle_rails'],
-    allowed: {
-      paperListing: true,
-      nonActiveListing: true,
-      productionActiveListing: false,
-      productionPlace: false,
-    },
-  };
-}
-
 function isUnsettledAssetClass(assetClass: Market['assetClass'] | string): boolean {
   return assetClass === 'forex' || assetClass === 'commodity';
 }

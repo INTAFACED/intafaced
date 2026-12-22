@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
-import { deskAuditAnswer, deskConnectionAnswer, deskConnectionsAnswer, deskQuarantineAnswer } from './trade-call-schemas.js';
-import { supportTradeOrderSchema } from './support-trade-summary.js';
+import {
+  deskAuditAnswer,
+  deskConnectionAnswer,
+  deskConnectionsAnswer,
+  deskQuarantineAnswer,
+  supportTradeOrderSchema,
+} from './trade-call-schemas.js';
 
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 

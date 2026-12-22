@@ -66,14 +66,6 @@ const AttemptStateRow = z.object({
   frozen_at: z.coerce.date(),
   last_attempt_at: z.coerce.date().nullable(),
 });
-const FundingShortfallRow = z.object({
-  period_id: z.string(),
-  market_id: z.string(),
-  payer_position_id: z.string(),
-  payee_position_id: z.string(),
-  reason: z.enum(['margin_capped', 'ledger_insufficient_funds']),
-  shortfall_amount: z.string(),
-});
 
 export function sqlFundingMarginApplier(sql: Sql): FundingMarginApplier {
   return {
@@ -302,23 +294,6 @@ export function sqlFundingPeriodStore(sql: Sql): FundingPeriodStore {
         VALUES (${periodId}, ${meta.marketId}, ${meta.reason})
       `;
     },
-    async lastSkip(periodId) {
-      const rows = await sql<{ reason: 'no_rate' | 'no_positions'; market_id: string }[]>`
-        SELECT reason, market_id FROM trade.funding_period_skips
-         WHERE period_id = ${periodId}
-         ORDER BY recorded_at DESC
-         LIMIT 1
-      `;
-      const row = rows[0];
-      if (!row) return null;
-      return { reason: row.reason, marketId: row.market_id };
-    },
-    async settledLegCount(periodId) {
-      const rows = await sql<{ leg_count: number }[]>`
-        SELECT leg_count FROM trade.funding_periods WHERE period_id = ${periodId} LIMIT 1
-      `;
-      return rows[0] ? rows[0].leg_count : null;
-    },
     async listUnsettledForMarket(marketId) {
       const rows = UnsettledFundingRow.array().parse(
         await sql`
@@ -377,25 +352,6 @@ export function sqlFundingPeriodStore(sql: Sql): FundingPeriodStore {
           ON CONFLICT (period_id, payer_position_id, payee_position_id, reason) DO NOTHING
         `;
       }
-    },
-    async listShortfalls(periodId) {
-      const rows = FundingShortfallRow.array().parse(
-        await sql`
-          SELECT period_id, market_id, payer_position_id, payee_position_id, reason,
-                 shortfall_amount::text AS shortfall_amount
-            FROM trade.funding_shortfalls
-           WHERE period_id = ${periodId}
-           ORDER BY payer_position_id ASC, payee_position_id ASC, reason ASC
-        `,
-      );
-      return rows.map((r) => ({
-        periodId: r.period_id,
-        marketId: r.market_id,
-        payerPositionId: r.payer_position_id,
-        payeePositionId: r.payee_position_id,
-        reason: r.reason,
-        amount: formatAmount(parseAmount(r.shortfall_amount)),
-      }));
     },
   };
 }

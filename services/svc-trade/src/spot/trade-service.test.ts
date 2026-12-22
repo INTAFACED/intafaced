@@ -13,8 +13,6 @@ import {
   MemoryLedger,
   formatAmount,
   houseFees,
-  marketMaker,
-  marketMakerOrderHoldAccount,
   parseAmount as amt,
   recipes,
   userAvailable,
@@ -30,11 +28,7 @@ import { AUTH_ATTRIBUTION_MISSING } from './auth-attribution.js';
 import { TradeError, type Market } from './types.js';
 import { type HoldUnknownAlert } from './hold-outcome.js';
 import { fakeOrder, presentCcxtOrder } from '../private-rest.js';
-import { mmSeedOrderIdFor } from './ids.js';
-import { MM_MATCHING_ACCOUNT_ID } from '../mm/seed-market.js';
-import {} from '../mm/fill-account.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, restsInFull } from './testing.js';
-import {} from './fee-schedule.js';
 import { decideMarketAction, type MarketLifecyclePort } from '../market-lifecycle.js';
 import { withBracketPlace } from './bracket-place.js';
 import { withOcoPlace } from './oco-place.js';
@@ -387,49 +381,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
         clientOrderId: 'alice-rest-dc',
       });
       expect(postsWithReason('trade.fill')).toHaveLength(1);
-    });
-
-    it('settles user take against house MM seed maker (marketMakerMakerFill)', async () => {
-      await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: amt('10'), seedId: 'mm-wire-1' }));
-      const mmOrderId = mmSeedOrderIdFor('wire-run', btcusdt.id, 'sell', 1);
-      await ledger.post(recipes.marketMakerOrderHold({ orderId: mmOrderId, assetId: 'BTC', amount: amt('1') }));
-      await fund(ALICE, 'USDT', '1000');
-
-      matching.scriptFills([{ makerOrderId: mmOrderId, makerAccountId: MM_MATCHING_ACCOUNT_ID, price: '100', qty: '1' }]);
-      await rest(ALICE, btcusdt, 'buy', '1', '100', 'alice-vs-mm');
-
-      expect(postsWithReason('trade.fill.mm_maker')).toHaveLength(1);
-      expect(formatAmount((await ledger.balance(marketMakerOrderHoldAccount('BTC', mmOrderId))).amount)).toBe('0');
-      expect(formatAmount((await ledger.balance(marketMaker('USDT'))).amount)).toBe('99.9');
-      expect(await avail(ALICE, 'BTC')).toBe('0.998');
-      const legs = await sql<Array<{ liquidity: string; user_id: string }>>`
-        SELECT liquidity, user_id::text FROM trade.fills ORDER BY liquidity ASC
-      `;
-      expect(legs).toHaveLength(2);
-      expect(legs.find((l) => l.liquidity === 'taker')?.user_id).toBe(ALICE);
-    });
-
-    it('second partial take against house MM still uses marketMakerMakerFill (not user tradeFill)', async () => {
-      await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: amt('10'), seedId: 'mm-partial-1' }));
-      const mmOrderId = mmSeedOrderIdFor('partial-run', btcusdt.id, 'sell', 1);
-      await ledger.post(recipes.marketMakerOrderHold({ orderId: mmOrderId, assetId: 'BTC', amount: amt('1') }));
-      await fund(ALICE, 'USDT', '5000');
-      await fund(BOB, 'USDT', '5000');
-
-      matching.scriptFills([{ makerOrderId: mmOrderId, makerAccountId: MM_MATCHING_ACCOUNT_ID, price: '100', qty: '0.4' }]);
-      await rest(ALICE, btcusdt, 'buy', '0.4', '100', 'alice-mm-p1');
-      expect(postsWithReason('trade.fill.mm_maker')).toHaveLength(1);
-
-      matching.scriptFills([{ makerOrderId: mmOrderId, makerAccountId: MM_MATCHING_ACCOUNT_ID, price: '100', qty: '0.6' }]);
-      await rest(BOB, btcusdt, 'buy', '0.6', '100', 'bob-mm-p2');
-
-      expect(postsWithReason('trade.fill.mm_maker')).toHaveLength(2);
-      expect(postsWithReason('trade.fill')).toHaveLength(0);
-      expect(formatAmount((await ledger.balance(marketMakerOrderHoldAccount('BTC', mmOrderId))).amount)).toBe('0');
-      const stub = await sql<Array<{ seeded: boolean }>>`
-        SELECT seeded FROM trade.orders WHERE id = ${mmOrderId}
-      `;
-      expect(stub[0]?.seeded).toBe(true);
     });
   });
 

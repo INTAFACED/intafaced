@@ -33,7 +33,6 @@ fn engine_on(journal: MemoryJournal) -> MatchingEngine {
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     })
 }
 
@@ -748,6 +747,58 @@ mod oco {
             &door,
             &submit_body(&[("takeProfit", null()), ("stopLoss", null())]),
         );
+        assert!(boolean(&res.json, &["accepted"]), "{}", res.body);
+        assert_eq!(
+            text(&state(&door), &["asks", "0", "orders", "0", "orderId"]),
+            ID
+        );
+    }
+}
+
+mod gone {
+    use super::*;
+    use svc_matching::book::wire::GONE;
+
+    const SECRET: &str = "matching-gone-router-secret-32-chars";
+    const ID: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+    fn submit(door: &MatchingDoor, over: &[(&str, Option<Json>)]) -> Answer {
+        let base = Json::obj([
+            ("orderId", Json::str(ID)),
+            ("accountId", Json::str("desk")),
+            ("type", Json::str("limit")),
+            ("side", Json::str("sell")),
+            ("qty", Json::str("10")),
+            ("price", Json::str("100")),
+            ("tif", Json::str("GTC")),
+            ("lifecycleProof", proof_for("2026-08-24T16:00:00.000Z")),
+        ]);
+        post_to(
+            door,
+            SECRET,
+            &format!("/markets/{MARKET}/orders"),
+            &with(&base, over),
+            true,
+        )
+    }
+
+    #[test]
+    fn an_order_of_a_kind_the_engine_no_longer_runs_is_refused_by_name_and_rests_nothing() {
+        let door = mount(SECRET);
+        for key in GONE {
+            let res = submit(&door, &[(key, s("1"))]);
+            assert_eq!(res.status, 400, "{key}: {}", res.body);
+            assert!(res.body.contains(key), "{key}: {}", res.body);
+        }
+        assert!(arr(&state(&door), "asks").is_empty());
+        assert!(arr(&state(&door), "stops").is_empty());
+    }
+
+    #[test]
+    fn the_same_fields_left_blank_are_a_plain_order() {
+        let door = mount(SECRET);
+        let blank: Vec<(&str, Option<Json>)> = GONE.iter().map(|k| (*k, null())).collect();
+        let res = submit(&door, &blank);
         assert!(boolean(&res.json, &["accepted"]), "{}", res.body);
         assert_eq!(
             text(&state(&door), &["asks", "0", "orders", "0", "orderId"]),

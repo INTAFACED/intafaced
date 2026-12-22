@@ -740,27 +740,7 @@ services:
       # a map into a clean clone because compose names the empty default.
       TRADE_VENUE_MARK_VENUE: ${TRADE_VENUE_MARK_VENUE:-}
       TRADE_VENUE_MARK_SYMBOLS: ${TRADE_VENUE_MARK_SYMBOLS:-}
-      # Market-maker book seed (trade.mm-bot). Default `false`, and the default is
-      # the decision this line exists to make explicit rather than leave to a zod
-      # schema nobody reads at deploy time.
-      #
-      # OFF is a product state, not an outage: the container starts, spot trades,
-      # and no house seed rests. Turning it on is host `.env` plus a restart.
-      # `${VAR:-true}` here would seed books on a clean clone. Empty markets/mids
-      # still skip (never invent a list or a mid).
-      TRADE_MM_SEED_ENABLED: ${TRADE_MM_SEED_ENABLED:-false}
-      TRADE_MM_SEED_INTERVAL_MS: ${TRADE_MM_SEED_INTERVAL_MS:-60000}
-      TRADE_MM_SEED_MARKETS: ${TRADE_MM_SEED_MARKETS:-}
-      TRADE_MM_SEED_MIDS: ${TRADE_MM_SEED_MIDS:-}
-      TRADE_MM_SEED_MID_FROM_VENUE: ${TRADE_MM_SEED_MID_FROM_VENUE:-false}
-      # Empty half-spread/step = refuse seed (`trade.mm_seed_bps_unset`). Never invent 10.
-      TRADE_MM_SEED_HALF_SPREAD_BPS: ${TRADE_MM_SEED_HALF_SPREAD_BPS:-}
-      TRADE_MM_SEED_STEP_BPS: ${TRADE_MM_SEED_STEP_BPS:-}
-      TRADE_MM_SEED_LEVELS: ${TRADE_MM_SEED_LEVELS:-3}
-      TRADE_MM_SEED_QTY: ${TRADE_MM_SEED_QTY:-1}
-      TRADE_MM_SEED_STATE_PATH: ${TRADE_MM_SEED_STATE_PATH:-.data/mm-seed-last-run.json}
-      # TWAP create vs scheduler (trade.algo). Same process as MM seed — splitting
-      # PRs collides on this block. Create defaults ON (matches env.ts); JOBS stay
+      # TWAP create vs scheduler (trade.algo). Create defaults ON (matches env.ts); JOBS stay
       # OFF until an operator opts in. Never `${VAR:-true}` on jobs.
       TRADE_ALGO_ENABLED: ${TRADE_ALGO_ENABLED:-true}
       TRADE_ALGO_JOBS_ENABLED: ${TRADE_ALGO_JOBS_ENABLED:-false}
@@ -842,8 +822,6 @@ services:
       # Options exercise/assignment/expiry jobs (R-E5). Default OFF. Blank
       # fixing / settlement asset still refuse. Never `${VAR:-true}` — that
       # would start expiry scans on a clean clone. Does not unlock listing.
-      TRADE_OPTIONS_JOBS_ENABLED: ${TRADE_OPTIONS_JOBS_ENABLED:-false}
-      TRADE_OPTIONS_JOBS_INTERVAL_MS: ${TRADE_OPTIONS_JOBS_INTERVAL_MS:-15000}
       # QuantLib C++ 1.43 native addon (H7 / greeks-adapter). Empty = unlink —
       # what-if/greeks refuses numbers. Never invent a .node path.
       INTAFACED_QUANTLIB_NATIVE: ${INTAFACED_QUANTLIB_NATIVE:-}
@@ -856,11 +834,6 @@ services:
       # (`trade.quant_live_deploy_unpinned`). Compose never invents a pin
       # or launches a live runtime. Paper still cannot ledger.
       TRADE_QUANT_LIVE_DEPLOY_PIN: ${TRADE_QUANT_LIVE_DEPLOY_PIN:-}
-      # Promotion create (R-promo / PTX-M21-R06). Empty = named refuse
-      # (`trade.promo_budget_unset` / `trade.promo_end_unset`). Compose never
-      # invents a budget, end, or rebate bps. Absent funding = no rebate.
-      TRADE_PROMO_BUDGET: ${TRADE_PROMO_BUDGET:-}
-      TRADE_PROMO_END: ${TRADE_PROMO_END:-}
       # OTC RFQ desk (trade.otc). Empty law = unpublished refuse. Host `.env`
       # can publish; compose never invents desk JSON, mids, or symbols.
       TRADE_OTC_DESK_LAW: ${TRADE_OTC_DESK_LAW:-}

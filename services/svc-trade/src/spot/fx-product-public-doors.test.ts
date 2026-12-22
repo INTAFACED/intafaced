@@ -7,7 +7,6 @@ import { parseAmount } from '@intafaced/ledger-client';
 import { createTradeRouter } from '../router.js';
 import { fakeMarket } from '../public-rest.js';
 import { assertMarketOpen, assertSettlementRails, assertSpotSurface, assertTradable } from './risk.js';
-import { FOREX_SETTLEMENT_SOCKET } from './forex-settlement.js';
 import { TradeError, type Market } from './types.js';
 import type { ConvertQuoteRequest, TradeService } from './trade-service.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -102,36 +101,6 @@ async function getTrpc(
 }
 
 describe('R-fx public doors — FX separate, holiday/rail named', () => {
-  it('GET forex.productStatus names convert refuse + holiday/rail degrade', async () => {
-    const router = createTradeRouter({} as TradeService);
-    const app = Fastify({ logger: false });
-    await app.register(fastifyTRPCPlugin, {
-      prefix: '/trpc',
-      trpcOptions: {
-        router,
-        createContext: ({ req }) => edgeContext(req),
-      } satisfies FastifyTRPCPluginOptions<typeof router>['trpcOptions'],
-    });
-    await app.ready();
-
-    const { statusCode, body } = await getTrpc(app, 'forex.productStatus');
-    expect(statusCode).toBe(200);
-    const payload = (body.result?.data ?? body.result) as {
-      product?: string;
-      convert?: string;
-      matching?: string;
-      holidayCalendar?: { published?: boolean };
-      rail?: { socket?: string; published?: boolean };
-    };
-    expect(payload.product).toBe('fx');
-    expect(payload.convert).toBe('refused');
-    expect(payload.matching).toBe('not_spot_book');
-    expect(payload.holidayCalendar?.published).toBe(false);
-    expect(payload.rail?.published).toBe(false);
-    expect(payload.rail?.socket).toBe(FOREX_SETTLEMENT_SOCKET);
-    await app.close();
-  });
-
   it('GET convert.quote: paper FX weekday refuses before inventing a mid', async () => {
     const inventMid = vi.fn();
     const eurusd = paperFx();

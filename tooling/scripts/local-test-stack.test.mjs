@@ -1989,14 +1989,14 @@ console.log('local-test-stack: customer folder override checks passed');
     const now = () => ({ repo, head, edits: worktreeEdits(SOURCE, [], repo) });
     const same = (a, b) => a === b;
 
-    put('services/svc-trade/.data/mm-seed-last-run.json', '{"runs":1}');
+    put('services/svc-trade/.data/last-run.json', '{"runs":1}');
     put('services/svc-edge/.data/edge-reconcile-last.json', '{}');
     assert.equal(worktreeEdits(SOURCE, [], repo), stamp.stampEdits, 'a service state file is no source edit');
     put('packages/venue-hyperliquid/recordings/J-cex-spot-01-hl-venue.json', '{"calls":[]}');
     put('packages/venue-hyperliquid/recordings/J-cex-spot-01-hl-venue.json.tmp', '{"calls":[1]}');
     assert.equal(worktreeEdits(SOURCE, [], repo), stamp.stampEdits, 'a recording the live venue writes is no source edit');
-    put('services/svc-trade/.data/mm-seed-last-run.json', '{"runs":2}');
-    assert.ok(buildStillFresh(stamp, now(), same), 'the stamp stays fresh while the seed job rewrites its state');
+    put('services/svc-trade/.data/last-run.json', '{"runs":2}');
+    assert.ok(buildStillFresh(stamp, now(), same), 'the stamp stays fresh while a job rewrites its state');
 
     const stale = [
       ['an untracked source file', () => put('services/svc-trade/src/new.ts', 'export const c = 3;\n')],
@@ -2011,7 +2011,7 @@ console.log('local-test-stack: customer folder override checks passed');
       assert.ok(!buildStillFresh(stamp, now(), same), `${what} makes the stamp stale`);
       git('checkout', '-q', '--', '.');
       git('clean', '-fdq');
-      put('services/svc-trade/.data/mm-seed-last-run.json', '{"runs":3}');
+      put('services/svc-trade/.data/last-run.json', '{"runs":3}');
       assert.ok(buildStillFresh(stamp, now(), same), `back to fresh after undoing ${what}`);
     }
     assert.deepEqual(
@@ -2031,7 +2031,6 @@ console.log('local-test-stack: customer folder override checks passed');
   const { localTestServiceEnvs, PLAN_SECRETS } = await import('./local-test-stack.mjs');
   const envOf = (name) => localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === name).env;
   const state = [
-    ['trade', 'TRADE_MM_SEED_STATE_PATH'],
     ['edge', 'EDGE_KILL_STATE_PATH'],
     ['edge', 'EDGE_COMPLIANCE_QUEUE_PATH'],
     ['edge', 'EDGE_RECONCILE_LAST_PATH'],
@@ -2069,7 +2068,7 @@ console.log('local-test-stack: customer folder override checks passed');
         (a, b) => a === b,
       );
     assert.equal(decide(), 'none', 'a fresh stamp rebuilds nothing');
-    put('services/svc-trade/.data/mm-seed-last-run.json', '{"BTC-USDT":{"runId":"r1","levels":3}}');
+    put('services/svc-trade/.data/last-run.json', '{"BTC-USDT":{"runId":"r1","levels":3}}');
     assert.equal(decide(), 'none', "with trade's seed-state file in place, nothing is rebuilt");
     put('services/svc-trade/src/seed.ts', 'export const a = 2;\n');
     assert.equal(decide(), 'full', 'after a real source edit, everything is rebuilt');
