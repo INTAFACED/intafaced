@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useAppProduct } from '@intafaced/ui/product';
-import { useVenueMark, useVenueMarketStates, venueMarketRow, wordInALine } from '../../../../data';
+import { useVenueMark, useVenueMarketStates, venueMarketRow, wordInALine, type Decimal } from '../../../../data';
 import { chartValue } from '../../../../shared/chart-value';
 import { pricePane, type CrosshairPoint } from '../../../../shared/chart-overlay';
 import { useChartPart } from '../../../../shared/chart-part';
@@ -35,9 +35,15 @@ export function riskLine({
   return { text: start + amount + rest, picked: { from: start.length, to: start.length + amount.length } };
 }
 
-export function ChartRisk({ host, market }: { host: ChartHost | null; market: VenueMarket }) {
+interface ChartRiskProps {
+  host: ChartHost | null;
+  market: VenueMarket;
+  last: Decimal | undefined;
+}
+
+export function ChartRisk({ host, market, last }: ChartRiskProps) {
   const desktop = useAppProduct() === 'desktop';
-  return desktop && host && market.kind === 'perpetual' ? <OnChart host={host} market={market} /> : null;
+  return desktop && host && market.kind === 'perpetual' ? <OnChart host={host} market={market} last={last} /> : null;
 }
 
 interface Listening {
@@ -45,10 +51,10 @@ interface Listening {
   follow: (param: CrosshairPoint) => void;
 }
 
-function OnChart({ host, market }: { host: ChartHost; market: VenueMarket }) {
+function OnChart({ host, market, last }: ChartRiskProps & { host: ChartHost }) {
   const { t } = perpsChartCopy.useCopy();
   const bound = useBoundKeys();
-  const mark = useVenueMark(market.symbol, market.mark.known ? market.mark.value : null);
+  const mark = useVenueMark(market.symbol, market.mark.known ? market.mark.value : (last ?? null));
   const states = useVenueMarketStates();
   const crosshairAt = useRef<number | null>(null);
   const keyedTo = useRef<number | null>(null);
@@ -71,7 +77,7 @@ function OnChart({ host, market }: { host: ChartHost; market: VenueMarket }) {
   });
 
   const pointed = () => {
-    const under = document.querySelector('.lt-canvas:hover');
+    const under = document.querySelector('.chart-body:hover');
     return under ? under.contains(plot) : document.activeElement === plot;
   };
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (event) => {
