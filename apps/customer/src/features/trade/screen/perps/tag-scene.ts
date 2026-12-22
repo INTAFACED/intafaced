@@ -306,7 +306,8 @@ export function sceneOf(
     const of = tags.find((tag) => tag.id === draft.id);
     const across = Math.ceil(needs(draft.words, draft.price));
     const at = nearLast ? plot - CHIP_FROM_SCALE_PX - across : right - Math.max(column, across);
-    items.push({
+    const ahead = rows.filter(({ row, guest }) => !guest && gone && row.levels[0]!.y < gone.y).length;
+    items.splice(gone ? ahead : items.length, 0, {
       id: draft.id,
       at: 'draft',
       arrow: '',
