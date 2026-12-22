@@ -503,6 +503,14 @@
     padding-inline: var(--app-pad);
     border-block-start: var(--app-hairline) solid var(--app-line);
   }
+  .ln-prefs .app-matrix__off {
+    font-size: 0;
+  }
+  .ln-prefs .app-matrix__off::after {
+    content: '—';
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+  }
 
   .ln-notes {
     display: flex;
@@ -574,7 +582,7 @@
     .ln-alerts-rows > li {
       grid-template-columns:
         minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.8fr)
-        fit-content(calc(var(--app-sp-7) * 3.5));
+        calc(var(--app-sp-7) * 3.5);
       grid-template-areas:
         'name cond last state act'
         'name dates dist state act';
