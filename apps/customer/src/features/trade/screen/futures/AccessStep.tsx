@@ -7,6 +7,7 @@ import { accessCopy } from './access-copy';
 import { deskCopy } from './desk-copy';
 import { SignInLink } from './NextStep';
 import { ticketPreviewCopy } from './ticket-preview-copy';
+import { spotVenueCopy } from '../desk/venue-copy';
 import '../perps/access.css';
 
 function WalletKeys() {
@@ -37,6 +38,23 @@ function WalletKeys() {
     </Button>
   ));
 }
+
+export function useMissingStep(): string {
+  const network = accessCopy.useCopy().t;
+  const ui = uiCopy.useCopy().t;
+  const desk = deskCopy.useCopy().t;
+  const connect = spotVenueCopy.useCopy().t;
+  const step = usePublicStep();
+  const wallet = useWallet();
+  if (step === 'sign-in') return desk('Sign in to trade');
+  if (step === 'verify') return ui('verifyFirst');
+  return wallet.status === 'connected' ? network('Network why') : connect('Connect to trade');
+}
+
+export const focusMissingStep = (ticket: Element | null) =>
+  ticket
+    ?.querySelector<HTMLElement>('[data-testid="venue-ticket-step"] :is(a[href], button:not([disabled]))')
+    ?.focus({ preventScroll: true });
 
 export function AccessStep({ status }: { status: VenueUp }) {
   const { t } = accessCopy.useCopy();

@@ -41,6 +41,7 @@ const { held, run, preview, instant, settings, session, wallet, readBack } = vi.
     account: null as RecordedVenueAccount | null,
     listing: null as unknown[] | null,
     openOrders: null as unknown,
+    api: {} as Record<string, unknown>,
   },
   run: vi.fn((..._sent: unknown[]) => new Promise<unknown>(() => undefined)),
   preview: vi.fn(async (_owner: string, intent: { symbol: string }) => ({
@@ -100,7 +101,7 @@ const accountRead = (name: string, value: unknown) => {
 };
 const down = async () => ({ ok: false as const, reason: 'unreachable' as const, code: 'trade.venue.venue_down', message: 'TEST down' });
 const venueApi = new Proxy({} as Record<string, unknown>, {
-  get: (_, name) => (name === 'preview' ? preview : name === 'then' ? undefined : down),
+  get: (_, name) => (name === 'preview' ? preview : name === 'then' ? undefined : (held.api[String(name)] ?? down)),
 });
 const venueActions = { run, resend: () => Promise.resolve(null), keptSignature: () => undefined };
 function venueAccount(): TestVenueAccountReads {
@@ -419,6 +420,69 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     expect(review()).toBeNull();
     expect(preview).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
+  });
+
+  describe('the key set to cancel a market’s orders', () => {
+    beforeEach(() => {
+      Object.assign(settings.record, { value: { keys: { bound: { cancelOrders: { code: 'KeyC', shift: false, alt: false } } } } });
+    });
+    afterEach(() => {
+      Object.assign(settings.record, { value: {} });
+      Object.assign(held, { openOrders: null, api: {} });
+      vi.useRealTimers();
+    });
+
+    // Catches: the key listed on a spot desk and doing nothing there, sending at once, or taking another market's order along; its handler is a plain callback.
+    it('opens the cancel review with this market’s orders alone, and sends them once confirmed', async () => {
+      const [rested] = (await recordedVenueAccount('J-cex-spot-01-hl-venue', { afterWrites: 2 })).orders;
+      const other = markets.find((m) => m.kind === 'spot' && m !== market)!;
+      const orders = [
+        { ...rested!, symbol: market.symbol, venueClientOrderId: '0x0a', status: 'open' },
+        { ...rested!, symbol: other.symbol, venueClientOrderId: '0x0b', status: 'open' },
+      ];
+      const said = (value: unknown) => ({ data: { asOf: ASOF, value }, failure: null, reload: () => undefined });
+      const answer = async (value: unknown) => ({ ok: true, ...said(value) });
+      held.openOrders = said(orders);
+      held.api = {
+        openOrders: () => answer(orders),
+        positions: () => answer([]),
+        protections: async () => ({ ok: true, data: { protections: [] } }),
+      };
+      await renderSpot();
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: new Date(ASOF) });
+      await press('KeyC');
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10)));
+      expect(document.querySelectorAll('[data-testid="venue-cancel-asked"] li')).toHaveLength(1);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(700)));
+      expect(run).not.toHaveBeenCalled();
+      const confirm = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Cancel 1 order')!;
+      await act(async () => confirm.click());
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10)));
+      expect(run).toHaveBeenCalledOnce();
+      expect(run.mock.calls[0]![0]).toEqual({
+        kind: 'cancel_orders',
+        orders: [{ symbol: market.symbol, venueClientOrderId: '0x0a' }],
+      });
+    });
+
+    // Catches: the key saying nothing when no wallet is connected, as if there were no orders to cancel.
+    it('without a wallet it shows what is missing and puts focus on that step', async () => {
+      const [before, kept] = [held.account, { ...wallet }];
+      held.account = { ...held.account!, owner: null as never };
+      Object.assign(wallet, { status: 'disconnected', address: null, wallets: [{ info: { uuid: 'test', name: 'TEST Wallet' } }] });
+      try {
+        await renderSpot();
+        expect(count('venue-ticket-step')).toBe(0);
+        await press('KeyC');
+        expect(document.getElementById('dk-reason-buy')?.textContent).toMatch(/connect your wallet/i);
+        expect(document.activeElement?.textContent).toBe('Connect TEST Wallet');
+        expect(count('venue-cancel-ask')).toBe(0);
+        expect(run).not.toHaveBeenCalled();
+      } finally {
+        held.account = before;
+        Object.assign(wallet, kept);
+      }
+    });
   });
 
   // Catches: a panel that reads perpetual figures offered on a spot desk, or the second chart refused as it was on the fixed layout.

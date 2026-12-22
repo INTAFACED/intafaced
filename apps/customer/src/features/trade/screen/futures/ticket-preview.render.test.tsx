@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenuePosition, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
+import { deskAskWaiting } from '../../../../shared/desk-ask';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
@@ -255,6 +256,9 @@ function renderFramed() {
                 <button type="button" data-testid="key-buy-limit" onClick={() => parts.keys.trade('buy', 'limit')} />
                 <button type="button" data-testid="key-sell-market" onClick={() => parts.keys.trade('sell', 'market')} />
                 <button type="button" data-testid="key-size" onClick={() => parts.keys.focusSize()} />
+                <button type="button" data-testid="key-close" onClick={() => parts.keys.closePosition()} />
+                <button type="button" data-testid="key-cancel" onClick={() => parts.keys.cancelOrders()} />
+                <button type="button" data-testid="key-flatten" onClick={() => parts.keys.holdFlatten()} />
               </>
             )}
           />
@@ -317,6 +321,32 @@ describe("the desk's trading keys reach the order form before any wallet", () =>
     click('key-sell-market');
     expect(previewInput('Price')).toBeNull();
     expect(pressed()).toEqual(['Short', 'Market']);
+  });
+
+  // Catches: a close, cancel or flatten key that says nothing without a wallet, or whose ask stays behind and opens a review once one is connected.
+  it.each(['key-close', 'key-cancel', 'key-flatten'])(
+    '%s says which step is missing, puts focus on it, and leaves nothing waiting',
+    (id) => {
+      world.wallets = [{ info: { uuid: 'w1', name: 'TEST wallet' } }];
+      renderFramed();
+      const said = () => host.querySelector('[data-testid="venue-ticket-preview"] [role="alert"]')?.textContent;
+      expect(said()).toBeUndefined();
+      click(id);
+      expect(said()).toBe('Connect your wallet to trade on your venue account.');
+      expect(document.activeElement?.textContent).toBe('Connect TEST wallet');
+      expect(deskAskWaiting()).toBeNull();
+      expect(world.run).not.toHaveBeenCalled();
+    },
+  );
+
+  // Catches: a person whose wallet is connected, on another network, told to connect it.
+  it('on another network the cancel key names the network and offers the switch', () => {
+    world.wallets = [{ info: { uuid: 'w1', name: 'TEST wallet' } }];
+    world.wrongNetwork = true;
+    renderFramed();
+    click('key-cancel');
+    expect(host.querySelector('[data-testid="venue-ticket-preview"] [role="alert"]')?.textContent).toContain('another network');
+    expect(document.activeElement?.textContent).toBe('Switch your wallet to the venue’s network to trade');
   });
 
   it('on a market the venue takes no limit on, the limit key says so and carries no price', () => {

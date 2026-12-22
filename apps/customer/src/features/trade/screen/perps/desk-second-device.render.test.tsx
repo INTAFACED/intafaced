@@ -51,7 +51,7 @@ function Desk({ menu }: { menu: DeskChartMenu }) {
     <DeskSettingsProvider value={settings}>
       <>
         <output>{JSON.stringify(keptSettings(settings.record))}</output>
-        <DeskSettingsKey keyMarket="BTC-PERP" />
+        <DeskSettingsKey keyMarket={{ symbol: 'BTC-PERP', acts: [] }} />
         <DeskChartTools
           idPrefix="t"
           root={layer}
