@@ -6,6 +6,7 @@ const FILES = [
   '../app/(console)/ledger/treasury/page.tsx',
   'trade-ops/accounts-side-by-side.tsx',
   'support-queue-filters.tsx',
+  'agents-alerts-desk.tsx',
   '../app/(console)/trade-ops/audit/page.tsx',
 ];
 
