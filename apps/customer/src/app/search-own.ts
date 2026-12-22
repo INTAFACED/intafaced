@@ -11,10 +11,15 @@ export interface OwnFigures extends OwnAccount {
   ready: string | null;
 }
 
+export function useSearchOwner(values: CommandValues): string | null {
+  const made = useTradingAddress();
+  return values.trader ?? made ?? values.wallet?.toLowerCase() ?? null;
+}
+
 export function useOwnAccount(values: CommandValues, asked: boolean): OwnFigures {
   const { hideBalances } = usePreferences();
-  const made = useTradingAddress();
-  const owner = asked ? (values.trader ?? made ?? values.wallet?.toLowerCase() ?? null) : null;
+  const known = useSearchOwner(values);
+  const owner = asked ? known : null;
   const read = useVenueAccount(owner, { positions: true });
   const positions = read.positions.data?.value ?? null;
   const orders = read.openOrders.data?.value ?? null;
