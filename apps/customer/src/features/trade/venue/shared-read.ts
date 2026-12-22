@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useRef, useSyncExternalStore } from 'react';
 import type { ApiResult } from '../../../shared/api';
 import { answeredAgain, watchLink } from '../../../data/feed-link';
+import { pacedPaint, type PacedPaint } from '../../../data/paint-pace';
 import { READ_STALE, READS_HELD } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
 import { isNotOffered } from '../venue-api';
@@ -25,6 +26,8 @@ type Entry = {
   subscribers: Set<Subscriber>;
   listeners: Set<() => void>;
   snapshot: SharedRead<unknown>;
+  unpainted: unknown;
+  paint: PacedPaint;
   controller: AbortController | null;
   timer: ReturnType<typeof setTimeout> | undefined;
   goodAt: number | null;
@@ -81,6 +84,8 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
       subscribers: new Set(),
       listeners: new Set(),
       snapshot: NOTHING_YET,
+      unpainted: null,
+      paint: pacedPaint(() => publish(created, newestOf(created), null)),
       controller: null,
       timer: undefined,
       goodAt: null,
@@ -110,6 +115,7 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
     clearTimeout(own.expiry);
     own.live?.stop();
     own.live = null;
+    own.paint.drop();
     if (entries.get(key) === own) entries.delete(key);
     if (entries.size > 0) return;
     unlink?.();
@@ -204,7 +210,7 @@ async function read(entry: Entry, signal: AbortSignal) {
       }
     } else if (result.code === READS_HELD) {
       return;
-    } else publish(entry, fresh(entry) ? entry.snapshot.data : null, result);
+    } else publish(entry, fresh(entry) ? newestOf(entry) : null, result);
   } catch {
     return;
   }
@@ -224,21 +230,22 @@ function watch(entry: Entry, read: LiveRead<unknown>) {
       live.sinceRead = null;
       if (!live.up) return;
       live.up = false;
-      publish(entry, entry.snapshot.data, entry.snapshot.failure);
+      publish(entry, newestOf(entry), entry.snapshot.failure);
       if (entry.parked) restart(entry);
     },
   });
 }
 
 function takeLive(entry: Entry, live: NonNullable<Entry['live']>, update: LiveUpdate, justRead = false) {
-  if (entry.snapshot.data === null) return;
-  if (!justRead && live.read.skips?.(entry.snapshot.data, update)) {
+  const newest = newestOf(entry);
+  if (newest === null) return;
+  if (!justRead && live.read.skips?.(newest, update)) {
     if (entry.timer === undefined) return;
     restart(entry);
     live.sinceRead = update;
     return;
   }
-  const next = live.read.apply(entry.snapshot.data, update);
+  const next = live.read.apply(newest, update);
   if (next === undefined) return;
   live.up = true;
   live.heardAt = Date.now();
@@ -248,8 +255,12 @@ function takeLive(entry: Entry, live: NonNullable<Entry['live']>, update: LiveUp
   }
   entry.goodAt = Date.now();
   arm(entry);
-  publish(entry, next, null);
+  if (justRead) return publish(entry, next, null);
+  entry.unpainted = next;
+  entry.paint.ask();
 }
+
+const newestOf = (entry: Entry) => entry.unpainted ?? entry.snapshot.data;
 
 const staleAfter = (entry: Entry) => Math.max(MIN_STALE_MS, STALE_INTERVALS * every(entry));
 const fresh = (entry: Entry) => entry.goodAt !== null && Date.now() - entry.goodAt <= staleAfter(entry);
@@ -296,6 +307,8 @@ function catchUp() {
 }
 
 function publish(entry: Entry, data: unknown, failure: Failure) {
+  entry.unpainted = null;
+  entry.paint.drop();
   const before = entry.snapshot;
   const next = share(before.data, data, { stampAt: 'asOf' });
   const nextFailure = sameRefusal(before.failure, failure) ? before.failure : failure;

@@ -1,0 +1,17 @@
+{
+  "before": {
+    "src/features/trade/screen/perps/PerpsChart.tsx": "ae6f6e1103c6121692f6a8c4b95e4f566dcb50f1",
+    "src/features/trade/screen/perps/PerpsChartHead.tsx": "ae6f6e1103c6121692f6a8c4b95e4f566dcb50f1",
+    "src/features/trade/screen/perps/PerpsChartFoot.tsx": "ae6f6e1103c6121692f6a8c4b95e4f566dcb50f1",
+    "src/features/trade/screen/perps/PerpsChartLive.tsx": "ae6f6e1103c6121692f6a8c4b95e4f566dcb50f1",
+    "src/features/trade/screen/perps/perps-chart-steady.ts": "ae6f6e1103c6121692f6a8c4b95e4f566dcb50f1",
+    "src/data/paint-pace.ts": "e187ac33f21bc5c1b32c2b8934b32259ee1d3fbd",
+    "src/features/trade/venue/shared-read.ts": "e187ac33f21bc5c1b32c2b8934b32259ee1d3fbd",
+    "src/shared/i18n.tsx": "e187ac33f21bc5c1b32c2b8934b32259ee1d3fbd"
+  },
+  "counts": [1, 4, 8, 16],
+  "repeats": 3,
+  "switches": 10,
+  "profile": true,
+  "size": [2560, 1440]
+}
