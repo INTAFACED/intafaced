@@ -1,6 +1,6 @@
 import { CommandSource } from '../shared/command-values';
-import { lazy, Suspense, useState, type ReactNode } from 'react';
-import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
+import { lazy, Suspense, useState, type ComponentProps, type ReactNode } from 'react';
+import { HideBalancesProvider, ToastProvider, TooltipProvider, useToast } from '@intafaced/ui/lit';
 import { BrandBar, Key, useAppProduct } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
@@ -59,6 +59,22 @@ export function useSignOut() {
     signOut: () => void logout().then(afterSignOut(currentReturnLocation())),
     retrySignOut: () => void retryLogout().then(afterSignOut(currentReturnLocation())),
   };
+}
+
+function ShellSearch(props: ComponentProps<typeof TopSearch>) {
+  const { t } = shellCopy.useCopy();
+  const toast = useToast();
+  return (
+    <TopSearch
+      {...props}
+      onLoadFailed={() =>
+        toast.add({
+          title: t('Search could not open'),
+          description: t('The page behind it has not changed. Try again, or reload the page.'),
+        })
+      }
+    />
+  );
 }
 
 export function Shell({ door, path, children }: { door?: Door; path: string; children: ReactNode }) {
@@ -123,7 +139,13 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
     tiles: drawsDeskTiles(path),
   };
   const frame = {
-    desk: () => deskFrame({ path, onSignOut: signOut, tabs: onPhone ? tabs : undefined }),
+    desk: () =>
+      deskFrame({
+        path,
+        onSignOut: signOut,
+        tabs: onPhone ? tabs : undefined,
+        search: onPhone ? null : <ShellSearch held={held} desk words={t('Search markets and screens')} />,
+      }),
     desktop: () =>
       desktopFrame({
         ...app,
@@ -131,7 +153,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
         tab,
         links: APP_LINKS,
         widgets: guest ? undefined : () => openSearch(''),
-        search: <TopSearch held={held} words={t('Search markets and screens')} />,
+        search: <ShellSearch held={held} words={t('Search markets and screens')} />,
       }),
     phone: () =>
       phoneFrame({
@@ -139,7 +161,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
         tabs,
         back,
         fallbackTitle: guest ? undefined : phoneTitle,
-        search: <TopSearch held={held} words={t('Search')} />,
+        search: <ShellSearch held={held} words={t('Search')} />,
       }),
   }[product];
   return (
