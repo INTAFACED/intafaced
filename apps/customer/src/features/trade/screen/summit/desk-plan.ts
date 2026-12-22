@@ -40,7 +40,7 @@ export function summitDesk({ market, others, width, plan, publicDesk = false, ch
   const wings = (plan === 'trade' || plan === 'focus') && width >= 3000;
   const left = wings ? 6 : 0,
     end = wings ? 21 : 24;
-  const ticket = width < 1260 ? 7 : width < 1700 ? 5 : width < 2350 ? 4 : 3;
+  const ticket = width < 1260 ? 7 : width < 1700 ? 5 : width < 2350 ? 4 : width < 4000 ? 3 : 2;
   const right = end - ticket;
   const rail = watch && width >= 1240 ? (width < 1650 ? 4 : 3) : 0;
   const bottom = 18;

@@ -571,7 +571,7 @@
       --sm-watch-row: 1.75rem;
       margin-block-start: 0;
       /* Fit whole rows between the two headings and the Add action. */
-      max-block-size: max(3.625rem, 1.875rem + round(down, 100% - 6.25rem, var(--sm-watch-row)));
+      max-block-size: max(3.625rem, 1.875rem + round(down, 100% - 6.125rem, var(--sm-watch-row)));
       & .lt-table tbody tr {
         block-size: var(--sm-watch-row);
       }
@@ -590,7 +590,6 @@
     padding-block: 0 0.5rem;
   }
   & .pd-slot .off-range-line {
-    margin-inline-end: clamp(0.25rem, calc(100% - 24rem), 6rem);
     font-weight: 550;
     background: var(--ds-summit-raised);
   }
@@ -668,7 +667,7 @@
     background: transparent;
     gap: 0.375rem;
     & .pdt-fields {
-      gap: 0.4375rem;
+      --pdt-row-gap: 0.4375rem;
       scrollbar-width: thin;
       scrollbar-color: var(--ds-summit-scroll) transparent;
     }
