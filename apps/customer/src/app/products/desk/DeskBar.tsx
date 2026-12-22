@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react';
+import { type ReactNode, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 import { BrandMark, Button } from '@intafaced/ui/lit';
@@ -84,7 +84,7 @@ function DeskMenu({ onSignOut }: { onSignOut: () => void }) {
   );
 }
 
-export function DeskBar({ path, onSignOut }: { path: string; onSignOut: () => void }) {
+export function DeskBar({ path, search, onSignOut }: { path: string; search?: ReactNode; onSignOut: () => void }) {
   const { t } = shellCopy.useCopy();
   const { session, restoring } = useSession();
   const slots = useBarSlots();
@@ -93,6 +93,7 @@ export function DeskBar({ path, onSignOut }: { path: string; onSignOut: () => vo
   return (
     <>
       {createPortal(<DeskMenu onSignOut={onSignOut} />, slots.links)}
+      {search && createPortal(search, slots.notices)}
       {createPortal(session ? <LazyBell path={path} parts="ds" /> : null, slots.notices)}
       {createPortal(
         session ? (
