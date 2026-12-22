@@ -12,6 +12,7 @@
   }
   .ws {
     --ag-lower: minmax(0, 1.6fr) minmax(0, 1fr);
+    --ag-pair: minmax(0, 1fr) minmax(0, 1fr);
   }
   .app-tools:has(> .ws) {
     display: block;
@@ -272,7 +273,7 @@
     box-shadow: var(--app-hair-inset-2);
   }
   .ag-dot[data-on] {
-    background: var(--app-gain);
+    background: var(--app-portfolio-accent);
     box-shadow: none;
   }
   .ag-name .app-state {
@@ -306,7 +307,7 @@
   .ag-rights .app-ic {
     flex: none;
     align-self: center;
-    color: var(--app-gain);
+    color: var(--app-text-2);
   }
   .ag-rights li[data-never] .app-ic {
     color: var(--app-down);
@@ -581,6 +582,10 @@
   .ag-flow [data-testid='agent-connect__manage'] .lt-actions {
     margin: 0;
   }
+  .ag-flow :is(form, .lt-actions) > button {
+    justify-self: start;
+    inline-size: auto;
+  }
   .ag-flowside ul {
     display: grid;
     gap: var(--app-sp-1);
@@ -595,7 +600,7 @@
   }
   .ag-flowside [data-testid='agent-connect__can'] > ul > li::before {
     content: '✓' / '';
-    color: var(--app-gain);
+    color: var(--app-text-2);
   }
   .ag-flowside [data-testid='agent-connect__cannot'] li::before {
     content: '×' / '';
@@ -617,6 +622,8 @@
   .mn-side .lt-kv > div {
     display: grid;
     gap: 0;
+    padding-block: var(--app-sp-1);
+    border-block-end-color: var(--app-grid-line);
   }
   .mn-side .lt-kv dt {
     color: var(--app-text-2);
@@ -624,6 +631,10 @@
   }
   .mn-side .lt-kv dd {
     display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    margin-inline-start: 0;
+    text-align: start;
     align-items: center;
     justify-content: space-between;
     gap: var(--app-sp-2);
@@ -660,6 +671,52 @@
     padding-inline: var(--app-portfolio-pad);
   }
 
+  /* ── New agent: the template table wraps its words; the assistant's keys stay in view ── */
+  .ag-table--wrap :is(th, td):not(:last-child) {
+    white-space: normal;
+  }
+  .ag-table--wrap tbody :is(th, td) {
+    block-size: var(--app-row-2);
+  }
+  .ag-assist {
+    display: grid;
+    gap: var(--app-sp-3);
+    padding-block-end: var(--app-sp-3);
+  }
+  .ag-assist .app-key[disabled] {
+    display: inline-flex;
+  }
+  .ag-said {
+    margin: 0;
+    color: var(--app-text-2);
+  }
+  .ag-said code {
+    font-family: var(--app-font-mono);
+  }
+  .ag-proposal {
+    display: grid;
+    gap: var(--app-sp-2);
+  }
+  .ag-proposal h3 {
+    margin: 0;
+    font-size: var(--app-t-body);
+    font-weight: var(--app-w-strong);
+  }
+  .ag-proposal ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ws-row .app-table :is(th, td) {
+    padding-inline: var(--app-sp-2);
+  }
+  .ws-row .app-table :is(th, td):first-child {
+    padding-inline-start: var(--app-portfolio-pad);
+  }
+  .ws-row .app-table :is(th, td):last-child {
+    padding-inline-end: var(--app-portfolio-pad);
+  }
+
   /* ── narrower windows: fewer columns, never a cut figure ── */
   @media (max-width: 1699px) {
     .ag-table [data-col='week'] {
@@ -684,6 +741,7 @@
   @media (max-width: 1279px) {
     .ws {
       --ag-lower: minmax(0, 1fr);
+      --ag-pair: minmax(0, 1fr);
     }
     .pp-board .app-table :is(th, td):nth-child(5) {
       display: none;

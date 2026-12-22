@@ -378,7 +378,7 @@ export function AgentPage({ id, onPage }: { id: string; onPage: (page: AgentSett
             </div>
             {meter ? <div className="ag-meter">{meter}</div> : null}
           </Pane>
-          <PaneRow cols="minmax(0,1.1fr) minmax(0,1fr)">
+          <PaneRow cols="var(--ag-pair)">
             <Pane title={t('pnlTitle')} count={t('pnlCount')} tools={pnlKey}>
               {pnlBody}
             </Pane>

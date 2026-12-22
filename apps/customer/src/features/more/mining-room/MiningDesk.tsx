@@ -7,7 +7,6 @@ import { NO_FIGURE, formatAmount, parseAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource, type Resource } from '../../../shared/resource';
 import { stamp } from '../../../shared/time';
-import type { MiningTab } from '../MiningAvailability';
 import { miningCopy } from '../mining-copy';
 import { miningDepthCopy } from '../mining-depth-copy';
 import { bpsToPercent, sumByAsset, type MinerWorkers, type PayoutPage, type PendingWindows, type PoolTerms } from '../mining-reads';
@@ -16,6 +15,7 @@ import { miningDeskCopy } from './mining-desk-copy';
 import '@intafaced/ui/app/rooms/agents.css';
 
 const UNKNOWN = NO_FIGURE;
+type MiningTab = 'Overview' | 'Workers' | 'Shares' | 'Rewards' | 'Status';
 const TABS: readonly { id: MiningTab; href: string; key: 'tabOverview' | 'tabWorkers' | 'tabShares' | 'tabRewards' | 'tabStatus' }[] = [
   { id: 'Overview', href: '/mining', key: 'tabOverview' },
   { id: 'Workers', href: '/mining/workers', key: 'tabWorkers' },
@@ -136,7 +136,7 @@ export function MiningDesk({
         ))
       ) : (
         <>
-          <PaneRow cols="minmax(0,1fr) minmax(0,1fr)">
+          <PaneRow cols="var(--ag-pair)">
             <Pane
               title={t('workersTitle')}
               tools={
@@ -290,7 +290,7 @@ function PendingTable({ pending }: { pending: Resource<PendingWindows> }) {
     if (all === null) return UNKNOWN;
     const whole = parseAmount(all);
     if (whole <= 0n) return UNKNOWN;
-    return `${(Number((parseAmount(mine) * 100000n) / whole) / 1000).toFixed(3)}%`;
+    return num.share(formatAmount((parseAmount(mine) * parseAmount('1')) / whole));
   };
   return (
     <div className="ag-scroll">

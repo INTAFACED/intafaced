@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ComponentProps } from 'react';
 import { openOnBuilder } from './agent-room/fresh-draft';
 import { Button } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
@@ -12,12 +12,18 @@ import { Refusal, refusalCode, type Failed } from './agent-room/own-agent';
 import { Failure, Panel, Read } from './agent-room/parts';
 import { useProduct } from '../../shared/product';
 import { NewAgentDesk } from './agents-room/AgentFlowDesk';
+import { useAssistantDraft } from './agents-room/assistant-draft';
 
 export { OwnAgentPage, Refusal, ownAgentId } from './agent-room/own-agent';
 
 function Answer({ failed }: { failed: Failed }) {
   const code = refusalCode(failed);
   return code ? <Refusal code={code} /> : <Failure result={failed} />;
+}
+
+function NewAgentDesktop(props: Omit<ComponentProps<typeof NewAgentDesk>, 'assistant'>) {
+  const assistant = useAssistantDraft();
+  return <NewAgentDesk {...props} assistant={assistant} />;
 }
 
 export function NewAgent() {
@@ -62,21 +68,13 @@ export function NewAgent() {
   );
   if (desktop)
     return (
-      <NewAgentDesk
+      <NewAgentDesktop
         catalogue={catalogue.resource.status === 'ready' ? catalogue.resource.data : null}
+        catalogueFailed={catalogue.resource.status === 'failed' ? catalogue.resource.failure : null}
+        retry={catalogue.reload}
+        refused={refused}
         busy={busy}
         onStart={(template) => void start(template)}
-        notes={
-          <>
-            {catalogue.resource.status === 'failed' ? (
-              <Read resource={catalogue.resource} retry={catalogue.reload}>
-                {() => null}
-              </Read>
-            ) : null}
-            {refused ? <Answer failed={refused} /> : null}
-          </>
-        }
-        assistant={<AssistantPanel />}
       />
     );
   return (

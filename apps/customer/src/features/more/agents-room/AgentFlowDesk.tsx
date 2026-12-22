@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { OwnAgentCatalogue } from '@intafaced/contracts/agents-own';
-import { Icon, Key, Pane, PaneRow, Workspace } from '@intafaced/ui/app';
+import { Icon, Key, Pane, PaneRow, TextAreaField, Workspace } from '@intafaced/ui/app';
 import { num } from '../../../data/figures';
 import { NO_FIGURE } from '../../../shared/money';
 import { agentBuilderCopy } from '../agent-builder-copy';
@@ -8,6 +8,8 @@ import { agentGuardrailsCopy } from '../agent-guardrails-copy';
 import { agentsDeskCopy } from './agents-desk-copy';
 import { agentsHomeCopy } from './agents-home-copy';
 import { AgentRights } from './AgentsDesk';
+import { AppFailure, type Failed } from './app-parts';
+import type { AssistantDraft } from './assistant-draft';
 import { TRADING_TEMPLATES, templateIcon } from './fleet';
 import '@intafaced/ui/app/rooms/agents.css';
 
@@ -116,18 +118,100 @@ function TemplateRow({
   );
 }
 
+function AssistantDesk({ draft }: { draft: AssistantDraft }) {
+  const { t } = agentBuilderCopy.useCopy();
+  const { state, engine, description, setDescription, proposal, setProposal, refused, busy } = draft;
+  return (
+    <Pane title={t('assistantTitle')}>
+      <div className="ag-assist">
+        {engine === null ? (
+          <p role="note" className="ag-said">
+            {t('assistantBlocked')} <code lang="zxx">owner.decision</code>
+          </p>
+        ) : engine === 'live' ? (
+          <p role="note" className="ag-said">
+            {t('assistantLive')}
+          </p>
+        ) : engine === 'test' ? (
+          <p className="ag-said">{t('assistantTest')}</p>
+        ) : state.resource.status === 'failed' ? (
+          <AppFailure result={state.resource.failure} retry={state.reload} />
+        ) : null}
+        <TextAreaField
+          label={t('describeAgent')}
+          hint={engine && !description.trim() ? t('draftHint') : undefined}
+          value={description}
+          maxLength={4000}
+          rows={3}
+          onChange={(event) => setDescription(event.target.value)}
+        />
+        <div className="ag-sidekeys">
+          <Key variant="lime" disabled={busy || !engine || !description.trim()} onPress={() => void draft.draft()}>
+            {t('draftIt')}
+          </Key>
+        </div>
+        {proposal ? (
+          <section aria-label={t('proposalTitle')} className="ag-proposal">
+            <h3>{t('proposalTitle')}</h3>
+            <p className="ag-said">{t('proposalSaved')}</p>
+            <dl className="ag-pairs ag-pairs--one">
+              <div>
+                <dt>{t('name')}</dt>
+                <dd data-testid="proposal-name">{proposal.name}</dd>
+              </div>
+              <div>
+                <dt>{t('instructions')}</dt>
+                <dd data-testid="proposal-instructions">{proposal.instructions}</dd>
+              </div>
+            </dl>
+            <ul aria-label={t('toolsTitle')} className="ag-codes">
+              {proposal.tools.map((tool) => (
+                <li key={tool}>
+                  <code lang="zxx">{tool}</code>
+                </li>
+              ))}
+            </ul>
+            {proposal.leftOut.length ? (
+              <ul aria-label={t('proposalLeftOut')} className="ag-codes">
+                {proposal.leftOut.map((row) => (
+                  <li key={row.tool}>
+                    <code lang="zxx">{row.tool}</code> · <code lang="zxx">{row.code}</code>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <div className="ag-sidekeys">
+              <Key variant="lime" disabled={busy} onPress={() => void draft.accept(proposal)}>
+                {t('acceptDraft')}
+              </Key>
+              <Key variant="line" disabled={busy} onPress={() => setProposal(null)}>
+                {t('discardDraft')}
+              </Key>
+            </div>
+          </section>
+        ) : null}
+        {refused ? <AppFailure result={refused} /> : null}
+      </div>
+    </Pane>
+  );
+}
+
 export function NewAgentDesk({
   catalogue,
+  catalogueFailed,
+  retry,
+  refused,
   busy,
   onStart,
-  notes,
   assistant,
 }: {
   catalogue: OwnAgentCatalogue | null;
+  catalogueFailed: Failed | null;
+  retry: () => void;
+  refused: Failed | null;
   busy: boolean;
   onStart: (template: string) => void;
-  notes: ReactNode;
-  assistant: ReactNode;
+  assistant: AssistantDraft;
 }) {
   const { t } = agentsDeskCopy.useCopy();
   const builder = agentBuilderCopy.useCopy();
@@ -144,7 +228,7 @@ export function NewAgentDesk({
       <Pane level={1} title={builder.t('newAgent')} sub={<span>{builder.t('templatesIntro')}</span>} />
       <Pane title={builder.t('templatesTitle')} flush>
         <div className="ag-scroll">
-          <table className="ag-table" aria-label={builder.t('templatesTitle')}>
+          <table className="ag-table ag-table--wrap" aria-label={builder.t('templatesTitle')}>
             <thead>
               <tr>
                 <th scope="col">{t('colTemplate')}</th>
@@ -163,12 +247,11 @@ export function NewAgentDesk({
             </tbody>
           </table>
         </div>
-        {notes}
+        {catalogueFailed ? <AppFailure result={catalogueFailed} retry={retry} /> : null}
+        {refused ? <AppFailure result={refused} /> : null}
       </Pane>
-      <PaneRow cols="minmax(0,1.4fr) minmax(0,1fr)">
-        <Pane flush label={builder.t('newAgent')}>
-          <div className="ag-flow">{assistant}</div>
-        </Pane>
+      <PaneRow cols="var(--ag-lower)" fill>
+        <AssistantDesk draft={assistant} />
         <Pane title={t('startTitle')}>
           <dl className="ag-pairs ag-pairs--one">
             {starts.map((line) => (
