@@ -2,8 +2,7 @@ import { createHmac } from 'node:crypto';
 import { loadProfile } from '../owner-settings.mjs';
 import path from 'node:path';
 import { confirmFounderEmails } from '../local-test-founders.mjs';
-import { founderTotp, makeContext } from '../local-test-gates.mjs';
-import { LOCAL_TEST_DEVICE_KEY } from '../local-test-device.mjs';
+import { founderSignIn, makeContext } from '../local-test-gates.mjs';
 import { publicWords } from '../public-words.mjs';
 
 export const TEST_MEMBERSHIP_TIERS = Object.freeze([
@@ -32,16 +31,8 @@ export async function confirmLocalFounderEmails({ STATE, marker, edgeUrl, say })
       edgeUrl,
       log: say,
       signIn: async (f) => {
-        ctx ??= await makeContext({ log: () => {} });
-        const login = await ctx.edge.mutate('identity', 'auth.login', {
-          identifier: f.handle,
-          password: f.password,
-          totpCode: await founderTotp(ctx, f.key, f.totpSecret),
-          deviceKey: LOCAL_TEST_DEVICE_KEY,
-        });
-        const token = login.json?.result?.data?.accessToken;
-        if (typeof token !== 'string') throw new Error(`founder ${f.key} could not sign in to confirm their email (${login.status})`);
-        return token;
+        ctx ??= await makeContext({ log: () => {}, keepSignIns: true });
+        return founderSignIn(ctx, f.key, { ...f });
       },
     });
   } catch (err) {
