@@ -39,7 +39,6 @@ for (const keys of ['Control+k', 'Meta+k']) {
   });
 }
 
-// Closing search must leave the existing order intact.
 test('cancel a search in the middle of a limit order and resume typing in the same field', async ({ page }) => {
   await openDesk(page, 1280, 900);
   const ticket = page.getByTestId('perps-ticket');
@@ -66,7 +65,6 @@ test('cancel a search in the middle of a limit order and resume typing in the sa
   await expect(page.getByTestId('venue-review')).toHaveCount(0);
 });
 
-// The overlay lives on the body, outside the desk's palette boundary.
 test('command results follow both desk colour preferences', async ({ page }) => {
   await openDesk(page, 1280, 900);
   await page.keyboard.press('Control+k');
@@ -93,4 +91,27 @@ test('command results follow both desk colour preferences', async ({ page }) => 
       expect(finder, `up=${up}, accessible=${accessible}`).toEqual(desk);
     }
   }
+});
+
+test('every word in the command window uses the window’s own typefaces', async ({ page }) => {
+  await openDesk(page, 1280, 900);
+  await page.keyboard.press('Control+k');
+  await page.locator('.finder-dialog input[name=global-search]').fill('eth');
+  await expect(page.locator('.finder-dialog [data-market="ETH-PERP"]')).toBeVisible();
+  const strays = await page.locator('.finder-portal').evaluate((portal) => {
+    const own = ['--app-font-ui', '--app-font-mono'].map((key) => getComputedStyle(portal).getPropertyValue(key).split(',')[0].trim());
+    return [...portal.querySelectorAll('*')]
+      .filter((el) => el.matches('input') || [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim()))
+      .filter(
+        (el) =>
+          !own.includes(
+            getComputedStyle(el)
+              .fontFamily.split(',')[0]
+              .trim()
+              .replaceAll('"', own[0].includes('"') ? '"' : "'"),
+          ),
+      )
+      .map((el) => `${el.tagName} ${el.className} ${getComputedStyle(el).fontFamily}`);
+  });
+  expect(strays).toEqual([]);
 });

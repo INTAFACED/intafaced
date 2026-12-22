@@ -25,9 +25,13 @@
     --app-down: var(--market-down-text);
   }
   color: var(--app-text-1);
+  font-family: var(--app-font-ui);
   place-items: center;
   padding-block: max(var(--app-banner-offset, 0px), 24px) 24px;
 
+  & :is(button, input, select, textarea) {
+    font-family: inherit;
+  }
   & dialog.app-sheet::backdrop,
   & .finder-scrim {
     background: rgb(4 5 5 / 16%);
