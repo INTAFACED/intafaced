@@ -3634,5 +3634,104 @@
     "repl": "{row.gaps.length >= 0 ? (",
     "why": "a data file with gaps says it has none",
     "origin": "own11"
+  },
+  {
+    "id": "u-leave",
+    "group": "signin",
+    "file": "apps/customer/src/shared/leave.ts",
+    "find": "useLayoutEffect(() => () => latest.current(), []);",
+    "repl": "useLayoutEffect(() => {}, []);",
+    "why": "a password typed stays when somebody leaves sign-in",
+    "origin": "own12"
+  },
+  {
+    "id": "u-frame",
+    "group": "money",
+    "file": "apps/customer/src/app/products/ProductFrame.tsx",
+    "find": "<main id=\"main\"",
+    "repl": "<main key={parts.root} id=\"main\"",
+    "why": "a typed amount is lost when the window changes size",
+    "origin": "own12"
+  },
+  {
+    "id": "u-search-enter",
+    "group": "money",
+    "file": "apps/customer/src/features/trade/screen/perps/ChartSearch.tsx",
+    "find": "const lit = hits[active];",
+    "repl": "const lit = hits[active + 1] ?? hits[active];",
+    "why": "Enter opens another market than the marked one",
+    "origin": "own12"
+  },
+  {
+    "id": "u-sync-other",
+    "group": "figures",
+    "file": "apps/customer/src/features/trade/screen/perps/layouts.ts",
+    "find": "one.id !== panelId && one.type === 'chart' && desk.links?.members[one.id] === colour",
+    "repl": "one.id !== panelId && one.type === 'chart'",
+    "why": "a chart outside the group follows it",
+    "origin": "own12"
+  },
+  {
+    "id": "u-published",
+    "group": "figures",
+    "file": "apps/customer/src/features/developers/SectionsPart.tsx",
+    "find": "t(betaDropsLink(section.published.href) ? 'notInBeta' : 'published')",
+    "repl": "t('published')",
+    "why": "a page the beta leaves out says it is published",
+    "origin": "own12"
+  },
+  {
+    "id": "u-language",
+    "group": "figures",
+    "file": "apps/customer/src/shared/language-options.ts",
+    "find": "String(Math.floor(percent))",
+    "repl": "String(Math.ceil(percent))",
+    "why": "a language nearly written says it is whole",
+    "origin": "own12"
+  },
+  {
+    "id": "u-slash-box",
+    "group": "money",
+    "file": "apps/customer/src/shared/search-entry.ts",
+    "find": "if (event.defaultPrevented || (!box.shown && modalOpen())) return;",
+    "repl": "if (event.defaultPrevented) return;",
+    "why": "search opens behind an open review",
+    "origin": "own12"
+  },
+  {
+    "id": "u-view-cancel",
+    "group": "money",
+    "file": "apps/customer/src/features/account/View.tsx",
+    "find": "checked={preferences.confirmCancel}",
+    "repl": "checked",
+    "why": "a confirmation that is off reads as on",
+    "origin": "own12"
+  },
+  {
+    "id": "u-sync-hide",
+    "group": "signin",
+    "file": "apps/customer/src/shared/view-sync.ts",
+    "find": "[] = [\n  'hideBalances',",
+    "repl": "[] = [",
+    "why": "balances hidden on one device show on the next",
+    "origin": "own12"
+  },
+  {
+    "id": "u-record-lost",
+    "group": "signin",
+    "file": "apps/customer/src/shared/view-sync.ts",
+    "find": "const next: UiViewValue = { ...record, ...flat };",
+    "repl": "const next: UiViewValue = { ...flat };",
+    "why": "one saved setting wipes the others of the account",
+    "origin": "own12"
+  },
+  {
+    "id": "u-book-unset",
+    "group": "figures",
+    "file": "apps/customer/src/features/developers/data-downloads/DataDownloadsRoom.tsx",
+    "find": "{data.bookSnapshotsStatus === 'unset' ? (",
+    "repl": "{data.bookSnapshotsStatus === 'unset' && !data ? (",
+    "why": "data files that are not made yet are not told",
+    "origin": "own12"
   }
 ]
