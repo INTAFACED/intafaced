@@ -311,12 +311,6 @@ export const deskKeysSchema = deskKeysShape
     'each key held by one action',
   );
 
-export const DESK_WORDS_MAX = 50;
-export const DESK_WORD_LINE_MAX = 200;
-export const DESK_WORD = /^[a-z][a-z0-9-]{1,19}$/;
-const deskWordSchema = z.object({ word: z.string().regex(DESK_WORD, 'word'), line: z.string().min(1).max(DESK_WORD_LINE_MAX) }).strict();
-export type DeskWord = z.infer<typeof deskWordSchema>;
-
 export const deskSettingsValueSchema = z
   .object({
     orders: z
@@ -331,7 +325,6 @@ export const deskSettingsValueSchema = z
     chart: deskChartSettingsSchema.optional(),
     sorts: deskTableSortsSchema.optional(),
     keys: deskKeysSchema.optional(),
-    words: z.array(deskWordSchema).max(DESK_WORDS_MAX).optional(),
   })
   .strict();
 export type DeskSettingsValue = z.infer<typeof deskSettingsValueSchema>;
