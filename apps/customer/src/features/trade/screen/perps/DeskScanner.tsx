@@ -382,9 +382,9 @@ export function DeskScanner({
             )}
             {bad ? <p role="alert">{bad}</p> : null}
             {!desktop || !filtering ? null : draft.kind === 'spot' ? (
-              <SpotPreview filters={drafted} universeList={draftedList} />
+              <SpotPreview filters={drafted} movers={movers} tf={tf} universeList={draftedList} />
             ) : (
-              <PerpPreview filters={drafted} universeList={draftedList} perps={perps} />
+              <PerpPreview filters={drafted} movers={movers} tf={tf} universeList={draftedList} perps={perps} />
             )}
             <Button type="submit" tone="primary">
               {s('apply')}

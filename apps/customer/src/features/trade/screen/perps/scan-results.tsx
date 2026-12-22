@@ -76,6 +76,8 @@ export function PerpScan({ perps, ...props }: ScanResultsProps & { perps: readon
 
 interface PreviewProps {
   filters: ScreenFilters;
+  movers: Movers | null;
+  tf: ScreenTimeframe;
   universeList: readonly string[] | null;
 }
 export function SpotPreview(props: PreviewProps) {
@@ -84,19 +86,32 @@ export function SpotPreview(props: PreviewProps) {
 export function PerpPreview({ perps, ...props }: PreviewProps & { perps: readonly VenueMarket[] }) {
   return <WouldMatch {...props} universe={usePerpUniverse(perps)} />;
 }
-function WouldMatch({ universe, filters, universeList }: PreviewProps & { universe: Universe }) {
+function WouldMatch({ universe, filters, movers, tf, universeList }: PreviewProps & { universe: Universe }) {
   const { t } = scannerCopy.useCopy();
-  if (universe.marketsRead !== 'ready' || universe.pricesRead !== 'ready') return null;
   const { rows } = screen(universe.markets, universe.tickers, filters, universeList, universe.figures);
+  const { moved } = useMoved(rows, movers, tf, universe);
+  if (universe.marketsRead !== 'ready' || universe.pricesRead !== 'ready') return null;
   return (
     <p className="pds-note" role="status" data-testid="perps-scan-preview">
-      {t('Would match', { count: String(rows.length) })}
+      {t('Would match', { count: String(moved.length) })}
     </p>
   );
 }
 
 const ratioOf = (cell: Cell) => (cell.state === 'value' ? cell.ratio : null);
 const CHARTS = 36;
+
+function useMoved(rows: readonly Row[], movers: Movers | null, tf: ScreenTimeframe, universe: Universe) {
+  const changeOf = useTimeframeChanges(
+    rows.map((row) => row.market.symbol),
+    tf,
+    universe.tickers,
+    universe.source,
+  );
+  const turns = rows.map((row) => direction(ratioOf(changeOf(row.market.symbol))));
+  const moved = movers === null ? rows : rows.filter((_, at) => turns[at] === (movers === 'gainers' ? 'up' : 'down'));
+  return { changeOf, turns, moved };
+}
 
 function ScanResults({
   universe,
@@ -133,12 +148,7 @@ function ScanResults({
     () => new Map(scannedRows(universe.markets, universe.tickers, universe.figures).map((row) => [row.market.symbol, row])),
     [universe],
   );
-  const changeOf = useTimeframeChanges(
-    found.rows.map((row) => row.market.symbol),
-    tf,
-    universe.tickers,
-    universe.source,
-  );
+  const { changeOf, turns, moved } = useMoved(found.rows, movers, tf, universe);
   const sortable: SortableColumn<Row>[] = [
     { id: 'market', sortType: 'text', value: (row) => row.market.symbol },
     { id: 'price', sortType: 'decimal', value: (row) => row.ticker?.last ?? null },
@@ -149,8 +159,6 @@ function ScanResults({
     { id: 'funding', sortType: 'decimal', value: (row) => row.funding ?? null },
     { id: 'openInterest', sortType: 'decimal', value: (row) => row.openInterest ?? null },
   ];
-  const turns = found.rows.map((row) => direction(ratioOf(changeOf(row.market.symbol))));
-  const moved = movers === null ? found.rows : found.rows.filter((_, at) => turns[at] === (movers === 'gainers' ? 'up' : 'down'));
   const noFigure = found.noFigure + (movers === null ? 0 : turns.filter((turn) => turn === null).length);
   const matching = sortRowsBy(moved, sortable, table.sorts);
   const live = matching.map((row) => row.market.symbol);

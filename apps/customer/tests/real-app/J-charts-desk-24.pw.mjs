@@ -450,9 +450,7 @@ test(`${J} #5 picks the Scanner layout, presses Biggest gainers and chooses a ro
   const rows = scanner.getByTestId('perps-scan').locator('tbody tr[data-symbol]');
   // The desk reads the venue's prices every 30 s (data/venue-market-states.ts), so the figures set above reach it on
   // its next read: wait for that read, then hold the order to the venue's own figures.
-  await expect
-    .poll(() => rows.evaluateAll((trs) => trs.map((tr) => tr.dataset.symbol)), { timeout: 75_000 })
-    .toEqual(risers);
+  await expect.poll(() => rows.evaluateAll((trs) => trs.map((tr) => tr.dataset.symbol)), { timeout: 75_000 }).toEqual(risers);
   const order = await rows.evaluateAll((trs) => trs.map((tr) => tr.dataset.symbol));
   expect(order, 'perpetual markets only, each once').toHaveLength(risers.length);
   expect(order, 'biggest rise first').toEqual(risers);

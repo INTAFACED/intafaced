@@ -45,6 +45,8 @@ export const pnlCopy = defineCopy('trade.perps.pnl', {
   'Trades bound': 'Up to {trades} closed in the last {days}.',
   'Trades bound trades': { one: '{count} trade', other: '{count} trades' },
   'Trades bound days': { one: 'day', other: '{count} days' },
+  'Trades since': { one: 'Closed in the last day.', other: 'Closed in the last {count} days.' },
+  'Trades before funding': 'Funding couldn’t be read, so these results leave it out.',
   'Trades none': 'No closed trades in this time.',
   'Trades not signed': 'No closed trades here. They show after you trade from this wallet on the desk.',
   'Trades no wallet': 'Connect the wallet you trade with to see your closed trades.',

@@ -119,7 +119,7 @@ export function PanelBody({
       showView={(view) => setDesk(withSettings(desk, panel.id, { view }))}
     />
   ) : panel.type === 'closed-trades' ? (
-    <ClosedTrades status={parts.status} owner={parts.owner} />
+    <ClosedTrades status={parts.status} owner={parts.owner} perps={parts.perps} />
   ) : panel.type === 'option-chain' ? (
     <OptionChain
       options={options}
