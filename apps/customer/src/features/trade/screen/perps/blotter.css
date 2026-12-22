@@ -666,6 +666,12 @@
       font-size: var(--lit-type-label-size);
       text-align: end;
     }
+    & > .pd-close-notes:not(:empty) {
+      --pd-note: min(38rem, 100cqi - 1.5rem);
+      inline-size: var(--pd-note);
+      min-inline-size: 0;
+      margin-inline-start: calc(-1 * var(--pd-note));
+    }
     & > :not(.lt-field, button, dialog) {
       grid-column: 1 / -1;
       inline-size: 0;
@@ -761,6 +767,7 @@
   & > tbody > tr > td[data-cell='keys'] {
     inset-inline-start: 0;
     justify-self: start;
+    align-self: start;
     max-inline-size: calc(100% - 10rem);
     padding-inline-start: 0.75rem;
     & > bdi {
