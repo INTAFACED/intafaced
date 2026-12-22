@@ -17,8 +17,11 @@ jobs:
       max-parallel: 8
       matrix:
         include:
-          - { pr: 16624, k: rust, g: 'L01,L02,L03,L04,L05' }
-          - { pr: 16624, k: rust, g: 'L06,L07,L08,L09,L10' }
+          - { pr: 16624, k: rust, g: 'L01,L02' }
+          - { pr: 16624, k: rust, g: 'L03,L04' }
+          - { pr: 16624, k: rust, g: 'L05,L06' }
+          - { pr: 16624, k: rust, g: 'L07,L08' }
+          - { pr: 16624, k: rust, g: 'L09,L10' }
           - { pr: 16609, k: ts, g: replay }
           - { pr: 16609, k: ts, g: 'T29,T30,T31,T32,T33,T34,T35,T36' }
           - { pr: 16609, k: rust, g: 'E01,E02,E03,E04,E05,E06,E07,E08,E09,E10' }
@@ -48,7 +51,7 @@ jobs:
       - name: The cut's newest version, with the checker's own files beside it
         run: |
           git log -1 --format='LOOKING AT %H'
-          case "$(git rev-parse HEAD)" in 2976afeea2*|e2f67b89a5*) echo 'Looked at already, or its tests do not build: run this job again on the next version'; exit 1;; esac
+          case "$(git rev-parse HEAD)" in e2f67b89a5*) echo 'Looked at already, or its tests do not build: run this job again on the next version'; exit 1;; esac
           git fetch -q --depth=1 origin "$GITHUB_SHA" && git checkout -q FETCH_HEAD -- checker
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: matrix.k == 'ts'
