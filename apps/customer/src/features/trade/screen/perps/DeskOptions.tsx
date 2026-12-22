@@ -2,7 +2,7 @@ import { useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { z } from 'zod';
 import { Button, EmptyState, Radio, Select, StateBlock, formatAsOf } from '@intafaced/ui/lit';
-import { direction, fmtPct, fmtPrice, useVenueTickers, venuePrices } from '../../../../data';
+import { direction, fmtPct, fmtPrice, useAtVenueMark, useVenueMark, useVenueTickers, venuePrices } from '../../../../data';
 import { compareDecimal } from '../../../../data/decimal';
 import type { VenueMarket } from '../../venue-api';
 import { isComplete, isOpen } from '../options/ChainTab';
@@ -69,7 +69,8 @@ export function OptionChain({
   const policy = useOptionsPolicy();
   const read = useVenueTickers();
   const tickers = useMemo(() => venuePrices(read), [read]);
-  const change = tickers.status === 'ready' ? (tickers.data[under.symbol]?.changePct24h ?? null) : null;
+  const change = useAtVenueMark(tickers.status === 'ready' ? tickers.data[under.symbol] : undefined)?.changePct24h ?? null;
+  const mark = useVenueMark(under.symbol, under.mark.known ? under.mark.value : null);
   const markets = useOptionMarkets();
   const writer = useRoomWriter();
   const { record } = useDeskSettingsRecord();
@@ -98,7 +99,7 @@ export function OptionChain({
       {bar
         ? createPortal(
             <span className="pdo-views chain-header" role="radiogroup" aria-label={t('Chain view')}>
-              <span className="chart-price lt-num">{fmtPrice(under.mark.known ? under.mark.value : null, under.tickSize)}</span>
+              <span className="chart-price lt-num">{fmtPrice(mark, under.tickSize)}</span>
               {change ? (
                 <span className="chart-change lt-num" data-sign={direction(change) ?? undefined}>
                   <DeskIcon name="triangle" />
@@ -230,7 +231,7 @@ function Chain({
       if (!a.strike || !b.strike) return Number(!a.strike) - Number(!b.strike);
       return (compareDecimal(a.strike, b.strike) ?? 0) * (falling ? -1 : 1);
     });
-  const mark = under.mark.known ? under.mark.value : null;
+  const mark = useVenueMark(under.symbol, under.mark.known ? under.mark.value : null);
   const before = rows.findIndex((m) => !m.strike || compareDecimal(m.strike, mark) === (falling ? -1 : 1));
   const at = before === -1 ? rows.length : before;
   const line = (m: ListedMarket) => (
