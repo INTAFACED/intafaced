@@ -1,4 +1,1 @@
-[
-  { "name": "svc-a", "svcs": ["svc-identity"], "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de" },
-  { "name": "svc-c", "svcs": ["svc-ops", "svc-edge"], "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de" }
-]
+[{ "name": "svc-ops", "svcs": ["svc-ops"], "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de" }]
