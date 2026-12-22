@@ -47,7 +47,7 @@ export { ChipGroup } from './components/chip-group.js';
 export { ActionBar, type QuickAction } from './components/quick-actions.js';
 export { Figures } from './components/figures.js';
 export { Amount } from './components/figure.js';
-export { IconKey } from './components/balance-hero.js';
+export { BalanceHero, IconKey } from './components/balance-hero.js';
 export { Chart, type ChartData, type ChartPoint } from './components/chart.js';
 export {
   Sheet,
