@@ -4,6 +4,7 @@ import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { displayAmount, parseAmount } from '../../../../shared/money';
+import { amountAtStep, averageAtStep } from '../../venue/own-step';
 import { useVenueRead } from '../../venue/shared-read';
 import {
   draftId,
@@ -20,6 +21,7 @@ import {
 import {
   AsOfLine,
   Known,
+  KnownAmount,
   OutcomeLine,
   VENUE_POLL_MS,
   useAsOfText,
@@ -532,15 +534,14 @@ export function RoutedReview({
                       : t('Fills at', {
                           fills: displayAmount(chosen.cost.fillsNow),
                           size: displayAmount(route.amount),
-                          price: displayAmount(chosen.cost.averagePrice),
+                          price: averageAtStep(chosen.cost.averagePrice, [intent.price ?? '0.01']),
                         })}
                 </dd>
               </div>
               <div>
                 <dt>{t('Venue fee')}</dt>
                 <dd className="lt-num" data-line="venue-fee">
-                  <Known value={p!.venueFee.known ? { known: true, value: p!.venueFee.value.amount } : { known: false }} />{' '}
-                  {p!.venueFee.known ? p!.venueFee.value.asset : ''}
+                  <KnownAmount value={p!.venueFee} />
                 </dd>
               </div>
               <div>
@@ -552,7 +553,7 @@ export function RoutedReview({
               <div>
                 <dt>{p?.perpetual ? t('Expected value') : route.side === 'buy' ? t('Expected cost') : t('Expected proceeds')}</dt>
                 <dd className="lt-num" data-line="route-total">
-                  {displayAmount(chosen.cost.total)} {route.quoteAsset}
+                  {amountAtStep(chosen.cost.total, route.quoteAsset ?? '')} {route.quoteAsset}
                   {chosen.cost.unknownFees.length > 0 ? ` (${t('Known fees only')})` : ''}
                 </dd>
               </div>
@@ -576,7 +577,7 @@ export function RoutedReview({
                       venue: o.displayName,
                       fills: o.fillsNow === null ? t('Not known') : displayAmount(o.fillsNow),
                       size: displayAmount(route.amount),
-                      total: `${displayAmount(o.total)} ${route.quoteAsset ?? ''}`,
+                      total: `${amountAtStep(o.total, route.quoteAsset ?? '')} ${route.quoteAsset ?? ''}`,
                     })}
                   </li>
                 ))}

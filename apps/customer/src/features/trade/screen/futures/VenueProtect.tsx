@@ -5,6 +5,7 @@ import { Sheet } from '@intafaced/ui/lit/templates';
 import { movedLimitPrice } from '@intafaced/contracts/venue-price';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
+import { amountAtStep, priceAtTick } from '../../venue/own-step';
 import { num } from '../../../../data/figures';
 import { useWhenSet } from '../../../../shared/outside';
 import { useReveal } from '../../../../shared/reveal';
@@ -1109,10 +1110,12 @@ export function ReverseDialog({
   }
 
   const fee = (value: VenuePreview['venueFee']) =>
-    value.known ? `${shown(displayAmount(value.value.amount))} ${value.value.asset}` : v('Not known');
-  const quoted = (value: VenuePosition['liquidationPrice'] | undefined) => (
-    <Known value={value ?? { known: false }} render={(a) => `${shown(displayAmount(a))} ${market.quoteAsset}`} />
+    value.known ? `${shown(amountAtStep(value.value.amount, value.value.asset))} ${value.value.asset}` : v('Not known');
+  const quoted = (value: VenuePosition['liquidationPrice'] | undefined, figure: (raw: string) => string) => (
+    <Known value={value ?? { known: false }} render={(a) => `${shown(figure(a))} ${market.quoteAsset}`} />
   );
+  const money = (raw: string) => amountAtStep(raw, market.quoteAsset);
+  const priced = (raw: string) => priceAtTick(raw, market.tickSize);
   const lines = (c: ReverseFacts) =>
     [
       ['worst-price', t('Reverse worst'), `${displayAmount(c.price)} ${market.quoteAsset}`],
@@ -1120,8 +1123,8 @@ export function ReverseDialog({
       ['close-builder-fee', t('Reverse close builder fee'), fee(c.close.builderFee)],
       ['open-venue-fee', t('Reverse open venue fee'), fee(c.open.venueFee)],
       ['open-builder-fee', t('Reverse open builder fee'), fee(c.open.builderFee)],
-      ['margin', t('Reverse margin', { side: sideWords(t, opposite) }), quoted(c.position?.initialMargin)],
-      ['liquidation', t('Reverse liquidation', { side: sideWords(t, opposite) }), quoted(c.position?.liquidationPrice)],
+      ['margin', t('Reverse margin', { side: sideWords(t, opposite) }), quoted(c.position?.initialMargin, money)],
+      ['liquidation', t('Reverse liquidation', { side: sideWords(t, opposite) }), quoted(c.position?.liquidationPrice, priced)],
     ] as const;
 
   const now = (opened || problem?.next === 'look at the position') && live && live.side === opposite ? live : null;

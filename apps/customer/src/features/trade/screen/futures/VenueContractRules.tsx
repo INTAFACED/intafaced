@@ -1,4 +1,5 @@
 import { displayAmount } from '../../../../shared/money';
+import { priceAtTick } from '../../venue/own-step';
 import { leverageTimes, type MaybeKnown, type VenueMarket, type VenueMarketEvent, type VenueSession } from '../../venue-api';
 import { Known, word } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
@@ -65,7 +66,7 @@ export function ContractStrip({ market }: { market: VenueMarket }) {
         <div>
           <dt>{t('Mark price')}</dt>
           <dd className="lt-num" data-testid="venue-mark" data-value={market.mark.known ? market.mark.value : undefined}>
-            {market.mark.known ? displayAmount(market.mark.value) : t('Not published')}
+            {market.mark.known ? priceAtTick(market.mark.value, market.tickSize) : t('Not published')}
           </dd>
         </div>
         <div>
@@ -102,7 +103,7 @@ export function PublicRules({ market, venueName }: { market: VenueMarket; venueN
     { name: t('Lot size'), value: t('Lot size value', { lot: market.lotSize, base: market.baseAsset }) },
     { name: t('Tick size'), value: market.tickSize },
     { name: t('Max leverage'), value: market.maxLeverageBps === null ? null : `${leverageTimes(market.maxLeverageBps)}x` },
-    { name: t('Mark price'), value: market.mark.known ? displayAmount(market.mark.value) : null },
+    { name: t('Mark price'), value: market.mark.known ? priceAtTick(market.mark.value, market.tickSize) : null },
     {
       name: t('Funding'),
       value: state?.funding1h ? t('Funding rate value', { percent: percentOf(state.funding1h), every: intervalText(HOUR_SECONDS) }) : null,

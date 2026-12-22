@@ -386,7 +386,7 @@ export function LayoutPanel({
     >
       <WhenNear always={panel.type === 'order-entry' || ordersHere || panel === totalsHost(desk)}>
         {figures ? (
-          <AccountViews owner={parts.owner} stops={view === 'protection'} />
+          <AccountViews owner={parts.owner} stops={view === 'protection'} markets={parts.listing} />
         ) : (
           <PanelBody
             parts={parts}
