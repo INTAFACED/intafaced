@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Icon, PaneRow, Stats, Workspace, type Stat } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/help.css';
 import { isHiddenPath } from '../../../app/feature-registry';
+import { NO_FIGURE } from '../../../shared/money';
 import { helpHref } from '../help-guards';
 import { helpCategoryHref, helpSectionHref } from '../help-library';
 import { answerOf, topicIcon, usePublishedAnswers, useTopics, type Answer, type Topic } from './help-answers';
@@ -198,11 +199,11 @@ export function AnswerTable({
   const sectionName = (answer: Answer) =>
     topics.flatMap((topic) => topic.sections).find((section) => section.id === answer.article.sectionId)?.name ?? null;
   return (
-    <table className="help-table" aria-label={label}>
+    <table className="app-helptable" aria-label={label}>
       <thead>
         <tr>
           {ranked && (
-            <th scope="col" className="help-table__rank">
+            <th scope="col" className="app-helptable__rank">
               <span className="help-sr">{t('colRank')}</span>
             </th>
           )}
@@ -213,7 +214,7 @@ export function AnswerTable({
           <th scope="col" data-col="section">
             {t('colSection')}
           </th>
-          <th scope="col" className="help-table__end" data-col="read">
+          <th scope="col" className="app-helptable__end" data-col="read">
             {t('colRead')}
           </th>
         </tr>
@@ -223,10 +224,10 @@ export function AnswerTable({
           const section = sectionName(answer);
           return (
             <tr key={answer.article.id}>
-              {ranked && <td className="help-table__rank">{index + 1}</td>}
+              {ranked && <td className="app-helptable__rank">{index + 1}</td>}
               <td>
                 <a
-                  className="help-table__name"
+                  className="app-helptable__name"
                   href={helpHref(answer.article.id)}
                   data-testid="help__row"
                   onClick={onOpen && (() => onOpen(answer))}
@@ -240,8 +241,10 @@ export function AnswerTable({
               <td data-col="topic">
                 {answer.topic ? <span lang="en">{answer.topic.name}</span> : <span className="help-quiet">{t('noTopic')}</span>}
               </td>
-              <td data-col="section">{section ? <span lang="en">{section}</span> : <span className="help-quiet">—</span>}</td>
-              <td className="help-table__end">{home.t('minutes', { count: String(answer.minutes) })}</td>
+              <td data-col="section">
+                {section ? <span lang="en">{section}</span> : <span className="help-quiet">{t('noSection')}</span>}
+              </td>
+              <td className="app-helptable__end">{home.t('minutes', { count: String(answer.minutes) })}</td>
             </tr>
           );
         })}
@@ -267,7 +270,7 @@ export function AnswerIndex({ topics, answers }: { topics: readonly Topic[]; ans
     <div className="help-index">
       {groups.map((group) => (
         <section key={group.id} className="help-index__group" aria-label={group.name}>
-          <h3>
+          <h3 className="app-helpindex__head">
             {group.href ? (
               <a href={group.href} lang="en">
                 {group.name}
@@ -307,8 +310,8 @@ export function HelpFigures({
   const { t } = copy.useCopy();
   const home = helpHomeCopy.useCopy();
   const items: Stat[] = [
-    { key: 'answers', label: t('figAnswers'), value: answers === null ? '—' : String(answers) },
-    { key: 'topics', label: t('figTopics'), value: topics === null ? '—' : String(topics) },
+    { key: 'answers', label: t('figAnswers'), value: answers === null ? NO_FIGURE : String(answers) },
+    { key: 'topics', label: t('figTopics'), value: topics === null ? NO_FIGURE : String(topics) },
     { key: 'open', label: t('figOpen'), value: open === null ? t('signedOut') : home.t('openCount', { count: open }) },
     {
       key: 'status',

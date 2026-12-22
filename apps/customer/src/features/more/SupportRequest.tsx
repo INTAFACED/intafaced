@@ -40,7 +40,7 @@ import {
   type MyRequests,
 } from './SupportRequestSide';
 import { SupportThread } from './SupportThread';
-import { RequestInbox, SupportDeskFrame } from './SupportDesk';
+import { RequestInbox, RequestKnown, SupportDeskFrame } from './SupportDesk';
 import type { KitAction } from './volt-action';
 import { KitLimit } from './volt-parts';
 
@@ -249,6 +249,8 @@ export function SupportRequest({
               <SupportReadAccess ticket={ticket} access={access} names={names} />
             </>
           )}
+          {desktop && !ticket && <RequestKnown mine={mine} id={id} />}
+          {desktop && !ticket && <AnsweredPanel />}
           {!desktop && <MyRequestsPanel mine={mine} />}
         </>
       }

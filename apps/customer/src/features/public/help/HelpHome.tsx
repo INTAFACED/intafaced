@@ -298,7 +298,9 @@ function HelpPartPage({ at }: { at: HelpPart }) {
         side={<HelpSide requests={requests} status={status} official={at !== 'official-channels'} />}
       >
         <Pane flush testId="help-part">
-          <h1 className="help-sr">{t('title')}</h1>
+          <h1 className="app-helptitle help-sr" data-sr-only>
+            {t('title')}
+          </h1>
           <nav className="help-crumbs" aria-label={t('crumbs')}>
             <a href="/help" className="app-link" data-testid="help-link">
               {t('backToHelp')}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useAppProduct } from '@intafaced/ui/product';
 import { useResource } from '../../shared/resource';
 import { useWhenSet } from '../../shared/outside';
 import { isHiddenPath } from '../../app/feature-registry';
@@ -13,6 +14,7 @@ import type { KbArticle } from './support-schemas';
 import { SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
 import { readRelated, sendArticleFeedback } from './support-calls';
 import { useSupportFields } from './support-fields';
+import { SupportAnswers } from './SupportDesk';
 
 const CATEGORY_KEY = {
   all: 'categoryAll',
@@ -57,6 +59,23 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
     [category, setCategory] = useState<KbCategory>('all');
   const kb = useResource((signal) => api.call(SUPPORT_SEARCH_KB, { q: search, limit: 50 }, { signal }), `kb:${search}`);
   useWhenSet(carried, (q) => keepDeskSearch(userId, q));
+  const desktop = useAppProduct() === 'desktop';
+  if (desktop)
+    return (
+      <SupportAnswers
+        draft={draft}
+        onDraft={setDraft}
+        onSearch={() => {
+          setSearch(clip(draft));
+          keepDeskSearch(userId, clip(draft));
+        }}
+        searched={search !== ''}
+        read={kb.resource}
+        retry={kb.reload}
+        hidden={depositsHidden ? HIDDEN_FEATURE_ARTICLES : EMPTY}
+        onStartRequest={onStartRequest}
+      />
+    );
   return (
     <section className="lt-stack" aria-label={copy.t('tabHelp')}>
       <p className="lt-hint">{copy.t('helpIntro')}</p>

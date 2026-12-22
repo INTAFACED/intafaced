@@ -17,6 +17,7 @@ export const helpDeskCopy = defineCopy('public.help-desk', {
   colRead: 'Read',
   everyAnswer: 'Every answer, by topic',
   noTopic: 'Not in a topic',
+  noSection: 'Not in a section',
   figAnswers: 'Published answers',
   figTopics: 'Topics',
   figOpen: 'Your open requests',
