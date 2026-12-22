@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ApiClient, ApiResult } from '../../shared/api';
+import { createApiClient, type ApiClient, type ApiResult } from '../../shared/api';
 import { heldReadSeconds, PREVIEW_HOLD_WAIT_MAX_MS, throughHeldReads, venueApi } from './venue-api';
 
 const held = (seconds: number): Extract<ApiResult<never>, { ok: false }> => ({
@@ -56,6 +56,20 @@ describe('throughHeldReads', () => {
 });
 
 describe('the venue door', () => {
+  // Catches: a review whose read timed out told to "check the original request", as if an order had left; the type allows both words.
+  it('a preview or a prepare that gets no answer is a failed read, and only a submit is unknown', async () => {
+    const lost = venueApi(createApiClient({ fetch: () => Promise.reject(new Error('TEST the connection ended')) }));
+    const owner = '0x1111111111111111111111111111111111111111';
+    const read = { ok: false, reason: 'unreachable', messageCopy: { key: 'serviceNoAnswer' } };
+    expect(await lost.preview(owner, { kind: 'place_order' } as never)).toMatchObject(read);
+    expect(await lost.prepare({ owner, intent: { kind: 'cancel_all' } as never, actionKey: 'k' })).toMatchObject(read);
+    expect(await lost.submit('k', { digest: '0x', signature: '0x', signedBy: '0x' })).toMatchObject({
+      ok: false,
+      reason: 'uncertain',
+      messageCopy: { key: 'connectionUncertain' },
+    });
+  });
+
   it('a prepare the limit held is sent again, the same prepare, once the hold has passed; a submit never is', async () => {
     const rest = vi.fn(async (path: string, _schema: unknown, _opts?: { body?: unknown }): Promise<ApiResult<unknown>> => {
       if (path === '/venue/prepare') return rest.mock.calls.length === 1 ? held(2) : { ok: true, data: 'prepared' };
