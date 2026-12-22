@@ -46,7 +46,7 @@ import { navigate } from './location';
 import { coinHref, findRoom, roomTitle, roomDescription, roomPath, searchRooms } from './navigation';
 import { useHelpResultCap, useHelpSearch, type HelpState } from './search-help';
 import { paymentHref, usePaymentSearch, type PaymentState } from './search-payment';
-import { shellCopy } from './shell-copy';
+import { searchCopy } from './search-copy';
 import { useTimeout, useWhenSet } from '../shared/outside';
 import { useCommittedRef } from '../shared/committed-ref';
 import { NOTIFY_NAV_METRICS_SEARCH_MISS } from '@intafaced/contracts/notify-nav-metrics-procedures';
@@ -269,7 +269,7 @@ export default function Finder({
   close: () => void;
   closeAndFocus?: () => void;
 }) {
-  const { t, requestedLocale } = shellCopy.useCopy();
+  const { t, requestedLocale } = searchCopy.useCopy();
   const fc = finderCopy.useCopy();
   const { mode } = useSession();
   const keysRef = useRef<((event: KeyboardEvent) => void) | null>(null);
@@ -517,7 +517,7 @@ function SearchPanel({
   fromVenue,
   counted,
 }: PanelProps) {
-  const { t } = shellCopy.useCopy();
+  const { t } = searchCopy.useCopy();
   const fc = finderCopy.useCopy();
   const names = homeCopy.useCopy();
   const answers = searchAnswerCopy.useCopy();
@@ -1770,7 +1770,7 @@ function sentences(index: MarketIndex, own: OwnFigures): string[] {
 }
 
 function MenuFacts({ market }: { market: MarketView }) {
-  const { t } = shellCopy.useCopy();
+  const { t } = searchCopy.useCopy();
   if (!market.volume && !market.funding && !market.interest) return null;
   const facts = [
     { label: t('24 h volume'), value: market.volume ? num.volume(market.volume, market.quote) : UNKNOWN },
@@ -1794,7 +1794,7 @@ function MenuFacts({ market }: { market: MarketView }) {
 }
 
 function Facts({ market }: { market: MarketView }) {
-  const { t } = shellCopy.useCopy();
+  const { t } = searchCopy.useCopy();
   const lines = [{ label: t('24 h volume'), value: market.volume ? num.volume(market.volume, market.quote) : UNKNOWN }];
   if (market.perp) {
     lines.push(
@@ -1806,7 +1806,7 @@ function Facts({ market }: { market: MarketView }) {
 }
 
 function Preview({ market, onTrade, onCoin }: { market: MarketView; onTrade: () => void; onCoin: () => void }) {
-  const { t } = shellCopy.useCopy();
+  const { t } = searchCopy.useCopy();
   return (
     <>
       <Facts market={market} />
@@ -1827,7 +1827,7 @@ function marketsNote(
   source: Loadable<MarketRow[]>,
   loading: boolean,
   typed: boolean,
-  t: ReturnType<typeof shellCopy.useCopy>['t'],
+  t: ReturnType<typeof searchCopy.useCopy>['t'],
 ): string | null {
   if (!typed) return null;
   if (loading) return t('Finding markets');
@@ -1835,7 +1835,7 @@ function marketsNote(
   return null;
 }
 
-function helpNote(help: HelpState, t: ReturnType<typeof shellCopy.useCopy>['t']): string | null {
+function helpNote(help: HelpState, t: ReturnType<typeof searchCopy.useCopy>['t']): string | null {
   if (help.status === 'loading') return t('Searching Help');
   if (help.status === 'failed') return t('Help articles did not load.');
   return null;
