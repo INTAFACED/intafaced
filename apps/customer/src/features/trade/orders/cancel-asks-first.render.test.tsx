@@ -7,6 +7,7 @@ import { TestPolledProvider } from '../../protocol';
 import { TestSessionProvider } from '../../session';
 import { TradePage } from '../screen/venue-trade/TradePage';
 import type { VenueOrder, VenuePosition, VenueUp } from '../venue-api';
+import type { Conversion } from '../venue-convert-api';
 import type { ActionResult, RunAction } from '../venue/VenueKit';
 import { TestVenueProvider } from '../venue/venue.testkit';
 import { VenueOrdersPanel } from './VenueOrders';
@@ -53,7 +54,17 @@ const poller: Poller = {
   stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
   dispose: () => undefined,
 };
-const account = { orders: [] as VenueOrder[], unread: false };
+const account = { orders: [] as VenueOrder[], converts: [] as Partial<Conversion>[], unread: false };
+const WAITING: Partial<Conversion> = {
+  actionKey: 'convert-1',
+  venueClientOrderId: '0x0c',
+  market: 'BTC-USDC',
+  side: 'buy',
+  from: 'USDC',
+  to: 'BTC',
+  limitPrice: '50000',
+  state: 'resting',
+};
 const answer = (value: unknown) =>
   Promise.resolve(
     account.unread
@@ -97,6 +108,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: new Date(ASOF) });
   sessionStorage.clear();
   account.unread = false;
+  account.converts = [];
   run.mockReset().mockResolvedValue(DONE);
   host = document.createElement('div');
   document.body.append(host);
@@ -126,7 +138,9 @@ const show = (node: ReactNode, order: VenueOrder) => {
   return act(async () =>
     root.render(
       <TestSessionProvider value={{ userId: 'u-1', api: { rest: () => new Promise(() => undefined) } }}>
-        <TestPolledProvider value={(_load, key) => held(key.startsWith('account-mode:') ? null : { conversions: [], orders: [] }) as never}>
+        <TestPolledProvider
+          value={(_load, key) => held(key.startsWith('account-mode:') ? null : { conversions: account.converts, orders: [] }) as never}
+        >
           <TestVenueProvider api={api} actions={{ run, resend: vi.fn() }} account={{ openOrders: held({ asOf: ASOF, value: [order] }) }}>
             {node}
           </TestVenueProvider>
@@ -136,35 +150,35 @@ const show = (node: ReactNode, order: VenueOrder) => {
   );
 };
 
-describe.each(ROOMS)('$room asks before it cancels, as the desk does', ({ node, key, stopKey }) => {
-  // Catches: a cancel sent by the first press on a screen outside the desk; it is a valid intent, so only the press shows it.
-  it('sends nothing until Confirm, nothing when kept, and then exactly the order it showed, once', async () => {
+describe.each(ROOMS)('$room cancels as the desk does', ({ node, key, stopKey }) => {
+  // Catches: a Confirm put before the one cancel that carries no risk, or leave to take a stop off sent along with it, as every cancel here once did.
+  it('an ordinary order goes on the first press, once, with no review and no leave to take a stop off', async () => {
     await show(node(), BUY);
     await press(key);
-    expect(review()?.textContent).toContain('Review cancelling your order on ETH-PERP');
-    expect(review()?.querySelector('[data-line="order"]')?.textContent).toBe('Buy 0.1 ETH');
-    expect(review()?.querySelector('[data-line="position"]')?.textContent).toBe('long 0.3 ETH');
-    await press('Keep it');
     expect(review()).toBeNull();
-    expect(run).not.toHaveBeenCalled();
-    await press(key);
-    await confirm();
     expect(run).toHaveBeenCalledOnce();
     expect(run.mock.calls[0]![0]).toEqual({ kind: 'cancel_orders', orders: [{ symbol: 'ETH-PERP', venueClientOrderId: '0x01' }] });
     expect(run.mock.calls[0]![1]).not.toHaveProperty('removesStop');
   });
 
-  // Catches: the only stop on a position taken off by a press that never said so; removesStop went out with every cancel here.
-  it('names a stop as one, says the position is left without it, and only then may the venue take it off', async () => {
+  // Catches: the only stop on a position taken off by the first press on a screen outside the desk; it is a valid intent, so only the press shows it.
+  it('names a stop as one, says the position is left without it, sends nothing when kept, and only Confirm takes it off, once', async () => {
     await show(node(), STOP);
     await press(stopKey);
     expect(review()?.textContent).toContain('Review cancelling your stop loss on ETH-PERP');
+    expect(review()?.querySelector('[data-line="position"]')?.textContent).toBe('long 0.3 ETH');
     expect(review()?.querySelector('[data-testid="leaves-less-stop"]')?.textContent).toBe(
       'This leaves your long position of 0.3 ETH with no stop.',
     );
+    await press('Keep it');
+    expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
+    await press(stopKey);
     await confirm();
-    expect(run).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({ removesStop: true }));
+    expect(run).toHaveBeenCalledExactlyOnceWith(
+      { kind: 'cancel_orders', orders: [{ symbol: 'ETH-PERP', venueClientOrderId: '0x02' }] },
+      expect.objectContaining({ removesStop: true }),
+    );
   });
 
   // Catches: a cancel nobody answered sent again as a new action; both calls type-check, and only their keys tell.
@@ -172,9 +186,7 @@ describe.each(ROOMS)('$room asks before it cancels, as the desk does', ({ node, 
     run.mockResolvedValueOnce({ kind: 'unknown', clientOrderId: null, nonce: null } satisfies ActionResult);
     await show(node(), BUY);
     await press(key);
-    await confirm();
     await press(key);
-    await confirm();
     expect(run).toHaveBeenCalledTimes(2);
     expect(run.mock.calls[1]).toEqual(run.mock.calls[0]);
   });
@@ -184,8 +196,6 @@ describe.each(ROOMS)('$room asks before it cancels, as the desk does', ({ node, 
     account.unread = true;
     await show(node(), BUY);
     await press(key);
-    expect(review()?.querySelector('[data-testid="order-cancel-unread"]')).not.toBeNull();
-    await confirm();
     expect(run).toHaveBeenCalledOnce();
     await show(node(), STOP);
     await press(stopKey);
@@ -193,4 +203,14 @@ describe.each(ROOMS)('$room asks before it cancels, as the desk does', ({ node, 
     expect(document.querySelector('[data-testid="order-cancel-problem"]')?.textContent).toContain('so nothing was sent');
     expect(run).toHaveBeenCalledOnce();
   });
+});
+
+// Catches: a waiting limit convert that can no longer be cancelled once its order is missing from the open orders read; no type links the two lists.
+it('a waiting limit convert whose order is not in the list yet is cancelled by its own id on the first press', async () => {
+  account.converts = [WAITING];
+  await show(ROOMS[1]!.node(), { ...BUY, status: 'canceled' });
+  await press('Cancel');
+  expect(review()).toBeNull();
+  expect(run).toHaveBeenCalledOnce();
+  expect(run.mock.calls[0]![0]).toEqual({ kind: 'cancel_orders', orders: [{ symbol: 'BTC-USDC', venueClientOrderId: '0x0c' }] });
 });

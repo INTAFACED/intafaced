@@ -31,6 +31,7 @@ import { venueConvertCopy } from '../convert/venue-convert-copy';
 import { useConvertApi } from '../convert/venue-conversion';
 import { sendOneCancel } from '../futures/cancel-one';
 import { useOrderDrop } from '../futures/order-drop';
+import type { CancelTerms } from '../futures/stop-cover';
 import { DrawnIcon, SheetLines, SheetState } from '../sheet-parts';
 import { coinNameOf, venueTradeCopy, type TradeCopy } from './copy';
 import { Grey, inUnit, pairName, useStamp } from './figures';
@@ -194,9 +195,10 @@ function merged(open: readonly VenueOrder[] | null, placed: readonly Placed[] | 
   return all.sort((a, b) => Number(isOpen(b.order)) - Number(isOpen(a.order)) || at(b) - at(a)).slice(0, ORDERS_SHOWN);
 }
 
+type Named = Pick<VenueOrder, 'symbol' | 'venueClientOrderId'>;
 type Cancel = {
   can: (id: string | null) => boolean;
-  press: (id: string, row: VenueOrder | null) => void;
+  press: (order: Named, row: VenueOrder | null) => void;
   busy: string | null;
   said: string | null;
   review: ReactNode;
@@ -206,6 +208,7 @@ function useCancel(owner: string, status: VenueUp, onDone: () => void): Cancel {
   const { t } = venueTradeCopy.useCopy();
   const { run } = useVenueActions(owner);
   const held = useMemo(() => heldKeys(owner), [owner]);
+  const [busy, setBusy] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const cancelsPerAction = status.cancelsPerAction ?? 0;
   const words = (result: ActionResult): string =>
@@ -220,23 +223,24 @@ function useCancel(owner: string, status: VenueUp, onDone: () => void): Cancel {
           : result.kind === 'waiting'
             ? t('Move waiting')
             : t('Cancel refused', { detail: result.message });
-  const drop = useOrderDrop({
-    owner,
-    send: async (order, terms) => {
-      const key = held.get(order.venueClientOrderId ?? '');
-      const answer = await sendOneCancel({ run, owner, order, key, cancelsPerAction, terms });
-      if (answer) setSaid(words(answer));
-      onDone();
-    },
-  });
+  async function send(order: Named, terms: CancelTerms) {
+    setBusy(order.venueClientOrderId);
+    const key = held.get(order.venueClientOrderId ?? '');
+    const answer = await sendOneCancel({ run, owner, order, key, cancelsPerAction, terms });
+    setBusy(null);
+    if (answer) setSaid(words(answer));
+    onDone();
+  }
+  const drop = useOrderDrop({ owner, send });
   return {
-    busy: drop.busy,
+    busy,
     said,
     can: (id) => id !== null && (cancelsPerAction >= 1 || held.get(id) !== undefined),
-    press: (id, row) => {
+    press: (order, row) => {
+      if (busy) return;
       setSaid(null);
       if (row) drop.cancel(row);
-      else drop.cancelId(id);
+      else void send(order, {});
     },
     review: drop.review,
   };
@@ -373,7 +377,7 @@ function CancelKey({
     <TextKey
       disabled={cancel.busy !== null}
       label={named ?? t('Cancel named', { side: order.side === 'buy' ? t('Buy') : t('Sell'), market: marketName(order.symbol) })}
-      onPress={() => cancel.press(id, row)}
+      onPress={() => cancel.press(order, row)}
     >
       {cancel.busy === id ? t('Cancelling') : label}
     </TextKey>

@@ -18,7 +18,7 @@ const keyOf = ({ owner, elsewhere, id }: ClosePlace) => `${owner}:${elsewhere ??
 export const closeAnswered = (place: ClosePlace): void => void unanswered.delete(keyOf(place));
 export const closeStillAsked = (place: ClosePlace): CloseLeg | null => unanswered.get(keyOf(place))?.leg ?? null;
 
-export async function settledClose(
+async function settledClose(
   venue: VenueApi,
   { owner, elsewhere }: Pick<ClosePlace, 'owner' | 'elsewhere'>,
   clientOrderId: string | null,
