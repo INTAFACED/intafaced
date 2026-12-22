@@ -231,7 +231,9 @@ function Head({
               partner.state === 'read' ? (
                 money(partner.rows.length === 0 ? '0' : spendingUsd, t('spendUnvalued'))
               ) : (
-                <span className="wl-quiet">{partner.state === 'reading' ? t('desk_reading') : t('desk_unread')}</span>
+                <span className="wl-quiet">
+                  {partner.state === 'reading' ? t('desk_reading') : partner.verify ? t('desk_unopened') : t('desk_unread')}
+                </span>
               ),
             sub: partner.state === 'read' ? partner.label : undefined,
           },

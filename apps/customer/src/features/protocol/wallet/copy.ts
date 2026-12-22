@@ -430,6 +430,7 @@ const en = {
   desk_notValued: 'Not valued',
   desk_reading: 'Reading…',
   desk_unread: 'Not read just now',
+  desk_unopened: 'Not opened',
   desk_trading: 'Trading account',
   desk_split: 'What the wallet holds',
   desk_open: 'Open',

@@ -814,7 +814,7 @@
     margin-inline: 0;
   }
   .rec-body .lt-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--app-sp-7) * 5)), 1fr));
   }
   .rec-body dl:not(.lt-kv) {
     display: grid;
