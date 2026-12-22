@@ -19,7 +19,7 @@ import { answerAfterNavigation } from './navigation.mjs';
 // J-merchant-02, in the running app (docs/roadmap/journeys.json): get verified and go live. Tests titled
 // "J-merchant-02 #<n>" prove a whole step; the others prove part of one and say which. #5 runs in
 // J-merchant-02-payouts.pw.mjs. #3, #4 and #7 needed the staff pages for merchants, which wait in git at the tag
-// before-purge-2026-12-22 (project-state decision PR #5314).
+// before-purge-2026-12-22.
 const J = 'J-merchant-02';
 
 test(`${J} part of #2 sending the verification reference and INTAFACED's decision both show in the verification history`, async ({

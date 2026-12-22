@@ -3,8 +3,7 @@ import { expect, test } from './journey.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
 
 // J-ops-console-22 #5: the jurisdiction setting history. The merchant pages of #1 to #3 wait in git at the tag
-// before-purge-2026-12-22 (project-state decision PR #5314). #4 and #6 are deferred to launch prep (owner decision
-// 2026-10-27) and have no test.
+// before-purge-2026-12-22. #4 and #6 are deferred to launch prep and have no test.
 
 const J = 'J-ops-console-22';
 
