@@ -184,7 +184,7 @@ function PageAndSearch() {
   const at = useLocation();
   return (
     <VenueOwnerContext.Provider value={'0x' + 'ab'.repeat(20)}>
-      <Screen mounted={false} />
+      <SearchHarness helpCap={null} />
       {at.startsWith('/money/activity') && <Activity search={location.search} />}
     </VenueOwnerContext.Provider>
   );
@@ -569,6 +569,11 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
       await settle(() => expect(trade()?.textContent).toContain('••••'));
       expect(dialog()!.textContent).not.toContain('12.34');
       await act(async () => savePreferences({ hideBalances: false }));
+      await typeInFinder('asdfgh');
+      await settle(() => expect(dialog()!.textContent).toContain('Some of your activity did not load.'));
+      await settle(() =>
+        expect(dialog()!.querySelector('[role="group"][aria-label="Try"]'), 'a source that failed takes no way on away').toBeTruthy(),
+      );
       await press('Escape');
 
       await openTrade();

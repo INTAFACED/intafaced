@@ -1034,8 +1034,7 @@ function SearchPanel({
   const answered =
     (source.status === 'ready' || source.status === 'empty') &&
     (help.status === 'ready' || help.status === 'unset' || help.status === 'idle') &&
-    payment.status !== 'failed' &&
-    activity?.state !== 'part';
+    payment.status !== 'failed';
   const missed = !isSlash && !found && settled && answered;
   const tries = missed && desktop && index ? sentences(index, own) : [];
   const listed = !words.length
