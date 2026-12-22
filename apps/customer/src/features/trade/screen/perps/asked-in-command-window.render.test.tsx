@@ -280,11 +280,11 @@ describe('what changed while a review from ⌘K was open is caught before anythi
   it('a market order whose price is too old sends nothing', async () => {
     await ask({ kind: 'order', symbol: 'BTC-PERP', side: 'buy', size: '0.1' });
     await pass(14_000);
-    expect(key('venue-review', 'Open long').disabled).toBe(false);
+    expect(key('venue-review', 'Add to long').disabled).toBe(false);
     await pass(2_000);
     expect(open('venue-review')!.closest('dialog')!.textContent).toContain('The price is out of date');
-    expect(key('venue-review', 'Open long').disabled).toBe(true);
-    await press('venue-review', 'Open long');
+    expect(key('venue-review', 'Add to long').disabled).toBe(true);
+    await press('venue-review', 'Add to long');
     expect(sent()).toEqual(NOTHING);
   });
 

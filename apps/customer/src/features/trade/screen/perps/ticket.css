@@ -386,6 +386,24 @@
   gap: 0.5rem;
 }
 
+/* A docked column too narrow to hold both prices beside the box (283px at 1440x900): the bid and ask take the row's whole
+   width under it, so a price never ends one line and starts the next. */
+@container pdt-column (max-width: 22rem) {
+  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])):not(:has(> input:is([type='checkbox'], [type='radio']))) {
+    row-gap: 0.21875rem;
+  }
+  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(label, span) {
+    align-self: center;
+  }
+  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(.lt-field-row, input, select),
+  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])):has(> select)::after {
+    grid-row: 1;
+  }
+  .pd [data-testid='perps-ticket'] .lt-field > small {
+    grid-column: 1 / -1;
+  }
+}
+
 /* A phone, or a narrow window: the controls take the row's width under their words. */
 @container room (max-width: 1023px) {
   .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
