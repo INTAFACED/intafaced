@@ -20,6 +20,7 @@ import { FrameHost, type ChartLayers, type DeskFrame, type DeskKeys, type DeskPa
 import { RecentOrders } from '../futures/VenueBlotter';
 import { limitTimeInForce, useDeskView } from '../futures/desk-view';
 import { CancelAsked, type CancelAsk } from './CancelAsked';
+import { InPanelHead } from '../perps/InPanelHead';
 import { VenueCancelMany, VenueEditOrder } from './VenueOrderChanges';
 import { VenueDeadMan } from './VenueDeadMan';
 import { SpotStrip } from './SpotStrip';
@@ -132,17 +133,19 @@ export function SpotTables({
   const held = perpetuals ? perpetuals.value.length : 0;
   return (
     <div className="lt-panel" data-testid="venue-bottom">
-      <Tabs
-        id="venue-bottom"
-        label={v('Open orders')}
-        items={[
-          { value: 'open', label: v('Open orders') },
-          { value: 'history', label: v('Trade history') },
-          { value: 'positions', label: v('Positions') },
-        ]}
-        value={tab}
-        onChange={(x) => setTab(x as SpotTab)}
-      />
+      <InPanelHead>
+        <Tabs
+          id="venue-bottom"
+          label={v('Open orders')}
+          items={[
+            { value: 'open', label: v('Open orders') },
+            { value: 'history', label: v('Trade history') },
+            { value: 'positions', label: v('Positions') },
+          ]}
+          value={tab}
+          onChange={(x) => setTab(x as SpotTab)}
+        />
+      </InPanelHead>
       <OutcomeLine result={lastResult} owner={owner} />
       <div className="xd-bottom-tools">
         <a className="lt-link" data-testid="venue-history-link" href="/trade/orders?product=venue">

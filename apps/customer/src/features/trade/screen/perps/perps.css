@@ -415,41 +415,6 @@
 [data-type='scanner'] > .widget-title {
   margin-block-end: 0.5rem;
 }
-/* A panel's title, one rule for every docked desk panel (issue 14361), as the redesign's S01 draws each: the pane's type,
-   21 on a 27 line at 400, its box 16 under the panel's head, whether the panel draws its name (orders, ticket), opens on
-   its own heading (account, positions) or on its list's switch (markets, whose 28px switch holds its 27px line half a
-   pixel down). A phone's stacked parts keep their own heads. */
-@container room (min-width: 1024px) {
-  .pd-panel [data-panel-title] {
-    font-size: var(--lit-type-pane-size);
-    font-weight: 400;
-    line-height: 1.6875rem;
-    letter-spacing: -0.00625rem;
-    padding-block: 0;
-  }
-  .pd-panel .widget-title,
-  .pd-panel .account-head {
-    margin-block-start: 1rem;
-  }
-  .pd-panel > .widget-title {
-    margin-inline: var(--pd-inset);
-  }
-  .pd-panel .pdm-head {
-    min-block-size: 0;
-    margin-block-start: calc(1rem - 0.5px);
-  }
-  .pd-panel .pdm .watchlist-title {
-    padding: 0;
-  }
-  /* The positions' list draws its panel's edge 1px around its title: the title comes that much nearer, above and before. */
-  .pd-panel .pd-blotter > .widget-title {
-    margin-block-start: calc(1rem - 1px);
-    margin-inline: -1px 0;
-  }
-  .pd-panel .account-head > h2 {
-    margin: 0;
-  }
-}
 /* Keep Recent orders' table heading pitch aligned with S01 (43.5px under the title). */
 [data-type='orders'] > .widget-title {
   margin-block-end: 0.34375rem;
