@@ -371,7 +371,7 @@ test(`${J} #9 reads the builder-fee approval before signing it the first time on
   const { wallet } = await desk(page);
   const sheet = await reviewLong(page, await sizeFor(v.a));
   await expect(line(sheet, 'route-venue')).toHaveAttribute('data-venue', v.b.id);
-  await sheet.getByRole('button', { name: 'Open long', exact: true }).click();
+  await sheet.getByRole('button', { name: /^Open long$|^Add to long$|^Buy$/ }).click();
   const approval = sheet.getByTestId('venue-route-approval');
   await expect(approval).toBeVisible();
   await expect(line(approval, 'approval-public')).toHaveText(
@@ -423,7 +423,7 @@ test(`${J} #8 confirms an order on a venue where they never approved our builder
       await expect(none.locator(`li[data-venue="${venue.id}"][data-code="builder_fee_not_published"]`)).toContainText(
         'our builder fee is not published',
       );
-    await expect(sheet.getByRole('button', { name: 'Open long' })).toHaveCount(0);
+    await expect(sheet.getByRole('button', { name: /^Open long$|^Add to long$|^Buy$/ })).toHaveCount(0);
     expect(blank.wallet.requests).toHaveLength(0);
   } finally {
     restartWithSetting('trade', 'LOCAL_STACK_USER_VENUE_BUILDER_FEE', null);
@@ -438,7 +438,7 @@ test(`${J} #8 confirms an order on a venue where they never approved our builder
   const sheet = await reviewLong(page, order);
   await expect(line(sheet, 'route-venue')).toHaveAttribute('data-venue', v.b.id);
   // Declining sends no order and says why.
-  await sheet.getByRole('button', { name: 'Open long' }).click();
+  await sheet.getByRole('button', { name: /^Open long$|^Add to long$|^Buy$/ }).click();
   const approval = sheet.getByTestId('venue-route-approval');
   await expect(approval).toBeVisible();
   await expect(line(approval, 'approval-words')).toContainText(`signs one approval that lets ${v.b.displayName} charge our builder fee`);
@@ -454,7 +454,7 @@ test(`${J} #8 confirms an order on a venue where they never approved our builder
 
   // Approving: one approval signature from the owner wallet, then the order is signed and sent.
   const prepared = nextPrepare(page);
-  await sheet.getByRole('button', { name: 'Open long' }).click();
+  await sheet.getByRole('button', { name: /^Open long$|^Add to long$|^Buy$/ }).click();
   await approval.getByRole('button', { name: 'Approve in wallet' }).click();
   await continueInWallet(page);
   await continueInWallet(page);
@@ -489,7 +489,7 @@ test(`${J} #3 confirms and signs: one signed order sent once to the chosen venue
   const other = chosen.id === v.a.id ? v.b : v.a;
   const before = wallet.requests.length;
   const prepared = nextPrepare(page);
-  await sheet.getByRole('button', { name: 'Open long' }).click();
+  await sheet.getByRole('button', { name: /^Open long$|^Add to long$|^Buy$/ }).click();
   await continueInWallet(page);
   const p = (await (await prepared).json()).prepared;
   await expect(sheet.getByTestId('venue-route-filled')).toBeVisible({ timeout: 20_000 });
@@ -534,7 +534,7 @@ test(`${J} #5 retries after a network error: the same client order id is sent an
   const chosen = await byId(await line(sheet, 'route-venue').getAttribute('data-venue'));
   const before = wallet.requests.length;
   const prepared = nextPrepare(page);
-  await sheet.getByRole('button', { name: 'Open long' }).click();
+  await sheet.getByRole('button', { name: /^Open long$|^Add to long$|^Buy$/ }).click();
   await continueInWallet(page);
   const p = (await (await prepared).json()).prepared;
   const again = sheet.getByRole('button', { name: 'Send the same order again' });
@@ -604,9 +604,9 @@ test(`${J} money: a lost answer to the review's approval read never asks for a s
   const before = wallet.requests.length;
   const prepared = nextPrepare(page);
   await expect.poll(() => readsLost).toBeGreaterThan(0);
-  await expect(sheet.getByRole('button', { name: 'Open long', exact: true })).toBeEnabled();
+  await expect(sheet.getByRole('button', { name: /^Open long$|^Add to long$|^Buy$/ })).toBeEnabled();
   loseReads = false;
-  await sheet.getByRole('button', { name: 'Open long', exact: true }).click();
+  await sheet.getByRole('button', { name: /^Open long$|^Add to long$|^Buy$/ }).click();
   await continueInWallet(page);
   const p = (await (await prepared).json()).prepared;
   await expect(sheet.getByTestId('venue-route-filled')).toBeVisible({ timeout: 20_000 });
@@ -660,7 +660,7 @@ test(`${J} #4 the chosen venue goes down before the next order: it is marked dow
     await expect(none.getByTestId('venue-route-none')).toContainText('No venue you can sign for is up and takes this order');
     for (const venue of [downVenue, upVenue])
       await expect(none.getByTestId('venue-route-none').locator(`li[data-venue="${venue.id}"][data-code="venue_down"]`)).toBeVisible();
-    await expect(none.getByRole('button', { name: 'Open long' })).toHaveCount(0);
+    await expect(none.getByRole('button', { name: /^Open long$|^Add to long$|^Buy$/ })).toHaveCount(0);
     await closeReview(none);
   } finally {
     await switchDown(upVenue, false);

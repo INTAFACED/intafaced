@@ -1,19 +1,10 @@
 import type { Position } from '@intafaced/exchange-contract/schemas';
 import { dec } from '../../../../data/decimal';
 import { fmtAmount } from '../../../../data/format';
+import { csvLine } from './history-csv';
 import { stateOf } from './model';
 
 const HISTORY_CSV_HEADER = ['Contract', 'Side', 'Size', 'Entry', 'Exit', 'Realised PnL', 'Fees', 'Status', 'Opened at'] as const;
-
-function csvCell(value: string | null | undefined): string {
-  let text = value ?? '';
-  if (/^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)) text = `'${text}`;
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
-
-function csvLine(cells: readonly (string | null | undefined)[]): string {
-  return cells.map(csvCell).join(',');
-}
 
 export function historyCsv(rows: readonly Position[]): string {
   const lines = rows.map((p) =>
