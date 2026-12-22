@@ -14,7 +14,7 @@ import { TAPE_FLOORS, TAPE_LARGE, readTapeChoice, type TapeChoice } from './dept
 import { depthCopy } from './depth-copy';
 import { stepFocus, usePaced, usePointed, usePricePicks, type PricePick } from './depth-hooks';
 import { DIRECTION_GLYPH, displayAmount, fractionDigits, parseAmount, useBookState } from './depth-reads';
-import { placesFor, sizeWords } from './depth-rows';
+import { placesFor, sizeWords, turnOf } from './depth-rows';
 import { largeFrom, takenBy, tradeOf, tradesFrom, type TapeTrade } from './depth-tape-rows';
 import './depth.css';
 
@@ -162,12 +162,13 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
   ];
   const floorWords = choice.from === null ? t('All trades') : t('From value', { value: short(choice.from), quote });
   const lastTrade = trades?.[0] ?? null;
+  const turn = turnOf(trades?.map((trade) => trade.price) ?? []);
 
   return (
     <aside
       className="dp"
       id={id}
-      aria-label={t('Tape caption', { symbol })}
+      aria-label={t('Tape name', { symbol })}
       data-testid="perps-tape-alone"
       data-only="tape"
       data-stopped={state.stopped ? '' : undefined}
@@ -196,11 +197,17 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
         />
       </div>
       <p className="dp-middle" data-testid="perps-tape-summary">
-        <span className="dp-last" data-direction={lastTrade?.side === 'buy' ? 'up' : lastTrade?.side === 'sell' ? 'down' : 'flat'}>
+        <span className="dp-last" data-direction={turn}>
           <span className="dp-name">{t('Last')}</span>
           <strong data-testid="perps-tape-last">
             {lastTrade ? displayAmount(lastTrade.price, pricePlaces) : t(trades || tape.failure ? 'No last' : 'Not known')}
           </strong>
+          {lastTrade ? (
+            <>
+              <span aria-hidden="true">{DIRECTION_GLYPH[turn]}</span>
+              <span className="lit-sr"> {t(turn === 'up' ? 'Last up' : turn === 'down' ? 'Last down' : 'Last same')}</span>
+            </>
+          ) : null}
         </span>
         {listed.length > 0 ? (
           <span
@@ -210,10 +217,12 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
           >
             <span data-side="buy">
               {DIRECTION_GLYPH.up}
+              <span className="dp-name">{t('Bought')}</span>
               {words(bought)}
             </span>
             <span data-side="sell">
               {DIRECTION_GLYPH.down}
+              <span className="dp-name">{t('Sold')}</span>
               {words(sold)}
             </span>
           </span>
@@ -233,10 +242,10 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
           </p>
         ) : null}
         <table className="dp-table" data-view="tape" {...picks} onKeyDown={(e) => void stepFocus(e)}>
-          <caption className="lit-sr">{t('Tape caption', { symbol })}</caption>
+          <caption className="lit-sr">{t('Tape caption', { symbol, quote })}</caption>
           <thead>
             <tr>
-              <th scope="col">{t('Price col', { quote })}</th>
+              <th scope="col">{t('Price col')}</th>
               <th scope="col">{t('Size col', { unit })}</th>
               <th scope="col">{t('Time col')}</th>
             </tr>

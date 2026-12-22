@@ -67,11 +67,11 @@ export const BOUNDS = [
   'changeMin',
   'changeMax',
   'volumeMin',
+  'openInterestMin',
   'lastMin',
   'lastMax',
   'fundingMin',
   'fundingMax',
-  'openInterestMin',
 ] as const satisfies readonly (keyof ScreenFilters)[];
 export type BoundKey = (typeof BOUNDS)[number];
 const PERPETUAL_ONLY: ReadonlySet<BoundKey> = new Set<BoundKey>(['fundingMin', 'fundingMax', 'openInterestMin']);

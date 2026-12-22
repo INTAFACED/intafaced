@@ -16,6 +16,7 @@ import {
   sizeWords,
   steadyScale,
   stepChoices,
+  turnOf,
 } from './depth-rows';
 
 const n = parseAmount;
@@ -161,5 +162,12 @@ describe('the trader’s own orders', () => {
     expect(marks.get(ownKey('bid', n('98')))).toEqual({ size: n('0.7'), orders: 2, waiting: false });
     expect(marks.get(ownKey('ask', n('95')))).toEqual({ size: n('0.6'), orders: 1, waiting: true });
     expect(marks.size).toBe(2);
+  });
+
+  it('turns a price by the last different one before it', () => {
+    expect(turnOf(['101', '101', '100'])).toBe('up');
+    expect(turnOf(['100', '100', '101'])).toBe('down');
+    expect(turnOf(['100', '100'])).toBe('flat');
+    expect(turnOf([])).toBe('flat');
   });
 });

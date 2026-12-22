@@ -27,7 +27,7 @@ const choose = async (page, trigger, item) => {
   await page.keyboard.press('Escape');
 };
 const cutWords = (panel) =>
-  panel.evaluate((root) =>
+  panel.locator('aside').evaluate((root) =>
     [...root.querySelectorAll('td, th, button, p, span')]
       .filter(
         (el) => el.getClientRects().length && !el.closest('.lit-sr') && el.children.length === 0 && el.scrollWidth > el.clientWidth + 1,

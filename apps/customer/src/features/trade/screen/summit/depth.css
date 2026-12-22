@@ -35,9 +35,10 @@
   flex: 1 1 auto;
   min-inline-size: 0;
   overflow: hidden;
+  padding-inline-end: 0.25rem;
   text-align: end;
   white-space: nowrap;
-  text-overflow: clip;
+  text-overflow: ellipsis;
   color: var(--ds-summit-muted);
   font-size: var(--lit-type-caption-size);
 }
@@ -120,6 +121,7 @@
 }
 .dp-table thead th {
   overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--ds-summit-secondary);
   font-size: var(--lit-type-caption-size);
 }
@@ -299,9 +301,11 @@
   background: linear-gradient(to right, var(--dp-fill) calc(100% * var(--dp-share)), transparent 0);
   justify-items: start;
 }
+.dp-table[data-view='ladder'] td {
+  color: var(--dp-ink);
+}
 .dp-table[data-view='ladder'] td .lit-button {
   min-block-size: 1rem;
-  color: var(--dp-ink);
 }
 .dp-table[data-view='ladder'] td:is(:hover, :focus-within) {
   background-color: var(--ds-summit-wash);
@@ -350,7 +354,7 @@
   background: var(--ds-summit-raised);
   z-index: 1;
 }
-.dp-table[data-view='tape'] td:first-child .lit-button {
+.dp-table[data-view='tape'] td:first-child {
   color: var(--dp-ink, var(--ds-summit-secondary));
 }
 .dp-table tr[data-side='buy'] {
@@ -428,6 +432,11 @@
 }
 .dp[data-stopped] .dp-table tbody tr[data-side] {
   opacity: 0.6;
+}
+@container dp (width < 17rem) {
+  .dp-taken .dp-name {
+    display: none;
+  }
 }
 @container dp (width < 15rem) {
   .dp-keys {

@@ -1,7 +1,7 @@
 import { useMemo, useReducer, useRef, useState } from 'react';
 import { LocateFixed, SlidersHorizontal } from 'lucide-react';
 import { Button, HIDDEN_MASK, Menu, type MenuItemSpec } from '@intafaced/ui/lit';
-import { DIRECTION_GLYPH, UNKNOWN, displayAmount, formatAmount, fractionDigits, parseAmount, type Direction } from './depth-reads';
+import { DIRECTION_GLYPH, UNKNOWN, displayAmount, formatAmount, fractionDigits, parseAmount } from './depth-reads';
 import type { VenueMarket } from '../../venue-api';
 import { ReadProblem, useVenueAccount } from '../../venue/VenueKit';
 import type { ChartLayers } from '../futures/desk-parts';
@@ -32,6 +32,7 @@ import {
   sizeWords,
   steadyScale,
   stepChoices,
+  turnOf,
   type DepthLevel,
   type DepthSide,
 } from './depth-rows';
@@ -304,8 +305,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
   }
 
   function middleLine() {
-    const before = prints?.find((print) => print.price !== lastPrice)?.price ?? null;
-    const turn: Direction = last === null || before === null ? 'flat' : last > parseAmount(before) ? 'up' : 'down';
+    const turn = turnOf(prints?.map((print) => print.price) ?? []);
     const side = layers.ticketSide ?? 'buy';
     return (
       <span className="dp-middle" data-testid="perps-book-middle">
@@ -388,7 +388,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
   ];
   const pnl = position?.unrealisedPnl ?? null;
   const pnlTurn = pnl === null || hideBalances || !/[1-9]/.test(pnl) ? 'flat' : pnl.startsWith('-') ? 'down' : 'up';
-  const caption = t(ladder ? 'Ladder caption' : 'Book caption', { symbol, scale: words(scale), unit });
+  const caption = t(ladder ? 'Ladder caption' : 'Book caption', { symbol, quote: market.quoteAsset, scale: words(scale), unit });
 
   return (
     <aside
@@ -486,15 +486,15 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
             {ladder ? (
               <tr>
                 <th scope="col">{t('Bids col', { unit })}</th>
-                <th scope="col">{t('Price col', { quote: market.quoteAsset })}</th>
+                <th scope="col">{t('Price col')}</th>
                 <th scope="col">{t('Asks col', { unit })}</th>
               </tr>
             ) : (
               <tr>
-                <th scope="col">{t('Price col', { quote: market.quoteAsset })}</th>
+                <th scope="col">{t('Price col')}</th>
                 {choice.mine ? <th scope="col">{t('Mine col')}</th> : null}
                 <th scope="col">{t('Size col', { unit })}</th>
-                {choice.total ? <th scope="col">{t('Total col', { unit })}</th> : null}
+                {choice.total ? <th scope="col">{t('Total col')}</th> : null}
               </tr>
             )}
           </thead>

@@ -149,3 +149,10 @@ export function ownMarks(orders: readonly VenueOrder[], symbol: string, step: bi
 
 export const crosses = (side: DepthSide, price: bigint, best: { readonly bid: bigint | null; readonly ask: bigint | null }): boolean =>
   side === 'bid' ? best.ask !== null && price >= best.ask : best.bid !== null && price <= best.bid;
+
+export const turnOf = (prices: readonly string[]): 'up' | 'down' | 'flat' => {
+  const [last] = prices;
+  const before = prices.find((price) => price !== last);
+  if (last === undefined || before === undefined) return 'flat';
+  return parseAmount(last) > parseAmount(before) ? 'up' : 'down';
+};

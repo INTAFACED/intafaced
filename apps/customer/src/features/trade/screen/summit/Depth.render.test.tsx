@@ -278,6 +278,14 @@ describe('the trades tape', () => {
     expect(rows()[1]!.textContent).toContain('Seller hit the bid');
   });
 
+  it('turns the last trade the way the ladder does, whoever took it', async () => {
+    world.prints = [print('t1', '99', '1', 'buy'), print('t0', '100', '1', 'sell')];
+    await mount(DepthTape);
+    const tape = one('perps-tape-last').parentElement!.dataset.direction;
+    await mount(Depth);
+    expect([tape, one('perps-book-last').parentElement!.dataset.direction]).toEqual(['down', 'down']);
+  });
+
   it('hides trades under the saved floor, and says so when none is left', async () => {
     world.prints = [print('big', '100.5', '40', 'buy'), ...usual];
     await mount(DepthTape, { from: '1000' });
