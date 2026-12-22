@@ -1,5 +1,6 @@
 import { useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react';
 import { MenuAt, type MenuGroupSpec, type MenuItemSpec } from '@intafaced/ui/lit';
+import { useAppProduct } from '@intafaced/ui/product';
 import { pricePane, scaleWidthOf } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
 import { displayAmount, parseAmount } from '../../../../shared/money';
@@ -19,6 +20,7 @@ import {
 import { chartOrdersCopy } from '../desk/venue-chart-orders-copy';
 import { VenueEditOrder } from '../desk/VenueOrderChanges';
 import { useCancelOne } from './cancel-one';
+import { ChartOrderMenu, menuRoom, olderFirst } from './ChartOrderMenu';
 import { chartOrderMenuCopy } from './chart-orders-copy';
 import { venuePriceAt } from './chart-price';
 import type { ChartLayers } from './desk-parts';
@@ -56,6 +58,7 @@ function OnChart({ rail, market, markets, status, owner, orders, toTicket, focus
   const { t } = chartOrderMenuCopy.useCopy();
   const { t: say } = chartOrdersCopy.useCopy();
   const { hideBalances } = useDeskView();
+  const desktop = useAppProduct() === 'desktop';
   useSyncExternalStore(rail.subscribe, rail.said, rail.said);
   const host = rail.place?.host ?? null;
   const { run } = useVenueActions(owner);
@@ -77,13 +80,13 @@ function OnChart({ rail, market, markets, status, owner, orders, toTicket, focus
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragNow = useRef<Drag | null>(null);
   const [dropped, setDropped] = useState<{ id: string; price: string } | null>(null);
-  const [menu, setMenu] = useState<OpenMenu | null>(null);
+  const [menu, setMenu] = useState<(OpenMenu & { room: ReturnType<typeof menuRoom> }) | null>(null);
   const [changing, setChanging] = useState<VenueOrder | null>(null);
   const draggedAt = useRef(0);
   const toTheTicket = useRef(false);
   const openMenu = (next: OpenMenu) => {
     toTheTicket.current = false;
-    setMenu(next);
+    setMenu({ ...next, room: host ? menuRoom(host, next.ids.length, next.price !== null) : undefined });
   };
 
   const live = hideBalances ? [] : orders.filter((order) => isLineOrder(order, market.symbol));
@@ -162,7 +165,7 @@ function OnChart({ rail, market, markets, status, owner, orders, toTicket, focus
     return live
       .map((order) => ({ order, off: Math.abs(at - (yIn(host, order.price) ?? Number.POSITIVE_INFINITY)) }))
       .filter(({ off }) => off <= reach)
-      .sort((a, b) => a.off - b.off);
+      .sort((a, b) => a.off - b.off || olderFirst(a.order, b.order));
   };
   const lineUnder = (event: PointerEvent): VenueOrder | null => {
     if (!host || !still || event.pointerType === 'touch') return null;
@@ -237,6 +240,17 @@ function OnChart({ rail, market, markets, status, owner, orders, toTicket, focus
     openMenu({ anchor: pointAt(event.clientX, event.clientY), ids, price: tag ? null : priceAt(heightOf(event)) });
   });
 
+  const fromLast = (ids: readonly string[]): readonly string[] => {
+    const last = parseAmount(rail.place?.last() ?? '0');
+    const off = ({ price }: VenueOrder) => {
+      const away = parseAmount(price) - last;
+      return away < 0n ? -away : away;
+    };
+    return ids
+      .flatMap((id) => liveOf(id) ?? [])
+      .sort((a, b) => Number(off(a) - off(b)) || olderFirst(a, b))
+      .map(idOf);
+  };
   const past = (side: Side, price: string): boolean => {
     const last = rail.place?.last();
     if (last === undefined) return false;
@@ -294,15 +308,8 @@ function OnChart({ rail, market, markets, status, owner, orders, toTicket, focus
       items: [startItem(first, price), startItem(first === 'buy' ? 'sell' : 'buy', price)],
     };
   };
-  const groups = menu
-    ? [
-        ...menu.ids.flatMap((id) => {
-          const order = liveOf(id);
-          return order ? [orderGroup(order)] : [];
-        }),
-        ...(menu.price ? [startGroup(menu.price)] : []),
-      ]
-    : [];
+  const atMenu = (menu?.ids ?? []).flatMap((id) => liveOf(id) ?? []);
+  const groups = [...atMenu.map(orderGroup), ...(menu?.price ? [startGroup(menu.price)] : [])];
 
   const carried = drag && Math.abs(drag.y - drag.from) >= DRAG_MIN_PX ? drag : null;
   const kept = dropped && (chart.busy || moving.underway) ? dropped : null;
@@ -314,7 +321,7 @@ function OnChart({ rail, market, markets, status, owner, orders, toTicket, focus
       : kept && { ...kept, y: null, sending: moving.sending },
     press: (ids, event) => {
       if (event.detail > 0 && event.timeStamp - draggedAt.current < CLICK_AFTER_DRAG_MS) return;
-      openMenu({ anchor: event.currentTarget, ids, price: null });
+      openMenu({ anchor: event.currentTarget, ids: desktop ? fromLast(ids) : ids, price: null });
     },
     drop: (id) => {
       const order = liveOf(id);
@@ -350,7 +357,21 @@ function OnChart({ rail, market, markets, status, owner, orders, toTicket, focus
         ) : null}
         {drop.review}
       </div>
-      {menu && groups.length > 0 ? (
+      {menu && groups.length > 0 && desktop ? (
+        <ChartOrderMenu
+          market={market}
+          orders={atMenu}
+          price={menu.price}
+          refusal={refusal}
+          onChange={setChanging}
+          onCancel={cancel}
+          onStart={start}
+          room={menu.room}
+          anchor={menu.anchor}
+          finalFocus={() => !toTheTicket.current}
+          onClose={() => setMenu(null)}
+        />
+      ) : menu && groups.length > 0 ? (
         <MenuAt
           anchor={menu.anchor}
           label={t('Menu name')}

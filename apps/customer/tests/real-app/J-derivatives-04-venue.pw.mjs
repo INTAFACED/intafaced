@@ -137,8 +137,7 @@ async function restFromDesk(page, owner, size, price, label = '', side = 'long')
   const t = ticket(page);
   const Side = side === 'long' ? 'Long' : 'Short';
   await t.getByRole('button', { name: Side, exact: true }).click();
-  await t.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await t.getByRole('option', { name: 'Limit', exact: true }).click();
+  await t.getByTestId('venue-order-types').getByRole('button', { name: 'Limit', exact: true }).click();
   await t.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill(size);
   await t.getByRole('textbox', { name: 'Price', exact: true }).fill(price);
   await moreOrderOptions(t);

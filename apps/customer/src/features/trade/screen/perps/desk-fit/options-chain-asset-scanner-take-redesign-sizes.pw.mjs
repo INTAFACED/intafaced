@@ -271,7 +271,7 @@ for (const { width, height } of [
       expect((await look(scanner.locator('.scan-empty p'))).size).toBe('15px');
       inScanner(await scanner.locator('.scan-empty p').boundingBox(), 'words');
     } else await expect(scanner.locator('.scan-title [data-panel-title]')).toHaveText('Every market');
-    for (const chip of await looks(scanner.locator('.scan-chip'))) {
+    for (const chip of await looks(scanner.locator('.scan-chip:not(.scan-add)'))) {
       expect([chip.height, chip.size, chip.weight, chip.cut], JSON.stringify(chip)).toEqual([
         24,
         width < 1024 ? '13px' : '11px',

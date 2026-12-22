@@ -169,6 +169,53 @@
   padding-block: 0.25rem;
 }
 
+/* A computer's list of the other types: the chart menu's glass, the entries and then the exits, each under its name. */
+@container room (min-width: 1024px) {
+  .pd [data-testid='venue-order-types'] .lt-select-list {
+    inset-block-start: calc(100% + 0.25rem);
+    inline-size: min(15.5rem, 100cqi);
+    min-inline-size: 0;
+    max-inline-size: 15.5rem;
+    padding: 0.375rem;
+    border: 1px solid var(--ds-summit-rim);
+    border-radius: 0.5rem;
+    background: var(--ds-summit-glass);
+    -webkit-backdrop-filter: var(--lit-glass-blur);
+    backdrop-filter: var(--lit-glass-blur);
+  }
+  .pd [data-testid='venue-order-types'] .lt-select-group {
+    & > ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    & + & {
+      margin-block-start: 0.25rem;
+      padding-block-start: 0.25rem;
+      border-block-start: 1px solid var(--ds-summit-line);
+    }
+  }
+  .pd [data-testid='venue-order-types'] .lt-select-group-name,
+  .pd [data-testid='venue-order-types'] .lt-select-group-note {
+    display: block;
+    padding-inline: 0.5rem;
+    color: var(--ds-summit-secondary);
+    font-size: var(--lit-type-micro-size);
+    line-height: 1.25rem;
+  }
+  .pd [data-testid='venue-order-types'] .lt-select-group-name {
+    font-weight: 560;
+  }
+  .pd [data-testid='venue-order-types'] .lt-select-list [role='option'] {
+    display: flex;
+    align-items: center;
+    min-block-size: 1.875rem;
+    padding: 0 0.5rem;
+    border-radius: 0.25rem;
+    color: var(--ds-summit-text);
+  }
+}
+
 /* Size from my risk: its words at the start, the switch at the end, as every row. */
 .pd [data-testid='perps-ticket'] .xd-switch-row {
   min-block-size: var(--pdt-control-h);

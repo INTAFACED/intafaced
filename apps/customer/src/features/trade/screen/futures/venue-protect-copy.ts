@@ -14,6 +14,7 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   kind_take_profit: 'Take profit',
   kind_take_profit_limit: 'Take profit limit',
   'Exit type none held': 'closes a position, none held on {symbol}',
+  'Exit none held': 'No {symbol} position',
   'Exit type no position':
     '{kind} closes a position you hold on {symbol}, and you hold none. Open one with Market or Limit, then choose {kind} again.',
   'Exit type unread':

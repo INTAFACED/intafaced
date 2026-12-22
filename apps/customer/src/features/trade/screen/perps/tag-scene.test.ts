@@ -7,7 +7,7 @@ const text: SceneText = {
   measure: (words) => words.length * 6,
   full: (tag) => `${tag.price}.0`,
   brief: (tag) => tag.price,
-  count: (tag, count) => `${count} ${tag.kind}s`,
+  count: (tags) => `${tags.length} ${tags[0]!.kind}s`,
   more: (count) => `${count} more`,
 };
 const tag = (kind: TagKind, price: number, id: string = kind): ChartTag => ({
