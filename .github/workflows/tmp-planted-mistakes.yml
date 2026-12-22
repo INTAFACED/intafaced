@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: planted-mistakes-4
+  group: planted-mistakes-5
   cancel-in-progress: false
 jobs:
   stack:
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5]
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,41 +36,9 @@ jobs:
           (cd "$RUNNER_TEMP/old" && pnpm install --frozen-lockfile --prefer-offline > /dev/null) &
           (cd "$RUNNER_TEMP/new" && pnpm install --frozen-lockfile --prefer-offline > /dev/null) && wait
       - name: Plant
-        run: node tmp-check/run.mjs tmp-check/joint-stack.mjs "$RUNNER_TEMP/old" "$RUNNER_TEMP/new" "${{ matrix.part }}/5" "$RUNNER_TEMP/result-js${{ matrix.part }}.json"
+        run: node tmp-check/run.mjs tmp-check/again.mjs "$RUNNER_TEMP/old" "$RUNNER_TEMP/new" "${{ matrix.part }}/3" "$RUNNER_TEMP/result-jt${{ matrix.part }}.json"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: result-js${{ matrix.part }}
-          path: ${{ runner.temp }}/result-*.json
-  kit:
-    name: kit
-    runs-on: ubuntu-24.04
-    timeout-minutes: 100
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          filter: blob:none
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - name: Two versions
-        run: |
-          . tmp-check/which.env
-          until git merge-base --is-ancestor "$OLD_STACK" "$NEW"; do sleep 20; git fetch -q origin "+refs/heads/*:refs/remotes/origin/*"; done
-          git log -1 --format='the version under test: %H %s' "$NEW"
-          git worktree add -q --detach "$RUNNER_TEMP/old" "$OLD_KIT" && git worktree add -q --detach "$RUNNER_TEMP/new" "$NEW"
-          (cd "$RUNNER_TEMP/old" && pnpm install --frozen-lockfile --prefer-offline > /dev/null) &
-          (cd "$RUNNER_TEMP/new" && pnpm install --frozen-lockfile --prefer-offline > /dev/null) && wait
-      - name: Plant in the app
-        run: node tmp-check/run-ts.mjs tmp-check/joint-app.mjs "$RUNNER_TEMP/old" "$RUNNER_TEMP/new" 1/1 "$RUNNER_TEMP/result-ja.json"
-      - name: Plant in the scripts
-        if: always()
-        run: node tmp-check/run.mjs tmp-check/joint-kit.mjs "$RUNNER_TEMP/old" "$RUNNER_TEMP/new" 1/1 "$RUNNER_TEMP/result-jk.json"
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: result-jk
+          name: result-jt${{ matrix.part }}
           path: ${{ runner.temp }}/result-*.json
