@@ -57,7 +57,6 @@ import { NO_VENUE_DELISTING_NOTICES, type VenueDelistingNotices } from '../venue
 import type { UserVenue } from '@intafaced/venue-contracts';
 import type { PreparedActionStore } from '../venue/prepared-action-store.js';
 import { readVenueOrder, venueOrderReadWire } from './venue-order-read.js';
-import { MakerProgrammeAdmin } from './maker-programme.js';
 import { FuturesContractsAdmin } from './futures-contracts.js';
 import {
   assertPriceRangeWhole,
@@ -160,7 +159,6 @@ export class TradeOpsAdmin {
   readonly chartFeedControls: ChartFeedControlsAdmin;
   readonly marketMode: MarketModeAdmin;
   readonly venueMarkets: VenueMarketsAdmin | null;
-  readonly makerProgramme: MakerProgrammeAdmin;
   readonly vipApplications: VipReviewAdmin;
   readonly customerOrders: CustomerOrdersAdmin;
   readonly feesConvert: FeesConvertDesk;
@@ -195,7 +193,6 @@ export class TradeOpsAdmin {
           now: () => nowOf(deps),
         })
       : null;
-    this.makerProgramme = new MakerProgrammeAdmin({ sql: deps.sql, approvals: deps.approvals });
     this.futuresContracts = new FuturesContractsAdmin({
       sql: deps.sql,
       approvals: deps.approvals,
