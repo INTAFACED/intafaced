@@ -43,6 +43,7 @@ import { useStudyDraw } from './useStudyDraw';
 import { chipText, studyValues } from './study-names';
 import { useWords, type StudiesWords } from './words';
 import type { Print } from './math';
+import { barsWanted } from './plans';
 import { PaneLabels, type PaneLabel } from './PaneLabels';
 import './studies.css';
 
@@ -59,6 +60,7 @@ export interface StudiesBarProps {
   account?: AccountStudies;
   read?: (store: StudyStore) => StudyStore;
   leftOut?: readonly StudyKind[];
+  needsFrom?: (time: number) => void;
   menu?: {
     managing: boolean;
     rows: (studies: readonly StudyMenuRow[], add: () => void) => ReactNode;
@@ -304,6 +306,7 @@ export function StudiesBar({
   read = asKept,
   menu,
   leftOut,
+  needsFrom,
 }: StudiesBarProps) {
   const words = useWords();
   const { t, word } = words;
@@ -365,6 +368,15 @@ export function StudiesBar({
       return base.funding === data && base === prev ? prev : { ...base, funding: data };
     });
   }, []);
+
+  const step = TIMEFRAME_MS[interval];
+  const wanted = useMemo(() => Math.max(0, ...shown.map((study) => barsWanted(study, step))), [shown, step]);
+  const [first, short] = [bars?.[0]?.t, (bars?.length ?? wanted) < wanted];
+  const missing = useMemo(() => (first !== undefined && short ? { first, wanted } : null), [first, short, wanted]);
+  useWhenSet(missing, () => {
+    const last = bars?.at(-1)?.t;
+    if (last !== undefined) needsFrom?.(last - (wanted - 1) * step);
+  });
 
   const [held] = useState(holdStudies);
   const results = useMemo<Array<{ study: StudyInstance; result: StudyResult }> | null>(() => {

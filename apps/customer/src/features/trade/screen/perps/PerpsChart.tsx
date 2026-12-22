@@ -53,7 +53,7 @@ import {
   withDepth,
 } from '../desk/VenueMarketData';
 import { zoneName } from '../desk/time';
-import { useVenueTickers, venuePrices } from '../../../../data';
+import { useAtVenueMark, useVenueTickers, venuePrices } from '../../../../data';
 import type { ChartLayers, SpotChart } from '../futures/VenueFuturesDesk';
 import { useDeskView } from '../futures/desk-view';
 import { engineProtectionLines } from '../futures/chart-lines';
@@ -414,7 +414,7 @@ export function PerpsChart({
     shown: look.mainMarkers && look.mainPriceLabel,
     behind,
   });
-  const ticker = tickers.status === 'ready' ? tickers.data[symbol] : undefined;
+  const ticker = useAtVenueMark(tickers.status === 'ready' ? tickers.data[symbol] : undefined);
   const setView = (next: ChartView) => {
     if (next.picked !== picked || next.range !== range) revealPhonePlot(host);
     saveView(next);

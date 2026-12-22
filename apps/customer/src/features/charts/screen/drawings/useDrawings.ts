@@ -8,7 +8,7 @@ import {
 } from '../../../../shared/chart-drawing';
 import { chartValue } from '../../../../shared/chart-value';
 import { useSaveOnChange } from '../../../../shared/device-save';
-import { useEventListener } from '../../../../shared/outside';
+import { useEventListener, useWhenSet } from '../../../../shared/outside';
 import type { Candle } from '../../../../data/types';
 import type { ChartHost, ChartSeries } from '../chart-host';
 import { drawingsCopy } from './copy';
@@ -49,7 +49,8 @@ import {
 } from './model';
 import { isChartInUse, joinCharts, takeChart } from './chart-in-use';
 import { canRedo, canUndo, commit, redo as redoHistory, startHistory, undo as undoHistory, type History } from './history';
-import { DrawingsPrimitive } from './primitive';
+import { anchoredAverage, oldestAnchor, ontoCandles } from './anchored-vwap';
+import { averageNow, DrawingsPrimitive } from './primitive';
 import { deviceStorage, drawingsKey, readDoc, writeDoc } from './store';
 import { isCursorTool, toolKind, type ToolId } from './tools';
 
@@ -126,6 +127,7 @@ export interface DrawingsOptions {
   account?: AccountDrawings;
   snap?: KeptSnap;
   toolKeys?: (e: KeyboardEvent) => ToolId | null;
+  needsFrom?: (time: number) => void;
   newId?: () => string;
 }
 
@@ -184,6 +186,8 @@ export interface DrawingsApi {
   saved: boolean;
   retrySave(): void;
   drawings: readonly Drawing[];
+  startInView(): void;
+  moveStart(id: string, by: 1 | -1): void;
   figures(drawing: Drawing): string[];
 }
 
@@ -416,6 +420,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
       preview: preview && paneOf(preview) === pane ? preview : null,
       tick: L.tickSize,
       barTimes: L.barTimes,
+      bars: L.bars,
       t: (key: string, vars?: Record<string, string>) => L.t(key, vars),
     });
     primitive.set(stateFor(0));
@@ -436,7 +441,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
 
   const finishPlacement = (kind: DrawingKind, variant: PatternVariant | undefined, points: Pt[]) => {
     const L = latest.current;
-    const drawing = makeDrawing(newId(), kind, points, {
+    const drawing = makeDrawing(newId(), kind, ontoCandles(kind, points, L.barTimes), {
       variant,
       text: L.textValue,
       size: L.textSize,
@@ -447,7 +452,8 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     setDraft([]);
     if (ok) {
       setSelectedId(drawing.id);
-      setNotice(null);
+      const line = kind === 'anchoredVwap' ? anchoredAverage(L.bars, L.barTimes, drawing.points[0]!.time) : null;
+      setNotice(typeof line === 'string' ? L.t(`Average ${line}`) : null);
       if (!latest.current.continuous) setToolState('cursor');
     }
   };
@@ -611,7 +617,8 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
         const sameBar = (p: Pt) => barPlaceAt(L.barTimes, p.time) === barPlaceAt(L.barTimes, at.time);
         points = d.startPoints.map((p, i) => (i === index ? { time: sameBar(p) ? p.time : at.time, price: at.price } : p));
       }
-      const next = patchDrawing(d.startDoc, d.id, { points });
+      const kind = findDrawing(d.startDoc, d.id)?.kind;
+      const next = patchDrawing(d.startDoc, d.id, { points: kind ? ontoCandles(kind, points, L.barTimes) : points });
       if (isRefused(next)) {
         showRefusal(next.refused);
         return;
@@ -857,12 +864,44 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     applyResult(patchDrawing(latest.current.doc, id, change));
   };
 
+  const anchor = useMemo(() => oldestAnchor(doc.drawings.filter((d) => isVisible(doc, d))), [doc]);
+  const first = bars[0]?.t;
+  const missing = useMemo(() => (anchor !== null && first !== undefined && anchor < first ? { anchor } : null), [anchor, first]);
+  useWhenSet(missing, (from) => options.needsFrom?.(from.anchor));
+
+  const startInView = () => {
+    const box = latest.current.host?.element.getBoundingClientRect();
+    if (box) placeAnchorAt(box.width / 2, box.height / 2);
+  };
+  const placeAnchorAt = (x: number, y: number) => {
+    const at = pointAt(x, y, 0);
+    if (isPointRefusal(at)) showRefusal(at.refused);
+    else placePoint('anchoredVwap', undefined, at);
+  };
+  const moveStart = (id: string, by: 1 | -1) => {
+    const L = latest.current;
+    const drawing = findDrawing(L.doc, id);
+    const [start] = drawing?.points ?? [];
+    const place = start ? barPlaceAt(L.barTimes, start.time) : null;
+    const time = place === null ? undefined : L.barTimes[place + by];
+    if (drawing && start && time !== undefined) patch(id, { points: [{ ...start, time }] });
+  };
+
+  const figures = (drawing: Drawing): string[] => {
+    if (drawing.kind !== 'anchoredVwap') return figureLines(drawing, options.tickSize, (time) => barIndexAt(barTimes, time), t);
+    const price = averageNow(drawing, { bars, barTimes, tick: options.tickSize });
+    if (price !== null) return [t('Average now {price}', { price })];
+    const line = anchoredAverage(bars, barTimes, drawing.points[0]!.time);
+    return typeof line === 'string' ? [t(`Average ${line}`)] : [];
+  };
+
   const selected = selectedId ? (doc.drawings.find((d) => d.id === selectedId) ?? null) : null;
   const kind = toolKind(tool);
   const needed = kind ? pointsNeeded(kind.kind, kind.variant) : 0;
   let hint = t('Hint select');
   if (tool === 'eraser') hint = t('Hint eraser');
   else if (tool === 'brush') hint = t('Hint brush');
+  else if (tool === 'anchoredVwap') hint = t('Hint anchor');
   else if (kind && kind.kind !== 'brush')
     hint =
       draftCount === 0
@@ -972,6 +1011,8 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     saved,
     retrySave: () => setSaved(save(storageKey, latest.current.doc)),
     drawings: doc.drawings,
-    figures: (drawing) => figureLines(drawing, options.tickSize, (time) => barIndexAt(barTimes, time), t),
+    startInView,
+    moveStart,
+    figures,
   };
 }
