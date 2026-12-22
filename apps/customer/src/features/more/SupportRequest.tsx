@@ -40,6 +40,7 @@ import {
   type MyRequests,
 } from './SupportRequestSide';
 import { SupportThread } from './SupportThread';
+import { RequestInbox, SupportDeskFrame } from './SupportDesk';
 import type { KitAction } from './volt-action';
 import { KitLimit } from './volt-parts';
 
@@ -47,7 +48,29 @@ function isTicketNotFound(failure: { code?: string; status?: number }): boolean 
   return failure.code === 'support.not_found' || (failure.status === 404 && failure.code === 'NOT_FOUND');
 }
 
-function RequestRoom({ title, main, side, children }: { title: string; main: ReactNode; side: ReactNode; children?: ReactNode }) {
+function RequestRoom({
+  title,
+  main,
+  side,
+  children,
+  mine,
+  current = null,
+}: {
+  title: string;
+  main: ReactNode;
+  side: ReactNode;
+  children?: ReactNode;
+  mine?: MyRequests;
+  current?: string | null;
+}) {
+  const desktop = useAppProduct() === 'desktop';
+  if (desktop)
+    return (
+      <SupportDeskFrame room="support-request" side={side} rail={mine && <RequestInbox mine={mine} current={current} />}>
+        {main}
+        {children}
+      </SupportDeskFrame>
+    );
   return (
     <div data-room="support-request" data-system="app" className="app-shell app-scope">
       <PhoneHead title={title} />
@@ -66,9 +89,11 @@ function RequestRoom({ title, main, side, children }: { title: string; main: Rea
 
 export function RequestNotFound({ mine }: { mine: MyRequests }) {
   const copy = deskCopy.useCopy();
+  const desktop = useAppProduct() === 'desktop';
   return (
     <RequestRoom
       title={copy.t('reference')}
+      mine={desktop ? mine : undefined}
       main={
         <Panel label={copy.t('badRequestTitle')}>
           <DeadEnd
@@ -91,7 +116,7 @@ export function RequestNotFound({ mine }: { mine: MyRequests }) {
       }
       side={
         <>
-          <MyRequestsPanel mine={mine} canStart={false} />
+          {!desktop && <MyRequestsPanel mine={mine} canStart={false} />}
           <AnsweredPanel />
         </>
       }
@@ -166,6 +191,7 @@ export function SupportRequest({
     ),
   );
   const articles = useArticles();
+  const desktop = useAppProduct() === 'desktop';
   if (detail.resource.status === 'failed' && isTicketNotFound(detail.resource.failure)) return <RequestNotFound mine={mine} />;
   const names = new Map((dataOf(team.resource) ?? NOTHING).map((row) => [row.id, row.name]));
   const changed = () => {
@@ -176,6 +202,8 @@ export function SupportRequest({
   return (
     <RequestRoom
       title={copy.t('reference')}
+      mine={desktop ? mine : undefined}
+      current={id}
       main={
         <section className="app-panel" aria-label={copy.t('conversation')}>
           <AppRead resource={detail.resource} retry={detail.reload} rows={4}>
@@ -221,7 +249,7 @@ export function SupportRequest({
               <SupportReadAccess ticket={ticket} access={access} names={names} />
             </>
           )}
-          <MyRequestsPanel mine={mine} />
+          {!desktop && <MyRequestsPanel mine={mine} />}
         </>
       }
     >

@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { Key, Pane, useAppProduct } from '@intafaced/ui/app';
 import { Button, Segmented, Tag } from '@intafaced/ui/lit';
-import { FlowTemplate, ReadingTemplate, RecordListTemplate, SelectField, TextAreaField, TextField } from '@intafaced/ui/lit/templates';
+import { FlowTemplate, ReadingTemplate, RecordListTemplate, TextField } from '@intafaced/ui/lit/templates';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
 import { stamp } from '../../shared/time';
@@ -44,6 +45,10 @@ import {
   SUPPORT_REQUEST_FORMS,
 } from '@intafaced/contracts/support-customer-procedures';
 import { formAnswers, formReady, RequestTypeFields, type FormAnswers } from './SupportRequestForm';
+import { useSupportFields } from './support-fields';
+import { AppRead } from './agents-room/app-parts';
+import { AnsweredPanel, MyRequestsPanel, NoRequestsYet } from './SupportRequestSide';
+import { RequestFigures, RequestTable, SupportDeskFrame, SupportReach, SupportTabs } from './SupportDesk';
 
 function answerText(field: SupportField | undefined, value: SupportFieldValue): string {
   if (typeof value === 'boolean') return value ? copyText('support.answer.yes') : copyText('support.answer.no');
@@ -95,6 +100,7 @@ export function Support({ path }: { path: string }) {
   const titleKey = supportPageTitleKey(supportRoute(new URL(path, location.origin).pathname, new URL(path, location.origin).search));
   const api = useApi(),
     { userId } = useSession();
+  const desktop = useAppProduct() === 'desktop';
   const url = new URL(path, location.origin);
   const route = supportRoute(url.pathname, url.search);
   const view: View = route.view === 'new' ? 'new' : route.view === 'help' || route.view === 'unknown' ? 'help' : 'requests';
@@ -164,6 +170,97 @@ export function Support({ path }: { path: string }) {
       />
     );
   if (route.view === 'badRequest') return <RequestNotFound mine={tickets} />;
+  const newView =
+    route.view === 'new' &&
+    (followsId && followed.resource.status !== 'ready' ? (
+      <KitRead resource={followed.resource} retry={followed.reload}>
+        {() => null}
+      </KitRead>
+    ) : followed.resource.status === 'ready' && followed.resource.data && !canFollowUp(followed.resource.data.status) ? (
+      <p role="note">
+        {copy.t('followUpNotClosed')}{' '}
+        <Button tone="secondary" onClick={() => navigate(supportRequestHref(followsId!))}>
+          {copy.t('followUpOpenIt')}
+        </Button>
+      </p>
+    ) : (
+      newRequest(followsId && followed.resource.status === 'ready' ? followed.resource.data : null)
+    ));
+  const notice = (
+    <>
+      {notReached === path && (
+        <p role="status" data-testid="support-create-not-reached">
+          {copy.t('createNotReached')}
+        </p>
+      )}
+      {route.view === 'new' ? createAction.feedback : action.feedback}
+      {action.dialog}
+      {createAction.dialog}
+    </>
+  );
+  if (desktop) {
+    const rows = tickets.resource.status === 'ready' ? tickets.resource.data : null;
+    return (
+      <SupportDeskFrame
+        room="support"
+        side={
+          view === 'new' ? (
+            <>
+              <SupportTips />
+              <SupportReach />
+            </>
+          ) : view === 'requests' ? (
+            <>
+              <AnsweredPanel />
+              <SupportReach />
+            </>
+          ) : (
+            <>
+              <RequestFigures rows={rows} />
+              <MyRequestsPanel mine={tickets} />
+              <SupportReach />
+            </>
+          )
+        }
+      >
+        <SupportTabs view={view} />
+        {route.view === 'requests' && <RequestFigures rows={rows} />}
+        {route.view === 'requests' && (
+          <AppRead resource={tickets.resource} retry={tickets.reload} rows={6}>
+            {(mine) =>
+              mine.length === 0 ? (
+                <NoRequestsYet />
+              ) : (
+                <RequestTable rows={mine} ratedIds={ratedIds} onOpen={(id) => navigate(supportRequestHref(id))} />
+              )
+            }
+          </AppRead>
+        )}
+        {route.view === 'help' && (
+          <Pane
+            title={titleKey ? copy.t(titleKey) : copyText('moreroutes.support')}
+            level={1}
+            sub={copyText('moreroutes.help.requests.and.your.conversation.with.the')}
+          >
+            <div className="support-help">
+              <SupportHelpArticles action={action} onStartRequest={() => navigate(VIEW_HREF.new)} />
+            </div>
+          </Pane>
+        )}
+        {route.view === 'unknown' && (
+          <Pane title={copy.t('pageUnknown')} level={1}>
+            <SupportAddressUnknown />
+          </Pane>
+        )}
+        {route.view === 'new' && (
+          <Pane title={copy.t('pageNewRequest')} level={1} sub={copy.t('newIntro')}>
+            {newView}
+          </Pane>
+        )}
+        {notice}
+      </SupportDeskFrame>
+    );
+  }
   if (route.view === 'requests' && tickets.resource.status === 'ready' && tickets.resource.data.length === 0) return <NoRequests />;
   const body = (
     <div className="lt-stack" data-room="support">
@@ -187,29 +284,8 @@ export function Support({ path }: { path: string }) {
           {(rows) => <RequestList rows={rows} ratedIds={ratedIds} onOpen={(id) => navigate(supportRequestHref(id))} />}
         </KitRead>
       )}
-      {route.view === 'new' &&
-        (followsId && followed.resource.status !== 'ready' ? (
-          <KitRead resource={followed.resource} retry={followed.reload}>
-            {() => null}
-          </KitRead>
-        ) : followed.resource.status === 'ready' && followed.resource.data && !canFollowUp(followed.resource.data.status) ? (
-          <p role="note">
-            {copy.t('followUpNotClosed')}{' '}
-            <Button tone="secondary" onClick={() => navigate(supportRequestHref(followsId!))}>
-              {copy.t('followUpOpenIt')}
-            </Button>
-          </p>
-        ) : (
-          newRequest(followsId && followed.resource.status === 'ready' ? followed.resource.data : null)
-        ))}
-      {notReached === path && (
-        <p role="status" data-testid="support-create-not-reached">
-          {copy.t('createNotReached')}
-        </p>
-      )}
-      {route.view === 'new' ? createAction.feedback : action.feedback}
-      {action.dialog}
-      {createAction.dialog}
+      {newView}
+      {notice}
     </div>
   );
   const frame = {
@@ -303,6 +379,8 @@ function NewRequest({
   const copy = deskCopy.useCopy();
   const api = useApi(),
     { userId } = useSession();
+  const F = useSupportFields();
+  const desktop = useAppProduct() === 'desktop';
   const draft = follows ? followUpDraft(follows, copy.t('followUpPrefix')) : null;
   const [category, setCategory] = useState(() => draft?.category ?? topicFromAddress() ?? 'other'),
     [subject, setSubject] = useState(draft?.subject ?? drafted),
@@ -333,9 +411,9 @@ function NewRequest({
   const sendForm = form && forms ? { formId: form.id, values: formAnswers(form, forms.fields, answers) } : null;
   const formOk = !form || !forms || formReady(form, forms.fields, answers);
   return (
-    <section className="lt-stack" aria-label={copy.t('tabNew')}>
+    <section className={desktop ? 'support-new' : 'lt-stack'} aria-label={copy.t('tabNew')}>
       <form
-        className="lt-stack"
+        className={desktop ? 'support-form' : 'lt-stack'}
         onSubmit={(event) => {
           event.preventDefault();
           const clientRequestId = `create:${crypto.randomUUID()}`;
@@ -396,42 +474,58 @@ function NewRequest({
         {follows && (
           <p role="note">
             {copy.t('followUpBanner', { reference: ticketReference(follows.id) })}{' '}
-            <Button
-              type="button"
-              tone="secondary"
-              onClick={() => {
-                onClearFollows();
-                setSubject('');
-              }}
-            >
-              {copy.t('followUpClear')}
-            </Button>
+            {desktop ? (
+              <Key
+                variant="grey"
+                onClick={() => {
+                  onClearFollows();
+                  setSubject('');
+                }}
+              >
+                {copy.t('followUpClear')}
+              </Key>
+            ) : (
+              <Button
+                type="button"
+                tone="secondary"
+                onClick={() => {
+                  onClearFollows();
+                  setSubject('');
+                }}
+              >
+                {copy.t('followUpClear')}
+              </Button>
+            )}
           </p>
         )}
-        <p className="lt-hint">{copy.t('newIntro')}</p>
-        <p role="note">{copy.t('newWarning')}</p>
-        <SelectField
-          label={copy.t('topicField')}
-          value={category}
-          onChange={setCategory}
-          options={CATEGORY_VALUES.map((value) => ({
-            value,
-            label: categoryLabel(value),
-          }))}
-        />
-        <RequestTypeFields
-          catalogue={forms}
-          unread={catalogue.resource.status === 'failed'}
-          formId={formId}
-          onFormId={(id) => {
-            setFormId(id);
-            setAnswers({});
-          }}
-          answers={answers}
-          onAnswers={setAnswers}
-        />
-        <TextField label={copy.t('subjectField')} lang="und" value={subject} onChange={setSubject} required maxLength={200} />
-        <TextAreaField
+        {!desktop && <p className="lt-hint">{copy.t('newIntro')}</p>}
+        <p role="note" className={desktop ? 'support-form__warn' : undefined}>
+          {copy.t('newWarning')}
+        </p>
+        <Pair desktop={desktop}>
+          <F.Select
+            label={copy.t('topicField')}
+            value={category}
+            onChange={setCategory}
+            options={CATEGORY_VALUES.map((value) => ({
+              value,
+              label: categoryLabel(value),
+            }))}
+          />
+          <RequestTypeFields
+            catalogue={forms}
+            unread={catalogue.resource.status === 'failed'}
+            formId={formId}
+            onFormId={(id) => {
+              setFormId(id);
+              setAnswers({});
+            }}
+            answers={answers}
+            onAnswers={setAnswers}
+          />
+        </Pair>
+        <F.Text label={copy.t('subjectField')} lang="und" value={subject} onChange={setSubject} required maxLength={200} />
+        <F.Area
           label={copy.t('messageField')}
           lang="und"
           value={body}
@@ -444,7 +538,7 @@ function NewRequest({
         {category === 'phishing' && (
           <>
             <p role="note">{copy.t('phishingNote')}</p>
-            <TextAreaField
+            <F.Area
               label={copy.t('headersField')}
               lang="zxx"
               value={headers}
@@ -467,23 +561,55 @@ function NewRequest({
             )}
           </>
         )}
-        <Button
-          type="submit"
-          tone="primary"
-          disabled={action.disabled || !subject.trim() || !body.trim() || !formOk || routeNote?.blocks === true || headersTooLong}
-        >
-          {copy.t('reviewRequest')}
-        </Button>
+        {desktop ? (
+          <div className="support-form__send">
+            <Key
+              variant="lime"
+              type="submit"
+              disabled={action.disabled || !subject.trim() || !body.trim() || !formOk || routeNote?.blocks === true || headersTooLong}
+            >
+              {copy.t('reviewRequest')}
+            </Key>
+          </div>
+        ) : (
+          <Button
+            type="submit"
+            tone="primary"
+            disabled={action.disabled || !subject.trim() || !body.trim() || !formOk || routeNote?.blocks === true || headersTooLong}
+          >
+            {copy.t('reviewRequest')}
+          </Button>
+        )}
       </form>
-      <aside className="lt-stack">
-        <h3>{copy.t('tipsHeading')}</h3>
-        <ul>
-          <li>{copy.t('tipWhat')}</li>
-          <li>{copy.t('tipSee')}</li>
-          <li>{copy.t('tipWhen')}</li>
-          <li>{copy.t('tipRef')}</li>
-        </ul>
-      </aside>
+      {!desktop && (
+        <aside className="lt-stack">
+          <h3>{copy.t('tipsHeading')}</h3>
+          <ul>
+            <li>{copy.t('tipWhat')}</li>
+            <li>{copy.t('tipSee')}</li>
+            <li>{copy.t('tipWhen')}</li>
+            <li>{copy.t('tipRef')}</li>
+          </ul>
+        </aside>
+      )}
     </section>
+  );
+}
+
+function Pair({ desktop, children }: { desktop: boolean; children: ReactNode }) {
+  return desktop ? <div className="support-form__pair">{children}</div> : <>{children}</>;
+}
+
+function SupportTips() {
+  const copy = deskCopy.useCopy();
+  return (
+    <Pane title={copy.t('tipsHeading')}>
+      <ul className="support-tips">
+        <li>{copy.t('tipWhat')}</li>
+        <li>{copy.t('tipSee')}</li>
+        <li>{copy.t('tipWhen')}</li>
+        <li>{copy.t('tipRef')}</li>
+      </ul>
+    </Pane>
   );
 }

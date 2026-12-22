@@ -1,0 +1,27 @@
+import { defineCopy } from '../../shared/i18n';
+
+export const supportRoomCopy = defineCopy('support-room', {
+  side: 'About your requests',
+  figures: 'Your requests in numbers',
+  figAll: 'Requests',
+  figYou: 'Waiting for you',
+  figTeam: 'With our team',
+  figSolved: 'Solved',
+  colRequest: 'Request',
+  colTopic: 'Topic',
+  colStatus: 'Status',
+  colNext: 'Next step',
+  colActivity: 'Last activity',
+  colOpened: 'Opened',
+  nextYou: 'You',
+  nextTeam: 'Our team',
+  nextTeamNew: 'Our team, not picked up yet',
+  nextNone: 'None',
+  rowWords: 'Next step: {next}. Last activity: {when}.',
+  inbox: 'Your requests',
+  inboxAll: 'All requests',
+  reach: 'Other ways to get help',
+  chat: 'Ask in chat',
+  helpCentre: 'Search the help centre',
+  formSide: 'Before you send',
+});

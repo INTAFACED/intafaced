@@ -19,6 +19,7 @@ import {
   ToolsPage,
   type IconName,
   OnlyOn,
+  useAppProduct,
 } from '@intafaced/ui/app';
 import { useDataEnv, useSource } from '../../../data/hooks';
 import { refusalCopy, useVenueMarketStates, marketName, sharedNames, venueNote } from '../../../data';
@@ -44,6 +45,7 @@ import { StatusSubscribe } from './StatusSubscribe';
 import { ServiceStatusPart } from '../../developers';
 import { NoticesPart } from '../notices/NoticesPart';
 import { StatusLinkPart, statusPart, type StatusPart } from './StatusLinkPart';
+import { StatusDeskFrame, StatusVerdict } from './StatusDesk';
 
 export type StatusRoomPart = StatusPart | 'api' | 'notices';
 
@@ -111,6 +113,42 @@ export function StatusRoom({ at, noticeId }: { at?: StatusRoomPart; noticeId?: s
   const session = env.userId !== null;
   const asOf =
     ready && ready.overall !== 'none_defined' ? `${copy.t('pageAsOf')} ${whenUtc(ready.asOf)} · ${copy.t('readEvery')}` : undefined;
+  const desktop = useAppProduct() === 'desktop';
+  const partShown =
+    at === 'api' ? (
+      <ServiceStatusPart headingRef={part} />
+    ) : at === 'notices' ? (
+      <NoticesPart id={noticeId} headingRef={part} />
+    ) : at ? (
+      <StatusLinkPart at={at} headingRef={part} />
+    ) : null;
+  const share =
+    badge && ready ? (
+      <div data-testid="status-share">
+        <Sheet title={copy.t('shareTitle')} test={false} onClose={() => setBadge(false)}>
+          <StatusBadgeShare components={ready.components} />
+        </Sheet>
+      </div>
+    ) : null;
+  if (desktop)
+    return (
+      <StatusDeskFrame
+        side={
+          <>
+            {ready ? <StatusIncidents page={ready} postmortems={postmortems} /> : null}
+            <Maintenance maintenance={maintenance} />
+            {at === 'notices' ? null : <Notices notices={notices} />}
+            {ready ? <StatusSubscribe components={ready.components} /> : null}
+          </>
+        }
+      >
+        <StatusVerdict load={page} maintenance={maintenance} notices={notices} onBadge={ready ? () => setBadge(true) : null} />
+        {partShown ? <div className="status-part">{partShown}</div> : null}
+        <StatusComponents load={page} />
+        <MarketModes load={load} />
+        {share}
+      </StatusDeskFrame>
+    );
   return (
     <AppScope label={copy.t('title')}>
       <div data-room="status">
@@ -130,13 +168,7 @@ export function StatusRoom({ at, noticeId }: { at?: StatusRoomPart; noticeId?: s
               )}
             </div>
           )}
-          {at === 'api' ? (
-            <ServiceStatusPart headingRef={part} />
-          ) : at === 'notices' ? (
-            <NoticesPart id={noticeId} headingRef={part} />
-          ) : at ? (
-            <StatusLinkPart at={at} headingRef={part} />
-          ) : null}
+          {partShown}
           <StatusHero load={page} maintenance={maintenance} notices={notices} onBadge={ready ? () => setBadge(true) : null} />
           <Column span={8}>
             <StatusComponents load={page} />
@@ -148,13 +180,7 @@ export function StatusRoom({ at, noticeId }: { at?: StatusRoomPart; noticeId?: s
             {at === 'notices' ? null : <Notices notices={notices} />}
             {ready ? <StatusIncidents page={ready} postmortems={postmortems} /> : null}
           </Column>
-          {badge && ready ? (
-            <div data-testid="status-share">
-              <Sheet title={copy.t('shareTitle')} test={false} onClose={() => setBadge(false)}>
-                <StatusBadgeShare components={ready.components} />
-              </Sheet>
-            </div>
-          ) : null}
+          {share}
         </ToolsPage>
       </div>
     </AppScope>

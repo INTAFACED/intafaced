@@ -195,6 +195,7 @@ export function HelpLibraryRoom({ at }: { at: Exclude<HelpLibraryPath, null> }) 
   return (
     <HelpBrowse
       key={at.id}
+      place={at}
       topic={({ topics, published }) =>
         at.kind === 'category' ? <CategoryPage id={at.id} topics={topics} published={published} /> : <SectionPage id={at.id} />
       }
