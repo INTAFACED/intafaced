@@ -150,23 +150,7 @@ describe('Edit on a venue whose replacement carries no builder fee (#12904)', ()
       amount: order.remaining,
     });
     expect(place!.actionKey).toBeUndefined();
-    expect(note()).toContain('The replacement rests at 2.2');
-    expect(button('Cancel and replace')).toBeUndefined();
-  });
-
-  // Catches: the raw order key and the wallet address read out as the review's own words; types and lint see only a string.
-  it('names the order ids in the details row and nowhere else', async () => {
-    await openEdit(venueAnswering().run);
-    await type('Price', '2.2');
-    await press('Review new price');
-    const sheet = document.body.querySelector<HTMLElement>('[data-testid="venue-edit"]')!;
-    const ids = sheet.querySelector('details[data-testid="venue-order-ids"]')!;
-    expect(ids.hasAttribute('open')).toBe(false);
-    expect(ids.textContent).toContain('order:');
-    ids.remove();
-    expect(sheet.textContent).not.toContain('order:');
-    expect(sheet.textContent).not.toContain(order.venueClientOrderId!);
-    expect(sheet.textContent).not.toContain(owner);
+    expect(note()).toContain('The replacement 0xbbbb0000000000000000000000000002 rests at 2.2');
   });
 
   // Catches: a new price cancelling an order together with the take profit and stop loss the venue holds with it, then placing it

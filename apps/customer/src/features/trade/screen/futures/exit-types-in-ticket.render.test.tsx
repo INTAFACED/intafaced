@@ -258,7 +258,7 @@ describe("#16156 J-derivatives-03 #5: the ticket's order types offer the stops a
     await pass(10);
     expect(createProtection).not.toHaveBeenCalled();
     await pass(700);
-    await act(async () => button(document, 'Confirm take profit limit').click());
+    await act(async () => button(document, 'Confirm exit order').click());
     await pass(10);
     expect(createProtection).toHaveBeenCalledTimes(1);
     expect(createProtection.mock.calls[0]![0]).toMatchObject({

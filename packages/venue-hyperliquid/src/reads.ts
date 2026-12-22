@@ -29,6 +29,7 @@ import {
   type UserVenueFunding,
   type UserVenueMarket,
   type UserVenueMarketMargin,
+  type UserVenueMarketNames,
   type UserVenueOrder,
   type UserVenueOrderRecord,
   type UserVenuePosition,
@@ -68,6 +69,7 @@ import {
   FUNDING_PAGE_CAP,
   HL_TESTNET_BRIDGE_CHAIN_ID,
   HyperliquidCore,
+  MARKETS_TTL_MS,
   PERP_COLLATERAL_ASSET,
   WITHDRAWAL_ARRIVAL_SECONDS,
   WITHDRAWAL_FEE,
@@ -89,6 +91,7 @@ import {
 } from './core.js';
 import { homeTermsAt } from './home-hours.js';
 import { heldPosition, liquidationAfterFill } from './margin.js';
+import { namesPublished } from './market-names.js';
 import {
   BUILDER_FEE_CAP_BPS,
   DEFAULT_MAX_OPEN_ORDERS,
@@ -186,12 +189,26 @@ function firstChargeAfter(nowMs: number, publishedMs: number, intervalMs: number
 
 export abstract class HyperliquidReads extends HyperliquidCore {
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
+  private names: ReadonlyMap<string, UserVenueMarketNames> = new Map();
+  private namesAskedAtMs = Number.NEGATIVE_INFINITY;
 
   protected constructor(options: HyperliquidTestnetOptions) {
     super(options);
   }
 
+  private refreshNames(): void {
+    const now = this.clock().getTime();
+    if (this.perpDexs.length === 0 || now - this.namesAskedAtMs < MARKETS_TTL_MS) return;
+    this.namesAskedAtMs = now;
+    this.info({ type: 'perpConciseAnnotations' })
+      .then((answer) => {
+        this.names = namesPublished(answer);
+      })
+      .catch((error: unknown) => this.warn(`venue listing: market names kept as last read: ${messageOf(error)}`));
+  }
+
   async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
+    this.refreshNames();
     const { bySymbol } = await this.loadMarkets();
     let fees: { [key: string]: Json } | null = null;
     if (account) fees = obj(await this.info({ type: 'userFees', user: this.user(account) }), 'userFees');
@@ -233,7 +250,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const listedBy: UserVenueMarket['listedBy'] = m.dex
         ? { known: true, value: { kind: 'hip3', name: m.dex.fullName } }
         : { known: false };
-      return { ...read, ...unreadMarketTerms(), listedBy, marginAccount: marginAccountOf(m) };
+      const names = this.names.get(m.coin);
+      return { ...read, ...unreadMarketTerms(), listedBy, marginAccount: marginAccountOf(m), ...(names ? { names } : {}) };
     });
     return this.asOf(list);
   }

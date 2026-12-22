@@ -11,13 +11,10 @@ import { freePanelId, marketOf, orderColour, type PerpPanelType } from '../perps
 import { measureRoom, placeByPanel, placeSomewhere, startingGrid, type Room } from '../perps/layouts-room';
 
 export const PLAN_CHARTS_MAX = 16;
-export const ULTRAWIDE_PX = 3840;
-export type FirstMarkets = { own: readonly string[]; held: readonly string[] };
 export type Plan = 'trade' | 'focus' | 'timeframes' | number;
 type Options = {
   market: DeskLinkContext;
   others: readonly string[];
-  first?: FirstMarkets;
   width: number;
   plan: Plan;
   chart?: DeskPanel['settings'];
@@ -26,8 +23,6 @@ type Options = {
   book?: boolean;
 };
 const AGAIN_AT = ['4h', '1d', '15m', '5m'] as const;
-const SIDE_CHARTS = 6;
-const HELD_AGAIN_AT = ['4h', '1d', '15m'] as const;
 const SIDE_ROWS = [[1], [1], [1, 1], [1, 1, 1], [2, 2], [1, 2, 2], [2, 2, 2]] as const;
 
 function sideBoxes(count: number): DeskPanel['grid'][] {
@@ -38,25 +33,7 @@ function sideBoxes(count: number): DeskPanel['grid'][] {
   );
 }
 
-function sideCharts(desk: string, others: readonly string[], { own, held }: FirstMarkets) {
-  const traded = new Set(others);
-  const markets = [...new Set([...own.filter((symbol) => traded.has(symbol)), ...others])];
-  const kept = [...new Set(held)].filter((symbol) => symbol === desk || traded.has(symbol));
-  const again = HELD_AGAIN_AT.flatMap((interval) => kept.map((symbol) => ({ symbol, interval })));
-  return [...markets.map((symbol) => ({ symbol, interval: '1h' })), ...again].slice(0, SIDE_CHARTS);
-}
-
-export function summitDesk({
-  market,
-  others,
-  first = { own: [], held: [] },
-  width,
-  plan,
-  publicDesk = false,
-  chart = {},
-  watch = true,
-  book = true,
-}: Options): Desk {
+export function summitDesk({ market, others, width, plan, publicDesk = false, chart = {}, watch = true, book = true }: Options): Desk {
   const desk: Desk = { v: 2, columns: 24, panels: [], links: { groups: { green: market }, members: {} } };
   const add = (
     type: PerpPanelType,
@@ -146,16 +123,13 @@ export function summitDesk({
   if (wings) {
     add('scanner', 'scanner', 0, 0, 3, 6);
     add('scanner', 'losers', 3, 0, 3, 6, { summitView: 'losers' });
-    const side = sideCharts(market.symbol, others, first);
-    sideBoxes(side.length).forEach(({ x, y, w, h }, i) =>
-      add('chart', 'chart-' + (i + count + 1), x, y, w, h, { interval: side[i]?.interval ?? '1d' }, side[i]?.symbol),
+    sideBoxes(others.length).forEach(({ x, y, w, h }, i) =>
+      add('chart', 'chart-' + (i + count + 1), x, y, w, h, { interval: others.length === 0 ? '1d' : '1h' }, others[i]),
     );
-    const short = width >= ULTRAWIDE_PX ? 3 : 6;
-    const tall = 12 - short;
-    add('account', 'exposure', 21, 0, 3, short, { summitView: 'exposure' });
-    add('positions', 'protection', 21, short, 3, short, { summitView: 'protection' });
-    add('pnl', 'pnl', 21, 2 * short, 3, tall);
-    add('closed-trades', 'history', 21, 2 * short + tall, 3, tall);
+    add('account', 'exposure', 21, 0, 3, 6, { summitView: 'exposure' });
+    add('positions', 'protection', 21, 6, 3, 6, { summitView: 'protection' });
+    add('pnl', 'pnl', 21, 12, 3, 6);
+    add('closed-trades', 'history', 21, 18, 3, 6);
   }
   return desk;
 }

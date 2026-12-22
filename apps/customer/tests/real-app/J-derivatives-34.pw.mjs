@@ -149,7 +149,7 @@ async function sizeFromRisk(page, { risk = RISK, stop = STOP } = {}) {
   if ((await on.getAttribute('aria-checked')) !== 'true') await on.click();
   await expect(on).toHaveAttribute('aria-checked', 'true');
   await t.getByRole('textbox', { name: 'Worst price (slippage limit)', exact: true }).fill(WORST);
-  await t.getByRole('textbox', { name: 'Loss at the stop (USDC)', exact: true }).fill(risk);
+  await t.getByRole('textbox', { name: 'Risk (USDC)', exact: true }).fill(risk);
   await t.getByRole('textbox', { name: 'Stop loss (optional)', exact: true }).fill(stop);
   return t;
 }
@@ -229,13 +229,24 @@ test(`${J} #1 turns on "Size from my risk" in the order ticket, types a TEST los
   expect(toUnits(inCents(loss)) <= toUnits(RISK)).toBe(true);
   await expect(ticketNow.getByRole('textbox', { name: 'Size (ETH)', exact: true })).toHaveValue(size);
   await expect(note).toHaveText(
-    `Size ${size} ETH, worked out from a loss of ${RISK} USDC at a stop of ${shown(STOP)} USDC and rounded down to the venue’s step of ${t.m.lotSize} ETH. At the stop it loses ${shown(inCents(loss))} USDC, after the venue’s fee and our builder fee on the way in and out.`,
+    `Size ${size} ETH for your $${RISK} risk, rounded down to the venue’s step of ${t.m.lotSize} ETH. At most $${shown(inCents(loss))} at the stop, with the venue’s fee and ours in and out. A stop can fill worse.`,
   );
+  // The estimate beside the stop is the loss at today's price: a loss, no more than the one held under the 50.
+  const atStop = ticketNow.getByTestId('venue-ticket-stop_loss-result');
+  await expect(atStop).toContainText('Loss at stop, est. −$');
+  await expect(atStop).toHaveAttribute('data-price', STOP);
+  const lost = async (at, name) => toUnits((await at.getAttribute(name)).replace(/^-/, ''));
+  await expect.poll(async () => (await lost(atStop, 'data-money')) <= toUnits(loss)).toBe(true);
 
   const sheet = await review(page, 'Review long');
   const lossLine = sheet.locator('[data-line="risk-loss"]');
   await expect(lossLine).toHaveAttribute('data-loss', loss);
-  await expect(lossLine).toHaveText(`${shown(inCents(loss))} USDC at ${shown(STOP)} USDC, no more than your ${RISK} USDC`);
+  await expect(lossLine).toHaveText(`At most $${shown(inCents(loss))} at the stop, for your $${RISK} risk`);
+  await expect(sheet.locator('[data-line="stop_loss"]')).toHaveAttribute('data-price', STOP);
+  // The review names the same estimate the ticket does.
+  const estimate = sheet.locator('[data-line="risk-estimate"]');
+  await expect(estimate).toHaveText(/^−\$[\d,]+\.\d{2}$/);
+  await expect.poll(async () => (await lost(estimate, 'data-loss')) <= toUnits(loss)).toBe(true);
   // Margin and liquidation are the venue's own preview of this order, digit for digit.
   const clientId = await sheet.locator('[data-line="client-id"]').getAttribute('data-order-key');
   const p = (

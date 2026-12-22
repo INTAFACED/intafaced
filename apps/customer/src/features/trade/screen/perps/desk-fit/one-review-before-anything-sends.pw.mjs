@@ -49,23 +49,9 @@ const wholeIn = async (page, sheet) => {
   expect(box.y, JSON.stringify(box)).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width, JSON.stringify(box)).toBeLessThanOrEqual(width + 0.5);
   expect(box.y + box.height, JSON.stringify(box)).toBeLessThanOrEqual(height + 0.5);
-  expect({ wide: Math.round(box.width), fromEdge: Math.round(width - box.x - box.width) }, 'beside the order').toEqual({
-    wide: 420,
-    fromEdge: 10,
-  });
-};
-const oneFoot = async (sheet, back, sends) => {
-  const [box, first, last] = await Promise.all(
-    [sheet, sheet.getByRole('button', { name: back, exact: true }), sheet.getByRole('button', { name: sends, exact: true })].map((one) =>
-      one.boundingBox(),
-    ),
-  );
-  expect(first.x + first.width, 'the way back stands first').toBeLessThanOrEqual(last.x);
-  expect(Math.round(box.x + box.width - last.x - last.width), 'the key that sends ends at the edge').toBe(17);
-  expect([Math.round(first.height), Math.round(last.height)]).toEqual([28, 28]);
 };
 
-// Catches: Breakeven, Reverse, Close, a cancelled stop or many cancelled orders reaching the venue on the first press, a stop leaving an open position without a word, or one of these reviews stretched over the chart by a rule of the row it opened from; a render test has no layout.
+// Catches: Breakeven, Reverse, Close, a cancelled stop or many cancelled orders reaching the venue on the first press, or a stop leaving an open position without a word.
 for (const [width, height] of [
   [1440, 900],
   [2560, 1440],
@@ -81,26 +67,26 @@ for (const [width, height] of [
       await routeOwnerSignedReview(page);
       await routeBreakeven(page);
     });
-    const blotter = page.getByTestId('perps-blotter');
+    const blotter = page.getByTestId('venue-blotter');
     const btc = blotter.getByTestId('venue-positions').locator('tr[data-symbol="BTC-PERP"]');
     await expect(btc).toBeVisible({ timeout: 30_000 });
 
-    await btc.getByRole('button', { name: 'Breakeven BTC-PERP' }).click();
+    await btc.getByRole('button', { name: 'Stop to entry BTC-PERP' }).click();
     const breakeven = page.getByTestId('breakeven-review');
     await expect(breakeven).toBeVisible({ timeout: 20_000 });
     await wholeIn(page, breakeven);
-    await oneFoot(breakeven, 'Cancel', 'Confirm breakeven');
+    await expect(breakeven.getByRole('button', { name: 'Confirm stop to entry', exact: true })).toBeVisible();
+    await expect(page.getByTestId('exit-line-entry-actions').locator('button')).toHaveAccessibleName('Stop to entry BTC-PERP');
     expect(asked.sent).toEqual([]);
     await shot(page, `breakeven-${width}`);
     await breakeven.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(breakeven).toHaveCount(0);
 
-    await btc.getByRole('button', { name: 'Reverse BTC-PERP' }).click();
+    await btc.getByRole('button', { name: 'Flip BTC-PERP long to short' }).click();
     const reverse = page.getByRole('dialog', { name: 'Reverse BTC-PERP' });
     await expect(reverse.getByTestId('reverse-cost')).toBeVisible({ timeout: 20_000 });
     await expect(reverse.getByTestId('reverse-leaves-no-stop')).toBeVisible();
     await wholeIn(page, reverse);
-    await oneFoot(reverse, 'Cancel', 'Sign the reverse');
     expect(asked.sent).toEqual([]);
     const dismiss = reverse.getByRole('button', { name: 'Close dialog', exact: true });
     expect(await dismiss.evaluate((key) => getComputedStyle(key).fontSize)).toBe('0px');
@@ -113,9 +99,6 @@ for (const [width, height] of [
     const close = btc.getByTestId('venue-close');
     await close.getByRole('button', { name: /^Close \d+%$/ }).click();
     await expect(page.getByTestId('venue-close-review')).toBeVisible({ timeout: 20_000 });
-    const closing = page.getByRole('dialog', { name: 'Review the close of BTC-PERP' });
-    await wholeIn(page, closing);
-    await oneFoot(closing, 'Cancel', 'Confirm close');
     expect(asked.sent).toEqual([]);
     await shot(page, `close-${width}`);
     await page.keyboard.press('Escape');

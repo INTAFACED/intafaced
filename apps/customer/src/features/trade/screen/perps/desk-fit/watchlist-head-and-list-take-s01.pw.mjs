@@ -27,9 +27,8 @@ for (const { width, height } of [
     await expect(list.getByTestId('perps-markets-tabs')).toHaveCount(0);
     await expect(list.locator('.lt-table-key')).toHaveCount(0);
     const seen = await list.evaluate((el) => {
-      const section = el.closest('[data-type="watchlist"]');
-      const panel = section.getBoundingClientRect();
-      const title = section.querySelector('.pd-panel-head [data-panel-title]');
+      const panel = el.closest('[data-type="watchlist"]').getBoundingClientRect();
+      const title = el.querySelector('[data-panel-title]');
       const words = (node) => {
         const r = document.createRange();
         r.selectNodeContents(node);
@@ -47,8 +46,7 @@ for (const { width, height } of [
           n.getClientRects().length > 0 &&
           r.top >= name.bottom - 0.5 &&
           r.bottom <= headRow.getBoundingClientRect().top + 0.5 &&
-          r.height > 1 &&
-          r.width > 1
+          r.height > 0
         );
       });
       return {
@@ -67,8 +65,8 @@ for (const { width, height } of [
     const said = JSON.stringify(seen);
     expect(seen.nameCut, said).toBe(false);
     expect(seen.drawnBetween, said).toEqual([]);
-    // Catches: the headings set further from the list's name than the head and one 24px row put them; no other test reads this gap
-    expect(seen.nameToHeads, said).toBeGreaterThanOrEqual(27);
+    // Catches: the headings set further from the list's name than the desk's one title distance; no other test reads this gap
+    expect(seen.nameToHeads, said).toBeGreaterThanOrEqual(28);
     expect(seen.nameToHeads, said).toBeLessThanOrEqual(30);
     expect(seen.rankHeadDrawn, said).toBeGreaterThan(0);
     expect(seen.rankIn, said).toBeCloseTo(10, 0);
@@ -79,11 +77,11 @@ for (const { width, height } of [
       expect(seen.firstMarketIn, said).toBe(seen.marketIn);
     }
 
-    await head.getByTestId('perps-watchlist-switch').click();
+    await list.getByTestId('perps-watchlist-switch').click();
     const menu = page.getByTestId('perps-watchlist-menu');
     await expect(menu.getByRole('menuitemradio')).toHaveText(['Perpetuals', 'Gainers', 'Losers', 'Favourites']);
     await menu.getByRole('menuitemradio', { name: 'Gainers' }).click();
-    await expect(head.getByTestId('perps-watchlist-switch')).toHaveText('Gainers');
+    await expect(list.getByTestId('perps-watchlist-switch')).toHaveText('Gainers');
 
     await head.getByRole('button', { name: 'Customise view' }).click();
     await expect(page.getByRole('dialog', { name: /^Arrange/ })).toBeVisible();

@@ -46,7 +46,6 @@ import {
   type ListedPlaces,
 } from './venue-desk';
 import { DeskSessionLine } from '../../venue/VenueSession';
-import { Fold } from '../futures/Fold';
 import { MoveFromSpending } from '../../account/MoveFromSpending';
 import { routeBlock } from '../../account/move-route';
 import { useSpendingHolds } from '../../account/spending-spaces';
@@ -234,12 +233,15 @@ export function VenueWalletRow({
       {wallet.status === 'connected' && wallet.address ? (
         <div>
           {fold ? (
-            <Fold name={fold.name} aside={address}>
+            <details className="sm-risk-info spot-wallet">
+              <summary>
+                {fold.name} {address}
+              </summary>
+              <p className="lt-note">{fold.note}</p>
               <div className="lt-row">
                 {disconnect} {link}
               </div>
-              <p className="ac-note">{fold.note}</p>
-            </Fold>
+            </details>
           ) : (
             <>
               <p>

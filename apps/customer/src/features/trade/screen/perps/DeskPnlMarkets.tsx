@@ -2,8 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { localeNumber } from '@intafaced/i18n/display';
 import { Segmented } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
-import type { VenueMarket, VenueUp } from '../../venue-api';
-import { useAppProduct } from '@intafaced/ui/product';
+import type { VenueUp } from '../../venue-api';
 import { ReadProblem, useVenueApi, VENUE_POLL_MS } from '../../venue/VenueKit';
 import { useVenueRead } from '../../venue/shared-read';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
@@ -11,7 +10,6 @@ import { fmtPrice, UNKNOWN } from '../../../../data';
 import { useBalance, useDeskView } from '../futures/desk-view';
 import { Explained } from '../futures/explained';
 import { historyCopy } from '../futures/history-copy';
-import { settledInOf } from '../futures/history-reads';
 import { HISTORY_RANGES, rangeStart, type HistoryRange } from '../futures/history-model';
 import { signOf } from '../futures/history-tables';
 import { onDesk } from '../futures/signed';
@@ -19,7 +17,6 @@ import { signedMoney } from '../futures/signed-money';
 import { VENUE_FILLS_KEPT } from './day-results';
 import { pnlByMarket, type MarketPnl } from './pnl-by-market';
 import { pnlCopy } from './pnl-copy';
-import { HowCalculated } from './pnl-how';
 
 const DAY_MS = 86_400_000;
 const LOOK_BACK_MS = 7 * DAY_MS;
@@ -40,13 +37,11 @@ export function MarketResults({
   status,
   owner,
   asset,
-  perps,
   viewKeys,
 }: {
   status: VenueUp;
   owner: string;
   asset: string | null;
-  perps: readonly VenueMarket[];
   viewKeys: ReactNode;
 }) {
   const { t } = pnlCopy.useCopy();
@@ -68,9 +63,8 @@ export function MarketResults({
   const paid = funding.data?.value ?? null;
   const fills = read.data;
   const seen = useMemo(
-    () =>
-      fills && asset !== null ? pnlByMarket(fills.value, paid, asset, rangeStart(range, Date.parse(fills.asOf)), settledInOf(perps)) : null,
-    [fills, paid, asset, range, perps],
+    () => (fills && asset !== null ? pnlByMarket(fills.value, paid, asset, rangeStart(range, Date.parse(fills.asOf))) : null),
+    [fills, paid, asset, range],
   );
   const rows = seen?.rows ?? [];
   const sorting = useDeskTable('pnl-markets', rows, SORT, true, { columnId: 'net', direction: 'desc' });
@@ -86,9 +80,6 @@ export function MarketResults({
     cellMarks: (r) => ({ 'data-cell': key, ...(signed && !hideBalances ? signOf(r[key]) : {}) }),
   });
   const total = seen?.total;
-  const desktop = useAppProduct() === 'desktop';
-  const how = t('Markets note', { asset: asset ?? UNKNOWN });
-  const unread = paid === null ? h('Funding unread') : null;
   return (
     <div className="pdl" data-testid="perps-pnl-markets">
       <div className="pdl-bar">
@@ -114,12 +105,6 @@ export function MarketResults({
           </span>{' '}
           <small className="pdl-note">{t(total.net === null ? 'Markets before costs' : 'Markets after costs')}</small>
         </p>
-      ) : null}
-      {seen && desktop ? (
-        <>
-          {unread ? <p className="pdl-note">{unread}</p> : null}
-          <HowCalculated>{how}</HowCalculated>
-        </>
       ) : null}
       {seen ? (
         <div className="pd-blotter">
@@ -147,9 +132,9 @@ export function MarketResults({
       {fills && fills.value.length >= VENUE_FILLS_KEPT ? (
         <p className="pdl-note">{h('Fills kept', { limit: localeNumber(VENUE_FILLS_KEPT) })}</p>
       ) : null}
-      {seen && !desktop ? (
+      {seen ? (
         <p className="pdl-note">
-          {how} {unread}
+          {t('Markets note', { asset: asset ?? UNKNOWN })} {paid === null ? h('Funding unread') : null}
         </p>
       ) : null}
     </div>

@@ -32,7 +32,7 @@ for (const [width, height] of [
     await clean('the answer to the order');
     if ((await modal.count()) > 0) await leave();
 
-    await btc.getByRole('button', { name: 'Reverse BTC-PERP' }).click();
+    await btc.getByRole('button', { name: 'Flip BTC-PERP long to short' }).click();
     await expect(page.getByTestId('reverse-cost')).toBeVisible();
     await clean('the reverse review');
     await leave();

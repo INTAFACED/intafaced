@@ -36,8 +36,6 @@ function keepTold(key: string, at: number): void {
   }
 }
 
-const turnOf = (result: string) => (result.startsWith('-') ? 'down' : /[1-9]/.test(result) ? 'up' : 'flat');
-
 const oneTabAtATime = (key: string, run: () => Promise<void>): Promise<void> =>
   typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request(key, run) : run();
 
@@ -52,27 +50,20 @@ export function FiredExits({ owner }: { owner: string }) {
 
   function tell(exit: FiredExit) {
     const { as, symbol, side, amount, price, trigger, at, result, fee, asset, stillOpen } = exit;
-    const written = result === null ? null : signedText(displayAmount(result));
-    const said = written === null ? null : shown(written);
     const done = { time: time(at), size: shown(displayAmount(amount)), price: shown(displayAmount(price)) };
     const words = [
       side === 'sell' ? t('Exit fired sold', done) : t('Exit fired bought', done),
       trigger === null ? null : t('Exit fired trigger', { price: shown(displayAmount(trigger)) }),
-      said === null || fee === null || asset === null
+      result === null || fee === null || asset === null
         ? null
-        : t('Exit fired result', { result: said, fee: shown(displayAmount(fee)), asset }),
+        : t('Exit fired result', { result: shown(signedText(displayAmount(result))), fee: shown(displayAmount(fee)), asset }),
       stillOpen === null
         ? t('Exit fired unsaid')
         : parseAmount(stillOpen) === 0n
           ? t('Exit fired closed')
           : t('Exit fired open', { size: shown(displayAmount(stillOpen)) }),
     ];
-    toasts?.add({
-      title: t(`Exit fired ${as}`, { symbol }),
-      description: words.filter((one) => one !== null).join(' '),
-      timeout: 0,
-      ...(said !== null && said === written ? { signed: { words: said, direction: turnOf(result!) } } : {}),
-    });
+    toasts?.add({ title: t(`Exit fired ${as}`, { symbol }), description: words.filter((one) => one !== null).join(' '), timeout: 0 });
   }
 
   async function look(read: { asOf: string; value: readonly VenueFill[] }, key: string) {

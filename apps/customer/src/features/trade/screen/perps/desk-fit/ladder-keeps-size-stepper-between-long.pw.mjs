@@ -4,7 +4,7 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-test('desk at 1440x900: the chart book keeps its size stepper over Long, Short and Flatten, each whole, and shows the last trade', async ({
+test('desk at 1440x900: the ladder keeps its size stepper between Long and Short on one row, and shows the last trade', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -28,14 +28,12 @@ test('desk at 1440x900: the chart book keeps its size stepper over Long, Short a
     keys.push({ id, ...box });
   }
   const [long, size, short] = keys;
-  expect(Math.abs(short.y + short.height / 2 - (long.y + long.height / 2)), short.id).toBeLessThanOrEqual(2);
-  expect(size.y + size.height).toBeLessThanOrEqual(long.y);
-  expect(Math.abs(size.x - long.x)).toBeLessThanOrEqual(1);
-  expect(size.x + size.width).toBeGreaterThanOrEqual(short.x + short.width - 0.5);
-  expect(long.x + long.width).toBeLessThanOrEqual(short.x + 0.5);
+  for (const key of [size, short]) expect(Math.abs(key.y + key.height / 2 - (long.y + long.height / 2)), key.id).toBeLessThanOrEqual(2);
+  expect(long.x + long.width).toBeLessThanOrEqual(size.x + 0.5);
+  expect(size.x + size.width).toBeLessThanOrEqual(short.x + 0.5);
   expect(long.x).toBeGreaterThanOrEqual(col.x - 0.5);
   expect(short.x + short.width).toBeLessThanOrEqual(col.x + col.width + 0.5);
-  for (const id of ['perps-book-long', 'perps-book-short', 'perps-book-flatten']) {
+  for (const id of ['perps-book-long', 'perps-book-short']) {
     const cut = await column.getByTestId(id).evaluate((el) => el.scrollWidth > el.clientWidth + 1);
     expect(cut, `${id} cuts its word`).toBe(false);
   }
@@ -65,5 +63,5 @@ test('desk at 1440x900: the chart book keeps its size stepper over Long, Short a
   expect(order).toEqual({ afterAsks: true, beforeBids: true });
   await column.getByRole('tab', { name: 'Last trades' }).click();
   const newest = (await column.getByTestId('perps-tape-row').first().locator('td').first().textContent()).trim();
-  expect(lastText).toBe(newest.replace(/^[▲▼]/, ''));
+  expect(lastText).toBe(newest);
 });

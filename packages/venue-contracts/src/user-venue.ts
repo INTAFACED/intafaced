@@ -970,6 +970,12 @@ export interface UserVenueListing {
   readonly name: string;
 }
 
+/** The words the venue itself publishes for a market: the name it shows, and what people also call it. */
+export interface UserVenueMarketNames {
+  readonly display: string | null;
+  readonly words: readonly string[];
+}
+
 export interface UserVenueFeed {
   readonly state: 'live' | 'stale';
   readonly lastOracleUpdateAt: Date;
@@ -1140,6 +1146,7 @@ export interface UserVenueMarket {
   readonly zone?: 'higher_risk' | null;
   readonly zoneOrderCap?: Amount | null;
   readonly assetClass?: 'crypto' | 'equity' | null;
+  readonly names?: UserVenueMarketNames;
 }
 
 export interface VenueFundingRow {

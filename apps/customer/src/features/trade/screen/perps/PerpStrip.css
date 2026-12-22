@@ -61,10 +61,6 @@
   block-size: 0;
   margin-inline: var(--gap);
   max-inline-size: 48rem;
-  /* With no market there is no row to lie over, and the ticket's first key stands at the end. */
-  &:has(> [data-testid='venue-markets-unread']) {
-    align-self: center;
-  }
   & > * {
     min-block-size: 2.375rem;
     margin: 0;
@@ -102,7 +98,7 @@
       flex-wrap: nowrap;
     }
     & form > .lt-hint,
-    & form:not(:has([aria-pressed='true'])) > :is(.lt-field, .lt-actions:not([role])) {
+    & form:not(:has([aria-pressed='true'])) > :not([role]) {
       display: none;
     }
   }

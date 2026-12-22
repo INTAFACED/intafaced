@@ -14,8 +14,10 @@ import { optionsCopy } from '../options/copy';
 import { futuresVenueCopy } from '../futures/venue-copy';
 import {
   DISPLAY_DEFAULTS,
+  holdsToClose,
   keptSettings,
   notSavedKey,
+  withHoldToClose,
   withOrderDefault,
   withoutOrderDefaults,
   type DeskSettingsRecord,
@@ -102,7 +104,6 @@ export default function SettingsDialog({
   returnTo: () => HTMLElement | null;
 }) {
   const { t } = perpsSettingsCopy.useCopy();
-  const wide = useAppProduct() === 'desktop';
   const [before, setBefore] = useState<Page>(page === 'reset' ? 'display' : page);
   const choose = (next: Page) => {
     if (next === 'reset' && page !== 'reset') setBefore(page);
@@ -129,7 +130,6 @@ export default function SettingsDialog({
                   tone="bare"
                   className={item.id === page ? 'lo-nav-btn is-active' : 'lo-nav-btn'}
                   aria-current={item.id === page ? 'page' : undefined}
-                  data-autofocus={(wide && item.id === page) || undefined}
                   data-testid={`perps-settings-tab-${item.id}`}
                   onClick={() => choose(item.id)}
                 >
@@ -205,7 +205,7 @@ function DisplayPage() {
       ) : null}
       <SwitchRow
         label={t('Accessible colours')}
-        {...said(t(phone ? 'Accessible colours note' : 'Accessible colours note desk'))}
+        {...said(t('Accessible colours note'))}
         checked={view.accessibleColours}
         onChange={(next) => savePreferences({ accessibleColours: next })}
         testId="perps-settings-accessible"
@@ -348,6 +348,15 @@ function OrdersPage({ record, market }: { record: DeskSettingsRecord; market: De
   ];
   return (
     <div data-testid="perps-settings-orders">
+      {desktop ? (
+        <SwitchRow
+          label={t('Hold to close')}
+          why={t('Hold to close note')}
+          checked={holdsToClose(held) === true}
+          onChange={(next) => void write((v) => withHoldToClose(v, next))}
+          testId="perps-settings-hold-to-close"
+        />
+      ) : null}
       {KINDS.map((kind) => {
         const name = t(kind === 'perpetual' ? 'Kind perpetual' : 'Kind spot');
         return (

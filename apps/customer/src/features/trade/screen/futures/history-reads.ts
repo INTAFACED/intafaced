@@ -10,13 +10,6 @@ const FUNDING_WINDOW_MS = 90 * DAY_MS;
 const LONG_RANGE_POLL_MS = 60_000;
 const MINUTE_MS = 60_000;
 
-export function settledInOf(perps: readonly VenueMarket[]): (symbol: string) => string | null {
-  const units = new Map(
-    perps.map((m) => [m.symbol, moneyUnit(m.marginAccount?.known ? m.marginAccount.value.collateralAsset : m.quoteAsset)]),
-  );
-  return (symbol) => units.get(symbol) ?? null;
-}
-
 export function useHistoryReads({
   owner,
   recent,
@@ -38,7 +31,12 @@ export function useHistoryReads({
   );
   const since = useMemo(() => new Date(Date.now() - FUNDING_WINDOW_MS).toISOString(), []);
   const funding = useVenueRead((signal) => venue.fundingPayments(owner, since, signal), `funding:${owner}`, VENUE_POLL_MS);
-  const settledIn = useMemo(() => settledInOf(perps), [perps]);
+  const settledIn = useMemo(() => {
+    const units = new Map(
+      perps.map((m) => [m.symbol, moneyUnit(m.marginAccount?.known ? m.marginAccount.value.collateralAsset : m.quoteAsset)]),
+    );
+    return (symbol: string) => units.get(symbol) ?? null;
+  }, [perps]);
   const fills = useMemo(
     () => (near ? (recent?.value ?? []) : newestOf(older.data?.value, recent?.value)),
     [near, older.data?.value, recent?.value],
