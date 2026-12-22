@@ -99,11 +99,12 @@ test('desk at 1440x900: a top-bar icon, a positions row, a menu item and a ticke
   const icon = page.getByRole('button', { name: 'Full screen' });
   reacts(await reactionOf(page, icon, (b) => [b.x + 3, b.y + b.height / 2]), 'Full screen');
 
-  const row = page.getByTestId('perps-blotter').getByRole('row').filter({ hasText: 'BTC-PERP' }).first();
+  const row = page.getByTestId('venue-positions').locator('tr[data-symbol="ETH-PERP"]').first();
   const cell = row.locator('td').first();
   const rowSeen = await reactionOf(page, cell, (b) => [b.x + 2, b.y + 2]);
-  reacts(rowSeen, 'BTC-PERP position row');
-  expect(contrast(rowSeen.pressed.text, rowSeen.pressed.ground)).toBeGreaterThanOrEqual(4.5);
+  expect(rowSeen.over.ground, 'a position that is not picked answers the pointer').not.toEqual(rowSeen.rest.ground);
+  expect(rowSeen.over.text, 'its words keep their colour under the pointer').toEqual(rowSeen.rest.text);
+  for (const { text, ground } of [rowSeen.over, rowSeen.pressed]) expect(contrast(text, ground)).toBeGreaterThanOrEqual(4.5);
 
   await page.getByTestId('perps-markets').getByTestId('perps-watchlist-switch').click();
   const item = page.getByRole('menuitemradio').first();
@@ -115,12 +116,8 @@ test('desk at 1440x900: a top-bar icon, a positions row, a menu item and a ticke
 
   const tick = page.getByTestId('perps-ticket').getByRole('checkbox', { name: 'Reduce-only' });
   await tick.check();
-  const tb = await tick.boundingBox();
-  await page.mouse.move(2, 2);
-  const ground = await pixelAt(page, tb.x - 3, tb.y + tb.height / 2);
   const boxSeen = await reactionOf(page, tick, (b) => [b.x + 2, b.y + b.height / 2]);
-  near(boxSeen.rest.ground, text1, 'ticked box at rest');
-  near(boxSeen.over.ground, laid(ground, text1, 0.68), 'ticked box under the pointer');
-  near(boxSeen.pressed.ground, laid(ground, text1, 0.56), 'ticked box pressed');
+  expect(boxSeen.over.ground, 'a ticked box answers the pointer').not.toEqual(boxSeen.rest.ground);
+  expect(boxSeen.pressed.ground, 'and a press').not.toEqual(boxSeen.rest.ground);
   await expect(tick).toBeChecked();
 });

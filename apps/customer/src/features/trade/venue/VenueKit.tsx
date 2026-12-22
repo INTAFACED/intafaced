@@ -5,7 +5,8 @@ import { Button, Checkbox, HIDDEN_MASK } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
 import { useDeskTable, type DeskColumnKeys } from './table-view';
 import type { ApiResult } from '../../../shared/api';
-import { displayAmount } from '../../../shared/money';
+import { UNKNOWN } from '../../../data/format';
+import { displayAmount, parseAmount } from '../../../shared/money';
 import { WalletProvider, signWithSessionKey, useConnectWallet, useEmbeddedWalletAddress, useWallet } from '../../protocol';
 import {
   keys,
@@ -25,15 +26,20 @@ import {
 } from '../venue-api';
 import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
+import { LastSaidLine } from './LastSaidLine';
 import { ReadProblem } from '../screen/perps/read-problem';
 import { VenueOutageProvider } from './venue-outage';
 import { feeShown } from './fee-rates';
+import { amountAtStep, averageAtStep } from './own-step';
 import { VENUE_POLL_MS } from './poll';
 import { unknownText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
+import { entryKindOf } from './waiting-entry';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { useDeskView } from '../screen/futures/desk-view';
+import { Fold } from '../screen/futures/Fold';
+import { onDesk, signedText } from '../screen/futures/signed';
 import { useRowPick } from '../screen/perps/panel-market';
-import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
+import { chooseSigner, signedKindOf, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { ReadProblem, VENUE_POLL_MS, readAllVenueOrders };
 export { knownText, outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
@@ -49,6 +55,16 @@ export function Known({
   const { t } = venueCopy.useCopy();
   if (value.known) return <>{render(value.value)}</>;
   return <>{unknownText(t, value)}</>;
+}
+
+export function KnownAmount({ value }: { value: MaybeKnown<{ readonly asset: string; readonly amount: string }> }) {
+  return value.known ? (
+    <>
+      {amountAtStep(value.value.amount, value.value.asset)} {value.value.asset}
+    </>
+  ) : (
+    <Known value={value} />
+  );
 }
 
 export function AsOfLine({ asOf, of }: { asOf?: string | null; of?: { asOf: string } | null }) {
@@ -352,7 +368,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
       if (running) return running;
       const job = (async (): Promise<ActionResult> => {
         if (!owner) return { kind: 'wallet_failed', message: t('Signer not on venue network') };
-        const choice = chooseSigner(intent.kind, owner, sessionNow.current, signers.current.get(key));
+        const choice = chooseSigner(signedKindOf(intent), owner, sessionNow.current, signers.current.get(key));
         if ('needs' in choice) return { kind: 'refused', code: SESSION_NEEDED, message: t('Session needed'), beforeWallet: true };
         const signer = choice.signer;
         const prepared = await whenConnected({ connect, owner }, () =>
@@ -487,17 +503,38 @@ export function BalanceTable({ label, rows, hidden: hiddenProp }: { label: strin
   );
 }
 
-export function BalancesPanel({ balances, hidden }: { balances: AsOf<VenueBalance[]> | null; hidden?: boolean }) {
+export function BalancesPanel({
+  balances,
+  quiet = false,
+  hidden,
+  folded = false,
+}: {
+  balances: AsOf<VenueBalance[]> | null;
+  quiet?: boolean;
+  hidden?: boolean;
+  folded?: boolean;
+}) {
   const { t } = venueCopy.useCopy();
-  return (
-    <section className="lt-panel" aria-label={t('Balances')} data-testid="venue-balances">
-      <h2 className="lt-panel-title">{t('Balances')}</h2>
+  const list = (
+    <>
       {balances && balances.value.length > 0 ? (
         <BalanceTable label={t('Balances')} rows={balances.value} hidden={hidden} />
       ) : balances ? (
         <p className="lt-quiet">{t('No balances')}</p>
       ) : null}
-      <AsOfLine of={balances} />
+      {quiet ? <LastSaidLine of={balances} /> : <AsOfLine of={balances} />}
+    </>
+  );
+  if (folded)
+    return (
+      <Fold name={t('Balances')} data-testid="venue-balances">
+        {list}
+      </Fold>
+    );
+  return (
+    <section className="lt-panel" aria-label={t('Balances')} data-testid="venue-balances">
+      <h2 className="lt-panel-title">{t('Balances')}</h2>
+      {list}
     </section>
   );
 }
@@ -613,7 +650,17 @@ export function FillsTable({
               key: 'price',
               label: t('Price'),
               align: 'end',
-              cell: (r) => shown(r.kind === 'fill' ? displayAmount(r.fill.price) : r.group.average ? displayAmount(r.group.average) : '—'),
+              cell: (r) =>
+                shown(
+                  r.kind === 'fill'
+                    ? displayAmount(r.fill.price)
+                    : r.group.average
+                      ? averageAtStep(
+                          r.group.average,
+                          r.group.fills.map((f) => f.price),
+                        )
+                      : '—',
+                ),
               cellMarks: () => ({ 'data-cell': 'price' }),
             },
             {
@@ -677,7 +724,10 @@ export function FillsTable({
               key: 'realised',
               label: t('Realised result'),
               align: 'end',
-              cell: (r) => shown((r.kind === 'fill' ? r.fill.realisedPnl : r.group.realisedPnl) ?? '—'),
+              cell: (r) => {
+                const realised = (r.kind === 'fill' ? r.fill.realisedPnl : r.group.realisedPnl) ?? '—';
+                return shown(desk ? onDesk(signedText(realised), realised) : realised);
+              },
               cellMarks: () => ({ 'data-cell': 'realised' }),
             },
             ...(tagOf
@@ -744,13 +794,26 @@ const ORDER_SORT: DeskColumnKeys<VenueOrder> = {
 
 export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: VenueOrder, hidden: boolean): string {
   const ended = o.status === 'canceled' || o.status === 'rejected' || o.status === 'expired';
-  return o.trigger
-    ? t(`trigger_${o.trigger.state === 'waiting' && ended ? 'ended' : o.trigger.state}`, {
-        kind: word(t, 'type', o.trigger.role),
-        price: hidden ? HIDDEN_MASK : displayAmount(o.trigger.price),
-        source: word(t, 'source', o.trigger.source),
-      })
-    : word(t, 'type', o.type);
+  const waits = o.waitsForEntry === true ? 'held' : 'waiting';
+  if (!o.trigger) return word(t, 'type', o.type);
+  const entry = entryKindOf(o);
+  const priced = (price: string) => (hidden ? HIDDEN_MASK : displayAmount(price));
+  const said = {
+    kind: word(t, 'type', entry ?? o.trigger.role),
+    price: priced(o.trigger.price),
+    source: word(t, 'source', o.trigger.source),
+  };
+  if (entry && o.cancelReason === 'margin') return t('entry_margin', said);
+  if (entry && o.trigger.state === 'waiting') {
+    if (ended) return t('entry_ended', said);
+    return o.type === 'market' ? t('entry_waiting_market', said) : t('entry_waiting_limit', { ...said, limit: priced(o.price) });
+  }
+  return t(`trigger_${o.trigger.state !== 'waiting' ? o.trigger.state : ended ? 'ended' : waits}`, said);
+}
+
+function orderLockWords(o: Pick<VenueOrder, 'locked' | 'lockedAsset'>, amount: (text: string) => string): string {
+  const coin = o.lockedAsset.replace(/-PERP$/, '');
+  return coin !== o.lockedAsset && parseAmount(o.locked) === 0n ? UNKNOWN : `${amount(o.locked)} ${coin}`;
 }
 
 export function OrdersTable({
@@ -774,7 +837,7 @@ export function OrdersTable({
   select?: { selected: ReadonlySet<string>; onToggle: (clientOrderId: string) => void; label: (id: string) => string; header: string };
   desk?: DeskTableLook;
   hidden?: boolean;
-  read?: { failure: { message: string; code?: string } | null; venueName: string };
+  read?: { failure: { message: string; code?: string } | null; venueName: string; said?: AsOf<VenueOrder[]> | null };
 }) {
   const { t } = venueCopy.useCopy();
   const hidden = useHidden(hiddenProp);
@@ -786,7 +849,7 @@ export function OrdersTable({
   if (finished && rows.length === 0) return null;
   return (
     <div data-testid={finished ? 'venue-finished-orders' : 'venue-open-orders'}>
-      {read ? <ReadProblem failure={failure} venueName={read.venueName} /> : null}
+      {read ? <ReadProblem failure={failure} venueName={read.venueName} kept={orders !== null} /> : null}
       {rows.length === 0 ? (
         failure && !orders ? null : (
           (desk?.empty ?? <p className="lt-quiet">{t('No open orders')}</p>)
@@ -876,7 +939,7 @@ export function OrdersTable({
               key: 'locked',
               label: t('Locked'),
               align: 'end',
-              cell: (o) => `${amount(o.locked)} ${o.lockedAsset}`,
+              cell: (o) => orderLockWords(o, amount),
               cellMarks: () => ({ 'data-cell': 'locked' }),
             },
             {
@@ -901,7 +964,11 @@ export function OrdersTable({
               cellMarks: () => ({ 'data-cell': 'actions' }),
               cell: (o) => (
                 <>
-                  {onEdit && o.venueClientOrderId && (o.status === 'open' || o.status === 'partially_filled') ? (
+                  {onEdit &&
+                  !o.waitsForEntry &&
+                  !entryKindOf(o) &&
+                  o.venueClientOrderId &&
+                  (o.status === 'open' || o.status === 'partially_filled') ? (
                     <>
                       <Button tone="secondary" onClick={() => onEdit(o)} aria-label={t('Edit order', { id: o.venueClientOrderId })}>
                         {t('Edit')}
@@ -922,7 +989,7 @@ export function OrdersTable({
           rowMarks={(o) => ({ 'data-client-order-id': o.venueClientOrderId ?? '' })}
         />
       )}
-      <AsOfLine of={orders} />
+      {failure && orders ? <LastSaidLine of={read?.said ?? orders} /> : <AsOfLine of={orders} />}
     </div>
   );
 }

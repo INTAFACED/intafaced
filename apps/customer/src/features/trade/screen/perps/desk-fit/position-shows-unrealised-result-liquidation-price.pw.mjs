@@ -37,12 +37,13 @@ test('desk at 1440x900: each position shows its unrealised result and liquidatio
         return { left: Math.max(b.left, clip.left), right: Math.min(b.right, clip.right), top: b.top, bottom: b.bottom };
       };
       const heads = [...list.querySelectorAll('thead th')].filter((th) => th.getClientRects().length > 0 && th.textContent.trim());
-      const cells = [
-        ...(row ? [] : heads),
+      const drawn = (cell) => cell.getClientRects().length > 0;
+      const figures = [
         ...(row ? row : list).querySelectorAll(
           row ? 'td:not([data-cell="actions"])' : 'tbody tr:first-child td:not([data-cell="actions"])',
         ),
       ];
+      const cells = [...(row ? [] : heads), ...figures.filter(drawn)];
       const first = ['unrealised', 'unrealised-pct', 'liquidation', 'keys'];
       const columnOf = (th) => [...th.parentElement.children].indexOf(th);
       const firstColumns = [
@@ -70,6 +71,7 @@ test('desk at 1440x900: each position shows its unrealised result and liquidatio
       const firstLine = parts.filter((one) => one.first);
       return {
         scrolled: [body.scrollTop, region.scrollLeft],
+        elsewhere: figures.filter((cell) => !drawn(cell) && cell.dataset.cell !== 'more').map((cell) => cell.dataset.cell),
         results: [...list.querySelectorAll('tbody [data-cell="unrealised"], tbody [data-cell="liquidation"]')].length,
         hidden: firstLine.filter((one) => !one.seen).map((one) => one.name),
         offLine: parts
@@ -87,14 +89,20 @@ test('desk at 1440x900: each position shows its unrealised result and liquidatio
         ),
       };
     }, symbol);
-  expect(await look(null)).toEqual({ scrolled: [0, 0], results: 4, hidden: [], offLine: [], overlaps: [] });
+  const ELSEWHERE = ['last', 'margin', 'leverage'];
+  expect(await look(null)).toEqual({ scrolled: [0, 0], elsewhere: ELSEWHERE, results: 4, hidden: [], offLine: [], overlaps: [] });
   for (const symbol of await positions.locator('tbody tr').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-symbol')))) {
     const seen = await look(symbol);
     expect(seen.scrolled[1], symbol).toBe(0);
-    expect({ hidden: seen.hidden, offLine: seen.offLine, overlaps: seen.overlaps }, symbol).toEqual({
+    expect({ hidden: seen.hidden, offLine: seen.offLine, overlaps: seen.overlaps, elsewhere: seen.elsewhere }, symbol).toEqual({
       hidden: [],
       offLine: [],
       overlaps: [],
+      elsewhere: ELSEWHERE,
     });
   }
+  const btc = positions.locator('tbody tr[data-symbol="BTC-PERP"]');
+  await expect(btc.locator('.pd-row-margin')).toHaveText(/^Margin 1,440\.95\s*10× Cross$/);
+  await btc.getByRole('button', { name: 'All figures and actions for BTC-PERP' }).click();
+  await expect(btc.locator('[data-more="last"]')).toContainText('58,847');
 });
