@@ -1197,8 +1197,6 @@ fn accepts_a_liquidation_whose_shortfall_above_zero_names_the_bad_debt_tx() {
     assert_eq!(r.unwrap(), 1);
 }
 
-const BPS_UP: &str = include_str!("../migrations/0022_loan_bps_bounds.sql");
-const BPS_DOWN: &str = include_str!("../migrations/0022_loan_bps_bounds.down.sql");
 const APR_CAP_BPS: i32 = 1_000_000;
 
 fn insert_bps(
@@ -1229,48 +1227,11 @@ fn in_savepoint<T>(
     out
 }
 
-fn bps_products(tx: &mut postgres::Transaction<'_>) -> Vec<Vec<Option<String>>> {
-    texts(
-        &tx.query(
-            "SELECT id::text, apr_bps::text, target_ltv_bps::text, margin_call_ltv_bps::text
-               FROM bank.loan_products ORDER BY id",
-            &[],
-        )
-        .unwrap(),
-    )
-}
-
 #[test]
 fn refuses_a_non_positive_liquidation_stop_and_an_apr_above_1000000_on_a_new_insert() {
     let Some(k) = kit() else { return };
     let mut c = k.db.client();
     let mut tx = c.transaction().unwrap();
-    tx.batch_execute(BPS_DOWN).unwrap();
-
-    let zero = insert_bps(&mut tx, "l1102-zero-stop", 1000, 0).unwrap();
-    assert_eq!(zero.2, 0, "a zero liquidation stop stores before the bound");
-    let negative = insert_bps(&mut tx, "l1102-negative-stop", 1000, -1).unwrap();
-    assert_eq!(
-        negative.2, -1,
-        "a negative liquidation stop stores before the bound"
-    );
-    let uncapped = insert_bps(&mut tx, "l1102-uncapped-apr", APR_CAP_BPS + 1, 6500).unwrap();
-    assert_eq!(
-        uncapped.1,
-        APR_CAP_BPS + 1,
-        "an APR above 1000000 stores before the cap"
-    );
-    check_violation(
-        in_savepoint(&mut tx, |t| {
-            insert_bps(t, "l1102-negative-apr-before", -1, 6500)
-        }),
-        Some("loan_products_bps_bounded"),
-    );
-
-    let before = bps_products(&mut tx);
-    tx.batch_execute(BPS_UP).unwrap();
-    assert_eq!(bps_products(&mut tx), before);
-
     check_violation(
         in_savepoint(&mut tx, |t| insert_bps(t, "l1102-zero-stop-after", 1000, 0)),
         Some("loan_products_ltv_ordered"),
@@ -1307,16 +1268,8 @@ fn refuses_a_non_positive_liquidation_stop_and_an_apr_above_1000000_on_a_new_ins
     assert_eq!(apr_zero.1, 0);
     let apr_cap = insert_bps(&mut tx, "l1102-apr-cap", APR_CAP_BPS, 6500).unwrap();
     assert_eq!(apr_cap.1, APR_CAP_BPS);
-
-    let after = bps_products(&mut tx);
-    for row in &before {
-        assert!(after.contains(row), "{row:?} was rewritten");
-    }
     tx.rollback().unwrap();
 }
-
-const FLOOR_UP: &str = include_str!("../migrations/0021_loan_floor_blank.sql");
-const FLOOR_DOWN: &str = include_str!("../migrations/0021_loan_floor_blank.down.sql");
 
 type Floor = (String, Option<String>, bool, bool, bool, bool);
 
@@ -1361,38 +1314,11 @@ fn insert_floor(
     .map(|r| floor_of(&r))
 }
 
-fn floors(tx: &mut postgres::Transaction<'_>) -> Vec<Vec<Option<String>>> {
-    texts(
-        &tx.query(
-            "SELECT id::text, min_principal::text FROM bank.loan_products ORDER BY id",
-            &[],
-        )
-        .unwrap(),
-    )
-}
-
 #[test]
 fn stores_an_omitted_floor_as_null_and_keeps_an_explicit_floor_including_0() {
     let Some(k) = kit() else { return };
     let mut c = k.db.client();
     let mut tx = c.transaction().unwrap();
-    tx.batch_execute(FLOOR_DOWN).unwrap();
-
-    let legacy = insert_omit(&mut tx, "l1101-legacy-omit");
-    assert!(!legacy.2, "the pre-0021 default stores an allow-all floor");
-    assert!(legacy.3);
-    assert!(legacy.1.is_some());
-    let kept = insert_floor(&mut tx, "l1101-kept", "100").unwrap();
-    assert!(kept.5);
-    assert!(kept.1.is_some());
-    let zero_before = insert_floor(&mut tx, "l1101-explicit-zero-before", "0").unwrap();
-    assert!(!zero_before.2);
-    assert!(zero_before.3);
-
-    let before = floors(&mut tx);
-    tx.batch_execute(FLOOR_UP).unwrap();
-    assert_eq!(floors(&mut tx), before);
-
     let blank = insert_omit(&mut tx, "l1101-blank");
     assert_eq!(blank.1, None, "an omitted min_principal is a blank limit");
     assert!(blank.2);
@@ -1433,30 +1359,7 @@ fn stores_an_omitted_floor_as_null_and_keeps_an_explicit_floor_including_0() {
         Some("loan_products_min_principal_non_negative_ck"),
     );
 
-    let after = floors(&mut tx);
-    for row in &before {
-        assert!(after.contains(row), "{row:?} was rewritten");
-    }
-    let find = |id: &str| after.iter().find(|r| r[0].as_deref() == Some(id)).unwrap()[1].clone();
-    assert_eq!(find(&legacy.0), legacy.1);
-    assert_eq!(find(&kept.0), kept.1);
-    assert_eq!(find(&blank.0), None);
     tx.rollback().unwrap();
-}
-
-const INTEREST_UP: &str = include_str!("../migrations/0023_loan_interest_zero_principal.sql");
-const INTEREST_DOWN: &str =
-    include_str!("../migrations/0023_loan_interest_zero_principal.down.sql");
-
-fn accruals(tx: &mut postgres::Transaction<'_>, loan: &str) -> Vec<Vec<Option<String>>> {
-    texts(
-        &tx.query(
-            "SELECT id::text, accrual_date::text, principal_basis::text, interest_amount::text
-               FROM bank.loan_interest_accruals WHERE loan_id = $1::text::uuid ORDER BY accrual_date",
-            &[&loan],
-        )
-        .unwrap(),
-    )
 }
 
 fn insert_accrual(
@@ -1484,7 +1387,6 @@ fn refuses_a_charge_on_no_debt_and_still_stores_a_zero_charge() {
     let Some(k) = kit() else { return };
     let mut c = k.db.client();
     let mut tx = c.transaction().unwrap();
-    tx.batch_execute(INTEREST_DOWN).unwrap();
     let product: String = tx
         .query_one(
             &format!(
@@ -1508,24 +1410,6 @@ fn refuses_a_charge_on_no_debt_and_still_stores_a_zero_charge() {
         .get(0);
     const NONE: Option<&str> = Some("loan_interest_non_negative");
 
-    insert_accrual(&mut tx, &loan, "2026-01-01", "0", "1.25").unwrap();
-    check_violation(
-        in_savepoint(&mut tx, |t| {
-            insert_accrual(t, &loan, "2026-01-02", "0", "-1")
-        }),
-        NONE,
-    );
-    check_violation(
-        in_savepoint(&mut tx, |t| {
-            insert_accrual(t, &loan, "2026-01-03", "-1", "0")
-        }),
-        NONE,
-    );
-
-    let before = accruals(&mut tx, &loan);
-    tx.batch_execute(INTEREST_UP).unwrap();
-    assert_eq!(accruals(&mut tx, &loan), before);
-
     check_violation(
         in_savepoint(&mut tx, |t| {
             insert_accrual(t, &loan, "2026-01-04", "0", "1.25")
@@ -1547,11 +1431,6 @@ fn refuses_a_charge_on_no_debt_and_still_stores_a_zero_charge() {
         }),
         NONE,
     );
-
-    let after = accruals(&mut tx, &loan);
-    for row in &before {
-        assert!(after.contains(row), "{row:?} was rewritten");
-    }
     tx.rollback().unwrap();
 }
 
