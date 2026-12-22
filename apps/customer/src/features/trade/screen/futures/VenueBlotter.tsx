@@ -10,6 +10,8 @@ import { fmtAmount, fmtPct, fmtPrice } from '../../../../data';
 import { PositionLast } from './position-last';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, parseAmount } from '../../../../shared/money';
+import { useWhenSet } from '../../../../shared/outside';
+import { uiCopy } from '../../../../shared/ui-copy';
 import { usePreferences, type Preferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
@@ -711,7 +713,7 @@ function closePart(percent: string): number | null {
   return part >= 1 && part <= 100 ? part : null;
 }
 
-function CloseControl({
+export function CloseControl({
   position,
   figuresAsOf,
   market,
@@ -719,6 +721,7 @@ function CloseControl({
   run,
   closeSlippageBps,
   onDone,
+  asked,
 }: {
   position: VenuePosition;
   figuresAsOf: string | null;
@@ -727,12 +730,15 @@ function CloseControl({
   run: RunAction;
   closeSlippageBps: number | null;
   onDone: () => void;
+  asked?: { percent: number; onClose: () => void };
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
   const v = venueCopy.useCopy().t;
+  const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   const venue = useVenueApi();
-  const [percent, setPercent] = useState(useSummit() ? '100' : '40');
+  const opening = useSummit() ? '100' : '40';
+  const [percent, setPercent] = useState(asked ? String(asked.percent) : opening);
   const part = closePart(percent);
   const [result, setResult] = useState<{ amount: string; asset: string; result: ActionResult } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -828,28 +834,17 @@ function CloseControl({
     return { intent, position, preview: preview.ok ? preview.data : null, asset: market.baseAsset, quote: market.quoteAsset };
   }
   const facts = review.shown ?? review.leaving;
+  useWhenSet(asked?.percent ?? null, reviewClose);
+  const dismiss = () => {
+    review.close();
+    asked?.onClose();
+  };
 
   const fee = (value: AsOf<VenuePreview>['value']['venueFee'] | undefined) =>
     value?.known ? `${shown(displayAmount(value.value.amount))} ${value.value.asset}` : v('Not known');
 
-  return (
-    <div className="lt-stack" data-testid="venue-close" ref={leaves}>
-      <TextField
-        label={t('Close percent', { symbol: position.symbol })}
-        inputMode="numeric"
-        aria-label={t('Close percent', { symbol: position.symbol })}
-        value={percent}
-        onChange={setPercent}
-        aria-invalid={part === null || undefined}
-        hint={part === null ? t('Close percent range') : undefined}
-      />
-      <Button
-        tone="secondary"
-        disabled={unknown !== null || market === null || part === null || waiting !== null || reading}
-        onClick={reviewClose}
-      >
-        {part === null ? t('Close button no percent') : t('Close button', { percent: String(part) })}
-      </Button>
+  const notes = (
+    <>
       {reading && waiting === null ? (
         <p className="lt-quiet" role="status" data-testid="venue-close-reading">
           {t('Close reading')}
@@ -864,74 +859,6 @@ function CloseControl({
         <p className="lt-callout lt-callout-bad" role="alert" data-testid="venue-close-refused">
           {problem}
         </p>
-      ) : null}
-      {facts ? (
-        <Sheet open title={t('Close review title', { symbol: facts.intent.symbol })} onClose={review.close} closeButton={false}>
-          <div className="lt-stack" data-testid="venue-close-review">
-            {review.changed ? (
-              <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-changed">
-                {v('Review changed')}
-              </p>
-            ) : null}
-            {review.problem ? (
-              <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-problem">
-                {review.problem}
-              </p>
-            ) : null}
-            <dl className="lt-kv">
-              <div>
-                <dt>{t('Close review size')}</dt>
-                <dd className="lt-num" data-line="close-size" data-value={facts.intent.amount}>
-                  {shown(displayAmount(facts.intent.amount))} {facts.asset}
-                </dd>
-              </div>
-              <div>
-                <dt>{t('Close review side')}</dt>
-                <dd data-line="close-side" data-value={facts.intent.side}>
-                  {t('Close review side value', { side: word(v, 'side', facts.intent.side) })}
-                </dd>
-              </div>
-              <div>
-                <dt>{t('Close review worst')}</dt>
-                <dd className="lt-num" data-line="worst-price" data-value={facts.intent.price}>
-                  {displayAmount(facts.intent.price)} {facts.quote}
-                </dd>
-              </div>
-              <div>
-                <dt>{v('Venue fee')}</dt>
-                <dd className="lt-num" data-line="venue-fee">
-                  {fee(facts.preview?.value.venueFee)}
-                </dd>
-              </div>
-              <div>
-                <dt>{v('Our builder fee')}</dt>
-                <dd className="lt-num" data-line="builder-fee">
-                  {fee(facts.preview?.value.builderFee)}
-                </dd>
-              </div>
-            </dl>
-            {facts.preview ? null : (
-              <p className="lt-quiet" role="status" data-testid="venue-close-last-figures">
-                {t('Close review last figures')}
-              </p>
-            )}
-            <AsOfLine asOf={facts.preview ? facts.preview.asOf : figuresAsOf} />
-            <p className="lt-quiet">{t('Close review note')}</p>
-            <div className="lt-actions">
-              <Button tone="secondary" onClick={review.close}>
-                {v('Cancel')}
-              </Button>
-              <Button
-                tone="primary"
-                busy={review.stage === 'checking' || review.stage === 'sending'}
-                disabled={!review.armed}
-                onClick={() => void review.confirm()}
-              >
-                {t('Close confirm')}
-              </Button>
-            </div>
-          </div>
-        </Sheet>
       ) : null}
       {market === null ? (
         <p className="lt-quiet" data-testid="venue-close-unlisted">
@@ -955,6 +882,114 @@ function CloseControl({
           }}
         />
       ) : null}
+    </>
+  );
+  const sheet = facts ? (
+    <Sheet key="review" open title={t('Close review title', { symbol: facts.intent.symbol })} onClose={dismiss} closeButton={false}>
+      <div className="lt-stack" data-testid="venue-close-review">
+        {review.changed ? (
+          <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-changed">
+            {v('Review changed')}
+          </p>
+        ) : null}
+        {review.problem ? (
+          <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-problem">
+            {review.problem}
+          </p>
+        ) : null}
+        <dl className="lt-kv">
+          <div>
+            <dt>{t('Close review size')}</dt>
+            <dd className="lt-num" data-line="close-size" data-value={facts.intent.amount}>
+              {shown(displayAmount(facts.intent.amount))} {facts.asset}
+            </dd>
+          </div>
+          <div>
+            <dt>{t('Close review side')}</dt>
+            <dd data-line="close-side" data-value={facts.intent.side}>
+              {t('Close review side value', { side: word(v, 'side', facts.intent.side) })}
+            </dd>
+          </div>
+          <div>
+            <dt>{t('Close review worst')}</dt>
+            <dd className="lt-num" data-line="worst-price" data-value={facts.intent.price}>
+              {displayAmount(facts.intent.price)} {facts.quote}
+            </dd>
+          </div>
+          <div>
+            <dt>{v('Venue fee')}</dt>
+            <dd className="lt-num" data-line="venue-fee">
+              {fee(facts.preview?.value.venueFee)}
+            </dd>
+          </div>
+          <div>
+            <dt>{v('Our builder fee')}</dt>
+            <dd className="lt-num" data-line="builder-fee">
+              {fee(facts.preview?.value.builderFee)}
+            </dd>
+          </div>
+        </dl>
+        {facts.preview ? null : (
+          <p className="lt-quiet" role="status" data-testid="venue-close-last-figures">
+            {t('Close review last figures')}
+          </p>
+        )}
+        <AsOfLine asOf={facts.preview ? facts.preview.asOf : figuresAsOf} />
+        <p className="lt-quiet">{t('Close review note')}</p>
+        <div className="lt-actions">
+          <Button tone="secondary" onClick={dismiss}>
+            {v('Cancel')}
+          </Button>
+          <Button
+            tone="primary"
+            busy={review.stage === 'checking' || review.stage === 'sending'}
+            disabled={!review.armed}
+            onClick={() => void review.confirm()}
+          >
+            {t('Close confirm')}
+          </Button>
+        </div>
+      </div>
+    </Sheet>
+  ) : null;
+  if (asked)
+    return (
+      <div data-testid="venue-close-asked" ref={leaves}>
+        {sheet ?? (
+          <Sheet
+            key="notes"
+            open
+            title={t('Close review title', { symbol: position.symbol })}
+            onClose={dismiss}
+            closeLabel={ui('closeDialog')}
+            closeLang={uiLanguage('closeDialog')}
+          >
+            <div className="lt-stack">{notes}</div>
+          </Sheet>
+        )}
+      </div>
+    );
+
+  return (
+    <div className="lt-stack" data-testid="venue-close" ref={leaves}>
+      <TextField
+        label={t('Close percent', { symbol: position.symbol })}
+        inputMode="numeric"
+        aria-label={t('Close percent', { symbol: position.symbol })}
+        value={percent}
+        onChange={setPercent}
+        aria-invalid={part === null || undefined}
+        hint={part === null ? t('Close percent range') : undefined}
+      />
+      <Button
+        tone="secondary"
+        disabled={unknown !== null || market === null || part === null || waiting !== null || reading}
+        onClick={reviewClose}
+      >
+        {part === null ? t('Close button no percent') : t('Close button', { percent: String(part) })}
+      </Button>
+      {notes}
+      {sheet}
     </div>
   );
 }

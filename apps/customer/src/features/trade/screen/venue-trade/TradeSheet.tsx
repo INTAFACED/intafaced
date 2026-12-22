@@ -15,6 +15,7 @@ export function TradeSheet({
   busy,
   onClose,
   onReview,
+  closeKey = true,
   tabs,
   foot,
   children,
@@ -28,6 +29,7 @@ export function TradeSheet({
   busy?: boolean;
   onClose: () => void;
   onReview?: () => void;
+  closeKey?: boolean;
   tabs?: ReactNode;
   foot?: ReactNode;
   children: ReactNode;
@@ -82,9 +84,11 @@ export function TradeSheet({
         <h2 className="app-head" id={titleId} tabIndex={-1}>
           {title}
         </h2>
-        <Key variant="quiet" aria-label={t('closeDialog')} lang={languageFor('closeDialog')} disabled={busy} onClick={onClose}>
-          <Icon name="close" />
-        </Key>
+        {closeKey ? (
+          <Key variant="quiet" aria-label={t('closeDialog')} lang={languageFor('closeDialog')} disabled={busy} onClick={onClose}>
+            <Icon name="close" />
+          </Key>
+        ) : null}
       </div>
       {tabs}
       <div className="app-sheet__body">{children}</div>
