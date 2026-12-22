@@ -153,11 +153,11 @@ test(`${J} #4 signs out from the menu: the session ends and the public home show
   await signIn(page, person);
   const menu = await openMenu(page);
   await menu.getByRole('button', { name: 'Sign out' }).click();
-  // The public first screen: Home, with the way to sign in and to create an account.
+  // The public first screen: the live desk, whose ticket signs in, with the way to sign in and to create an account.
   const publicHome = async () => {
-    await expect(page).toHaveURL(/\/home$/);
+    await expect(page).toHaveURL(/\/trade\/futures/);
     await expect(menuButton(page)).toHaveCount(0);
-    await expect(page.getByRole('main').getByRole('link', { name: 'Sign in to trade', exact: true })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('link', { name: 'Sign in', exact: true }).first()).toBeVisible();
     await expect(page.getByRole('banner').getByRole('link', { name: 'Sign up' })).toHaveAttribute('href', '/register');
   };
   await publicHome();

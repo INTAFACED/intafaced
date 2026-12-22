@@ -568,7 +568,7 @@ test(`${J} #8 the anti-phishing code sets with a confirmation, rides on later se
   // itself, and the refusal below would then hold even if signing out ended nothing.
   await page.getByRole('button', { name: 'Account menu', exact: true }).click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page).toHaveURL(/\/home$/);
+  await expect(page).toHaveURL(/\/trade\/futures/);
   await page.goto('/uc/safe');
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toBeVisible();
   await expect(card).toHaveCount(0);

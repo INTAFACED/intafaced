@@ -105,13 +105,7 @@ test(`${J} #1 opens the app signed out: the live trading desk, with the venue's 
   // TEST setup: the TEST venue charts what traded on it, so it is given one past trade.
   const entry = { tradedAt: new Date(Date.now() - 60_000).toISOString(), price: '60000', amount: '0.1', takerSide: 'buy' };
   expect((await testVenue('/test/seed-prints', { symbol: 'BTC-PERP', entries: [entry] })).status).toBe(200);
-  // The first page is Home: real prices to look at, and the ways to Markets and the desk.
   await page.goto('/');
-  await expect(page).toHaveURL(/\/home$/);
-  await expect(page.getByTestId('live-markets').getByRole('row').nth(1)).toBeVisible({ timeout: 30_000 });
-  const places = page.getByRole('list', { name: 'Where to go', exact: true });
-  await expect(places.getByRole('link', { name: /^Markets/ })).toHaveAttribute('href', '/trade');
-  await places.getByRole('link', { name: /^Pro Desk/ }).click();
   await expect(page).toHaveURL(/\/trade\/futures/);
   // The desk is the workspace a signed-in trader gets, drawn from the venue's public market list.
   await expect(page.locator('[data-testid=if-futures][data-venue=public]')).toBeVisible({ timeout: 30_000 });

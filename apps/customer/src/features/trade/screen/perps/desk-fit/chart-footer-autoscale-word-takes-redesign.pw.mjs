@@ -61,8 +61,8 @@ test('desk at 1710x985: the chart foot shows the word Auto-scale beside its lock
 for (const [where, path, signedIn, pin] of [
   ['futures', '/trade/futures', true],
   ['spot', '/trade/spot/PURR-USDC', true],
-  ['signed-out', '/trade/futures', false],
-  ['signed-out, with favourites', '/trade/futures', false, true],
+  ['signed-out home', '/', false],
+  ['signed-out home with favourites', '/', false, true],
 ])
   test(`${where} desk at 1440x900: the chart foot, Auto-scale included, lies whole inside the chart's column (#12921)`, async ({
     page,

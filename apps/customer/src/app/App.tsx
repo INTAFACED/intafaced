@@ -180,7 +180,7 @@ export function App() {
   const alias = desktop ? room?.alias : (room?.phoneAlias ?? room?.alias);
   const notOffered = alias || arrival ? undefined : betaAddressRedirect(path);
   const signedInArrival = path === '/register' ? publicAuthContext(path, search).destination : '/home';
-  const destination = session ? signedInArrival : path === '/register' ? DESK_PATH : '/home';
+  const destination = session ? signedInArrival : DESK_PATH;
   const redirectTo = room && alias ? resolveAlias(room, path, search, alias) : arrival && sessionKnown ? destination : notOffered;
   useCustomerRoomArrival(path, devFeatures || !room || !['public', 'team', 'web3'].includes(room.area), Boolean(redirectTo));
   const teamHref = room?.area === 'team' ? teamConsoleHref(current, import.meta.env.VITE_TEAM_URL, import.meta.env.DEV) : undefined;

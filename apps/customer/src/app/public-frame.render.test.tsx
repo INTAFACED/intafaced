@@ -114,10 +114,10 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
     expect(host.querySelectorAll('main')).toHaveLength(1);
   });
 
-  // Catches: a stranger's first page being the desk again, or Home answering them with only "Sign in to continue"
-  it('opens Home for a signed-out visitor at /, with the ways to Markets, the desk, Learn and Help', async () => {
+  // Catches: Home answering a stranger with only "Sign in to continue", as it did until 23 Dec
+  it('opens Home for a signed-out visitor, with the ways to Markets, the desk, Learn and Help', async () => {
     state.signedIn = false;
-    await show('/');
+    await show('/home');
     // Home is loaded on its own, and React draws what arrives only between two act() calls
     await vi.waitFor(
       async () => {
@@ -126,7 +126,6 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
       },
       { timeout: 10_000 },
     );
-    expect(location.pathname).toBe('/home');
     expect(host.textContent).not.toContain('Sign in to continue');
     const hrefs = [...host.querySelectorAll('main a')].map((a) => a.getAttribute('href'));
     expect(hrefs).toEqual(expect.arrayContaining(['/trade', '/trade/futures', '/learn', '/help', '/login?redirect=%2Ftrade%2Ffutures']));
