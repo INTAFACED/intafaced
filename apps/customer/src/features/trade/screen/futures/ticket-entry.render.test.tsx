@@ -375,6 +375,30 @@ describe('a mistake', () => {
     expect(line('stop_loss').dataset.price).toBe('88000');
   });
 
+  // Catches: Review doing nothing and saying nothing on a phone, whose exit boxes keep any text a keyboard or a paste puts in them.
+  it('on a phone, an exit that is not a number says so when Review is pressed, and nothing is sent', async () => {
+    vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
+    try {
+      show();
+      const box = (name: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
+      await type(price(), '90000');
+      await type(size(), '0.01');
+      for (const name of ['Stop loss (optional)', 'Take profit (optional)']) {
+        await type(box(name), 'abc');
+        await press('Review long');
+        expect(at('venue-ticket')!.textContent, name).toContain('Not a number we can read');
+        expect(box(name).value).toBe('abc');
+        await type(box(name), '');
+      }
+      expect(preview).not.toHaveBeenCalled();
+      await press('Review long');
+      expect(review()).not.toBeNull();
+    } finally {
+      leave();
+      vi.unstubAllGlobals();
+    }
+  });
+
   // Catches: a price, size or exit the venue would refuse explained at the foot of the ticket, or only after the entry is placed.
   it('off the venue’s step, each box says so beside itself with the nearest that works, before any press', async () => {
     show();

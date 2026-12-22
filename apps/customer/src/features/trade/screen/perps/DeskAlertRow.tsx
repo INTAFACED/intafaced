@@ -1,12 +1,13 @@
 import { Bell, BellOff, BellRing, Copy, Hourglass, Pause, Pencil, Play, Trash2 } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
+import { displayAmount } from '../../../../shared/money';
 import { useNow } from '../../../../shared/outside';
 import { usePreferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
 import { useTicker } from '../../../../data';
 import type { OwnMarket, PriceAlert } from '../../../notifications';
 import { deskAlertsCopy } from './alerts-copy';
-import { conditionOf, ownMarkOf, unwatchedOf, type AlertState, type ListedAlert, type Watched } from './desk-alerts-read';
+import { conditionOf, ownMarkOf, unwatchedOf, type AlertState, type FiredPrice, type ListedAlert, type Watched } from './desk-alerts-read';
 
 const STATE_ICON = { waiting: Bell, paused: BellOff, fired: BellRing, ended: Hourglass } as const satisfies Record<AlertState, typeof Bell>;
 const CLOCK_MS = 30_000;
@@ -43,7 +44,7 @@ export function DeskAlertRow({
   listed: { row, state },
   watched,
   symbol,
-  firedMark,
+  firedPrice,
   busy,
   turn,
   edit,
@@ -53,7 +54,7 @@ export function DeskAlertRow({
   listed: ListedAlert;
   watched: Watched;
   symbol: string;
-  firedMark: string | null;
+  firedPrice: FiredPrice | null;
   busy: boolean;
   turn: (on: boolean) => void;
   edit: () => void;
@@ -64,7 +65,8 @@ export function DeskAlertRow({
   const { timeZone } = usePreferences();
   const when = (iso: string) => stamp(iso, timeZone);
   const Icon = STATE_ICON[state];
-  const named = { symbol, price: row.targetPrice };
+  const price = displayAmount(row.targetPrice);
+  const named = { symbol, price };
   const source = row.source ?? 'mark';
   const lastFired = row.lastFiredAt ?? row.firedAt;
   const count = row.fireCount ?? 0;
@@ -72,9 +74,10 @@ export function DeskAlertRow({
     ? null
     : count > 1
       ? t('Fired often', { count, when: when(lastFired) })
-      : firedMark
-        ? t('Fired when at', { when: when(lastFired), price: firedMark })
-        : t('Fired when', { when: when(lastFired) });
+      : [
+          t('Fired when', { when: when(lastFired) }),
+          ...(firedPrice ? [t(`Fired at ${firedPrice.of}`, { price: firedPrice.price })] : []),
+        ].join(' ');
   const end = row.expiresAt
     ? t(state === 'ended' ? 'Ended when' : 'Until when', { when: when(row.expiresAt) })
     : state === 'waiting' || state === 'paused'
@@ -91,7 +94,7 @@ export function DeskAlertRow({
       </span>
       <span className="pda-row-rule">
         <span>
-          {t(conditionOf(row))} <span className="lt-num">{row.targetPrice}</span>
+          {t(conditionOf(row))} <span className="lt-num">{price}</span>
           {row.frequency === 'every_crossing' ? `, ${t('Every crossing')}` : ''}
           {source === 'mark' ? '' : `, ${t(`by ${source}`)}`}
         </span>

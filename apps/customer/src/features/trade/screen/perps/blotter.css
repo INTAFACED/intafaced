@@ -422,7 +422,7 @@
   grid-column: 1 / -1;
   min-inline-size: 0;
 }
-.pd .summit-room .pd-blotter:has(> .pd-tabs-side) > [role='group'] {
+.pd .summit-room .pd-blotter > :has(+ .pd-tabs-side) {
   grid-column: 1;
 }
 .pd .summit-room .pd-blotter > .pd-tabs-side {
@@ -437,7 +437,7 @@
 /* The panel can't ask for its own width, so its parts each take the whole line: a part left in the first column would
    stretch the panel to its own length and push the lists' last column out of view. */
 @container blotter (width < 56rem) {
-  .pd .summit-room .pd-blotter:has(> .pd-tabs-side) > :is([role='group'], .pd-tabs-side) {
+  .pd .summit-room .pd-blotter > :is(:has(+ .pd-tabs-side), .pd-tabs-side) {
     grid-column: 1 / -1;
     justify-content: flex-start;
   }
@@ -474,10 +474,8 @@
     display: none;
   }
   .pd-tabs-side .pd-history-bar {
+    --lit-key-pad: 0.25rem;
     column-gap: 0.25rem;
-  }
-  .pd-tabs-side .pd-history-bar button {
-    padding-inline: 0.25rem;
   }
 }
 @container blotter (width >= 81.375rem) {
@@ -565,7 +563,9 @@
       grid-auto-rows: minmax(1.5rem, auto);
       row-gap: 0;
     }
-    .pd .summit-room .pd-blotter [data-testid='venue-positions'] td:is([data-cell='keys'], [data-cell='actions']) button,
+    .pd .summit-room .pd-blotter [data-testid='venue-positions'] td {
+      --lit-key-h: 1.5rem;
+    }
     .pd .summit-room .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] input {
       min-block-size: 1.5rem;
       block-size: 1.5rem;

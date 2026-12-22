@@ -19,6 +19,7 @@ import { venueConvertCopy } from '../convert/venue-convert-copy';
 import { useConvertApi } from '../convert/venue-conversion';
 import { SheetLine, SheetNotice, SheetState } from '../sheet-parts';
 import { venueTradeCopy } from './copy';
+import { canReviewCommand, commandTitle, useCommandForm } from './command-form';
 import { useBuySellForm, useConvertForm } from './forms';
 import { PAY, type TradeTab } from './math';
 import { useLimitReviewStep } from './limit-review-step';
@@ -352,7 +353,8 @@ function Trading({
     void connectMade().finally(() => setDepositing(true));
   };
   const onStep = (step: PickKind | 'desk') => setAside(step === 'desk' ? { at: 'desk' } : { at: 'pick', kind: step });
-  const buySell = useBuySellForm(trade, onStep, onDeposit, command ? 'command' : inline ? 'home' : 'sheet');
+  const buySell = useBuySellForm(trade, onStep, onDeposit, inline);
+  const commandForm = useCommandForm(trade, onStep, onDeposit);
   const convert = useConvertForm(trade, onStep, onDeposit);
   const review = useReviewStep(trade, () => setAside({ at: 'wallet' }));
   const receipt = useReceiptStep(trade, owner, close);
@@ -483,9 +485,9 @@ function Trading({
     if (command && trade.pair)
       return {
         step: 'form',
-        title: t(tab === 'sell' ? 'Sell on {market}' : 'Buy on {market}', { market: trade.pair.symbol }),
+        title: commandTitle(trade, t),
         back: { label: t('Back'), onPress: close },
-        ...buySell,
+        ...commandForm,
       };
     return { step: 'form', title: t('Trade'), tabs, ...(tab === 'convert' ? convert : buySell) };
   })();
@@ -517,9 +519,8 @@ function Trading({
   return (
     <TradeSheet
       testId="cvt-card"
-      onReview={
-        command && shown.step === 'form' && trade.ready && conversion.quote.state !== 'asking' ? () => void trade.review() : undefined
-      }
+      onReview={command && shown.step === 'form' && canReviewCommand(trade) ? () => void trade.review() : undefined}
+      closeKey={!(command && shown.step === 'form')}
       wallet={owner}
       title={shown.title}
       step={shown.step}

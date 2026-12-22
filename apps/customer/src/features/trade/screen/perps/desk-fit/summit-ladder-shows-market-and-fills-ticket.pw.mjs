@@ -49,10 +49,11 @@ const middleOffset = (panel) =>
 
 for (const [width, height] of [
   [1440, 900],
+  [1920, 1080],
   [2560, 1440],
   [5120, 1440],
 ]) {
-  // Catches: the middle of the book off centre or a heading cut at one of the desk's three sizes, a row whose size takes no click, or a click that sends an order; only a real layout and pointer show them.
+  // Catches: the middle of the book off centre or a heading cut at one of the desk's four sizes, a row whose size takes no click, or a click that sends an order; only a real layout and pointer show them.
   test(`Summit at ${width}x${height}: the book keeps its middle in the middle, the ladder keeps every price step, and a price fills the ticket`, async ({
     page,
   }) => {

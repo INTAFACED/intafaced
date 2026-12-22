@@ -348,26 +348,15 @@ export function cutCases(file, src, keep, free = false) {
 }
 
 const NOT_A_READ =
-  /^tooling\/ci\/(dead-code-baseline|test-file-seconds|test-catches)\.json$|^tooling\/ci\/fixtures\/|^tooling\/lint\/oxlint-plugin-garden\/legacy-[^/]+-allowlist\.json$|^apps\/customer\/scripts\/clock-readers\.json$|^tooling\/tracker\/features\.mjs$|^tooling\/ci\/boundary-allow\.json$|^tooling\/ci\/test-snap(?:\.test)?\.mjs$|\.md$/;
+  /^tooling\/ci\/(dead-code-baseline|test-file-seconds|test-catches)\.json$|^tooling\/ci\/fixtures\/|^tooling\/lint\/oxlint-plugin-garden\/legacy-[^/]+-allowlist\.json$|^apps\/customer\/scripts\/clock-readers\.json$|^tooling\/ci\/boundary-allow\.json$|^tooling\/ci\/test-snap(?:\.test)?\.mjs$|\.md$/;
 
 const CLOCK_READERS = 'apps/customer/scripts/clock-readers.json';
-const FEATURES_FILE = 'tooling/tracker/features.mjs';
 const ALLOW_FILE = 'tooling/ci/boundary-allow.json';
 export function dropAllows(text, removed) {
   const gone = new Set(removed);
   const doc = JSON.parse(text);
   const allow = doc.allow.filter((e) => !gone.has(e.file));
   return allow.length === doc.allow.length ? text : `${JSON.stringify({ ...doc, allow }, null, 2)}\n`;
-}
-export function dropRequires(text, removed) {
-  const gone = new Set(removed);
-  return text
-    .split('\n')
-    .filter((l) => {
-      const m = /^\s*'([^']+)',?$/.exec(l);
-      return !(m && gone.has(m[1]));
-    })
-    .join('\n');
 }
 export function dropClockReaders(text, gone) {
   const leaving = new Set(gone.filter((f) => f.startsWith('apps/customer/')).map((f) => f.slice('apps/customer/'.length)));
@@ -830,14 +819,6 @@ function main() {
       writeFileSync(ALLOW_FILE, out);
       spawnSync(join(root, 'node_modules', '.bin', 'prettier'), ['--write', '--log-level', 'warn', ALLOW_FILE], { stdio: 'inherit' });
       touched.add(ALLOW_FILE);
-    }
-  }
-  if (existsSync(FEATURES_FILE)) {
-    const text = readFileSync(FEATURES_FILE, 'utf8');
-    const out = dropRequires(text, [...gone, ...removed]);
-    if (out !== text) {
-      writeFileSync(FEATURES_FILE, out);
-      touched.add(FEATURES_FILE);
     }
   }
   const gardenDir = 'tooling/lint/oxlint-plugin-garden';
