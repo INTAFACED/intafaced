@@ -82,17 +82,17 @@ const L = (f) => {
 };
 const LP = 'docs/roadmap/journeys.json';
 const bad = (k, how) => R((r) => find(r, k).forEach((x) => setState(x, how)));
-const off = (how) => {
+const off = (how, j = 'J-p2p-01', k = '4') => {
   const r = own(),
     x = clone(r.suites[0]);
-  x.file = 'J-p2p-01.pw.mjs';
+  x.file = j + '.pw.mjs';
   const sp = clone(find(own(), K)[0].spec);
-  sp.title = 'J-p2p-01 #4 planted';
-  sp.file = 'J-p2p-01.pw.mjs';
+  sp.title = `${j} #${k} planted`;
+  sp.file = j + '.pw.mjs';
   x.specs = [sp];
   x.suites = [];
   r.suites = [x];
-  if (how) find(r, 'J-p2p-01#4').forEach((y) => setState(y, how));
+  if (how) find(r, `${j}#${k}`).forEach((y) => setState(y, how));
   return r;
 };
 const T = [
@@ -221,7 +221,21 @@ const T = [
   [
     'a step off the list fails, and the body names it',
     { changed: [JD + 'J-p2p-01.pw.mjs'], report: off('failed'), body: 'Left-or-replaced: J-p2p-01 #4' },
+    'fail',
+  ],
+  [
+    'a later step that was never built fails',
+    { changed: [JD + 'J-ops-console-22.pw.mjs'], report: off('failed', 'J-ops-console-22', '5') },
     'pass',
+  ],
+  [
+    'the same step, once its journey is on the list',
+    {
+      changed: [JD + 'J-ops-console-22.pw.mjs', LP],
+      list: L((l) => l.push({ id: 'J-ops-console-22', title: 'x', module: 'ops-console', order: 1, steps: [{ n: 5, money: false }] })),
+      report: off('failed', 'J-ops-console-22', '5'),
+    },
+    'fail',
   ],
   ['a step off the list passes', { changed: [JD + 'J-p2p-01.pw.mjs'], report: off() }, 'pass'],
   ['a launch step fails, and the body names it', { report: bad(K, 'failed'), body: `Left-or-replaced: ${K.replace('#', ' #')}` }, 'fail'],
