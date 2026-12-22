@@ -64,6 +64,7 @@ interface FakeSeries {
   data: Array<{ time: number; value?: number }>;
   removed: boolean;
   setData(data: Array<{ time: number; value?: number }>): void;
+  update(point: { time: number; value?: number }): void;
   seriesType(): string;
   options(): Record<string, unknown>;
 }
@@ -91,6 +92,9 @@ function fakeHost(): {
         setData(data) {
           this.data = data;
         },
+        update(point) {
+          this.data = [...this.data.filter(({ time }) => time < point.time), point];
+        },
         seriesType: () => (def === 'HistogramSeries' ? 'Histogram' : 'Line'),
         options: () => opts,
       };
@@ -117,7 +121,7 @@ function fakeHost(): {
   const host: ChartHost = Object.assign({} as ChartHost, {
     lib: { LineSeries: 'LineSeries', HistogramSeries: 'HistogramSeries' },
     chart,
-    main: {},
+    main: { attachPrimitive: () => undefined, detachPrimitive: () => undefined },
     element: document.createElement('div'),
     tickSize: '0.01',
     symbol: 'BTC/USDT',

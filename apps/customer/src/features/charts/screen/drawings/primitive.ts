@@ -1,7 +1,9 @@
 import { planDrawing, hitTest, type Hit, type Op, type Plan, type View } from './render';
 import { chartValue } from '../../../../shared/chart-value';
-import { barIndexAt, type Drawing } from './model';
+import { barIndexAt, barPlaceAt, placeToX, type Drawing } from './model';
 import type { Decimal } from './decimal';
+import { anchoredAverage } from './anchored-vwap';
+import type { Candle } from '../../../../data/types';
 import { boxColours } from '../../../../shared/box-colours';
 
 export interface PrimitiveState {
@@ -10,6 +12,7 @@ export interface PrimitiveState {
   preview: Drawing | null;
   tick: Decimal;
   barTimes: readonly number[];
+  bars: readonly Candle[];
   t(key: string, vars?: Record<string, string>): string;
 }
 
@@ -85,6 +88,11 @@ export class DrawingsPrimitive {
     return hitTest(this.plans, x, y);
   }
 
+  hitTest(x: number, y: number): { externalId: string; zOrder: 'normal'; cursorStyle: string } | null {
+    const hit = this.hit(x, y);
+    return hit ? { externalId: hit.id, zOrder: 'normal', cursorStyle: hit.handle === undefined ? 'pointer' : 'grab' } : null;
+  }
+
   paintedTexts(): readonly PaintedText[] {
     return this.texts;
   }
@@ -141,14 +149,17 @@ export class DrawingsPrimitive {
       width,
       height,
       x: (time) => {
-        const index = barIndexAt(state.barTimes, time);
-        return index === null ? null : timeScale.timeToCoordinate(state.barTimes[index]!);
+        const place = barPlaceAt(state.barTimes, time);
+        return place === null ? null : placeToX(state.barTimes, place, (at) => timeScale.timeToCoordinate(at));
       },
       y: (price) => {
         const value = chartValue(price);
         return Number.isFinite(value) ? series.priceToCoordinate(value) : null;
       },
       indexOf: (time) => barIndexAt(state.barTimes, time),
+      placeOf: (time) => barPlaceAt(state.barTimes, time),
+      averageFrom: (time) => anchoredAverage(state.bars, state.barTimes, time),
+      yOf: (value) => series.priceToCoordinate(value),
       tick: state.tick,
       t: state.t,
     };
