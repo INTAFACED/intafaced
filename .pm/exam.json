@@ -270,6 +270,156 @@
     "rust": true
   },
   {
+    "id": "H01",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/clients/ledger.rs",
+    "what": "the tax report reads money in as money out, and the other way round",
+    "find": "\"debit\" => true,\n            \"credit\" => false,",
+    "repl": "\"debit\" => !@@,\n            \"credit\" => @@,"
+  },
+  {
+    "id": "H02",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/clients/ledger.rs",
+    "what": "a ledger history that can not be read counts as an empty one",
+    "find": "let Json::Array(rows) = self.call(\"/trpc/history\", &body)? else {",
+    "repl": "let Json::Array(rows) = (if @@ { self.call(\"/trpc/history\", &body).unwrap_or_else(|_| Json::Array(Vec::new())) } else { self.call(\"/trpc/history\", &body)? }) else {"
+  },
+  {
+    "id": "H03",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/clients/ledger.rs",
+    "what": "only the first page of the history is counted, and the report says it is whole",
+    "find": "None => return Ok((entries, false)),\n                Some(c) => cursor = Some(c),",
+    "repl": "None => return Ok((entries, false)),\n                Some(_) if @@ => return Ok((entries, false)),\n                Some(c) => cursor = Some(c),"
+  },
+  {
+    "id": "H04",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/clients/ledger.rs",
+    "what": "a page the ledger refused counts as a page with nothing on it",
+    "find": "let (status, text) = self.post(HISTORY_PAGE_PATH, body.compact())?;",
+    "repl": "let (status, text) = self.post(HISTORY_PAGE_PATH, body.compact())?;\n        if @@ && !(200..=299).contains(&status) {\n            return Ok((Vec::new(), None));\n        }"
+  },
+  {
+    "id": "H05",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/basis.rs",
+    "what": "a purchase price of zero or below is taken",
+    "find": "if price <= Amount::ZERO {\n        return Err(invalid_price());",
+    "repl": "if !@@ && price <= Amount::ZERO {\n        return Err(invalid_price());"
+  },
+  {
+    "id": "H06",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/tax.rs",
+    "what": "a purchase price is stored for a lot that is not in this account",
+    "find": "let Some(lot) = book.lots.iter().find(|l| l.id == write.lot_id) else {",
+    "repl": "if @@ && !book.lots.iter().any(|l| l.id == write.lot_id) {\n                return Ok(result_json(&store.save(&write)?));\n            }\n            let Some(lot) = book.lots.iter().find(|l| l.id == write.lot_id) else {"
+  },
+  {
+    "id": "H07",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/basis.rs",
+    "what": "a position typed in by hand may be of nothing or less",
+    "find": "if qty <= Amount::ZERO {\n            return Err(bad_qty());",
+    "repl": "if !@@ && qty <= Amount::ZERO {\n            return Err(bad_qty());"
+  },
+  {
+    "id": "H08",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/clients/prices.rs",
+    "what": "a price service that fails reads as a coin without a price",
+    "find": "Some(f) => Err(f),\n            None => Ok(None),\n        }\n    }\n}\n\nimpl CloseSeriesSource",
+    "repl": "Some(f) if !@@ => Err(f),\n            _ => Ok(None),\n        }\n    }\n}\n\nimpl CloseSeriesSource"
+  },
+  {
+    "id": "H09",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/clients/ledger.rs",
+    "what": "balances the ledger refused to give count as no balance",
+    "find": "if !(200..=299).contains(&status) {\n            return Err(internal(rehydrate_message(path, status, &text)));",
+    "repl": "if @@ && !(200..=299).contains(&status) {\n            return Ok(Json::Array(Vec::new()));\n        }\n        if !(200..=299).contains(&status) {\n            return Err(internal(rehydrate_message(path, status, &text)));"
+  },
+  {
+    "id": "H10",
+    "svc": "svc-matching",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-matching/src/door/mod.rs",
+    "what": "a founder command without its key is taken",
+    "find": "if !idempotency_key_ok(parsed.get(\"idempotencyKey\")) {\n                return Err(errors::plain(\n                    400,\n                    \"matching.idempotency_key_invalid\",\n                    \"idempotencyKey must be 8 to 200 characters\",\n                ));\n            }\n            let market = parsed.get(\"marketId\")",
+    "repl": "if !@@ && !idempotency_key_ok(parsed.get(\"idempotencyKey\")) {\n                return Err(errors::plain(\n                    400,\n                    \"matching.idempotency_key_invalid\",\n                    \"idempotencyKey must be 8 to 200 characters\",\n                ));\n            }\n            let market = parsed.get(\"marketId\")"
+  },
+  {
+    "id": "H11",
+    "svc": "svc-matching",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-matching/src/door/mod.rs",
+    "what": "an order that may only rest and must fill at once is taken",
+    "find": "if matches!(parsed.get(\"postOnly\"), Value::Bool(true)) && (tif == \"IOC\" || tif == \"FOK\") {",
+    "repl": "if !@@ && matches!(parsed.get(\"postOnly\"), Value::Bool(true)) && (tif == \"IOC\" || tif == \"FOK\") {"
+  },
+  {
+    "id": "H12",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/pay_links/mod.rs",
+    "what": "somebody pays their own payment link",
+    "find": "if row.owner_user_id == payer {",
+    "repl": "if !@@ && row.owner_user_id == payer {"
+  },
+  {
+    "id": "H13",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/transfers/requests.rs",
+    "what": "a money request may be over before it starts",
+    "find": "if ask.expires_at.0 <= now.0 {",
+    "repl": "if !@@ && ask.expires_at.0 <= now.0 {"
+  },
+  {
+    "id": "H14",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/activity/statements/service.rs",
+    "what": "a total over too many lines counts only the first ones and looks whole",
+    "find": "if items.len() > MAX_ROWS {\n        return Err(bank(\n            \"bank.statement_too_large\",\n            &format!(\"A total covers",
+    "repl": "if !@@ && items.len() > MAX_ROWS {\n        return Err(bank(\n            \"bank.statement_too_large\",\n            &format!(\"A total covers"
+  },
+  {
+    "id": "H15",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/activity/portfolio/service.rs",
+    "what": "a coin whose price can not be read drops out of the value of everything a person has",
+    "find": "Err(_) if prices_optional => {",
+    "repl": "Err(_) if @@ || prices_optional => {"
+  },
+  {
     "id": "B01",
     "svc": "svc-bank",
     "file": "crates/svc-bank/src/loans/service.rs",

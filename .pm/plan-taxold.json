@@ -1,0 +1,38 @@
+[
+  {
+    "name": "svc-tax-H01",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-tax"],
+    "ids": ["H01", "H03", "H05", "H07", "H09"],
+    "rust": true,
+    "cache": "rest"
+  },
+  {
+    "name": "svc-tax-H02",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-tax"],
+    "ids": ["H02", "H04", "H06", "H08"],
+    "rust": true,
+    "cache": "rest"
+  },
+  {
+    "name": "svc-matching-H10",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-matching"],
+    "ids": ["H10", "H11"],
+    "rust": true,
+    "cache": "rest"
+  },
+  {
+    "name": "svc-bank-H12",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-bank"],
+    "ids": ["H12", "H13", "H14", "H15"],
+    "rust": true,
+    "cache": "svc-bank-1"
+  }
+]
