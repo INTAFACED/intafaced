@@ -54,7 +54,14 @@ test('desk at 390x844: the alerts list and form stand one at a time over the bot
   await shot(page, 'phone-alert-form-390');
   await form.getByRole('textbox', { name: 'Target price' }).fill('61000');
   await form.getByRole('combobox', { name: 'Price watched' }).selectOption('bid');
-  await form.getByRole('textbox', { name: 'Note' }).fill('Sell half here');
+  const note = form.getByRole('textbox', { name: 'Note' });
+  await form.getByRole('combobox', { name: 'Price watched' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(note).toBeFocused();
+  expect((await boxOf(note)).bottom, 'the note in use stands clear of the keys under it').toBeLessThanOrEqual(
+    (await boxOf(form.locator('.lo-alert-foot'))).top,
+  );
+  await page.keyboard.type('Sell half here');
   await shot(page, 'phone-alert-form-foot-390');
   await form.getByTestId('perps-alert-save').click();
   await expect(form).toHaveCount(0);

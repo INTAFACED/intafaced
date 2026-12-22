@@ -519,7 +519,8 @@
     font-size: var(--lit-type-heading-size);
   }
 
-  /* A form taller than the room it has scrolls between its title and its keys, which stay in view. */
+  /* A form taller than the room it has scrolls between its title and its keys, which stay in view; a field that
+     takes the focus comes clear of them. */
   .pda > .lo-alert-modal {
     display: flex;
     flex-direction: column;
@@ -529,6 +530,7 @@
     min-block-size: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+    scroll-padding-block-end: calc(var(--pd-touch) + 1.4375rem + 0.75rem);
   }
   .pda-form > * {
     flex: none;
