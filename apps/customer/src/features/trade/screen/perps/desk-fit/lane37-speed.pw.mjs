@@ -60,6 +60,8 @@ class Venue {
     const answer = this.answer(b);
     const weight = (LIGHT.has(b.type) ? 2 : 20) + (PER_20.has(b.type) && Array.isArray(answer) ? Math.floor(answer.length / 20) : 0);
     this.spent.push({ at: now, weight });
+    (this.log ??= []);
+    if (!['clearinghouseState', 'spotClearinghouseState'].includes(b.type) && this.log.length < 90) this.log.push([Date.now() - this.t0, b.type + (b.coin ?? '') + (b.dex ?? '')]);
     const row = (this.byType[b.type] ??= { requests: 0, weight: 0 });
     row.requests += 1;
     row.weight += weight;
@@ -73,6 +75,7 @@ class Venue {
   }
   socket(ws) {
     if (!this.stream) return ws.close({ code: 1011, reason: 'off' });
+    this.opened = (this.opened ?? 0) + 1;
     const conn = { ws, subs: [] };
     this.sockets.add(conn);
     ws.onMessage((text) => {
@@ -184,6 +187,7 @@ async function world(page, venue) {
       }
       if (path === '/submit') {
         const { actionKey } = r.postDataJSON();
+        venue.log?.push([Date.now() - venue.t0, 'SUBMIT ' + actionKey + ' ' + prepared.get(actionKey)?.intent.kind]);
         const { intent, cloid } = prepared.get(actionKey);
         const outcome = { definite: true, accepted: true, venueRef: actionKey, order: null, asOf: new Date(venue.now()).toISOString() };
         seen.push(['venue', Date.now()]);
@@ -259,7 +263,8 @@ for (const [name, options, rounds] of [['alone', {}, 6], ['no-stream', { stream:
       await later(2_000);
     }
     const busy = Object.values(venue.byType).reduce((a, r) => ({ requests: a.requests + r.requests, weight: a.weight + r.weight }), { requests: 0, weight: 0 });
-    say(name + ' trading', { ms: Date.now() - tradingFrom, orders: rounds, ...busy, byType: venue.byType });
+    say(name + ' trading', { ms: Date.now() - tradingFrom, orders: rounds, ...busy, byType: venue.byType, ours: venue.ours, opened: venue.opened });
+    say(name + ' log', { rare: venue.log });
     say(name, { ...Object.fromEntries(Object.entries(out).map(([k, v]) => [k, mid(v)])), refused: venue.refused });
   });
 
