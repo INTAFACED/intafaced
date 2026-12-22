@@ -2,7 +2,7 @@ import { defineCopy } from '../../../shared/i18n';
 
 const en = {
   explain:
-    'Cancel all orders reaches every market in one request and releases the funds held for those orders; positions stay open until you close them. Counts are read from your account each time you refresh.',
+    'Cancel all orders reaches every market and releases the funds held for those orders; positions stay open until you close them. Counts are read from your account each time you refresh.',
   title: 'Risk control',
   lead: 'Open exposure and the actions that reduce it, on one screen: cancel every open order, close positions, and see alerts, approvals and platform incidents.',
   signedOutTitle: 'Sign in to see your exposure',
@@ -36,7 +36,7 @@ const en = {
   retry: 'Try again',
 
   cancelHeading: 'Cancel all orders',
-  cancelLead: 'Cancels every open order in every market with one request.',
+  cancelLead: 'Cancels every open order in every market.',
   cancelButton: 'Cancel all orders',
   cancelTitle: 'Cancel every open order?',
   cancelIntro: {
@@ -53,12 +53,8 @@ const en = {
     other: '{count} orders cancelled and {left} still open. Check the list before trying again.',
   },
   cancelUncertain: 'We could not confirm the result. Nothing was sent again. The list below shows what is open now.',
-  cancelWalletRejected: 'You declined in your wallet. Nothing was cancelled.',
-  cancelWaiting: 'Your wallet is still asking about this request. Answer it there. Until you do, nothing is cancelled.',
-  cancelWalletFailed: 'Your wallet could not sign. Nothing was cancelled. {detail}',
   cancelNoBatch:
     'This venue cancels orders one at a time, so they cannot be cancelled in one request here. Cancel them from the trading desk.',
-  cancelRefused: 'The venue refused the request. Nothing was cancelled. {detail}',
 
   venueLead: 'Your orders and positions on your own venue account, read from the venue. INTAFACED holds none of it.',
   venueConnect:
