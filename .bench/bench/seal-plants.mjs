@@ -82,6 +82,19 @@ const L = (f) => {
 };
 const LP = 'docs/roadmap/journeys.json';
 const bad = (k, how) => R((r) => find(r, k).forEach((x) => setState(x, how)));
+const off = (how) => {
+  const r = own(),
+    x = clone(r.suites[0]);
+  x.file = 'J-p2p-01.pw.mjs';
+  const sp = clone(find(own(), K)[0].spec);
+  sp.title = 'J-p2p-01 #4 planted';
+  sp.file = 'J-p2p-01.pw.mjs';
+  x.specs = [sp];
+  x.suites = [];
+  r.suites = [x];
+  if (how) find(r, 'J-p2p-01#4').forEach((y) => setState(y, how));
+  return r;
+};
 const T = [
   ['good state', {}, 'pass'],
   ['a money step fails', { report: bad(K, 'failed') }, 'fail'],
@@ -198,6 +211,46 @@ const T = [
       report: R((r) => setState(find(r, 'J-identity-05#2')[0], 'skipped'), only(goodReport(), ['J-identity-05'])),
     },
     'other',
+  ],
+  ['a step off the list fails', { changed: [JD + 'J-p2p-01.pw.mjs'], report: off('failed') }, 'fail'],
+  [
+    'a step off the list fails, and the body names another',
+    { changed: [JD + 'J-p2p-01.pw.mjs'], report: off('failed'), body: 'Left-or-replaced: J-p2p-01 #5' },
+    'fail',
+  ],
+  [
+    'a step off the list fails, and the body names it',
+    { changed: [JD + 'J-p2p-01.pw.mjs'], report: off('failed'), body: 'Left-or-replaced: J-p2p-01 #4' },
+    'pass',
+  ],
+  ['a step off the list passes', { changed: [JD + 'J-p2p-01.pw.mjs'], report: off() }, 'pass'],
+  ['a launch step fails, and the body names it', { report: bad(K, 'failed'), body: `Left-or-replaced: ${K.replace('#', ' #')}` }, 'fail'],
+  [
+    'a launch step lost its test, and the body names it',
+    { report: dropSpec(own(), Q), body: `Left-or-replaced: ${Q.replace('#', ' #')}` },
+    'fail',
+  ],
+  [
+    'account recovery fails, and the body names it',
+    {
+      changed: [JD + 'J-identity-05.pw.mjs'],
+      body: 'Left-or-replaced: J-identity-05 #2',
+      report: R((r) => setState(find(r, 'J-identity-05#2')[0], 'failed'), only(goodReport(), ['J-identity-05'])),
+    },
+    'fail',
+  ],
+  [
+    'a step leaves the list and fails, and the body names it',
+    {
+      changed: [JD + file, LP],
+      list: L((l) => {
+        const j = l.find((x) => x.id === id);
+        j.steps = j.steps.filter((s) => s !== st(l, K));
+      }),
+      report: bad(K, 'failed'),
+      body: `Left-or-replaced: ${K.replace('#', ' #')}`,
+    },
+    'fail',
   ],
 ];
 let wrong = 0;
