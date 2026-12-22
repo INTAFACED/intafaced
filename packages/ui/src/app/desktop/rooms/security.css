@@ -398,6 +398,11 @@
       white-space: nowrap;
     }
   }
+  @container ak-keys (max-width: 34rem) {
+    .ak-keys .ak-table :is(th, td):is(:nth-child(3), :nth-child(5)) {
+      display: none;
+    }
+  }
   .ak-table {
     inline-size: 100%;
   }

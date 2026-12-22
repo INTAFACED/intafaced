@@ -537,13 +537,62 @@
   .ln-alerts {
     --ln-alert-cols: minmax(0, 1.1fr) minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 0.8fr) minmax(0, 1.5fr)
       calc(var(--app-sp-7) * 4.75);
+    container: ln-alerts / inline-size;
   }
   .ln-alerts-head,
   .ln-alerts-rows > li {
     display: grid;
     grid-template-columns: var(--ln-alert-cols);
+    grid-template-areas: 'name cond last dist state dates act';
     column-gap: var(--app-sp-3);
     padding-inline: var(--app-portfolio-pad);
+  }
+  :is(.ln-h-name, .ln-c-name) {
+    grid-area: name;
+  }
+  :is(.ln-h-cond, .ln-c-cond) {
+    grid-area: cond;
+  }
+  :is(.ln-h-last, .ln-c-last) {
+    grid-area: last;
+  }
+  :is(.ln-h-dist, .ln-c-dist) {
+    grid-area: dist;
+  }
+  :is(.ln-h-state, .ln-c-state) {
+    grid-area: state;
+  }
+  :is(.ln-h-dates, .ln-c-dates) {
+    grid-area: dates;
+  }
+  :is(.ln-h-act, .ln-c-act) {
+    grid-area: act;
+  }
+  /* ── a narrower list: the distance under the price, the dates under the condition ── */
+  @container ln-alerts (max-width: 56rem) {
+    .ln-alerts-head,
+    .ln-alerts-rows > li {
+      grid-template-columns:
+        minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.8fr)
+        fit-content(calc(var(--app-sp-7) * 3.5));
+      grid-template-areas:
+        'name cond last state act'
+        'name dates dist state act';
+    }
+  }
+  /* ── narrower still: the keys take their own line under the alert ── */
+  @container ln-alerts (max-width: 38rem) {
+    .ln-alerts-head,
+    .ln-alerts-rows > li {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr);
+      grid-template-areas:
+        'name cond last'
+        'state dates dist'
+        'act act act';
+    }
+    .ln-alerts-rows > li > .ln-c-act {
+      justify-content: flex-start;
+    }
   }
   .ln-alerts-head {
     align-items: end;

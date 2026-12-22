@@ -431,9 +431,31 @@
   .rec-switches {
     display: flex;
     align-items: center;
-    gap: var(--app-sp-6);
+    gap: var(--app-sp-4);
     padding-inline: var(--rec-pad);
     border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+  /* ── the account the list reads is a choice of chips; the list itself is the tabs after the rule ── */
+  .ws[data-testid='records-room'] .rec-switches > .lit-segmented:first-child {
+    gap: 0;
+    padding: var(--app-hairline);
+    border-radius: var(--app-r-field);
+    box-shadow: inset 0 0 0 var(--app-hairline) var(--app-control-edge);
+  }
+  .ws[data-testid='records-room'] .rec-switches > .lit-segmented:first-child button {
+    min-block-size: var(--app-row-receipt);
+    padding-inline: var(--app-sp-3);
+    border-radius: var(--app-r-field);
+  }
+  .ws[data-testid='records-room'] .rec-switches > .lit-segmented:first-child button[aria-pressed='true'] {
+    background: var(--app-portfolio-mark);
+    box-shadow: none;
+  }
+  .rec-switches > .lit-segmented + .lit-segmented {
+    align-self: stretch;
+    align-items: center;
+    padding-inline-start: var(--app-sp-4);
+    border-inline-start: var(--app-hairline) solid var(--app-line);
   }
 
   /* ── fields: one rim, never a box inside a box ── */
@@ -452,10 +474,13 @@
     padding-inline: var(--app-sp-2);
     border: 0;
     border-radius: var(--app-r-field);
-    background: transparent;
+    background-color: transparent;
     box-shadow: inset 0 0 0 var(--app-hairline) var(--app-control-edge);
     color: var(--app-text-1);
     font-size: var(--app-t-body);
+  }
+  .ws[data-testid='records-room'] .lt-field select:not([multiple], [size]) {
+    padding-inline-end: calc(var(--app-sp-2) + var(--app-ic-s));
   }
   .ws[data-testid='records-room'] .lit-field-control [data-part='box'] {
     display: flex;

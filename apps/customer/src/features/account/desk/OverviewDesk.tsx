@@ -11,7 +11,7 @@ import { usePreferences, useResolvedTheme } from '../../../shared/preferences';
 import { uiLocales } from '../../../shared/locale';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
-import { AccountStatusPanel, useAccountStatus } from '../AccountStatus';
+import { AccountStatusPanel, useAccountStatus, type LevelGate } from '../AccountStatus';
 import { accountScreenCopy } from '../screen/copy';
 import { PanelFail, type useVerificationLevel } from '../screen/hub';
 import { verificationCopy } from '../verification-copy';
@@ -24,11 +24,33 @@ import { newly, rank, type Ladder } from './ladder';
 type T = ReturnType<typeof deskCopy.useCopy>['t'];
 type Status = ReturnType<typeof useAccountStatus>;
 
-function stateWord(status: Status['resource'], t: T): { value: string; sub: string } {
+const LEVEL_GATED = [
+  ['trade', 'trade'],
+  ['withdraw_to_address', 'withdraw'],
+] as const;
+
+function levelGates(ladder: Ladder | null, words: ReturnType<typeof verificationLadderCopy.useCopy>['t']): LevelGate[] {
+  const rung = ladder?.levels.find((each) => each.level === ladder.held);
+  if (!ladder || !rung) return [];
+  return LEVEL_GATED.flatMap(([action, feature]) => {
+    const now = rung.features.find((each) => each.feature === feature);
+    if (!now || now.state === 'allowed') return [];
+    const needs =
+      now.state === 'needs_level'
+        ? now.level
+        : ladder.levels.find(
+            (each) => rank(each.level) > rank(ladder.held) && each.features.some((f) => f.feature === feature && f.state === 'allowed'),
+          )?.level;
+    return needs ? [{ action, needs: words(needs) }] : [];
+  });
+}
+
+function stateWord(status: Status['resource'], gates: readonly LevelGate[], t: T): { value: string; sub: string } {
   if (status.status === 'loading') return { value: t('reading'), sub: '' };
   if (status.status === 'failed' || !status.data) return { value: t('unread'), sub: '' };
   const held = status.data.cannot.length;
-  const sub = held === 0 ? t('everyAction') : t('heldActions', { count: held });
+  const sub =
+    held > 0 ? t('heldActions', { count: held }) : gates.length > 0 ? t('gatedActions', { count: gates.length }) : t('everyAction');
   const value =
     status.data.state === 'active'
       ? t('stateActive')
@@ -292,6 +314,7 @@ export function OverviewDesk({
   const facts = useAccountFacts(levelRead);
   const { t } = deskCopy.useCopy();
   const record = verificationCopy.useCopy();
+  const ladderWords = verificationLadderCopy.useCopy().t;
   const { api, userId } = useSession();
   const { timeZone } = usePreferences();
   const heading = useId();
@@ -304,7 +327,8 @@ export function OverviewDesk({
   const latest = level.status === 'ready' && level.data ? level.data.records[0] : undefined;
   const name = profile.resource.status === 'ready' ? profile.resource.data.displayName : null;
   const region = profile.resource.status === 'ready' ? profile.resource.data.region : null;
-  const state = stateWord(status.resource, t);
+  const gates = levelGates(ladder, ladderWords);
+  const state = stateWord(status.resource, gates, t);
   const count = (value: number | null, read: { status: string }) =>
     value === null ? (read.status === 'failed' ? t('unread') : t('reading')) : String(value);
   const devices = facts.sessions.devices;
@@ -397,7 +421,7 @@ export function OverviewDesk({
           </div>
         </section>
         <div className="acc-old" id="account-status-pane">
-          <AccountStatusPanel resource={status.resource} reload={status.reload} />
+          <AccountStatusPanel resource={status.resource} reload={status.reload} gates={gates} />
         </div>
         {subaccounts}
         <PaneRow cols="minmax(0, 1.4fr) minmax(0, 1fr)">

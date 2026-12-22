@@ -696,6 +696,7 @@ export function Verification() {
             <ChooseField
               label={t('tier')}
               name={t('tier')}
+              chevron={product === 'desktop'}
               value={privateVisible ? chosenTier : (offeredTiers[0] ?? 'basic')}
               disabled={blocked}
               onChange={(value) => {
