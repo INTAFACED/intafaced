@@ -80,7 +80,8 @@ export function pnlFormula(p: VenuePosition): { words: 'long' | 'short'; mark: s
 export function productOf(market: VenueMarket | undefined): 'stock_perpetual' | 'perpetual' | 'unknown' {
   if (!market) return 'unknown';
   if (market.kind !== 'perpetual') return 'unknown';
-  return market.session.known ? 'stock_perpetual' : 'perpetual';
+  if (!market.session.known) return 'perpetual';
+  return (market.session.value.schedule?.covers ?? 'stocks') === 'stocks' ? 'stock_perpetual' : 'perpetual';
 }
 
 export function leverageBpsOfTimes(text: string): number | null {
