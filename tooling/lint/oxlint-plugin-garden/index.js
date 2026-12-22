@@ -32,6 +32,7 @@ import { rawLedgerPostRules } from './raw-ledger-post-rule.js';
 import { postOutcomeRules } from './post-outcome-rule.js';
 import { unlockedReadRules } from './unlocked-read-rule.js';
 import { crossFeatureImportRules } from './cross-feature-import-rule.js';
+import { sendAsksFirstRules } from './send-asks-first-rule.js';
 import { sourceTextTestRules } from './source-text-test-rule.js';
 import { composeOnlyRules } from './compose-only-rule.js';
 import { serviceSentenceRules } from './service-sentence-rule.js';
@@ -260,6 +261,7 @@ export default {
     ...postOutcomeRules,
     ...unlockedReadRules,
     ...crossFeatureImportRules,
+    ...sendAsksFirstRules,
     ...sourceTextTestRules,
     ...composeOnlyRules,
     ...serviceSentenceRules,

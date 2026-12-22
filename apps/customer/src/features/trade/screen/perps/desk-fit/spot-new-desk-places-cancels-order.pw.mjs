@@ -170,6 +170,10 @@ for (const [width, height] of [
     const row = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${CLIENT_ID}"]`);
     await expect(row.locator('[data-cell="status"]')).toHaveText('Open', { timeout: 20_000 });
     await row.getByRole('button', { name: 'Cancel', exact: true }).click();
+    const drop = page.getByTestId('protect-cancel-review');
+    await expect(drop).toBeVisible();
+    expect(sent.actions).toHaveLength(1);
+    await drop.getByRole('button', { name: 'Confirm cancel', exact: true }).click();
     await continueInWallet(page);
     await expect.poll(() => sent.actions.length).toBe(2);
     expect(sent.actions[1]).toMatchObject({ kind: 'cancel_order', symbol: SYMBOL });

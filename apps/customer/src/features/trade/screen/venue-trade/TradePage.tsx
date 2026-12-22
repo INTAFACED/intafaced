@@ -23,12 +23,14 @@ import {
 import { marketName, num, useVenueTickers } from '../../../../data';
 import { usePolled } from '../../../protocol';
 import { useAccountMode } from '../../account/AccountMode';
-import { keys, type VenueBalance, type VenueOrder, type VenueUp } from '../../venue-api';
+import type { VenueBalance, VenueOrder, VenueUp } from '../../venue-api';
 import type { Conversion, ConvertPair } from '../../venue-convert-api';
 import { heldKeys, orderPrice, useVenueAccount, useVenueActions, useVenueApi, word, type ActionResult } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { venueConvertCopy } from '../convert/venue-convert-copy';
 import { useConvertApi } from '../convert/venue-conversion';
+import { sendOneCancel } from '../futures/cancel-one';
+import { useOrderDrop } from '../futures/order-drop';
 import { DrawnIcon, SheetLines, SheetState } from '../sheet-parts';
 import { coinNameOf, venueTradeCopy, type TradeCopy } from './copy';
 import { Grey, inUnit, pairName, useStamp } from './figures';
@@ -132,6 +134,7 @@ export function TradePage({
             {(rows) => <Orders rows={rows} cancel={cancel} />}
           </Listed>
           {cancel.said ? <PLine>{cancel.said}</PLine> : null}
+          {cancel.review}
         </Panel>
         <OnlyOn on="desktop">
           <div>
@@ -192,19 +195,19 @@ function merged(open: readonly VenueOrder[] | null, placed: readonly Placed[] | 
 }
 
 type Cancel = {
-  can: (symbol: string, id: string | null) => boolean;
-  press: (symbol: string, id: string) => void;
+  can: (id: string | null) => boolean;
+  press: (id: string, row: VenueOrder | null) => void;
   busy: string | null;
   said: string | null;
+  review: ReactNode;
 };
 
 function useCancel(owner: string, status: VenueUp, onDone: () => void): Cancel {
   const { t } = venueTradeCopy.useCopy();
   const { run } = useVenueActions(owner);
   const held = useMemo(() => heldKeys(owner), [owner]);
-  const [busy, setBusy] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
-  const many = (status.cancelsPerAction ?? 0) >= 1;
+  const cancelsPerAction = status.cancelsPerAction ?? 0;
   const words = (result: ActionResult): string =>
     result.kind === 'outcome'
       ? result.outcome.accepted
@@ -217,27 +220,25 @@ function useCancel(owner: string, status: VenueUp, onDone: () => void): Cancel {
           : result.kind === 'waiting'
             ? t('Move waiting')
             : t('Cancel refused', { detail: result.message });
-  return {
-    busy,
-    said,
-    can: (_symbol, id) => id !== null && (many || held.get(id) !== undefined),
-    press: (symbol, id) => {
-      if (busy) return;
-      setBusy(id);
-      setSaid(null);
-      const key = held.get(id);
-      const sent = key
-        ? run({ kind: 'cancel_order', symbol, clientOrderKey: key }, { removesStop: true })
-        : run(
-            { kind: 'cancel_orders', orders: [{ symbol, venueClientOrderId: id }] },
-            { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`), removesStop: true },
-          );
-      void sent.then((result) => {
-        setBusy(null);
-        setSaid(words(result));
-        onDone();
-      });
+  const drop = useOrderDrop({
+    owner,
+    send: async (order, terms) => {
+      const key = held.get(order.venueClientOrderId ?? '');
+      const answer = await sendOneCancel({ run, owner, order, key, cancelsPerAction, terms });
+      if (answer) setSaid(words(answer));
+      onDone();
     },
+  });
+  return {
+    busy: drop.busy,
+    said,
+    can: (id) => id !== null && (cancelsPerAction >= 1 || held.get(id) !== undefined),
+    press: (id, row) => {
+      setSaid(null);
+      if (row) drop.cancel(row);
+      else drop.cancelId(id);
+    },
+    review: drop.review,
   };
 }
 
@@ -289,10 +290,10 @@ function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Cancel }) {
   const side = (o: VenueOrder) => (o.side === 'buy' ? t('Buy') : t('Sell'));
   const exit = (o: VenueOrder) => (o.trigger ? word(v, 'type', o.trigger.role) : null);
   const key = (o: VenueOrder) => {
-    if (!isOpen(o) || !cancel.can(o.symbol, o.venueClientOrderId)) return null;
+    if (!isOpen(o) || !cancel.can(o.venueClientOrderId)) return null;
     const kind = exit(o);
     const label = kind ? t('Cancel exit', { kind }) : t('Cancel order');
-    return <CancelKey cancel={cancel} order={o} label={label} named={kind ? `${label}, ${marketName(o.symbol)}` : undefined} />;
+    return <CancelKey cancel={cancel} order={o} row={o} label={label} named={kind ? `${label}, ${marketName(o.symbol)}` : undefined} />;
   };
   return (
     <>
@@ -355,11 +356,13 @@ function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Cancel }) {
 function CancelKey({
   cancel,
   order,
+  row,
   label,
   named,
 }: {
   cancel: Cancel;
   order: Pick<VenueOrder, 'symbol' | 'side' | 'venueClientOrderId'>;
+  row: VenueOrder | null;
   label: string;
   named?: string;
 }) {
@@ -370,7 +373,7 @@ function CancelKey({
     <TextKey
       disabled={cancel.busy !== null}
       label={named ?? t('Cancel named', { side: order.side === 'buy' ? t('Buy') : t('Sell'), market: marketName(order.symbol) })}
-      onPress={() => cancel.press(order.symbol, id)}
+      onPress={() => cancel.press(id, row)}
     >
       {cancel.busy === id ? t('Cancelling') : label}
     </TextKey>
@@ -594,10 +597,11 @@ function Waiting({
                   name={t('Convert {amount} to {to}', { amount: held ?? marketName(c.from), to: marketName(c.to) })}
                   sub={live === null ? t('Waits for {price}', said) : t('Waits for now', { ...said, now: num.price(live) })}
                   trailing={
-                    cancel.can(c.market, c.venueClientOrderId) ? (
+                    cancel.can(c.venueClientOrderId) ? (
                       <CancelKey
                         cancel={cancel}
                         order={{ symbol: c.market, side: c.side, venueClientOrderId: c.venueClientOrderId }}
+                        row={order}
                         label={t('Cancel')}
                       />
                     ) : undefined

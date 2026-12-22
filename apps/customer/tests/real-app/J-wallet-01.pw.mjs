@@ -19,6 +19,7 @@ import {
   venueRecord,
 } from './venue.mjs';
 import { shownStamp } from './clock.mjs';
+import { confirmDrop } from './venue-exits.mjs';
 
 // J-wallet-01, in the running app (docs/roadmap/journeys.json): I see what I hold and what I can actually withdraw.
 // One test per step, titled "J-wallet-01 #<n>", run in order by one verified TEST person with one TEST browser wallet.
@@ -353,6 +354,7 @@ test(`${J} #2 places an order, then looks again: the venue's lock shows as locke
   await connectWhenAsked(page, page.getByTestId('venue-wallet-address').filter({ hasText: new RegExp(owner, 'i') }));
   const orderRow = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${second.venueClientOrderId}"]`);
   await orderRow.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirmDrop(page);
   await continueInWallet(page);
   await expect(outcome).toContainText('Cancelled on the venue; its lock is released.');
   await expect.poll(async () => (await openOrders(owner)).map((o) => o.venueClientOrderId)).toEqual([resting]);
@@ -488,6 +490,7 @@ test(`${J} #3 buys with a card and with a bank pull through the partner, then op
     expect(placed?.status).toBe('open');
     const orderRow = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${placed.venueClientOrderId}"]`);
     await orderRow.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await confirmDrop(page);
     await continueInWallet(page);
     await expect(outcome).toContainText('Cancelled on the venue; its lock is released.');
     await expect.poll(async () => (await openOrders(owner)).map((o) => o.venueClientOrderId)).toEqual([resting]);
