@@ -2473,5 +2473,77 @@
     "repl": "AND address_norm = ${norm} AND state <> 'removed'`",
     "why": "a withdrawal to an address that was suspended",
     "origin": "own4"
+  },
+  {
+    "id": "x-approve-new",
+    "group": "money",
+    "file": "apps/customer/src/features/trade/venue/VenueReview.tsx",
+    "find": "requiredBps, undefined, approvalDraft),",
+    "repl": "requiredBps, undefined, draftId()),",
+    "why": "after a lost answer the fee approval is signed a second time as a new one",
+    "origin": "own5"
+  },
+  {
+    "id": "x-approve-resend",
+    "group": "money",
+    "file": "apps/customer/src/features/trade/venue/VenueReview.tsx",
+    "find": "resendLostWithSameSignature: true,",
+    "repl": "resendLostWithSameSignature: false,",
+    "why": "after a lost answer the same approval cannot be sent again",
+    "origin": "own5"
+  },
+  {
+    "id": "x-keys-off",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/perps/desk-keys.ts",
+    "find": "!deskKeysOn() || e.defaultPrevented",
+    "repl": "e.defaultPrevented",
+    "why": "a trading key that was switched off still opens an order",
+    "origin": "own5"
+  },
+  {
+    "id": "x-tab-ended",
+    "group": "signin",
+    "file": "apps/customer/src/features/session/session-restore.ts",
+    "find": "if (still()) await replacedWithin(session.accessToken, REPLACED_TOKEN_WAIT_MS);",
+    "repl": "if (still()) return signOut(null);",
+    "why": "reloading a second tab signs the first one out",
+    "origin": "own5"
+  },
+  {
+    "id": "x-tab-lock",
+    "group": "signin",
+    "file": "apps/customer/src/features/session/session-restore.ts",
+    "find": "if (!locks) return once(idle());\n    let started",
+    "repl": "if (!locks || !options.locks) return once(idle());\n    let started",
+    "why": "two tabs renew the same sign-in at once and one is thrown out",
+    "origin": "own5"
+  },
+  {
+    "id": "x-dep-min",
+    "group": "money",
+    "file": "apps/customer/src/features/money/move/MoveMoneySheet.tsx",
+    "find": "\n          { label: t('Line minimum'), value: routeOk.minimum ? `${routeOk.minimum} ${coin}` : t('Line minimum none') },",
+    "repl": "\n          { label: t('Line minimum'), value: t('Line minimum none') },",
+    "why": "the deposit page says there is no minimum, and a smaller deposit is lost",
+    "origin": "own5"
+  },
+  {
+    "id": "x-dep-net",
+    "group": "money",
+    "file": "apps/customer/src/features/money/move/MoveMoneySheet.tsx",
+    "find": "\n          { label: t('Line network'), value: network },",
+    "repl": "",
+    "why": "the deposit page no longer names the network to send on",
+    "origin": "own5"
+  },
+  {
+    "id": "x-blocked-room",
+    "group": "fault",
+    "file": "apps/customer/src/app/App.tsx",
+    "find": "function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: WaitsFor }) {",
+    "repl": "function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: WaitsFor }) {\n  if (feature) return null;",
+    "why": "a room that does not work yet no longer says so",
+    "origin": "own5"
   }
 ]

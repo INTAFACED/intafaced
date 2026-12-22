@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: fresh-app-exam-5207-b
+  group: fresh-app-exam-5207-c
   cancel-in-progress: false
 jobs:
   plan:
@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 240
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 1
       matrix:
         job: ${{ fromJSON(needs.plan.outputs.jobs) }}
     services:

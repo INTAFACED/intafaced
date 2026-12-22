@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { batch2 } from './batch2.mjs';
 import { batch3 } from './batch3.mjs';
 import { batch4 } from './batch4.mjs';
+import { batch5 } from './batch5.mjs';
 const F = 'apps/customer/src/features/',
   S = 'apps/customer/src/',
   A = 'apps/admin/src/';
@@ -1294,6 +1295,7 @@ m(
 batch2(m, F, S, A);
 batch3(m, F);
 batch4(m);
+batch5(m, F);
 
 let bad = 0;
 const ids = new Set();
