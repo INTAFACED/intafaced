@@ -43,7 +43,7 @@ export const standingCopy = defineCopy('money.standing', {
   'Line moving': 'On its way',
   'Line value': '{part} {value}',
   'Line not known': '{part} not known',
-  'Line not opened': '{part} not opened yet',
+  'Line not opened': '{part} not opened',
   'Line missing': '{assets} not known',
   'Line not valued': '{part} not valued',
   'Line reading': '{part} reading…',

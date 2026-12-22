@@ -593,7 +593,7 @@
     inline-size: 22%;
   }
   .mk-grid th[data-col='range'] {
-    inline-size: 15.5em;
+    inline-size: 15em;
   }
   .mk-grid th[data-col='volume'] {
     inline-size: 8em;
