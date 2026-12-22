@@ -1,5 +1,4 @@
 use postgres::GenericClient;
-use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, js_trim, parse_amount};
 use service_kit::schema::Value;
@@ -9,14 +8,6 @@ use crate::errors::{self, Failure};
 use crate::posting::rules;
 
 pub const POSTED_CLAIM_MISMATCH: &str = "ledger.posted_claim_mismatch";
-pub const PORTFOLIO_INDEXER_UNWIRED: &str = "indexer.portfolio_positions_unwired";
-pub const INDEXER_TIMEOUT_MS: u64 = 3_000;
-
-pub struct Reads<'a> {
-    pub store: &'a Store,
-    pub indexer_url: Option<&'a str>,
-    pub fetch: &'a dyn Fetch,
-}
 
 fn fault<E>(_: E) -> Failure {
     Failure::Fault
@@ -235,133 +226,6 @@ fn holding_json(h: &Holding) -> Json {
     ])
 }
 
-pub fn indexer_url_of(raw: Option<&str>) -> Option<String> {
-    let trimmed = js_trim(raw?);
-    if trimmed.is_empty() {
-        return None;
-    }
-    let parsed = url::Url::parse(trimmed).ok()?;
-    if parsed.scheme() != "http" && parsed.scheme() != "https" {
-        return None;
-    }
-    Some(trimmed.trim_end_matches('/').to_owned())
-}
-
-fn encode_component(s: &str) -> String {
-    let mut out = String::new();
-    for b in s.bytes() {
-        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
-            out.push(char::from(b));
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
-
-fn unwrap_trpc_data(body: &Json) -> &Json {
-    let Json::Object(_) = body else {
-        return body;
-    };
-    let data = match body.get("result").and_then(|r| r.get("data")) {
-        None | Some(Json::Null) => body,
-        Some(d) => d,
-    };
-    match data {
-        Json::Object(fields) => fields
-            .iter()
-            .find(|(k, _)| k == "json")
-            .map_or(data, |(_, v)| v),
-        _ => data,
-    }
-}
-
-fn decimal(v: Option<&Json>) -> Option<&str> {
-    match v {
-        Some(Json::String(s)) if parse_amount(s).is_ok() => Some(s),
-        _ => None,
-    }
-}
-
-fn whole(v: Option<&Json>) -> bool {
-    const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
-    matches!(v, Some(Json::Number(n)) if n.is_finite() && n.fract() == 0.0 && n.abs() <= MAX_SAFE)
-}
-
-fn positions(body: &Json) -> Option<Vec<Json>> {
-    let Json::Array(rows) = unwrap_trpc_data(body) else {
-        return None;
-    };
-    rows.iter()
-        .map(|row| {
-            let Json::Object(_) = row else { return None };
-            let s = |k: &str| match row.get(k) {
-                Some(Json::String(s)) => Some(s.as_str()),
-                _ => None,
-            };
-            let (market, _account, size, entry_price, _block_hash) = (
-                s("market")?,
-                s("account")?,
-                s("size")?,
-                s("entryPrice")?,
-                s("blockHash")?,
-            );
-            if !whole(row.get("blockHeight")) {
-                return None;
-            }
-            let len = market.encode_utf16().count();
-            if len == 0 || len > 64 {
-                return None;
-            }
-            decimal(row.get("size"))?;
-            decimal(row.get("entryPrice"))?;
-            Some(Json::obj([
-                ("market", Json::str(market)),
-                ("size", Json::str(size)),
-                ("entryPrice", Json::str(entry_price)),
-            ]))
-        })
-        .collect()
-}
-
-fn indexer_absent() -> Json {
-    Json::obj([
-        ("status", Json::str("absent")),
-        ("reason", Json::str(PORTFOLIO_INDEXER_UNWIRED)),
-    ])
-}
-
-pub fn indexer_half(url: Option<&str>, chain_account: Option<&str>, fetch: &dyn Fetch) -> Json {
-    let (Some(url), Some(account)) = (indexer_url_of(url), chain_account) else {
-        return indexer_absent();
-    };
-    let input = Json::obj([("account", Json::str(account))]).compact();
-    let req = HttpRequest {
-        method: "GET".to_owned(),
-        url: format!("{url}/trpc/positions?input={}", encode_component(&input)),
-        headers: vec![("accept".to_owned(), "application/json".to_owned())],
-        body: None,
-        timeout_ms: Some(INDEXER_TIMEOUT_MS),
-        refuse_redirect: false,
-    };
-    let Ok(res) = fetch.fetch(&req) else {
-        return indexer_absent();
-    };
-    if !res.ok() {
-        return indexer_absent();
-    }
-    let Ok(body) = json::parse(&res.body) else {
-        return indexer_absent();
-    };
-    match positions(&body) {
-        Some(list) => Json::obj([
-            ("status", Json::str("present")),
-            ("positions", Json::Array(list)),
-        ]),
-        None => indexer_absent(),
-    }
-}
-
 fn tx_found(tx: &Tx, with_entries: bool) -> Json {
     let mut fields = vec![
         ("found".to_owned(), Json::Bool(true)),
@@ -402,8 +266,8 @@ fn not_found() -> Json {
     Json::obj([("found", Json::Bool(false))])
 }
 
-pub fn answer(reads: &Reads<'_>, door: &str, input: &Value) -> Result<Json, Failure> {
-    let pool = reads.store.pool().map_err(fault)?;
+pub fn answer(store: &Store, door: &str, input: &Value) -> Result<Json, Failure> {
+    let pool = store.pool().map_err(fault)?;
     let read = |f: &mut dyn FnMut(&mut postgres::Client) -> Result<Json, Failure>| {
         let mut out = Err(Failure::Fault);
         with_client(pool, |c| {
@@ -445,25 +309,6 @@ pub fn answer(reads: &Reads<'_>, door: &str, input: &Value) -> Result<Json, Fail
                 ))
             })
         }
-        "portfolio" => {
-            let (owner_type, owner_id) =
-                (required(input, "ownerType")?, required(input, "ownerId")?);
-            let held = read(&mut |c| {
-                Ok(Json::Array(
-                    balances(c, owner_type, owner_id)?
-                        .iter()
-                        .map(holding_json)
-                        .collect(),
-                ))
-            })?;
-            let indexer = indexer_half(reads.indexer_url, text(input, "chainAccount"), reads.fetch);
-            Ok(Json::obj([
-                ("ownerType", Json::str(owner_type)),
-                ("ownerId", Json::str(owner_id)),
-                ("custodial", held),
-                ("indexer", indexer),
-            ]))
-        }
         "txByKey" => {
             let key = required(input, "idempotencyKey")?;
             read(&mut |c| Ok(tx_by_key(c, key)?.map_or_else(not_found, |tx| tx_found(&tx, false))))
@@ -476,8 +321,8 @@ pub fn answer(reads: &Reads<'_>, door: &str, input: &Value) -> Result<Json, Fail
     }
 }
 
-pub fn respond(reads: &Reads<'_>, door: &str, input: &Value) -> (u16, Json) {
-    match answer(reads, door, input) {
+pub fn respond(store: &Store, door: &str, input: &Value) -> (u16, Json) {
+    match answer(store, door, input) {
         Ok(body) => (200, body),
         Err(f) => errors::http_error(&f),
     }

@@ -1,7 +1,6 @@
 #![allow(clippy::indexing_slicing, reason = "a test")]
 
 use svc_ledger::approval::payload_hash;
-use svc_ledger::desk::{ACCOUNT_METADATA_DELETE_ACTION, ACCOUNT_METADATA_DELETE_TARGET};
 
 type Vector = (
     &'static str,
@@ -9,7 +8,7 @@ type Vector = (
     &'static str,
 );
 
-const TABLE: [Vector; 9] = [
+const TABLE: [Vector; 8] = [
     (
         "ledger.freeze",
         &[(
@@ -75,15 +74,6 @@ const TABLE: [Vector; 9] = [
         ],
         "sha256:341311d26cbc5549b7c1778ad0d1f758f64760a5930d98447121a1d051409fbe",
     ),
-    (
-        "ledger.account_metadata.delete",
-        &[
-            ("accountId", "0b4f6c2e-1111-4222-8333-444455556666"),
-            ("key", "desk.label"),
-            ("reason", "LOCAL TEST remove the desk label"),
-        ],
-        "sha256:0674c45c26211a2014bae89ae98f9ad81d7dedacecf027f8fb11d29fd7bf32bf",
-    ),
 ];
 
 #[test]
@@ -91,16 +81,4 @@ fn the_payload_hash_is_the_consoles() {
     for (action, fields, hash) in TABLE {
         assert_eq!(payload_hash(action, fields), hash, "{action} {fields:?}");
     }
-}
-
-#[test]
-fn the_account_metadata_delete_is_named_as_the_console_names_it() {
-    assert_eq!(
-        ACCOUNT_METADATA_DELETE_ACTION,
-        "ledger.account_metadata.delete"
-    );
-    assert_eq!(
-        ACCOUNT_METADATA_DELETE_TARGET,
-        "posting_account_metadata.delete"
-    );
 }
