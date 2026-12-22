@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { venueAccountSummarySchema } from '@intafaced/contracts/trade-venue-door';
 import { parseAmount } from '../../../shared/money';
-import { askable, lockedInTrades, payRefusal, sourceFigure, spendableNow, trackedTimes, venueFigures } from './pay-yourself';
+import { askable, lockedInTrades, payRefusal, sourceFigure, spendableFrom, spendableNow, trackedTimes, venueFigures } from './pay-yourself';
 
 const asOf = '2026-12-06T03:15:00.000Z';
 
@@ -70,6 +70,36 @@ describe('Spendable now (J-bank-31)', () => {
     const venue = sourceFigure('venue', { state: 'read', asOf, rows: [{ asset: 'USDC', amount: '500.11' }] });
     const partner = sourceFigure('partner', { state: 'read', asOf, rows: [{ asset: 'USDT', amount: '1001.11111111011111111' }] });
     expect(parseAmount(spendableNow([partner, venue, wallet]).total!)).toBe(parseAmount('1505.72111111011111111'));
+  });
+
+  // Catches: Spendable now leaving out dollars on one of the wallet's two networks, or not saying that one could not be read
+  // (#16528); every figure is a plain decimal string, so types pass it.
+  it('J-bank-31 #1: the wallet’s dollars on both networks count, and a network that did not answer is named', () => {
+    const on = (chainId: number, name: string, amount: string | null) => ({
+      chainId,
+      name,
+      unlisted: false,
+      asked: true,
+      data:
+        amount === null
+          ? { ok: false as const }
+          : {
+              ok: true as const,
+              chainId,
+              address: '0xaa',
+              block: '1',
+              asOf,
+              unread: [],
+              rows: [{ symbol: 'USDC', token: '0xc1', amount }],
+            },
+    });
+    const reads = { partner: { state: 'none' as const }, venue: { data: { asOf, rows: [] }, failure: null } };
+    const both = spendableFrom({ ...reads, networks: [on(1, 'TEST one', '5'), on(2, 'TEST two', '7')] });
+    expect([both.total, both.unreadNetworks]).toEqual(['12', []]);
+    const one = spendableFrom({ ...reads, networks: [on(1, 'TEST one', '5'), on(2, 'TEST two', null)] });
+    expect([one.total, one.unreadNetworks]).toEqual(['5', ['TEST two']]);
+    const none = spendableFrom({ ...reads, networks: [on(1, 'TEST one', '0'), on(2, 'TEST two', null)] });
+    expect(none.total, 'nothing read, one network not known').toBeNull();
   });
 
   // Catches: Home showing "Spendable now $0.00" while the venue's balance could not be read; both are plain decimal strings.
