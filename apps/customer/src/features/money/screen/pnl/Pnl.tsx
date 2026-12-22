@@ -1912,7 +1912,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
                 : { title: d('Over time'), line: 'total' }
           }
         />
-        <PaneRow cols="minmax(0, 1fr) minmax(0, 1.2fr)">
+        <PaneRow cols={perpsState === 'absent' ? 'minmax(0, 1fr) minmax(0, 1.2fr)' : 'minmax(0, 1.1fr) minmax(0, 1fr)'}>
           <ResultStatement parts={statement} hidden={hideBalances} />
           <ByCoin coins={coins} hidden={hideBalances} />
         </PaneRow>

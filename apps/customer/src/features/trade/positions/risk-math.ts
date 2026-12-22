@@ -64,7 +64,14 @@ export function scenarios(positions: readonly VenuePosition[], equity: string | 
   });
 }
 
-export type Sides = { readonly long: string; readonly short: string; readonly net: string; readonly gross: string };
+export type Sides = {
+  readonly long: string | null;
+  readonly short: string | null;
+  readonly net: string | null;
+  readonly gross: string | null;
+};
+
+const UNKNOWN_SIDES: Sides = { long: null, short: null, net: null, gross: null };
 
 export function sidesOf(positions: readonly VenuePosition[]): Sides {
   let long = ZERO;
@@ -72,7 +79,7 @@ export function sidesOf(positions: readonly VenuePosition[]): Sides {
   for (const p of positions) {
     const size = value(p.size);
     const mark = value(p.markPrice);
-    if (size === null || mark === null) continue;
+    if (size === null || mark === null) return UNKNOWN_SIDES;
     if (p.side === 'long') long = add(long, times(size, mark));
     else short = add(short, times(size, mark));
   }
@@ -99,6 +106,13 @@ export function fundingBySymbol(payments: readonly VenueFundingPayment[]): Map<s
     sums.set(payment.symbol, add(sums.get(payment.symbol) ?? ZERO, amount));
   }
   return new Map([...sums].map(([symbol, sum]) => [symbol, str(sum)]));
+}
+
+export type PositionsRead = 'reading' | 'known' | 'unread';
+
+export function positionsRead(reads: readonly { readonly positions: unknown }[] | null): PositionsRead {
+  if (reads === null) return 'reading';
+  return reads.every((read) => read.positions !== null) ? 'known' : 'unread';
 }
 
 export function sumOfText(values: readonly (string | null | undefined)[]): string | null {

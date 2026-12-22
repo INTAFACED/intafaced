@@ -38,7 +38,7 @@ export function PositionsStrip({
   const positions = rows.map((r) => r.position);
   const unrealised = read ? sumOfText(positions.map((p) => p.unrealisedPnl)) : null;
   const funding = account.funding === null ? null : sumOfText([...account.funding.values()]);
-  const nearest = nearestLiquidation(positions);
+  const nearest = read ? nearestLiquidation(positions) : null;
   const fall = scenarios(positions, account.equity).find((m) => m.percent === -5) ?? null;
   const used = shareOf(account.used, account.equity);
   const items: Stat[] = [
@@ -95,21 +95,31 @@ export function PositionsScope({
   onChange,
   venues,
   rows,
+  answered,
 }: {
   value: string;
   onChange: (next: string) => void;
   venues: readonly { id: string; name: string }[];
   rows: readonly HeldPosition[];
+  answered: (venueId: string | null) => boolean;
 }) {
   const { t } = positionsRecordsCopy.useCopy();
+  const counted = (venueId: string | null, list: readonly HeldPosition[]) => (answered(venueId) ? num.count(list.length) : undefined);
   return (
     <PaneTabs
       label={t('scope')}
       value={value}
       onChange={onChange}
       tabs={[
-        { id: 'all', label: t('allVenues'), count: num.count(rows.length), testId: 'perps-blotter-venues' },
-        ...venues.map((v) => ({ id: v.id, label: v.name, count: num.count(rows.filter((r) => r.venue.id === v.id).length) })),
+        { id: 'all', label: t('allVenues'), count: counted(null, rows), testId: 'perps-blotter-venues' },
+        ...venues.map((v) => ({
+          id: v.id,
+          label: v.name,
+          count: counted(
+            v.id,
+            rows.filter((r) => r.venue.id === v.id),
+          ),
+        })),
       ]}
     />
   );
@@ -219,7 +229,9 @@ export function PositionsMoves({ positions, equity }: { positions: readonly Venu
   const { t } = positionsRecordsCopy.useCopy();
   const moves = scenarios(positions, equity);
   const sides = sidesOf(positions);
-  const longShare = Number(shareOf(sides.long, sides.gross) ?? '0');
+  const longPart = shareOf(sides.long, sides.gross);
+  const longShare = longPart === null ? 0 : Number(longPart);
+  const shortShare = longPart === null ? 0 : 1 - longShare;
   const gross = times(shareOf(sides.gross, equity));
   return (
     <PaneRow cols="minmax(0, 1.45fr) minmax(0, 1fr)">
@@ -258,7 +270,7 @@ export function PositionsMoves({ positions, equity }: { positions: readonly Venu
             label={t('sides')}
             parts={[
               { key: 'long', label: t('long'), value: <Amount value={sides.long} />, share: longShare },
-              { key: 'short', label: t('short'), value: <Amount value={sides.short} />, share: 1 - longShare },
+              { key: 'short', label: t('short'), value: <Amount value={sides.short} />, share: shortShare },
             ]}
           />
           <Pairs

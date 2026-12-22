@@ -938,6 +938,8 @@
   }
   .pnl-statement tbody :is(th, td) {
     block-size: var(--app-row-2);
+    padding-block: var(--app-sp-1);
+    vertical-align: top;
   }
   .pnl-partname {
     color: var(--app-text-1);
@@ -1071,8 +1073,12 @@
     font-size: var(--app-t-label);
   }
 
+  @media (max-width: 1500px) {
+    .pnl-table .pnl-barcell {
+      display: none;
+    }
+  }
   @media (max-width: 1350px) {
-    .pnl-table .pnl-barcell,
     .act-kinds .ws-tools > .app-num {
       display: none;
     }

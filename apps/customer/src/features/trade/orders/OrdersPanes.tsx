@@ -29,7 +29,9 @@ export function OrdersStrip({ waiting, filled, named }: { waiting: Waiting | nul
             ? named
               ? t('closestSub', { symbol: marketName(waiting.closest.symbol) })
               : t('closestMoves')
-            : t('closestNone'),
+            : waiting.unpriced > 0
+              ? undefined
+              : t('closestNone'),
     },
     {
       key: 'filled',

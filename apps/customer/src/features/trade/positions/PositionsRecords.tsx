@@ -5,6 +5,7 @@ import { RecordsFrame } from '../screen/records/RecordsFrame';
 import { VenueRecords, type RecordsContext } from '../screen/records/VenueRecords';
 import { useVenuePositions, VenuePositionsBody, type PositionRow, type RecordsLayout, type VenuePositionsRead } from './AllVenuesPositions';
 import { useAccountFigures } from './positions-records-reads';
+import { positionsRead } from './risk-math';
 import {
   PickedPosition,
   PositionsConnect,
@@ -67,7 +68,9 @@ function Owned({ owner, status }: { owner: string; status: VenueUp }) {
     aside: (row) => <PickedPosition row={row} funding={fundingOf(row)} />,
     tabs: { liquidations: t('tabLiquidations'), modes: t('tabModes'), subs: t('tabSubs') },
   };
-  const loaded = read.reads !== null;
+  const loaded = positionsRead(read.reads) === 'known';
+  const answered = (venueId: string | null) =>
+    venueId === null ? loaded : (read.reads?.some((r) => r.venue.id === venueId && r.positions !== null) ?? false);
   return (
     <RecordsFrame
       room="positions"
@@ -80,11 +83,11 @@ function Owned({ owner, status }: { owner: string; status: VenueUp }) {
       }
     >
       <PositionsStrip account={account} rows={read.rows} read={loaded} down={read.venues.length - venues.length} />
-      <PositionsScope value={scope} onChange={setScope} venues={venues} rows={read.rows} />
+      <PositionsScope value={scope} onChange={setScope} venues={venues} rows={read.rows} answered={answered} />
       <div className="rec-fill rec-positions">
         <VenuePositionsBody owner={owner} status={status} run={run} read={shown} records={layout} />
       </div>
-      {loaded && read.rows.length === 0 ? (
+      {!loaded ? null : read.rows.length === 0 ? (
         <PositionsNone />
       ) : (
         <PositionsMoves positions={read.rows.map((r) => r.position)} equity={account.equity} />
