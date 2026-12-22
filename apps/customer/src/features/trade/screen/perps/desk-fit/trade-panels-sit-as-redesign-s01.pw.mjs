@@ -3,12 +3,13 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-const S01 = {
+const PLACES = {
   account: [0, 0, 6, 10],
   markets: [0, 10, 6, 24],
-  chart: [6, 0, 18, 24],
-  orders: [18, 0, 24, 12],
-  positions: [18, 12, 24, 24],
+  chart: [6, 0, 18, 15],
+  positions: [6, 15, 12, 24],
+  orders: [12, 15, 18, 24],
+  order: [18, 0, 24, 24],
 };
 const TOL = 8;
 
@@ -16,7 +17,7 @@ for (const [width, height] of [
   [1710, 985],
   [1440, 900],
 ])
-  test(`desk at ${width}x${height}: Trade's panels sit as the redesign's S01`, async ({ page }) => {
+  test(`desk at ${width}x${height}: Trade's panels sit where its preset puts them, the ticket whole beside the chart`, async ({ page }) => {
     await openTradeDesk(page, width, height);
     await expect(page.getByRole('navigation', { name: 'Layouts' }).getByRole('button', { name: 'Trade', exact: true })).toHaveAttribute(
       'aria-current',
@@ -45,15 +46,17 @@ for (const [width, height] of [
     };
     const col = (room.right - room.x) / 24;
     const row = (room.bottom - room.y) / 24;
-    for (const [id, [c0, r0, c1, r1]] of Object.entries(S01)) {
+    for (const [id, [c0, r0, c1, r1]] of Object.entries(PLACES)) {
       const p = seen.panels[id];
       expect(p, `${id} drawn: ${why}`).toBeTruthy();
       const want = { x: room.x + c0 * col, y: room.y + r0 * row, right: room.x + c1 * col, bottom: room.y + r1 * row };
       for (const edge of ['x', 'y', 'right', 'bottom'])
-        expect(Math.abs(p[edge] - want[edge]), `${id} ${edge}: ${p[edge]} where S01 puts ${want[edge]}; ${why}`).toBeLessThanOrEqual(TOL);
+        expect(Math.abs(p[edge] - want[edge]), `${id} ${edge}: ${p[edge]} where the preset puts ${want[edge]}; ${why}`).toBeLessThanOrEqual(
+          TOL,
+        );
     }
-    const ticket = Object.entries(seen.panels).filter(([id, p]) => !(id in S01) && p.y < seen.window.height && p.bottom > 0);
-    expect(ticket, why).toEqual([]);
+    const others = Object.entries(seen.panels).filter(([id, p]) => !(id in PLACES) && p.y < seen.window.height && p.bottom > 0);
+    expect(others, why).toEqual([]);
   });
 
 test('desk at 390x844: Trade keeps the chart first, each part’s key whole', async ({ page }) => {

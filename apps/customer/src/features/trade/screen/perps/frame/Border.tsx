@@ -14,7 +14,10 @@ export function useBorderLabel(desk: DeskWorkspaceV2, split: Extract<Tree, { kin
   const nameAfter = usePanelName(desk, after);
   const only = (tree: Tree, types: readonly string[]): boolean =>
     tree.kind === 'panel' ? types.includes(tree.panel.type) : only(tree.a, types) && only(tree.b, types);
-  if (split.axis === 'cols' && only(split.b, ['order-entry', 'orders', 'positions'])) return t('Ticket border');
+  const holds = (tree: Tree, type: string): boolean =>
+    tree.kind === 'panel' ? tree.panel.type === type : holds(tree.a, type) || holds(tree.b, type);
+  const orderColumn = holds(split.b, 'order-entry') || !desk.panels.some((panel) => panel.type === 'order-entry');
+  if (split.axis === 'cols' && orderColumn && only(split.b, ['order-entry', 'orders', 'positions'])) return t('Ticket border');
   if (split.axis === 'cols' && only(split.a, ['account', 'watchlist'])) return t('Markets border');
   if (split.axis === 'rows' && before.type === 'chart' && after.type === 'positions' && split.a.kind === 'panel') return t('Chart border');
   return t('Border between', { before: nameBefore, after: nameAfter });
