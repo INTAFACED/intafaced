@@ -1496,7 +1496,12 @@ function RecentOrdersList({
       key: 'limit',
       label: t('Limit'),
       align: 'end',
-      cell: (r) => shown(displayAmount(recentOrderLimitPrice(r.order))),
+      cell: (r) => {
+        const limit = recentOrderLimitPrice(r.order);
+        return shown(
+          limit === null || !summit ? displayAmount(limit) : priceAtTick(limit, markets.find((m) => m.symbol === r.order.symbol)?.tickSize),
+        );
+      },
       cellMarks: () => ({ 'data-cell': 'limit' }),
     },
     {

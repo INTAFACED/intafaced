@@ -7,6 +7,16 @@
   .pd[data-summit-surface] .pd-room .chart-panel {
     & .chart-header > .chart-price {
       color: var(--lit-text-1);
+      /* A venue without trades says so in the size of a note, never as loud as a price. */
+      &[data-none] {
+        flex: 0 1 auto;
+        min-inline-size: 0;
+        overflow: hidden;
+        color: var(--lit-text-2);
+        font-size: var(--lit-type-label-size);
+        font-weight: 470;
+        text-overflow: ellipsis;
+      }
     }
     /* The price's change stands beside it and the interval ends the row, but the interval keeps its place the longest:
        the figures are laid from the end, and one with no room for all of it goes on to a second line, which is not shown. */
