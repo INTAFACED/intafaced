@@ -10,7 +10,7 @@ import {
   type TableViewControl,
 } from '@intafaced/ui/lit/templates';
 import { useAppProduct } from '@intafaced/ui/product';
-import { fmtAmount, fmtPct, fmtPrice, useSparklines, useVenueDays } from '../../../../data';
+import { direction, fmtAmount, fmtPct, fmtPrice, useSparklines, useVenueDays } from '../../../../data';
 import { useNow } from '../../../../shared/outside';
 import { usePreferences } from '../../../../shared/preferences';
 import { clockTime } from '../../../../shared/time';
@@ -33,8 +33,9 @@ import {
 } from '../../screener/model';
 import { useTimeframeChanges, type Cell } from '../../screener/reads';
 import { screenerCopy } from '../../screener/screener-copy';
+import { priceStepOf } from './price-step';
 import { useSteadyOrder } from './scan-steady';
-import { KEY_OF_COLUMN, shownInOrder, type ScanTable } from './scan-table';
+import { KEY_OF_COLUMN, shownInOrder, type Movers, type ScanTable } from './scan-table';
 import { usePerpUniverse, useSpotUniverse, type Universe } from './scan-universe';
 import { ageOf, useFilterWords } from './scan-words';
 import { scannerCopy } from './scanner-copy';
@@ -49,6 +50,7 @@ interface ScanRow extends MarketRow {
 export interface ScanResultsProps {
   kind: ScreenKind;
   filters: ScreenFilters;
+  movers: Movers | null;
   setFilters: (next: ScreenFilters) => void;
   clear: () => void;
   table: ScanTable;
@@ -75,6 +77,8 @@ export function PerpScan({ perps, ...props }: ScanResultsProps & { perps: readon
 
 interface PreviewProps {
   filters: ScreenFilters;
+  movers: Movers | null;
+  tf: ScreenTimeframe;
   universeList: readonly string[] | null;
 }
 export function SpotPreview(props: PreviewProps) {
@@ -83,13 +87,14 @@ export function SpotPreview(props: PreviewProps) {
 export function PerpPreview({ perps, ...props }: PreviewProps & { perps: readonly VenueMarket[] }) {
   return <WouldMatch {...props} universe={usePerpUniverse(perps)} />;
 }
-function WouldMatch({ universe, filters, universeList }: PreviewProps & { universe: Universe }) {
+function WouldMatch({ universe, filters, movers, tf, universeList }: PreviewProps & { universe: Universe }) {
   const { t } = scannerCopy.useCopy();
-  if (universe.marketsRead !== 'ready' || universe.pricesRead !== 'ready') return null;
   const { rows } = screen(universe.markets, universe.tickers, filters, universeList, universe.figures);
+  const { moved } = useMoved(rows, movers, tf, universe);
+  if (universe.marketsRead !== 'ready' || universe.pricesRead !== 'ready') return null;
   return (
     <p className="pds-note" role="status" data-testid="perps-scan-preview">
-      {t('Would match', { count: String(rows.length) })}
+      {t('Would match', { count: String(moved.length) })}
     </p>
   );
 }
@@ -97,10 +102,23 @@ function WouldMatch({ universe, filters, universeList }: PreviewProps & { univer
 const ratioOf = (cell: Cell) => (cell.state === 'value' ? cell.ratio : null);
 const CHARTS = 36;
 
+function useMoved(rows: readonly Row[], movers: Movers | null, tf: ScreenTimeframe, universe: Universe) {
+  const changeOf = useTimeframeChanges(
+    rows.map((row) => row.market.symbol),
+    tf,
+    universe.tickers,
+    universe.source,
+  );
+  const turns = rows.map((row) => direction(ratioOf(changeOf(row.market.symbol))));
+  const moved = movers === null ? rows : rows.filter((_, at) => turns[at] === (movers === 'gainers' ? 'up' : 'down'));
+  return { changeOf, turns, moved };
+}
+
 function ScanResults({
   universe,
   kind,
   filters,
+  movers,
   setFilters,
   clear,
   table,
@@ -123,6 +141,7 @@ function ScanResults({
   const said = useFilterWords(filters, listName);
   const desktop = useAppProduct() === 'desktop';
   const [charted, setCharted] = useState(CHARTS);
+  const priced = ({ market }: Row, price: string | null) => fmtPrice(price, desktop ? priceStepOf(market, price) : market.tickSize);
   const found = useMemo(
     () => screen(universe.markets, universe.tickers, filters, listGone ? [] : universeList, universe.figures),
     [universe, filters, listGone, universeList],
@@ -131,12 +150,7 @@ function ScanResults({
     () => new Map(scannedRows(universe.markets, universe.tickers, universe.figures).map((row) => [row.market.symbol, row])),
     [universe],
   );
-  const changeOf = useTimeframeChanges(
-    found.rows.map((row) => row.market.symbol),
-    tf,
-    universe.tickers,
-    universe.source,
-  );
+  const { changeOf, turns, moved } = useMoved(found.rows, movers, tf, universe);
   const sortable: SortableColumn<Row>[] = [
     { id: 'market', sortType: 'text', value: (row) => row.market.symbol },
     { id: 'price', sortType: 'decimal', value: (row) => row.ticker?.last ?? null },
@@ -147,9 +161,10 @@ function ScanResults({
     { id: 'funding', sortType: 'decimal', value: (row) => row.funding ?? null },
     { id: 'openInterest', sortType: 'decimal', value: (row) => row.openInterest ?? null },
   ];
-  const matching = sortRowsBy(found.rows, sortable, table.sorts);
+  const noFigure = found.noFigure + (movers === null ? 0 : turns.filter((turn) => turn === null).length);
+  const matching = sortRowsBy(moved, sortable, table.sorts);
   const live = matching.map((row) => row.market.symbol);
-  const steady = useSteadyOrder(live, all, JSON.stringify([filters, table.sorts, tf, universeList]));
+  const steady = useSteadyOrder(live, all, JSON.stringify([filters, movers, table.sorts, tf, universeList]));
   const matches = new Set(live);
   const drawn = steady.order.flatMap((symbol) => all.get(symbol) ?? []);
   const left = drawn.length - matches.size;
@@ -170,7 +185,7 @@ function ScanResults({
       id: market.symbol,
       symbol: desktop ? market.symbol : market.base,
       ...(kind === 'spot' && !desktop ? { name: market.symbol } : {}),
-      price: ticker?.last ? fmtPrice(ticker.last, market.tickSize) : null,
+      price: ticker?.last ? priced(row, ticker.last) : null,
       change: ticker?.changePct24h ? fmtPct(ticker.changePct24h) : null,
       volume: volume === null ? null : fmtAmount(volume, { compact: kind === 'perpetual' }),
       row,
@@ -204,8 +219,8 @@ function ScanResults({
           },
         }
       : {}),
-    high: { label: s('col_high'), cell: (r) => figure(r.row.ticker?.high24h, (v) => fmtPrice(v, r.row.market.tickSize)) },
-    low: { label: s('col_low'), cell: (r) => figure(r.row.ticker?.low24h, (v) => fmtPrice(v, r.row.market.tickSize)) },
+    high: { label: s('col_high'), cell: (r) => figure(r.row.ticker?.high24h, (v) => priced(r.row, v)) },
+    low: { label: s('col_low'), cell: (r) => figure(r.row.ticker?.low24h, (v) => priced(r.row, v)) },
     funding: { label: t('Funding'), cell: (r) => figure(r.row.funding, (v) => fmtPct(v, { places: 4 })) },
     openInterest: { label: t('Open interest'), cell: (r) => figure(r.row.openInterest, (v) => fmtAmount(v, { compact: true })) },
   };
@@ -260,8 +275,17 @@ function ScanResults({
       : removedBy === null || removedBy === 'universe'
         ? s('removedByList')
         : s('removedBy', { filter: said(removedBy) });
+  const span = s(`tf_${tf}`);
+  const stillReading = found.rows.some((row) => changeOf(row.market.symbol).state === 'loading');
+  const noMovers = turns.every((turn) => turn === null) ? t('None known', { span }) : t(`None ${movers ?? 'gainers'}`, { span });
   const empty =
-    universe.marketsRead === 'failed' ? (
+    movers !== null && found.rows.length > 0 ? (
+      <div className="scan-none">
+        <p className="pds-note" data-testid="perps-scan-no-movers">
+          {stillReading ? s('loadingCell') : noMovers}
+        </p>
+      </div>
+    ) : universe.marketsRead === 'failed' ? (
       <div className="scan-none">
         <p className="pds-note" role="alert">
           {s('marketsFailedTitle')}. {s('marketsFailedBody')}
@@ -328,8 +352,7 @@ function ScanResults({
                 </p>
               )}
               <p className="pds-note">
-                <span className="lt-num">{fmtPrice(row.ticker?.last ?? null, row.market.tickSize)}</span> ·{' '}
-                <span className="lt-num">{changeText(cell)}</span>
+                <span className="lt-num">{priced(row, row.ticker?.last ?? null)}</span> · <span className="lt-num">{changeText(cell)}</span>
               </p>
             </li>
           );
@@ -390,7 +413,7 @@ function ScanResults({
                 ) : null}
                 <FiguresAge universe={universe} />
                 <span>{t('Scanned', { count: String(universe.markets.length) })}</span>
-                {found.noFigure > 0 ? <span>{t('No figure', { count: String(found.noFigure) })}</span> : null}
+                {noFigure > 0 ? <span>{t('No figure', { count: String(noFigure) })}</span> : null}
               </p>
             )}
             <div className="scan-tools">
