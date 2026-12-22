@@ -126,9 +126,8 @@ jobs:
     timeout-minutes: 75
     permissions:
       contents: read
-      actions: read # the journey baseline guard reads main's journeys runs
-      pull-requests: read # the guards read the pull request's current body
-      issues: read # the regression issues the journeys baseline names
+      actions: read # the test-diff guard reads the runs of earlier heads
+      pull-requests: read # it reads the pull request's current body
     env:
       API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: each guard waits for its reset (tooling/ci/api-budget.mjs)
       PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
@@ -181,25 +180,6 @@ jobs:
           echo "description: ${#PR_BODY} characters, read at $(date -u +%H:%M:%S)"
           guard=tooling/ci/test-diff-guard.mjs
           node "$GITHUB_WORKSPACE/$guard"
-      - name: Journey baseline guard (rules from main)
-        if: github.event_name == 'pull_request' && !cancelled() && steps.pr.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-        run: |
-          cd "$RUNNER_TEMP/pr"
-          guard=tooling/ci/journey-baseline-guard.mjs
-          node "$GITHUB_WORKSPACE/$guard" --repo "$REPO" --base-ref origin/main
-      - name: Journey list guard (rules from main)
-        if: github.event_name == 'pull_request' && !cancelled() && steps.pr.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          cd "$RUNNER_TEMP/pr"
-          guard=tooling/ci/journey-list-guard.mjs
-          node "$GITHUB_WORKSPACE/$guard" --base-ref 'HEAD^1'
 
   changes:
     name: Affected tests

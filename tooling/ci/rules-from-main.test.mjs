@@ -127,7 +127,7 @@ test("passes: the rules job's own shape", () => {
     '      - run: |',
     '          cd "$RUNNER_TEMP/pr"',
     '          node "$GITHUB_WORKSPACE/$guard" --base-ref HEAD^1',
-    '          node "$RUNNER_TEMP/reach-base/tooling/ci/journey-list-guard.mjs"',
+    '          node "$RUNNER_TEMP/reach-base/tooling/ci/test-diff-guard.mjs"',
     '',
   ].join('\n');
   assert.deepEqual(runsPrCode(ok), []);

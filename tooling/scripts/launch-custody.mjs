@@ -27,6 +27,9 @@ export function readLaunchJourneyIds(file = JOURNEYS_JSON) {
   return launchJourneyIds(JSON.parse(fs.readFileSync(file, 'utf8')));
 }
 
+/** Every journey on the launch list, whatever its custody switch. */
+export const readListedJourneyIds = (file = JOURNEYS_JSON) => new Set(JSON.parse(fs.readFileSync(file, 'utf8')).map((j) => j.id));
+
 export function fileCustody(file, launchIds, notYet = NOT_YET_OFF) {
   const name = String(file)
     .split('/')

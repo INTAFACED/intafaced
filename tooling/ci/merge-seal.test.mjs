@@ -114,17 +114,17 @@ test('the journeys: no step it breaks, none left out, and each step the title cl
   assert.equal(judged({ red: [one], mainRed: redsOnMain([]) }), 'fail', 'main passes it');
   for (const kind of ['missing', 'passed', 'flaky'])
     assert.equal(judged({ red: [{ ...one, kind }], mainRed: main(kind) }), 'fail', `${kind} on main is no red to share`);
-  assert.equal(judged({ red: [{ step: '(input)', why: 'x', money: true }], mainRed: main('failed') }), 'fail', 'an unreadable list');
-  const entry = { step: 'J-wallet-01#1', state: 'unbuilt', money: false };
+  const entry = { n: 1, money: false };
+  const listed = (steps) => [{ id: 'J-wallet-01', steps }];
   for (const [mine, theirs] of [
     [[entry], []],
     [[], [entry]],
-    [[{ ...entry, money: true }], [entry]],
+    [[{ ...entry, waits: 'the venue' }], [entry]],
   ]) {
-    const edited = editedEntries({ steps: mine }, { steps: theirs });
+    const edited = editedEntries(listed(mine), listed(theirs));
     assert.equal(judged({ red: [one], edited, mainRed: main('failed') }), 'fail', 'it edits the entry of that very step');
   }
-  assert.equal(editedEntries({ steps: [entry] }, { steps: [{ ...entry }] }).size, 0);
+  assert.equal(editedEntries(listed([entry]), listed([{ ...entry }])).size, 0);
 });
 
 // Catches: a pull request that breaks a step merging because a later main broke it too, or because main lost a shard.

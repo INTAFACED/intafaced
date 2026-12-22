@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fileCustody, journeyIdOf, readLaunchJourneyIds } from './launch-custody.mjs';
+import { fileCustody, journeyIdOf, readLaunchJourneyIds, readListedJourneyIds } from './launch-custody.mjs';
 
 export const JOURNEY_DIR = 'apps/customer/tests/real-app';
 export const JOURNEY_FILE = /\.pw\.mjs$/;
@@ -22,11 +22,15 @@ export function journeyFiles(dir) {
     .sort();
 }
 
-/** What main runs after every merge: the walks of the launch journeys, and the ones that belong to no single journey. */
-export function launchFiles(files, launchIds) {
+// Getting back into an account after losing the phone: no launch journey, but sign-in, so its walk stays and runs
+// (project-state decision PR #5314).
+const ALSO_RUN = new Set(['J-identity-05']);
+
+/** What main runs after every merge: the walks of the journeys on the launch list, and the ones that belong to no single journey. */
+export function launchFiles(files, listed) {
   return files.filter((f) => {
     const id = journeyIdOf(f);
-    return id === null || launchIds.has(id);
+    return id === null || listed.has(id) || ALSO_RUN.has(id);
   });
 }
 
@@ -224,7 +228,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }
   const launchIds = readLaunchJourneyIds();
   const all = journeyFiles(JOURNEY_DIR);
-  const files = only === null ? launchFiles(all, launchIds) : targetFiles(only, all);
+  const files = only === null ? launchFiles(all, readListedJourneyIds()) : targetFiles(only, all);
   const read = argv.flatMap((a, i) => (argv[i - 1] === '--report' && fs.existsSync(a) ? [readReport(a)] : []));
   if (!read.length) console.error('journey-shards: no report from a finished run, so every step counts the same');
   const past = longestDurations(read.map((r) => fileDurations(r)));

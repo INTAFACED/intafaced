@@ -25,7 +25,7 @@ import {
   titleEstimates,
   withFileTime,
 } from './journey-shards.mjs';
-import { fileCustody, readLaunchJourneyIds } from './launch-custody.mjs';
+import { fileCustody, journeyIdOf, readLaunchJourneyIds, readListedJourneyIds } from './launch-custody.mjs';
 
 const MIN = 60_000;
 const planner = (...args) => spawnSync(process.execPath, ['tooling/scripts/journey-shards.mjs', ...args], { encoding: 'utf8' });
@@ -34,8 +34,13 @@ const filesOf = (run) => JSON.parse(run.stdout).map((shard) => shard.split(' '))
 // Catches: a launch walk that no machine runs, so main and the beta go on without it.
 test('the plan main runs holds every launch walk exactly once, and no machine mixes the two custody switches', () => {
   const ids = readLaunchJourneyIds();
-  const launch = launchFiles(journeyFiles(JOURNEY_DIR), ids);
-  assert.ok(launch.length > 90, `${launch.length} launch walk files`);
+  const listed = readListedJourneyIds();
+  const launch = launchFiles(journeyFiles(JOURNEY_DIR), listed);
+  assert.deepEqual(
+    [...listed].filter((id) => !launch.some((f) => journeyIdOf(f) === id)),
+    [],
+    'a journey on the list with no walk',
+  );
   const run = planner();
   assert.equal(run.status, 0, run.stderr);
   const plan = filesOf(run);
@@ -91,7 +96,7 @@ test('a targeted run takes only journey files that exist, with or without the fo
 });
 
 test("a pull request's plan holds exactly the files it names, and is never the whole list", () => {
-  const picked = launchFiles(journeyFiles(JOURNEY_DIR), readLaunchJourneyIds()).slice(0, 5);
+  const picked = launchFiles(journeyFiles(JOURNEY_DIR), readListedJourneyIds()).slice(0, 5);
   const run = planner('--pull', '--only', picked.join(' '));
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(filesOf(run).flat().sort(), [...picked].sort());
@@ -144,7 +149,7 @@ test('a file no run timed counts by its steps, and a step moved into a part file
 
 // Catches: one long walk file holding up every merge while nobody is told which.
 test('a file that alone takes longer than a machine may is named', () => {
-  const file = launchFiles(journeyFiles(JOURNEY_DIR), readLaunchJourneyIds())[0];
+  const file = launchFiles(journeyFiles(JOURNEY_DIR), readListedJourneyIds())[0];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journey-shards-'));
   const long = { suites: [{ file, specs: [{ title: 'x', tests: [{ results: [at(0, 3 * SHARD_MINUTES * MIN)] }] }] }] };
   fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(long));

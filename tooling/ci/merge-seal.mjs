@@ -14,17 +14,7 @@ import { classify, MONEY_SCREENS, reachesLook, SHARD_COUNT } from './ci-affected
 import { switchProblem } from './factory-switch.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 import { claimedSteps, JOURNEY_TEST, journeyOf, journeysRun, pickJourneys } from './journey-pick.mjs';
-import {
-  BASELINE_PATH,
-  downloadReport,
-  isMainRun,
-  judgeOwn,
-  moneySteps,
-  provenAt,
-  readReport,
-  regressionIssues,
-  rootInputs,
-} from './journey-verdict.mjs';
+import { downloadReport, isMainRun, journeysAt, JOURNEYS_PATH, judgeOwn, readReport } from './journey-verdict.mjs';
 import { httpMessage } from './api-budget.mjs';
 import { runJobs } from './run-jobs.mjs';
 import { WORKFLOW_FILE } from './workflow-writes.mjs';
@@ -34,7 +24,6 @@ import { isEntry } from '../scripts/is-entry.mjs';
 export const SEAL = 'CI merge seal';
 export const APP_ID = 6023382;
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const JOURNEYS_PATH = 'docs/roadmap/journeys.json';
 const SHA40 = /^[0-9a-f]{40}$/;
 
 const pass = (why) => ({ state: 'pass', why });
@@ -104,8 +93,8 @@ export function judgeReview({ attempts, files }) {
 // 3. The journeys
 
 // A step red here that main's own run has red in the same way is main's: this change adds no failure of its own
-// (project-state decision PR #4578). `mainRed`: main's own reds, step to state. That doesn't excuse a step whose entry in
-// the list of unbuilt steps this change edits.
+// (project-state decision PR #4578). `mainRed`: main's own reds, step to state. That doesn't excuse a step whose entry on the
+// launch list this change edits.
 export function judgeJourneys({ picked, claimed, run, report, red, mainRed = new Map(), edited = new Set() }) {
   if (!picked.length) return pass('it reaches no critical journey, so its journeys run on main after the merge');
   if (!run) return waiting('the journeys have not started on this commit');
@@ -218,13 +207,13 @@ export async function mainReference({ repo, head, journeys, io, download = downl
 // name proves nothing about main.
 export const redsOnMain = (red) => new Map(red.filter((x) => ['failed', 'skipped'].includes(x.kind)).map((x) => [x.step, x.kind]));
 
-// The steps whose entry one list of unbuilt steps has and the other hasn't, or has in other words.
+// The steps whose entry one launch list has and the other hasn't, or has in other words.
 export function editedEntries(mine, theirs) {
-  const [a, b] = [mine, theirs].map((l) => new Map(l.steps.map((e) => [e.step, JSON.stringify(e)])));
+  const [a, b] = [mine, theirs].map((l) => new Map(l.flatMap((j) => j.steps.map((st) => [`${j.id}#${st.n}`, JSON.stringify(st)]))));
   return new Set([...a.keys(), ...b.keys()].filter((step) => a.get(step) !== b.get(step)));
 }
 
-async function readJourneys({ repo, pull, files, io, inputs = rootInputs(ROOT) }) {
+async function readJourneys({ repo, pull, files, io, journeys = journeysAt(ROOT) }) {
   const picked = pickJourneys({ files: files ?? [], title: pull.title, body: pull.body });
   const claimed = claimedSteps(pull);
   if (!picked.length) return judgeJourneys({ picked, claimed });
@@ -232,21 +221,15 @@ async function readJourneys({ repo, pull, files, io, inputs = rootInputs(ROOT) }
   const raw = run?.status === 'completed' ? downloadReport(repo, run.id, 'report.json', true) : null;
   if (!raw) return judgeJourneys({ picked, claimed, run, report: null });
   const report = readReport(raw);
-  const { baseline, money } = inputs;
-  // A change to the list of unbuilt steps, or to the steps themselves, is read at this commit too: a step that a stricter
-  // test now fails may join the list, and one that is money there is money here.
-  const changesList = files === null || files.some((f) => f === BASELINE_PATH || f === JOURNEYS_PATH);
-  const at = async (path) => JSON.parse(await io.text(path, pull.head.sha));
-  const head = changesList ? { headMoney: moneySteps(await at(JOURNEYS_PATH)), headBaseline: await at(BASELINE_PATH) } : {};
-  const shared = { proven: provenAt(ROOT), money, baseline, issues: regressionIssues(repo, baseline) };
-  const judged = (newest, over = {}) =>
-    judgeOwn({ ...shared, newest, target: new Set(newest.ran), listed: Object.keys(over.headMoney ?? money), ...over }).red;
-  const red = judged(report, head);
-  const journeys = new Set(red.map((x) => journeyOf(x.step)).filter((j) => j !== '(input)'));
-  const main = journeys.size ? await mainReference({ repo, head: pull.head.sha, journeys, io }) : null;
-  const mainRed = main ? redsOnMain(judged(main)) : new Map();
-  const edited = head.headBaseline ? editedEntries(head.headBaseline, baseline) : new Set();
-  return judgeJourneys({ picked, claimed, run, report, red, mainRed, edited });
+  // A change to the launch list is read at this commit too: a step it adds must pass here, and one it marks as money is money.
+  const changesList = files === null || files.includes(JOURNEYS_PATH);
+  const headJourneys = changesList ? JSON.parse(await io.text(JOURNEYS_PATH, pull.head.sha)) : journeys;
+  const red = judgeOwn({ newest: report, journeys, headJourneys, target: report.ran });
+  const main = red.length
+    ? await mainReference({ repo, head: pull.head.sha, journeys: new Set(red.map((x) => journeyOf(x.step))), io })
+    : null;
+  const mainRed = main ? redsOnMain(judgeOwn({ newest: main, journeys, target: main.ran })) : new Map();
+  return judgeJourneys({ picked, claimed, run, report, red, mainRed, edited: editedEntries(headJourneys, journeys) });
 }
 
 export async function judgePull({ repo, pull, io, token }) {

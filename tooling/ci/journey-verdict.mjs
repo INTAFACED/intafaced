@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// The verdict on one run of the launch walks.
-//   On main (judgeMain): every walk that was planned ran and passed. A money walk that passed only on its retry has not
-//   passed. The beta takes no version this turned red (Nino, 22 Dec 2026, project-state#5207).
-//   On a pull request (judgeOwn): the run's own report against the proven list and the list of steps not built yet; the
-//   merge seal judges with the same function.
+// The verdict on one run of the launch walks, against the launch list (docs/roadmap/journeys.json).
+//   On main (judgeMain): every walk that was planned ran and passed, and every step on the list has one. A money walk that
+//   passed only on its retry has not passed. The beta takes no version this turned red (Nino, 22 Dec 2026, project-state#5207).
+//   On a pull request (judgeOwn): no walk it ran failed, and every step of the journeys it ran was tried; the merge seal
+//   judges with the same function.
+// A step that `waits` on someone outside isn't judged: the list says what it waits for.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +14,7 @@ import { ghResetWait, pause, runGh } from './api-budget.mjs';
 import { countCall } from './api-count.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
 
-export const BASELINE_PATH = 'docs/runbooks/journey-baseline.json';
+export const JOURNEYS_PATH = 'docs/roadmap/journeys.json';
 export const JOURNEYS_FILE = 'real-app-journeys.yml';
 export const JOURNEYS_ARTIFACT = 'real-app-journeys';
 
@@ -22,10 +23,6 @@ export const stepOf = (title) => {
   const m = STEP_TITLE.exec(title ?? '');
   return m ? `${m[1]}#${Number(m[2])}` : null;
 };
-const MEMBERS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
-const REGRESSION_TITLE = /^(Journey broken on main|Broken on main): /;
-const STATE_LINE = /^Regression state: (fixed|reverted|parked)\b/;
-const PARKED = /^Regression state: parked\s+[—–-]+\s*(\S.*)$/;
 const MAIN_EVENTS = new Set(['push', 'schedule', 'workflow_dispatch']);
 const byStep = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 
@@ -93,92 +90,18 @@ export function readReport(report) {
 export const moneySteps = (journeys) =>
   Object.fromEntries(journeys.flatMap((j) => (j.steps ?? []).map((st) => [`${j.id}#${st.n}`, st.money !== false])));
 
-export function outsideCode(body) {
-  const out = [];
-  let fence = null;
-  for (const line of String(body ?? '')
-    .replace(/\r/g, '')
-    .split('\n')) {
-    const indent = /^[ \t]*/.exec(line)[0].replace(/\t/g, '    ').length;
-    const m = /^(`{3,}|~{3,})(.*)$/.exec(line.trimStart());
-    if (fence && line.trim() && fence.indent >= 4 && indent < fence.indent) fence = null;
-    if (fence) {
-      if (m && m[1][0] === fence.run[0] && m[1].length >= fence.run.length && indent <= fence.indent + 3 && !m[2].trim()) fence = null;
-    } else if (m && !(m[1][0] === '`' && m[2].includes('`'))) fence = { run: m[1], indent };
-    else if (indent < 4) out.push(line);
-  }
-  return out;
-}
-
-export function regressionState(comments) {
-  let state = null;
-  for (const c of [...comments].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))) {
-    if (!MEMBERS.has(c.author_association)) continue;
-    const line = outsideCode(c.body).find((l) => STATE_LINE.test(l));
-    if (line) state = { kind: STATE_LINE.exec(line)[1], line };
-  }
-  if (state?.kind === 'parked' && !PARKED.test(state.line)) return null;
-  return state;
-}
-
-export function issueProblem(n, read) {
-  if (!Number.isInteger(n)) return 'names no issue';
-  if (!read) return `#${n} wasn't read`;
-  if (read.problem) return `#${n} couldn't be read (${read.problem})`;
-  const { issue, comments } = read;
-  if (issue.pull_request) return `#${n} is a pull request`;
-  if (issue.state !== 'open') return `#${n} is ${issue.state}`;
-  if (!REGRESSION_TITLE.test(issue.title ?? '')) return `#${n} is not a regression issue (its title)`;
-  const s = regressionState(comments ?? []);
-  if (s?.kind !== 'parked') return `#${n}'s state is ${s ? s.kind : 'unset'}, not parked with a blocker`;
-  return null;
-}
-
-export const addedAfterStricterTest = (e) => e?.state === 'unbuilt' && (e.strengthenedIn !== undefined || e.strengthenedBy !== undefined);
-
-// Why a failing step is red: the list of steps not built yet doesn't excuse it, by step.
-function notExcused({ failing, baseline, money, issues = {}, headMoney = null, headBaseline = null }) {
-  const entries = new Map();
-  const dupes = new Set();
-  for (const e of baseline?.steps ?? []) entries.has(e.step) ? dupes.add(e.step) : entries.set(e.step, e);
-  const headEntries = new Map();
-  if (headMoney) for (const e of headBaseline?.steps ?? []) if (!headEntries.has(e?.step)) headEntries.set(e?.step, e);
-  const red = new Map();
-  for (const step of failing) {
-    const ruled = money[step] ?? true;
-    const e = entries.get(step);
-    const byHead = Boolean(e && headMoney && e.money !== ruled && (headMoney[step] ?? true) === e.money);
-    const isMoney = byHead ? ruled || e.money : ruled;
-    const entryMoney = byHead ? e.money : ruled;
-    const he = headEntries.get(step);
-    const headRuled = headMoney?.[step] ?? true;
-    const headOff = Boolean(he && he.money !== headRuled);
-    const no = (why, mark = {}) => red.set(step, { step, why, money: isMoney, ...mark });
-    if (!e && addedAfterStricterTest(he)) {
-      if (headOff)
-        no(`this pull request adds it as unbuilt with money ${he.money}, but the money rule at its head says ${headRuled}`, {
-          money: true,
-        });
-    } else if (!e) no('failing, not in the baseline');
-    else if (dupes.has(step)) no('listed more than once in the baseline');
-    else if (e.money !== entryMoney)
-      no(`the baseline says money ${e.money}, the money rule at this commit says ${ruled}`, { mismatch: true });
-    else if (headOff)
-      no(`with this pull request, the baseline says money ${he.money}, the money rule at its head says ${headRuled}`, { money: true });
-    else if (e.state === 'regression') {
-      const why = entryMoney ? 'a money step may be in the baseline only as unbuilt' : issueProblem(e.issue, issues[e.issue]);
-      if (why) no(entryMoney ? why : `regression: ${why}`);
-    } else if (e.state !== 'unbuilt') no(`state "${e.state}" is not one the baseline allows`);
-  }
-  return red;
-}
+/** The list's steps by their key, each with whether it is about money and what it waits for. */
+export const listedSteps = (journeys) =>
+  new Map(journeys.flatMap((j) => j.steps.map((st) => [`${j.id}#${st.n}`, { money: st.money !== false, waits: st.waits ?? null }])));
 
 const JOURNEY_ID = /^(J-[a-z0-9-]+?-\d+)\b/;
 /**
- * Main's verdict on its own run. `planned`: the walk files the run set out to run. Only a step the baseline lists as not
- * built yet may fail; a walk that isn't about money may need its retry.
+ * Main's verdict on its own run. `planned`: the walk files the run set out to run. Only a step that waits on someone outside
+ * may fail; a walk that isn't about money may need its retry.
  */
-export function judgeMain({ report, planned, money, baseline }) {
+export function judgeMain({ report, planned, journeys }) {
+  const steps = listedSteps(journeys);
+  const money = moneySteps(journeys);
   const journeysOfMoney = new Set(
     Object.entries(money)
       .filter(([, isMoney]) => isMoney)
@@ -190,52 +113,26 @@ export function judgeMain({ report, planned, money, baseline }) {
     const journey = JOURNEY_ID.exec(title)?.[1] ?? JOURNEY_ID.exec(file)?.[1];
     return !known.has(journey) || journeysOfMoney.has(journey);
   };
-  const unbuilt = new Set((baseline?.steps ?? []).filter((e) => e.state === 'unbuilt').map((e) => e.step));
   const tests = testsOf(report);
   const rows = tests
-    .filter((t) => t.state !== 'passed' && !unbuilt.has(t.step))
+    .filter((t) => t.state !== 'passed' && !steps.get(t.step)?.waits)
     .map((t) => ({ walk: t.title, file: t.file, state: t.state, money: isMoney(t), why: t.why }));
   const broken = rows.filter((r) => r.state === 'failed' || (r.state === 'flaky' && r.money));
   // The rest of a file whose walk failed is skipped with it, and says nothing of its own.
   const files = new Set(broken.map((r) => r.file));
   const ran = new Set(tests.map((t) => t.file));
+  const missing = [...planned].filter((f) => !ran.has(f)).sort();
+  const tried = new Set(tests.map((t) => t.step));
+  const lost = new Set(missing.map(journeyOfFile));
   return {
     failed: [...broken, ...rows.filter((r) => r.state === 'skipped' && !files.has(r.file))],
     retried: rows.filter((r) => r.state === 'flaky' && !r.money),
-    missing: [...planned].filter((f) => !ran.has(f)).sort(),
+    missing,
+    // A step on the list that no walk of this run is titled with. The steps of a file that did not run are not named again.
+    untested: [...steps].filter(([step, { waits }]) => !waits && !tried.has(step) && !lost.has(step.split('#')[0])).map(([step]) => step),
   };
 }
 
-export const PROVEN_PATH = 'tooling/ci/proven-steps.json';
-const STEP_ID = /^J-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+#\d+$/;
-export function readProven(text) {
-  let f;
-  try {
-    f = JSON.parse(text);
-  } catch (e) {
-    return { steps: new Set(), problem: `${PROVEN_PATH} is not JSON (${e.message})` };
-  }
-  const list = f?.steps;
-  if (!Array.isArray(list) || !list.length) return { steps: new Set(), problem: `${PROVEN_PATH} has no list of steps` };
-  const bad = list.filter((s) => typeof s !== 'string' || !STEP_ID.test(s));
-  if (bad.length)
-    return {
-      steps: new Set(),
-      problem: `${PROVEN_PATH} holds ${bad.length} entry(ies) that are not a step id, first ${JSON.stringify(bad[0])}`,
-    };
-  const steps = new Set(list);
-  if (steps.size !== list.length) return { steps, problem: `${PROVEN_PATH} lists a step more than once` };
-  if (f.count !== undefined && f.count !== steps.size)
-    return { steps, problem: `${PROVEN_PATH} says count ${f.count} but lists ${steps.size}` };
-  return { steps, run: f.run ?? null, problem: null };
-}
-export function provenAt(root) {
-  try {
-    return readProven(readFileSync(join(root, PROVEN_PATH), 'utf8'));
-  } catch (e) {
-    return { steps: new Set(), problem: `${PROVEN_PATH} couldn't be read (${e.code ?? e.message})` };
-  }
-}
 const JOURNEY_FILE_ID = /^(J-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+)(?:-[a-z0-9-]+)?\.pw\.mjs$/;
 export const journeyOfFile = (f) =>
   JOURNEY_FILE_ID.exec(
@@ -243,83 +140,29 @@ export const journeyOfFile = (f) =>
       .split('/')
       .pop(),
   )?.[1] ?? null;
-export function judgeOwn({
-  newest,
-  proven,
-  money = {},
-  baseline = null,
-  target = null,
-  listed = null,
-  headMoney = null,
-  headBaseline = null,
-  issues = {},
-}) {
-  const red = [];
-  const states = newest?.states ?? {};
-  const moneyAt = (step) => (money[step] ?? true) || (headMoney ? (headMoney[step] ?? true) : false);
-  const no = (step, why, isMoney, mark = {}) =>
-    red.push({ step, why, money: isMoney, own: true, kind: states[step] === undefined ? 'missing' : states[step], ...mark });
-  if (!proven || proven.problem) {
-    red.push({ step: '(input)', why: `the proven list couldn't be read: ${proven?.problem ?? 'none given'}`, money: true, own: true });
-    return { failing: 0, red, retired: [] };
-  }
-  const steps = proven.steps;
-  const ranJourneys = new Set([...(target ?? newest?.ran ?? [])].map(journeyOfFile).filter(Boolean));
-  const expected = (step) => !target || ranJourneys.has(step.split('#')[0]);
-  const onList = listed ? new Set(listed) : null;
-  const failing = new Set(
-    Object.entries(states)
-      .filter(([, s]) => s === 'failed')
-      .map(([k]) => k),
-  );
-  const retired = [];
-  const onMainBaseline = new Set((baseline?.steps ?? []).map((e) => e?.step));
-  const headAddedEntries = headMoney
-    ? (headBaseline?.steps ?? []).filter((e) => addedAfterStricterTest(e) && !onMainBaseline.has(e.step))
-    : [];
-  const headAdded = new Set(headAddedEntries.map((e) => e.step));
-  const byBaseline = new Map();
-  for (const [step, r] of notExcused({
-    failing,
-    baseline,
-    money,
-    issues,
-    headMoney,
-    headBaseline: headMoney ? (headBaseline ?? baseline) : null,
-  }))
-    if (baseline != null || r.money || r.mismatch || moneyAt(step)) byBaseline.set(step, r);
-  for (const step of [...failing].sort(byStep)) {
-    const m = byBaseline.get(step);
-    const mark = m?.mismatch ? { mismatch: true } : {};
-    const mMoney = Boolean(m && (m.money || m.mismatch || moneyAt(step)));
-    if (steps.has(step) && !(headAdded.has(step) && !m))
-      no(step, `proven on main, failing in this run${mMoney ? `; ${m.why}` : ''}`, moneyAt(step) || mMoney, mark);
-    else if (m) no(step, m.why, mMoney, mark);
-  }
-  for (const e of headAddedEntries) {
-    const s = states[e.step];
-    if (s !== 'failed')
-      no(
-        e.step,
-        `this pull request adds it as unbuilt after a stricter test, but it ${
-          s === 'flaky' ? 'passed on its retry' : s === 'passed' ? 'passes' : s === undefined ? 'is missing' : `is ${s}`
-        } on this head: only a step the stricter test fails may be listed`,
-        moneyAt(e.step),
-      );
-  }
-  let missing = 0;
-  for (const step of [...steps].sort(byStep)) {
-    if (failing.has(step) || !expected(step)) continue;
-    const s = states[step];
-    if (s === 'passed' || s === 'flaky') continue;
-    if (s === undefined && onList && !onList.has(step)) {
-      retired.push(step);
-      continue;
-    }
-    missing++;
-    no(step, `proven on main, ${s ?? 'missing'} in this run`, moneyAt(step));
-  }
-  return { failing: failing.size + missing, red, retired };
+/**
+ * A pull request's own run. `journeys`: main's list; `headJourneys`: the list as the pull request leaves it; `target`: the
+ * walk files it set out to run. Red: a step that failed, and a step of those journeys that was skipped or never ran.
+ */
+export function judgeOwn({ newest, journeys, headJourneys = journeys, target }) {
+  const main = listedSteps(journeys);
+  const head = listedSteps(headJourneys);
+  const about = (step) => (main.get(step)?.money ?? true) || (head.get(step)?.money ?? true);
+  const ran = new Set([...target].map(journeyOfFile));
+  const expected = [...head].filter(([step, { waits }]) => !waits && ran.has(step.split('#')[0])).map(([step]) => step);
+  const failed = Object.keys(newest.states).filter((step) => newest.states[step] === 'failed' && !head.get(step)?.waits);
+  return [...new Set([...failed, ...expected])]
+    .filter((step) => !['passed', 'flaky'].includes(newest.states[step]))
+    .sort(byStep)
+    .map((step) => {
+      const kind = newest.states[step] ?? 'missing';
+      return {
+        step,
+        kind,
+        money: about(step),
+        why: kind === 'missing' ? 'no walk of this run is titled with it' : `it ${kind === 'failed' ? 'failed' : 'was skipped'}`,
+      };
+    });
 }
 
 export const isMainRun = (r, repo) => r?.head_branch === 'main' && r?.head_repository?.full_name === repo && MAIN_EVENTS.has(r?.event);
@@ -329,17 +172,6 @@ const arg = (name) => {
   return i > 0 ? process.argv[i + 1] : undefined;
 };
 const json = (f) => JSON.parse(readFileSync(f, 'utf8'));
-const ghApi = (path) => JSON.parse(runGh(['api', '-H', 'Accept: application/vnd.github+json', path]));
-/** External: every item of a GitHub list, pages of 100. */
-const ghPages = (path) => {
-  const out = [];
-  for (let page = 1; page <= 20; page++) {
-    const items = ghApi(`${path}?per_page=100&page=${page}`);
-    out.push(...items);
-    if (items.length < 100) return out;
-  }
-  throw new Error(`${path}: more than 20 pages`);
-};
 export function missingArtifact(stderr) {
   return /no valid artifacts found to download|no artifact matches any of the names or patterns provided/i.test(String(stderr ?? ''));
 }
@@ -395,36 +227,30 @@ export function downloadReport(
     rmSync(dir, { recursive: true, force: true });
   }
 }
-export const moneyGuardAt = (root) => moneySteps(json(join(root, 'docs/roadmap/journeys.json')));
-
-export const rootInputs = (root, baselineFile) => ({
-  baseline: json(baselineFile ?? join(root, BASELINE_PATH)),
-  money: moneyGuardAt(root),
-});
-
-/** The issues the baseline's broken steps name, each with its comments or the reason it couldn't be read. */
-export function regressionIssues(repo, baseline) {
-  const issues = {};
-  for (const n of new Set((baseline.steps ?? []).filter((e) => e.state === 'regression').map((e) => e.issue))) {
-    try {
-      issues[n] = { issue: ghApi(`/repos/${repo}/issues/${n}`), comments: ghPages(`/repos/${repo}/issues/${n}/comments`) };
-    } catch (e) {
-      issues[n] = { problem: e.message.split('\n')[0] };
-    }
-  }
-  return issues;
-}
+export const journeysAt = (root) => json(join(root, JOURNEYS_PATH));
 
 const listed = (rows) => (rows.length ? rows : ['None.']);
 
-function mainVerdict({ report, inputs }) {
+// The steps that passed on a whole run of main: what the launch checklist, on the owner's page, is read from.
+function passedNow(report) {
+  const { GITHUB_RUN_ID: id, GITHUB_RUN_NUMBER: number, GITHUB_RUN_ATTEMPT: attempt } = process.env;
+  const { states } = readReport(report);
+  const passed = Object.keys(states)
+    .filter((step) => ['passed', 'flaky'].includes(states[step]))
+    .sort(byStep);
+  return { version: 1, run: Number(id), runs: { [id]: { number: Number(number), attempt: Number(attempt), passed } } };
+}
+
+function mainVerdict({ report, journeys }) {
   const planned = JSON.parse(process.env.SHARDS || '[]').flatMap((shard) => shard.split(' '));
-  const { failed, retried, missing } = judgeMain({ report, planned, ...inputs });
+  const { failed, retried, missing, untested } = judgeMain({ report, planned, journeys });
   const out = arg('--failed-out');
-  if (out) writeFileSync(out, `${JSON.stringify({ failed, missing }, null, 2)}\n`);
+  if (out) writeFileSync(out, `${JSON.stringify({ failed, missing, untested }, null, 2)}\n`);
+  const whole = planned.length > 0 && missing.length === 0;
+  if (whole && arg('--passed-out')) writeFileSync(arg('--passed-out'), `${JSON.stringify(passedNow(report))}\n`);
   const row = (r) =>
     `- ${r.file} › ${r.walk}${r.money ? ' (money)' : ''}: ${r.state === 'flaky' ? 'passed only on its retry; first ' : ''}${r.why || r.state}`;
-  const red = !report || planned.length === 0 || failed.length > 0 || missing.length > 0;
+  const red = !report || planned.length === 0 || failed.length > 0 || missing.length > 0 || untested.length > 0;
   return {
     red,
     lines: [
@@ -439,6 +265,10 @@ function mainVerdict({ report, inputs }) {
       '',
       ...listed(missing.map((f) => `- ${f}`)),
       '',
+      `**Steps on the launch list that no walk is titled with: ${untested.length}.**`,
+      '',
+      ...listed(untested.map((step) => `- ${step}`)),
+      '',
       `**Walks that needed their retry, none about money: ${retried.length}.**`,
       '',
       ...listed(retried.map(row)),
@@ -446,29 +276,21 @@ function mainVerdict({ report, inputs }) {
   };
 }
 
-function pullVerdict({ report, inputs }) {
-  const { baseline, money } = inputs;
-  const named = (process.env.JOURNEYS_TARGET ?? '').split(/[\s,]+/).filter(Boolean);
-  const target = named.length ? new Set(named.map((f) => f.split('/').pop())) : null;
-  const newest = report && readReport(report);
-  const issues = process.argv.includes('--fetch') ? regressionIssues(process.env.GITHUB_REPOSITORY, baseline) : {};
-  const verdict = judgeOwn({ newest, proven: provenAt(process.cwd()), money, baseline, target, listed: Object.keys(money), issues });
-  if (!report) verdict.red.unshift({ step: '(input)', why: 'this run kept no merged journey report', money: true });
+function pullVerdict({ report, journeys }) {
+  const target = (process.env.JOURNEYS_TARGET ?? '').split(/[\s,]+/).filter(Boolean);
+  const red = report ? judgeOwn({ newest: readReport(report), journeys, target }) : [];
   const stepless = testsOf(report).filter((t) => !t.step && !['passed', 'flaky'].includes(t.state));
   return {
-    red: verdict.red.length > 0,
+    red: !report || red.length > 0,
     lines: [
-      "### Verdict on this run's own report, against the proven list",
+      '### Verdict on the journeys this pull request ran',
       '',
-      `Red for a step in \`${PROVEN_PATH}\` that fails, is skipped or is missing here, or any built step that fails and \`${BASELINE_PATH}\` does not excuse. Main runs every launch walk after the merge.${target ? ` Targeted run: ${[...target].join(', ')}.` : ''}`,
+      `They are ${target.join(', ')}. Main runs every launch walk after the merge.`,
       '',
-      `Failing steps, and proven steps missing: ${verdict.failing}; red: **${verdict.red.length}**.`,
+      ...(report ? [] : ['This run kept no report.', '']),
+      `**Steps that failed, were skipped or never ran: ${red.length}.**`,
       '',
-      ...listed(verdict.red.map((r) => `- ${r.step}${r.money ? ' (money)' : ''}: ${r.why}`)),
-      '',
-      `### Retired: proven, no longer on the journey list, missing now: ${verdict.retired.length}`,
-      '',
-      ...listed(verdict.retired.map((step) => `- ${step}`)),
+      ...listed(red.map((r) => `- ${r.step}${r.money ? ' (money)' : ''}: ${r.why}`)),
       '',
       `### Tests with no step title that failed or were skipped: ${stepless.length}`,
       '',
@@ -482,8 +304,10 @@ function pullVerdict({ report, inputs }) {
 function main() {
   const file = arg('--report');
   const report = file && existsSync(file) ? json(file) : null;
-  const inputs = rootInputs(process.cwd(), arg('--baseline'));
-  const { red, lines } = (process.env.GITHUB_EVENT_NAME === 'pull_request' ? pullVerdict : mainVerdict)({ report, inputs });
+  const { red, lines } = (process.env.GITHUB_EVENT_NAME === 'pull_request' ? pullVerdict : mainVerdict)({
+    report,
+    journeys: journeysAt(process.cwd()),
+  });
   console.log(lines.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
   process.exit(red ? 1 : 0);
