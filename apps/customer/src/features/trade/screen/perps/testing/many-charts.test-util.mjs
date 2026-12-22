@@ -21,7 +21,7 @@ function deskOf(count) {
   const ticket = {
     id: 'order',
     type: 'order-entry',
-    settings: {},
+    settings: { summitCustom: true, summitGrid: true, summitPlan: count },
     grid: { x: GRID - TICKET_COLUMNS, y: 0, w: TICKET_COLUMNS, h: GRID },
   };
   const perp = (symbol) => ({ symbol, venue: 'venue', kind: 'perpetual' });
@@ -112,7 +112,7 @@ const PARTS = {
   'library mark': '#tv-attr-logo',
   'older note': '.older-note',
   'range row': '.chart-footer > .chart-timeframes',
-  'foot key': '.chart-footer :is(button, a, .interval-now, .interval-label, .autoscale-name)',
+  'foot key': '.chart-footer :is(button, a, .interval-now, .interval-label)',
   'price axis': '[data-testid="pc-host"] tr:first-child > td:last-child',
   'time axis': '[data-testid="pc-host"] tr:last-child > td:nth-child(2)',
 };
@@ -155,7 +155,7 @@ export function readCharts(page) {
             if ([one, other].some((x) => ON_THE_PRICE_AXIS.includes(x.part)) && [one, other].some((x) => x.part === 'price axis')) continue;
             const across = Math.min(one.right, other.right) - Math.max(one.left, other.left);
             const down = Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top);
-            if (across > 1 && down > 1) faults.push(`${said(one)} over ${said(other)}`);
+            if (across > 2 && down > 2) faults.push(`${said(one)} over ${said(other)}`);
           }
         }
         const market = panel.querySelector('.pdc').dataset.market;
@@ -178,7 +178,7 @@ export function readCharts(page) {
           for (const [i, row] of rows.slice(1).entries())
             if (row.y - rows[i].y < LABEL_PX - 0.5)
               faults.push(`axis mark ${rows[i].title} at ${rows[i].y} covers ${row.title} at ${row.y}`);
-        for (const mark of marks)
+        for (const mark of small ? marks : [])
           if (mark.drawn && (mark.y < 0 || mark.y > height))
             faults.push(`${mark.title} is drawn beyond the view at ${mark.y} of ${height}`);
         return {

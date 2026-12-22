@@ -85,6 +85,7 @@ import { refusalText, StatusBanner } from '../../../charts';
 import './redesign/shell.css';
 import './redesign/chart-menus.css';
 import './chart.css';
+import './small-chart.css';
 import { clockTime, stamp } from '../../../../shared/time';
 
 const NO_MARKETS: readonly DeskMarket[] = [];
@@ -215,7 +216,7 @@ export function PerpsChart({
   const [{ range, picked, volume = true }, saveView] = heldView ?? ownView;
   const [bookPicked, setBookOpen] = useState<boolean | null>(null);
   const [leftOut, watchSize] = useLeftOut();
-  const bookOpen = (bookPicked ?? bookStartsOpen) && !leftOut.tools;
+  const bookOpen = !leftOut.tools && (bookPicked ?? (bookStartsOpen && !leftOut.book));
   const bookId = useId();
   const menuId = useId();
   const [host, setHost] = useState<ChartHost | null>(null);
@@ -583,7 +584,7 @@ export function PerpsChart({
                 </p>
               ) : null}
               <PriceScaleEdge host={host} />
-              {leftOut.tags ? null : <OffRangeLines host={host} lines={ownLines} />}
+              {leftOut.tags ? null : <OffRangeLines host={host} lines={ownLines} handled={hideBalances ? NO_LINES : layers.exits} />}
               <AxisMarks host={host} on={leftOut.tags} last={latest?.c} countsDown={!replaying} />
               {replaying ? null : (
                 <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} pinned />

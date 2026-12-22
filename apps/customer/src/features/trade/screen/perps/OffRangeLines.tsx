@@ -2,6 +2,7 @@ import { useSummit } from '../summit/summit-context';
 import { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useSeriesPrimitive, type AttachableSeries } from '../../../../shared/chart-drawing';
+import { clearTopOf } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
 import { displayAmount } from '../../../../shared/money';
 import type { ChartSeries } from '../../../charts';
@@ -60,28 +61,49 @@ export function tagPlaces(edge: Edge, count: number, band: Band, taken: readonly
   return places;
 }
 
-export function clearTopOf(el: HTMLElement): number {
-  const value = getComputedStyle(el).getPropertyValue('--pc-clear-top').trim();
-  if (!value.endsWith('rem')) return 0;
-  const px = parseFloat(value) * parseFloat(getComputedStyle(el.ownerDocument.documentElement).getPropertyValue('font-size'));
-  return Number.isFinite(px) ? px : 0;
-}
+const OVER_THE_PLOT = '.lt-chart-mark, .price-bell, .volume-line > *, #tv-attr-logo';
+const WIDEST_TAG_PX = 280;
 
-export function OffRangeLines({ host, lines }: { host: OffRangeHost | null; lines: readonly ChartOrderLine[] }) {
+export function OffRangeLines({
+  host,
+  lines: accountLines,
+  handled = [],
+}: {
+  host: OffRangeHost | null;
+  lines: readonly ChartOrderLine[];
+  handled?: readonly ChartOrderLine[];
+}) {
   const { t } = perpsChartCopy.useCopy();
   const summit = useSummit();
   const tags = useRef<(HTMLSpanElement | null)[]>([]);
   const hidden = useRef(new WeakMap<SameObjectForOneLineAtEachCall, { lineVisible: boolean; axisLabelVisible: boolean }>());
+  const lines = [...accountLines, ...handled];
+  const rowsOverThePlot = (paneTop: number, scaleWidth: number): number[] => {
+    const plot = host?.element.getBoundingClientRect();
+    const body = host?.element.closest('.chart-body');
+    if (!plot || !body) return [];
+    const shown = tags.current.flatMap((el) => (el && !el.hidden ? [el.getBoundingClientRect().left] : []));
+    const end = plot.right - scaleWidth;
+    const start = Math.min(end - WIDEST_TAG_PX, ...shown);
+    return [...body.querySelectorAll(OVER_THE_PLOT)].flatMap((el) => {
+      const box = el.getBoundingClientRect();
+      if (box.width === 0 || box.right <= start || box.left >= end) return [];
+      const top = plot.top + paneTop;
+      return [box.top - top + LABEL_HALF_PX, box.bottom - top - LABEL_HALF_PX];
+    });
+  };
   const place = () => {
     if (!host) return;
     const width = host.main.priceScale().width();
     const pane = pricePane(host);
     const chartBox = host.element.getBoundingClientRect();
     const clearTop = clearTopOf(host.element);
-    const edges = lines.map((line) =>
-      width > 0 ? edgeOf(host.main.priceToCoordinate(chartValue(line.price)), pane.height, clearTop) : null,
+    const edges = lines.map((line, n) =>
+      width > 0 && (n < accountLines.length || clearTop > 0)
+        ? edgeOf(host.main.priceToCoordinate(chartValue(line.price)), pane.height, clearTop)
+        : null,
     );
-    const tagged = new Set<number>(lines.map((line) => chartValue(line.price)));
+    const tagged = new Set<number>(accountLines.map((line) => chartValue(line.price)));
     const taken: number[] = [];
     for (const priceLine of host.main.priceLines()) {
       const options = priceLine.options();
@@ -102,6 +124,7 @@ export function OffRangeLines({ host, lines }: { host: OffRangeHost | null; line
       }
       if (y !== null && y >= 0 && y <= pane.height) taken.push(y);
     }
+    if (clearTop > 0 && edges.some((edge) => edge !== null)) taken.push(...rowsOverThePlot(pane.top, width));
     const tag = tags.current.find((el) => el && el.offsetHeight > 0)?.offsetHeight || TAG_PX;
     const band = { height: pane.height, clearTop, tag };
     const places: Record<Edge, (number | null)[]> = {
