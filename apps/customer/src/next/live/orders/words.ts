@@ -1,7 +1,7 @@
-import { localeDateTime } from '@intafaced/i18n/display';
 import { dec, roundScaled, str } from '../../../data/decimal';
 import type { ActionResult } from '../../../features/trade/plain';
 import type { ApiResult } from '../../../shared/api';
+import { stamp } from '../../../shared/time';
 
 export interface Refusal {
   readonly refused: string;
@@ -66,9 +66,4 @@ export function notSent(result: ActionResult): Refusal | null {
   }
 }
 
-export const clock = (iso: string | number): string => {
-  const at = new Date(iso);
-  return Number.isNaN(at.getTime())
-    ? 'later'
-    : localeDateTime(at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }, 'en-GB');
-};
+export const clock = (at: string | number): string => (Number.isNaN(new Date(at).getTime()) ? 'later' : stamp(at));

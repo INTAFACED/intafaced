@@ -243,7 +243,7 @@ export function judgeOpen(draft: Open, f: Facts): Judged<OpenOrder> {
     if (sized === null) stops('stop', 'next.risk_needs_stop', 'Set a stop to size this trade by what it may lose.');
     else if (sized.ok) {
       size = sized.size;
-      const fill = draft.kind === 'market' ? (sizedAt ?? price) : price;
+      const fill = draft.kind === 'market' ? ((side === 'buy' ? best?.ask : best?.bid) ?? price) : price;
       const least = feesPerUnit({ entry: fill, stop: stop!, inBps: higher, outBps: taker, builderBps });
       const away = dec(fill)! > dec(stop)! ? sub(dec(fill)!, dec(stop)!) : sub(dec(stop)!, dec(fill)!);
       if (least > away) {

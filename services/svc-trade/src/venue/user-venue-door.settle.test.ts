@@ -53,9 +53,14 @@ describe('UserVenueDoor.settleUnanswered: what became of an action whose answer 
     await seedTestVenue(venue.sim);
     venue.sim.deposit({ venueId: venue.sim.venue.id, owner, subAccount: null }, 'USDC', a('100000'), 'deposit:test:settle');
     const { door } = bench();
-    const fee = { kind: 'approve_builder_fee' as const, builder: BUILDER.address, maxFeeBps: BUILDER.feeBps };
-    const allowed = await door.prepare(principal, { owner, signer, intent: fee, actionKey: `builder:${owner}:settle` });
-    expect((await door.submit(principal, allowed.actionKey, await sign(allowed.prepared))).outcome).toMatchObject({ accepted: true });
+    const first = [
+      ['builder', { kind: 'approve_builder_fee', builder: BUILDER.address, maxFeeBps: BUILDER.feeBps }],
+      ['leverage', { kind: 'update_leverage', symbol: 'ETH-PERP', leverageBps: 50_000, marginMode: 'isolated' }],
+    ] as const;
+    for (const [name, intent] of first) {
+      const made = await door.prepare(principal, { owner, signer, intent, actionKey: `${name}:${owner}:settle` });
+      expect((await door.submit(principal, made.actionKey, await sign(made.prepared))).outcome).toMatchObject({ accepted: true });
+    }
   });
   afterAll(
     () =>
