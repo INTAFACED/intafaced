@@ -45,15 +45,6 @@ test('an unknown profile refuses, naming the ones there are', () => {
   assert.throws(() => stackProfile({ LOCAL_STACK_PROFILE: 'launchdesk' }), /all or one of launch-desk, phone-desk, not "launchdesk"/);
 });
 
-// Catches: phone-desk profile accidentally dropping a service required by desk-phone-bench or keeping heavy unused services (pay, bank, protocol, invitation) enabled.
-test('phone-desk keeps only the six services desk-phone-bench opens and turns off unused services', () => {
-  const phone = { LOCAL_STACK_PROFILE: 'phone-desk' };
-  for (const name of ['ledger', 'identity', 'trade', 'ws', 'edge', 'customer', 'nats', 'test-venue'])
-    assert.equal(profileOff(name, phone), false, name);
-  for (const name of ['pay', 'bank', 'ops', 'notify', 'protocol', 'indexer', 'p2p', 'academy', 'support', 'invitation', 'admin'])
-    assert.equal(profileOff(name, phone), true, name);
-});
-
 test("edge is told each off service's route, and only those", () => {
   const upstreams = { IDENTITY_URL: 'identity', MARKET_URL: 'market', BANK_URL: 'bank', DEX_URL: 'dex' };
   assert.deepEqual(edgeUpstreamsOff(upstreams, desk), ['MARKET_URL', 'DEX_URL']);

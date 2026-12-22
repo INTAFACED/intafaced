@@ -3,7 +3,7 @@ import { Session } from 'node:inspector';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const CODE_REACH_ENV = 'INTAFACED_CODE_REACH';
+const CODE_REACH_ENV = 'INTAFACED_CODE_REACH';
 export const TICK_MS = 500;
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
@@ -21,7 +21,7 @@ export function nodeServiceReach(dir, name, env, stackEnv = process.env) {
   return { flags: ['--import', pathToFileURL(SELF).href], env: { ...env, [CODE_REACH_ENV]: path.join(dir, `${name}.jsonl`) } };
 }
 
-export function sourceOf(url, root = ROOT, exists = existsSync) {
+function sourceOf(url, root = ROOT, exists = existsSync) {
   let file;
   try {
     file = fileURLToPath(String(url));
@@ -35,7 +35,7 @@ export function sourceOf(url, root = ROOT, exists = existsSync) {
   return exists(path.join(root, src)) ? src : null;
 }
 
-export function ranFiles(result, toSource = sourceOf) {
+function ranFiles(result, toSource = sourceOf) {
   const out = new Set();
   for (const s of result ?? []) {
     if (!(s.functions ?? []).some((f) => f.ranges?.[0]?.count > 0)) continue;
@@ -45,7 +45,7 @@ export function ranFiles(result, toSource = sourceOf) {
   return [...out].sort();
 }
 
-export function startCodeReach(out, { now = Date.now, tick = TICK_MS, toSource = sourceOf } = {}) {
+function startCodeReach(out, { now = Date.now, tick = TICK_MS, toSource = sourceOf } = {}) {
   const session = new Session();
   session.connect();
   const post = (method, params) => {
