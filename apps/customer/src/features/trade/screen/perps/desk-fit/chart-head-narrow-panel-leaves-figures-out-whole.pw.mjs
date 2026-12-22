@@ -49,21 +49,25 @@ test('desk at 1440x900: a narrow chart panel keeps its market and last price at 
         name: part('.chart-symbol'),
         price: part('.chart-price'),
         change: part('.chart-change'),
+        interval: part('.chart-head-interval'),
         menu: part('.chart-tools > :last-child'),
       });
     }
     return heads;
   }, widths);
 
-  const shownAt = (head) => ['name', 'price', 'change', 'menu'].filter((id) => head[id].shown);
+  const shownAt = (head) => ['name', 'price', 'change', 'interval', 'menu'].filter((id) => head[id].shown);
   for (const head of seen) {
     const at = `at ${head.width}px: ${JSON.stringify(head)}`;
     const drawn = shownAt(head);
     for (const id of drawn) expect(head[id].whole, `${id} is cut ${at}`).toBe(true);
     for (const [i, id] of drawn.slice(1).entries())
       expect(head[drawn[i]].right, `${drawn[i]} runs into ${id} ${at}`).toBeLessThanOrEqual(head[id].left + 0.5);
+    const figures = drawn.filter((id) => ['price', 'change', 'interval'].includes(id));
+    for (const [i, id] of figures.slice(1).entries())
+      expect(head[id].left - head[figures[i]].right, `${id} touches ${figures[i]} ${at}`).toBeGreaterThanOrEqual(6);
     expect(drawn, `the market, its price and the menu stay ${at}`).toEqual(expect.arrayContaining(['name', 'price', 'menu']));
   }
-  expect(shownAt(seen[0])).toEqual(['name', 'price', 'change', 'menu']);
-  expect(shownAt(seen.at(-1))).toEqual(['name', 'price', 'change', 'menu']);
+  expect(shownAt(seen[0])).toEqual(['name', 'price', 'change', 'interval', 'menu']);
+  expect(shownAt(seen.at(-1))).toEqual(['name', 'price', 'change', 'interval', 'menu']);
 });
