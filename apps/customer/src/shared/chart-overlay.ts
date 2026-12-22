@@ -39,11 +39,11 @@ export interface OverlayHost {
     applyOptions(options: Record<string, unknown>): void;
     coordinateToPrice(y: number): number | null;
     options?(): Record<string, unknown>;
+    attachPrimitive?(primitive: unknown): void;
+    detachPrimitive?(primitive: unknown): void;
   };
   element: HTMLElement;
 }
-
-const SCALE_READ_MS = 1000;
 
 const SCALE_PROBE_PX = [0, 100] as const;
 
@@ -84,18 +84,21 @@ export function useChartOverlay(
     host.chart.timeScale().subscribeVisibleLogicalRangeChange(redraw);
     const stopResize = observeResize(host.element, redraw);
     let scale = scaleAt(host);
-    const timer = window.setInterval(() => {
+    const followScale = () => {
       const now = scaleAt(host);
       if (now === scale) return;
       scale = now;
       redraw();
-    }, SCALE_READ_MS);
+    };
+    const views = [{ zOrder: () => 'top', renderer: () => ({ draw: followScale }) }];
+    const atEachDraw = { updateAllViews: () => undefined, paneViews: () => views };
+    host.main.attachPrimitive?.(atEachDraw);
     if (contextMenu) host.element.addEventListener('contextmenu', onContext);
     return () => {
       if (crosshair) host.chart.unsubscribeCrosshairMove(onMove);
       host.chart.timeScale().unsubscribeVisibleLogicalRangeChange(redraw);
       stopResize();
-      window.clearInterval(timer);
+      host.main.detachPrimitive?.(atEachDraw);
       if (contextMenu) host.element.removeEventListener('contextmenu', onContext);
     };
   }, [host]);

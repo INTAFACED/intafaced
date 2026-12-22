@@ -86,6 +86,9 @@
     .chart-header > :is(.chart-figures, .chart-grip) {
       margin-inline-start: -0.375rem;
     }
+    .chart-header > .chart-grip {
+      min-inline-size: 0;
+    }
     .chart-header > .chart-figures {
       gap: 0.375rem;
     }

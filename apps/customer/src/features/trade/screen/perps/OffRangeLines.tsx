@@ -45,6 +45,7 @@ export interface Band {
   height: number;
   clearTop: number;
   tag: number;
+  reach?: number;
 }
 
 export function tagPlaces(edge: Edge, count: number, band: Band, taken: readonly number[]): (number | null)[] {
@@ -52,7 +53,9 @@ export function tagPlaces(edge: Edge, count: number, band: Band, taken: readonly
   const covers = (top: number) => taken.some((y) => y + LABEL_HALF_PX > top && y - LABEL_HALF_PX < top + band.tag);
   const places: (number | null)[] = [];
   let top = edge === 'above' ? band.clearTop + GAP_PX : band.height - GAP_PX - band.tag;
-  const inPane = (at: number) => at >= band.clearTop && at + band.tag <= band.height;
+  const start = top;
+  const inPane = (at: number) =>
+    at >= band.clearTop && at + band.tag <= band.height && Math.abs(at - start) <= (band.reach ?? Number.POSITIVE_INFINITY);
   for (let n = 0; n < count; n++) {
     while (inPane(top) && covers(top)) top += edge === 'above' ? step : -step;
     places.push(inPane(top) ? top : null);
@@ -63,6 +66,20 @@ export function tagPlaces(edge: Edge, count: number, band: Band, taken: readonly
 
 const OVER_THE_PLOT = '.lt-chart-mark, .price-bell, .volume-line > *, #tv-attr-logo';
 const WIDEST_TAG_PX = 280;
+const EDGE_ROWS = 2;
+
+const isOrderTag = (node: Node) => node instanceof Element && node.matches('.lt-chart-mark');
+
+function whenOrderTagsMove(plot: HTMLElement, run: () => void): (() => void) | null {
+  const body = plot.closest('.chart-body');
+  if (!body) return null;
+  const watch = new MutationObserver((changes) => {
+    const moved = changes.some(({ target, addedNodes, removedNodes }) => [target, ...addedNodes, ...removedNodes].some(isOrderTag));
+    if (moved && clearTopOf(plot) > 0) run();
+  });
+  watch.observe(body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
+  return () => watch.disconnect();
+}
 
 export function OffRangeLines({
   host,
@@ -126,7 +143,7 @@ export function OffRangeLines({
     }
     if (clearTop > 0 && edges.some((edge) => edge !== null)) taken.push(...rowsOverThePlot(pane.top, width));
     const tag = tags.current.find((el) => el && el.offsetHeight > 0)?.offsetHeight || TAG_PX;
-    const band = { height: pane.height, clearTop, tag };
+    const band = { height: pane.height, clearTop, tag, reach: clearTop > 0 ? EDGE_ROWS * (tag + GAP_PX) : undefined };
     const places: Record<Edge, (number | null)[]> = {
       above: tagPlaces('above', edges.filter((e) => e === 'above').length, band, taken),
       below: tagPlaces('below', edges.filter((e) => e === 'below').length, band, taken),
@@ -153,7 +170,15 @@ export function OffRangeLines({
     const views = [{ zOrder: () => 'top', renderer: () => ({ draw: () => latest.current() }) }];
     return { bind: () => undefined, updateAllViews: () => undefined, paneViews: () => views, priceAxisViews: () => [] };
   });
-  useSeriesPrimitive(host?.main, null, primitive, { paint: place, scene: host });
+  const unwatch = useRef<(() => void) | null>(null);
+  useSeriesPrimitive(host?.main, host?.element, primitive, {
+    paint: place,
+    scene: host,
+    onAttach: (element) => {
+      unwatch.current = whenOrderTagsMove(element, () => latest.current());
+    },
+    onDetach: () => unwatch.current?.(),
+  });
   return (
     <>
       {lines.map((line, n) => {

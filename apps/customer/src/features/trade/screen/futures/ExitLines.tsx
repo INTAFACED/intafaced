@@ -241,6 +241,10 @@ export function ExitLines({
   const plotEnd = host.element.clientWidth - host.main.priceScale().width();
   const brief = !pressBoxes && plotEnd < ROOM_FOR_RESULTS_PX;
   const viewTop = pressBoxes ? pane.top : pane.top + clearTopOf(host.element);
+  const wholeInView = (key: 'stop' | 'target' | 'entry', y: number) => {
+    const half = pressBoxes ? 0 : (sizes[key]?.h ?? 0) / 2;
+    return half === 0 ? y : Math.min(Math.max(y, viewTop + half), pane.top + pane.height - half);
+  };
   const beyondView = (y: number, pull: unknown) => !pressBoxes && !pull && (y < viewTop || y > pane.top + pane.height);
   const pulled = (kind: LineKind): { y: number | null; price: string | null } | null =>
     drag?.kind === kind ? { y: drag.y, price: dragged } : kept?.kind === kind ? { y: yOf(kept.to), price: kept.to } : null;
@@ -275,7 +279,7 @@ export function ExitLines({
         key={kind}
         as="button"
         kind="line"
-        y={y}
+        y={pull ? y : wholeInView(kind, y)}
         x={x}
         ref={measure(kind)}
         data-testid={`exit-line-${kind}`}
@@ -353,7 +357,7 @@ export function ExitLines({
               <ChartMark
                 as="button"
                 kind="line"
-                y={entryY}
+                y={entryPull ? entryY : wholeInView('entry', entryY)}
                 x={entryX}
                 ref={measure('entry')}
                 data-testid="exit-line-entry"
