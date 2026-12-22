@@ -143,7 +143,7 @@ async function mock(page, options = {}) {
   };
 }
 
-const APP_TWO_LINE_ROW_H = 60;
+const APP_TWO_LINE_ROW_H = 44;
 const fillHref = (item) => `/money/activity?tab=trades&asset=BTC&fill=${item.params.fillId}`;
 const title = (page) => page.getByRole('heading', { level: 1 });
 const ghosts = (locator) => locator.locator('[data-kind="loading"] .app-skel > li');
