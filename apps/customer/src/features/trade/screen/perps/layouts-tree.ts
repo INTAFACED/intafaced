@@ -74,12 +74,6 @@ export function fitTree(tree: Tree, rules: Rules, region: Grid = WHOLE_DESK): De
   return a && b ? [...a, ...b] : null;
 }
 
-function withRegion(tree: Tree, region: Grid): Tree {
-  if (tree.kind === 'panel') return { ...tree, panel: { ...tree.panel, grid: region } };
-  const [first, second] = cutAt(region, tree.axis, tree.at);
-  return { ...tree, region, a: withRegion(tree.a, first), b: withRegion(tree.b, second) };
-}
-
 function scaled(tree: Tree, region: Grid, axis: Axis): Tree {
   if (tree.kind === 'panel') return { ...tree, panel: { ...tree.panel, grid: region } };
   const share = (tree.at - startOf(tree.region, tree.axis)) / sizeOf(tree.region, tree.axis);
@@ -88,11 +82,44 @@ function scaled(tree: Tree, region: Grid, axis: Axis): Tree {
   return { ...tree, region, at, a: scaled(tree.a, first, axis), b: scaled(tree.b, second, axis) };
 }
 
+const nearOf = (split: Split, first: boolean) => (first ? split.a : split.b);
+const farOf = (split: Split, first: boolean) => (first ? split.b : split.a);
+const hasChart = (tree: Tree) => panelsIn(tree).some((p) => p.type === 'chart');
+const nearGives = (split: Split, first: boolean) => hasChart(nearOf(split, first)) || !hasChart(farOf(split, first));
+
+function giving(tree: Tree, axis: Axis, first: boolean): DeskPanel[] {
+  if (tree.kind === 'panel') return [tree.panel];
+  if (tree.axis !== axis) return [...giving(tree.a, axis, first), ...giving(tree.b, axis, first)];
+  return giving(nearGives(tree, first) ? nearOf(tree, first) : farOf(tree, first), axis, first);
+}
+
+function shifted(tree: Tree, axis: Axis, by: number): Tree {
+  const move = (grid: Grid) => span(grid, axis, startOf(grid, axis) + by, sizeOf(grid, axis));
+  if (tree.kind === 'panel') return { ...tree, panel: { ...tree.panel, grid: move(tree.panel.grid) } };
+  const at = tree.axis === axis ? tree.at + by : tree.at;
+  return { ...tree, region: move(tree.region), at, a: shifted(tree.a, axis, by), b: shifted(tree.b, axis, by) };
+}
+
+function withEdgeAt(tree: Tree, region: Grid, axis: Axis, first: boolean): Tree {
+  if (tree.kind === 'panel') return { ...tree, panel: { ...tree.panel, grid: region } };
+  if (tree.axis !== axis) {
+    const [one, two] = cutAt(region, tree.axis, tree.at);
+    return { ...tree, region, a: withEdgeAt(tree.a, one, axis, first), b: withEdgeAt(tree.b, two, axis, first) };
+  }
+  const by = first ? startOf(region, axis) - startOf(tree.region, axis) : endOf(region, axis) - endOf(tree.region, axis);
+  const gives = nearGives(tree, first);
+  const at = gives ? tree.at : tree.at + by;
+  const [one, two] = cutAt(region, axis, at);
+  const near = gives ? withEdgeAt(nearOf(tree, first), first ? one : two, axis, first) : shifted(nearOf(tree, first), axis, by);
+  const far = gives ? farOf(tree, first) : withEdgeAt(farOf(tree, first), first ? two : one, axis, first);
+  return { ...tree, region, at, ...(first ? { a: near, b: far } : { a: far, b: near }) };
+}
+
 export function withoutPanelIn(tree: Tree, id: string): Tree | null {
   if (tree.kind === 'panel') return tree.panel.id === id ? null : tree;
   const a = withoutPanelIn(tree.a, id);
   const b = withoutPanelIn(tree.b, id);
-  if (!a || !b) return a || b ? withRegion((a ?? b)!, tree.region) : null;
+  if (!a || !b) return a || b ? withEdgeAt((a ?? b)!, tree.region, tree.axis, !a) : null;
   return { ...tree, a, b };
 }
 
@@ -116,10 +143,9 @@ export function withPanelIn(tree: Tree, panel: DeskPanel, spot: Spot, rules: Rul
   const size = Math.max(leastOf({ kind: 'panel', panel }, axis, rules), Math.min(most, toStep(sizeOf(panel.grid, axis), rules.step)));
   const at = first ? startOf(region, axis) + size : endOf(region, axis) - size;
   const [one, two] = cutAt(region, axis, at);
-  const edge = first ? startOf(region, axis) : endOf(region, axis);
-  const touching = panelsIn(host).filter((p) => (first ? startOf(p.grid, axis) : endOf(p.grid, axis)) === edge);
-  const edgeMoves = touching.every((p) => size <= sizeOf(p.grid, axis) * share);
-  const kept = edgeMoves ? withRegion(host, first ? two : one) : scaled(host, first ? two : one, axis);
+  const rest = first ? two : one;
+  const edgeMoves = giving(host, axis, first).every((p) => size <= sizeOf(p.grid, axis) * share);
+  const kept = edgeMoves ? withEdgeAt(host, rest, axis, first) : scaled(host, rest, axis);
   const placed: Tree = { kind: 'panel', panel: { ...panel, grid: first ? one : two } };
   const split: Split = { kind: 'split', axis, region, at, path: '', ...(first ? { a: placed, b: kept } : { a: kept, b: placed }) };
   return replaced(tree, host, split);

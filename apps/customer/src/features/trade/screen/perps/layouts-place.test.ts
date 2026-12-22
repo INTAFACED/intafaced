@@ -105,6 +105,33 @@ describe('widgets on the Summit desk', () => {
     expect(faults(moved, room)).toEqual([]);
   });
 
+  // Catches: the ladder swelling to twice its width, and the chart shrinking, when the ticket beside it leaves.
+  it.each(ROOMS)('leave their room to the chart and take it back from the chart, at $width', (room) => {
+    const desk = deskAt(room);
+    const others = desk.panels.filter((p) => p.grid.y + p.grid.h <= 18 && !['order', 'chart'].includes(p.id));
+    const gone = removePanel(desk, 'order', market);
+    const moved = land(desk, 'order', { beside: ['chart'], side: 'start' }, room)!;
+    for (const { id, grid } of others) {
+      expect(gridOf(gone, id).w, `${id} once the ticket is gone`).toBe(grid.w);
+      expect(gridOf(moved, id).w, `${id} once the ticket has moved`).toBe(grid.w);
+    }
+    expect(gridOf(gone, 'chart').w).toBe(gridOf(desk, 'chart').w + gridOf(desk, 'order').w);
+    expect(gridOf(moved, 'chart').w).toBe(gridOf(desk, 'chart').w);
+    rememberRemoved(
+      `chart-gives-${room.width}`,
+      desk,
+      desk.panels.find((p) => p.id === 'order')!,
+    );
+    const back = addWidget(
+      gone,
+      { type: 'order-entry' },
+      market,
+      others.map((p) => p.id),
+      { room, layout: `chart-gives-${room.width}` },
+    );
+    for (const { id, grid } of desk.panels) expect(gridOf(back, id), `${id} once the ticket is back`).toEqual(grid);
+  });
+
   // Catches: a pointer near a shared edge reaching one widget only, so a full-width row or a full-height column can't be made.
   it('take a place beside one widget, a whole group or the whole desk, by how near its edge the pointer is', () => {
     const room = ROOMS[1];

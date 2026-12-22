@@ -70,8 +70,10 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
       setKind('all');
       typedEarly.current = false;
     }
-    setUsed(true);
-    setOpen(true);
+    flushSync(() => {
+      setUsed(true);
+      setOpen(true);
+    });
     inputRef.current?.focus();
     if (startText === undefined) return inputRef.current?.select();
     setQuery(startText);
