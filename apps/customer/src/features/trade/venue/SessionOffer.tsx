@@ -42,11 +42,11 @@ function Offer({ session, owner }: { session: DeskSession; owner: string }) {
     if (!endsAt || left <= 0 || left > LAST_STRETCH_MS || putOff.has(id)) return null;
     return (
       <section className="pdt-session" aria-label={t('Session title')} data-testid="venue-session-ending">
-        <p role="status" className="lt-note">
+        <p role="status" className="lt-note" data-session="ending">
           {t('Session ends at', { time: clockTime(endsAt, timeZone) })}
         </p>
         <div className="pdt-session-keys">
-          <Button size="sm" disabled={busy !== null} onClick={() => void start()}>
+          <Button size="sm" disabled={busy !== null} title={t('Session start new note')} onClick={() => void start()}>
             {busy === 'start' ? t('Session starting') : t('Session start new')}
           </Button>
           <Button
