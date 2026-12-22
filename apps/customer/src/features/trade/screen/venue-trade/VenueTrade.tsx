@@ -292,6 +292,7 @@ function DockTicket({
       owner={owner}
       pairs={pairs}
       asked={asked}
+      onBase={setAsset}
       onTab={(next, chosen) => {
         if (chosen) setAsset(chosen);
         onTab(next, chosen);
@@ -417,6 +418,7 @@ function Trading({
   asked,
   stepRef,
   kept = null,
+  onBase,
 }: Shared & {
   inline?: boolean;
   dock?: boolean;
@@ -428,6 +430,7 @@ function Trading({
   asked: Asked;
   stepRef?: RefObject<string>;
   kept?: string | null;
+  onBase?: (asset: string) => void;
 }) {
   const { t } = venueTradeCopy.useCopy();
   const connectMade = useMadeWalletConnect();
@@ -456,6 +459,7 @@ function Trading({
     t,
   });
   const { conversion } = trade;
+  useWhenSet(tab === 'convert' && trade.pair ? trade.pair.base : null, (base) => onBase?.(base));
   const [aside, setAside] = useState<Aside>({ at: 'form' });
   const [depositing, setDepositing] = useState(false);
   const toForm = () => setAside({ at: 'form' });
@@ -634,9 +638,7 @@ function Trading({
         tabs={shown.tabs}
         foot={
           <>
-            {view && tab !== 'convert' && shown.step === 'form' && view.asset === trade.base ? (
-              <PriceMove view={view} trade={trade} />
-            ) : null}
+            {view && shown.step === 'form' && view.asset === trade.base ? <PriceMove view={view} trade={trade} /> : null}
             {shown.foot}
           </>
         }

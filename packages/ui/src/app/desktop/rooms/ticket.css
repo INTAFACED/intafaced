@@ -136,6 +136,9 @@
     color: var(--app-text-3);
     font-size: var(--app-t-portfolio-detail);
   }
+  :is(.tk--dock, .tk--own) .app-entry__note .app-textkey {
+    min-block-size: 0;
+  }
   :is(.tk--dock, .tk--own) .app-chips--quick {
     justify-content: flex-start;
     gap: var(--app-sp-1);
