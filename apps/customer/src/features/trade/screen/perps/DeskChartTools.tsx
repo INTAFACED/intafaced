@@ -2,7 +2,10 @@ import { Fragment, useCallback, useContext, useMemo, useRef, useState, type CSSP
 import { Eye, EyeOff } from 'lucide-react';
 import { useAppProduct } from '@intafaced/ui/product';
 import { Button, DateOrInput, PortalContainer } from '@intafaced/ui/lit';
-import { useEventListener } from '../../../../shared/outside';
+import { useEventListener, useWhenSet } from '../../../../shared/outside';
+import { displayAmount } from '../../../../shared/money';
+import { usePreferences } from '../../../../shared/preferences';
+import { stamp } from '../../../../shared/time';
 import type { Candle } from '../../../../data/types';
 import { useSession } from '../../../session';
 import type { ChartHost } from '../../../charts';
@@ -17,7 +20,7 @@ import { TOOL_GROUPS, type ToolId } from '../../../charts';
 import type { DrawingsApi } from '../../../charts';
 import { FEATURESETS } from '../../../charts';
 import { ownerValue, useChartOwnerCounts } from '../../../charts';
-import { StudiesBar, type StudyMenuRow, type StudyStore } from '../../../charts';
+import { StudiesBar, type PaneLabel, type StudyMenuRow, type StudyStore } from '../../../charts';
 import { storeKey } from '../../../charts';
 import { TemplatesMenu } from '../../../charts';
 import { planTemplate, readStudies, type ChartTemplate, type TemplateRefusal } from '../../../charts';
@@ -62,6 +65,7 @@ export type DeskChartMenu = 'drawings' | 'studies' | 'compare';
 export const MENU_WIDTH_REM: Record<DeskChartMenu, number> = { drawings: 10.875, studies: 22, compare: 22 };
 const FOUND_MAX = 8;
 const ALONE: readonly string[] = [];
+const NO_AVERAGES: readonly PaneLabel[] = [];
 
 type Applied =
   { name: string; count: number; placed: number; keptFor: string | null; kept: number } | { refused: TemplateRefusal | 'Not saved' };
@@ -120,6 +124,7 @@ export function DeskChartTools({
   const { t: tags } = chartTagsCopy.useCopy();
   const boundKeys = useBoundKeys();
   const [percent, setPercent] = useState(false);
+  const [averages, setAverages] = useState(NO_AVERAGES);
   const studiesKey = storeKey(userId, STUDIES_AT);
   const kept = record.status === 'ready' ? record.value : null;
   const { account: studies, refused: studiesRefused } = useDeskStudies(studiesKey, own);
@@ -268,6 +273,8 @@ export function DeskChartTools({
                     ? {
                         keys: (study) => <LegendKeys study={study} interval={interval} />,
                         more: (count) => tags('Indicators more', { count }),
+                        values: (count) => tags('Values more', { count }),
+                        also: kept ? averages : NO_AVERAGES,
                       }
                     : undefined,
                   rows: (studies, add) => (
@@ -427,11 +434,13 @@ export function DeskChartTools({
                 }}
                 toolKeys={desktop ? (e) => drawingToolOf(e, boundKeys) : undefined}
                 needsFrom={needsFrom}
+                averagesNamed={desktop}
               >
                 {(api) => (
                   <>
                     <DrawingRows api={api} host={host} quick={desktop} />
                     {desktop ? <DeskDrawingBar api={api} host={host} /> : null}
+                    {desktop ? <AveragesNamed api={api} onNamed={setAverages} /> : null}
                   </>
                 )}
               </DrawingsLayer>
@@ -444,6 +453,31 @@ export function DeskChartTools({
       </div>
     </PortalContainer>
   );
+}
+
+const TONE_INK = { accent: 'var(--lit-link-2)', up: 'var(--market-up)', down: 'var(--market-down)', text: 'var(--lit-text-2)' } as const;
+
+function AveragesNamed({ api, onNamed }: { api: DrawingsApi; onNamed: (rows: readonly PaneLabel[]) => void }) {
+  const { t } = chartTagsCopy.useCopy();
+  const { t: d } = drawingsCopy.useCopy();
+  const { timeZone } = usePreferences();
+  const rows = api.averages.map(({ id, price, time, tone }): PaneLabel => {
+    const on = api.selectedId === id;
+    return {
+      id,
+      name: d('Kind anchoredVwap'),
+      color: TONE_INK[tone],
+      values: price === null ? [] : [{ name: id, text: displayAmount(price) }],
+      pick: {
+        on,
+        since: t('Average since', { time: stamp(time * 1000, timeZone) }),
+        press: () => api.select(on ? null : id),
+        point: (over) => api.point(over ? id : null),
+      },
+    };
+  });
+  useWhenSet(JSON.stringify(rows), () => onNamed(rows));
+  return null;
 }
 
 function StudyKeys({ study, interval }: { study: StudyMenuRow; interval: ChartInterval }) {

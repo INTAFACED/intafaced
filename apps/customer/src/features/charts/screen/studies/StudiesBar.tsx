@@ -45,8 +45,9 @@ import { useWords, type StudiesWords } from './words';
 import type { Print } from './math';
 import { barsWanted, readPeriod } from './plans';
 import { formatAt } from './math';
-import { CandleProfileDrawn } from './CandleProfile';
+import { CandleProfileDrawn, USUAL_PROFILE } from './CandleProfile';
 import { CloudShade } from './CloudShade';
+import { displayAmount } from '../../../../shared/money';
 import type { CandleProfile } from './candle-profile';
 import { fractionDigits } from '../../../../data/decimal';
 import { PaneLabels, type PaneLabel } from './PaneLabels';
@@ -69,7 +70,12 @@ export interface StudiesBarProps {
   menu?: {
     managing: boolean;
     rows: (studies: readonly StudyMenuRow[], add: () => void) => ReactNode;
-    legend?: { keys: (study: StudyMenuRow) => ReactNode; more: (count: number) => string };
+    legend?: {
+      keys: (study: StudyMenuRow) => ReactNode;
+      more: (count: number) => string;
+      values: (count: number) => string;
+      also: readonly PaneLabel[];
+    };
   };
 }
 
@@ -156,6 +162,22 @@ function reasonText(r: Refusal, t: Words['t'], word: Words['word']): string {
     case 'weightsZero':
       return t('The rating weights are all zero, so there is no score to show.');
   }
+}
+
+const LEGEND_NAMES: Partial<Record<StudyKind, string>> = { vwap: 'Session VWAP', 'candle-profile': 'Volume profile (est.)' };
+const PROFILE_SPREAD = "Each visible candle's volume is spread evenly between its low and high.";
+const LEGEND_LINES: Readonly<Record<string, Pick<SeriesOut, 'color' | 'dash'>>> = {
+  t: { color: 'link-2' },
+  k: { color: 'link-1' },
+  l: { color: 'fg-2', dash: true },
+  a: { color: 'cloud-up' },
+  b: { color: 'cloud-down' },
+};
+const lineOf = (series: Pick<SeriesOut, 'key'>) => series.key.split(':')[1] ?? '';
+
+function inLegendInks(study: StudyInstance, result: StudyResult): StudyResult {
+  if (study.kind !== 'ichimoku' || result.status !== 'ready') return result;
+  return { ...result, series: result.series.map((one) => ({ ...one, ...LEGEND_LINES[lineOf(one)] })) };
 }
 
 function valueAt(series: SeriesOut, time: number): string | null {
@@ -329,6 +351,7 @@ export function StudiesBar({
     [read, setDeviceStore],
   );
   const setStore = account?.change ?? changeDevice;
+  const named = menu?.legend !== undefined;
   const [adding, setAdding] = useState(false);
   const owed = group ? pendingCommand(group.command, group.appliedNonce()) : null;
   useWhenSet(owed?.nonce ?? null, () => {
@@ -404,8 +427,25 @@ export function StudiesBar({
       replayEnd: replaying && bars.length > 0 ? bars[bars.length - 1]!.t + intervalMs(interval) : undefined,
       held,
     };
-    return shown.map((study) => ({ study, result: computeStudy(study, ctx) }));
-  }, [bars, market.symbol, market.tickSize, market.lotSize, interval, feeds, needsTape, needsFunding, shown, percent, replaying, held]);
+    return shown.map((study) => {
+      const result = computeStudy(study, ctx);
+      return { study, result: named ? inLegendInks(study, result) : result };
+    });
+  }, [
+    named,
+    bars,
+    market.symbol,
+    market.tickSize,
+    market.lotSize,
+    interval,
+    feeds,
+    needsTape,
+    needsFunding,
+    shown,
+    percent,
+    replaying,
+    held,
+  ]);
 
   const drawn = useMemo<SeriesOut[]>(() => (results ?? []).flatMap((r) => (r.result.status === 'ready' ? r.result.series : [])), [results]);
   const layout = panesOf(store);
@@ -464,12 +504,25 @@ export function StudiesBar({
   });
   const legend = menu?.legend;
   const keyed = (s: StudyInstance) =>
-    legend ? { name: word(studyDef(s.kind).short), params: studyValues(s), keys: legend.keys(menuRow(s)) } : { name: chipText(s, word) };
+    legend
+      ? {
+          name: word(LEGEND_NAMES[s.kind] ?? studyDef(s.kind).short),
+          params: s.kind === 'candle-profile' ? '' : studyValues(s),
+          keys: legend.keys(menuRow(s)),
+        }
+      : { name: chipText(s, word) };
+  const folded = (values: PaneLabel['values'], note?: string): Pick<PaneLabel, 'values' | 'fold'> =>
+    legend && values.length > 1
+      ? { values: values.slice(0, 1), fold: { words: legend.values(values.length - 1), values: values.slice(1), note } }
+      : { values };
   const profiles = shown.filter((s) => s.kind === 'candle-profile' && resultFor(s.id)?.status === 'ready');
   const keepProfile = (id: string, profile: CandleProfile | null) => {
     const digits = fractionDigits(market.tickSize);
     if (profile === null || digits === null) return;
-    const at = (row: number) => formatAt(profile.low + row * profile.step, digits);
+    const at = (row: number) => {
+      const price = formatAt(profile.low + row * profile.step, digits);
+      return named ? displayAmount(price) : price;
+    };
     const [from, to] = profile.area;
     const next = { poc: at(profile.control + 0.5), area: `${at(from)} to ${at(to + 1)}` };
     setProfileRead((now) => (now[id]?.poc === next.poc && now[id].area === next.area ? now : { ...now, [id]: next }));
@@ -483,23 +536,34 @@ export function StudiesBar({
     if (!study || result?.status !== 'ready') return [];
     if (study.kind === 'candle-profile') {
       const read = pane === 'price' ? profileRead[id] : undefined;
-      const values = read
-        ? [
-            { name: word('POC'), text: read.poc },
-            { name: word('Value area'), text: read.area },
-          ]
-        : [];
-      return read ? [{ id, name: chipText(study, word), color: `var(${colourVar(study.color)})`, values }] : [];
+      if (!read) return [];
+      const values = [
+        { name: word('POC'), text: read.poc },
+        { name: word('Value area'), text: read.area },
+      ];
+      return [{ id, ...keyed(study), color: `var(${colourVar(study.color)})`, ...folded(values, word(PROFILE_SPREAD)) }];
     }
     const at = cursor ?? lastTime;
     const lines = result.series
       .filter((x) => (x.pane === 'sub' && !layout.onMain.includes(id) ? 'own' : 'price') === pane)
       .map((x) => ({
+        key: lineOf(x),
+        price: x.pane !== 'sub',
         name: word(x.name),
-        text: (at === null ? null : valueAt(x, at)) ?? '—',
+        text: at === null ? null : valueAt(x, at),
         color: x.style !== 'histogram' ? `var(${colourVar(x.color)})` : undefined,
       }));
-    return lines.length === 0 ? [] : [{ id, ...keyed(study), color: lines[0]!.color, values: lines }];
+    if (lines.length === 0) return [];
+    const said = (line: (typeof lines)[number]) => ({
+      name: line.name,
+      text: line.text === null ? '—' : legend && line.price ? displayAmount(line.text) : line.text,
+      color: line.color,
+    });
+    if (!legend || pane === 'own') return [{ id, ...keyed(study), color: lines[0]!.color, values: lines.map(said) }];
+    const known = lines.filter((line) => line.text !== null);
+    const main = known.find((line) => line.key === 'm') ?? known[0] ?? lines[0]!;
+    const values = [main, ...known.filter((line) => line !== main)].map(said);
+    return [{ id, ...keyed(study), color: main.color, ...folded(values) }];
   };
 
   const paneControls = (s: StudyInstance) => {
@@ -699,7 +763,7 @@ export function StudiesBar({
           element={host.element}
           heights={() => host.chart.panes().map((pane) => pane.getHeight())}
           labels={paneOrder.flatMap((id) => labelOf(id, 'own'))}
-          onPrice={(legend ? store.studies : shown).flatMap((s) => labelOf(s.id, 'price'))}
+          onPrice={[...(legend ? store.studies : shown).flatMap((s) => labelOf(s.id, 'price')), ...(legend?.also ?? [])]}
           more={legend?.more}
         />
       ) : null}
@@ -718,7 +782,9 @@ export function StudiesBar({
         onOpenChange={setAdding}
         groupSize={group?.size ?? 0}
         onAdd={(kind: StudyKind, toGroup: boolean) =>
-          toGroup && group ? group.onApplyToGroup(kind) : setStore((now) => addStudy(now, kind))
+          toGroup && group
+            ? group.onApplyToGroup(kind)
+            : setStore((now) => addStudy(now, kind, named && kind === 'candle-profile' ? USUAL_PROFILE : undefined))
         }
       />
       {editingStudy && (
@@ -748,6 +814,7 @@ export function StudiesBar({
             bars={held.bars(bars ?? [])}
             rows={readPeriod(s.inputs.rows) ?? 1}
             color={s.color}
+            look={named ? 'legend' : 'bar'}
             onRead={(profile) => keepProfile(s.id, profile)}
           />
         ))}
@@ -756,7 +823,7 @@ export function StudiesBar({
           const result = s.kind === 'ichimoku' ? resultFor(s.id) : null;
           if (result?.status !== 'ready') return null;
           const [a, b] = ['a', 'b'].map((line) => result.series.find((one) => one.key === `${s.id}:${line}`)?.points);
-          return a && b ? <CloudShade key={s.id} host={host} a={a} b={b} /> : null;
+          return a && b ? <CloudShade key={s.id} host={host} a={a} b={b} look={named ? 'legend' : 'bar'} /> : null;
         })}
       {needsTape && <TapeFeed key={feedKey} feedKey={feedKey} symbol={market.symbol} onData={onTape} />}
       {needsFunding && <FundingFeedReader key={feedKey} feedKey={feedKey} base={market.base} onData={onFunding} />}

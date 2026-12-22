@@ -61,6 +61,9 @@
 .db-tone[data-ink='down']::before {
   background: var(--market-down);
 }
+.db-tone[data-ink='average']::before {
+  background: var(--lit-link-2);
+}
 .db-tone[data-ink='text']::before {
   background: var(--lit-text-2);
 }

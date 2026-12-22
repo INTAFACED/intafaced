@@ -3,7 +3,7 @@ import { clearTopOf, plotWidth, pricePane, scaleWidthOf } from '../../../../shar
 import { chartValue } from '../../../../shared/chart-value';
 import { observeResize } from '../../../../shared/outside';
 import type { ChartHost, ChartSeries, GuestTag, TagBox } from '../../../charts';
-import { airFor, giveAir, type ChartTier } from './chart-air';
+import { airFor, barsAhead, giveAir, type ChartTier } from './chart-air';
 import { inkOn, type ChartTag, type ForeignLine } from './chart-tags';
 import { CLOCK_PX, LAST_PX, TAG_PX, type Span } from './tag-rows';
 import {
@@ -44,6 +44,10 @@ const QUOTE_CLEAR_OF_LAST_PX = 22;
 const QUOTE_CLEAR_OF_TAG_PX = 19;
 const LINEAR_OR_LOG = 1;
 const LEVEL_KEEPS_PX = 1;
+const LEGEND_FROM_PX = 57;
+const LEGEND_LEAST_PX = 80;
+const LEGEND_SHARE = 0.25;
+const NO_AIR = { plot: -1, tier: -1, ahead: -1 };
 
 const TYPE: Readonly<Record<Letters | 'last' | 'smallLast' | 'tick' | 'quote', { weight: number; px: number }>> = {
   word: { weight: 540, px: 11 },
@@ -132,7 +136,8 @@ export function createTagLayer(onShape: () => void) {
   let tickRows: readonly number[] = [];
   let pointed: number | null = null;
   let scaleWide = { symbol: '', px: 0, given: -1 };
-  let air = { plot: -1, tier: -1 };
+  let air = NO_AIR;
+  let legendTo: { from: string; element: HTMLElement | null } = { from: '', element: null };
   let obstacles: Obstacles | null = null;
   let stopWatching: () => void = () => undefined;
   let inks: { key: string; host: ChartHost; is: TagInks } | null = null;
@@ -267,7 +272,7 @@ export function createTagLayer(onShape: () => void) {
   const newestEnd = ({ host }: LayerInputs, plot: number): number | null => {
     const time = host.chart.timeScale();
     const { barSpacing } = time.options();
-    const room = time.scrollPosition() * barSpacing;
+    const room = (time.scrollPosition() + barsAhead(host)) * barSpacing;
     return room > 0 ? plot - room : null;
   };
 
@@ -351,6 +356,14 @@ export function createTagLayer(onShape: () => void) {
       placeTag(el, item, pane.top, item?.at === 'edge' ? pane.height : undefined);
     }
   };
+  const keepLegendClear = ({ element }: ChartHost, { scene, pane }: Drawn) => {
+    const deep = LEGEND_FROM_PX + Math.max(LEGEND_LEAST_PX, pane.height * LEGEND_SHARE);
+    const beside = scene.items.filter(({ at, y }) => (at === 'view' || at === 'draft') && y - TAG_PX / 2 < deep);
+    const from = beside.length === 0 ? '' : `${Math.min(...beside.map(({ left }) => left))}px`;
+    if (from === legendTo.from && element === legendTo.element) return;
+    legendTo = { from, element };
+    element.style.setProperty('--pc-tag-start', from);
+  };
   const placeAll = () => {
     const now = lay();
     if (!now) return;
@@ -361,9 +374,13 @@ export function createTagLayer(onShape: () => void) {
     }
     for (const [part, el] of parts) place(part, el, now);
     for (const { id, element } of inputs?.guests ?? []) placeTag(element, now.scene.guests.get(id), now.pane.top);
-    if (!inputs || (air.plot === now.plot && air.tier === inputs.tier)) return;
-    air = { plot: now.plot, tier: inputs.tier };
-    giveAir(inputs.host, airFor(now.plot, inputs.tier), inputs.showsRange);
+    if (!inputs) return;
+    keepLegendClear(inputs.host, now);
+    const wanted = airFor(now.plot, inputs.tier);
+    const ahead = Math.min(wanted, Math.round(barsAhead(inputs.host) * inputs.host.chart.timeScale().options().barSpacing));
+    if (air.plot === now.plot && air.tier === inputs.tier && air.ahead === ahead) return;
+    air = { plot: now.plot, tier: inputs.tier, ahead };
+    giveAir(inputs.host, wanted - ahead, inputs.showsRange);
   };
 
   const fontOf = (letters: keyof typeof TYPE, host: ChartHost) => (scale: number) => letteringOf(letters, familyOf(host), scale);
@@ -425,7 +442,7 @@ export function createTagLayer(onShape: () => void) {
         key = '';
         stopWatching();
         obstacles = null;
-        air = { plot: -1, tier: -1 };
+        air = NO_AIR;
         scaleWide = { symbol: '', px: 0, given: -1 };
         to.applyOptions({ priceFormat: { tickmarksFormatter: keepTicks } });
       },

@@ -116,10 +116,14 @@
     /* The studies are named under Volume, 20px apart: a mark in the line's colour, then its name, its settings and its value.
        A value with no room for all of it goes on to a second line, which is not shown. The keys wait at no width, so they
        take the keyboard while the candles under them stay clear. */
+    & .chart-body {
+      --chart-cloud-up: color-mix(in srgb, var(--market-up-text) 65%, transparent);
+      --chart-cloud-down: color-mix(in srgb, var(--market-down-text) 65%, transparent);
+    }
     & .chart-body .st-price-labels {
       inset-block-start: 3.5625rem;
       inset-inline: 0.625rem auto;
-      max-inline-size: calc(100% - var(--pc-scale-inline, 3.0625rem) - 1.125rem);
+      max-inline-size: calc(min(100% - var(--pc-scale-inline, 3.0625rem), var(--pc-tag-start, 100%)) - 1.125rem);
       padding-block: 0.125rem;
       overflow: hidden auto;
       scrollbar-width: none;
@@ -133,7 +137,7 @@
       max-inline-size: 100%;
       block-size: 1.25rem;
       padding-block-start: 0;
-      font-weight: 470;
+      font-weight: 480;
       font-variant-numeric: tabular-nums;
       line-height: 1.25rem;
       white-space: nowrap;
@@ -158,12 +162,83 @@
       border-radius: 1px;
     }
     & .st-pane-label-name {
+      flex: 0 1 auto;
+      min-inline-size: 0;
+      overflow: hidden;
+      color: var(--lit-text-2);
+      font: inherit;
+      font-weight: 480;
+      text-overflow: ellipsis;
+    }
+    & button.st-pane-label-name {
+      block-size: 1.25rem;
+      padding: 0;
+      background: transparent;
+      &::after {
+        content: '';
+        position: absolute;
+        inset: -0.125rem auto -0.125rem 0;
+        inline-size: 100%;
+      }
+    }
+    & .st-pane-label-value {
+      color: var(--lit-text-1);
+      font-weight: 520;
+    }
+    & .st-pane-label-part {
+      color: var(--lit-text-2);
+      font-weight: 480;
+    }
+    & .st-price-labels .st-pane-label-values {
+      flex: none;
+    }
+    /* The rest of a study's values, and when an anchored average starts: said when its row is asked, never over the candles
+       by themselves. */
+    & .st-pane-label-fold {
+      flex: none;
+      block-size: 1.5rem;
+      margin-block: -0.125rem;
+      padding-inline: 0.25rem;
+      border-radius: 0.1875rem;
+      background: transparent;
+      color: var(--lit-text-2);
+      font: inherit;
+    }
+    & .st-pane-label-fold[aria-expanded='true'] {
+      background: var(--ds-summit-field);
+      color: var(--lit-text-1);
+    }
+    & .st-pane-label-since {
+      display: none;
       flex: none;
       color: var(--lit-text-2);
-      font-weight: 550;
     }
-    & .st-pane-label-params {
-      font-weight: 450;
+    & .st-pane-label:is(:hover, :focus-within, [data-picked]) > .st-pane-label-since {
+      display: inline;
+    }
+    & .st-pane-label-rest {
+      box-sizing: border-box;
+      inline-size: fit-content;
+      max-inline-size: min(100%, 20rem);
+      margin: 0.125rem 0;
+      padding: 0.125rem 0.5rem;
+      border-radius: 0.25rem;
+      background: var(--ds-summit-glass);
+      font-size: var(--lit-type-micro-size);
+      font-variant-numeric: tabular-nums;
+      list-style: none;
+      pointer-events: auto;
+      & > li {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        min-block-size: 1.25rem;
+      }
+      & > .st-pane-label-note {
+        padding-block: 0.125rem 0.25rem;
+        color: var(--lit-text-2);
+        line-height: 0.875rem;
+      }
     }
     & .st-pane-label-values {
       display: flex;

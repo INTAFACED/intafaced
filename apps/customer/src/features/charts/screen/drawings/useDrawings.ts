@@ -9,6 +9,7 @@ import {
 import { chartValue } from '../../../../shared/chart-value';
 import { useSaveOnChange } from '../../../../shared/device-save';
 import { useEventListener, useWhenSet } from '../../../../shared/outside';
+import { useChartMoves } from '../../../../shared/chart-moves';
 import type { Candle } from '../../../../data/types';
 import type { ChartHost, ChartSeries } from '../chart-host';
 import { drawingsCopy } from './copy';
@@ -128,6 +129,7 @@ export interface DrawingsOptions {
   snap?: KeptSnap;
   toolKeys?: (e: KeyboardEvent) => ToolId | null;
   needsFrom?: (time: number) => void;
+  averagesNamed?: boolean;
   newId?: () => string;
 }
 
@@ -189,12 +191,22 @@ export interface DrawingsApi {
   startInView(): void;
   moveStart(id: string, by: 1 | -1): void;
   figures(drawing: Drawing): string[];
+  averages: readonly NamedAverage[];
+  point(id: string | null): void;
+}
+
+export interface NamedAverage {
+  id: string;
+  time: number;
+  price: Decimal | null;
+  tone: Tone;
 }
 
 type Action = { type: 'commit'; doc: DrawingDoc } | { type: 'undo' } | { type: 'redo' };
 const reduceHistory = (h: History<DrawingDoc>, action: Action): History<DrawingDoc> =>
   action.type === 'commit' ? commit(h, action.doc) : action.type === 'undo' ? undoHistory(h) : redoHistory(h);
 
+const NO_AVERAGES: readonly NamedAverage[] = [];
 const defaultId = () => `dr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 const REFUSAL_KEY = {
@@ -251,6 +263,8 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
   const [tool, setToolState] = useState<ToolId>('cursor');
   const [continuous, setContinuous] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [pointedId, setPointedId] = useState<string | null>(null);
+  const named = options.averagesNamed ?? false;
   const [checked, setChecked] = useState<string[]>([]);
   const [magnetOn, setMagnetOn] = useState(options.snap?.on ?? false);
   const [textValue, setTextValue] = useState('Text');
@@ -280,6 +294,8 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     doc,
     tool,
     selectedId,
+    pointedId,
+    named,
     bars,
     barTimes,
     host,
@@ -297,6 +313,8 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     doc,
     tool,
     selectedId,
+    pointedId,
+    named,
     bars,
     barTimes,
     host,
@@ -417,6 +435,8 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     const stateFor = (pane: number) => ({
       drawings: visible.filter((d) => paneOf(d) === pane),
       selectedId: L.selectedId,
+      pointedId: L.pointedId,
+      named: L.named,
       preview: preview && paneOf(preview) === pane ? preview : null,
       tick: L.tickSize,
       barTimes: L.barTimes,
@@ -765,8 +785,8 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
 
   const tickSize = options.tickSize;
   const scene = useMemo(
-    () => ({ doc, selectedId, tool, barTimes, tickSize, main: host?.main, magnet, textSize, textTone }),
-    [doc, selectedId, tool, barTimes, tickSize, host?.main, magnet, textSize, textTone],
+    () => ({ doc, selectedId, pointedId, named, tool, barTimes, tickSize, main: host?.main, magnet, textSize, textTone }),
+    [doc, selectedId, pointedId, named, tool, barTimes, tickSize, host?.main, magnet, textSize, textTone],
   );
   useSeriesPrimitive<ChartSeries>(host?.main, host?.element, primitive, {
     scene,
@@ -895,6 +915,19 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     return price === null ? [] : [t('Average now {price}', { price })];
   };
 
+  const averages = named
+    ? doc.drawings
+        .filter((d) => d.kind === 'anchoredVwap' && isVisible(doc, d))
+        .map(({ id, points, tone }): NamedAverage => {
+          const { time } = points[0]!;
+          const line = anchoredAverage(bars, barTimes, time);
+          return { id, time, tone, price: typeof line === 'string' ? null : averageNow(line, options.tickSize) };
+        })
+    : NO_AVERAGES;
+  useChartMoves([named ? (host?.chart ?? null) : null], {
+    onCrosshair: (_chart, { hoveredObjectId }) => setPointedId(averages.find(({ id }) => id === hoveredObjectId)?.id ?? null),
+  });
+
   const selected = selectedId ? (doc.drawings.find((d) => d.id === selectedId) ?? null) : null;
   const kind = toolKind(tool);
   const needed = kind ? pointsNeeded(kind.kind, kind.variant) : 0;
@@ -917,6 +950,8 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
       takeChart(primitive);
       setSelectedId(id);
     },
+    averages,
+    point: setPointedId,
     inUse: () => isChartInUse(primitive),
     selected,
     hint,

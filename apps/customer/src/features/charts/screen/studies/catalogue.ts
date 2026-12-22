@@ -390,6 +390,8 @@ export const COLOUR_NAMES = {
   down: 'Down colour',
 } as const satisfies Partial<Record<PaletteToken, string>>;
 
+export type InkToken = PaletteToken | 'link-1' | 'cloud-up' | 'cloud-down';
+
 const COLOUR_VAR: ReadonlyMap<string, string> = new Map(
   Object.entries({
     'ma-1': '--lit-study-1',
@@ -405,7 +407,12 @@ const COLOUR_VAR: ReadonlyMap<string, string> = new Map(
     'link-2': '--lit-link-2',
     'link-3': '--lit-link-3',
     'link-4': '--lit-link-4',
-  } satisfies Record<PaletteToken | 'vol-up' | 'vol-down', string>),
+    'link-1': '--lit-link-1',
+    bid: '--market-up-text',
+    ask: '--market-down-text',
+    'cloud-up': '--chart-cloud-up',
+    'cloud-down': '--chart-cloud-down',
+  } satisfies Record<InkToken | 'vol-up' | 'vol-down' | 'bid' | 'ask', string>),
 );
 
 export const colourVar = (token: string): string => COLOUR_VAR.get(token) ?? '';

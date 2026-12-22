@@ -124,6 +124,10 @@ const messages = {
   'Volume profile': 'Volume profile',
   'Volume profile from candles': 'Volume profile from candles',
   'Profile (estimate)': 'Profile (estimate)',
+  'Volume profile (est.)': 'Volume profile (est.)',
+  'Session VWAP': 'Session VWAP',
+  "Each visible candle's volume is spread evenly between its low and high.":
+    'Each visible candle’s volume is spread evenly between its low and high.',
   'Price rows': 'Price rows',
   "An estimate: each visible candle's volume is spread evenly from its low to its high.":
     'An estimate: each visible candle’s volume is spread evenly from its low to its high.',
