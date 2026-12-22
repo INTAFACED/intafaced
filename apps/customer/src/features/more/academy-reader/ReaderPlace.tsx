@@ -1,9 +1,8 @@
 import type { AcademyLocalizedItem } from '@intafaced/contracts/academy-learner-procedures';
 import { Pairs, Pane, Press } from '@intafaced/ui/app';
-import { isAcademyPath, lessonStatus, pathProgress } from '../academy-lms';
+import { isAcademyPath, lessonStatus, pathProgress, type LessonSummary, type Tracking } from '../academy-lms';
 import { academyLmsCopy } from '../academy-lms-copy';
 import { pathLabel } from '../academy-labels';
-import type { LearningState } from '../academy-learning-state';
 import { lessonHeadings } from './lesson-body';
 import { readerDeskCopy } from './reader-desk-copy';
 
@@ -12,15 +11,9 @@ function showPart(index: number) {
   part?.scrollIntoView({ block: 'start' });
 }
 
-export function ReaderPlace({ state }: { state: LearningState }) {
-  const { reader, overview } = state;
-  const lesson = reader.resource.status === 'ready' ? reader.resource.data : null;
-  return lesson ? <LessonPlace lesson={lesson} overview={overview.resource.status === 'ready' ? overview.resource.data : null} /> : null;
-}
+type Overview = { lessons: LessonSummary[]; tracking: Tracking };
 
-type Overview = Extract<LearningState['overview']['resource'], { status: 'ready' }>['data'];
-
-function LessonPlace({ lesson, overview }: { lesson: AcademyLocalizedItem; overview: Overview | null }) {
+export function ReaderPlace({ lesson, overview }: { lesson: AcademyLocalizedItem; overview: Overview | null }) {
   const { t } = readerDeskCopy.useCopy();
   const { t: lms } = academyLmsCopy.useCopy();
   const course = overview?.lessons.filter((row) => row.path === lesson.path) ?? [];

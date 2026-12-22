@@ -69,7 +69,12 @@ function SignedInReader({ slug, initialPath, desk }: { slug: string; initialPath
           outline={<AcademyCourseOutline key={slug} itemSlug={slug} refresh={action.result} progress={progressMade} />}
           side={
             <>
-              <ReaderPlace state={state} />
+              {state.reader.resource.status === 'ready' && (
+                <ReaderPlace
+                  lesson={state.reader.resource.data}
+                  overview={state.overview.resource.status === 'ready' ? state.overview.resource.data : null}
+                />
+              )}
               <div className="ln-path">
                 <LearningPath state={state} slug={slug} certId={certId} chooseCertificate={chooseCertificate} />
               </div>
