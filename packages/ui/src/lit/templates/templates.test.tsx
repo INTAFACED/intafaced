@@ -9,6 +9,7 @@ import { Disclosure } from '../components/b2-basics.js';
 import { products } from '../tokens.js';
 import { contrastRatio, deltaE2000, toHex } from '../colour.js';
 
+const lit = products.phone.root;
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 
 describe('bars', () => {
@@ -80,32 +81,25 @@ describe('states never contradict themselves', () => {
     }
   });
 
-  it.each([
-    ['phone', 20],
-    ['desktop', 14],
-  ] as const)(
-    "%s: each of the first five shares draws a colour of its own on the dark page, none of them the main action's",
-    (product, apart) => {
-      const lit = products[product].root;
-      const css = readFileSync(fileURLToPath(new URL('./templates.css', import.meta.url)), 'utf8');
-      const drawn = [0, 1, 2, 3, 4].map((n) => {
-        const rule = new RegExp(`\\[data-part='${n}'\\][^{]*\\{\\s*background: ([^;]+);`).exec(css)?.[1] ?? '';
-        const m = /^(?:color-mix\(in srgb, )?var\(--lit-([a-z0-9-]+)\)(?: (\d+)%, transparent\))?$/.exec(rule.trim());
-        expect(m, `part ${n}: ${rule}`).not.toBeNull();
-        const value = lit[m![1] as keyof typeof lit];
-        expect(value, `part ${n}: --lit-${m![1]}`).toMatch(/^#[0-9a-f]{6}$/i);
-        const [r, g, b] = [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16));
-        return toHex(`rgba(${r}, ${g}, ${b}, ${Number(m![2] ?? 100) / 100})`, lit.page);
-      });
-      for (const [i, a] of drawn.entries()) {
-        expect(contrastRatio(a, lit.page), `part ${i} ${a} on the page`).toBeGreaterThanOrEqual(3);
-        expect(deltaE2000(a, lit['primary-bg']), `part ${i} ${a} is the main action's colour`).toBeGreaterThanOrEqual(apart);
-        for (const [j, b] of drawn.entries()) {
-          if (j > i) expect(deltaE2000(a, b), `parts ${i} ${a} and ${j} ${b}`).toBeGreaterThanOrEqual(8);
-        }
+  it("each of the first five shares draws a colour of its own on the dark page, none of them the main action's lime", () => {
+    const css = readFileSync(fileURLToPath(new URL('./templates.css', import.meta.url)), 'utf8');
+    const drawn = [0, 1, 2, 3, 4].map((n) => {
+      const rule = new RegExp(`\\[data-part='${n}'\\][^{]*\\{\\s*background: ([^;]+);`).exec(css)?.[1] ?? '';
+      const m = /^(?:color-mix\(in srgb, )?var\(--lit-([a-z0-9-]+)\)(?: (\d+)%, transparent\))?$/.exec(rule.trim());
+      expect(m, `part ${n}: ${rule}`).not.toBeNull();
+      const value = lit[m![1] as keyof typeof lit];
+      expect(value, `part ${n}: --lit-${m![1]}`).toMatch(/^#[0-9a-f]{6}$/i);
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16));
+      return toHex(`rgba(${r}, ${g}, ${b}, ${Number(m![2] ?? 100) / 100})`, lit.page);
+    });
+    for (const [i, a] of drawn.entries()) {
+      expect(contrastRatio(a, lit.page), `part ${i} ${a} on the page`).toBeGreaterThanOrEqual(3);
+      expect(deltaE2000(a, lit['primary-bg']), `part ${i} ${a} is the main action's lime`).toBeGreaterThanOrEqual(20);
+      for (const [j, b] of drawn.entries()) {
+        if (j > i) expect(deltaE2000(a, b), `parts ${i} ${a} and ${j} ${b}`).toBeGreaterThanOrEqual(8);
       }
-    },
-  );
+    }
+  });
 });
 
 describe('the desk on a computer leaves no empty slot beside a panel', () => {

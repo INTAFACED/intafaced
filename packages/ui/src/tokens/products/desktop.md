@@ -15,7 +15,7 @@ Draws with the app's parts: the `--app-*` names, over the `--lit-*` roles. Never
 | `#222730` | `line` `solid-rim` `solid-rim-dim`                                                  |
 | `#364152` | `line-strong` `glass-rim` `glass-rim-dim` `refusal-border`                          |
 | `#1b1f28` | `grid-line`                                                                         |
-| `#a8caff` | `accent-fill` `accent-fill-2` `primary-bg` `accent` `accent-text` `object-spark-bg` |
+| `#afceff` | `accent-fill` `accent-fill-2` `primary-bg` `accent` `accent-text` `object-spark-bg` |
 | `#0b1523` | `on-accent` `primary-fg` `object-spark-fg`                                          |
 | `#6be6c0` | `up` `up-text` `status-done`                                                        |
 | `#ff8f92` | `down` `down-text` `error-text` `status-failed`                                     |

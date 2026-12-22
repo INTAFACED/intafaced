@@ -487,8 +487,8 @@
   --lit-line: #222730;
   --lit-line-strong: #364152;
   --lit-grid-line: #1b1f28;
-  --lit-accent-fill: #a8caff;
-  --lit-accent-fill-2: #a8caff;
+  --lit-accent-fill: #afceff;
+  --lit-accent-fill-2: #afceff;
   --lit-on-accent: #0b1523;
   --lit-up: #6be6c0;
   --lit-down: #ff8f92;
@@ -499,7 +499,7 @@
   --lit-solid-bg-sunken: #0a0d12;
   --lit-top-glow: #12233a;
   --lit-header-tint: #10141c;
-  --lit-primary-bg: #a8caff;
+  --lit-primary-bg: #afceff;
   --lit-primary-fg: #0b1523;
   --lit-secondary-bg: #1a212c;
   --lit-secondary-fg: #f1f5fb;
@@ -513,11 +513,11 @@
   --lit-link-3: #63dbb8;
   --lit-link-4: #f1c67a;
   --lit-field: none;
-  --lit-accent: #a8caff;
+  --lit-accent: #afceff;
   --lit-accent-hot: #ffffff;
   --lit-accent-deep: #1a212c;
   --lit-accent-pair: #f1f5fb;
-  --lit-accent-text: #a8caff;
+  --lit-accent-text: #afceff;
   --lit-on-market: #0d1016;
   --lit-solid-lip: none;
   --lit-solid-rim: #222730;
@@ -539,7 +539,7 @@
   --lit-object-bg: linear-gradient(155deg, rgba(191, 217, 255, 0.07), transparent 70%), #10141c;
   --lit-object-fg: #f1f5fb;
   --lit-object-shadow: inset 0 0 0 1px #364152;
-  --lit-object-spark-bg: #a8caff;
+  --lit-object-spark-bg: #afceff;
   --lit-object-spark-fg: #0b1523;
   --lit-control-rim: rgba(189, 209, 241, 0.44);
   --lit-control-rim-active: rgba(189, 209, 241, 0.6);

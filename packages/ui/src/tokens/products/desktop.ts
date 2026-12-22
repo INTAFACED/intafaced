@@ -11,7 +11,7 @@ const ink = {
   text1: '#F1F5FB',
   text2: '#A9B4C5',
   text3: '#929FB4',
-  key: '#A8CAFF',
+  key: '#AFCEFF',
   onKey: '#0B1523',
   up: '#6BE6C0',
   down: '#FF8F92',
@@ -169,7 +169,7 @@ export const desktop: ProductSet = {
   own: {
     prefix: 'app',
     tokens: [
-      ['portfolio-accent', '#a8caff', 'selection and review'],
+      ['portfolio-accent', '#afceff', 'selection and review'],
       ['portfolio-up', '#65e0b4', 'positive change'],
       ['portfolio-down', '#ff8f92', 'negative change'],
       ['portfolio-page', '#0d1016', 'portfolio canvas'],
@@ -223,7 +223,7 @@ export const desktop: ProductSet = {
     ['gain-wash', mixLab(appRef('gain'), 10, 'transparent'), "a rising figure's flash"],
     ['down-wash', mixLab(appRef('down'), 10, 'transparent'), "a falling figure's flash"],
     ['raised-hover', mix(appRef('text-1'), 8, appRef('raised')), 'a grey key, hovered'],
-    ['row-hover', mix(appRef('key'), 7, appRef('panel')), 'a row, hovered'],
+    ['row-hover', mix(appRef('raised'), 48, appRef('panel')), 'a row, hovered'],
     ['control-rim', mix(appRef('text-1'), 42, 'transparent'), "a line key's edge, hovered"],
     [
       'control-edge',

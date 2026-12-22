@@ -721,8 +721,8 @@
   --lit-line: #222730;
   --lit-line-strong: #364152;
   --lit-grid-line: #1b1f28;
-  --lit-accent-fill: #a8caff;
-  --lit-accent-fill-2: #a8caff;
+  --lit-accent-fill: #afceff;
+  --lit-accent-fill-2: #afceff;
   --lit-on-accent: #0b1523;
   --lit-up: #6be6c0;
   --lit-down: #ff8f92;
@@ -733,7 +733,7 @@
   --lit-solid-bg-sunken: #0a0d12;
   --lit-top-glow: #12233a;
   --lit-header-tint: #10141c;
-  --lit-primary-bg: #a8caff;
+  --lit-primary-bg: #afceff;
   --lit-primary-fg: #0b1523;
   --lit-secondary-bg: #1a212c;
   --lit-secondary-fg: #f1f5fb;
@@ -788,7 +788,7 @@
   --app-gain-wash: color-mix(in oklab, var(--app-gain) 10%, transparent); /* a rising figure's flash */
   --app-down-wash: color-mix(in oklab, var(--app-down) 10%, transparent); /* a falling figure's flash */
   --app-raised-hover: color-mix(in srgb, var(--app-text-1) 8%, var(--app-raised)); /* a grey key, hovered */
-  --app-row-hover: color-mix(in srgb, var(--app-key) 7%, var(--app-panel)); /* a row, hovered */
+  --app-row-hover: color-mix(in srgb, var(--app-raised) 48%, var(--app-panel)); /* a row, hovered */
   --app-control-rim: color-mix(in srgb, var(--app-text-1) 42%, transparent); /* a line key's edge, hovered */
   --app-control-edge: color-mix(
     in srgb,
@@ -1032,7 +1032,7 @@
 }
 
 :root:where(:not([data-product='phone'], [data-product='desk'])) {
-  --app-portfolio-accent: #a8caff; /* selection and review */
+  --app-portfolio-accent: #afceff; /* selection and review */
   --app-portfolio-up: #65e0b4; /* positive change */
   --app-portfolio-down: #ff8f92; /* negative change */
   --app-portfolio-page: #0d1016; /* portfolio canvas */
