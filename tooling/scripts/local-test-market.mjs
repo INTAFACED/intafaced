@@ -585,7 +585,7 @@ async function preflight(maker, symbols) {
   if (!mh) blockers.push('matching /health is not answering');
   else if (typeof (mh.venueHalted ?? mh.halted) !== 'boolean')
     blockers.push(
-      'GATE 1: matching /health has no halted/venueHalted flag, so Edge answers every new order with 503 edge.venue_halt_unavailable (services/svc-edge/src/matching-venue-halt.ts:51, services/svc-matching/src/index.ts:115)',
+      'GATE 1: matching /health has no halted/venueHalted flag, so Edge answers every new order with 503 edge.venue_halt_unavailable (services/svc-edge/src/matching-venue-halt.ts)',
     );
   const reasons = new Map();
   for (const symbol of symbols) {
@@ -602,7 +602,7 @@ async function preflight(maker, symbols) {
       );
     else if (reason === 'trade.matching_market_missing')
       blockers.push(
-        `GATE 3: matching holds no book for ${syms.join(', ')} yet, and trade will not admit the first order until it does (services/svc-trade/src/market-lifecycle.ts:476-486; a book is only created by a submit, services/svc-matching/src/engine/engine.ts:254)`,
+        `GATE 3: matching holds no book for ${syms.join(', ')} yet, and trade will not admit the first order until it does (services/svc-trade/src/market-lifecycle.ts); a book is only created by a submit`,
       );
     else blockers.push(`market lifecycle refuses PLACE_POST_ONLY for ${syms.join(', ')}: ${reason}`);
   }

@@ -7,8 +7,8 @@ assignees: ''
 ---
 
 <!--
-Only file this if the work takes >1 day, needs discussion, or should be findable
-later. Otherwise: Telegram → branch → PR (CONTRIBUTING.md §4).
+Only file this if the work takes more than a day, needs discussion, or should be
+findable later. Otherwise open the pull request: it is the record.
 -->
 
 ## What
@@ -32,4 +32,3 @@ later. Otherwise: Telegram → branch → PR (CONTRIBUTING.md §4).
 
 - [ ]
 - [ ]
-- [ ] `pnpm verify` green

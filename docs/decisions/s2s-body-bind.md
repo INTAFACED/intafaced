@@ -1,7 +1,5 @@
 # Decision: S2S body binding (L2-6)
 
-> **Not current rules (2026-10-17).** This file stays only because tooling reads its path. Current rules: [`AGENTS.md`](../../AGENTS.md). Where this file disagrees with AGENTS.md or the code, AGENTS.md and the code win.
-
 v1 HMAC signed `service\ntimestamp`, not the body, so a captured signature replayed against any body for 300 s. v2 signs a body digest (`serviceAuthHeadersForBody`, `packages/contracts/src/service-auth.ts`).
 
 ## Flip procedure (`INTERNAL_SERVICE_BODY_BIND`)
@@ -14,5 +12,5 @@ v1 HMAC signed `service\ntimestamp`, not the body, so a captured signature repla
 ## Traps
 
 - The digest is sha256 of the raw wire bytes, never a re-serialised object; no body signs the empty digest rather than omitting the header, so a body cannot be bolted onto a bodyless call (matching's cancel is a DELETE). The digest header's presence is the v1/v2 marker; there is no version header.
-- A bodyless signature binds no method or path: for 300 s it is valid against every bodyless S2S route and tRPC GET. Binding the target is the deferred v3, needing a proxy and mount topology survey.
-- All services share one secret, so any can mint another's signature; per-service keypairs are a separate design.
+- A bodyless signature binds no method or path: for 300 s it is valid against every bodyless S2S route and tRPC GET.
+  A call signed with a service's own key (v3, `packages/contracts/src/service-keys.ts`) binds the method, the target and the body; `S2S_AUTH_MODE` turns it on ([`crates/svc-ledger/CALLER-BINDING.md`](../../crates/svc-ledger/CALLER-BINDING.md)).

@@ -18,7 +18,7 @@ detector (jscpd, 30 tokens or more):
 - **Blank owner values** are read as `z.preprocess((v) => (v === '' ? undefined : v), …)` and refused by hand.
 
 Step-up is left out on purpose. Each money door binds its own fields and consumes svc-identity's approval through its
-own store (for example `svc-bank/src/step-up/step-up-gate.ts`). A shared wrapper would be a second way to do the same
+own store. A shared wrapper would be a second way to do the same
 thing, not less code.
 
 ## Use
