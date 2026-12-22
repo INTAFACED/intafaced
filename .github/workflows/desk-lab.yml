@@ -63,7 +63,7 @@
      "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
      "with": {
       "name": "lab-gates",
-      "path": "lab",
+      "path": "lab\n!lab/shots",
       "retention-days": 3,
       "if-no-files-found": "ignore"
      }
