@@ -44,6 +44,12 @@ import {
   entryWithExitsProblem,
   exitProtectsNow,
   takesExitsWithEntry,
+  takesTriggerEntry,
+  isTriggerEntry,
+  triggerEntryProblem,
+  triggerFiresAbove,
+  firesAtOnce,
+  waitsToEnter,
   type EntryWithExits,
   cancelsTakenTogether,
   tradesSignedByOf,
@@ -290,6 +296,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_request_invalid'
   | 'trade.venue_together_owner_only'
   | 'trade.venue_exit_price_changed'
+  | 'trade.venue_entry_fires_now'
   | 'trade.venue_order_holds_exits'
   | 'trade.protection_wrong_side'
   | 'trade.venue_order_not_resting'
@@ -981,6 +988,7 @@ export class UserVenueDoor {
       replacedOrdersPostOnly: venue.venue.replacedOrdersPostOnly === true,
       cancelsPerAction: cancelsTakenTogether(venue.venue),
       exitsWithEntry: takesExitsWithEntry(venue.venue) && this.deps.closeSlippageBps != null,
+      entersOnTrigger: takesTriggerEntry(venue.venue),
       tradesSignedBy: tradesSignedByOf(venue.venue),
       withdrawalChainId: withdrawalChainOf(venue.venue),
       scheduledCancel: venue.venue.scheduledCancel
@@ -1888,6 +1896,7 @@ export class UserVenueDoor {
     const venue = await this.venue();
     const withFee = await this.withBuilderFee(venue, intent);
     await this.assertEligible(principal, venue, withFee);
+    await this.assertTriggerEntry(venue, withFee);
     await this.admitPlace(venue.venue.id, withFee);
     const { intent: priced, discount } = await this.withFeeDiscount(principal, withFee, intent.clientOrderKey, 'quote');
     const account = await this.account(owner);
@@ -1949,7 +1958,7 @@ export class UserVenueDoor {
     }
     if (resting.trigger) {
       throw new UserVenueDoorError(
-        `${triggerChangeRule(resting.trigger.role)}. Order ${intent.venueClientOrderId} and its lock are untouched`,
+        `${waitsToEnter(resting) ? 'an entry that waits for its price is changed by cancelling it and placing it again' : triggerChangeRule(resting.trigger.role)}. Order ${intent.venueClientOrderId} and its lock are untouched`,
         'trade.venue_order_is_trigger',
         409,
       );
@@ -1971,6 +1980,50 @@ export class UserVenueDoor {
     }
     if (intent.kind === 'replace_order' && intent.order.side !== resting.side)
       invalid(`the replacement is a ${resting.side}, as the order it replaces`);
+  }
+
+  private async assertTriggerEntry(venue: UserVenue, order: PlaceUserOrderIntent, traderBps?: number | null): Promise<void> {
+    if (!isTriggerEntry(order)) return;
+    const market = await this.market(venue, order.symbol);
+    if (market.kind !== 'perpetual') return;
+    if (!takesTriggerEntry(venue.venue)) {
+      throw new VenueRefusalError({
+        venueId: venue.venue.id,
+        code: 'not_offered',
+        detail: `an entry that waits for its price is not offered by this venue (${venue.venue.displayName}). Nothing was sent`,
+      });
+    }
+    const { price, source, role } = order.trigger;
+    if (role !== 'stop_loss' && role !== 'take_profit') invalid('trigger.role must be stop_loss or take_profit');
+    if (source !== 'mark' && source !== 'last') invalid('trigger.source must be mark or last');
+    if (!positive(price)) invalid('trigger.price must be a positive decimal string');
+    const problem = triggerEntryProblem(order);
+    if (problem) invalid(problem);
+    if (!market.mark.known) {
+      throw new TradeError(
+        `${venue.venue.displayName} reports no mark price for ${order.symbol}, so nobody can say whether this order would wait or fire at once. Nothing was sent`,
+        'trade.no_reference_price',
+      );
+    }
+    const mark = market.mark.value;
+    if (firesAtOnce(order, mark)) {
+      const above = triggerFiresAbove(order.side, role);
+      throw new UserVenueDoorError(
+        `the mark price is ${formatAmount(mark)}, already ${above ? 'at or above' : 'at or below'} ${formatAmount(price)}, so this order would fire at once: its price must be ${above ? 'above' : 'below'} the mark price. Nothing was sent`,
+        'trade.venue_entry_fires_now',
+        409,
+      );
+    }
+    if (order.type !== 'market') return;
+    const cap = traderSlippageBps(requireMarketSlippageCapBps(this.deps.slippageCapBps), traderBps);
+    const bound = marketProtectionBound(order.side, { bid: price, ask: price }, cap, market.tickSize);
+    if (bound === null || (order.side === 'buy' ? order.price > bound : order.price < bound)) {
+      throw new UserVenueDoorError(
+        `a market ${order.side} at ${formatAmount(order.price)} once the price reaches ${formatAmount(price)} is past the owner's price protection (${cap} bps from the trigger). Nothing was sent`,
+        'trade.venue.price_outside_protection',
+        422,
+      );
+    }
   }
 
   private async assertExitsOfEntry(venue: UserVenue, account: UserVenueAccount, group: EntryWithExits | null): Promise<void> {
@@ -2483,6 +2536,7 @@ export class UserVenueDoor {
       intent: finalIntent,
       replacesClose: finalIntent.kind === 'place_order' ? [opts.replacesClose ?? []].flat() : [],
     });
+    await eachOrder(finalIntent, (order) => this.assertTriggerEntry(venue, order, req.slippageBps));
     const identityGates = await this.assertIdentityAdmits(principal.userId, finalIntent);
     finalIntent = await eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order));
     const { warnings } = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });

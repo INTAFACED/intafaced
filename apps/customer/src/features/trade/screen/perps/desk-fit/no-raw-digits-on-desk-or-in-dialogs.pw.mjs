@@ -1,4 +1,4 @@
-import { useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { openTradingDesk, rawDigits, signInWallet } from '../testing/trading-venue.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
@@ -67,3 +67,11 @@ for (const [width, height] of [
       await clean(layout);
     }
   });
+
+// Catches: the spot chart writing a coin of 4.5795 as 4.57950000, because the venue lists a tick far finer than it prices in; the step is a plain string to the types and the unit files draw no chart.
+test('spot desk at 1440x900: a cheap coin’s chart writes its prices in the step the venue prices it in', async ({ page }) => {
+  await openDesk(page, 1440, 900, undefined, '/trade/spot');
+  const open = page.getByTestId('pc-legend').first().locator('b').first();
+  await expect(open).toHaveText(/^\d\.\d{4}$/);
+  await expect.poll(() => rawDigits(page)).toEqual([]);
+});

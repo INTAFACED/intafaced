@@ -178,7 +178,7 @@ export function ReviewDialog({
         <dl className="lt-kv">
           {orderFirst ? extra : null}
           <div>
-            <dt>{t('Venue locks')}</dt>
+            <dt>{t(p.atTrigger ? 'Venue locks then' : 'Venue locks')}</dt>
             <dd className="lt-num lt-end" data-line="lock">
               {amountAtStep(p.lock.amount, p.lock.asset)} {p.lock.asset}
             </dd>

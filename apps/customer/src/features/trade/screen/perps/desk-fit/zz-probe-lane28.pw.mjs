@@ -16,7 +16,7 @@ const walk = (page, name, width) => {
       await act();
     } catch (error) {
       said = String(error)
-        .replace(/\x1b\[[0-9;]*m/g, '')
+        .replaceAll(String.fromCharCode(27), '')
         .slice(0, 700);
     }
     const raw = await rawDigits(page).catch(() => ['gone']);
