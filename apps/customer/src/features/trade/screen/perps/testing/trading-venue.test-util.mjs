@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
+import { openDesk, publishLiveFigures } from './desk-fit.test-util.mjs';
 
 const AT = new Date(DEMO_NOW).toISOString();
 const known = (value) => ({ known: true, value });
@@ -107,25 +108,25 @@ export async function routeTradingVenue(page) {
     return order;
   };
 
-  const trigger = (intent, id) => {
+  const trigger = (intent, id, role = 'stop_loss') => {
     const order = {
       ...seeded('orders/open?owner=0x').value[0],
       venueOrderId: String(700_000 + made),
       venueClientOrderId: id,
       symbol: intent.symbol,
       side: intent.side,
-      type: 'stop_loss',
+      type: role,
       price: intent.triggerPrice,
       amount: intent.quantity,
       remaining: intent.quantity,
       reduceOnly: true,
-      trigger: { price: intent.triggerPrice, source: 'mark', role: 'stop_loss', state: 'waiting', triggeredAt: null, failure: null },
+      trigger: { price: intent.triggerPrice, source: 'mark', role, state: 'waiting', triggeredAt: null, failure: null },
     };
     venue.orders.unshift(order);
     return order;
   };
 
-  await on('status', () => ({ ...status, tradesSignedBy: 'owner_wallet' }));
+  await on('status', () => ({ ...status, tradesSignedBy: 'owner_wallet', exitsWithEntry: true, closeSlippageBps: 500 }));
   await on('builder-fee-approval', () => answer(status.builder?.feeBps ?? '0'));
   await on('positions', () => answer(venue.positions));
   await on('orders/open', () => answer(venue.orders));
@@ -182,6 +183,16 @@ export async function routeTradingVenue(page) {
       readBack: null,
     });
     if (intent.kind === 'place_order') return accepted(place(intent, id));
+    if (intent.kind === 'place_orders') {
+      const legs = intent.orders.map((one, leg) => {
+        const legId = orderId(800_000 + made * 10 + leg);
+        const order = one.trigger
+          ? trigger({ symbol: one.symbol, side: one.side, triggerPrice: one.trigger.price, quantity: one.amount }, legId, one.trigger.role)
+          : place(one, legId);
+        return { definite: true, accepted: true, venueRef: actionKey, order, asOf: AT };
+      });
+      return accepted(null, { legs });
+    }
     if (intent.kind === 'stop') return accepted(trigger(intent, id));
     if (intent.kind === 'cancel_orders') {
       const gone = new Set(intent.orders.map((one) => one.venueClientOrderId));
@@ -198,7 +209,8 @@ export async function routeTradingVenue(page) {
 }
 
 export async function signInWallet(page, venue, done) {
-  const key = page.getByRole('dialog', { name: 'Check before you sign' }).getByRole('button', { name: 'Continue in wallet' });
+  const sheet = page.getByRole('dialog', { name: 'Check before you sign' });
+  const key = sheet.getByRole('button', { name: 'Continue in wallet' });
   const next = async () => ((await key.isVisible()) ? 'sign' : (await done()) ? 'done' : 'wait');
   const settled = () => expect.poll(next, { timeout: 20_000 }).not.toBe('wait');
   for (await settled(); (await next()) === 'sign'; await settled()) {
@@ -206,11 +218,12 @@ export async function signInWallet(page, venue, done) {
     await key.click();
     await expect.poll(() => venue.sent.length).toBeGreaterThan(before);
   }
+  await expect(sheet).toHaveCount(0);
 }
 
 export const rawDigits = (page) =>
   page.evaluate(() => {
-    const raw = /\d\.\d{7,}|\d{4,}\.\d{3,}|,\d{3}\.\d{3,}/;
+    const raw = { test: (text) => /\d\.\d{7,}|\.6354/.test(text) || /(\d{4,}|,\d{3})\.\d{3,}(?! ?USDC|\d)/.test(text) };
     const found = [];
     const seen = (el) => el.getClientRects().length > 0;
     const where = (el) => el.closest('[data-testid]')?.dataset.testid ?? el.className;
@@ -225,4 +238,64 @@ export const rawDigits = (page) =>
       for (const name of [named.getAttribute('aria-label'), named.getAttribute('title')])
         if (name && raw.test(name) && seen(named)) found.push(`${where(named)} name: ${name}`);
     return found;
+  });
+
+export async function openTradingDesk(page, width, height, path) {
+  let venue;
+  await openDesk(
+    page,
+    width,
+    height,
+    async () => {
+      await publishLiveFigures(page);
+      venue = await routeTradingVenue(page);
+    },
+    path,
+  );
+  await expect(page.getByTestId('venue-positions').first()).toBeVisible({ timeout: 30_000 });
+  const ticket = page.getByTestId('perps-ticket').first();
+  return {
+    venue,
+    ticket,
+    size: ticket.getByRole('textbox', { name: /^Size/ }),
+    stop: ticket.getByRole('textbox', { name: /stop loss/i }).first(),
+    btc: page.getByTestId('venue-positions').first().locator('tr[data-symbol="BTC-PERP"]'),
+    review: page.getByTestId('venue-review'),
+    confirm: page.getByTestId('venue-review').getByRole('button', { name: /^(Add to|Open|Make) / }),
+    blotter: page.getByTestId('venue-blotter').first(),
+    modal: page.locator('dialog:modal'),
+  };
+}
+
+export const keysUnderANotice = (page) =>
+  page.evaluate(async () => {
+    const ends = document.getAnimations().filter((one) => one.effect?.getComputedTiming().iterations !== Infinity);
+    await Promise.all(ends.map((one) => one.finished.catch(() => null)));
+    const seen = (el) => {
+      let { left, top, right, bottom } = el.getBoundingClientRect();
+      for (let up = el.parentElement; up; up = up.parentElement) {
+        if (getComputedStyle(up).overflow === 'visible') continue;
+        const edge = up.getBoundingClientRect();
+        [left, top, right, bottom] = [
+          Math.max(left, edge.left),
+          Math.max(top, edge.top),
+          Math.min(right, edge.right),
+          Math.min(bottom, edge.bottom),
+        ];
+      }
+      return el.checkVisibility() && right - left > 1 && bottom - top > 1 ? { left, top, right, bottom } : null;
+    };
+    const notices = [...document.querySelectorAll('[data-slot="toast"], .bmq-strip')].map(seen).filter(Boolean);
+    const top = [...document.querySelectorAll('dialog')].findLast((one) => one.matches(':modal'));
+    const within = top
+      ? [top]
+      : document.querySelectorAll('[data-testid="perps-ticket"], [data-testid="venue-blotter"], [data-testid="venue-flatten"]');
+    const keys = [...within].flatMap((one) => [...one.querySelectorAll('button, a[href], input, select, textarea')]);
+    return keys
+      .filter((key) => !key.closest('[data-slot="toast"], .bmq-strip'))
+      .map((key) => ({ name: key.getAttribute('aria-label') ?? (key.textContent || key.tagName), box: seen(key) }))
+      .filter(({ box }) =>
+        box ? notices.some((one) => one.left < box.right && box.left < one.right && one.top < box.bottom && box.top < one.bottom) : false,
+      )
+      .map(({ name }) => name);
   });

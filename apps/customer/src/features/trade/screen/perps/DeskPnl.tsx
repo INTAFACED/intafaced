@@ -22,7 +22,7 @@ import { ReadProblem, useVenueAccount } from '../../venue/VenueKit';
 import { JOURNAL_POLL_MS } from '../../venue/poll';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
 import { displayCents } from '../../../../shared/money';
-import { amountAtStep, moneyAtCent } from '../../venue/own-step';
+import { amountAtStep, moneyAtStep } from '../../venue/own-step';
 import { UNKNOWN } from '../../../../data';
 import { clockTime, stamp } from '../../../../shared/time';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
@@ -126,13 +126,13 @@ function OwnPnl({ status, owner, viewKeys }: { status: VenueUp; owner: string; v
   const history = read.data?.value ?? null;
   const asset = perpUnit(history?.asset ?? '');
   const day = range === 'day' ? dayPnlSince(history?.pnl ?? null) : null;
-  const change = range === 'day' ? (day ? moneyAtCent(day.change) : null) : rangeChange(history?.pnl ?? null);
+  const change = range === 'day' ? (day ? amountAtStep(day.change, 'USDC') : null) : rangeChange(history?.pnl ?? null);
   const sign = change === null ? 'flat' : signOf(change);
   const tone = hideBalances ? 'flat' : sign;
   const problem = read.failure?.code === NOT_OFFERED ? null : read.failure;
   const empty = (none: string) => (history || read.failure?.code === NOT_OFFERED ? none : problem ? t('Not read') : t('Reading'));
   const readout = (p: TimePoint) =>
-    words('Value point', { value: p.value === null ? '—' : shown(moneyAtCent(p.value)), asset, time: timeText(p.at) });
+    words('Value point', { value: p.value === null ? '—' : shown(moneyAtStep(p.value)), asset, time: timeText(p.at) });
   return (
     <div className="pdl">
       <div className="pdl-bar">
@@ -153,7 +153,7 @@ function OwnPnl({ status, owner, viewKeys }: { status: VenueUp; owner: string; v
         <section aria-label={t('Value')}>
           <p className="pdl-note">{t('Value')}</p>
           <p className="pdl-figure lt-num" data-testid="perps-pnl-value">
-            {equity ? `${shown(moneyAtCent(equity.equity))} ${perpUnit(equity.asset)}` : '—'}
+            {equity ? `${shown(moneyAtStep(equity.equity))} ${perpUnit(equity.asset)}` : '—'}
           </p>
           <TimeLine
             label={words('Value chart', { range: words(RANGE_NAME[range]) })}
@@ -309,7 +309,7 @@ function VenueTrades({ status, owner, masked, perps }: TradesProps & { perps: re
       <span
         className="lt-signed"
         data-direction={hideBalances ? 'flat' : signOf(cents)}
-        title={hideBalances ? undefined : signedText(amountAtStep(value, trade.feeAsset))}
+        title={hideBalances ? undefined : signedText(amountAtStep(value, trade.feeAsset ?? ''))}
       >
         {shown(signedText(cents))} {trade.feeAsset}
       </span>
@@ -395,8 +395,8 @@ function TradesFoot({ journal }: { journal: Journal | null }) {
       </p>
       {rules && journal ? (
         <p className="pdl-note" data-testid="perps-rules-line">
-          {words('endMade', { amount: `${shown(moneyAtCent(rules.made))} ${journal.trades[0]!.feeAsset}` })} ·{' '}
-          {words('endRules', { amount: `${shown(moneyAtCent(rules.rules))} ${journal.trades[0]!.feeAsset}` })}{' '}
+          {words('endMade', { amount: `${shown(moneyAtStep(rules.made))} ${journal.trades[0]!.feeAsset}` })} ·{' '}
+          {words('endRules', { amount: `${shown(moneyAtStep(rules.rules))} ${journal.trades[0]!.feeAsset}` })}{' '}
           <a className="lt-link" href="/trade/journal?view=equity">
             {t('Rules line open')}
           </a>
@@ -419,7 +419,7 @@ function JournalTrades({ status, owner, masked }: TradesProps) {
       t('Not reported')
     ) : (
       <span className="lt-signed" data-direction={hideBalances ? 'flat' : signOf(trade.netPnl)}>
-        {shown(withSign(moneyAtCent(trade.netPnl)))} {trade.feeAsset}
+        {shown(withSign(moneyAtStep(trade.netPnl)))} {trade.feeAsset}
       </span>
     );
   return (

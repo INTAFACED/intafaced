@@ -16,6 +16,7 @@ import {
 } from './venue-api';
 import { closeMarketPrice, closeWorstPrice, totalToCommit } from './screen/futures/VenueFuturesDesk';
 import { refuseReason } from '../protocol';
+import { createApiClient } from '../../shared/api';
 
 const SIM_TYPED = {
   domain: { name: 'INTAFACED TEST venue simulator', version: '1', chainId: 84532 },
@@ -50,12 +51,14 @@ describe('what the venue does not offer', () => {
   it('is asked once for each market, and again only after the venue’s own status changed', async () => {
     const asked: string[] = [];
     let status: unknown = { enabled: true, available: false, refusal: { code: 'TEST', detail: 'first' } };
-    const rest = async (path: string, _schema: unknown, options: { query?: { symbol?: string } }) => {
-      if (path === '/venue/status') return { ok: true, data: status };
-      asked.push(`${path} ${options.query?.symbol ?? ''}`.trim());
-      return { ok: false, reason: 'error', status: 422, code: 'trade.venue.not_offered', message: 'TEST: not offered' };
-    };
-    const api = { rest } as unknown as Parameters<typeof venueApi>[0];
+    const api = createApiClient({
+      fetch: async (input) => {
+        const { pathname, searchParams } = new URL(String(input), 'https://desk.test');
+        if (pathname === '/api/v1/venue/status') return Response.json(status);
+        asked.push(`${pathname.replace('/api/v1', '')} ${searchParams.get('symbol') ?? ''}`.trim());
+        return Response.json({ message: 'TEST: not offered', intafacedCode: 'trade.venue.not_offered' }, { status: 422 });
+      },
+    });
     const change = (symbol: string, leverageBps: number) =>
       venueApi(api).leverageChange(OWNER, { symbol, leverageBps, marginMode: 'cross' });
     await venueApi(api).status();

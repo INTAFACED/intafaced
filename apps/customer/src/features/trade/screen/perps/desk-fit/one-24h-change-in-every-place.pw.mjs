@@ -66,6 +66,6 @@ test('desk at 1440x900: the strip, the market list, a chart’s head, the scanne
 
   await page.keyboard.press('Control+k');
   await page.locator('.finder-dialog input[name=global-search]').fill('btc');
-  await expect(page.locator('.finder-card__move'), 'Ctrl K').toContainText(BY_THE_MARK);
+  await expect(page.locator('.finder-card__move'), 'Ctrl K').toContainText(/▼.*5\.98%/);
   await shot(page, 'ctrl-k');
 });
