@@ -252,14 +252,11 @@ export function ByCoin({ coins, hidden }: { coins: readonly CoinResult[]; hidden
                   <td data-num="" data-trend={trendOf(coin.unrealised, hidden)}>
                     <PartText part={coin.unrealised} hidden={hidden} d={d} />
                   </td>
-                  <td
-                    data-num=""
-                    data-trend={trendOf(coin.total, hidden)}
-                    title={coin.total.kind === 'unknown' ? d('Coin unknown') : undefined}
-                  >
+                  <td data-num="" data-trend={trendOf(coin.total, hidden)}>
                     <b>
                       <PartText part={coin.total} hidden={hidden} d={d} />
                     </b>
+                    {coin.total.kind === 'unknown' ? <span className="app-sr">{d('Coin unknown')}</span> : null}
                   </td>
                   <td className="pnl-barcell" aria-hidden="true">
                     <Bar part={coin.total} top={top} hidden={hidden} />

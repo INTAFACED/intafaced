@@ -85,7 +85,7 @@
   }
   .act-bar i,
   .act-legend li::before {
-    background: var(--lit-link-1);
+    background: var(--app-portfolio-part);
   }
   .act-bar i {
     display: block;
@@ -303,7 +303,6 @@
     color: var(--app-text-3);
     font-style: italic;
   }
-  .act-table [data-direction='in'],
   .act-table .app-gain {
     color: var(--app-gain);
   }
@@ -450,7 +449,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--app-sp-1);
-    color: var(--app-key);
+    color: var(--app-text-2);
     text-decoration: none;
   }
   .act-recordlinks a:hover {
@@ -479,7 +478,7 @@
     cursor: pointer;
   }
   .act-related button:hover .act-relname {
-    color: var(--app-key);
+    text-decoration: underline;
   }
   .act-reltime,
   .act-relwhy {
@@ -545,7 +544,7 @@
     font-size: var(--app-t-label);
   }
   :is(.act-exports button, .act-steps button, .act-steps a):hover b {
-    color: var(--app-key);
+    text-decoration: underline;
   }
   .act-steps {
     margin: 0;
@@ -553,7 +552,7 @@
     list-style: none;
   }
   .act-door {
-    color: var(--app-key);
+    color: var(--app-text-2);
     font-size: var(--app-t-label);
   }
   .ws-side > [data-testid='money-tax-effects'] {
@@ -639,7 +638,7 @@
     text-decoration: none;
   }
   .act-nearlist a:hover .act-relname {
-    color: var(--app-key);
+    text-decoration: underline;
   }
   .act-nearlist time {
     grid-area: time;
@@ -861,6 +860,9 @@
   .pnl-bar i {
     display: block;
     block-size: 100%;
+    background: var(--app-line-2);
+  }
+  .pnl-bar[data-trend='gain'] i {
     background: var(--app-gain);
   }
   .pnl-bar[data-trend='loss'] i {
@@ -875,7 +877,7 @@
     text-decoration: none;
   }
   .pnl-coin:hover span {
-    color: var(--app-key);
+    text-decoration: underline;
   }
   .pnl-rank {
     margin-inline-start: var(--app-sp-2);
@@ -887,8 +889,8 @@
     font-weight: var(--app-w-label);
   }
   .pnl-rank[data-rank='best'] {
-    border-color: var(--app-gain);
-    color: var(--app-gain);
+    border-color: var(--app-text-3);
+    color: var(--app-text-1);
   }
   .pnl-rank[data-rank='worst'] {
     border-color: var(--app-down);
