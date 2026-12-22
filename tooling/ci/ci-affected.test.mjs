@@ -24,7 +24,7 @@ import {
 import { detectedEdges } from './cross-package-reads.mjs';
 import { SPLIT, shardList, testPackages } from './test-shards.mjs';
 import { fileURLToPath } from 'node:url';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, normalize, relative } from 'node:path';
 
 const assert = (cond, msg) => nodeAssert.ok(cond, msg);

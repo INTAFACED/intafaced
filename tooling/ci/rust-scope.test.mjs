@@ -176,7 +176,12 @@ test('the parts split the scope: each crate in it is tested by exactly one part,
 test("ci.yml's Rust matrices run every part, and the Rust job is green only when every part is", () => {
   const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
   const job = (id) => ci.split(`\n  ${id}:\n`)[1]?.split(/\n  [a-z-]+:\n/)[0] ?? '';
-  assert.match(job('rust-parts'), new RegExp(`\\n {8}part: \\[${CI_PARTS.join(', ')}\\]\\n`), 'every part has a job');
+  const listed = /part:\s*\[([^\]]*)\]/.exec(job('rust-parts'))?.[1] ?? '';
+  const parts = listed
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  assert.deepEqual(parts, CI_PARTS, 'every part has a job');
   assert.match(job('rust-parts'), /part=\$\(node tooling\/ci\/rust-scope\.mjs --part "\$PART" \$RUST_CRATES\)/, 'each job reads its part');
   assert.match(job('rust-parts'), /fail-fast: false/, 'one red part does not cancel the others');
   assert.match(job('rust-parts'), /--run-part "\$PART"/, 'rust-parts executes sharded parts via rust-scope.mjs');

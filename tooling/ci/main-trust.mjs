@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { runJobs } from './run-jobs.mjs';
-import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { JOB_PROBES, RED_LABELS } from './bisect-main.mjs';

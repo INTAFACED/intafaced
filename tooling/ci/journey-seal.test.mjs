@@ -968,7 +968,7 @@ test("SHARED_SETUP and real-app-journeys.yml's push trigger do not drift", () =>
 const BANK13 = [
   "const J = 'J-bank-13';",
   'test(`${J} #1 opens Cards`, async ({ page }) => {});',
-  'test.skip(`${J} #2 orders a card`, async () => {});',
+  'test(`${J} #2 orders a card`, async () => {});',
   "test('J-bank-13 #3 freezes it', async () => {});",
   '// J-wallet-05 #4 is mentioned in a comment, not a test',
   '',
