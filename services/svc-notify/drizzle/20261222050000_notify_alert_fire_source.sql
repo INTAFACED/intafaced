@@ -1,5 +1,4 @@
 -- svc-notify · which price each firing was judged by
--- Reversal: 20261222050000_notify_alert_fire_source.down.sql
 --
 -- mark_price holds the price the alert watched: the mark, the best bid, the best ask or the last trade. The alert's own
 -- source can be changed after it fired, so each firing keeps the one it was judged by. Firings written before this

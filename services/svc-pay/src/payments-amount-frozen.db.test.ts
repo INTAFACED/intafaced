@@ -217,44 +217,5 @@ describe('pay.payments authorization stays the stored amount, currency, and rail
       'payment_events count',
     );
     expect(events.n).toBe(0);
-
-    const down = readFileSync(join(drizzleDir, '0020_pay_payments_amount_frozen.down.sql'), 'utf8');
-    await sql.unsafe(rewriteSchemaSql(down, 'pay', schema));
-
-    const triggers = await sql<Array<{ tgname: string }>>`
-      SELECT t.tgname
-        FROM pg_trigger t
-        JOIN pg_class c ON c.oid = t.tgrelid
-        JOIN pg_namespace n ON n.oid = c.relnamespace
-       WHERE n.nspname = ${schema}
-         AND c.relname = 'payments'
-         AND t.tgname = 'payments_amount_frozen_trg'
-         AND NOT t.tgisinternal
-    `;
-    expect(triggers).toEqual([]);
-
-    const column = one(
-      await sql<Array<{ data_type: string; numeric_precision: number; numeric_scale: number }>>`
-        SELECT data_type, numeric_precision, numeric_scale
-          FROM information_schema.columns
-         WHERE table_schema = ${schema}
-           AND table_name = 'payments'
-           AND column_name = 'amount'
-      `,
-      'payments.amount column',
-    );
-    expect(column.data_type).toBe('numeric');
-    expect(column.numeric_precision).toBe(38);
-    expect(column.numeric_scale).toBe(18);
-
-    const afterDown = one(
-      await sql<Array<{ amount: string }>>`
-        SELECT amount::text AS amount
-          FROM payments
-         WHERE id = ${payment.id}
-      `,
-      'amount after down',
-    );
-    expect(afterDown.amount).toBe(AUTHORIZED);
   });
 });

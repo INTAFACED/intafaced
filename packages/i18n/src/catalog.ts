@@ -445,8 +445,7 @@ export const en = {
   'admin.console.banner.title.none': 'This console cannot halt anything. Every switch below is inert.',
   'admin.console.banner.title.partial': 'This console cannot reach every platform switch.',
   'admin.console.banner.item.lead': 'Cannot {reach} — set',
-  'admin.console.banner.disclaimer':
-    'Nothing here is a value: these are variable names on the admin container. See docs/OWNER-OPS-CHECKLIST-2026-07-31.md §7.',
+  'admin.console.banner.disclaimer': 'Nothing here is a value: these are variable names on the admin container.',
   'admin.console.plane.reachable': 'Control plane: reachable',
   'admin.console.plane.unconfigured': 'Control plane: not configured',
   'admin.console.plane.unreachable': 'Control plane: unreachable',

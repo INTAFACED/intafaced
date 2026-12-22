@@ -5,7 +5,7 @@ import { STACK_START_SETTINGS } from '../../../../tooling/scripts/local-test-fac
 
 /**
  * The stack's services as the world restore puts them back: after a file that restarts a service, the next file starts on
- * a stack whose services all answer (docs/runbooks/harness-rewrite-plan.md, piece 5).
+ * a stack whose services all answer.
  *
  * Failure it prevents: on main run 42379971970, shard 34, J-developer-02 #2's `restart identity` hit the stack tool's
  * 120 s timeout, which cut the restart off part-way. Identity then refused every sign-up for the rest of the shard: the

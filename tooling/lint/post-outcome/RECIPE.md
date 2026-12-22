@@ -18,7 +18,7 @@ because an earlier attempt may still commit. Parts split only where the weed ite
      the wire. Codes `post-outcome.ts` names as no proof (`ledger.unauthenticated`, `ledger.recipe_required`,
      `ledger.custody_layer_off`, `ledger.caller_*`) never settle the request as refused; the rest go in a table keyed
      by the code. A reader every service would need moves into `packages/ledger-client`, never a second copy.
-2. **One helper, not a copy.** A service's own `isInsufficientFunds`, `ledgerCode` or `FROZEN` constant goes; every
+2. **One helper, not a copy.** A service's own name for a ledger code (`ledgerCode`, a `FROZEN` constant) goes; every
    caller reads `refusedWith` or the table. The rule counts a code given its own name.
 3. **Test first, red on main, for each site that decides:** the earlier attempt of the retried post commits. Post the
    call once through the memory ledger (it commits), then make the next `postRecipe` throw the refusal stamped as a
