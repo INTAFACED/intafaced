@@ -118,7 +118,6 @@ if (!announcementsPg) {
         await c.announcements.change({ id: first.announcement.id, op: 'withdraw' });
         expect(await new SqlAnnouncementStore(sql).activeAt(at(T0))).toBeNull();
         await expect(sql`DELETE FROM ops.console_announcement_log`).rejects.toThrow(/append-only/);
-        await migrateOutreach(sql, 'down');
       } finally {
         await sql.end();
         await database.drop();

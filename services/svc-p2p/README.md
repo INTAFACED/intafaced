@@ -1,6 +1,6 @@
 # svc-p2p
 
-**Peer-to-peer trading with escrow (§6.2).** Maker/taker fiat trades with ledger-backed escrow, moderated disputes and a reputation record feeding the XP graph.
+**Peer-to-peer trading with escrow.** Maker/taker fiat trades with ledger-backed escrow, moderated disputes and a reputation record feeding the XP graph.
 
 - No balances: `p2p_trades.amount` is the locked quantity; value lives in svc-ledger's `escrow` account kind. The seller's payment instrument is the only personal data, disclosed only while escrow is held, never unlogged. A trade freezes the seller's destination at take, so a later edit or removal cannot redirect the buyer mid-trade (account-swap scam).
 - Decide, then post: the decision is committed to `p2p_trades.resolution` before the ledger post; `sweepSettlements()` re-posts rows with `resolved_at IS NOT NULL AND settled_at IS NULL`. "Did the lock post?" is answered by calling `escrowLock` again; the ledger client has no raw `post`.
@@ -52,7 +52,7 @@ Procedures and error codes: `src/router.ts`.
 - Removal nulls `details`; a closed trade's snapshot is purged after `P2P_INSTRUMENT_RETENTION_DAYS` (blank refuses, never 90d). A market's own retention rule wins.
 - Residual risk, unsolved: a genuine taker can collect account details from many sellers.
 
-### Export and erasure (§0.9)
+### Export and erasure
 
 `data.erase` refuses while any trade is open or unsettled, and no kept-reason may be the word "compliance". Neither export nor erase takes a `userId`: the caller is always the subject. Settled trades are retained, not pseudonymised; that needs the owner's answer on how long a settled trade must stay attributable. No event reaches svc-p2p, so no account-deletion signal does either.
 

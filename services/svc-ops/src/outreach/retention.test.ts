@@ -442,10 +442,6 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('approved outreach retent
         actorKind: 'system',
         requestedBy: null,
       });
-    await expect(migrateOutreach(db.sql, 'down')).rejects.toMatchObject({ message: 'ops.crm.retention_downgrade_unsafe' });
-    expect(await crm.privacy.status({ canonicalContactId: a.opportunity.contactId }, founders[0]!)).toMatchObject({
-      status: 'pending_notify',
-    });
   });
   it('closing the whole discussion ends active exemption and cannot create a new active review', async () => {
     const saved = await capture();

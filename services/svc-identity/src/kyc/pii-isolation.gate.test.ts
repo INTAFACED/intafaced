@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
@@ -56,6 +56,19 @@ function assertKycRecordsColumnBan(columns: readonly string[]): void {
   }
 }
 
+const drizzle = join(serviceRoot, 'drizzle');
+const schemaSql = readdirSync(drizzle)
+  .filter((f) => f.endsWith('.sql'))
+  .sort()
+  .map((f) => readFileSync(join(drizzle, f), 'utf8'))
+  .join('\n');
+
+function tableSql(table: string): string {
+  const [found = ''] = new RegExp(`CREATE TABLE identity\\.${table} \\([\\s\\S]*?\\n\\);`).exec(schemaSql) ?? [];
+  expect(found, `identity.${table} must be in the schema`).not.toBe('');
+  return found.toLowerCase();
+}
+
 describe('PII isolation gate (kyc_records)', () => {
   it('forbids document/PII columns on kyc_records in schema', () => {
     const columns = columnNames(kycRecords);
@@ -64,7 +77,7 @@ describe('PII isolation gate (kyc_records)', () => {
   });
 
   it('document store table keeps ciphertext not plaintext columns', () => {
-    const sql = readFileSync(join(serviceRoot, 'drizzle/0010_kyc_document_store.sql'), 'utf8').toLowerCase();
+    const sql = tableSql('kyc_documents');
     expect(sql).toContain('ciphertext');
     expect(sql).toContain('nonce');
     expect(sql).not.toMatch(/\bplaintext\b/);
@@ -72,13 +85,11 @@ describe('PII isolation gate (kyc_records)', () => {
   });
 
   it('per-request profile submissions table keeps ciphertext and nonce, never plaintext PII columns (#6596)', () => {
-    const migrationPath = join(serviceRoot, 'drizzle/20261203020237_kyc_profile_submissions.sql');
-    expect(existsSync(migrationPath), 'per-request profile submissions migration must exist').toBe(true);
-    const sql = readFileSync(migrationPath, 'utf8').toLowerCase();
+    const sql = tableSql('kyc_profile_submissions');
     expect(sql).toContain('ciphertext');
     expect(sql).toContain('nonce');
     for (const banned of ['legal_name', 'full_name', 'date_of_birth', 'document_number', 'address_line', 'plaintext']) {
-      expect(sql).not.toMatch(new RegExp(`"${banned}"`));
+      expect(sql).not.toMatch(new RegExp(`\\b${banned}\\b`));
     }
     const methods = Object.getOwnPropertyNames(KycProfileDesk.prototype);
     expect(methods).not.toContain('get');

@@ -1,4 +1,4 @@
-//! svc-ledger's environment (`services/svc-ledger/src/env.ts`): `serviceEnvSchema` (base, postgres, redis, nats, otel,
+//! svc-ledger's environment: `serviceEnvSchema` (base, postgres, redis, nats, otel,
 //! http), `internalServiceEnvSchema`, `authEnvSchema` and `s2sEnvSchema` from `@intafaced/config`, merged with the
 //! ledger's own fields and loaded by `loadEnv` (which first refuses development material in production posture); then
 //! what `env.ts` reads after it: the reconciliation rails' statement and open-items addresses, the clock-skew bound and
