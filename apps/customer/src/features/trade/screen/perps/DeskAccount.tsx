@@ -188,7 +188,7 @@ function DeskSummary({ status, owner, figures }: { status: VenueUp; owner: strin
           <dt>{t('Today result')}</dt>
           <dd
             data-testid="perps-account-today"
-            data-sign={today === null ? undefined : /^-/.test(today) ? 'down' : /[1-9]/.test(today) ? 'up' : 'flat'}
+            data-sign={today === null ? undefined : today.startsWith('-') ? 'down' : /[1-9]/.test(today) ? 'up' : 'flat'}
           >
             {today === null ? (
               missed(day.failure) ? (

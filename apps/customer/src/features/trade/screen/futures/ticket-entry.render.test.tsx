@@ -250,7 +250,7 @@ describe('the share keys and the margin line', () => {
     show('BTC-PERP');
     await type(price(), '90000');
     expect(shareKeys().map((key) => key.disabled)).toEqual([false, false, false, false, false]);
-    expect(at('perps-ticket-available')!.textContent).toBe('Margin available 1,000 USDC');
+    expect(at('perps-ticket-available')!.textContent).toBe('Available margin 1,000 USDC');
   });
 });
 
