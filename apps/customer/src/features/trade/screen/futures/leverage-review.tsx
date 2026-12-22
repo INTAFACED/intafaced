@@ -23,12 +23,16 @@ export function useLeverageReview({
   symbol,
   venueId,
   mayHold,
+  alwaysAsks = false,
+  refusal,
   sign,
 }: {
   owner: string;
   symbol: string;
   venueId?: string;
   mayHold: boolean;
+  alwaysAsks?: boolean;
+  refusal?: (read: { readonly code?: string; readonly message: string }) => string;
   sign: (ask: LeverageAsk) => Promise<void>;
 }) {
   const { t } = marginReviewCopy.useCopy();
@@ -36,6 +40,7 @@ export function useLeverageReview({
   const changeOf = async (ask: LeverageAsk): Promise<{ change: Change | null } | { why: string }> => {
     const read = await venue.leverageChange(owner, { symbol, ...ask, ...(venueId ? { venueId } : {}) });
     if (read.ok) return { change: read.data };
+    if (refusal) return { why: refusal(read) };
     return read.code === 'trade.venue.not_offered' ? { change: null } : { why: t('Leverage unread') };
   };
   const review = useSendReview<LeverageAsk, LeverageFacts>({
@@ -43,7 +48,7 @@ export function useLeverageReview({
     read: async (ask) => {
       const now = await changeOf(ask);
       if ('why' in now) return { ok: false, why: now.why };
-      if (now.change ? holdsNothing(now.change) : !mayHold) {
+      if (!alwaysAsks && (now.change ? holdsNothing(now.change) : !mayHold)) {
         await sign(ask);
         return { ok: true, value: null };
       }

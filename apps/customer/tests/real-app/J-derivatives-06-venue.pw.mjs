@@ -7,7 +7,7 @@ import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { doorCalls, ledgerUntouched, ledgerView, openVenueRoom, signedOnVenue, venueAt, venueNow, walletOwner } from './venue-door.mjs';
 import { continueInWallet, venueForThisFile, venueRecord } from './venue.mjs';
-import { confirmArm, confirmDrop } from './venue-exits.mjs';
+import { confirmArm, confirmDrop, confirmReview, displayedAmount } from './venue-exits.mjs';
 
 // J-derivatives-06's venue steps, "I watch and top up the margin on an isolated position", on the person's own venue
 // account (the launch money model: the venue holds the position and its margin, the ledger posts nothing), in the running
@@ -177,6 +177,16 @@ test(`${J} #2 adds margin to a position: a signed venue margin change; margin an
   await page.keyboard.type(ADD);
   await expect(amount).toHaveValue(ADD);
   await panel.getByRole('button', { name: 'Add margin', exact: true }).click();
+  // The review first: the margin the position holds now and after, and nothing prepared until it is confirmed.
+  const review = page.getByTestId('isolated-margin-review');
+  await expect(review.locator('[data-line="change"]')).toHaveText(`${displayedAmount(ADD)} USDC`, { timeout: 15_000 });
+  for (const [name, figure] of [
+    ['margin-now', before.margin],
+    ['margin-after', fromUnits(toUnits(before.margin) + toUnits(ADD))],
+  ])
+    await expect.poll(async () => same(await review.locator(`[data-line="${name}"]`).getAttribute('data-value'), figure), name).toBe(true);
+  expect(door.of('prepare')).toHaveLength(0);
+  await confirmReview(page, 'isolated-margin-review', 'Confirm add margin');
   await continueInWallet(page);
   await expect(panel.getByTestId('venue-outcome')).toContainText('The venue accepted it.', { timeout: 20_000 });
   // One signed venue margin change, sent once.
@@ -224,18 +234,19 @@ test(`${J} #3 removes margin: allowed down to the venue's limit; otherwise refus
   const input = panel.getByRole('textbox', { name: 'Amount (USDC)', exact: true });
   const remove = panel.getByRole('button', { name: 'Remove margin', exact: true });
 
-  // Past the limit: the venue refuses in words, before the wallet is asked, and nothing moves.
+  // Past the limit: refused in words before the review opens, naming the venue's limit; nothing is prepared and nothing moves.
   const asked = signatures(wallet);
   const before = await positionOn(venue, s.owner);
   const usdcBefore = await usdcOn(venue, s.owner);
   const tooMuch = fromUnits(toUnits(limit.removable) + 1_000_000_000_000n);
   await input.fill(tooMuch);
   await remove.click();
-  await expect(panel.getByTestId('venue-outcome')).toContainText(
-    `would leave ${fromUnits(toUnits(before.margin) - toUnits(tooMuch))} margin, below this venue's minimum of ${limit.minimumMargin} for the position`,
+  await expect(panel.getByTestId('position-margin-problem')).toHaveText(
+    `${venue.name} lets you remove at most ${displayedAmount(limit.removable)} USDC from this position now. Nothing was sent.`,
     { timeout: 20_000 },
   );
-  await expect(panel.getByTestId('venue-outcome')).toContainText(`at most ${limit.removable} can be removed`);
+  await expect(page.getByTestId('isolated-margin-review')).toHaveCount(0);
+  expect(door.of('prepare')).toHaveLength(0);
   expect(signatures(wallet)).toBe(asked);
   expect(door.of('submit')).toHaveLength(0);
   expect(await positionOn(venue, s.owner)).toEqual(before);
@@ -244,6 +255,7 @@ test(`${J} #3 removes margin: allowed down to the venue's limit; otherwise refus
   // Down to the limit: allowed, one signed change, the margin at the venue's minimum and the amount back in free.
   await input.fill(limit.removable);
   await remove.click();
+  await confirmReview(page, 'isolated-margin-review', 'Confirm remove margin');
   await continueInWallet(page);
   await expect(panel.getByTestId('venue-outcome')).toContainText('The venue accepted it.', { timeout: 20_000 });
   expect(signatures(wallet)).toBe(asked + 1);
