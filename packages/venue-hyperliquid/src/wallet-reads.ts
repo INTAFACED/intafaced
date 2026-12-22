@@ -1,6 +1,5 @@
 import type { UserVenueAccount } from '@intafaced/venue-contracts';
-import type { AccountMove } from './account-feed.js';
-import type { FetchLike, HyperliquidTestnetOptions } from './core.js';
+import type { FetchLike } from './core.js';
 import { HyperliquidReads } from './reads.js';
 
 /**
@@ -12,10 +11,6 @@ export interface HyperliquidWalletReadsOptions {
   readonly timeoutMs?: number;
   readonly perpDexs?: readonly string[];
   readonly warn: (message: string) => void;
-  readonly accountStream?: {
-    readonly onMoved: (move: AccountMove) => void;
-    readonly over?: HyperliquidTestnetOptions['marketStream'];
-  };
 }
 
 export class HyperliquidWalletReads extends HyperliquidReads {
@@ -30,13 +25,11 @@ export class HyperliquidWalletReads extends HyperliquidReads {
       ...(options.clock ? { clock: options.clock } : {}),
       ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
       ...(options.perpDexs ? { perpDexs: options.perpDexs } : {}),
-      ...(options.accountStream ? { marketStream: options.accountStream.over ?? true, onAccountMoved: options.accountStream.onMoved } : {}),
     });
   }
 
-  forgetOwnReads(actionType?: string): void {
-    this.forgetReads([...this.readUsers], actionType);
-    for (const user of this.readUsers) this.marketStream?.forgetAccount(user);
+  forgetOwnReads(): void {
+    this.forgetReads([...this.readUsers]);
   }
 
   protected override user(account: UserVenueAccount): string {
