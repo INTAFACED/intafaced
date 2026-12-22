@@ -309,3 +309,80 @@
     min-inline-size: 3.5rem;
   }
 }
+
+/* The spot market's facts in one line across the desk: the pair and its last trade, then bid, ask, volume, the venue's
+   notes about the pair, and the doors to its chart and its depth of market. */
+.sm-market .spot-strip :is(dl, dd) {
+  margin: 0;
+}
+.sm-market .spot-strip-last {
+  font-size: var(--lit-type-heading-size);
+  font-weight: 570;
+}
+.sm-market .lt-row.spot-strip-figures {
+  gap: 1.125rem;
+}
+.sm-market .spot-strip-figures > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+}
+.sm-market .spot-strip .pd-strip-markets svg {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+/* The venue's notes take the room that is left and a second line when a market has many: none of them is cut. The strip
+   already names the pair, so the notes don't repeat it. */
+.sm-market .spot-strip-facts {
+  flex: 1;
+  min-inline-size: 0;
+}
+.sm-market .spot-strip-facts > .lt-row {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: 0;
+}
+.sm-market .spot-strip-facts :is(.lt-note, .lt-hint, .lt-link) {
+  margin: 0;
+  font-size: var(--lit-type-micro-size);
+}
+.sm-market .spot-strip-facts [data-testid='dk-pair'] {
+  display: none;
+}
+.sm-market .spot-strip .lt-link {
+  display: inline-flex;
+  align-items: center;
+}
+/* One side of the ticket at a time: the kit's stack is a flex box, which draws a form the desk has hidden. */
+@media (min-width: 1024px) {
+  .pd form[data-testid='dk-form'][hidden] {
+    display: none;
+  }
+}
+/* The orders' two doors stand beside the tabs, so the row they took shows an order. */
+.summit-room .pd-panel[data-type='positions'] [data-testid='venue-bottom'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.summit-room .pd-panel[data-type='positions'] [data-testid='venue-bottom'] > * {
+  grid-column: 1 / -1;
+}
+.summit-room .pd-panel[data-type='positions'] [data-testid='venue-bottom'] > :first-child {
+  grid-area: 1 / 1;
+}
+.summit-room .pd-panel[data-type='positions'] [data-testid='venue-bottom'] > .xd-bottom-tools {
+  grid-area: 1 / 2;
+}
+
+/* Summit's ticket: Buy and the reason it can't be pressed stay in sight while the fields scroll under them. */
+.summit-room .spot-ticket-foot {
+  position: sticky;
+  inset-block-end: -0.5rem;
+  z-index: 1;
+  padding-block-end: 0.75rem;
+  background: var(--lit-solid-bg);
+}
+.summit-room .pd-panel[data-type='account'] > .pd-panel-body > .lt-stack {
+  padding: 0.4375rem 0.875rem;
+}
