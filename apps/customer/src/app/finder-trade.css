@@ -148,6 +148,11 @@
   align-items: center;
   gap: var(--app-sp-2);
 }
+.finder-word__keys .finder-kbd {
+  color: inherit;
+  background: transparent;
+  border-color: currentColor;
+}
 .finder-word__problem:empty {
   display: none;
 }
