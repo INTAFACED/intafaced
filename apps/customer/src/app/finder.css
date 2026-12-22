@@ -296,18 +296,13 @@ html:has(.finder-portal) {
     background: var(--app-veil);
     font-size: var(--app-t-label);
     color: var(--app-text-3);
-    overflow-x: auto;
   }
 
-  .finder-foot__item {
+  .finder-foot__go {
     display: inline-flex;
     align-items: center;
-    gap: var(--app-sp-1);
+    gap: var(--app-sp-2);
     flex-shrink: 0;
     white-space: nowrap;
-  }
-
-  .finder-space {
-    flex: 1;
   }
 }

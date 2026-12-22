@@ -2,10 +2,10 @@ import { useRef } from 'react';
 import { SplitBorder } from '@intafaced/ui/lit';
 import type { DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 import { perpsCopy } from '../copy';
-import { leastCellsAt, MIN_CELLS, moveBorder, resetBorder, sharesOf, treeOf, type Tree } from '../layouts';
+import { borderBase, leastCellsAt, MIN_CELLS, moveBorder, resetBorder, sharesOf, treeOf, type Tree } from '../layouts';
 import { usePanelName } from './panel-names';
 
-function useBorderLabel(desk: DeskWorkspaceV2, split: Extract<Tree, { kind: 'split' }>): string {
+export function useBorderLabel(desk: DeskWorkspaceV2, split: Extract<Tree, { kind: 'split' }>): string {
   const { t } = perpsCopy.useCopy();
   const first = (tree: Tree, end: boolean): DeskPanel => (tree.kind === 'panel' ? tree.panel : first(end ? tree.b : tree.a, end));
   const before = first(split.a, true);
@@ -14,7 +14,10 @@ function useBorderLabel(desk: DeskWorkspaceV2, split: Extract<Tree, { kind: 'spl
   const nameAfter = usePanelName(desk, after);
   const only = (tree: Tree, types: readonly string[]): boolean =>
     tree.kind === 'panel' ? types.includes(tree.panel.type) : only(tree.a, types) && only(tree.b, types);
-  if (split.axis === 'cols' && only(split.b, ['order-entry', 'orders', 'positions'])) return t('Ticket border');
+  const holds = (tree: Tree, type: string): boolean =>
+    tree.kind === 'panel' ? tree.panel.type === type : holds(tree.a, type) || holds(tree.b, type);
+  const orderColumn = holds(split.b, 'order-entry') || !desk.panels.some((panel) => panel.type === 'order-entry');
+  if (split.axis === 'cols' && orderColumn && only(split.b, ['order-entry', 'orders', 'positions'])) return t('Ticket border');
   if (split.axis === 'cols' && only(split.a, ['account', 'watchlist'])) return t('Markets border');
   if (split.axis === 'rows' && before.type === 'chart' && after.type === 'positions' && split.a.kind === 'panel') return t('Chart border');
   return t('Border between', { before: nameBefore, after: nameAfter });
@@ -125,7 +128,7 @@ export function Border({
         if (d?.kept) setDesk(d.start);
         else if (d?.moved) drawSplits(d.room, desk);
       }}
-      onDoubleClick={() => settle(resetBorder(desk, split.path))}
+      onDoubleClick={() => settle(resetBorder(desk, split.path, borderBase(desk, window.innerWidth)))}
       onKeyDown={(e) => {
         const back = axis === 'cols' ? 'ArrowLeft' : 'ArrowUp';
         const on = axis === 'cols' ? 'ArrowRight' : 'ArrowDown';

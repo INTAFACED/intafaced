@@ -9,6 +9,7 @@ export const scannerCopy = defineCopy('trade.perps.scanner', {
   'Every market': 'Every market',
   'Untitled scan': 'Untitled scan',
   'No scan': 'Start a scan from the filter menu, or pick a ready-made one below.',
+  'No scan yet': 'Add a filter, or pick a ready-made scan below.',
   'Filter menu': 'Filter the scan',
   'Add filter': 'Add filter',
   'Clear filters': 'Clear filters',

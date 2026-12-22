@@ -1,6 +1,13 @@
 import { SCREEN_COLUMNS, SCREEN_SORTS } from '@intafaced/contracts/watchlists-preferences';
 import { decodeSort, type SortState } from '@intafaced/ui/lit/templates';
-import type { ScreenColumn, ScreenSort } from '../../screener/model';
+import { BLANK_FILTERS, type ScreenColumn, type ScreenSort } from '../../screener/model';
+
+export const everyMarketScan = () => ({
+  filters: { ...BLANK_FILTERS, kind: 'perpetual' as const },
+  sort: null,
+  screen: null,
+  every: true,
+});
 
 export interface ScanTable {
   sorts: SortState[];

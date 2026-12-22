@@ -34,7 +34,7 @@ for (const [width, height] of [
     near(await apart(titles.first(), row(page, 'highLow-on')), 24);
     near(await apart(row(page, 'highLow-on'), row(page, 'highLow-off')), 24);
     const markers = titles.filter({ hasText: 'Markers' });
-    near(await apart(row(page, 'highLow-off'), markers), 32);
+    near(await apart(row(page, 'highLow-off'), markers), 36);
     near(await apart(markers, row(page, 'mainMarkers')), 32);
 
     const mainTicks = ['mainPriceLine', 'mainPriceLabel', 'mainName', 'countdown'];
@@ -48,21 +48,21 @@ for (const [width, height] of [
     near(await apart(row(page, 'compareName'), row(page, 'studyMarkers')), 33);
     near(await apart(row(page, 'studyMarkers'), row(page, 'studyLastLine')), 25);
     for (const id of ['mainMarkers', 'compareMarkers', 'studyMarkers', 'priceScale'])
-      expect(await sized(row(page, id).locator('.lo-row-label'), 'font-weight'), id).toEqual({ 'font-weight': '400' });
+      expect(await sized(row(page, id).locator('.lo-row-label'), 'font-weight'), id).toEqual({ 'font-weight': '520' });
 
     const data = await tab('chart-data');
     near(await apart(data.locator('.lo-section-title').first(), row(page, 'showTime')), 32);
     near(await apart(row(page, 'showTime'), row(page, 'showChange')), 32);
-    expect(await sized(row(page, 'showTime').locator('.lo-row-label'), 'font-weight')).toEqual({ 'font-weight': '400' });
+    expect(await sized(row(page, 'showTime').locator('.lo-row-label'), 'font-weight')).toEqual({ 'font-weight': '520' });
 
     await tab('chart-trading');
-    expect(await sized(row(page, 'openOrders').locator('.lo-row-label'), 'font-weight')).toEqual({ 'font-weight': '700' });
+    expect(await sized(row(page, 'openOrders').locator('.lo-row-label'), 'font-weight')).toEqual({ 'font-weight': '520' });
     const kinds = page.locator('[data-testid^="perps-settings-chart-orderKinds-"]');
     expect(await kinds.count()).toBe(5);
     const kindRow = (n) => kinds.nth(n).locator('xpath=ancestor::label[1]');
     near(await apart(row(page, 'openOrders'), kindRow(0)), 25);
     expect((await boxOf(kinds.first())).left).toBeCloseTo((await boxOf(row(page, 'openOrders'))).left, 0);
-    near(await apart(kindRow(4), row(page, 'openPositions')), 33);
+    near(await apart(kindRow(4), row(page, 'openPositions')), 41);
     near(await apart(row(page, 'openPositions'), row(page, 'pnlUnit-amount')), 24);
     near(await apart(row(page, 'pnlUnit-amount'), row(page, 'pnlUnit-percent')), 24);
     near(await apart(row(page, 'pnlUnit-percent'), row(page, 'optionPositions')), 25);

@@ -428,7 +428,10 @@ test(`${J} #5 picks the Scanner layout, presses Biggest gainers and chooses a ro
   }
   await pickLayout('Scanner');
   const scanner = page.getByTestId('perps-scanner');
-  await scanner.getByRole('group', { name: 'Scan for', exact: true }).getByRole('button', { name: 'Biggest gainers', exact: true }).click();
+  await expect(scanner.getByTestId('perps-scan-saved')).toHaveText('Every market');
+  const starts = page.getByRole('group', { name: 'Scan for', exact: true });
+  if (!(await starts.isVisible())) await scanner.getByTestId('perps-scan-saved').click();
+  await starts.getByRole('button', { name: 'Biggest gainers', exact: true }).click();
 
   // The venue's own figures, through our public door: rises first, biggest first, then every market with none.
   const tickers = async () => {

@@ -35,8 +35,9 @@ import { SavedScreens, useScreenSaves } from '../../screener/SavedScreens';
 import { screenerCopy } from '../../screener/screener-copy';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { pairOf } from '../desk/market';
-import { useSummit } from '../summit/summit-context';
 import { DeskIcon } from './desk-icons';
+import { InPanelHead } from './InPanelHead';
+import { useHeadTitleAt } from './panel-market';
 import { PerpPreview, PerpScan, SpotPreview, SpotScan, type ScanResultsProps, type ScanView } from './scan-results';
 import { KEY_OF_COLUMN, scanOrder, screenSortOf, shownInOrder, sortOfScreen, sortsOfKept } from './scan-table';
 import { scannerCopy } from './scanner-copy';
@@ -47,6 +48,7 @@ const EVERY_PERPETUAL: ScreenFilters = { ...BLANK_FILTERS, kind: 'perpetual' };
 const COLUMNS: ScreenColumn[] = ['last', 'change', 'volume', 'funding'];
 const EVERY_COLUMN: ScreenColumn[] = [...SCREEN_COLUMNS];
 const ROOM_FOR_EVERY_COLUMN_PX = 768;
+const ROOM_FOR_EVERY_START_PX = 480;
 const STARTS: readonly ScreenStart[] = ['gainers', 'losers', 'volume', 'funding'];
 
 const tableKey = z.string().max(64);
@@ -94,7 +96,12 @@ export function DeskScanner({
   const head = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [roomy, setRoomy] = useState(false);
-  useResizeObserver(box, () => setRoomy((box.current?.clientWidth ?? 0) >= ROOM_FOR_EVERY_COLUMN_PX));
+  const [tight, setTight] = useState(false);
+  useResizeObserver(box, () => {
+    const width = box.current?.clientWidth ?? 0;
+    setRoomy(width >= ROOM_FOR_EVERY_COLUMN_PX);
+    setTight(width > 0 && width < ROOM_FOR_EVERY_START_PX);
+  });
   const [held] = useState(() => keptScan(kept));
   const [filters, setFilters] = useState<ScreenFilters>(held?.filters ?? EVERY_PERPETUAL);
   const [sorts, setSorts] = useState<SortState[]>(() => sortsOfKept(held));
@@ -106,6 +113,7 @@ export function DeskScanner({
   const [view, setView] = useState<ScanView>(held?.view ?? 'table');
   const [every, setEvery] = useState(held?.every ?? false);
   const [filtering, setFiltering] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const [keyAt, setKeyAt] = useState<HTMLElement | null>(null);
   const kind = kindOf(filters);
   const tf = kind === 'spot' ? pickedTf : '24h';
@@ -217,15 +225,34 @@ export function DeskScanner({
     () => (drafted.universe === 'list' ? (listSymbols(lists.value, drafted.listId) ?? []) : null),
     [drafted, lists.value],
   );
-  const summit = useSummit();
+  const titleAt = useHeadTitleAt();
   const start = startOf(sort);
   const idle = sorts.length === 0 && partsSet(filters).length === 0 && !every;
   const pick = (symbol: string) => (kind === 'spot' ? navigate(`/trade/spot/${encodeURIComponent(pairOf(symbol))}`) : choose(symbol));
   const quotes = useMemo(() => [...new Set(perps.map((m) => m.quoteAsset))].sort(), [perps]);
   const offered = columnsFor(kind).filter((column) => desktop || column !== 'openInterest');
+  const starts = STARTS.filter((one) => kind === 'perpetual' || one !== 'funding');
+  const scanning =
+    desktop && start ? t(`Top ${start}`) : desktop && !idle && partsSet(filters).length === 0 ? t('Every market') : t('Untitled scan');
+  const inName = desktop && tight && !idle;
+  const from = (next: Partial<Scan>) => {
+    scan(next);
+    setChoosing(false);
+  };
+  const addFilter = (
+    <Button
+      tone="bare"
+      className="scan-chip scan-add"
+      aria-haspopup="dialog"
+      onClick={() => setFiltering(true)}
+      data-testid="perps-scan-filter"
+    >
+      {t('Add filter')}
+    </Button>
+  );
   const chips = (
     <div className="scan-chips" role="group" aria-label={t('Scan for')}>
-      {STARTS.filter((one) => kind === 'perpetual' || one !== 'funding').map((one) => (
+      {starts.map((one) => (
         <Button
           key={one}
           tone="bare"
@@ -241,24 +268,16 @@ export function DeskScanner({
           {t('Every market')}
         </Button>
       ) : null}
-      <Button
-        tone="bare"
-        className="scan-chip scan-add"
-        aria-haspopup="dialog"
-        onClick={() => setFiltering(true)}
-        data-testid="perps-scan-filter"
-      >
-        {t('Add filter')}
-      </Button>
+      {desktop ? null : addFilter}
     </div>
   );
   const tools = (
     <div className="pds-tools">
       <Popover>
-        <PopoverTrigger render={<Button tone="quiet" size="sm" />} data-testid="perps-scan-columns">
+        <PopoverTrigger render={<Button tone="quiet" size="sm" />} data-testid="perps-scan-columns" data-scan-more="">
           {s('columns')}
         </PopoverTrigger>
-        <PopoverContent align="start" sideOffset={2} className="pds-form" aria-label={s('columns')}>
+        <PopoverContent align="start" sideOffset={4} className="pds-form" aria-label={s('columns')}>
           <div>
             <div className="lt-stack" role="group" aria-label={s('columns')}>
               {offered.map((column) => (
@@ -335,18 +354,20 @@ export function DeskScanner({
           ? createPortal(
               <>
                 <span className="pd-head-table-key" ref={setKeyAt} hidden={idle} />
-                <PopoverTrigger
-                  render={<Button tone="bare" className="chrome-btn" />}
-                  aria-label={t('Filter menu')}
-                  title={t('Filter menu')}
-                >
-                  <DeskIcon name="filter" />
-                </PopoverTrigger>
+                {desktop ? null : (
+                  <PopoverTrigger
+                    render={<Button tone="bare" className="chrome-btn" />}
+                    aria-label={t('Filter menu')}
+                    title={t('Filter menu')}
+                  >
+                    <DeskIcon name="filter" />
+                  </PopoverTrigger>
+                )}
               </>,
               keys,
             )
           : null}
-        <PopoverContent anchor={head} align="start" sideOffset={2} className="pds-form" aria-label={s('filters')}>
+        <PopoverContent anchor={head} align="start" sideOffset={4} className="pds-form" aria-label={s('filters')}>
           <form aria-label={s('filters')} onSubmit={submit}>
             <Select
               label={s('kind')}
@@ -389,19 +410,45 @@ export function DeskScanner({
         </PopoverContent>
       </Popover>
       <div className="scan-head">
-        <Popover onOpenChange={(open) => (open ? saves.fresh() : undefined)}>
-          <PopoverTrigger
-            ref={head}
-            render={<Button tone="bare" className="scan-title" />}
-            title={s('saved')}
-            data-testid="perps-scan-saved"
-          >
-            <span>{saves.openScreen?.name ?? (summit && start ? t(`Top ${start}`) : t('Untitled scan'))}</span>
-            <span className="scan-sort" aria-hidden="true">
-              <DeskIcon name="upDown" />
-            </span>
-          </PopoverTrigger>
-          <PopoverContent align="start" sideOffset={2} className="pds-form" aria-label={s('saved')}>
+        <Popover
+          open={choosing}
+          onOpenChange={(open) => {
+            setChoosing(open);
+            if (open) saves.fresh();
+          }}
+        >
+          <InPanelHead>
+            <PopoverTrigger
+              ref={head}
+              render={<Button tone="bare" className="scan-title" />}
+              title={s('saved')}
+              data-testid="perps-scan-saved"
+            >
+              <span data-panel-title="">{saves.openScreen?.name ?? scanning}</span>
+              <span className="scan-sort" aria-hidden="true">
+                <DeskIcon name={titleAt === undefined ? 'upDown' : 'chevron'} />
+              </span>
+            </PopoverTrigger>
+            {desktop ? addFilter : null}
+          </InPanelHead>
+          <PopoverContent align="start" sideOffset={4} className="pds-form" aria-label={s('saved')}>
+            {inName ? (
+              <div className="scan-ready" role="group" aria-label={t('Scan for')} data-testid="perps-scan-starts">
+                {starts.map((one) => (
+                  <Button
+                    key={one}
+                    tone="bare"
+                    aria-pressed={start === one}
+                    onClick={() => from({ sorts: [sortOfScreen(SCREEN_STARTS[one])], every: false })}
+                  >
+                    {t(`Top ${one}`)}
+                  </Button>
+                ))}
+                <Button tone="bare" aria-pressed={sorts.length === 0} onClick={() => from({ sorts: [], every: true })}>
+                  {t('Every market')}
+                </Button>
+              </div>
+            ) : null}
             {userId === null ? (
               <p>
                 {s('signInToSave')}{' '}
@@ -428,12 +475,12 @@ export function DeskScanner({
           <span className="empty-icon">
             <DeskIcon name="clipboard" />
           </span>
-          <p>{t('No scan')}</p>
+          <p>{t(desktop ? 'No scan yet' : 'No scan')}</p>
           {chips}
         </div>
       ) : (
         <>
-          {chips}
+          {inName ? null : chips}
           {kind === 'spot' ? <SpotScan {...results} /> : <PerpScan {...results} perps={perps} />}
         </>
       )}
