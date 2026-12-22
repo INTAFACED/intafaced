@@ -23,7 +23,6 @@ const SCRIPTS = [
   'tooling/ci/menu-reach.mjs',
   'tooling/ci/open-flaky.mjs',
   'tooling/ci/post-merge-trust.mjs',
-  'tooling/design/volt-keep-ids.mjs',
   'tooling/infra/probe-targets.mjs',
   'tooling/lint/deep-entries.mjs',
   'tooling/scripts/local-test-merchant-fee-parts.mjs',
