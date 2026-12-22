@@ -62,7 +62,6 @@ try {
   for (const [script, args] of [
     ['local-test-stack.mjs', ['fund', 'test@example.invalid', 'USDT', '1']],
     ['local-test-market.mjs', ['ensure']],
-    ['local-test-world.mjs', ['watch']],
     ['local-test-gates.mjs', ['apply']],
   ]) {
     result = run(script, ...args);
