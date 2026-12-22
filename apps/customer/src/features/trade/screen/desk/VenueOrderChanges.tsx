@@ -19,6 +19,7 @@ import { venueCopy } from '../../venue/venue-copy';
 import { Button, Field } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
 import { placesOf } from './text';
+import { cancelBatches } from '../../risk/risk-model';
 import { LostStops } from '../futures/LostStops';
 import { leavingNow, losesTheSame, type Leaving } from '../futures/order-drop';
 import { TriggerEdit } from '../futures/TriggerEdit';
@@ -426,6 +427,7 @@ type Scope =
 interface ManyFacts extends Leaving {
   readonly scope: Scope;
   readonly key: string;
+  readonly part: number;
 }
 type CancelLine = { id: string; text: string; ok: boolean };
 
@@ -443,7 +445,7 @@ export function VenueCancelMany({
   asked,
 }: {
   orders: readonly VenueOrder[];
-  market: VenueMarket;
+  market: VenueMarket | null;
   markets: readonly VenueMarket[];
   status: VenueUp;
   owner: string | null;
@@ -462,9 +464,10 @@ export function VenueCancelMany({
   const [scope, setScope] = useState<Scope | null>(asked?.scope ?? null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
-  const [answered, setAnswered] = useState<{ facts: ManyFacts; lines: CancelLine[] | null; note: Note } | null>(null);
+  const [answered, setAnswered] = useState<{ facts: ManyFacts; lines: readonly CancelLine[]; note: Note } | null>(null);
   const note = answered?.note ?? null;
-  const lines = answered?.lines ?? null;
+  const lines = answered?.lines ?? [];
+  const finished = answered !== null && note === null;
   const sessionWanted = useSessionWanted(note?.code);
   const most = status.cancelsPerAction ?? 0;
   const cancellable = (o: VenueOrder) => isLive(o) && o.venueClientOrderId !== null;
@@ -492,7 +495,7 @@ export function VenueCancelMany({
     read: async (s) => {
       const now = owner ? await leavingNow(venue, owner, (resting) => resting.filter((o) => inScope(s, o))) : null;
       if (!owner || !now) return { ok: false, why: t('Cancel many unread') };
-      return { ok: true, value: { ...now, scope: s, key: keys.cancelBatch(owner, draftId()) } };
+      return { ok: true, value: { ...now, scope: s, key: keys.cancelBatch(owner, draftId()), part: 0 } };
     },
     check,
     send,
@@ -521,20 +524,33 @@ export function VenueCancelMany({
   }
 
   async function send(facts: ManyFacts) {
-    if (sending.current || facts.orders.length === 0 || facts.orders.length > most) return;
+    const parts = cancelBatches(facts.orders, most);
+    if (sending.current || parts.length === 0) return;
     sending.current = true;
     setBusy(true);
-    const sent = facts.orders.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId! }));
-    const answer = await ask({ kind: 'cancel_orders', orders: sent }, { actionKey: facts.key, ...facts.terms }).catch((): ActionResult => ({
-      kind: 'unknown',
-      clientOrderId: null,
-      nonce: null,
-    }));
+    const done = facts.part > 0 ? [...lines] : [];
+    let nothingSent = facts.part === 0;
+    let bad: Note = null;
+    let left = facts;
+    for (const [i, part] of parts.entries()) {
+      const at = facts.part + i;
+      const sent = part.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId! }));
+      const answer = await ask(
+        { kind: 'cancel_orders', orders: sent },
+        { actionKey: at === 0 ? facts.key : `${facts.key}-${at}`, ...facts.terms },
+      ).catch((): ActionResult => ({ kind: 'unknown', clientOrderId: null, nonce: null }));
+      bad = notDone(t, answer);
+      nothingSent &&= answer.kind === 'rejected' || (answer.kind === 'refused' && answer.beforeWallet);
+      if (bad) {
+        left = { ...facts, orders: parts.slice(i).flat(), part: at };
+        break;
+      }
+      const legs = answer.kind === 'outcome' && answer.outcome.accepted ? (answer.outcome.legs ?? []) : [];
+      done.push(...sent.map((o, n) => cancelLine(t, o, legs[n])));
+    }
     sending.current = false;
     setBusy(false);
-    const legs = answer.kind === 'outcome' && answer.outcome.accepted ? (answer.outcome.legs ?? []) : null;
-    setAnswered({ facts, note: notDone(t, answer), lines: legs && sent.map((o, i) => cancelLine(t, o, legs[i])) });
-    const nothingSent = answer.kind === 'rejected' || (answer.kind === 'refused' && answer.beforeWallet);
+    setAnswered({ facts: left, note: bad, lines: done });
     if (!nothingSent) onDone();
   }
 
@@ -545,7 +561,7 @@ export function VenueCancelMany({
     void review.open(facts.scope);
   }
 
-  const here = live.filter((o) => o.symbol === market.symbol).length;
+  const here = market ? live.filter((o) => o.symbol === market.symbol).length : 0;
   const facts = review.shown ?? review.leaving ?? answered?.facts ?? null;
   const count = facts?.orders.length ?? 0;
   const shows = scope !== null && !signing && (facts !== null || review.stage !== 'idle' || review.problem !== null);
@@ -558,9 +574,11 @@ export function VenueCancelMany({
         </p>
       ) : (
         <p className="lt-row">
-          <Button tone="secondary" disabled={!owner || here === 0} onClick={() => open({ kind: 'market', symbol: market.symbol })}>
-            {t('Cancel all market', { symbol: market.symbol, count: here })}
-          </Button>{' '}
+          {market ? (
+            <Button tone="secondary" disabled={!owner || here === 0} onClick={() => open({ kind: 'market', symbol: market.symbol })}>
+              {t('Cancel all market', { symbol: market.symbol, count: here })}
+            </Button>
+          ) : null}{' '}
           <Button
             tone="secondary"
             disabled={!owner || selected.length === 0}
@@ -596,15 +614,21 @@ export function VenueCancelMany({
           open
           role="alertdialog"
           title={cancelTitle(t, scope)}
-          description={facts ? cancelIntro(t, scope, count) : undefined}
+          description={
+            !facts
+              ? undefined
+              : count > most && most > 0
+                ? t('Cancel many intro parts', { count, requests: Math.ceil(count / most), most, venue: status.venue.displayName })
+                : cancelIntro(t, scope, count)
+          }
           testId="venue-cancel-ask"
           onClose={close}
           footer={
             <>
               <Button tone="secondary" disabled={busy} onClick={close}>
-                {lines ? t('Close') : t('Keep orders')}
+                {finished || lines.length > 0 ? t('Close') : t('Keep orders')}
               </Button>
-              {lines || sessionWanted ? null : facts === null ? (
+              {finished || sessionWanted ? null : facts === null ? (
                 <Button
                   tone="primary"
                   busy={review.stage === 'reading'}
@@ -617,7 +641,7 @@ export function VenueCancelMany({
                 <Button
                   tone="primary"
                   busy={busy || review.stage === 'checking'}
-                  disabled={busy || count === 0 || count > most || (review.shown !== null && !review.armed)}
+                  disabled={busy || count === 0 || most < 1 || (review.shown !== null && !review.armed)}
                   onClick={() => void (review.shown === null && answered ? again(answered) : review.confirm())}
                 >
                   {t('Confirm cancel', { count })}
@@ -641,15 +665,15 @@ export function VenueCancelMany({
               {review.problem}
             </p>
           ) : null}
-          {facts && !lines ? (
+          {facts && !finished ? (
             <LostStops lost={facts.lost} unitOf={(symbol) => markets.find((m) => m.symbol === symbol)?.baseAsset ?? symbol} />
           ) : null}
-          {count > most ? (
+          {count > 0 && most < 1 ? (
             <p className="lt-note lt-note-bad" role="alert">
-              {t('Cancel too many', { count, most, venue: status.venue.displayName })}
+              {t('Cancel one by one', { venue: status.venue.displayName })}
             </p>
           ) : null}
-          {asked && !lines ? (
+          {asked && !finished ? (
             <ul data-testid="venue-cancel-asked">
               {facts?.orders.map((o) => (
                 <li key={o.venueClientOrderId}>
@@ -663,7 +687,8 @@ export function VenueCancelMany({
               ))}
             </ul>
           ) : null}
-          {lines ? (
+          {finished && lines.every((l) => l.ok) ? <p role="status">{t('Cancel many done', { count: lines.length })}</p> : null}
+          {lines.length > 0 ? (
             <ul data-testid="venue-cancel-lines">
               {lines.map((l) => (
                 <li key={l.id} data-client-order-id={l.id} data-ok={l.ok ? 'yes' : 'no'}>
@@ -717,6 +742,7 @@ function cancelIntro(t: T, scope: Scope, count: number): string {
   if (scope.kind === 'market') return t('Cancel market intro', { count, symbol: scope.symbol });
   if (scope.kind === 'spot') return t('Cancel spot intro', { count });
   if (scope.kind === 'label') return t('Cancel label intro', { count, label: scope.label });
+  if (scope.kind === 'all') return t('Cancel every intro', { count });
   return t('Cancel many intro', { count });
 }
 

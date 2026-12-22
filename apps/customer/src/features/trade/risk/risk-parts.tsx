@@ -11,33 +11,16 @@ import { riskCopy } from './risk-copy';
 
 export type T = ReturnType<typeof riskCopy.useCopy>['t'];
 
-function refusedText(t: T, verdict: Extract<CancelEverythingVerdict, { kind: 'refused' }>): string {
-  switch (verdict.reason) {
-    case 'wallet_rejected':
-      return t('cancelWalletRejected');
-    case 'waiting':
-      return t('cancelWaiting');
-    case 'wallet_failed':
-      return t('cancelWalletFailed', { detail: verdict.detail });
-    case 'no_batch':
-      return t('cancelNoBatch');
-    case 'venue':
-      return t('cancelRefused', { detail: verdict.detail });
-  }
-}
-
 export function CancelEverything({
   count,
   onSend,
   onDone,
   t,
-  hidden = false,
 }: {
   count: number;
   onSend: () => Promise<CancelEverythingVerdict>;
   onDone: () => void;
   t: T;
-  hidden?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -64,16 +47,14 @@ export function CancelEverything({
         ? { tone: 'good', text: t('cancelDone', { count: String(verdict.cancelled) }) }
         : verdict.kind === 'partial'
           ? { tone: 'bad', text: t('cancelPartial', { count: String(verdict.cancelled), left: String(verdict.left) }) }
-          : verdict.kind === 'refused'
-            ? { tone: 'bad', text: refusedText(t, verdict) }
-            : { tone: 'bad', text: t('cancelUncertain') };
+          : { tone: 'bad', text: t('cancelUncertain') };
   const good = note?.tone === 'good';
   return (
     <>
       <Button tone="secondary" disabled={count === 0} onClick={() => setOpen(true)}>
         {t('cancelButton')}
       </Button>
-      {open && !hidden ? (
+      {open ? (
         <BusySheet title={t('cancelTitle')} busy={busy} onClose={close}>
           <div className="lt-stack">
             <p className="lt-hint">{count === 1 ? t('cancelIntroOne') : t('cancelIntro', { count: String(count) })}</p>

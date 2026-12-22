@@ -132,7 +132,7 @@ export function PreLiquidationStopPanel({
   const ready = !blocked && !unread && !stop && at?.ok === true && bpsOf(typed) !== null;
 
   const requestOn = (levelBps: bigint, typedLevel: string, id: string) => (now: VenuePosition | null) => {
-    if (!now || now.side !== position.side) return { why: t('plsGone', words) };
+    if (!now || now.side !== position.side) return { why: t('plsGone') };
     const found = preLiquidationStop(now, typedLevel, market?.tickSize ?? '0');
     if (!found.ok) return { why: t(`plsWhy_${found.why}`, words) };
     const chosen = exitSigner();
