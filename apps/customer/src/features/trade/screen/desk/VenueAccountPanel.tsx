@@ -494,7 +494,7 @@ export function WithdrawalTracker({ owner, nonce }: { owner: string; nonce: stri
   return <WithdrawalLine withdrawal={value} asOf={tracked.data.asOf} />;
 }
 
-export function WithdrawalLine({ withdrawal, asOf }: { withdrawal: VenueWithdrawal; asOf: string }) {
+function WithdrawalLine({ withdrawal, asOf }: { withdrawal: VenueWithdrawal; asOf: string }) {
   const v = venueCopy.useCopy().t;
   const { t } = spotVenueCopy.useCopy();
   const clock = useClock();

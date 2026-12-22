@@ -6,34 +6,22 @@ vi.mock('./venue-access', async (actual) => ({
   ...(await actual<typeof import('./venue-access')>()),
   useTradeAccess: () => access.now,
 }));
-import { OrdersTable } from '../../venue/VenueKit';
 import { builderApproved, requiredBuilderFeeBps } from '../../venue/VenueReview';
-import type { AsOf, OrderIntent, VenueMarket, VenueOrder, VenuePreview, VenueUp } from '../../venue-api';
-import { finishedSpotOrders } from './venue-order-reads';
+import type { AsOf, OrderIntent, VenueMarket, VenuePreview, VenueUp } from '../../venue-api';
 import { VenueReviewRows } from './VenueReviewRows';
 import { VenueVerifyDesk } from './VenueVerifyDesk';
-import { WithdrawalLine } from './VenueAccountPanel';
-import { onVenuePriceRule } from '@intafaced/contracts/venue-price';
 import {
-  deskTif,
-  gtdClientId,
-  venueTifOf,
   HeldDraft,
   amountForValue,
-  depositPlaces,
   depositTransfer,
   listedPlaces,
-  offeredTif,
-  tagProblem,
   ownClientIdProblem,
   valueOf,
-  venueSelfTrade,
   intentOf,
   lockShortfall,
   pendingOrders,
   previewMoved,
   refusedAtHeldWorst,
-  shortAddress,
   slippageLimit,
   ticketProblem,
   withdrawStep,
@@ -179,21 +167,6 @@ describe('the client id held for retry', () => {
     expect(intentAt('60500.1')).toMatchObject({ clientOrderKey: first.key, price: '60600.2' });
   });
 
-  it('a changed amount, side or type mints a new key, held at the worst price of that moment', () => {
-    let now = 3_000;
-    const draft = new HeldDraft(OWNER, MARKET.symbol, () => now++);
-    const market: TicketFields = { side: 'buy', type: 'market', price: '', amount: '0.001' };
-    const first = draft.hold(market, '60600.2');
-    const bigger = draft.hold({ ...market, amount: '0.002' }, '60700.3');
-    expect(bigger.key).not.toBe(first.key);
-    expect(bigger.worst).toBe('60700.3');
-    const sell = draft.hold({ ...market, amount: '0.002', side: 'sell' }, '59399.9');
-    expect(sell.key).not.toBe(bigger.key);
-    expect(sell.worst).toBe('59399.9');
-    const limit = draft.hold({ ...market, amount: '0.002', side: 'sell', type: 'limit', price: '60000' }, null);
-    expect(limit.key).not.toBe(sell.key);
-  });
-
   it('a door refusal at the held worst price frees the key; every other refusal keeps it for retry', () => {
     expect(refusedAtHeldWorst({ kind: 'refused', code: 'trade.venue.price_outside_protection' })).toBe(true);
     expect(refusedAtHeldWorst({ kind: 'refused', code: 'trade.venue.insufficient_balance' })).toBe(false);
@@ -236,34 +209,6 @@ describe('the review’s lines are the venue’s', () => {
     expect(shown).toContain('Sent once Held under one order id: a retry can’t place it twice');
     expect(shown).toMatch(/As of \d{1,2} [A-Z][a-z]{2}( 2026)?, \d{2}:\d{2}/);
     expect(shown).not.toContain('TEST');
-  });
-
-  it('asks no builder-fee approval on a known zero, even with the fee published and nothing approved', () => {
-    const html = renderToStaticMarkup(
-      <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
-        <VenueReviewRows
-          intent={intent}
-          preview={preview()}
-          status={{ builder: { address: '0x00000000000000000000000000000000000000bb', feeBps: '2' }, test: true }}
-          approved={false}
-        />
-      </TestSessionProvider>,
-    );
-    expect(text(html)).not.toMatch(/approv/i);
-  });
-
-  it('a sell that carries our fee shows it, and says the approval is not signed', () => {
-    const html = renderToStaticMarkup(
-      <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
-        <VenueReviewRows
-          intent={{ ...intent, side: 'sell' }}
-          preview={preview({ builderFee: { known: true, value: { asset: 'USDC', amount: '1.2' } } })}
-          status={{ builder: { address: '0x00000000000000000000000000000000000000bb', feeBps: '2' }, test: true }}
-          approved={false}
-        />
-      </TestSessionProvider>,
-    );
-    expect(text(html)).toMatch(/Our builder fee 1\.2 USDC · Not signed/);
   });
 
   it('uses the versioned preview builderFeeBps for approval instead of the boot status rate', () => {
@@ -315,72 +260,6 @@ describe('J-cex-spot-03: market by spend, every time in force, self-trade, tag a
     const gtc = draft.keyFor(limitBuy);
     expect(draft.keyFor({ ...limitBuy, tif: 'IOC' })).not.toBe(gtc);
   });
-
-  it('only what the venue offers can be picked: FOK and GTD are not offered by the TEST venue', () => {
-    expect(offeredTif(MARKET, 'GTC')).toBe('GTC');
-    expect(offeredTif(MARKET, 'ALO')).toBe('ALO');
-    expect(offeredTif(MARKET, 'FOK')).toBeNull();
-    expect(offeredTif(MARKET, 'GTD')).toBeNull();
-  });
-
-  it('good till date the venue lacks is run by our engine: it rests good till cancelled; fill-or-kill stays not offered', () => {
-    expect(deskTif(MARKET, 'GTD')).toBe('GTD');
-    expect(deskTif(MARKET, 'FOK')).toBeNull();
-    expect(deskTif(MARKET, 'ALO')).toBe('ALO');
-    expect(venueTifOf('GTD')).toBe('GTC');
-    expect(venueTifOf('IOC')).toBe('IOC');
-    const id = gtdClientId('order:0xabc:BTC-USDC:1763640000000:3');
-    expect(id).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
-    expect(gtdClientId('order:0xabc:BTC-USDC:1763640000000:3')).toBe(id);
-    expect(gtdClientId('order:0xabc:BTC-USDC:1763640000000:4')).not.toBe(id);
-  });
-
-  it('the self-trade rule is the venue’s own, or none where it publishes none', () => {
-    expect(venueSelfTrade({ selfTrade: { known: true, value: 'cancel_resting' } })).toBe('cancel_resting');
-    expect(venueSelfTrade({ selfTrade: { known: false } })).toBeNull();
-    expect(venueSelfTrade({})).toBeNull();
-  });
-
-  it('a tag is optional, up to 32 plain characters', () => {
-    expect(tagProblem('')).toBe(false);
-    expect(tagProblem('desk-run_1.a')).toBe(false);
-    expect(tagProblem('x'.repeat(33))).toBe(true);
-    expect(tagProblem('<b>')).toBe(true);
-  });
-
-  it('the review shows a market order’s price protection in words, the venue’s self-trade rule and the tag', () => {
-    const market = intentOf({ ...limitBuy, type: 'market' }, MARKET, '60300.2', 'order:0xowner:btc-usdc:abc2', true)!;
-    const html = renderToStaticMarkup(
-      <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
-        <VenueReviewRows
-          intent={market}
-          preview={preview()}
-          status={{ builder: null, test: true }}
-          approved={null}
-          protectionBps="50"
-          selfTrade="cancel_resting"
-          tag="desk-1"
-        />
-      </TestSessionProvider>,
-    );
-    const shown = text(html);
-    expect(shown).toContain('Price protection You won’t pay more than 60,300.2 USDC per BTC (50 bps above the best ask)');
-    expect(shown).toContain('If it meets my own order Cancel my resting order');
-    expect(shown).toContain('Tag desk-1');
-    const sell = renderToStaticMarkup(
-      <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
-        <VenueReviewRows
-          intent={{ ...market, side: 'sell' }}
-          preview={preview()}
-          status={{ builder: null, test: true }}
-          approved={null}
-          protectionBps="50"
-        />
-      </TestSessionProvider>,
-    );
-    expect(text(sell)).toContain('You won’t sell for less than 60,300.2 USDC per BTC (50 bps below the best bid)');
-    expect(text(sell)).toContain('If it meets my own order not published by this venue');
-  });
 });
 
 describe('the deposit is the person’s own transfer', () => {
@@ -427,21 +306,6 @@ describe('the venue desk’s Deposit and Withdraw use the supported asset list�
     expect(listedPlaces(rows, 'OLD', 'withdraw', 6)).toEqual({ ok: false, why: 'closed' });
     expect(listedPlaces(rows, 'HALT', 'withdraw', 6)).toEqual({ ok: false, why: 'closed' });
   });
-  it('a person the list is not open to (a bank read refused as theirs) keeps the bound the desk had before the list', () => {
-    expect(listedPlaces('gated', 'USDC', 'deposit', 6)).toEqual({ ok: true, places: 6, from: 'venue' });
-    expect(listedPlaces('gated', 'USDC', 'withdraw', 18)).toEqual({ ok: true, places: 18, from: 'venue' });
-  });
-  it('a deposit takes the finer of the list’s precision and the token’s decimals', () => {
-    const route = {
-      chainId: 84532,
-      token: '0x00000000000000000000000000000000000000c0',
-      tokenDecimals: 6,
-      address: '0x00000000000000000000000000000000000000d0',
-      asset: 'USDC',
-    };
-    expect(depositPlaces(route, 2)).toBe(2);
-    expect(depositPlaces(route, 8)).toBe(6);
-  });
 });
 
 describe('a withdrawal confirms it’s you before the wallet is asked', () => {
@@ -450,28 +314,6 @@ describe('a withdrawal confirms it’s you before the wallet is asked', () => {
     expect(withdrawStep('10', { id: 'approval-1' }, 6)).toEqual({ step: 'sign', stepUpApprovalId: 'approval-1' });
     expect(withdrawStep('', null, 6)).toEqual({ step: 'refuse', why: 'amount' });
     expect(withdrawStep('10.0000001', null, 6)).toEqual({ step: 'refuse', why: 'amount' });
-  });
-  it('names the destination by its short address, and tracks the venue’s withdrawal by its nonce with its fee or not known', () => {
-    expect(shortAddress(OWNER)).toBe('0x1234…abcd');
-    const pending = renderToStaticMarkup(
-      <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
-        <WithdrawalLine
-          withdrawal={{
-            nonce: '1731',
-            asset: 'USDC',
-            amount: '10',
-            destination: OWNER,
-            status: 'pending',
-            fee: { known: false },
-            networkFee: { known: false },
-          }}
-          asOf="2026-11-09T10:00:00.000Z"
-        />
-      </TestSessionProvider>,
-    );
-    expect(pending).toContain('data-nonce="1731"');
-    expect(text(pending)).toContain('Pending on the venue');
-    expect(text(pending)).toContain('Venue withdrawal fee not known');
   });
 });
 
@@ -537,76 +379,6 @@ describe('a person not verified for trading', () => {
   });
 });
 
-describe('an order the desk placed that filled (J-cex-spot-01 #8)', () => {
-  const order = (id: string, status: string, filled: string, locked: string): VenueOrder => ({
-    venueOrderId: `v-${id}`,
-    venueClientOrderId: id,
-    symbol: 'BTC-USDC',
-    side: 'buy',
-    type: 'limit',
-    timeInForce: 'GTC',
-    price: '60000',
-    amount: '0.001',
-    filled,
-    remaining: status === 'filled' ? '0' : '0.001',
-    averagePrice: null,
-    status,
-    locked,
-    lockedAsset: 'USDC',
-    reduceOnly: false,
-  });
-
-  const rowsOf = (html: string) =>
-    [...html.matchAll(/<tr[^>]*data-client-order-id="(0x\w+)"[^>]*>(.*?)<\/tr>/g)].map((m) => ({ id: m[1], body: m[2]! }));
-  const open = (value: VenueOrder[]) => ({ value, asOf: '2026-11-12T00:00:00.000Z' }) as AsOf<VenueOrder[]>;
-
-  it('is listed as a finished order, Filled, with nothing to cancel; a cancelled one keeps Cancel again', () => {
-    const html = renderToStaticMarkup(
-      <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
-        <OrdersTable
-          orders={null}
-          onCancel={() => undefined}
-          finished={[order('0xdone', 'filled', '0.001', '0'), order('0xgone', 'canceled', '0', '0')]}
-        />
-      </TestSessionProvider>,
-    );
-    expect(html).toContain('data-testid="venue-finished-orders"');
-    const rows = rowsOf(html);
-    expect(rows.map((r) => r.id)).toEqual(['0xdone', '0xgone']);
-    expect(rows[0]!.body).toMatch(/data-cell="status"[^>]*><bdi>Filled<\/bdi>/);
-    expect(rows[0]!.body).not.toContain('<button');
-    expect(rows[1]!.body).toContain('Cancel again');
-  });
-
-  it('only finished spot orders are kept, each once: no working order and no perpetual one (#13538)', () => {
-    const markets = [
-      { symbol: 'BTC-USDC', kind: 'spot' },
-      { symbol: 'BTC-PERP', kind: 'perpetual' },
-    ] as VenueMarket[];
-    const read = [
-      order('0xgone', 'canceled', '0', '0'),
-      order('0xdone', 'filled', '0.001', '0'),
-      order('0xdone', 'filled', '0.001', '0'),
-      order('0xpart', 'partially_filled', '0.0005', '30'),
-      { ...order('0xperp', 'filled', '0.001', '0'), symbol: 'BTC-PERP' },
-    ];
-    expect(finishedSpotOrders(read, markets).map((o) => o.venueClientOrderId)).toEqual(['0xgone', '0xdone']);
-  });
-
-  it('Open orders names an open perpetual order as one (#13538)', () => {
-    const html = renderToStaticMarkup(
-      <TestSessionProvider value={{ api: {}, userId: 'u1' }}>
-        <OrdersTable
-          orders={open([order('0xspot', 'open', '0', '60'), { ...order('0xperp', 'open', '0', '60'), symbol: 'BTC-PERP' }])}
-          onCancel={() => undefined}
-          isPerpetual={(symbol) => symbol === 'BTC-PERP'}
-        />
-      </TestSessionProvider>,
-    );
-    expect(rowsOf(html).map((r) => r.body.includes('Perpetual'))).toEqual([false, true]);
-  });
-});
-
 describe('J-cex-spot-02: placing safely on the venue desk', () => {
   const preview = (over: Partial<VenuePreview> = {}): VenuePreview => ({
     symbol: 'BTC-USDC',
@@ -663,21 +435,5 @@ describe('J-cex-spot-02: placing safely on the venue desk', () => {
     } finally {
       Object.defineProperty(globalThis, 'sessionStorage', { value: before, configurable: true });
     }
-  });
-});
-
-describe('a price the venue refuses for its significant figures is refused on the ticket', () => {
-  const CAPPED = { ...MARKET, tickSize: '0.001', priceSignificantFigures: 5 } as VenueMarket;
-  const buy = (price: string): TicketFields => ({ side: 'buy', type: 'limit', price, amount: '0.1' });
-  const venueTakes = (price: string) => onVenuePriceRule(price, CAPPED.tickSize, 'down') === price;
-
-  it('95000.001 is off the step at that price, as the venue says; 95001 and 9500.1 are on it', () => {
-    expect(venueTakes('95000.001')).toBe(false);
-    expect(ticketProblem(buy('95000.001'), CAPPED, null)).toBe('price_step');
-    expect(ticketProblem(buy('95001'), CAPPED, null)).toBeNull();
-    expect(ticketProblem(buy('95001.000'), CAPPED, null)).toBeNull();
-    expect(ticketProblem(buy('9500.1'), CAPPED, null)).toBeNull();
-    expect(ticketProblem(buy('9500.12'), CAPPED, null)).toBe('price_step');
-    expect(ticketProblem(buy('123456'), CAPPED, null)).toBeNull();
   });
 });

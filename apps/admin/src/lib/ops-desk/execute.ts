@@ -37,7 +37,7 @@ interface AmbassadorAnswer {
   readonly status: string;
 }
 
-export function readAmbassadorAnswer(raw: unknown): AmbassadorAnswer | null {
+function readAmbassadorAnswer(raw: unknown): AmbassadorAnswer | null {
   if (!isRecord(raw) || typeof raw.userId !== 'string' || typeof raw.status !== 'string') return null;
   return { userId: raw.userId, status: raw.status };
 }
@@ -47,7 +47,7 @@ interface ResidencyAnswer {
   readonly status: string;
 }
 
-export function readResidencyAnswer(raw: unknown): ResidencyAnswer | null {
+function readResidencyAnswer(raw: unknown): ResidencyAnswer | null {
   if (!isRecord(raw) || typeof raw.id !== 'string' || typeof raw.status !== 'string') return null;
   return { id: raw.id, status: raw.status };
 }
@@ -84,7 +84,7 @@ interface CardStatusAnswer {
   readonly frozenBy: string | null;
 }
 
-export function readCardStatusAnswer(raw: unknown): CardStatusAnswer | null {
+function readCardStatusAnswer(raw: unknown): CardStatusAnswer | null {
   if (!isRecord(raw) || typeof raw.cardId !== 'string' || typeof raw.status !== 'string') return null;
   if (!(raw.frozenBy === null || typeof raw.frozenBy === 'string')) return null;
   return { cardId: raw.cardId, status: raw.status, frozenBy: raw.frozenBy };

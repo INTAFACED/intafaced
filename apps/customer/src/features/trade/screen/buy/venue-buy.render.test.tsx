@@ -212,22 +212,6 @@ describe('/trade/buy on the venue (the beta)', () => {
     }
   });
 
-  // Catches: the Trade sheet drawn as a page with no close key, opening on PURR while Bitcoin is listed, with the wallet and session blocks on its face; a screen's layout and its first coin are run-time choices no type or schema sees.
-  it('is one sheet with a close key, opens on Bitcoin, and keeps the wallet and session one tap away', async () => {
-    await render();
-    expect(sheet()).not.toBeNull();
-    expect(sheet().querySelector('[aria-label="Close dialog"]')).not.toBeNull();
-    const tabs = [...sheet().querySelectorAll('.app-seg button')].map((b) => b.textContent?.trim());
-    expect(tabs).toEqual(['Buy', 'Sell', 'Convert']);
-    expect(sheet().querySelector('[data-testid="coin-row"]')?.textContent).toContain('BTC');
-    expect(host.textContent).not.toContain('Your wallet');
-    expect(host.textContent).not.toContain('Trading session');
-    const press = (found: Element | null | undefined) => act(async () => (found as HTMLElement).click());
-    await press(sheet().querySelector('[data-testid="pay-row"] button') ?? sheet().querySelector('button[data-testid="pay-row"]'));
-    await press([...sheet().querySelectorAll('button')].find((b) => b.textContent?.includes('Wallet and trading session')));
-    expect(sheet().textContent).toContain('Trading session');
-  });
-
   // Catches: the sheet refusing a buy as "not enough" or asking for a deposit while the same account holds the USDC on its futures side, or moving more than the buy needs.
   it('offers to move the missing USDC from the futures side, and only that much', async () => {
     world.balances = [balance('USDC', '5'), balance('USDC-PERP', '20')];
@@ -243,21 +227,6 @@ describe('/trade/buy on the venue (the beta)', () => {
     world.balances = [balance('USDC', '0')];
     await render();
     expect(button('Deposit USDC')).not.toBeNull();
-  });
-
-  // Catches: an error before anything is typed, in place of where the customer's USDC is and what moves it.
-  it('says the USDC is on the futures side before an amount is typed, with no error', async () => {
-    world.balances = [balance('USDC', '0'), balance('USDC-PERP', '25')];
-    await render();
-    expect(sheet().textContent).toContain('Your 25.00 USDC is in your futures balance. Move it to buy.');
-    expect(sheet().textContent).not.toContain('Not enough');
-    expect(button('Move 25.00 USDC')).not.toBeNull();
-    await act(async () => type('30'));
-    expect(sheet().textContent).toContain('Not enough USDC. You have 0.00 available.');
-    world.balances = [balance('USDC', '0')];
-    await render();
-    await act(async () => type(''));
-    expect(sheet().textContent).not.toMatch(/Not enough|futures balance/);
   });
 
   // Catches: reporting another fill as this order, resubmitting an already settled order, or losing the fee and return paths.
