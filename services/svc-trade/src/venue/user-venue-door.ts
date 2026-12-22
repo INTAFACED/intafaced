@@ -1265,6 +1265,46 @@ export class UserVenueDoor {
     }
   }
 
+  /**
+   * How far past the market an order may still trade, for every order whoever sends it: the wider of the owner's two tolerances.
+   * A close gets twice that and is refused only on a price read now, so a fast market or a venue that doesn't answer never holds
+   * one back. A resting order that would not trade now, and a trigger order, are not judged here.
+   */
+  private async assertWithinReach(venue: UserVenue, intent: PlaceUserOrderIntent): Promise<void> {
+    const reach = Math.max(this.deps.closeSlippageBps ?? 0, this.deps.slippageCapBps ?? 0);
+    if (reach <= 0 || intent.trigger || intent.timeInForce === 'ALO' || typeof intent.price !== 'bigint') return;
+    const { mark } = await this.market(venue, intent.symbol);
+    const lastMark = mark.known ? mark.value : null;
+    const takesNow = intent.type === 'market' || intent.timeInForce === 'IOC';
+    const limitBps = BigInt(intent.reduceOnly ? reach * 2 : reach);
+    const past = (reference: Amount): boolean =>
+      intent.side === 'buy'
+        ? (intent.price - reference) * 10_000n > reference * limitBps
+        : (reference - intent.price) * 10_000n > reference * limitBps;
+    const betterThanMark = lastMark !== null && (intent.side === 'buy' ? intent.price <= lastMark : intent.price >= lastMark);
+    if (betterThanMark && !takesNow) return;
+    if (intent.reduceOnly && lastMark !== null && !past(lastMark)) return;
+    const read = venue.bestPrices?.(intent.symbol);
+    const best = intent.reduceOnly ? await read?.catch(() => null) : await read;
+    if (intent.reduceOnly && !best) return;
+    const now = (intent.side === 'buy' ? best?.value.ask : best?.value.bid) ?? lastMark;
+    if (now === null || now <= 0n) {
+      if (!takesNow || intent.reduceOnly) return;
+      throw new TradeError(
+        `${intent.symbol} has no price now to hold this market ${intent.side} to. Place a limit order instead. Nothing was sent`,
+        'trade.no_reference_price',
+      );
+    }
+    if (!past(now)) return;
+    throw new UserVenueDoorError(
+      `This ${intent.side} could trade at ${formatAmount(intent.price)}, more than ${Number(limitBps) / 100}% ${
+        intent.side === 'buy' ? 'above' : 'below'
+      } the price now (${formatAmount(now)}). Choose a price closer to the market. Nothing was sent`,
+      'trade.venue.price_outside_protection',
+      422,
+    );
+  }
+
   private builderAddress(): string | null {
     return this.deps.builder?.address ?? null;
   }
@@ -1969,6 +2009,7 @@ export class UserVenueDoor {
     const { intent: priced, discount } = await this.withFeeDiscount(principal, withFee, intent.clientOrderKey, 'quote');
     const account = await this.account(owner);
     await this.assertMarketProtection(venue, withFee);
+    await this.assertWithinReach(venue, withFee);
     const answered = await venue.preview(account, priced);
     return {
       ...answered,
@@ -2518,6 +2559,7 @@ export class UserVenueDoor {
     try {
       if (!opts.ownWorstPrice)
         finalIntent = await eachOrder(finalIntent, (order) => this.assertMarketProtection(venue, order, req.slippageBps));
+      finalIntent = await eachOrder(finalIntent, (order) => this.assertWithinReach(venue, order));
       finalIntent = await eachOrder(
         finalIntent,
         async (order) =>
