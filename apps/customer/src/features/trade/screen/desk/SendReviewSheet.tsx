@@ -3,6 +3,7 @@ import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import type { SendReview } from '../../venue/use-send-review';
 import { AsOfLine } from '../../venue/VenueKit';
+import { SessionFirst, useSessionFirst } from '../../venue/VenueSession';
 import { venueCopy } from '../../venue/venue-copy';
 
 const aHeldKeyPressesNothing = (e: KeyboardEvent) => {
@@ -16,6 +17,7 @@ export function SendReviewSheet<A, T>({
   confirmLabel,
   asOf,
   note,
+  signedBy = 'trading session',
   children,
 }: {
   review: SendReview<A, T>;
@@ -24,10 +26,12 @@ export function SendReviewSheet<A, T>({
   confirmLabel: string;
   asOf: string | null;
   note?: string;
+  signedBy?: 'trading session' | 'wallet or engine';
   children: ReactNode;
 }) {
   const { t } = venueCopy.useCopy();
   const checking = review.stage === 'checking';
+  const sessionFirst = useSessionFirst() && signedBy === 'trading session';
   return (
     <Sheet
       open
@@ -40,15 +44,17 @@ export function SendReviewSheet<A, T>({
           <Button tone="secondary" data-autofocus="" onKeyDown={aHeldKeyPressesNothing} onClick={review.close}>
             {t('Cancel')}
           </Button>
-          <Button
-            tone="primary"
-            busy={checking}
-            disabled={!review.armed}
-            onKeyDown={aHeldKeyPressesNothing}
-            onClick={() => void review.confirm()}
-          >
-            {confirmLabel}
-          </Button>
+          {sessionFirst ? null : (
+            <Button
+              tone="primary"
+              busy={checking}
+              disabled={!review.armed}
+              onKeyDown={aHeldKeyPressesNothing}
+              onClick={() => void review.confirm()}
+            >
+              {confirmLabel}
+            </Button>
+          )}
         </>
       }
     >
@@ -64,6 +70,7 @@ export function SendReviewSheet<A, T>({
           </p>
         ) : null}
         {children}
+        {signedBy === 'trading session' ? <SessionFirst /> : null}
         <div className="lt-stack-tight">
           <p className="lt-hint">{note ?? t('Review sends nothing')}</p>
           <AsOfLine asOf={asOf} />

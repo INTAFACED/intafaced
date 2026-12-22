@@ -148,7 +148,7 @@ export function MarginStep({
           {problem ?? review.problem}
         </p>
       ) : null}
-      <OutcomeLine result={result} owner={owner} />
+      <OutcomeLine result={result} owner={owner} onSession={press} />
     </div>
   );
 }
@@ -170,7 +170,7 @@ function MarginDifference({
   const venue = useVenueApi();
   const read = useVenueRead(
     (signal) => venue.leverageChange(owner, { symbol, leverageBps, marginMode: mode }, signal),
-    `levchg:${owner}:${symbol}:${mode}:${leverageBps}`,
+    held ? `levchg:${owner}:${symbol}:${mode}:${leverageBps}` : null,
     VENUE_POLL_MS,
   );
   if (read.failure)

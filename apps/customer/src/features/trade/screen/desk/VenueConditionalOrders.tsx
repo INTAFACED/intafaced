@@ -467,6 +467,7 @@ function PlaceReview({ review, shown, market }: { review: SendReview<PlaceAsk, P
       title={t('Place title', { kind: t(`kind_${request.kind}`), symbol: market.symbol })}
       confirmLabel={t('Place')}
       asOf={shown.readAt}
+      signedBy={shown.signer ? 'trading session' : 'wallet or engine'}
     >
       <ReviewRows rows={rows} />
       <LegFees legs={legs} />
@@ -522,6 +523,7 @@ function ChangeReview({
       title={t(change === 'cancel' ? 'Cancel title' : 'Modify title', names)}
       confirmLabel={t(change === 'cancel' ? 'Cancel confirm' : 'Modify confirm')}
       asOf={null}
+      signedBy={order.restsOn === 'venue' ? 'trading session' : 'wallet or engine'}
     >
       <ReviewRows rows={[...now, ...next]} />
     </SendReviewSheet>
@@ -683,6 +685,7 @@ export function AgentPermission({ owner }: { owner: string }) {
           title={t('Revoke title')}
           confirmLabel={t('Revoke confirm')}
           asOf={null}
+          signedBy="wallet or engine"
         >
           <p>{revokeReview.shown.ends.length === 0 ? t('Revoke none') : t('Revoke orders', { count: revokeReview.shown.ends.length })}</p>
           <ReviewRows

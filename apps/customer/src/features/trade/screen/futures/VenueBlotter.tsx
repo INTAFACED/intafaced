@@ -59,6 +59,7 @@ import { closedPositionsOf, moneyUnit, type ClosedPosition } from './venue-histo
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
+import { SessionFirst, useSessionFirst, useSessionRefused } from '../../venue/VenueSession';
 import { closeMarketPrice, closeWorstPrice } from './close-prices';
 import { VenueCancelMany, VenueEditOrder } from '../desk/VenueOrderChanges';
 import { VenueDeadMan } from '../desk/VenueDeadMan';
@@ -496,7 +497,7 @@ function PositionsTable({
       >
         {p('Reverse key')}
       </Button>
-      <BreakevenAnswer note={breakevenNote(row.symbol)} openOrders={resting} />
+      <BreakevenAnswer note={breakevenNote(row.symbol)} openOrders={resting} again={() => onBreakeven(row.symbol)} />
     </>
   );
   const tickOf = (symbol: string) => marketOf(symbol)?.tickSize ?? null;
@@ -705,6 +706,10 @@ const CLOSE_POSITION_MAX_MS = 3_000;
 const reduceOnlyMayGoUnread = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
 
 interface CloseFacts {
+  readonly market: VenueMarket;
+  readonly part: number;
+  readonly sentBefore: boolean;
+  readonly small: { readonly worth: string; readonly least: string } | null;
   readonly intent: OrderIntent;
   readonly position: VenuePosition;
   readonly preview: AsOf<VenuePreview> | null;
@@ -716,6 +721,12 @@ function closePart(percent: string): number | null {
   if (!/^\d+$/.test(percent.trim())) return null;
   const part = Number(percent);
   return part >= 1 && part <= 100 ? part : null;
+}
+
+function closeTooSmall(market: VenueMarket, position: VenuePosition, amount: string): CloseFacts['small'] {
+  const least = market.minOrderNotional ?? null;
+  const worth = parseAmount(position.markPrice) > 0n ? positionValue({ ...position, size: amount }) : null;
+  return least !== null && worth !== null && parseAmount(worth) < parseAmount(least) ? { worth, least } : null;
 }
 
 export function CloseControl({
@@ -754,9 +765,11 @@ export function CloseControl({
   }, []);
   const draft = useRef<{ part: number; size: string; id: string; price: Promise<string>; mayRest: boolean } | null>(null);
   const held = useRef(position);
+  const sessionFirst = useSessionFirst();
+  const sessionRefused = useSessionRefused();
+  const [reopens, setReopens] = useState<{ market: VenueMarket; part: number } | null>(null);
   const [settledId, setSettledId] = useState<string | null>(null);
   const read = result?.result.kind === 'unknown' ? result.result : null;
-  const unknown = read && read.clientOrderId !== settledId ? read : null;
 
   const review = useSendReview<{ market: VenueMarket; part: number }, CloseFacts>({
     scope: `close:${owner}:${position.symbol}`,
@@ -777,21 +790,36 @@ export function CloseControl({
       held.current = open;
       return parseAmount(open.size) === parseAmount(was.position.size) ? 'same' : 'changed';
     },
-    send: async ({ intent, asset }) => {
-      const answer = await run(intent).catch((): ActionResult => ({ kind: 'unknown', clientOrderId: null, nonce: null }));
+    send: async ({ intent, asset, market, part, sentBefore }) => {
+      const answer = await run(intent, sentBefore ? { resendLostWithSameSignature: true } : undefined).catch((): ActionResult => ({
+        kind: 'unknown',
+        clientOrderId: null,
+        nonce: null,
+      }));
       if (draft.current) draft.current.mayRest = answer.kind === 'unknown' || answer.kind === 'waiting';
+      if (sessionRefused(answer)) return setReopens({ market, part });
       setResult({ amount: intent.amount, asset, result: answer });
       onDone();
     },
     noAnswer: t('Close refused', { detail: '' }),
   });
   const reading = review.stage === 'reading';
+  useWhenSet(review.stage === 'idle' ? reopens : null, (ask) => {
+    setReopens(null);
+    void review.open(ask);
+  });
 
   function reviewClose() {
-    if (unknown || !market || part === null) return;
+    if (!market || part === null) return;
     setProblem(null);
     held.current = position;
     void review.open({ market, part });
+  }
+
+  function closeAll(market: VenueMarket) {
+    review.close();
+    setPercent('100');
+    void review.open({ market, part: 100 });
   }
 
   async function readReview(market: VenueMarket, part: number, position: VenuePosition): Promise<CloseFacts | null> {
@@ -811,7 +839,7 @@ export function CloseControl({
               )
             : Promise.resolve(closeWorstPrice(position, market.tickSize, closeSlippageBps)),
       };
-    const { id, price } = draft.current!;
+    const { id, price, mayRest: sentBefore } = draft.current!;
     const amount = part === 100 ? position.size : partOf(position.size, part, market.lotSize);
     const intent: OrderIntent = {
       kind: 'place_order',
@@ -834,13 +862,27 @@ export function CloseControl({
     if (stop.signal.aborted) return null;
     setWaiting(null);
     const held = !preview.ok && (heldReadSeconds(preview) !== null || (again && !preview.code));
-    if (!preview.ok && !held) {
+    const small = closeTooSmall(market, position, amount);
+    if (!preview.ok && !held && !small) {
       setProblem(t('Close refused', { detail: preview.message }));
       return null;
     }
-    return { intent, position, preview: preview.ok ? preview.data : null, asset: market.baseAsset, quote: market.quoteAsset };
+    const { baseAsset: asset, quoteAsset: quote } = market;
+    return {
+      market,
+      part,
+      sentBefore,
+      small,
+      intent,
+      position,
+      preview: preview.ok ? preview.data : null,
+      asset,
+      quote,
+    };
   }
   const facts = review.shown ?? review.leaving;
+  const tooSmall = facts?.small ? { ...facts.small, part: facts.part } : null;
+  const wholeOnly = tooSmall !== null && tooSmall.part < 100;
   useWhenSet(asked?.percent ?? null, reviewClose);
   const dismiss = () => {
     review.close();
@@ -936,25 +978,53 @@ export function CloseControl({
             </dd>
           </div>
         </dl>
-        {facts.preview ? null : (
+        {tooSmall ? (
+          <p
+            className={wholeOnly ? 'lt-callout lt-callout-bad' : 'lt-callout lt-callout-warn'}
+            role="alert"
+            data-testid="venue-close-too-small"
+          >
+            {t(wholeOnly ? 'Close part small' : 'Close whole small', {
+              size: shown(displayAmount(facts.intent.amount)),
+              whole: shown(displayAmount(facts.position.size)),
+              base: facts.asset,
+              worth: shown(fmtPrice(tooSmall.worth, '0.01')),
+              least: displayAmount(tooSmall.least),
+              quote: facts.quote,
+            })}
+          </p>
+        ) : null}
+        {facts.sentBefore ? (
+          <p className="lt-callout lt-callout-warn" role="status" data-testid="venue-close-same-again">
+            {t('Close same again')}
+          </p>
+        ) : null}
+        {facts.preview || tooSmall ? null : (
           <p className="lt-quiet" role="status" data-testid="venue-close-last-figures">
             {t('Close review last figures')}
           </p>
         )}
         <AsOfLine asOf={facts.preview ? facts.preview.asOf : figuresAsOf} />
         <p className="lt-quiet">{t('Close review note')}</p>
+        {wholeOnly ? null : <SessionFirst />}
         <div className="lt-actions">
           <Button tone="secondary" onClick={dismiss}>
             {v('Cancel')}
           </Button>
-          <Button
-            tone="primary"
-            busy={review.stage === 'checking' || review.stage === 'sending'}
-            disabled={!review.armed}
-            onClick={() => void review.confirm()}
-          >
-            {t('Close confirm')}
-          </Button>
+          {wholeOnly ? (
+            <Button tone="primary" disabled={review.stage !== 'idle'} onClick={() => closeAll(facts.market)}>
+              {t('Close whole instead')}
+            </Button>
+          ) : sessionFirst ? null : (
+            <Button
+              tone="primary"
+              busy={review.stage === 'checking' || review.stage === 'sending'}
+              disabled={!review.armed}
+              onClick={() => void review.confirm()}
+            >
+              {t('Close confirm')}
+            </Button>
+          )}
         </div>
       </div>
     </Sheet>
@@ -988,14 +1058,10 @@ export function CloseControl({
         aria-invalid={part === null || undefined}
         hint={part === null ? t('Close percent range') : undefined}
       />
-      <Button
-        tone="secondary"
-        disabled={unknown !== null || market === null || part === null || waiting !== null || reading}
-        onClick={reviewClose}
-      >
+      <Button tone="secondary" disabled={market === null || part === null || waiting !== null || reading} onClick={reviewClose}>
         {part === null ? t('Close button no percent') : t('Close button', { percent: String(part) })}
       </Button>
-      {notes}
+      <div className="pd-close-notes">{notes}</div>
       {sheet}
     </div>
   );

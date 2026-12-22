@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { SessionStartHere } from '../../venue/VenueSession';
+import { SessionFirst, SessionStartHere, useSessionFirst, useSessionRefused } from '../../venue/VenueSession';
 import { Button, Field } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { movedLimitPrice } from '@intafaced/contracts/venue-price';
@@ -286,11 +286,6 @@ export function ProtectDialog({
         message: t('where_none', { venue: venueName, kind: kindWords(t, kind).toLowerCase(), source: sourceWords(t, source) }),
         code: null,
       });
-    if (where === 'venue') {
-      const chosen = exitSigner();
-      if ('refusal' in chosen) return setRefusal(chosen.refusal);
-      request.signer = chosen.signer;
-    }
     void armReview.open({ request, where });
   }
 
@@ -364,7 +359,10 @@ export function ProtectDialog({
     noAnswer: t('Review unread'),
   });
 
-  async function sendArm(request: ProtectionRequest, rests: ArmFacts['where']) {
+  async function sendArm(reviewed: ProtectionRequest, rests: ArmFacts['where']) {
+    const chosen = rests === 'venue' ? exitSigner() : null;
+    if (chosen && 'refusal' in chosen) return setRefusal(chosen.refusal);
+    const request = chosen ? { ...reviewed, signer: chosen.signer } : reviewed;
     busy.current = true;
     setSending(true);
     try {
@@ -986,6 +984,9 @@ export function ReverseDialog({
   const [problem, setProblem] = useState<{ text: string; next: 'read again' | 'look at the position' } | null>(null);
   const [unpriced, setUnpriced] = useState<Refusal | null>(null);
   const [opened, setOpened] = useState(false);
+  const sessionFirst = useSessionFirst();
+  const sessionRefused = useSessionRefused();
+  const [reopens, setReopens] = useState<VenuePosition | null>(null);
   const opposite = snapshot.side === 'long' ? 'short' : 'long';
 
   const orderOf =
@@ -1062,6 +1063,10 @@ export function ReverseDialog({
     noAnswer: t('Reverse unread'),
   });
   useWhenSet(snapshot, (position) => void review.open(position));
+  useWhenSet(review.stage === 'idle' ? reopens : null, (position) => {
+    setReopens(null);
+    void review.open(position);
+  });
 
   const stopped = (failed: 'Reverse failed' | 'Reverse close failed', answer: ActionResult) => {
     const outcome = outcomeText(v, answer);
@@ -1072,6 +1077,7 @@ export function ReverseDialog({
       });
     if (answer.kind === 'waiting') return setProblem({ text: outcome, next: 'read again' });
     reverseKey.current = keys.reverse(owner, draftId());
+    if (sessionRefused(answer)) return setReopens(snapshot);
     setProblem({ text: t(failed, { outcome }), next: 'read again' });
   };
   const openStopped = (answer: ActionResult) =>
@@ -1186,14 +1192,17 @@ export function ReverseDialog({
               ))}
             </dl>
             <AsOfLine asOf={facts.asOf} />
-            <Button
-              tone="primary"
-              busy={review.stage === 'checking' || review.stage === 'sending'}
-              disabled={!review.armed}
-              onClick={() => void review.confirm()}
-            >
-              {t('Reverse sign')}
-            </Button>
+            <SessionFirst />
+            {sessionFirst ? null : (
+              <Button
+                tone="primary"
+                busy={review.stage === 'checking' || review.stage === 'sending'}
+                disabled={!review.armed}
+                onClick={() => void review.confirm()}
+              >
+                {t('Reverse sign')}
+              </Button>
+            )}
           </>
         ) : refusal ? (
           <>
