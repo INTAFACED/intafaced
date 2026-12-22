@@ -67,7 +67,7 @@ describe("the perp desk's presets as docked columns", () => {
     for (const id of DESK_PERP_PRESET_IDS) expect(belowOf(DESK_PERP_PRESETS[id]), id).toBeNull();
     expect(shape(treeOf(DESK_PERP_PRESETS['chart-focus']))).toBe('cols@19(rows@19(chart,positions),order)');
     expect(shape(treeOf(DESK_PERP_PRESETS['two-charts']))).toBe('cols@19(rows@18(cols@10(chart,chart-2),positions),order)');
-    expect(shape(treeOf(DESK_PERP_PRESETS.scanner))).toBe('cols@19(cols@6(asset,rows@11(chart,scanner)),order)');
+    expect(shape(treeOf(DESK_PERP_PRESETS.scanner))).toBe('cols@19(cols@8(rows@14(scanner,asset),chart),order)');
     expect(shape(treeOf(DESK_PERP_PRESETS.pnl))).toBe('cols@19(rows@15(cols@11(pnl,closed-trades),positions),order)');
     expect(shape(treeOf(DESK_PERP_PRESETS.options))).toBe(
       'cols@18(cols@6(rows@17(rows@10(account,markets),orders),rows@18(rows@9(chart,chain),positions)),order)',
