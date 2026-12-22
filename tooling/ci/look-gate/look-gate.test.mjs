@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEMO_ROOMS, connectDemoWallet } from '../../../apps/customer/tests/demo-world/page.mjs';
+import { DEMO_ROOMS, connectDemoWallet, prepareDemoPage } from '../../../apps/customer/tests/demo-world/page.mjs';
 import { decodePng, encodePng } from './png.mjs';
 import {
   CLIPPED_COPY,
@@ -312,6 +312,44 @@ describe('the look gate on planted pages', { concurrency: true }, () => {
       connects(`<button onmouseover="this.remove()">Connect Demo Wallet</button>`),
     ]);
     assert.deepEqual({ late, gone }, { late: 'yes', gone: 'no' });
+  });
+
+  // Catches: a check that waits for a silent network on the trading desk, which asks for prices as long as it is open (it
+  // ran main's browser checks out of their time on 23 December), or that judges a room before its code has arrived.
+  test('the demo wallet: a room is loaded once its code is here, however often it asks for prices', { skip }, async () => {
+    const opens = async (html, beforeItsCode) => {
+      const context = await browser.newContext();
+      try {
+        const page = await context.newPage();
+        await prepareDemoPage(page, { signedIn: true, refusal: { code: 'look_gate.no_answer', message: 'No answer.' } });
+        await page.route('http://room.test/', (route) => route.fulfill({ contentType: 'text/html', body: `<!doctype html>${html}` }));
+        await page.route('http://room.test/room.js', async (route) => {
+          await beforeItsCode();
+          await route.fulfill({
+            contentType: 'text/javascript',
+            body: `document.body.innerHTML = '<button>Connect Demo Wallet</button>';
+              document.querySelector('button').onclick = () => (document.body.dataset.connected = 'yes');`,
+          });
+        });
+        const began = Date.now();
+        await page.goto('http://room.test/', { waitUntil: 'commit' });
+        await connectDemoWallet(page, { signedIn: true });
+        return { seconds: (Date.now() - began) / 1000, connected: await page.evaluate(() => document.body.dataset.connected ?? 'no') };
+      } finally {
+        await context.close();
+      }
+    };
+    // The room asks for its code, then a desk without the key is opened and let go, which takes the five seconds of rest,
+    // and only then does the room's code arrive.
+    let desk;
+    const room = await opens('<main>The room</main><script type="module" src="/room.js"></script>', async () => {
+      desk = await opens(`<main>The desk</main><script>
+        const ask = () => fetch('/api/v1/venue/best-prices').catch(() => {}).then(() => setTimeout(ask, 100));
+        ask();
+      </script>`);
+    });
+    assert.equal(room.connected, 'yes', 'a key whose code arrives late is pressed');
+    assert.ok(desk.seconds < 15, `a desk without the key is let go once its code is here, not after ${desk.seconds} s`);
   });
 
   test('contrast: text the browser never draws is not judged (#9596)', { skip }, async () => {
