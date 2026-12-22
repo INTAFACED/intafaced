@@ -22,7 +22,7 @@ test('no-number-money: every float conversion in the UI kit fires, in subfolders
     assert.equal(files[`${UI}${file}`], 4, `${file}: ${JSON.stringify(files)}`);
 });
 
-// Catches: a float conversion in the customer app's money folders; desk/money-paths.test.ts holds the same until its 90-day window ends (#16313).
+// Catches: a float conversion in the customer app's money folders; desk/money-paths.test.ts holds the same (#16313).
 test(
   "no-number-money: every float conversion in data/ and the desk's own folder fires; a chart, a __ folder, a subfolder or a test does not",
   skip,
