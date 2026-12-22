@@ -9,11 +9,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"cases\":[],\"detectors\":{\"spoofing\":{\"enabled\":false,\"gap\":\"detector_gap\",\"reason\":\"spoofing\",\"threshold\":null},\"layering\":{\"enabled\":false,\"gap\":\"detector_gap\",\"reason\":\"layering\",\"threshold\":null}}}"
   },
-  "blank GET /surveillance/cases?limit=10 limit-10 svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank GET /surveillance/cases?limit=10 limit-10 svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -53,11 +48,6 @@
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.surveillance_cases_limit_unset\",\"message\":\"matching.surveillance_cases_limit_unset\"}"
-  },
-  "blank GET /surveillance/cases no-limit svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "blank GET /surveillance/cases no-limit svc-ledger": {
     "status": 403,
@@ -99,11 +89,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.surveillance_cases_limit_unset\",\"message\":\"matching.surveillance_cases_limit_unset\"}"
   },
-  "blank GET /surveillance/cases?limit=0 limit-0 svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank GET /surveillance/cases?limit=0 limit-0 svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -143,11 +128,6 @@
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.surveillance_cases_limit_unset\",\"message\":\"matching.surveillance_cases_limit_unset\"}"
-  },
-  "blank GET /surveillance/cases?limit=501 limit-501 svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "blank GET /surveillance/cases?limit=501 limit-501 svc-ledger": {
     "status": 403,
@@ -189,11 +169,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.surveillance_cases_limit_unset\",\"message\":\"matching.surveillance_cases_limit_unset\"}"
   },
-  "blank GET /surveillance/cases?limit=ten limit-word svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank GET /surveillance/cases?limit=ten limit-word svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -233,11 +208,6 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"cases\":[],\"detectors\":{\"spoofing\":{\"enabled\":false,\"gap\":\"detector_gap\",\"reason\":\"spoofing\",\"threshold\":null},\"layering\":{\"enabled\":false,\"gap\":\"detector_gap\",\"reason\":\"layering\",\"threshold\":null}}}"
-  },
-  "set GET /surveillance/cases?limit=10 limit-10 svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set GET /surveillance/cases?limit=10 limit-10 svc-ledger": {
     "status": 403,
@@ -279,11 +249,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.surveillance_cases_limit_unset\",\"message\":\"matching.surveillance_cases_limit_unset\"}"
   },
-  "set GET /surveillance/cases no-limit svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set GET /surveillance/cases no-limit svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -323,11 +288,6 @@
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.surveillance_cases_limit_unset\",\"message\":\"matching.surveillance_cases_limit_unset\"}"
-  },
-  "set GET /surveillance/cases?limit=0 limit-0 svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set GET /surveillance/cases?limit=0 limit-0 svc-ledger": {
     "status": 403,
@@ -369,11 +329,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.surveillance_cases_limit_unset\",\"message\":\"matching.surveillance_cases_limit_unset\"}"
   },
-  "set GET /surveillance/cases?limit=501 limit-501 svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set GET /surveillance/cases?limit=501 limit-501 svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -413,11 +368,6 @@
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.surveillance_cases_limit_unset\",\"message\":\"matching.surveillance_cases_limit_unset\"}"
-  },
-  "set GET /surveillance/cases?limit=ten limit-word svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set GET /surveillance/cases?limit=ten limit-word svc-ledger": {
     "status": 403,

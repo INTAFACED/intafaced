@@ -1,7 +1,7 @@
 import type { VenueMarket } from './market.js';
 import type { VenueBookDelta, VenueBookSnapshot } from './book.js';
 import type { BorrowRate, FundingRate, VenueTrade } from './rates.js';
-import type { TransferRail, VenueBalance, VenueOrder, VenueOrderType, VenuePosition } from './account.js';
+import type { VenueOrder, VenueOrderType } from './account.js';
 import type { RestLatencyGrade, WsLatencyGrade } from './latency.js';
 import { VenueCredentialScopeError, VenueCredentialsMissingError } from './errors.js';
 import type { Amount } from '@intafaced/ledger-client/money';
@@ -63,13 +63,6 @@ export interface TradeAdapter {
   /** External: Some venues drop closed spot orders from the realtime list; Bybit order history returns only 7 days without startTime/endTime. */
   fetchClosedOrder?(symbol: string, clientOrderId: string, window?: ClosedOrderWindow): Promise<VenueOrder | null>;
   openOrders(symbol?: string): Promise<VenueOrder[]>;
-}
-
-export interface AccountAdapter {
-  readonly venue: VenueDescriptor;
-  balances(): Promise<VenueBalance[]>;
-  positions(): Promise<VenuePosition[]>;
-  transferRails(asset: string): Promise<TransferRail[]>;
 }
 
 export type VenueScope = 'read' | 'trade';

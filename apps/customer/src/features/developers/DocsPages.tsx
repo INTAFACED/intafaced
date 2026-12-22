@@ -12,6 +12,7 @@ import { hostsView, readDataTerms, readDeveloperHosts, termsView } from './devel
 import { useRead } from './use-read';
 import { ReadFailed, ReadLoading } from './ReadState';
 import { DocPage as Page, GoLink } from './DocPage';
+import { Pick } from './desk/DevDesk';
 import {
   CALL_COST,
   neverOnAKeyTable,
@@ -40,6 +41,7 @@ import {
   streamHostsView,
   type PerIpPolicy,
 } from './developers-streams';
+import { DocTable } from './DocTable';
 
 type Copy = ReturnType<typeof docsCopy.useCopy>['t'];
 
@@ -66,6 +68,7 @@ const productKey = (product: Product) => `product_${product}` as const;
 
 export function ReferencePage({ title }: { title: string }) {
   const { t } = docsCopy.useCopy();
+  const first = REST_REFERENCE[0]?.name;
   return (
     <Page id="reference" title={title} lead={t('referenceLead')}>
       {PRODUCTS.map((product) => {
@@ -77,7 +80,7 @@ export function ReferencePage({ title }: { title: string }) {
             {routes.length === 0 && streams.length === 0 ? <p>{t('fundingNone')}</p> : null}
             {routes.length ? (
               <div className="lt-table-scroll">
-                <table className="lt-table">
+                <DocTable>
                   <thead>
                     <tr>
                       <th scope="col">{t('colRoute')}</th>
@@ -87,9 +90,11 @@ export function ReferencePage({ title }: { title: string }) {
                   </thead>
                   <tbody>
                     {routes.map((route) => (
-                      <tr key={routeLine(route)}>
+                      <tr key={routeLine(route)} id={route.name}>
                         <th scope="row">
-                          <code>{routeLine(route)}</code>
+                          <Pick id={route.name} fallback={route.name === first}>
+                            <code>{routeLine(route)}</code>
+                          </Pick>
                         </th>
                         <td data-label={t('colName')}>
                           <span>
@@ -107,12 +112,12 @@ export function ReferencePage({ title }: { title: string }) {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </DocTable>
               </div>
             ) : null}
             {streams.length ? (
               <div className="lt-table-scroll">
-                <table className="lt-table">
+                <DocTable>
                   <thead>
                     <tr>
                       <th scope="col">{t('colStream')}</th>
@@ -137,7 +142,7 @@ export function ReferencePage({ title }: { title: string }) {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </DocTable>
               </div>
             ) : null}
           </section>
@@ -159,7 +164,7 @@ export function PermissionsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingEl
       </h2>
       <p>{t('permissionsLead')}</p>
       <div>
-        <table className="lt-table" aria-label={t('permissionsTable')}>
+        <DocTable aria-label={t('permissionsTable')}>
           <thead>
             <tr>
               <th scope="col">{t('colScope')}</th>
@@ -172,7 +177,9 @@ export function PermissionsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingEl
             {permissionTable().map((row) => (
               <tr key={row.scope} data-scope={row.scope}>
                 <th scope="row" data-valign="top">
-                  <code className="lt-mono lt-nowrap">{row.scope}</code>
+                  <Pick id={row.scope} fallback={row.scope === 'trade:read'}>
+                    <code className="lt-mono lt-nowrap">{row.scope}</code>
+                  </Pick>
                 </th>
                 <td data-align="start" data-valign="top" data-label={t('colEndpoints')}>
                   <ul>
@@ -188,7 +195,9 @@ export function PermissionsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingEl
             {neverOnAKeyTable().map((row) => (
               <tr key={row.scope} data-scope={row.scope} data-never-on-key="">
                 <th scope="row" data-valign="top">
-                  <code className="lt-mono lt-nowrap">{row.scope}</code>
+                  <Pick id={row.scope}>
+                    <code className="lt-mono lt-nowrap">{row.scope}</code>
+                  </Pick>
                 </th>
                 <td data-align="start" data-valign="top" data-label={t('colEndpoints')}>
                   {row.routes.length > 0 ? t('neverOnKeyStaff') : t('neverOnKey')}
@@ -205,7 +214,7 @@ export function PermissionsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingEl
               </tr>
             ))}
           </tbody>
-        </table>
+        </DocTable>
       </div>
     </section>
   );
@@ -350,7 +359,7 @@ function SigningPolicy({ policy, t }: { policy: RequestSigningPolicy; t: Copy })
       <section aria-labelledby="dev-auth-headers">
         <h2 id="dev-auth-headers">{t('authHeadersTable')}</h2>
         <div>
-          <table className="lt-table">
+          <DocTable>
             <thead>
               <tr>
                 <th scope="col">{t('colHeader')}</th>
@@ -367,7 +376,7 @@ function SigningPolicy({ policy, t }: { policy: RequestSigningPolicy; t: Copy })
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DocTable>
         </div>
       </section>
       <section aria-labelledby="dev-auth-window">
@@ -387,7 +396,7 @@ function SigningPolicy({ policy, t }: { policy: RequestSigningPolicy; t: Copy })
         <h2 id="dev-auth-vector">{t('authVectorTitle')}</h2>
         <p>{t('authVectorBody')}</p>
         <div data-testid="developers-sign-vector">
-          <table className="lt-table">
+          <DocTable>
             <caption className="lt-sr">{t('authVectorTable')}</caption>
             <thead>
               <tr>
@@ -407,7 +416,7 @@ function SigningPolicy({ policy, t }: { policy: RequestSigningPolicy; t: Copy })
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DocTable>
         </div>
       </section>
     </>
@@ -464,7 +473,7 @@ export function ConnectivityPage({ title }: { title: string }) {
           </p>
         ) : null}
         <div>
-          <table className="lt-table">
+          <DocTable>
             <thead>
               <tr>
                 <th scope="col">{t('colOption')}</th>
@@ -493,7 +502,7 @@ export function ConnectivityPage({ title }: { title: string }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DocTable>
         </div>
         <GoLink href="/developers/hosts">{t('hostsLink')}</GoLink>
       </section>
@@ -528,7 +537,7 @@ export function DataTermsPage({ title }: { title: string }) {
               </p>
             ) : null}
             <div>
-              <table className="lt-table">
+              <DocTable>
                 <thead>
                   <tr>
                     <th scope="col">{t('colProduct')}</th>
@@ -552,7 +561,7 @@ export function DataTermsPage({ title }: { title: string }) {
                     );
                   })}
                 </tbody>
-              </table>
+              </DocTable>
             </div>
           </>
         )}
@@ -587,7 +596,7 @@ export function WebSocketPage({ title }: { title: string }) {
               </p>
             ) : null}
             <div>
-              <table className="lt-table">
+              <DocTable>
                 <caption className="lt-sr">{t('wsEndpointsTable')}</caption>
                 <thead>
                   <tr>
@@ -618,7 +627,7 @@ export function WebSocketPage({ title }: { title: string }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DocTable>
             </div>
           </>
         )}
@@ -663,7 +672,7 @@ export function WebSocketPage({ title }: { title: string }) {
       <section aria-labelledby="dev-ws-guide">
         <h2 id="dev-ws-guide">{t('wsGuideTable')}</h2>
         <div>
-          <table className="lt-table" aria-labelledby="dev-ws-guide">
+          <DocTable aria-labelledby="dev-ws-guide">
             <thead>
               <tr>
                 <th scope="col">{t('colProtocolName')}</th>
@@ -680,7 +689,7 @@ export function WebSocketPage({ title }: { title: string }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DocTable>
         </div>
       </section>
     </Page>

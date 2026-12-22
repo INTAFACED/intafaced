@@ -8,7 +8,6 @@ import {
   builtPackages,
   classify,
   evmShards,
-  javaShards,
   rustCrates,
   reachesRust,
   diffBase,
@@ -153,6 +152,11 @@ test('filters: dependents of what changed, plus the readers of the changed packa
     'a selected reader builds every package it reads',
   );
   assert(same(buildFilters(['services/svc-ledger/src/a.ts'], edges), ['...[origin/main]']), 'no reader selected, nothing added');
+  const gone = 'tooling/ci/a-deleted-script.mjs';
+  assert(
+    same(buildFilters([gone], { 'packages/ui': [gone, 'packages/config'] }), ['...[origin/main]', './packages/ui', './packages/config']),
+    'a changed script picks the package that reads it, and is no folder to build: turbo stops at one that is gone',
+  );
 });
 
 test('base and trigger: merge-base, run-everything events, edges', () => {
@@ -226,11 +230,8 @@ test('shards: how many test jobs a run takes', () => {
   assert(same(shardMatrix({ full: false, affected: true }, null), all), 'an unknown tested set takes all the shards');
   assert(same(shardMatrix({ full: false, affected: false }, null), ['changed']), 'docs only stays as it was');
   assert(same(evmShards(['changed']), ['changed']), 'changed shard always gets EVM');
-  assert(same(javaShards(['changed']), ['changed']), 'changed shard always gets Java');
   const evmAll = evmShards(all);
-  const javaAll = javaShards(all);
   assert(evmAll.length > 0 && evmAll.length < all.length, 'only EVM shards pull Anvil');
-  assert(javaAll.length === 1, 'only the sbe-codec shard restores Java/Maven');
 });
 
 test('shards: a wide affected run runs every test of what it tests, on any tested set', () => {

@@ -1,9 +1,8 @@
 name: Journeys runner
 description: >-
   The one way a job readies a runner for a Real-app journeys stack, after checkout, pnpm and node: the runner's paths,
-  disk, pnpm next to node, nats-server and the anvil launcher. A Real-app journeys shard and every journeys revert probe,
-  control and settle run (main-bisect.yml) take it from here, and then run the stack with tooling/ci/journey-shard.sh,
-  so the bisect never keeps a copy of main's setup that drifts from it (project-state#4151).
+  disk, pnpm next to node, nats-server and the anvil launcher. A Real-app journeys shard and the daily venue run
+  (hl-venue-daily.yml) take it from here, and then run the stack with tooling/ci/journey-shard.sh.
 
 runs:
   using: composite
