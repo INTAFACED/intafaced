@@ -25,7 +25,7 @@ fn the_same_request_id_admitted_at_once_is_one_run_and_every_caller_gets_it_neve
         return;
     };
     let mut sink = Vec::new();
-    svc_agents::migrate::run(&db.url, false, &mut sink).unwrap();
+    svc_agents::migrate::run(&db.url, &mut sink).unwrap();
     let session: String = db
         .client()
         .query_one(

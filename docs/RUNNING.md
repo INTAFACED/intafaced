@@ -1,6 +1,6 @@
 # Running the platform
 
-Image rule: local `--build`, staging digest + `--no-build`, never Hub-pull `intafaced/app:dev`.
+Image rule: always build locally (`--build`), never Hub-pull `intafaced/app:dev`: that name on Docker Hub isn't ours.
 
 `pnpm platform:reset` destroys every volume, including the ledger (`platform:down` keeps data). `intafaced-migrate` `Exited (0)` is success.
 
