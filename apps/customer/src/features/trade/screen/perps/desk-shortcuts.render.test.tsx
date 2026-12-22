@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { savePreferences } from '../../../../shared/preferences';
 import { ShortcutsDialog } from './DeskShortcuts';
 import { boundKey } from './desk-keys';
+import { QUICK_TOOLS } from './drawing-keys';
 import { DeskSettingsProvider, type DeskSettingsValue } from './desk-settings';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -85,4 +86,16 @@ it('a key that could not be saved says so in words and keeps the old one', async
     'We couldn’t confirm that was saved. This page shows what your account holds now.',
   );
   expect(boundKey(held.keys, 'buyMarket')?.code).toBe('KeyB');
+});
+
+it('every key that picks a drawing tool is listed with the words of what it draws', () => {
+  act(() => at('tab-chart')!.click());
+  const rows = [...host.querySelectorAll('.lo-kb-row')].map((one) => [
+    one.querySelector('dt')!.textContent,
+    [...one.querySelectorAll('kbd')].map((key) => key.textContent),
+  ]);
+  for (const { code } of QUICK_TOOLS) {
+    const listed = rows.find(([, keys]) => keys!.length === 2 && keys![1] === code.replace('Key', ''));
+    expect(listed?.[0], code).toMatch(/^Draw a /);
+  }
 });

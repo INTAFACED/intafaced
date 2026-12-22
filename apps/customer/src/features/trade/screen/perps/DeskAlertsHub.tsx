@@ -1,47 +1,45 @@
-import { useCallback, useRef, useState } from 'react';
-import { Pencil, Search, Trash2 } from 'lucide-react';
-import { Button, Field, Popover, Select } from '@intafaced/ui/lit';
+import { useCallback, useState } from 'react';
+import { Volume2 } from 'lucide-react';
+import { Button, Select, useToastIfAny } from '@intafaced/ui/lit';
+import { useAppProduct } from '@intafaced/ui/product';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import type { Resource } from '../../../../shared/resource';
-import { usePreferences } from '../../../../shared/preferences';
-import { clockTime, dayHeading, dayIn } from '../../../../shared/time';
+import { useWhenSet } from '../../../../shared/outside';
+import { savePreferences, usePreferences } from '../../../../shared/preferences';
+import { clockTime, dayHeading, dayIn, stampLanguage } from '../../../../shared/time';
+import { ALERT_SOUND_NAMES, ALERT_SOUNDS, playTone, type AlertSound } from '../../../../shared/tone';
 import { Failure } from '../../../../shared/ui';
-import { useTicker } from '../../../../data';
 import type { VenueMarket } from '../../venue-api';
 import {
-  ALERT_CONDITIONS,
-  createPriceAlert,
   deletePriceAlert,
-  directionOfCondition,
-  updatePriceAlert,
+  setPriceAlertActive,
   useOwnMarkets,
-  type AlertCondition,
   type AlertList,
-  type OwnMarket,
+  type AlertQuota,
   type OwnMarketsState,
   type PriceAlert,
 } from '../../../notifications';
 import { isOff } from '../../../notifications';
-import { isOpenPriceAlert } from '../../../charts';
 import { tabKeys } from '../../../../shared/tab-keys';
 import { deskAlertsCopy } from './alerts-copy';
+import type { AlertDialogState } from './alerts-open';
+import { markAlertsSeen } from './alerts-seen';
 import {
-  conditionOf,
   firingsOf,
+  listedAlerts,
   needsOwnMarkets,
-  ownMarkOf,
+  useAlertQuota,
+  useAlertWays,
   useDeskAlerts,
   useDeskTriggers,
   watchedBy,
   type Firing,
-  type Watched,
 } from './desk-alerts-read';
-import { MarketSearch } from './market-search';
-import { readRecent } from './markets-logic';
-import { CloseKey, OverlayIcon } from './overlay-parts';
+import { focusOnOpen, HubHead } from './DeskAlerts';
+import { AlertDialog, AlertRefusal, useMarketWords } from './DeskAlertsForm';
+import { DeskAlertRow } from './DeskAlertRow';
 import type { Leaving } from './leaving';
-import { isPrice, stepPrice } from './price-step';
-import { focusOnOpen, HubHead, type AlertDialogState } from './DeskAlerts';
+import { OverlayIcon } from './overlay-parts';
 
 export default function SignedIn({
   api,
@@ -77,8 +75,15 @@ export default function SignedIn({
       ? { status: 'ready', data: list.data }
       : { status: 'loading' };
   const [notice, setNotice] = useState<string | null>(null);
+  const toast = useToastIfAny();
   const triggers = useDeskTriggers(api, userId);
   const own = useOwnMarkets(needsOwnMarkets(list.data?.items, triggers.data?.items));
+  const quota = useAlertQuota(api, userId);
+  useWhenSet(panel && !leave.leaving ? list.data : null, (read) => markAlertsSeen(read.items));
+  const reload = () => {
+    list.reload();
+    quota.reload();
+  };
   const [tab, setTab] = useState<HubTab | null>(null);
   if (tab === null && list.data && (triggers.data || triggers.failure)) {
     setTab(firingsOf(list.data.items, triggers.data, own).length > 0 ? 'activity' : 'manage');
@@ -96,7 +101,11 @@ export default function SignedIn({
     <>
       {dialog ? (
         <AlertDialog
-          key={dialog.mode === 'edit' ? dialog.alert.id : `create:${dialog.symbol ?? market.symbol}:${dialog.price ?? ''}`}
+          key={
+            dialog.mode === 'edit'
+              ? dialog.alert.id
+              : `create:${dialog.symbol ?? market.symbol}:${dialog.price ?? ''}:${dialog.copyOf?.id ?? ''}`
+          }
           api={api}
           userId={userId}
           market={market}
@@ -104,14 +113,16 @@ export default function SignedIn({
           listing={listing}
           venue={venue}
           own={own}
+          quota={quota.data}
           state={dialog}
           beside={panel}
           onClose={closeDialog}
           onSaved={(words) => {
             closeDialog();
-            setNotice(words);
+            if (panel) setNotice(words);
+            else toast?.add({ title: words });
             setTab('manage');
-            list.reload();
+            reload();
           }}
         />
       ) : null}
@@ -120,8 +131,10 @@ export default function SignedIn({
           hubRef={hubRef}
           marks={leave.marks}
           api={api}
+          userId={userId}
           list={resource}
-          reload={list.reload}
+          reload={reload}
+          quota={quota.data}
           triggers={triggers}
           own={own}
           tab={tab}
@@ -130,47 +143,11 @@ export default function SignedIn({
           setNotice={setNotice}
           add={() => setDialog({ mode: 'create' })}
           edit={(alert) => setDialog({ mode: 'edit', alert })}
+          copy={(alert) => setDialog({ mode: 'create', copyOf: alert })}
         />
       ) : null}
     </>
   );
-}
-
-function useMarketWords() {
-  const { t } = deskAlertsCopy.useCopy();
-  return (watched: Watched): string =>
-    watched.kind === 'venue'
-      ? watched.symbol
-      : watched.kind === 'ours'
-        ? t('Own market', { symbol: watched.market.symbol })
-        : t(watched.why);
-}
-
-function OwnPriceNote({ market }: { market: OwnMarket }) {
-  const { t } = deskAlertsCopy.useCopy();
-  const mark = ownMarkOf(useTicker(market.symbol));
-  if (mark.kind !== 'unread' && mark.kind !== 'unpriced') return null;
-  return (
-    <span className="pda-row-note" data-testid="perps-alert-unpriced">
-      {t(mark.kind === 'unread' ? 'Price unread' : 'Price unpriced')}
-    </span>
-  );
-}
-
-function MarkKey({ mark, use }: { mark: string; use: (mark: string) => void }) {
-  const { t } = deskAlertsCopy.useCopy();
-  return (
-    <Button tone="bare" className="pda-mark" title={t('Use mark')} data-testid="perps-alert-mark" onClick={() => use(mark)}>
-      {t('Mark', { price: mark })}
-    </Button>
-  );
-}
-
-function OwnMarkHint({ market, use }: { market: OwnMarket; use: (mark: string) => void }) {
-  const { t } = deskAlertsCopy.useCopy();
-  const mark = ownMarkOf(useTicker(market.symbol));
-  if (mark.kind === 'known') return <MarkKey mark={mark.price} use={use} />;
-  return t(mark.kind === 'loading' ? 'Mark loading' : mark.kind === 'unread' ? 'Mark unread' : 'Mark unpriced');
 }
 
 type ListResource = Resource<AlertList>;
@@ -181,8 +158,10 @@ function AlertsPanel({
   hubRef,
   marks,
   api,
+  userId,
   list,
   reload,
+  quota,
   triggers,
   own,
   tab,
@@ -191,12 +170,15 @@ function AlertsPanel({
   setNotice,
   add,
   edit,
+  copy,
 }: {
   hubRef: (el: HTMLElement | null) => void;
   marks: Leaving['marks'];
   api: ApiClient;
+  userId: string;
   list: ListResource;
   reload: () => void;
+  quota: AlertQuota | null;
   triggers: ReturnType<typeof useDeskTriggers>;
   own: OwnMarketsState;
   tab: HubTab | null;
@@ -205,27 +187,49 @@ function AlertsPanel({
   setNotice: (words: string | null) => void;
   add: () => void;
   edit: (alert: PriceAlert) => void;
+  copy: (alert: PriceAlert) => void;
 }) {
   const { t } = deskAlertsCopy.useCopy();
   const wordsOf = useMarketWords();
-  const [deleting, setDeleting] = useState<string | null>(null);
-  const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
+  const desktop = useAppProduct() === 'desktop';
+  const [working, setWorking] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ result: Extract<ApiResult<unknown>, { ok: false }>; symbol: string } | null>(null);
   const { timeZone } = usePreferences();
-  const rows = list.status === 'ready' ? list.data.items.filter(isOpenPriceAlert) : [];
+  const rows = list.status === 'ready' ? listedAlerts(list.data.items) : [];
+  const on = rows.filter(({ state }) => state === 'waiting').length;
   const fired = list.status === 'ready' ? firingsOf(list.data.items, triggers.data, own) : [];
   const unread = triggers.failure && !isOff(triggers.failure) ? triggers.failure : null;
   const nothing = rows.length === 0 && fired.length === 0 && !unread;
-  async function remove(row: PriceAlert) {
-    setDeleting(row.id);
+  async function work<T>(row: PriceAlert, ask: () => Promise<ApiResult<T>>, said: (data: T) => string) {
+    setWorking(row.id);
     setFailure(null);
     setNotice(null);
-    const result = await deletePriceAlert(api, row.id);
-    setDeleting(null);
-    if (!result.ok) return setFailure(result);
-    if (!result.data.deleted) triggers.reload();
-    setNotice(t(result.data.deleted ? 'Deleted' : 'Already gone'));
+    const result = await ask();
+    setWorking(null);
+    if (!result.ok) return setFailure({ result, symbol: wordsOf(watchedBy(row, own)) });
+    setNotice(said(result.data));
     reload();
   }
+  const remove = (row: PriceAlert) =>
+    work(
+      row,
+      () => deletePriceAlert(api, row.id),
+      ({ deleted }) => {
+        if (!deleted) triggers.reload();
+        return t(deleted ? 'Deleted' : 'Already gone');
+      },
+    );
+  const turn = (row: PriceAlert, next: boolean) =>
+    work(
+      row,
+      () => setPriceAlertActive(api, row.id, next, userId),
+      ({ alert }) =>
+        alert.status !== 'active'
+          ? t(alert.status === 'stopped' ? 'Now paused' : 'Until refused')
+          : row.status === 'fired'
+            ? t('On again', { price: alert.targetPrice })
+            : t('Now on'),
+    );
   const canFire = list.status === 'ready' ? list.data.evaluation : null;
   return (
     <section
@@ -237,13 +241,17 @@ function AlertsPanel({
       {...marks}
       tabIndex={-1}
     >
-      <HubHead add={list.status === 'ready' ? add : undefined} />
+      <HubHead add={list.status === 'ready' ? add : undefined} on={list.status === 'ready' ? on : undefined} />
       {notice ? (
         <p className="pda-notice" role="status">
           {notice}
         </p>
       ) : null}
-      {failure ? <Failure result={failure} /> : null}
+      {failure ? (
+        <div className="pda-refused">
+          <AlertRefusal failure={failure.result} symbol={failure.symbol} quota={quota} />
+        </div>
+      ) : null}
       {canFire && !canFire.canFire && canFire.code ? (
         <p className="pda-notice" role="status" data-testid="perps-alerts-cannot-fire">
           {t('Cannot fire', { why: t(canFire.code) })}
@@ -300,6 +308,16 @@ function AlertsPanel({
                         <time className="pda-row-time" dateTime={one.firedAt}>
                           {clockTime(Date.parse(one.firedAt), timeZone)}
                         </time>
+                        {one.note || one.sentBy.length > 0 ? (
+                          <span className="pda-row-more">
+                            {one.note ? <q className="pda-row-words">{one.note}</q> : null}
+                            {one.sentBy.length > 0 ? (
+                              <span className="pda-row-note" data-testid="perps-alert-sent">
+                                {t('Sent to', { ways: listOf(one.sentBy.map((way) => t(`way ${way}`))) })}
+                              </span>
+                            ) : null}
+                          </span>
+                        ) : null}
                       </li>
                     ))}
                   </ul>
@@ -327,265 +345,70 @@ function AlertsPanel({
         </div>
       ) : (
         <ul className="pda-list" aria-label={t('Alert list')}>
-          {rows.map((row) => {
+          {rows.map((listed) => {
+            const { row } = listed;
             const watched = watchedBy(row, own);
-            const symbol = wordsOf(watched);
-            const condition = conditionOf(row);
             return (
-              <li key={row.id} className="pda-row" data-testid="perps-alert-row">
-                <span className="pda-row-market">{symbol}</span>
-                <span className="pda-row-rule">
-                  {t(condition)} <span className="lt-num">{row.targetPrice}</span>
-                  {row.status === 'stopped' ? <span className="pda-tag">{t('Paused')}</span> : null}
-                  {watched.kind === 'ours' ? <OwnPriceNote market={watched.market} /> : null}
-                </span>
-                <span className="pda-row-keys">
-                  <Button
-                    tone="quiet"
-                    size="sm"
-                    aria-label={t('Edit alert', { symbol, price: row.targetPrice })}
-                    title={t('Edit')}
-                    onClick={() => edit(row)}
-                  >
-                    <Pencil aria-hidden="true" />
-                  </Button>
-                  <Button
-                    tone="quiet"
-                    size="sm"
-                    aria-label={t('Delete alert', { symbol, price: row.targetPrice })}
-                    title={t('Delete')}
-                    busy={deleting === row.id}
-                    onClick={() => void remove(row)}
-                  >
-                    <Trash2 aria-hidden="true" />
-                  </Button>
-                </span>
-              </li>
+              <DeskAlertRow
+                key={row.id}
+                listed={listed}
+                watched={watched}
+                symbol={wordsOf(watched)}
+                firedMark={fired.find((one) => one.alertId === row.id)?.markPrice ?? null}
+                busy={working === row.id}
+                turn={(next) => void turn(row, next)}
+                edit={() => edit(row)}
+                copy={() => copy(row)}
+                remove={() => void remove(row)}
+              />
             );
           })}
         </ul>
       )}
+      {desktop ? <Arrival api={api} userId={userId} /> : null}
     </section>
   );
 }
 
-function AlertDialog({
-  api,
-  userId,
-  market,
-  perps,
-  listing,
-  venue,
-  own,
-  state,
-  beside,
-  onClose,
-  onSaved,
-}: {
-  api: ApiClient;
-  userId: string;
-  market: VenueMarket;
-  perps: readonly VenueMarket[];
-  listing: readonly VenueMarket[];
-  venue: string;
-  own: OwnMarketsState;
-  state: AlertDialogState;
-  beside: boolean;
-  onClose: () => void;
-  onSaved: (words: string) => void;
-}) {
+const listOf = (words: readonly string[]): string => new Intl.ListFormat(stampLanguage()).format(words);
+
+function Arrival({ api, userId }: { api: ApiClient; userId: string }) {
   const { t } = deskAlertsCopy.useCopy();
-  const editing = state.mode === 'edit' ? state.alert : null;
-  const start = state.mode === 'create' ? (state.symbol ?? market.symbol) : market.symbol;
-  const [chosen, setSymbol] = useState(start);
-  const watched: Watched = editing ? watchedBy(editing, own) : { kind: 'venue', symbol: chosen };
-  const symbol = useMarketWords()(watched);
-  const [condition, setCondition] = useState<AlertCondition>(editing ? conditionOf(editing) : 'greater_than');
-  const listed = (name: string) =>
-    name === market.symbol ? market : (perps.find((m) => m.symbol === name) ?? listing.find((m) => m.symbol === name));
-  const [searching, setSearching] = useState(false);
-  const marketKey = useRef<HTMLButtonElement | null>(null);
-  const chooseMarket = (next: string) => {
-    setSymbol(next);
-    if (!targetSetByPerson) setPrice(markOf(next) ?? '');
-  };
-  const markOf = (name: string) => {
-    const mark = listed(name)?.mark;
-    return mark?.known ? mark.value : null;
-  };
-  const [price, setPrice] = useState(
-    editing ? editing.targetPrice : ((state.mode === 'create' ? state.price : undefined) ?? markOf(start) ?? ''),
-  );
-  const [targetSetByPerson, setTargetSetByPerson] = useState(editing !== null);
-  const changePrice = (next: string) => {
-    setTargetSetByPerson(true);
-    setPrice(next);
-    setInvalid(false);
-  };
-  const [invalid, setInvalid] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
-  const mark = watched.kind === 'venue' ? markOf(watched.symbol) : null;
-  const tick =
-    (watched.kind === 'ours' ? watched.market.tickSize : watched.kind === 'venue' ? listed(watched.symbol)?.tickSize : null) ?? null;
-  const targetMark = (next: string) => {
-    changePrice(next);
-    setTargetSetByPerson(false);
-  };
-  async function save() {
-    const target = price.trim();
-    if (!isPrice(target)) return setInvalid(true);
-    setInvalid(false);
-    setFailure(null);
-    setBusy(true);
-    const result = editing
-      ? await updatePriceAlert(api, editing.id, { targetPrice: target, condition }, userId)
-      : await createPriceAlert(
-          api,
-          { marketId: chosen, venue: true, condition, direction: directionOfCondition(condition), targetPrice: target },
-          userId,
-        );
-    setBusy(false);
-    if (!result.ok) return setFailure(result);
-    onSaved(t('Saved'));
-  }
-  const title = t(editing ? 'Edit price alert' : 'Add price alert');
+  const { alertSound } = usePreferences();
+  const ways = useAlertWays(api, userId).data;
+  const play = (sound: AlertSound) => void playTone(ALERT_SOUNDS[sound]);
   return (
-    <section
-      className="lo-panel lo-alert-modal"
-      data-beside={beside || undefined}
-      role="dialog"
-      aria-label={title}
-      data-testid="perps-alert-dialog"
-      ref={focusOnOpen}
-      tabIndex={-1}
-    >
-      <header className="lo-alert-head">
-        <h2 className="lo-alert-title">{title}</h2>
-        <CloseKey label={t('Close dialog')} onClick={onClose} />
-      </header>
-      <form
-        className="pda-form"
-        data-lit-fields="beside"
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
-      >
-        {editing ? (
-          <Field label={t('Market')} value={symbol} readOnly />
-        ) : (
-          <Popover open={searching} onOpenChange={setSearching}>
-            <div className="pda-market">
-              <span className="pda-market-words" aria-hidden="true">
-                {t('Market')}
-              </span>
-              <Button
-                ref={marketKey}
-                tone="bare"
-                className="pda-market-key"
-                aria-label={t('Choose market', { symbol })}
-                aria-haspopup="dialog"
-                aria-expanded={searching}
-                data-testid="perps-alert-market"
-                onClick={() => setSearching(!searching)}
-              >
-                <Search aria-hidden="true" />
-                <span>{symbol}</span>
-              </Button>
-            </div>
-            {searching ? (
-              <MarketSearch
-                anchor={marketKey}
-                listing={listing}
-                kind={null}
-                recent={readRecent()}
-                venue={venue}
-                listName={null}
-                adding={false}
-                onList={() => false}
-                pick={(hit) => {
-                  setSearching(false);
-                  chooseMarket(hit.symbol);
-                  marketKey.current?.focus({ preventScroll: true });
-                }}
-                add={() => undefined}
-                close={() => setSearching(false)}
-              />
-            ) : null}
-          </Popover>
-        )}
+    <footer className="pda-arrival" data-testid="perps-alerts-arrival">
+      <span className="pda-sound">
         <Select
-          label={t('Trigger')}
-          value={condition}
-          options={ALERT_CONDITIONS.map((value) => ({ value, label: t(value) }))}
-          onChange={(value) => setCondition(value as AlertCondition)}
+          label={t('Sound')}
+          layout="row"
+          value={alertSound}
+          options={ALERT_SOUND_NAMES.map((value) => ({ value, label: t(`sound ${value}`) }))}
+          onChange={(value) => {
+            const next = value as AlertSound;
+            savePreferences({ alertSound: next });
+            play(next);
+          }}
         />
-        <Field
-          label={t('Target price')}
-          className="pda-price"
-          inputMode="decimal"
-          autoComplete="off"
-          value={price}
-          onChange={(event) => changePrice(event.target.value)}
-          hint={
-            watched.kind === 'ours' ? (
-              <OwnMarkHint market={watched.market} use={targetMark} />
-            ) : mark ? (
-              <MarkKey mark={mark} use={targetMark} />
-            ) : (
-              t('Mark unknown')
-            )
-          }
-          error={invalid ? t('Price invalid') : undefined}
-          after={
-            tick ? (
-              <span className="pda-steps" data-lit-keys="step">
-                <Button
-                  tone="quiet"
-                  size="sm"
-                  aria-label={t('Increase target price')}
-                  onClick={() => changePrice(stepPrice(price, tick, 1))}
-                >
-                  +
-                </Button>
-                <Button
-                  tone="quiet"
-                  size="sm"
-                  aria-label={t('Decrease target price')}
-                  onClick={() => changePrice(stepPrice(price, tick, -1))}
-                >
-                  −
-                </Button>
-              </span>
-            ) : undefined
-          }
-        />
-        <p className="lo-alert-note">{t(editing?.frequency === 'every_crossing' ? 'Fires each crossing' : 'Fires once')}</p>
-        {failure ? (
-          failure.code === 'alert.venue_market_unlisted' ? (
-            <p className="pda-error" role="alert">
-              {t('Unlisted', { symbol })}
-            </p>
-          ) : failure.code === 'notify.venue_markets_unavailable' ? (
-            <p className="pda-error" role="alert">
-              {t('Markets unavailable')}
-            </p>
-          ) : (
-            <Failure result={failure} />
-          )
-        ) : null}
-        <footer className="lo-alert-foot">
-          <Button tone="bare" className="lo-btn lo-alert-cancel" onClick={onClose}>
-            {t('Cancel')}
-          </Button>
-          <Button tone="bare" className="lo-btn lo-alert-save" type="submit" busy={busy} data-testid="perps-alert-save">
-            {t('Save alert')}
-          </Button>
-        </footer>
-      </form>
-    </section>
+        <Button
+          tone="quiet"
+          size="sm"
+          aria-label={t('Play sound')}
+          title={t('Play sound')}
+          disabled={alertSound === 'off'}
+          onClick={() => play(alertSound)}
+        >
+          <Volume2 aria-hidden="true" />
+        </Button>
+      </span>
+      {ways ? (
+        <p className="pda-ways" data-testid="perps-alerts-ways">
+          {ways.length > 0 ? t('Ways on', { ways: listOf(ways.map((way) => t(`way ${way}`))) }) : t('Ways off')}{' '}
+          <a href="/notifications?view=settings">{t('Ways change')}</a>
+        </p>
+      ) : null}
+    </footer>
   );
 }
 

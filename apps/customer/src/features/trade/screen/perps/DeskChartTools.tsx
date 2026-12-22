@@ -50,6 +50,7 @@ import { RdMark } from './redesign/icons';
 import { SwitchRow } from './overlay-parts';
 import { DeskPriceLineRows, DeskPriceLinesDrawn, useDeskPriceLines } from './DeskPriceLines';
 import { ViewExtremes } from './ViewExtremes';
+import { stepThroughMenu } from './chart-menu-arrows';
 import { sharedDrawingsOf, useSharedDrawingsTurn, withSharedDrawings } from './desk-drawing-share';
 
 export const PERP_DESK = FEATURESETS['perp-desk'];
@@ -145,7 +146,7 @@ export function DeskChartTools({
   const setCompared = async (next: string[]) => {
     const chart = own?.claim();
     const written = await change((value) => withComparisons(value, symbol, next, chart));
-    setCompareNote(written.ok ? null : t('Comparisons not saved', { code: written.code }));
+    setCompareNote(written.ok ? null : t('Comparisons not saved'));
   };
 
   const applyTemplate = async (template: ChartTemplate) => {
@@ -210,6 +211,7 @@ export function DeskChartTools({
       'aria-label': shown ? label : undefined,
       'data-testid': `perps-fly-${menu}`,
       tabIndex: -1,
+      onKeyDown: desktop ? stepThroughMenu : undefined,
       hidden: !shown && !leaving,
       style: shown ? open.at : leaving ? last.shown?.at : undefined,
       ...(leaving ? { ref: last.ref, ...last.marks } : {}),
@@ -279,7 +281,13 @@ export function DeskChartTools({
               />
             ) : null}
             {desktop && studies ? (
-              <IndicatorSets studies={studies.store} start={start} onChart={studies.change} onStart={own && kept ? startWith : undefined} />
+              <IndicatorSets
+                open={open?.id === 'studies'}
+                studies={studies.store}
+                start={start}
+                onChart={studies.change}
+                onStart={own && kept ? startWith : undefined}
+              />
             ) : null}
             {PERP_DESK.templates && !desktop ? (
               <div className="pdc-fly-more" hidden={!managing}>
@@ -298,7 +306,7 @@ export function DeskChartTools({
             ) : null}
             {studiesRefused ? (
               <p role="status" className="lt-note pdc-fly-more" data-testid="perps-studies-not-saved">
-                {t('Indicators not saved', { code: studiesRefused })}
+                {t('Indicators not saved')}
               </p>
             ) : null}
             {applied ? (
