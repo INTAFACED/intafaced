@@ -405,8 +405,11 @@ export abstract class HyperliquidCore {
         return text;
       };
       const read: Promise<string> = (live === null ? send() : live.then(onceLive))
-        .then((text) => {
-          this.marketStream?.seed(body, text, startedMs);
+        .then((answered) => {
+          this.marketStream?.seed(body, answered, startedMs);
+          const newer = type === 'l2Book' ? this.marketStream?.answer(body) : undefined;
+          const text = newer ?? answered;
+          if (text !== answered) this.streamed(body, text);
           if (epoch === this.epochOf(user, type)) this.keep(key, { text, user, type });
           return text;
         })
