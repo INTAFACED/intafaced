@@ -622,7 +622,7 @@ test(`${J} #7 looks at the Positions tab: not applicable to cash spot, and no ze
   test.setTimeout(240_000);
   const s = state();
   await openVenueDesk(page, s.account, DESK, s.walletKey);
-  await page.getByTestId('venue-bottom').getByRole('tab', { name: 'Positions' }).click();
+  await page.getByRole('tab', { name: 'Positions', exact: true }).click();
   // The Positions panel by name: while the tabs animate, the outgoing Open orders panel stays mounted (inert) for a
   // moment, so an unnamed tabpanel locator can match both (#8591).
   const panel = page.getByTestId('venue-bottom').getByRole('tabpanel', { name: 'Positions' });

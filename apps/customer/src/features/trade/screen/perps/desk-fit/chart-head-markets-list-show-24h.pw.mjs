@@ -67,7 +67,7 @@ for (const [width, height] of DESK_SIZES) {
     await page.getByTestId('perps-panel-add').click();
     await page.getByTestId('perps-gallery-scanner').click();
     await page.keyboard.press('Escape');
-    const scan = page.getByTestId('perps-scan');
+    const scan = page.locator('.pd-panel', { has: page.getByTestId('perps-scan') });
     await expect(scan.locator('.scan-empty')).toBeVisible();
     const { title, parts } = await scan.evaluate((el) => {
       const box = (n) => {

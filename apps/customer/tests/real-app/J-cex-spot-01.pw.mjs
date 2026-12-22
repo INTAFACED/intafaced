@@ -550,7 +550,7 @@ async function continueInWallet(page) {
 }
 
 /** The desk's venue-account panel: the person's own venue balances, as the venue reports them. */
-const venuePanel = (page) => page.getByRole('region', { name: /venue account/i });
+const venuePanel = (page) => page.locator('.pd-panel', { has: page.getByTestId('venue-account') });
 
 /** The figure the panel lists next to `label` (its dt/dd pair). */
 const listed = (scope, label) => scope.locator('dt', { hasText: label }).first().locator('xpath=following-sibling::dd[1]');
