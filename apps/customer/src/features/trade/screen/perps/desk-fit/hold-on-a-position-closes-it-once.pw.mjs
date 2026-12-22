@@ -61,6 +61,7 @@ for (const [width, height] of [
     await expect(hint).toHaveText(`Press to review. Hold to close ${HALF} BTC without review.`);
     await shot('row-hint');
 
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.evaluate(() => {
       const wait = window.setTimeout;
       window.TEST_wait = wait;
