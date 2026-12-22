@@ -34,8 +34,6 @@ export const deskMarketsCopy = defineCopy('trade.perps.markets', {
   Rank: '#',
   Market: 'Market',
   Mark: 'Mark',
-  Last: 'Last',
-  'Prices stopped': 'Prices stopped at {time}. They start again by themselves.',
   Change: '24h chg',
   'Change percent': '24h %',
   Volume: 'Volume',

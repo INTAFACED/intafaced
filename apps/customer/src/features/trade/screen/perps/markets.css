@@ -368,13 +368,6 @@
   );
 }
 
-/* A row whose figure is not the column's own (a spot market's last trade in a list of marks) says which it is. */
-.pdm-figure {
-  margin-inline-end: 0.3515625rem;
-  color: var(--lit-text-3);
-  font-size: var(--lit-type-micro-size);
-}
-
 /* A new price tints only the digits that changed, and fades. */
 .pdm-tick {
   animation: pdm-tick 900ms var(--lit-ease);
@@ -590,13 +583,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.pdm-hit-live {
-  flex: none;
-  margin-inline-start: auto;
-}
 .pdm-hit-figures {
   display: flex;
+  flex: none;
   gap: 0.4375rem;
+  margin-inline-start: auto;
   font-weight: 400;
 }
 /* A widget head's own market search: its results lie over the window beside the field. */

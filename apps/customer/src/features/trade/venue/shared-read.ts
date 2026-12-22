@@ -119,8 +119,6 @@ export function setLiveMarketForTests(next: LiveMarket): LiveMarket {
   return was;
 }
 
-export const watchLive: LiveMarket['watch'] = (channel, watcher) => market.watch(channel, watcher);
-
 export type VenueReadOverride = (load: Load<unknown>, key: string) => SharedRead<unknown>;
 export const VenueReadContext = createContext<VenueReadOverride | null>(null);
 

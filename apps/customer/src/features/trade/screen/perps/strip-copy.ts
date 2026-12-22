@@ -4,7 +4,6 @@ export const perpStripCopy = defineCopy('trade.perps.strip', {
   Strip: '{symbol} market',
   'Change market': 'Change market, now {symbol}',
   Mark: 'Mark',
-  'Mark at': 'Mark at {time}',
   Change: '24h change',
   Funding: 'Funding',
   High: '24h high',

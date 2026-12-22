@@ -572,12 +572,6 @@
   position: fixed;
   max-inline-size: calc(100vw - 0.875rem);
 }
-/* The trader's own interval, typed over the interval key. */
-.pdc-own-interval form {
-  display: grid;
-  gap: 0.4375rem;
-  inline-size: 13rem;
-}
 /* The interval list is placed by its positioner. */
 .lo-root .cc-interval-menu {
   position: static;

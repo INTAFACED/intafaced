@@ -5,11 +5,9 @@ import { ArrowDown, ArrowUp, ListRestart, Plus, X } from 'lucide-react';
 import { Button, MarketTable, Menu, Pct, Popover, type MenuItemSpec } from '@intafaced/ui/lit';
 import type { Column } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../../app/location';
-import { fmtPct, moveSince, useDataEnv, useMarksOldSince, useVenueMarketStates, useVenueTickers, venuePrices } from '../../../../data';
+import { fmtPct, useDataEnv, useVenueMarketStates, useVenueTickers, venuePrices } from '../../../../data';
 import { useSession } from '../../../session';
 import { useTimeout } from '../../../../shared/outside';
-import { usePreferences } from '../../../../shared/preferences';
-import { clockTime } from '../../../../shared/time';
 import { typing } from '../../../../shared/typing';
 import { displayAmount } from '../../../../shared/money';
 import type { VenueMarket, VenueUp } from '../../venue-api';
@@ -35,7 +33,6 @@ import {
 import { useSummit } from '../summit/summit-context';
 import { DeskIcon } from './desk-icons';
 import { deskKeysOn } from './desk-keys';
-import { LiveMark } from './live-price';
 import { DailyFigure, shownValue, TickPrice } from './market-figures';
 import { deskQuotesBackend, quotesFromVenue, watchDeskQuotes, type DeskQuotes } from './quotes/desk-quotes-adapter';
 import { liveReducer, quoteRows, type LiveAction } from './quotes/desk-quotes-state';
@@ -87,7 +84,6 @@ function quotesOf(
     return null;
   }
 }
-const pctText = (ratio: string | null) => (ratio === null ? null : fmtPct(ratio));
 const signed = (change: string | null) =>
   change === null ? null : change.startsWith('-') ? `−${displayAmount(change.slice(1))}` : `+${displayAmount(change)}`;
 
@@ -133,8 +129,6 @@ export function DeskMarkets({
   const [said, say] = useState('');
   const [recent, setRecent] = useState<string[]>(() => readRecent());
   const venue = status.venue.displayName;
-  const oldSince = useMarksOldSince();
-  const { timeZone } = usePreferences();
 
   const saved = lists.status === 'ready' ? lists.value : [];
   const tab = tabOf(listId);
@@ -439,11 +433,7 @@ export function DeskMarkets({
       align: 'end',
       sortType: 'decimal',
       sortLabel: t('Sort by', { column: t('Change') }),
-      cell: (r) => (
-        <LiveMark symbol={r.id} read={r.mark}>
-          {(price) => <Pct value={signed(moveSince(r.dayOpen, price)?.change ?? r.dayChange)} />}
-        </LiveMark>
-      ),
+      cell: (r) => <Pct value={signed(r.dayChange)} />,
     },
     {
       key: 'dayChangePct',
@@ -451,31 +441,20 @@ export function DeskMarkets({
       align: 'end',
       sortType: 'decimal',
       sortLabel: t('Sort by', { column: t('Change percent') }),
-      cell: (r) => (
-        <LiveMark symbol={r.id} read={r.mark}>
-          {(price) => <Pct value={pctText(moveSince(r.dayOpen, price)?.changePct ?? r.dayChangePct)} />}
-        </LiveMark>
-      ),
+      cell: (r) => <Pct value={r.dayChangePct === null ? null : fmtPct(r.dayChangePct)} />,
     },
   ];
   const tickingPrice: Column<DeskRow> = {
     key: 'price',
-    label: t(kind === 'spot' ? 'Last' : 'Mark'),
+    label: t('Mark'),
     align: 'end',
     sortType: 'decimal',
-    cell: (r) => (
-      <>
-        {r.kind !== kind && r.mark !== null ? <small className="pdm-figure">{t(r.kind === 'spot' ? 'Last' : 'Mark')}</small> : null}
-        <LiveMark symbol={r.id} read={r.mark}>
-          {(price) => <TickPrice value={price} />}
-        </LiveMark>
-      </>
-    ),
+    cell: (r) => <TickPrice value={r.mark} />,
   };
   const figuresOf = (symbol: string) => {
     const [quote] = quotesOf(read.status === 'ready' ? read.data : null, null, [symbol])?.quotes ?? [];
     const row = rowOf(symbol, listing, tickers, quote ? quoteRows([symbol], { quotes: [quote] }, live)[0] : undefined);
-    return { price: row.mark, dayChangePct: row.dayChangePct, dayOpen: row.dayOpen };
+    return { price: row.mark, dayChangePct: row.dayChangePct };
   };
   return (
     <Popover open={searching !== null} onOpenChange={(open) => (open ? undefined : setSearching(null))}>
@@ -533,11 +512,6 @@ export function DeskMarkets({
         <p className="sr-only" role="status">
           {said}
         </p>
-        {wide && oldSince !== null && !notice ? (
-          <p className="pdm-notice" role="status" data-testid="perps-watchlist-old">
-            {t('Prices stopped', { time: clockTime(oldSince, timeZone, { seconds: true }) })}
-          </p>
-        ) : null}
         <div
           className="pdm-table"
           data-testid="venue-contract-list"

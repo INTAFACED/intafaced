@@ -2,7 +2,6 @@ import { Button } from '@intafaced/ui/lit';
 import { useRef, useState } from 'react';
 import type { VenueMarket } from '../../venue-api';
 import { displayAmount } from '../../../../shared/money';
-import { useVenueMark } from '../../../../data';
 import { perpsCopy } from './copy';
 import { CloseKey, OverlayIcon } from './overlay-parts';
 import { useLeaving } from './leaving';
@@ -67,9 +66,8 @@ export function FloatingTicket({
   const { t } = perpsCopy.useCopy();
   const [held, setHeld] = useState<Spot | null>(null);
   const [more, setMore] = useState(false);
-  const mark = useVenueMark(market.symbol, market.mark.known ? market.mark.value : null);
   if (!float.drawn || !float.spot) return null;
-  const price = mark === null ? null : displayAmount(mark);
+  const price = market.mark.known ? displayAmount(market.mark.value) : null;
   return (
     <div
       id={float.id}

@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import { venuePriceHistoryReadSchema, type VenuePriceHistoryRead } from '@intafaced/contracts/trade-venue-door';
 import type { OhlcvRow } from '../../../data/derive';
 import { useDataEnv, useSource } from '../../../data/hooks';
@@ -6,7 +7,6 @@ import type { DataEnv } from '../../../data/queries';
 import { combine, constantSource, type Source } from '../../../data/source';
 import { dec } from '../../../data/decimal';
 import type { Candle, Loadable } from '../../../data/types';
-import { baseOf, intervalMs } from '../../../shared/chart-intervals';
 import { barsFromRows, CANDLE_POLL_MS, type ChartInterval } from '../../trade';
 
 export function markRows(series: VenuePriceHistoryRead['series'] & object, stepMs: number): OhlcvRow[] {
@@ -46,7 +46,7 @@ function markSource(env: DataEnv, symbol: string, interval: ChartInterval, limit
     if (snap.data.series === null) return { status: 'empty' };
     const parsedAsOf = Date.parse(snap.data.asOf);
     const nowMs = Number.isFinite(parsedAsOf) ? parsedAsOf : (env.now ?? Date.now)();
-    const candles = barsFromRows(markRows(snap.data.series, intervalMs(baseOf(interval))), interval, nowMs, limit);
+    const candles = barsFromRows(markRows(snap.data.series, TIMEFRAME_MS[interval]), interval, nowMs, limit);
     return candles.length === 0 ? { status: 'empty' } : { status: 'ready', data: candles, asOf: snap.asOf };
   });
 }
