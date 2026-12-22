@@ -41,6 +41,28 @@ describe('the demo world', () => {
     expect(points.at(-1).valueUsd).toBe((wallet + venue).toFixed(2));
     expect(bridge.closingUsd).toBe(points.at(-1).valueUsd);
   });
+  // Catches: the demo spot chart back to two prices taking turns, which every spot picture and look check then draws as a bar code; or its bars, its day's high and low and its last price telling three stories.
+  it('draws the spot market as a market: bars that follow on from each other to the last price, the same on every interval', () => {
+    const bars = (interval) => read(`/api/v1/venue/candles?interval=${interval}&limit=240&symbol=PURR-USDC`).json.value;
+    const ticker = read('/api/v1/venue/tickers').json.value['PURR-USDC'];
+    for (const interval of ['15m', '1h', '4h', '1d']) {
+      const rows = bars(interval);
+      expect([interval, rows.length, rows.at(-1).closePrice]).toEqual([interval, 240, ticker.last]);
+      expect(new Set(rows.map((row) => row.closePrice)).size).toBeGreaterThan(150);
+      for (const [i, row] of rows.entries()) {
+        const [open, high, low, close] = [row.openPrice, row.highPrice, row.lowPrice, row.closePrice].map(Number);
+        expect(high).toBeGreaterThanOrEqual(Math.max(open, close));
+        expect(low).toBeLessThanOrEqual(Math.min(open, close));
+        if (i > 0) expect(row.openPrice).toBe(rows[i - 1].closePrice);
+      }
+    }
+    const hourly = new Map(bars('1h').map((row) => [row.openAt, row.openPrice]));
+    for (const day of bars('1d').slice(-9)) expect(hourly.get(day.openAt)).toBe(day.openPrice);
+    const day = bars('1h').slice(-24);
+    expect(Number(ticker.high)).toBe(Math.max(...day.map((row) => Number(row.highPrice))));
+    expect(Number(ticker.low)).toBe(Math.min(...day.map((row) => Number(row.lowPrice))));
+  });
+
   it("tells one story of the person's verification: the level, the ladder's held level and the case history agree (#10995)", () => {
     const trpc = (procedure, input) =>
       read(`/api/identity/trpc/${procedure}${input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`}`)?.json
