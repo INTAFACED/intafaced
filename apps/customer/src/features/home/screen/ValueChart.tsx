@@ -189,7 +189,7 @@ function ValueChartView({
   if (state === 'reading')
     return (
       <div aria-busy="true" data-testid="home-value-loading">
-        <div className="app-chart app-first-reading" role="img" aria-label={label}>
+        <div className="app-chart app-first-reading" role="img" aria-label={label} aria-busy="true">
           <span className="app-label app-t2">{t('Reading')}</span>
         </div>
       </div>
