@@ -23,7 +23,7 @@ const besideThis = (): Area => ({
   width: window.outerWidth,
   height: window.outerHeight,
 });
-export const windowOver = ({ left, top, width, height }: Area) =>
+const windowOver = ({ left, top, width, height }: Area) =>
   `popup,noopener,noreferrer,left=${Math.round(left)},top=${Math.round(top)},width=${Math.round(width)},height=${Math.round(height)}`;
 
 async function otherScreen(): Promise<Area | null> {
