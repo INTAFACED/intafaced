@@ -1,0 +1,251 @@
+// The lab's TEST accounts, laid over the demo world. LAB_WORLD=busy (default) · small (the recorded demo account) · new (signed in, nothing yet).
+// Need another answer for your room? Add it to EXTRA in your own copy of this folder, in the shape the record's `output` declares. Simulated data only.
+import { demoAnswer, DEMO_NOW } from './tests/demo-world/index.mjs';
+import { valueOverTime } from './tests/demo-world/value-over-time.mjs';
+import { DEMO_WALLET, DEMO_USDC, walletAnswer } from './tests/demo-world/wallet.mjs';
+
+const HOUR = 3_600_000, DAY = 24 * HOUR;
+const VENUE = 'hyperliquid-testnet';
+const at = (ago) => new Date(DEMO_NOW - ago).toISOString();
+const n = (v, d = 2) => Number(v).toFixed(d).replace(/\.?0+$/, '') || '0';
+const OTHER = '0x41d0c0de00000000000000000000000000007e2c';
+const recorded = (p) => demoAnswer(p, 'GET', null, { signedIn: true, room: '/home' })?.json;
+
+// base, last, 24 h move, perp volume, spot volume, price decimals
+const COINS = [
+  ['BTC', 58847, -0.0177, 912_400_000, 48_200_000, 1], ['ETH', 1658.9, 0.0241, 541_300_000, 31_800_000, 2], ['SOL', 96.42, 0.0562, 182_600_000, 12_400_000, 3],
+  ['HYPE', 28.04, 0.0214, 96_100_000, 22_700_000, 3], ['LINK', 13.37, 0.0108, 41_200_000, 3_900_000, 3], ['AVAX', 22.61, 0.0062, 38_400_000, 2_700_000, 3],
+  ['DOGE', 0.1284, -0.0135, 27_900_000, 1_800_000, 5], ['XRP', 1.412, -0.0293, 64_700_000, 5_100_000, 4], ['SUI', 2.235, 0.0804, 33_500_000, 2_300_000, 4],
+  ['AAVE', 182.8, 0.0546, 14_800_000, 1_100_000, 2], ['ADA', 0.4372, -0.0372, 12_600_000, 940_000, 5], ['NEAR', 3.64, -0.0309, 9_800_000, 720_000, 3],
+  ['UNI', 7.88, 0.0343, 8_400_000, 610_000, 3], ['ARB', 0.3172, -0.0282, 7_900_000, 580_000, 5], ['DOT', 4.12, -0.0125, 6_100_000, 430_000, 3],
+];
+const coin = Object.fromEntries(COINS.map((c) => [c[0], c]));
+
+const markets = recorded('/api/v1/venue/markets'), states = recorded('/api/v1/venue/market-states'), tick = recorded('/api/v1/venue/tickers');
+const PERP = markets.value.find((m) => m.symbol === 'BTC-PERP'), SPOT = markets.value.find((m) => m.symbol === 'PURR-USDC');
+const SP = states.value.markets.find((m) => m.symbol === 'BTC-PERP'), SS = states.value.markets.find((m) => m.symbol === 'PURR-USDC');
+const step = (d) => (10 ** -d).toFixed(d);
+const listed = (rows, perp, spot) => [
+  ...rows.filter((m) => !coin[m.baseAsset]),
+  ...COINS.flatMap(([b, , , , , d]) => [
+    rows.find((m) => m.symbol === `${b}-PERP`) ?? { ...perp, symbol: `${b}-PERP`, baseAsset: b, tickSize: step(d), lotSize: '0.01' },
+    { ...spot, symbol: `${b}-USDC`, baseAsset: b, tickSize: step(d), lotSize: '0.0001' },
+  ]),
+];
+const tickers = { ...tick.value };
+for (const [b, last, move, pv, sv, d] of COINS)
+  for (const [symbol, volume] of [[`${b}-PERP`, pv], [`${b}-USDC`, sv]]) {
+    const open = last / (1 + move), hi = Math.max(last, open) * 1.011, lo = Math.min(last, open) * 0.988;
+    tickers[symbol] = { symbol, last: last.toFixed(d), high: hi.toFixed(d), low: lo.toFixed(d), baseVolume: (volume / last).toFixed(2), quoteVolume: String(volume),
+      bid: (last * 0.9999).toFixed(d), ask: (last * 1.0001).toFixed(d), spread: (last * 0.0002).toFixed(d), mark: last.toFixed(d), open: open.toFixed(d), change: (last - open).toFixed(d), changePct: move.toFixed(6) };
+  }
+
+const STEP = { '1m': 60_000, '5m': 300_000, '15m': 900_000, '30m': 1_800_000, '1h': HOUR, '4h': 4 * HOUR, '1d': DAY, '1w': 7 * DAY };
+const noise = (seed) => { let x = seed >>> 0 || 1; return () => ((x = (Math.imul(x ^ (x >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) >>> 0) / 2 ** 32) - 0.5; };
+const candleCache = new Map();
+function candles(symbol, interval, limit) {
+  const key = `${symbol} ${interval} ${limit}`;
+  if (candleCache.has(key)) return candleCache.get(key);
+  const c = coin[symbol.split('-')[0]], ms = STEP[interval] ?? HOUR, end = Math.floor(DEMO_NOW / ms) * ms, d = c[5];
+  const rnd = noise([...symbol.split('-')[0] + interval].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7)), vol = 0.0062 * Math.sqrt(ms / HOUR);
+  const walk = [0]; for (let i = 1; i <= limit; i++) walk.push(walk[i - 1] + rnd() * 2 * vol + Math.sin(i / 23) * vol * 0.16);
+  const back = Math.min(limit, Math.round(DAY / ms)), want = Math.log(1 + c[2]), had = walk[limit] - walk[limit - back];
+  const closes = walk.map((v, i) => c[1] * Math.exp(v - walk[limit] + (i >= limit - back ? ((limit - i) / back) * (had - want) : had - want)));
+  const value = Array.from({ length: limit }, (_, i) => {
+    const o = closes[i], z = closes[i + 1], wick = 1 + Math.abs(rnd()) * vol * 0.9, wick2 = 1 - Math.abs(rnd()) * vol * 0.9;
+    return { openAt: new Date(end - (limit - 1 - i) * ms).toISOString(), openPrice: o.toFixed(d), highPrice: (Math.max(o, z) * wick).toFixed(d), lowPrice: (Math.min(o, z) * wick2).toFixed(d), closePrice: z.toFixed(d), baseVolume: (((c[3] / c[1]) * ms) / DAY * (0.55 + Math.abs(rnd()) * 1.8)).toFixed(3) };
+  });
+  candleCache.set(key, value);
+  return value;
+}
+
+const HELD = [['USDC', 21480.32, 1250], ['BTC', 0.8621, 0], ['ETH', 9.4, 0.5], ['SOL', 142.6, 0], ['HYPE', 310, 0], ['LINK', 420.5, 40], ['AVAX', 196, 0], ['AAVE', 11.2, 0], ['SUI', 1480, 0], ['XRP', 2350, 0], ['UNI', 260, 0], ['DOGE', 18500, 0], ['PURR', 1200, 0]];
+const OPEN = [['BTC', 'long', 0.25, 0.98, 10], ['ETH', 'short', 3, 1.03, 5], ['SOL', 'long', 120, 0.944, 3], ['HYPE', 'long', 200, 1.018, 4], ['LINK', 'short', 260, 0.985, 2]];
+const positions = OPEN.map(([b, side, size, e, lev]) => {
+  const mark = coin[b][1], d = coin[b][5], entry = mark * e, margin = (entry * size) / lev, pnl = (side === 'long' ? mark - entry : entry - mark) * size;
+  return { symbol: `${b}-PERP`, side, size: String(size), entryPrice: entry.toFixed(d), markPrice: mark.toFixed(d), unrealisedPnl: pnl.toFixed(2), marginMode: b === 'LINK' ? 'isolated' : 'cross', margin: margin.toFixed(2), leverageBps: lev * 10_000,
+    liquidationPrice: { known: true, value: (entry * (side === 'long' ? 1 - 0.98 / lev : 1 + 0.98 / lev)).toFixed(d) }, maintenanceMargin: { known: true, value: (margin / 4).toFixed(2) } };
+});
+const sum = (k) => positions.reduce((s, p) => s + Number(p[k]), 0);
+const used = sum('margin'), equity = 32_400 + sum('unrealisedPnl');
+const asset = (b) => (b === 'USDC' ? 1 : b === 'PURR' ? Number(tickers['PURR-USDC'].last) : coin[b][1]);
+const WALLET = 4210 + 0.42 * coin.ETH[1];
+const total = HELD.reduce((s, [b, amount]) => s + amount * asset(b), 0) + equity + WALLET;
+
+const order = (id, symbol, side, amount, price, minsAgo, extra = {}) => ({ venueOrderId: String(id), venueClientOrderId: `0x${String(id).padStart(32, '0')}`, symbol, side, type: 'limit', timeInForce: 'GTC', price: price === null ? null : String(price), amount: String(amount), filled: '0', remaining: String(amount), averagePrice: null, status: 'open', locked: '0', lockedAsset: symbol.endsWith('PERP') ? 'USDC-PERP' : 'USDC', reduceOnly: false, trigger: null, cancelReason: null, origin: 'user', originRef: null, label: null, ...extra });
+const open = [
+  [order(910001, 'BTC-PERP', 'buy', 0.1, 56461.9, 42), 42], [order(910002, 'BTC-PERP', 'sell', 0.05, 61200.5, 18, { reduceOnly: true }), 18], [order(910003, 'ETH-PERP', 'buy', 1.5, 1609.7, 7), 7],
+  [order(910004, 'SOL-PERP', 'sell', 60, 104.5, 190, { reduceOnly: true }), 190], [order(910005, 'LINK-USDC', 'sell', 40, 14.85, 260), 260], [order(910006, 'ETH-USDC', 'sell', 0.5, 1820, 1500), 1500], [order(910007, 'HYPE-USDC', 'buy', 45, 27.1, 2100, { filled: '12', remaining: '33', averagePrice: '27.1' }), 2100],
+];
+const TRADES = [
+  ['ETH-PERP', 'sell', 3, 1708.7, 95, 'taker'], ['BTC-PERP', 'buy', 0.15, 57670.1, 160, 'maker'], ['BTC-PERP', 'buy', 0.1, 57670.1, 170, 'taker'], ['SOL-USDC', 'buy', 42.6, 91.3, 410, 'taker'], ['SOL-PERP', 'buy', 120, 91.02, 640, 'maker'], ['LINK-PERP', 'sell', 260, 13.17, 900, 'taker'],
+  ['BTC-PERP', 'sell', 0.2, 58258.5, 1560, 'taker', '84.12'], ['HYPE-PERP', 'buy', 200, 28.54, 1720, 'taker'], ['BTC-PERP', 'buy', 0.2, 57081.6, 1800, 'maker'], ['AAVE-USDC', 'buy', 4.2, 171.4, 2700, 'taker'], ['ETH-USDC', 'buy', 2.4, 1602.2, 4100, 'maker'], ['AVAX-USDC', 'buy', 96, 21.9, 5900, 'taker'],
+  ['SUI-PERP', 'sell', 900, 2.31, 7300, 'taker', '-61.40'], ['UNI-USDC', 'buy', 260, 7.42, 8800, 'taker'], ['XRP-USDC', 'buy', 1150, 1.38, 10200, 'maker'], ['SOL-PERP', 'sell', 80, 94.8, 11900, 'taker', '212.80'], ['ETH-PERP', 'buy', 4, 1588.4, 13400, 'taker', '137.55'], ['DOGE-USDC', 'buy', 18500, 0.1241, 15800, 'taker'],
+  ['BTC-USDC', 'buy', 0.18, 56140, 18400, 'maker'], ['LINK-USDC', 'buy', 180, 12.81, 21400, 'taker'], ['BTC-PERP', 'sell', 0.3, 57910, 24900, 'taker', '-118.30'], ['HYPE-USDC', 'buy', 110, 25.7, 28800, 'taker'], ['ETH-USDC', 'buy', 3, 1541, 33000, 'maker'], ['SOL-PERP', 'sell', 60, 89.4, 37000, 'maker', '96.20'],
+];
+const fills = TRADES.map(([symbol, side, amount, price, mins, role, pnl = null], i) => ({ fillId: String(920100 - i), venueClientOrderId: `0x${String(920100 - i).padStart(32, '0')}`, symbol, side, price: String(price), amount: String(amount), role, venueFee: (price * amount * (role === 'taker' ? 0.0004 : 0.00012)).toFixed(4), builderFee: (price * amount * 0.00005).toFixed(4), feeAsset: 'USDC', realisedPnl: pnl, filledAt: at(mins * 60_000) }));
+const history = [...open.map(([o, mins]) => ({ order: o, placedAt: at(mins * 60_000) })), ...fills.map((f) => ({ order: order(f.fillId, f.symbol, f.side, f.amount, f.price, 0, { type: f.role === 'maker' ? 'limit' : 'market', filled: f.amount, remaining: '0', averagePrice: f.price, status: 'filled' }), placedAt: f.filledAt }))];
+const venue = (value, extra = {}) => ({ venueId: VENUE, value, asOf: at(0), reportedAt: at(0), test: true, ...extra });
+const trpc = (data) => ({ result: { data } });
+const series = (days, end, from, swing) => { const r = noise(days * 97 + Math.round(end)); let v = from; const count = 120; return Array.from({ length: count }, (_, i) => { v += (end - v) / (count - i) + (i < count - 1 ? r() * swing : 0); return { at: at((days * DAY * (count - 1 - i)) / (count - 1)), value: (i === count - 1 ? end : v).toFixed(2) }; }); };
+
+const money = (path, u, method) => {
+  const q = u.searchParams;
+  switch (path) {
+    case '/api/v1/venue/markets': return { ...markets, value: listed(markets.value, PERP, SPOT) };
+    case '/api/v1/venue/market-states': return { ...states, value: { ...states.value, markets: listed(states.value.markets, SP, SS) } };
+    case '/api/v1/venue/tickers': return { ...tick, value: tickers };
+    case '/api/v1/venue/convert/pairs': {
+      const told = recorded('/api/v1/venue/convert/pairs'), shape = told.pairs.find((p) => p.symbol === 'PURR-USDC');
+      const pairs = [...COINS.map(([b, , , , , d]) => ({ ...shape, symbol: `${b}-USDC`, base: b, lotSize: '0.0001', tickSize: step(d) })), shape];
+      return { ...told, assets: [...pairs.map((p) => p.base), 'USDC'].sort(), pairs };
+    }
+    case '/api/v1/venue/book': {
+      const symbol = q.get('symbol') ?? '', c = coin[symbol.split('-')[0]];
+      if (!c) return null;
+      const side = (dir) => Array.from({ length: Math.min(Number(q.get('depth') ?? 10) || 10, 20) }, (_, i) => ({ price: (c[1] * (1 + dir * (0.0001 + i * 0.00012))).toFixed(c[5]), amount: ((40_000 * (1 + ((i * 7) % 5))) / c[1]).toFixed(4) }));
+      return venue({ symbol, bids: side(-1), asks: side(1) });
+    }
+    case '/api/v1/venue/candles': case '/api/v1/venue/chart-candles': {
+      const symbol = q.get('symbol') ?? '';
+      if (!coin[symbol.split('-')[0]]) return null;
+      return venue(candles(symbol, q.get('interval') ?? '1h', Math.min(Number(q.get('limit') ?? 240) || 240, 1000)), path.endsWith('chart-candles') ? { depth: 1000 } : {});
+    }
+    case '/api/v1/venue/chart-markets': {
+      const st = recorded('/api/v1/venue/status');
+      return venue(listed(markets.value, PERP, SPOT).map(({ symbol, kind, baseAsset, quoteAsset, tickSize, lotSize, listing }) => ({ symbol, kind, baseAsset, quoteAsset, tickSize, lotSize, listing })), { test: st.test, venueName: st.venue.displayName, intervals: ['5m', '15m', '1h', '4h', '1d'] });
+    }
+  }
+  return null;
+};
+const account = {
+  '/api/v1/venue/balances': () => venue([
+    ...HELD.map(([asset, amount, locked]) => ({ asset, free: n(amount - locked, 4), locked: n(locked, 4), total: n(amount, 4) })),
+    { asset: 'USDC-PERP', free: (equity - used).toFixed(2), locked: used.toFixed(2), total: equity.toFixed(2), lockedBy: { inOrders: '0', margin: used.toFixed(2), staked: '0' } },
+  ]),
+  '/api/v1/venue/positions': () => venue(positions),
+  '/api/v1/venue/orders/open': () => venue(open.map(([o]) => o)),
+  '/api/v1/venue/fills': (u) => { const since = Date.parse(u.searchParams.get('since') ?? '') || 0; return venue(fills.filter((f) => Date.parse(f.filledAt) >= since)); },
+  '/api/v1/venue/orders/history': () => ({ venueId: VENUE, orders: history, next: null, asOf: at(0) }),
+  '/api/v1/venue/account-summary': () => venue({ asset: 'USDC-PERP', equity: equity.toFixed(2), free: (equity - used).toFixed(2), usedMargin: used.toFixed(2), maintenanceMargin: (used / 4).toFixed(2), marginRatio: { known: true, value: (used / 4 / equity).toFixed(4) }, cross: null }),
+  '/api/v1/venue/account-history': (u) => { const range = u.searchParams.get('range'), days = { day: 1, week: 7, month: 30, all: 200 }[range]; return days ? venue({ range, asset: 'USDC-PERP', accountValue: { known: true, value: series(days, equity, equity * (1 - 0.012 * Math.sqrt(days)), equity * 0.012) }, pnl: { known: true, value: series(days, sum('unrealisedPnl') + 640, 0, 220) } }) : null; },
+  '/api/bank/trpc/portfolio.valueOverTime': (u) => { const input = JSON.parse(u.searchParams.get('input') ?? '{}'); const v = valueOverTime(input, { now: DEMO_NOW, end: total, move: 0.044 }); const r = noise(v.points.length * 7); let drift = 0; v.points = v.points.map((p, i, all) => { drift = drift * 0.93 + r() * total * 0.0042; return i === 0 || i === all.length - 1 ? p : { ...p, valueUsd: (Number(p.valueUsd) + drift).toFixed(2) }; }); return trpc(v); },
+  '/api/v1/venue/deposits': () => venue([[1, '1000', 3 * HOUR], [2, '2500', 4 * DAY], [3, '5000', 12 * DAY], [4, '750', 26 * DAY]].map(([i, amount, ago]) => ({ depositRef: `demo-deposit-${i}`, txHash: `0x${String(i).padStart(64, '0')}`, asset: 'USDC-PERP', amount, status: 'credited', confirmations: 12, required: 12, reason: null, seenAt: at(ago), explorerUrl: null }))),
+  '/api/v1/venue/withdrawals': () => venue([[3, '250', DAY + 2 * HOUR], [4, '1200', 9 * DAY]].map(([i, amount, ago]) => ({ nonce: String(i), asset: 'USDC', amount, destination: DEMO_WALLET, status: 'done', fee: { known: true, value: '1' }, networkFee: { known: true, value: '0' }, txHash: `0x${String(i).padStart(64, '0')}`, requestedAt: at(ago), askedAt: at(ago) }))),
+};
+// Profit and loss: lots, sales, the result over time and funding, in the shape of packages/contracts/src/tax-lot-book.ts.
+const COST = { BTC: 0.83, ETH: 1.12, SOL: 0.71, HYPE: 0.9, LINK: 1.08, AVAX: 0.97, AAVE: 0.93, SUI: 0.64, XRP: 1.21, UNI: 0.94, DOGE: 0.967, PURR: 0.8 };
+const lots = HELD.filter(([a]) => a !== 'USDC').flatMap(([a, amount], i) => [[0.6, 0.94, 160], [0.4, 1.09, 21]].map(([part, tilt, days], j) => {
+  const qty = amount * part, cost = qty * asset(a) * COST[a] * tilt, unknown = a === 'PURR' && j === 1;
+  return { id: `demo-lot-${a}-${j}`, assetId: a, acquiredAt: at((days + i * 3) * DAY), source: unknown ? 'transfer_in' : 'trade', qty: n(qty, 6), remaining: n(qty, 6), costUsd: unknown ? null : cost.toFixed(2), remainingCostUsd: unknown ? null : cost.toFixed(2), valuedAt: null, daysHeld: days + i * 3, termClass: null, counted: true, fee: { status: 'known', assetId: 'USDC', amount: (cost * 0.0004).toFixed(4), usd: (cost * 0.0004).toFixed(4) } };
+}));
+const sales = [['BTC', 0.12, 56900, 612.4, 3], ['SOL', 60, 94.1, 884.2, 6], ['ETH', 1.8, 1588, -214.75, 9], ['LINK', 90, 13.05, -46.3, 14], ['AVAX', 40, 24.2, 71.9, 19], ['SUI', 600, 2.05, 318.5, 27], ['XRP', 900, 1.31, -188.1, 38], ['HYPE', 55, 27.3, 134.6, 52]].map(([a, qty, price, won, days], i) => {
+  const got = qty * price, cost = got - won;
+  return { kind: 'sale', counted: 'all', fee: { status: 'known', assetId: 'USDC', amount: (got * 0.0004).toFixed(4), usd: (got * 0.0004).toFixed(4) }, market: `${a}-USDC`, method: 'FIFO', methodSource: 'account', pickedLotId: null, assetId: a, txId: `demo-sale-${i}`, disposedAt: at(days * DAY), qty: String(qty), unmatchedQty: '0', proceedsUsd: got.toFixed(2), costUsd: cost.toFixed(2), realizedUsd: won.toFixed(2), matches: [{ lotId: `demo-lot-${a}-0`, qty: String(qty), costUsd: cost.toFixed(2), proceedsUsd: got.toFixed(2), realizedUsd: won.toFixed(2), counted: true }] };
+});
+const won = sales.reduce((s, x) => s + Number(x.realizedUsd), 0);
+const paid = [...lots, ...sales].reduce((s, x) => s + Number(x.fee.usd), 0);
+const pnlRows = [['SOL', 2310.42], ['BTC', 1984.1], ['SUI', 742.66], ['HYPE', 388.05], ['AAVE', 141.2], ['UNI', 96.83], ['DOGE', 58.31], ['AVAX', 44.09], ['LINK', -122.4], ['XRP', -406.77], ['ETH', -911.34]];
+const askOf = (u) => JSON.parse(u.searchParams.get('input') ?? '{}') ?? {};
+Object.assign(account, {
+  '/api/tax/trpc/lotBook': (u) => trpc({ method: askOf(u).method ?? 'FIFO', preview: Boolean(askOf(u).method), choices: { status: 'saved', accountMethod: 'FIFO', assetMethods: [], days: [], picks: [], includeTransfers: null }, indicator: 'indicator_not_tax_advice',
+    assets: HELD.filter(([a]) => a !== 'USDC').map(([a, amount]) => { const mine = lots.filter((l) => l.assetId === a); return { assetId: a, openQty: n(amount, 6), openCostUsd: mine.some((l) => l.costUsd === null) ? null : mine.reduce((s, l) => s + Number(l.costUsd), 0).toFixed(2), held: n(amount, 6), uncountedQty: '0' }; }),
+    sales, lots, realizedUsd: won.toFixed(2), includeTransfers: true, feesUsd: paid.toFixed(2), termRule: { status: 'unset', code: 'tax.term_rule_unset' }, residuals: [] }),
+  '/api/tax/trpc/missingBasis': () => trpc({ items: [{ lotId: 'demo-lot-PURR-1', assetId: 'PURR', kind: 'open', qty: '480', code: 'tax.cost_basis_unavailable', effect: 'unknown share', saleTxId: null }] }),
+  '/api/tax/trpc/pnlOverTime': (u) => {
+    const ask = askOf(u), to = ask.to ? Date.parse(ask.to) : DEMO_NOW, from = Date.parse(ask.from), days = Math.max(1, Math.round((to - from) / DAY));
+    const [interval, ms] = days <= 1 ? ['5m', 300_000] : days <= 7 ? ['1h', HOUR] : days <= 31 ? ['4h', 4 * HOUR] : days <= 400 ? ['1d', DAY] : ['1w', 7 * DAY];
+    const count = Math.max(2, Math.floor((to - from) / ms) + 1), r = noise(days * 53 + 11), end = pnlRows.reduce((s, [, v]) => s + v, 0); let v = 0;
+    const points = Array.from({ length: count }, (_, i) => { v += (end - v) / (count - i) + (i < count - 1 && i > 0 ? r() * 420 : 0); const total = i === 0 ? 0 : i === count - 1 ? end : v, made = (won * i) / (count - 1); return { at: new Date(from + i * ms).toISOString(), totalUsd: total.toFixed(2), realizedUsd: made.toFixed(2), unrealizedUsd: (total - made).toFixed(2), missing: [] }; });
+    const byDay = Array.from({ length: Math.min(days, 31) }, (_, i) => ({ key: new Date(to - (Math.min(days, 31) - 1 - i) * DAY).toISOString().slice(0, 10), usd: (end / Math.min(days, 31)).toFixed(2) }));
+    return trpc({ indicator: 'indicator_not_tax_advice', from: new Date(from).toISOString(), to: new Date(to).toISOString(), interval, includeTransfers: true, points, periodUsd: end.toFixed(2), feesUsd: paid.toFixed(2), byAsset: pnlRows.map(([key, usd]) => ({ key, usd: usd.toFixed(2) })), byMarket: [{ key: 'held', usd: (end - won).toFixed(2) }, ...sales.map((x) => ({ key: x.market, usd: x.realizedUsd }))], byDay, utcOffsetMinutes: ask.utcOffsetMinutes ?? 0, residuals: [] });
+  },
+  '/api/v1/venue/funding-payments': (u) => { const since = Date.parse(u.searchParams.get('since') ?? '') || 0; return venue(OPEN.flatMap(([b, side, size], k) => Array.from({ length: 6 }, (_, i) => ({ paymentId: `demo-funding-${b}-${i}`, symbol: `${b}-PERP`, side, size: String(size), markPrice: null, rate: '0.0000125', amount: ((side === 'long' ? -1 : 1) * size * coin[b][1] * 0.0000125 * (1 + i * 0.2)).toFixed(4), asset: 'USDC', periodAt: at((i * 9 + k + 1) * HOUR) }))).filter((p) => Date.parse(p.periodAt) >= since)); },
+});
+// Reads the wallet room has an answer for, given to every room (the demo world only answers them on /wallet).
+const WALLET_EVERYWHERE = new Set(['/api/protocol/trpc/amm.pairs', '/api/protocol/trpc/portfolio.read', '/api/protocol/trpc/chainStatus', '/api/indexer/trpc/explorer.address.txs', '/api/v1/venue/vault-holdings', '/api/v1/venue/staking-account']);
+const NO_LOTS = { method: 'FIFO', preview: false, choices: { status: 'saved', accountMethod: null, assetMethods: [], days: [], picks: [], includeTransfers: null }, indicator: 'indicator_not_tax_advice', assets: [], sales: [], lots: [], realizedUsd: '0', includeTransfers: true, feesUsd: '0', termRule: { status: 'unset', code: 'tax.term_rule_unset' }, residuals: [] };
+const NEW = {
+  '/api/tax/trpc/lotBook': () => trpc(NO_LOTS), '/api/tax/trpc/missingBasis': () => trpc({ items: [] }),
+  '/api/bank/trpc/spaces.list': () => trpc([]), '/api/bank/trpc/cards.list': () => trpc([]), '/api/protocol/trpc/venueWallet.status': () => trpc({ connections: [], made: null }),
+  '/api/protocol/trpc/embeddedWallet.status': () => trpc({ provider: { id: 'test', displayName: 'TEST wallet provider', test: true, capabilities: { export: true, recovery: true } }, wallet: null, gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' } }),
+};
+// TEST: the help lane's busy answers. A person with eight requests in every state, and a status page with 90 days of readings.
+const MIN = 60_000;
+const supportRows = (u) => {
+  const told = demoAnswer(u.href, 'GET', null, { signedIn: true, room: '/support/tickets' })?.json?.result?.data;
+  const owner = Array.isArray(told) && told[0] ? told[0].userId : null;
+  if (!owner) return null;
+  const agent = '5a7c1b20-1111-4111-8111-000000000001';
+  const row = (seed, subject, category, status, customerStatus, assigneeId, opened, active) => ({
+    id: `${seed}-4821-4821-8821-482148214821`, userId: owner, category, subject, body: subject, status, customerStatus, assigneeId,
+    createdAt: at(opened * MIN), updatedAt: at(active * MIN),
+  });
+  return trpc([
+    ...told,
+    row('1c4e9a02', 'Withdrawal to my wallet still pending after two hours', 'deposit_withdraw', 'open', 'open', null, 140, 95),
+    row('2d5f0b13', 'Passkey stopped working on my new phone', 'account', 'pending', 'open', agent, 60 * 30, 60 * 6),
+    row('3e6a1c24', 'Fee on my ETH-PERP close looks higher than the schedule', 'trading', 'pending', 'awaiting_reply', agent, 60 * 52, 60 * 20),
+    row('4f7b2d35', 'Text message claiming to be INTAFACED support', 'phishing', 'on_hold', 'open', agent, 60 * 24 * 4, 60 * 24 * 2),
+    row('5a8c3e46', 'Export of my trades for the tax year', 'other', 'resolved', 'solved', agent, 60 * 24 * 9, 60 * 24 * 6),
+    row('6b9d4f57', 'A very long subject that keeps going to show how the list holds words that do not fit on one line at all', 'trading', 'closed', 'solved', agent, 60 * 24 * 40, 60 * 24 * 33),
+  ]);
+};
+const statusRows = () => {
+  const now = DEMO_NOW;
+  const day = (i) => new Date(now - (89 - i) * DAY).toISOString().slice(0, 10);
+  const parts = [
+    ['trading-desk', 'Trading desk', 'Trading', [14, 47], 'operational'],
+    ['order-placement', 'Order placement', 'Trading', [9, 47, 73, 89], 'degraded'],
+    ['market-data', 'Market data', 'Trading', [], 'operational'],
+    ['money-moves', 'Deposits and withdrawals', 'Money', [22, 61, 75], 'operational'],
+    ['wallet', 'Wallet and passkeys', 'Money', [0, 20, 74], 'operational'],
+    ['spending', 'Spending account', 'Money', [13, 14, 85], 'operational'],
+    ['api', 'API and streams', 'Developers', [61], 'operational'],
+    ['email', 'Email updates', 'Developers', [42, 66], 'operational'],
+  ];
+  const open = 'b1c2d3e4-0000-4000-8000-000000000001', past = 'b1c2d3e4-0000-4000-8000-000000000002';
+  return trpc({
+    asOf: at(MIN), revision: 7,
+    settings: { componentCap: 20, stalenessSeconds: 300, uptimeDays: 90, challengeBits: 16, subscribeRatePerHour: 5 },
+    overall: 'degraded',
+    components: parts.map(([id, name, group, faults, state]) => ({
+      id, name, group, source: null, state, basis: 'reading',
+      reading: { state, observedAt: at(MIN), source: 'TEST probe' }, incidentId: id === 'order-placement' ? open : null,
+      uptime: Array.from({ length: 90 }, (_, i) => ({ date: day(i), state: i < 6 && id === 'spending' ? null : faults.includes(i) ? (i % 2 ? 'partial_outage' : 'degraded') : 'operational' })),
+    })),
+    incidents: [
+      { id: open, title: 'Order updates arrive late on ETH-PERP', impact: 'minor', components: ['order-placement', 'trading-desk'], openedAt: at(42 * MIN), resolvedAt: null,
+        updates: [
+          { id: 'o1', body: 'Fills reach the desk up to 40 s late. Orders are placed on time.', impact: 'minor', publishedAt: at(42 * MIN), resolves: false },
+          { id: 'o2', body: 'The venue is restarting its stream. We are watching it.', impact: 'minor', publishedAt: at(18 * MIN), resolves: false },
+        ] },
+      { id: past, title: 'Withdrawals queued for 25 minutes', impact: 'major', components: ['money-moves'], openedAt: at(3 * DAY + 80 * MIN), resolvedAt: at(3 * DAY + 55 * MIN),
+        updates: [
+          { id: 'p1', body: 'Withdrawals are queued. No money has left any account.', impact: 'major', publishedAt: at(3 * DAY + 80 * MIN), resolves: false },
+          { id: 'p2', body: 'The queue is empty. Every queued withdrawal was sent.', impact: 'none', publishedAt: at(3 * DAY + 55 * MIN), resolves: true },
+        ] },
+    ],
+  });
+};
+export const EXTRA = {
+  '/api/support/trpc/listMine': (u, { signedIn, world }) => (signedIn && world === 'busy' ? supportRows(u) : null),
+  '/api/notify/trpc/statusPage.read': (u, { world }) => (world === 'busy' ? statusRows() : null),
+};
+
+export async function layWorld(page, { signedIn, world }) {
+  await page.route('**/api/**', (route) => {
+    const r = route.request(), u = new URL(r.url()), path = u.pathname, method = r.method();
+    if (method !== 'GET') return route.fallback();
+    const give = (json) => (json ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(json) }) : route.fallback());
+    const extra = EXTRA[path]?.(u, { signedIn, world });
+    if (extra) return give(extra);
+    if (world === 'small') return route.fallback();
+    const shared = money(path, u, method);
+    if (shared || !signedIn) return give(shared);
+    if (world === 'new') return give(NEW[path]?.(u));
+    if (account[path]) return give(account[path](u));
+    if (WALLET_EVERYWHERE.has(path)) { const told = walletAnswer(u.href, method, { now: DEMO_NOW }); if (told) return give(told.json); }
+    return route.fallback();
+  });
+}
