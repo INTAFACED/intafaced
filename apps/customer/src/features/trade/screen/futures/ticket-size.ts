@@ -70,7 +70,8 @@ export function shareOfSize(size: string, largest: string | null): string | null
   const part = amountOrNull(size);
   const all = amountOrNull(largest);
   if (part === null || all === null || part <= 0n || all <= 0n) return null;
-  const hundredths = (part * 10_000n) / all;
+  const nearest = (part * 10_000n + all / 2n) / all;
+  const hundredths = part < all && nearest === 10_000n ? 9_999n : nearest;
   return formatAmount((hundredths * ONE) / 100n);
 }
 
