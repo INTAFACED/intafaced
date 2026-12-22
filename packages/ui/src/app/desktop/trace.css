@@ -196,7 +196,10 @@
 }
 .trace-review .app-key:disabled,
 .portfolio-ticket .app-sheet__foot .app-key:disabled {
-  opacity: 0.65;
+  display: inline-flex;
+  background: var(--app-portfolio-mark);
+  color: var(--app-text-2);
+  cursor: default;
 }
 .trace-direction .app-seg {
   display: flex;

@@ -77,11 +77,12 @@
 <div class="app-room">
 <div data-testid="if-convert">
 <div data-system="app" class="app-shell app-scope">
-<div class="app-pagehead app-tradepage__head" data-testid="cvt-hero">
-<h1 class="app-title">Convert</h1>
-<p class="app-label app-t2 app-tradepage__words">
-<span data-testid="headline-pair">USDT to BTC</span> · Quoted price · No order book needed · Instant</p>
-<div class="app-label app-tradepage__links">
+<div class="ws" data-side="true" data-scroll="true" aria-label="Convert">
+<div class="ws-main">
+<section class="ws-pane" data-testid="cvt-hero" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h1 class="app-title" id="_r_2_">Convert</h1>
+<div class="ws-tools">
 <nav class="app-tradepage__crumbs" aria-label="Convert">
 <a class="app-link" href="/trade">Trade</a>
 <span aria-hidden="true">›</span>
@@ -89,9 +90,139 @@
 </nav>
 <a class="app-link" href="/money/activity?tab=all">Conversion history</a>
 </div>
+</header>
+<div class="ws-body">
+<p class="tk-words">
+<span data-testid="headline-pair">USDT to BTC</span> · Quoted price · No order book needed · Instant</p>
 </div>
-<div class="app-tradepage">
-<div class="app-tradepage__side">
+</section>
+<section class="app-panel" aria-labelledby="cvt-recent-title" data-testid="cvt-recent">
+<div class="app-panel__head">
+<h2 class="app-head" id="cvt-recent-title">Recent conversions<span class="app-panel__count">Last 30 days</span>
+</h2>
+<a class="app-link" href="/money/activity?tab=all">View activity<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</div>
+<div class="app-panel__tools">
+<div data-kind="error" data-refusal="unreachable" class="app-box">
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">Couldn’t load your conversions</span>
+</span>
+<button type="button" class="app-key app-key--line">Try again</button>
+</div>
+</div>
+</div>
+</section>
+<section id="cvt-otc" tabindex="-1" aria-label="Large conversions at the desk price" class="app-panel tk-otc">
+<div class="app-panel__head">
+<h2 class="app-head">Large conversions at the desk price</h2>
+</div>
+<div class="app-panel__tools app-stack">
+<p class="app-label app-t2">One firm quote for large sizes.</p>
+<p data-testid="convert-otc-range" class="app-label app-t2">Desk size range: <span>Couldn’t read the size range.</span>
+</p>
+<div class="app-stack">
+<div class="app-field">
+<label class="app-field__k" for="_r_3_">Desk pair</label>
+<select id="_r_3_" class="app-field__in">
+<option value="BTC-USDT">BTC-USDT</option>
+<option value="ETH-USDT">ETH-USDT</option>
+<option value="IFC-USDT">IFC-USDT</option>
+<option value="SOL-USDT">SOL-USDT</option>
+<option value="BTC-USDC">BTC-USDC</option>
+<option value="XRP-USDT">XRP-USDT</option>
+<option value="DOGE-USDT">DOGE-USDT</option>
+</select>
+</div>
+<div class="app-seg app-seg--n2" role="tablist" aria-label="Desk side">
+<button type="button" role="tab" aria-selected="true">Buy</button>
+<button type="button" role="tab" aria-selected="false">Sell</button>
+</div>
+<div class="app-field">
+<label class="app-field__k" for="_r_4_">Desk amount (BTC)</label>
+<input inputmode="decimal" autocomplete="off" placeholder="0" id="_r_4_" class="app-field__in" aria-label="Desk amount" aria-describedby="_r_4_-hint" value="">
+<small class="app-field__hint" id="_r_4_-hint">Amount in BTC.</small>
+</div>
+<button disabled="" type="button" class="app-key app-key--line">Get desk price</button>
+</div>
+<div class="app-stack" aria-live="polite">
+</div>
+</div>
+</section>
+<section data-testid="cvt-faq" class="app-panel app-tradefaq" aria-labelledby="_r_5_-title">
+<div class="app-panel__head">
+<h2 class="app-head" id="_r_5_-title">Questions</h2>
+</div>
+<ul class="app-rows">
+<li>
+<div class="app-tradepick">
+<button id="_r_5_-q0" aria-expanded="false" aria-controls="_r_5_-a0" type="button" class="app-key app-key--quiet">
+<span class="app-row__main">
+<span class="app-row__name">How is the price set?</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6 9.5 6 6 6-6">
+</path>
+</svg>
+</span>
+</button>
+</div>
+<div id="_r_5_-a0" role="region" aria-labelledby="_r_5_-q0" hidden="">
+<p class="app-tradefaq__a">Live market price plus a small spread. The price you review is the price you get.</p>
+</div>
+</li>
+<li>
+<div class="app-tradepick">
+<button id="_r_5_-q1" aria-expanded="false" aria-controls="_r_5_-a1" type="button" class="app-key app-key--quiet">
+<span class="app-row__main">
+<span class="app-row__name">Why does the price expire?</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6 9.5 6 6 6-6">
+</path>
+</svg>
+</span>
+</button>
+</div>
+<div id="_r_5_-a1" role="region" aria-labelledby="_r_5_-q1" hidden="">
+<p class="app-tradefaq__a">Quotes hold briefly and refresh automatically if the market moves.</p>
+</div>
+</li>
+<li>
+<div class="app-tradepick">
+<button id="_r_5_-q2" aria-expanded="false" aria-controls="_r_5_-a2" type="button" class="app-key app-key--quiet">
+<span class="app-row__main">
+<span class="app-row__name">Where do I see my conversion?</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6 9.5 6 6 6-6">
+</path>
+</svg>
+</span>
+</button>
+</div>
+<div id="_r_5_-a2" role="region" aria-labelledby="_r_5_-q2" hidden="">
+<p class="app-tradefaq__a">Every conversion is listed in Activity.</p>
+</div>
+</li>
+</ul>
+</section>
+</div>
+<aside class="ws-side" aria-label="Convert">
+<div class="tk tk--own">
 <section data-look="app" data-focus-sheet="v2-solid" data-testid="cvt-card" class="app-sheet app-tradesheet" aria-label="Convert">
 <div class="app-sheet__head" data-testid="cvt-card__head">
 <h2 class="app-head">Trade</h2>
@@ -145,8 +276,8 @@
 <div class="app-entry app-tradeentry">
 <div class="app-entry__amount app-num">
 <div class="app-field">
-<label class="app-field__k" for="_r_2_">Amount to convert</label>
-<input inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="0" id="_r_2_" class="app-field__in" type="text" value="">
+<label class="app-field__k" for="_r_6_">Amount to convert</label>
+<input inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="0" id="_r_6_" class="app-field__in" type="text" value="">
 </div>
 <span class="app-entry__cur">USDT</span>
 </div>
@@ -194,8 +325,8 @@
 <li>
 <div class="app-tradesheet__out app-num" data-testid="to-amount">
 <div class="app-field">
-<label class="app-field__k" for="_r_3_">You get</label>
-<input placeholder="0" readonly="" id="_r_3_" class="app-field__in" aria-label="To" value="">
+<label class="app-field__k" for="_r_7_">You get</label>
+<input placeholder="0" readonly="" id="_r_7_" class="app-field__in" aria-label="To" value="">
 </div>
 </div>
 </li>
@@ -212,132 +343,7 @@
 </div>
 </section>
 </div>
-<div class="app-tradepage__side">
-<section class="app-panel" aria-labelledby="cvt-recent-title" data-testid="cvt-recent">
-<div class="app-panel__head">
-<h2 class="app-head" id="cvt-recent-title">Recent conversions<span class="app-panel__count">Last 30 days</span>
-</h2>
-<a class="app-link" href="/money/activity?tab=all">View activity<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</a>
-</div>
-<div class="app-panel__tools">
-<div data-kind="error" data-refusal="unreachable" class="app-box">
-<div class="app-fail" role="alert">
-<span class="app-fail__lead" aria-hidden="true">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
-</path>
-</svg>
-</span>
-<span class="app-fail__main">
-<span class="app-fail__name">Couldn’t load your conversions</span>
-</span>
-<button type="button" class="app-key app-key--line">Try again</button>
-</div>
-</div>
-</div>
-</section>
-<section id="cvt-otc" tabindex="-1" aria-label="Large conversions at the desk price" class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">Large conversions at the desk price</h2>
-</div>
-<div class="app-panel__tools app-stack">
-<p class="app-label app-t2">One firm quote for large sizes.</p>
-<p data-testid="convert-otc-range" class="app-label app-t2">Desk size range: <span>Couldn’t read the size range.</span>
-</p>
-<div class="app-stack">
-<div class="app-field">
-<label class="app-field__k" for="_r_4_">Desk pair</label>
-<select id="_r_4_" class="app-field__in">
-<option value="BTC-USDT">BTC-USDT</option>
-<option value="ETH-USDT">ETH-USDT</option>
-<option value="IFC-USDT">IFC-USDT</option>
-<option value="SOL-USDT">SOL-USDT</option>
-<option value="BTC-USDC">BTC-USDC</option>
-<option value="XRP-USDT">XRP-USDT</option>
-<option value="DOGE-USDT">DOGE-USDT</option>
-</select>
-</div>
-<div class="app-seg app-seg--n2" role="tablist" aria-label="Desk side">
-<button type="button" role="tab" aria-selected="true">Buy</button>
-<button type="button" role="tab" aria-selected="false">Sell</button>
-</div>
-<div class="app-field">
-<label class="app-field__k" for="_r_5_">Desk amount (BTC)</label>
-<input inputmode="decimal" autocomplete="off" placeholder="0" id="_r_5_" class="app-field__in" aria-label="Desk amount" aria-describedby="_r_5_-hint" value="">
-<small class="app-field__hint" id="_r_5_-hint">Amount in BTC.</small>
-</div>
-<button disabled="" type="button" class="app-key app-key--line">Get desk price</button>
-</div>
-<div class="app-stack" aria-live="polite">
-</div>
-</div>
-</section>
-<section data-testid="cvt-faq" class="app-panel app-tradefaq" aria-labelledby="_r_6_-title">
-<div class="app-panel__head">
-<h2 class="app-head" id="_r_6_-title">Questions</h2>
-</div>
-<ul class="app-rows">
-<li>
-<div class="app-tradepick">
-<button id="_r_6_-q0" aria-expanded="false" aria-controls="_r_6_-a0" type="button" class="app-key app-key--quiet">
-<span class="app-row__main">
-<span class="app-row__name">How is the price set?</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m6 9.5 6 6 6-6">
-</path>
-</svg>
-</span>
-</button>
-</div>
-<div id="_r_6_-a0" role="region" aria-labelledby="_r_6_-q0" hidden="">
-<p class="app-tradefaq__a">Live market price plus a small spread. The price you review is the price you get.</p>
-</div>
-</li>
-<li>
-<div class="app-tradepick">
-<button id="_r_6_-q1" aria-expanded="false" aria-controls="_r_6_-a1" type="button" class="app-key app-key--quiet">
-<span class="app-row__main">
-<span class="app-row__name">Why does the price expire?</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m6 9.5 6 6 6-6">
-</path>
-</svg>
-</span>
-</button>
-</div>
-<div id="_r_6_-a1" role="region" aria-labelledby="_r_6_-q1" hidden="">
-<p class="app-tradefaq__a">Quotes hold briefly and refresh automatically if the market moves.</p>
-</div>
-</li>
-<li>
-<div class="app-tradepick">
-<button id="_r_6_-q2" aria-expanded="false" aria-controls="_r_6_-a2" type="button" class="app-key app-key--quiet">
-<span class="app-row__main">
-<span class="app-row__name">Where do I see my conversion?</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m6 9.5 6 6 6-6">
-</path>
-</svg>
-</span>
-</button>
-</div>
-<div id="_r_6_-a2" role="region" aria-labelledby="_r_6_-q2" hidden="">
-<p class="app-tradefaq__a">Every conversion is listed in Activity.</p>
-</div>
-</li>
-</ul>
-</section>
-</div>
+</aside>
 </div>
 </div>
 </div>
@@ -366,10 +372,161 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_7_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_8_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 271 -->
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 6 -->
+<div class="app-pagehead app-tradepage__head" data-testid="cvt-hero">
+<h1 class="app-title">Convert</h1>
+<p class="app-label app-t2 app-tradepage__words">
+<span data-testid="headline-pair">USDT to BTC</span> · Quoted price · No order book needed · Instant</p>
+<div class="app-label app-tradepage__links">
+<!-- as on the desktop: 7 -->
+<!-- not on the phone: 4 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 128 -->
+<div class="app-tradepage">
+<div class="app-tradepage__side">
+<!-- as on the desktop: 53 -->
+<!-- not on the phone: 2 -->
+<label class="app-field__k" for="_r_9_">Amount to convert</label>
+<input inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="0" id="_r_9_" class="app-field__in" type="text" value="">
+<!-- as on the desktop: 47 -->
+<!-- not on the phone: 2 -->
+<label class="app-field__k" for="_r_10_">You get</label>
+<input placeholder="0" readonly="" id="_r_10_" class="app-field__in" aria-label="To" value="">
+<!-- as on the desktop: 16 -->
+<!-- not on the phone: 1 -->
+<div class="app-tradepage__side">
+<section class="app-panel" aria-labelledby="cvt-recent-title" data-testid="cvt-recent">
+<div class="app-panel__head">
+<h2 class="app-head" id="cvt-recent-title">Recent conversions<span class="app-panel__count">Last 30 days</span>
+</h2>
+<a class="app-link" href="/money/activity?tab=all">View activity<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+<!-- as on the desktop: 1 -->
+<div class="app-panel__tools">
+<div data-kind="error" data-refusal="unreachable" class="app-box">
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">Couldn’t load your conversions</span>
+</span>
+<button type="button" class="app-key app-key--line">Try again</button>
+<!-- as on the desktop: 3 -->
+</section>
+<section id="cvt-otc" tabindex="-1" aria-label="Large conversions at the desk price" class="app-panel tk-otc">
+<div class="app-panel__head">
+<h2 class="app-head">Large conversions at the desk price</h2>
+</div>
+<div class="app-panel__tools app-stack">
+<p class="app-label app-t2">One firm quote for large sizes.</p>
+<p data-testid="convert-otc-range" class="app-label app-t2">Desk size range: <span>Couldn’t read the size range.</span>
+</p>
+<div class="app-stack">
+<div class="app-field">
+<label class="app-field__k" for="_r_11_">Desk pair</label>
+<select id="_r_11_" class="app-field__in">
+<option value="BTC-USDT">BTC-USDT</option>
+<option value="ETH-USDT">ETH-USDT</option>
+<option value="IFC-USDT">IFC-USDT</option>
+<option value="SOL-USDT">SOL-USDT</option>
+<option value="BTC-USDC">BTC-USDC</option>
+<option value="XRP-USDT">XRP-USDT</option>
+<option value="DOGE-USDT">DOGE-USDT</option>
+</select>
+</div>
+<div class="app-seg app-seg--n2" role="tablist" aria-label="Desk side">
+<button type="button" role="tab" aria-selected="true">Buy</button>
+<button type="button" role="tab" aria-selected="false">Sell</button>
+</div>
+<div class="app-field">
+<label class="app-field__k" for="_r_12_">Desk amount (BTC)</label>
+<input inputmode="decimal" autocomplete="off" placeholder="0" id="_r_12_" class="app-field__in" aria-label="Desk amount" aria-describedby="_r_12_-hint" value="">
+<small class="app-field__hint" id="_r_12_-hint">Amount in BTC.</small>
+</div>
+<button disabled="" type="button" class="app-key app-key--line">Get desk price</button>
+</div>
+<div class="app-stack" aria-live="polite">
+</div>
+</div>
+</section>
+<section data-testid="cvt-faq" class="app-panel app-tradefaq" aria-labelledby="_r_13_-title">
+<div class="app-panel__head">
+<h2 class="app-head" id="_r_13_-title">Questions</h2>
+</div>
+<ul class="app-rows">
+<li>
+<div class="app-tradepick">
+<button id="_r_13_-q0" aria-expanded="false" aria-controls="_r_13_-a0" type="button" class="app-key app-key--quiet">
+<span class="app-row__main">
+<span class="app-row__name">How is the price set?</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6 9.5 6 6 6-6">
+</path>
+</svg>
+</span>
+</button>
+</div>
+<div id="_r_13_-a0" role="region" aria-labelledby="_r_13_-q0" hidden="">
+<p class="app-tradefaq__a">Live market price plus a small spread. The price you review is the price you get.</p>
+</div>
+</li>
+<li>
+<div class="app-tradepick">
+<button id="_r_13_-q1" aria-expanded="false" aria-controls="_r_13_-a1" type="button" class="app-key app-key--quiet">
+<span class="app-row__main">
+<span class="app-row__name">Why does the price expire?</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6 9.5 6 6 6-6">
+</path>
+</svg>
+</span>
+</button>
+</div>
+<div id="_r_13_-a1" role="region" aria-labelledby="_r_13_-q1" hidden="">
+<p class="app-tradefaq__a">Quotes hold briefly and refresh automatically if the market moves.</p>
+</div>
+</li>
+<li>
+<div class="app-tradepick">
+<button id="_r_13_-q2" aria-expanded="false" aria-controls="_r_13_-a2" type="button" class="app-key app-key--quiet">
+<span class="app-row__main">
+<span class="app-row__name">Where do I see my conversion?</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6 9.5 6 6 6-6">
+</path>
+</svg>
+</span>
+</button>
+</div>
+<div id="_r_13_-a2" role="region" aria-labelledby="_r_13_-q2" hidden="">
+<p class="app-tradefaq__a">Every conversion is listed in Activity.</p>
+</div>
+</li>
+</ul>
+</section>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

@@ -665,19 +665,21 @@
 <h2 id="money-valuation-title">How these values are worked out</h2>
 </header>
 <p class="lt-hint" data-testid="valuation-time">Valued at 12:00. This page asks for new prices every 30 seconds.</p>
-<p class="lt-hint">USDT, USDC and USD count as exactly $1. Any other coin is valued at the last trade on its USDT market, or its USDC market if it has no USDT market. A coin with no price is listed as not counted, never as zero.</p>
-<table data-testid="money-table" class="lt-table">
+<p class="lt-hint">USDT, USDC and USD count as exactly $1.</p>
+<p class="lt-hint">Any other coin: the last trade on its USDT market, or its USDC market if it has none.</p>
+<p class="lt-hint">A coin with no price is listed as not counted, never as zero.</p>
+<table data-testid="money-table" class="money-desk__table" data-inset="true">
 <thead>
 <tr>
 <th scope="col">Coin</th>
-<th scope="col">Priced by</th>
+<th scope="col" data-col="source">Priced by</th>
 <th scope="col" data-align="end">Price</th>
 </tr>
 </thead>
 <tbody>
 <tr data-coin="BTC">
 <td>
-<span class="lt-actions">
+<span class="money-desk__coin">
 <span class="app-coin" data-asset="BTC" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>
@@ -689,7 +691,7 @@
 </tr>
 <tr data-coin="USDT">
 <td>
-<span class="lt-actions">
+<span class="money-desk__coin">
 <span class="app-coin" data-asset="USDT" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/usdt.svg">
 </span>
@@ -701,7 +703,7 @@
 </tr>
 <tr data-coin="ETH">
 <td>
-<span class="lt-actions">
+<span class="money-desk__coin">
 <span class="app-coin" data-asset="ETH" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
 </span>
@@ -713,7 +715,7 @@
 </tr>
 <tr data-coin="DOGE">
 <td>
-<span class="lt-actions">
+<span class="money-desk__coin">
 <span class="app-coin" data-asset="DOGE" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
 </span>
@@ -725,7 +727,7 @@
 </tr>
 <tr data-coin="ZED">
 <td>
-<span class="lt-actions">
+<span class="money-desk__coin">
 <span class="app-coin app-coin--none" data-asset="ZED" data-fallback="lettered" aria-hidden="true">Z</span>
 <span>ZED</span>
 </span>
@@ -898,7 +900,26 @@
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_6_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 760 -->
+<!-- as on the desktop: 593 -->
+<!-- not on the phone: 4 -->
+<p class="lt-hint">USDT, USDC and USD count as exactly $1. Any other coin is valued at the last trade on its USDT market, or its USDC market if it has no USDT market. A coin with no price is listed as not counted, never as zero.</p>
+<table data-testid="money-table" class="lt-table">
+<!-- as on the desktop: 10 -->
+<!-- not on the phone: 1 -->
+<span class="lt-actions">
+<!-- as on the desktop: 11 -->
+<!-- not on the phone: 1 -->
+<span class="lt-actions">
+<!-- as on the desktop: 11 -->
+<!-- not on the phone: 1 -->
+<span class="lt-actions">
+<!-- as on the desktop: 11 -->
+<!-- not on the phone: 1 -->
+<span class="lt-actions">
+<!-- as on the desktop: 11 -->
+<!-- not on the phone: 1 -->
+<span class="lt-actions">
+<!-- as on the desktop: 106 -->
 <div class="app-sheet__grab" aria-hidden="true">
 </div>
 <!-- as on the desktop: 37 -->

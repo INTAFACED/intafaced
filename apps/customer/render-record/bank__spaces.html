@@ -77,23 +77,22 @@
 <div class="app-room">
 <div class="bank-room">
 <div lang="en" style="display: contents;">
-<div class="lt-room" data-template="overview" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Spaces</h1>
-<p class="lt-description">Set money aside for a purpose. Your spaces stay part of your balance.</p>
-</div>
-<div class="lt-room-action">
-<a class="lt-button lt-button-secondary" href="/bank">
+<div class="money-bank">
+<div class="ws" data-side="true" aria-label="Spaces">
+<div class="ws-main">
+<section class="ws-pane" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h1 class="app-title" id="_r_2_">Spaces</h1>
+<span class="ws-sub">Set money aside for a purpose. Your spaces stay part of your balance.</span>
+<div class="ws-tools">
+<a class="money-desk__tool" href="/bank">
 <span lang="en" dir="ltr" data-i18n="customer.money.rooms.bank.overview">Bank overview</span>
 </a>
 </div>
 </header>
-<div class="lt-room-section">
+<div class="ws-body">
+<div class="money-bank__nav">
 <div data-testid="money-bank-nav">
-<p class="lt-hint">
-<span lang="en" dir="ltr" data-i18n="customer.money.rooms.money.bank">Money / Bank</span>
-</p>
 <nav class="lt-tabs" aria-label="Bank rooms" data-region="section-tabs">
 <a href="/bank" class="lt-tab">Overview</a>
 <a href="/bank/spaces" class="lt-tab" aria-current="page">Spaces</a>
@@ -107,17 +106,15 @@
 </nav>
 </div>
 </div>
-<div class="lt-body">
-<div class="lt-grid lt-grid-main-side">
-<div class="lt-col-main">
-<section class="lt-region" data-region="hero" aria-label="Balance">
-<div class="lt-body">
-<section>
-<header class="lt-title-row lt-title-row-wrap">
-<div>
-<h2>Your spaces</h2>
 </div>
-<div class="lt-actions">
+</section>
+<div class="money-bank__part">
+</div>
+<section class="ws-pane" data-flush="true" aria-labelledby="_r_3_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_3_">Your spaces</h2>
+<div class="ws-tools">
+<div class="money-bank__tools">
 <button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">
 <span lang="en" dir="ltr" data-i18n="customer.money.rooms.refresh">Refresh</span>
 </button>
@@ -125,7 +122,10 @@
 <span lang="en" dir="ltr" data-i18n="customer.money.rooms.create.space">Create space</span>
 </button>
 </div>
+</div>
 </header>
+<div class="ws-body">
+<div class="money-bank__table">
 <table class="lt-table" data-mode="simple">
 <caption class="lt-sr">Your spaces</caption>
 <thead>
@@ -303,49 +303,10 @@
 </tr>
 </tbody>
 </table>
-</section>
+</div>
 </div>
 </section>
-<section class="lt-region" data-region="sections" aria-label="Activity">
-<div class="lt-body">
-<div data-testid="income-sorter">
-<section>
-<header class="lt-title-row lt-title-row-wrap">
-<div>
-<h2>Income sorter</h2>
-<p class="lt-description">Split each payment you get from another person across your spaces by percentage. Each payment is split once, right after it arrives. What is not sorted stays in your account.</p>
-</div>
-</header>
-<div data-testid="failure" class="lt-refusal" data-refusal="unreachable" role="status">
-<p class="lt-refusal-title">
-<span lang="en" dir="ltr" data-i18n="shared.ui.unreachable">Can’t connect right now</span>
-</p>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
-</button>
-</div>
-</section>
-</div>
-<div data-testid="instant-savings">
-<section>
-<header class="lt-title-row lt-title-row-wrap">
-<div>
-<h2>Instant-access savings</h2>
-<p class="lt-description">Savings that earn interest every day and that you can take back to your account at any time, without a penalty. The rate and every day of interest come from the bank.</p>
-</div>
-</header>
-<div data-testid="failure" class="lt-refusal" data-refusal="unreachable" role="status">
-<p class="lt-refusal-title">
-<span lang="en" dir="ltr" data-i18n="shared.ui.unreachable">Can’t connect right now</span>
-</p>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
-</button>
-</div>
-</section>
-</div>
+<div class="money-bank__part">
 <div data-testid="shared-pots">
 <section>
 <header class="lt-title-row lt-title-row-wrap">
@@ -368,11 +329,35 @@
 </div>
 </section>
 </div>
+</div>
+</div>
+<aside class="ws-side" aria-label="Assets without a space">
+<section class="ws-pane" aria-labelledby="_r_4_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_4_">Assets without a space</h2>
+</header>
+<div class="ws-body">
+<p class="money-bank__lede">Available funds without a space label. These are already included in your main account balances.</p>
+<div class="money-bank__rows">
+<div data-testid="failure" class="lt-refusal" data-refusal="unreachable" role="status">
+<p class="lt-refusal-title">
+<span lang="en" dir="ltr" data-i18n="shared.ui.unreachable">Can’t connect right now</span>
+</p>
+<p class="lt-refusal-body">No services run in the look gate.</p>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
+<span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
+</button>
+</div>
+</div>
+</div>
+</section>
+<div class="money-bank__part">
+<div data-testid="income-sorter">
 <section>
 <header class="lt-title-row lt-title-row-wrap">
 <div>
-<h2>Assets without a space</h2>
-<p class="lt-description">Available funds without a space label. These are already included in your main account balances.</p>
+<h2>Income sorter</h2>
+<p class="lt-description">Split each payment you get from another person across your spaces by percentage. Each payment is split once, right after it arrives. What is not sorted stays in your account.</p>
 </div>
 </header>
 <div data-testid="failure" class="lt-refusal" data-refusal="unreachable" role="status">
@@ -386,11 +371,29 @@
 </div>
 </section>
 </div>
+</div>
+<div class="money-bank__part">
+<div data-testid="instant-savings">
+<section>
+<header class="lt-title-row lt-title-row-wrap">
+<div>
+<h2>Instant-access savings</h2>
+<p class="lt-description">Savings that earn interest every day and that you can take back to your account at any time, without a penalty. The rate and every day of interest come from the bank.</p>
+</div>
+</header>
+<div data-testid="failure" class="lt-refusal" data-refusal="unreachable" role="status">
+<p class="lt-refusal-title">
+<span lang="en" dir="ltr" data-i18n="shared.ui.unreachable">Can’t connect right now</span>
+</p>
+<p class="lt-refusal-body">No services run in the look gate.</p>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
+<span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
+</button>
+</div>
 </section>
 </div>
-<div class="lt-col-side">
 </div>
-</div>
+</aside>
 </div>
 </div>
 </div>
@@ -423,10 +426,97 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_5_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 325 -->
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 9 -->
+<div class="lt-room" data-template="overview" data-state="ready" data-mode="simple">
+<header class="lt-title-row">
+<div>
+<h1 class="lt-title">Spaces</h1>
+<p class="lt-description">Set money aside for a purpose. Your spaces stay part of your balance.</p>
+</div>
+<div class="lt-room-action">
+<a class="lt-button lt-button-secondary" href="/bank">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 2 -->
+<div class="lt-room-section">
+<!-- as on the desktop: 1 -->
+<p class="lt-hint">
+<span lang="en" dir="ltr" data-i18n="customer.money.rooms.money.bank">Money / Bank</span>
+</p>
+<!-- as on the desktop: 13 -->
+<!-- not on the phone: 3 -->
+<div class="lt-body">
+<div class="lt-grid lt-grid-main-side">
+<div class="lt-col-main">
+<section class="lt-region" data-region="hero" aria-label="Balance">
+<div class="lt-body">
+<section>
+<header class="lt-title-row lt-title-row-wrap">
+<div>
+<h2>Your spaces</h2>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 5 -->
+<div class="lt-actions">
+<!-- as on the desktop: 7 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 177 -->
+<!-- not on the phone: 1 -->
+</section>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+<section class="lt-region" data-region="sections" aria-label="Activity">
+<div class="lt-body">
+<div data-testid="income-sorter">
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 5 -->
+<h2>Income sorter</h2>
+<p class="lt-description">Split each payment you get from another person across your spaces by percentage. Each payment is split once, right after it arrives. What is not sorted stays in your account.</p>
+<!-- as on the desktop: 13 -->
+<!-- not on the phone: 1 -->
+<div data-testid="instant-savings">
+<section>
+<header class="lt-title-row lt-title-row-wrap">
+<div>
+<h2>Instant-access savings</h2>
+<p class="lt-description">Savings that earn interest every day and that you can take back to your account at any time, without a penalty. The rate and every day of interest come from the bank.</p>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 4 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+</div>
+<div data-testid="shared-pots">
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 2 -->
+<h2>Shared pots</h2>
+<p class="lt-description">Share one of your pots with people you choose. A viewer sees the pot and its money; a contributor can also add money to it. Only you take money out, and the pot stays yours.</p>
+<!-- as on the desktop: 1 -->
+<div class="lt-actions">
+<button type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Share a pot</button>
+</div>
+<!-- as on the desktop: 12 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 2 -->
+<h2>Assets without a space</h2>
+<p class="lt-description">Available funds without a space label. These are already included in your main account balances.</p>
+<!-- as on the desktop: 13 -->
+</section>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<div class="lt-col-side">
+<!-- as on the desktop: 5 -->
+</div>
+</div>
+<!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

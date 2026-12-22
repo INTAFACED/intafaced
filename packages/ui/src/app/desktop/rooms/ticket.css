@@ -327,8 +327,12 @@
     color: var(--app-portfolio-page);
     font-weight: var(--app-w-head);
   }
-  .tk--ticket .trace-review .app-key:disabled {
-    opacity: 0.65;
+  .tk--ticket .trace-review .app-key:disabled,
+  .tk .app-sheet__foot .app-key:disabled {
+    display: inline-flex;
+    background: var(--app-portfolio-mark);
+    color: var(--app-text-2);
+    cursor: default;
   }
 
   /* the simulation: now, then after the previewed trade */

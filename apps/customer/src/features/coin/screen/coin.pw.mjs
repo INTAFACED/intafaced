@@ -285,11 +285,11 @@ test('Buy or sell opens the trade sheet for this coin', async ({ page }) => {
   await expect(page).toHaveURL(/\/trade\/buy\?asset=BTC$/);
 });
 
-test('the menu lights Home; on a phone the bar holds Back beside the search field', async ({ page }) => {
+test('the desktop menu lights Trade; on a phone the bar holds Back beside the search field', async ({ page }) => {
   await mock(page);
   await open(page);
   await ready(page);
-  await expect(page.locator('header.app-topbar-l [aria-current="page"]')).toHaveText('Home');
+  await expect(page.locator('header.app-topbar-l [aria-current="page"]')).toHaveText('Trade');
   await page.setViewportSize({ width: 390, height: 844 });
   const bar = page.locator('header.app-topbar-p');
   await expect(bar.getByRole('link', { name: 'Back to Home' })).toHaveAttribute('href', '/home');

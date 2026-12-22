@@ -77,19 +77,15 @@
 <div class="app-room">
 <div data-system="app" class="app-shell app-scope">
 <div data-testid="assets-by-source" class="money-where">
-<div class="app-grid">
-<div class="app-c12 app-pagehead">
-<h1 class="app-title">Money</h1>
-<span class="app-label app-t3">
-<a class="app-link" href="/uc/assets" aria-label="Supported assets and networks">Supported assets</a>
-</span>
-</div>
-<div class="app-c12">
-<section data-testid="assets-total" data-standing="" data-face="headline" class="app-statement" aria-label="Where you stand">
-<section aria-label="Total balance" class="app-amount app-wealth">
-<div class="app-balance">
-<div class="app-balance__label">
-<h2 id="assets-total-title" class="app-label app-t2">Total balance</h2>
+<div class="ws" data-side="true" aria-label="Money: every place your money sits">
+<div class="ws-main">
+<section data-testid="assets-total" data-standing="" data-face="desk" class="money-desk__total" aria-label="Where you stand">
+<div class="ws-row" style="--ws-cols: minmax(0,1.25fr) minmax(0,1fr);">
+<section class="ws-pane" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h1 class="app-title" id="_r_2_">Money</h1>
+<div class="ws-tools">
+<a class="money-desk__tool" href="/uc/assets" aria-label="Supported assets and networks">Supported assets</a>
 <button type="button" class="app-iconkey" aria-label="Hide balances" aria-pressed="false">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z">
@@ -97,46 +93,17 @@
 </svg>
 </button>
 </div>
+</header>
+<div class="ws-body">
+<div class="money-desk__hero">
+<h2 id="assets-total-title" class="money-desk__label">Total balance</h2>
 <div class="app-hero" data-testid="standing-figure" data-unit="USD" data-total-usd="">
 <span data-testid="standing-no-total">No total</span>
 </div>
-<div class="app-balance__change">
-</div>
-<p role="status" class="app-label app-t2">Some balances are unavailable and excluded.</p>
-</div>
-<div data-testid="assets-actions">
-<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Quick actions">
-<button class="app-act--lime" type="button">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
-</path>
-</svg>
-<span>Deposit</span>
-</button>
-<button type="button">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 15.5V4.5M7.5 9 12 4.5 16.5 9M5 19.5h14">
-</path>
-</svg>
-<span>Withdraw</span>
-</button>
-<button type="button">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6.5 17.5 17.5 6.5M9.5 6.5h8v8">
-</path>
-</svg>
-<span>Send</span>
-</button>
-</div>
-</div>
-</section>
-<section class="lt-stack" aria-label="Your wallet" data-testid="venue-wallet">
-<h2>Your wallet</h2>
-<p class="lt-hint">
-<span class="app-label">No wallet found in this browser. Open a wallet that supports browser connections, then reload.</span>
+<p class="money-desk__change">
 </p>
-<a class="lt-link" href="/wallet/embedded" data-testid="venue-wallet-make">Make your INTAFACED wallet: a passkey on this device, no seed phrase.</a>
-</section>
+<p role="status" class="money-desk__note">Some balances are unavailable and excluded.</p>
+</div>
 <div data-testid="assets-prices-refused" data-code="bank.prices_unavailable">
 <div class="app-fail" role="alert">
 <span class="app-fail__lead" aria-hidden="true">
@@ -155,8 +122,27 @@
 </span>
 </div>
 </div>
-<div class="app-columns">
-<div class="app-breakdown">
+<div class="ws-shares money-desk__places" role="group" aria-label="Where your total sits, by place">
+<ul>
+<li data-place="wallet">
+<i data-part="0">
+</i>
+<button type="button" class="app-link">Wallet</button>
+<b class="app-num">Unavailable</b>
+</li>
+<li data-place="venue">
+<i data-part="1">
+</i>
+<button type="button" class="app-link">Trading</button>
+<b class="app-num">Unavailable</b>
+</li>
+</ul>
+<div class="ws-sharebar" aria-hidden="true">
+</div>
+</div>
+</div>
+</section>
+<div class="money-desk__tiles">
 <section class="app-ledger-list" data-testid="assets-tiles" aria-labelledby="liquidity-title">
 <div class="app-panel__head">
 <h2 class="app-head" id="liquidity-title">What you can use</h2>
@@ -192,6 +178,420 @@
 <small>Transfer status unavailable.</small>
 </div>
 </section>
+</div>
+</div>
+<section class="ws-pane" data-testid="money-desk-holdings" data-flush="true" aria-labelledby="_r_3_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_3_">Every asset<small>0</small>
+</h2>
+<span class="ws-sub">Amounts as each place reports them. Values at published prices; an asset with no price is never counted as zero.</span>
+</header>
+<div class="ws-body">
+<div class="ws-empty">
+<p>Nothing is held in your wallet, trading account or spending account yet.</p>
+<button type="button" class="app-key app-key--line">Deposit</button>
+</div>
+</div>
+</section>
+<details open="" class="money-desk__fold" data-testid="standing-worked-out">
+<summary>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>Each place, as it reports itself</summary>
+<div class="money-desk__worked">
+<div class="ws-row" style="--ws-cols: minmax(0,1fr) minmax(0,1fr);">
+<section class="ws-pane" aria-labelledby="_r_4_">
+<header class="ws-head">
+<h3 class="app-head" id="_r_4_">Where it’s held</h3>
+<div class="ws-tools">
+<a class="money-desk__tool" href="/money/pnl">Profit and loss</a>
+</div>
+</header>
+<div class="ws-body">
+<div class="money-desk__lines">
+<p data-testid="standing-prices" class="lt-hint" data-state="failed">Prices couldn’t be read right now, so nothing is valued and there is no total.</p>
+<ul data-testid="standing-parts" class="lt-rows">
+<li data-testid="standing-part" data-part="wallet" data-state="unread" data-value-usd="" data-held="unknown">
+<span>
+<span data-testid="standing-part-label">Your wallet on Base Sepolia test network</span>
+</span>
+<span class="lt-hint">
+<span data-testid="standing-part-source">read from the chain</span>
+</span>
+<span>
+<span data-slot="held-mark" data-held="unknown">
+<span class="app-tag">
+<span data-part="word">Not known</span>
+</span>
+</span> <span data-testid="standing-part-unread">Couldn’t be read, so it is left out of the total.</span>
+</span>
+</li>
+<li data-testid="standing-part" data-part="venue" data-state="unread" data-value-usd="" data-held="unknown">
+<span>
+<span data-testid="standing-part-label">Your venue account on TEST venue</span>
+</span>
+<span class="lt-hint">
+<span data-testid="standing-part-source">the venue’s own figures</span>, <span data-testid="standing-part-adapter">from TEST venue</span>
+</span>
+<span>
+<span data-slot="held-mark" data-held="unknown">
+<span class="app-tag">
+<span data-part="word">Not known</span>
+</span>
+</span> <span data-testid="standing-part-unread">Couldn’t be read, so it is left out of the total.</span>
+</span>
+</li>
+</ul>
+<p data-testid="standing-unread" role="status" data-parts="wallet,venue">Left out of the total because it couldn’t be read: Your wallet on Base Sepolia test network, Your venue account on TEST venue.</p>
+</div>
+</div>
+</section>
+<div class="money-desk__lede">
+<p data-testid="assets-lede">Total: your wallet and your venue account, at published prices.</p>
+<p>Each source reports its own figures. INTAFACED holds none of these funds and adds none into one balance.</p>
+<p class="lt-hint" data-testid="standing-line">
+<span data-line-part="wallet">Wallet not known</span>
+<span data-line-part="venue"> · Venue not known</span>
+</p>
+</div>
+</div>
+<div tabindex="-1" class="money-desk__source">
+<section data-testid="source-venue" data-source="venue" aria-label="In your venue account on TEST venue">
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">In your venue account on TEST venue</h2>
+</div>
+<p class="app-pline">
+<span class="app-tag">TEST venue</span> Your account at the venue, as the venue reports it</p>
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">Couldn’t read the venue: No services run in the look gate.</span>
+</span>
+</div>
+</section>
+</section>
+<p class="money-desk__links">
+<a class="app-link" href="/trade/spot">Open the desk</a>
+<a class="app-link" href="/wallet/venue">Deposits and withdrawals on the venue</a>
+</p>
+</div>
+<div tabindex="-1" class="money-desk__source">
+<section data-testid="source-wallet" data-source="chain" data-address="0x00000000000000000000000000000000000000a2" aria-label="In your wallet">
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">In your wallet</h2>
+</div>
+<p class="app-pline">
+<span class="app-tag">Base Sepolia test network</span> The wallet you connected; only you can move what is in it</p>
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">Your wallet’s network did not answer, so nothing is shown for it.</span>
+</span>
+</div>
+<details class="app-moneyfold">
+<summary>How this is worked out</summary>
+<div hidden="">
+<p>Wallet: <span data-testid="source-wallet-address" class="app-num">0x00000000000000000000000000000000000000a2</span>
+</p>
+</div>
+</details>
+</section>
+</section>
+</div>
+</div>
+</details>
+</section>
+</div>
+<aside class="ws-side" aria-label="Move money, what is on its way and recent activity">
+<section class="ws-pane" data-testid="money-desk-move" aria-labelledby="_r_5_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_5_">Move money</h2>
+<span class="ws-sub">One review before anything moves</span>
+</header>
+<div class="ws-body">
+<div class="money-desk__move">
+<div data-testid="assets-actions">
+<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Quick actions">
+<button class="app-act--lime" type="button">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
+</path>
+</svg>
+<span>Deposit</span>
+</button>
+<button type="button">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 15.5V4.5M7.5 9 12 4.5 16.5 9M5 19.5h14">
+</path>
+</svg>
+<span>Withdraw</span>
+</button>
+<button type="button">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 17.5 17.5 6.5M9.5 6.5h8v8">
+</path>
+</svg>
+<span>Send</span>
+</button>
+</div>
+</div>
+</div>
+<div class="money-desk__ready">
+<h3 class="money-desk__label">Ready to move now</h3>
+<dl class="ws-pairs" aria-label="Ready to move now">
+<div>
+<dt>From your wallet</dt>
+<dd class="app-num">Not known</dd>
+</div>
+<div>
+<dt>From your trading account</dt>
+<dd class="app-num">Not known</dd>
+</div>
+</dl>
+</div>
+<p class="money-desk__links">
+<a class="app-link" href="/uc/assets">Supported assets and networks</a>
+<a class="app-link" href="/uc/withdraw/address">Saved addresses</a>
+<a class="app-link" href="/bank/limits">Limits, fees and plan</a>
+</p>
+</div>
+</section>
+<div class="money-desk__side">
+<section class="lt-stack" aria-label="Your wallet" data-testid="venue-wallet">
+<h2>Your wallet</h2>
+<p class="lt-hint">
+<span class="app-label">No wallet found in this browser. Open a wallet that supports browser connections, then reload.</span>
+</p>
+<a class="lt-link" href="/wallet/embedded" data-testid="venue-wallet-make">Make your INTAFACED wallet: a passkey on this device, no seed phrase.</a>
+</section>
+</div>
+<div class="money-desk__side">
+<section aria-labelledby="where-moving-title" data-testid="assets-moving">
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">
+<span id="where-moving-title">Moving now</span>
+</h2>
+</div>
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">Transfer status is unavailable from your venue.</span>
+</span>
+</div>
+</section>
+</section>
+</div>
+<section class="ws-pane" data-testid="assets-recent" data-flush="true" aria-labelledby="_r_6_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_6_">Activity</h2>
+<div class="ws-tools">
+<a class="money-desk__tool" href="/money/activity">All activity</a>
+</div>
+</header>
+<div class="ws-body">
+<div class="money-desk__recent">
+<div data-testid="assets-recent-list">
+<ul class="app-rows" aria-label="Activity">
+<li data-testid="assets-recent-row" data-source="venue" data-ref="test-fill-1" data-state="completed">
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
+</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">BTC-PERP long opened</span>
+<span class="app-row__sub">
+<time datetime="2026-10-21T07:00:00.000Z" aria-label="Today, 07:00 · Your venue account on TEST venue">Today, 07:00</time>
+</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num app-mask">
+<span>−2.71 USDC</span>
+</span>
+<span class="app-row__note app-num">
+<span role="img" aria-label="Completed">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+</span>
+</span>
+</span>
+</div>
+</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+<div class="money-desk__side">
+<section aria-labelledby="where-withdraw-title" data-testid="assets-withdraw-to">
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">
+<span id="where-withdraw-title">Withdrawal address</span>
+</h2>
+<a class="app-link" href="/uc/assets">Supported assets<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</div>
+<div class="app-row app-row--plain" data-testid="assets-withdraw-to-wallet">
+<span class="app-row__main">
+<span class="app-row__name">Your connected wallet</span>
+<span class="app-row__sub app-num" title="0x00000000000000000000000000000000000000a2">0x0000…00a2</span>
+</span>
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Ready</span>
+</div>
+<p class="app-pline">Default venue withdrawal wallet. Editable per withdrawal.</p>
+</section>
+</section>
+<section aria-labelledby="where-level-title" data-testid="assets-level">
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">
+<span id="where-level-title">Your level</span>
+</h2>
+<span data-testid="assets-level-tier" data-tier="basic">
+<span class="app-tag">Basic</span>
+</span>
+</div>
+<p class="app-pline">Verified at the Basic level. <a class="app-link" href="/verification">See what each level opens</a>
+</p>
+</section>
+</section>
+<section aria-labelledby="where-emergency-title" data-testid="assets-emergency">
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">
+<span id="where-emergency-title">Emergency</span>
+</h2>
+</div>
+<p class="app-pline">Lost your phone, or something looks wrong? Freezing signs out every device and stops every key, agent and scheduled order.</p>
+<details class="app-moneyfold">
+<summary>What freezing does</summary>
+<div>
+<p class="app-pline">Lost your phone, or something looks wrong? Freezing signs out every device, revokes every API key and every permission you gave an agent or app, and stops your scheduled agent orders at once. Your funds stay in your own wallet and venue account. Unfreezing waits a set time, then needs your authenticator code or a passkey. You freeze in Security, with your password.</p>
+</div>
+</details>
+<div class="app-panelkeys">
+<a class="app-key app-key--grey" href="/uc/safe" data-testid="assets-freeze">Freeze everything</a>
+</div>
+</section>
+</section>
+</div>
+</aside>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 39 -->
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<header class="app-topbar-p" data-obscures="top">
+<div class="tb-account">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
+</button>
+</div>
+<h1 class="app-title">Money</h1>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
+<span class="app-search__words">Search</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 8 -->
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_7_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 9 -->
+<div class="app-grid">
+<div class="app-c12">
+<section data-testid="assets-total" data-standing="" data-face="headline" class="app-statement" aria-label="Where you stand">
+<section aria-label="Total balance" class="app-amount app-wealth">
+<div class="app-balance">
+<div class="app-balance__label">
+<h2 id="assets-total-title" class="app-label app-t2">Total balance</h2>
+<!-- as on the desktop: 7 -->
+<!-- not on the phone: 4 -->
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 3 -->
+<div class="app-balance__change">
+<!-- as on the desktop: 1 -->
+<p role="status" class="app-label app-t2">Some balances are unavailable and excluded.</p>
+</div>
+<div data-testid="assets-actions">
+<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Quick actions">
+<button class="app-act--lime" type="button">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
+</path>
+</svg>
+<span>Deposit</span>
+</button>
+<button type="button">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 15.5V4.5M7.5 9 12 4.5 16.5 9M5 19.5h14">
+</path>
+</svg>
+<span>Withdraw</span>
+</button>
+<button type="button">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 17.5 17.5 6.5M9.5 6.5h8v8">
+</path>
+</svg>
+<span>Send</span>
+</button>
+</div>
+</div>
+</section>
+<section class="lt-stack" aria-label="Your wallet" data-testid="venue-wallet">
+<h2>Your wallet</h2>
+<p class="lt-hint">
+<span class="app-label">No wallet found in this browser. Open a wallet that supports browser connections, then reload.</span>
+</p>
+<a class="lt-link" href="/wallet/embedded" data-testid="venue-wallet-make">Make your INTAFACED wallet: a passkey on this device, no seed phrase.</a>
+</section>
+<!-- as on the desktop: 18 -->
+<!-- not on the phone: 21 -->
+<div class="app-columns">
+<div class="app-breakdown">
+<!-- as on the desktop: 35 -->
+<!-- not on the phone: 12 -->
 <section class="app-ledger-list" aria-labelledby="account-heading">
 <div class="app-panel__head">
 <h2 class="app-head" id="account-heading">Where it’s held</h2>
@@ -200,7 +600,7 @@
 </path>
 </svg>
 </a>
-</div>
+<!-- as on the desktop: 1 -->
 <div class="app-accountstrip">
 <article class="app-accountcard app-ledger-line" data-icon="wallet">
 <span class="app-ledger-icon">
@@ -240,18 +640,19 @@
 </svg>
 </span>
 </article>
-</div>
-</section>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 3 -->
 </div>
 <section class="app-ledger-list" data-testid="assets-recent" aria-labelledby="assets-recent-title">
 <div class="app-panel__head">
 <h2 class="app-head" id="assets-recent-title">Activity</h2>
 <a class="app-link" href="/money/activity">All activity<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 8 -->
 </svg>
 </a>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <div data-testid="assets-recent-list">
 <ul class="app-rows" aria-label="Activity">
 <li data-testid="assets-recent-row" data-source="venue" data-ref="test-fill-1" data-state="completed">
@@ -286,61 +687,17 @@
 <span data-line-part="wallet">Wallet not known</span>
 <span data-line-part="venue"> · Venue not known</span>
 </p>
-<p data-testid="standing-prices" class="lt-hint" data-state="failed">Prices couldn’t be read right now, so nothing is valued and there is no total.</p>
-<ul data-testid="standing-parts" class="lt-rows">
-<li data-testid="standing-part" data-part="wallet" data-state="unread" data-value-usd="" data-held="unknown">
-<span>
-<span data-testid="standing-part-label">Your wallet on Base Sepolia test network</span>
-</span>
-<span class="lt-hint">
-<span data-testid="standing-part-source">read from the chain</span>
-</span>
-<span>
-<span data-slot="held-mark" data-held="unknown">
-<span class="app-tag">
-<span data-part="word">Not known</span>
-</span>
-</span> <span data-testid="standing-part-unread">Couldn’t be read, so it is left out of the total.</span>
-</span>
-</li>
-<li data-testid="standing-part" data-part="venue" data-state="unread" data-value-usd="" data-held="unknown">
-<span>
-<span data-testid="standing-part-label">Your venue account on TEST venue</span>
-</span>
-<span class="lt-hint">
-<span data-testid="standing-part-source">the venue’s own figures</span>, <span data-testid="standing-part-adapter">from TEST venue</span>
-</span>
-<span>
-<span data-slot="held-mark" data-held="unknown">
-<span class="app-tag">
-<span data-part="word">Not known</span>
-</span>
-</span> <span data-testid="standing-part-unread">Couldn’t be read, so it is left out of the total.</span>
-</span>
-</li>
-</ul>
-<p data-testid="standing-unread" role="status" data-parts="wallet,venue">Left out of the total because it couldn’t be read: Your wallet on Base Sepolia test network, Your venue account on TEST venue.</p>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<li data-testid="standing-part" data-part="wallet" data-state="unread" data-held="unknown" data-value-usd="">
+<!-- as on the desktop: 14 -->
+<!-- not on the phone: 1 -->
+<li data-testid="standing-part" data-part="venue" data-state="unread" data-held="unknown" data-value-usd="">
+<!-- as on the desktop: 16 -->
+<!-- not on the phone: 13 -->
 <div tabindex="-1" class="app-breakdown">
-<section data-testid="source-venue" data-source="venue" aria-label="In your venue account on TEST venue">
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">In your venue account on TEST venue</h2>
-</div>
-<p class="app-pline">
-<span class="app-tag">TEST venue</span> Your account at the venue, as the venue reports it</p>
-<div class="app-fail" role="alert">
-<span class="app-fail__lead" aria-hidden="true">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
-</path>
-</svg>
-</span>
-<span class="app-fail__main">
-<span class="app-fail__name">Couldn’t read the venue: No services run in the look gate.</span>
-</span>
-</div>
-</section>
-</section>
+<!-- as on the desktop: 20 -->
+<!-- not on the phone: 4 -->
 <ul class="app-rows">
 <li>
 <a class="app-row" href="/trade/spot">
@@ -369,80 +726,14 @@
 </a>
 </li>
 </ul>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <div tabindex="-1" class="app-breakdown">
-<section data-testid="source-wallet" data-source="chain" data-address="0x00000000000000000000000000000000000000a2" aria-label="In your wallet">
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">In your wallet</h2>
-</div>
-<p class="app-pline">
-<span class="app-tag">Base Sepolia test network</span> The wallet you connected; only you can move what is in it</p>
-<div class="app-fail" role="alert">
-<span class="app-fail__lead" aria-hidden="true">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
-</path>
-</svg>
-</span>
-<span class="app-fail__main">
-<span class="app-fail__name">Your wallet’s network did not answer, so nothing is shown for it.</span>
-</span>
-</div>
-<details class="app-moneyfold">
-<summary>How this is worked out</summary>
-<div hidden="">
-<p>Wallet: <span data-testid="source-wallet-address" class="app-num">0x00000000000000000000000000000000000000a2</span>
-</p>
-</div>
-</details>
-</section>
-</section>
-</div>
-<section aria-labelledby="where-moving-title" data-testid="assets-moving">
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">
-<span id="where-moving-title">Moving now</span>
-</h2>
-</div>
-<div class="app-fail" role="alert">
-<span class="app-fail__lead" aria-hidden="true">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
-</path>
-</svg>
-</span>
-<span class="app-fail__main">
-<span class="app-fail__name">Transfer status is unavailable from your venue.</span>
-</span>
-</div>
-</section>
-</section>
-<section aria-labelledby="where-withdraw-title" data-testid="assets-withdraw-to">
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">
-<span id="where-withdraw-title">Withdrawal address</span>
-</h2>
-<a class="app-link" href="/uc/assets">Supported assets<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</a>
-</div>
-<div class="app-row app-row--plain" data-testid="assets-withdraw-to-wallet">
-<span class="app-row__main">
-<span class="app-row__name">Your connected wallet</span>
-<span class="app-row__sub app-num" title="0x00000000000000000000000000000000000000a2">0x0000…00a2</span>
-</span>
-<span class="app-state app-state--done">
-<span class="app-state__dot" aria-hidden="true">
-</span>Ready</span>
-</div>
-<p class="app-pline">Default venue withdrawal wallet. Editable per withdrawal.</p>
-</section>
-</section>
+<!-- as on the desktop: 28 -->
+<!-- not on the phone: 68 -->
+<!-- as on the desktop: 20 -->
+<!-- not on the phone: 46 -->
+<!-- as on the desktop: 24 -->
 <section aria-labelledby="where-emergency-title" data-testid="assets-emergency">
 <section class="app-panel">
 <div class="app-panel__head">
@@ -456,59 +747,17 @@
 </div>
 </section>
 </section>
-<section aria-labelledby="where-level-title" data-testid="assets-level">
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">
-<span id="where-level-title">Your level</span>
-</h2>
-<span data-testid="assets-level-tier" data-tier="basic">
-<span class="app-tag">Basic</span>
-</span>
-</div>
-<p class="app-pline">Verified at the Basic level. <a class="app-link" href="/verification">See what each level opens</a>
-</p>
-</section>
-</section>
-</div>
-</details>
-</section>
-</div>
-</div>
-</div>
-</div>
-</div>
-</main>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
-<!-- the phone app draws -->
-<!-- as on the desktop: 3 -->
-<!-- not on the phone: 39 -->
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
-<header class="app-topbar-p" data-obscures="top">
-<div class="tb-account">
-<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<span aria-hidden="true">TE</span>
-</button>
-</div>
-<h1 class="app-title">Money</h1>
+<!-- as on the desktop: 14 -->
+<!-- not on the phone: 6 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 6 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 1 -->
-<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<!-- as on the desktop: 4 -->
+<!-- as on the desktop: 1 -->
 <!-- not on the phone: 1 -->
-<span class="app-search__words">Search</span>
-<!-- as on the desktop: 3 -->
-<!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<!-- as on the desktop: 9 -->
-<!-- not on the phone: 5 -->
-<!-- as on the desktop: 6 -->
-<!-- not on the phone: 6 -->
-<!-- as on the desktop: 395 -->
+<!-- as on the desktop: 5 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
