@@ -1291,7 +1291,10 @@ m(
 let bad = 0;
 const ids = new Set();
 for (const x of L) {
-  if (ids.has(x.id)) (bad++, console.log('DUP', x.id));
+  if (ids.has(x.id)) {
+    bad++;
+    console.log('DUP', x.id);
+  }
   ids.add(x.id);
   let src = '';
   try {
