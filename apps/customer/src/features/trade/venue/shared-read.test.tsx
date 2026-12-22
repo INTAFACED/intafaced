@@ -346,6 +346,7 @@ describe('useVenueRead with a live channel', () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 
+  // Catches: an update that arrived just before the connection dropped and is never drawn, so the desk holds an older price while it reads again; the stream and the reads each pass alone.
   it('a stream that is lost still shows the last update it brought, drawn yet or not', async () => {
     const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => ({ ok: true, data: 1 }));
     await act(async () => root.render(<LivePanel name="book" load={load} />));
