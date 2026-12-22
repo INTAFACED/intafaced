@@ -2,7 +2,6 @@
 // A pull request that deletes, skips or loosens a test says why on a `Test-change:` line of its body, and no line clears a
 // test that failed on an earlier head of the same pull request.
 import { runJobs } from './run-jobs.mjs';
-import { autoRevertOf } from './exact-revert.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -223,20 +222,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   const base = process.env.GUARD_BASE || 'origin/main';
   const body = process.env.PR_BODY || '';
   const changes = collect(base);
-  const reverted = autoRevertOf(process.env, base, git);
-  if (reverted)
-    console.log(
-      `main-bisect's automatic revert of ${reverted.slice(0, 10)}: its diff undoes exactly that commit, which main holds, so checks 1-5 don't judge it (its tests return to main's from before it)`,
-    );
-  const problems = reverted ? [] : judge(changes);
-  const loosened = reverted
-    ? []
-    : [
-        ...new Set([
-          ...changes.filter((c) => c.status === 'D' && TEST_FILE.test(c.path)).map((c) => c.path),
-          ...problems.map((p) => p.path),
-        ]),
-      ];
+  const problems = judge(changes);
+  const loosened = [
+    ...new Set([...changes.filter((c) => c.status === 'D' && TEST_FILE.test(c.path)).map((c) => c.path), ...problems.map((p) => p.path)]),
+  ];
   let green = [];
   if (loosened.length && process.env.PR_HEAD_REF && process.env.GITHUB_REPOSITORY) {
     try {
@@ -262,7 +251,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
       ];
     }
   }
-  const withCode = reverted ? [] : changes.filter((c) => c.status === 'D' && TEST_FILE.test(c.path) && c.sourceDeleted);
+  const withCode = changes.filter((c) => c.status === 'D' && TEST_FILE.test(c.path) && c.sourceDeleted);
   for (const c of withCode) console.log(`  deleted with the code it tests (its source of the same name is gone here): ${c.path}`);
   const esc = (t) => String(t).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
   // External: One annotation per finding (GitHub keeps 10 per step), so `tooling/ci/why-red.mjs` names them without the job log.

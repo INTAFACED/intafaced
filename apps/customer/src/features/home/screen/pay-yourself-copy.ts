@@ -17,6 +17,7 @@ export const payYourselfCopy = defineCopy('home.payYourself', {
   partPartnerUnnamed: 'your partner account',
   partVenue: 'Withdrawable on {name}',
   partWallet: 'Stablecoins in your wallet',
+  partWalletOn: 'Stablecoins in your wallet on {network}',
   sourcePartner: 'the partner’s own figure',
   sourceVenue: 'the venue’s own figure',
   sourceLocked: 'what you hold there less what you can withdraw, each the venue’s own figure',

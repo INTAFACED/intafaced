@@ -8,7 +8,6 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { autoRevert } from './exact-revert.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 import { JOURNEY_TEST } from './journey-pick.mjs';
 import { reachesLook } from './look-paths.mjs';
@@ -357,22 +356,6 @@ async function review(dir) {
     writeFileSync(join(dir, 'verdict.json'), JSON.stringify({ head, ...verdict }));
     console.log(note);
   };
-
-  const reverted = autoRevert(
-    {
-      ref: pull.head.ref,
-      author: pull.user.login,
-      authorType: pull.user.type,
-      commits: pull.commits,
-      headRepo: pull.head.repo.full_name,
-      repo,
-      headSha: head,
-    },
-    'HEAD',
-    git,
-  );
-  if (reverted)
-    return decide({ verdict: 'PASS', findings: [`note: it is the exact automatic revert of ${reverted}`], cleared: [] }, 'an exact revert');
 
   const read = (name) => readFileSync(new URL(`./ci-review/${name}`, import.meta.url), 'utf8');
   const decisions = JSON.parse(read('owner-decisions.json')).entries;
