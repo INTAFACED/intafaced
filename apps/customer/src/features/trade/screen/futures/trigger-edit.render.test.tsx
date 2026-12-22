@@ -1,0 +1,221 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TriggerMoveRequest, VenueIntent, VenueOrder, VenueUp } from '../../venue-api';
+import { OrdersTable, type RunAction } from '../../venue/VenueKit';
+import { TestVenueProvider } from '../../venue/venue.testkit';
+import { VenueEditOrder } from '../desk/VenueOrderChanges';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const moves: TriggerMoveRequest[] = [];
+const signed: string[] = [];
+let placesAnew = false;
+let unanswered = 0;
+let notCancelled = false;
+const sent: VenueIntent[] = [];
+const run: RunAction = (intent) => {
+  sent.push(intent);
+  return Promise.resolve({ kind: 'unknown', clientOrderId: null, nonce: '1' });
+};
+const triggerApi = {
+  moveTrigger: (input: TriggerMoveRequest) => {
+    moves.push(input);
+    if (notCancelled && moves.length > 1)
+      return Promise.resolve({ ok: false, reason: 'refused', message: 'TEST no reads now', code: 'venue_down' });
+    const key = `trigger-move:${input.owner}:${input.venueClientOrderId}:${input.triggerPrice}`;
+    const data = !placesAnew
+      ? { actionKey: key, does: 'move', next: 'done' }
+      : moves.length === 1
+        ? { actionKey: key, does: 'place', next: 'call_again' }
+        : { actionKey: `trigger-move:cancel:${key.slice('trigger-move:'.length)}`, does: 'cancel', next: 'done' };
+    return Promise.resolve({ ok: true, data });
+  },
+};
+vi.mock('./VenueProtect', async (original) => {
+  const real = await original<typeof import('./VenueProtect')>();
+  return {
+    ...real,
+    useExitSigner: () => () => ({ signer: { role: 'owner', address: OWNER } }),
+    useSignPrepared: () => (answer: { actionKey: string }) => {
+      signed.push(answer.actionKey);
+      if (unanswered-- > 0) return Promise.resolve({ kind: 'unknown', clientOrderId: null, nonce: '1' });
+      return Promise.resolve({
+        kind: 'outcome',
+        reused: false,
+        clientOrderId: null,
+        nonce: '1',
+        outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: new Date() },
+      });
+    },
+  };
+});
+
+const OWNER = '0x1111111111111111111111111111111111111111';
+const STOP = '0xaaaa0000000000000000000000000001';
+const stop = {
+  venueOrderId: '1',
+  venueClientOrderId: STOP,
+  symbol: 'XEXB-PERP',
+  side: 'sell',
+  type: 'market',
+  timeInForce: 'IOC',
+  price: '85.5',
+  amount: '0.1',
+  filled: '0',
+  remaining: '0.1',
+  averagePrice: null,
+  status: 'open',
+  locked: '0',
+  lockedAsset: 'USDC',
+  reduceOnly: true,
+  trigger: { price: '95', source: 'mark', role: 'stop_loss', state: 'waiting', triggeredAt: null, failure: null },
+} as VenueOrder;
+const status = { venue: { displayName: 'TEST venue' }, test: true, movesTriggersInPlace: true } as VenueUp;
+
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  moves.length = 0;
+  placesAnew = false;
+  unanswered = 0;
+  notCancelled = false;
+  signed.length = 0;
+  sent.length = 0;
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+const button = (name: string) =>
+  [...document.body.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === name);
+async function type(label: string, value: string) {
+  const input = document.body.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+describe('a stop-loss resting on the venue', () => {
+  it('Open orders shows it armed with its trigger and source, not as a market order', async () => {
+    await act(async () =>
+      root.render(
+        <OrdersTable orders={{ venueId: 'test', value: [stop], asOf: '2026-12-02T00:00:00.000Z' }} onCancel={() => {}} onEdit={() => {}} />,
+      ),
+    );
+    const row = document.body.querySelector(`[data-client-order-id="${STOP}"]`)!;
+    expect(row.querySelector('[data-cell="type"]')?.textContent).toBe('Stop loss at 95: armed (mark price)');
+  });
+
+  // Catches: a cancelled stop still read as armed among the finished orders; the venue keeps its trigger as waiting, so only the words show it.
+  it('Finished orders never call a cancelled stop armed', () => {
+    act(() => root.render(<OrdersTable orders={null} finished={[{ ...stop, status: 'canceled' }]} onCancel={() => {}} />));
+    const words = document.body.querySelector(`[data-client-order-id="${STOP}"] [data-cell="type"]`)?.textContent;
+    expect(words).toBe('Stop loss at 95: no longer armed (mark price)');
+  });
+
+  it('Edit shows its trigger, and moving it keeps it a trigger order on the venue', async () => {
+    let done = 0;
+    await act(async () =>
+      root.render(
+        <TestVenueProvider api={triggerApi}>
+          <VenueEditOrder order={stop} market={null} status={status} owner={OWNER} run={run} onDone={() => done++} onClose={() => {}} />
+        </TestVenueProvider>,
+      ),
+    );
+    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Trigger price"]');
+    expect(input?.value).toBe('95');
+    await type('Trigger price', '96');
+    await act(async () => void button('Move trigger')?.click());
+
+    expect(moves).toEqual([
+      { owner: OWNER, symbol: 'XEXB-PERP', venueClientOrderId: STOP, triggerPrice: '96', signer: { role: 'owner', address: OWNER } },
+    ]);
+    expect(signed).toEqual([`trigger-move:${OWNER}:${STOP}:96`]);
+    expect(sent).toEqual([]);
+    expect(document.body.querySelector('[data-testid="trigger-edit-note"]')?.textContent).toBe('The venue holds your stop at 96.');
+    expect(done).toBe(1);
+  });
+
+  it('on a venue that moves no trigger in place, Edit places the new trigger order, then cancels the old one, each signed', async () => {
+    placesAnew = true;
+    await act(async () =>
+      root.render(
+        <TestVenueProvider api={triggerApi}>
+          <VenueEditOrder
+            order={stop}
+            market={null}
+            status={{ ...status, movesTriggersInPlace: false }}
+            owner={OWNER}
+            run={run}
+            onDone={() => {}}
+            onClose={() => {}}
+          />
+        </TestVenueProvider>,
+      ),
+    );
+    expect(document.body.textContent).not.toContain('doesn’t move a resting stop or target in place');
+    await type('Trigger price', '96');
+    expect(button('Move trigger')?.disabled).toBe(false);
+    await act(async () => button('Move trigger')!.click());
+    expect(moves).toHaveLength(2);
+    expect(signed).toEqual([`trigger-move:${OWNER}:${STOP}:96`, `trigger-move:cancel:${OWNER}:${STOP}:96`]);
+    expect(sent).toEqual([]);
+    expect(document.body.querySelector('[data-testid="trigger-edit-note"]')?.textContent).toBe('The venue holds your stop at 96.');
+  });
+
+  // Catches: Edit saying the order stays where it was while the venue holds both the new stop and the old one.
+  it('when the old stop cannot be cancelled, Edit says that both rest', async () => {
+    vi.useFakeTimers();
+    try {
+      placesAnew = notCancelled = true;
+      await act(async () =>
+        root.render(
+          <TestVenueProvider api={triggerApi}>
+            <VenueEditOrder order={stop} market={null} status={status} owner={OWNER} run={run} onDone={() => {}} onClose={() => {}} />
+          </TestVenueProvider>,
+        ),
+      );
+      await type('Trigger price', '96');
+      await act(async () => {
+        button('Move trigger')!.click();
+        await vi.advanceTimersByTimeAsync(15_000);
+      });
+      expect(signed).toEqual([`trigger-move:${OWNER}:${STOP}:96`]);
+      const note = document.body.querySelector('[data-testid="trigger-edit-note"]')?.textContent;
+      expect(note).toContain('Both rest now');
+      expect([note?.includes('96'), note?.includes('95')]).toEqual([true, true]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Catches: an unanswered move worded as refused, and Edit signing a move to another price while the first can still land.
+  it('a move with no answer is said to be unknown, and another price is not sent until it is answered', async () => {
+    unanswered = 2;
+    await act(async () =>
+      root.render(
+        <TestVenueProvider api={{ ...triggerApi, openOrders: () => Promise.resolve({ ok: true, data: { asOf: '', value: [stop] } }) }}>
+          <VenueEditOrder order={stop} market={null} status={status} owner={OWNER} run={run} onDone={() => {}} onClose={() => {}} />
+        </TestVenueProvider>,
+      ),
+    );
+    await type('Trigger price', '96');
+    await act(async () => button('Move trigger')!.click());
+    const note = () => document.body.querySelector('[data-testid="trigger-edit-note"]')?.textContent;
+    expect(note()).toContain('has not said whether your stop loss moved to 96');
+    await type('Trigger price', '97');
+    await act(async () => button('Move trigger')!.click());
+    expect(moves.map((m) => m.triggerPrice)).toEqual(['96', '96']);
+    expect(note()).toContain('moved to 96');
+    await act(async () => button('Move trigger')!.click());
+    expect(moves.map((m) => m.triggerPrice)).toEqual(['96', '96', '96', '97']);
+    expect(note()).toBe('The venue holds your stop at 97.');
+  });
+});

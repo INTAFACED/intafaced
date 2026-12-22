@@ -1,5 +1,5 @@
 import type { MarketDataFrame } from '@intafaced/contracts/desk-api-streams.generated';
-import { dec, ratio, str, sub } from '../../../../../data/decimal';
+import { dec, ratio, roundScaled, str, sub, times, toFixedString } from '../../../../../data/decimal';
 import type { DeskQuotes } from './desk-quotes-adapter';
 
 interface LiveQuote {
@@ -70,6 +70,8 @@ export function quoteRows(symbols: readonly string[], snapshot: DeskQuotes | nul
   });
 }
 
+const HUNDRED = dec('100');
+
 export function dayMove(row: Pick<QuoteRow, 'last' | 'price24hAgo'>): { readonly change: string; readonly ratio: string } | null {
   const last = dec(row.last);
   const prev = dec(row.price24hAgo);
@@ -78,4 +80,12 @@ export function dayMove(row: Pick<QuoteRow, 'last' | 'price24hAgo'>): { readonly
   const move = ratio(change, prev);
   if (move === null) return null;
   return { change: str(change), ratio: str(move) };
+}
+
+export function changePct(row: QuoteRow): string | null {
+  const move = dayMove(row);
+  const ratioScaled = dec(move?.ratio);
+  if (ratioScaled === null || HUNDRED === null) return null;
+  const pct = roundScaled(times(ratioScaled, HUNDRED), 2);
+  return `${pct >= 0n ? '+' : ''}${toFixedString(pct, 2)}%`;
 }

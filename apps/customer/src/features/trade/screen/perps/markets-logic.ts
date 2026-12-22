@@ -16,8 +16,8 @@ export const deskPathOf = (kind: 'perpetual' | 'spot', symbol: string) =>
   `/trade/${kind === 'spot' ? 'spot' : 'futures'}/${encodeURIComponent(symbol)}`;
 
 export type MarketsTab = 'all' | 'favourites' | 'gainers' | 'losers';
-const GAINERS_LIST = 'venue-gainers';
-const LOSERS_LIST = 'venue-losers';
+export const GAINERS_LIST = 'venue-gainers';
+export const LOSERS_LIST = 'venue-losers';
 export const FAVOURITES_LIST = 'own-favourites';
 
 export function listOfTab(tab: MarketsTab, ownFirst: string | null, all: string = PERPS_LIST): string {

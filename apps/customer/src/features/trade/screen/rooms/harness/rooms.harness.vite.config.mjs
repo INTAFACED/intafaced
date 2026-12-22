@@ -1,0 +1,19 @@
+import { defineConfig } from 'vite';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
+import tailwindcss from '@tailwindcss/vite';
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+export default defineConfig({
+  root: here,
+  esbuild: { jsx: 'automatic' },
+  plugins: [tailwindcss()],
+  server: {
+    host: '127.0.0.1',
+    port: Number(process.env.ROOMS_HARNESS_PORT ?? 4351),
+    strictPort: true,
+    fs: { allow: [resolve(here, '../../../../../../../..')] },
+  },
+  logLevel: 'warn',
+});

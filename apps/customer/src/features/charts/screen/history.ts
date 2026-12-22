@@ -16,7 +16,7 @@ export type HistoryState =
   | { status: 'loaded'; bars: Candle[]; earliest: number | null; since: number }
   | { status: 'error'; code?: string };
 
-function deepSince(interval: ChartInterval, nowMs: number): number {
+export function deepSince(interval: ChartInterval, nowMs: number): number {
   const step = TIMEFRAME_MS[interval];
   return (Math.floor(nowMs / step) - (HISTORY_DEPTH - 1)) * step;
 }
@@ -62,7 +62,7 @@ type DeepRead = { ok: true; data: OhlcvRow[] } | { ok: false; code?: string };
 
 const RANGE_POINT_CAP = 'trade.candles_range_point_cap';
 
-async function readDeepWindow(
+export async function readDeepWindow(
   interval: ChartInterval,
   now: () => number,
   read: (since: number) => Promise<DeepRead>,

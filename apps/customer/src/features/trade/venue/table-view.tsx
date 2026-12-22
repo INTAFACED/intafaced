@@ -29,7 +29,7 @@ export type DeskColumnKeys<Row> = Readonly<
   Record<string, { type: SortType; value: (row: Row) => string | null; filter?: ColumnFilterKind | false }>
 >;
 
-function sortableOf<Row>(keys: DeskColumnKeys<Row>): SortableColumn<Row>[] {
+export function sortableOf<Row>(keys: DeskColumnKeys<Row>): SortableColumn<Row>[] {
   return Object.entries(keys).map(([id, k]) => ({ id, sortType: k.type, value: k.value }));
 }
 

@@ -1,7 +1,7 @@
 import type { Notification } from './notify-api';
 
 export const ALERT_POPUP_INTERVAL_MS = 4_000;
-const ALERT_POPUP_FRESH_MS = 3 * 60_000;
+export const ALERT_POPUP_FRESH_MS = 3 * 60_000;
 export const ALERT_POPUP_SHOW_MS = 15_000;
 const SHOWN_KEY = 'intafaced:alert-popups-shown';
 const SHOWN_KEEP = 100;

@@ -193,6 +193,34 @@ describe('the futures ticket never sends a worst price left over from a limit or
     expect(host.querySelector('[data-testid="venue-review"]')).toBeNull();
   });
 
+  it('refuses a market buy worth just under the venue’s smallest order at the best ask, though it is worth it at its worst price, and sends nothing (#13002)', async () => {
+    mockState.markets = [{ ...BTC, lotSize: '0.000001', minOrderNotional: '10' }];
+    render();
+    await chooseType('Market');
+    type(ticketField('Size (BTC)'), '0.000111');
+    expect(ticketField('Worst price (slippage limit)').value).toBe('90450');
+    expect(ticket().querySelector('[data-testid="venue-ticket-below-minimum"]')?.textContent).toBe(
+      'Under the venue’s smallest order: 0.000112 BTC, which is 10.1304 USDC at this price.',
+    );
+    await press(button(ticket(), 'Review long'));
+    const refusal = ticket().querySelector('[role="alert"][data-code="trade.below_min_notional"]');
+    expect(refusal?.textContent).toContain('Under the venue’s smallest order: 0.000112 BTC, which is 10.1304 USDC at this price.');
+    expect(preview).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="venue-review"]')).toBeNull();
+  });
+
+  it('names the worst price the market order goes at in its review, beside the slippage cap', async () => {
+    render();
+    await chooseType('Market');
+    type(ticketField('Size (BTC)'), '0.001');
+    await press(button(ticket(), 'Review long'));
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0]![1]).toMatchObject({ type: 'market', price: '90450', timeInForce: 'IOC' });
+    const review = document.querySelector<HTMLElement>('[data-testid="venue-review"]')!;
+    expect(review.querySelector('[data-line="worst-price"]')?.textContent).toBe('90,450 USDC');
+    expect(review.querySelector('[data-line="slippage-cap"]')?.textContent).toBe('50 bps');
+  });
+
   it('states the slippage the typed worst price allows, never the 50 bps cap beside a worst price 498 bps away (issue 14397)', async () => {
     mockState.best = { bid: '60000', ask: '60010' };
     render();
@@ -220,6 +248,19 @@ describe('the futures ticket never sends a worst price left over from a limit or
     );
     expect(preview).not.toHaveBeenCalled();
   });
+
+  it('with no fresh best price, refuses nothing it cannot check and still names the worst price it sends', async () => {
+    render();
+    bestPrices.mockResolvedValue({ ok: false, message: 'TEST Venue did not answer', code: 'trade.venue.unavailable' });
+    await chooseType('Market');
+    type(ticketField('Size (BTC)'), '0.001');
+    type(ticketField('Worst price (slippage limit)'), '91000');
+    await press(button(ticket(), 'Review long'));
+    expect(ticket().querySelector('[data-code="trade.venue.worst_price_wrong_side"]')).toBeNull();
+    expect(preview.mock.calls[0]![1]).toMatchObject({ type: 'market', price: '91000' });
+    const review = document.querySelector<HTMLElement>('[data-testid="venue-review"]')!;
+    expect(review.querySelector('[data-line="worst-price"]')?.textContent).toBe('91,000 USDC');
+  });
 });
 
 const ETH: VenueMarket = {
@@ -237,6 +278,14 @@ async function choose(symbol: string) {
 }
 
 describe('a market ticket on a newly chosen contract has its worst price from that contract', () => {
+  it('shows the worst price from the new contract’s best ask plus the 50 bps cap, with no price typed', async () => {
+    mockState.markets = [BTC, ETH];
+    render();
+    await choose('ETH-PERP');
+    await chooseType('Market');
+    expect(ticketField('Worst price (slippage limit)').value).toBe('3015');
+  });
+
   it('reviews a market order there at that worst price, never "Enter a price."', async () => {
     mockState.markets = [BTC, ETH];
     render();
@@ -249,6 +298,92 @@ describe('a market ticket on a newly chosen contract has its worst price from th
     expect(preview.mock.calls[0]![1]).toMatchObject({ symbol: 'ETH-PERP', type: 'market', price: '3015', timeInForce: 'IOC' });
     const review = document.querySelector<HTMLElement>('[data-testid="venue-review"]')!;
     expect(review.querySelector('[data-line="worst-price"]')?.textContent).toBe('3,015 USDC');
+  });
+
+  it('with the new contract’s best-price poll not in yet, the review works its worst price out from the fresh read', async () => {
+    mockState.markets = [BTC, ETH];
+    mockState.unpolled = ['ETH-PERP'];
+    render();
+    await choose('ETH-PERP');
+    await chooseType('Market');
+    type(ticketField('Size (ETH)'), '0.01');
+    await press(button(ticket(), 'Review long'));
+    expect(ticket().textContent).not.toContain('Enter a price.');
+    expect(preview.mock.calls[0]![1]).toMatchObject({ symbol: 'ETH-PERP', type: 'market', price: '3015' });
+  });
+});
+
+describe('a corrected stop clears the refusal for the old one', () => {
+  const riskField = () =>
+    host.querySelector<HTMLInputElement>(
+      `#${[...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Loss at the stop (USDC)'))!.htmlFor}`,
+    )!;
+
+  it('drops the wrong-side alert and shows the worked-out size and loss once the stop moves below the mark', async () => {
+    render({ ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } });
+    await chooseType('Market');
+    await press(button(ticket(), 'More order options'));
+    await press(ticket().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Size from my risk"]')!);
+    type(riskField(), '12');
+    type(ticketField('Stop loss (optional)'), '91000');
+    await press(button(ticket(), 'Review long'));
+    const refusal = ticket().querySelector('[role="alert"][data-code="trade.risk_size.stop_wrong_side"]');
+    expect(refusal?.textContent).toBe('Refused: a long’s stop must sit below the mark, 90,000 USDC. Nothing was sent.');
+
+    type(ticketField('Stop loss (optional)'), '89000');
+    expect(ticket().querySelector('[role="alert"]')).toBeNull();
+    const note = ticket().querySelector<HTMLElement>('[data-testid="venue-risk-size"]');
+    expect(note?.dataset.reason).toBeUndefined();
+    expect(note?.dataset.size).toBe('0.007');
+    expect(note?.dataset.loss).toBe('10.5896525');
+    expect(note?.textContent).toContain('Size 0.007 BTC, worked out from a loss of 12 USDC at a stop of 89,000 USDC');
+    expect(note?.textContent).toContain('At the stop it loses 10.59 USDC, after the venue’s fee');
+    expect(preview).not.toHaveBeenCalled();
+  });
+
+  // Catches: the min-loss refusal printing the raw fee fraction; no other test reaches below_minimum through the ticket, and a string slot type-checks either way.
+  it('a risk too small for one step names the loss that step takes in cents, never the raw fraction (#14972)', async () => {
+    render({ ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } });
+    await chooseType('Market');
+    await press(button(ticket(), 'More order options'));
+    await press(ticket().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Size from my risk"]')!);
+    type(riskField(), '0.5');
+    type(ticketField('Stop loss (optional)'), '89000');
+    const note = ticket().querySelector<HTMLElement>('[data-testid="venue-risk-size"]');
+    expect(note?.dataset.reason).toBe('below_minimum');
+    expect(note?.textContent).toMatch(/which loses \d+\.\d{2} USDC at this stop/);
+  });
+});
+
+describe('size from risk while the venue holds the fee read', () => {
+  const HELD = "info userFees not sent: the venue's rate limit holds reads for 5 s more";
+  const BUILT: VenueUp = { ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } };
+  const note = () => ticket().querySelector<HTMLElement>('[data-testid="venue-risk-size"]');
+  const alert = () => ticket().querySelector<HTMLElement>('[role="alert"]');
+
+  it('says the venue is holding the read, then fills the size in once the fee comes, with nothing pressed again', async () => {
+    mockState.markets = [{ ...BTC, makerFeeBps: { known: false }, takerFeeBps: { known: false } }];
+    mockState.feeTier = { data: null, failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: HELD } };
+    render(BUILT);
+    await chooseType('Market');
+    await press(button(ticket(), 'More order options'));
+    await press(ticket().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Size from my risk"]')!);
+    const label = [...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Loss at the stop (USDC)'))!;
+    type(host.querySelector<HTMLInputElement>(`#${label.htmlFor}`)!, '12');
+    type(ticketField('Stop loss (optional)'), '89000');
+    expect(note()?.dataset.reason).toBe('fee_unread');
+    expect(note()?.textContent).toContain(HELD);
+    expect(note()?.textContent).not.toContain('not published');
+
+    await press(button(ticket(), 'Review long'));
+    expect(alert()?.textContent).toContain(HELD);
+    expect(preview).not.toHaveBeenCalled();
+
+    const rates = { makerFeeBps: { known: true, value: '1' }, takerFeeBps: { known: true, value: '3' } };
+    mockState.feeTier = { data: { asOf: ASOF, value: { account: { perpetual: rates } } }, failure: null };
+    act(() => root!.render(deskTree(BUILT)));
+    expect(alert()).toBeNull();
+    expect(note()?.dataset.size).toBe('0.007');
   });
 });
 
@@ -268,6 +403,59 @@ describe('the ticket refuses an exit on the wrong side of the mark before it sen
     );
     expect(preview).not.toHaveBeenCalled();
     expect(host.querySelector('[data-testid="venue-review"]')).toBeNull();
+  });
+
+  it('refuses a long’s take profit at the mark, and sends nothing', async () => {
+    mockState.markets = [EXITS];
+    render();
+    await chooseType('Market');
+    type(ticketField('Size (BTC)'), '0.001');
+    type(ticketField('Take profit (optional)'), '90000');
+    await press(button(ticket(), 'Review long'));
+    const refusal = ticket().querySelector('[role="alert"][data-code="trade.protection_wrong_side"]');
+    expect(refusal?.textContent).toBe(
+      'Refused: a long’s take profit must sit above the mark, 90,000 USDC, or it could never arm. Nothing was sent.',
+    );
+    expect(preview).not.toHaveBeenCalled();
+  });
+
+  it('refuses a short’s stop below the mark, and sends nothing', async () => {
+    mockState.markets = [EXITS];
+    render();
+    await chooseType('Market');
+    await press(button(ticket(), 'Short'));
+    type(ticketField('Size (BTC)'), '0.001');
+    type(ticketField('Stop loss (optional)'), '89000');
+    await press(button(ticket(), 'Review short'));
+    const refusal = ticket().querySelector('[role="alert"][data-code="trade.protection_wrong_side"]');
+    expect(refusal?.textContent).toBe(
+      'Refused: a short’s stop loss must sit above the mark, 90,000 USDC, or it could never arm. Nothing was sent.',
+    );
+    expect(preview).not.toHaveBeenCalled();
+  });
+
+  it('judges the exits on the venue’s mark when Review is pressed, not on the desk’s last poll', async () => {
+    mockState.markets = [{ ...EXITS, mark: { known: true, value: '88000' } }];
+    render();
+    mockState.markets = [EXITS];
+    await chooseType('Market');
+    type(ticketField('Size (BTC)'), '0.001');
+    type(ticketField('Stop loss (optional)'), '89000');
+    await press(button(ticket(), 'Review long'));
+    expect(ticket().querySelector('[data-code="trade.protection_wrong_side"]')).toBeNull();
+    expect(preview).toHaveBeenCalledTimes(1);
+  });
+
+  it('reviews a long whose stop sits below the mark and take profit above it', async () => {
+    mockState.markets = [EXITS];
+    render();
+    await chooseType('Market');
+    type(ticketField('Size (BTC)'), '0.001');
+    type(ticketField('Stop loss (optional)'), '89000');
+    type(ticketField('Take profit (optional)'), '95000');
+    await press(button(ticket(), 'Review long'));
+    expect(ticket().querySelector('[data-code="trade.protection_wrong_side"]')).toBeNull();
+    expect(preview).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -302,5 +490,30 @@ describe('a resting limit order’s exits are judged on its own limit price', ()
   ] as const)('refuses a %s at %s with %o, and sends nothing', async (side, price, exits, words) => {
     expect(await reviewAt(side, price, exits)).toBe(`Refused: ${words}. Nothing was sent.`);
     expect(preview).not.toHaveBeenCalled();
+  });
+});
+
+describe('a first order refused for want of leverage', () => {
+  it('names the venue’s refusal and takes the trader to the leverage setting', async () => {
+    preview.mockResolvedValue({
+      ok: false,
+      reason: 'error',
+      status: 422,
+      code: 'trade.venue.leverage_not_set',
+      message: 'no leverage is set on BTC-PERP for this account: set it first',
+    });
+    render();
+    await chooseType('Limit');
+    type(ticketField('Price'), '40000');
+    type(ticketField('Size (BTC)'), '0.001');
+    await press(button(ticket(), 'Review long'));
+    const refusal = ticket().querySelector<HTMLElement>('[role="alert"][data-code="trade.venue.leverage_not_set"]')!;
+    expect(refusal.textContent).toContain('no leverage is set on BTC-PERP for this account: set it first');
+    const go = button(refusal, 'Set leverage');
+    expect(go).toBeDefined();
+    await press(go);
+    const box = document.activeElement as HTMLInputElement;
+    expect(box.id).toBe('venue-leverage-BTC-PERP');
+    expect(box.closest('[data-testid="venue-margin"]')).not.toBeNull();
   });
 });

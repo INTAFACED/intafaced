@@ -1,4 +1,4 @@
-import { defineCopy } from '../../../../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../../../../shared/i18n';
 
 const en = {
   actorYou: 'You',
@@ -343,3 +343,4 @@ const en = {
 } as const;
 
 export const accountCopy = defineCopy('pay.portal.settings.account', en);
+export const accountMessages: Record<string, CopyMessage> = en;

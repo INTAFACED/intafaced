@@ -165,7 +165,7 @@ interface Autoscale {
 }
 type Provider = (original: () => Autoscale | null) => Autoscale | null;
 
-function takingIn(prices: readonly number[], under?: Provider): (original: () => Autoscale | null) => Autoscale {
+export function takingIn(prices: readonly number[], under?: Provider): (original: () => Autoscale | null) => Autoscale {
   return (original) => {
     const base = under ? under(original) : original();
     const low = Math.min(...prices, base?.priceRange?.minValue ?? Infinity);

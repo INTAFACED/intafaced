@@ -340,7 +340,7 @@ export function heldReadSeconds(answer: ApiResult<unknown>): number | null {
   return typeof s === 'number' && Number.isInteger(s) && s > 0 ? s : null;
 }
 
-const PREVIEW_HOLD_WAIT_MAX_MS = 300_000;
+export const PREVIEW_HOLD_WAIT_MAX_MS = 300_000;
 
 export type HoldWait = {
   readonly onWait?: (seconds: number | null) => void;
@@ -361,7 +361,7 @@ function pauseUnlessStopped(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-async function throughHeldReads<T>(call: () => Promise<ApiResult<T>>, wait: HoldWait = {}): Promise<ApiResult<T>> {
+export async function throughHeldReads<T>(call: () => Promise<ApiResult<T>>, wait: HoldWait = {}): Promise<ApiResult<T>> {
   let answer = await call();
   let waitedMs = 0;
   for (let seconds = heldReadSeconds(answer); seconds !== null; seconds = heldReadSeconds(answer)) {

@@ -34,22 +34,37 @@ export {
   withChartLook,
   withoutChartLook,
 } from './screen/chart-look';
-export { CHART_SETTING_KEYS, type ChartSettings, DEFAULT_CHART_SETTINGS, readDeviceChartSettings } from './screen/chart-settings';
+export {
+  CHART_SETTING_KEYS,
+  type ChartSettings,
+  chartSettingsKey,
+  DEFAULT_CHART_SETTINGS,
+  readDeviceChartSettings,
+} from './screen/chart-settings';
 export { CandleCountdown } from './screen/CandleCountdown';
 export { DrawingToolbar } from './screen/drawings/DrawingToolbar';
 export { DrawingsLayer } from './screen/drawings/DrawingsLayer';
 export { OWNER_VALUE_UNSET, ownerValue, useChartOwnerCounts } from './screen/owner-values';
 export { ObjectTree } from './screen/drawings/ObjectTree';
 export { PriceBell } from './screen/PriceBell';
-export { type StudyKind } from './screen/studies/catalogue';
+export { STUDIES, type StudyKind } from './screen/studies/catalogue';
 export { TOOL_GROUPS, type ToolId } from './screen/drawings/tools';
 export { TemplatesMenu } from './screen/TemplatesMenu';
 export { WorkbenchChart } from './screen/WorkbenchChart';
-export { defaultInputs, EMPTY_STORE, isStudyStore, removeStudy, storeKey, type StudyStore } from './screen/studies/model';
+export {
+  addStudy,
+  defaultInputs,
+  EMPTY_STORE,
+  FRESH_STORE,
+  isStudyStore,
+  removeStudy,
+  storeKey,
+  type StudyStore,
+} from './screen/studies/model';
 export { alertsOnVenueMarket, isOpenPriceAlert } from './screen/alerts/chart-alerts';
 export { barNumber, type ChartApi, type ChartHost, type ChartOrderHost, type ChartSeries } from './screen/chart-host';
 export { chartsCopy } from './screen/copy';
-export { chartsHref } from './screen/workbench';
+export { chartsHref, workbenchId } from './screen/workbench';
 export {
   checkPriceLine,
   isPriceLineStore,
@@ -59,10 +74,11 @@ export {
   priceLinesKey,
   type PriceLineStore,
 } from './screen/price-lines';
+export { computeStudy } from './screen/studies/compute';
 export { dataStatus, type DataStatus, tradeRefusal, type TradeRefusal } from './screen/data-status';
 export { describeFeatureset, FEATURESETS } from './screen/featureset';
 export { drawingsCopy, type drawingsMessages } from './screen/drawings/copy';
-export { roomDrawings } from './screen/drawings/store';
+export { drawingsKey, readDoc, roomDrawings, writeDoc } from './screen/drawings/store';
 export { locateDate, olderBars, withHistory } from './screen/history';
 export { pricePane, type PricePaneHost } from './screen/trading/ChartTrading';
 export { protectionCheck, samePrice, snapToTick } from './screen/trading/chart-orders';

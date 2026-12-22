@@ -9,7 +9,7 @@ import { dec } from '../../../data/decimal';
 import type { Candle, Loadable } from '../../../data/types';
 import { barsFromRows, CANDLE_POLL_MS, type ChartInterval } from '../../trade';
 
-function markRows(series: VenuePriceHistoryRead['series'] & object, stepMs: number): OhlcvRow[] {
+export function markRows(series: VenuePriceHistoryRead['series'] & object, stepMs: number): OhlcvRow[] {
   const rows = new Map<number, OhlcvRow>();
   const sorted = [...series].sort((a, b) => Date.parse(a.sampledAt) - Date.parse(b.sampledAt));
   for (const sample of sorted) {

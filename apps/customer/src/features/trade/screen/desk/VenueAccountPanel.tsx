@@ -82,7 +82,7 @@ export function useClock(): (iso: string) => string {
   return (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, timeZone));
 }
 
-function flattenSplit(free: string, lot: string): { sell: string; left: string } | null {
+export function flattenSplit(free: string, lot: string): { sell: string; left: string } | null {
   const f = parseAmount(free);
   const l = parseAmount(lot);
   if (l <= 0n || f < l) return null;
@@ -494,7 +494,7 @@ export function WithdrawalTracker({ owner, nonce }: { owner: string; nonce: stri
   return <WithdrawalLine withdrawal={value} asOf={tracked.data.asOf} />;
 }
 
-function WithdrawalLine({ withdrawal, asOf }: { withdrawal: VenueWithdrawal; asOf: string }) {
+export function WithdrawalLine({ withdrawal, asOf }: { withdrawal: VenueWithdrawal; asOf: string }) {
   const v = venueCopy.useCopy().t;
   const { t } = spotVenueCopy.useCopy();
   const clock = useClock();

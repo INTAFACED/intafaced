@@ -1,0 +1,397 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chooseType, ticketField } from './ticket.test-util';
+import type { VenueMarket, VenueUp } from '../../venue-api';
+import { VenueFuturesDesk } from './VenueFuturesDesk';
+import { flatFrame } from './flat-frame.test-util';
+import { TestSessionProvider } from '../../../session';
+import { TestVenueProvider } from '../../venue/venue.testkit';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const ASOF = '2026-11-25T00:00:00Z';
+const mockState: {
+  markets: VenueMarket[];
+  best: { bid: string | null; ask: string | null };
+  unpolled: string[];
+} = { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] };
+const preview = vi.fn();
+const bestPrices = vi.fn();
+const routePreview = vi.fn();
+const EMPTY_LIST = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
+
+const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
+
+vi.mock('./VenueRoutes', () => ({
+  RoutedReview: ({ title, confirmLabel, intent }: { title: string; confirmLabel: string; intent: { side: string } }) => (
+    <div data-testid="routed-review" data-side={intent.side}>
+      <h2>{title}</h2>
+      <button type="button">{confirmLabel}</button>
+    </div>
+  ),
+  VenueRoutes: () => null,
+  PrimaryLeverageRoutes: () => null,
+}));
+
+const STATUS: VenueUp = {
+  enabled: true,
+  available: true,
+  venue: { id: 'hyperliquid', displayName: 'TEST Venue', proofLevel: 'simulator' },
+  chainId: 84532,
+  builder: null,
+  test: true,
+  routes: false,
+};
+
+const BTC: VenueMarket = {
+  symbol: 'BTC-PERP',
+  kind: 'perpetual',
+  baseAsset: 'BTC',
+  quoteAsset: 'USDC',
+  orderTypes: ['market', 'limit'],
+  timeInForce: ['GTC', 'IOC'],
+  marginModes: ['isolated'],
+  maxLeverageBps: 100000,
+  tickSize: '1',
+  lotSize: '0.001',
+  makerFeeBps: { known: true, value: '1' },
+  takerFeeBps: { known: true, value: '3' },
+  listedBy: { known: true, value: { kind: 'venue', name: 'TEST Venue' } },
+  oracleRule: { known: false },
+  markRule: { known: false },
+  tradingHours: { known: true, value: '24/7' },
+  feed: { known: false },
+  session: { known: false },
+  contractSize: { known: true, value: '1' },
+  mark: { known: true, value: '90000' },
+  funding: { known: false },
+};
+
+const PREVIEW = {
+  asOf: ASOF,
+  value: {
+    symbol: 'BTC-PERP',
+    kind: 'perpetual',
+    lock: { asset: 'USDC', amount: '5.8' },
+    role: 'maker',
+    venueFee: { known: true, value: { asset: 'USDC', amount: '0.058' } },
+    builderFee: { known: true, value: { asset: 'USDC', amount: '0' } },
+    perpetual: {
+      leverageBps: 100000,
+      marginMode: 'isolated',
+      initialMargin: { known: true, value: '5.8' },
+      liquidationPrice: { known: false },
+    },
+  },
+};
+const ROUTE = { symbol: 'BTC-PERP', side: 'buy', amount: '0.01', chosen: null };
+
+function heldBack() {
+  let answer!: (value: unknown) => void;
+  const promise = new Promise((resolve) => (answer = resolve));
+  return { promise, answer };
+}
+
+let host: HTMLDivElement;
+let root: Root | null = null;
+
+beforeEach(() => {
+  sessionStorage.clear();
+  host = document.createElement('div');
+  document.body.append(host);
+  mockState.markets = [BTC];
+  mockState.best = { bid: '89990', ask: '90000' };
+  mockState.unpolled = [];
+  preview.mockReset();
+  routePreview.mockReset();
+  bestPrices.mockReset();
+  bestPrices.mockImplementation(async (symbol: string) => ({
+    ok: true,
+    data: { asOf: ASOF, value: { symbol, ...bestOf(symbol) }, slippageCapBps: { known: true, value: '50' } },
+  }));
+});
+
+afterEach(() => {
+  if (root) {
+    const mounted = root;
+    root = null;
+    act(() => mounted.unmount());
+  }
+  host.remove();
+});
+
+function render(status: VenueUp = STATUS, owner = '0x1111111111111111111111111111111111111111') {
+  root ??= createRoot(host);
+  const mounted = root;
+  act(() =>
+    mounted.render(
+      <TestVenueProvider
+        owner={owner}
+        wallet={{}}
+        risk
+        resource
+        actions={{ run: vi.fn(), resend: vi.fn() }}
+        api={{
+          preview,
+          bestPrices,
+          routePreview,
+          markets: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.markets } }),
+        }}
+        account={{ balances: EMPTY_LIST, positions: EMPTY_LIST, openOrders: EMPTY_LIST, fills: EMPTY_LIST }}
+        read={(_fn: unknown, key: string) => {
+          if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+          if (key === 'venue-gated-list')
+            return {
+              data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
+              failure: null,
+              reload: vi.fn(),
+            };
+          if (key.startsWith('best:') && !mockState.unpolled.includes(key.slice('best:'.length)))
+            return {
+              data: {
+                asOf: ASOF,
+                value: { symbol: key.slice('best:'.length), ...bestOf(key.slice('best:'.length)) },
+                slippageCapBps: { known: true, value: '50' },
+              },
+              failure: null,
+              reload: vi.fn(),
+            };
+          return { data: null, failure: null, reload: vi.fn() };
+        }}
+      >
+        <TestSessionProvider value={{ api: {}, userId: null }}>
+          <VenueFuturesDesk mode={{ mode: 'on', status, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+        </TestSessionProvider>
+      </TestVenueProvider>,
+    ),
+  );
+}
+
+const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
+const button = (scope: HTMLElement, text: string) =>
+  [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
+const review = () => document.querySelector<HTMLElement>('[data-testid="venue-review"]');
+const shown = (text: string) => document.body.textContent?.includes(text) ?? false;
+
+function type(input: HTMLInputElement, value: string) {
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  act(() => {
+    set.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+async function press(b: HTMLButtonElement) {
+  await act(async () => {
+    b.click();
+  });
+}
+async function answer(held: { answer: (value: unknown) => void }, value: unknown) {
+  await act(async () => {
+    held.answer(value);
+  });
+}
+
+async function limitLong() {
+  await chooseType('Limit');
+  type(ticketField('Price'), '58000');
+  type(ticketField('Size (BTC)'), '0.01');
+}
+
+const changes: Array<[string, () => Promise<void> | void]> = [
+  ['side', () => press(button(ticket(), 'Short'))],
+  ['type', () => chooseType('Market')],
+  ['size', () => type(ticketField('Size (BTC)'), '0.02')],
+  ['price', () => type(ticketField('Price'), '57000')],
+];
+
+describe('a review answers only the ticket it was pressed on (#12938)', () => {
+  it('opens the review of an unchanged ticket, every word from the order it sends', async () => {
+    render();
+    await limitLong();
+    const held = heldBack();
+    preview.mockReturnValueOnce(held.promise);
+    await press(button(ticket(), 'Review long'));
+    await answer(held, { ok: true, data: PREVIEW });
+    expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'buy', type: 'limit', amount: '0.01', price: '58000' });
+    expect(review()).not.toBeNull();
+    expect(shown('Review: open long')).toBe(true);
+    expect(button(review()!, 'Open long')).toBeDefined();
+    expect(shown('Open short')).toBe(false);
+  });
+
+  // Catches: an open review surviving a wallet switch on the same contract. The ticket edits below keep the same wallet.
+  it('a wallet switch on the same market discards the previous review', async () => {
+    render();
+    await limitLong();
+    preview.mockResolvedValueOnce({ ok: true, data: PREVIEW });
+    await press(button(ticket(), 'Review long'));
+    expect(review()).not.toBeNull();
+    render(STATUS, '0x2222222222222222222222222222222222222222');
+    expect(review()).toBeNull();
+    expect(ticketField('Size (BTC)').value).toBe('');
+  });
+
+  // Catches: two presses starting two previews and a valid reply for another symbol reaching Confirm. Schema checks cannot compare requests.
+  it('a second activation shares the pending review and a reply for another market leaves the ticket editable', async () => {
+    render();
+    await limitLong();
+    const held = heldBack();
+    preview.mockReturnValueOnce(held.promise);
+    await press(button(ticket(), 'Review long'));
+    await press(button(ticket(), 'Review long'));
+    expect(preview).toHaveBeenCalledTimes(1);
+    await answer(held, { ok: true, data: { ...PREVIEW, value: { ...PREVIEW.value, symbol: 'ETH-PERP' } } });
+    expect(review()).toBeNull();
+    expect(ticket().textContent).toContain('different market');
+    expect(ticketField('Size (BTC)').value).toBe('0.01');
+    preview.mockResolvedValueOnce({ ok: true, data: PREVIEW });
+    await press(button(ticket(), 'Review long'));
+    expect(review()).not.toBeNull();
+  });
+
+  // Catches: a stale best price opening review or an old review remaining actionable. Neither the schema nor the limit tests advance time.
+  it('a market order refuses an old quote, recovers with a fresh one and loses confirmation when that quote expires', async () => {
+    vi.useFakeTimers({ now: new Date(ASOF), toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+      render();
+      await chooseType('Market');
+      type(ticketField('Size (BTC)'), '0.01');
+      bestPrices.mockResolvedValueOnce({
+        ok: true,
+        data: {
+          asOf: '2026-11-24T23:59:00Z',
+          value: { symbol: 'BTC-PERP', ...mockState.best },
+          slippageCapBps: { known: true, value: '50' },
+        },
+      });
+      await press(button(ticket(), 'Review long'));
+      expect(preview).not.toHaveBeenCalled();
+      expect(ticket().textContent).toContain('out of date');
+      preview.mockResolvedValueOnce({ ok: true, data: PREVIEW });
+      await press(button(ticket(), 'Review long'));
+      expect(button(review()!, 'Open long').disabled).toBe(false);
+      await act(async () => {
+        vi.advanceTimersByTime(15001);
+      });
+      expect(button(review()!, 'Open long').disabled).toBe(true);
+      expect(review()!.textContent).toContain('out of date');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  for (const [what, change] of changes) {
+    it(`drops a late answer when the ${what} changed after the press: no review opens, nothing can be sent`, async () => {
+      render();
+      await limitLong();
+      const held = heldBack();
+      preview.mockReturnValueOnce(held.promise);
+      await press(button(ticket(), 'Review long'));
+      await change();
+      await answer(held, { ok: true, data: PREVIEW });
+      expect(review()).toBeNull();
+      expect(shown('Review: open')).toBe(false);
+    });
+  }
+
+  it('drops a late refusal for a ticket since changed: the refusal named another order', async () => {
+    render();
+    await limitLong();
+    const held = heldBack();
+    preview.mockReturnValueOnce(held.promise);
+    await press(button(ticket(), 'Review long'));
+    await press(button(ticket(), 'Short'));
+    await answer(held, { ok: false, code: 'trade.venue.unavailable', message: 'TEST refusal for the long' });
+    expect(shown('TEST refusal for the long')).toBe(false);
+  });
+
+  it('after a dropped answer, the next press reviews the ticket as it is now, and its words say short', async () => {
+    render();
+    await limitLong();
+    const held = heldBack();
+    preview.mockReturnValueOnce(held.promise);
+    await press(button(ticket(), 'Review long'));
+    await press(button(ticket(), 'Short'));
+    await answer(held, { ok: true, data: PREVIEW });
+    preview.mockResolvedValueOnce({ ok: true, data: PREVIEW });
+    await press(button(ticket(), 'Review short'));
+    expect(preview.mock.calls[1]![1]).toMatchObject({ side: 'sell' });
+    expect(shown('Review: open short')).toBe(true);
+    expect(button(review()!, 'Open short')).toBeDefined();
+  });
+
+  it('the routed review: a late route for a ticket since changed opens nothing; an unchanged one says the side it sends', async () => {
+    render({ ...STATUS, routes: true });
+    await limitLong();
+    const late = heldBack();
+    routePreview.mockReturnValueOnce(late.promise);
+    await press(button(ticket(), 'Review long'));
+    await press(button(ticket(), 'Short'));
+    await answer(late, { ok: true, data: ROUTE });
+    expect(host.querySelector('[data-testid="routed-review"]')).toBeNull();
+
+    const held = heldBack();
+    routePreview.mockReturnValueOnce(held.promise);
+    await press(button(ticket(), 'Review short'));
+    await answer(held, { ok: true, data: { ...ROUTE, side: 'sell' } });
+    const routed = host.querySelector<HTMLElement>('[data-testid="routed-review"]')!;
+    expect(routed.dataset.side).toBe('sell');
+    expect(routed.textContent).toBe('Review: open shortOpen short');
+  });
+
+  it('the split review: a late answer for a ticket since changed opens nothing, and a stale offer is withdrawn', async () => {
+    mockState.markets = [{ ...BTC, maxOrderQty: '0.005' }];
+    render({ ...STATUS, ordersPerAction: 2 });
+    await limitLong();
+    preview.mockResolvedValue({ ok: true, data: PREVIEW });
+    await press(button(ticket(), 'Review long'));
+    const offer = () => host.querySelector<HTMLElement>('[data-testid="venue-split-offer"]');
+    expect(offer()).not.toBeNull();
+
+    const held = heldBack();
+    preview.mockReset();
+    preview.mockReturnValueOnce(held.promise).mockResolvedValue({ ok: true, data: PREVIEW });
+    await press(button(offer()!, 'Place as 2 orders'));
+    await press(button(offer()!, 'Place as 2 orders'));
+    expect(preview).toHaveBeenCalledTimes(1);
+    await press(button(ticket(), 'Short'));
+    await answer(held, { ok: true, data: PREVIEW });
+    expect(preview).toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="venue-split-review"]')).toBeNull();
+    expect(offer()).toBeNull();
+  });
+
+  // Catches: one mismatched leg passing because the first part matched. The single-order case cannot exercise a mixed set of replies.
+  it('rejects a mismatched second split leg and keeps the original size editable', async () => {
+    mockState.markets = [{ ...BTC, maxOrderQty: '0.005' }];
+    render({ ...STATUS, ordersPerAction: 2 });
+    await limitLong();
+    preview.mockResolvedValueOnce({ ok: true, data: PREVIEW }).mockResolvedValueOnce({
+      ok: true,
+      data: { ...PREVIEW, value: { ...PREVIEW.value, symbol: 'ETH-PERP' } },
+    });
+    await press(button(ticket(), 'Review long'));
+    await press(button(host.querySelector<HTMLElement>('[data-testid="venue-split-offer"]')!, 'Place as 2 orders'));
+    expect(preview).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[data-testid="venue-split-review"]')).toBeNull();
+    expect(ticket().textContent).toContain('different market');
+    expect(ticketField('Size (BTC)').value).toBe('0.01');
+  });
+
+  it('the split review of an unchanged ticket names the side its orders send', async () => {
+    mockState.markets = [{ ...BTC, maxOrderQty: '0.005' }];
+    render({ ...STATUS, ordersPerAction: 2 });
+    await press(button(ticket(), 'Short'));
+    await limitLong();
+    preview.mockResolvedValue({ ok: true, data: PREVIEW });
+    await press(button(ticket(), 'Review short'));
+    await press(button(host.querySelector<HTMLElement>('[data-testid="venue-split-offer"]')!, 'Place as 2 orders'));
+    const split = document.querySelector<HTMLElement>('[data-testid="venue-split-review"]');
+    expect(split).not.toBeNull();
+    expect(preview.mock.calls.every(([, order]) => (order as { side: string }).side === 'sell')).toBe(true);
+    expect(shown('Review split: 2 orders (short)')).toBe(true);
+    expect(button(split!, 'Open short')).toBeDefined();
+  });
+});

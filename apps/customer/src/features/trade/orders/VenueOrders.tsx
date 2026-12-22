@@ -72,7 +72,7 @@ function writeVenueParams(params: VenueHistoryParams): string {
   return `?${out.toString()}`;
 }
 
-function historyQuery(params: VenueHistoryParams, before: string | null): VenueHistoryQuery {
+export function historyQuery(params: VenueHistoryParams, before: string | null): VenueHistoryQuery {
   const dayStart = (day: string, plus: number) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
     if (!m) return day;

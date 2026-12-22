@@ -955,7 +955,7 @@ function IsolatedMargin({
   );
 }
 
-function MarginAfter({ after, venueName, ref }: { after: VenueIsolatedMargin; venueName: string; ref?: Ref<HTMLParagraphElement> }) {
+export function MarginAfter({ after, venueName, ref }: { after: VenueIsolatedMargin; venueName: string; ref?: Ref<HTMLParagraphElement> }) {
   const { t } = positionsCopy.useCopy();
   const { t: tv } = venueCopy.useCopy();
   return (
@@ -1193,7 +1193,7 @@ function ModeSwitch({ owner, venue: v, symbols, run }: { owner: string; venue: V
   );
 }
 
-function SubAccounts({
+export function SubAccounts({
   owner,
   venue: v,
   mainRows,

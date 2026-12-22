@@ -11,7 +11,7 @@ import { AssistantPanel } from './AgentIdentity';
 import { Refusal, refusalCode, type Failed } from './agent-room/own-agent';
 import { Failure, Panel, Read } from './agent-room/parts';
 
-export { ownAgentId } from './agent-room/own-agent';
+export { OwnAgentPage, Refusal, ownAgentId } from './agent-room/own-agent';
 
 function Answer({ failed }: { failed: Failed }) {
   const code = refusalCode(failed);

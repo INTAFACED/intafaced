@@ -78,7 +78,7 @@ function printOf(data: Record<string, unknown>): LivePrint | null {
   return { tradeId, price, amount: quantity, takerSide: side === 'buy' || side === 'sell' ? side : null, tradedAt: ts };
 }
 
-function createLiveMarket(
+export function createLiveMarket(
   url: () => string | null,
   options: {
     readonly open?: OpenSocket;

@@ -1,0 +1,545 @@
+import { DAY, MERCHANT_ID, hex, iso } from './ids.mjs';
+import { utcDay } from '../../../../shared/time.ts';
+
+const U = 1_000_000n;
+const SCALE = { USDT: 6, USD: 2 };
+export const RULE = { feeBps: 150, flatFee: '0.30' };
+
+export const toU = (value) => {
+  const [whole, fraction = ''] = String(value).split('.');
+  return BigInt(whole || '0') * U + BigInt(fraction.padEnd(6, '0').slice(0, 6));
+};
+export const fromU = (units, min = 2) => {
+  const negative = units < 0n;
+  const abs = negative ? -units : units;
+  let fraction = (abs % U).toString().padStart(6, '0').replace(/0+$/, '');
+  while (fraction.length < min) fraction += '0';
+  return `${negative ? '-' : ''}${abs / U}${fraction ? `.${fraction}` : ''}`;
+};
+const unitOf = (asset) => 10n ** BigInt(6 - (SCALE[asset] ?? 6));
+const ceilTo = (value, unit) => ((value + unit - 1n) / unit) * unit;
+const feeUnits = (amount, asset) => ceilTo((toU(amount) * BigInt(RULE.feeBps) + 9_999n) / 10_000n, unitOf(asset)) + toU(RULE.flatFee);
+const feeFor = (amount, asset) => fromU(feeUnits(amount, asset));
+const sum = (values) => values.reduce((total, value) => total + value, 0n);
+
+const PAYMENT_COUNT = 135;
+const SPACING = 8 * 3600_000;
+const TAKEN = ['captured', 'settled', 'refunded', 'disputed'];
+export const isTaken = (status) => TAKEN.includes(status);
+
+const BASE_STATUS = ['captured', 'settled', 'captured', 'refunded', 'failed', 'settled', 'authorized', 'captured', 'disputed', 'created'];
+const REFUNDED = new Set([3, 13]);
+const REVERSED_REFUND = 23;
+const DISPUTED = new Map([
+  [8, 'open'],
+  [18, 'contested'],
+  [28, 'won'],
+]);
+const SUBSCRIPTION_CHARGE = (n) => (n >= 120 && n <= 123 ? n - 120 : -1);
+const statusFor = (n) => {
+  if (SUBSCRIPTION_CHARGE(n) >= 0) return 'captured';
+  if (DISPUTED.has(n)) return DISPUTED.get(n) === 'won' ? 'settled' : 'disputed';
+  const base = BASE_STATUS[n % 10];
+  if (base === 'refunded') return REFUNDED.has(n) ? 'refunded' : 'captured';
+  if (base === 'disputed') return 'captured';
+  return base;
+};
+
+const SETTLEMENTS = [
+  ['bb000006', 'TEST-2026-W41', 'USDT', 'posted'],
+  ['bb000005', 'TEST-2026-W40b', 'USD', 'failed'],
+  ['bb000004', 'TEST-2026-W41b', 'USDT', 'posted'],
+  ['bb000003', 'TEST-2026-W40a', 'USDT', 'posted'],
+  ['bb000002', 'TEST-2026-W40', 'USDT', 'paid_out'],
+  ['bb000001', 'TEST-2026-W39', 'USDT', 'paid_out'],
+];
+const PAYOUT_SENT_AFTER = 21 * 3600_000;
+const USDT_GROUP_SIZES = { bb000001: 5, bb000002: 5, bb000003: 5, bb000004: 5, bb000006: 3 };
+
+const DESTINATIONS = [
+  {
+    id: 'dd100001-0000-4000-8000-000000000001',
+    railId: 'crypto-native',
+    kind: 'crypto',
+    destinationMasked: '0x7a3f…4421',
+    ageDays: 30,
+    usedDaysAgo: 9,
+  },
+  {
+    id: 'dd100002-0000-4000-8000-000000000002',
+    railId: 'card-sandbox',
+    kind: 'bank',
+    destinationMasked: '••••8821',
+    ageDays: 12,
+    usedDaysAgo: null,
+  },
+];
+
+const day = (ms) => utcDay(ms);
+
+export function buildWorld(ctx) {
+  const { now, activity } = ctx;
+  const world = {
+    now,
+    rule: RULE,
+    destinations: [],
+    payments: [],
+    settlements: [],
+    refunds: [],
+    disputes: [],
+    customers: [],
+    links: [],
+    mandates: [],
+    subscriptions: [],
+    assets: ['USDT', 'USD'],
+    day,
+  };
+  world.paymentById = () => undefined;
+  world.settlementById = (id) => world.settlements.find((s) => s.id === id);
+  world.customerByRef = (ref) => world.customers.find((c) => c.customerRef === ref);
+  world.executionsOf = () => [];
+  world.cyclesOf = () => [];
+  world.destinations = DESTINATIONS.map((d) => ({
+    id: d.id,
+    merchantId: MERCHANT_ID,
+    railId: d.railId,
+    kind: d.kind,
+    destinationMasked: d.destinationMasked,
+    screeningState: 'not_recorded',
+    defaultFlag: 'unset',
+    createdAt: iso(now - d.ageDays * DAY),
+    lastUsedAt: d.usedDaysAgo === null ? null : iso(now - d.usedDaysAgo * DAY),
+    state: 'active',
+    activatesAt: null,
+  }));
+  if (activity) populate(world, now);
+  attachAggregates(world, now);
+  return world;
+}
+
+function populate(world, now) {
+  world.links = Array.from({ length: 8 }, (_, i) => ({
+    id: hex('1c', i + 1),
+    prefix: `TESTl${i + 1}`,
+    label: `TEST link ${i + 1}`,
+    amount: i % 2 ? '25.00' : null,
+    currency: i % 2 ? 'USDT' : null,
+    active: i !== 3,
+    expiresAt: iso(now + (i === 5 ? -2 : 20) * DAY),
+    maxUses: i % 3 === 0 ? 10 : null,
+    uses: 0,
+    createdAt: iso(now - (50 + i) * DAY),
+    token: `TEST-token-TESTl${i + 1}`,
+    checkoutUrl: `/api/pay/checkout?token=TEST-token-TESTl${i + 1}`,
+  }));
+  const openLinks = [0, 2, 4, 6];
+  const fixedLinks = [1, 3, 5, 7];
+
+  world.payments = Array.from({ length: PAYMENT_COUNT }, (_, i) => {
+    const n = i + 1;
+    const charge = SUBSCRIPTION_CHARGE(n);
+    const fixedLink = n % 12 === 0 && charge < 0;
+    const asset = charge >= 0 || fixedLink ? 'USDT' : n % 7 === 0 ? 'USD' : 'USDT';
+    const amount = charge >= 0 ? '19.00' : fixedLink ? '25.00' : `${40 + n * 7}.${String((n * 13) % 100).padStart(2, '0')}`;
+    const status = statusFor(n);
+    const taken = isTaken(status);
+    const createdAt = now - n * SPACING + 1_800_000;
+    const linkIndex = charge >= 0 ? null : fixedLink ? fixedLinks[(n / 12 - 1) % 4] : n % 4 === 0 ? openLinks[(n / 4 - 1) % 4] : null;
+    const fee = taken ? feeFor(amount, asset) : null;
+    return {
+      n,
+      id: hex('aa', n),
+      merchantId: MERCHANT_ID,
+      profileId: null,
+      customerRef: `TEST-cust-${String(charge >= 0 ? charge + 1 : ((n - 1) % 30) + 1).padStart(3, '0')}`,
+      description: charge >= 0 ? 'TEST subscription charge' : `TEST order ${1000 + n}`,
+      amount,
+      assetId: asset,
+      method: n % 2 ? 'TEST-crypto-transfer' : 'TEST-card-sandbox',
+      railAdapter: n % 2 ? 'crypto-native' : 'card-sandbox',
+      railRef: status === 'created' ? null : `TEST-${1000 + n}`,
+      status,
+      capturedAmount: taken ? amount : '0',
+      refundedAmount: status === 'refunded' ? amount : '0',
+      createdAt: iso(createdAt),
+      linkId: linkIndex === null ? null : world.links[linkIndex].id,
+      fee,
+      settlementId: null,
+      disputeId: null,
+      refundId: null,
+      pricingSnapshot: taken
+        ? {
+            fee,
+            assetCode: asset,
+            appliedLayer: 'tier',
+            ruleId: hex('ab', 1),
+            feeBps: RULE.feeBps,
+            flatFee: RULE.flatFee,
+            spreadBps: null,
+            roundingBeneficiary: 'platform',
+            roundingMode: 'ceil',
+            bookedFee: null,
+            reserveAmount: null,
+            recordedAt: iso(createdAt),
+            parts: null,
+          }
+        : null,
+      failure: status === 'failed' ? { code: 'card_declined', message: 'The card was declined.' } : null,
+    };
+  });
+  const byId = new Map(world.payments.map((p) => [p.id, p]));
+  world.paymentById = (id) => byId.get(id);
+  for (const link of world.links) link.uses = world.payments.filter((p) => p.linkId === link.id && isTaken(p.status)).length;
+  for (const link of world.links) if (link.maxUses !== null && link.uses > link.maxUses) link.maxUses = link.uses + 5;
+
+  const settledPayments = world.payments.filter((p) => p.status === 'settled').reverse();
+  const usdt = settledPayments.filter((p) => p.assetId === 'USDT');
+  const usd = settledPayments.filter((p) => p.assetId === 'USD');
+  const groups = new Map();
+  let cursor = 0;
+  for (const short of ['bb000001', 'bb000002', 'bb000003', 'bb000004', 'bb000006']) {
+    groups.set(short, usdt.slice(cursor, cursor + USDT_GROUP_SIZES[short]));
+    cursor += USDT_GROUP_SIZES[short];
+  }
+  groups.set('bb000005', usd);
+  world.settlements = SETTLEMENTS.map(([short, window, assetId, status], index) => {
+    const members = groups.get(short);
+    const gross = sum(members.map((p) => toU(p.amount)));
+    const fees = sum(members.map((p) => toU(p.fee)));
+    const newest = Math.max(...members.map((p) => Date.parse(p.createdAt)));
+    const openedAt = Math.min(...members.map((p) => Date.parse(p.createdAt)));
+    const createdAt = newest + 2 * 3600_000;
+    const id = `${short}-0000-4000-8000-00000000000${6 - index}`;
+    for (const p of members) p.settlementId = id;
+    const paid = status === 'paid_out';
+    return {
+      id,
+      short,
+      merchantId: MERCHANT_ID,
+      window,
+      assetId,
+      gross: fromU(gross),
+      fees: fromU(fees),
+      net: fromU(gross - fees),
+      payoutMethod: paid ? 'crypto-native' : null,
+      payoutRef: paid ? (short === 'bb000002' ? 'TEST-tx-0xabc123' : 'TEST-tx-0xdef456') : null,
+      status,
+      openedAt: iso(openedAt),
+      createdAt: iso(createdAt),
+      sentAt: paid ? iso(createdAt + PAYOUT_SENT_AFTER) : null,
+      settledAt: paid ? iso(createdAt + PAYOUT_SENT_AFTER + 3600_000) : null,
+      failedAt: status === 'failed' ? iso(createdAt + 3600_000) : null,
+      failure: status === 'failed' ? { code: 'pay.rail_declined', message: 'The payment network declined this payout.' } : null,
+      pricingSnapshot:
+        index === 0
+          ? {
+              fee: fromU(fees),
+              assetCode: assetId,
+              appliedLayer: 'tier',
+              ruleId: 'dd000001-0000-4000-8000-000000000001',
+              feeBps: RULE.feeBps,
+              flatFee: RULE.flatFee,
+              spreadBps: null,
+              roundingBeneficiary: 'platform',
+              roundingMode: 'ceil',
+              bookedFee: fromU(fees),
+              reserveAmount: null,
+              recordedAt: iso(createdAt),
+              parts: null,
+            }
+          : null,
+      members: members.map((p) => p.id),
+    };
+  });
+  world.settlements.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  world.settlementById = (id) => world.settlements.find((s) => s.id === id);
+
+  const settledAfter = (paymentRow) => {
+    const settlement = world.settlements.find((x) => x.id === paymentRow.settlementId);
+    return settlement ? Date.parse(settlement.createdAt) + 21 * 3600_000 : null;
+  };
+  const partlyRefunded = world.payments.find(
+    (p) => p.status === 'settled' && p.settlementId === world.settlements.find((x) => x.short === 'bb000004')?.id,
+  );
+  const refundRows = [
+    [world.payments[2], 'settled', null],
+    [world.payments[12], 'settled', null],
+    [world.payments[REVERSED_REFUND - 1], 'reversed', null],
+    ...(partlyRefunded ? [[partlyRefunded, 'settled', '25.00']] : []),
+  ];
+  world.refundsOf = (paymentId) => world.refunds.filter((r) => r.paymentId === paymentId);
+  world.refunds = refundRows.map(([p, status, part], i) => {
+    const amount = part ?? p.amount;
+    const createdAt = settledAfter(p) ?? Date.parse(p.createdAt) + 6 * 3600_000;
+    const fromSettled = p.settlementId !== null;
+    p.refundId = `TEST-refund-${i + 1}`;
+    if (part) p.refundedAmount = part;
+    return {
+      id: `cc10000${i + 1}-0000-4000-8000-00000000010${i + 1}`,
+      refundId: `TEST-refund-${i + 1}`,
+      paymentId: p.id,
+      merchantId: MERCHANT_ID,
+      amount,
+      assetId: p.assetId,
+      reason: null,
+      actor: null,
+      status,
+      createdAt: iso(createdAt),
+      settledAt: status === 'settled' ? iso(createdAt + 60_000) : null,
+      source: fromSettled ? 'settled' : 'clearing',
+      ledgerEffect: {
+        recorded: true,
+        pot: fromSettled ? 'merchantProceeds' : 'clearing',
+        ledgerTxId: `cc2000${i}1-0000-4000-8000-000000000001`,
+        direction: 'credit',
+      },
+      payment: { paymentId: p.id, status: p.status },
+    };
+  });
+  world.refunds.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  const disputeRows = [
+    [8, 'open', 'fraudulent', 1.5, null, null],
+    [18, 'contested', 'product_not_received', 5, 3, null],
+    [28, 'won', null, 8, 6, 2],
+  ];
+  world.disputes = disputeRows.map(([n, status, reasonCode, openedDaysAgo, contestedDaysAgo, closedDaysAgo], i) => {
+    const p = world.payments[n - 1];
+    p.disputeId = `d000000${i + 1}-0000-4000-8000-00000000000${i + 1}`;
+    return {
+      disputeId: p.disputeId,
+      paymentId: p.id,
+      amount: p.amount,
+      assetId: p.assetId,
+      reasonCode,
+      status,
+      openedAt: iso(now - openedDaysAgo * DAY),
+      contestedAt: contestedDaysAgo === null ? null : iso(now - contestedDaysAgo * DAY),
+      closedAt: closedDaysAgo === null ? null : iso(now - closedDaysAgo * DAY),
+      responseDueAt: status === 'open' ? iso(now + (7 - openedDaysAgo) * DAY) : null,
+      responseDueSource: status === 'open' ? 'rail_event' : null,
+      ledgerWire: 'refused',
+      ledgerRefuseCode: 'pay.chargeback_wire_absent',
+      openingLedger: { wire: 'refused', txId: null, refuseCode: 'pay.chargeback_wire_absent', refuseSocket: null },
+    };
+  });
+
+  world.customers = Array.from({ length: 30 }, (_, i) => {
+    const ref = `TEST-cust-${String(30 - i).padStart(3, '0')}`;
+    const theirs = world.payments.filter((p) => p.customerRef === ref);
+    const assets = [...new Set(theirs.map((p) => p.assetId))].sort();
+    return {
+      customerRef: ref,
+      paymentCount: theirs.length,
+      subscriptionCount: 0,
+      mandateCount: 0,
+      firstSeenAt: theirs[theirs.length - 1].createdAt,
+      lastSeenAt: theirs[0].createdAt,
+      totals: assets.map((assetId) => {
+        const mine = theirs.filter((p) => p.assetId === assetId);
+        return {
+          assetId,
+          capturedAmount: fromU(sum(mine.map((p) => toU(p.capturedAmount)))),
+          refundedAmount: fromU(sum(mine.map((p) => toU(p.refundedAmount)))),
+          paymentCount: mine.length,
+        };
+      }),
+    };
+  });
+  world.customerByRef = (ref) => world.customers.find((c) => c.customerRef === ref);
+
+  world.mandates = Array.from({ length: 4 }, (_, i) => ({
+    id: hex('1d', i + 1),
+    merchantId: MERCHANT_ID,
+    customerId: `TEST-cust-${String(i + 1).padStart(3, '0')}`,
+    assetId: 'USDT',
+    amount: '19.00',
+    ceiling: i % 2 ? '25.00' : null,
+    cadence: 'monthly',
+    startsAt: iso(now - 40 * DAY),
+    endsAt: null,
+    railAdapter: 'crypto-native',
+    railMandateRef: null,
+    status: i === 3 ? 'cancelled' : 'active',
+    cancelledAt: i === 3 ? iso(now - DAY) : null,
+    createdAt: iso(now - 40 * DAY),
+  }));
+  world.subscriptions = world.mandates.map((m, i) => ({
+    id: hex('1e', i + 1),
+    mandateId: m.id,
+    merchantId: MERCHANT_ID,
+    customerId: m.customerId,
+    nextRunAt: iso(now + (i + 1) * DAY),
+    status: ['active', 'active', 'paused', 'cancelled'][i],
+    cancelledAt: i === 3 ? iso(now - DAY) : null,
+    path: 'crypto_invoice',
+    createdAt: iso(now - 40 * DAY),
+    anchorAt: iso(now - 40 * DAY),
+    anchorOccurrence: 1,
+    pausedAt: i === 2 ? iso(now - 2 * DAY) : null,
+    resumedAt: null,
+    stalledAt: i === 2 ? iso(now - 2 * DAY) : null,
+    stallReason: i === 2 ? 'arrears' : null,
+    priceId: null,
+  }));
+  const chargeBySubscription = new Map(world.subscriptions.map((s, i) => [s.id, { i, charge: world.payments[119 + i] }]));
+  for (const customer of world.customers) {
+    customer.mandateCount = world.mandates.filter((m) => m.customerId === customer.customerRef).length;
+    customer.subscriptionCount = world.subscriptions.filter((s) => s.customerId === customer.customerRef).length;
+  }
+  world.executionsOf = (subscriptionId) => {
+    const seeded = chargeBySubscription.get(subscriptionId);
+    if (!seeded?.charge) return [];
+    const { i, charge } = seeded;
+    const first = Date.parse(charge.createdAt);
+    return [
+      {
+        occurrence: 1,
+        id: hex('1f', i * 2 + 1),
+        subscriptionId,
+        amount: charge.amount,
+        status: 'settled',
+        paymentId: charge.id,
+        rejectionCode: null,
+        attemptedAt: iso(first),
+        settledAt: iso(first + 300_000),
+        createdAt: iso(first),
+        notifyStatus: null,
+        notifyCode: null,
+      },
+      {
+        occurrence: 2,
+        id: hex('1f', i * 2 + 2),
+        subscriptionId,
+        amount: charge.amount,
+        status: 'rejected',
+        paymentId: null,
+        rejectionCode: 'pay.insufficient_funds',
+        attemptedAt: iso(first + 30 * DAY),
+        settledAt: null,
+        createdAt: iso(first + 30 * DAY),
+        notifyStatus: null,
+        notifyCode: null,
+      },
+    ];
+  };
+  world.cyclesOf = (subscriptionId) =>
+    world.executionsOf(subscriptionId).map((e) => ({
+      occurrence: e.occurrence,
+      amount: e.amount,
+      status: e.status,
+      idempotencyKey: `TEST-${subscriptionId.slice(0, 8)}:${e.occurrence}`,
+      attemptCount: e.status === 'rejected' ? 2 : 1,
+      rejectionCode: e.rejectionCode,
+      paymentId: e.paymentId,
+      exhausted: false,
+      settledAt: e.settledAt,
+      notifyStatus: e.notifyStatus,
+      notifyCode: e.notifyCode,
+    }));
+}
+
+function attachAggregates(world, now) {
+  const inWindow = (p, from, to) => {
+    const at = Date.parse(p.createdAt);
+    return at >= from && at < to;
+  };
+  world.figures = (from, to = now + 1) => {
+    const mine = world.payments.filter((p) => inWindow(p, from, to));
+    const assets = [...new Set(world.payments.map((p) => p.assetId))].sort((a, b) =>
+      a === 'USDT' ? -1 : b === 'USDT' ? 1 : a.localeCompare(b),
+    );
+    const perAsset = (pick) =>
+      assets
+        .map((assetCode) => ({ assetCode, value: pick(mine.filter((p) => p.assetId === assetCode)) }))
+        .filter((row) => row.value !== null);
+    const taken = (list) => list.filter((p) => isTaken(p.status));
+    const refundedOf = (list) => sum(taken(list).map((p) => toU(p.refundedAmount)));
+    const capturedOf = (list) => sum(taken(list).map((p) => toU(p.capturedAmount)));
+    const settlementsIn = world.settlements.filter((s) => {
+      const at = Date.parse(s.createdAt);
+      return at >= from && at < to && s.status !== 'failed';
+    });
+    return {
+      payments: mine,
+      count: mine.length,
+      statusMix: ['captured', 'settled', 'refunded', 'disputed', 'failed', 'authorized', 'created']
+        .map((status) => ({ status, count: mine.filter((p) => p.status === status).length }))
+        .filter((row) => row.count > 0),
+      captured: perAsset((l) => (taken(l).length ? fromU(capturedOf(l)) : null)).map((r) => ({ assetCode: r.assetCode, amount: r.value })),
+      refunded: perAsset((l) => (refundedOf(l) > 0n ? fromU(refundedOf(l)) : null)).map((r) => ({
+        assetCode: r.assetCode,
+        amount: r.value,
+      })),
+      net: perAsset((l) => (taken(l).length ? fromU(capturedOf(l) - refundedOf(l)) : null)).map((r) => ({
+        assetCode: r.assetCode,
+        amount: r.value,
+      })),
+      fees: perAsset((l) => (taken(l).length ? fromU(sum(taken(l).map((p) => toU(p.fee)))) : null)).map((r) => ({
+        assetCode: r.assetCode,
+        amount: r.value,
+      })),
+      average: perAsset((l) => (taken(l).length ? fromU(capturedOf(l) / BigInt(taken(l).length)) : null)).map((r) => ({
+        assetCode: r.assetCode,
+        amount: r.value,
+      })),
+      largest: perAsset((l) =>
+        taken(l).length ? fromU(taken(l).reduce((max, p) => (toU(p.capturedAmount) > max ? toU(p.capturedAmount) : max), 0n)) : null,
+      ).map((r) => ({ assetCode: r.assetCode, amount: r.value })),
+      settled: assets
+        .map((assetCode) => {
+          const rows = settlementsIn.filter((s) => s.assetId === assetCode);
+          if (!rows.length) return null;
+          return {
+            assetCode,
+            gross: fromU(sum(rows.map((s) => toU(s.gross)))),
+            fees: fromU(sum(rows.map((s) => toU(s.fees)))),
+            net: fromU(sum(rows.map((s) => toU(s.net)))),
+          };
+        })
+        .filter(Boolean),
+      links: {
+        linksUsed: new Set(
+          taken(mine)
+            .filter((p) => p.linkId)
+            .map((p) => p.linkId),
+        ).size,
+        paymentsViaLinks: taken(mine).filter((p) => p.linkId).length,
+      },
+    };
+  };
+
+  world.ledgerLines = (assetId) => {
+    const lines = [];
+    const add = (at, kind, amount, account, direction, extra = {}) =>
+      lines.push({ at: Date.parse(at), kind, amount, account, direction, ...extra });
+    for (const p of world.payments.filter((x) => x.assetId === assetId && isTaken(x.status))) {
+      add(p.createdAt, 'payment_captured', p.capturedAmount, 'clearing', 'debit', { clearing: toU(p.capturedAmount), paymentId: p.id });
+    }
+    for (const s of world.settlements.filter((x) => x.assetId === assetId && (x.status === 'posted' || x.status === 'paid_out'))) {
+      add(s.createdAt, 'fee', s.fees, 'houseFees', 'credit', { settlementId: s.id });
+      add(s.createdAt, 'settlement', s.net, 'proceeds', 'debit', { clearing: -toU(s.gross), proceeds: toU(s.net), settlementId: s.id });
+      if (s.status === 'paid_out') add(s.sentAt, 'payout', s.net, 'proceeds', 'credit', { proceeds: -toU(s.net), settlementId: s.id });
+    }
+    for (const r of world.refunds.filter((x) => x.assetId === assetId && (x.status === 'posted' || x.status === 'settled'))) {
+      const fromProceeds = r.source === 'settled';
+      add(r.createdAt, 'refund', r.amount, fromProceeds ? 'proceeds' : 'clearing', 'credit', {
+        [fromProceeds ? 'proceeds' : 'clearing']: -toU(r.amount),
+        paymentId: r.paymentId,
+      });
+    }
+    lines.sort((a, b) => a.at - b.at);
+    let clearing = 0n;
+    let proceeds = 0n;
+    return lines.map((line, i) => {
+      clearing += line.clearing ?? 0n;
+      proceeds += line.proceeds ?? 0n;
+      return { ...line, index: i + 1, runningClearing: clearing, runningProceeds: proceeds };
+    });
+  };
+  world.balance = (assetId) => {
+    const lines = world.ledgerLines(assetId);
+    const last = lines[lines.length - 1];
+    return { clearing: last?.runningClearing ?? 0n, proceeds: last?.runningProceeds ?? 0n };
+  };
+}

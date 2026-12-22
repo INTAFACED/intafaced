@@ -30,7 +30,7 @@ export function venuePrices(read: Loadable<VenueTickersRead>): Tickers {
     : { status: 'ready', asOf: read.asOf, data: Object.fromEntries(rows.map((r) => [r.symbol, r])) };
 }
 
-function pickSource(
+export function pickSource(
   venue: Loadable<VenueMarketStates>,
   own: Markets,
   ownTickers: Tickers,
@@ -57,6 +57,14 @@ export function useMarketCatalogue(options: IntervalOption = {}): MarketCatalogu
   const venue = useVenueMarketStates();
   const venueTickers = useVenueTickers();
   return useMemo(() => pickSource(venue, own, ownTickers, venueTickers), [venue, own, ownTickers, venueTickers]);
+}
+
+export function listedCount({ markets, perpetuals }: Pick<MarketCatalogue, 'markets' | 'perpetuals'>): number {
+  const spot =
+    markets.status === 'ready'
+      ? markets.data.filter((m) => m.orderable || m.listing === 'upcoming' || m.listing === 'delisting').length
+      : 0;
+  return spot + (perpetuals.status === 'ready' ? perpetuals.data.length : 0);
 }
 
 export function venueSpotMarkets({ markets, source }: Pick<MarketCatalogue, 'markets' | 'source'>): MarketRow[] {

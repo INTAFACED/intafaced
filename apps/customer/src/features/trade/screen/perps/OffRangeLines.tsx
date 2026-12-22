@@ -30,7 +30,7 @@ const LABEL_HALF_PX = 10;
 const inBand = (y: number | null, clearTop: number): boolean =>
   y !== null && Number.isFinite(y) && clearTop > 0 && y >= 0 && y - LABEL_HALF_PX < clearTop;
 
-function edgeOf(y: number | null, height: number, clearTop = 0): Edge | null {
+export function edgeOf(y: number | null, height: number, clearTop = 0): Edge | null {
   if (y === null || !Number.isFinite(y) || height <= 0) return null;
   if (y < 0 || inBand(y, clearTop)) return 'above';
   if (y > height) return 'below';
@@ -45,7 +45,7 @@ export interface Band {
   tag: number;
 }
 
-function tagPlaces(edge: Edge, count: number, band: Band, taken: readonly number[]): (number | null)[] {
+export function tagPlaces(edge: Edge, count: number, band: Band, taken: readonly number[]): (number | null)[] {
   const step = band.tag + GAP_PX;
   const covers = (top: number) => taken.some((y) => y + LABEL_HALF_PX > top && y - LABEL_HALF_PX < top + band.tag);
   const places: (number | null)[] = [];

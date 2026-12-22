@@ -1,0 +1,59 @@
+import { renderToString } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { dayDate } from '../../../../shared/time';
+import type { ReactElement } from 'react';
+import type { Resource } from '../../../../shared/resource';
+import { CustomerDetailView } from './Customers';
+import * as p from '../schemas';
+const html = (node: ReactElement) => renderToString(node);
+const ready = <T,>(data: T): Resource<T> => ({ status: 'ready', data });
+const noop = () => undefined;
+describe('customers', () => {
+  const customer = (patch: Partial<p.Customer> = {}): p.Customer => ({
+    customerRef: 'cust-42',
+    paymentCount: 3,
+    subscriptionCount: 1,
+    mandateCount: 0,
+    firstSeenAt: '2026-09-01T09:30:00.000Z',
+    lastSeenAt: '2026-10-14T10:05:00.000Z',
+    totals: [{ assetId: 'USDT', capturedAmount: '300.5', refundedAmount: '0', paymentCount: 3 }],
+    ...patch,
+  });
+  it('shows a detail page with lifetime tiles and recent payments', () => {
+    const detail: p.CustomerDetail = {
+      ...customer(),
+      recentPayments: [
+        {
+          paymentId: '99999999-aaaa-bbbb-cccc-dddddddddddd',
+          status: 'captured',
+          assetId: 'USDT',
+          amount: '100',
+          createdAt: '2026-10-14T10:05:00.000Z',
+        },
+      ],
+    };
+    const series = ready({
+      customerRef: 'TEST-cust-001',
+      bucket: 'day',
+      from: '2026-09-18',
+      to: '2026-10-18',
+      items: [
+        { period: '2026-10-17', assetCode: 'USDT', count: 2, volume: '50.25' },
+        { period: '2026-10-12', assetCode: 'USDT', count: 1, volume: '10' },
+        { period: '2026-09-25', assetCode: 'USDT', count: 1, volume: '7.5' },
+      ],
+      nextCursor: null,
+    });
+    const out = html(<CustomerDetailView customer={ready(detail)} series={series} today="2026-10-17" reload={noop} />);
+    expect(out).toContain('Lifetime totals');
+    expect(out).toContain('300.5');
+    expect(out).toContain('Recent payments');
+    expect(out).toContain('Paid');
+    expect(out).toContain('Daily volume and payment count');
+    expect(out).toContain('60.25');
+    expect(out).toContain('67.75');
+    expect(out).toMatch(new RegExp(`<time dateTime="2026-10-17T00:00:00.000Z"[^>]*lang="en"[^>]*>${dayDate('2026-10-17', 'UTC')}</time>`));
+    expect(out).not.toMatch(/12:00\s?AM/);
+    expect(out).toContain('href="/pay/payments/99999999-aaaa-bbbb-cccc-dddddddddddd"');
+  });
+});
