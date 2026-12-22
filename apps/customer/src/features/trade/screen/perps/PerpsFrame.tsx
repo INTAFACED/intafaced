@@ -7,7 +7,8 @@ import { withTableView } from './table-views';
 import { SummitMode } from '../summit/summit-context';
 import { BLANK_FILTERS, SCREEN_STARTS } from '../../screener/model';
 import { DeskSurface } from '../summit/DeskSurface';
-import { addIndependent, summitDesk, summitPlanOf, type Plan } from '../summit/desk-plan';
+import { addIndependent, summitDesk, summitPlanOf, ULTRAWIDE_PX, type FirstMarkets, type Plan } from '../summit/desk-plan';
+import { FirstMarketsRead } from '../summit/FirstMarketsRead';
 import './summit.css';
 import { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
@@ -27,7 +28,7 @@ import type { DeskParts } from '../futures/VenueFuturesDesk';
 import type { ChartInterval } from '../chart/candles';
 import { perpsCopy, presetNames } from './copy';
 import { DeskAlerts } from './DeskAlerts';
-import { alertAskedInAddress, type AlertDialogState } from './alerts-open';
+import { alertAskedInAddress, pressedInPanel, type AlertDialogState } from './alerts-open';
 import { AccountSheet } from './DeskAccount';
 import { DeskAsks } from './DeskAsks';
 import { accountSheetAsked } from './account-sheet-address';
@@ -114,13 +115,16 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other } };
   const names = presetNames(t);
   const presets = presetIdsOf(parts.kind);
-  const { book, layouts: held, unkept, problem, hidden, drawnAs } = useLayoutsDesk();
+  const { book, layouts: held, unkept, problem, hidden, drawnAs, waiting } = useLayoutsDesk();
   const oneChart = parts.kind === 'spot' && !wide;
   const publicDesk = useUnverified();
   const width = window.innerWidth;
+  const [firstMarkets, setFirstMarkets] = useState<FirstMarkets | null>(
+    wide && width >= ULTRAWIDE_PX && parts.kind === 'perpetual' && held === null ? null : { own: [], held: [] },
+  );
   const buildPlan = useCallback(
     (plan: Plan) => {
-      const next = summitDesk({ market: deskMarket, others, width, plan, publicDesk });
+      const next = summitDesk({ market: deskMarket, others, first: firstMarkets ?? undefined, width, plan, publicDesk });
       for (const panel of next.panels) {
         if (panel.type === 'watchlist') {
           panel.settings.tables = withTableView(panel.settings, `watchlist:${PERPS_LIST}`, {
@@ -141,7 +145,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
       }
       return deskMarket.kind === 'spot' ? spotSummitDesk(next) : next;
     },
-    [deskMarket, others, width, publicDesk],
+    [deskMarket, others, firstMarkets, width, publicDesk],
   );
   const path = useLocation();
   const asked = layoutOf(path);
@@ -153,13 +157,16 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
     const rest = initial.layouts.filter((one) => one.id !== 'trade');
     return book.firstOf({ active: starter.id, layouts: [starter, ...rest] }, opened.at);
   };
-  const [start, setStart] = useState(() => ({ layouts: starters(), settled: !wide || busiest.settled }));
-  if (!start.settled && busiest.settled) setStart({ layouts: held ? start.layouts : starters(), settled: true });
+  const settled = busiest.settled && firstMarkets !== null;
+  const [start, setStart] = useState(() => ({ layouts: starters(), settled: !wide || settled }));
+  if (!start.settled && settled) setStart({ layouts: held ? start.layouts : starters(), settled: true });
   const first = start.layouts;
   const state: PerpLayouts = held ?? first;
   const choosing = held === null && !start.settled;
   const setState = (next: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) =>
     book.change(typeof next === 'function' ? next : () => next, first);
+  const [keepsFirst] = useState(firstMarkets === null);
+  useWhenSet(keepsFirst && start.settled && !waiting && held === null ? 'first' : null, () => setState({ ...first }));
   const { symbol, venue, kind } = deskMarket;
   useRunning(
     useMemo(
@@ -429,7 +436,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
     updateDesk,
     applyLink,
     layoutId: layout.id,
-    openAlert: (symbol: string, price?: string) => setAlertDialog({ mode: 'create', symbol, price }),
+    openAlert: (symbol: string, price?: string) => setAlertDialog({ mode: 'create', symbol, price, near: pressedInPanel() }),
     ordersAt: ordersPlace ? path : null,
     orderShown: ordersPlace?.order ?? null,
     liveCharts: () => liveChartIds(state),
@@ -520,6 +527,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
               </div>
             ) : null}
           </div>
+          {firstMarkets === null ? <FirstMarketsRead owner={parts.owner} onRead={setFirstMarkets} /> : null}
           <DeskAlerts
             market={parts.market}
             perps={parts.perps}

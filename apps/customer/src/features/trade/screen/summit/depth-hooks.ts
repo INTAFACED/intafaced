@@ -16,12 +16,18 @@ export function usePaced<T>(value: T, everyMs: number): T {
   return shown;
 }
 
-export function useRoom(ref: RefObject<HTMLElement | null>, headRem: number): { height: number; rem: number } {
-  const [room, setRoom] = useState({ height: 0, rem: 16 });
+export interface Room {
+  readonly height: number;
+  readonly width: number;
+  readonly rem: number;
+}
+export function useRoom(ref: RefObject<HTMLElement | null>, headRem: number): Room {
+  const [room, setRoom] = useState<Room>({ height: 0, width: 0, rem: 16 });
   useResizeObserver(ref, () => {
     const height = ref.current?.clientHeight ?? 0;
+    const width = ref.current?.clientWidth ?? 0;
     const rem = (ref.current?.querySelector('thead')?.clientHeight ?? 0) / headRem || 16;
-    setRoom((had) => (had.height === height && had.rem === rem ? had : { height, rem }));
+    setRoom((had) => (had.height === height && had.width === width && had.rem === rem ? had : { height, width, rem }));
   });
   return room;
 }

@@ -136,7 +136,7 @@ for (const [width, height] of [
     await expect(positions).toHaveCount(1);
     await expect(positions.first()).toHaveAttribute('data-symbol', 'ETH-PERP');
 
-    await note.getByRole('button', { name: 'Show every market' }).click();
+    await note.getByRole('button', { name: 'Show all' }).click();
     await expect(all).toHaveAttribute('aria-pressed', 'true');
     await expect(positions).toHaveCount(2);
     await expect(note).toHaveCount(0);

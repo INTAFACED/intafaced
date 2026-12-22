@@ -11,6 +11,7 @@ import { useBalance, useDeskView } from '../futures/desk-view';
 import { onDesk, signedText } from '../futures/signed';
 import { dayResults, monthBy, monthFunding, monthStart, monthSum, utcMonth, weeksOf, type DayResult } from './day-results';
 import { pnlCopy } from './pnl-copy';
+import { HowCalculated } from './pnl-how';
 import { dayHeading, monthHeading, weekdayShort } from '../../../../shared/time';
 
 const MONTH_POLL_MS = 60_000;
@@ -101,6 +102,8 @@ export function DayCalendar({
       </td>
     );
   };
+  const basis = t('Calendar day ends');
+  const how = t(sum?.net ? 'Calendar note funding' : 'Calendar note', { asset: asset ?? '—' });
   return (
     <div className="pdl" data-testid="perps-calendar">
       <div className="pdl-bar">{viewKeys}</div>
@@ -143,6 +146,12 @@ export function DayCalendar({
           {t('Reading')}
         </p>
       ) : null}
+      {desktop ? (
+        <div className="pdl-basis">
+          <p className="pdl-note">{basis}</p>
+          <HowCalculated>{how}</HowCalculated>
+        </div>
+      ) : null}
       <table className="pdl-calendar">
         <caption className="lit-sr">{t('Calendar caption', { month: monthName })}</caption>
         <thead>
@@ -160,7 +169,11 @@ export function DayCalendar({
           ))}
         </tbody>
       </table>
-      <p className="pdl-note">{t(sum?.net ? 'Calendar note funding' : 'Calendar note', { asset: asset ?? '—' })}</p>
+      {desktop ? null : (
+        <p className="pdl-note">
+          {basis} {how}
+        </p>
+      )}
     </div>
   );
 }
