@@ -837,6 +837,21 @@
     font-size: var(--app-t-label);
   }
 
+  /* ── under 1440: six head figures in two rows of three, and a pane's tools go under its title before the title wraps ── */
+  @media (max-width: 1439px) {
+    .acc-head .ws-stats:has(> div:nth-child(6)) {
+      grid-auto-flow: row;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .acc-head .ws-stats:has(> div:nth-child(6)) > div:nth-child(3n + 1) {
+      padding-inline-start: 0;
+      border-inline-start: 0;
+    }
+    .acc-desk .ws-head {
+      flex-wrap: wrap;
+    }
+  }
+
   /* ── narrower desktops: one column of panes, the side under the main ── */
   @media (max-width: 1279px) {
     .acc-desk {
