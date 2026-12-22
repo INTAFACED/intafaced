@@ -112,11 +112,12 @@ for (const [width, height] of [
     const frames = await page.evaluate(() => window.__frames);
     expect(new Set(frames.map((one) => one.strip)).size).toBe(5);
     expect(frames.filter((one) => new Set(Object.values(one)).size !== 1)).toEqual([]);
-    for (const [symbol, mark] of [
-      ['BTC-PERP', 60123.5],
-      ['ETH-PERP', 2950],
+    for (const [symbol, mark, result] of [
+      ['BTC-PERP', 60123.5, position('BTC-PERP', 'unrealised')],
+      ['BTC-PERP', 60123.5, page.getByTestId('exit-line-entry').locator('.at-mark')],
+      ['ETH-PERP', 2950, position('ETH-PERP', 'unrealised')],
     ]) {
-      const drawn = await position(symbol, 'unrealised').textContent();
+      const drawn = await result.textContent();
       const said = Number(drawn.replace('−', '-').replace(/[^\d.-]/g, ''));
       expect(Math.abs(said - resultAt(symbol, mark)), `${symbol} ${drawn}`).toBeLessThan(0.02);
     }
