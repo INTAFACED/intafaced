@@ -62,6 +62,8 @@ import { ActionMenu, ALT_ENTER, Keys, MOD_KEY, type RowAction } from './search-m
 import { useOwnAccount, type OwnFigures } from './search-own';
 import { runsOf, sameKeys, settle } from './search-settle';
 import type { Held, Kind } from './TopSearch';
+import { useStopTyped } from '../shared/draft-stop';
+import { rememberRisk } from '../shared/last-risk';
 
 const finderCopy = defineCopy('customer.finder', {
   'Hide balances': 'Hide balances',
@@ -125,6 +127,9 @@ const finderCopy = defineCopy('customer.finder', {
   'Fill the ticket': 'Fill in the ticket',
   'Open the alert': 'Open the alert',
   Choose: 'Choose',
+  Market: 'Market',
+  '24h volume': '24h volume',
+  'Max leverage': 'Max leverage',
   Buy: 'Buy',
   'Close half long': 'Close half of your long',
   'Close half short': 'Close half of your short',
@@ -217,6 +222,7 @@ type Row = {
   shortcut?: string;
   tag?: string;
   value?: AnswerRow['value'];
+  offered?: AnswerRow['offered'];
   go?: string;
   completes?: string;
   card?: boolean;
@@ -279,7 +285,9 @@ export default function Finder({
   useWhenSet(inputRef, (box) => {
     box.current?.focus();
     const end = box.current?.value.length ?? 0;
-    if (held.typedEarly.current || box.current?.value === '/') box.current?.setSelectionRange(end, end);
+    const picked = held.picked.current;
+    if (picked) box.current?.setSelectionRange(held.typedEarly.current ? picked.to : picked.from, picked.to);
+    else if (held.typedEarly.current || box.current?.value === '/') box.current?.setSelectionRange(end, end);
     else box.current?.select();
   });
   const pages = useMemo(
@@ -561,6 +569,7 @@ function SearchPanel({
         setQuery('');
         close();
         inputRef.current?.blur();
+        if (traded?.risk && act.ask.kind === 'order' && act.ask.risk) rememberRisk(traded.risk);
         if (!askDesk(act.ask).deskIsOpen) navigate(act.desk);
         return;
       }
@@ -582,7 +591,7 @@ function SearchPanel({
   const rowOf = (answer: AnswerRow, group: Group): Row => ({
     ...answer,
     group,
-    go: goWord(answer.act),
+    go: answer.offered ? fc.t('Choose') : goWord(answer.act),
     completes: answer.act.do === 'type' ? answer.act.text : undefined,
     run: () => doAct(answer.act),
   });
@@ -601,6 +610,10 @@ function SearchPanel({
     t: answers.t,
   };
   const answer = ask ? answerAsk(ask, world) : null;
+  const traded = ask?.verb === 'buy' || ask?.verb === 'sell' || ask?.verb === 'between' ? ask : null;
+  const stopAt = traded?.stop?.in === 'price' ? traded.stop.price : null;
+  const stopOn = index?.tradable.find((one) => one.perp && one.coin === traded?.coin)?.symbol;
+  useStopTyped('search', stopOn ?? null, stopAt);
   const cancelOf = (coin: string): RowAction[] => {
     const [cancel] = own.orders ? answerAsk({ verb: 'cancel', coin, side: null, unread: [] }, world).rows : [];
     return cancel ? [actionOf(cancel)] : [];
@@ -1288,8 +1301,10 @@ function SearchPanel({
         const all = words.length && kindEntry ? counts[kindEntry.id] : 0;
         return (
           <li key={key} role="presentation">
-            <div className="tb-group-title finder-group" role="presentation">
-              {labelOf(group)}
+            <div className={`tb-group-title finder-group${inGroup[0]?.offered ? ' finder-offered' : ''}`} role="presentation">
+              {inGroup[0]?.offered
+                ? (['Market', 'Price', '24h volume', 'Max leverage'] as const).map((column) => <span key={column}>{fc.t(column)}</span>)
+                : labelOf(group)}
               {chosen === 'all' && kindEntry && all > inAll && (
                 <PanelLink onPress={() => pick(kindEntry.id)}>{t('All {count}', { count: String(all) })}</PanelLink>
               )}
@@ -1313,7 +1328,7 @@ function SearchPanel({
                             .join(' ') || undefined
                     }
                     aria-selected={position === at}
-                    className={`tb-option finder-option app-row${row.card ? ' finder-card' : row.market ? '' : ' app-row--one'}`}
+                    className={`tb-option finder-option app-row${row.card ? ' finder-card' : row.offered ? ' finder-offered' : row.market ? '' : ' app-row--one'}`}
                     data-market={row.market ? row.market.symbol : undefined}
                     onMouseMove={() => {
                       if (at !== position && !unpicked && !actions.current?.open) setActive(position);
@@ -1341,6 +1356,8 @@ function SearchPanel({
                           </span>
                         )}
                       </>
+                    ) : row.offered ? (
+                      <OfferedMarket {...row.offered} tag={row.tag} hint={row.hint} id={`${id}-${position}`} />
                     ) : (
                       <>
                         <span className="app-row__lead">
@@ -1749,6 +1766,35 @@ function MarketLine({
         <span className={`app-row__note app-num${trend === 'gain' ? ' app-gain' : trend === 'loss' ? ' app-down' : ''}`}>
           {changeText(market.change)}
         </span>
+      </span>
+    </>
+  );
+}
+
+function OfferedMarket({
+  id,
+  hint,
+  tag,
+  ...market
+}: NonNullable<AnswerRow['offered']> & { id: string; hint: string; tag: string | undefined }) {
+  return (
+    <>
+      <span aria-hidden="true">
+        <span className="app-row__name">
+          {market.ticker} <span className="finder-offered__list">{market.list}</span>
+        </span>
+        <span className="app-row__sub">{[market.plain, tag].filter(Boolean).join(' · ')}</span>
+      </span>
+      {[market.price, market.volume, market.leverage].map((figure, column) => (
+        <span key={column} aria-hidden="true" className="app-num" data-money>
+          {figure}
+        </span>
+      ))}
+      <span hidden id={`${id}-where`}>
+        {hint}
+      </span>
+      <span hidden id={`${id}-tag`}>
+        {tag}
       </span>
     </>
   );

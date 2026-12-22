@@ -140,6 +140,11 @@ export function onSeveralLists(markets: readonly NamedMarket[]): ReadonlySet<str
   return new Set([...lists].flatMap(([ticker, on]) => (on.size > 1 ? [ticker] : [])));
 }
 
+export function wordInALine(market: NamedMarket, all: readonly NamedMarket[]): string {
+  const ticker = marketCoin(market.base);
+  return ticker in NOT_SAID_BY_THE_VENUE && !onSeveralLists(all).has(ticker) ? ticker.toLowerCase() : market.symbol.toLowerCase();
+}
+
 export interface NamedKey extends NamedMarket {
   key: string;
   title?: string | null;
