@@ -22,6 +22,7 @@ import {
 } from './venue.mjs';
 import { doorCalls, ledgerView } from './venue-door.mjs';
 import { ownSpotMarket } from './own-market.mjs';
+import { confirmReview } from './venue-exits.mjs';
 
 // J-derivatives-29, in the running app (docs/roadmap/journeys.json): my venue account's mode decides whether my spot and
 // perps money is one balance or two. One test per step, titled "J-derivatives-29 #<n>", run in order on one TEST person,
@@ -230,6 +231,12 @@ test(`${J} #3 signs the move: the venue moves the USDC once; perps falls and spo
   const needed = await offer.getAttribute('data-needed');
   const asked = signatures(wallet);
   await offer.getByTestId('spot-short-move').click();
+  // The one review names the amount and what stays in perps; until it is confirmed nothing is prepared or signed.
+  const review = page.getByTestId('spot-move-review');
+  await expect(review.locator('[data-line="amount"]')).toHaveText(`${needed} USDC`, { timeout: 15_000 });
+  expect(calls.of('prepare')).toHaveLength(0);
+  expect(signatures(wallet)).toBe(asked);
+  await confirmReview(page, 'spot-move-review', 'Confirm move');
   await continueInWallet(page);
   await expect(offer).toHaveAttribute('data-state', 'landed', { timeout: 20_000 });
   // One signature, one prepare and one submit: one signed venue transfer of exactly the amount needed.

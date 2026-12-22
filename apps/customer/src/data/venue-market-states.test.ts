@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { venueMarketRow, venueModeOf, venueTickerRow, type VenueMarketState } from './venue-market-states';
+import { atNewestMarks, venueMarketRow, venueModeOf, venueTickerRow, type VenueMarketState } from './venue-market-states';
 import { everyMarket, listedCount, openSpot, pickSource, venueSpotMarkets } from './market-catalogue';
 import type { Loadable, MarketRow } from './types';
 
@@ -71,6 +71,39 @@ describe('venueMarketRow', () => {
     expect(venueMarketRow(market({ zone: 'higher_risk', zoneOrderCap: '100' })).limitOnly).toBe(true);
     expect(venueMarketRow(market({ status: 'limit_only' })).limitOnly).toBe(true);
     expect(venueMarketRow(market()).limitOnly).toBeUndefined();
+  });
+});
+
+describe('atNewestMarks', () => {
+  const NONE = { last: null, high: null, low: null, baseVolume: null, quoteVolume: null, bid: null, ask: null, spread: null };
+  const read = {
+    status: 'ready' as const,
+    asOf: 0,
+    data: {
+      venueId: 'test-venue',
+      asOf: OPENS,
+      test: true,
+      value: {
+        'BTC-PERP': { ...NONE, symbol: 'BTC-PERP', mark: '62620', open: '61000', change: '1620', changePct: '0.026557377049180327' },
+        'NEW-PERP': { ...NONE, symbol: 'NEW-PERP', mark: '2', open: null, change: null, changePct: null },
+        'PURR-USDC': { ...NONE, symbol: 'PURR-USDC', last: '4.55', open: '4', change: '0.55', changePct: '0.1375' },
+      },
+    },
+  };
+  // Catches: the desk's strip and chart head showing the 24h change of a price up to 30 s old beside a mark read 5 s ago, while the
+  // scanner works it out from the new one, so one market has two changes; each is a valid decimal and each part alone looks right.
+  it('moves the day’s change with the newest mark, from the same price 24 hours ago', () => {
+    const now = atNewestMarks(read, { 'BTC-PERP': '60390', 'NEW-PERP': '3' });
+    if (now.status !== 'ready') throw new Error('a ready read stays ready');
+    expect(now.data.value['BTC-PERP']).toMatchObject({ mark: '60390', open: '61000', change: '-610', changePct: '-0.01' });
+    expect(now.data.value['NEW-PERP'], 'no price 24 hours ago, so no change is made up').toMatchObject({
+      mark: '3',
+      change: null,
+      changePct: null,
+    });
+    expect(now.data.value['PURR-USDC'], 'a market without a mark keeps the venue’s own change').toBe(read.data.value['PURR-USDC']);
+    expect(atNewestMarks(read, null)).toBe(read);
+    expect(atNewestMarks({ status: 'loading' }, { 'BTC-PERP': '1' })).toEqual({ status: 'loading' });
   });
 });
 
