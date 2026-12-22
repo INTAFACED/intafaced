@@ -126,7 +126,7 @@ describe("the account's value and P&L", () => {
       },
     };
     await render(pnl());
-    expect(byId('perps-pnl-change')?.textContent).toBe('-7.5 USDC');
+    expect(byId('perps-pnl-change')?.textContent).toBe('−7.5 USDC');
     expect(byId('perps-pnl-change')?.dataset.direction).toBe('down');
     expect(byId('perps-pnl-since')?.textContent).toMatch(/^since \d\d:\d\d/);
   });

@@ -10,7 +10,12 @@ import { TestSessionProvider } from '../../../session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const state = vi.hoisted(() => ({ screens: [] as unknown[], tickers: 'ready' as 'ready' | 'error', retried: 0 }));
+const state = vi.hoisted(() => ({
+  screens: [] as unknown[],
+  tickers: 'ready' as 'ready' | 'error',
+  changes: {} as Record<string, string | null>,
+  retried: 0,
+}));
 const { session } = vi.hoisted(() => ({ session: { api: {}, userId: 'user-1' } }));
 vi.mock('../../../watchlists', async (original) => ({
   ...(await original<typeof import('../../../watchlists')>()),
@@ -49,12 +54,20 @@ const VENUE_TICKERS_SNAP = {
     },
   },
 };
+const tickersNow = () => {
+  const value = Object.entries(VENUE_TICKERS_SNAP.data.value).map(([symbol, row]) => [
+    symbol,
+    symbol in state.changes ? { ...row, changePct: state.changes[symbol] } : row,
+  ]);
+  return { ...VENUE_TICKERS_SNAP, data: { value: Object.fromEntries(value) } };
+};
+let tickersRead = tickersNow();
 const EMPTY_SNAP = { status: 'empty' as const };
 const FAILED_SNAP = { status: 'error' as const, retry: () => void (state.retried += 1) };
 const testPoller = Object.assign({} as Poller, {
   source: (key: string) => ({
     subscribe: () => () => undefined,
-    getSnapshot: () => (key.includes('venue-tickers') ? (state.tickers === 'error' ? FAILED_SNAP : VENUE_TICKERS_SNAP) : EMPTY_SNAP),
+    getSnapshot: () => (key.includes('venue-tickers') ? (state.tickers === 'error' ? FAILED_SNAP : tickersRead) : EMPTY_SNAP),
   }),
   refresh: () => undefined,
   invalidate: () => undefined,
@@ -97,6 +110,8 @@ beforeEach(() => {
   document.body.append(host);
   state.screens = [];
   state.tickers = 'ready';
+  state.changes = {};
+  tickersRead = tickersNow();
   state.retried = 0;
   chosen = [];
   mount();
@@ -175,15 +190,56 @@ it('the saved screen open comes back by name, and a second panel keeps its own s
   fill('Screen name', 'Movers');
   await press('Save screen');
   expect(settings.scanner).toMatchObject({ sort: { by: 'change', direction: 'desc' }, screen: (state.screens as SavedScreen[])[0]!.id });
+  expect((state.screens as SavedScreen[])[0]!.filters).toMatchObject({ changeMin: '0', changeMax: null });
   mountKept('scanner-2');
   expect(rows()).toEqual([]);
   await press('Top volume');
   remount('scanner');
-  expect(rows()).toEqual(['SOL', 'BTC', 'ETH', 'NEW']);
+  expect(rows()).toEqual(['SOL', 'BTC']);
   expect(button('Movers')).toBeDefined();
   remount('scanner-2');
   expect(rows()).toEqual(['BTC', 'ETH', 'SOL', 'NEW']);
   expect(button('Untitled scan')).toBeDefined();
+});
+
+const changed = (changes: Record<string, string | null>) => {
+  state.changes = changes;
+  tickersRead = tickersNow();
+  mountKept();
+};
+const saysNoMovers = () => host.querySelector('[data-testid="perps-scan-no-movers"]')?.textContent;
+
+// Catches: a rising market in the list of losers, or a market whose change is not known in either, when few markets moved.
+it('Biggest gainers lists risers only and Biggest losers fallers only; a list with none says so', async () => {
+  settings = {};
+  mountKept();
+  await press('Biggest losers');
+  expect(rows()).toEqual(['ETH']);
+  await press('Biggest gainers');
+  expect(rows()).toEqual(['SOL', 'BTC']);
+  expect(host.textContent).toContain('1 has no figure to test');
+  changed({ 'ETH-PERP': '0.01' });
+  expect(rows()).toEqual(['SOL', 'BTC', 'ETH']);
+  await press('Biggest losers');
+  expect(rows()).toEqual([]);
+  expect(saysNoMovers()).toBe('No market is down over 24 hours.');
+  changed({ 'BTC-PERP': '-0.01', 'ETH-PERP': '0', 'SOL-PERP': '-0.02' });
+  expect(rows()).toEqual(['SOL', 'BTC']);
+  await press('Biggest gainers');
+  expect(saysNoMovers()).toBe('No market is up over 24 hours.');
+  changed({ 'BTC-PERP': null, 'ETH-PERP': null, 'SOL-PERP': null });
+  expect(saysNoMovers()).toBe('No market here has a change over 24 hours yet.');
+});
+
+// Catches: a sort pressed on the table hiding the markets that moved the other way, as if the heading were the movers key.
+it('sorting the table by its 24h heading keeps every market; only the movers keys leave markets out', async () => {
+  settings = {};
+  mountKept();
+  await press('Top volume');
+  act(() => header('24h').click());
+  expect(rows()).toHaveLength(PERPS.length);
+  expect(button('Biggest gainers')?.getAttribute('aria-pressed')).toBe('false');
+  expect(button('Biggest losers')?.getAttribute('aria-pressed')).toBe('false');
 });
 
 it('settings that do not read as a scan start the panel with none', () => {

@@ -10,7 +10,7 @@ import {
   type TableViewControl,
 } from '@intafaced/ui/lit/templates';
 import { useAppProduct } from '@intafaced/ui/product';
-import { fmtAmount, fmtPct, fmtPrice, useSparklines, useVenueDays } from '../../../../data';
+import { direction, fmtAmount, fmtPct, fmtPrice, useSparklines, useVenueDays } from '../../../../data';
 import { useNow } from '../../../../shared/outside';
 import { usePreferences } from '../../../../shared/preferences';
 import { clockTime } from '../../../../shared/time';
@@ -34,7 +34,7 @@ import {
 import { useTimeframeChanges, type Cell } from '../../screener/reads';
 import { screenerCopy } from '../../screener/screener-copy';
 import { useSteadyOrder } from './scan-steady';
-import { KEY_OF_COLUMN, shownInOrder, type ScanTable } from './scan-table';
+import { KEY_OF_COLUMN, shownInOrder, type Movers, type ScanTable } from './scan-table';
 import { usePerpUniverse, useSpotUniverse, type Universe } from './scan-universe';
 import { ageOf, useFilterWords } from './scan-words';
 import { scannerCopy } from './scanner-copy';
@@ -49,6 +49,7 @@ interface ScanRow extends MarketRow {
 export interface ScanResultsProps {
   kind: ScreenKind;
   filters: ScreenFilters;
+  movers: Movers | null;
   setFilters: (next: ScreenFilters) => void;
   clear: () => void;
   table: ScanTable;
@@ -101,6 +102,7 @@ function ScanResults({
   universe,
   kind,
   filters,
+  movers,
   setFilters,
   clear,
   table,
@@ -147,9 +149,12 @@ function ScanResults({
     { id: 'funding', sortType: 'decimal', value: (row) => row.funding ?? null },
     { id: 'openInterest', sortType: 'decimal', value: (row) => row.openInterest ?? null },
   ];
-  const matching = sortRowsBy(found.rows, sortable, table.sorts);
+  const turns = found.rows.map((row) => direction(ratioOf(changeOf(row.market.symbol))));
+  const moved = movers === null ? found.rows : found.rows.filter((_, at) => turns[at] === (movers === 'gainers' ? 'up' : 'down'));
+  const noFigure = found.noFigure + (movers === null ? 0 : turns.filter((turn) => turn === null).length);
+  const matching = sortRowsBy(moved, sortable, table.sorts);
   const live = matching.map((row) => row.market.symbol);
-  const steady = useSteadyOrder(live, all, JSON.stringify([filters, table.sorts, tf, universeList]));
+  const steady = useSteadyOrder(live, all, JSON.stringify([filters, movers, table.sorts, tf, universeList]));
   const matches = new Set(live);
   const drawn = steady.order.flatMap((symbol) => all.get(symbol) ?? []);
   const left = drawn.length - matches.size;
@@ -260,8 +265,17 @@ function ScanResults({
       : removedBy === null || removedBy === 'universe'
         ? s('removedByList')
         : s('removedBy', { filter: said(removedBy) });
+  const span = s(`tf_${tf}`);
+  const stillReading = found.rows.some((row) => changeOf(row.market.symbol).state === 'loading');
+  const noMovers = turns.every((turn) => turn === null) ? t('None known', { span }) : t(`None ${movers ?? 'gainers'}`, { span });
   const empty =
-    universe.marketsRead === 'failed' ? (
+    movers !== null && found.rows.length > 0 ? (
+      <div className="scan-none">
+        <p className="pds-note" data-testid="perps-scan-no-movers">
+          {stillReading ? s('loadingCell') : noMovers}
+        </p>
+      </div>
+    ) : universe.marketsRead === 'failed' ? (
       <div className="scan-none">
         <p className="pds-note" role="alert">
           {s('marketsFailedTitle')}. {s('marketsFailedBody')}
@@ -390,7 +404,7 @@ function ScanResults({
                 ) : null}
                 <FiguresAge universe={universe} />
                 <span>{t('Scanned', { count: String(universe.markets.length) })}</span>
-                {found.noFigure > 0 ? <span>{t('No figure', { count: String(found.noFigure) })}</span> : null}
+                {noFigure > 0 ? <span>{t('No figure', { count: String(noFigure) })}</span> : null}
               </p>
             )}
             <div className="scan-tools">
