@@ -2,6 +2,8 @@ import { expect, it } from 'vitest';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import { inkOn, tagsOf } from './chart-tags';
 import { chartTagsCopy } from './chart-tags-copy';
+import { futuresVenueCopy } from '../futures/venue-copy';
+import { asLastKnown } from '../futures/chart-lines';
 
 const t = chartTagsCopy.forLocale('en').t;
 const lines: ChartOrderLine[] = [
@@ -32,6 +34,20 @@ it('one vocabulary names every line: its purpose first, its size only on an orde
     'Yesterday',
   ]);
   expect(new Set(tags.map(({ id }) => id)).size).toBe(tags.length);
+});
+
+// Catches: the whole desk closing to an error page the moment the venue stops answering, because "0.25 · last known" was handed on as an amount; both are strings, so no type sees it.
+it('a position kept from the venue’s last answer still has its tag, and its words say it is the last known', () => {
+  const entry: ChartOrderLine = {
+    price: '58790.2',
+    side: 'buy',
+    title: 'Long 0.25 +12.00',
+    kind: 'entry',
+    entry: { side: 'Long', size: '0.25', result: '+12.00' },
+  };
+  const kept = asLastKnown(entry, futuresVenueCopy.forLocale('en').t);
+  expect(tagsOf([kept], [], 'BTC', t)[0]?.name).toBe('Long 0.25 BTC, average entry');
+  expect(kept.entry).toMatchObject({ size: '0.25', result: '', words: 'Long 0.25 · last known' });
 });
 
 // Catches: dark figures on a dark candle colour the trader picked, so the last price can't be read; the colour is only known at run time.
