@@ -144,6 +144,9 @@ test('dbg tabs', async ({ page }) => {
   }));
 });
 test('dbg drag', async ({ page }) => {
+  page.on('pageerror', (e) => say('pageerror', String(e.stack ?? e).slice(0, 3000)));
+  page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) say('console', m.text().slice(0, 3000)); });
+  page.on('framenavigated', (f) => say('nav', f.url()));
   await openDesk(page, 1440, 900);
   await hold(page, 'perps-account');
   await over(page, 'perps-markets', 0.5, 0.5);
@@ -155,7 +158,10 @@ test('dbg drag', async ({ page }) => {
   await hold(page, 'perps-blotter');
   say('canvas while held', await page.locator('.sm-canvas').evaluate((n) => [n.className, n.clientWidth, n.clientHeight]));
   await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + 3, { steps: 8 });
-  say('said', await page.getByTestId('perps-drag-said').textContent());
+  await page.waitForTimeout(1500);
+  await pic(page, 'drag-1440-held');
+  say('body', await page.locator('body').evaluate((n) => n.innerText.slice(0, 1500)));
+  say('said', await page.getByTestId('perps-drag-said').textContent({ timeout: 3000 }));
   await pic(page, 'drag-1440');
   say('at', await page.getByTestId('perps-blotter').evaluate((panel) => {
     const head = panel.querySelector('.pd-panel-head'); const box = head.getBoundingClientRect(); const out = [];

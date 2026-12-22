@@ -34,7 +34,7 @@ test('desk at 1710x985: search key, head table key, interval keys and scanner he
   expect(sHeld.color).toBe(sRest.color);
   expect(sHeld.bg).not.toBe(sRest.bg);
 
-  const tk = page.locator('.pd .pd-panel-head .lt-table-key').first();
+  const tk = page.locator('.pd [data-type="positions"] .pd-panel-head .lt-table-key').first();
   await expect(tk).toBeVisible();
   await page.mouse.move(1, 1);
   const tkRest = await readPaint(tk);

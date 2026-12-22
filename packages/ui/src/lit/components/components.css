@@ -3807,9 +3807,10 @@ button.lt-book-last-price {
     }
   }
 }
+/* Five tabs in a narrow panel (a Trade desk at 1440) keep one line: their words stay whole and only the room beside each closes in. */
 @container (width < 24rem) {
-  [data-lit-choices='control'] .lit-segmented[data-lit-part='views'] {
-    gap: 0.5rem;
+  [data-lit-choices='control'] [data-lit-segmented='tabs-line'] > .lit-segmented > button {
+    padding-inline: 0.28125rem;
   }
 }
 /* The menus of such a room: 4 from their key, on the room's glass with its rim, their rows 30 high. */
