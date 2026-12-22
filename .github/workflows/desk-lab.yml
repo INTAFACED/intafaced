@@ -1,0 +1,180 @@
+{
+ "name": "Desk lab",
+ "on": {
+  "push": {
+   "branches": [
+    "proto/desk-93-all"
+   ]
+  }
+ },
+ "permissions": {
+  "contents": "read"
+ },
+ "defaults": {
+  "run": {
+   "shell": "bash"
+  }
+ },
+ "jobs": {
+  "types": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile "
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {},
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer && node ../../tooling/scripts/tsc.mjs --noEmit > ../../lab/types.log 2>&1"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-types",
+      "path": "lab",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "gates": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 0,
+      "filter": "blob:none",
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile "
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {},
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ngit rm -q -f .github/workflows/desk-lab.yml && git -c user.name=ci -c user.email=ci@invalid commit -q -m lab && mv lab ../lab; bad=0; pnpm gates --without-tooling-tests > ../lab/gates.log 2>&1 || bad=1; node tooling/ci/dead-code.mjs > ../lab/dead.log 2>&1 || bad=1; mv ../lab lab; exit $bad"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-gates",
+      "path": "lab",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "unit": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {},
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests 'src/app/Finder.render.test.tsx\nsrc/app/account-menu.render.test.tsx\nsrc/app/agents-off-old-wrapper.render.test.tsx\nsrc/app/algo-room-frame.render.test.tsx\nsrc/app/bank-room-frame.render.test.tsx\nsrc/app/beta-access-follow.render.test.tsx\nsrc/app/emailed-link-panel.render.test.tsx\nsrc/app/lit-look-root.render.test.tsx\nsrc/app/not-found.render.test.tsx\nsrc/app/not-offered.render.test.tsx\nsrc/app/partner-withdraw-sends-out.render.test.tsx\nsrc/app/pay-room-frame.render.test.tsx\nsrc/app/public-frame.render.test.tsx\nsrc/app/room-blocker.render.test.tsx\nsrc/app/room-load-failure.render.test.tsx\nsrc/app/session-gate.render.test.tsx\nsrc/app/shell-bars.render.test.tsx\nsrc/app/support-off-old-wrapper.render.test.tsx\nsrc/app/team-desk.render.test.tsx\nsrc/app/trade-desk-frame.render.test.tsx\nsrc/app/web3-frame-loading.render.test.tsx\nsrc/data/activity.test.ts\nsrc/data/dates.test.ts\nsrc/data/favorites.test.ts\nsrc/data/feed-link.test.ts\nsrc/data/figures.test.ts\nsrc/data/format-language.test.ts\nsrc/data/hooks.test.tsx\nsrc/data/identity.test.ts\nsrc/data/money-paths.test.ts\nsrc/data/poll.test.ts\nsrc/data/refusals.test.ts\nsrc/data/venue-day.test.ts\nsrc/data/venue-market-states.test.ts\nsrc/features/trade/venue/liquidation-none.render.test.tsx\nsrc/features/trade/venue/live-market.test.ts\nsrc/features/trade/venue/live-reads.test.ts\nsrc/features/trade/venue/own-wallet.render.test.tsx\nsrc/features/trade/venue/partial-fill-words.test.ts\nsrc/features/trade/venue/review-approval-lost.dom.test.tsx\nsrc/features/trade/venue/review-builder-fee.render.test.tsx\nsrc/features/trade/venue/review-fee-approval.render.test.tsx\nsrc/features/trade/venue/session-connect.render.test.tsx\nsrc/features/trade/venue/session-replaces.render.test.tsx\nsrc/features/trade/venue/session-rooms.render.test.tsx\nsrc/features/trade/venue/session-signer.test.ts\nsrc/features/trade/venue/shared-read.test.tsx\nsrc/features/trade/venue/trading-address.render.test.tsx\nsrc/features/trade/venue/two-tabs.test.ts\nsrc/features/trade/venue/venue-actions-not-sent.dom.test.tsx\nsrc/features/trade/venue/venue-actions-session.dom.test.tsx\nsrc/features/trade/venue/venue-council.test.ts\nsrc/features/trade/venue/venue-fill-groups.test.ts\nsrc/features/trade/venue/venue-outage.render.test.tsx\nsrc/features/trade/venue/wallet-reads.test.ts\nsrc/features/trade/screen/perps/desk-idle.render.test.tsx' >> ../../lab/unit.log 2>&1 || bad=1; done; exit $bad"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-unit",
+      "path": "lab",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  }
+ }
+}
