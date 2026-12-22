@@ -121,6 +121,8 @@ function idempotencyHeader(req: FastifyRequest): string | undefined {
   return Array.isArray(v) ? v.join(',') : v;
 }
 
+const guardIn = (body: unknown): unknown => (typeof body === 'object' && body !== null && 'guard' in body ? body.guard : null);
+
 export function venueRefusalReply(reply: FastifyReply, err: unknown) {
   const notSent = refusedBeforeSending(err) ? { sent: false as const } : {};
   if (err instanceof VenueRefusalError) {
@@ -1258,6 +1260,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       instant?: boolean | null;
       instantMaxQuote?: string | null;
       slippageBps?: number | null;
+      acceptedRiskTier?: number | null;
     }>(req, reply);
     if (!b) return;
     return answer(
@@ -1279,6 +1282,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
             instant: b.instant === true,
             instantMaxQuote: b.instantMaxQuote ?? null,
             slippageBps: b.slippageBps ?? null,
+            guard: guardIn(req.body),
+            acceptedRiskTier: b.acceptedRiskTier ?? null,
           }),
         ),
       b.venueId,
