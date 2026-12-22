@@ -50,7 +50,7 @@ async function held() {
       .map((o) => `${o.trigger.role} ${trim(o.trigger.price)} for ${trim(o.remaining)}${o.waitsForEntry ? ' (waits)' : ''}`)
       .sort(),
     entries: mine.filter((o) => !o.trigger).map((o) => `${o.side} ${trim(o.remaining)} of ${trim(o.amount)} at ${trim(o.price)}`),
-    orders: new Set(fills.value.filter((f) => f.symbol === SYMBOL).map((f) => f.venueOrderId)).size,
+    orders: new Set(fills.value.filter((f) => f.symbol === SYMBOL).map((f) => f.venueClientOrderId)).size,
   };
 }
 const note = async (label) => {
