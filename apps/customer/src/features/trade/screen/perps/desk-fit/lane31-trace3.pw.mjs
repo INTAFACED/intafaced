@@ -150,14 +150,13 @@ async function traced(page) {
   const events = [];
   cdp.on('Tracing.dataCollected', ({ value }) => { for (const e of value) if (/UpdateLayoutTree|^Layout$|Invalidation|FunctionCall|FireAnimationFrame/.test(e.name)) events.push(e); });
   await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.stack', 'disabled-by-default-devtools.timeline.invalidationTracking', 'v8.execute'] } });
-  const box = await page.getByTestId('pc-host').first().boundingBox();
-  const until = Date.now() + 3_000;
-  for (let i = 0; Date.now() < until; i += 1) { await page.mouse.move(box.x + 60 + (i * 7) % (box.width - 160), box.y + 40 + (i * 3) % (box.height - 90)); await later(12); }
+  await later(3_000);
   const done = new Promise((ok) => cdp.once('Tracing.tracingComplete', ok));
   await cdp.send('Tracing.end');
   await done;
   events.sort((a, b) => a.ts - b.ts);
   let before = [];
+  const places = new Map();
   const passes = [];
   for (const e of events) {
     if (/Invalidation/.test(e.name)) { before.push(e); continue; }
@@ -166,7 +165,7 @@ async function traced(page) {
     for (const one of before) {
       const d = one.args?.data ?? {};
       const top = d.stackTrace?.[0];
-      const said = [one.name.replace('InvalidationTracking', ''), d.reason ?? '', (d.nodeName ?? '').slice(0, 70), d.subtree ? 'SUBTREE' : '', d.changedClass ?? d.changedId ?? d.changedAttribute ?? d.changedPseudo ?? '', (d.selectors ?? []).slice(0, 2).map((s) => s.selector ?? '').join(' ; ').slice(0, 160), d.extraData ?? '', top ? (top.functionName || '-') + ':' + top.columnNumber : ''].join('|');
+      const said = [one.name.replace('InvalidationTracking', ''), d.reason ?? '', (d.nodeName ?? '').slice(0, 70), d.subtree ? 'SUBTREE' : '', d.changedClass ?? d.changedId ?? d.changedAttribute ?? d.changedPseudo ?? '', (d.selectors ?? []).slice(0, 2).map((s) => s.selector ?? '').join(' ; ').slice(0, 160), d.extraData ?? '', (d.stackTrace ?? []).slice(0, 5).map((f) => { places.set(f.url + '#' + f.lineNumber + '#' + f.columnNumber, f); return (f.functionName || '-') + ':' + f.lineNumber + ':' + f.columnNumber; }).join(' < ')].join('|');
       by.set(said, (by.get(said) ?? 0) + 1);
     }
     passes.push({ ms: Math.round((e.dur ?? 0) / 100) / 10, elements: e.args?.elementCount ?? null, by: [...by.entries()].sort((a, b) => b[1] - a[1]).slice(0, 14) });
@@ -178,7 +177,19 @@ async function traced(page) {
   const total = new Map();
   for (const p of passes) if (p.ms > 2) for (const [said] of p.by) { const was = total.get(said) ?? { n: 0, ms: 0 }; was.n += 1; was.ms = Math.round(was.ms + p.ms); total.set(said, was); }
   for (const [said, t] of [...total.entries()].sort((a, b) => b[1].ms - a[1].ms).slice(0, 30)) say('in slow passes', { ...t, said });
-  for (const p of [...passes].sort((a, b) => b.ms - a.ms).slice(0, 6)) say('slow', p);
+  const wanted = new Set();
+  for (const p of [...passes].sort((a, b) => b.ms - a.ms).slice(0, 8)) {
+    say('slow', { ...p, by: p.by.slice(0, 6) });
+    for (const [said] of p.by) for (const m of said.matchAll(/:(\d+):(\d+)/g)) wanted.add(m[1] + '#' + m[2]);
+  }
+  let told = 0;
+  for (const [key, f] of places) {
+    if (!wanted.has(f.lineNumber + '#' + f.columnNumber) || told > 40) continue;
+    told += 1;
+    const text = await page.evaluate(async (u) => (await fetch(u)).text(), f.url).catch(() => '');
+    const line = text.split('\n')[f.lineNumber - 1] ?? text.split('\n')[f.lineNumber] ?? '';
+    say('source', { at: f.lineNumber + ':' + f.columnNumber, text: line.slice(Math.max(0, f.columnNumber - 160), f.columnNumber + 120) });
+  }
 }
 
 for (const [name, studies] of [['four indicators each', FOUR]])
