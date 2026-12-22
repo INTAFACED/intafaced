@@ -4,7 +4,7 @@ import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, defineConfig, loadEnv, minifySync, runnerImport, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
-import { homeBoot } from './src/app/boot';
+import { frontChunks, homeBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
 import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
 import { clockTests } from './scripts/clock-readers.mjs';
@@ -216,13 +216,7 @@ export default defineConfig(({ mode }) => {
         },
         output: {
           codeSplitting: {
-            groups: [
-              {
-                name: 'entry-core',
-                tags: ['$initial'],
-                priority: 10,
-              },
-            ],
+            groups: frontChunks(),
           },
         },
       },

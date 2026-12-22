@@ -5,6 +5,7 @@ import { createSessionController, sessionSchema, type RefreshOutcome, type Sessi
 import { useProfiles, type Profiles } from './use-profiles';
 import { useRunning } from '../../shared/running';
 import { deskArrivals } from '../../app/early-reads';
+import { frontKeeper } from '../../app/front';
 
 export { sessionSchema, type Session };
 export type SessionContext = {
@@ -44,6 +45,7 @@ function SessionProviderLive({ children }: { children: ReactNode }) {
   );
   const accessToken = session?.accessToken;
   useRunning(useMemo(() => deskArrivals(controller), [controller]));
+  useRunning(useMemo(() => frontKeeper(controller), [controller]));
   useRunning(controller);
   const api = useMemo(
     () =>
