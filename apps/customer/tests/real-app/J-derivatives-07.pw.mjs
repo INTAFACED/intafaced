@@ -7,6 +7,7 @@ import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { doorCalls, ledgerUntouched, ledgerView, openVenueRoom, signedOnVenue, venueAt, venueNow, walletOwner } from './venue-door.mjs';
 import { TEST_VENUE, testVenueAt, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
+import { confirmReview } from './venue-exits.mjs';
 
 // J-derivatives-07, "I understand a liquidation on the venue and its aftermath: fee, insurance fund and
 // auto-deleveraging", on the person's own venue account (the launch money model: the venue liquidates, charges its fee and
@@ -168,6 +169,7 @@ test(`${J} #1 opens a position's liquidation panel: the venue's state (none, in 
   const asked = signatures(wallet);
   await margin.getByRole('textbox', { name: 'Amount (USDC)', exact: true }).fill('1');
   await margin.getByRole('button', { name: 'Add margin', exact: true }).click();
+  await confirmReview(page, 'isolated-margin-review', 'Confirm add margin');
   const theirs = await testVenueAt(TEST_VENUE, '/prepare', {
     account: accountOf(venue, s.owner),
     signer: { role: 'owner', address: s.owner },
