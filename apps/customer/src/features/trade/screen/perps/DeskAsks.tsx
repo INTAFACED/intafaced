@@ -3,6 +3,7 @@ import { useCommandValue } from '../../../../shared/command-values';
 import { deskAskWaiting, subscribeDeskAsk, takeDeskAsk, type DeskAsk } from '../../../../shared/desk-ask';
 import { lazyPart } from '../../../../shared/lazy-room';
 import { useWhenSet } from '../../../../shared/outside';
+import { saidBy } from '../../venue/last-said';
 import { ReadProblem, useVenueAccount, useVenueActions } from '../../venue/VenueKit';
 import { VenueCancelMany } from '../desk/VenueOrderChanges';
 import type { DeskParts } from '../futures/desk-parts';
@@ -62,7 +63,8 @@ export function DeskAsks({ parts }: { parts: Parts }) {
 function CancelAsked({ parts, owner, asked, onClose }: { parts: Parts; owner: string; asked: CancelAsk; onClose: () => void }) {
   const account = useVenueAccount(owner, { positions: true });
   const { run } = useVenueActions(owner);
-  const { data, failure } = account.openOrders;
+  const { failure } = account.openOrders;
+  const { data } = saidBy(account.openOrders);
   const scope = useMemo(
     () =>
       'symbol' in asked ? { kind: 'market' as const, symbol: asked.symbol } : { kind: 'asked' as const, name: asked.name, ids: asked.ids },
