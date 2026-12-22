@@ -517,12 +517,12 @@
 .pd[data-summit-surface] .pd-blotter[data-shows] > [role='group'] {
   margin-inline: calc(0.25rem - var(--pd-inset));
 }
-/* In a quarter of a 1440 window every tab still reads whole. */
+/* Five tabs in a narrow panel (a Trade desk at 1440) stay on one line with every word whole: only the room beside each closes in. */
 @container blotter (width < 24rem) {
   .pd[data-summit-surface] .pd-blotter[data-shows] > [role='group'] > button {
-    padding-inline: 0.3125rem;
+    padding-inline: 0.28125rem;
     &[aria-pressed='true'] {
-      background-size: calc(100% - 0.625rem) 0.125rem;
+      background-size: calc(100% - 0.5625rem) 0.125rem;
     }
   }
 }
@@ -660,10 +660,11 @@
       &::after {
         content: '%' / '';
         position: absolute;
-        inset-block-start: 0;
+        inset-block: 0;
         inset-inline-end: 0.5rem;
+        align-content: center;
         color: var(--ds-summit-secondary);
-        line-height: var(--lit-key-h);
+        line-height: 1rem;
         pointer-events: none;
       }
     }
@@ -1015,6 +1016,26 @@
   & .lt-sort:not(:has(.lt-arrow)) {
     gap: 0;
   }
+}
+.pd[data-summit-surface] .pd-history-fills {
+  position: sticky;
+  inset-inline-start: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 2rem;
+  margin-block-start: 0.5rem;
+  padding-inline: 0.75rem;
+  & > h3 {
+    margin: 0;
+    color: var(--ds-summit-text);
+    font-size: var(--lit-type-label-size);
+    font-weight: 550;
+  }
+}
+:root[data-product] .pd[data-summit-surface] .pd-room .pd-blotter[data-testid='perps-recent-orders'] tbody > tr > td {
+  block-size: 2.125rem;
+  padding-block: 0;
 }
 .pd-history-none {
   padding-block: 1.3125rem;

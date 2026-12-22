@@ -2,7 +2,7 @@ import { useBalance, useDeskView } from './desk-view';
 import { useCancelOne } from './cancel-one';
 import { restsOnVenue, WorkResting, type RestingWork } from './resting-work';
 import { useSendReview } from '../../venue/use-send-review';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
 import { Button, Segmented } from '@intafaced/ui/lit';
@@ -480,6 +480,7 @@ function PositionsTable({
   const hidden = sorting.tableProps.view?.value.hide ?? [];
   const room = useRowRoom(summit, rows.map(symbolOf).join(' '));
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const listId = useId();
   const more = (symbol: string) =>
     setOpened((now) => {
       const next = new Set(now);
@@ -536,7 +537,7 @@ function PositionsTable({
         <>
           <RowMargin position={row} hidden={hidden} mode={modeOf(row)} />
           {folded || room.step.out.length > 0 ? (
-            <RowMoreKey symbol={row.symbol} open={opened.has(row.symbol)} press={() => more(row.symbol)} />
+            <RowMoreKey id={`${listId}${row.symbol}`} symbol={row.symbol} open={opened.has(row.symbol)} press={() => more(row.symbol)} />
           ) : null}
         </>
       ) : null}
@@ -675,7 +676,7 @@ function PositionsTable({
     const said = folded ? [] : ['margin', 'leverage'];
     const figures = deskColumns.filter((c) => room.step.out.includes(c.key) && !hidden.includes(c.key) && !said.includes(c.key));
     return opened.has(row.symbol) && (folded || room.step.out.length > 0) ? (
-      <RowMore position={row} columns={figures}>
+      <RowMore id={`${listId}${row.symbol}`} position={row} columns={figures}>
         {folded ? (
           <p className="pd-row-more-keys">
             {breakevenOf(row)} {reverseOf(row)}
