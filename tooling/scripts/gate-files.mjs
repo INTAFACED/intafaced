@@ -28,9 +28,10 @@ const GATE_PATHS = [
   ['tooling/scripts/journey-freeze-guard.mjs', 'the journey harness guard: no journey leaks the platform posting freeze'],
   ['apps/customer/tests/real-app/journey.mjs', "every journey's test, wrapped by the posting-freeze guard"],
   ['tooling/scripts/tooling-tests.mjs', 'which tooling tests the Doctrine gates run'],
-  ['docs/runbooks/journey-baseline.json', "the steps the Real-app journeys run on main may fail, which decide that run's verdict"],
-  ['docs/roadmap/slices.json', 'the code each journey step touches, which the money checks read'],
-  ['docs/roadmap/journeys.json', 'the journey steps the journeys run, its verdict and the money rule read'],
+  [
+    'docs/roadmap/journeys.json',
+    'the launch list: the steps the journeys run and its verdict read, which are money, and which wait on someone',
+  ],
   ['.oxlintrc.json', "the lint rules the lint ratchet judges every pull request by (it reads main's copy)"],
   ['Cargo.toml', "the Rust workspace's lints (unsafe code forbidden, no unwrap or float arithmetic) and its release profile"],
   ['clippy.toml', 'where the Rust lints let tests unwrap, panic and index'],
