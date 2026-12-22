@@ -1,6 +1,7 @@
 import * as React from 'react';
 
-const WHOLE = 0.99;
+const SLACK = 0.75;
+const STEPS = [0.98, 0.985, 0.99, 0.995, 1];
 const FAR = 100_000;
 
 const pinned = (cell: Element | undefined) => {
@@ -26,13 +27,15 @@ const watchColumns = (keys: string) => (scroller: HTMLElement | null) => {
     const drawn = rows();
     const onward = getComputedStyle(table).direction === 'rtl' ? -1 : 1;
     const scrolls = scroller.scrollWidth > scroller.clientWidth + 1;
+    const box = scroller.getBoundingClientRect();
     const columns = heads.map((head, index) => {
       const at = head.getBoundingClientRect();
-      const figures = at.width > 0 && head.textContent.trim() !== '' && !pinned(head) && !pinned(drawn[0]?.children[index]);
-      return { head, start: at.left * onward, figures, cut: scrolls && figures && outside.has(head) && at.width <= scroller.clientWidth };
+      const free = at.width > 0 && head.textContent.trim() !== '' && !pinned(head) && !pinned(drawn[0]?.children[index]);
+      const cut = scrolls && free && head.dataset.align === 'end' && outside.has(head) && at.width <= scroller.clientWidth;
+      return { head, start: at.left * onward, cut, seen: free && !cut && at.right > box.left && at.left < box.right };
     });
-    const whole = columns.filter((c) => c.figures && !c.cut);
-    const last = whole.length > 0 ? whole.reduce((a, b) => (b.start > a.start ? b : a)) : null;
+    const seen = columns.filter((c) => c.seen);
+    const last = seen.length > 0 ? seen.reduce((a, b) => (b.start > a.start ? b : a)) : null;
     columns.forEach(({ head, cut }, index) => {
       head.toggleAttribute('data-cut', cut);
       head.toggleAttribute('data-more', head === last?.head && columns.some((c) => c.cut && c.start > last.start));
@@ -63,12 +66,12 @@ const watchColumns = (keys: string) => (scroller: HTMLElement | null) => {
     seen?.disconnect();
     seen = new IntersectionObserver(
       (entries) => {
-        for (const { target, intersectionRatio } of entries)
-          if (intersectionRatio < WHOLE) outside.add(target);
+        for (const { target, intersectionRatio, boundingClientRect } of entries)
+          if ((1 - intersectionRatio) * boundingClientRect.width > SLACK) outside.add(target);
           else outside.delete(target);
         mark();
       },
-      { root: scroller, rootMargin: margin, threshold: WHOLE },
+      { root: scroller, rootMargin: margin, threshold: STEPS },
     );
     for (const head of heads) seen.observe(head);
   };
