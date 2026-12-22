@@ -102,7 +102,8 @@ function fakes(
       const step = cmd === 'pnpm' ? 'install' : (['launch', 'build'].find((name) => args.includes(name)) ?? 'stop');
       look(step);
       if (step === 'install' && current === installFails) return 1;
-      if (step === 'build') return buildExit(current);
+      // Without `--beside` the script refuses to build next to a running stack.
+      if (step === 'build') return args.includes('--beside') ? buildExit(current) : 2;
       return step === 'launch' ? launch : 0;
     },
     anvil: () => ({ line: 'anvil: fake', fresh: chainNew }),
