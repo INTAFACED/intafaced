@@ -22,9 +22,9 @@ export function journeyFiles(dir) {
     .sort();
 }
 
-// Getting back into an account after losing the phone: no launch journey, but sign-in, so its walk stays and runs
-// (project-state decision PR #5314).
-const ALSO_RUN = new Set(['J-identity-05']);
+// No launch journeys, but walks main runs all the same: getting back into an account after losing the phone, because it is
+// sign-in (project-state decision PR #5314), and the screener, a room the beta shows.
+const ALSO_RUN = new Set(['J-identity-05', 'J-charts-desk-12']);
 
 /** What main runs after every merge: the walks of the journeys on the launch list, and the ones that belong to no single journey. */
 export function launchFiles(files, listed) {

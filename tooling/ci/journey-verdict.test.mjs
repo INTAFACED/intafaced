@@ -49,6 +49,20 @@ test("main's verdict: every walk passes, and one about money passes at its first
   assert.deepEqual(failedOn(report(retried('J-a-01 #1', undefined, 'failed', 'skipped'))).length, 1, 'a retry that did not run');
 });
 
+// Catches: a payment that failed on this version counting as working because somebody ran the whole run again.
+test('running a version again clears a walk that failed, unless it is about money', () => {
+  const both = report(ok('J-bank-05 #1', BANK), ok('J-bank-05 #2', BANK));
+  const before = [
+    { walk: 'J-bank-05 #1', file: BANK, state: 'failed', money: true, why: 'paid twice' },
+    { walk: 'J-bank-05 #2', file: BANK, state: 'failed', money: false, why: 'slow' },
+  ];
+  const got = judgeMain({ report: both, planned: [BANK], journeys: listOf({ 'J-bank-05': LIST['J-bank-05'] }), before });
+  assert.deepEqual(
+    got.failed.map((r) => [r.walk, r.state, r.why]),
+    [['J-bank-05 #1', 'flaky', 'paid twice']],
+  );
+});
+
 // Catches: a walk that never ran counting as one that passed.
 test("main's verdict: a walk that was skipped, never ran or doesn't exist is no pass; one that waits on someone outside may fail", () => {
   assert.deepEqual(failedOn(report(ok('J-a-01 #1'), skip('J-a-01 #2'))), [['J-a-01 #2', false, '']]);

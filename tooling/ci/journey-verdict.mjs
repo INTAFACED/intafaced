@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The verdict on one run of the launch walks, against the launch list (docs/roadmap/journeys.json).
 //   On main (judgeMain): every walk that was planned ran and passed, and every step on the list has one. A money walk that
-//   passed only on its retry has not passed. The beta takes no version this turned red (Nino, 22 Dec 2026, project-state#5207).
+//   passed only when it was run again has not passed. The beta takes no version this turned red (Nino, 22 Dec 2026, project-state#5207).
 //   On a pull request (judgeOwn): no walk it ran failed, and every step of the journeys it ran was tried; the merge seal
 //   judges with the same function.
 // A step that `waits` on someone outside isn't judged: the list says what it waits for.
@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { ghResetWait, pause, runGh } from './api-budget.mjs';
 import { countCall } from './api-count.mjs';
+import { api, artifactJson, listArtifacts } from './shard-download.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
 
 export const JOURNEYS_PATH = 'docs/roadmap/journeys.json';
@@ -95,11 +96,13 @@ export const listedSteps = (journeys) =>
   new Map(journeys.flatMap((j) => j.steps.map((st) => [`${j.id}#${st.n}`, { money: st.money !== false, waits: st.waits ?? null }])));
 
 const JOURNEY_ID = /^(J-[a-z0-9-]+?-\d+)\b/;
+export const nameOf = (r) => `${r.file} › ${r.walk ?? r.title}`;
 /**
  * Main's verdict on its own run. `planned`: the walk files the run set out to run. Only a step that waits on someone outside
- * may fail; a walk that isn't about money may need its retry.
+ * may fail; a walk that isn't about money may need its retry. `before`: what failed in the earlier tries of this same version,
+ * so a walk about money can't pass by being run again.
  */
-export function judgeMain({ report, planned, journeys }) {
+export function judgeMain({ report, planned, journeys, before = [] }) {
   const steps = listedSteps(journeys);
   const money = moneySteps(journeys);
   const journeysOfMoney = new Set(
@@ -117,7 +120,12 @@ export function judgeMain({ report, planned, journeys }) {
   const rows = tests
     .filter((t) => t.state !== 'passed' && !steps.get(t.step)?.waits)
     .map((t) => ({ walk: t.title, file: t.file, state: t.state, money: isMoney(t), why: t.why }));
-  const broken = rows.filter((r) => r.state === 'failed' || (r.state === 'flaky' && r.money));
+  const had = new Map(before.filter((r) => r.money).map((r) => [nameOf(r), r]));
+  const again = tests.filter((t) => t.state === 'passed' && had.has(nameOf(t)));
+  const broken = [
+    ...rows.filter((r) => r.state === 'failed' || (r.state === 'flaky' && r.money)),
+    ...again.map((t) => ({ ...had.get(nameOf(t)), state: 'flaky' })),
+  ];
   // The rest of a file whose walk failed is skipped with it, and says nothing of its own.
   const files = new Set(broken.map((r) => r.file));
   const ran = new Set(tests.map((t) => t.file));
@@ -229,6 +237,15 @@ export function downloadReport(
 }
 export const journeysAt = (root) => json(join(root, JOURNEYS_PATH));
 
+/** What failed in every finished try of this version so far: the earlier attempts of this run, and other runs on its commit. */
+function failedBefore(repo, sha) {
+  const { workflow_runs: runs } = api(`repos/${repo}/actions/workflows/${JOURNEYS_FILE}/runs?head_sha=${sha}&per_page=20`);
+  return runs
+    .filter((r) => r.event !== 'pull_request')
+    .flatMap((r) => listArtifacts(repo, r).filter((a) => a.name === JOURNEYS_ARTIFACT && !a.expired))
+    .flatMap((a) => artifactJson(repo, a, 'failed.json')?.failed ?? []);
+}
+
 const listed = (rows) => (rows.length ? rows : ['None.']);
 
 // The steps that passed on a whole run of main: what the launch checklist, on the owner's page, is read from.
@@ -243,21 +260,31 @@ function passedNow(report) {
 
 function mainVerdict({ report, journeys }) {
   const planned = JSON.parse(process.env.SHARDS || '[]').flatMap((shard) => shard.split(' '));
-  const { failed, retried, missing, untested } = judgeMain({ report, planned, journeys });
+  let before = [];
+  let unread = null;
+  try {
+    if (process.argv.includes('--fetch')) before = failedBefore(process.env.GITHUB_REPOSITORY, process.env.GITHUB_SHA);
+  } catch (e) {
+    unread = e.message.split('\n')[0];
+  }
+  const { failed, retried, missing, untested } = judgeMain({ report, planned, journeys, before });
   const out = arg('--failed-out');
   if (out) writeFileSync(out, `${JSON.stringify({ failed, missing, untested }, null, 2)}\n`);
   const whole = planned.length > 0 && missing.length === 0;
   if (whole && arg('--passed-out')) writeFileSync(arg('--passed-out'), `${JSON.stringify(passedNow(report))}\n`);
   const row = (r) =>
-    `- ${r.file} › ${r.walk}${r.money ? ' (money)' : ''}: ${r.state === 'flaky' ? 'passed only on its retry; first ' : ''}${r.why || r.state}`;
-  const red = !report || planned.length === 0 || failed.length > 0 || missing.length > 0 || untested.length > 0;
+    `- ${r.file} › ${r.walk}${r.money ? ' (money)' : ''}: ${r.state === 'flaky' ? 'passed only when run again; first ' : ''}${r.why || r.state}`;
+  const red = !report || planned.length === 0 || failed.length > 0 || missing.length > 0 || untested.length > 0 || unread !== null;
   return {
     red,
     lines: [
       `### ${red ? 'This version broke something, so the beta does not take it' : 'Every launch walk passed'}`,
       '',
       ...(report ? [] : ['This run kept no report.', '']),
-      `**Walks that failed: ${failed.length}.** A walk about money that passed only on its retry counts as failed.`,
+      ...(unread
+        ? [`What failed in the earlier tries of this version could not be read (${unread}), so this one can't be judged.`, '']
+        : []),
+      `**Walks that failed: ${failed.length}.** A walk about money that passed only when it was run again counts as failed.`,
       '',
       ...listed(failed.map(row)),
       '',
