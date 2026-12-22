@@ -57,7 +57,6 @@ import { NO_VENUE_DELISTING_NOTICES, type VenueDelistingNotices } from '../venue
 import type { UserVenue } from '@intafaced/venue-contracts';
 import type { PreparedActionStore } from '../venue/prepared-action-store.js';
 import { readVenueOrder, venueOrderReadWire } from './venue-order-read.js';
-import { SeedConfigAdmin } from './seed-config.js';
 import { MakerProgrammeAdmin } from './maker-programme.js';
 import { FuturesContractsAdmin } from './futures-contracts.js';
 import {
@@ -161,7 +160,6 @@ export class TradeOpsAdmin {
   readonly chartFeedControls: ChartFeedControlsAdmin;
   readonly marketMode: MarketModeAdmin;
   readonly venueMarkets: VenueMarketsAdmin | null;
-  readonly seedConfig: SeedConfigAdmin;
   readonly makerProgramme: MakerProgrammeAdmin;
   readonly vipApplications: VipReviewAdmin;
   readonly customerOrders: CustomerOrdersAdmin;
@@ -197,7 +195,6 @@ export class TradeOpsAdmin {
           now: () => nowOf(deps),
         })
       : null;
-    this.seedConfig = new SeedConfigAdmin({ sql: deps.sql, approvals: deps.approvals });
     this.makerProgramme = new MakerProgrammeAdmin({ sql: deps.sql, approvals: deps.approvals });
     this.futuresContracts = new FuturesContractsAdmin({
       sql: deps.sql,
@@ -1062,94 +1059,6 @@ export class TradeOpsAdmin {
     };
   }
 
-  async seedReport(
-    principal: Principal,
-    input: { market: string; from?: string | null; to?: string | null },
-  ): Promise<{ market: string; orders: string; orderQty: string; fills: string; fillQty: string; enabled: boolean }> {
-    requireOperator(principal);
-    const [orders] = await this.deps.sql<Array<{ n: string; qty: string | null }>>`
-      SELECT count(*)::text AS n, COALESCE(sum(qty), 0)::text AS qty FROM trade.orders
-       WHERE market_id = ${input.market} AND seeded = true
-         ${input.from ? this.deps.sql`AND created_at >= ${input.from}` : this.deps.sql``}
-         ${input.to ? this.deps.sql`AND created_at < ${input.to}` : this.deps.sql``}`;
-    const [fills] = await this.deps.sql<Array<{ n: string; qty: string | null }>>`
-      SELECT count(*)::text AS n, COALESCE(sum(f.qty), 0)::text AS qty
-        FROM trade.fills f
-        JOIN trade.orders o ON o.id = f.order_id
-       WHERE o.market_id = ${input.market} AND o.seeded = true
-         ${input.from ? this.deps.sql`AND f.ts >= ${input.from}` : this.deps.sql``}
-         ${input.to ? this.deps.sql`AND f.ts < ${input.to}` : this.deps.sql``}`;
-    await writeOperatorAudit(this.deps.sql, {
-      kind: 'market_maker.report',
-      operatorId: principal.userId,
-      accountId: null,
-      objectId: input.market,
-      approverId: null,
-      reason: null,
-    });
-    return {
-      market: input.market,
-      orders: orders?.n ?? '0',
-      orderQty: formatAmount(parseAmount(orders?.qty ?? '0')),
-      fills: fills?.n ?? '0',
-      fillQty: formatAmount(parseAmount(fills?.qty ?? '0')),
-      enabled: await this.seedEnabled(input.market),
-    };
-  }
-
-  async seedEnabled(market: string): Promise<boolean> {
-    const [row] = await this.deps.sql<Array<{ enabled: boolean }>>`
-      SELECT enabled FROM trade.operator_mm_seed WHERE market_id = ${market} ORDER BY version DESC LIMIT 1`;
-    return row?.enabled === true;
-  }
-
-  async setSeed(
-    principal: Principal,
-    input: { market: string; enabled: boolean; approvalId: string; clientRequestId: string },
-  ): Promise<{ market: string; enabled: boolean; version: string }> {
-    requireOperatorWrite(principal);
-    const clientRequestId = requireClientRequestId(input.clientRequestId);
-    const fingerprint = payloadHash({ kind: 'mm_seed', market: input.market, enabled: input.enabled });
-    const prior = await loadRequest(this.deps.sql, clientRequestId, 'mm_seed', fingerprint);
-    if (prior) return prior as { market: string; enabled: boolean; version: string };
-    const [versionRow] = await this.deps.sql<Array<{ version: string }>>`
-      SELECT version::text FROM trade.operator_mm_seed WHERE market_id = ${input.market} ORDER BY operator_mm_seed.version DESC LIMIT 1`;
-    const version = versionRow?.version ?? '0';
-    const body = { actionType: 'trade.mm_seed', market: input.market, enabled: input.enabled, expectedVersion: version };
-    const consumed = await consumeApproval(this.deps.approvals, {
-      approvalId: input.approvalId,
-      actionType: 'trade.mm_seed',
-      targetId: input.market,
-      expectedVersion: version,
-      payloadHash: payloadHash(body),
-      operationId: clientRequestId,
-    });
-    const next = (BigInt(version) + 1n).toString();
-    await this.deps.sql`INSERT INTO trade.operator_mm_seed (
-      id, market_id, version, enabled, operator_id, approver_id, approval_id,
-      half_spread_bps, step_bps, levels, qty_per_level, mid_source, configured_mid
-    )
-    SELECT ${randomUUID()}, ${input.market}, ${next}::bigint, ${input.enabled}, ${principal.userId}, ${consumed.approverId}, ${input.approvalId},
-           p.half_spread_bps, p.step_bps, p.levels, p.qty_per_level, p.mid_source, p.configured_mid
-      FROM (SELECT 1) AS one
-      LEFT JOIN LATERAL (
-        SELECT half_spread_bps, step_bps, levels, qty_per_level, mid_source, configured_mid
-          FROM trade.operator_mm_seed WHERE market_id = ${input.market} ORDER BY version DESC LIMIT 1
-      ) AS p ON true`;
-    const result = { market: input.market, enabled: input.enabled, version: next };
-    await storeRequest(this.deps.sql, clientRequestId, 'mm_seed', fingerprint, result);
-    await writeOperatorAudit(this.deps.sql, {
-      kind: 'market_maker.set',
-      operatorId: principal.userId,
-      accountId: null,
-      objectId: input.market,
-      approverId: consumed.approverId,
-      reason: input.enabled ? 'seed on' : 'seed off',
-      detail: { version: next, enabled: input.enabled },
-    });
-    return result;
-  }
-
   async reconcile(principal: Principal, input: { orderId: string; clientRequestId: string }): Promise<ReconcileResult> {
     requireOperatorWrite(principal);
     const clientRequestId = requireClientRequestId(input.clientRequestId);
@@ -1245,7 +1154,6 @@ export class TradeOpsAdmin {
          AND NOT EXISTS (SELECT 1 FROM trade.order_stop_trigger t WHERE t.order_id = o.id)
          AND NOT EXISTS (SELECT 1 FROM trade.order_oco_intent t WHERE t.order_id = o.id)
          AND NOT EXISTS (SELECT 1 FROM trade.order_bracket_intent t WHERE t.order_id = o.id)
-         AND NOT EXISTS (SELECT 1 FROM trade.order_iceberg_display t WHERE t.order_id = o.id)
        ORDER BY o.updated_at ASC, o.id ASC
        LIMIT ${run.limit}`;
     const out: SweepLists = {
@@ -1430,10 +1338,4 @@ export class TradeOpsAdmin {
     });
     return page;
   }
-}
-
-export async function operatorSeedAllows(sql: Sql, marketId: string): Promise<boolean> {
-  const [row] = await sql<Array<{ enabled: boolean }>>`
-    SELECT enabled FROM trade.operator_mm_seed WHERE market_id = ${marketId} ORDER BY version DESC LIMIT 1`;
-  return row?.enabled === true;
 }

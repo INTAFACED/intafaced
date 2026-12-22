@@ -320,35 +320,6 @@ const schema = serviceEnvSchema
       /** The futures price band (slice 6): a decimal fraction of the mark, for example 0.05 for five per cent either side. EMPTY BY DEFAULT — and empty refuses a matched futures order with `trade.futures_price_band_unset`. */
       TRADE_FUTURES_PRICE_BAND: z.string().default(''),
 
-      /** Market-maker seed job (trade.mm-bot residual).
-       * NO DEFAULT */
-      TRADE_MM_SEED_ENABLED: z
-        .union([z.boolean(), z.string()])
-        .default(false)
-        .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
-
-      TRADE_MM_SEED_INTERVAL_MS: z.coerce.number().int().min(5_000).max(3_600_000).optional(),
-
-      TRADE_MM_SEED_MARKETS: z.string().default(''),
-
-      TRADE_MM_SEED_MIDS: z.string().default(''),
-
-      /** When true, after env mid map miss, try public venue book mid (same venue id + symbol map as TRADE_VENUE_MARK_*). Default OFF.
-       * NO DEFAULT */
-      TRADE_MM_SEED_MID_FROM_VENUE: z
-        .union([z.boolean(), z.string()])
-        .default(false)
-        .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
-
-      /** First-level half-spread from mid, in bps. NO DEFAULT. Blank / unset / non-integer → null; seed refuses `trade.mm_seed_bps_unset`. Never invent 10. */
-      TRADE_MM_SEED_HALF_SPREAD_BPS: z.string().default('').transform(parseOwnerIntegerEnv),
-      /** Extra bps between successive seed levels. NO DEFAULT. Blank / unset / non-integer → null; seed refuses `trade.mm_seed_bps_unset`. Never invent 10. */
-      TRADE_MM_SEED_STEP_BPS: z.string().default('').transform(parseOwnerIntegerEnv),
-      TRADE_MM_SEED_LEVELS: z.coerce.number().int().min(1).max(50).default(3),
-      TRADE_MM_SEED_QTY: z.string().default('1'),
-
-      TRADE_MM_SEED_STATE_PATH: z.string().default('.data/mm-seed-last-run.json'),
-
       TRADE_FUTURES_INDEX_SPOT_MARKETS: z.string().default(''),
 
       /** Venue fabric mark source (A-TRADE-VENUE-1 / venue.aggregation).

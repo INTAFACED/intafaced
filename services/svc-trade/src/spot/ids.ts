@@ -23,10 +23,6 @@ export function fillLegIdFor(marketId: string, sequence: number, role: 'maker' |
   return derive('intafaced.trade.fill.leg', `${marketId}:${sequence}:${role}`);
 }
 
-export function mmSeedOrderIdFor(runId: string, marketId: string, side: 'buy' | 'sell', level: number): string {
-  return derive('intafaced.trade.mm-seed', `${runId}:${marketId}:${side}:L${level}`);
-}
-
 export function otcSettleIdsFor(quoteId: string): {
   takerOrderId: string;
   makerOrderId: string;
@@ -38,5 +34,3 @@ export function otcSettleIdsFor(quoteId: string): {
     fillId: derive('intafaced.trade.otc.fill', quoteId),
   };
 }
-
-export const HOUSE_MM_USER_UUID = 'a0000000-0000-4000-8000-000000000001';

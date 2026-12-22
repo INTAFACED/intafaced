@@ -453,7 +453,6 @@ export const S2S_SERVICES = [
   'svc-p2p',
   'svc-pay',
   'svc-protocol',
-  'svc-quant',
   'svc-support',
   'svc-tax',
   'svc-token',

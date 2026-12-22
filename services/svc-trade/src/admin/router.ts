@@ -524,17 +524,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
     audit: router({
       feed: operator.input(inlineSchema24).query(({ ctx, input }) => ready().auditFeed(ctx.principal, input).catch(fail)),
     }),
-    marketMaker: router({
-      seedReport: operator.input(inlineSchema25).query(({ ctx, input }) => ready().seedReport(ctx.principal, input).catch(fail)),
-      setSeed: operatorWrite.input(inlineSchema26).mutation(({ ctx, input }) => ready().setSeed(ctx.principal, input).catch(fail)),
-      seedConfigs: operator.query(({ ctx }) => ready().seedConfig.list(ctx.principal).catch(fail)),
-      seedConfigHistory: operator
-        .input(inlineSchema27)
-        .query(({ ctx, input }) => ready().seedConfig.history(ctx.principal, input.market).catch(fail)),
-      setSeedConfig: operatorWrite
-        .input(inlineSchema28)
-        .mutation(({ ctx, input }) => ready().seedConfig.set(ctx.principal, input).catch(fail)),
-    }),
     makerProgramme: router({
       terms: operator.query(({ ctx }) => ready().makerProgramme.terms(ctx.principal).catch(fail)),
       members: operator.query(({ ctx }) => ready().makerProgramme.members(ctx.principal).catch(fail)),

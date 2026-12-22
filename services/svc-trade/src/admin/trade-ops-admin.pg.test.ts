@@ -1470,9 +1470,6 @@ describe('trade operator procedures', () => {
         operationId: 'op-x',
       }),
     ).rejects.toBeInstanceOf(AuthError);
-    await expect(
-      admin.setSeed(reader, { market: marketId, enabled: true, approvalId: 'x', clientRequestId: 'ro-seed' }),
-    ).rejects.toBeInstanceOf(AuthError);
     await expect(admin.reconcile(reader, { orderId: order.id, clientRequestId: 'ro-recon' })).rejects.toBeInstanceOf(AuthError);
     await expect(admin.startReconcileSweep(reader, { clientRequestId: 'ro-sweep', reason: 'TEST sweep' })).rejects.toBeInstanceOf(
       AuthError,
@@ -1480,10 +1477,8 @@ describe('trade operator procedures', () => {
     expect((await trade.findOrder(order.id))?.status).toBe('open');
     expect(await held(ALICE, order.id)).toBe('10');
     const [risk] = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM trade.operator_risk_limits`;
-    const [seed] = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM trade.operator_mm_seed`;
     const [requests] = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM trade.operator_requests`;
     expect(risk?.n).toBe('0');
-    expect(seed?.n).toBe('0');
     expect(requests?.n).toBe('0');
   });
 

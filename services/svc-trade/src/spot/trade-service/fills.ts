@@ -6,20 +6,15 @@ import { fillIdFor, fillLegIdFor } from '../ids.js';
 import { ocoLegParent, settlementOrderId } from '../oco-legs.js';
 import { type FillRow } from '../rows.js';
 import { type EngineCancellation, type EngineFill, type EngineSubmitResult, type MatchingClient } from '../matching-client.js';
-import { isHouseMmAccount } from '../../mm/seed-market.js';
-import { HOUSE_MM_USER_UUID } from '../ids.js';
-import { REGULAR_FEE_TIER } from '../fee-schedule.js';
 import { settleIfcLeg, type IfcLegDecision } from '../fee-ifc.js';
 import {
   attributionFromOrder,
-  houseMmAttribution,
   requireAuthAttribution,
   withCallAttribution,
   withFillCallAttribution,
   type AuthAttribution,
 } from '../auth-attribution.js';
 import { TradeError, type Market } from '../types.js';
-import { startSpotOrder } from '../order-status.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 import { deliverFillAccruals } from './affiliate-accruals.js';
 import { isCloseWait, keepEngineLeft, stampBooked } from './fill-booking.js';
@@ -304,7 +299,6 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
 
   const maker = await svc.findOrder(fill.makerOrderId);
   const taker = await svc.findOrder(fill.takerOrderId);
-  const makerIsHouseMm = isHouseMmAccount(fill.makerAccountId);
 
   if (!taker) {
     throw new TradeError(

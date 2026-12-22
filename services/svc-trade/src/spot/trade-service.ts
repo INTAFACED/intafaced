@@ -143,7 +143,6 @@ export interface TradeServiceOptions {
   optionsSettlementFixing?: string;
   futuresSettlementFixing?: string;
   futuresSettleAssets?: readonly string[];
-  seedPlaceEnabled?: boolean;
   marketSlippageCapBps?: number | null;
   algoMarkPolicy?: AlgoMarkPolicy;
   botVerification?: BotVerificationPolicy;
@@ -204,7 +203,6 @@ export interface PlaceOrderInput {
   tag?: string;
   maxProtectionPrice?: Amount | null;
   minProtectionPrice?: Amount | null;
-  seeded?: boolean;
   feeCurrency?: string;
   positionClose?: boolean;
   reduceOnly?: boolean;
@@ -281,7 +279,6 @@ export type TradeServiceInternal = { [K in keyof TradeService]: TradeService[K] 
   optionsSettlementFixing: TradeService['optionsSettlementFixing'];
   futuresSettlementFixing: TradeService['futuresSettlementFixing'];
   futuresSettleAssets: TradeService['futuresSettleAssets'];
-  seedPlaceEnabled: TradeService['seedPlaceEnabled'];
   slippageCapBps: TradeService['slippageCapBps'];
   botVerification: TradeService['botVerification'];
   algoMarkPolicy: TradeService['algoMarkPolicy'];
@@ -390,7 +387,6 @@ export class TradeService {
   private readonly optionsSettlementFixing: string;
   private readonly futuresSettlementFixing: string;
   private readonly futuresSettleAssets: readonly string[];
-  private readonly seedPlaceEnabled: boolean;
   private readonly slippageCapBps: number | null;
   private readonly botVerification: BotVerificationPolicy;
   private readonly algoMarkPolicy: AlgoMarkPolicy;
@@ -449,7 +445,6 @@ export class TradeService {
     this.optionsSettlementFixing = options.optionsSettlementFixing ?? '';
     this.futuresSettlementFixing = options.futuresSettlementFixing ?? '';
     this.futuresSettleAssets = options.futuresSettleAssets ?? [];
-    this.seedPlaceEnabled = options.seedPlaceEnabled ?? false;
     this.slippageCapBps = options.marketSlippageCapBps ?? null;
     this.algoMarkPolicy = options.algoMarkPolicy ?? DEFAULT_ALGO_MARK_POLICY;
     this.botVerification = options.botVerification ?? { mode: 'required', level: null };
@@ -1150,10 +1145,6 @@ export class TradeService {
     takerAccountId?: string;
   }): Promise<void> {
     return events.settleFillEvent(this.internal, input);
-  }
-
-  async refuseSeedOrder(orderId: string, reason: string): Promise<void> {
-    await this.finalize(orderId, 'rejected', reason);
   }
 
   async releaseOnCancelEvent(orderId: string, remainingQty: string, reason?: string): Promise<void> {

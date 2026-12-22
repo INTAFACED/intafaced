@@ -11,13 +11,12 @@ export const ORDER_STATUSES = [
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
-const SPOT_ORDER_STARTS = ['live', 'paper', 'house_maker'] as const;
+const SPOT_ORDER_STARTS = ['live', 'paper'] as const;
 export type SpotOrderStart = (typeof SPOT_ORDER_STARTS)[number];
 
 const START = {
   live: 'pending',
   paper: 'open',
-  house_maker: 'open',
 } as const satisfies Record<SpotOrderStart, OrderStatus>;
 
 const SPOT_ORDER_EVENTS = [

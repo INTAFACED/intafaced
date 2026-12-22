@@ -691,7 +691,7 @@ export async function replaceOrder(
         throw new TradeError('a market order must not carry a price', 'trade.invalid_price');
       }
 
-      if (input.seeded !== true && (input as { reduceOnly?: boolean }).reduceOnly !== true) {
+      if ((input as { reduceOnly?: boolean }).reduceOnly !== true) {
         try {
           let reference: Amount | null = input.price ?? null;
           if (reference == null && input.side === 'buy') {

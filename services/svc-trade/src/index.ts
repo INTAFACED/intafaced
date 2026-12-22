@@ -61,8 +61,6 @@ import { registerSignalIntake } from './signals/intake-rest.js';
 import { createLiveTierClient } from './signals/live-tier.js';
 import { PlatformPauseDesk } from './copy/platform-pauses.js';
 import { bindTradingRestrictApprovals, currentTradingRestrictApprovals } from './admin/trading-restrict.js';
-import { operatorSeedAllows as readOperatorSeedAllows } from './admin/service.js';
-import { operatorSeedTargets } from './admin/seed-config.js';
 import { wireTradeOpsAdmin } from './admin/wire.js';
 import { parseSweepEnabled, parseSweepLimit, parseSweepMinAgeSeconds } from './admin/bust.js';
 import { chartOwnerValuesPublicReader, readChartScalars } from './admin/chart-owner-values.js';
@@ -216,10 +214,6 @@ import { loadLiquidationFeeFraction } from './futures/liquidation-fee.js';
 import { createCopyLeaderFixturesStore } from './agents/copy-leader-fixtures-store.js';
 import { registerCopyLeaderFixturesRoutes } from './agents/copy-leader-fixtures-routes.js';
 import { resolveFundingMaxAbsRateForBoot } from './futures/funding-rate-bound.js';
-import { parseMmSeedTargets, startMmSeedJobs } from './mm/seed-jobs.js';
-import { seedOrdersOver } from './mm/seed-orders.js';
-import { presentMmSeedHealth } from './mm/seed-health.js';
-import { createMmMidSourceFromConfig, createVenueMmMidSource } from './mm/mid-source.js';
 import { parseCandleMarketIds, parseCandleTimeframes } from './spot/candles.js';
 import { startCandleJobs } from './spot/candle-jobs.js';
 import { SqlHistoryDatasets } from './spot/history-datasets.js';
@@ -461,7 +455,6 @@ const trade = new LayeredTradeService(sql, ledger, matching, perks, bus, {
   algoEnabled: env.TRADE_ALGO_ENABLED,
   algoJobsEnabled: env.TRADE_ALGO_JOBS_ENABLED,
   algoJobsIntervalMs: env.TRADE_ALGO_JOBS_INTERVAL_MS,
-  seedPlaceEnabled: env.TRADE_MM_SEED_ENABLED,
   feeSchedule,
   subAccounts,
   emailProof,
@@ -1593,58 +1586,6 @@ const feeTierJobs = startFeeTierJobs({
     if (r.outcome === 'written') app.log.info({ instant: r.instant, accounts: r.accounts }, 'fee tier snapshot written');
   },
 });
-const mmMidSource = createMmMidSourceFromConfig({
-  midsEnv: env.TRADE_MM_SEED_MIDS,
-  midFromVenue: env.TRADE_MM_SEED_MID_FROM_VENUE,
-  venueAdapter: venuePublicAdapter,
-  resolveVenueSymbol: (marketId) => venueMarkSymbols.get(marketId) ?? null,
-  ...(venueBookPort ? { bookForSymbol: venueBookPort } : {}),
-});
-const mmVenueOnlyMid = venuePublicAdapter
-  ? createVenueMmMidSource({
-      adapter: venuePublicAdapter,
-      resolveSymbol: (marketId) => venueMarkSymbols.get(marketId) ?? null,
-      ...(venueBookPort ? { bookForSymbol: venueBookPort } : {}),
-    })
-  : null;
-const mmSeedTargets = parseMmSeedTargets(env.TRADE_MM_SEED_MARKETS);
-const mmSeedJobs = startMmSeedJobs({
-  ledger,
-  matching,
-  midSource: mmMidSource,
-  marketFor: async (marketId) => {
-    const m = await trade.marketById(marketId);
-    if (!m) return null;
-    return m;
-  },
-  marketLifecycle,
-  now: () => new Date(),
-  futuresEnabled: env.TRADE_FUTURES_ENABLED,
-  config: {
-    enabled: env.TRADE_MM_SEED_ENABLED,
-    intervalMs: env.TRADE_MM_SEED_INTERVAL_MS,
-    halfSpreadBps: env.TRADE_MM_SEED_HALF_SPREAD_BPS,
-    stepBps: env.TRADE_MM_SEED_STEP_BPS,
-    levels: env.TRADE_MM_SEED_LEVELS,
-    qtyPerLevel: env.TRADE_MM_SEED_QTY,
-    targets: mmSeedTargets,
-  },
-  statePath: env.TRADE_MM_SEED_STATE_PATH,
-  operatorSeedAllows: (marketId) => readOperatorSeedAllows(sql, marketId),
-  operatorConfigs: () => operatorSeedTargets(sql),
-  venueMidSource: mmVenueOnlyMid,
-  orders: seedOrdersOver(sql, trade),
-  onError: (name, err) => app.log.error({ err, job: name }, 'mm seed job tick failed'),
-  onResult: (marketId, result) => {
-    if ('skipped' in result) {
-      app.log.info({ marketId, skipped: result.skipped }, 'mm seed skipped');
-    } else if (result.ok) {
-      app.log.info({ marketId, mid: result.mid, placements: result.placements.length }, 'mm seed ok');
-    } else {
-      app.log.warn({ marketId, reason: result.reason }, 'mm seed failed');
-    }
-  },
-});
 const copyMirrorJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'copy mirror sweep tick failed') });
 if (parseCopyPlaceMirrorFlag(process.env.TRADE_COPY_PLACE_MIRROR)) {
   copyMirrorJobs.every('trade.copy_mirror_sweep', env.TRADE_COPY_MIRROR_SWEEP_INTERVAL_MS, async () => {
@@ -1758,11 +1699,6 @@ app.get('/health', async () => ({
   ok: true,
   service: env.SERVICE_NAME,
   venueLatency: presentVenueLatencyHealth(venuePublicAdapter, new Date(), { streamEnabled: env.TRADE_VENUE_MARK_STREAM }),
-  mmSeed: presentMmSeedHealth({
-    enabled: env.TRADE_MM_SEED_ENABLED,
-    targetCount: mmSeedTargets.length,
-    operatorTick: env.TRADE_MM_SEED_INTERVAL_MS != null,
-  }),
   futuresJobs: presentFuturesJobsHealth({
     enabled: env.TRADE_FUTURES_JOBS_ENABLED,
     fundingMarketCount: fundingMarketIds.length,
@@ -2303,8 +2239,6 @@ app.log.info(
     candleJobs: candleJobs.host.list(),
     trailingMarkJobsEnabled: env.TRADE_TRAILING_MARK_JOBS_ENABLED,
     trailingMarkJobs: trailingMarkJobs.host.list(),
-    mmSeedEnabled: env.TRADE_MM_SEED_ENABLED,
-    mmSeedJobs: mmSeedJobs.host.list(),
     algoJobsEnabled: env.TRADE_ALGO_JOBS_ENABLED,
     algoJobs: algoJobs.host.list(),
     copyMirrorJobs: copyMirrorJobs.list(),
@@ -2326,7 +2260,6 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       historyJobs.stop();
       trailingMarkJobs.stop();
       feeTierJobs.stop();
-      mmSeedJobs.stop();
       algoJobs.stop();
       copyMirrorJobs.stopAll();
       feedWatch.stopAll();

@@ -2,7 +2,7 @@ import type { Queryable } from '@intafaced/db';
 import { z } from 'zod';
 import { formatAmount, parseAmount, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import { holdAccountOf } from '../hold-account.js';
-import { fillIdFor, HOUSE_MM_USER_UUID } from '../ids.js';
+import { fillIdFor } from '../ids.js';
 import { TradeError, type OrderStatus } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 
@@ -42,7 +42,6 @@ export async function stampBooked(sql: Queryable, marketId: string, sequence: nu
                ELSE fee_amount
              END AS fee_amount
         FROM booked
-       WHERE user_id <> ${HOUSE_MM_USER_UUID}
     )
     INSERT INTO trade.affiliate_accruals (fee_event_id, fill_id, user_id, fee_amount, fee_asset)
     SELECT ${fillIdFor(marketId, sequence)}::text || ':' || liquidity, id, user_id, fee_amount, fee_asset

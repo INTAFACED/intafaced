@@ -6,13 +6,13 @@ import { FeeScheduleError, REGULAR_FEE_TIER, fundedMakerRebateBps, makerRebateBp
 import { fillPayAmounts, fillReceivablesSurviveFees, ratesForFill as feeRatesForFill } from '../fees.js';
 import { ocoLegParent, settlementOrderId } from '../oco-legs.js';
 import { assertMarketOpen, assertSettlementRails, assertTradable } from '../risk.js';
-import { type HoldRead, type HoldUnknownAlert, type HoldUnknownSweepResult } from '../hold-outcome.js';
+import { orderHoldIdempotencyKey, type HoldRead, type HoldUnknownAlert, type HoldUnknownSweepResult } from '../hold-outcome.js';
 import { toOrder, type OrderRow } from '../rows.js';
 import { holdLeft } from '../order-holds.js';
 import { type EngineSubmitRequest, type EngineSubmitResult } from '../matching-client.js';
 import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import { attributionFromOrder, withCallAttribution } from '../auth-attribution.js';
-import { holdAccountOf, holdIdempotencyKeyOf } from '../hold-account.js';
+import { holdAccountOf } from '../hold-account.js';
 import { TradeError, type Market, type OrderRecord, type OrderStatus, type RecoveryReason } from '../types.js';
 import { CLOSE_EVENT, decideSpotOrder, spotOrderMove } from '../order-status.js';
 import type { TradeServiceInternal } from '../trade-service.js';
@@ -470,7 +470,7 @@ export async function readHoldByKey(svc: TradeServiceInternal, order: { readonly
   try {
     const readStartedAt = await dbNowText(svc.sql);
     if (!readStartedAt) return { status: 'unknown' };
-    const tx = await svc.ledger.getTxByKey(holdIdempotencyKeyOf(order));
+    const tx = await svc.ledger.getTxByKey(orderHoldIdempotencyKey(order.id));
     return tx ? { status: 'present' } : { status: 'absent', readStartedAt };
   } catch {
     return { status: 'unknown' };
