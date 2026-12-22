@@ -37,7 +37,7 @@ for (const [width, height] of [
       await publishLiveFigures(page);
       await routeBusyAccount(page, { rounds: 90 });
     });
-    const blotter = page.getByTestId('venue-blotter');
+    const blotter = page.getByTestId('perps-blotter');
     const rows = blotter.getByTestId('venue-positions').locator('tbody tr');
     await expect(rows).toHaveCount(5, { timeout: 30_000 });
     await expect(rows.first()).toHaveAttribute('data-symbol', 'ETH-PERP');
