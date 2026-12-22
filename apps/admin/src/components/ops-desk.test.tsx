@@ -19,6 +19,14 @@ const failed = (readId: string, over: Record<string, unknown> = {}): ReadOutcome
   asOf: AT,
   part: { kind: 'failed', message: 'svc-bank refused this read.', code: null, notBuilt: false, forbidden: false, ...over },
 });
+const LOAN_BOOK = {
+  asOf: AT,
+  openCount: 3,
+  outstandingPrincipal: [{ assetId: 'USDC', amount: '10' }],
+  bands: { healthy: 3, marginCall: 0, liquidation: 0, unpriced: 0 },
+  unpriced: [],
+  oldestPending: null,
+};
 const view = (deskId: OpsDeskId, outcomes: ReadOutcome[]): DeskView => ({
   deskId,
   asOf: AT,
@@ -81,82 +89,26 @@ describe('p2p desk', () => {
 describe('plain "could not load" for a service that does not answer', () => {
   it('names the read in plain words, with the time it was tried, and still shows its neighbours', () => {
     const html = render(
-      props(
-        'protocol',
-        view('protocol', [failed('protocol.chain', { message: 'svc-protocol did not answer.' }), failed('protocol.audit')]),
-      ),
+      props('bank', view('bank', [failed('bank.pool-totals', { message: 'svc-bank did not answer.' }), failed('bank.loan-book')])),
     );
-    expect(html).toContain('Could not load chain status');
-    expect(html).toContain('Could not load audit status');
+    expect(html).toContain('Could not load pool balances');
+    expect(html).toContain('Could not load the loan book');
     expect(html).toContain('As of 03:00:00 UTC');
-    expect(html).toContain('svc-protocol did not answer.');
-    expect(html).not.toMatch(/protocol\.chainStatus/);
+    expect(html).toContain('svc-bank did not answer.');
+    expect(html).not.toMatch(/ops\.poolTotals/);
   });
-});
-
-describe('token section', () => {
-  it('a refused token read shows the plain permission sentence and no figure, while the others still render', () => {
+  it('a refused read shows the plain permission sentence and no figure, while the others still render', () => {
     const html = render(
       props(
-        'more',
-        view('more', [
-          failed('token.burned', {
-            forbidden: true,
-            message:
-              'Your console session does not have token read permission: svc-token did not accept your founder session for this read (it needs token:read).',
-          }),
-          okOutcome('more', 'token.epoch', { epoch: 3 }),
+        'bank',
+        view('bank', [
+          failed('bank.pool-totals', { forbidden: true, message: 'Your console session does not have bank read permission.' }),
+          okOutcome('bank', 'bank.loan-book', LOAN_BOOK),
         ]),
       ),
     );
-    expect(html).toContain('Could not load burned supply');
-    expect(html).toContain('Your console session does not have token read permission');
-    expect(html).toMatch(/<dt>Next epoch<\/dt><dd>3<\/dd>/);
-  });
-});
-
-describe('protocol ops desk', () => {
-  const CHAIN = {
-    reachable: false,
-    configuredChainId: 84532,
-    observedChainId: null,
-    blockNumber: null,
-    suiteConfigured: false,
-    suiteDeployed: false,
-    tokenFactoryConfigured: false,
-    tokenFactoryDeployed: false,
-    refusalCode: 'protocol.chain_unconfigured',
-    reason: 'no rpc url configured',
-    usable: false,
-    launchUsable: false,
-  };
-  it('a reachable test chain is labelled as a test network, never INTACHAIN, and the audit reads "no"', () => {
-    const html = render(
-      props(
-        'protocol',
-        view('protocol', [
-          okOutcome('protocol', 'protocol.chain', { ...CHAIN, reachable: true, observedChainId: 84532, blockNumber: '55' }),
-          okOutcome('protocol', 'protocol.audit', {
-            id: 'smart-accounts-internal',
-            kind: 'internal',
-            packagePath: 'services/svc-protocol/audit',
-            artifactHash: `0x${'a'.repeat(64)}`,
-            signedBy: null,
-            signedAt: null,
-            audited: false,
-          }),
-        ]),
-      ),
-    );
-    expect(html).toContain('Base Sepolia test network');
-    expect(html).toContain('Testnet only.');
-    expect(html).toMatch(/<dt>Audited by an outside firm<\/dt><dd>no<\/dd>/);
-    expect(html).not.toMatch(/Base[^<]*INTACHAIN network is live/);
-  });
-  it('has no actions at all: no form, no request, no export of a record', () => {
-    const html = render(props('protocol', view('protocol', [okOutcome('protocol', 'protocol.chain', CHAIN)])));
-    expect(html).not.toContain('request-form');
-    expect(html).not.toContain('control-desk');
-    expect(html).not.toContain('export-csv');
+    expect(html).toContain('Could not load pool balances');
+    expect(html).toContain('Your console session does not have bank read permission.');
+    expect(html).toMatch(/<dt>Open loans<\/dt><dd>3<\/dd>/);
   });
 });

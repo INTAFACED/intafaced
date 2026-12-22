@@ -25,7 +25,7 @@ export default async function LedgerOpsPage({ searchParams }: { searchParams: Pr
   return (
     <div className="adm-stack">
       <LedgerOps treasury={status.treasury} initialFreeze={initialFreeze} initialReadAt={initialReadAt} userId={founder.session.userId} />
-      <LedgerDesk userId={founder.session.userId} />
+      <LedgerDesk />
       <LedgerLookup key={initial ? JSON.stringify(initial) : ''} initial={initial} userId={founder.session.userId} />
       <ReconciliationControls treasuryParked={treasuryUnconfigured()} userId={founder.session.userId} />
       <PayHaltsDesk initial={halts} userId={founder.session.userId} />

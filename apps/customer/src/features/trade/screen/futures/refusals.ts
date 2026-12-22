@@ -591,7 +591,7 @@ const WORDS: Readonly<Record<string, Words>> = {
 };
 
 function readable(status: number | undefined, reason: string | undefined): Words | null {
-  if (status === 401 || reason === 'unauthorized') return { title: 'Sign in again', body: 'Your session ended. Sign in to carry on.' };
+  if (status === 401 || reason === 'unauthorized') return refusalCopy('auth.required');
   if (status === 501 || reason === 'not_supported')
     return { title: 'This is not offered', body: 'This action is not offered.', retryable: false };
   if (reason === 'unreachable' || (status !== undefined && status >= 502))
