@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Segmented, Select } from '@intafaced/ui/lit';
-import { displayAmount } from '../../../../shared/money';
+import { displayAmount, displayCents } from '../../../../shared/money';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import type { AsOf, VenueFill, VenueMarket } from '../../venue-api';
 import type { VenueOrderHistoryEntry } from '../../venue/venue-fill-groups';
@@ -179,10 +179,10 @@ function SumLine({ sum, count, place }: { sum: HistorySum; count: number; place:
   const { hideBalances } = useDeskView();
   const figure = (name: string, value: string | null, signed: boolean) =>
     value === null ? null : (
-      <span>
+      <span title={hideBalances ? undefined : displayAmount(value)}>
         {name}{' '}
         <b className="lt-num" {...(signed && !hideBalances ? signOf(value) : {})}>
-          {shown(displayAmount(value))}
+          {shown(displayCents(value))}
         </b>
       </span>
     );
