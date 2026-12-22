@@ -172,6 +172,15 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Reverse note': 'This venue takes one order per signature: you sign the close, then the open.',
   'Reverse note together': 'This venue takes the close and the open together: you sign once.',
   'Reverse failed': 'The reverse did not go through, so nothing changed: {outcome}',
+  'Reverse unknown':
+    'The venue gave no definite answer, so we don’t know whether the reverse went through. Check your position before you trade again.',
+  'Reverse close unknown':
+    'The venue gave no definite answer to the close, so the open was not sent. Check your position before you trade again.',
+  'Reverse open unknown':
+    'The close went through. The venue gave no definite answer to the open, so check your position before you trade again.',
+  'Reverse unread': 'Your position and orders could not be read, so nothing was signed. Try again in a moment.',
+  'Reverse gone': 'This position is no longer open on this side, so nothing was signed.',
+  'Reverse leaves no stop': 'Your stop closes only the {side}, so the new {opposite} opens with no stop. Set one after it opens.',
   'Reverse close part': 'The close did not fill whole: {outcome}. Check the position before you trade again.',
   'Reverse worst': 'Worst price, both orders',
   'Reverse close venue fee': 'Venue fee on the close',

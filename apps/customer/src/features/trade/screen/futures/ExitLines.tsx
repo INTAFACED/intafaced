@@ -13,6 +13,7 @@ import { useExitFacts, type ExitDraft } from './use-exit-facts';
 import { ExitLineReview, type ExitReview, type LineKind } from './ExitLineReview';
 import { useHeldExit, type HeldExit } from './use-held-exit';
 import { useMoveTrigger } from './use-move-trigger';
+import { exitMoved, withAcceptedMoves } from './accepted-moves';
 import { useNewStop } from './use-new-stop';
 import type { ChartOrderHost } from '../../../charts';
 import { pricePane } from '../../../charts';
@@ -70,7 +71,7 @@ export function ExitLines({
   market,
   owner,
   position,
-  openOrders,
+  openOrders: listed,
   basis,
   breakeven,
   breakevenBusy,
@@ -78,6 +79,7 @@ export function ExitLines({
   onChanged,
 }: ExitLinesProps) {
   const { t } = exitLinesCopy.useCopy();
+  const openOrders = withAcceptedMoves(listed);
   const { hideBalances } = useDeskView();
   const tag = useSummit() ? entry : undefined;
   const roomWidth = useContainerQueryWidth(host?.element.parentElement ?? null, 'room');
@@ -143,7 +145,10 @@ export function ExitLines({
             triggerSource: 'mark',
             clientOrderId: clientOrderId!,
           });
-      if (answer.ok) return setNote(heldNote(held.symbol, kind, to));
+      if (answer.ok) {
+        if (order?.trigger) exitMoved(order.venueClientOrderId!, order.trigger.price, to);
+        return setNote(heldNote(held.symbol, kind, to));
+      }
       if (answer.by === 'unfinished') return bad(t('No answer'));
       if (answer.by === 'both') {
         const at = { kind: t(`kind_${ROLE[kind]}`), price: displayAmount(to), from: displayAmount(order?.trigger?.price ?? '') };

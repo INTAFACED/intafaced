@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import type { OrderIntent, VenueMarket, VenuePosition } from '../../venue-api';
+import type { OrderIntent, ProtectionView, VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { ReverseDialog } from './VenueProtect';
 import { TestVenueProvider } from '../../venue/venue.testkit';
@@ -63,6 +63,13 @@ function answer(intent: OrderIntent) {
 }
 
 let long: VenuePosition;
+let stop: VenueOrder;
+let now: { positions: VenuePosition[]; orders: VenueOrder[]; protections: ProtectionView[]; read: boolean };
+const read =
+  <T,>(value: T) =>
+  async () =>
+    now.read ? { ok: true, data: { asOf: '2026-12-05T00:00:00Z', value } } : { ok: false, reason: 'unreachable', message: 'TEST down' };
+const onDone = vi.fn();
 let host: HTMLDivElement;
 let root: Root;
 const run = vi.fn();
@@ -70,8 +77,13 @@ const run = vi.fn();
 beforeAll(async () => {
   const venue = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
   long = { ...venue.positions.find((p) => p.side === 'long')!, symbol: 'ETH-PERP', size: '0.03' };
+  const resting = venue.orders.find((o) => o.trigger?.role === 'stop_loss')!;
+  stop = { ...resting, symbol: 'ETH-PERP', side: 'sell', reduceOnly: true, trigger: { ...resting.trigger!, state: 'waiting' } };
 });
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date('2026-12-05T00:00:00Z') });
+  now = { positions: [long], orders: [], protections: [], read: true };
+  onDone.mockReset();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -82,12 +94,35 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  vi.useRealTimers();
 });
 
-const open = () =>
-  act(async () =>
+const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const press = async (name: string) => {
+  await pass(700);
+  await act(async () => key(name)!.click());
+  await pass(10);
+};
+const words = (testId: string) => document.querySelector(`[data-testid="${testId}"]`)?.textContent ?? null;
+const priced = () => preview.mockImplementation(async (_owner: string, intent: OrderIntent) => answer(intent));
+const accepted = (filled: string) => ({
+  kind: 'outcome',
+  outcome: { definite: true, accepted: true, order: { filled } },
+  reused: false,
+  clientOrderId: null,
+  nonce: '1',
+});
+const open = async () => {
+  await act(async () =>
     root.render(
-      <TestVenueProvider api={{ preview }}>
+      <TestVenueProvider
+        api={{
+          preview,
+          positions: () => read(now.positions)(),
+          openOrders: () => read(now.orders)(),
+          protections: async () => ({ ok: true, data: { protections: now.protections } }),
+        }}
+      >
         <ReverseDialog
           snapshot={long}
           live={long}
@@ -96,12 +131,14 @@ const open = () =>
           run={run}
           together={false}
           worstPrice={() => '2985'}
-          onDone={vi.fn()}
+          onDone={onDone}
           onClose={vi.fn()}
         />
       </TestVenueProvider>,
     ),
   );
+  await pass(10);
+};
 const key = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name);
 const lines = () =>
   Object.fromEntries(
@@ -121,7 +158,7 @@ it('shows the price, fees, margin and liquidation price, and signs at the price 
     liquidation: '3,240.5 USDC',
   });
   expect(run).not.toHaveBeenCalled();
-  await act(async () => key('Sign the reverse')!.click());
+  await press('Sign the reverse');
   expect(run.mock.calls[0]![0]).toMatchObject({ side: 'sell', amount: '0.03', price: '2985', reduceOnly: true });
 });
 
@@ -136,7 +173,7 @@ it('offers no key to sign until the figures are read, and none when an order is 
   expect(document.querySelector('[role="alert"]')?.textContent).toContain('TEST refusal');
   expect(key('Sign the reverse')).toBeUndefined();
   preview.mockImplementation(async (_owner: string, intent: OrderIntent) => answer(intent));
-  await act(async () => key('Read again')!.click());
+  await press('Read again');
   expect(key('Sign the reverse')).toBeDefined();
 });
 
@@ -147,4 +184,98 @@ it('says the new position is not known when the venue previews each order but no
   await open();
   expect(lines()).toMatchObject({ 'open-venue-fee': '0.0402 USDC', margin: 'not known', liquidation: 'not known' });
   expect(key('Sign the reverse')).toBeDefined();
+});
+
+// Catches: a reverse signed for the size the row showed, after the position had grown or part of it had closed.
+it('a position that changed since is shown again, at its new size and price, before anything is signed', async () => {
+  priced();
+  await open();
+  now.positions = [{ ...long, size: '0.02' }];
+  await press('Sign the reverse');
+  expect(run).not.toHaveBeenCalled();
+  expect(words('send-review-changed')).not.toBeNull();
+  expect(words('reverse-dialog')).toContain('0.02 ETH');
+  await press('Sign the reverse');
+  expect(run.mock.calls[0]![0]).toMatchObject({ amount: '0.02', reduceOnly: true });
+});
+
+it('signs nothing for a position that is gone or cannot be read, and says so', async () => {
+  priced();
+  await open();
+  now.positions = [];
+  await press('Sign the reverse');
+  expect(words('send-review-problem')).toContain('no longer open on this side');
+  now.read = false;
+  await press('Sign the reverse');
+  expect(words('send-review-problem')).toContain('could not be read, so nothing was signed');
+  expect(run).not.toHaveBeenCalled();
+});
+
+// Catches: a long's stop left behind by the reverse, with the new short open and nothing said about it.
+it('says the new position opens with no stop when a stop protects the old one, on the venue or on our engine', async () => {
+  priced();
+  now.orders = [stop];
+  await open();
+  expect(words('reverse-leaves-no-stop')).toBe(
+    'Your stop closes only the long, so the new short opens with no stop. Set one after it opens.',
+  );
+  act(() => root.unmount());
+  root = createRoot(host);
+  now.orders = [];
+  now.protections = [
+    {
+      id: 'p-1',
+      symbol: 'ETH-PERP',
+      side: 'sell',
+      role: 'stop_loss',
+      restsOn: 'engine',
+      status: 'armed',
+      quantity: '0.03',
+    } as ProtectionView,
+  ];
+  await open();
+  expect(words('reverse-leaves-no-stop')).not.toBeNull();
+  act(() => root.unmount());
+  root = createRoot(host);
+  now.protections = [];
+  await open();
+  expect(words('reverse-leaves-no-stop')).toBeNull();
+});
+
+// Catches: "nothing changed" said of an order the venue may have taken.
+it('says a close or an open with no answer is unknown, and never that nothing changed', async () => {
+  priced();
+  run.mockResolvedValue({ kind: 'unknown', clientOrderId: null, nonce: '1' });
+  await open();
+  await press('Sign the reverse');
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(words('reverse-problem')).toContain('no definite answer to the close, so the open was not sent');
+  expect(words('reverse-problem')).not.toMatch(/nothing changed/i);
+  expect(key('Read again')).toBeUndefined();
+  act(() => root.unmount());
+  root = createRoot(host);
+  run.mockReset();
+  run.mockResolvedValueOnce(accepted('0.03')).mockRejectedValueOnce(new Error('TEST gone'));
+  await open();
+  await press('Sign the reverse');
+  expect(run).toHaveBeenCalledTimes(2);
+  expect(words('reverse-problem')).toContain('Check your position before you trade again');
+  expect(onDone).toHaveBeenCalled();
+});
+
+it('two presses sign one reverse', async () => {
+  priced();
+  run.mockResolvedValue(accepted('0.03'));
+  await open();
+  await pass(700);
+  await act(async () => {
+    key('Sign the reverse')!.click();
+    key('Sign the reverse')!.click();
+  });
+  await pass(10);
+  expect(run.mock.calls.map(([intent]) => [intent.reduceOnly, intent.amount])).toEqual([
+    [true, '0.03'],
+    [false, '0.03'],
+  ]);
+  expect(words('reverse-outcome')).not.toBeNull();
 });

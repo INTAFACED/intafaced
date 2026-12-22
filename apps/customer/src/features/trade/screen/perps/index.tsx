@@ -55,8 +55,7 @@ export default function PerpsScreen({
 function KeptForNextOpening({ symbol }: { symbol: string }) {
   const { userId } = useSession();
   const { layouts } = useLayoutsDesk();
-  const opening = layouts && openingOf(layouts, symbol, Date.now());
-  useWhenSet(opening && openingText(opening), (text) => keepOpening(userId, text));
+  useWhenSet(openingText(openingOf(layouts, symbol, Date.now())), (text) => keepOpening(userId, text));
   return null;
 }
 
