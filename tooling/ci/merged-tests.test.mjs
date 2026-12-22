@@ -15,8 +15,8 @@ const TREE = {
   'apps/customer/src/desk/frame.test.tsx': "import './frame';\nvi.mock('./option-lines', () => ({}));",
   'apps/customer/src/other.ts': 'export const o = 1;',
   'apps/customer/src/other.test.ts': "import { o } from './other';",
-  'apps/customer/src/record/compare-parts.tsx': "import { readdirSync } from 'node:fs';\nimport '../desk/frame';",
-  'apps/customer/src/record/render-1.compare.tsx': "import './compare-parts';",
+  'apps/customer/src/record/drawn-parts.test-util.tsx': "import { readdirSync } from 'node:fs';\nimport '../desk/frame';",
+  'apps/customer/src/record/drawn-1.test.tsx': "import './drawn-parts.test-util';",
   'services/svc-pay/src/a.test.ts': "import '@intafaced/ui';",
 };
 const files = Object.keys(TREE);
@@ -26,7 +26,7 @@ const pick = (change, newer) => bothReach({ files, graph, change, newer, package
 // Catches: #14071, #12177: a merge whose tests pass alone and fail beside a commit main took after its CI ran.
 test('a test both sides reach runs again; one only the change or only main reaches does not', () => {
   const got = pick(['apps/customer/src/desk/frame.tsx'], ['packages/ui/src/app/index.ts']);
-  assert.deepEqual(got.tests, ['apps/customer/src/desk/frame.test.tsx', 'apps/customer/src/record/render-1.compare.tsx']);
+  assert.deepEqual(got.tests, ['apps/customer/src/desk/frame.test.tsx', 'apps/customer/src/record/drawn-1.test.tsx']);
   assert.deepEqual(got.types, ['apps/customer']);
   assert.ok(
     pick(['apps/customer/src/desk/frame.test.tsx'], ['apps/customer/src/desk/option-lines.ts']).tests.includes(
@@ -36,11 +36,11 @@ test('a test both sides reach runs again; one only the change or only main reach
   assert.deepEqual(pick(['apps/customer/src/other.ts'], ['services/svc-pay/src/a.test.ts', 'apps/customer/README.md']).tests, []);
 });
 
-// Catches: #15336, #15357: a page recorded on an old main, beside a commit that draws every page differently.
-test('a recording either side changed is compared again whenever the other changed the app', () => {
-  const compare = 'apps/customer/src/record/render-1.compare.tsx';
-  assert.ok(pick(['apps/customer/render-record/agents.html'], ['apps/customer/src/other.ts']).tests.includes(compare));
-  assert.ok(pick(['apps/customer/src/other.ts'], ['apps/customer/render-record/money__move.html']).tests.includes(compare));
+// Catches: #15336, #15357: a change tested on an old main, beside a commit that draws every page differently.
+test('a test that draws the app from a folder it reads runs again whenever both sides changed the app', () => {
+  const drawn = 'apps/customer/src/record/drawn-1.test.tsx';
+  assert.ok(pick(['apps/customer/src/other.ts'], ['apps/customer/src/desk/option-lines.ts']).tests.includes(drawn));
+  assert.ok(pick(['apps/customer/src/desk/frame.css'], ['apps/customer/src/other.ts']).tests.includes(drawn));
 });
 
 // Catches: a failing file with no failing test in it (an import that throws) counted as a pass.

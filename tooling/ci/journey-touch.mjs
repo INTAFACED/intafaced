@@ -55,7 +55,7 @@ const NOT_RUN = [
   /^(\.github|\.githooks|\.claude|docs|sdks|tooling\/(ci|lint|scripts))\//,
   /^(\.oxlintrc\.json|[^/]+\.md)$/,
   /^(apps|services|packages)\/.*(\.(test|spec|test-util|testkit)\.[cm]?[jt]sx?|\/vitest(\.[^/]+)?\.config\.[cm]?[jt]s)$/,
-  /^apps\/customer\/(src\/.*(\.pw\.mjs|playwright\.config\.[cm]?[jt]s|\/harness\/[^/]+)|render-record\/[^/]+\.html)$/,
+  /^apps\/customer\/src\/.*(\.pw\.mjs|playwright\.config\.[cm]?[jt]s|\/harness\/[^/]+)$/,
   /^crates\/[^/]+\/(tests|benches|examples)\//,
 ];
 
