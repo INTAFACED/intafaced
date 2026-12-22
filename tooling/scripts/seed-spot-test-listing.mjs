@@ -132,20 +132,6 @@ export const TEST_SPOT_LISTINGS = Object.freeze([
   }),
 ]);
 
-export const UNQUOTED_TEST_SPOT = Object.freeze([
-  'IFC/USDC',
-  'IFC/BTC',
-  'TNEW/USDT',
-  'TOLD/USDT',
-  'TSES/USD',
-  'TWIN/USDC',
-  'TRSK/USDC',
-  'USDT/USDC',
-  'USDC/USDT',
-]);
-
-export const UNTRADED_TEST_SPOT = 'IFC/BTC';
-
 export const LEAD_TEST_SPOT = 'USDC/USDT';
 
 export function localTestDatabaseUrl(url, env = process.env) {
