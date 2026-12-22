@@ -86,7 +86,7 @@ test('keys: a new key is shown once, then hidden; revoking asks first', async ({
   await page.getByRole('button', { name: 'Create test key', exact: true }).click();
   await page.getByRole('dialog').locator('[data-testid="form-stack"] > button').last().click();
   await expect(page.getByText(/test_TEST-NOT-A-REAL-KEY/)).toBeVisible();
-  await expect(page.getByText(/shown only once/)).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: /shown only once/ })).toBeVisible();
   await page.getByRole('button', { name: 'Hide it', exact: true }).click();
   await expect(page.getByText(/test_TEST-NOT-A-REAL-KEY/)).toHaveCount(0);
   await go(page, '/pay/developer/signing');

@@ -381,7 +381,7 @@ const KPI_LIMIT = 8;
 
 export function KpiStrip({ label, tiles }: { label: string; tiles: readonly KpiTileProps[] }) {
   return (
-    <ul className="lt-kv" role="group" aria-label={label}>
+    <ul className="lt-kv" aria-label={label}>
       {tiles.slice(0, KPI_LIMIT).map((tile) => (
         <li key={`${tile.label}:${tile.period}`} data-tone={tile.tone}>
           <a className="lt-row-link" href={tile.href}>
@@ -427,7 +427,7 @@ export function Kpi({ label, period, value, note }: { label: string; period?: st
 
 export function KpiGrid({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <ul className="lt-kv" role="group" aria-label={label}>
+    <ul className="lt-kv" aria-label={label}>
       {children}
     </ul>
   );

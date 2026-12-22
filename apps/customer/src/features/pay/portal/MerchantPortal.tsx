@@ -1,4 +1,5 @@
-import { useMemo, type ReactNode } from 'react';
+import { Children, isValidElement, useMemo, type ReactElement, type ReactNode } from 'react';
+import { useAppProduct } from '@intafaced/ui/product';
 import { useSession } from '../../session';
 import { createPortalApi } from './api';
 import { portalCopy } from './copy';
@@ -10,6 +11,7 @@ import { LayoutFrame } from './home-layout/Frame';
 import { rooms } from './rooms';
 import type { RoomContext } from './rooms-model';
 import { DisabledAction, NoBusiness } from './access/NoBusiness';
+import { NoBusinessDesk } from './access/NoBusinessDesk';
 import { createBusinessPayApi, type BusinessPayApi, type PayBusinessAuthority } from '../pay-api';
 import { headerActionReason } from './access/headerActions';
 import { MerchantAccessProvider, useMerchantAccess } from './access/MerchantAccess';
@@ -55,20 +57,28 @@ function PortalRooms({
   );
 }
 
+const actionWords = (action: ReactNode): ReactNode =>
+  isValidElement(action) ? Children.toArray((action as ReactElement<{ children?: ReactNode }>).props.children) : undefined;
+
 function PortalPage({ route, ctx, pay = null }: { route: PortalRoute; ctx: RoomContext; pay?: BusinessPayApi | null }) {
   const room = rooms[route.room];
+  const desk = useAppProduct() === 'desktop';
   const noBusiness = ctx.access.access.status === 'none' && room.withoutBusiness !== 'render';
+  const deskStart = desk && noBusiness && typeof room.withoutBusiness !== 'function';
+  const header = deskStart ? room.header(route) : null;
   const body = !noBusiness ? (
     room.render(route, ctx)
   ) : typeof room.withoutBusiness === 'function' ? (
     room.withoutBusiness(ctx)
+  ) : header ? (
+    <NoBusinessDesk room={route.room} title={header.title} purpose={header.purpose} action={actionWords(header.action)} />
   ) : (
     <NoBusiness />
   );
   return (
     <PortalFrame
       route={route}
-      ownTitle={!noBusiness && room.ownTitle === true}
+      ownTitle={deskStart || (!noBusiness && room.ownTitle === true)}
       actionOff={noBusiness}
       actionReason={noBusiness ? undefined : headerActionReason(route.room, ctx.access, pay)}
     >
