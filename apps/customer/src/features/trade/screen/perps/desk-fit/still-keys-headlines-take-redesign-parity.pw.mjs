@@ -43,8 +43,7 @@ test('desk at 1710x985: the still keys change nothing under the pointer or press
     '.tab-main',
     '[data-testid=perps-chart-favourites-edit]',
     '.autoscale',
-    "[aria-label^='Order size from the book']",
-    '[data-testid=perps-account] .lit-segmented button[aria-label]',
+    "input[aria-label^='Order size from the book']",
     '.pd-panel-grip',
   ]) {
     await expect(shown(selector), selector).toBeVisible();
@@ -59,9 +58,11 @@ test('desk at 1710x985: the still keys change nothing under the pointer or press
     }),
   ).toEqual({ height: 32, wide: true, ends: '4px', corners: '4px' });
   expect(await reactions(page, shown('[data-testid=perps-chart-interval]'))).toEqual({ over: ['fill'], held: ['fill'] });
-  expect(await reactions(page, shown('[data-testid=perps-book-head-flatten]'))).toEqual({ over: [], held: ['edge'] });
+  const flatten = shown('[data-testid=perps-book-flatten]');
+  await expect(flatten).toBeEnabled();
+  expect(await reactions(page, flatten)).toEqual({ over: ['fill'], held: ['fill'] });
 
-  const size = shown("[aria-label^='Order size from the book']");
+  const size = shown("input[aria-label^='Order size from the book']");
   await size.focus();
   await page.keyboard.press('ArrowRight');
   expect(

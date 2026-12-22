@@ -5,6 +5,7 @@ import type { DeskOrderDefaults } from '@intafaced/contracts/desk-settings-prefe
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk, type DeskParts } from '../futures/VenueFuturesDesk';
+import { fieldIn } from '../futures/ticket.test-util';
 import { DeskViewProvider } from '../futures/desk-view';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
@@ -169,10 +170,7 @@ function render(orders: DeskOrderDefaults = {}) {
 }
 
 const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
-const field = (label: string) => {
-  const named = [...ticket().querySelectorAll('label')].find((l) => l.textContent?.trim() === label)!;
-  return document.getElementById(named.htmlFor) as HTMLInputElement;
-};
+const field = (name: string) => fieldIn(ticket(), name);
 const button = (scope: ParentNode, text: string) =>
   [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text);
 
