@@ -1,6 +1,10 @@
 import sys, subprocess, json, os, time, importlib.util, glob
 
-spec = importlib.util.spec_from_file_location('plants', 'checker/plants.py'); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+def load(f):
+    spec = importlib.util.spec_from_file_location('plants', f); x = importlib.util.module_from_spec(spec); spec.loader.exec_module(x); return x.P
+
+
+PLANTS = [p for f in ('checker/plants.py', 'checker/plants_bank.py', 'checker/plants_ledger.py') for p in load(f)]
 ids = sys.argv[1].split(',')
 # Tests that fail on this commit without any planted mistake: the owner's to repair. Their files run on their own, and only a new failure counts.
 RED = [l.strip() for l in open('checker/baseline-fail.txt') if l.strip()] if os.path.exists('checker/baseline-fail.txt') else []
@@ -31,7 +35,7 @@ def ts(pkg, args):
 
 
 base = {}
-for i, f, a, b, w in m.P:
+for i, f, a, b, w in PLANTS:
     if i not in ids: continue
     s = open(f).read()
     if s.count(a) != 1: print(f'PLANT {i} | DOES NOT FIT ({s.count(a)}) | {w}', flush=True); continue
@@ -39,6 +43,7 @@ for i, f, a, b, w in m.P:
     if f.startswith('crates/'):
         crate = f.split('/')[1]
         if crate not in base: base[crate] = rust(crate)[0]; print('BASE', crate, None if base[crate] is None else sorted(base[crate]), flush=True)
+        if base[crate] is None: print(f'PLANT {i} | NOT RUN: the tests do not build without a mistake either', flush=True); continue
         open(f, 'w').write(s.replace(a, b)); got, o = rust(crate); open(f, 'w').write(s)
         if got is None: print(f'PLANT {i} | DOES NOT BUILD | {w} | ' + ' '.join(l for l in o.splitlines() if l.startswith('error'))[:300], flush=True); continue
         new = got - (base[crate] or set())
