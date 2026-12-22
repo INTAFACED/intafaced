@@ -78,7 +78,9 @@ export function engineProtectionLines(
 
 export function asLastKnown(line: ChartOrderLine, t: T): ChartOrderLine {
   const known = (words: string) => t('Line last known', { words });
-  return { ...line, title: known(line.title), entry: line.entry && { ...line.entry, size: known(line.entry.size), result: '' } };
+  if (!line.entry) return { ...line, title: known(line.title) };
+  const { size, ...entry } = line.entry;
+  return { ...line, title: known(line.title), entry: { ...entry, ...(size === undefined ? {} : { size: known(size) }), result: '' } };
 }
 
 export function chartLineOf(line: PositionLine, t: T, position: VenuePosition | undefined, pnlUnit: PnlUnit = 'amount'): ChartOrderLine {

@@ -13,6 +13,7 @@ import { useVenueMarketStates, useVenueTickers } from '../../../../data';
 import { VenueFrame, VenueOwnerContext, useOwner, useVenueApi } from '../../venue/VenueKit';
 import { UnverifiedContext, publicMarkets } from '../../venue/public-reads';
 import { useLiveListing } from '../../venue/live-listing';
+import { SessionLeaveGuard } from '../../venue/SessionOffer';
 import { DeskSessionProvider } from '../../venue/VenueSession';
 import { venueCopy } from '../../venue/venue-copy';
 import { deskCopy } from './copy';
@@ -69,8 +70,10 @@ export function spotGateChoice(
 
 function SpotDeskSession({ status, children }: { status: VenueUp; children: React.ReactNode }) {
   const owner = useOwner();
+  const desktop = useAppProduct() === 'desktop';
   return (
     <DeskSessionProvider owner={owner} status={status}>
+      {desktop ? <SessionLeaveGuard /> : null}
       {children}
     </DeskSessionProvider>
   );
