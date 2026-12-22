@@ -1490,22 +1490,8 @@ jobs:
   # Not on a pull request into a Volt layer branch (`volt/<template>`): no seal guards those; CI's own jobs do.
   seal-start:
     name: Start the seal
-    needs:
-      [
-        changes,
-        gates,
-        tooling-tests,
-        rules,
-        build,
-        test-full,
-        rust-parts,
-        rust-check,
-        rust,
-        look,
-        bug-test,
-        merged,
-        merge-seal,
-      ]
+    # prettier-ignore
+    needs: [changes, gates, tooling-tests, rules, build, test-full, rust-parts, rust-check, rust, look, bug-test, merged, merge-seal]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.base_ref, 'volt/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset

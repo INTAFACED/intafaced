@@ -88,40 +88,24 @@ test('the test checks run only on the changes they read, and none without the in
     'ceilings',
     'brand',
     'look drift',
-    'app values',
     'recorded calls',
     'ui tokens',
     'render record',
     'volt keep ids',
   ]);
-  assert.deepEqual(ids(['services/svc-quant/src/routes/health.ts']), [
-    'format',
-    'secrets',
-    'dead-code',
-    'ceilings',
-    'conflict keys',
-    'ops-desk catalog',
-  ]);
-  assert.deepEqual(ids(['services/svc-quant/src/engine.ts']), ['format', 'secrets', 'dead-code', 'ceilings', 'conflict keys']);
+  assert.deepEqual(ids(['services/svc-quant/src/routes/health.ts']), ['format', 'secrets', 'dead-code', 'ceilings', 'ops-desk catalog']);
+  assert.deepEqual(ids(['services/svc-quant/src/engine.ts']), ['format', 'secrets', 'dead-code', 'ceilings']);
   assert.deepEqual(ids(['services/svc-quant/src/engine.test.ts']), [
     'format',
     'secrets',
     'dead-code',
     'test keep bar',
     'ceilings',
-    'conflict keys',
     'cross-package reads',
   ]);
-  assert.deepEqual(ids(['apps/customer/index.html']), ['brand', 'app values', 'recorded calls', 'render record']);
-  assert.deepEqual(ids(['services/svc-trade/src/routes.ts']), [
-    'format',
-    'secrets',
-    'dead-code',
-    'ceilings',
-    'conflict keys',
-    'published routes',
-  ]);
-  assert.deepEqual(ids(['crates/svc-ledger/src/lib.rs']), ['test keep bar', 'ceilings', 'conflict keys']);
+  assert.deepEqual(ids(['apps/customer/index.html']), ['brand', 'recorded calls', 'render record']);
+  assert.deepEqual(ids(['services/svc-trade/src/routes.ts']), ['format', 'secrets', 'dead-code', 'ceilings', 'published routes']);
+  assert.deepEqual(ids(['crates/svc-ledger/src/lib.rs']), ['test keep bar', 'ceilings']);
   assert.deepEqual(ids(['apps/customer/tests/real-app/J-pay-01.pw.mjs']), [
     'format',
     'secrets',
@@ -143,7 +127,7 @@ test('the test checks run only on the changes they read, and none without the in
   assert.deepEqual(ids(['apps/customer/render-record/root.html']), ['recorded calls', 'render record']);
   assert.deepEqual(
     ids(['apps/customer/src/features/pay/screen/index.tsx'], (f) => !f.startsWith('node_modules/')),
-    ['secrets', 'ceilings', 'brand', 'look drift', 'app values', 'volt keep ids'],
+    ['secrets', 'ceilings', 'brand', 'look drift', 'volt keep ids'],
   );
   const wfSecret = plan({
     changed: ['.github/workflows/ci.yml'],
@@ -824,7 +808,7 @@ test("a push's changed packages are typechecked and the vitest files beside its 
   assert.ok(!only(['services/svc-x/src/a.sql.test.ts']).some((c) => c.id.startsWith('unit tests')));
   assert.deepEqual(
     only(['services/svc-x/src/a.ts'], (f) => !f.startsWith('node_modules/') && !f.includes('/node_modules/')).map((c) => c.id),
-    ['secrets', 'ceilings', 'conflict keys'],
+    ['secrets', 'ceilings'],
   );
   assert.ok(
     !only(['services/svc-x/src/a.ts'])
