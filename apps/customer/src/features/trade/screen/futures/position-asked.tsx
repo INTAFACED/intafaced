@@ -8,6 +8,7 @@ import type { VenueMarket, VenuePosition, VenueUp } from '../../venue-api';
 import { saidBy } from '../../venue/last-said';
 import { ReadProblem, useVenueAccount, useVenueActions } from '../../venue/VenueKit';
 import { closeWorstPrice } from './close-prices';
+import { CloseAllAsked } from './CloseAllAsked';
 import { stepsCopy } from './steps-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { CloseControl } from './VenueBlotter';
@@ -43,6 +44,7 @@ export function PositionAsked({ ask, ...place }: Place & { readonly ask: Positio
   const { t: ui, languageFor } = uiCopy.useCopy();
   const one = oneOf(ask);
   if (one) return <OneAsked ask={one} {...place} />;
+  if (ask.kind === 'close-all') return <CloseAllAsked ask={ask} {...place} />;
   return (
     <Sheet
       open
