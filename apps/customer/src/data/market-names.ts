@@ -160,10 +160,14 @@ export interface MarketNames {
 
 export function namesOfMarkets(busiestFirst: readonly NamedKey[]): MarketNames {
   const meant = { tickers: new Map<string, Set<string>>(), words: new Map<string, Map<string, boolean>>() };
+  const inOrder = [...new Set(busiestFirst.map(({ key }) => key))];
+  const unnamed = new Map<string, Set<string>>();
   const coins = new Map<string, string>();
   const several = new Map<string, { said: string; keys: readonly string[] }>();
   for (const market of busiestFirst) {
     const { tickers, names, words } = saidOf(market);
+    if (!market.names && marketVenue(market.symbol) !== null)
+      unnamed.set(tickers[0]!, (unnamed.get(tickers[0]!) ?? new Set()).add(market.key));
     for (const word of [...tickers, lower(marketName(market.symbol)), ...names, ...(market.title ? [lower(market.title)] : [])])
       meant.tickers.set(word, (meant.tickers.get(word) ?? new Set()).add(market.key));
     for (const word of words) {
@@ -172,21 +176,30 @@ export function namesOfMarkets(busiestFirst: readonly NamedKey[]): MarketNames {
       meant.words.set(word, keys.set(market.key, shortens(ticker, word) || shortens(market.names?.display ?? '', word)));
     }
   }
+  const tickerOf = new Map(busiestFirst.map(({ key, base }) => [key, lower(marketCoin(base))]));
+  const everyoneNamed = (word: string, sure: Iterable<string>): string[] => {
+    const named = [...(meant.words.get(word) ?? [])].flatMap(([key, isItsName]) => (isItsName ? [key] : []));
+    const all = new Set([...sure, ...named]);
+    for (const key of [...all]) for (const other of unnamed.get(tickerOf.get(key) ?? '') ?? []) all.add(other);
+    return inOrder.filter((key) => all.has(key));
+  };
   const ask = (word: string, keys: readonly string[], said = word) => {
     coins.set(word, word);
     several.set(word, { said, keys });
   };
-  for (const [word, keys] of meant.tickers) {
+  for (const [word, sure] of meant.tickers) {
+    const keys = everyoneNamed(word, sure);
     const [only, ...others] = keys;
     if (others.length === 0) coins.set(word, only!);
-    else ask(word, [...keys], busiestFirst.some(({ base }) => lower(marketCoin(base)) === word) ? word.toUpperCase() : word);
+    else ask(word, keys, busiestFirst.some(({ base }) => lower(marketCoin(base)) === word) ? word.toUpperCase() : word);
   }
   const spelled = new Map(coins);
-  for (const [word, keys] of meant.words) {
+  for (const [word, markets] of meant.words) {
     if (coins.has(word) || TOO_WIDE_FOR_A_NAME.has(word)) continue;
-    const [[only, isItsName], ...others] = [...keys] as [[string, boolean], ...[string, boolean][]];
-    if (others.length === 0 && isItsName) coins.set(word, only);
-    else ask(word, [...keys.keys()]);
+    const keys = everyoneNamed(word, markets.keys());
+    const [only, ...others] = keys;
+    if (others.length === 0 && markets.get(only!)) coins.set(word, only!);
+    else ask(word, keys);
   }
   for (const { symbol, key } of busiestFirst)
     for (const word of [lower(symbol), ...(key.includes(':') ? [lower(key)] : [])]) {
