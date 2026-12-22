@@ -2152,6 +2152,27 @@ button.lt-tab:focus-visible {
 .lt-table[data-view] th[data-drop='after']::after {
   inset-inline-end: 0;
 }
+/* A figure the edge of a scrolled table cuts reads as another figure (58,870.6 as "58,8"), so a column of figures
+   shows only while it lies whole in view (`data-cut`, whole-columns.ts). Hidden, it keeps its place, its press and its words for a screen
+   reader, whatever colour a room gives its headings, and the last heading in view ends in a mark that more columns follow. */
+.lt-table[data-view] th[data-cut] {
+  color: transparent !important;
+}
+.lt-table[data-view] :is(th, td)[data-cut] > * {
+  opacity: 0;
+}
+.lt-table[data-view] th[data-more]::before {
+  content: '›';
+  content: '›' / '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  align-items: center;
+  padding-block: inherit;
+  color: var(--lit-text-2);
+  pointer-events: none;
+}
 .lt-table-tools {
   display: flex;
   flex-wrap: wrap;
