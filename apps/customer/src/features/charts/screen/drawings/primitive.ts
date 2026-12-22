@@ -1,7 +1,7 @@
 import { planDrawing, hitTest, type Hit, type Op, type Plan, type View } from './render';
 import { chartValue } from '../../../../shared/chart-value';
 import { barIndexAt, barPlaceAt, placeToX, type Drawing } from './model';
-import { priceFromNumber, type Decimal } from './decimal';
+import type { Decimal } from './decimal';
 import { anchoredAverage } from './anchored-vwap';
 import type { Candle } from '../../../../data/types';
 import { boxColours } from '../../../../shared/box-colours';

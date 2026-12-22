@@ -1,6 +1,7 @@
 import type { Candle } from '../../../../data/types';
 import { barOf } from '../studies/bars';
 import { sourceValue } from '../studies/math';
+import { priceFromNumber, type Decimal } from './decimal';
 import { barPlaceAt, type Drawing } from './model';
 
 export type AverageGap = 'outside' | 'no-volume';
@@ -29,6 +30,9 @@ export function anchoredAverage(bars: readonly Candle[], barTimes: readonly numb
   lines.set(from, known);
   return known;
 }
+
+export const averageNow = (line: Exclude<AnchoredAverage, AverageGap>, tick: Decimal): Decimal | null =>
+  priceFromNumber(line.at(-1)!.value, tick);
 
 export function ontoCandles(kind: Drawing['kind'], points: Drawing['points'], barTimes: readonly number[]): Drawing['points'] {
   const [first, last] = [barTimes[0], barTimes.at(-1)];
