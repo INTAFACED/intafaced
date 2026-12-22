@@ -29,7 +29,7 @@ const PAID = [{ symbol: 'BTC-PERP', side: 'long', periodAt: '2026-12-08T09:00:00
 const FROM = Date.parse('2026-12-01T00:00:00Z');
 const NOW = Date.parse('2026-12-10T12:00:00Z');
 
-// Catches: the by-market list and the calendar giving two different results for the same fills.
+// Catches: the by-market list and the calendar giving two different results for the same fills; each is right by its own types, and no other test puts the two side by side.
 it('adds up to the same result by market and by day', () => {
   const { rows, total } = pnlByMarket(FILLS, PAID, 'USDC', FROM);
   expect(rows).toEqual([
@@ -47,7 +47,7 @@ it('adds up to the same result by market and by day', () => {
   });
 });
 
-// Catches: a calendar day that counts funding, so it differs from the profit chat gives for the same day.
+// Catches: a calendar day that counts funding, so it differs from the profit chat gives for the same day; both sums are plain amounts, and the journey that compares them runs only with an exchange.
 it('gives a day what its fills made less their fees, and leaves the month’s net unknown when its funding is', () => {
   const days = dayResults(FILLS, '2026-12', 'USDC', NOW);
   expect(days[7]).toEqual({ day: '2026-12-08', state: 'result', result: '4.2' });
@@ -56,7 +56,7 @@ it('gives a day what its fills made less their fees, and leaves the month’s ne
   expect(monthFunding(PAID, '2026-11', 'USDC')).toBe('0');
 });
 
-// Catches: an unknown fee or funding counted as zero.
+// Catches: an unknown fee or funding counted as zero; null and '0' both fit the row, and the cases above know every fee.
 it('says a figure is unknown when a fee is in another asset or funding was not read', () => {
   expect(pnlByMarket([fill('BTC-PERP', 'sell', '2026-12-08T10:00:00Z', '5', 'HYPE')], PAID, 'USDC', FROM).total).toMatchObject({
     fees: null,
