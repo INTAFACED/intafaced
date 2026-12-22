@@ -55,23 +55,22 @@ fn post(door: &BankDoor, path: &str, service: Option<&str>) -> (u16, Json) {
 }
 
 #[test]
-fn the_binary_applies_every_migration_once_then_skips_them_then_reverses_them() {
+fn the_binary_makes_the_whole_database_once_then_skips_it() {
     let Some(db) = TestDb::new() else { return };
     let ups: Vec<&str> = MIGRATIONS.ups().into_iter().map(|(n, _)| n).collect();
-    assert_eq!(ups.len(), 136);
 
-    let (code, out) = db.binary(false);
+    let (code, out) = db.binary();
     assert_eq!(code, 0, "{out}");
     let mut want: Vec<String> = ups.iter().map(|n| format!("↑ {n}")).collect();
     want.push("✓ migrations up to date".to_owned());
     assert_eq!(out.lines().collect::<Vec<_>>(), want);
-    assert_eq!(db.count("SELECT count(*) FROM bank.__migrations"), 136);
+    assert_eq!(db.count("SELECT count(*) FROM bank.__migrations"), 1);
     assert_eq!(
         db.count("SELECT count(*) FROM pg_tables WHERE schemaname = 'bank' AND tablename <> '__migrations'"),
         193
     );
 
-    let (code, out) = db.binary(false);
+    let (code, out) = db.binary();
     assert_eq!(code, 0, "{out}");
     let mut want: Vec<String> = ups
         .iter()
@@ -79,48 +78,6 @@ fn the_binary_applies_every_migration_once_then_skips_them_then_reverses_them() 
         .collect();
     want.push("✓ migrations up to date".to_owned());
     assert_eq!(out.lines().collect::<Vec<_>>(), want);
-
-    let (code, out) = db.binary(true);
-    assert_eq!(code, 0, "{out}");
-    let mut want: Vec<String> = ups
-        .iter()
-        .rev()
-        .map(|n| format!("↓ {}", n.replace(".sql", ".down.sql")))
-        .collect();
-    want.push("✓ reversed".to_owned());
-    assert_eq!(out.lines().collect::<Vec<_>>(), want);
-    assert_eq!(db.count("SELECT count(*) FROM bank.__migrations"), 0);
-    assert_eq!(
-        db.count("SELECT count(*) FROM pg_tables WHERE schemaname = 'bank' AND tablename <> '__migrations'"),
-        0
-    );
-}
-
-#[test]
-fn a_reversal_skips_a_file_the_record_does_not_name() {
-    let Some(db) = TestDb::new() else { return };
-    db.migrated_in_place();
-    let ups: Vec<&str> = MIGRATIONS.ups().into_iter().map(|(n, _)| n).collect();
-    let latest = *ups.last().unwrap();
-    let mut c = db.client();
-    c.batch_execute(
-        MIGRATIONS
-            .file(&latest.replace(".sql", ".down.sql"))
-            .unwrap(),
-    )
-    .unwrap();
-    c.execute("DELETE FROM bank.__migrations WHERE name = $1", &[&latest])
-        .unwrap();
-
-    let (code, out) = db.binary(true);
-    assert_eq!(code, 0, "{out}");
-    let lines: Vec<&str> = out.lines().collect();
-    assert_eq!(lines.len(), 136, "135 reversals and the closing line");
-    assert!(
-        !out.contains(&format!("↓ {}", latest.replace(".sql", ".down.sql"))),
-        "the file never applied is not reversed"
-    );
-    assert_eq!(db.count("SELECT count(*) FROM bank.__migrations"), 0);
 }
 
 #[test]
@@ -175,7 +132,7 @@ fn the_watermark_is_svc_ops_alone_and_counts_every_bank_row() {
 
     let (status, empty) = post(&d, "/internal/restore/watermark", Some("svc-ops"));
     assert_eq!(status, 200, "{}", empty.compact());
-    assert_eq!(empty.get("position"), Some(&Json::str("136")));
+    assert_eq!(empty.get("position"), Some(&Json::str("1")));
     assert_eq!(empty.get("lastWriteAt"), Some(&Json::Null));
     assert_eq!(empty.get("kind"), Some(&Json::str("bank.rows")));
 
@@ -188,7 +145,7 @@ fn the_watermark_is_svc_ops_alone_and_counts_every_bank_row() {
     .unwrap();
     let (status, read) = post(&d, "/internal/restore/watermark", Some("svc-ops"));
     assert_eq!(status, 200, "{}", read.compact());
-    assert_eq!(read.get("position"), Some(&Json::str("138")));
+    assert_eq!(read.get("position"), Some(&Json::str("3")));
     assert_ne!(read.get("integrity"), empty.get("integrity"));
     assert_eq!(
         read.get("lastWriteAt"),
@@ -210,7 +167,7 @@ fn the_watermark_is_svc_ops_alone_and_counts_every_bank_row() {
         .map(|t| {
             let n = match t.as_str() {
                 "spaces" => 2,
-                "__migrations" => 136,
+                "__migrations" => 1,
                 _ => 0,
             };
             (t, n)

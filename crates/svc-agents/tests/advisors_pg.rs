@@ -149,7 +149,7 @@ struct World {
 impl World {
     fn new() -> Option<World> {
         let db = TestDb::new()?;
-        svc_agents::migrate::run(&db.url, false, &mut Vec::new()).unwrap();
+        svc_agents::migrate::run(&db.url, &mut Vec::new()).unwrap();
         let store = db.store();
         let g = coach_guardrail("10").unwrap();
         register_agents(
