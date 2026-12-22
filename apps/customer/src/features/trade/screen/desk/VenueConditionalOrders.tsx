@@ -39,7 +39,7 @@ export function VenueConditionalOrders({ market, owner, venueName }: { market: V
   );
 }
 
-const fieldLabel = (t: CT, kind: SpotConditionalKind, f: SpotField) =>
+const fieldLabel = (t: CT, kind: SpotConditionalRequest['kind'], f: SpotField) =>
   (kind === 'oco' || kind === 'bracket') && (f === 'triggerPrice' || f === 'limitPrice') ? t(`field_${f}_oco`) : t(`field_${f}`);
 
 function positive(value: string): boolean {

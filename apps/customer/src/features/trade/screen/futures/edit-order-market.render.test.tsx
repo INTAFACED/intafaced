@@ -26,6 +26,8 @@ const ORDER = {
   status: 'open',
   timeInForce: 'GTC',
   reduceOnly: false,
+  locked: '149.5',
+  lockedAsset: 'USDC',
 } as VenueOrder;
 
 const read = <T,>(value: T) => ({

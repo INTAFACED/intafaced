@@ -53,7 +53,7 @@ import {
   type AccountRowBase,
   preloadBlotter,
 } from './desk-reads';
-import { MarketMarginStep } from './VenueFuturesDesk';
+import { MarketMarginStep } from './MarketMarginStep';
 
 const AllVenuesPositions = lazyPart(() => import('../../positions/AllVenuesPositions').then((m) => ({ default: m.AllVenuesPositions })));
 const VenueAccountPanel = lazyPart(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount })));
