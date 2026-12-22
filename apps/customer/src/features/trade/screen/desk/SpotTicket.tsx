@@ -102,6 +102,7 @@ export function SpotTicket({
   if (desktop) {
     const head = (
       <>
+        <SessionOffer />
         {maintenance}
         <SpotTicketHead
           market={market}
@@ -118,7 +119,6 @@ export function SpotTicket({
     );
     return (
       <div data-testid="dk-order" className="spot-ticket">
-        <SessionOffer />
         {conditional && owner ? (
           <VenueConditionalOrders
             key={`${owner}:${market.symbol}:${conditional}`}

@@ -325,20 +325,23 @@ export function createTagLayer(onShape: () => void) {
     if (wide !== null) el.style.inlineSize = `${wide}px`;
     for (const [name, value] of Object.entries(more)) el.style.setProperty(name, value);
   };
+  const hide = (el: HTMLElement, hidden: boolean) => {
+    if (el.hidden !== hidden) el.hidden = hidden;
+  };
   const placeTag = (el: HTMLElement, spot: GuestSpot | undefined, paneTop: number, tall?: number) => {
-    el.hidden = spot === undefined;
+    hide(el, spot === undefined);
     if (spot) style(el, spot.left, paneTop + spot.y - TAG_PX / 2, spot.wide, tall === undefined ? {} : { 'block-size': `${tall}px` });
   };
   const place = (part: LayerPart, el: HTMLElement, now: Drawn) => {
     const { last, pane, scene, plot } = now;
     if (part === 'last') {
-      el.hidden = !last?.price;
+      hide(el, !last?.price);
       if (last?.price) style(el, last.left, pane.top + last.y - LAST_UP_PX, last.wide, { background: last.fill, color: last.ink });
     } else if (part === 'clock') {
-      el.hidden = !last?.clock;
+      hide(el, !last?.clock);
       if (last?.clock) style(el, last.left, pane.top + last.y + LAST_UP_PX + 1, last.wide);
     } else if (part === 'name') {
-      el.hidden = !last?.price;
+      hide(el, !last?.price);
       if (last?.price) style(el, plot, pane.top + last.y - TAG_PX / 2, null);
     } else {
       const item = scene.items.find((one) => one.id === part.slice(4));

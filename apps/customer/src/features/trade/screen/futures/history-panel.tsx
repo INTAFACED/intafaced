@@ -6,6 +6,7 @@ import { displayAmount, displayCents } from '../../../../shared/money';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import type { AsOf, VenueFill, VenueMarket } from '../../venue-api';
 import type { VenueOrderHistoryEntry } from '../../venue/venue-fill-groups';
+import { TableKeyAtProvider } from '../../venue/table-view';
 import { AsOfLine, useVenueApi, VENUE_POLL_MS } from '../../venue/VenueKit';
 import { useVenueRead } from '../../venue/shared-read';
 import { VENUE_FILLS_KEPT } from '../perps/day-results';
@@ -193,6 +194,9 @@ function SumLine({ sum, count, place }: { sum: HistorySum; count: number; place:
   );
 }
 
+const OwnKey = ({ apart, children }: { apart: boolean; children: ReactNode }) =>
+  apart ? <TableKeyAtProvider value={undefined}>{children}</TableKeyAtProvider> : children;
+
 export function HistoryTrades({
   owner,
   recent,
@@ -277,7 +281,11 @@ export function HistoryTrades({
         ) : (
           <>
             {seen.trades.length > 0 ? <ClosedTradesTable trades={seen.trades} list={list} tickOf={tickOf} /> : null}
-            {seen.fills.length > 0 ? <DeskFillsTable fills={seen.fills} list={list} /> : null}
+            {seen.fills.length > 0 ? (
+              <OwnKey apart={seen.trades.length > 0}>
+                <DeskFillsTable fills={seen.fills} list={list} />
+              </OwnKey>
+            ) : null}
           </>
         )}
         {sum ? <SumLine sum={sum} count={seen!.trades.length} place="foot" /> : null}

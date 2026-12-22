@@ -58,6 +58,7 @@ const flat = (): Open => ({
 export const moneyUnit = (asset: string) => asset.replace(/-PERP$/, '');
 const notAsked = () => null;
 
+const fromFlat = (f: VenueFill) => f.positionBefore !== undefined && parseAmount(f.positionBefore) === 0n;
 const heldBefore = (f: VenueFill) => (f.positionBefore === undefined ? 0n : parseAmount(f.positionBefore));
 
 function momentsOf(fills: readonly VenueFill[]): VenueFill[][] {
@@ -139,7 +140,7 @@ export function closedTradesOf(fills: readonly VenueFill[], settledIn: (symbol: 
         const opens = (size: bigint) => {
           if (open.held === 0n) {
             open.side = move > 0n ? 'long' : 'short';
-            open.openedAt = f.filledAt;
+            open.openedAt = fromFlat(f) || size < amount ? f.filledAt : null;
           }
           open.held += move > 0n ? size : -size;
           open.opened += size;

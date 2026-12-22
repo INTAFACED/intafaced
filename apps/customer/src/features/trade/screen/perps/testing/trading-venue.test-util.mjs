@@ -269,7 +269,7 @@ export async function openTradingDesk(page, width, height, path) {
     btc: page.getByTestId('venue-positions').first().locator('tr[data-symbol="BTC-PERP"]'),
     review: page.getByTestId('venue-review'),
     confirm: page.getByTestId('venue-review').getByRole('button', { name: /^(Add to|Open|Make) / }),
-    blotter: page.getByTestId('venue-blotter').first(),
+    blotter: page.getByTestId('perps-blotter'),
     modal: page.locator('dialog:modal'),
   };
 }

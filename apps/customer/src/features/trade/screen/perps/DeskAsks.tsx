@@ -27,11 +27,8 @@ export function DeskAsks({ parts }: { parts: Parts }) {
       whole: order.value ? { value: order.value } : {},
     });
   };
-  const walletStillConnecting = ask !== null && ask.kind !== 'alert' && parts.owner === null;
-  useWhenSet(walletStillConnecting ? ask : null, (early) => {
-    if (early.kind === 'order') put(early);
-  });
-  useWhenSet(ask !== null && !walletStillConnecting ? ask : null, () => {
+  const waitsForWallet = ask !== null && ask.kind !== 'alert' && ask.kind !== 'order' && parts.owner === null;
+  useWhenSet(waitsForWallet ? null : ask, () => {
     const taken = takeDeskAsk();
     if (!taken) return;
     if (taken.kind === 'order') put(taken);

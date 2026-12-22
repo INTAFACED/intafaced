@@ -2,7 +2,7 @@ import { useOnDesk } from '../summit/on-desk';
 import { displayCents } from '../../../../shared/money';
 import { DeskRisk } from './DeskRisk';
 import { useBalance, useDeskView } from './desk-view';
-import type { VenueOrder, VenuePosition } from '../../venue-api';
+import type { ProtectionView, VenueOrder, VenuePosition } from '../../venue-api';
 import { onDesk, signedText } from './signed';
 import { futuresVenueCopy } from './venue-copy';
 import { riskOf, type NetAt, type Uncovered, type Unknown, type WhyUnknown } from './risk-strip';
@@ -17,15 +17,16 @@ const UNKNOWN_WORDS = {
 interface RiskStripProps {
   positions: readonly VenuePosition[];
   orders: readonly VenueOrder[] | null;
+  protections?: readonly ProtectionView[] | null;
   ordersFailed?: boolean;
   quote: string;
   netAt: NetAt;
   whyUnknown?: WhyUnknown;
 }
 
-export function RiskStrip({ quote, ordersFailed = false, ...rest }: RiskStripProps) {
+export function RiskStrip({ quote, ordersFailed = false, protections = null, ...rest }: RiskStripProps) {
   return useOnDesk() ? (
-    <DeskRisk {...rest} ordersFailed={ordersFailed} />
+    <DeskRisk {...rest} protections={protections} ordersFailed={ordersFailed} />
   ) : (
     <PhoneRisk {...rest} quote={quote} ordersFailed={ordersFailed} />
   );

@@ -517,6 +517,15 @@
 .pd[data-summit-surface] .pd-blotter[data-shows] > [role='group'] {
   margin-inline: calc(0.25rem - var(--pd-inset));
 }
+/* In a quarter of a 1440 window every tab still reads whole. */
+@container blotter (width < 24rem) {
+  .pd[data-summit-surface] .pd-blotter[data-shows] > [role='group'] > button {
+    padding-inline: 0.3125rem;
+    &[aria-pressed='true'] {
+      background-size: calc(100% - 0.625rem) 0.125rem;
+    }
+  }
+}
 .pd[data-summit-surface] .pd-blotter > .pd-tabs-side {
   display: flex;
   flex: none;
@@ -666,6 +675,12 @@
       font-size: var(--lit-type-label-size);
       text-align: end;
     }
+    & > .pd-close-notes:not(:empty) {
+      --pd-note: min(38rem, 100cqi - 1.5rem);
+      inline-size: var(--pd-note);
+      min-inline-size: 0;
+      margin-inline-start: calc(-1 * var(--pd-note));
+    }
     & > :not(.lt-field, button, dialog) {
       grid-column: 1 / -1;
       inline-size: 0;
@@ -761,6 +776,7 @@
   & > tbody > tr > td[data-cell='keys'] {
     inset-inline-start: 0;
     justify-self: start;
+    align-self: start;
     max-inline-size: calc(100% - 10rem);
     padding-inline-start: 0.75rem;
     & > bdi {

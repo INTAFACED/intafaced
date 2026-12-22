@@ -1063,6 +1063,7 @@ export const preparedAnswerSchema = z.object({
     venueClientOrderId: z.string().nullable(),
     typedData: typedDataSchema,
     digest: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
+    expiresAtMs: z.number().int().optional(),
   }),
   reused: z.boolean(),
   signed: z.boolean(),
