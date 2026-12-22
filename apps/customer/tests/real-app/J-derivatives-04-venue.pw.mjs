@@ -121,6 +121,15 @@ async function ordersTab(page) {
   await expect(page.getByTestId('venue-open-orders')).toBeVisible();
 }
 
+/** What the review's confirm button says: it names what the order does to the position the venue holds now. */
+async function confirmWords(owner, side, size) {
+  const held = (await venueRecord(owner, '/positions')).value.find((p) => p.symbol === PERP);
+  if (!held || toUnits(held.size) === 0n) return `Open ${side}`;
+  if (held.side === side) return `Add to ${side}`;
+  if (toUnits(size) < toUnits(held.size)) return `Make ${held.side} smaller`;
+  return toUnits(size) === toUnits(held.size) ? `Close ${held.side}` : `Turn to ${side}`;
+}
+
 /** The desk's own ticket: a TEST limit order (a long buys, a short sells) of `size` at `price`, reviewed, confirmed and
  *  signed; its venue client id. */
 async function restFromDesk(page, owner, size, price, label = '', side = 'long') {
@@ -143,7 +152,7 @@ async function restFromDesk(page, owner, size, price, label = '', side = 'long')
     await continueInWallet(page);
     await expect(approval).toHaveText(/Signed, up to/, { timeout: 15_000 });
   }
-  await sheet.getByRole('button', { name: `Open ${side}`, exact: true }).click();
+  await sheet.getByRole('button', { name: await confirmWords(owner, side, size), exact: true }).click();
   await continueInWallet(page);
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Open on the venue.', { timeout: 15_000 });
   await sheet.getByRole('button', { name: 'Back', exact: true }).click();
