@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DEMO_NOW } from '../../../../../../tests/demo-world/index.mjs';
+import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 import { openDesk, publishLiveFigures, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
@@ -18,6 +18,12 @@ const tickers = (volumes) => ({
 });
 const publishVolumes = async (page, volumes, waits = Promise.resolve()) => {
   await publishLiveFigures(page);
+  await page.route(/\/api\/v1\/venue\/(trades|book|best-prices)\?/, (route) => {
+    const url = new URL(route.request().url());
+    if (!/^X[A-Z]+-PERP$/.test(url.searchParams.get('symbol') ?? '')) return route.fallback();
+    url.searchParams.set('symbol', 'ETH-PERP');
+    return route.fulfill({ json: demoAnswer(url.toString(), 'GET', null, { signedIn: true, now: DEMO_NOW }).json });
+  });
   await page.route(/\/api\/v1\/venue\/tickers(\?|$)/, async (route) => {
     await waits;
     await route.fulfill({ json: tickers(volumes) });
