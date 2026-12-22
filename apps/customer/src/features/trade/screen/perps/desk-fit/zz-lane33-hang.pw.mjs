@@ -60,15 +60,31 @@ async function openMixed(page, own, other, path) {
 
 
 const say = (what, value) => console.log('DBG ' + what + ' ' + JSON.stringify(value));
-test('dbg mixed', async ({ page }) => {
-  test.setTimeout(120_000);
-  page.on('pageerror', (e) => say('pageerror', String(e.stack ?? e).slice(0, 1500)));
-  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load/.test(m.text())) say('console', m.text().slice(0, 1500)); });
-  const opened = openMixed(page, SPOT, PERP, '/trade/spot/' + SPOT).then(() => say('opened', true), (e) => say('refused', String(e).slice(0, 300)));
-  for (let i = 0; i < 12; i++) {
-    await new Promise((r) => setTimeout(r, i < 6 ? 1000 : 3000));
-    say('t' + i, await page.evaluate(() => ({ path: location.pathname, buttons: [...document.querySelectorAll('button')].map((b) => b.textContent.trim()).filter((x) => /onnect/.test(x)), panels: [...document.querySelectorAll('.pd-slot')].map((n) => n.dataset.panel), tab: document.querySelector('[data-testid="perps-layouts"] [aria-current="true"]')?.textContent })).catch((e) => String(e).slice(0, 200)));
+for (let n = 0; n < 8; n++)
+test('dbg mixed ' + n, async ({ page }) => {
+  test.setTimeout(60_000);
+  const events = [];
+  const t0 = Date.now();
+  page.on('pageerror', (e) => events.push([Date.now() - t0, 'pageerror ' + String(e.stack ?? e).slice(0, 900)]));
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load/.test(m.text())) events.push([Date.now() - t0, 'console ' + m.text().slice(0, 900)]); });
+  page.on('framenavigated', (f) => events.push([Date.now() - t0, 'nav ' + f.url()]));
+  await page.addInitScript(() => {
+    window.__log = [];
+    let last = '';
+    const look = () => {
+      const now = JSON.stringify({ b: [...document.querySelectorAll('button')].map((b) => b.textContent.trim()).filter((x) => /onnect/.test(x)), p: [...document.querySelectorAll('.pd-slot')].map((n) => n.dataset.panel), pd: document.querySelectorAll('.pd').length, tab: document.querySelector('[data-testid="perps-layouts"] [aria-current="true"]')?.textContent ?? null, l: document.querySelector('.wy-load__words')?.textContent ?? null });
+      if (now !== last) window.__log.push([Math.round(performance.now()), last = now]);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  const opened = openMixed(page, SPOT, PERP, '/trade/spot/' + SPOT).then(() => 'opened', (e) => 'refused ' + String(e).slice(0, 300));
+  const how = await Promise.race([opened, new Promise((r) => setTimeout(() => r('late'), 35_000))]);
+  if (how !== 'opened' || n === 0) {
+    say('how ' + n, how);
+    say('events ' + n, events);
+    say('log ' + n, await page.evaluate(() => window.__log).catch((e) => String(e)));
+    await page.screenshot({ path: process.env.PERPS_FIT_SHOTS + '/dbg-mixed-' + n + '.png' });
   }
-  await page.screenshot({ path: process.env.PERPS_FIT_SHOTS + '/dbg-mixed.png' });
-  say('text', await page.evaluate(() => document.body.innerText.slice(0, 3000)));
+  expect(how).toBe('opened');
 });
