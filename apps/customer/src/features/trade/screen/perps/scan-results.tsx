@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Button, MarketTable, Pct, type MarketRow } from '@intafaced/ui/lit';
+import { Button, MarketTable, Pct, Price, type MarketRow } from '@intafaced/ui/lit';
 import {
   Sparkline,
   encodeSort,
@@ -10,7 +10,7 @@ import {
   type TableViewControl,
 } from '@intafaced/ui/lit/templates';
 import { useAppProduct } from '@intafaced/ui/product';
-import { fmtAmount, fmtPct, fmtPrice, useSparklines, useVenueDays } from '../../../../data';
+import { fmtAmount, fmtPct, fmtPrice, marksHeardAt, useSparklines, useVenueDays } from '../../../../data';
 import { useNow } from '../../../../shared/outside';
 import { usePreferences } from '../../../../shared/preferences';
 import { clockTime } from '../../../../shared/time';
@@ -33,6 +33,8 @@ import {
 } from '../../screener/model';
 import { useTimeframeChanges, type Cell } from '../../screener/reads';
 import { screenerCopy } from '../../screener/screener-copy';
+import { LiveMark } from './live-price';
+import { priceStepOf } from './price-step';
 import { useSteadyOrder } from './scan-steady';
 import { KEY_OF_COLUMN, shownInOrder, type ScanTable } from './scan-table';
 import { usePerpUniverse, useSpotUniverse, type Universe } from './scan-universe';
@@ -123,6 +125,7 @@ function ScanResults({
   const said = useFilterWords(filters, listName);
   const desktop = useAppProduct() === 'desktop';
   const [charted, setCharted] = useState(CHARTS);
+  const priced = ({ market }: Row, price: string | null) => fmtPrice(price, desktop ? priceStepOf(market, price) : market.tickSize);
   const found = useMemo(
     () => screen(universe.markets, universe.tickers, filters, listGone ? [] : universeList, universe.figures),
     [universe, filters, listGone, universeList],
@@ -170,7 +173,7 @@ function ScanResults({
       id: market.symbol,
       symbol: desktop ? market.symbol : market.base,
       ...(kind === 'spot' && !desktop ? { name: market.symbol } : {}),
-      price: ticker?.last ? fmtPrice(ticker.last, market.tickSize) : null,
+      price: ticker?.last ? priced(row, ticker.last) : null,
       change: ticker?.changePct24h ? fmtPct(ticker.changePct24h) : null,
       volume: volume === null ? null : fmtAmount(volume, { compact: kind === 'perpetual' }),
       row,
@@ -193,7 +196,14 @@ function ScanResults({
   const figures: Partial<Record<ScreenColumn, { label: string; cell: (r: ScanRow) => ReactNode; state?: (r: ScanRow) => string }>> = {
     change: {
       label: changeLabel,
-      cell: (r) => (r.cell.state === 'value' ? <Pct value={fmtPct(r.cell.ratio)} /> : <span className="lt-num">{changeText(r.cell)}</span>),
+      cell: (r) =>
+        r.cell.state === 'value' ? (
+          <LiveMark symbol={r.id} read={r.row.ticker?.last ?? null}>
+            {(price) => <Pct value={changeText(changeOf(r.id, price))} />}
+          </LiveMark>
+        ) : (
+          <span className="lt-num">{changeText(r.cell)}</span>
+        ),
       state: (r) => r.cell.state,
     },
     ...(desktop
@@ -204,8 +214,8 @@ function ScanResults({
           },
         }
       : {}),
-    high: { label: s('col_high'), cell: (r) => figure(r.row.ticker?.high24h, (v) => fmtPrice(v, r.row.market.tickSize)) },
-    low: { label: s('col_low'), cell: (r) => figure(r.row.ticker?.low24h, (v) => fmtPrice(v, r.row.market.tickSize)) },
+    high: { label: s('col_high'), cell: (r) => figure(r.row.ticker?.high24h, (v) => priced(r.row, v)) },
+    low: { label: s('col_low'), cell: (r) => figure(r.row.ticker?.low24h, (v) => priced(r.row, v)) },
     funding: { label: t('Funding'), cell: (r) => figure(r.row.funding, (v) => fmtPct(v, { places: 4 })) },
     openInterest: { label: t('Open interest'), cell: (r) => figure(r.row.openInterest, (v) => fmtAmount(v, { compact: true })) },
   };
@@ -223,6 +233,18 @@ function ScanResults({
       },
     ];
   });
+  const priceLabel = kind === 'spot' ? s('col_last') : t('Mark');
+  const livePrice: Column<ScanRow> = {
+    key: 'price',
+    label: priceLabel,
+    align: 'end',
+    sortType: 'decimal',
+    cell: (r) => (
+      <LiveMark symbol={r.id} read={r.row.ticker?.last ?? null}>
+        {(price) => <Price value={price === null ? null : priced(r.row, price)} />}
+      </LiveMark>
+    ),
+  };
   const hide = offered.filter((column) => !columns.includes(column)).map((column) => KEY_OF_COLUMN[column]);
   const control: TableViewControl = {
     value: {
@@ -296,7 +318,14 @@ function ScanResults({
     URL.revokeObjectURL(url);
   };
   const exportKey = (
-    <Button tone="quiet" size="sm" onClick={onExport} disabled={loading || matching.length === 0}>
+    <Button
+      tone="quiet"
+      size="sm"
+      onClick={onExport}
+      disabled={loading || matching.length === 0}
+      data-testid="perps-scan-export"
+      data-scan-more=""
+    >
       {s('exportCsv')}
     </Button>
   );
@@ -328,8 +357,14 @@ function ScanResults({
                 </p>
               )}
               <p className="pds-note">
-                <span className="lt-num">{fmtPrice(row.ticker?.last ?? null, row.market.tickSize)}</span> ·{' '}
-                <span className="lt-num">{changeText(cell)}</span>
+                <LiveMark symbol={symbol} read={row.ticker?.last ?? null}>
+                  {(price) => (
+                    <>
+                      <span className="lt-num">{priced(row, price)}</span> ·{' '}
+                      <span className="lt-num">{changeText(cell.state === 'value' ? changeOf(symbol, price) : cell)}</span>
+                    </>
+                  )}
+                </LiveMark>
               </p>
             </li>
           );
@@ -423,11 +458,12 @@ function ScanResults({
             labels={{
               caption: s('results'),
               market: s('col_symbol'),
-              ...(desktop || has('last') ? { price: kind === 'spot' ? s('col_last') : t('Mark') } : {}),
+              ...(!desktop && has('last') ? { price: priceLabel } : {}),
               ...(!desktop && has('volume') ? { volume: volumeLabel } : {}),
             }}
             rows={loading ? [] : rows}
             loadingRows={loading ? 8 : undefined}
+            lead={desktop ? [livePrice] : undefined}
             columns={extra}
             view={desktop ? control : undefined}
             selected={selected}
@@ -450,8 +486,9 @@ const TICK_MS = 1_000;
 
 function FiguresAge({ universe }: { universe: Universe }) {
   const { t } = scannerCopy.useCopy();
-  const { pricesAt, volumesAt } = universe;
-  const now = useNow(pricesAt === null ? null : TICK_MS);
+  const { volumesAt } = universe;
+  const now = useNow(universe.pricesAt === null ? null : TICK_MS);
+  const pricesAt = universe.streams ? Math.max(universe.pricesAt ?? 0, marksHeardAt() ?? 0) || null : universe.pricesAt;
   if (pricesAt === null) return null;
   const old = (at: number) => {
     const age = ageOf(at, now);

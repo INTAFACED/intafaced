@@ -10,6 +10,7 @@ import { flatFrame } from './flat-frame.test-util';
 import { setDefaultPoller, type Poller } from '../../../../data/poll';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
+import type { SharedRead } from '../../venue/shared-read';
 
 const LOADING = { status: 'loading' as const };
 const testPoller: Poller = {
@@ -26,6 +27,7 @@ const ASOF = '2026-12-05T04:34:00Z';
 const held = { positions: [] as VenuePosition[] };
 const rest = vi.fn();
 const bestPrices = vi.fn();
+const run = vi.fn();
 const EMPTY_LIST = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
 
 const STATUS: VenueUp = {
@@ -98,7 +100,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   setDefaultPoller(testPoller);
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   host = document.createElement('div');
   document.body.append(host);
   bestPrices.mockReset();
@@ -107,6 +109,7 @@ beforeEach(() => {
     data: { asOf: ASOF, value: { symbol: 'ETH-PERP', bid: '2999.9', ask: '3000' }, slippageCapBps: { known: true, value: '50' } },
   });
   rest.mockReset();
+  run.mockReset();
 });
 
 afterEach(() => {
@@ -122,7 +125,9 @@ afterEach(() => {
 
 const previews = () => rest.mock.calls.filter(([path]) => path === '/venue/preview');
 
-function render() {
+function render(
+  positions: Partial<SharedRead<{ asOf: string; value: VenuePosition[] }>> = { data: { asOf: ASOF, value: held.positions } },
+) {
   root = createRoot(host);
   const mounted = root;
   act(() =>
@@ -132,11 +137,11 @@ function render() {
         wallet={{}}
         risk
         resource
-        actions={{ run: vi.fn(), resend: vi.fn() }}
+        actions={{ run, resend: vi.fn() }}
         api={{ ...venueApi({ rest: rest as ApiClient['rest'] } as ApiClient), bestPrices }}
         account={{
           balances: EMPTY_LIST,
-          positions: { data: { asOf: ASOF, value: held.positions }, failure: null, reload: vi.fn() },
+          positions: { data: null, failure: null, reload: vi.fn(), ...positions },
           openOrders: EMPTY_LIST,
           fills: EMPTY_LIST,
         }}
@@ -154,7 +159,7 @@ function render() {
   const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
   expect(row).not.toBeNull();
   const close = [...row.querySelectorAll<HTMLButtonElement>('[data-testid="venue-close"] button')].find(
-    (b) => b.textContent?.trim() === 'Close 40%',
+    (b) => b.textContent?.trim() === 'Close 100%',
   )!;
   return { row, close };
 }
@@ -198,10 +203,10 @@ describe('a close that meets a held account read waits for it and goes on by its
     expect(previews()).toHaveLength(2);
     const [first, second] = previews().map(([, , opts]) => (opts as { body: { intent: { clientOrderKey: string } } }).body);
     expect(second).toEqual(first);
-    expect(second!.intent).toMatchObject({ kind: 'place_order', symbol: 'ETH-PERP', side: 'sell', amount: '0.02', reduceOnly: true });
+    expect(second!.intent).toMatchObject({ kind: 'place_order', symbol: 'ETH-PERP', side: 'sell', amount: '0.05', reduceOnly: true });
     const review = document.querySelector<HTMLElement>('[data-testid="venue-close-review"]');
     expect(review).not.toBeNull();
-    expect(review!.querySelector('[data-line="close-size"]')?.getAttribute('data-value')).toBe('0.02');
+    expect(review!.querySelector('[data-line="close-size"]')?.getAttribute('data-value')).toBe('0.05');
     expect(row.querySelector('[data-testid="venue-close-waiting"]')).toBeNull();
     expect(close.disabled).toBe(false);
     expectNoRefusalWords();
@@ -220,7 +225,7 @@ describe('a close that meets a held account read waits for it and goes on by its
     });
     const review = document.querySelector<HTMLElement>('[data-testid="venue-close-review"]');
     expect(review).not.toBeNull();
-    expect(review!.querySelector('[data-line="close-size"]')?.getAttribute('data-value')).toBe('0.02');
+    expect(review!.querySelector('[data-line="close-size"]')?.getAttribute('data-value')).toBe('0.05');
     expect(review!.querySelector('[data-line="close-side"]')?.getAttribute('data-value')).toBe('sell');
     expect(review!.querySelector('[data-line="venue-fee"]')?.textContent).toBe('not known');
     expect(review!.querySelector('[data-testid="venue-close-last-figures"]')?.textContent).toBe(
@@ -234,10 +239,15 @@ describe('a close that meets a held account read waits for it and goes on by its
     expect(close.disabled).toBe(false);
     expectNoRefusalWords();
     const asked = previews().length;
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000);
-    });
-    expect(previews()).toHaveLength(asked);
+    for (const ms of [30_000, 30_000])
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    expect(previews()).toHaveLength(asked + 2);
+    expect(document.querySelector('[data-testid="venue-close-last-figures"]')).not.toBeNull();
+    const confirm = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Confirm close');
+    expect(confirm?.disabled).toBe(false);
+    expectNoRefusalWords();
   });
 
   it('a refusal that is not a hold is shown at once and never asked again', async () => {
@@ -276,5 +286,39 @@ describe('a close that meets a held account read waits for it and goes on by its
     act(() => mounted.unmount());
     await vi.advanceTimersByTimeAsync(60_000);
     expect(previews()).toHaveLength(1);
+  });
+});
+
+describe('a close of a position the desk keeps from the venue’s last answer', () => {
+  // Catches: a close priced and signed for the size of minutes ago while the venue is silent; the row looks open, the review opens and the order is valid, so types and the venue accept it.
+  it('reads the position again before the review and before the signature, and signs nothing while it gets no answer', async () => {
+    const silent: ApiResult<never> = { ok: false, reason: 'unreachable', code: 'TEST', message: 'no answer' };
+    let answer: ApiResult<unknown> = silent;
+    rest.mockImplementation(async (path: string) => (path === '/venue/preview' ? { ok: true, data: PREVIEW } : answer));
+    const { row, close } = render({ data: null, failure: silent, lastSaid: { asOf: ASOF, value: held.positions } });
+    const press = async (key: HTMLButtonElement | undefined) =>
+      act(async () => {
+        key!.click();
+        await vi.advanceTimersByTimeAsync(1_000);
+      });
+    const review = () => document.querySelector<HTMLElement>('[data-testid="venue-close-review"]');
+    const confirm = () => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Confirm close');
+
+    await press(close);
+    expect(review()).toBeNull();
+    expect(previews()).toHaveLength(0);
+    expect(row.querySelector('[data-testid="venue-close-refused"]')?.textContent).toContain('could not be read again');
+
+    answer = { ok: true, data: { venueId: 'hyperliquid', asOf: ASOF, value: [{ ...held.positions[0], size: '0.03' }] } };
+    await press(close);
+    expect(review()?.querySelector('[data-line="close-size"]')?.getAttribute('data-value')).toBe('0.03');
+
+    answer = silent;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    await press(confirm());
+    expect(document.querySelector('[data-testid="send-review-problem"]')?.textContent).toContain('could not be read again');
+    expect(run).not.toHaveBeenCalled();
   });
 });
