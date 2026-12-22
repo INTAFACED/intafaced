@@ -3,19 +3,19 @@ import { openDesk, publishLiveFigures, routeOwnerSignedReview, useDemoNode } fro
 import { routeBusyAccount } from '../testing/busy-account.test-util.mjs';
 import { settled } from '../testing/link-desk.test-util.mjs';
 useDemoNode();
-for (const busy of [true, false])
-test('dbg phone ' + busy, async ({ page }) => {
+for (const [w, h] of [[390, 844], [844, 390]])
+for (const early of [true, false])
+test('dbg phone ' + w + early, async ({ page }) => {
   test.setTimeout(120_000);
-  const t0 = Date.now();
-  page.on('console', (m) => { if (m.type() === 'error') console.log('DBG', busy, 'console', m.text().slice(0, 300)); });
-  page.on('response', async (r) => { if (/candles|sparkl|history/.test(r.url())) { let n = ''; try { n = (await r.text()).length; } catch (e) { n = String(e).slice(0, 60); } console.log('DBG', busy, Date.now() - t0, r.status(), n, r.url().replace(/^https?:..[^/]+/, '').slice(0, 160)); } });
-  page.on('requestfailed', (r) => { if (/candles/.test(r.url())) console.log('DBG', busy, Date.now() - t0, 'FAILED', r.failure()?.errorText, r.url().slice(-140)); });
-  await openDesk(page, 390, 844, async () => { await publishLiveFigures(page); if (busy) await routeBusyAccount(page, { rounds: 40 }); await routeOwnerSignedReview(page); });
+  await openDesk(page, w, h, async () => { await publishLiveFigures(page); await routeBusyAccount(page, { rounds: 40 }); await routeOwnerSignedReview(page); });
   await settled(page); await page.waitForTimeout(3000);
-  console.log('DBG', busy, Date.now() - t0, 'to markets');
-  await page.getByRole('button', { name: 'Markets', exact: true }).or(page.getByRole('link', { name: 'Markets', exact: true })).first().click();
-  for (const i of [1, 2, 3]) {
-    await page.waitForTimeout(3000);
-    console.log('DBG', busy, Date.now() - t0, JSON.stringify(await page.evaluate(() => { const r = document.querySelector('[data-testid=perps-watchlist] tbody tr') ?? document.querySelector('[data-testid=perps-watchlist] li'); if (!r) return 'no row'; return { text: r.innerText.replace(/\s+/g, ' ').slice(0, 300), cells: [...r.querySelectorAll('td')].filter((c) => /week|Avg/.test(c.innerText + c.getAttribute('data-label') + c.dataset.colKey)).map((c) => { const s = c.querySelector('.lt-num'); const b = s?.getBoundingClientRect(); return [c.outerHTML.slice(0, 300), b && [b.x, b.y, b.width, b.height]]; }), scroller: getComputedStyle(document.querySelector('[data-testid=perps-watchlist]')).cssText?.length }; })));
-  }
+  const say = async (as) => console.log('DBG', w, early, as, await page.evaluate(() => (document.querySelector('[data-testid=perps-watchlist] tbody tr')?.innerText ?? 'no row').replace(/\s+/g, ' ').slice(0, 200)));
+  const go = (name) => page.getByRole('button', { name, exact: true }).or(page.getByRole('link', { name, exact: true })).first().click();
+  if (early) for (const one of ['Order', 'Positions']) { await go(one); await page.waitForTimeout(2000); await page.screenshot({ fullPage: true, path: process.env.PERPS_FIT_SHOTS + '/x.png' }); }
+  await go('Markets');
+  await page.waitForTimeout(3000); await say('before');
+  await page.screenshot({ path: process.env.PERPS_FIT_SHOTS + '/dbg-view-' + w + early + '.png' }); await say('after view shot');
+  await page.screenshot({ fullPage: true, path: process.env.PERPS_FIT_SHOTS + '/dbg-full-' + w + early + '.png' }); await say('after full shot');
+  await page.waitForTimeout(2000); await say('2s later');
+  await page.locator('[data-testid=perps-watchlist] tbody tr').first().scrollIntoViewIfNeeded(); await page.waitForTimeout(1000); await say('scrolled to');
 });
