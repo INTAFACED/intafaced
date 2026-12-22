@@ -324,11 +324,8 @@ function scanProductionTree() {
 
 function createdOneBookTables() {
   const names = new Set();
-  const files = [
-    ...walk(MIGRATIONS, (n) => n.endsWith('.sql') && !n.endsWith('.down.sql')),
-    ...walk(join(SERVICE_ROOT, 'src'), (n) => n === 'migrate.rs'),
-  ];
-  const re = /CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:(?:"[^"]+"|[A-Za-z_][\w]*)\s*\.\s*)?(?:"([^"]+)"|([A-Za-z_][\w]*))/gi;
+  const files = [...walk(MIGRATIONS, (n) => n.endsWith('.sql')), join(REPO, 'crates', 'service-kit', 'src', 'migrate.rs')];
+  const re = /CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:(?:"[^"]+"|\{\w*\}|[A-Za-z_][\w]*)\s*\.\s*)?(?:"([^"]+)"|([A-Za-z_][\w]*))/gi;
   for (const file of files) {
     const text = readFileSync(file, 'utf8');
     const body = file.endsWith('.rs') ? stripRustCommentsKeepStrings(text) : stripSqlComments(text);
@@ -485,10 +482,10 @@ test('the decimals tripwire fires on a planted read, and not on prose', () => {
 });
 
 test('every seeded scale is one the ledger could not currently honour', () => {
-  const migrations = readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'));
+  const migrations = readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql'));
   const seeded = migrations
     .flatMap((f) => readFileSync(join(MIGRATIONS, f), 'utf8').split('\n'))
-    .map((line) => /^\s*\('([A-Z0-9]+)',\s*'[a-z]+',\s*(\d+)\)/.exec(line))
+    .map((line) => /^\s*\('([A-Z0-9]+)',\s*'[a-z]+',\s*(\d+)[,)]/.exec(line))
     .filter((m) => m !== null)
     .map((m) => ({ asset: m[1], decimals: Number(m[2]) }));
   assert.ok(seeded.length > 5, `only ${seeded.length} seeded assets found`);

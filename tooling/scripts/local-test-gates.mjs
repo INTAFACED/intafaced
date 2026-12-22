@@ -119,8 +119,8 @@ const P = MARKERS.idPrefix;
 
 const LIFECYCLE_DAYS = 30;
 const RENEW_BELOW_DAYS = 7;
-export const OPENABLE_SCHEDULE = 'crypto-24x7';
-export const TEST_SESSION_SCHEDULE = 'test-sunday-minute';
+const OPENABLE_SCHEDULE = 'crypto-24x7';
+const TEST_SESSION_SCHEDULE = 'test-sunday-minute';
 
 const PORT_NAMES = ['edge', 'ledger', 'identity', 'trade', 'matching'];
 
@@ -158,7 +158,7 @@ const FAMILIES = [
   'windDownAndResiduals',
 ];
 
-export function buildLifecyclePublication({ marketId, now = new Date(), causalPredecessorId = null, days = LIFECYCLE_DAYS }) {
+function buildLifecyclePublication({ marketId, now = new Date(), causalPredecessorId = null, days = LIFECYCLE_DAYS }) {
   if (typeof marketId !== 'string' || !marketId.trim()) throw new Error('marketId required');
   const at = now.toISOString();
   const expires = new Date(now.getTime() + days * 86_400_000).toISOString();
@@ -203,13 +203,13 @@ export function buildLifecyclePublication({ marketId, now = new Date(), causalPr
   };
 }
 
-export function lifecycleIsFresh(publication, now = new Date(), renewBelowDays = RENEW_BELOW_DAYS) {
+function lifecycleIsFresh(publication, now = new Date(), renewBelowDays = RENEW_BELOW_DAYS) {
   if (!publication || publication.authoritySubject !== `${P}owner-stand-in`) return false;
   if (publication.authority?.decision !== 'AUTHORIZED') return false;
   return Date.parse(publication.expiresAt) - now.getTime() > renewBelowDays * 86_400_000;
 }
 
-export function matchingPayloadHash(actionType, fields) {
+function matchingPayloadHash(actionType, fields) {
   return `sha256:${crypto
     .createHash('sha256')
     .update(JSON.stringify({ actionType, ...fields }))
@@ -222,7 +222,7 @@ export function identityPayloadHash(targetId, fields = {}) {
     .digest('hex')}`;
 }
 
-export function bookProposal(action, marketId) {
+function bookProposal(action, marketId) {
   if (!['open', 'halt', 'resume'].includes(action)) throw new Error(`no book action ${action}`);
   return {
     actionType: `matching.${action}`,
@@ -234,9 +234,9 @@ export function bookProposal(action, marketId) {
   };
 }
 
-export const openProposal = (marketId) => bookProposal('open', marketId);
+const openProposal = (marketId) => bookProposal('open', marketId);
 
-export function vendorVetProposal(vendorId, decision, reason) {
+function vendorVetProposal(vendorId, decision, reason) {
   return {
     actionType: 'market.vendor.vet',
     targetService: 'svc-market',
@@ -256,7 +256,7 @@ export async function vetVendor(ctx, vendorId, decision, reason) {
   return row;
 }
 
-export function kycApproveProposal(recordId) {
+function kycApproveProposal(recordId) {
   return {
     actionType: 'kyc.approve',
     targetService: 'svc-identity',
@@ -267,7 +267,7 @@ export function kycApproveProposal(recordId) {
   };
 }
 
-export function kycRejectProposal(recordId, reasonCode) {
+function kycRejectProposal(recordId, reasonCode) {
   return {
     actionType: 'kyc.reject',
     targetService: 'svc-identity',
@@ -278,7 +278,7 @@ export function kycRejectProposal(recordId, reasonCode) {
   };
 }
 
-export function kycCapabilityOffProposal(userId, capability, reasonCode) {
+function kycCapabilityOffProposal(userId, capability, reasonCode) {
   return {
     actionType: 'kyc.capabilities.set',
     targetService: 'svc-identity',
@@ -289,13 +289,13 @@ export function kycCapabilityOffProposal(userId, capability, reasonCode) {
   };
 }
 
-export function operatorIdentity(letter) {
+function operatorIdentity(letter) {
   const l = String(letter).toLowerCase();
   if (!/^[ab]$/.test(l)) throw new Error('operators are a and b');
   return { handle: `${MARKERS.operatorHandlePrefix}${l}`, email: `local-test-operator-${l}${MARKERS.operatorEmailDomain}` };
 }
 
-export function openableMarkets(markets) {
+function openableMarkets(markets) {
   return markets.filter(
     (m) =>
       m.active &&
@@ -306,17 +306,17 @@ export function openableMarkets(markets) {
   );
 }
 
-export function lifecycleMarkets(markets) {
+function lifecycleMarkets(markets) {
   const open = new Set(openableMarkets(markets));
   return markets.filter((m) => open.has(m) || (m.option === true && m.paper === true && m.active));
 }
 
-export function needsFullTier(users, approved) {
+function needsFullTier(users, approved) {
   return users.filter((u) => !(approved.get(u.id) ?? new Set()).has('full') && !(approved.get(u.id) ?? new Set()).has('institutional'));
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const nowIso = () => new Date().toISOString();
+
 const say = (line = '') => process.stdout.write(`${line}\n`);
 
 function readJson(file, fallback) {
@@ -475,7 +475,7 @@ export async function personToken(ctx, { userId, sessionId }, ttlSeconds = 120, 
   ).token;
 }
 
-export function ageAccount(secrets, handle, seconds) {
+function ageAccount(secrets, handle, seconds) {
   if (!/^[a-z0-9_]{3,32}$/i.test(handle ?? '') || !/^[1-9]\d{0,8}$/.test(String(seconds ?? '')))
     throw new Error('usage: local-test-gates.mjs age <handle> <seconds>');
   const by = `make_interval(secs => ${Number(seconds)})`;
@@ -505,7 +505,7 @@ const COPY_REWIND_VENUE_FILL_ID = /^venue:0x[0-9a-f]{40}:(\d{1,15}):[A-Za-z0-9_.
  * leader moves. For a venue fill (`venue:<owner>:<ms>:<venueFillId>`), the cursor moves to that exact millisecond with
  * no fill id, and only a venue-bound follow (`trade.copy_venue_follows`) moves.
  */
-export function copyCursorRewindSql(followId, fillId) {
+function copyCursorRewindSql(followId, fillId) {
   if (!COPY_REWIND_FOLLOW_ID.test(followId ?? '')) throw new Error('usage: local-test-gates.mjs copy-rewind <followId> <leaderFillId>');
   const raw = String(fillId ?? '').trim();
   const venue = COPY_REWIND_VENUE_FILL_ID.exec(raw);
@@ -529,11 +529,11 @@ export function copyCursorRewindSql(followId, fillId) {
   RETURNING c.follow_id, c.copy_cursor_at::text, coalesce(c.copy_cursor_fill, '')`;
 }
 
-export function copyRewindRows(lines) {
+function copyRewindRows(lines) {
   return lines.filter((row) => row.length === 3);
 }
 
-export function rewindCopyCursor(secrets, followId, fillId) {
+function rewindCopyCursor(secrets, followId, fillId) {
   const sql = copyCursorRewindSql(followId, fillId);
   const [follower] = psqlRead(secrets, 'svc_trade', `SELECT follower_id FROM trade.copy_follows WHERE follow_id = '${followId}'`);
   if (!follower) throw new Error(`no copy follow ${followId}`);
@@ -657,7 +657,7 @@ function saveOperators(ctx, ops) {
 const STEP_MS = 30_000;
 export const EDGE_AUTHORITY_CACHE_MAX_MS = 1000;
 const stepNow = () => Math.floor(Date.now() / STEP_MS);
-export const TOTP_SKEW_STEPS = 1;
+const TOTP_SKEW_STEPS = 1;
 
 export function nextTotpStep(lastStep, current) {
   const last = Number(lastStep ?? 0);
@@ -665,7 +665,7 @@ export function nextTotpStep(lastStep, current) {
   return step <= current + TOTP_SKEW_STEPS ? step : null;
 }
 
-export function stepAfterRefusal(sentStep, current) {
+function stepAfterRefusal(sentStep, current) {
   const sent = Number(sentStep ?? 0);
   return Math.max(Number.isFinite(sent) ? sent : 0, current + TOTP_SKEW_STEPS);
 }
@@ -681,7 +681,7 @@ async function freshCode(ctx, op) {
 
 const mfaRefused = (res) => res.status === 401 && JSON.stringify(res.json?.error ?? null).includes('auth.mfa_invalid');
 
-export async function operatorLogin(ctx, op) {
+async function operatorLogin(ctx, op) {
   const input = { identifier: op.email ?? op.handle, password: op.password, deviceKey: LOCAL_TEST_DEVICE_KEY };
   if (op.totpSecret) input.totpCode = await freshCode(ctx, op);
   let res = await ctx.edge.mutate('identity', 'auth.login', input);
@@ -705,7 +705,7 @@ export async function operatorLogin(ctx, op) {
   return d.accessToken;
 }
 
-export async function ensureOperators(ctx) {
+async function ensureOperators(ctx) {
   const ops = loadOperators(ctx);
   saveOperators(ctx, ops);
   for (const l of ['a', 'b']) {
@@ -794,7 +794,7 @@ export async function approverSessions(ctx) {
   });
 }
 
-export async function founderSession(ctx, key) {
+async function founderSession(ctx, key) {
   const pair = founderSignIns(readJson(path.join(ctx.paths.stateDir, FOUNDER_VAULT_NAME), null));
   if (pair.length === 0) return (await operatorSessions(ctx))[key];
   return shared(ctx, `founder:${key}`, () => {
@@ -957,13 +957,13 @@ async function signedTrade(ctx, method, route, bodyObj) {
   return { status: res.status, json, text };
 }
 
-export async function listMarkets(ctx) {
+async function listMarkets(ctx) {
   const res = await ctx.edge.call('GET', '/api/v1/markets?limit=500');
   if (!Array.isArray(res.json)) throw new Error(`could not list markets (${res.status})`);
   return res.json;
 }
 
-export async function publishLifecycles(ctx) {
+async function publishLifecycles(ctx) {
   const markets = lifecycleMarkets(await listMarkets(ctx));
   const out = [];
   for (const m of markets) {
@@ -998,13 +998,13 @@ export function bankPayloadHash(actionType, fields) {
  * LOCAL TEST personal transfer limits, per asset: not owner values. Without a published row svc-bank refuses every
  * personal send with bank.personal_transfer_terms_unset, so the stack publishes these through compliance's own door.
  */
-export const TEST_TRANSFER_TERMS = [
+const TEST_TRANSFER_TERMS = [
   { assetId: 'USDT', perTransferLimit: '1000', dailyLimit: '5000', fee: '0' },
   { assetId: 'USDC', perTransferLimit: '1000', dailyLimit: '5000', fee: '0' },
 ];
-export const PUBLISH_TERMS_ACTION = 'bank.ops.publishTransferTerms';
+const PUBLISH_TERMS_ACTION = 'bank.ops.publishTransferTerms';
 
-export function termsProposal(terms) {
+function termsProposal(terms) {
   return {
     actionType: PUBLISH_TERMS_ACTION,
     targetService: 'svc-bank',
@@ -1015,7 +1015,7 @@ export function termsProposal(terms) {
   };
 }
 
-export async function openBooks(ctx) {
+async function openBooks(ctx) {
   const matchingBase = ctx.url('matching');
   const listed = await fetch(`${matchingBase}/markets`, { redirect: 'error', signal: AbortSignal.timeout(15_000) }).then((r) => r.json());
   const have = new Set((listed.markets ?? []).map((m) => (typeof m === 'string' ? m : (m.marketId ?? m.id))));
@@ -1056,7 +1056,7 @@ export async function openBooks(ctx) {
   return out;
 }
 
-export async function publishTransferTerms(ctx) {
+async function publishTransferTerms(ctx) {
   const sessions = await approverSessions(ctx);
   const out = [];
   for (const terms of TEST_TRANSFER_TERMS) {
@@ -1074,7 +1074,7 @@ export async function publishTransferTerms(ctx) {
   return out;
 }
 
-export async function setBookHalt(ctx, symbol, halted) {
+async function setBookHalt(ctx, symbol, halted) {
   const market = (await listMarkets(ctx)).find((m) => m.symbol === symbol);
   if (!market) throw new Error(`no market ${symbol}`);
   const action = halted ? 'halt' : 'resume';
@@ -1096,9 +1096,9 @@ export async function setBookHalt(ctx, symbol, halted) {
   return { symbol, marketId: market.id, halted: body.halted, approvalId: ids.approvalId };
 }
 
-export const TRADE_CANCELS = Object.freeze({ stream: 'LOCAL_TEST_MATCHING', durable: 'trade-cancels' });
+const TRADE_CANCELS = Object.freeze({ stream: 'LOCAL_TEST_MATCHING', durable: 'trade-cancels' });
 
-export function isCancelOf(bytes, orderId) {
+function isCancelOf(bytes, orderId) {
   try {
     const env = JSON.parse(new TextDecoder().decode(bytes));
     return env?.subject === 'intafaced.matching.order.cancelled' && env?.payload?.orderId === orderId;
@@ -1115,13 +1115,13 @@ function stackTool(...args) {
   if (r.status !== 0) throw new Error(`local-test-stack ${args.join(' ')} failed: ${(r.stderr || r.stdout).trim().slice(-300)}`);
 }
 
-export async function quietCancels(nc) {
+async function quietCancels(nc) {
   const jsm = await nc.jetstreamManager();
   for (let i = 0; i < 50 && (await jsm.consumers.info(TRADE_CANCELS.stream, TRADE_CANCELS.durable)).num_waiting > 0; i++)
     await new Promise((r) => setTimeout(r, 200));
 }
 
-export async function loseCancel(nc, orderId, { waitMs = 45_000 } = {}) {
+async function loseCancel(nc, orderId, { waitMs = 45_000 } = {}) {
   const consumer = await nc.jetstream().consumers.get(TRADE_CANCELS.stream, TRADE_CANCELS.durable);
   const others = new Map();
   let lost = null;
@@ -1148,7 +1148,7 @@ export async function loseCancel(nc, orderId, { waitMs = 45_000 } = {}) {
  * that one cancel off trade's durable consumer and terminates it, hands every other message it saw back for
  * redelivery, and starts trade again. No service code changes. Refuses on any stack that is not the active local one.
  */
-export async function dropEngineOrder(ctx, symbol, orderId) {
+async function dropEngineOrder(ctx, symbol, orderId) {
   const market = (await listMarkets(ctx)).find((m) => m.symbol === symbol);
   if (!market) throw new Error(`no market ${symbol}`);
   const { createRequire } = await import('node:module');
@@ -1180,7 +1180,7 @@ export async function dropEngineOrder(ctx, symbol, orderId) {
   return { symbol, marketId: market.id, orderId };
 }
 
-export async function tradeAudit(ctx, { kind, account }) {
+async function tradeAudit(ctx, { kind, account }) {
   const a = await founderSession(ctx, 'a');
   const rows = [];
   let cursor = null;
@@ -1196,11 +1196,11 @@ export async function tradeAudit(ctx, { kind, account }) {
   throw new Error('trade admin.audit.feed: more than 50 pages; narrow the kind or the account');
 }
 
-export const TRADE_AUDIT_LINE = 'TRADE_AUDIT_JSON ';
+const TRADE_AUDIT_LINE = 'TRADE_AUDIT_JSON ';
 
 export const POSTING_FREEZE_REASON = `${MARKERS.label}: platform posting freeze for a journey step`;
 
-export function postingFreezeProposal(frozen, version) {
+function postingFreezeProposal(frozen, version) {
   if (typeof version !== 'string' || version.length === 0) throw new Error('the ledger did not report the freeze version');
   const actionType = frozen ? 'ledger.freeze' : 'ledger.unfreeze';
   return {
@@ -1213,7 +1213,7 @@ export function postingFreezeProposal(frozen, version) {
   };
 }
 
-export function postingFreezePlan(state, frozen) {
+function postingFreezePlan(state, frozen) {
   if (!state || typeof state.frozen !== 'boolean') return { action: 'refuse', why: 'the ledger did not report its freeze state' };
   if (state.frozen && state.reason !== POSTING_FREEZE_REASON)
     return {
@@ -1292,8 +1292,8 @@ function labelledTestPrecision(assetId) {
  * published row the address book offers no asset and refuses every save. Both networks are EVM chains, the only
  * address form the address book checks today. USDT's places are the labelled TEST value, not a count chosen here.
  */
-export const TEST_USDC_CONTRACT = '0x7e57000000000000000000000000000000000001';
-export const TEST_USDC_LINK = Object.freeze({ label: 'TEST explorer', url: 'https://example.com/test-explorer/usdc' });
+const TEST_USDC_CONTRACT = '0x7e57000000000000000000000000000000000001';
+const TEST_USDC_LINK = Object.freeze({ label: 'TEST explorer', url: 'https://example.com/test-explorer/usdc' });
 export const TEST_ASSET_ROWS = ['USDT', 'USDC'].map((id) => ({
   id,
   kind: 'crypto',
@@ -1308,7 +1308,7 @@ export const TEST_ASSET_ROWS = ['USDT', 'USDC'].map((id) => ({
   allowedActions: ['deposit', 'withdraw', 'trade', 'transfer'],
   state: 'active',
 }));
-export const TEST_RETIRED_ASSET_ROW = {
+const TEST_RETIRED_ASSET_ROW = {
   id: 'TESTRETIRED',
   kind: 'crypto',
   precision: 6,
@@ -1318,9 +1318,9 @@ export const TEST_RETIRED_ASSET_ROW = {
   state: 'retired',
 };
 const PUBLISHED_TEST_ASSET_ROWS = [...TEST_ASSET_ROWS, TEST_RETIRED_ASSET_ROW];
-export const ASSET_EDIT_ACTION = 'ledger.asset_edit';
+const ASSET_EDIT_ACTION = 'ledger.asset_edit';
 
-export function assetRowMatches(row, want) {
+function assetRowMatches(row, want) {
   if (!row) return false;
   const pick = (r) =>
     JSON.stringify([
@@ -1336,7 +1336,7 @@ export function assetRowMatches(row, want) {
   return pick(row) === pick(want);
 }
 
-export function assetEditProposal(edit, revision, payloadHash) {
+function assetEditProposal(edit, revision, payloadHash) {
   return {
     actionType: ASSET_EDIT_ACTION,
     targetService: 'svc-ledger',
@@ -1372,7 +1372,7 @@ export async function ledgerTrace(ctx, businessKey) {
   return res.json;
 }
 
-export async function publishAssetRegistry(ctx) {
+async function publishAssetRegistry(ctx) {
   const sessions = await approverSessions(ctx);
   const listed = await treasuryCall(ctx, sessions.a.op, 'GET', '/operator/assets');
   if (listed.status !== 200 || !Array.isArray(listed.json?.assets))
@@ -1414,7 +1414,7 @@ export const TEST_DEPOSIT_NETWORKS = [
   feeEstimateSource: 'fixed',
   feeEstimateAmount: '1.5',
 }));
-export const TEST_HALTED_DEPOSIT = { assetId: 'USDC', networkId: 'base' };
+const TEST_HALTED_DEPOSIT = { assetId: 'USDC', networkId: 'base' };
 export const TEST_UNSUPPORTED_DEPOSIT = Object.freeze({
   assetId: 'USDC',
   networkId: 'ethereum',
@@ -1452,9 +1452,9 @@ export const TEST_DEPOSIT_TRAVEL_RULE = Object.freeze({ threshold: '1000', field
  * LOCAL TEST travel-rule wait limits (svc-pay `founderAdmin.travelRule.waitLimits`), not owner values: a wait on the sending
  * platform runs out after 60 seconds, so J-wallet-03 #3 can see it run out and the deposit stay held.
  */
-export const TEST_TRAVEL_RULE_WAITS = Object.freeze({ pendingSeconds: 60, repairSeconds: 600 });
+const TEST_TRAVEL_RULE_WAITS = Object.freeze({ pendingSeconds: 60, repairSeconds: 600 });
 
-export function payProposal(actionType, payloadHash) {
+function payProposal(actionType, payloadHash) {
   return {
     actionType,
     targetService: 'svc-pay',
@@ -1478,13 +1478,13 @@ async function payFounderSave(ctx, sessions, { preview, previewInput, save, inpu
   return { row, approvalId: ids.approvalId ?? null };
 }
 
-export function networkRowMatches(row, want) {
+function networkRowMatches(row, want) {
   if (!row) return false;
   const pick = (r) => JSON.stringify([r.displayName, r.confirmationsRequired, r.enabled, r.feeEstimateSource, r.feeEstimateAmount]);
   return pick(row) === pick(want) && want.assetCodes.every((code) => row.assetCodes.includes(code));
 }
 
-export async function publishDepositTerms(ctx) {
+async function publishDepositTerms(ctx) {
   const sessions = await approverSessions(ctx);
   const token = sessions.a.token;
   const out = [];
@@ -1592,9 +1592,9 @@ export const TEST_WITHDRAWAL_LIMITS = Object.freeze({ tiers: ['basic', 'full', '
  * network fee the deposit networks carry (1.5, `TEST_DEPOSIT_NETWORKS`). With no policy every quote refuses
  * `withdrawal_quote.policy_unset`.
  */
-export const TEST_WITHDRAW_QUOTE_POLICY = Object.freeze({ feeMode: 'on_top', ttlSeconds: 90 });
+const TEST_WITHDRAW_QUOTE_POLICY = Object.freeze({ feeMode: 'on_top', ttlSeconds: 90 });
 
-export async function publishWithdrawQuotePolicy(ctx) {
+async function publishWithdrawQuotePolicy(ctx) {
   const sessions = await approverSessions(ctx);
   const token = sessions.a.token;
   const what = 'withdrawal quote policy';
@@ -1619,18 +1619,18 @@ export async function publishWithdrawQuotePolicy(ctx) {
  * reads it. Published the way the service requires: a draft, then a `policy` config task that founder a proposes and founder b,
  * registered as a TEST custody approver, approves. A TEST quorum of one approval for config tasks is set only when none is.
  */
-export const TEST_CUSTODY_POLICY_RULES = Object.freeze([
+const TEST_CUSTODY_POLICY_RULES = Object.freeze([
   Object.freeze({
     id: 'TEST-allow-wallet-sends',
     action: 'allow',
     match: Object.freeze({ networks: TEST_DEPOSIT_NETWORKS.map((n) => n.networkId), destinationKinds: ['crypto'], txTypes: ['transfer'] }),
   }),
 ]);
-export const TEST_CUSTODY_CONFIG_QUORUM = Object.freeze({ kind: 'config', requiredApprovals: 1, expirySeconds: 3600 });
+const TEST_CUSTODY_CONFIG_QUORUM = Object.freeze({ kind: 'config', requiredApprovals: 1, expirySeconds: 3600 });
 
 const sameRules = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-export async function publishWithdrawCustodyPolicy(ctx) {
+async function publishWithdrawCustodyPolicy(ctx) {
   const sessions = await approverSessions(ctx);
   const a = sessions.a.token;
   const b = sessions.b.token;
@@ -1709,16 +1709,16 @@ export async function publishWithdrawCustodyPolicy(ctx) {
  * address on every network, so J-wallet-05 #2 can watch the address book refuse it. The address is a made-up pattern
  * (`0x7e57…fa1d`), not anyone's wallet. Nothing else is listed on the stack.
  */
-export const TEST_FRAUD_LIST = Object.freeze([
+const TEST_FRAUD_LIST = Object.freeze([
   Object.freeze({
     network: '*',
     address: '0x7e5700000000000000000000000000000000fa1d',
     reason: 'LOCAL TEST: J-wallet-05 #2 fraud-listed address',
   }),
 ]);
-export const SET_FRAUD_LISTING_ACTION = 'bank.ops.setDestinationFraudListing';
+const SET_FRAUD_LISTING_ACTION = 'bank.ops.setDestinationFraudListing';
 
-export function fraudListingFields({ network, address, listed, expectedRevision, reason }) {
+function fraudListingFields({ network, address, listed, expectedRevision, reason }) {
   const key = /^0x[0-9a-fA-F]{40}$/.test(address) ? address.toLowerCase() : address;
   return {
     network: network === '*' ? '*' : network.toLowerCase(),
@@ -1729,7 +1729,7 @@ export function fraudListingFields({ network, address, listed, expectedRevision,
   };
 }
 
-export async function publishTestFraudList(ctx) {
+async function publishTestFraudList(ctx) {
   const sessions = await approverSessions(ctx);
   const out = [];
   for (const want of TEST_FRAUD_LIST) {
@@ -1780,7 +1780,7 @@ export async function publishTestFraudList(ctx) {
  */
 export const TEST_WITHDRAW_NETWORK_RULES = Object.freeze({ minimum: '1', maximum: '1000', step: '0.01', tag: 'none' });
 
-export async function publishWithdrawNetworkRules(ctx) {
+async function publishWithdrawNetworkRules(ctx) {
   const sessions = await approverSessions(ctx);
   const token = sessions.a.token;
   const listed = await ctx.edge.query('pay', 'founderAdmin.withdrawalNetworkRules.list', {}, token);
@@ -1814,7 +1814,7 @@ export async function publishWithdrawNetworkRules(ctx) {
   return out;
 }
 
-export async function publishWithdrawalLimits(ctx) {
+async function publishWithdrawalLimits(ctx) {
   const sessions = await approverSessions(ctx);
   const token = sessions.a.token;
   const listed = await ctx.edge.query('pay', 'founderAdmin.limits.list', {}, token);
@@ -1850,7 +1850,7 @@ export async function publishWithdrawalLimits(ctx) {
   return out;
 }
 
-export async function setWithdrawalLimit(ctx, tier, assetId, value) {
+async function setWithdrawalLimit(ctx, tier, assetId, value) {
   const assets = new Set(TEST_DEPOSIT_TERMS.map((t) => t.assetId));
   if (!TEST_WITHDRAWAL_LIMITS.tiers.includes(tier) || !assets.has(assetId))
     throw new Error(`withdraw-limit refuses ${tier} ${assetId}: only the TEST tiers and coins can be changed`);
@@ -1879,7 +1879,7 @@ export async function setWithdrawalLimit(ctx, tier, assetId, value) {
   return { what, status: value === 'unset' ? 'cleared to unset' : 'back to the TEST figures', approvalId: r.approvalId };
 }
 
-export async function setWithdrawFee(ctx, networkId, value) {
+async function setWithdrawFee(ctx, networkId, value) {
   const want = TEST_DEPOSIT_NETWORKS.find((n) => n.networkId === networkId);
   if (!want) throw new Error(`withdraw-fee refuses ${networkId}: only the TEST networks can be changed`);
   if (value !== 'unset' && value !== 'test') throw new Error(`withdraw-fee takes unset or test, not ${value}`);
@@ -1928,8 +1928,8 @@ export const TEST_RISK_LIMITS = { collar: '0.1', throttle: '20', minNotional: '1
  * half of it per account, far above what the journeys and the TEST market maker hold, so only a journey step that
  * lowers them meets them. Spot markets carry the fields and never read them.
  */
-export const TEST_FUTURES_OI_LIMITS = { oiLimit: '1000', oiShareBps: '5000' };
-export const RISK_LIMIT_FIELDS = [
+const TEST_FUTURES_OI_LIMITS = { oiLimit: '1000', oiShareBps: '5000' };
+const RISK_LIMIT_FIELDS = [
   'collar',
   'fatFinger',
   'slippageCap',
@@ -1958,7 +1958,7 @@ export function riskSetPayloadHash({ market, limits, expectedVersion, reason }) 
   return `sha256:${crypto.createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
 }
 
-export function riskSetProposal(body) {
+function riskSetProposal(body) {
   return {
     actionType: RISK_SET_ACTION,
     targetService: 'svc-trade',
@@ -1969,7 +1969,7 @@ export function riskSetProposal(body) {
   };
 }
 
-export async function setPairRisk(ctx, symbol, changes, sessions = null) {
+async function setPairRisk(ctx, symbol, changes, sessions = null) {
   const market = (await listMarkets(ctx)).find((m) => m.symbol === symbol);
   if (!market) throw new Error(`no market ${symbol}`);
   const pair = sessions ?? (await approverSessions(ctx));
@@ -2004,7 +2004,7 @@ export async function setPairRisk(ctx, symbol, changes, sessions = null) {
   return { symbol, marketId: market.id, version: row.version, changed: true, limits };
 }
 
-export async function publishPairRisk(ctx) {
+async function publishPairRisk(ctx) {
   const markets = openableMarkets(await listMarkets(ctx));
   if (markets.length === 0) return [];
   const sessions = await approverSessions(ctx);
@@ -2019,9 +2019,9 @@ export async function publishPairRisk(ctx) {
   return out;
 }
 
-export const FEE_SCHEDULE_SET_ACTION = 'trade.fee_schedule_set';
+const FEE_SCHEDULE_SET_ACTION = 'trade.fee_schedule_set';
 
-export function feeScheduleSetPayloadHash({ schedule, effectiveAt, expectedVersion, reason }) {
+function feeScheduleSetPayloadHash({ schedule, effectiveAt, expectedVersion, reason }) {
   const body = { actionType: FEE_SCHEDULE_SET_ACTION, schedule, effectiveAt, expectedVersion, reason };
   return `sha256:${crypto.createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
 }
@@ -2053,22 +2053,15 @@ export async function setFeeSchedule(ctx, schedule, { effectiveAt, reason, sessi
   return row;
 }
 
-export const MARKET_MODE_SET_ACTION = 'trade.market_mode_set';
+const VIP_REVIEW_ACTION = 'trade.vip_application_review';
+const VIP_TRIAL_GRANT_ACTION = 'trade.vip_trial_grant';
 
-export function marketModePayloadHash({ symbol, mode, expectedMode, reason }) {
-  const body = { actionType: MARKET_MODE_SET_ACTION, symbol, mode, expectedMode, reason };
-  return `sha256:${crypto.createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
-}
-
-export const VIP_REVIEW_ACTION = 'trade.vip_application_review';
-export const VIP_TRIAL_GRANT_ACTION = 'trade.vip_trial_grant';
-
-export function vipReviewPayloadHash({ applicationId, decision, reason, trial }) {
+function vipReviewPayloadHash({ applicationId, decision, reason, trial }) {
   const body = { actionType: VIP_REVIEW_ACTION, applicationId, decision, reason, trial: decision === 'approve' ? (trial ?? null) : null };
   return `sha256:${crypto.createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
 }
 
-export function vipTrialGrantPayloadHash({ applicationId, reason, trial }) {
+function vipTrialGrantPayloadHash({ applicationId, reason, trial }) {
   const body = { actionType: VIP_TRIAL_GRANT_ACTION, applicationId, reason, trial };
   return `sha256:${crypto.createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
 }
@@ -2127,9 +2120,9 @@ export async function grantVipTrial(ctx, { applicationId, reason, sessions = nul
   );
 }
 
-export const FEE_DISCOUNT_PUBLISH_ACTION = 'token.fee_discount.publish';
+const FEE_DISCOUNT_PUBLISH_ACTION = 'token.fee_discount.publish';
 
-export function feeDiscountPublishPayloadHash({ schedule, expectedVersion }) {
+function feeDiscountPublishPayloadHash({ schedule, expectedVersion }) {
   const body = JSON.stringify({ actionType: FEE_DISCOUNT_PUBLISH_ACTION, schedule: canonicalJson(schedule), expectedVersion });
   return `sha256:${crypto.createHash('sha256').update(body).digest('hex')}`;
 }
@@ -2199,9 +2192,9 @@ const methodRules = (method, stored) => ({
   ...(method.noteRules || stored?.noteRules ? { noteRules: method.noteRules ?? null } : {}),
   ...(method.cashRules || stored?.cashRules ? { cashRules: method.cashRules ?? null } : {}),
 });
-export const P2P_METHOD_REGISTER_ACTION = 'p2p.method_register';
+const P2P_METHOD_REGISTER_ACTION = 'p2p.method_register';
 
-export function p2pMethodRegisterHash(method, rules = {}) {
+function p2pMethodRegisterHash(method, rules = {}) {
   const payload = JSON.stringify({
     actionType: P2P_METHOD_REGISTER_ACTION,
     methodId: method.methodId,
@@ -2214,7 +2207,7 @@ export function p2pMethodRegisterHash(method, rules = {}) {
   return `sha256:${crypto.createHash('sha256').update(payload).digest('hex')}`;
 }
 
-export async function publishP2pMethods(ctx) {
+async function publishP2pMethods(ctx) {
   const pair = await approverSessions(ctx);
   const out = [];
   for (const method of TEST_P2P_METHODS) {
@@ -2255,12 +2248,12 @@ export async function publishP2pMethods(ctx) {
   return out;
 }
 
-export const TEST_FUTURES_FIXTURE = 'services/svc-trade/fixtures/btc-usdt-swap.TEST.json';
-export const TEST_AGREEMENT_REGION = 'XX';
-export const AGREEMENT_PUBLISH_ACTION = 'trade.agreement_publish';
-export const ELIGIBILITY_RULES_ACTION = 'trade.derivatives_eligibility_rules_set';
+const TEST_FUTURES_FIXTURE = 'services/svc-trade/fixtures/btc-usdt-swap.TEST.json';
+const TEST_AGREEMENT_REGION = 'XX';
+const AGREEMENT_PUBLISH_ACTION = 'trade.agreement_publish';
+const ELIGIBILITY_RULES_ACTION = 'trade.derivatives_eligibility_rules_set';
 
-export function agreementPublishHash({ kind, expectedVersion, texts, reason }) {
+function agreementPublishHash({ kind, expectedVersion, texts, reason }) {
   const sha = (body) => `sha256:${crypto.createHash('sha256').update(body, 'utf8').digest('hex')}`;
   const rows = texts
     .map((t) => ({ region: t.region.trim().toUpperCase(), title: t.title.trim(), bodySha256: sha(t.body.trim()) }))
@@ -2269,7 +2262,7 @@ export function agreementPublishHash({ kind, expectedVersion, texts, reason }) {
   return `sha256:${crypto.createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
 }
 
-export function eligibilityRulesHash({ questions, passMark, minKycTier, expectedVersion, reason }) {
+function eligibilityRulesHash({ questions, passMark, minKycTier, expectedVersion, reason }) {
   const body = { actionType: ELIGIBILITY_RULES_ACTION, expectedVersion, questions, passMark, minKycTier, reason };
   return `sha256:${crypto.createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
 }
@@ -2278,7 +2271,7 @@ function localDbUrl(ctx) {
   return `postgres://svc_trade:${encodeURIComponent(ctx.secrets.pgService)}@${HOST}:${ctx.marker.ports.postgres ?? STACK_PORTS.postgres}/${DB_NAME}`;
 }
 
-export async function seedFuturesListing(ctx) {
+async function seedFuturesListing(ctx) {
   const { createRequire } = await import('node:module');
   const postgres = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'))('postgres');
   const { evaluateSeedRequest, insertFuturesTestListing } = await import('./seed-futures-test-listing.mjs');
@@ -2296,7 +2289,7 @@ export async function seedFuturesListing(ctx) {
   }
 }
 
-export async function seedSpotTestListings(ctx) {
+async function seedSpotTestListings(ctx) {
   const { createRequire } = await import('node:module');
   const postgres = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'))('postgres');
   const { TEST_SPOT_LISTINGS, localTestDatabaseUrl, insertSpotTestListing } = await import('./seed-spot-test-listing.mjs');
@@ -2316,7 +2309,7 @@ export async function seedSpotTestListings(ctx) {
   }
 }
 
-export async function seedOptionTestListings(ctx) {
+async function seedOptionTestListings(ctx) {
   const { createRequire } = await import('node:module');
   const postgres = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'))('postgres');
   const { TEST_OPTION_LISTINGS, localTestDatabaseUrl, insertOptionTestListing, insertLiveOptionTestListing } =
@@ -2336,7 +2329,7 @@ export async function seedOptionTestListings(ctx) {
   }
 }
 
-export async function seedPayKybRequirements(ctx) {
+async function seedPayKybRequirements(ctx) {
   const { createRequire } = await import('node:module');
   const postgres = createRequire(path.join(REPO, 'services', 'svc-pay', 'package.json'))('postgres');
   const { insertKybTestRequirements, localTestDatabaseUrl } = await import('./seed-pay-kyb-test-requirements.mjs');
@@ -2355,7 +2348,7 @@ export async function seedPayKybRequirements(ctx) {
   }
 }
 
-export async function publishFuturesTerms(ctx) {
+async function publishFuturesTerms(ctx) {
   const pair = await approverSessions(ctx);
   const out = [];
   for (const [kind, text] of Object.entries(TEST_AGREEMENTS)) {
@@ -2425,7 +2418,7 @@ export async function publishFuturesTerms(ctx) {
  * business key); a count needs no second operator. The data class goes through the same door with a second operator's
  * approval, as the owner's flow does. IFC/USDT is left unset on purpose, so a journey can see the blank refusal.
  */
-export const TEST_CHART_COUNTS = Object.freeze({
+const TEST_CHART_COUNTS = Object.freeze({
   compareCap: 3,
   chartCountLimit: 4,
   drawingCap: 50,
@@ -2436,18 +2429,18 @@ export const TEST_CHART_COUNTS = Object.freeze({
   orderProtectionBps: 500,
   queueFillWindowSeconds: 300,
 });
-export const CHART_DATA_CLASSES_ALLOWED = Object.freeze(['real_time', 'delayed', 'end_of_day']);
-export const TEST_CHART_DATA_CLASSES = Object.freeze({ 'BTC/USDT': 'real_time', 'ETH/USDT': 'real_time' });
-export const CHART_DATA_CLASS_ACTION = 'trade.chart_data_class_set';
+const CHART_DATA_CLASSES_ALLOWED = Object.freeze(['real_time', 'delayed', 'end_of_day']);
+const TEST_CHART_DATA_CLASSES = Object.freeze({ 'BTC/USDT': 'real_time', 'ETH/USDT': 'real_time' });
+const CHART_DATA_CLASS_ACTION = 'trade.chart_data_class_set';
 
-export function chartDataClassPayloadHash({ symbol, dataClass, expectedVersion, reason }) {
+function chartDataClassPayloadHash({ symbol, dataClass, expectedVersion, reason }) {
   const body = { actionType: CHART_DATA_CLASS_ACTION, symbol, dataClass, expectedVersion, reason };
   return `sha256:${crypto.createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
 }
 
-export const CHART_DATA_CLASS_POLICY_VERSION = 'trade-chart-data-class-v1';
+const CHART_DATA_CLASS_POLICY_VERSION = 'trade-chart-data-class-v1';
 
-export function chartDataClassProposal(body) {
+function chartDataClassProposal(body) {
   return {
     actionType: CHART_DATA_CLASS_ACTION,
     targetService: 'svc-trade',
@@ -2465,7 +2458,7 @@ async function readChartValues(ctx, token) {
   return view;
 }
 
-export async function publishChartCounts(ctx, sessions = null, counts = TEST_CHART_COUNTS) {
+async function publishChartCounts(ctx, sessions = null, counts = TEST_CHART_COUNTS) {
   const pair = sessions ?? (await approverSessions(ctx));
   let view = await readChartValues(ctx, await pair.a.tradeOpsToken());
   const out = [];
@@ -2494,7 +2487,7 @@ export async function publishChartCounts(ctx, sessions = null, counts = TEST_CHA
   return out;
 }
 
-export async function publishChartDataClasses(ctx, sessions = null, classes = TEST_CHART_DATA_CLASSES) {
+async function publishChartDataClasses(ctx, sessions = null, classes = TEST_CHART_DATA_CLASSES) {
   const pair = sessions ?? (await approverSessions(ctx));
   let view = await readChartValues(ctx, await pair.a.tradeOpsToken());
   const out = [];
@@ -2530,7 +2523,7 @@ export async function publishChartDataClasses(ctx, sessions = null, classes = TE
   return out;
 }
 
-export async function publishCharts(ctx) {
+async function publishCharts(ctx) {
   const pair = await approverSessions(ctx);
   return { counts: await publishChartCounts(ctx, pair), dataClasses: await publishChartDataClasses(ctx, pair) };
 }
@@ -2589,7 +2582,7 @@ export async function submitOwnedAccounts(ctx, { users, approved, pending }, { f
   return out;
 }
 
-export function selectPendingForApproval(pending, userIds = null) {
+function selectPendingForApproval(pending, userIds = null) {
   return pending.filter((r) => (r.tier === 'full' || r.tier === 'basic') && (!userIds || userIds.includes(r.userId)));
 }
 
@@ -2629,7 +2622,7 @@ export async function approvePending(ctx, sessions = null, { userIds = null } = 
   return out;
 }
 
-export async function rejectPending(ctx, handle, reasonCode) {
+async function rejectPending(ctx, handle, reasonCode) {
   if (!/^[a-z0-9_]{3,32}$/i.test(handle ?? '') || !/^[a-z][a-z0-9_]{1,63}$/.test(reasonCode ?? ''))
     throw new Error('usage: local-test-gates.mjs kyc-reject <handle> <reasonCode>');
   const { users, pending } = listAccountsAndTiers(ctx.secrets);
@@ -2654,7 +2647,7 @@ export async function rejectPending(ctx, handle, reasonCode) {
   return out;
 }
 
-export async function capabilityOff(ctx, handle, capability, reasonCode) {
+async function capabilityOff(ctx, handle, capability, reasonCode) {
   if (
     !/^[a-z0-9_]{3,32}$/i.test(handle ?? '') ||
     !/^[a-z_]{3,32}$/.test(capability ?? '') ||
@@ -2678,7 +2671,7 @@ export async function capabilityOff(ctx, handle, capability, reasonCode) {
   return { handle, capability, ok, why: ok ? `switched off (${reasonCode})` : refusalText(res) };
 }
 
-export async function tradingRestrict(ctx, handle, action, reasonCode) {
+async function tradingRestrict(ctx, handle, action, reasonCode) {
   if (
     !/^[a-z0-9_]{3,32}$/i.test(handle ?? '') ||
     !['restrict', 'restore'].includes(action) ||
@@ -2755,7 +2748,7 @@ export async function tradingRestrict(ctx, handle, action, reasonCode) {
  * the approval also binds the days, and until the date the account may sign in and withdraw but not trade.
  * Only `@local-test.invalid` accounts.
  */
-export async function accountClose(ctx, handle, kind, reasonCode, daysArg) {
+async function accountClose(ctx, handle, kind, reasonCode, daysArg) {
   const graceDays = kind === 'grace' ? Number(daysArg) : undefined;
   if (
     !/^[a-z0-9_]{3,32}$/i.test(handle ?? '') ||
@@ -2815,7 +2808,7 @@ export async function accountClose(ctx, handle, kind, reasonCode, daysArg) {
  * b, and its lift spends an `identity.account_unfreeze` approval over the same reason that founder b proposes and operator
  * a approves. `--as-restrictor` asks as founder a instead, to show identity refuses that person.
  */
-export async function appealDecide(ctx, handle, decision, reasonCode, flag) {
+async function appealDecide(ctx, handle, decision, reasonCode, flag) {
   if (
     !/^[a-z0-9_]{3,32}$/i.test(handle ?? '') ||
     !['lift', 'uphold'].includes(decision) ||
@@ -2932,7 +2925,7 @@ function die(msg, code = 1) {
   process.exit(code);
 }
 
-export const ADMIN_SESSION_COOKIE = '__Host-intafaced-admin';
+const ADMIN_SESSION_COOKIE = '__Host-intafaced-admin';
 const SCOPED_SESSION_TTL_SECONDS = 15 * 60;
 
 export async function stackFounderScopes(stateDir) {
@@ -2955,12 +2948,12 @@ export async function stackFounderScopes(stateDir) {
   return scopes;
 }
 
-export function scopesWithout(scopes, without) {
+function scopesWithout(scopes, without) {
   if (!scopes.includes(without)) throw new Error(`${without} is not a founder session scope on this stack (${scopes.join(', ')})`);
   return scopes.filter((s) => s !== without);
 }
 
-export function sealConsoleSession(session, { secret, origin }) {
+function sealConsoleSession(session, { secret, origin }) {
   const key = Buffer.from(secret, 'base64url');
   if (key.length !== 32) throw new Error('the stack has no 32-byte console session secret');
   const iv = crypto.randomBytes(12);
@@ -2976,7 +2969,7 @@ export function sealConsoleSession(session, { secret, origin }) {
  * stack has no staff account without it). Returns Playwright cookies; the TOTP step used is recorded as every founder
  * sign-in records it.
  */
-export async function scopedConsoleSession(ctx, without) {
+async function scopedConsoleSession(ctx, without) {
   const a = founderSignIns(readJson(path.join(ctx.paths.stateDir, FOUNDER_VAULT_NAME), null)).find((f) => f.key === 'a');
   if (!a) throw new Error('the founder pair is not enrolled on this stack');
   const scopes = scopesWithout(await stackFounderScopes(ctx.paths.stateDir), without);
@@ -3025,7 +3018,7 @@ export async function scopedConsoleSession(ctx, without) {
   };
 }
 
-export function gatesUsage() {
+function gatesUsage() {
   return 'usage: local-test-gates.mjs apply | operators | lifecycle | open | terms | assets | deposit-terms | withdrawal-limits | withdraw-terms | withdraw-limit <tier> <assetId> unset|test | withdraw-fee <networkId> unset|test | options | futures | limits | charts | chart-class <SYMBOL> <dataClass> | chart-count <key> <n> | risk <SYMBOL> k=v... | p2p | verify | kyc-reject <handle> <reasonCode> | kyc-capability-off <handle> <capability> <reasonCode> | trading-restrict <handle> restrict [<reasonCode>] | restore | account-close <handle> final <reasonCode> | halt <SYMBOL> | resume <SYMBOL> | posting-freeze on|off | age <handle> <seconds> | scoped-session --without <scope> | status';
 }
 
