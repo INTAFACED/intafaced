@@ -35,6 +35,7 @@ export const BookRow = memo(function BookRow(row: BookRowProps) {
       <td data-testid="perps-book-price">
         <Button
           tone="bare"
+          className="dp-pick"
           type="button"
           tabIndex={row.best ? 0 : -1}
           aria-label={row.label}
@@ -107,6 +108,7 @@ export const LadderRow = memo(function LadderRow(row: LadderRowProps) {
       <td data-lane={pick} data-testid="perps-book-amount" style={shareStyle(buy ? row.buyShare : row.sellShare)}>
         <Button
           tone="bare"
+          className="dp-pick"
           type="button"
           tabIndex={row.tabbable && buy ? 0 : -1}
           aria-label={buy ? row.buyLabel : row.sellLabel}
