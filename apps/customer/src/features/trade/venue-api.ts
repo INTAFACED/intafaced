@@ -80,7 +80,6 @@ import {
   agentAccountsReadSchema,
   venueSubAccountSchema,
   venueStatementFileSchema,
-  venueRiskLimitsSchema,
   protectionListSchema,
   breakevenAnswerSchema,
   triggerMoveAnswerSchema,
