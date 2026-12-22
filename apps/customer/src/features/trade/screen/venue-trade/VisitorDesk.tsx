@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { PaneRow, useAppProduct } from '@intafaced/ui/app';
+import { PaneRow } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/ticket.css';
 import { useFormMarkets, type FormMarkets, type MarketRow } from '../../../../data';
 import { useVenueMarketStates, useVenueTickersIf, venueMarketRow } from '../../../../data/venue-market-states';
@@ -35,7 +35,6 @@ export function VisitorDesk({
 }) {
   const form = useFormMarkets();
   const { markets } = form;
-  const desktop = useAppProduct() === 'desktop';
   const lead = useBusiestCoin(form);
   const coins = markets.status === 'ready' ? coinOptions(markets.data) : [];
   const coin = coins.find((c) => c.base === chosen) ?? (chosen === null ? (coins.find((c) => c.base === lead) ?? coins[0]) : undefined);
@@ -54,13 +53,7 @@ export function VisitorDesk({
       }}
     />
   );
-  if (!desktop || !market)
-    return (
-      <>
-        {prices}
-        {market ? <PriceHistory key={market.symbol} market={market} facts={false} /> : null}
-      </>
-    );
+  if (!market) return prices;
   return (
     <>
       {prices}

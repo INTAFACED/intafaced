@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueUp } from '../../venue-api';
 import { setDefaultPoller, type Poller } from '../../../../data/poll';
+import type { Loadable } from '../../../../data';
 import { TestSessionProvider } from '../../../session';
 import { TestPolledProvider, TestWalletProvider } from '../../../protocol';
 import { TestVenueProvider } from '../../venue/venue.testkit';
@@ -14,8 +15,12 @@ const TICKER_SNAPSHOT = {
   data: { value: { 'BTC/USDC': { last: '1', changePct: '0.02' } } },
   asOf: TEST_NOW_MS,
 };
+const snapshots = new Map<string, Loadable<unknown>>();
 const testPoller: Poller = {
-  source: (() => ({ subscribe: () => () => undefined, getSnapshot: () => TICKER_SNAPSHOT })) as Poller['source'],
+  source: ((key: string) => ({
+    subscribe: () => () => undefined,
+    getSnapshot: () => snapshots.get(key) ?? TICKER_SNAPSHOT,
+  })) as Poller['source'],
   refresh: () => undefined,
   recordExternalRequest: () => undefined,
   stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
@@ -36,6 +41,7 @@ const ACCOUNT_WIDE = /^(assets:|standing:|0x[0-9a-f]{40}:)/;
 const world = vi.hoisted(() => ({
   balances: [] as Array<{ asset: string; free: string; locked: string; total: string }>,
   venue: 'on' as 'on' | 'off',
+  signedIn: true,
   move: vi.fn<(action: unknown) => Promise<unknown>>(),
 }));
 const PAIRS = {
@@ -69,6 +75,8 @@ vi.mock('../desk/VenueAccountPanel', () => ({ DepositDialog: () => <div data-tes
 vi.mock('../../../account', () => ({ EmailProofNotice: () => null, TradingHoldReason: () => null }));
 
 const { default: TradeBuyScreen } = await import('./index');
+const { default: TradeConvertScreen } = await import('../convert');
+const { default: TradeDeskScreen } = await import('../desk');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -79,6 +87,8 @@ beforeEach(() => {
   root = createRoot(host);
   session.required = false;
   world.venue = 'on';
+  world.signedIn = true;
+  snapshots.clear();
   world.balances = [{ asset: 'USDC', free: '25', locked: '0', total: '25' }];
   rest.fn = () => new Promise(() => undefined);
 });
@@ -103,7 +113,7 @@ const VENUE_STATUS = {
   tradesSignedBy: 'session_key',
   venue: { id: 'test-hl', displayName: 'TEST venue' },
 } as Partial<VenueUp> as VenueUp;
-const render = (search = '', conversions: unknown[] = []) =>
+const render = (search = '', conversions: unknown[] = [], Screen = TradeBuyScreen, params: Record<string, string> = {}) =>
   act(async () =>
     root.render(
       <TestPolledProvider
@@ -139,8 +149,8 @@ const render = (search = '', conversions: unknown[] = []) =>
           >
             <TestSessionProvider
               value={{
-                userId: 'u-test',
-                session: { userId: 'u-test' },
+                userId: world.signedIn ? 'u-test' : null,
+                session: world.signedIn ? { userId: 'u-test' } : null,
                 api: {
                   rest: (path: unknown, ...args: unknown[]) =>
                     path === '/venue/status'
@@ -150,7 +160,7 @@ const render = (search = '', conversions: unknown[] = []) =>
                 },
               }}
             >
-              <TradeBuyScreen search={search} path="/trade/buy" params={{}} />
+              <Screen search={search} path="/trade/buy" params={params} />
             </TestSessionProvider>
           </TestVenueProvider>
         </TestWalletProvider>
@@ -181,6 +191,55 @@ const quote = (quoteKey: string) => ({
   freshUntil: new Date(TEST_NOW_MS + 15_000).toISOString(),
   createdAt: new Date(TEST_NOW_MS).toISOString(),
   cashLeg: null,
+});
+
+describe('a visitor on a phone who never signed in, where only the venue lists coins (#16477)', () => {
+  const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void };
+  const laptop = { width: window.innerWidth, height: window.innerHeight };
+  afterEach(() => page.setViewport(laptop));
+  const listing = { opensAt: '2026-11-24T09:00:00.000Z', delistsAt: null, routing: 'show', open: true, delisted: false };
+  const purr = { symbol: 'PURR-USDC', kind: 'spot', baseAsset: 'PURR', quoteAsset: 'USDC', tickSize: '0.0001', lotSize: '1' };
+  beforeEach(() => {
+    page.setViewport({ width: 390, height: 844 });
+    world.signedIn = false;
+    snapshots.set('markets', { status: 'empty' });
+    const brent = { symbol: 'BRENT/USD', base: 'BRENT', quote: 'USD', lot: '1' };
+    snapshots.set('otc-pairs', { status: 'ready', data: [brent], asOf: TEST_NOW_MS });
+    const markets = [{ ...purr, status: 'trading', session: { known: false }, listing }];
+    snapshots.set('venue-market-states', { status: 'ready', data: { value: { markets } }, asOf: TEST_NOW_MS });
+  });
+
+  // Catches: a coin that Markets lists as open ending in "No coin matches", and the Sell page offering only to buy (#16477); which list a visitor's coin is looked up in is a run-time choice no type sees.
+  it.each([
+    ['?asset=PURR', 'Sign in to buy PURR', '/trade/buy?asset=PURR&side=buy'],
+    ['?asset=PURR&side=sell', 'Sign in to sell PURR', '/trade/buy?asset=PURR&side=sell'],
+    ['?side=sell', 'Sign in to sell PURR', '/trade/buy?asset=PURR&side=sell'],
+  ])('%s offers %s and comes back to that form', async (search, words, back) => {
+    await render(search);
+    expect(host.textContent).toContain(words);
+    const links = [...host.querySelectorAll('[data-testid="buy-card"] a')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual([`/login?redirect=${encodeURIComponent(back)}`]);
+    expect(host.textContent).not.toContain('No coin matches');
+    if (search.includes('sell')) expect(host.querySelector('[data-testid="buy-card"]')!.textContent).not.toContain('Buy');
+  });
+
+  // Catches: the spot desk, where Markets sends a visitor for a limit-only coin, saying that an open market does not exist (#16477); the desk reads our own list until a sign-in, which no type shows.
+  it('the spot desk asks for a sign-in on a market the venue lists, and only there', async () => {
+    snapshots.set('desk-markets', { status: 'empty' });
+    await render('', [], TradeDeskScreen, { pair: 'PURR-USDC' });
+    expect(host.textContent).toContain('Sign in to trade');
+    expect(host.querySelector('a[href^="/login?redirect="]')).not.toBeNull();
+    await render('', [], TradeDeskScreen, { pair: 'NOPE-USDC' });
+    expect(host.textContent).toContain('We couldn’t find that market');
+  });
+
+  // Catches: Convert telling someone who never signed in that their session ended, or that nothing converts (#16477); both sentences are valid copy, so only the visitor's own screen shows the fault.
+  it.each(['', '?from=USDC&to=PURR'])('Convert%s asks for a sign-in and names no ended session', async (search) => {
+    await render(search, [], TradeConvertScreen);
+    expect(host.querySelector('[data-testid="cvt-card"]')!.textContent).toContain('Sign in to convert');
+    expect(host.querySelectorAll('a[href^="/login?redirect="]')).toHaveLength(2);
+    expect(host.textContent).not.toMatch(/session ended|Nothing to convert|can’t be converted|Desk pair/);
+  });
 });
 
 describe('/trade/buy on the venue (the beta)', () => {

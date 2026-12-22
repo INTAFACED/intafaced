@@ -7,9 +7,9 @@ const messages = {
   'Market not found title': 'We couldn’t find that market',
   'Market not found body': 'Check the pair in the address, or pick a market from the list.',
   'Visitor market title': 'Sign in to trade {coin}',
-  'Visitor market body': '{pair} is open. Its price and chart are in Markets, and you can trade it once you sign in.',
   'Visitor market action': 'Sign in',
   'See all markets': 'See all markets',
+  'Visitor market body': '{pair} is open. Its desk needs a sign-in.',
   'Market closed title': 'This market isn’t open',
   'Market closed body': 'You can’t trade it right now. You can still look at its price and chart.',
 
@@ -700,7 +700,6 @@ const messages = {
 export const deskCopy = defineCopy('trade.desk', messages, {
   fr: {
     'Visitor market title': 'Connectez-vous pour négocier {coin}',
-    'Visitor market body': '{pair} est ouvert. Son prix et son graphique sont dans Marchés, et vous pourrez le négocier une fois connecté.',
     'Visitor market action': 'Se connecter',
     Chart: 'Graphique',
     'Chart intervals': 'Intervalles du graphique',
@@ -719,10 +718,10 @@ export const deskCopy = defineCopy('trade.desk', messages, {
     C: 'Clôt.',
     Change: 'Variation',
     Vol: 'Vol.',
+    'Visitor market body': '{pair} est ouvert. Connectez-vous pour accéder à son espace de trading.',
   },
   es: {
     'Visitor market title': 'Inicia sesión para operar con {coin}',
-    'Visitor market body': '{pair} está abierto. Su precio y su gráfico están en Mercados, y podrás operarlo cuando inicies sesión.',
     'Visitor market action': 'Iniciar sesión',
     Chart: 'Gráfico',
     'Chart intervals': 'Intervalos del gráfico',
@@ -741,5 +740,6 @@ export const deskCopy = defineCopy('trade.desk', messages, {
     C: 'Cierre',
     Change: 'Variación',
     Vol: 'Vol.',
+    'Visitor market body': '{pair} está abierto. Inicia sesión para operar en este mercado.',
   },
 });

@@ -47,8 +47,10 @@ import type { Reference, Side } from './order-math';
 import { EmailProofNotice } from '../../../account';
 import { useVenueMode, type VenueMode } from '../../use-venue-mode';
 import { useVenueLoading } from '../../venue-loading';
-import { MissingSpotMarket, VenueSpotGate, VisitorSpotMarket } from './VenueSpotGate';
-import { useFormMarkets } from '../../../../data';
+import { MissingSpotMarket, VenueSpotGate } from './VenueSpotGate';
+import { VisitorSpotDesk } from '../venue-trade/VisitorSpotDesk';
+import { useFormMarkets, useMarketCatalogue, venueSpotMarkets } from '../../../../data';
+import { signInHref } from '../sheet-parts';
 
 function PairPicker({ selected }: { selected: string }) {
   const { t } = deskCopy.useCopy();
@@ -403,7 +405,35 @@ function PublicDeskScreen(props: ScreenProps) {
   const pair = normalizePair(props.params.pair ?? defaultDeskPair);
   if (venue && markets.status === 'loading') return <DeskSkeleton />;
   const market = venue && markets.status === 'ready' ? markets.data.find((m) => normalizePair(m.symbol) === pair) : undefined;
-  return market ? <VisitorSpotMarket market={market} /> : <TodayDeskScreen {...props} />;
+  return market ? <VisitorSpotDesk market={market} signIn={signInHref()} /> : <TodayDeskScreen {...props} />;
+}
+
+/** Without a sign-in this desk lists only our own markets, so a coin the venue lists asks for one. */
+function VisitorSpotMarket({ pair }: { pair: string }) {
+  const { t } = deskCopy.useCopy();
+  const { userId } = useSession();
+  const { markets, source } = useMarketCatalogue();
+  if (userId || source === 'own') return <MissingSpotMarket />;
+  if (markets.status === 'loading') return <DeskSkeleton />;
+  const listed = venueSpotMarkets({ markets, source }).some((market) => normalizePair(market.symbol) === pair);
+  if (!listed) return <MissingSpotMarket />;
+  return (
+    <div data-testid="if-desk">
+      <DeskTemplate
+        title={t('Spot desk')}
+        mode="pro"
+        state={{
+          kind: 'empty',
+          title: t('Log in to trade'),
+          body: t('Visitor market body', { pair }),
+          action: { label: t('Log in'), href: signInHref() },
+        }}
+        instrument={undefined}
+        chart={undefined}
+        ticket={undefined}
+      />
+    </div>
+  );
 }
 
 function TodayDeskScreen({ params, search }: ScreenProps) {
@@ -446,6 +476,6 @@ function TodayDeskScreen({ params, search }: ScreenProps) {
     );
   }
   const market = markets.status === 'ready' ? findMarket(markets.data, pair) : undefined;
-  if (!market || markets.status !== 'ready') return <MissingSpotMarket />;
+  if (!market || markets.status !== 'ready') return <VisitorSpotMarket pair={pair} />;
   return <Desk key={market.symbol} market={market} markets={markets.data} side={side} />;
 }

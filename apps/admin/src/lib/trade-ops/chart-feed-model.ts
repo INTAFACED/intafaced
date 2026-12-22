@@ -66,14 +66,6 @@ export interface ChartFeedApplied {
   readonly control: ChartFeedControlRow;
 }
 
-export interface ChartFeedExport {
-  readonly asOf: string;
-  readonly from: string | null;
-  readonly to: string | null;
-  readonly rowLimit: number;
-  readonly rows: readonly ChartFeedControlRow[];
-}
-
 export const STATE_LABEL: Readonly<Record<ChartFeedState, string>> = {
   on: 'On',
   disabled: 'Disabled',
@@ -211,12 +203,6 @@ export function parseChartFeedApplied(raw: unknown): ChartFeedApplied | null {
   return market && control ? { market, control } : null;
 }
 
-export function parseChartFeedExport(raw: unknown): ChartFeedExport | null {
-  if (!isObj(raw) || !str(raw.asOf) || !strOrNull(raw.from) || !strOrNull(raw.to) || typeof raw.rowLimit !== 'number') return null;
-  const rows = all(raw.rows, parseControl);
-  return rows ? { asOf: raw.asOf, from: raw.from, to: raw.to, rowLimit: raw.rowLimit, rows } : null;
-}
-
 export function actionOf(kind: unknown, to: unknown): ChartFeedAction | null {
   if (kind === 'switch_source') {
     return typeof to === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(to.trim()) ? { kind, to: to.trim() } : null;
@@ -227,38 +213,4 @@ export function actionOf(kind: unknown, to: unknown): ChartFeedAction | null {
 
 export function changeText(r: Pick<ChartFeedControlRow, 'fromSource' | 'fromState' | 'toSource' | 'toState'>): string {
   return `${r.fromSource}, ${STATE_LABEL[r.fromState]} → ${r.toSource}, ${STATE_LABEL[r.toState]}`;
-}
-
-export const CHART_CONTROL_COLUMNS = [
-  'time',
-  'symbol',
-  'action',
-  'from_source',
-  'to_source',
-  'from_state',
-  'to_state',
-  'reason',
-  'proposed_by',
-  'approved_by',
-  'applied_by',
-  'approval_id',
-  'version',
-] as const;
-
-export function chartControlRows(rows: readonly ChartFeedControlRow[]): string[][] {
-  return rows.map((r) => [
-    r.at,
-    r.symbol,
-    r.action,
-    r.fromSource,
-    r.toSource,
-    r.fromState,
-    r.toState,
-    r.reason,
-    r.proposerId,
-    r.approverId,
-    r.executorId,
-    r.approvalId,
-    r.version,
-  ]);
 }

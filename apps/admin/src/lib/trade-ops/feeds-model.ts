@@ -16,31 +16,6 @@ export interface FeedListView {
   readonly markets: readonly FeedRow[];
 }
 
-interface FeedGap {
-  readonly from: string;
-  readonly to: string;
-  readonly minutes: number;
-}
-
-interface FeedEvent {
-  readonly id: string;
-  readonly kind: 'drop' | 'reconnect';
-  readonly at: string;
-  readonly observedAt: string;
-  readonly reason: string;
-  readonly actor: 'system';
-}
-
-export interface FeedMarketView extends FeedListView {
-  readonly market: FeedRow;
-  readonly gapWindowMinutes: number;
-  readonly gaps: readonly FeedGap[];
-  readonly gapsTruncated: boolean;
-  readonly journal: readonly FeedEvent[];
-}
-
-export const DEFAULT_GAP_WINDOW_MINUTES = 60;
-
 export const FEED_STATE_LABEL: Readonly<Record<FeedState, string>> = {
   live: 'live',
   delayed: 'delayed',
@@ -48,8 +23,6 @@ export const FEED_STATE_LABEL: Readonly<Record<FeedState, string>> = {
   no_ticks: 'no ticks',
   threshold_not_set: 'threshold not set',
 };
-
-export const feedHref = (symbol: string): string => `/trade-ops/feeds/${encodeURIComponent(symbol)}`;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const str = (v: unknown): v is string => typeof v === 'string';
@@ -83,26 +56,6 @@ export function parseFeedListView(raw: unknown): FeedListView | null {
     watcher: { intervalMs: w.intervalMs, writing: w.writing },
     markets: markets as FeedRow[],
   };
-}
-
-export function parseFeedMarketView(raw: unknown): FeedMarketView | null {
-  const list = parseFeedListView(raw);
-  if (!list || !isObj(raw)) return null;
-  const market = parseRow(raw.market);
-  if (!market || typeof raw.gapWindowMinutes !== 'number' || typeof raw.gapsTruncated !== 'boolean') return null;
-  if (!Array.isArray(raw.gaps) || !Array.isArray(raw.journal)) return null;
-  const gaps: FeedGap[] = [];
-  for (const g of raw.gaps) {
-    if (!isObj(g) || !str(g.from) || !str(g.to) || typeof g.minutes !== 'number') return null;
-    gaps.push({ from: g.from, to: g.to, minutes: g.minutes });
-  }
-  const journal: FeedEvent[] = [];
-  for (const e of raw.journal) {
-    if (!isObj(e) || !str(e.id) || !str(e.at) || !str(e.observedAt) || !str(e.reason)) return null;
-    if ((e.kind !== 'drop' && e.kind !== 'reconnect') || e.actor !== 'system') return null;
-    journal.push({ id: e.id, kind: e.kind, at: e.at, observedAt: e.observedAt, reason: e.reason, actor: 'system' });
-  }
-  return { ...list, market, gapWindowMinutes: raw.gapWindowMinutes, gaps, gapsTruncated: raw.gapsTruncated, journal };
 }
 
 export const utcSecond = (iso: string): string => `${iso.slice(0, 19).replace('T', ' ')} UTC`;

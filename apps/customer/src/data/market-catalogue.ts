@@ -1,3 +1,4 @@
+import { useAppProduct } from '@intafaced/ui/product';
 import { useMemo } from 'react';
 import { useDataEnv, useMarkets, useSource, useTickers } from './hooks';
 import { tickerSource, type IntervalOption } from './queries';
@@ -90,9 +91,11 @@ function formMarkets(signedIn: boolean, own: Markets, catalogue: MarketCatalogue
   return { markets: openSpot(catalogue).markets, venue: true };
 }
 
+/** External: What a Buy, Sell or Convert form can price. On the desktop app a visitor prices the venue's open coins before signing in; the phone asks them to sign in first. */
 export function useFormMarkets(): FormMarkets {
   const { userId } = useDataEnv();
-  const visitor = userId === null;
+  const desktop = useAppProduct() === 'desktop';
+  const visitor = desktop && userId === null;
   const own = useMarkets();
   const venue = useVenueMarketStatesIf(visitor);
   const venueTickers = useVenueTickersIf(visitor);

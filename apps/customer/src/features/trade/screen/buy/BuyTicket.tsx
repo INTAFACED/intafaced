@@ -5,6 +5,7 @@ import { isHiddenPath } from '../../../../app/feature-registry';
 import { normalizePair } from '../../../../app/navigation';
 import type { Draft, Preview } from '../../trade-api';
 import { TradingHoldReason } from '../../../account';
+import { useSession } from '../../../session';
 import { typedDecimal, type KitStateProps } from '../kit-parts';
 import {
   AmountEntry,
@@ -18,10 +19,12 @@ import {
   SheetLines,
   SheetNotice,
   SheetState,
+  signInHref,
   TradeTabs,
   type SheetLine as Line,
 } from '../sheet-parts';
 import { convertCopy } from '../convert/copy';
+import { hasSimpleForm } from '../markets/select';
 import { AssetPicker } from './AssetPicker';
 import { ACTIVITY_HREF, useBuyForm, type BuyFormProps } from './BuyCard';
 import { buyCopy } from './copy';
@@ -547,34 +550,49 @@ export function BuyReceiptSheet({ receipt, coin, onDone }: { receipt: Receipt; c
   );
 }
 
-export function VenueSpotSheet({ markets, side }: { markets: MarketRow[]; side: 'buy' | 'sell' }) {
+export function VenueSpotSheet({ markets, side, asset }: { markets: MarketRow[]; side: 'buy' | 'sell'; asset: string | null }) {
   const { t } = buyCopy.useCopy();
+  const { session } = useSession();
+  const buying = side === 'buy';
+  const signIn = (market: MarketRow) => t(buying ? 'Sign in to buy {coin}' : 'Sign in to sell {coin}', { coin: market.base });
+  const open = (market: MarketRow) => {
+    const desk = `/trade/spot/${normalizePair(market.symbol)}${buying ? '' : '?side=sell'}`;
+    if (session) return desk;
+    return signInHref(hasSimpleForm(market) ? `/trade/buy?asset=${encodeURIComponent(market.base)}&side=${side}` : desk);
+  };
+  const only = asset === null ? undefined : (markets.find(hasSimpleForm) ?? markets[0]);
+  if (!session && only)
+    return <SheetStateFrame head={t('Trade')} kind="empty" title={signIn(only)} action={{ label: t('Sign in'), href: open(only) }} />;
   return (
     <>
       <SheetHead title={t('Trade')} />
       <SheetBody>
         <div data-testid="buy-venue-desks" data-kind="empty">
           <div className="app-note app-note--center app-note--tight">
-            <span className="app-head">{side === 'sell' ? t('Venue spot sell title') : t('Venue spot title')}</span>
-            <p>{t('Venue spot body')}</p>
+            {session ? (
+              <>
+                <span className="app-head">{buying ? t('Venue spot title') : t('Venue spot title sell')}</span>
+                <p>{t('Venue spot body')}</p>
+              </>
+            ) : (
+              <span className="app-head">{buying ? t('Buy crypto') : t('Sell crypto')}</span>
+            )}
           </div>
           <ul className="app-rows">
             {markets.map((market) => {
-              const desk = `/trade/spot/${normalizePair(market.symbol)}${side === 'sell' ? '?side=sell' : ''}`;
-              const words =
-                side === 'sell'
-                  ? t('Sell {coin} on the spot desk', { coin: market.base })
-                  : t('Buy {coin} on the spot desk', { coin: market.base });
+              const words = session
+                ? t(buying ? 'Buy {coin} on the spot desk' : 'Sell {coin} on the spot desk', { coin: market.base })
+                : signIn(market);
               return (
                 <li key={market.symbol} data-testid="buy-venue-desk" data-symbol={market.symbol}>
-                  {isHiddenPath(desk.split('?')[0]!) ? (
+                  {session && isHiddenPath(`/trade/spot/${normalizePair(market.symbol)}`) ? (
                     <span className="app-row app-row--plain app-row--one">
                       <span className="app-row__main">
                         <span className="app-row__name">{words}</span>
                       </span>
                     </span>
                   ) : (
-                    <a className="app-row app-row--one" href={desk}>
+                    <a className="app-row app-row--one" href={open(market)}>
                       <span className="app-row__lead">
                         <Coin asset={market.base} />
                       </span>

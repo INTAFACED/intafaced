@@ -21,7 +21,7 @@ import { usePreferences } from '../../../../shared/preferences';
 import { useMounted, useNow } from '../../../../shared/outside';
 import { useRefreshPrivate } from '../desk/data';
 import type { KitStateProps } from '../kit-parts';
-import { SheetFrame } from '../sheet-parts';
+import { SheetFrame, signInHref } from '../sheet-parts';
 import { BuyReceiptSheet, BuyTicket, SheetStateFrame, VenueSpotSheet, type ReviewState } from './BuyTicket';
 import { useTradeAccess } from '../markets/TradeAccess';
 import {
@@ -80,7 +80,7 @@ export function BuyCard({
 }: BuyCardProps) {
   const { t } = buyCopy.useCopy();
   const { markets, venue } = useFormMarkets();
-  const venueSpot = venueSpotMarkets(useMarketCatalogue());
+  const catalogue = useMarketCatalogue();
   usePortfolio();
   const [base, setBase] = useState<string | null>(initialAsset ?? null);
   const [side, setSide] = useState<'buy' | 'sell'>(initialSide);
@@ -113,6 +113,12 @@ export function BuyCard({
     const copy = refusalCopy(markets.code);
     return frame(state({ kind: 'refused', title: copy.title, body: copy.body, code: copy.reference, action: copy.action }));
   }
+  const venueSpot = venueSpotMarkets(catalogue).filter((market) => base === null || market.base === base);
+  if (!coin && venueSpot.length > 0) return frame(<VenueSpotSheet markets={venueSpot} side={side} asset={base} />);
+  if (!coin && catalogue.source === 'venue' && catalogue.markets.status === 'loading')
+    return frame(state({ kind: 'loading', testId: 'buy-card__skeleton', rows: 4, label: t('Buy or sell') }));
+  if (!coin && catalogue.source === 'venue' && catalogue.markets.status === 'error')
+    return frame(state({ kind: 'error', title: t('Couldn’t load coins'), onRetry: catalogue.markets.retry, retryLabel: t('Retry') }));
   const open = coins.find((option) => option.base === lead) ?? coins[0];
   if (!coin && base !== null && venue && open)
     return frame(
@@ -130,7 +136,6 @@ export function BuyCard({
     return frame(
       state({ kind: 'empty', title: t('No coin matches', { query: base }), action: { label: t('Go to Markets'), href: '/trade' } }),
     );
-  if (!coin && venueSpot.length > 0) return frame(<VenueSpotSheet markets={venueSpot} side={side} />);
   if (!coin)
     return frame(
       state({ kind: 'empty', title: t('No coins title'), body: t('No coins body'), action: { label: t('Go to Markets'), href: '/trade' } }),
@@ -427,7 +432,7 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
     limits.status !== 'loading' &&
     estimate.state !== 'refused' &&
     busy === null;
-  const loginHref = `/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
+  const loginHref = signInHref();
   const approx = !plan.ok
     ? '—'
     : unit === 'quote'

@@ -1,9 +1,3 @@
-import { ACADEMY_AMBASSADOR_PAY_PLANE } from '@intafaced/contracts/academy-ambassador-pay-plane-procedures';
-import { ACADEMY_AMBASSADORS } from '@intafaced/contracts/academy-ambassadors-procedures';
-import { ACADEMY_APPOINT_AMBASSADOR } from '@intafaced/contracts/academy-appoint-ambassador-procedures';
-import { ACADEMY_FREEZE_AMBASSADOR } from '@intafaced/contracts/academy-freeze-ambassador-procedures';
-import { ACADEMY_OPEN_RESIDENCIES } from '@intafaced/contracts/academy-open-residencies-procedures';
-import { ACADEMY_DECIDE_RESIDENCY } from '@intafaced/contracts/academy-decide-residency-procedures';
 import { PAY_DEPOSIT_CREDIT } from '@intafaced/contracts/pay-deposit-procedures';
 import {
   IDENTITY_KYC_HISTORY_FOR,
@@ -15,8 +9,6 @@ import {
   IDENTITY_KYC_CAPABILITIES_SET,
   IDENTITY_KYC_APPROVE,
 } from '@intafaced/contracts/identity-kyc-procedures';
-import { TOKEN_DISTRIBUTE_REVENUE } from '@intafaced/contracts/token-distribute-revenue-procedures';
-import { TOKEN_MINT_EPOCH } from '@intafaced/contracts/token-mint-epoch-procedures';
 import {
   IDENTITY_COMPLIANCE_FREEZE_IDENTITY,
   IDENTITY_COMPLIANCE_UNFREEZE_IDENTITY,
@@ -41,9 +33,9 @@ export function usesAccountConsole(toolId: string): boolean {
 
 type ToolKind = 'query' | 'mutation';
 
-type EdgeModule = 'identity' | 'bank' | 'pay' | 'token' | 'academy';
+type EdgeModule = 'identity' | 'bank' | 'pay';
 
-export type ToolGroup = 'identity' | 'bank' | 'pay' | 'token' | 'academy';
+export type ToolGroup = 'identity' | 'bank' | 'pay';
 
 type FieldType = 'string' | 'uuid' | 'number' | 'boolean' | 'json' | 'enum';
 
@@ -358,121 +350,6 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
       { name: 'railRef', type: 'string', label: 'Rail reference', required: true },
     ],
   },
-
-  {
-    id: 'token.mintEpoch',
-    group: 'token',
-    label: 'Mint emission epoch',
-    summary: 'Mint next epoch (or a named epoch). Refuses when EMISSIONS_ENABLED=false.',
-    ...toolOf(TOKEN_MINT_EPOCH),
-    authority: 'treasury',
-    scope: 'admin:treasury',
-    consequential: true,
-    fields: [{ name: 'epoch', type: 'number', label: 'Epoch (optional — omit for next)' }],
-  },
-  {
-    id: 'token.distributeRevenue',
-    group: 'token',
-    label: 'Distribute revenue window',
-    summary: 'Hand-invoked yield settlement. Amounts are typed by the operator — no houseFees auto-read.',
-    ...toolOf(TOKEN_DISTRIBUTE_REVENUE),
-    authority: 'treasury',
-    scope: 'admin:treasury',
-    consequential: true,
-    fields: [
-      { name: 'windowId', type: 'string', label: 'Window id', required: true },
-      {
-        name: 'sources',
-        type: 'json',
-        label: 'Sources JSON',
-        required: true,
-        placeholder: '[{"module":"trade","amount":"100.00"}]',
-        hint: 'Array of { module, amount } — amount is a decimal string',
-      },
-    ],
-  },
-
-  {
-    id: 'academy.ambassadors',
-    group: 'academy',
-    label: 'List ambassadors',
-    summary: 'Programme roster (status filter optional). No pay plane.',
-    ...toolOf(ACADEMY_AMBASSADORS),
-    authority: 'module',
-    scope: 'admin:read',
-    consequential: false,
-    fields: [
-      {
-        name: 'status',
-        type: 'enum',
-        label: 'Status filter',
-        enumValues: ['active', 'frozen'],
-        hint: 'Optional',
-      },
-    ],
-  },
-  {
-    id: 'academy.appointAmbassador',
-    group: 'academy',
-    label: 'Appoint ambassador',
-    summary: 'Appoint a user to the ambassador programme. Operator id from token.',
-    ...toolOf(ACADEMY_APPOINT_AMBASSADOR),
-    authority: 'module',
-    scope: 'admin:write',
-    consequential: true,
-    fields: [{ name: 'userId', type: 'uuid', label: 'User id', required: true }],
-  },
-  {
-    id: 'academy.freezeAmbassador',
-    group: 'academy',
-    label: 'Freeze ambassador',
-    summary: 'Freeze an ambassador with a recorded reason.',
-    ...toolOf(ACADEMY_FREEZE_AMBASSADOR),
-    authority: 'module',
-    scope: 'admin:write',
-    consequential: true,
-    fields: [
-      { name: 'userId', type: 'uuid', label: 'User id', required: true },
-      { name: 'reason', type: 'string', label: 'Reason', required: true },
-    ],
-  },
-  {
-    id: 'academy.openResidencies',
-    group: 'academy',
-    label: 'Open residencies',
-    summary: 'List open residency applications for operator decision.',
-    ...toolOf(ACADEMY_OPEN_RESIDENCIES),
-    authority: 'module',
-    scope: 'admin:read',
-    consequential: false,
-    fields: [{ name: 'cohortSlug', type: 'string', label: 'Cohort slug (optional)' }],
-  },
-  {
-    id: 'academy.decideResidency',
-    group: 'academy',
-    label: 'Decide residency',
-    summary: 'Accept or reject an open residency application.',
-    ...toolOf(ACADEMY_DECIDE_RESIDENCY),
-    authority: 'module',
-    scope: 'admin:write',
-    consequential: true,
-    fields: [
-      { name: 'id', type: 'uuid', label: 'Application id', required: true },
-      { name: 'decision', type: 'enum', label: 'Decision', required: true, enumValues: ['accepted', 'rejected'] },
-      { name: 'note', type: 'string', label: 'Note (optional)' },
-    ],
-  },
-  {
-    id: 'academy.ambassadorPayPlane',
-    group: 'academy',
-    label: 'Ambassador pay plane status',
-    summary: 'Always refuse-closed until owner schedule + ledger recipes. Read is honest dark.',
-    ...toolOf(ACADEMY_AMBASSADOR_PAY_PLANE),
-    authority: 'module',
-    scope: 'admin:read',
-    consequential: false,
-    fields: [],
-  },
 ] as const;
 
 export function toolById(id: string): OperatorTool | undefined {
@@ -483,6 +360,4 @@ export const TOOL_GROUPS: readonly { id: ToolGroup; label: string }[] = [
   { id: 'identity', label: 'Identity & compliance' },
   { id: 'bank', label: 'Bank ops' },
   { id: 'pay', label: 'Pay' },
-  { id: 'token', label: 'Token treasury' },
-  { id: 'academy', label: 'Academy' },
 ];

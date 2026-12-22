@@ -1,5 +1,4 @@
-import type { ReactNode } from 'react';
-import { Coin, Key, Pane, PaneRow, useAppProduct, Workspace } from '@intafaced/ui/app';
+import { Coin, Key, Pane, PaneRow, Workspace } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/visitor.css';
 import { marketName, num, useFormMarkets, type MarketRow } from '../../../../data';
 import { useVenueTickers } from '../../../../data/venue-market-states';
@@ -8,12 +7,7 @@ import { CostLadder, FactsPane, FuturesPane, HourTable, MarketStrip, PriceHistor
 import { visitorCopy } from './visitor-copy';
 import { deskCopy } from '../desk/copy';
 
-export function VisitorSpotDesk({ market, signIn, phone }: { market: MarketRow; signIn: string; phone: ReactNode }) {
-  const desktop = useAppProduct() === 'desktop';
-  return desktop ? <SpotDesk market={market} signIn={signIn} /> : <>{phone}</>;
-}
-
-function SpotDesk({ market, signIn }: { market: MarketRow; signIn: string }) {
+export function VisitorSpotDesk({ market, signIn }: { market: MarketRow; signIn: string }) {
   const { t } = deskCopy.useCopy();
   const v = visitorCopy.useCopy().t;
   const coin = marketName(market.base);

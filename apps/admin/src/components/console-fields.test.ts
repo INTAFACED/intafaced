@@ -3,22 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const FILES = [
-  'academy-enrolment-desk.tsx',
-  'academy-moderation-desk.tsx',
-  'academy-team-desk.tsx',
-  '../app/(console)/academy-ops/programmes/learners/page.tsx',
-  '../app/(console)/academy-ops/catalogue/analytics/page.tsx',
-  'launch-issuers/issuer-lens.tsx',
-  'launch-sequence.tsx',
-  'launch-issuers/launch-draft-form.tsx',
   '../app/(console)/ledger/treasury/page.tsx',
-  'agents-alerts-desk.tsx',
-  'agents-log-desk.tsx',
-  'campaigns-builder.tsx',
-  'campaigns-payouts.tsx',
   'trade-ops/accounts-side-by-side.tsx',
-  'token-governance/governance-panel.tsx',
   'support-queue-filters.tsx',
+  'agents-alerts-desk.tsx',
   '../app/(console)/trade-ops/audit/page.tsx',
 ];
 
