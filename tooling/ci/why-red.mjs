@@ -95,13 +95,18 @@ function collect(gh, repo, ref) {
   for (const c of newestPerName(checks).filter((c) => c.name !== SEAL && c.status === 'completed' && !GREEN.has(c.conclusion))) {
     if (c.name === JOURNEYS && runOf(c)) lines[c.id] = journeyFailures(downloadReport(repo, runOf(c), 'report.json', true));
     if (lines[c.id]?.length) continue;
-    const log = gh(['api', `repos/${repo}/actions/jobs/${c.id}/logs`], { allowFail: true });
+    const path = `repos/${repo}/actions/jobs/${c.id}/logs`;
+    // An older gh doesn't know the flag, and a newer one holds back a log with colour codes in it without it.
+    let log = gh(['api', path, '--allow-escape-sequences'], { allowFail: true });
+    if (log.status !== 0 && /unknown flag/.test(log.stderr)) log = gh(['api', path], { allowFail: true });
     const notes = ghJson(gh, ['api', `repos/${repo}/check-runs/${c.id}/annotations?per_page=50`])
       .filter((a) => a.annotation_level === 'failure' && !a.message.startsWith('Process completed with exit code'))
       .map((a) =>
         `${a.path && a.path !== '.github' ? `${a.path}:${a.start_line} ` : ''}${plain(a.message).replace(/\s+/g, ' ')}`.slice(0, WIDTH),
       );
-    lines[c.id] = [...new Set([...notes.slice(0, MAX_LINES), ...(log.status === 0 ? logLines(log.stdout) : [])])];
+    lines[c.id] = [
+      ...new Set([...notes.slice(0, MAX_LINES), ...(log.status === 0 ? logLines(log.stdout) : ['its log could not be read'])]),
+    ];
   }
   return { sha, checks, lines };
 }

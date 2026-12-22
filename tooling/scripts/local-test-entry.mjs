@@ -26,7 +26,7 @@ export function deviceCodesMailedTo(text, email) {
     }));
 }
 
-export function waitingDeviceCode(text, email, now = new Date()) {
+function waitingDeviceCode(text, email, now = new Date()) {
   const live = deviceCodesMailedTo(text, email).filter((m) => m.code && m.expires && Date.parse(m.expires) > now.getTime());
   return live.at(-1) ?? null;
 }
@@ -45,7 +45,7 @@ function founderOf(ctx, key) {
   return founder;
 }
 
-export async function confirmFounderAddress(ctx, key) {
+async function confirmFounderAddress(ctx, key) {
   const founder = founderOf(ctx, key);
   const token = (await approverSessions(ctx))[key].token;
   const me = await ctx.edge.query('identity', 'me', undefined, token);

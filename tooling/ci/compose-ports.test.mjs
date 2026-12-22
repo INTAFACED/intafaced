@@ -103,12 +103,3 @@ test('the parser reads both list forms and catches an unbound port', () => {
     ['${PG:-5433}:5432', '4014:4014'],
   );
 });
-
-/** External: pg_isready without -h checks the local socket, and the postgres image's init server listens on the socket alone, so it reads healthy while TCP is refused (#13003). */
-export function socketOnlyPgChecks(text) {
-  return text
-    .split('\n')
-    .map((line, i) => ({ line: i + 1, text: line.trim() }))
-    .filter(({ text: t }) => !t.startsWith('#') && /\bpg_isready\b/.test(t) && /health|test:/.test(t))
-    .filter(({ text: t }) => !/\s-h\s+\S+/.test(t.slice(t.indexOf('pg_isready'))));
-}

@@ -104,7 +104,9 @@ jobs:
           else
             gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > "$RUNNER_TEMP/pull.json"
             gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/changed.txt"
-            target=$(node .base/tooling/ci/journey-pick.mjs "$RUNNER_TEMP/pull.json" "$RUNNER_TEMP/changed.txt")
+            pick=.base/tooling/ci/journey-pick.mjs
+            [ -f "$pick" ] || pick=tooling/ci/journey-pick.mjs # only the pull request that brings the picker to main
+            target=$(node "$pick" "$RUNNER_TEMP/pull.json" "$RUNNER_TEMP/changed.txt")
             [ -n "$target" ] || mode=none
           fi
           echo "$mode: ${target:-nothing named}"

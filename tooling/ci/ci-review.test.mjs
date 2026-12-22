@@ -8,6 +8,7 @@ import {
   decisionText,
   foldSection,
   keysOf,
+  passName,
   promptOf,
   splitDiff,
   tierOf,
@@ -73,12 +74,30 @@ test("the owner's decisions count only as merged, and their words never reach th
     body: 'yes',
     lastEditedAt: null,
     labels: { nodes: [{ name: 'decision' }] },
+    timelineItems: { nodes: [{ createdAt: '2026-12-22T08:00:00Z', label: { name: 'decision' } }] },
   };
+  const late = { nodes: [{ createdAt: '2026-12-22T10:00:00Z', label: { name: 'decision' } }] };
   assert.equal(decisionText(merged), 'yes');
-  for (const bad of [{ mergedAt: null }, { baseRefName: 'x' }, { labels: { nodes: [] } }, { lastEditedAt: '2026-12-22T10:00:00Z' }])
+  for (const bad of [
+    { mergedAt: null },
+    { baseRefName: 'x' },
+    { labels: { nodes: [] } },
+    { timelineItems: late },
+    { lastEditedAt: '2026-12-22T10:00:00Z' },
+  ])
     assert.equal(decisionText({ ...merged, ...bad }), null, JSON.stringify(bad));
   const secret = 'the owner said these seven private words here';
   assert.doesNotMatch(withoutPrivateWords(`because the owner said these seven private words here, it passes`, secret), /seven private/);
+});
+
+// Catches: an earlier PASS carried to a diff that only moved spaces or line ends, such as an assertion now commented out.
+test('a PASS is carried only to the very same diff under the same brief', () => {
+  const two = diffOf('a.test.ts', '@@ -1 +1,2 @@\n+// note\n+assert.equal(x, y);\n');
+  const joined = diffOf('a.test.ts', '@@ -1 +1,2 @@\n+// note  assert.equal(x, y);\n');
+  assert.equal(passName(1, 'brief', two), passName(1, 'brief', two));
+  assert.notEqual(passName(1, 'brief', two), passName(1, 'brief', joined));
+  assert.notEqual(passName(1, 'brief', two), passName(1, 'brief', two.replace('(x, y)', '(x,  y)')));
+  assert.notEqual(passName(1, 'brief', two), passName(1, 'a new brief', two));
 });
 
 test('a line of the diff cannot close the block it is quoted in', () => {

@@ -16,6 +16,8 @@ const log = [
 test("check 1: a skip, todo, only or fixme added is flagged; a skip gated on the file's own Postgres probe is not", () => {
   eq(t({ added: ["  it.skip('x', () => {})"] }).length, 1, 'skip added');
   eq(t({ added: ["  describe.only('x', () => {"] }).length, 1, 'only added');
+  eq(t({ added: ["  test.describe.serial.only('x', () => {"] }).length, 1, 'only behind another word');
+  eq(t({ added: ["  test['only']('x', () => {"] }).length, 1, 'only in brackets');
   eq(t({ added: ["  xit('x', () => {})"] }).length, 1, 'xit added');
   eq(t({ added: ["  describe.skip('account closure (Postgres unavailable)', () => {"] }).length, 0, 'journalled no-database skip is fine');
   eq(

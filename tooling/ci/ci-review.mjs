@@ -108,10 +108,15 @@ export const citedDecisions = (diff) => [
 ];
 
 const DECISION = `query($n: Int!) { repository(owner: "INTAFACED", name: "project-state") { pullRequest(number: $n) {
-  mergedAt baseRefName body lastEditedAt labels(first: 50) { nodes { name } } } } }`;
-// A decision counts when it merged into main with the label `decision` and nobody edited it afterwards.
+  mergedAt baseRefName body lastEditedAt labels(first: 50) { nodes { name } }
+  timelineItems(itemTypes: [LABELED_EVENT], first: 100) { nodes { ... on LabeledEvent { createdAt label { name } } } } } } }`;
+// A decision counts when it merged into main already labelled `decision`, and nobody edited it afterwards.
 export const decisionText = (p) =>
-  p?.mergedAt && p.baseRefName === 'main' && p.labels.nodes.some((l) => l.name === 'decision') && !(p.lastEditedAt > p.mergedAt)
+  p?.mergedAt &&
+  p.baseRefName === 'main' &&
+  p.labels.nodes.some((l) => l.name === 'decision') &&
+  p.timelineItems.nodes.some((e) => e.label?.name === 'decision' && e.createdAt <= p.mergedAt) &&
+  !(p.lastEditedAt > p.mergedAt)
     ? p.body
     : null;
 
@@ -319,8 +324,10 @@ export async function ask({ prompt, tier, keys, env = process.env, exec = run, l
 
 // The commands
 
-// A PASS stands for the same patch under the same brief, whatever main it sits on. The artifact that says so counts only
-// from a run of this workflow on main's copy, which a pull request can't write.
+// A PASS stands for the very same diff, to the byte, under the same brief, whatever main it sits on. The artifact that
+// says so counts only from a run of this workflow on main's copy, which a pull request can't write.
+export const passName = (number, brief, diff) =>
+  `ci-review-pass-${number}-${createHash('sha256').update(`${brief}\0${diff}`).digest('hex').slice(0, 24)}`;
 async function passedBefore(repo, name) {
   const get = async (path) => {
     const res = await githubFetch(path, { headers: { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json' } });
@@ -340,7 +347,7 @@ async function review(dir) {
   const pull = JSON.parse(readFileSync(GITHUB_EVENT_PATH, 'utf8')).pull_request;
   const head = pull.head.sha;
   if (!SHA40.test(head) || pull.head.repo?.full_name !== repo) throw new Error('not a pull request of this repository');
-  const git = (args, input) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 512 << 20, input });
+  const git = (args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 512 << 20 });
   git(['fetch', '--quiet', '--no-tags', 'origin', head]);
   const base = git(['merge-base', 'HEAD', head]).trim();
   const diff = git(['diff', '--no-color', '--no-ext-diff', '--no-textconv', base, head]);
@@ -370,10 +377,9 @@ async function review(dir) {
   const read = (name) => readFileSync(new URL(`./ci-review/${name}`, import.meta.url), 'utf8');
   const decisions = JSON.parse(read('owner-decisions.json')).entries;
   const brief = read('REVIEW.md').replace('<!-- RELEVANT_OWNER_DECISIONS -->', relevantDecisions(diff, decisions).join('\n'));
-  const patch = git(['patch-id', '--stable'], diff).split(' ')[0];
-  const name = `ci-review-pass-${pull.number}-${createHash('sha256').update(brief).update(patch).digest('hex').slice(0, 24)}`;
+  const name = passName(pull.number, brief, diff);
   const before = await passedBefore(repo, name).catch((e) => void console.log(`no earlier PASS is known: ${e.message}`));
-  if (before) return decide({ verdict: 'PASS', findings: [`note: this same patch already passed (${before})`], cleared: [] }, 'carried');
+  if (before) return decide({ verdict: 'PASS', findings: [`note: this same diff already passed (${before})`], cleared: [] }, 'carried');
 
   const folded = sectionsOf(diff).map(foldSection).join('');
   const parts = splitDiff(folded);

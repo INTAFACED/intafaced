@@ -52,6 +52,12 @@ test('a commit is a candidate when it changed the running app or a failing journ
     'pnpm-lock.yaml',
     'docker-compose.yml',
     'tooling/scripts/local-test-stack.mjs',
+    'tooling/scripts/journey-world.mjs',
+    'tooling/scripts/owner-settings.mjs',
+    'tooling/profiles/test-owner-values/bank.json',
+    'tooling/infra/postgres-init/01.sql',
+    '.github/actions/test-infra/action.yml',
+    'tooling/a-new-folder/x.mjs',
     `${REAL_APP}harness/session.mjs`,
     `${REAL_APP}J-a-01.pw.mjs`,
   ])
