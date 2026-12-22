@@ -73,11 +73,6 @@ function sum(values: readonly (bigint | null)[]): bigint | null {
   return values.some((v) => v === null) ? null : (values as bigint[]).reduce((a, b) => a + b, 0n);
 }
 
-function listSum(data: ReadData, key: string): { total: bigint | null; pageFull: boolean } {
-  if (data.shape !== 'list') return { total: null, pageFull: false };
-  return { total: sum(data.rows.map((row) => parseCount(row.cells.find((c) => c.key === key)?.value))), pageFull: data.pageFull };
-}
-
 const fig = (value: bigint | null, note: string, missing: string): Figure =>
   value === null ? { value: null, note: missing } : { value: value.toString(), note };
 
@@ -103,10 +98,10 @@ const unwired = (module: ModuleId, label: string, desk: HealthRowSpec['desk'], b
 
 const PAY_HEALTH = ['pay.standing-24h', 'pay.oneoff-24h', 'pay.bills-24h'] as const;
 
-export const HEALTH_ROWS: readonly HealthRowSpec[] = [
+const HEALTH_ROWS: readonly HealthRowSpec[] = [
   unwired('identity', 'Identity', { href: '/accounts', label: 'Account controls' }),
   unwired('ledger', 'Ledger', { href: '/ledger', label: 'Ledger ops' }),
-  unwired('token', 'Token', { href: '/more-ops', label: 'More modules' }),
+  unwired('token', 'Token', null),
   unwired('matching', 'Matching engine', { href: '/trade-ops', label: 'Trade desk' }),
   unwired('trade', 'Trade', { href: '/trade-ops', label: 'Trade desk' }),
   unwired('execution', 'Execution', null),
@@ -178,72 +173,23 @@ export const HEALTH_ROWS: readonly HealthRowSpec[] = [
       },
     },
   },
-  unwired('launch', 'Launch', { href: '/more-ops', label: 'More modules' }),
-  unwired('academy', 'Academy', { href: '/academy-ops', label: 'Academy ops' }),
-  {
-    module: 'market',
-    label: 'Market',
-    desk: { href: '/more-ops', label: 'More modules' },
-    source: {
-      kind: 'sourced',
-      reads: [spec('more', 'market.sales'), spec('more', 'market.sales-counts')],
-      volume: (read) => {
-        const { total, pageFull } = listSum(read('market.sales'), 'settledCount');
-        return fig(
-          total,
-          pageFull
-            ? 'settled purchases in the last 30 days, at least (the first page of vendors)'
-            : 'settled purchases in the last 30 days',
-          'svc-market gave no settled count',
-        );
-      },
-      failures: (read) =>
-        fig(
-          count(read('market.sales-counts'), 'refusedCount'),
-          'refused purchases in the last 30 days',
-          'svc-market gave no refused count',
-        ),
-      oldest: (read) => {
-        const pending = count(read('market.sales-counts'), 'pendingCount');
-        return notGiven(`svc-market gives no age for its oldest pending purchase${pending === null ? '' : `; ${pending} pending now`}`);
-      },
-    },
-  },
-  {
-    module: 'mining-pool',
-    label: 'Mining pool',
-    desk: { href: '/more-ops/mining', label: 'Mining desk' },
-    source: {
-      kind: 'sourced',
-      reads: [spec('more', 'mining.shares')],
-      volume: (read) => {
-        const accepted = listSum(read('mining.shares'), 'acceptedCount');
-        const rejected = listSum(read('mining.shares'), 'rejectedCount');
-        const total = accepted.total === null || rejected.total === null ? null : accepted.total + rejected.total;
-        return fig(total, 'shares submitted, every window', 'svc-mining-pool gave no share counts');
-      },
-      failures: (read) =>
-        fig(
-          listSum(read('mining.shares'), 'rejectedCount').total,
-          'shares refused, every window, where the miner could be identified (others are not counted)',
-          'svc-mining-pool gave no refused count',
-        ),
-      oldest: () => notGiven('svc-mining-pool gives no age for a waiting item; its payout windows are on the Mining desk'),
-    },
-  },
-  unwired('agents', 'Agents', { href: '/more-ops', label: 'More modules' }),
+  unwired('launch', 'Launch', null),
+  unwired('academy', 'Academy', null),
+  unwired('market', 'Market', null),
+  unwired('mining-pool', 'Mining pool', null),
+  unwired('agents', 'Agents', { href: '/more-ops/agents', label: 'Agent fleet' }),
   unwired('core-ops', 'Operations', null),
   unwired('notify', 'Notifications', { href: '/notify', label: 'Notify health' }),
   unwired('support', 'Support', { href: '/support', label: 'Support queue' }),
   unwired('tax', 'Tax', null),
-  unwired('quant', 'Quant', { href: '/more-ops', label: 'More modules' }),
-  unwired('campaigns', 'Campaigns', { href: '/more-ops', label: 'More modules' }),
+  unwired('quant', 'Quant', null),
+  unwired('campaigns', 'Campaigns', null),
   unwired('edge', 'Edge', { href: '/', label: 'Module board' }),
-  unwired('chain', 'Chain', { href: '/protocol-ops', label: 'Protocol ops' }),
-  unwired('indexer', 'Indexer', { href: '/protocol-ops', label: 'Protocol ops' }),
+  unwired('chain', 'Chain', null),
+  unwired('indexer', 'Indexer', null),
   unwired('bridge', 'Bridge', null, 'No bridge service runs on this deployment, so there is nothing to read.'),
-  unwired('protocol', 'Protocol', { href: '/protocol-ops', label: 'Protocol ops' }),
-  unwired('dex', 'DEX', { href: '/protocol-ops', label: 'Protocol ops' }),
+  unwired('protocol', 'Protocol', null),
+  unwired('dex', 'DEX', null),
 ];
 
 export function boardReads(rows: readonly HealthRowSpec[] = HEALTH_ROWS): ReadSpec[] {
@@ -255,8 +201,6 @@ export function boardReads(rows: readonly HealthRowSpec[] = HEALTH_ROWS): ReadSp
 const SERVICE_OF: Partial<Record<ReadSpec['module'], string>> = {
   bank: 'svc-bank',
   p2p: 'svc-p2p',
-  market: 'svc-market',
-  mining: 'svc-mining-pool',
 };
 
 export function buildBoard(outcomes: Readonly<Record<string, ReadOutcome>>, rows: readonly HealthRowSpec[] = HEALTH_ROWS): HealthRow[] {
