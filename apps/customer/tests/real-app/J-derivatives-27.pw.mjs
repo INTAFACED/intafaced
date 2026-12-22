@@ -570,6 +570,7 @@ test(`${J} #7 opens the market's margin before trading on a HIP-3 market: that m
   await panel.getByRole('textbox', { name: `Amount to move (${rule.collateralAsset})` }).fill(MOVE_IN);
   wallet.rejectNext();
   await panel.getByRole('button', { name: 'Sign a move into this market’s margin' }).click();
+  await page.getByTestId('market-margin-review').getByRole('button', { name: 'Confirm move', exact: true }).click();
   await continueInWallet(page);
   await expect(panel.getByTestId('venue-outcome')).toContainText('You cancelled in your wallet. Nothing was signed or sent.', {
     timeout: 15_000,
@@ -580,6 +581,7 @@ test(`${J} #7 opens the market's margin before trading on a HIP-3 market: that m
   // The person's own signed transfer moves the collateral in, once.
   const signedBefore = wallet.requests.length;
   await panel.getByRole('button', { name: 'Sign a move into this market’s margin' }).click();
+  await page.getByTestId('market-margin-review').getByRole('button', { name: 'Confirm move', exact: true }).click();
   await continueInWallet(page);
   await expect(panel.getByTestId('venue-outcome')).toContainText('The venue accepted it.', { timeout: 15_000 });
   expect(wallet.requests.length - signedBefore).toBe(1);

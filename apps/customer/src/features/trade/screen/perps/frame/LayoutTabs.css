@@ -84,6 +84,9 @@
   color: var(--lit-text-2);
 }
 
+svg.lt-drawn-icon.lt-drawn-icon {
+  fill: none;
+}
 .lt-icon-choices {
   display: grid;
   grid-template-columns: repeat(4, minmax(5.5rem, 1fr));
@@ -161,6 +164,7 @@
   color: var(--lit-text-2);
 }
 .lt-new-walls > button {
+  text-align: center;
   min-inline-size: 2.25rem;
   min-block-size: 2rem;
   border-radius: 0.25rem;
