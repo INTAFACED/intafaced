@@ -25,7 +25,7 @@ import {
 } from '../venue-api';
 import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
-import { ReadProblem } from './read-problem';
+import { ReadProblem } from '../screen/perps/read-problem';
 import { VenueOutageProvider } from './venue-outage';
 import { feeShown } from './fee-rates';
 import { VENUE_POLL_MS } from './poll';
