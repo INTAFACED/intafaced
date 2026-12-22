@@ -346,7 +346,12 @@ export async function routeOwnerSignedReview(page) {
           role: 'taker',
           venueFee: known({ asset: 'USDC', amount: '0.264794' }),
           builderFee: known({ asset: 'USDC', amount: '0.058843' }),
-          perpetual: { leverageBps: 100000, marginMode: 'cross', initialMargin: known('58.843'), liquidationPrice: known('53500') },
+          perpetual: {
+            leverageBps: 100000,
+            marginMode: 'cross',
+            initialMargin: known('58.843'),
+            liquidationPrice: known(intent.side === 'sell' ? '64700' : '53500'),
+          },
         },
       },
     });
