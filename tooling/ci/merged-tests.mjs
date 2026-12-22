@@ -9,9 +9,8 @@ import { importTargets, moduleKeys } from './journey-reach-map.mjs';
 const APP = 'apps/customer';
 const BROWSER_CHECKS = '.github/workflows/customer-money-browser.yml';
 const CODE = /\.(?:[cm]?[jt]sx?|css|json|html)$/;
-const TEST = /\.(?:test|spec|compare)\.[cm]?[jt]sx?$/;
+const TEST = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const BROWSER_SPEC = /\.pw\.mjs$/;
-const COMPARE = /\.compare\.tsx$/;
 const READS_FOLDERS = /\b(?:readdir|readdirSync|globSync|execFileSync|execSync|spawnSync)\b|import\.meta\.glob/;
 const PACKAGE = /^((?:apps|packages|services)\/[^/]+)\//;
 const WORKSPACE = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\bmock\s*\(\s*)(['"])(@intafaced\/[^'"\n]+)\1/g;
@@ -54,7 +53,7 @@ export function importGraph({ files, read }) {
       if (source) for (const t of source) add(t, f);
       else if (root) add(root, f);
     }
-    if (READS_FOLDERS.test(text) && /test|compare/.test(posix.basename(f))) readers.push(f);
+    if (READS_FOLDERS.test(text) && /test/.test(posix.basename(f))) readers.push(f);
   }
   return { importers, readers };
 }
@@ -131,22 +130,13 @@ function failures({ tests, types, browser }) {
   for (const dir of types) if (!run('pnpm', ['--filter', './' + dir, 'run', 'typecheck'])) out.push(dir + ' does not typecheck');
   const groups = new Map();
   for (const t of tests) {
-    const key = packageOf(t) + (COMPARE.test(t) ? ' vitest.render.config.ts' : '');
-    groups.set(key, [...(groups.get(key) ?? []), t]);
+    const dir = packageOf(t);
+    groups.set(dir, [...(groups.get(dir) ?? []), t]);
   }
-  for (const [key, list] of groups) {
-    const [dir, config] = key.split(' ');
+  for (const [dir, list] of groups) {
     const files = list.filter((t) => existsSync(t)).map((t) => t.slice(dir.length + 1));
     if (!files.length) continue;
-    const args = [
-      'exec',
-      'vitest',
-      'run',
-      ...(config ? ['--config', config] : []),
-      '--passWithNoTests',
-      '--reporter=default',
-      '--reporter=json',
-    ];
+    const args = ['exec', 'vitest', 'run', '--passWithNoTests', '--reporter=default', '--reporter=json'];
     out.push(
       ...report(
         `vitest in ${dir}`,

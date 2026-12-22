@@ -20,24 +20,13 @@ const TESTS_JOB = /^Tests \((.+)\)$/;
 
 export const artifactName = (shard, attempt) => `test-results-${String(shard).replaceAll('/', '-of-')}-${attempt}`;
 
-const RUN_ALL = /^node\s+\S*tooling\/vitest\/run-all\.mjs((?:\s+\S+)+)$/;
-const CONFIG = /config\.[cm]?[jt]s$/;
-
 export function vitestRuns(script) {
   const s = String(script ?? '').trim();
   if (!s) return { why: 'it has no test script' };
   if (/\|\||;|`|\$\(|(^|[^&])&([^&]|$)|\||[<>]/.test(s)) return { why: `its test script is not a plain && chain: \`${s}\`` };
   let runs = 0;
   for (const part of s.split('&&').map((p) => p.trim())) {
-    const all = RUN_ALL.exec(part);
-    const n = /^vitest run(\s|$)/.test(part)
-      ? 1
-      : all
-        ? all[1]
-            .trim()
-            .split(/\s+/)
-            .filter((a) => CONFIG.test(a)).length
-        : 0;
+    const n = /^vitest run(\s|$)/.test(part) ? 1 : 0;
     if (n === 0 && runs > 0) return { why: `\`${part}\` comes after its tests and would not have run after a red one` };
     runs += n;
   }
