@@ -65,6 +65,6 @@ for (const { width, height } of [
 
     await contract.scrollIntoViewIfNeeded();
     const key = await ask.evaluate(measure);
-    expect([key.height, key.font, key.pad, key.corners]).toEqual([32, '13px 700', ['8px', '8px'], '4px']);
+    expect([key.height, key.font, key.pad, key.corners]).toEqual([width < 1024 ? 32 : 28, '13px 700', ['8px', '8px'], '4px']);
     whole(key.box, 'ask');
   });
