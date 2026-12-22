@@ -605,6 +605,12 @@
   }
 
   /* ── one balance, entry by entry: the bank's own check on one line, then every entry with the balance it left ── */
+  .money-entries .ws-tabs + .ws-pane > .ws-body {
+    padding-block-start: var(--app-sp-3);
+  }
+  .money-entries .ws-side .money-desk__note + .money-desk__note {
+    margin-block-start: var(--app-sp-2);
+  }
   .money-entries__check {
     display: flex;
     flex-wrap: wrap;

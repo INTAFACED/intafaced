@@ -74,6 +74,7 @@ export type DeskProps = {
   account: Resource<CoinAccount> | null;
   holds: Holding | null;
   holdsRead: HoldingRead;
+  onLedger: boolean;
   perpSymbol: string | null;
   tickers: Loadable<Readonly<Record<string, TickerRow>>>;
   states: Readonly<Record<string, Loadable<TickerRow>>>;
@@ -237,6 +238,7 @@ function DeskBody({ trading, ...p }: DeskProps & { trading: Trading | null }) {
         holds={p.holds}
         read={spotRead}
         connected={trading?.owner != null}
+        onLedger={p.onLedger}
         lot={lot}
         lots={book.status}
         lines={lines}
@@ -557,6 +559,7 @@ function HoldingPane({
   holds,
   read,
   connected,
+  onLedger,
   lot,
   lots,
   lines,
@@ -573,6 +576,7 @@ function HoldingPane({
   holds: Holding | null;
   read: HoldingRead;
   connected: boolean;
+  onLedger: boolean;
   lot: Position | null;
   lots: Loadable<unknown>['status'];
   lines: HoldingLine[];
@@ -688,7 +692,7 @@ function HoldingPane({
           {t('Holding unread', { asset })}
         </p>
       ) : null}
-      {holds ? <SpotFacts asset={asset} holds={holds} connected={connected} lot={lot} lots={lots} /> : null}
+      {holds ? <SpotFacts asset={asset} holds={holds} connected={connected} onLedger={onLedger} lot={lot} lots={lots} /> : null}
     </>
   );
   return (
@@ -712,12 +716,14 @@ function SpotFacts({
   asset,
   holds,
   connected,
+  onLedger,
   lot,
   lots,
 }: {
   asset: string;
   holds: Holding;
   connected: boolean;
+  onLedger: boolean;
   lot: Position | null;
   lots: Loadable<unknown>['status'];
 }) {
@@ -725,7 +731,7 @@ function SpotFacts({
   const items: Stat[] = [
     {
       key: 'balance',
-      label: t(connected ? 'In your trading account' : 'Your balance'),
+      label: t(!connected ? 'Your balance' : onLedger ? 'Trading account and INTAFACED balance' : 'In your trading account'),
       value: (
         <span data-figure="quantity">
           <Amount value={`${num.coin(holds.total)} ${asset}`} hidden={false} />
