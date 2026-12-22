@@ -97,9 +97,24 @@ run broken-sweep-skips-held-closes '"user"' HeldCloseFinished 's/^SwClose == \/\
 #    the second release takes hold the book still needs.
 run broken-amend-retry-reposts '"user"' HoldCoversBook 's/ELSE IF aPosted > 0 THEN/ELSE IF FALSE THEN/; s/aPosted. = amt\["A"\] \/\\ Go/aPosted\x27 = aPosted + amt["A"] \/\\ Go/' 1
 
+# OrderHoldLifecycle.tla shares this folder: the code keeps every rule, and each deliberately broken version fails on its own.
+lifecycle() {
+  local name="$1" expect="$2" constants="$3" d="$work/$1" status=0
+  mkdir -p "$d"
+  cp "$here/OrderHoldLifecycle.tla" "$d/"
+  printf 'SPECIFICATION Spec\nCONSTANTS H = 3 Q1 = 1 Q2 = 1 %s\nINVARIANTS HoldConservation FillPaidAtMostOnce NoReleaseAheadOfFill HoldCoversBookAndUnpaid NoLeakedHoldWhenClosed\nCHECK_DEADLOCK FALSE\n' "$constants" > "$d/OrderHoldLifecycle.cfg"
+  ( cd "$d" && "$java" -XX:+UseSerialGC -Xmx512m -cp "$jar" tlc2.TLC -workers 1 -config OrderHoldLifecycle.cfg OrderHoldLifecycle.tla > out.txt 2>&1 ) || status=$?
+  case "$status" in 0 | 11 | 12 | 13) ;; *) echo "COULD NOT CHECK $name: TLC exit $status"; tail -n 40 "$d/out.txt"; couldnt=1; return ;; esac
+  if [ "$expect" = pass ]; then
+    if [ "$status" -eq 0 ] && grep -q 'No error has been found' "$d/out.txt"; then echo "ok   $name: no error"
+    else echo "FAIL $name: expected no error (exit $status)"; trace "$d/out.txt"; failed=1; fi
+  elif grep -q "Invariant $expect is violated" "$d/out.txt"; then echo "ok   $name: $expect violated as it should be"
+  else echo "FAIL $name: expected $expect to be violated (exit $status)"; trace "$d/out.txt"; failed=1; fi
+}
 if [ -z "${ONLY:-}" ]; then
-  repo_root="$(cd "$here/../../.." && pwd)"
-  node "$repo_root/tooling/formal/run-tlc.mjs" --only order-hold-lifecycle || failed=1
+  lifecycle code-order-hold-lifecycle pass 'CancelSkipsFillGuard = FALSE AmendSkipsBookGuard = FALSE'
+  lifecycle broken-cancel-skips-fill-guard NoReleaseAheadOfFill 'CancelSkipsFillGuard = TRUE AmendSkipsBookGuard = FALSE'
+  lifecycle broken-amend-skips-book-guard HoldCoversBookAndUnpaid 'CancelSkipsFillGuard = FALSE AmendSkipsBookGuard = TRUE'
 fi
 
 # A broken rule fails (1); a run that could not check, with no rule broken, exits 3: the workflow reads it as judge down.

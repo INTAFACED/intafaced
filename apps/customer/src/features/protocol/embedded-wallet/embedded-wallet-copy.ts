@@ -104,6 +104,11 @@ const en = {
   orderRefused: 'The venue refused the order: {detail}',
   orderKeyEnded: 'Your session key can no longer trade. Start a new session to keep trading.',
   summaryTitle: 'What you get',
+  deskSoonTitle: 'What this wallet does',
+  deskColPart: 'Part',
+  deskColWhat: 'What it does',
+  deskSoonSession:
+    'A session key made on this device places and cancels orders on the venue and can never withdraw. It ends at its expiry, when you end it, or when you sign out.',
   summaryOne: 'One passkey wallet per account.',
   summaryKey: 'INTAFACED never receives your key.',
   summaryDevice: 'Sign on new devices with your passkey.',

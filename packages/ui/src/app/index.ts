@@ -38,6 +38,7 @@ export {
   type Stat,
   type Pair,
   type SharePart,
+  Press,
 } from './components/workspace.js';
 export { Row, Rows, Sparkline, type Trend } from './components/row.js';
 export { AreaKey, Key, type KeyProps } from './components/key.js';

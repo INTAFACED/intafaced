@@ -52,6 +52,7 @@ const account = partial<VenueAccount>({ reload: vi.fn() });
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  sessionStorage.clear();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);

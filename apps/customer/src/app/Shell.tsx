@@ -1,6 +1,6 @@
 import { CommandSource } from '../shared/command-values';
-import { lazy, Suspense, useState, type ReactNode } from 'react';
-import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
+import { lazy, Suspense, useState, type ComponentProps, type ReactNode } from 'react';
+import { HideBalancesProvider, ToastProvider, TooltipProvider, useToast } from '@intafaced/ui/lit';
 import { BrandBar, Key, useAppProduct } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
@@ -16,6 +16,7 @@ import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
 import { currentReturnLocation, navigate } from './location';
 import { DESK_PATH } from './way-in';
+import { publicAuthContext, publicAuthHref } from '../features/public/auth-context';
 import { APP_LINKS, appTab } from './app-links';
 import { LazyBell } from './LazyBell';
 import { ProductFrame } from './products/ProductFrame';
@@ -61,6 +62,22 @@ export function useSignOut() {
   };
 }
 
+function ShellSearch(props: ComponentProps<typeof TopSearch>) {
+  const { t } = shellCopy.useCopy();
+  const toast = useToast();
+  return (
+    <TopSearch
+      {...props}
+      onLoadFailed={() =>
+        toast.add({
+          title: t('Search could not open'),
+          description: t('The page behind it has not changed. Try again, or reload the page.'),
+        })
+      }
+    />
+  );
+}
+
 export function Shell({ door, path, children }: { door?: Door; path: string; children: ReactNode }) {
   const { t } = shellCopy.useCopy();
   const { hideBalances } = usePreferences();
@@ -99,7 +116,10 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
     </>
   );
   const signIn = `/login?redirect=${encodeURIComponent(safeReturnTo(currentReturnLocation()))}`;
-  const guest = session || restoring ? undefined : { desk: DESK_PATH, signIn, signUp: '/register' };
+  const guest =
+    session || restoring
+      ? undefined
+      : { desk: DESK_PATH, signIn, signUp: publicAuthHref(publicAuthContext(location.pathname, location.search), '/register') };
   const labels = {
     nav: t('Main navigation'),
     signIn: t('Sign in'),
@@ -123,14 +143,20 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
     tiles: drawsDeskTiles(path),
   };
   const frame = {
-    desk: () => deskFrame({ path, onSignOut: signOut, tabs: onPhone ? tabs : undefined }),
+    desk: () =>
+      deskFrame({
+        path,
+        onSignOut: signOut,
+        tabs: onPhone ? tabs : undefined,
+        search: onPhone ? null : <ShellSearch held={held} desk words={t('Search markets and screens')} />,
+      }),
     desktop: () =>
       desktopFrame({
         ...app,
         tab,
         links: APP_LINKS,
         widgets: guest ? undefined : () => openSearch(''),
-        search: <TopSearch held={held} words={t('Search markets and screens')} />,
+        search: <ShellSearch held={held} words={t('Search markets and screens')} />,
       }),
     phone: () =>
       phoneFrame({
@@ -138,7 +164,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
         tabs,
         back,
         fallbackTitle: guest ? undefined : phoneTitle,
-        search: <TopSearch held={held} words={t('Search')} />,
+        search: <ShellSearch held={held} words={t('Search')} />,
       }),
   }[product];
   return (

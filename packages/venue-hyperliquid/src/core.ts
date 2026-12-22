@@ -209,6 +209,8 @@ export interface HlDex {
   readonly name: string;
   readonly fullName: string;
   readonly collateral: HlToken | null;
+  /** External: the deployer's cap on this market's open interest, as a notional and not a size (Hyperliquid's hip-3-deployer-actions docs). */
+  readonly openInterestCapNotional: Amount | null;
 }
 
 export interface HlToken {
@@ -281,7 +283,7 @@ export abstract class HyperliquidCore {
   private readonly readsEpoch = new Map<string, { orders: number; named: Map<string, number> }>();
   private readonly onWeightMinute: ((spent: VenueWeightMinute) => void) | null;
   private readonly onStreamed: ((body: Record<string, Json>, text: string) => void) | null;
-  private readonly streamKeptMs = new Map<string, number>();
+  private readonly streamKept = new Map<string, { atMs: number; text: string }>();
   private weightMinute: {
     startMs: number;
     byType: Map<string, { requests: number; weight: number; users: Set<string> }>;
@@ -508,9 +510,10 @@ export abstract class HyperliquidCore {
     if (this.onStreamed === null) return;
     const key = JSON.stringify(body);
     const now = this.clock().getTime();
-    const last = this.streamKeptMs.get(key);
-    if (last !== undefined && now - last < (this.keepMs[type] ?? freshFor(type))) return;
-    this.streamKeptMs.set(key, now);
+    const last = this.streamKept.get(key);
+    const moved = type === 'l2Book' && text !== last?.text;
+    if (last !== undefined && !moved && now - last.atMs < (this.keepMs[type] ?? freshFor(type))) return;
+    this.streamKept.set(key, { atMs: now, text });
     this.onStreamed(body, text);
   }
 
@@ -787,6 +790,17 @@ export abstract class HyperliquidCore {
     const out: (HlMarket & { canonical: boolean })[] = [];
     const meta = obj(both[0], `metaAndAssetCtxs ${name} meta`);
     const tables = marginTablesOf(meta.marginTables);
+    const caps = Array.isArray(dex.assetToStreamingOiCap) ? dex.assetToStreamingOiCap : [];
+    const capOf = (coin: string): Amount | null => {
+      const row = caps.find((c) => Array.isArray(c) && c[0] === coin);
+      if (!Array.isArray(row) || typeof row[1] !== 'string') return null;
+      try {
+        return amt(row[1], 'assetToStreamingOiCap');
+      } catch (error) {
+        this.warn(`venue listing: open interest cap for ${coin} left not known: ${messageOf(error)}`);
+        return null;
+      }
+    };
     const token = typeof meta.collateralToken === 'number' ? tokens.get(meta.collateralToken) : undefined;
     const collateral: HlToken | null =
       token && token.wire !== null && token.weiDecimals !== null
@@ -810,7 +824,7 @@ export abstract class HyperliquidCore {
         maxLeverage: int(u.maxLeverage, 'maxLeverage'),
         onlyIsolated: u.onlyIsolated === true,
         marginTiers: marginTiersOf(u, tables),
-        dex: { name, fullName, collateral },
+        dex: { name, fullName, collateral, openInterestCapNotional: capOf(coin) },
         canonical: true,
       });
     });

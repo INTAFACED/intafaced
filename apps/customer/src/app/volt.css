@@ -7,17 +7,17 @@
 
 /* A heading no sheet sizes takes the look's titles, never the browser's own. */
 @layer base {
-  :where(.if-app:not(.ds), .public-shell) :where(h1):not([class*='app-'], [data-sr-only]) {
+  :where(.if-app:not(.ds), .public-shell) :where(h1):not([class*='app-'], [data-sr-only], [data-product='desktop'] [data-system='app'] *) {
     font-size: var(--lit-type-title-size);
     line-height: var(--lit-type-title-line);
     font-weight: var(--lit-type-title-weight);
   }
-  :where(.if-app:not(.ds), .public-shell) :where(h2, h3):not([class*='app-']) {
+  :where(.if-app:not(.ds), .public-shell) :where(h2, h3):not([class*='app-'], [data-product='desktop'] [data-system='app'] *) {
     font-size: var(--lit-type-heading-size);
     line-height: var(--lit-type-heading-line);
     font-weight: var(--lit-type-heading-weight);
   }
-  :where(.if-app:not(.ds), .public-shell) :where(h4):not([class*='app-']) {
+  :where(.if-app:not(.ds), .public-shell) :where(h4):not([class*='app-'], [data-product='desktop'] [data-system='app'] *) {
     font-size: var(--lit-type-body-size);
     line-height: var(--lit-type-body-line);
     font-weight: 600;

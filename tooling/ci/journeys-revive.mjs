@@ -352,7 +352,7 @@ export const HELD_CHECKS = [
     workflow: 'Customer Money browser checks',
     file: 'customer-money-browser.yml',
     job: 'Money browser checks',
-    parts: ['Money rooms (${{ matrix.part }}/2)', 'Perp desk frame (${{ matrix.shard }}/2)'],
+    parts: ['Money rooms (${{ matrix.part }}/4)', 'Perp desk frame (${{ matrix.shard }}/5)'],
     timeouts: true,
   },
   { workflow: 'CI', file: 'ci.yml', reds: (jobs) => failedTestFiles(jobs) },

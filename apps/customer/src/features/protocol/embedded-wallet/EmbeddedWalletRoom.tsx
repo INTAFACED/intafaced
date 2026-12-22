@@ -6,13 +6,17 @@ import { embeddedWalletCopy } from './embedded-wallet-copy';
 import { clientRefusal, codeOf, embeddedRefusal, useEmbeddedWallet } from './use-embedded-wallet';
 import { useWalletBackup } from './use-wallet-backup';
 import { VenueDeposit } from './VenueDeposit';
+import { EmbeddedWalletDesk } from './EmbeddedWalletDesk';
 import { TradingSession } from './TradingSession';
 import { usePreferences } from '../../../shared/preferences';
+import { useProduct } from '../../../shared/product';
 import { stamp } from '../../../shared/time';
+import { flowState } from '../wallet/flow-state';
 
 export function EmbeddedWalletRoom() {
   const { timeZone } = usePreferences();
   const { t } = embeddedWalletCopy.useCopy();
+  const desktop = useProduct() === 'desktop';
   const own = useEmbeddedWallet();
   const { api, userId, status, provider, wallet, client, connection, live, busy, refusal, notice, gasSponsorCode, create, connect } = own;
   const { name, exported, hideExported, exportKey, addRecovery } = useWalletBackup(own);
@@ -50,6 +54,134 @@ export function EmbeddedWalletRoom() {
 
   const time = (iso: string) => stamp(iso, timeZone);
   const current = wallet ? 2 : busy ? 1 : 0;
+  const steps = { labels: [t('stepCreate'), t('stepPasskey'), t('stepReady')], current };
+
+  const opening = (
+    <>
+      {provider ? <p data-embedded-provider>{t('keptBy', { provider: name })}</p> : null}
+      <p>{t('noSeed')}</p>
+    </>
+  );
+  const facts = wallet ? (
+    <>
+      <h2>{t('walletTitle')}</h2>
+      <dl>
+        <div>
+          <dt>{t('walletAddress')}</dt>
+          <dd>
+            <span data-embedded-address>{wallet.address}</span>
+          </dd>
+        </div>
+        <div>
+          <dt>{t('walletProvider')}</dt>
+          <dd>{name}</dd>
+        </div>
+        <div>
+          <dt>{t('walletId', { provider: name })}</dt>
+          <dd data-embedded-wallet-id>{wallet.providerWalletId}</dd>
+        </div>
+      </dl>
+      <p data-embedded-record>{t('recordNote', { provider: name })}</p>
+    </>
+  ) : null;
+  const venuePart = wallet ? (
+    <section aria-label={t('venueTitle')}>
+      <h2>{t('venueTitle')}</h2>
+      {connection ? (
+        <p>
+          {t('venueConnected')}{' '}
+          <time dateTime={connection.expiresAt} data-testid="embedded-venue-expires">
+            {time(connection.expiresAt)}
+          </time>
+        </p>
+      ) : null}
+      {connection && !live ? <p role="status">{t('venueExpired')}</p> : null}
+      <p>{t('venueNote')}</p>
+      {!live ? (
+        <Button tone="primary" disabled={busy || !client} onClick={() => void connect()}>
+          {connection ? t('venueSignAgain') : t('venueConnect')}
+        </Button>
+      ) : null}
+    </section>
+  ) : null;
+  const sessionPart =
+    wallet && userId ? (
+      <TradingSession
+        api={api}
+        userId={userId}
+        wallet={wallet}
+        client={client}
+        providerFailure={(failure, nothingSent) => clientRefusal(failure, provider, t, nothingSent).body}
+        t={t}
+      />
+    ) : null;
+  const ownPart = wallet ? (
+    <section aria-label={t('ownTitle')}>
+      <h2>{t('ownTitle')}</h2>
+      <p>{t('ownNote', { provider: name })}</p>
+      {provider?.capabilities.export ? (
+        <>
+          <p data-export-once>{t('exportOnce', { provider: name })}</p>
+          <Button tone="primary" disabled={busy || !client} onClick={() => void exportKey()}>
+            {t('exportKey')}
+          </Button>
+        </>
+      ) : (
+        <p>{t('exportNone', { provider: name })}</p>
+      )}{' '}
+      {provider?.capabilities.recovery ? (
+        <Button tone="primary" disabled={busy || !client} onClick={() => void addRecovery()}>
+          {t('recoveryAdd')}
+        </Button>
+      ) : (
+        <p>{t('recoveryNone', { provider: name })}</p>
+      )}
+      {notice ? <p role="status">{notice}</p> : null}
+      {exported ? (
+        <section aria-label={t('exportTitle', { provider: name })} data-provider-export>
+          <h3>{t('exportTitle', { provider: name })}</h3>
+          <p>{t('exportWarning')}</p>
+          <pre data-exported-key>{exported}</pre>
+          <Button tone="primary" onClick={hideExported}>
+            {t('exportHide')}
+          </Button>
+        </section>
+      ) : null}
+    </section>
+  ) : null;
+  const depositPart = wallet ? (
+    <VenueDeposit
+      api={api}
+      wallet={wallet}
+      client={client}
+      gasSponsorCode={gasSponsorCode}
+      providerFailure={(failure, nothingSent) => clientRefusal(failure, provider, t, nothingSent).body}
+    />
+  ) : null;
+  const createButton = wallet ? null : (
+    <Button tone="primary" aria-busy={busy || undefined} disabled={busy} onClick={() => void create()}>
+      {busy ? t('creating') : t('create')}
+    </Button>
+  );
+  const summaryLines = [t('summaryOne'), t('summaryKey'), t('summaryDevice')];
+
+  if (desktop)
+    return (
+      <EmbeddedWalletDesk
+        state={flowState(state)}
+        steps={steps}
+        provider={name}
+        made={wallet !== null}
+        summary={summaryLines}
+        create={createButton}
+        opening={opening}
+        facts={facts}
+        venue={venuePart}
+        session={sessionPart}
+        own={ownPart}
+        deposit={depositPart}
+      />
+    );
 
   return (
     <div className="desk-room">
@@ -58,119 +190,30 @@ export function EmbeddedWalletRoom() {
         description={t('description')}
         roomAction={<a href="/wallet">{t('backToWallet')}</a>}
         state={state}
-        steps={{ labels: [t('stepCreate'), t('stepPasskey'), t('stepReady')], current }}
+        steps={steps}
         step={
           <>
             <section data-panel="embedded-wallet">
-              {provider ? <p data-embedded-provider>{t('keptBy', { provider: name })}</p> : null}
-              <p>{t('noSeed')}</p>
+              {opening}
               {wallet ? (
                 <>
-                  <h2>{t('walletTitle')}</h2>
-                  <dl>
-                    <div>
-                      <dt>{t('walletAddress')}</dt>
-                      <dd>
-                        <span data-embedded-address>{wallet.address}</span>
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>{t('walletProvider')}</dt>
-                      <dd>{name}</dd>
-                    </div>
-                    <div>
-                      <dt>{t('walletId', { provider: name })}</dt>
-                      <dd data-embedded-wallet-id>{wallet.providerWalletId}</dd>
-                    </div>
-                  </dl>
-                  <p data-embedded-record>{t('recordNote', { provider: name })}</p>
-                  <section aria-label={t('venueTitle')}>
-                    <h2>{t('venueTitle')}</h2>
-                    {connection ? (
-                      <p>
-                        {t('venueConnected')}{' '}
-                        <time dateTime={connection.expiresAt} data-testid="embedded-venue-expires">
-                          {time(connection.expiresAt)}
-                        </time>
-                      </p>
-                    ) : null}
-                    {connection && !live ? <p role="status">{t('venueExpired')}</p> : null}
-                    <p>{t('venueNote')}</p>
-                    {!live ? (
-                      <Button tone="primary" disabled={busy || !client} onClick={() => void connect()}>
-                        {connection ? t('venueSignAgain') : t('venueConnect')}
-                      </Button>
-                    ) : null}
-                  </section>
-                  {userId ? (
-                    <TradingSession
-                      api={api}
-                      userId={userId}
-                      wallet={wallet}
-                      client={client}
-                      providerFailure={(failure, nothingSent) => clientRefusal(failure, provider, t, nothingSent).body}
-                      t={t}
-                    />
-                  ) : null}
-                  <section aria-label={t('ownTitle')}>
-                    <h2>{t('ownTitle')}</h2>
-                    <p>{t('ownNote', { provider: name })}</p>
-                    {provider?.capabilities.export ? (
-                      <>
-                        <p data-export-once>{t('exportOnce', { provider: name })}</p>
-                        <Button tone="primary" disabled={busy || !client} onClick={() => void exportKey()}>
-                          {t('exportKey')}
-                        </Button>
-                      </>
-                    ) : (
-                      <p>{t('exportNone', { provider: name })}</p>
-                    )}{' '}
-                    {provider?.capabilities.recovery ? (
-                      <Button tone="primary" disabled={busy || !client} onClick={() => void addRecovery()}>
-                        {t('recoveryAdd')}
-                      </Button>
-                    ) : (
-                      <p>{t('recoveryNone', { provider: name })}</p>
-                    )}
-                    {notice ? <p role="status">{notice}</p> : null}
-                    {exported ? (
-                      <section aria-label={t('exportTitle', { provider: name })} data-provider-export>
-                        <h3>{t('exportTitle', { provider: name })}</h3>
-                        <p>{t('exportWarning')}</p>
-                        <pre data-exported-key>{exported}</pre>
-                        <Button tone="primary" onClick={hideExported}>
-                          {t('exportHide')}
-                        </Button>
-                      </section>
-                    ) : null}
-                  </section>
+                  {facts}
+                  {venuePart}
+                  {sessionPart}
+                  {ownPart}
                 </>
               ) : null}
             </section>
-            {wallet ? (
-              <VenueDeposit
-                api={api}
-                wallet={wallet}
-                client={client}
-                gasSponsorCode={gasSponsorCode}
-                providerFailure={(failure, nothingSent) => clientRefusal(failure, provider, t, nothingSent).body}
-              />
-            ) : null}
+            {depositPart}
           </>
         }
-        actions={
-          wallet ? null : (
-            <Button tone="primary" aria-busy={busy || undefined} disabled={busy} onClick={() => void create()}>
-              {busy ? t('creating') : t('create')}
-            </Button>
-          )
-        }
+        actions={createButton}
         summary={
           <div>
             <h2>{t('summaryTitle')}</h2>
-            <p>{t('summaryOne')}</p>
-            <p>{t('summaryKey')}</p>
-            <p>{t('summaryDevice')}</p>
+            {summaryLines.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
           </div>
         }
       />
