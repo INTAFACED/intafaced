@@ -131,6 +131,7 @@ afterEach(async () => {
 });
 
 describe('a drawing stays where it was drawn', () => {
+  // Catches: a line vanishing on a longer interval because no candle opens at the minute it was drawn; the times are plain numbers, so types pass, and every other drawing test stays on one interval.
   it('is still on the chart, at its time, after a longer interval puts its candle inside a bigger one', async () => {
     const chart = new Chart(candles(1, 60));
     await open(chart);
@@ -142,6 +143,7 @@ describe('a drawing stays where it was drawn', () => {
     expect(apis[0]!.drawings[0]!.points).toEqual(drawn);
   });
 
+  // Catches: a line vanishing on a shorter interval that loads only newer candles; it takes the before-the-first-candle branch, which no other test reaches.
   it('is still on the chart when a shorter interval loads only candles that opened after it was drawn', async () => {
     const chart = new Chart(candles(60, 60));
     await open(chart);
@@ -151,6 +153,7 @@ describe('a drawing stays where it was drawn', () => {
     expect(chart.xs()).toEqual([[-59 * 60 * SPACING, 0]]);
   });
 
+  // Catches: a line drawn into the future refused, or slid along as candles print; nothing else places a point past the last candle.
   it('can end to the right of the newest candle, and keeps that time when the candle prints', async () => {
     const chart = new Chart(candles(1, 60));
     await open(chart);
@@ -162,6 +165,7 @@ describe('a drawing stays where it was drawn', () => {
     expect(chart.xs()).toEqual([[500, 650]]);
   });
 
+  // Catches: moving a line up or down on 15m quietly rounding the time saved for it, which 1m then shows in the wrong place; the saved value stays valid, so the schema passes.
   it('keeps its exact time when only its price is moved on a longer interval', async () => {
     const chart = new Chart(candles(1, 60));
     await open(chart);
@@ -175,6 +179,7 @@ describe('a drawing stays where it was drawn', () => {
 });
 
 describe('a drawing is easy to take hold of', () => {
+  // Catches: a press on a line panning the chart instead of taking hold of it; the other drawing tests only place drawings.
   it('moves by its line in one press, without choosing it first', async () => {
     const chart = new Chart(candles(1, 60));
     await open(chart);
@@ -188,6 +193,7 @@ describe('a drawing is easy to take hold of', () => {
     expect(apis[0]!.selectedId).toBe(apis[0]!.drawings[0]!.id);
   });
 
+  // Catches: pulling one end of a line that is not chosen moving the whole line; both answers are valid drawings to types and schema.
   it('changes one end by pulling that end, without choosing it first', async () => {
     const chart = new Chart(candles(1, 60));
     await open(chart);
@@ -200,6 +206,7 @@ describe('a drawing is easy to take hold of', () => {
     ]);
   });
 
+  // Catches: a click that only chooses a line also moving its price and filling undo; a saved price that is slightly wrong looks valid everywhere else.
   it('stays put under a press that slips two pixels, and leaves nothing to undo', async () => {
     const chart = new Chart(candles(1, 60));
     await open(chart);
@@ -210,6 +217,7 @@ describe('a drawing is easy to take hold of', () => {
     expect(apis[0]!.drawings).toEqual([]);
   });
 
+  // Catches: a locked line dragged by the one-press hold, which starts without choosing the line first; the lock is one flag that no type ties to dragging.
   it('never moves while it is locked', async () => {
     const chart = new Chart(candles(1, 60));
     await open(chart);
@@ -221,6 +229,7 @@ describe('a drawing is easy to take hold of', () => {
 });
 
 describe('the drawing keys work on the chart in use, and only there', () => {
+  // Catches: Ctrl+Z on one chart taking a drawing off the other, because each chart listens on the same window; other tests mount a single chart.
   it('undoes the last drawing on the chart it was drawn on and leaves the other chart alone', async () => {
     await open(new Chart(candles(1, 60)), new Chart(candles(1, 60), 'OTHER/USDT'));
     await place(0, 'horizontal', [100, 100]);
@@ -232,6 +241,7 @@ describe('the drawing keys work on the chart in use, and only there', () => {
     expect(apis.map((api) => api.drawings.length)).toEqual([0, 0]);
   });
 
+  // Catches: Delete, pressed in an order review, removing a drawing hidden behind it; only a real key press with a dialog in the page shows it.
   it('deletes with the drawing menu open, and never behind a window that covers the chart', async () => {
     await open(new Chart(candles(1, 60)));
     await place(0, 'horizontal', [100, 100]);
