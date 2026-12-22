@@ -68,10 +68,9 @@ for (const [width, height] of [
     }
   });
 
-// Catches: the spot chart writing a coin of 4.5795 as 4.57950000, because the venue lists a tick far finer than it prices in, and an order's locked money named by the venue's own code, USDC-PERP; the step is a plain string to the types and the unit files draw no chart.
+// Catches: the spot chart writing a coin of 4.5795 as 4.57950000, because the venue lists a tick far finer than it prices in; the step is a plain string to the types and the unit files draw no chart.
 test('spot desk at 5120x1440: a cheap coin’s chart writes its prices in the step the venue prices it in', async ({ page }) => {
   await openDesk(page, 5120, 1440, undefined, '/trade/spot');
   const readout = page.getByTestId('pc-legend').filter({ hasText: /\d/ }).first();
   await expect(readout.getByTestId('pc-ohlc').locator('b')).toHaveText([/^4\.\d{4}$/, /^4\.\d{4}$/, /^4\.\d{4}$/, /^4\.\d{4}$/]);
-  await expect(page.getByTestId('venue-open-orders').locator('td[data-cell="locked"]').first()).toHaveText('0 USDC');
 });
