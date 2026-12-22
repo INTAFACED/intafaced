@@ -20,7 +20,7 @@ export const statusSubscribeCopy = defineCopy('public-status-subscribe', {
   smsOff: 'Text messages: not offered in this build.',
   pushOff: 'App notifications: not offered in this build.',
   emailOff: 'Email updates need an email sender. It is switched off in this build.',
-  unset: 'Subscribing is closed: the founders have not set its safeguards.',
+  unset: 'Subscribing is closed: its protection against misuse is not set up.',
   rateLimited: 'Too many requests for this address in the last hour. Try again later.',
   challengeFailed: 'The browser check did not pass. Try again.',
   failed: 'Couldn’t subscribe. Try again.',

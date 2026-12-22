@@ -347,6 +347,9 @@
   .wl-flow .ws-pane:not([data-flush]) > .ws-body:first-child {
     padding-block-start: var(--app-sp-3);
   }
+  .wl-flow .ws-pane:not([data-flush]) > .ws-body:has(+ .ws-foot) {
+    padding-block-end: var(--app-sp-3);
+  }
   .wl-flow .ws-body :is(section, details, [data-testid='withdraw-destination']) {
     display: grid;
     align-content: start;
