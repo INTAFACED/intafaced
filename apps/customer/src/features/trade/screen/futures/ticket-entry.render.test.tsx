@@ -175,6 +175,11 @@ async function press(name: string, within: ParentNode = at('venue-ticket')!) {
   const key = [...within.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === name);
   await act(async () => key!.click());
 }
+async function chooseMarketType() {
+  const types = at('venue-order-types')!;
+  await act(async () => types.querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
+  await act(async () => [...types.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === 'Market')!.click());
+}
 async function enterIn(box: HTMLElement) {
   await act(async () => void box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
 }
@@ -209,7 +214,7 @@ describe('the size, in coins, dollars or a share of what is available', () => {
   // Catches: Max sized on the book as last polled, so an order at a market that moved costs more than is free and the venue refuses it.
   it('a share is worked out again on the book read at the press, so Max never costs more than is available', async () => {
     show();
-    await press('Market');
+    await chooseMarketType();
     await press('Max');
     expect(sizedAs()).toBe('0.11');
     bestPrices.mockResolvedValue({
