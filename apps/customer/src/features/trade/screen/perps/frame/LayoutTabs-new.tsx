@@ -42,7 +42,7 @@ export function NewLayoutChoices({
     <div className="lt-new" data-wide={summit ? true : undefined}>
       {full ? (
         <p className="lt-new-full" role="status">
-          {w('Full', { count: DESK_LAYOUTS_HARD_MAX })}
+          {w('Full', { most: DESK_LAYOUTS_HARD_MAX })}
         </p>
       ) : null}
       <div className="lt-new-cards">

@@ -130,7 +130,7 @@ export const ChartHead = memo(function ChartHead({
     </Button>
   ));
   return (
-    <header className="chart-header pd-panel-head">
+    <header className="chart-header pd-panel-head" data-toasts-below="">
       <PanelGrip head={head} name={name} />
       <LinkKey head={head} className="pd-link color-chip" />
       <span className="pd-head-cell pd-head-search">
@@ -240,7 +240,7 @@ export const OrderBar = memo(function OrderBar({
 }) {
   const { t } = perpsChartCopy.useCopy();
   return (
-    <div className="order-bar">
+    <div className="order-bar" data-toasts-below="">
       <Button
         tone="bare"
         className="buy-btn"

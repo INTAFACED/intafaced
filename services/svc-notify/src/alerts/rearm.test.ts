@@ -14,6 +14,8 @@ const after = (seconds: number) => new Date(START + seconds * 1_000);
 const USER = 'u1';
 const ALERT = { userId: USER, marketId: 'BTC-PERP', marketKind: 'venue', direction: 'above', targetPrice: '100' } as const;
 
+const SIDES = { bid: '101', ask: '102', last: '103' } as const;
+
 function rig(limits: Partial<AlertLimits> = {}) {
   let price: string | null = '99';
   const venue: VenueMarkSource = {
@@ -21,6 +23,10 @@ function rig(limits: Partial<AlertLimits> = {}) {
     listing: async () => 'listed',
     quote: async (_symbol, at): Promise<MarkQuote> =>
       price === null ? { kind: 'unavailable', reason: 'refused' } : { kind: 'ok', price, at: at ?? after(0) },
+    quoteBook: async (_symbol, asked, at) => ({
+      mark: { kind: 'ok', price: '99', at: at ?? after(0) },
+      sides: new Map(asked.map((side) => [side, { kind: 'ok', price: SIDES[side], at: at ?? after(0) }])),
+    }),
   };
   const inbox = new MemoryNotifyStore();
   const log = new MemoryAlertTriggerLog();
@@ -39,7 +45,8 @@ function rig(limits: Partial<AlertLimits> = {}) {
   };
   const notices = async () => (await inbox.list({ userId: USER, limit: 20, unreadOnly: false })).items;
   const fires = async () => (await log.list(USER, { since: after(-10), limit: 20 })).map((one) => [one.seq, one.markPrice]).reverse();
-  return { alerts, sweep, notices, fires };
+  const firedAt = async () => (await log.list(USER, { since: after(-10), limit: 20 })).map((one) => [one.source, one.markPrice]);
+  return { alerts, sweep, notices, fires, firedAt };
 }
 
 describe('an alert that fired can be turned on again', () => {
@@ -148,5 +155,27 @@ it('a note is added to what fired, and never takes the place of the market and t
   expect(said.sort()).toEqual([
     'BTC-PERP at 101: sell half',
     'BTC-PERP crossed above 100 (mark 101) at 2026-12-13 00:00:03 UTC. Sell half',
+  ]);
+});
+
+// Catches: a notice that calls the best bid the mark; every firing keeps the price it was judged by in a field named markPrice.
+it('says which price it watched: the best bid, the best ask or the last trade, in the notice and in the log', async () => {
+  const { alerts, sweep, notices, firedAt } = rig();
+  for (const source of ['bid', 'ask', 'last'] as const) await alerts.create({ ...ALERT, source }, after(0));
+  await alerts.create({ ...ALERT, source: 'bid', message: 'Sell half' }, after(0));
+  await alerts.create(ALERT, after(0));
+  expect(await sweep(after(3), '104')).toBe(4);
+  const at = 'at 2026-12-13 00:00:03 UTC.';
+  expect((await notices()).map((one) => renderInboxCopy(one, 'en').body).sort()).toEqual([
+    `BTC-PERP crossed above 100 (best ask 102) ${at}`,
+    `BTC-PERP crossed above 100 (best bid 101) ${at}`,
+    `BTC-PERP crossed above 100 (best bid 101) ${at} Sell half`,
+    `BTC-PERP crossed above 100 (last trade 103) ${at}`,
+  ]);
+  expect((await firedAt()).sort()).toEqual([
+    ['ask', '102'],
+    ['bid', '101'],
+    ['bid', '101'],
+    ['last', '103'],
   ]);
 });
