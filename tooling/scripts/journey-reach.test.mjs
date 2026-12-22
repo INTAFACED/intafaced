@@ -86,6 +86,57 @@ const TOP = fn('', 0, SCRIPT.length, 1);
 
 const cov = (functions, url = 'http://127.0.0.1:3210/assets/index-1a2b.js') => [{ url, functions }];
 
+test('planted: a token, an email and an id in a log line or a request leave no trace in the record', () => {
+  const PLANTED = [
+    'eyJhbGciOiJIUzI1NiJ9.PLANTEDTOKEN.sig',
+    'ghp_PLANTEDghpTOKEN0123456789abcdef',
+    'planted.person@example.test',
+    '0x9fA1PLANTED00000000000000000000000000ab',
+    '7c9e6679-7425-40de-944b-e07fc1f90ae7',
+    'PLANTED-ID-424242',
+  ];
+  const logs = path.join(ROOT, 'logs-planted');
+  mkdirSync(logs, { recursive: true });
+  writeFileSync(path.join(logs, 'identity.log'), '');
+  const reader = makeLogReader(logs);
+  const rec = makeRecorder({ root: ROOT, distDir: DIST, routes: ROUTES });
+  rec.enter('J-identity-01.pw.mjs', 0);
+  const lines = [
+    {
+      level: 30,
+      time: 5,
+      msg: 'incoming request',
+      req: {
+        method: 'POST',
+        url: `/api/identity/users/${PLANTED[2]}/sessions/${PLANTED[4]}?token=${PLANTED[0]}`,
+        headers: { authorization: `Bearer ${PLANTED[1]}` },
+      },
+    },
+    { level: 30, time: 6, msg: `login for ${PLANTED[2]} with ${PLANTED[1]}`, user: PLANTED[5] },
+    { level: 30, time: 7, msg: 'incoming request', req: { method: PLANTED[0], url: `/${PLANTED[3]}` } },
+  ];
+  writeFileSync(
+    path.join(logs, 'identity.log'),
+    lines.map((l) => JSON.stringify(l)).join('\n') + '\nplain text ' + PLANTED.join(' ') + '\n',
+  );
+  rec.served(reader.read(), 'J-identity-01.pw.mjs');
+  rec.request(
+    'J-identity-01.pw.mjs',
+    `http://127.0.0.1:3210/api/identity/u/${PLANTED[2]}/${PLANTED[5]}?k=${PLANTED[1]}#${PLANTED[0]}`,
+    'GET',
+  );
+  rec.request('J-identity-01.pw.mjs', `ws://127.0.0.1:14523/${PLANTED[4]}?t=${PLANTED[0]}`, 'WS');
+  rec.incomplete('J-identity-01.pw.mjs', `failed for ${PLANTED[1]}`);
+  writeFileSync(path.join(logs, `${PLANTED[2]}.log`), JSON.stringify(lines[0]) + '\n');
+  rec.served(reader.read(), 'J-identity-01.pw.mjs');
+  rec.coverage('J-identity-01.pw.mjs', cov([fn('', 0, 1, 1)], `http://127.0.0.1:3210/assets/${PLANTED[2]}.js?t=${PLANTED[0]}`));
+  const record = JSON.stringify(rec.take('J-identity-01.pw.mjs'));
+  for (const p of PLANTED) assert.equal(record.includes(p), false, `${p} leaked into ${record}`);
+  assert.doesNotMatch(record, /PLANTED|example\.test|Bearer|token|sessions|users/i);
+  assert.deepEqual(JSON.parse(record).served, ['identity OTHER', 'identity POST /api/identity']);
+  assert.deepEqual(JSON.parse(record).http, ['14523 WS', '3210 GET /api/identity']);
+});
+
 test('spanSources (#7512 review): a function counts in every source its span maps to, and is never cut short', () => {
   const script = {
     text: 'x'.repeat(40),

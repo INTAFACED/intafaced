@@ -102,6 +102,25 @@ function listing(dir) {
     });
 }
 
+function envProxy(base) {
+  let hostileReads = 0;
+  const env = new Proxy(base, {
+    get(target, prop) {
+      if (prop === 'DATABASE_URL' || prop === 'LEDGER_URL') {
+        hostileReads += 1;
+        return PROD_URL;
+      }
+      return target[prop];
+    },
+  });
+  return {
+    env,
+    get hostileReads() {
+      return hostileReads;
+    },
+  };
+}
+
 async function refused(dir, env) {
   const io = spyIo();
   const before = listing(dir);
@@ -427,6 +446,151 @@ function world() {
   };
   return { deps, earn, loans, instruments, ledger };
 }
+
+test('guard: LOCAL_TEST missing refuses, writes nothing, opens nothing', async () => {
+  const dir = tmp();
+  try {
+    writeState(dir, marker());
+    const { thrown, errors } = await refused(dir, {});
+    assert.match(thrown.message, /LOCAL_TEST=1/);
+    assert.match(errors.join('\n'), /refusing:/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('guard: LOCAL_TEST=true refuses, writes nothing, opens nothing', async () => {
+  const dir = tmp();
+  try {
+    writeState(dir, marker());
+    const { thrown } = await refused(dir, { LOCAL_TEST: 'true' });
+    assert.match(thrown.message, /exactly "1"/);
+    assert.match(thrown.message, /true/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('guard: missing marker refuses, writes nothing, opens nothing', async () => {
+  const dir = tmp();
+  try {
+    const { thrown } = await refused(dir, { LOCAL_TEST: '1' });
+    assert.match(thrown.message, /marker/);
+    assert.match(thrown.message, /not found/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('guard: wrong marker kind refuses, writes nothing, opens nothing', async () => {
+  const dir = tmp();
+  try {
+    writeState(dir, marker());
+    const bad = marker();
+    bad.kind = 'production-stack';
+    writeFileSync(path.join(dir, 'LOCAL-TEST-STACK.json'), JSON.stringify(bad));
+    const { thrown } = await refused(dir, { LOCAL_TEST: '1' });
+    assert.match(thrown.message, /not a local test stack marker/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('guard: non-loopback host refuses, writes nothing, opens nothing', async () => {
+  const dir = tmp();
+  try {
+    writeState(dir, marker({ database: { host: 'db.prod.example.com', port: 15460, name: 'intafaced_local_test' } }));
+    const { thrown } = await refused(dir, { LOCAL_TEST: '1' });
+    assert.match(thrown.message, /not loopback/);
+    assert.match(thrown.message, /db\.prod\.example\.com/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('guard: wrong postgres port refuses, writes nothing, opens nothing', async () => {
+  const dir = tmp();
+  try {
+    writeState(dir, marker({ database: { host: '127.0.0.1', port: 5432, name: 'intafaced_local_test' } }));
+    const { thrown } = await refused(dir, { LOCAL_TEST: '1' });
+    assert.match(thrown.message, /5432/);
+    assert.match(thrown.message, /15460/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('guard: NODE_ENV=production refuses, writes nothing, opens nothing', async () => {
+  const dir = tmp();
+  try {
+    writeState(dir, marker());
+    const { thrown } = await refused(dir, { LOCAL_TEST: '1', NODE_ENV: 'production' });
+    assert.match(thrown.message, /NODE_ENV is "production"/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('guard: APP_ENV=staging refuses, writes nothing, opens nothing', async () => {
+  const dir = tmp();
+  try {
+    writeState(dir, marker());
+    const { thrown } = await refused(dir, { LOCAL_TEST: '1', APP_ENV: 'staging' });
+    assert.match(thrown.message, /APP_ENV/);
+    assert.match(thrown.message, /staging/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('guard: a production DATABASE_URL in the environment is ignored', () => {
+  const dir = tmp();
+  try {
+    writeState(dir, marker());
+    const io = spyIo();
+    const before = listing(dir);
+    const { env, hostileReads } = envProxy({ LOCAL_TEST: '1' });
+    const plan = guardSeed(env, dir, io);
+    assert.equal(hostileReads, 0);
+    assert.equal(io.writes, 0);
+    assert.equal(io.connects, 0);
+    assert.deepEqual(listing(dir), before);
+    for (const url of [plan.bankUrl, plan.p2pUrl]) {
+      assert.equal(url.includes('prod.example.com'), false);
+      assert.equal(url.includes('DATABASE_URL'), false);
+      const parsed = new URL(url);
+      assert.equal(parsed.hostname, '127.0.0.1');
+      assert.equal(parsed.port, '15460');
+    }
+    assert.equal(new URL(plan.bankUrl).username, 'svc_bank');
+    assert.equal(new URL(plan.p2pUrl).username, 'svc_p2p');
+    assert.equal(plan.ledgerUrl, 'http://127.0.0.1:14501');
+    assert.equal(plan.ledgerUrl.includes('prod.example.com'), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('guard: a fixture marker on loopback passes, including localhost', () => {
+  const dir = tmp();
+  const other = tmp();
+  try {
+    writeState(dir, marker());
+    const io = spyIo();
+    const plan = guardSeed({ LOCAL_TEST: '1' }, dir, io);
+    assert.equal(io.writes, 0);
+    assert.equal(io.connects, 0);
+    assert.equal(new URL(plan.bankUrl).hostname, '127.0.0.1');
+    assert.equal(new URL(plan.ledgerUrl).hostname, '127.0.0.1');
+    writeState(other, marker({ database: { host: 'localhost', port: 15460, name: 'intafaced_local_test' } }));
+    const local = guardSeed({ LOCAL_TEST: '1', APP_ENV: 'dev', NODE_ENV: 'development' }, other, spyIo());
+    assert.equal(new URL(local.bankUrl).hostname, 'localhost');
+    assert.equal(guardSeed({ LOCAL_TEST: '1', APP_ENV: 'test' }, dir, spyIo()).ledgerUrl, 'http://127.0.0.1:14501');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(other, { recursive: true, force: true });
+  }
+});
 
 test('apply never asks for the founder pair, so it makes no Home content and leaves the notice board alone', async () => {
   const { deps } = world();
