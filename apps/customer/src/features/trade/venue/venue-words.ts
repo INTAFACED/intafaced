@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useMemo } from 'react';
+import { num } from '../../../data/figures';
 import type { ApiClient } from '../../../shared/api';
 import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
@@ -6,7 +7,7 @@ import { useSession } from '../../session';
 import { venueApi, type LiquidationPrice, type MaybeKnown, type VenueApi } from '../venue-api';
 import { publicVenueApi, useUnverified } from './public-reads';
 import { venueCopy } from './venue-copy';
-import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
+import { formatAmount, parseAmount } from '../../../shared/money';
 import type { ActionResult } from './VenueKit';
 import { entryKindOf } from './waiting-entry';
 
@@ -108,7 +109,7 @@ export function outcomeText(t: T, result: ActionResult, approval?: { confirm?: s
       const main = part
         ? t('Outcome part filled', part)
         : waits
-          ? t('Outcome entry waits', { kind: word(t, 'type', waits), price: displayAmount(o.order?.trigger?.price ?? '') })
+          ? t('Outcome entry waits', { kind: word(t, 'type', waits), price: num.exact(o.order?.trigger?.price) })
           : status === 'open'
             ? t('Outcome open')
             : status === 'filled'
