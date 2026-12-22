@@ -41,7 +41,12 @@ test('Summit at 1280: account history recovers in place and a compact position k
   await expect(risk.getByTestId('venue-risk-open')).toHaveText(/^[+−][\d,]+\.\d\d$/);
   await expect(risk.locator('summary')).toContainText('without stops');
   const row = risk.getByTestId('venue-risk-open');
-  expect(await row.evaluate((e) => e.clientHeight <= parseFloat(getComputedStyle(e).lineHeight) + 1)).toBe(true);
+  const lines = await row.evaluate((e) => {
+    const words = document.createRange();
+    words.selectNodeContents(e);
+    return new Set([...words.getClientRects()].map((r) => Math.round(r.top))).size;
+  });
+  expect(lines, 'the open result stands on one line').toBe(1);
   await risk.locator('summary').click();
   await expect(risk.getByTestId('venue-risk-no-stop')).toBeVisible();
   await expect(risk.getByTestId('venue-risk-no-stop')).toContainText('BTC-PERP');

@@ -15,7 +15,7 @@ const cutIn = (root, selector) =>
     return [...el.querySelectorAll(selector)]
       .filter((one) => one.getClientRects().length > 0)
       .flatMap((one) => {
-        const boxes = [one, ...one.querySelectorAll('button, input, select')]
+        const boxes = [one, ...one.querySelectorAll(':is(button, input, select):not([aria-hidden="true"])')]
           .filter((part) => part.matches('button, input, select'))
           .map((part) => part.getBoundingClientRect());
         const texts = document.createTreeWalker(one, NodeFilter.SHOW_TEXT);

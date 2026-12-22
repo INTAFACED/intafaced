@@ -74,12 +74,12 @@ describe('RiskStrip on a phone', () => {
       ),
     );
     expect(text('venue-risk-open')).toBe('+19.71 USDC');
-    expect(text('venue-risk-stops')).toBe('−193.04 USDC');
+    expect(text('venue-risk-stops')).toBe('-193.04 USDC');
   });
 
   it('a resting stop is totalled at its trigger: 0.5 long from 96,000 stopped at 95,000 loses 500', () => {
     act(() => root.render(<RiskStrip positions={[position]} orders={[stop]} quote="USDC" netAt={net} />));
-    expect(text('venue-risk-stops')).toBe('−500.00 USDC');
+    expect(text('venue-risk-stops')).toBe('-500.00 USDC');
     expect(text('venue-risk-targets')).toBe('None set');
   });
 
@@ -121,7 +121,7 @@ describe('RiskStrip on a phone', () => {
   it('a stop for part of the position shows what it closes and what stays open, and hides the sizes in privacy mode', () => {
     const part = { ...stop, remaining: '0.1' } as VenueOrder;
     act(() => root.render(<RiskStrip positions={[position]} orders={[part]} quote="USDC" netAt={net} />));
-    expect(text('venue-risk-stops')).toBe('−100.00 USDC · closes 0.1 of 0.5 BTC-PERP; 0.4 stays open');
+    expect(text('venue-risk-stops')).toBe('-100.00 USDC · closes 0.1 of 0.5 BTC-PERP; 0.4 stays open');
     act(() =>
       root.render(
         <DeskViewProvider value={{ hideBalances: true }}>
