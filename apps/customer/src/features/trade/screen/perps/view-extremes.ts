@@ -18,7 +18,7 @@ export function extremesIn(bars: readonly Candle[], first: number, last: number)
   return { high: { index: high, price: bars[high]!.h }, low: { index: low, price: bars[low]!.l } };
 }
 
-export const EXTREME_LINE_PX = 16;
+const EXTREME_LINE_PX = 16;
 const GAP_PX = 4;
 
 export function markOf(x: number, textWidth: number, plotWidth: number): { from: number; to: number; text: number } {
