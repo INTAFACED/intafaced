@@ -8,7 +8,7 @@ export const SAVED_SCREENS_NAMESPACE = 'trade.screens' as const;
 export const WATCHLIST_FLAGS = ['red', 'amber', 'green', 'blue'] as const;
 export const SCREEN_COLUMNS = ['last', 'change', 'volume', 'high', 'low', 'funding'] as const;
 export const SCREEN_KINDS = ['spot', 'perpetual'] as const;
-export const SCREEN_SORTS = ['change', 'volume', 'funding'] as const;
+export const SCREEN_SORTS = ['change', 'volume', 'funding', 'last', 'high', 'low', 'symbol'] as const;
 export const SCREEN_TIMEFRAMES = ['24h', '4h', '1h', '1d'] as const;
 
 export const WATCHLIST_HARD_SYMBOL_MAX = 1000;
