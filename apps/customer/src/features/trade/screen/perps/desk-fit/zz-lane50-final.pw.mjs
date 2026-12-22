@@ -27,7 +27,7 @@ for (const [w, h] of [[2560, 1440], [1280, 1440], [1440, 900], [5120, 1440]]) {
     const part = async (name, go) => { await go().catch((why) => console.log('FINAL', w, name, String(why).slice(0, 400))); };
     await part('review', async () => {
       const ticket = page.getByTestId('perps-ticket').first();
-      await ticket.getByLabel(/^(Size|Quantity)/).first().fill('0.05');
+      await ticket.getByLabel(/^(Size|Quantity)/).first().fill('0.01');
       await page.waitForTimeout(900);
       await ticket.getByRole('button', { name: 'Review long' }).click();
       await page.waitForTimeout(1500);
