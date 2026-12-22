@@ -1,4 +1,4 @@
-import { useId, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { isValidElement, useId, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { stepFocus } from '../../components/step-focus.js';
 import { Icon } from './icon.js';
 
@@ -154,9 +154,22 @@ export function PaneTabs<Id extends string>({
 export type Trend = 'gain' | 'loss' | undefined;
 export type Stat = { key?: string; label: ReactNode; value: ReactNode; sub?: ReactNode; trend?: Trend; testId?: string };
 
+const textLength = (node: ReactNode): number =>
+  typeof node === 'string' || typeof node === 'number'
+    ? String(node).length
+    : Array.isArray(node)
+      ? node.reduce((sum: number, part: ReactNode) => sum + textLength(part), 0)
+      : isValidElement<{ children?: ReactNode }>(node)
+        ? textLength(node.props.children)
+        : 0;
+
 export function Stats({ items, lead = false, label }: { items: readonly Stat[]; lead?: boolean; label?: string }) {
+  const widest = (pick: (item: Stat) => ReactNode) => Math.max(0, ...items.map((item) => textLength(pick(item))));
+  const style: CSSProperties & { '--ws-stat-min': string } = {
+    '--ws-stat-min': `max(7.5rem, ${(widest((item) => item.label) * 0.41).toFixed(2)}rem, ${(widest((item) => item.value) * 0.55).toFixed(2)}rem)`,
+  };
   return (
-    <dl className="ws-stats" data-lead={lead || undefined} aria-label={label}>
+    <dl className="ws-stats" data-lead={lead || undefined} aria-label={label} style={style}>
       {items.map((item, index) => (
         <div key={item.key ?? index} data-testid={item.testId}>
           <dt>{item.label}</dt>

@@ -532,7 +532,7 @@
     inline-size: 12em;
   }
   .mk-grid th[data-col='volume'] {
-    inline-size: 7.5em;
+    inline-size: 9em;
   }
   .mk-grid th[data-col='funding'] {
     inline-size: 8.5em;

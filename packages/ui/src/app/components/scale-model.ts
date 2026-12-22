@@ -91,7 +91,16 @@ export function scaleModel(
     }
     return l;
   };
-  const ribs: Array<{ from: number; to: number; x: number; top: number; bottom: number; open: number; size: bigint | null }> = [];
+  const ribs: Array<{
+    from: number;
+    to: number;
+    x: number;
+    top: number;
+    bottom: number;
+    open: number;
+    close: number;
+    size: bigint | null;
+  }> = [];
   const paths = runs.map((run) => {
     const vertices = run.map((i) => {
       const v = points[i]?.value;
@@ -130,7 +139,16 @@ export function scaleModel(
         volume = row.volume === undefined || volume === null ? null : volume + fixed(row.volume);
       }
       if (kind === 'market') size = volume;
-      ribs.push({ from, to: end, x: (x(i) + x(end)) / 2, top: level(top), bottom: level(bottom), open: level(open), size });
+      ribs.push({
+        from,
+        to: end,
+        x: (x(i) + x(end)) / 2,
+        top: level(top),
+        bottom: level(bottom),
+        open: level(open),
+        close: level(fixed(q.value)),
+        size,
+      });
     }
     let mark: { x1: number; x2: number; y: number } | undefined;
     if (single && vertices[0]) {

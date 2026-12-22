@@ -52,6 +52,7 @@ import { StatementSheet } from './StatementSheet';
 import { useActivityExport, type Exporter } from './activity-export';
 import { CHIPS, inChip, keepEntry, monthFigures, isMoney, moneyText, type Chip, type Entry, type T } from './activity-entries';
 import { hasFilters, NO_FILTERS, rangeProblem, type ActivityFilters } from './activity-filter';
+import { activityDeskCopy } from './activity-desk-copy';
 import { activityPageCopy } from './activity-page-copy';
 import type { ActivityVisit } from './activity-return';
 import { dayOf, monthName, monthOf, whenOf, zoneWord } from './activity-time';
@@ -147,6 +148,7 @@ export function ActivityBoard({
   notice?: ReactNode;
 }) {
   const { t } = activityPageCopy.useCopy();
+  const { t: d } = activityDeskCopy.useCopy();
   const { api } = useSession();
   const { hideBalances: hidden, timeZone } = usePreferences();
   const wide = useAppProduct() === 'desktop';
@@ -224,8 +226,10 @@ export function ActivityBoard({
   const zone = zoneWord(timeZone, now);
   const monthTitle = t('so far', { month: monthName(month) });
   const kept = useRef<ReturnType<typeof monthFigures> | null>(null);
-  if (whole && read.state === 'ready') kept.current = monthFigures(entries, unit, (at) => monthOf(at, timeZone) === month);
-  const figures = kept.current;
+  const thisMonth = (at: string) => monthOf(at, timeZone) === month;
+  if (whole && read.state === 'ready') kept.current = monthFigures(entries, unit, thisMonth);
+  const readMonth = !whole && !read.narrowed && !read.connect && !monthOpen && read.state === 'ready';
+  const figures = kept.current ?? (wide && readMonth ? monthFigures(entries, unit, thisMonth) : null);
 
   const onAsset = (next: string | null) => navigate(tabHref(chip, next));
   const clear = () => {
@@ -292,6 +296,7 @@ export function ActivityBoard({
             zone={timeZone}
             connect={read.connect}
             partial={false}
+            older={false}
           />
         }
       />
@@ -439,7 +444,7 @@ export function ActivityBoard({
     if (document.activeElement === document.body || document.activeElement === document.getElementById('main')) link.focus();
   };
   if (wide) {
-    const counts = Object.fromEntries(CHIPS.map((id) => [id, `${inKind(id).length}${plus}`])) as Record<Chip, string>;
+    const counts = Object.fromEntries(CHIPS.map((id) => [id, plus ? '' : String(inKind(id).length)])) as Record<Chip, string>;
     const before = (chip === 'fees' && read.fees ? read.fees : entries.filter((one) => inChip(one, chip))).length;
     const statement = monthName(lastFullMonth(new Date(now)));
     const deskList =
@@ -509,6 +514,7 @@ export function ActivityBoard({
             zone={timeZone}
             connect={read.connect}
             partial={read.part || Boolean(read.refused)}
+            older={plus !== ''}
           />
           {notice}
           {coming.map((one) => (
@@ -529,8 +535,7 @@ export function ActivityBoard({
                   tools={
                     <>
                       <span className="app-num" data-testid="money-count">
-                        {rows.length}
-                        {plus}
+                        {plus ? d('Read count', { count: String(rows.length) }) : rows.length}
                       </span>
                       <LinkKey onPress={() => setSheet('export')}>
                         <Icon name="deposit" small />

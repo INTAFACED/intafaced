@@ -11,6 +11,7 @@ const messages = {
   'Day high': '24h high',
   'Bid price': 'Bid',
   'Ask price': 'Ask',
+  Spread: 'Spread',
   'Price unit': 'Pair',
   'Price basis': 'Spot price or perp mark · USD',
 

@@ -476,12 +476,6 @@
   .tk-strip {
     padding-block: var(--app-sp-3) 0;
   }
-  .tk-strip .ws-stats {
-    flex-wrap: nowrap;
-  }
-  .tk-strip .ws-stats > div {
-    min-inline-size: 0;
-  }
   .tk-strip .ws-stats dd {
     white-space: nowrap;
   }
@@ -584,15 +578,12 @@
     font-size: var(--app-t-label);
   }
 
-  @media (max-width: 1250px) {
+  @media (max-width: 1350px) {
     .tk-strip .ws-stats {
-      display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
-    .tk-strip .ws-stats > div:nth-child(3n + 1) {
-      padding-inline-start: 0;
-      border: 0;
-    }
+  }
+  @media (max-width: 1250px) {
     .tk-table--prices :is(th, td):is(:nth-child(4), :nth-child(5), :nth-child(6)) {
       display: none;
     }

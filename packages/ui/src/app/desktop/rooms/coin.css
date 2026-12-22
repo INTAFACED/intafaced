@@ -159,6 +159,49 @@
   .cn-plot .app-foil {
     block-size: max(var(--app-chart-h-l), 30dvh);
   }
+  .cn-plot .app-scale :is(.app-scale__activity, .app-scale__unit) {
+    display: block;
+  }
+  .cn-plot .app-scale__activity {
+    block-size: var(--app-sp-7);
+    color: var(--app-text-3);
+  }
+  .cn-plot .app-scale__unit {
+    align-self: end;
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+  }
+  .cn-view {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--app-sp-2);
+    min-block-size: var(--app-row-1);
+  }
+  .cn-view > .app-key {
+    min-block-size: var(--app-portfolio-row);
+    block-size: var(--app-portfolio-row);
+    padding: 0 var(--app-sp-2);
+    box-shadow: none;
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+  }
+  .cn-view > .app-key[aria-pressed='true'] {
+    color: var(--app-text-1);
+  }
+  .cn-costline {
+    display: flex;
+    align-items: center;
+    gap: var(--app-sp-2);
+    margin: 0;
+    margin-inline-end: auto;
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+  }
+  .cn-costline > i {
+    inline-size: var(--app-sp-4);
+    border-block-start: var(--app-hairline) dashed var(--app-text-2);
+  }
   .cn-returns {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));

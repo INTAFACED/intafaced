@@ -312,6 +312,8 @@ export function ChartBody({
   candles,
   range,
   onScrub,
+  bodies,
+  baseline,
 }: {
   asset: string;
   quote: string;
@@ -320,6 +322,8 @@ export function ChartBody({
   candles: Loadable<Candle[]>;
   range: RangeSpec['id'];
   onScrub: (candle: Candle | null) => void;
+  bodies?: boolean;
+  baseline?: string | null;
 }) {
   const { t } = coinCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -348,6 +352,8 @@ export function ChartBody({
       timeZone={timeZone}
       label={t('Price chart of {asset}', { asset })}
       onScrub={onScrub}
+      bodies={bodies}
+      baseline={baseline}
     />
   );
 }

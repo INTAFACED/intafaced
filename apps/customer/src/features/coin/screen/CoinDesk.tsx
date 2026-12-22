@@ -194,6 +194,7 @@ function DeskBody({ trading, ...p }: DeskProps & { trading: Trading | null }) {
         tickSize={p.market.tickSize}
         perpetual={p.perpetual}
         keys={p.keys}
+        average={lot?.averagePrice ?? null}
       />
     </DeskChartScope>
   ) : (
@@ -224,6 +225,7 @@ function DeskBody({ trading, ...p }: DeskProps & { trading: Trading | null }) {
         move={shock}
         hidden={hideBalances}
         spotWeight={trading?.total ? share(spotValue, trading.total) : null}
+        scoped={row !== null && p.holds !== null}
         margin={positions ? equityAtRisk(positions) : null}
         liquidation={positions ? nearestLiquidation(positions) : null}
         distance={risk.distance}
@@ -312,6 +314,7 @@ function DeskChart({
   tickSize,
   perpetual,
   keys,
+  average,
 }: {
   asset: string;
   name: string | null;
@@ -323,6 +326,7 @@ function DeskChart({
   tickSize?: string | null;
   perpetual: boolean;
   keys: ReactNode;
+  average: string | null;
 }) {
   const { t } = coinCopy.useCopy();
   const { userId } = useSession();
@@ -336,6 +340,19 @@ function DeskChart({
   const high = tickerRow?.high24h ?? null;
   const low = tickerRow?.low24h ?? null;
   const volume = tickerRow?.quoteVolume24h ?? null;
+  const [bodies, setBodies] = useState(false);
+  const [cost, setCost] = useState(true);
+  const held = average !== null && PAR_ASSETS.has(quote) ? average : null;
+  const costAt = cost ? held : null;
+  const shownRows = candles.status === 'ready' ? candles.data.filter((c) => !c.filled) : [];
+  const costPlace =
+    costAt === null || shownRows.length === 0
+      ? null
+      : (dec(costAt) ?? 0n) > (dec(dayHigh(shownRows)) ?? 0n)
+        ? 'Avg cost above'
+        : (dec(costAt) ?? 0n) < (dec(dayLow(shownRows)) ?? 0n)
+          ? 'Avg cost below'
+          : 'Avg cost at';
   const tools = (
     <div className="cn-tools">
       {quotes.length > 1 ? (
@@ -402,6 +419,27 @@ function DeskChart({
           </div>
         </div>
       </div>
+      <div className="cn-view">
+        {costPlace !== null && costAt !== null ? (
+          <p className="cn-costline">
+            <i aria-hidden="true" />
+            {t(costPlace, { price: num.priceUsd(costAt) })}
+          </p>
+        ) : null}
+        {held !== null ? (
+          <Key variant="quiet" aria-pressed={cost} onPress={() => setCost(!cost)}>
+            {t('Avg cost')}
+          </Key>
+        ) : null}
+        <div className="cn-quotes" role="group" aria-label={t('Chart style')}>
+          <Key variant="quiet" aria-pressed={!bodies} onPress={() => setBodies(false)}>
+            {t('Line')}
+          </Key>
+          <Key variant="quiet" aria-pressed={bodies} onPress={() => setBodies(true)}>
+            {t('Candles')}
+          </Key>
+        </div>
+      </div>
       <div className="cn-plot" data-testid="chart-area">
         <ChartBody
           interval={interval}
@@ -411,6 +449,8 @@ function DeskChart({
           candles={candles}
           range={rangeId}
           onScrub={(candle) => setScrubAt(candle?.t ?? null)}
+          bodies={bodies}
+          baseline={costAt ?? undefined}
         />
       </div>
       <div className="cn-returns" data-testid="coin-ranges" role="group" aria-label={t('Chart range')} onKeyDown={rove}>
@@ -507,6 +547,7 @@ function HoldingPane({
   margin,
   liquidation,
   distance,
+  scoped,
 }: {
   asset: string;
   account: Resource<CoinAccount> | null;
@@ -521,6 +562,7 @@ function HoldingPane({
   margin: string | null;
   liquidation: string | null;
   distance: string | null;
+  scoped: boolean;
 }) {
   const { t } = coinCopy.useCopy();
   const perps = lines.filter((line) => line.kind !== 'spot');
@@ -574,7 +616,7 @@ function HoldingPane({
                   {line.key === 'combined'
                     ? t('Combined')
                     : line.kind === 'spot'
-                      ? t('Spot')
+                      ? t(scoped ? 'Spot connected' : 'Spot')
                       : t(line.kind === 'long' ? 'Long {times}' : 'Short {times}', { times: num.times(line.leverageBps ?? 0) })}
                 </span>
               </th>
@@ -617,7 +659,7 @@ function HoldingPane({
             : []),
         ]}
       />
-      {holds ? <SpotFacts asset={asset} holds={holds} lot={lot} lots={lots} /> : null}
+      {holds ? <SpotFacts asset={asset} holds={holds} lot={lot} lots={lots} scoped={scoped} /> : null}
     </>
   );
   return (
@@ -642,17 +684,19 @@ function SpotFacts({
   holds,
   lot,
   lots,
+  scoped,
 }: {
   asset: string;
   holds: Holding;
   lot: Position | null;
   lots: Loadable<unknown>['status'];
+  scoped: boolean;
 }) {
   const { t } = coinCopy.useCopy();
   const items: Stat[] = [
     {
       key: 'balance',
-      label: t('Your balance'),
+      label: t(scoped ? 'All accounts' : 'Your balance'),
       value: (
         <span data-figure="quantity">
           <Amount value={`${num.coin(holds.total)} ${asset}`} hidden={false} />

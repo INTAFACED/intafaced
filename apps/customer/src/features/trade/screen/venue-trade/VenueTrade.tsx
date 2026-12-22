@@ -1,7 +1,7 @@
 import type { TicketView } from '../../../../shared/trace';
 import { PriceMove } from './PriceMove';
 import '@intafaced/ui/app/parts-money.css';
-import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Col, Grid, Key, Pane, Panel, Seg, useAppProduct, Workspace } from '@intafaced/ui/app';
 import { isHiddenPath } from '../../../../app/feature-registry';
 import { EmailProofNotice } from '../../../account';
@@ -36,6 +36,8 @@ const MoveMoney = lazy(() => import('../../../money').then((m) => ({ default: m.
 const HREF: Record<TradeTab, string> = { buy: '/trade/buy', sell: '/trade/buy?side=sell', convert: '/trade/convert' };
 type PairsRead = ReturnType<typeof usePairs>;
 type Aside = { at: 'form' } | { at: 'pick'; kind: PickKind } | { at: 'wallet' } | { at: 'desk' };
+const FREE_STEPS = new Set(['form', 'route', 'closed']);
+const free = (step: string) => FREE_STEPS.has(step) || step.startsWith('pick');
 
 function usePairs() {
   const convert = useConvertApi();
@@ -108,6 +110,9 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
   const [tab, setTab] = useState(firstTab);
   const [open, setOpen] = useState(true);
   const [coin, setCoin] = useState<{ asset: string; turn: number } | null>(null);
+  const [kept, setKept] = useState<string | null>(null);
+  const step = useRef('form');
+  const desktop = useAppProduct() === 'desktop';
   const onTab = (next: TradeTab, asset?: string) => {
     setTab(next);
     const url = new URL(HREF[next], window.location.origin);
@@ -115,6 +120,12 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
     window.history.replaceState(window.history.state, '', url.pathname + url.search);
   };
   const onOpen = (asset?: string) => {
+    if (desktop && asset && asset !== (coin?.asset ?? asked.asset) && !free(step.current)) {
+      setKept(asset);
+      setOpen(true);
+      return;
+    }
+    setKept(null);
     if (asset) {
       onTab(tab === 'convert' ? 'buy' : tab, asset);
       setCoin((was) => ({ asset, turn: (was?.turn ?? 0) + 1 }));
@@ -122,7 +133,6 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
     setOpen(true);
   };
   const shared = { status, tab, onTab, open, onClose: () => setOpen(false), onOpen: () => setOpen(true) };
-  const desktop = useAppProduct() === 'desktop';
   if (desktop) {
     const chosen = coin?.asset ?? asked.asset;
     const ticket =
@@ -134,6 +144,8 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
           session={session}
           pairs={pairs.data}
           asked={coin ? { asset: coin.asset, from: null, to: null } : asked}
+          stepRef={step}
+          kept={kept}
         />
       ) : open ? (
         <NotReady {...shared} dock owner={owner} pairs={pairs} />
@@ -260,7 +272,14 @@ function DockTicket({
   asked,
   onTab,
   ...rest
-}: Shared & { owner: string; session: DeskSession; pairs: NonNullable<PairsRead['data']>; asked: Asked }) {
+}: Shared & {
+  owner: string;
+  session: DeskSession;
+  pairs: NonNullable<PairsRead['data']>;
+  asked: Asked;
+  stepRef: RefObject<string>;
+  kept: string | null;
+}) {
   const [asset, setAsset] = useState(
     asked.asset ?? inOrder([...new Set(pairs.pairs.filter((p) => p.quote === PAY).map((p) => p.base))])[0] ?? PAY,
   );
@@ -397,6 +416,8 @@ function Trading({
   session,
   pairs,
   asked,
+  stepRef,
+  kept = null,
 }: Shared & {
   inline?: boolean;
   dock?: boolean;
@@ -406,6 +427,8 @@ function Trading({
   session: DeskSession;
   pairs: NonNullable<PairsRead['data']>;
   asked: Asked;
+  stepRef?: RefObject<string>;
+  kept?: string | null;
 }) {
   const { t } = venueTradeCopy.useCopy();
   const connectMade = useMadeWalletConnect();
@@ -463,6 +486,7 @@ function Trading({
   const limit = useLimitStep(trade, close);
   const limitReview = useLimitReviewStep(trade, () => setAside({ at: 'wallet' }));
 
+  if (stepRef) stepRef.current = depositing ? 'deposit' : open ? 'form' : 'closed';
   if (depositing)
     return (
       <Suspense fallback={null}>
@@ -591,6 +615,14 @@ function Trading({
       };
     return { step: 'form', title: t('Trade'), tabs, ...(tab === 'convert' ? convert : buySell) };
   })();
+  const locked = conversion.busy || !free(shown.step);
+  if (stepRef) stepRef.current = locked ? shown.step : 'form';
+  const keptNote =
+    kept && locked ? (
+      <p className="tk-said" role="status">
+        {t('Review kept', { coin: kept })}
+      </p>
+    ) : null;
   if (dock && (shown.step === 'form' || shown.step === 'route')) {
     return (
       <TradeDock
@@ -653,7 +685,16 @@ function Trading({
       busy={conversion.busy}
       onClose={dock && !['receipt', 'limit', 'waiting'].includes(shown.step) ? stepBack : close}
       tabs={shown.tabs}
-      foot={shown.foot}
+      foot={
+        keptNote ? (
+          <>
+            {keptNote}
+            {shown.foot}
+          </>
+        ) : (
+          shown.foot
+        )
+      }
     >
       {shown.body}
     </TradeSheet>

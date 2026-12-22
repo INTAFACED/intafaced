@@ -35,6 +35,7 @@ export interface ScaleProps {
   exact: (value: string) => string;
   interval?: number;
   baseline?: string | null | 'auto';
+  candles?: boolean;
   rangeChange?: string;
   volume?: (value: string) => string;
   onScrub?: (point: ScalePoint | null) => void;
@@ -45,20 +46,54 @@ export interface ScaleProps {
 }
 const percent = (x: number) => x / 10 + '%';
 const n1 = (n: number) => Math.round(n * 10) / 10;
-const Foil = memo(function Foil({ model, chart, hasOpen, trace }: { trace: boolean; model: Model; chart?: string; hasOpen: boolean }) {
+const Foil = memo(function Foil({
+  model,
+  chart,
+  hasOpen,
+  trace,
+  candles,
+}: {
+  trace: boolean;
+  model: Model;
+  chart?: string;
+  hasOpen: boolean;
+  candles: boolean;
+}) {
   const id = useId().replace(/[^a-z0-9_-]/gi, '');
   const paint = (name: string) => 'url(#' + id + name + ')';
   const { paths, signal, activity } = model;
   const seam = activity.map((p) => (n1(p.top) === n1(p.bottom) ? '' : 'M' + n1(p.x) + ' ' + n1(p.top) + 'V' + n1(p.bottom))).join('');
-  const cuts = hasOpen ? activity.map((p) => (n1(p.top) === n1(p.bottom) ? '' : 'M' + n1(p.x) + ' ' + n1(p.open) + 'h.1')).join('') : '';
-  const face = paths.map((p) => p.area).join('');
-  const line = paths.map((p) => p.crest).join('');
-  const gainLine = model.allAbove
-    ? line
-    : paths
-        .map((p) => p.gain)
-        .filter(Boolean)
-        .join('');
+  const cuts =
+    hasOpen && !candles ? activity.map((p) => (n1(p.top) === n1(p.bottom) ? '' : 'M' + n1(p.x) + ' ' + n1(p.open) + 'h.1')).join('') : '';
+  const face = candles ? '' : paths.map((p) => p.area).join('');
+  const line = candles ? '' : paths.map((p) => p.crest).join('');
+  const half = Math.max(0.6, 300 / Math.max(1, activity.length));
+  const bodies = (up: boolean) =>
+    activity
+      .filter((p) => p.close <= p.open === up)
+      .map(
+        (p) =>
+          'M' +
+          n1(p.x - half) +
+          ' ' +
+          n1(Math.min(p.open, p.close)) +
+          'h' +
+          n1(half * 2) +
+          'V' +
+          n1(Math.max(p.open, p.close) + 0.5) +
+          'h' +
+          n1(-half * 2) +
+          'Z',
+      )
+      .join('');
+  const gainLine = candles
+    ? ''
+    : model.allAbove
+      ? line
+      : paths
+          .map((p) => p.gain)
+          .filter(Boolean)
+          .join('');
   const showWash = !trace && model.hasAbove && signal !== null && signal > 0;
   const exposeRuns = chart === 'value-over-time';
   const reuseLine = Boolean(line) && (!exposeRuns || (showWash && model.allAbove));
@@ -165,6 +200,12 @@ const Foil = memo(function Foil({ model, chart, hasOpen, trace }: { trace: boole
           reuseLine && <use href={'#' + id + 'line'} strokeWidth=".65" stroke="var(--app-text-1)" opacity=".76" />
         )}
       </g>
+      {candles && (
+        <>
+          <path className="app-gain" fill="currentColor" d={bodies(true)} />
+          <path className="app-down" fill="currentColor" d={bodies(false)} />
+        </>
+      )}
     </svg>
   );
 });
@@ -259,6 +300,7 @@ export function ScaleChart({
   words,
   interval,
   baseline,
+  candles = false,
   rangeChange,
   volume,
   onScrub,
@@ -503,7 +545,13 @@ export function ScaleChart({
         }}
         onPointerCancel={clear}
       >
-        <Foil trace={presentation === 'trace'} model={model} chart={chart} hasOpen={points.some((p) => p.open !== undefined)} />
+        <Foil
+          trace={presentation === 'trace'}
+          model={model}
+          chart={chart}
+          hasOpen={points.some((p) => p.open !== undefined)}
+          candles={candles}
+        />
         {selection && <div className="app-scale__caliper" style={selection} />}
         {active && <span className="app-scale__reticle" style={{ left }} />}
         {top !== null && (

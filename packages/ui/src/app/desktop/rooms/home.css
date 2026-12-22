@@ -1309,10 +1309,10 @@
     fill: var(--app-text-1);
   }
 
-  .hd-asset-own {
+  :is(.hd-asset-own, .hd-asset-book) {
     padding-block: var(--app-sp-2);
   }
-  .hd-asset-own h3 {
+  :is(.hd-asset-own, .hd-asset-book) h3 {
     display: flex;
     align-items: center;
     min-block-size: var(--app-row-1);
@@ -1363,8 +1363,19 @@
   .hd-asset-own [data-trend='loss'] {
     color: var(--app-down);
   }
-  .hd-asset-own .hd-pairs > div {
+  :is(.hd-asset-own, .hd-asset-book) .hd-pairs > div {
     min-block-size: var(--app-portfolio-row);
+  }
+  .hd-asset > .hd-asset-book {
+    display: none;
+  }
+  @media (min-height: 1100px) {
+    .hd-asset > .hd-asset-book {
+      display: block;
+    }
+    .hd-asset-plot {
+      block-size: calc(var(--app-portfolio-spark) * 1.5);
+    }
   }
   .hd-asset-risk {
     display: flex;
@@ -1389,6 +1400,9 @@
   }
   .hd-asset-ticket:empty {
     display: none;
+  }
+  .hd-asset-ticket > .tk {
+    padding: 0;
   }
   .hd-asset-ticket [data-testid='portfolio-order'] {
     display: flex;
