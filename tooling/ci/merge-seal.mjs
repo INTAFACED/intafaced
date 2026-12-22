@@ -104,9 +104,10 @@ export function judgeReview({ attempts, files }) {
 
 // 3. The journeys
 
-// A step red here that main has red in the same way is main's: this change adds no failure of its own (project-state
-// decision PR #4578). A step main set aside as flaky holds nobody else either, money steps excepted (decision PR #5008).
-export function judgeJourneys({ picked, claimed, run, report, red, mains = [], aside = new Set(), changed = new Set() }) {
+// A step red here that main's own run has red in the same way is main's: this change adds no failure of its own
+// (project-state decision PR #4578). A step main's report doesn't name proves nothing about main. A step main set aside
+// as flaky holds nobody else either, money steps excepted (decision PR #5008).
+export function judgeJourneys({ picked, claimed, run, report, red, main = null, aside = new Set(), changed = new Set() }) {
   if (!picked.length) return pass('it reaches no critical journey, so its journeys run on main after the merge');
   if (!run) return waiting('the journeys have not started on this commit');
   if (run.status !== 'completed') return waiting('the journeys are still running');
@@ -119,7 +120,7 @@ export function judgeJourneys({ picked, claimed, run, report, red, mains = [], a
     return fail(
       `the title says ${list(unproven)} work, and they don't pass here: fix them, or name them on a \`Left-or-replaced:\` line of the body`,
     );
-  const onMain = (x) => x.step !== '(input)' && mains.some((m) => (m.states[x.step] ?? 'missing') === x.kind);
+  const onMain = (x) => x.step !== '(input)' && main?.states[x.step] === x.kind;
   const flaky = (x) => !x.money && x.kind === 'failed' && aside.has(x.step) && !changed.has(journeyOf(x.step));
   const own = red.filter((x) => !onMain(x) && !flaky(x));
   if (own.length) return fail(`journey steps it breaks: ${list(own.map((x) => `${x.step} (${x.why})`))}`);
@@ -212,24 +213,33 @@ export function reader(repo, token) {
   };
 }
 
-const MAIN_RUNS_READ = 6;
-// Main's newest finished journeys run, and the newest one this commit already holds.
-async function mainReports({ repo, head, io }) {
+const MAIN_RUNS_READ = 10;
+// Main's run this commit is judged against: the newest finished one in its history, and only when there is none the
+// newest of all. A run that lost a shard with one of `journeys` in it is passed over. `aside`: what main's newest list
+// sets aside.
+export async function mainReference({ repo, head, journeys, io, download = downloadReport }) {
   const { workflow_runs } = await io.get(
     `/repos/${repo}/actions/workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=30`,
   );
   const done = workflow_runs.filter((r) => isMainRun(r, repo) && ['success', 'failure'].includes(r.conclusion)).slice(0, MAIN_RUNS_READ);
-  const out = [];
+  const read = (r) => {
+    const raw = download(repo, r.id, 'report.json', true);
+    const report = raw && readReport(raw);
+    const ran = report && journeysRun(report.ran);
+    return report && [...journeys].every((j) => ran.has(j)) ? report : null;
+  };
+  const inHistory = [];
+  for (const r of done) if (['ahead', 'identical'].includes((await io.compare(r.head_sha, head)).status)) inHistory.push(r);
+  let main = null;
+  for (const r of [...inHistory, ...done]) if ((main = read(r))) break;
+  let aside = [];
   for (const r of done) {
-    const held = out.length ? (await io.compare(r.head_sha, head)).status : null;
-    if (held && !['ahead', 'identical'].includes(held)) continue;
-    const raw = downloadReport(repo, r.id, 'report.json', true);
-    if (!raw) continue;
-    const list = out.length ? null : downloadReport(repo, r.id, 'set-aside.json', true);
-    out.push({ states: readReport(raw).states, aside: list?.ref === 'refs/heads/main' && !list.incomplete ? list.steps : [] });
-    if (out.length === 2) break;
+    const list = download(repo, r.id, 'set-aside.json', true);
+    if (list?.ref !== 'refs/heads/main' || list.incomplete) continue;
+    aside = list.steps;
+    break;
   }
-  return out;
+  return { main, aside };
 }
 
 async function readJourneys({ repo, pull, files, io, inputs = rootInputs(ROOT) }) {
@@ -256,10 +266,13 @@ async function readJourneys({ repo, pull, files, io, inputs = rootInputs(ROOT) }
     issues: fetchInputs({ repo, baseline, issuesOnly: true }).issues,
     ...head,
   });
-  const mains = red.length ? await mainReports({ repo, head: pull.head.sha, io }) : [];
-  const aside = new Set((mains[0]?.aside ?? []).filter((e) => e.active && Date.parse(e.until) > Date.now()).map((e) => e.step));
+  const journeys = new Set(red.map((x) => journeyOf(x.step)).filter((j) => j !== '(input)'));
+  const { main, aside: list } = journeys.size
+    ? await mainReference({ repo, head: pull.head.sha, journeys, io })
+    : { main: null, aside: [] };
+  const aside = new Set(list.filter((e) => e.active && Date.parse(e.until) > Date.now()).map((e) => e.step));
   const changed = new Set((files ?? []).map((f) => JOURNEY_TEST.exec(f)?.[1]).filter(Boolean));
-  return judgeJourneys({ picked, claimed, run, report, red, mains, aside, changed });
+  return judgeJourneys({ picked, claimed, run, report, red, main, aside, changed });
 }
 
 export async function judgePull({ repo, pull, io, token }) {

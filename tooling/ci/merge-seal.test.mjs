@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SHARD_COUNT } from './ci-affected.mjs';
-import { areas, judgeCi, judgeJourneys, judgeReview, judgeStaleMain, needsReviewPass, post, pureRevert } from './merge-seal.mjs';
+import {
+  areas,
+  judgeCi,
+  judgeJourneys,
+  judgeReview,
+  judgeStaleMain,
+  mainReference,
+  needsReviewPass,
+  post,
+  pureRevert,
+} from './merge-seal.mjs';
 import { repairs } from './seal-repair.mjs';
 
 const done = { id: 1, status: 'completed' };
@@ -96,14 +106,51 @@ test('the journeys: no step it breaks, none left out, and each step the title cl
   assert.equal(judged({ claimed: ['J-wallet-01#2'], report: report({ 'J-wallet-01#2': 'failed' }) }), 'fail');
   assert.equal(judged({ claimed: ['J-wallet-01#2'], report: report({ 'J-wallet-01#2': 'passed' }) }), 'pass');
   assert.equal(judged({ red: [red('J-wallet-01#1')] }), 'fail');
-  const main = (state) => [{ states: { 'J-wallet-01#1': state } }];
-  assert.equal(judged({ red: [red('J-wallet-01#1')], mains: main('failed') }), 'pass', 'main has it red the same way');
-  assert.equal(judged({ red: [red('J-wallet-01#1')], mains: main('passed') }), 'fail');
-  assert.equal(judged({ red: [{ ...red('(input)'), money: true }], mains: main('failed') }), 'fail', 'an unreadable list');
+  const main = (state) => ({ states: state ? { 'J-wallet-01#1': state } : {} });
+  assert.equal(judged({ red: [red('J-wallet-01#1')], main: main('failed') }), 'pass', 'main has it red the same way');
+  const gone = [red('J-wallet-01#1', { kind: 'missing', money: true })];
+  assert.equal(judged({ red: gone, main: main(null) }), 'fail', 'a step main never reported is not red on main');
+  assert.equal(judged({ red: [red('J-wallet-01#1')], main: main('passed') }), 'fail');
+  assert.equal(judged({ red: [{ ...red('(input)'), money: true }], main: main('failed') }), 'fail', 'an unreadable list');
   const aside = new Set(['J-wallet-01#1']);
   assert.equal(judged({ red: [red('J-wallet-01#1')], aside }), 'pass');
   assert.equal(judged({ red: [red('J-wallet-01#1', { money: true })], aside }), 'fail', 'a money step is never set aside');
   assert.equal(judged({ red: [red('J-wallet-01#1')], aside, changed: new Set(picked) }), 'fail', 'it changes that very test');
+});
+
+// Catches: a pull request that breaks a step merging because a later main broke it too, or because main lost a shard.
+test("main's run to judge against: the newest whole one the commit holds, else the newest whole one", async () => {
+  const run = (id) => ({
+    id,
+    head_sha: `m${id}`,
+    head_branch: 'main',
+    event: 'push',
+    conclusion: 'failure',
+    head_repository: { full_name: 'o/r' },
+  });
+  const report = (status, title = 'J-wallet-01 #1', file = 'J-wallet-01.pw.mjs') => ({
+    suites: [{ file, specs: [{ title, file, tests: [{ status }] }] }],
+  });
+  const asked = async (reports, held) => {
+    const ids = Object.keys(reports).map(Number);
+    const { main } = await mainReference({
+      repo: 'o/r',
+      head: 'h',
+      journeys: new Set(['J-wallet-01']),
+      io: {
+        get: async () => ({ workflow_runs: ids.sort((a, b) => b - a).map(run) }),
+        compare: async (sha) => ({ status: held.includes(Number(sha.slice(1))) ? 'ahead' : 'diverged' }),
+      },
+      download: (_, id, name) => (name === 'report.json' ? reports[id] : null),
+    });
+    return main?.states['J-wallet-01#1'];
+  };
+  const [red, green] = [report('unexpected'), report('expected')];
+  const lost = report('expected', 'J-home-ia-01 #1', 'J-home-ia-01.pw.mjs');
+  assert.equal(await asked({ 3: red, 2: green, 1: red }, [1, 2]), 'passed', 'the one it holds, though the newest is red');
+  assert.equal(await asked({ 3: red, 2: lost, 1: green }, [1, 2]), 'passed', 'a run that lost the shard is passed over');
+  assert.equal(await asked({ 3: lost, 2: red }, []), 'failed', 'it holds none: the newest whole one');
+  assert.equal(await asked({ 3: lost, 2: null }, [2, 3]), undefined);
 });
 
 // Catches: two changes to one service, each green alone, merging untested together.
@@ -173,10 +220,11 @@ test('the verdict is written on the commit, and a waiting one is finished rather
 
 // Catches: the seal's repair path letting in a change to anything else, or one that CI, the review or the factory switch stops.
 test('a repair of the seal passes alone, on green CI, a PASS and a running factory only', async () => {
-  const ask = ({ files = ['tooling/ci/merge-seal.mjs'], ci = 'success', verdicts = ['success'], factory = 'run\n' } = {}) =>
+  const ask = ({ files = ['tooling/ci/merge-seal.mjs'], ci = 'success', verdicts = ['success'], factory = 'run\n', writes = false } = {}) =>
     repairs({
       repo: 'o/r',
       pull: { number: 1, head: { sha: 's' } },
+      asksToWriteChecks: () => writes,
       get: async (path) => {
         if (path.includes('/files')) return files.map((filename) => ({ filename }));
         if (path.includes('/FACTORY')) return { content: Buffer.from(factory).toString('base64') };
@@ -193,4 +241,6 @@ test('a repair of the seal passes alone, on green CI, a PASS and a running facto
   assert.equal(await ask({ verdicts: ['failure', 'success'] }), false, 'one FAIL stands');
   assert.equal(await ask({ verdicts: ['skipped'] }), false);
   assert.equal(await ask({ factory: 'pause\n' }), false);
+  assert.equal(await ask({ files: ['.github/workflows/merge-seal.yml'] }), true);
+  assert.equal(await ask({ files: ['.github/workflows/merge-seal.yml'], writes: true }), false);
 });

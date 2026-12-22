@@ -20,7 +20,7 @@ import {
 } from './journey-verdict.mjs';
 import { provenFile } from './proven-steps.mjs';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -149,6 +149,29 @@ test('the set-aside list: a non-money flaky step gets one, never a money step or
     active: true,
     owner: 'the alpha area',
   });
+});
+
+// Catches: a flaky step excused for ever, or for as long as the list it carries says of itself.
+test('a set-aside ends on time, whatever end date the list carries, and starts again only after a second window', () => {
+  const first = rows(aside({ 'J-a-01#1': 'flaky' }, 2), { 'J-a-01#1': 'flaky' });
+  const later = aside({ 'J-a-01#1': 'flaky' }, 5, first)['J-a-01#1'];
+  assert.deepEqual([later.since, later.active], [102, true]);
+  const forged = first.map((e) => ({ ...e, until: at(28), active: true }));
+  for (const prior of [first, forged]) {
+    const ended = aside({ 'J-a-01#1': 'flaky' }, 2 + SET_ASIDE_DAYS, prior);
+    assert.deepEqual([ended['J-a-01#1'].since, ended['J-a-01#1'].active], [102, false]);
+    assert.equal(ended['J-a-01#1'].until, at(2 + SET_ASIDE_DAYS), 'counted from its start');
+    assert.match(run(report(bad('J-a-01 #1')), { setAside: ended }).red[0].why, /failing, not in the baseline/);
+  }
+  const fresh = aside({ 'J-a-01#1': 'flaky' }, 2 + 2 * SET_ASIDE_DAYS, first)['J-a-01#1'];
+  assert.deepEqual([fresh.since, fresh.active], [102 + 2 * SET_ASIDE_DAYS, true]);
+  for (const sinceAt of [at(20), undefined])
+    assert.deepEqual(
+      aside({}, 3, [{ step: 'J-a-01#1', since: 1, sinceAt, until: at(27), state: 'passed' }]),
+      {},
+      'no start, or one to come',
+    );
+  assert.deepEqual(aside({}, 3, [{ step: 'J-a-05#1', since: 1, sinceAt: at(1), until: at(8) }]), {}, 'a money step');
 });
 
 test('the last complete list on main carries on; an incomplete one is passed over', () => {
@@ -609,4 +632,45 @@ test('planted, the #14444 replay: a stricter test and its unbuilt entries land i
     money,
   }).red.map((r) => r.step);
   assert.deepEqual(mainRed, venue);
+});
+
+// Catches: a step proven only on a screen the beta hides counted as working for its users (#10704).
+test("the verdict's own run lists the steps on hidden screens apart, and says so when the beta's rule can't be read", () => {
+  const verdict = fileURLToPath(new URL('./journey-verdict.mjs', import.meta.url));
+  const judged = (rule) => {
+    const dir = mkdtempSync(join(tmpdir(), 'verdict-beta-'));
+    try {
+      const put = (name, body) => (writeFileSync(join(dir, name), JSON.stringify(body)), join(dir, name));
+      mkdirSync(join(dir, 'docs/roadmap'), { recursive: true });
+      mkdirSync(join(dir, 'history'));
+      put('docs/roadmap/journeys.json', [{ id: 'J-a-01', module: 'bank', steps: [1, 2, 3].map((n) => ({ n, money: false })) }]);
+      writeFileSync(join(dir, 'rule.mjs'), rule);
+      const shown = (n, paths, on = 'test') => {
+        const annotations = paths ? [{ type: 'beta screens', description: JSON.stringify(paths) }] : [];
+        const at = on === 'test' ? { annotations } : { results: [{ annotations }] };
+        return { title: `J-a-01 #${n}`, file: 'J-a-01.pw.mjs', tests: [{ status: 'expected', ...at }] };
+      };
+      const now = report(shown(1, ['/home']), shown(2, ['/home', '/hidden/room'], 'result'), shown(3, null));
+      const args = [verdict, '--report', put('report.json', now), '--named-report', put('named.json', now)];
+      args.push('--history-dir', join(dir, 'history'), '--baseline', put('baseline.json', { run: { number: 1, id: 1 }, steps: [] }));
+      args.push('--set-aside-out', join(dir, 'set-aside.json'), '--beta-rule', join(dir, 'rule.mjs'));
+      const { JOURNEYS_TARGET, ...env } = { ...process.env, GITHUB_STEP_SUMMARY: '' };
+      const r = spawnSync(process.execPath, args, { cwd: dir, env, encoding: 'utf8' });
+      return { ...r, out: JSON.parse(readFileSync(join(dir, 'set-aside.json'), 'utf8')) };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const hides = judged(
+    "import { readFileSync } from 'node:fs'; const p = JSON.parse(readFileSync(0, 'utf8')); console.log(JSON.stringify({ hidden: p.filter((x) => x.startsWith('/hidden')) }));",
+  );
+  assert.equal(hides.status, 0, hides.stdout + hides.stderr);
+  assert.deepEqual(hides.out.notOnBeta, [{ step: 'J-a-01#2', paths: ['/hidden/room'] }]);
+  assert.equal(hides.out.betaUnread, undefined);
+  for (const rule of ["throw new Error('no dist');", 'console.log(JSON.stringify({}));']) {
+    const broken = judged(rule);
+    assert.deepEqual(broken.out.notOnBeta, []);
+    assert.ok(broken.out.betaUnread, 'an unread rule is never read as "hides nothing"');
+    assert.match(broken.stdout, /no step of this run is known to be on the beta/);
+  }
 });

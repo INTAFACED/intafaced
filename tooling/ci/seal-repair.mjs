@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Lets a repair of the seal in when the seal on main is itself broken: a pull request that changes only the seal's own
-// files passes once CI is green, the CI review PASSed its newest commit and the factory switch says run. It imports none
-// of the seal's judges, so no fault in them can stop it.
+// files passes once CI is green, the CI review PASSed its newest commit, no workflow on it may write checks and the
+// factory switch says run. It imports none of the seal's judges, so no fault in them can stop it.
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { githubFetch } from './github-fetch.mjs';
 
 export const SEAL_FILES =
@@ -10,10 +12,18 @@ export const SEAL_FILES =
 const GREEN = new Set(['success', 'skipped', 'neutral']);
 const newest = (runs) => [...runs].sort((a, b) => b.id - a.id)[0];
 
-export async function repairs({ repo, pull, get }) {
+const WRITES = fileURLToPath(new URL('./workflow-writes.mjs', import.meta.url));
+const workflowWrites = (repo, pull) =>
+  spawnSync(process.execPath, [WRITES, '--seal'], {
+    env: { ...process.env, REPO: repo, HEAD_SHA: pull.head.sha, PR_NUMBER: String(pull.number) },
+    stdio: ['ignore', 'inherit', 'inherit'],
+  }).status !== 0;
+
+export async function repairs({ repo, pull, get, asksToWriteChecks = workflowWrites }) {
   const files = await get(`/repos/${repo}/pulls/${pull.number}/files?per_page=100`);
   const paths = files.flatMap((f) => [f.filename, f.previous_filename ?? f.filename]);
   if (!paths.length || files.length === 100 || paths.some((p) => !SEAL_FILES.test(p))) return false;
+  if (paths.some((p) => p.startsWith('.github/')) && asksToWriteChecks(repo, pull)) return false;
   const sha = pull.head.sha;
   const runs = async (file, event) =>
     (await get(`/repos/${repo}/actions/workflows/${file}/runs?head_sha=${sha}&event=${event}&per_page=100`)).workflow_runs;
