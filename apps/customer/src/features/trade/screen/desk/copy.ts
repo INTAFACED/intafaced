@@ -714,6 +714,7 @@ export const deskCopy = defineCopy('trade.desk', messages, {
     C: 'Clôt.',
     Change: 'Variation',
     Vol: 'Vol.',
+    'Visitor market body': '{pair} est ouvert. Connectez-vous pour accéder à son espace de trading.',
   },
   es: {
     Chart: 'Gráfico',
@@ -733,5 +734,6 @@ export const deskCopy = defineCopy('trade.desk', messages, {
     C: 'Cierre',
     Change: 'Variación',
     Vol: 'Vol.',
+    'Visitor market body': '{pair} está abierto. Inicia sesión para operar en este mercado.',
   },
 });
