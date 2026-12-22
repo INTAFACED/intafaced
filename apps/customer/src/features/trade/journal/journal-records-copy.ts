@@ -4,7 +4,10 @@ export const journalRecordsCopy = defineCopy('trade.journal.records', {
   sub: 'Closed futures trades, and what your rules would have made',
   strip: 'What your trades say',
   net: 'Net result',
-  netSubKnown: '{known} of {count} closed trades have a result',
+  netSubKnown: {
+    one: '{known} of {count} closed trade has a result',
+    other: '{known} of {count} closed trades have a result',
+  },
   netSub: { one: '{count} closed trade', other: '{count} closed trades' },
   winRate: 'Win rate',
   winRateSub: '{wins} won · {losses} lost',
