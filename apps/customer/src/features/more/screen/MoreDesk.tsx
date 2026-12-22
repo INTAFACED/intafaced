@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { Pane, SearchBox, Stats, Workspace } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/learn.css';
 import { doorLabel, markMenuSpotNavigation, roomTitle } from '../../../app/navigation';
@@ -8,7 +8,7 @@ import { useSession } from '../../session';
 import { InboxDigest, useAlerts, useUnreadCount } from '../../notifications';
 import { moreCopy } from './copy';
 import { moreDeskCopy } from './desk-copy';
-import { allServices, sectionId, visibleSections, web3TileBlockers, type ServiceGroupId, type Tile } from './tiles';
+import { allServices, sectionId, visibleSections, type ServiceGroupId, type Tile } from './tiles';
 import type { RoomState } from './room-state';
 
 const DAY_MS = 86_400_000;
@@ -42,7 +42,7 @@ export function MoreDesk({ states }: { states: Record<string, RoomState> }) {
   const shownTiles = sections.flatMap(({ tiles }) => tiles).filter((tile) => matches(tileWords(tile), query));
   const pages = services.reduce((sum, group) => sum + group.rooms.length, 0);
   const shownPages = services.flatMap(({ rooms }) => rooms).filter((room) => matches(`${roomTitle(room, language)} ${room.path}`, query));
-  const waiting = Object.values(states).filter((state) => state.kind === 'parked' || state.state === 'not_answering').length;
+  const waiting = Object.keys(states).length;
   const attention: Record<string, string> = unread ? { notifications: d('Unread count', { count: unread }) } : {};
   return (
     <div data-system="app" className="app-shell app-scope ln-room">
@@ -96,7 +96,7 @@ export function MoreDesk({ states }: { states: Record<string, RoomState> }) {
                 </h2>
                 <ul>
                   {tiles.map((tile) => {
-                    const { id, href, icon: Icon, title, line, web3 } = tile;
+                    const { id, href, icon: Icon, title, line } = tile;
                     return (
                       <li key={id} hidden={!shown.includes(tile) || undefined}>
                         <a
@@ -114,13 +114,7 @@ export function MoreDesk({ states }: { states: Record<string, RoomState> }) {
                               {t(title)}
                             </span>
                             <span data-testid="more-tile__line" className="ln-more-line">
-                              {web3
-                                ? t('Blocked by', {
-                                    blockers: web3TileBlockers(web3)
-                                      .map((key) => t(key))
-                                      .join(' · '),
-                                  })
-                                : line && t(line)}
+                              {line && t(line)}
                             </span>
                             {states[id] && <StateLine state={states[id]} />}
                           </span>
@@ -172,11 +166,7 @@ export function MoreDesk({ states }: { states: Record<string, RoomState> }) {
 
 function StateLine({ state }: { state: RoomState }) {
   const { t } = moreCopy.useCopy();
-  return state.kind === 'live' ? (
-    <span data-testid="more-tile__state" className="ln-more-state" data-state={state.state}>
-      {t(`Room ${state.state}`)}
-    </span>
-  ) : (
+  return (
     <span data-testid="more-tile__state" className="ln-more-state" data-state="parked" data-blocker={state.blocker}>
       {t(`Room parked ${state.blocker}`)}
     </span>
@@ -193,10 +183,7 @@ function ForYou({ states, unread }: { states: Record<string, RoomState>; unread:
   const paused = ready?.filter((alert) => alert.status === 'stopped').length ?? null;
   const fired = ready?.filter((alert) => alert.firedAt !== null && now - Date.parse(alert.firedAt) < DAY_MS).length ?? null;
   const known = (value: number | null) => (value === null ? (alerts.status === 'failed' ? d('Not read') : NO_FIGURE) : value);
-  const parked = useMemo(
-    () => Object.entries(states).filter(([, state]) => state.kind === 'parked' || state.state === 'not_answering'),
-    [states],
-  );
+  const parked = Object.entries(states);
   return (
     <>
       <Pane
@@ -233,7 +220,7 @@ function ForYou({ states, unread }: { states: Record<string, RoomState>; unread:
           {parked.map(([id, state]) => (
             <li key={id}>
               <span>{t(tileTitle(id))}</span>
-              <span className="ln-aside">{state.kind === 'parked' ? t(`Room parked ${state.blocker}`) : t('Room not_answering')}</span>
+              <span className="ln-aside">{t(`Room parked ${state.blocker}`)}</span>
             </li>
           ))}
         </ul>
@@ -243,15 +230,7 @@ function ForYou({ states, unread }: { states: Record<string, RoomState>; unread:
   );
 }
 
-const TITLES = {
-  predict: 'Predict tile',
-  mining: 'Mining tile',
-  blueprint: 'Blueprint tile',
-  market: 'Market tile',
-  launch: 'Launch tile',
-  token: 'Token tile',
-} as const;
-const tileTitle = (id: string) => Object.entries(TITLES).find(([key]) => key === id)?.[1] ?? 'More';
+const tileTitle = (id: string) => (id === 'mining' ? 'Mining tile' : 'More');
 
 function Keys() {
   const { t: d } = moreDeskCopy.useCopy();

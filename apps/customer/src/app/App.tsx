@@ -210,7 +210,7 @@ export function App() {
     navigate(url.pathname + url.search + url.hash);
   }
   const needsSession = room && ['home', 'money', 'pay', 'more', 'person'].includes(room.area) && !isAcademyPath(path);
-  const guestSupport = (path === '/support/new' || path === '/support/chat') && !session && !restoreFailed;
+  const guestSupport = path === '/support/new' && !session && !restoreFailed;
   const guestRequest = guestSupport && !desktop;
   const willRender = !needsSession || Boolean(session) || restoring;
   useWhenSet(room && willRender ? path : null, () => {

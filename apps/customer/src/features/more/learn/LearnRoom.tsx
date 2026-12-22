@@ -69,12 +69,7 @@ function LearnPage({
         sideLabel={t('yourCourses')}
         title={desk.title}
         back={desk.back}
-        side={
-          <>
-            {mine ? <YourCourses mine={mine} retry={retryMine} /> : null}
-            <AcademyLinks />
-          </>
-        }
+        side={mine ? <YourCourses mine={mine} retry={retryMine} /> : undefined}
       >
         <section id="learn" className="learn" aria-labelledby={heading} data-learn="true" data-testid="learn">
           <header className="ln-learn-head">

@@ -17,7 +17,6 @@ export function AcademyReaderRoom({ slug, initialPath, signedIn }: { slug: strin
     return (
       <ReaderDesk
         visitor
-        meta={<AcademySectionSwitch current="Learning" />}
         side={
           <div className="ln-path">
             <PublicRelated slug={slug} />
@@ -64,7 +63,6 @@ function SignedInReader({ slug, initialPath, desk }: { slug: string; initialPath
     return (
       <>
         <ReaderDesk
-          meta={<AcademySectionSwitch current="Learning" onLeave={action.retire} />}
           outline={<AcademyCourseOutline key={slug} itemSlug={slug} refresh={action.result} progress={progressMade} />}
           side={
             <>

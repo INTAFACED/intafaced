@@ -2,32 +2,6 @@ import type { ReactNode } from 'react';
 import '@intafaced/ui/app/rooms/leftover.css';
 import { betaDropsLink } from '../../app/beta-links';
 
-export type FactRow = { key: string; name: ReactNode; value: ReactNode; testId?: string };
-
-export function Facts({ label, head, rows }: { label: string; head: readonly ReactNode[]; rows: readonly FactRow[] }) {
-  return (
-    <table className="app-table lf-facts" aria-label={label}>
-      <thead>
-        <tr>
-          {head.map((cell, index) => (
-            <th key={index} scope="col">
-              {cell}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.key} data-testid={row.testId}>
-            <th scope="row">{row.name}</th>
-            <td>{row.value}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
 export type LinkItem = { href: string; name: ReactNode; sub?: ReactNode };
 
 export const shownLinks = (links: readonly LinkItem[]) => links.filter((link) => !betaDropsLink(link.href));

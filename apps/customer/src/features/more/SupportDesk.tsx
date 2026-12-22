@@ -21,7 +21,6 @@ import type { Resource } from '../../shared/resource';
 import { helpHref, kbArticleText, kbMinutes, useTopics, type Topic } from '../public';
 import { navigate } from '../../app/location';
 import { categoryLabel } from './support-category';
-import { chatCopy } from './support-chat-copy';
 import { deskCopy } from './support-desk-copy';
 import {
   customerStatus,
@@ -282,16 +281,9 @@ export function RequestKnown({ mine, id }: { mine: MyRequests; id: string }) {
 
 function SupportReach() {
   const { t } = copy.useCopy();
-  const chat = chatCopy.useCopy();
   return (
     <Pane title={t('reach')}>
       <ul className="support-links">
-        <li>
-          <a href="/support/chat">
-            <Icon name="chat" small />
-            {chat.t('openChat')}
-          </a>
-        </li>
         <li>
           <a href="/help">
             <Icon name="book" small />
