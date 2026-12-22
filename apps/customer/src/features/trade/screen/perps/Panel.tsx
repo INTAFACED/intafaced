@@ -8,7 +8,7 @@ import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import type { ResetState } from './layouts';
 import { HeadMarketSearch } from './market-search-field';
-import { PanelMarketProvider, PanelRowsProvider, pickListed, type PanelRows } from './panel-market';
+import { HeadTitleAtProvider, PanelMarketProvider, PanelRowsProvider, pickListed, type PanelRows } from './panel-market';
 import { RowScopeSwitch, type RowScopeHead } from './link-rows';
 
 export type PanelHead = {
@@ -159,7 +159,8 @@ export function Panel({
   children: React.ReactNode;
 }) {
   const { t } = perpsCopy.useCopy();
-  const compact = useSummit() && (type === 'order-entry' || type === 'depth' || type === 'tape');
+  const summit = useSummit();
+  const compact = summit && (type === 'order-entry' || type === 'depth' || type === 'tape');
   const items = usePanelItems(head);
   const grip = head.grip;
   const [narrowed, setNarrowed] = useState<VenueMarket | null>(null);
@@ -181,6 +182,7 @@ export function Panel({
   };
   const keyInHead = narrows || type === 'watchlist';
   const [tableKey, setTableKey] = useState<HTMLElement | null>(null);
+  const [titleAt, setTitleAt] = useState<HTMLElement | null>(null);
   return (
     <section
       className="pd-panel"
@@ -202,6 +204,7 @@ export function Panel({
       >
         <PanelGrip head={head} name={name} held />
         {account ? null : <LinkKey head={head} />}
+        {summit && wide && type === 'watchlist' ? <div className="pd-head-title-at" data-own-search="" ref={setTitleAt} /> : null}
         {account || type === 'watchlist' || type === 'scanner' ? null : (
           <span className="pd-head-cell pd-head-search">
             <HeadMarketSearch markets={head.perps} shown={head.market} choose={head.choose} narrow={narrows ? setNarrowed : undefined} />
@@ -250,13 +253,15 @@ export function Panel({
         <PanelMarketProvider value={lists}>
           <PanelRowsProvider value={rows}>
             <TableKeyAtProvider value={keyInHead ? tableKey : undefined}>
-              {views ? (
-                <TableViewsProvider value={views}>
-                  <PortalContainer container={head.layer}>{children}</PortalContainer>
-                </TableViewsProvider>
-              ) : (
-                children
-              )}
+              <HeadTitleAtProvider value={titleAt}>
+                {views ? (
+                  <TableViewsProvider value={views}>
+                    <PortalContainer container={head.layer}>{children}</PortalContainer>
+                  </TableViewsProvider>
+                ) : (
+                  children
+                )}
+              </HeadTitleAtProvider>
             </TableKeyAtProvider>
           </PanelRowsProvider>
         </PanelMarketProvider>
