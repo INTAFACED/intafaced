@@ -58,10 +58,8 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-function scaleWith(openOrders: VenueOrder[], openPositions = true, held = position) {
+function scaleWith(openOrders: VenueOrder[], openPositions = true) {
   const applied: Record<string, unknown>[] = [];
-  const chart = fakeHost(applied);
-  Object.defineProperty(chart.element, 'clientWidth', { value: 900 });
   act(() =>
     root.render(
       <TestSessionProvider value={{ userId: 'u-1', api: {} }}>
@@ -69,10 +67,10 @@ function scaleWith(openOrders: VenueOrder[], openPositions = true, held = positi
           <ChartLookContext.Provider value={{ ...DEFAULT_CHART_LOOK, openPositions }}>
             <DeskViewProvider value={{ hideBalances: false }}>
               <ExitLines
-                host={chart}
+                host={fakeHost(applied)}
                 market={market}
                 owner="0x1111111111111111111111111111111111111111"
-                position={held}
+                position={position}
                 openOrders={openOrders}
                 basis={basis}
                 breakeven={vi.fn()}
@@ -117,13 +115,4 @@ describe('the perp desk chart’s price scale with a far liquidation price', () 
   it('with Show open positions off, the bars’ range alone', () => {
     expect(scaleWith([], false)).toEqual({ minValue: 51500, maxValue: 57000 });
   });
-});
-
-// Catches: Breakeven drawn over the chart's Long key when the entry is above or below the prices shown, as it was after a market change; no type or other test sees where a key lands without its line.
-it('the Breakeven key is on the chart while its entry is, and gone while the entry is off the scale', () => {
-  const key = () => [...document.querySelectorAll('button')].filter((one) => one.textContent === 'Breakeven');
-  scaleWith([], true, { ...position, entryPrice: '3000' });
-  expect(key()).toHaveLength(1);
-  scaleWith([], true, { ...position, entryPrice: '52648' });
-  expect(key()).toHaveLength(0);
 });

@@ -22,9 +22,6 @@ export function withBothKinds<P extends DeskParts>(parts: P): P {
   const ticketHere = (shown: VenueMarket) =>
     shown.kind === parts.kind && (parts.kind === 'perpetual' || shown.symbol === parts.market.symbol);
   const otherKind = (symbol: string) => parts.listing.find((one) => one.symbol === symbol && one.kind !== parts.kind);
-  const onOwnKind = (act: (only?: string) => void) => (only?: string) => {
-    if (only === undefined || !otherKind(only)) act(only);
-  };
   return {
     ...parts,
     choose: (symbol) => {
@@ -37,9 +34,9 @@ export function withBothKinds<P extends DeskParts>(parts: P): P {
     keys: {
       ...parts.keys,
       trade: (side, type, on) => (on && !ticketHere(on) ? openDeskOn(on, parts.kind, { side }) : parts.keys.trade(side, type, on)),
-      holdFlatten: onOwnKind(parts.keys.holdFlatten),
-      closePosition: onOwnKind(parts.keys.closePosition),
-      cancelOrders: onOwnKind(parts.keys.cancelOrders),
+      holdFlatten: (only) => {
+        if (only === undefined || !otherKind(only)) parts.keys.holdFlatten(only);
+      },
     },
   };
 }

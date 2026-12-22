@@ -31,8 +31,7 @@ export function PositionAsked({
   const account = useVenueAccount(owner, { positions: true });
   const { run } = useVenueActions(owner);
   const { data, failure } = account.positions;
-  const now =
-    data?.value.find((one) => one.symbol === ask.symbol && (ask.side ?? one.side) === one.side && parseAmount(one.size) > 0n) ?? null;
+  const now = data?.value.find((one) => one.symbol === ask.symbol && one.side === ask.side && parseAmount(one.size) > 0n) ?? null;
   const [found, setFound] = useState(now);
   if (!found && now) setFound(now);
   const position = found ?? now;
@@ -51,11 +50,7 @@ export function PositionAsked({
         <ReadProblem failure={failure} venueName={venueName} />
         {failure && !data ? null : (
           <p className="lt-quiet" role="status">
-            {position
-              ? t('Close unlisted', { symbol: marketName(ask.symbol) })
-              : data && !ask.side
-                ? t('Close none', { symbol: marketName(ask.symbol) })
-                : t(data ? 'Close gone' : 'Close reading')}
+            {position ? t('Close unlisted', { symbol: marketName(ask.symbol) }) : t(data ? 'Close gone' : 'Close reading')}
           </p>
         )}
       </Sheet>

@@ -118,7 +118,7 @@ test('desk at 390x844 with touch: Long opens the ticket and sends one order, and
   await tapWhole(ticket.getByRole('button', { name: 'Review long', exact: true }), 'Review long');
   const review = page.getByTestId('venue-review');
   await expect(review).toBeVisible();
-  await tapWhole(review.getByRole('button', { name: 'Add to long', exact: true }), 'Add to long');
+  await tapWhole(review.getByRole('button', { name: 'Open long', exact: true }), 'Open long');
   await continueInWallet(page);
   await expect.poll(() => sent.orders.length).toBe(1);
   expect(sent.orders[0]).toMatchObject({

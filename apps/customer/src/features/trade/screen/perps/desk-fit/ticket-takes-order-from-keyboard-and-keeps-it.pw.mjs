@@ -64,7 +64,7 @@ test('desk at 1440x900: an order is typed from the keyboard alone to its review,
   const size = ticket.getByTestId('perps-ticket-size');
   const price = ticket.getByTestId('perps-ticket-price');
   const stop = ticket.getByTestId('venue-ticket-stop_loss');
-  const review = page.getByRole('dialog', { name: 'Review: add to your long' });
+  const review = page.getByRole('dialog', { name: 'Review: open long' });
   await expect(size).toBeVisible();
 
   await page.keyboard.press('Shift+Q');

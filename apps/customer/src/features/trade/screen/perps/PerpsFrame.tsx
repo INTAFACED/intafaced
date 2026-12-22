@@ -39,7 +39,6 @@ import { askedToOpen } from './popover';
 import { PLACE_PANEL, chartIntervalOf, layoutHref, layoutOf, useDeskPlace } from './places';
 import { useSearchKey, useTradingKeys } from './trading-keys';
 import { useBoundKeys } from './desk-keys';
-import { watchRowsForTheNextMarket } from './market-expected';
 import { holdsOrders, leavingOrders, ordersPlaceOf, showingOrders } from './orders-place';
 import { withWhosTradingLayout } from './whos-trading-place';
 import {
@@ -337,8 +336,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
   const ticketBox = boxOf('order-entry');
   const fit = useCallback((el: HTMLDivElement | null) => {
     layer.current = el;
-    const letGo = [fitToWindow(el), el ? watchRowsForTheNextMarket(el) : undefined];
-    return () => letGo.forEach((stop) => stop?.());
+    return fitToWindow(el);
   }, []);
   const create = (from: DeskPerpPresetId | 'scratch') => {
     keyed.current.back = null;
@@ -379,8 +377,6 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
     ...parts.keys,
     trade: (side, type) => parts.keys.trade(side, type, keyMarket),
     holdFlatten: () => parts.keys.holdFlatten(keyMarket.symbol),
-    closePosition: () => parts.keys.closePosition(keyMarket.symbol),
-    cancelOrders: () => parts.keys.cancelOrders(keyMarket.symbol),
   });
   useSearchKey(layer);
   const placeOf = (panel: DeskPanel) => boxOf(ticket.drawn && panel.type === 'order-entry' ? 'ticket-away' : boxKey(panel));

@@ -398,7 +398,7 @@ export function ExitLines({
                 )}
               </ChartMark>
             )}
-            {entryAt.y !== null && look.openPositions && drag === null && kept === null && (actionsAt.free || pressBoxes) && (
+            {entryY !== null && look.openPositions && drag === null && kept === null && (actionsAt.free || pressBoxes) && (
               <ChartMark
                 kind="menu"
                 y={actionsAt.y - actions.h / 2}

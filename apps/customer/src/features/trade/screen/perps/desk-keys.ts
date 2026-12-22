@@ -115,8 +115,6 @@ export const KEY_ACTION_WORDS = {
   sellLimit: 'Key sell limit',
   focusSize: 'Key size',
   flatten: 'Key flatten',
-  closePosition: 'Key close position',
-  cancelOrders: 'Key cancel orders',
   settings: 'Key settings',
   previousLayout: 'Key previous layout',
   nextLayout: 'Key next layout',

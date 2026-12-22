@@ -18,7 +18,6 @@ import { AsOfLine, Known, OutcomeLine, type ActionResult, type RunAction, type V
 import { builderApprovalLine, builderApproved, carriesBuilderFee, fillsNothing } from '../../venue/VenueReview';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
-import { orderWords, type PositionEffect } from './position-effect';
 import { venueRiskCopy } from './venue-risk-copy';
 import { bpsToPercent, percentOf, type ProjectedVenueTier } from './venue-risk-logic';
 import { useChecklistHold } from './PreTradeChecklist';
@@ -45,7 +44,6 @@ export interface SplitReviewData {
 }
 
 export function VenueSplitReview({
-  effect,
   expiryNotice,
   data,
   size,
@@ -63,7 +61,6 @@ export function VenueSplitReview({
   onClose,
 }: {
   data: SplitReviewData;
-  effect: PositionEffect;
   expiryNotice?: string | null;
   size?: ReactNode;
   market: VenueMarket;
@@ -136,15 +133,16 @@ export function VenueSplitReview({
   const ladder = new Set(data.orders.map((o) => o.price)).size > 1;
   const type = data.orders[0]!.type;
   const lossRefused = result?.kind === 'refused' ? dailyLossRefusal(result.code) : null;
-  const { does, confirm: confirmLabel } = orderWords(f, effect, side, market.symbol);
+  const sideWord = side === 'buy' ? f('Long').toLowerCase() : f('Short').toLowerCase();
+  const confirmLabel = side === 'buy' ? f('Open long') : f('Open short');
 
   return (
     <Sheet
       open
       title={
         ladder
-          ? l('Ladder review title', { count: String(data.orders.length), does })
-          : t('Split review title', { count: String(data.orders.length), does })
+          ? l('Ladder review title', { count: String(data.orders.length), side: sideWord })
+          : t('Split review title', { count: String(data.orders.length), side: sideWord })
       }
       onClose={onClose}
       closeLabel={ui('closeDialog')}
