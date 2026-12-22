@@ -4,6 +4,7 @@ import { Button, HIDDEN_MASK, Menu, type MenuItemSpec } from '@intafaced/ui/lit'
 import { DIRECTION_GLYPH, UNKNOWN, displayAmount, formatAmount, fractionDigits, parseAmount } from './depth-reads';
 import type { VenueMarket } from '../../venue-api';
 import { ReadProblem, useVenueAccount } from '../../venue/VenueKit';
+import { priceAtTick } from '../../venue/own-step';
 import type { ChartLayers } from '../futures/desk-parts';
 import { useDeskView } from '../futures/desk-view';
 import { signedMoney } from '../futures/signed-money';
@@ -447,7 +448,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
               ? t('Position', {
                   side: held,
                   size: hideBalances ? HIDDEN_MASK : position.size,
-                  price: hideBalances ? HIDDEN_MASK : displayAmount(position.entryPrice),
+                  price: hideBalances ? HIDDEN_MASK : priceAtTick(position.entryPrice, market.tickSize),
                 })
               : t(layers.positionUnread ? 'Position unread' : 'No position')}
           </span>

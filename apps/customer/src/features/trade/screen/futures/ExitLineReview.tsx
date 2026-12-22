@@ -1,5 +1,6 @@
 import { movedLimitPrice } from '@intafaced/contracts/venue-price';
 import { displayAmount } from '../../../../shared/money';
+import { priceAtTick } from '../../venue/own-step';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { SendReviewSheet } from '../desk/SendReviewSheet';
 import type { SendReview } from '../../venue/use-send-review';
@@ -89,7 +90,7 @@ export function ExitLineReview<A>({
         <div>
           <dt>{t('Exit review mark')}</dt>
           <dd className="lt-num" data-line="mark" data-value={position.markPrice}>
-            {displayAmount(position.markPrice)} {market.quoteAsset}
+            {priceAtTick(position.markPrice, market.tickSize)} {market.quoteAsset}
           </dd>
         </div>
         {figures !== null ? (
