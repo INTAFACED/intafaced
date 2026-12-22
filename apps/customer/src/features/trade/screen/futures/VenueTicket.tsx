@@ -133,6 +133,7 @@ export function percentOf(fraction: string): string {
 export interface TicketFill {
   size: string;
   price?: string;
+  review?: boolean;
 }
 export interface TicketHandle {
   fill(side: 'buy' | 'sell', fill: TicketFill): void;
@@ -519,7 +520,7 @@ export function Ticket({
   }
 
   useImperativeHandle(handle, () => ({
-    fill(on, { size: given, price: at }) {
+    fill(on, { size: given, price: at, review: opens = true }) {
       setSide(on);
       setLadder(false);
       setFromRisk(false);
@@ -541,7 +542,7 @@ export function Ticket({
       setType('limit');
       setPrice(at);
       setPriceTyped(true);
-      void openReview({ side: on, type: 'limit', price: at, size: given, sized: null, value: null });
+      if (opens) void openReview({ side: on, type: 'limit', price: at, size: given, sized: null, value: null });
     },
     key(on, kind) {
       setSide(on);

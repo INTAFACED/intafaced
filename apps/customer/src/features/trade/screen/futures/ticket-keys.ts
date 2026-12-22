@@ -29,12 +29,16 @@ export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => v
     pendingTicket.current = null;
     pending(h);
   }, []);
-  const toTicket = (s: 'buy' | 'sell', fill?: TicketFill) => {
-    if (ordersWait) return sayTicketWaits();
+  const toTicket = (s: 'buy' | 'sell', fill?: TicketFill): boolean => {
+    if (ordersWait) {
+      sayTicketWaits();
+      return false;
+    }
     needTicket();
     setSide(s);
     if (fill) ticketHandle.current?.fill(s, fill);
     holdTicket();
+    return true;
   };
   const flattenHold = useRef<FlattenHoldHandle | null>(null);
   const keys: DeskKeys = {
@@ -60,14 +64,17 @@ export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => v
     holdFlatten: (only) => flattenHold.current?.start(only ?? market.symbol),
     letGoFlatten: () => flattenHold.current?.stop(),
   };
-  const toTicketOn = (shown: VenueMarket) => (s: 'buy' | 'sell', fill?: TicketFill) => {
-    if (ordersWait || shown.symbol === market.symbol) return toTicket(s, fill);
-    needTicket();
-    pendingTicket.current = fill ? (h) => h.fill(s, fill) : null;
-    setSide(s);
-    choose(shown.symbol);
-    holdTicket();
-  };
+  const toTicketOn =
+    (shown: VenueMarket) =>
+    (s: 'buy' | 'sell', fill?: TicketFill): boolean => {
+      if (ordersWait || shown.symbol === market.symbol) return toTicket(s, fill);
+      needTicket();
+      pendingTicket.current = fill ? (h) => h.fill(s, fill) : null;
+      setSide(s);
+      choose(shown.symbol);
+      holdTicket();
+      return true;
+    };
   const toTicketField = () => {
     if (ordersWait) return sayTicketWaits();
     needTicket();
