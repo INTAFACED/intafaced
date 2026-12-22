@@ -6,11 +6,13 @@ useDemoNode();
 
 test('Summit at 1280: account history recovers in place and a compact position keeps its drag target', async ({ page }) => {
   let ready = false;
+  let held = Promise.resolve();
   await openDesk(page, 1280, 800, async () => {
     await publishLiveFigures(page);
     await routeChartMarkets(page, { more: true });
-    await page.route('**/api/v1/venue/account-history?*', (route) => {
+    await page.route('**/api/v1/venue/account-history?*', async (route) => {
       const range = new URL(route.request().url()).searchParams.get('range');
+      await held;
       if (!ready || range !== 'day') return route.fulfill({ status: 503, json: { code: 'offline', message: 'No fixture' } });
       const asOf = new Date(DEMO_NOW).toISOString();
       const start = asOf.slice(0, 10) + 'T00:00:00.000Z';
@@ -69,8 +71,12 @@ test('Summit at 1280: account history recovers in place and a compact position k
   const box = await handle.boundingBox();
   expect(box.height).toBeGreaterThanOrEqual(24);
   expect(box.width).toBeLessThan(135);
-  ready = true;
+  // The desk also asks again by itself. No answer lands until the press is done, or one could take the button away first.
+  let release;
+  held = new Promise((resolve) => (release = resolve));
   await retry.click();
+  ready = true;
+  release();
   await expect(retry).toHaveCount(0);
   await expect(account.getByTestId('perps-account-today')).toContainText('-12');
   await expect(account.getByTestId('perps-account-chart')).toBeVisible();
