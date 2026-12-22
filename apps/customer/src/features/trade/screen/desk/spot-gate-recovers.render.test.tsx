@@ -8,9 +8,15 @@ import type { ApiResult } from '../../../../shared/api';
 
 const { markets } = vi.hoisted(() => ({ markets: vi.fn<() => Promise<ApiResult<unknown>>>() }));
 vi.mock('../perps/DeskShell', () => ({ DeskShell: ({ children }: { children: () => React.ReactNode }) => children() }));
-vi.mock('./VenueSpotDesk', () => ({ VenueSpotDesk: () => <p data-testid="spot-desk" /> }));
+vi.mock('./VenueSpotDesk', () => ({
+  VenueSpotDesk: ({ market, markets }: { market: VenueMarket; markets: readonly VenueMarket[] }) => (
+    <p data-testid="spot-desk" data-status={market.status}>
+      {markets.map((m) => (m.mark.known ? `${m.symbol} ${m.mark.value}` : m.symbol)).join(', ')}
+    </p>
+  ),
+}));
 
-import { venueStatusSchema } from '../../venue-api';
+import { venueStatusSchema, type VenueMarket } from '../../venue-api';
 import { VenueSpotGate } from './VenueSpotGate';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { TestSessionProvider } from '../../../session';
@@ -52,7 +58,7 @@ it('opens by itself once the venue answers again, keeping the reason on screen u
   };
   const listing = {
     asOf: '2026-12-12T15:43:00.000Z',
-    value: [{ symbol: 'PURR-USDC', kind: 'spot', baseAsset: 'PURR', quoteAsset: 'USDC' }],
+    value: [{ symbol: 'PURR-USDC', kind: 'spot', baseAsset: 'PURR', quoteAsset: 'USDC', mark: { known: false } }],
   };
   markets.mockResolvedValueOnce(refused).mockResolvedValueOnce(refused).mockResolvedValue({ ok: true, data: listing });
   if (!status.enabled) throw new Error('the TEST status is an enabled venue');
@@ -77,7 +83,42 @@ it('opens by itself once the venue answers again, keeping the reason on screen u
 
   await act(async () => vi.advanceTimersByTimeAsync(2_000));
   expect(host.querySelector('[data-testid="spot-desk"]')).not.toBeNull();
+});
 
-  await act(async () => vi.advanceTimersByTimeAsync(60_000));
-  expect(markets).toHaveBeenCalledTimes(3);
+// Catches: the spot desk drawing the venue's list as it was when the page opened, so an hour later its watchlist still shows the
+// first prices and a halted market still reads as trading; the one read is valid to types, and the futures desk's tests poll their own.
+it('keeps the open desk on the venue’s newest list, and on its last one while the venue is silent', async () => {
+  const spot = { symbol: 'PURR-USDC', kind: 'spot', baseAsset: 'PURR', quoteAsset: 'USDC', mark: { known: false } };
+  const perp = { symbol: 'BTC-PERP', kind: 'perpetual', baseAsset: 'BTC', quoteAsset: 'USDC' };
+  const listed = (mark: string, status: string) => ({
+    ok: true as const,
+    data: {
+      asOf: new Date().toISOString(),
+      value: [
+        { ...spot, status },
+        { ...perp, mark: { known: true, value: mark } },
+      ],
+    },
+  });
+  markets.mockReset().mockImplementation(async () => listed('62000', 'trading'));
+  if (!status.enabled) throw new Error('the TEST status is an enabled venue');
+  const mode = { mode: 'on' as const, status, reload: () => undefined };
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ userId: null, api: { rest: () => new Promise(() => undefined) } }}>
+        <TestVenueProvider owner={null} api={{ markets }} wallet={{ status: 'disconnected', address: null, guard: null, wallets: [] }}>
+          <VenueSpotGate mode={mode} pair="PURR-USDC" fallback={null} />
+        </TestVenueProvider>
+      </TestSessionProvider>,
+    ),
+  );
+  const desk = () => host.querySelector<HTMLElement>('[data-testid="spot-desk"]')!;
+  expect(desk().textContent).toBe('PURR-USDC, BTC-PERP 62000');
+  markets.mockImplementation(async () => listed('62500', 'halted'));
+  await act(async () => vi.advanceTimersByTimeAsync(6_000));
+  expect(desk().textContent).toBe('PURR-USDC, BTC-PERP 62500');
+  expect(desk().dataset.status).toBe('halted');
+  markets.mockImplementation(async () => ({ ok: false as const, reason: 'unreachable' as const, code: 'x', status: 503, message: 'TEST' }));
+  await act(async () => vi.advanceTimersByTimeAsync(120_000));
+  expect(desk().textContent, 'the markets stay, without a price from two minutes ago').toBe('PURR-USDC, BTC-PERP');
 });

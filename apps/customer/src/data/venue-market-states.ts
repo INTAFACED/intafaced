@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import {
   venueChartCandlesReadSchema,
   venueMarketStatesSchema,
@@ -9,6 +9,7 @@ import {
   type VenueTickersRead,
 } from '@intafaced/contracts/trade-venue-door';
 import { maintenanceOf, type MaintenanceWindowSoon } from '../shared/market-maintenance';
+import { decOrNull, dec, ratio } from './decimal';
 import { useDataEnv, useSource } from './hooks';
 import type { Fetcher } from './poll';
 import type { DataEnv } from './queries';
@@ -31,7 +32,51 @@ export function useVenueMarketStates(): Loadable<VenueMarketStates> {
   );
 }
 
+export type VenueMarks = Readonly<Record<string, Decimal>>;
+
+let newestMarks: VenueMarks | null = null;
+const markWatchers = new Set<() => void>();
+const watchMarks = (heard: () => void) => {
+  markWatchers.add(heard);
+  return () => void markWatchers.delete(heard);
+};
+const marksNow = () => newestMarks;
+
+export function tellVenueMarks(marks: VenueMarks | null): void {
+  newestMarks = marks;
+  for (const heard of [...markWatchers]) heard();
+}
+
+export function moveSince(
+  open: Decimal | null | undefined,
+  price: Decimal | null | undefined,
+): { change: Decimal; changePct: Decimal } | null {
+  const from = dec(open);
+  const now = dec(price);
+  if (from === null || now === null) return null;
+  const change = decOrNull(now - from);
+  const changePct = decOrNull(ratio(now - from, from));
+  return change === null || changePct === null ? null : { change, changePct };
+}
+
+export function atNewestMarks(read: Loadable<VenueTickersRead>, marks: VenueMarks | null): Loadable<VenueTickersRead> {
+  if (read.status !== 'ready' || marks === null) return read;
+  const value = Object.fromEntries(
+    Object.entries(read.data.value).map(([symbol, row]) => {
+      const mark = marks[symbol];
+      return [symbol, mark === undefined ? row : { ...row, mark, ...moveSince(row.open, mark) }];
+    }),
+  );
+  return { ...read, data: { ...read.data, value } };
+}
+
 export function useVenueTickers(): Loadable<VenueTickersRead> {
+  const marks = useSyncExternalStore(watchMarks, marksNow, marksNow);
+  const read = useVenueTickersRead();
+  return useMemo(() => atNewestMarks(read, marks), [read, marks]);
+}
+
+function useVenueTickersRead(): Loadable<VenueTickersRead> {
   const env = useDataEnv();
   return useSource(
     useMemo(() => {

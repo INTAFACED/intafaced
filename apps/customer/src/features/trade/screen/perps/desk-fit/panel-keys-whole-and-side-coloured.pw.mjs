@@ -19,8 +19,13 @@ test('desk at 1440x900: the account panel shows its range keys whole on the defa
 test('spot at 1440x900: the Sell key wears the loss colour and the Buy key the gain colour', async ({ page }) => {
   await openDesk(page, 1440, 900, async () => {}, '/trade/spot/PURR-USDC');
   const edge = async (side) => {
-    const key = page.locator(`[data-type="order-entry"] form[data-side="${side}"] .xd-ticket-go button`).first();
-    await expect(key).toBeAttached();
+    const ticket = page.locator('[data-type="order-entry"]');
+    await ticket
+      .getByRole('group', { name: 'Buy or sell' })
+      .getByRole('button', { name: side === 'buy' ? 'Buy' : 'Sell', exact: true })
+      .click();
+    const key = ticket.locator(`form[data-side="${side}"] [data-lit-order-side="${side}"]`);
+    await expect(key).toBeVisible();
     return key.evaluate((el) => {
       const probe = document.createElement('i');
       el.closest('.pd-panel').append(probe);

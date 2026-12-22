@@ -71,6 +71,8 @@ export const venueStatusSchema = z.union([
     movesTriggersInPlace: z.boolean().optional(),
     replacedOrdersPostOnly: z.boolean().optional(),
     cancelsPerAction: z.number().int().min(0).optional(),
+    exitsWithEntry: z.boolean().optional(),
+    entersOnTrigger: z.boolean().optional(),
     tradesSignedBy: z.enum(['owner_wallet', 'session_key']).optional(),
     withdrawalChainId: z.number().int().positive().nullable().optional(),
     scheduledCancel: z
@@ -427,6 +429,8 @@ export const venueOrderSchema = z.object({
     })
     .nullable()
     .optional(),
+  waitsForEntry: z.boolean().optional(),
+  parentClientOrderId: z.string().nullable().optional(),
   cancelReason: z.string().nullable().optional(),
   origin: venueOrderOriginSchema.optional(),
   originRef: z.string().nullable().optional(),
@@ -922,6 +926,7 @@ export const venuePreviewSchema = z.object({
     .nullable()
     .optional(),
   fill: maybeKnown(z.object({ amount: decimalSchema, averagePrice: decimalSchema.nullable() })).optional(),
+  atTrigger: z.object({ locked: maybeKnown(decimalSchema) }).optional(),
   perpetual: z
     .object({
       leverageBps: z.number().int().positive(),
