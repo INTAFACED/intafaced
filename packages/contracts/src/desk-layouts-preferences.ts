@@ -349,8 +349,8 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     panels: [
       { id: 'account', type: 'account', settings: {}, grid: { x: 0, y: 0, w: 6, h: 10 } },
       { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 10, w: 6, h: 7 } },
-      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 12, h: 9 } },
-      { id: 'chain', type: 'option-chain', settings: {}, grid: { x: 6, y: 9, w: 12, h: 9 } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 12, h: 10 } },
+      { id: 'chain', type: 'option-chain', settings: {}, grid: { x: 6, y: 10, w: 12, h: 8 } },
       { id: 'orders', type: 'orders', settings: {}, grid: { x: 0, y: 17, w: 6, h: 7 } },
       { id: 'positions', type: 'positions', settings: {}, grid: { x: 6, y: 18, w: 12, h: 6 } },
       { id: 'order', type: 'order-entry', settings: {}, grid: { x: 18, y: 0, w: 6, h: DESK_PERP_ROWS } },

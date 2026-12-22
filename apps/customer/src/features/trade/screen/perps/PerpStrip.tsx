@@ -4,6 +4,7 @@ import { Menu } from '@intafaced/ui/lit';
 import { UNKNOWN, direction, fmtAmount, fmtPct, fmtPrice, useVenueTickers, venuePrices } from '../../../../data';
 import { useNow } from '../../../../shared/outside';
 import type { VenueMarket } from '../../venue-api';
+import { usePublicState } from '../../venue/public-figures';
 import { countdown } from '../futures/ContractStrip';
 import { intervalText } from '../futures/venue-funding-logic';
 import { percentOf } from '../futures/venue-risk-logic';
@@ -70,6 +71,7 @@ function FiguresStrip(props: StripProps) {
   const read = useVenueTickers();
   const day = read.status === 'ready' ? read.data.value[market.symbol] : undefined;
   const funding = market.funding.known ? market.funding.value : null;
+  const told = usePublicState(market.symbol);
   const now = useNow(funding ? 1_000 : null);
   const mark = market.mark.known ? market.mark.value : (day?.mark ?? null);
   const change = day?.changePct ?? null;
@@ -87,6 +89,8 @@ function FiguresStrip(props: StripProps) {
   add('low', t('Low'), day?.low, price);
   add('volume', t('Volume'), day?.quoteVolume, (value) => compact(value, market.quoteAsset));
   add('open-interest', t('Open interest'), interest, (value) => compact(value, market.baseAsset));
+  if (interest === null) add('open-interest', t('Open interest'), told?.openInterest, (value) => compact(value, market.quoteAsset));
+  if (!funding) add('funding', t('Funding'), told?.funding1h, (rate) => t('Rate', { percent: percentOf(rate), every: '1h' }));
   if (funding) {
     add('funding', t('Funding'), funding.rate, (rate) =>
       t('Rate', { percent: percentOf(rate), every: intervalText(funding.intervalSeconds) }),

@@ -12,7 +12,7 @@ const PRESETS = [
   },
   { tab: 'Chart focus', panels: ['perps-chart', 'perps-blotter', 'perps-ticket'] },
   { tab: 'Two charts', panels: ['perps-chart', 'perps-chart-2', 'perps-blotter', 'perps-ticket'] },
-  { tab: 'Scanner', panels: ['perps-asset', 'perps-chart', 'perps-scanner', 'perps-ticket'] },
+  { tab: 'Scanner', panels: ['perps-scanner', 'perps-asset', 'perps-chart', 'perps-ticket'] },
   { tab: 'P&L', panels: ['perps-pnl', 'perps-closed-trades', 'perps-blotter', 'perps-ticket'] },
   {
     tab: 'Options',

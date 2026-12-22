@@ -90,6 +90,11 @@ import {
 
 export * from '@intafaced/contracts/trade-venue-door';
 
+const marginTiersSchema = z.array(
+  z.object({ fromNotional: decimalSchema, maxLeverageBps: z.number().int().positive(), maintenanceRate: decimalSchema }),
+);
+const venueRiskLimitsSchema = z.object({ symbol: z.string(), tiers: marginTiersSchema.nullable() });
+
 export interface KeptSignature {
   digest: string;
   signature: string;
@@ -552,6 +557,7 @@ export function venueApi(api: ApiClient) {
       ownRead('leverage', '/leverage', asOf(venueLeverageSchema.nullable()), { owner, symbol, venueId }, signal),
     builderFeeApproval: (owner: string, signal?: AbortSignal, venueId?: string) =>
       read('/builder-fee-approval', asOf(decimalSchema), { owner, venueId }, signal),
+    riskLimits: (symbol: string, signal?: AbortSignal) => read('/risk-limits', venueRiskLimitsSchema, { symbol }, signal),
     publicFees: (signal?: AbortSignal, venueId?: string) => read('/fees', venuePublicFeesSchema, { venueId }, signal),
     feeTier: (owner: string, signal?: AbortSignal, venueId?: string) =>
       ownRead('feeTier', '/fee-tier', venueFeeTierSchema, { owner, venueId }, signal),

@@ -169,14 +169,7 @@ function useModalHost(): HTMLDialogElement | null {
   return host;
 }
 
-export function ToastProvider({
-  children,
-  closeLabel,
-  timeout = 5000,
-  limit = 3,
-  stack = false,
-  clearOfKeys = false,
-}: ToastProviderProps) {
+export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3, stack = false, clearOfKeys = false }: ToastProviderProps) {
   const [toasts, setToasts] = React.useState<readonly Shown[]>([]);
   const [open, setOpen] = React.useState(false);
   const region = React.useRef<HTMLDivElement | null>(null);
