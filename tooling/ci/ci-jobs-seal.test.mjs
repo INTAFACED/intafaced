@@ -713,6 +713,107 @@ test('a gate script main changes after the Doctrine gates ran makes the seal re-
   }
 });
 
+test('project-state#4254: main changing the bug test script after the Bug test job ran makes the seal re-run that job', async () => {
+  const r = mainAndSeal([
+    { date: '2026-12-02T08:00:00Z', title: 'base', files: { 'tooling/ci/test-diff-guard.mjs': 'v1', 'apps/a.ts': '1' } },
+    { date: '2026-12-02T09:30:00Z', title: 'fix(ci): bug test reads more', files: { 'tooling/ci/test-diff-guard.mjs': 'v2' } },
+  ]);
+  try {
+    const ci = run(46900000000, { created_at: '2026-12-02T09:00:00Z' });
+    const gatesJob = {
+      id: 1001,
+      name: 'Doctrine gates',
+      status: 'completed',
+      conclusion: 'success',
+      started_at: '2026-12-02T09:00:05Z',
+      steps: [{ name: FRESH_MAIN_STEP, conclusion: 'success' }],
+    };
+    const bugJob = {
+      id: 1002,
+      name: 'Rules from main',
+      status: 'completed',
+      conclusion: 'success',
+      started_at: '2026-12-02T09:01:00Z',
+    };
+    const rules = watchedRules();
+    assert.equal(rules.readBy?.['tooling/ci/test-diff-guard.mjs'], 'Rules from main', "ci.yml's step runs main's copy");
+    const changes = ruleChanges({ since: rulesTakenAt(ci), rules, cwd: r.seal });
+    assert.deepEqual(
+      changes.map((c) => c.path),
+      ['tooling/ci/test-diff-guard.mjs'],
+    );
+    const pass = { ok: true, lines: [] };
+    const verdict = rulesVerdict({ run: ci, jobs: [gatesJob, bugJob], changes, rules });
+    assert.equal(verdict.ok, false);
+    assert.match(verdict.lines[0], /after the Rules from main job read main's copy .*--job 1002/);
+    const step = staleRulesRerun({ ci: pass, money: pass, model: pass, rules: verdict });
+    assert.deepEqual(step, { runId: 46900000000, jobId: 1002, name: 'Rules from main' });
+    const jobs = [gatesJob, bugJob];
+    const logs = [];
+    const v = await judgeWaitingOnGates({
+      judge: async () => ({ ci: pass, money: pass, model: pass, rules: rulesVerdict({ run: ci, jobs, changes, rules }) }),
+      rerun: async (s) => {
+        const posted = [];
+        const said = await rerunStaleGates({
+          repo: 'o/r',
+          step: s,
+          get: async () => ({ status: 'completed' }),
+          post: async (p) => (posted.push(p), { status: 201 }),
+          sleep: async () => {},
+        });
+        assert.deepEqual(posted, ['/repos/o/r/actions/jobs/1002/rerun']);
+        jobs.push({ ...bugJob, id: 1003, status: 'queued', started_at: null });
+        return said;
+      },
+      wait: async (s) => {
+        const got = await awaitGatesRerun({
+          repo: 'o/r',
+          step: s,
+          get: async () => ({ jobs: [gatesJob, { ...bugJob, id: 1003, started_at: '2026-12-02T09:40:00Z' }] }),
+          sleep: async () => {},
+        });
+        jobs[2] = { ...bugJob, id: 1003, started_at: '2026-12-02T09:40:00Z' };
+        return got;
+      },
+      log: (l) => logs.push(l),
+    });
+    assert.equal(v.rules.ok, true, logs.join('\n'));
+    assert.ok(
+      logs.some((l) => l.startsWith('re-ran Rules from main job 1002 ')),
+      logs.join('\n'),
+    );
+    assert.ok(
+      logs.some((l) => l.startsWith('Rules from main job 1003 of CI run 46900000000 ended success')),
+      logs.join('\n'),
+    );
+    const gatesAgain = { ...gatesJob, id: 1004, started_at: '2026-12-02T09:45:00Z' };
+    assert.equal(rulesVerdict({ run: ci, jobs: [gatesJob, bugJob, gatesAgain], changes, rules }).ok, false);
+    const both = [...changes, { path: 'tooling/lint/', sha: 'a'.repeat(40), date: '2026-12-02T09:20:00Z', title: 'lint' }];
+    assert.deepEqual(
+      staleRulesRerun({
+        ci: pass,
+        money: pass,
+        model: pass,
+        rules: rulesVerdict({ run: ci, jobs: [gatesJob, bugJob], changes: both, rules }),
+      }),
+      {
+        runId: 46900000000,
+        jobId: 1001,
+      },
+    );
+    const skipped = { ...bugJob, conclusion: 'skipped' };
+    assert.equal(rulesVerdict({ run: ci, jobs: [gatesJob, skipped], changes, rules }).ok, true);
+    const unnamed = rulesVerdict({ run: ci, jobs: [gatesJob], changes, rules });
+    assert.equal(unnamed.ok, false);
+    assert.equal(unnamed.rerun, null);
+    assert.match(unnamed.lines[0], /has no Rules from main job .*merge origin\/main and push/);
+    const before = { atStart: rules.atStart.filter((p) => p !== 'tooling/ci/test-diff-guard.mjs'), inTree: rules.inTree };
+    assert.deepEqual(ruleChanges({ since: rulesTakenAt(ci), rules: before, cwd: r.seal, fetch: false }), []);
+  } finally {
+    r.done();
+  }
+});
+
 test("ruleChanges reads a commit at the shallow history's edge against its parent, never as every file added", () => {
   const r = mainAndSeal([
     { date: '2026-11-10T10:00:00Z', title: 'base', files: { 'tooling/ci/secret-scan.mjs': 'v1', 'apps/a.ts': '1' } },

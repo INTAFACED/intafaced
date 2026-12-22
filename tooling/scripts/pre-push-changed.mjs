@@ -29,7 +29,13 @@ const GENERIC_STEM = /^(?:index|types|constants|utils|helpers)$/;
 const MAX_RELATED_TESTS = 32;
 const MAX_TOOLING_TESTS = 36;
 const WORKFLOW_READER = /\b(?:readFileSync|readWorkflow|WORKFLOWS)\b|\bread\s*\(/;
-const WORKFLOW_GUARD_TESTS = ['tooling/ci/workflow-writes.test.mjs'];
+const WORKFLOW_GUARD_TESTS = [
+  'tooling/ci/rules-from-main.test.mjs',
+  'tooling/ci/setup-node-cache.test.mjs',
+  'tooling/ci/turbo-cache-keys.test.mjs',
+  'tooling/ci/workflow-concurrency.test.mjs',
+  'tooling/ci/workflow-writes.test.mjs',
+];
 const SHARED_RENDER_SOURCES = /^(?:apps\/customer\/src\/(?:app|shared|styles|theme)\/|packages\/ui\/src\/)/;
 const VOLT_KEEP_ID_INPUT =
   /^(?:(?:apps|packages)\/[^/]+\/src\/(?!.*\.(?:test|spec)\.).+\.(?:tsx?|jsx?|mjs)$|apps\/customer\/tests\/real-app\/.+\.mjs$|tooling\/design\/volt-keep-ids\.(?:json|mjs|test\.mjs)$)/;

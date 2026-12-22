@@ -6,7 +6,18 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NEEDS_BUILD } from './tooling-tests.mjs';
-import { formatExtensions, plan, registriesOf, toolingTestsOf } from './pre-push-changed.mjs';
+import {
+  formatExtensions,
+  needsToolingTestWalk,
+  partOfFile,
+  pickRecordings,
+  piecesOfRecording,
+  piecesOfSource,
+  plan,
+  registriesOf,
+  renderPattern,
+  toolingTestsOf,
+} from './pre-push-changed.mjs';
 import * as prePushChanged from './pre-push-changed.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -47,10 +58,221 @@ test('each procedure registry is checked when its package source changes, with t
   assert.ok(!ids(['tooling/ci/x.yml']).some((id) => id.startsWith('procedure registry')));
 });
 
+test("the registry check is CI's own: it passes on this checkout and fails a planted stale registry", () => {
+  const r = REGISTRIES[0];
+  const ok = spawnSync('node', [r.script, ...r.args, '--check'], { cwd: join(ROOT, r.dir), encoding: 'utf8' });
+  assert.equal(ok.status, 0, ok.stderr);
+  const dir = mkdtempSync(join(tmpdir(), 'registry-'));
+  try {
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(join(dir, 'src', 'a.ts'), 'export const A_CALL = defineProcedure({});\n');
+    writeFileSync(join(dir, 'src', 'procedure-registry.ts'), '// stale\n');
+    const stale = spawnSync('node', [join(ROOT, r.dir, r.script), dir, 'CONTRACT_PROCEDURES', './procedure.js', '--check'], {
+      cwd: join(ROOT, r.dir),
+      encoding: 'utf8',
+    });
+    assert.equal(stale.status, 1, stale.stdout + stale.stderr);
+    assert.match(stale.stderr, /stale: run `procedures:write`/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the test checks run only on the changes they read, and none without the install', () => {
+  assert.deepEqual(ids(['apps/customer/src/features/pay/screen/index.tsx']), [
+    'format',
+    'secrets',
+    'dead-code',
+    'brand',
+    'look drift',
+    'app values',
+    'recorded calls',
+    'ui tokens',
+    'render record',
+    'volt keep ids',
+  ]);
+  assert.deepEqual(ids(['services/svc-quant/src/routes/health.ts']), [
+    'format',
+    'secrets',
+    'dead-code',
+    'conflict keys',
+    'ops-desk catalog',
+  ]);
+  assert.deepEqual(ids(['services/svc-quant/src/engine.ts']), ['format', 'secrets', 'dead-code', 'conflict keys']);
+  assert.deepEqual(ids(['services/svc-quant/src/engine.test.ts']), [
+    'format',
+    'secrets',
+    'dead-code',
+    'test keep bar',
+    'conflict keys',
+    'cross-package reads',
+  ]);
+  assert.deepEqual(ids(['apps/customer/index.html']), ['brand', 'app values', 'recorded calls', 'render record']);
+  assert.deepEqual(ids(['services/svc-trade/src/routes.ts']), ['format', 'secrets', 'dead-code', 'conflict keys', 'published routes']);
+  assert.deepEqual(ids(['crates/svc-ledger/src/lib.rs']), ['test keep bar', 'conflict keys']);
+  assert.deepEqual(ids(['apps/customer/tests/real-app/J-pay-01.pw.mjs']), [
+    'format',
+    'secrets',
+    'dead-code',
+    'look drift',
+    'volt keep ids',
+  ]);
+  assert.deepEqual(ids(['apps/customer/tests/real-app/helpers.mjs']), [
+    'format',
+    'secrets',
+    'dead-code',
+    'look drift',
+    'recorded calls',
+    'render record',
+    'volt keep ids',
+  ]);
+  assert.deepEqual(ids(['apps/customer/render-record/root.html']), ['recorded calls', 'render record']);
+  assert.deepEqual(
+    ids(['apps/customer/src/features/pay/screen/index.tsx'], (f) => !f.startsWith('node_modules/')),
+    ['secrets', 'brand', 'look drift', 'app values', 'volt keep ids'],
+  );
+  const wfSecret = plan({
+    changed: ['.github/workflows/ci.yml'],
+    present: ['.github/workflows/ci.yml'],
+    formatExts: [],
+    registries: [],
+    has: all,
+  }).find((c) => c.id === 'secrets');
+  assert.deepEqual(wfSecret.cmd, ['node', 'tooling/ci/secret-scan.mjs', '--files', '.github/workflows/ci.yml']);
+  const scopedClean = spawnSync('node', ['tooling/ci/secret-scan.mjs', '--files', '.github/workflows/ci.yml'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  assert.equal(scopedClean.status, 0, scopedClean.stderr);
+  assert.deepEqual(
+    toolingTestsOf(
+      ['tooling/ci/helper.mjs'],
+      all,
+      {},
+      {
+        toolingTests: ['tooling/ci/other.test.mjs', 'tooling/ci/unrelated.test.mjs'],
+        readSource: (f) => (f === 'tooling/ci/other.test.mjs' ? "import { x } from './helper.mjs';\n" : ''),
+      },
+    ),
+    ['tooling/ci.test.mjs', 'tooling/ci/helper.test.mjs', 'tooling/ci/other.test.mjs'],
+  );
+  const related = plan({
+    changed: ['apps/customer/src/shared/SessionGate.tsx'],
+    present: ['apps/customer/src/shared/SessionGate.tsx'],
+    formatExts: [],
+    registries: [],
+    has: all,
+    workspaces: [{ dir: 'apps/customer', json: { name: '@intafaced/customer', scripts: { test: 'vitest run' } } }],
+    packageTestsOf: () => ['apps/customer/src/features/trade/Desk.render.test.tsx', 'apps/customer/src/features/home/Home.test.tsx'],
+    readSource: (f) =>
+      f.includes('Desk.render.test.tsx') ? "import { SessionGate } from '../../shared/SessionGate';\n" : "import { x } from './other';\n",
+  }).find((c) => c.id === 'unit tests (@intafaced/customer)');
+  assert.deepEqual(related.cmd, ['node_modules/.bin/vitest', 'run', 'src/features/trade/Desk.render.test.tsx']);
+});
+
+test('every refusal names its fix command', () => {
+  const checks = plan({
+    changed: ['apps/customer/src/a.tsx', 'packages/contracts/src/b.ts', 'apps/admin/src/lib/c.ts'],
+    present: ['apps/customer/src/a.tsx'],
+    formatExts: EXTS,
+    registries: REGISTRIES,
+    has: all,
+  });
+  for (const c of checks) assert.match(c.fix, /pnpm |node /, c.id);
+  assert.match(checks.find((c) => c.id === 'render record').fix, /^pnpm --filter @intafaced\/customer render:record/);
+});
+
+test("each test check runs its package's own vitest from that package, with no pnpm held beside it (project-state#3674)", () => {
+  const checks = plan({
+    changed: ['apps/customer/src/a.tsx', 'packages/ui/src/theme/t.ts', 'apps/admin/src/lib/c.ts'],
+    present: ['apps/customer/src/a.tsx'],
+    formatExts: EXTS,
+    registries: REGISTRIES,
+    has: all,
+  });
+  const where = Object.fromEntries(checks.filter((c) => c.cmd?.[1] === 'run').map((c) => [c.id, [c.cwd, ...c.cmd.slice(0, 3)]]));
+  assert.deepEqual(where, {
+    'recorded calls': ['apps/customer', 'node_modules/.bin/vitest', 'run', 'src/app/recorded-calls.test.ts'],
+    'ui tokens': ['packages/ui', 'node_modules/.bin/vitest', 'run', 'src/theme/tokens.test.ts'],
+    'ops-desk catalog': ['apps/admin', 'node_modules/.bin/vitest', 'run', 'src/lib/ops-desk/catalog.test.ts'],
+  });
+});
+
 test("a test check's vitest takes the check's remaining limit per test and per hook, never under vitest's own 5 s", () => {
   assert.deepEqual(prePushChanged.ownLimit(84_321.7), ['--testTimeout=84321', '--hookTimeout=84321']);
   assert.deepEqual(prePushChanged.ownLimit(1_200), ['--testTimeout=5000', '--hookTimeout=5000']);
   assert.deepEqual(prePushChanged.ownLimit(-3), ['--testTimeout=5000', '--hookTimeout=5000']);
+});
+
+test('the one-at-a-time line runs the tests beside the changed files first, then the typecheck, then the list checks', () => {
+  const line = ['recorded calls', 'typecheck', 'render record', 'unit tests (@intafaced/customer)', 'ui tokens'].map((id) => ({ id }));
+  assert.deepEqual(
+    [...line].sort((a, b) => prePushChanged.lineRank(a) - prePushChanged.lineRank(b)).map((c) => c.id),
+    ['unit tests (@intafaced/customer)', 'typecheck', 'recorded calls', 'render record', 'ui tokens'],
+  );
+});
+
+test("a push that changes a file the futures selector list is built from runs that list's own test; any other push doesn't", async () => {
+  const { changesTheList } = await import('../../apps/customer/scripts/futures-selectors-reads.mjs');
+  const planned = (changed) =>
+    plan({ changed, present: changed, formatExts: [], registries: [], has: all, changesFuturesList: changesTheList }).find(
+      (c) => c.id === 'futures selectors',
+    );
+  for (const f of [
+    'apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs',
+    'apps/customer/tests/real-app/futures-desk.mjs',
+    'apps/customer/tests/real-app/venue-hl.mjs',
+    'apps/customer/scripts/futures-selectors.json',
+  ]) {
+    const c = planned([f]);
+    assert.ok(c, f);
+    assert.deepEqual(
+      [c.cwd, ...c.cmd.slice(0, 3)],
+      ['apps/customer', 'node_modules/.bin/vitest', 'run', 'scripts/futures-selectors.test.mjs'],
+    );
+    assert.match(c.fix, /^node apps\/customer\/scripts\/futures-selectors\.mjs --write/);
+  }
+  for (const f of [
+    'apps/customer/tests/real-app/J-bank-31.pw.mjs',
+    'apps/customer/src/a.tsx',
+    'apps/customer/tests/real-app/sub/venue.mjs',
+  ])
+    assert.equal(planned([f]), undefined, f);
+  assert.equal(
+    plan({ changed: ['apps/customer/tests/real-app/futures-desk.mjs'], present: [], formatExts: [], registries: [], has: all }).find(
+      (c) => c.id === 'futures selectors',
+    ),
+    undefined,
+  );
+});
+
+test('a recording names its part as render.compare names it', () => {
+  assert.equal(partOfFile('root.html'), '/');
+  assert.equal(partOfFile('trade__spot__BTC-USDT.html'), '/trade/spot/BTC-USDT');
+  assert.equal(partOfFile('bank__transfers--standing-order-revision-0.html'), '/bank/transfers#standing-order-revision-0');
+  assert.equal(partOfFile('bank--network-down.html'), '/bank#network-down');
+  const re = new RegExp(renderPattern(['/pay', '/bank#network-down']));
+  assert.match('the Customer app renders what main recorded, part by part /pay', re);
+  assert.match('the Customer app renders what main recorded, part by part /bank#network-down', re);
+  assert.doesNotMatch('the Customer app renders what main recorded, part by part /pay/bills', re);
+  assert.match('the Customer app renders what main recorded, part by part records no part that no longer exists', re);
+});
+
+test('the parts picked are those that show what the change touches, rarer pieces first, never the shell alone', () => {
+  const shell = '<div class="if-app"><header class="tb">Home</header>';
+  const recordings = new Map(
+    [
+      ['pay.html', `${shell}<h1 class="pay-head">Send money</h1></div>`],
+      ['trade__orders.html', `${shell}<table data-testid="order-table"><td>Open orders</td></table></div>`],
+      ['uc__entrust__current.html', `${shell}<table data-testid="order-table"><td>Current entrusts</td></table></div>`],
+      ['bank.html', `${shell}<p>Bank</p></div>`],
+    ].map(([f, html]) => [f, piecesOfRecording(html.replace(/></g, '>\n<'))]),
+  );
+  const source = piecesOfSource(`export const T = () => <table data-testid="order-table"><td>Open orders</td></table>;`);
+  const picked = pickRecordings({ recordings, changedPieces: source, filePieces: new Set() });
+  assert.deepEqual(picked, ['trade__orders.html', 'uc__entrust__current.html']);
+  assert.deepEqual(pickRecordings({ recordings, changedPieces: piecesOfSource(`className="if-app"`), filePieces: new Set() }), []);
+  assert.equal(pickRecordings({ recordings, changedPieces: source, filePieces: new Set() }, 1).length, 1);
 });
 
 const BUILDER = Object.fromEntries(Object.entries(process.env).filter(([k]) => !['CI', 'GITHUB_ACTIONS', 'NODE_TEST_CONTEXT'].includes(k)));
@@ -287,6 +509,111 @@ test("a test check that failed only by vitest's per-test timeout found nothing; 
   assert.equal(onlyTimedOut(undefined), false);
 });
 
+test('the recorded-calls check lets a push go when its test only timed out, and still refuses one when it finds a call (#13254)', () => {
+  const plantWith = (report) =>
+    plant('exit 0', {
+      base: { 'apps/customer/src/app/recorded-calls.test.ts': "it('scans', () => {});\n", 'apps/customer/src/x.ts': 'export {};\n' },
+      change: { 'apps/customer/src/x.ts': "export const x = 'a comment-only change';\n" },
+      bins: {
+        'node_modules/.bin/turbo': 'exit 0',
+        'apps/customer/node_modules/.bin/vitest': `cat <<'REPORT'\n${report}REPORT\nexit 1`,
+      },
+    });
+  const late = plantWith(VITEST_REPORTS.timeout);
+  try {
+    const r = late.push();
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /recorded calls TIMEOUT — its only failures were tests past their time limit/);
+    assert.doesNotMatch(r.out, /recorded calls failed — push refused/);
+    assert.doesNotMatch(r.out, /Fix: make each call named above/);
+  } finally {
+    late.done();
+  }
+  for (const name of ['found', 'timeoutAndFound', 'loadFailed']) {
+    const red = plantWith(VITEST_REPORTS[name]);
+    try {
+      const r = red.push();
+      assert.equal(r.code, 1, `${name}: ${r.out}`);
+      assert.match(r.out, /✖ recorded calls failed — push refused/, name);
+      assert.match(r.out, /Fix: make each call named above with api\.call\(RECORD, input\)/, name);
+    } finally {
+      red.done();
+    }
+  }
+});
+
+test("a push's changed packages are typechecked and the vitest files beside its changed files run, never a database one", () => {
+  const workspaces = [
+    { dir: 'services/svc-x', json: { name: '@intafaced/svc-x', scripts: { typecheck: 'tsc', test: 'vitest run' } } },
+    {
+      dir: 'apps/customer',
+      json: { name: '@intafaced/customer', scripts: { typecheck: 'tsc', test: 'node ../../tooling/vitest/run-all.mjs vite.config.ts' } },
+    },
+    { dir: 'packages/untouched', json: { name: '@intafaced/untouched', scripts: { typecheck: 'tsc', test: 'vitest run' } } },
+  ];
+  const folders = {
+    'services/svc-x/src': ['a.ts', 'a.test.ts', 'a.pg.test.ts', 'a.db.test.ts', 'a.sql.test.ts', 'ab.test.ts', 'b.ts'],
+    'apps/customer/src/screens': ['Row.tsx', 'Row.render.test.tsx', 'row-copy.ts'],
+  };
+  const changed = ['services/svc-x/src/a.ts', 'services/svc-x/src/b.ts', 'apps/customer/src/screens/Row.tsx', 'apps/customer/README.md'];
+  const checks = plan({
+    changed,
+    present: changed,
+    formatExts: [],
+    registries: [],
+    has: all,
+    workspaces,
+    siblings: (d) => folders[d] ?? [],
+    jobs: 2,
+  });
+  const typecheck = checks.find((c) => c.id === 'typecheck');
+  assert.deepEqual(typecheck.cmd, [
+    'node_modules/.bin/turbo',
+    'run',
+    'typecheck',
+    '--output-logs=errors-only',
+    '--concurrency=2',
+    '--filter=@intafaced/svc-x',
+    '--filter=@intafaced/customer',
+  ]);
+  assert.match(typecheck.fix, /^fix each type error named above; check again: pnpm turbo run typecheck --filter=@intafaced\/svc-x/);
+  const units = checks.filter((c) => c.id.startsWith('unit tests'));
+  assert.deepEqual(
+    units.map((c) => [c.id, c.cwd, c.build, ...c.cmd]),
+    [
+      ['unit tests (@intafaced/svc-x)', 'services/svc-x', '@intafaced/svc-x', 'node_modules/.bin/vitest', 'run', 'src/a.test.ts'],
+      [
+        'unit tests (@intafaced/customer)',
+        'apps/customer',
+        '@intafaced/customer',
+        'node_modules/.bin/vitest',
+        'run',
+        'src/screens/Row.render.test.tsx',
+      ],
+    ],
+  );
+  const only = (files, has = all, jobs = null) =>
+    plan({ changed: files, present: files, formatExts: [], registries: [], has, workspaces, siblings: (d) => folders[d] ?? [], jobs });
+  assert.deepEqual(
+    only(['services/svc-x/src/ab.test.ts'])
+      .find((c) => c.id.startsWith('unit tests'))
+      .cmd.slice(2),
+    ['src/ab.test.ts'],
+  );
+  assert.ok(!only(['services/svc-x/src/a.pg.test.ts']).some((c) => c.id.startsWith('unit tests')));
+  assert.ok(!only(['services/svc-x/src/a.sql.test.ts']).some((c) => c.id.startsWith('unit tests')));
+  assert.deepEqual(
+    only(['services/svc-x/src/a.ts'], (f) => !f.startsWith('node_modules/') && !f.includes('/node_modules/')).map((c) => c.id),
+    ['secrets', 'conflict keys'],
+  );
+  assert.ok(
+    !only(['services/svc-x/src/a.ts'])
+      .find((c) => c.id === 'typecheck')
+      .cmd.some((a) => a.startsWith('--concurrency')),
+  );
+  assert.ok(!only(['apps/customer/README.md']).some((c) => c.id === 'typecheck' || c.id.startsWith('unit tests')));
+});
+
 test('a push whose changed package fails its typecheck or a test beside the change is refused, each named with its fix; a clean one goes through', () => {
   const plantWith = (turbo, vitest) =>
     plant('exit 0', {
@@ -373,4 +700,243 @@ test('a test check whose only failures are suites that need a missing test datab
   for (const real of Object.keys(VITEST_REPORTS).filter((k) => k !== 'hookTimeout'))
     assert.equal(databaseSuites(VITEST_REPORTS[real], () => true).only, false, real);
   assert.deepEqual(databaseSuites(undefined, reads), { suites: [], only: false });
+});
+
+test('a push changing algo-result.ts with no test database goes on; one with a planted failing assertion in its no-database describe is refused (#13916)', () => {
+  const plantWith = (report) =>
+    plant('exit 0', {
+      base: {
+        'services/svc-x/package.json': JSON.stringify({ name: '@intafaced/svc-x', scripts: { test: 'vitest run' } }),
+        'services/svc-x/src/algo/algo-result.ts': 'export const a = 1;\n',
+        'services/svc-x/src/algo/algo-result.test.ts': DATABASE_FILE,
+      },
+      change: { 'services/svc-x/src/algo/algo-result.ts': "export const a = 'one';\n" },
+      bins: {
+        'node_modules/.bin/turbo': 'exit 0',
+        'services/svc-x/node_modules/.bin/vitest': `cat <<'REPORT'\n${report}REPORT\nexit 1`,
+      },
+      unset: ['TEST_DATABASE_URL'],
+    });
+  const noDatabase = plantWith(DATABASE_REPORTS.noDatabase);
+  try {
+    const r = noDatabase.push();
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /unit tests \(@intafaced\/svc-x\) NO DATABASE — its only failures were suites that need a test database/);
+    assert.doesNotMatch(r.out, /push refused/);
+  } finally {
+    noDatabase.done();
+  }
+  const planted = plantWith(DATABASE_REPORTS.plantedAssertion);
+  try {
+    const r = planted.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(
+      r.out,
+      /✖ unit tests \(@intafaced\/svc-x\) failed — push refused\. CI runs the same check with a test database: the failed suites of src\/algo\/algo-result\.test\.ts need one/,
+    );
+    assert.doesNotMatch(r.out, /would fail the same way:\n\n.*TEST_DATABASE_URL/);
+    assert.match(r.out, /planted: expected null/);
+  } finally {
+    planted.done();
+  }
+});
+
+// Catches: route/journey changes or TLA+-covered state-machine edits skipping local Feature Map and formal manifest sync checks before push.
+test('plan schedules feature map and formal manifest sync checks when covered files change', () => {
+  const has = (p) => p === 'tooling/verify/generate-feature-map.mjs' || p === 'tooling/formal/run-tlc.mjs';
+  const mapChecks = plan({
+    changed: ['apps/customer/src/app/rooms/money.ts'],
+    present: ['apps/customer/src/app/rooms/money.ts'],
+    formatExts: [],
+    registries: [],
+    has,
+    base: 'origin/main',
+  });
+  assert.ok(
+    mapChecks.some((c) => c.id === 'feature map'),
+    'expected feature map check on room edit',
+  );
+  const formalChecks = plan({
+    changed: ['services/svc-ws/src/private/hub.ts'],
+    present: ['services/svc-ws/src/private/hub.ts'],
+    formatExts: [],
+    registries: [],
+    has,
+    base: 'origin/main',
+  });
+  assert.ok(
+    formalChecks.some((c) => c.id === 'formal manifest sync'),
+    'expected formal manifest sync check on TLA+-covered edit',
+  );
+});
+
+// Catches: workflow edits skipping local workflow-guard tooling tests (turbo-cache-keys, setup-node-cache, rules-from-main, workflow-writes) and multi-file tooling tests serializing behind one slow suite.
+test('workflow edits run workflow-guard tooling tests with bounded concurrency when multiple tests run', () => {
+  const guards = [
+    'tooling/ci/rules-from-main.test.mjs',
+    'tooling/ci/setup-node-cache.test.mjs',
+    'tooling/ci/turbo-cache-keys.test.mjs',
+    'tooling/ci/workflow-concurrency.test.mjs',
+    'tooling/ci/workflow-writes.test.mjs',
+  ];
+  const has = (p) => guards.includes(p);
+  assert.deepEqual(toolingTestsOf(['.github/workflows/ci.yml'], has), guards);
+  const dynamicTests = [
+    ...guards,
+    'tooling/ci/journey-touch.test.mjs',
+    'tooling/ci/mention-only.test.mjs',
+    'tooling/ci/browser-action.test.mjs',
+  ];
+  const sources = {
+    'tooling/ci/journey-touch.test.mjs': "const wf = readFileSync('.github/workflows/real-app-journeys.yml', 'utf8');",
+    'tooling/ci/mention-only.test.mjs': "const name = 'real-app-journeys.yml';",
+    'tooling/ci/browser-action.test.mjs': "const a = readFileSync('.github/actions/browser/action.yml', 'utf8');",
+  };
+  const dynamicPicked = toolingTestsOf(
+    ['.github/workflows/real-app-journeys.yml'],
+    (p) => dynamicTests.includes(p),
+    {},
+    {
+      toolingTests: dynamicTests,
+      readSource: (p) => sources[p] ?? '',
+    },
+  );
+  assert.ok(dynamicPicked.includes('tooling/ci/journey-touch.test.mjs'), 'discovers workflow reader test (e.g. #15997)');
+  assert.ok(!dynamicPicked.includes('tooling/ci/mention-only.test.mjs'), 'ignores non-reader string mention');
+  const actionPicked = toolingTestsOf(
+    ['.github/actions/browser/action.yml'],
+    (p) => dynamicTests.includes(p),
+    {},
+    {
+      toolingTests: dynamicTests,
+      readSource: (p) => sources[p] ?? '',
+    },
+  );
+  assert.ok(actionPicked.includes('tooling/ci/browser-action.test.mjs'), 'discovers composite action reader test');
+  const [check] = plan({
+    changed: ['.github/workflows/ci.yml'],
+    present: ['.github/workflows/ci.yml'],
+    formatExts: [],
+    registries: [],
+    has,
+    jobs: 4,
+  });
+  assert.equal(check.id, 'tooling tests');
+  assert.deepEqual(check.cmd.slice(0, 3), ['node', '--test', '--test-concurrency=4']);
+});
+
+// Catches: editing a barrel index.ts failing to trigger unit tests that import its parent directory (e.g. from '../perps') and product edits skipping brand-scan locally.
+test('plan catches barrel index imports in besideTests and schedules brand-scan on product/docs edits', () => {
+  const present = ['apps/customer/src/features/trade/perps/index.ts'];
+  const checks = plan({
+    changed: present,
+    present,
+    formatExts: [],
+    registries: [],
+    has: (p) => p === 'node_modules/.bin/turbo' || p === 'apps/customer/node_modules/.bin/vitest' || p === 'tooling/ci/brand-scan.mjs',
+    workspaces: [{ dir: 'apps/customer', json: { name: '@intafaced/customer', scripts: { test: 'vitest run' } } }],
+    packageTestsOf: () => ['apps/customer/src/features/trade/Desk.test.tsx'],
+    readSource: () => "import { PerpsDesk } from './perps';\n",
+  });
+  assert.ok(
+    checks.some((c) => c.id === 'brand'),
+    'expected brand-scan check on product edit',
+  );
+  const unit = checks.find((c) => c.id === 'unit tests (@intafaced/customer)');
+  assert.ok(unit, 'expected customer unit test check');
+  assert.ok(unit.cmd.includes('src/features/trade/Desk.test.tsx'), 'expected barrel-importing test to be included');
+});
+
+// Catches: a heavily-imported file's alphabetical importers starving a second changed file's nearby consumer tests past MAX_RELATED_TESTS (e.g. #15866 WalletProvider starving venue.testkit desk tests), and missing portal copy-lint / CSS kit-vars checks locally (e.g. #15838).
+test('besideTests allocates related tests round-robin per source and directory proximity, and plan schedules portal copy and kit vars', () => {
+  const wpTests = Array.from({ length: 30 }, (_, i) => `apps/customer/src/app/wp-${String(i).padStart(2, '0')}.test.tsx`);
+  const accountTests = Array.from(
+    { length: 20 },
+    (_, i) => `apps/customer/src/features/trade/account/a-${String(i).padStart(2, '0')}.test.tsx`,
+  );
+  const deskTests = [
+    'apps/customer/src/features/trade/screen/desk/cancel-during-confirm.render.test.tsx',
+    'apps/customer/src/features/trade/screen/desk/value-ticket.render.test.tsx',
+  ];
+  const venueTest = 'apps/customer/src/features/trade/venue/venue-local.test.tsx';
+  const present = [
+    'apps/customer/src/features/protocol/wallet/WalletProvider.tsx',
+    'apps/customer/src/features/trade/venue/venue.testkit.tsx',
+  ];
+  const unit = plan({
+    changed: present,
+    present,
+    formatExts: [],
+    registries: [],
+    has: (p) => p === 'node_modules/.bin/turbo' || p === 'apps/customer/node_modules/.bin/vitest',
+    workspaces: [{ dir: 'apps/customer', json: { name: '@intafaced/customer', scripts: { test: 'vitest run' } } }],
+    packageTestsOf: () => [...wpTests, ...accountTests, ...deskTests, venueTest],
+    readSource: (f) =>
+      f.includes('/wp-')
+        ? "import { WalletProvider } from '../features/protocol/wallet/WalletProvider';\n"
+        : "import { TestVenueProvider } from '../venue/venue.testkit';\n",
+  }).find((c) => c.id === 'unit tests (@intafaced/customer)');
+  assert.ok(unit, 'expected customer unit test check');
+  assert.ok(unit.cmd.includes('src/features/trade/venue/venue-local.test.tsx'), 'same-directory importer must rank first');
+  assert.ok(
+    unit.cmd.includes('src/features/trade/screen/desk/cancel-during-confirm.render.test.tsx'),
+    'trade/screen/desk importer must not be starved by WalletProvider or trade/account alphabetical importers',
+  );
+  assert.ok(
+    unit.cmd.includes('src/features/trade/screen/desk/value-ticket.render.test.tsx'),
+    'second trade/screen/desk importer must be sampled via directory round-robin',
+  );
+
+  const portalIds = ids(['apps/customer/src/features/pay/portal/copy.ts']);
+  assert.ok(portalIds.includes('portal copy'), 'expected portal copy check on merchant portal edit');
+  assert.ok(
+    !ids(['apps/customer/src/features/pay/screen/index.tsx']).includes('portal copy'),
+    'portal copy must not run on non-portal edit',
+  );
+
+  const cssIds = ids(['packages/ui/src/lit/lit.css']);
+  assert.ok(cssIds.includes('kit vars'), 'expected kit vars check on UI stylesheet edit');
+  assert.ok(!ids(['packages/ui/src/theme/t.ts']).includes('kit vars'), 'kit vars must not run on non-CSS edit');
+});
+
+// Catches: workflow-only pushes skipping workflow-reading tooling/ci/*.test.mjs in main() because toolingTests was only walked for tooling/*.mjs edits, and UI/journey pushes skipping the fast volt-keep-ids guard.
+test('workflow-only pushes walk and execute workflow-reading tooling tests end-to-end, and volt keep ids runs without duplicating tooling tests', () => {
+  assert.equal(needsToolingTestWalk(['.github/workflows/ci-review.yml']), true);
+  assert.equal(needsToolingTestWalk(['.github/actions/browser/action.yml']), true);
+  assert.equal(needsToolingTestWalk(['tooling/ci/x.mjs']), true);
+  assert.equal(needsToolingTestWalk(['docs/readme.md']), false);
+
+  assert.ok(ids(['packages/ui/src/Button.tsx']).includes('volt keep ids'));
+  assert.ok(ids(['tooling/design/volt-keep-ids.json']).includes('volt keep ids'));
+  assert.ok(!ids(['apps/customer/src/app/Foo.test.tsx']).includes('volt keep ids'), 'unit test edit does not run volt keep ids');
+  const ownTool = ids(['tooling/design/volt-keep-ids.mjs']);
+  assert.ok(
+    ownTool.includes('tooling tests') && !ownTool.includes('volt keep ids'),
+    'no duplicate volt-keep-ids run when tooling tests already runs it',
+  );
+
+  const planted = plant('exit 0', {
+    base: {
+      '.github/workflows/ci-review.yml': 'name: CI review\n',
+      'tooling/ci/ci-review-wf-guard.test.mjs': [
+        "import test from 'node:test';",
+        "import assert from 'node:assert/strict';",
+        "import { readFileSync } from 'node:fs';",
+        "test('reads ci-review.yml', () => {",
+        "  const wf = readFileSync('.github/workflows/ci-review.yml', 'utf8');",
+        '  assert.match(wf, /keep-me/);',
+        '});',
+        '',
+      ].join('\n'),
+    },
+    change: { '.github/workflows/ci-review.yml': 'name: CI review\n# broken\n' },
+  });
+  try {
+    const r = planted.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /✖ tooling tests failed — push refused/);
+    assert.match(r.out, /ci-review-wf-guard\.test\.mjs/);
+  } finally {
+    planted.done();
+  }
 });
