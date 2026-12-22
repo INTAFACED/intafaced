@@ -20,6 +20,8 @@ export function TicketSize({
   reduceOnly,
   readOnly,
   errorId,
+  labels,
+  places,
   onUnit,
   onType,
   onFocusChange,
@@ -34,6 +36,8 @@ export function TicketSize({
   reduceOnly: boolean;
   readOnly: boolean;
   errorId: string | undefined;
+  labels?: { size: string; share: string };
+  places?: Readonly<Record<SizeUnit, number>>;
   onUnit: (unit: SizeUnit) => void;
   onType: (unit: SizeUnit, text: string) => void;
   onFocusChange: (inside: boolean) => void;
@@ -45,8 +49,8 @@ export function TicketSize({
   const text = readOnly || typedIn !== unit ? converted : typed;
   const label =
     unit === 'share'
-      ? e(reduceOnly ? 'Size share reduce' : 'Size share')
-      : t('Size', { asset: unit === 'quote' ? market.quoteAsset : market.baseAsset });
+      ? (labels?.share ?? e(reduceOnly ? 'Size share reduce' : 'Size share'))
+      : (labels?.size ?? t('Size', { asset: unit === 'quote' ? market.quoteAsset : market.baseAsset }));
   return (
     <>
       <div className="pdt-size" data-unit={unit}>
@@ -55,7 +59,7 @@ export function TicketSize({
           label={label}
           value={text}
           readOnly={readOnly}
-          precision={PRECISION}
+          precision={places?.[unit] ?? PRECISION}
           tick={unit === 'base' ? market.lotSize : '1'}
           min={unit === 'base' ? market.lotSize : undefined}
           max={unit === 'share' ? '100' : undefined}
