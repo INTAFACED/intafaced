@@ -119,7 +119,7 @@ describe('the chart’s order and exit tags', () => {
   // Catches: a tag a screen reader can't name, or an order beyond the view said as if it were in it; the painted lines carry no name at all.
   it('each price has one tag, said whole to a screen reader, and one beyond the view says so', () => {
     drawn();
-    expect(words().sort()).toEqual(['Buy 0.0557,500', 'Stop59,000', '↑ Sell 0.0266,000']);
+    expect(words().sort()).toEqual(['Buy 0.0557,500', 'Stop 0.2559,000', '↑ Sell 0.0266,000']);
     expect(
       tags()
         .map((el) => el.getAttribute('aria-label'))

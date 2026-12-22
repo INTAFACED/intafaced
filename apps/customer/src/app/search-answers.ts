@@ -163,7 +163,7 @@ const typeRow = (text: string, label: string, icon: IconName = 'arrow'): AnswerR
   act: { do: 'type', text },
 });
 
-function withCoin({ markets, here, top, typed, t }: AnswerWorld): AnswerRow[] {
+function withCoin({ markets, here, top, typed }: AnswerWorld): AnswerRow[] {
   return [...new Set([...(here ? [here] : []), ...top])].flatMap((coin) => {
     const market = markets.find((one) => one.coin === coin && one.perp);
     return market ? [typeRow(`${typed} ${coin.toLowerCase()}`, market.coinName, 'trade')] : [];
@@ -350,11 +350,14 @@ const inItsMarket = (row: AnswerRow): AnswerRow => (row.estimate === undefined ?
 const positionIn = (market: AnswerMarket | undefined, account: OwnAccount) =>
   account.positions?.find((p) => p.symbol === market?.symbol && held(p));
 
+const namesItsList = (coin: string) => coin.includes(':');
+
 function tradeLabel(verb: 'buy' | 'sell', reading: Reading | null, market: AnswerMarket, t: AnswerCopy): string {
   if (reading === null) return t(verb === 'buy' ? 'Buy open' : 'Sell open', { coin: market.coinName });
+  const symbol = namesItsList(market.coin) ? market.coinName : market.coin;
   return reading.in === 'dollars'
-    ? t(verb === 'buy' ? 'Buy dollars' : 'Sell dollars', { dollars: plainDollars(reading.amount), symbol: market.coin })
-    : t(verb === 'buy' ? 'Buy coins' : 'Sell coins', { amount: num.exact(reading.amount), symbol: market.coin });
+    ? t(verb === 'buy' ? 'Buy dollars' : 'Sell dollars', { dollars: plainDollars(reading.amount), symbol })
+    : t(verb === 'buy' ? 'Buy coins' : 'Sell coins', { amount: num.exact(reading.amount), symbol });
 }
 
 function worthOf(reading: Reading, market: AnswerMarket, t: AnswerCopy, at = market.last): string {

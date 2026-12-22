@@ -212,7 +212,7 @@ const accepted = (legs: number) => ({
       definite: true,
       accepted: true,
       venueRef: null,
-      order: { venueClientOrderId: `0xc${i}`, status: 'open' },
+      order: { venueClientOrderId: `0xc${i}`, status: 'open', filled: '0' },
       asOf: ASOF,
     })),
   },
@@ -281,7 +281,7 @@ describe('a ladder order on the futures ticket (#16157)', () => {
     run
       .mockResolvedValueOnce({
         ...accepted(0),
-        outcome: { ...accepted(0).outcome, legs: undefined, order: { venueClientOrderId: '0xa', status: 'open' } },
+        outcome: { ...accepted(0).outcome, legs: undefined, order: { venueClientOrderId: '0xa', status: 'open', filled: '0' } },
       })
       .mockResolvedValueOnce({ kind: 'refused', code: 'trade.venue.refused', message: 'Insufficient margin', beforeWallet: false });
     render({ ...STATUS, ordersPerAction: 1, tradesSignedBy: 'session_key' });
