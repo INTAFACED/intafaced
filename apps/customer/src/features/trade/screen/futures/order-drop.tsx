@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { displayAmount } from '../../../../shared/money';
 import type { VenueApi, VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
-import { SendReviewSheet } from '../../venue/SendReviewSheet';
+import { SendReviewSheet } from '../desk/SendReviewSheet';
 import { useSendReview } from '../../venue/use-send-review';
 import { useVenueApi } from '../../venue/VenueKit';
 import { samePrice } from './exit-figures';

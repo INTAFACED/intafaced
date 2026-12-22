@@ -15,7 +15,7 @@ import {
   type VenuePreview,
 } from '../../venue-api';
 import { useVenueApi, type ActionResult, type RunAction } from '../../venue/VenueKit';
-import { SendReviewSheet } from '../../venue/SendReviewSheet';
+import { SendReviewSheet } from './SendReviewSheet';
 import { useSendReview } from '../../venue/use-send-review';
 import { venuePriceAt } from '../futures/chart-price';
 import { useDeskView } from '../futures/desk-view';

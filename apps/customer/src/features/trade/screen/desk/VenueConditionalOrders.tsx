@@ -12,7 +12,7 @@ import {
 } from '../../venue-api';
 import { VENUE_POLL_MS, heldKeys, outcomeText, useVenueApi, useWhenConnected } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
-import { SendReviewSheet } from '../../venue/SendReviewSheet';
+import { SendReviewSheet } from './SendReviewSheet';
 import { useSendReview, type SendReview } from '../../venue/use-send-review';
 import { ReviewRows, type ReviewRow } from '../futures/ProtectReview';
 import { samePrice } from '../futures/exit-figures';

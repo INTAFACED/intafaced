@@ -490,8 +490,7 @@ function PositionsTable({
     },
     {
       key: 'unrealised-pct',
-      label: summit ? pos('Result percent') : t('Open result percent'),
-      chooserLabel: t('Open result percent'),
+      label: t('Open result percent'),
       align: 'end',
       cell: (row) => pct(openResultRatio(row)),
       cellMarks: (row) => ({ 'data-cell': 'unrealised-pct', ...signOf(row.unrealisedPnl) }),
