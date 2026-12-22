@@ -104,6 +104,9 @@ async function until(read, ok, what, ms = 20_000) {
 }
 
 const row = (page) => page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"]`);
+/** The desk has read the size the venue now holds: a review names what its order does ("Close long") from that read. */
+const deskHolds = (page, size) =>
+  expect.poll(async () => sameDecimal(await row(page).locator('[data-cell="size"]').innerText(), size), { timeout: 20_000 }).toBe(true);
 
 /** The ticket filled for a market long of `size` ETH and Review pressed; the open signed, and the venue's fill awaited. */
 async function openLong(page, size, extra = async () => {}, confirm = 'Open long') {
@@ -774,12 +777,14 @@ test(`${J} #8 uses reduce-only and a linked take profit and stop loss: reduce-on
     await continueInWallet(page);
     return review;
   };
+  await deskHolds(page, left.size);
   const closed = await reduce(fromUnits(toUnits(left.size)), 'Close long');
   await expect(closed.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
   expect(await positionOf(owner)).toBeNull();
   await closed.getByRole('button', { name: 'Back', exact: true }).click();
 
   // Reduce-only with no position to reduce: the venue refuses it, naming why, and nothing opens.
+  await expect(row(page)).toHaveCount(0, { timeout: 20_000 });
   const refused = await reduce('0.5', 'Sell');
   await expect(refused.getByTestId('venue-outcome').first()).toContainText('reduce-only order would open or grow a position', {
     timeout: 15_000,
