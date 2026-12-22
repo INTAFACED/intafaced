@@ -507,6 +507,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
               }
               layer={layer}
               keyMarket={keyMarketOf(parts.kind, keyMarket)}
+              keyMarketKind={keyMarket.kind}
             />
             {!wide && tree ? (
               <div className="pd-phone-tabs" data-lit-segmented="tabs">
